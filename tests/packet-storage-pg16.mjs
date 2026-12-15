@@ -155,11 +155,11 @@ try{
  }};
  const signal=new AbortController().signal,common={reader,policy,signal,intervalMs:10,limit:8,assertCommissioned:async()=>true};
  const lane=createProductionConditionalSettlementLane({...common,mode:"SETTLE",writer:uncertainWriter,liveAdmission:async()=>true,readReviewedBundles:async({excludePacketIds})=>candidates.filter(e=>!excludePacketIds.includes(e.bundle.packet.packetId))});
- const first=await lane.tick();assert.equal(first.verified,1);assert.equal(first.unverified,1);assert.equal(first.databaseWrites,1);assert.equal(attempts,2);
+ const first=await lane.tick();assert.equal(first.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(first.verified,1);assert.equal(first.unverified,1);assert.equal(first.databaseWrites,1);assert.equal(attempts,2);
  assert.equal((await lane.tick()).status,"NO_DUE_WORK");
- const pendingRead=await lane.tick();assert.equal(pendingRead.verified,0);assert.equal(pendingRead.unverified,1);assert.equal(attempts,2);
+ const pendingRead=await lane.tick();assert.equal(pendingRead.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(pendingRead.verified,0);assert.equal(pendingRead.unverified,1);assert.equal(attempts,2);
  const readOnly=createProductionConditionalSettlementLane({...common,mode:"RECONCILE_ONLY",readReviewedBundles:async()=>[{mode:"RECONCILE_ONLY",bundle:goodBundle.bundle,approvalSha256:candidates[1].approvalSha256},candidates[0]]});
- const recovered=await readOnly.tick();assert.equal(recovered.verified,1);assert.equal(recovered.reconciled,1);assert.equal(recovered.rejected,1);assert.equal(recovered.databaseWrites,0);
+ const recovered=await readOnly.tick();assert.equal(recovered.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(recovered.verified,1);assert.equal(recovered.reconciled,1);assert.equal(recovered.rejected,1);assert.equal(recovered.databaseWrites,0);
  assert.equal((await readOnly.tick()).verified,0);assert.equal(attempts,2);
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,4);
  console.log("UV022_AUTHENTIC_PROTECTED_SETTLEMENT_LANE_PEER_PROGRESS_READBACK_ONLY_NO_REPLAY_PASS");

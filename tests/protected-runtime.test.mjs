@@ -26,6 +26,24 @@ test("S019: a verified individual publication cannot conceal an unrelated reject
  const out=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1,unverified:0,rejected:0}),signal,limit:4})();
  assert.equal(out.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
  assert.equal(out.published,1);assert.equal(out.unverified,1);
+ const noPublish=async()=>{throw Error("NO_PUBLICATION_FOR_HELD_PEERS")};
+ const zeroIssued=await createProtectedPreReviewPublicationTick({
+  issue:async()=>({status:"PRE_REVIEW_SWEEP_PARTIAL",selected:2,issued:0,unverified:2,rejected:0}),
+  publish:noPublish,signal,limit:4
+ })();
+ assert.equal(zeroIssued.status,"PRE_REVIEW_ISSUER_HOLD");
+ assert.equal(zeroIssued.selected,2);assert.equal(zeroIssued.unverified,2);assert.equal(zeroIssued.published,0);
+ const zeroRejected=await createProtectedPreReviewPublicationTick({
+  issue:async()=>({status:"PRE_REVIEW_SWEEP_PARTIAL",selected:1,issued:0,unverified:0,rejected:1}),
+  publish:noPublish,signal,limit:4
+ })();
+ assert.equal(zeroRejected.status,"PRE_REVIEW_ISSUER_HOLD");
+ assert.equal(zeroRejected.rejected,1);
+ const genuinelyEmpty=await createProtectedPreReviewPublicationTick({
+  issue:async()=>({status:"NO_DUE_WORK",selected:0,issued:0,unverified:0,rejected:0}),
+  publish:noPublish,signal,limit:4
+ })();
+ assert.equal(genuinelyEmpty.status,"NO_DUE_WORK");
  const misleading=await createProtectedPreReviewPublicationTick({issue:async()=>({...issue,status:"PRE_REVIEW_SWEEP_COMPLETE",unverified:0}),publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_HOLD",verified:1,insertAttempts:0}),signal,limit:4})();
  assert.equal(misleading.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
 });

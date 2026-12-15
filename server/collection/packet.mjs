@@ -590,7 +590,9 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
      outcome(knownHold?"POST_SETTLEMENT_AUTHORITY_HELD":"POST_SETTLEMENT_READBACK_REQUIRED_NO_REPLAY");
     }
    }
-   return finish(signal.aborted?"POST_STOPPED":"POST_TICK_COMPLETE");
+   // Keep successful independent settlements, but do not present a
+   // partially rejected or uncertain page as a clean entire wake.
+   return finish(signal.aborted?"POST_STOPPED":out.unverified||out.rejected||out.conflicts||out.locallyHeld?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"POST_TICK_COMPLETE");
   }finally{running=false}
  }});
 }

@@ -242,7 +242,10 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    base.unverified=Number.isSafeInteger(review.unverified)&&review.unverified>=0?review.unverified:0;
    base.rejected=Number.isSafeInteger(review.rejected)&&review.rejected>=0?review.rejected:0;
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
-   if(!review.issued)return finish(review.status==="NO_DUE_WORK"?"NO_DUE_WORK":review.status==="PRE_REVIEW_SWEEP_COMPLETE"?"PRE_REVIEW_NO_NEW_PROOFS":"PRE_REVIEW_ISSUER_HOLD");
+   // Zero newly signed proofs is not an empty due page when the issuer
+   // rejected/unverified selected peers. Preserve the observed counters;
+   // do not claim publication or open the restricted publisher.
+   if(!review.issued)return finish(review.status==="NO_DUE_WORK"&&base.selected===0&&base.unverified===0&&base.rejected===0?"NO_DUE_WORK":review.status==="PRE_REVIEW_SWEEP_COMPLETE"&&base.unverified===0&&base.rejected===0?"PRE_REVIEW_NO_NEW_PROOFS":"PRE_REVIEW_ISSUER_HOLD");
    // Non-enumerable privateProofs cannot leak through the sanitized report.
    const wires=review.privateProofs;
    if(!Array.isArray(wires)||wires.length!==review.issued||wires.some(w=>w?.kind!=="PRE_PROOF"||!w.permit||!w.wire))return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
