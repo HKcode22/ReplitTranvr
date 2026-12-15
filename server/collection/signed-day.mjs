@@ -4,7 +4,7 @@
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
-import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates} from "./production.mjs";
+import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick} from "./pre-queue.mjs";
 import {researchDigest,loadPacketBPolicy} from "./packet.mjs";
@@ -507,7 +507,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
  let active=false;
  return Object.freeze({intervalMs,tick:async()=>{
   need(!active,"SOURCE_TICK_OVERLAP");active=true;
-  let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,authenticated=0;
+  let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,authenticated=0,waitingForPacing=0,invalidPacing=0,readyToDispatch=0,nextTargetMs=null,observedMs=null,observedMono=null;
   try{
    if(signal.aborted)return {status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},dueCandidates:0};
    const port={
@@ -517,18 +517,31 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
      for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
      const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
      const verified=new Map();
+     observedMs=utc(due.observedDbClockUtc);
      for(const a of all){
       if(a.status!=="fulfilled"||a.value.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue;}
+      const at=utc(a.value.observedDbClockUtc);
+      need(at>=utc(due.observedDbClockUtc),"SOURCE_WAKE_CLOCK_REGRESSION");
+      observedMs=Math.max(observedMs,at);
       heldShards+=a.value.heldShards;conflicts+=a.value.conflictingMembers;
       for(const x of a.value.privateEntries){need(!verified.has(x.opportunityId),"SOURCE_CROSS_DAY_DUPLICATE");verified.set(x.opportunityId,x);}
      }
-     const ordered=due.privateCandidates.map(x=>verified.get(x.queryDigestSha256)).filter(Boolean);authenticated=ordered.length;return ordered;
+     const ordered=due.privateCandidates.flatMap(x=>{
+      const child=verified.get(x.queryDigestSha256);return child?[{...child,state:x.state}]:[];
+     });authenticated=ordered.length;
+     observedMono=performance.now();
+     const plan=planProductionSourceWake(ordered,observedMs,runtime.pacingHeadroomSeconds);
+     waitingForPacing=plan.waiting;invalidPacing=plan.invalidPacing;readyToDispatch=plan.ready;nextTargetMs=plan.nextTargetMs;
+     return plan.entries;
     },
-    async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs});}
+    async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs,waitForDispatch:false});}
    };
    const result=await collectionTick(port,{limit,parallelism,signal});
-   const status=result.status==="NO_DUE_WORK"&&dueCandidates>0?"SOURCE_SIGNED_SELECTION_HELD":result.status;
-   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts};
+   const status=result.status==="NO_DUE_WORK"&&dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):result.status;
+   // A local monotonic duration adjusts only the wake hint. Never use it
+   // as a scientific/dispatch clock or alter the reviewed pacing target.
+   const nextWakeMs=nextTargetMs===null?null:Math.max(1,Math.ceil(nextTargetMs-observedMs-(performance.now()-observedMono)));
+   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts,readyToDispatch,waitingForPacing,invalidPacing,...(nextWakeMs===null?{}:{nextWakeMs})};
   }finally{active=false}
  }});
 }

@@ -51,7 +51,8 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // Known blocked inventory (no progress), empty scans and all other lanes
   // retain the configured cadence; uncertain mutations already returned above.
   const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE"].includes(result.status)&&positive(result.verified));
-  const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:intervalMs;
+  const cadence=positive(result.nextWakeMs)?Math.min(intervalMs,result.nextWakeMs):intervalMs;
+  const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
   try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
  }
  return {status:"LANE_STOPPED"};

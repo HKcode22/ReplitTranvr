@@ -127,7 +127,7 @@ export async function readProductionDueSourceCandidates({pool,manifestSha256,rig
   for(const q of rows.rows){
    const start=dbMs(q.planned_dispatch_utc),end=dbMs(q.hard_latest_dispatch_utc),cutoff=dbMs(q.prediction_cutoff_utc);
    if(!sha(q.query_digest)||seen.has(q.query_digest)||q.manifest_sha256!==manifestSha256||q.rights_review_sha256!==rightsSha256||q.reviewed_release_sha256!==releaseSha256||q.provider_contract_sha256!==providerContractSha256||!Number.isSafeInteger(q.run_day_index)||q.run_day_index<1||q.run_day_index>31||q.last_reserved_attempt!==0||start>=end||end>=cutoff||start>now+prearmLeadSeconds*1000||end<=now||cutoff<=now||!(q.state==="ACTIVE"&&q.github_run_id===githubRunId||q.state==="PREPARED"&&q.github_run_id==="00000"&&now<=end-10000&&now<cutoff-240000))fail("SOURCE_DUE_ROW");
-   seen.add(q.query_digest);candidates.push(Object.freeze({queryDigestSha256:q.query_digest,runDayIndex:q.run_day_index,plannedStartMs:start,hardLatestMs:end}));
+   seen.add(q.query_digest);candidates.push(Object.freeze({queryDigestSha256:q.query_digest,runDayIndex:q.run_day_index,plannedStartMs:start,hardLatestMs:end,state:q.state}));
   }
   const out={status:"SOURCE_DUE_SELECTION_READ_ONLY",selected:candidates.length,observedDbClockUtc:at,providerCalls:0,databaseWrites:0};
   Object.defineProperty(out,"privateCandidates",{value:Object.freeze(candidates),enumerable:false});return Object.freeze(out);
@@ -633,13 +633,38 @@ export function sourcePacingTargetMs(p,maxResponseAndPersistSeconds,headroomSeco
  if(target>=p.end||target+maxResponseAndPersistSeconds*1000>cutoff)fail("PACING_GEOMETRY");
  return target;
 }
+// Plan one existing automatic wake from already authenticated bindings
+// and the actual database observation. Ready original windows precede
+// future prearm work. An already ACTIVE future child needs no repeated
+// prearm call; its exact reviewed pacing time is a wake hint only.
+// This creates no authority and changes neither physical windows nor
+// provider spacing. Fresh DB/STOP/budget checks still govern dispatch.
+export function planProductionSourceWake(entries,observedMs,headroomSeconds){
+ if(!Array.isArray(entries)||entries.length>96||!Number.isSafeInteger(observedMs)||![5,15].includes(headroomSeconds))fail("SOURCE_WAKE_SCOPE");
+ const ready=[],future=[];let waiting=0,invalidPacing=0,nextTargetMs=null;
+ for(const x of entries){
+  const p=x?.binding;
+  if(!bindings.has(p)||p.kind!=="SOURCE"||!["PREPARED","ACTIVE"].includes(x.state)||!Number.isSafeInteger(x.reviewNotAfterMs)){invalidPacing++;continue;}
+  let target;try{target=sourcePacingTargetMs(p,x.maxResponseAndPersistSeconds,headroomSeconds)}catch{invalidPacing++;continue;}
+  if(observedMs>=Math.min(p.end,x.reviewNotAfterMs)||target>=x.reviewNotAfterMs){invalidPacing++;continue;}
+  const item={entry:x,target,deadline:Math.min(p.end,x.reviewNotAfterMs)};
+  if(target<=observedMs)ready.push(item);
+  else{
+   waiting++;nextTargetMs=nextTargetMs===null?target:Math.min(nextTargetMs,target);
+   if(x.state==="PREPARED")future.push(item);
+  }
+ }
+ ready.sort((a,b)=>a.deadline-b.deadline||a.target-b.target||a.entry.opportunityId.localeCompare(b.entry.opportunityId));
+ future.sort((a,b)=>a.target-b.target||a.deadline-b.deadline||a.entry.opportunityId.localeCompare(b.entry.opportunityId));
+ return {entries:[...ready,...future].map(x=>x.entry),ready:ready.length,waiting,invalidPacing,nextTargetMs};
+}
 // This is the actual one-query SOURCE child composition, not a second
 // parent/relay or another paid scheduler. The existing protected caller
 // supplies authenticated binding, commissioned role checkout, actual
 // current prearm/final admission and durable non-200 evidence writer.
 // No raw provider data or credential is returned.
-export async function runProductionSourceChild({binding:p,pool,credential,assertCommissioned,prearmAdmission,liveAdmission,recordOutcomeOnce,requestImpl,maxResponseAndPersistSeconds,pacingHeadroomSeconds,signal,reviewNotAfterMs=null}){
- if(!signal||typeof signal.aborted!=="boolean"||typeof prearmAdmission!=="function"||!validReviewEnd(reviewNotAfterMs))fail("SOURCE_CHILD_SCOPE");
+export async function runProductionSourceChild({binding:p,pool,credential,assertCommissioned,prearmAdmission,liveAdmission,recordOutcomeOnce,requestImpl,maxResponseAndPersistSeconds,pacingHeadroomSeconds,signal,reviewNotAfterMs=null,waitForDispatch=true}){
+ if(!signal||typeof signal.aborted!=="boolean"||typeof prearmAdmission!=="function"||!validReviewEnd(reviewNotAfterMs)||typeof waitForDispatch!=="boolean")fail("SOURCE_CHILD_SCOPE");
  const target=sourcePacingTargetMs(p,maxResponseAndPersistSeconds,pacingHeadroomSeconds);
  const port=createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl,reviewNotAfterMs});
  const hold=status=>({status,originalVerified:false,scientificPreVerified:false});
@@ -664,6 +689,11 @@ export async function runProductionSourceChild({binding:p,pool,credential,assert
   }
   const left=target-now;
   if(left>7200000)return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
+  // An automatic wake must never occupy a paid execution slot while
+  // sleeping for another airport's pacing target. The immutable V0080
+  // prearm survives this return; the same signed binding is revalidated
+  // from the real ledger on the next prospective wake.
+  if(!waitForDispatch)return {...hold("SOURCE_PREARMED_WAITING_FOR_PACING"),prearmVerified:true,providerCalls:0};
   try{await sleep(left>120000?Math.min(60000,left-120000):Math.min(5000,left),undefined,{signal})}
   catch{return hold(signal.aborted?"SOURCE_CHILD_STOPPED":"SOURCE_WAIT_UNVERIFIED_NO_REPLAY")}
  }

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes} from "../server/collection/worker.mjs";
+import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes,runLaneLoop} from "../server/collection/worker.mjs";
 const signal=()=>new AbortController().signal;
 function port(ids,states={}){
  const requested=[],reserved=[];
@@ -148,4 +148,15 @@ test("F003/F017/F048 S018: actual HTTP status counts survive sink uncertainty an
 test("F003/F048 W063 S019: actual composed SOURCE child uses shared bounded loop; unknown prearm stops later groups only",async()=>{
  const calls=[],r=await collectionTick({readDueOriginals:async()=>["unknown","peer","later"].map(opportunityId=>({opportunityId})),runOriginalOnce:async x=>{calls.push(x.opportunityId);return {status:x.opportunityId==="unknown"?"PREARM_UNVERIFIED_NO_REPLAY":"HOLD_SCOPE_OR_STOP"}}},{limit:3,parallelism:2,signal:signal()});
  assert.deepEqual(calls,["unknown","peer"]);assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");assert.equal(r.processed,2);
+});
+
+
+test("F003/F010 S024: the existing loop honors an earlier pacing wake hint without exceeding configured cadence",async()=>{
+ const c=new AbortController(),delays=[];let calls=0;
+ const result=await runLaneLoop({intervalMs:60000,signal:c.signal,tick:async()=>{
+  calls++;
+  if(calls===3)c.abort();
+  return {status:"SOURCE_WAITING_FOR_PACING",nextWakeMs:calls===1?27:90000};
+ },wait:async ms=>{delays.push(ms)}});
+ assert.equal(result.status,"LANE_STOPPED");assert.deepEqual(delays,[27,60000]);
 });

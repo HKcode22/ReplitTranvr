@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,runProductionSourceChild,createProductionSourcePort} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -54,10 +54,10 @@ test("F015 F048: lost COMMIT, mismatched readback, wrong actor, STOP, retention 
 
 
 test("F003/F010/F048 W063: actual prearm is one immutable V0080 write and fresh exact readback",async()=>{
- const p=fixture("SOURCE",{predictionCutoffUtc:iso(T+360000)}),calls=[];
+ const p=fixture("SOURCE",{slot:"REGIONAL",predictionCutoffUtc:iso(T+360000),sourceCustody:{providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",sourceAccessSeconds:72000,rightsNotAfterUtc:iso(T+86400000)}}),calls=[];
  let state="PREPARED",attempts=0,loseAck=false,missing=false;
  const exact=iso(T-1000),at=new Date(T-1000),prearm=sha(["phase5-v0080",p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256].join("|"));
- const q={query_digest:p.physicalRequestSha256,manifest_sha256:p.manifestSha256,query_key:p.queryKey,run_day_index:p.runDayIndex,slot_id:p.slot,horizon:p.horizon,airport_icao:p.airportIcao,early_draw_sha256:p.earlyDrawSha256,reviewed_release_sha256:p.reviewedReleaseSha256,rights_review_sha256:p.rightsSha256,provider_contract_sha256:p.providerContractSha256,from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,service_window_start_utc:new Date(p.from),service_window_end_utc:new Date(p.to),planned_dispatch_utc:new Date(p.start),hard_latest_dispatch_utc:new Date(p.end),prediction_cutoff_utc:new Date(p.predictionCutoffUtc),api_units_per_attempt:2,max_physical_attempts:1,last_reserved_attempt:0};
+ const q={query_digest:p.physicalRequestSha256,manifest_sha256:p.manifestSha256,query_key:p.queryKey,run_day_index:p.runDayIndex,slot_id:p.slot,horizon:p.horizon,airport_icao:p.airportIcao,early_draw_sha256:p.earlyDrawSha256,reviewed_release_sha256:p.reviewedReleaseSha256,rights_review_sha256:p.rightsSha256,provider_contract_sha256:p.providerContractSha256,from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,service_window_start_utc:new Date(p.from),service_window_end_utc:new Date(p.to),planned_dispatch_utc:new Date(p.start),hard_latest_dispatch_utc:new Date(p.end),prediction_cutoff_utc:new Date(p.predictionCutoffUtc),api_units_per_attempt:2,max_physical_attempts:1,last_reserved_attempt:0,provider_api_version:"1.15.4",fids_protocol_version:"v39"};
  const pool={connect:async()=>{let ro=false,wrote=false;return {release:x=>assert.equal(x,true),query:async(sql,args=[])=>{
   calls.push(sql);if(sql.startsWith("BEGIN")){ro=sql.endsWith("READ ONLY");return one({})}
   if(sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one({});
@@ -72,6 +72,12 @@ test("F003/F010/F048 W063: actual prearm is one immutable V0080 write and fresh 
  assert.equal((await run({liveAdmission:async()=>false})).status,"HOLD_SCOPE_OR_STOP");assert.equal(calls.length,0);
  let r=await run();assert.equal(r.prearmVerified,true);assert.equal(r.commitAcknowledged,true);assert.equal(r.providerCalls,0);assert.equal(attempts,1);
  r=await run();assert.equal(r.prearmVerified,true);assert.equal(r.writeAttempted,false);assert.equal(attempts,1);
+ // An already verified prearm before a future pacing target must return
+ // immediately, without a reservation or sleeping in a paid worker slot.
+ assert.ok(sourcePacingTargetMs(p,120,15)>T+1000);
+ const wake=await runProductionSourceChild({binding:p,pool,credential:"fixture-no-provider",assertCommissioned:async()=>true,prearmAdmission:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("must not record")},maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:15,signal:new AbortController().signal,waitForDispatch:false});
+ assert.equal(wake.status,"SOURCE_PREARMED_WAITING_FOR_PACING");assert.equal(wake.prearmVerified,true);assert.equal(attempts,1);
+ assert.ok(!calls.some(s=>s.includes("reserve_phase5_fids_physical_get")));
  state="PREPARED";loseAck=true;r=await run();assert.equal(r.prearmVerified,true);assert.equal(r.commitAcknowledged,false);assert.equal(attempts,2);
  state="PREPARED";missing=true;r=await run();assert.equal(r.status,"PREARM_UNVERIFIED_NO_REPLAY");assert.equal(attempts,3);
 });
@@ -107,4 +113,23 @@ test("F017/F048 S018: production outcome sink cannot record a synthetic response
  const claim={opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,status:"RESERVED_COMMITTED"};
  await assert.rejects(a.recordOutcomeOnce(claim,{httpStatus:204,classification:"PROVIDER_NO_CONTENT"}),/SOURCE_OUTCOME_NOT_FROM_ONE_USE_TRANSPORT/);
  assert.equal(writes,0);assert.equal(d.calls.length,0);
+});
+
+
+test("F003/F010/F034 W063 S019/S024: a future prearm cannot consume a ready airport's automatic dispatch slot",()=>{
+ const row=(slot,state,id,start=T)=>{
+  const p=fixture("SOURCE",{slot,physicalRequestSha256:sha(id),dispatchStartUtc:iso(start),dispatchEndUtc:iso(start+60000),predictionCutoffUtc:iso(start+360000)});
+  return {binding:p,opportunityId:p.physicalRequestSha256,state,maxResponseAndPersistSeconds:120,reviewNotAfterMs:start+60000};
+ };
+ const first=row("REGIONAL","PREPARED","future late slot"),ready=row("HUB","ACTIVE","ready slot"),alreadyArmed=row("MID_A","ACTIVE","already armed future slot"),other=row("MID_B","PREPARED","future peer");
+ const plan=planProductionSourceWake([first,alreadyArmed,other,ready],T+1000,15);
+ assert.equal(plan.ready,1);assert.equal(plan.waiting,3);
+ assert.deepEqual(plan.entries.map(x=>x.opportunityId),[ready.opportunityId,other.opportunityId,first.opportunityId]);
+ assert.equal(plan.nextTargetMs,sourcePacingTargetMs(alreadyArmed.binding,120,15));
+ assert.equal(plan.invalidPacing,0);
+ const fresh=planProductionSourceWake([first,alreadyArmed,other,ready],T+45000,15);
+ assert.equal(fresh.ready,4);assert.equal(fresh.waiting,0);
+ assert.equal(fresh.nextTargetMs,null);
+ const tooLate=planProductionSourceWake([{...first,reviewNotAfterMs:T+1000},ready],T+1000,15);
+ assert.equal(tooLate.invalidPacing,1);assert.deepEqual(tooLate.entries,[ready]);
 });
