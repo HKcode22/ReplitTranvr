@@ -131,3 +131,6 @@ The scheduled later-PRE input now accepts the original independently pinned dele
 
 
 The independent PRE review path can now use `readProductionPreReviewMaterial` to re-read the exact committed original before a queue claim, with the real restricted database clock and custody expiry. It shares the execution material reader without creating a lease, signature, provider call or permission. The proof issuer and protected publication remain outstanding.
+
+
+`server/collection/review.mjs` implements the existing independent PRE field-proof issuer using actual restricted committed-original readback and a separately signed authority receipt. It validates the exact permit, policy, distinct pinned signers, actual custody/clock, configured timing and all present separate-lane field evidence; conditional standalone T6 uses the actual canonical prepared fragment. Missing optional observations remain missing. No new database role, schema, signing authority, paid request or publication is granted. Protected archive, signer commissioning and publication remain open.

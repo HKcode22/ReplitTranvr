@@ -16,8 +16,8 @@ export function loadTimingPolicy(bytes,expectedSha256){
  const profile=Object.freeze({...p,reviewLeadSecondsByHorizon:Object.freeze({...p.reviewLeadSecondsByHorizon}),sha256:expectedSha256});
  verifiedProfiles.add(profile);return profile;
 }
-function timingLeadMs(x,p,now){
- if(!verifiedProfiles.has(p)||x.timingPolicySha256!==p.sha256||x.manifestSha256!==p.manifestSha256)return null;
+export function timingLeadMs(x,p,now){
+ if(!verifiedProfiles.has(p)||!horizons.includes(x.horizon)||x.timingPolicySha256!==p.sha256||x.manifestSha256!==p.manifestSha256)return null;
  const planned=clock(x.plannedRequestMs);
  if(planned<p.effectiveMs||planned>=p.validUntilMs||planned>now||now>=p.validUntilMs)return null;
  return p.reviewLeadSecondsByHorizon[x.horizon]*1000;

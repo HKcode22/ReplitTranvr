@@ -531,11 +531,11 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
   const scope={manifestSha256:k.manifestSha256,rightsSha256:k.rightsSha256,queryDigestSha256:k.queryDigestSha256,sourceResponseSha256:k.sourceResponseSha256,populationQueryId:k.populationQueryId,flightInstanceId:k.flightInstanceId,frameSha256:v.reviewedFrameSha256,configSha256:v.reviewedConfigSha256,selectedTVersion:v.selectedTConfig.milestone+":"+v.selectedTConfig.version+":"+v.selectedTConfig.artifactHash,runDayIndex:v.runDayIndex,horizon:k.horizon,selectedNativeTUtc:k.selectedNativeTUtc,cutoffUtc:k.cutoffUtc,sourceExpiresAtUtc:k.sourceExpiresAtUtc};
   // Only temporary selected fields survive the read transaction; no raw
   // response bytes, additional identifier ledger or optional provider call.
-  return preparedBaseMaterial(scope,draft,at,pre.lease);
+  return preparedBaseMaterial(scope,draft,at,pre.lease,p.frame.dispatchStartMs);
  }
- function preparedBaseMaterial(scope,draft,observed,lease){
+ function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs){
   const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);
-  return Object.freeze({observedAtUtc:new Date(observed).toISOString(),buildAt(issuedAtUtc){
+  return Object.freeze({observedAtUtc:new Date(observed).toISOString(),plannedRequestMs,buildAt(issuedAtUtc){
    const issued=utc(issuedAtUtc);
    if(issued<observed||issued+2000>=Math.min(cutoff,expiry,lease))fail("PRE_MATERIAL_CLOCK");
    const selection=selectBoundPreFeatures({memberKey:scope.flightInstanceId,horizon:scope.horizon,selectedNativeTUtc:scope.selectedNativeTUtc,cutoffUtc:scope.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:scope.sourceResponseSha256});

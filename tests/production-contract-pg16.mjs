@@ -11,7 +11,8 @@ import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
-import {selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
+import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
+import {createProductionPreReviewer} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
@@ -335,6 +336,22 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),attemptBefore);
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
  console.log("UV022_AUTHENTIC_PRE_REVIEW_MATERIAL_BEFORE_CLAIM_NO_MUTATION_PASS");
+ // The separate authority is synthetic in LOCAL PG16, but the proof
+ // producer must re-read the real committed SOURCE using its restricted
+ // role, not a callback supplying fabricated scientific material.
+ const laneAuthority=generateKeyPairSync("ed25519");
+ const separate=exactReview.features.filter(f=>f.value!==null&&f.value!==undefined&&reviewed.dispositions.find(d=>d.field===f.featureName).disposition!=="REVIEWED_DERIVED_BUCKET").map(f=>{const d=reviewed.dispositions.find(x=>x.field===f.featureName);return {field:f.featureName,disposition:d.disposition,purpose:d.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"?"independent_research":"identify",fieldReviewSha256:d.reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(f),durableEvidenceSha256:hash("synthetic exact lane readback "+f.featureName),durableReadAtUtc:reviewedMaterial.observedAtUtc}});
+ const receiptBytes=Buffer.from(JSON.stringify({schema:"v39.phase7.independent-pre-lane-readback.v1",manifestSha256:manifest,rightsSha256:rights,policySha256:reviewSha256,permitSha256:researchDigest(reviewPermit),sourceExpiresAtUtc:exactReview.scope.sourceExpiresAtUtc,reviewedAtUtc:reviewedMaterial.observedAtUtc,validUntilUtc:exactReview.scope.cutoffUtc,fields:separate}));
+ const timingPolicyBytes=Buffer.from(JSON.stringify({manifestSha256:manifest,effectiveMs:reviewedMaterial.plannedRequestMs-60000,validUntilMs:Date.parse(exactReview.scope.sourceExpiresAtUtc),reviewLeadSecondsByHorizon:{"T-24h":90,"T-6h":90,"T-90m":90}}));
+ const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem:pem(laneAuthority),authorityFingerprintSha256:fingerprint(laneAuthority),proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256:fingerprint(fieldKeys),forbiddenSignerFingerprints:[fingerprint(dayKeys),fingerprint(queryKeys),hash("fixture later signer"),hash("fixture post signer")],readExactSignedLaneReceipt:async p=>{assert.equal(researchDigest(p),researchDigest(reviewPermit));return {payloadBase64:receiptBytes.toString("base64"),signatureBase64:sign(null,receiptBytes,laneAuthority.privateKey).toString("base64")}}});
+ const issued=await issuer(reviewPermit);assert.equal(issued.status,"PRE_FIELD_PROOF_ISSUED");assert.equal(issued.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(issued)),"privateProof"),false);
+ const issuedAt=JSON.parse(Buffer.from(issued.privateProof.payloadBase64,"base64").toString("utf8")).issuedAtUtc;
+ const verifiedProof=createPreFieldProofVerifier(fieldProofTrust)({permit:reviewPermit,wire:issued.privateProof,policy});
+ assert.deepEqual(verifiedProof.bindFeatures(exactReview.features,issuedAt,exactReview.scope.sourceExpiresAtUtc).separatelyVerifiedFields,separate.map(x=>x.field));
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'"),readyBefore);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),attemptBefore);
+ assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
+ console.log("UV022_AUTHENTIC_INDEPENDENT_PRE_PROOF_ISSUER_NO_MUTATION_PASS");
  const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
  assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
  const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
