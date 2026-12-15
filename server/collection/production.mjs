@@ -929,11 +929,12 @@ async function prepareDetachedPostCall(pool,p,valid){
   return z.rowCount===1;
  });
 }
-async function readDetachedPost(pool,p,scope,expected,draftMembers=null){
+async function readDetachedPost(pool,p,scope,expected,draftMembers=null,minimumObservedMs=null){
  // A response may be persisted under actual rights even after review
  // expiry, but the existing route review does not authorize later access.
  scope={...scope,retention:Math.min(scope.retention,scope.valid)};
  return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
+  if(minimumObservedMs!==null&&now<minimumObservedMs)fail("DETACHED_RESTART_CLOCK");
   if(now>=Math.min(scope.retention,scope.rightsEnd))return null;
   const got=await c.query("SELECT population_query_id::text AS id,response_hash,raw_payload,available_at,fids_retrieval_utc,raw_persisted_at_utc,source_airport_icao,query_direction,provider_api_version,fids_protocol_version,openapi_sha256,from_local,to_local,airport_iana_timezone,service_window_start_utc,service_window_end_utc FROM clean.fids_query_response WHERE raw_expired_at_utc IS NULL AND raw_payload IS NOT NULL AND clock_timestamp()<raw_persisted_at_utc+interval '23 hours' AND clock_timestamp()<$2::timestamptz AND raw_payload->>'phase5PostReservationSha256'=$1 LIMIT 2",[p.token,new Date(Math.min(scope.retention,scope.rightsEnd)).toISOString()]);
   if(got.rowCount===0)return null;
@@ -1075,22 +1076,26 @@ export async function readProductionDetachedPostDrafts({sourcePool,capture,membe
 // retention limits remain binding. No new INSERT or provider request.
 export async function reconcileProductionDetachedPostCapture({input,trust,sourcePool}){
  if(typeof sourcePool?.connect!=="function")fail("DETACHED_RESTART_SCOPE");
- const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
- const scope=detachedBinding(structuredClone(input),structuredClone(trust),now,true),p=scope.p;
- // This adapter has no separate authority for reading beyond validUntil.
- // The historical policy and retention constraints still cap the read.
- const bounded=Object.freeze({...scope,retention:Math.min(scope.retention,scope.valid)});
- const reserved=await transaction(sourcePool,{kind:"SOURCE"},true,async(c,at)=>{
-  if(at<now||at>=Math.min(scope.valid,scope.retention,scope.rightsEnd))fail("DETACHED_RESTART_CLOCK");
+ // Authenticate the signed route using the same actual restricted clock
+ // and snapshot as the existing reservation proof. No separate clock
+ // checkout is needed; original readback still uses its own connection.
+ const stableInput=structuredClone(input),stableTrust=structuredClone(trust);
+ const {scope,now,reserved,observedAt}=await transaction(sourcePool,{kind:"SOURCE"},true,async(c,at)=>{
+  const scope=detachedBinding(stableInput,stableTrust,at,true),p=scope.p;
+  if(at>=Math.min(scope.valid,scope.retention,scope.rightsEnd))fail("DETACHED_RESTART_CLOCK");
   const v=one(await c.query("SELECT clean.read_phase5_detached_reservation_proof_v39($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS reserved_at",[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.rightsSha256,p.priceSha256,p.token,p.contextSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc])).reserved_at;
-  if(v===null)return false;
+  const observedAt=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
+  if(observedAt<at||observedAt>=Math.min(scope.valid,scope.retention,scope.rightsEnd))fail("DETACHED_RESTART_CLOCK");
+  if(v===null)return {scope,now:at,reserved:false,observedAt};
   const stamp=dbMs(v);
   if(stamp<p.start||stamp>=p.end||stamp>at)fail("DETACHED_RESTART_RESERVATION_CLOCK");
-  return true;
+  return {scope,now:at,reserved:true,observedAt};
  });
+ const p=scope.p;
+ const bounded=Object.freeze({...scope,retention:Math.min(scope.retention,scope.valid)});
  const result=(status,extra={})=>Object.freeze({status,originalVerified:false,physicalGateOutVerified:false,labelQualified:false,providerCalls:0,databaseWrites:0,dispatchWindowClosed:now>=p.end,...extra});
  if(!reserved)return result("DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY");
- const read=await readDetachedPost(sourcePool,p,bounded,null);
+ const read=await readDetachedPost(sourcePool,p,bounded,null,null,observedAt);
  if(!read){
   const receipt=await readProductionHttpOutcome({kind:"POST",readerPool:sourcePool,reservationSha256:p.token,requestSha256:p.physicalRequestSha256});
   return receipt?result("DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY",{httpStatus:receipt.httpStatus,classification:receipt.classification,outcomeAcknowledged:true}):result("DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY");

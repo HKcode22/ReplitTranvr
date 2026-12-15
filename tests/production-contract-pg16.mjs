@@ -389,7 +389,11 @@ try{
  const recoveryRoutes=await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}));
  assert.equal(recoveryRoutes.length,1);assert.deepEqual(recoveryRoutes[0].input,postInput);
  assert.equal((await scan(archiveRead)).length,0);
- const restart=await reconcileProductionDetachedPostCapture({...recoveryRoutes[0],sourcePool});
+ let restartCheckouts=0;
+ const countedRestartPool={connect:async()=>{restartCheckouts++;return sourcePool.connect()}};
+ const restart=await reconcileProductionDetachedPostCapture({...recoveryRoutes[0],sourcePool:countedRestartPool});
+ assert.equal(restartCheckouts,2);
+ console.log("UV022_AUTHENTIC_DETACHED_RESTART_TWO_RESTRICTED_CHECKOUTS_PASS");
  assert.equal(restart.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(restart.dispatchWindowClosed,true);
  assert.equal(restart.providerCalls,0);assert.equal(restart.databaseWrites,0);assert.equal(restart.labelQualified,false);
  assert.equal((await readProductionDetachedPostCapture({sourcePool,capture:restart})).privateOriginal.originalSha256,hash(postBody));
