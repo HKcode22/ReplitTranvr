@@ -325,5 +325,15 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
    return await createProductionRetentionTick({...x,writer,reader,signal,assertCommissioned:async()=>ok&&!signal.aborted})();
   }finally{await Promise.allSettled([writer?.end(),reader?.end()].filter(Boolean))}
  }));
- return Object.freeze({status:"RETENTION_WAKE_COMPLETE",lanes:Object.fromEntries(lanes.map((x,i)=>[x.name,summarizeRuntimeResult(x.name,results[i].status==="fulfilled"?results[i].value:{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})])),providerCalls:0,phase6PaidGo:false});
+ return summarizeAdmittedRetentionWake(Object.fromEntries(lanes.map((x,i)=>[x.name,summarizeRuntimeResult(x.name,results[i].status==="fulfilled"?results[i].value:{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})])));
+}
+// A completed invocation is not proof that every independently admitted lane
+// cleared its inventory or met its deadline. Preserve positive cleanup while
+// surfacing any held lane or historical deadline incident to the caller.
+export function summarizeAdmittedRetentionWake(lanes){
+ need(lanes&&typeof lanes==="object"&&!Array.isArray(lanes)&&Object.keys(lanes).length>0&&Object.keys(lanes).every(x=>["PRIMARY_RETENTION","PRIVATE_RETENTION"].includes(x)),"RETENTION_RESULT_SCOPE");
+ const values=Object.values(lanes);
+ const incident=values.some(x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.hardOverdue>0||x.foreignHardOverdue>0||x.deletionStopUnresolved===true||x.invalid>0);
+ const held=values.some(x=>!["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status));
+ return Object.freeze({status:held?"RETENTION_WAKE_RECONCILIATION_REQUIRED":incident?"RETENTION_WAKE_DEADLINE_EVIDENCE":"RETENTION_WAKE_COMPLETE",lanes:Object.freeze(lanes),providerCalls:0,phase6PaidGo:false});
 }

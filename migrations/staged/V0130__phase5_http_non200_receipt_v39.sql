@@ -136,25 +136,13 @@ SET search_path=pg_catalog,pg_temp AS $live$
 DECLARE v_at timestamptz;
 BEGIN
  IF session_user<>'phase5_p5_source_login_20261108' OR current_setting('role')<>'phase5_fids_source_prod_20261107'
- OR p_manifest IS NULL OR p_manifest !~ '^[0-9a-f]{64}
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
+ OR p_manifest IS NULL OR p_manifest !~ '^[0-9a-f]{64}$'
 
- OR p_rights IS NULL OR p_rights !~ '^[0-9a-f]{64}
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
+ OR p_rights IS NULL OR p_rights !~ '^[0-9a-f]{64}$'
 
- OR p_query IS NULL OR p_query !~ '^[0-9a-f]{64}
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
+ OR p_query IS NULL OR p_query !~ '^[0-9a-f]{64}$'
 
- OR p_run IS NULL OR p_run !~ '^[0-9]{5,25}
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
+ OR p_run IS NULL OR p_run !~ '^[0-9]{5,25}$'
  OR p_run='00000'
  THEN RETURN false; END IF;
  v_at:=clock_timestamp();

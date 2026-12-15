@@ -2,11 +2,22 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
 const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
+test("F015/S040: independent retention wake reports held lanes and historical deadline evidence",()=>{
+ const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",removed:7};
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_COMPLETE");
+ const overdue={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:overdue,PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+ const failed={lane:"PRIMARY_RETENTION",status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"};
+ const r=summarizeAdmittedRetentionWake({PRIMARY_RETENTION:failed,PRIVATE_RETENTION:clean});
+ assert.equal(r.status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(r.lanes.PRIVATE_RETENTION.removed,7);
+ assert.throws(()=>summarizeAdmittedRetentionWake({SOURCE:clean}),/RETENTION_RESULT_SCOPE/);
+});
 test("C009: protected role plan exact byte pin, code, endpoint and actor scope; no admin credentials",async()=>{
  const bytes=raw({SOURCE_WRITE:contract}),p=loadProtectedRolePlan(bytes,sha(bytes));
  assert.throws(()=>loadProtectedRolePlan(bytes,H("2")),/ROLE_PLAN_PIN/);
