@@ -240,7 +240,7 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  const s=sourceFixture(),route=JSON.parse(s.selected.payload_bytes.toString()).entries[0],day=18;
  // The source dispatch has ended; it is still lawfully retained. This is
  // a PRE read, never permission to dispatch another SOURCE GET.
- route.notBeforeUtc=iso(T-3000);route.hardLatestUtc=iso(T-1000);
+ route.notBeforeUtc=iso(T-2000);route.hardLatestUtc=iso(T-1000);
  const head=row(1,null,[route],{valid:T+2400000,expiry:T+3600000});
  const later=generateKeyPairSync("ed25519"),fp=hash(later.publicKey.export({type:"spki",format:"der"})),frame=hash("frame"),config=hash("config"),contentReview=hash("native purpose review"),selectedTConfig={milestone:"departure.scheduledTime.utc",version:"fixture",artifactHash:hash("time artifact"),semanticsEvidenceSha256:hash("time semantics"),verifiedProviderNativeSchedule:true};
  const p={schema:"v39.phase6.delegated-daily-source-review-policy.v1",delegatedDailyPacketProductionApproved:true,approvedCodeSha:trust.reviewedCodeSha,manifestSha256:trust.manifestSha256,calendarSha256:trust.calendarSha256,rightsSha256:trust.rightsSha256,releaseSha256:trust.releaseSha256,frameSha256:frame,configSha256:config,nativePreFeatureReview:{approved:true,rightsSha256:trust.rightsSha256,externalContentUseReviewSha256:contentReview},nativeLaterReview:{approved:true,nativeT24ReviewApproved:true,independentT24WitnessProtocolReviewed:true,reviewedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",frameSha256:frame,configSha256:config,laterReviewerFingerprintSha256:fp,selectedTConfig,maximumPrivateRetentionHours:1,validFromUtc:iso(T-3600000),validUntilUtc:iso(T+3600000)}};

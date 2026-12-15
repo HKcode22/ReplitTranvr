@@ -506,9 +506,11 @@ async function readT24Roster(c,t,index,signed,selector,now){
  rejected+=wanted.size-hydrated.size;
  return {...empty(),candidates,shardIndex:item.route.shardIndex,total:item.members.length,rejected,deferredShards:eligible.length-1};
 }
-export async function readProductionSignedT24Roster({pool,trust,runDayIndex,scope,t24Policy,selectionPurpose="ENROLLMENT",shardIndex,afterShardIndex}){
+export async function readProductionSignedT24Roster({t24Policy,...args}){
+ return readT24WithCompiledPolicy(args,compileT24Policy(t24Policy,args.trust));
+}
+async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selectionPurpose="ENROLLMENT",shardIndex,afterShardIndex},policy){
  need(["ENROLLMENT","PRE_EXECUTION"].includes(selectionPurpose)&&(shardIndex===undefined||int(shardIndex,1,100000))&&(afterShardIndex===undefined||int(afterShardIndex,1,100000))&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"T24_SELECTOR_SCOPE");
- const policy=compileT24Policy(t24Policy,trust);
  const result=await readSignedDay({pool,trust,runDayIndex},null,null,null,{policy,selectionPurpose,shardIndex,afterShardIndex,scope:structuredClone(scope)});
  if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
  const z=result.privateT24,at=utc(result.observedDbClockUtc),ready=z.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
@@ -603,12 +605,10 @@ export async function readProductionSignedT24Roster({pool,trust,runDayIndex,scop
  // is not yet commissioned by this function.
  export function createStoredProductionT24PreInput(config){
   const {calendar,t24Policy,...rest}=config;
-  // Compile and validate the protected pin at construction as well as
-  // at each read; retain policy bytes privately, not private packet bytes.
-  compileT24Policy(t24Policy,rest.trust);
-  const frozen={...t24Policy,policyBytes:Buffer.from(t24Policy.policyBytes)};
+  // Compile the immutable reviewed policy once, not on every wake.
+  const policy=compileT24Policy(t24Policy,rest.trust);
   const compiled=calendar===undefined?null:compileLaterCalendar(calendar,rest.trust,{"T-24h":86400000});
-  return makeLaterPreInput(rest,compiled,args=>readProductionSignedT24Roster({...args,t24Policy:frozen}),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");
+  return makeLaterPreInput(rest,compiled,args=>readT24WithCompiledPolicy(args,policy),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");
  }
 
  // Actual PREPARE and later PRE lane composition for the existing
@@ -672,7 +672,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
       const child=verified.get(x.queryDigestSha256);return child?[{...child,state:x.state}]:[];
      });authenticated=ordered.length;
      observedMono=performance.now();
-     const plan=planProductionSourceWake(ordered,observedMs,runtime.pacingHeadroomSeconds);
+     const plan=planProductionSourceWake(ordered,observedMs,config.pacingHeadroomSeconds);
      waitingForPacing=plan.waiting;invalidPacing=plan.invalidPacing;readyToDispatch=plan.ready;nextTargetMs=plan.nextTargetMs;
      return plan.entries;
     },
