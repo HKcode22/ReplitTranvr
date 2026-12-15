@@ -736,15 +736,16 @@ export const createProductionPreLanes=createProductionLaterPreLanes;
 export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds}){
  need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
  const t=structuredClone(trust),s=structuredClone(scope),config=Object.freeze({...runtime,pool:sourcePool,signal});publicDayKey(t);
- let active=false;
+ let active=false,afterQueryDigest=null;
  return Object.freeze({intervalMs,tick:async()=>{
   need(!active,"SOURCE_TICK_OVERLAP");active=true;
+  const scanningAfter=afterQueryDigest;
   let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,authenticated=0,waitingForPacing=0,invalidPacing=0,readyToDispatch=0,nextTargetMs=null,observedMs=null,observedMono=null;
   try{
    if(signal.aborted)return {status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},dueCandidates:0};
    const port={
     async readDueOriginals(bound){
-     const due=await readProductionDueSourceCandidates({pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound});
+     const due=await readProductionDueSourceCandidates({pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound,afterQueryDigest:scanningAfter});
      dueCandidates=due.selected;const byDay=new Map();
      for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
      const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
@@ -764,12 +765,17 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
      observedMono=performance.now();
      const plan=planProductionSourceWake(ordered,observedMs,config.pacingHeadroomSeconds);
      waitingForPacing=plan.waiting;invalidPacing=plan.invalidPacing;readyToDispatch=plan.ready;nextTargetMs=plan.nextTargetMs;
+     // A full page of unavailable signed members, invalid pacing or
+     // already-active future members must not hide later legal queries.
+     // Continue the bounded scan only until a short page, then revisit the
+     // earliest deadline. No cursor survives a process or conveys GO.
+     afterQueryDigest=dueCandidates===bound&&(scanningAfter!==null||authenticated<bound||plan.entries.length<bound||invalidPacing>0)?due.privateCandidates.at(-1).queryDigestSha256:null;
      return plan.entries;
     },
     async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs,waitForDispatch:false});}
    };
    const result=await collectionTick(port,{limit,parallelism,signal});
-   const status=result.status==="NO_DUE_WORK"&&dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):result.status;
+   const status=result.status==="NO_DUE_WORK"?(dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):scanningAfter!==null?"SOURCE_SCAN_PAGE_EXHAUSTED":result.status):result.status;
    // A local monotonic duration adjusts only the wake hint. Never use it
    // as a scientific/dispatch clock or alter the reviewed pacing target.
    const nextWakeMs=nextTargetMs===null?null:Math.max(1,Math.ceil(nextTargetMs-observedMs-(performance.now()-observedMono)));

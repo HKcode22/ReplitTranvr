@@ -229,6 +229,16 @@ try{
  assert.equal(source.dispatchEndUtc,sp.dispatchEndUtc);
  const dueConfig={pool:sourcePool,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,providerContractSha256:provider,githubRunId:run,prearmLeadSeconds:60,limit:8};
  const due=await readProductionDueSourceCandidates(dueConfig);assert.equal(due.selected,1);
+ // Existing allowed-query order is preserved; the cursor cannot revive a
+ // different manifest, expired window or reserved opportunity.
+ const paged={...dueConfig,prearmLeadSeconds:7200,limit:1};
+ const firstPage=await readProductionDueSourceCandidates(paged);assert.equal(firstPage.privateCandidates[0].queryDigestSha256,query);
+ const secondPage=await readProductionDueSourceCandidates({...paged,afterQueryDigest:query});assert.equal(secondPage.privateCandidates[0].queryDigestSha256,noQuery);
+ assert.equal((await readProductionDueSourceCandidates({...paged,afterQueryDigest:noQuery})).selected,0);
+ assert.equal((await readProductionDueSourceCandidates({...paged,afterQueryDigest:hash("absent cursor")})).privateCandidates[0].queryDigestSha256,query);
+ await assert.rejects(readProductionDueSourceCandidates({...paged,afterQueryDigest:"not-a-digest"}),/SOURCE_DUE_SCOPE/);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ console.log("UV022_AUTHENTIC_SOURCE_BOUNDED_DEADLINE_CURSOR_NO_MUTATION_PASS");
  const signedDue=await readProductionSignedSourceBatch({pool:privateReader.pool,trust:stable,runDayIndex:1,scope:signedInput.scope,candidates:due.privateCandidates});
  assert.equal(signedDue.selected,1);assert.equal(signedDue.revision,2);assert.equal(signedDue.privateEntries[0].binding.physicalRequestSha256,query);
  let noProviderCalls=0;
