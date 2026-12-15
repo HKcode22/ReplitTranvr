@@ -1,7 +1,7 @@
 // PRE and Packet B boundary. No provider transformation, signing key,
 // production permission or invented label. The independent reviewer supplies
 // authenticated field evidence and a pinned, prospectively approved dictionary.
-import {createHash} from "node:crypto";
+import {createHash,createPublicKey,verify} from "node:crypto";
 export const FEATURE_NAMES=Object.freeze([
  "origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc",
  "provider_revised_departure_utc","reported_pre_departure_status",
@@ -145,3 +145,51 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
  });
  return {features,diagnostics,sourceRightsIndependentlyVerifiedHere:false};
 }
+
+ // The original Phase7 signed field-proof wire. Keep one canonical
+ // digest and one public-key verification; no new schema or signer.
+ const evidenceHash=x=>typeof x==="string"&&sha.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+ const scientificHash=x=>createHash("sha256").update(canonical(x),"utf8").digest("hex");
+ const proofNeed=(v,s)=>{if(!v)throw Error("UV022_PRE_FIELD_PROOF_"+s)};
+ function proofDecode(s,max){
+  proofNeed(typeof s==="string"&&s.length>=4&&s.length<=Math.ceil(max/3)*4&&/^[A-Za-z0-9+/]+={0,2}$/.test(s),"ENCODING");
+  const b=Buffer.from(s,"base64");proofNeed(b.length<=max&&b.toString("base64")===s,"ENCODING");return b;
+ }
+ const proofClock=s=>{const n=utcMs(s);proofNeed(n!==null,"CLOCK");return n};
+ export function selectedPreFeatureDigest(f){
+  proofNeed(f&&FEATURE_NAMES.includes(f.featureName)&&f.value!==null&&f.value!==undefined&&scalar(f.value)&&f.informationAvailableAt instanceof Date&&Number.isFinite(f.informationAvailableAt.getTime())&&typeof f.source==="string"&&f.source.length>0&&typeof f.sourceVersion==="string"&&f.sourceVersion.length>0,"SELECTED_FEATURE");
+  return scientificHash({field:f.featureName,value:f.value,availableAtUtc:f.informationAvailableAt.toISOString(),source:f.source,sourceVersion:f.sourceVersion});
+ }
+ // Compile the existing protected public key and policy pin once per
+ // PRE worker, then authenticate the exact permit from its reviewed bytes.
+ export function createPreFieldProofVerifier({policySha256,reviewerPublicKeyPem,reviewerFingerprintSha256}){
+  proofNeed(evidenceHash(policySha256)&&evidenceHash(reviewerFingerprintSha256)&&typeof reviewerPublicKeyPem==="string"&&reviewerPublicKeyPem.length<=4096&&reviewerPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----"),"TRUST");
+  const key=createPublicKey(reviewerPublicKeyPem);
+  proofNeed(key.asymmetricKeyType==="ed25519"&&createHash("sha256").update(key.export({type:"spki",format:"der"})).digest("hex")===reviewerFingerprintSha256,"KEY_PIN");
+  return ({permit,wire,policy})=>{
+   proofNeed(permit&&Object.hasOwn(offsets,permit.horizon)&&policy?.reviewSha256===policySha256&&scientificHash(policy.review)===policySha256&&policy.review.manifestSha256===permit.manifestSha256&&policy.review.rightsSha256===permit.expectedReviewedSourceRightsSha256&&scientificHash(policy.dispositions)===policy.review.dispositionsSha256&&Array.isArray(policy.dispositions)&&policy.dispositions.every(d=>d.disposition!=="LONG_TERM_RIGHTS_REQUIRED"),"POLICY");
+   proofNeed(exact(wire,["payloadBase64","signatureBase64"]),"WIRE");
+   const bytes=proofDecode(wire.payloadBase64,16384),sig=proofDecode(wire.signatureBase64,64);
+   proofNeed(sig.length===64&&verify(null,bytes,key,sig),"SIGNATURE");
+   const x=JSON.parse(bytes.toString("utf8")),prepared=Object.hasOwn(x??{},"preparedFragment");
+   proofNeed(exact(x,["schema","manifestSha256","rightsSha256","policySha256","permitSha256","issuedAtUtc","validUntilUtc","fields",...(prepared?["preparedFragment"]:[])])&&x.schema==="v39.phase7.separate-pre-field-proof.v1"&&[x.manifestSha256,x.rightsSha256,x.policySha256,x.permitSha256].every(evidenceHash)&&x.manifestSha256===permit.manifestSha256&&x.rightsSha256===permit.expectedReviewedSourceRightsSha256&&x.policySha256===policySha256&&x.permitSha256===scientificHash(permit)&&Array.isArray(x.fields)&&x.fields.length<=16&&new Set(x.fields.map(f=>f.field)).size===x.fields.length,"PERMIT");
+   const from=proofClock(x.issuedAtUtc),until=proofClock(x.validUntilUtc),cutoff=proofClock(permit.selectedTNativeUtc)-offsets[permit.horizon];
+   proofNeed(from<until&&until<=cutoff&&until-from<=86400000,"WINDOW");
+   for(const f of x.fields)proofNeed(exact(f,["field","selectedFeatureSha256","independentEvidenceSha256"])&&FEATURE_NAMES.includes(f.field)&&evidenceHash(f.selectedFeatureSha256)&&evidenceHash(f.independentEvidenceSha256)&&policy.dispositions.some(d=>d.field===f.field&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)),"FIELD_SCOPE");
+   if(prepared){
+    const f=x.preparedFragment;
+    proofNeed(permit.horizon==="T-6h"&&permit.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&permit.reviewedStandaloneLaterNoT24&&!permit.reviewedT24WitnessReceipt&&exact(f,["packetId","rowId","packetSha256"])&&uuid.test(f.packetId)&&uuid.test(f.rowId)&&f.packetId!==f.rowId&&evidenceHash(f.packetSha256),"PREPARED_FRAGMENT");
+   }
+   // No caller-supplied proof-name list. Recompute every independently
+   // reviewed selected-value digest against the real write issue clock.
+   return Object.freeze({validFromMs:from,validUntilMs:until,bindFeatures(features,issuedAtUtc,sourceExpiryUtc){
+    const now=proofClock(issuedAtUtc),expiry=proofClock(sourceExpiryUtc);
+    proofNeed(Array.isArray(features)&&now>=from&&now<until&&until<=expiry,"LIVE_WINDOW");
+    for(const f of x.fields){
+     const matches=features.filter(v=>v.featureName===f.field);
+     proofNeed(matches.length===1&&selectedPreFeatureDigest(matches[0])===f.selectedFeatureSha256&&matches[0].informationAvailableAt.getTime()<=from,"SELECTED_VALUE_DRIFT");
+    }
+    return {separatelyVerifiedFields:x.fields.map(f=>f.field),...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
+   }});
+  };
+ }

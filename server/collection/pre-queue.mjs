@@ -5,6 +5,7 @@
 // prospective V0124 or create independently reviewed source/field evidence.
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket} from "./production.mjs";
+import {createPreFieldProofVerifier} from "./pre.mjs";
 import {writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
@@ -41,9 +42,10 @@ function claimFromRow(r,expected,owner,now,leaseSeconds){
 function matchMaterial(claim,scope){
  need(scope&&["manifestSha256","queryDigestSha256","flightInstanceId","horizon","selectedNativeTUtc","cutoffUtc","populationQueryId","sourceResponseSha256","rightsSha256","sourceExpiresAtUtc"].every(k=>scope[k]===claim[k]),"MATERIAL_CLAIM_BINDING");
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  const trust=structuredClone(scope),issued=new WeakMap();
+ const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const current=async()=>!signal.aborted&&await assertCommissioned()===true;
  const tx=(ro,work)=>checkedTransaction(pool,PRE,LOGIN,ro,work);
  return Object.freeze({
@@ -52,12 +54,12 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
   async claim(entries,{owner,allowedHorizons,limit,leaseSeconds}){
    need(Array.isArray(entries)&&entries.length<=96&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&Array.isArray(allowedHorizons)&&int(allowedHorizons.length,1,3)&&new Set(allowedHorizons).size===allowedHorizons.length&&allowedHorizons.every(h=>horizons.includes(h))&&int(limit,1,2)&&int(leaseSeconds,30,120),"CLAIM_SCOPE");
    const valid=new Map(),keys=new Map(),conflicts=new Set();let rejected=0;
-   for(const e of entries){let x;try{x=await readProductionEnrollmentPacket(e,trust,authenticatePacket)}catch{rejected++;continue}
+   for(const e of entries){let x,packet;try{const bytes=Buffer.from(e.bytes);x=await readProductionEnrollmentPacket({...e,bytes},trust,authenticatePacket);packet=JSON.parse(bytes.toString("utf8"));}catch{rejected++;continue}
     if(!allowedHorizons.includes(x.args[3])||conflicts.has(x.key)||valid.has(x.packetSha256)){rejected++;continue}
     // Two DIFFERENT authenticated packet digests for one immutable
     // flight/horizon are a member-local conflict, not a first-wins rule.
     if(keys.has(x.key)){valid.delete(keys.get(x.key));keys.delete(x.key);conflicts.add(x.key);rejected+=2;continue;}
-    valid.set(x.packetSha256,x);keys.set(x.key,x.packetSha256);
+    valid.set(x.packetSha256,{...x,packet});keys.set(x.key,x.packetSha256);
    }
    const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,conflictingMembers:conflicts.size,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
    if(!valid.size)return result("NO_DUE_WORK");
@@ -70,7 +72,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected,"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds)});
     need(new Set(mapped.map(x=>x.taskId)).size===mapped.length,"DUPLICATE_CLAIM");return mapped;
    })}catch{return result("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
-   for(const c of claims)issued.set(c,{started:false,finished:false});
+   for(const c of claims)issued.set(c,{started:false,finished:false,packet:valid.get(c.packetSha256).packet});
    return result(claims.length?"PRE_CLAIMS_COMMITTED":"NO_DUE_WORK",claims);
   },
   // A scientific resolver is intentionally distinct from the queue actor.
@@ -80,26 +82,28 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    const state=issued.get(claim);need(state&&typeof prepare==="function","UNKNOWN_CLAIM");
    if(state.started||state.finished)return hold("HOLD_NO_REPLAY");
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
-   let prepared;
-   try{prepared=await prepare(claim);if(!prepared||typeof prepared.buildAt!=="function"||!prepared.policy)return hold("NO_REVIEW")}catch{return hold("PRE_REVIEW_UNAVAILABLE")}
+   let prepared,proof;
+   try{prepared=await prepare(claim);if(!prepared||typeof prepared.buildAt!=="function"||!prepared.policy||!authenticateProof)return hold("NO_REVIEW");proof=authenticateProof({permit:state.packet.prePermit,wire:state.packet.phase7FieldProof,policy:prepared.policy});if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE")}catch{return hold("PRE_REVIEW_UNAVAILABLE")}
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    // Once the start call may have run, never call it or the writer again
    // for this claim. The real queue watchdog owns durable recovery.
    state.started=true;
    let started;
    try{started=await tx(false,async(c,now)=>{
-    if(now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc)))return false;
+    if(now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),proof.validUntilMs))return false;
     return one(await c.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[claim.taskId,claim.owner,claim.generation])).ok;
    })}catch{return hold("PRE_START_UNKNOWN_NO_REPLAY")}
    if(started!==true)return hold("CLAIMED_NOT_STARTED");
    try{if(!await current()||await liveAdmission(claim)!==true)return hold("PRE_WRITE_STARTED_SCOPE_REVOKED_NO_REPLAY");}catch{return hold("PRE_WRITE_STARTED_SCOPE_UNVERIFIED_NO_REPLAY")}
    let receipt;
    try{receipt=await tx(false,async(c,now)=>{
-    if(signal.aborted||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc)))throw Error("PRE_WINDOW_CLOSED");
+    if(signal.aborted||now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),proof.validUntilMs))throw Error("PRE_WINDOW_CLOSED");
     const issuedAtUtc=iso(one(await c.query("SELECT clock_timestamp() AS now")).now);
     const material=await prepared.buildAt(issuedAtUtc,claim);
     matchMaterial(claim,material.scope);need(material.scope.issuedAtUtc===issuedAtUtc,"ISSUE_CLOCK");
-    return writeClaimedCanonicalPreInTransaction(c,{...material,policy:prepared.policy,claim});
+    const verifiedFields=proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc);
+    const receipt=await writeClaimedCanonicalPreInTransaction(c,{scope:material.scope,features:material.features,...verifiedFields,policy:prepared.policy,claim});
+    need(utc(receipt.beforeCommitAtUtc)+2000<proof.validUntilMs,"PROOF_COMMIT_WINDOW");return receipt;
    })}catch{return hold("PRE_COMMIT_UNKNOWN_NO_REPLAY")}
    // Real fragment readback first, then a separately checked-out snapshot
    // readback. Both must be observed before actual cutoff/custody expiry.

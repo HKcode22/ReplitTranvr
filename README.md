@@ -98,3 +98,6 @@ The authentic PG16 contract regression now installs the pinned historical privat
 
 ### Restricted PRE claim and actual preservation composition
 `server/collection/pre-queue.mjs` connects the existing exact signed V0092 roster, durable V0087 start, V0088 snapshot/Packet B writer, separate Phase7 and PRE readbacks, and procedural queue ACK. A fresh protected scientific resolver must supply authenticated policy/source/field material, not a generated signature or default. The real local PG16 fixture exercises the restricted positive path and a separate negative rollback path. The independent PRE tick is available to the existing lane supervisor; production roster/proof generation and role commissioning remain open. Legacy claim geometry retained; no new queue or live operations. CI pending.
+
+
+The PRE queue now verifies the original independently signed Phase7 field-proof wire using a pinned public key and policy digest, then rebinds actual selected feature values at the database issue clock. Caller-supplied proof names are no longer accepted by the restricted writer composition. Missing proof trust fails closed before write-start. No added signing format or service; automatic real proof production remains open. CI pending.

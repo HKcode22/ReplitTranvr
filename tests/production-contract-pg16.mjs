@@ -11,7 +11,7 @@ import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
-import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
+import {selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
@@ -224,9 +224,20 @@ try{
  const candidates=(await q("SELECT canonical_flight_instance_id AS flight,dep_scheduled_utc AS t FROM clean.flight_population WHERE canonical_flight_instance_id IS NOT NULL ORDER BY canonical_flight_instance_id")).rows;
  assert.equal(candidates.length,2);
  const trust={manifestSha256:manifest,rightsSha256:rights,approvedCodeSha:"9".repeat(40),conditionalPreScope:{protocolSha256:H("0")}};
+ const reviewed=structuredClone(fixturePolicy);
+ reviewed.dispositions=reviewed.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ reviewed.review={...reviewed.review,manifestSha256:manifest,rightsSha256:rights,dispositionsSha256:researchDigest(reviewed.dispositions)};
+ const reviewSha256=researchDigest(reviewed.review),policy=loadPacketBPolicy(reviewed,reviewSha256);
+ const fieldKeys=generateKeyPairSync("ed25519");
+ const fieldProofTrust={policySha256:reviewSha256,reviewerPublicKeyPem:pem(fieldKeys),reviewerFingerprintSha256:fingerprint(fieldKeys)};
  const entries=candidates.map(c=>{
   const conditional=c.flight.startsWith("leg:g5a:");
   const packet={schema:conditional?"v39.phase5.github-conditional-t24-pre-witness-reviewed.v1":"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:trust.approvedCodeSha,...(conditional?{reviewedConditionalProtocolSha256:H("0")}:{ }),witnessReview:{syntheticFixtureOnly:true},prePermit:{manifestSha256:manifest,queryDigestSha256:query,flightInstanceId:c.flight,horizon:"T-24h",selectedTNativeUtc:c.t.toISOString(),expectedSourcePopulationQueryId:proof.originalId,expectedSourceResponseSha256:proof.responseHash,expectedReviewedSourceRightsSha256:rights,maxPopulationStalenessSeconds:86400,runDayIndex:1,independentlyReviewedNativeTEvidenceSha256:H("a"),identityEvidenceTier:conditional?"CONDITIONAL_QUERY_FILTERED_SERVICE":"PROVIDER_NATIVE_OPERATING_LEG",...(conditional?{reviewedProtocolAmendmentSha256:H("0")}:{})}};
+  // Synthetic independent signature over the existing historical wire.
+  // Only actual selected source reference fields need separate proof.
+  const fields=[["origin_icao","WSSS"],["destination_icao","OMAA"]].map(([field,value])=>({field,selectedFeatureSha256:selectedPreFeatureDigest({featureName:field,value,source:"AERODATABOX_FIDS",sourceVersion:proof.responseHash,informationAvailableAt:new Date(proof.availableAtUtc)}),independentEvidenceSha256:hash("synthetic separate evidence "+field)}));
+  const payload=Buffer.from(JSON.stringify({schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:manifest,rightsSha256:rights,policySha256:reviewSha256,permitSha256:researchDigest(packet.prePermit),issuedAtUtc:proof.availableAtUtc,validUntilUtc:iso(c.t.getTime()-86400000),fields}));
+  packet.phase7FieldProof={payloadBase64:payload.toString("base64"),signatureBase64:sign(null,payload,fieldKeys.privateKey).toString("base64")};
   const bytes=Buffer.from(JSON.stringify(packet));return {bytes,packetSha256:hash(bytes)};
  });
  const fixtureDigests=new Set(entries.map(e=>e.packetSha256));
@@ -251,10 +262,6 @@ try{
  // Actual same-transaction Stage14 + Packet B storage contract. The
  // synthetic reviewed policy resolves every selected field disposition;
  // this does NOT assert production rights or certify runtime actors.
- const reviewed=structuredClone(fixturePolicy);
- reviewed.dispositions=reviewed.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
- reviewed.review={...reviewed.review,manifestSha256:manifest,rightsSha256:rights,dispositionsSha256:researchDigest(reviewed.dispositions)};
- const reviewSha256=researchDigest(reviewed.review),policy=loadPacketBPolicy(reviewed,reviewSha256);
  const limits=fields=>JSON.stringify(Object.fromEntries(fields.map(x=>[x.name,x.bucketCount])));
  await q("INSERT INTO phase7_private.pre_preservation_policy_v39(manifest_sha256,contract_sha256,profile_sha256,rights_sha256,policy_review_sha256,valid_from_utc,valid_until_utc,feature_dictionary_sha256,contract_version,feature_bucket_limits,label_bucket_limits,mapping_hours,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)",[manifest,reviewed.review.contractSha256,reviewed.review.profileSha256,rights,reviewSha256,iso(now-60000),iso(now+86400000),reviewed.contract.featureDictionarySha256,reviewed.contract.version,limits(reviewed.contract.features),limits(reviewed.contract.labels),reviewed.review.mappingHours,reviewed.review.researchExpiryUtc]);
  // Wait only until the existing real V0087 due window opens in LOCAL CI.
@@ -279,7 +286,7 @@ try{
   return {connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
  }
  const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
- const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal});
+ const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust});
  const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
  assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
  const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
@@ -289,7 +296,7 @@ try{
   const [draft]=draftFidsMembers(body,source.frame,bodyReceipt,[{memberKey:claim.flightInstanceId,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,cutoffMs:Date.parse(s.cutoffUtc),originIcao:"WSSS",destinationIcao:"OMAA",flightNumber:"SQ123",providerRecordKey:"native1",originalSelectedDepartureMs:Date.parse(s.selectedNativeTUtc)}]);
   const selection=selectBoundPreFeatures({memberKey:claim.flightInstanceId,horizon:claim.horizon,selectedNativeTUtc:s.selectedNativeTUtc,cutoffUtc:s.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:proof.responseHash});
   assert.equal(selection.features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
-  return {scope:s,features:selection.features,separatelyVerifiedFields:["origin_icao","destination_icao"]};
+  return {scope:s,features:selection.features};
  }}));
  assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED");assert.equal(outcome.scientificPreVerified,true);
  assert.equal((await queue.preserve(nativeClaim,async()=>{throw Error("must never replay")})).status,"HOLD_NO_REPLAY");
