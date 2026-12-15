@@ -68,3 +68,7 @@ The clean worker now selects already independently reviewed PRE work in deadline
 
 ### Restricted SOURCE prearm integration
 The authentic V0080 prearm is now a collector adapter, not an administrator-only fixture operation. It uses existing SOURCE role/function/immutable readback, never a second mutation after uncertain acknowledgement, and never makes a provider call. The protected caller must supply authenticated signed input, actual run identity and current admission. Prior cumulative hosted CI dc1aead0 passed; new regression candidate pending. No deployment or new spending authority.
+
+
+### Existing signed SOURCE registry translation
+`server/collection/signed-source.mjs` translates the existing immutable day registry and one-query template into the exact production binding used by the SOURCE adapter. Registry/query digests, reviewed range, release, rights, provider and conditional scope must come from the protected authenticated caller; custody limits are explicit, never defaults. Authentic PG16 exercises historical-shaped fixture bytes before the real V0080 adapter. This is not the protected private signed-day reader or a standalone paid entrypoint. CI pending; no provider or live database operation.
