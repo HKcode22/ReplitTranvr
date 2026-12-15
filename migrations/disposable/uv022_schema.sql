@@ -401,7 +401,9 @@ BEGIN
  IF jsonb_typeof(p_plan)<>'object' OR NOT(p_plan ?& keys) OR p_plan-keys<>'{}'::jsonb
  OR p_plan->>'target' IS DISTINCT FROM 'conditional_schedule_revision'
  OR coalesce(p_plan->>'reviewSha256','') !~ '^[a-f0-9]{64}$'
- OR coalesce(p_plan->>'legKey','') !~ '^[a-z0-9-]+$'
+ OR jsonb_typeof(p_plan->'legKey') IS DISTINCT FROM 'string' OR coalesce(p_plan->>'legKey','') !~ '^[a-z0-9-]+$'
+ OR jsonb_typeof(p_plan->'opportunityId') IS DISTINCT FROM 'string'
+ OR jsonb_typeof(p_plan->'baselineMs') IS DISTINCT FROM 'number' OR jsonb_typeof(p_plan->'retireAfterMs') IS DISTINCT FROM 'number' OR jsonb_typeof(p_plan->'expiresMs') IS DISTINCT FROM 'number'
  OR coalesce(p_plan->>'baselineMs','') !~ '^[0-9]{1,13}$'
  OR coalesce(p_plan->>'retireAfterMs','') !~ '^[0-9]{1,13}$'
  OR coalesce(p_plan->>'expiresMs','') !~ '^[0-9]{1,13}$'
@@ -500,6 +502,17 @@ BEGIN
  RETURN OLD;
 END $$;
 CREATE TRIGGER discard_unverified_post AFTER DELETE ON uv022_test.post_scope FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_unverified_post();
+CREATE FUNCTION uv022_test.discard_pending_post_source() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE rid uuid;
+BEGIN
+ SELECT d.packet_id INTO rid FROM uv022_test.post_scope d WHERE d.study_id=OLD.study_id AND d.opportunity_id=OLD.opportunity_id;
+ IF FOUND THEN
+  DELETE FROM uv022_test.packet_outcome WHERE packet_id=rid AND NOT independently_verified;
+  UPDATE uv022_test.post_scope SET reviewed_minutes=NULL WHERE study_id=OLD.study_id AND opportunity_id=OLD.opportunity_id;
+ END IF;
+ RETURN OLD;
+END $$;
+CREATE TRIGGER discard_pending_post_source AFTER DELETE ON uv022_test.source_binding FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_pending_post_source();
 
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.

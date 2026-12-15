@@ -20,7 +20,7 @@ test("F026 W064/W066: one SOURCE request atomically registers every eligible PRE
  assert.deepEqual(result,{status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:12,eligibleCount:8,enqueuedCount:8,scientificPreVerified:false});
 });
 test("F003 F010 F015: overdue retention, budget, STOP and prior claims never reach a provider",async()=>{
- for(const status of ["HOLD_OVERDUE_RETENTION","HOLD_BUDGET","HOLD_SCOPE_OR_STOP","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW"]){
+ for(const status of ["HOLD_OVERDUE_RETENTION","HOLD_BUDGET","HOLD_SCOPE_OR_STOP","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW","HOLD_POST_SCOPE"]){
   const {port,events}=fixture({reserveOriginalOnce:async()=>({opportunityId:"q1",status})});
   assert.equal((await collectOriginalOnce("q1",port)).status,status);assert.deepEqual(events,[]);
  }

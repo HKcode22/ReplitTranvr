@@ -105,6 +105,8 @@ try{
  };
  const preserved=await preserveReviewedPreOnce(ref,prePort);assert.equal(preserved.status,"PRE_FRAGMENT_VERIFIED");assert.equal(preserved.labelQualified,false);
  assert.equal((await preserveReviewedPreOnce(ref,prePort)).status,"HOLD_NO_REPLAY");
+ await query("postgres","insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds,route_kind) values('http-fixture','post-denied',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '2 minutes',2,true,true,0,1800,'POST')");
+ assert.equal((await collectOriginalOnce("post-denied",port())).status,"HOLD_POST_SCOPE");assert.equal(hits,2);
  const issueDetached=(role,value)=>query(role,"select uv022_test.issue_detached_post('http-fixture','ok','m1',"+jsonLiteral(value)+")");
  await assert.rejects(issueDetached(src,plan));
  assert.equal(await issueDetached(reviewer,{...plan,legKey:"wrong"}),"HOLD_POST_SCOPE");
@@ -162,6 +164,9 @@ try{
  // The synthetic geometry uses compressed elapsed time, not a scientific
  // six-hour sampling claim. PRE has already been deleted before the POST GET.
  await sleep(Math.max(0,baselineMs-Date.now()+100));
+ await query("postgres","update uv022_test.study set paid_stop=true where id='http-fixture'");
+ assert.equal((await collectOriginalOnce("post",port())).status,"HOLD_SCOPE_OR_STOP");assert.equal(hits,2);
+ await query("postgres","update uv022_test.study set paid_stop=false where id='http-fixture'");
  const collected=await collectOriginalOnce("post",port());
  assert.equal(collected.status,"ORIGINAL_BOUND_PRE_WORK_REGISTERED");
  assert.equal(collected.enqueuedCount,0);
@@ -188,6 +193,7 @@ try{
  const stop3=new AbortController();
  await runRetentionWorker({port:retentionPort,lane:"private",intervalMs:5,limit:32,maxBatches:4,signal:stop3.signal,report:()=>stop3.abort()});
  assert.equal(await query("postgres","select count(*) from uv022_test.post_scope where study_id='http-fixture'"),"0");
+ assert.equal(await query("postgres","select remaining_units from uv022_test.study where id='http-fixture'"),"1000");
  assert.equal(await query("postgres","select count(*) from uv022_test.temporary_original where study_id='http-fixture'"),"0");
  assert.deepEqual(JSON.parse(await query(reader,"select uv022_test.read_conditional_bundle('http-fixture','"+preserved.packetId+"'::uuid)")),bundle);
  assert.equal((await collectOriginalOnce("post",port())).status,"HOLD_NO_REPLAY");assert.equal(hits,3);
