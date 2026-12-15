@@ -135,7 +135,16 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  let rows;
  try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+"_SELECTION_UNAVAILABLE")}
  if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
- if(!rows.length){scan.deferred.clear();return empty("NO_DUE_WORK")}
+ if(!rows.length){
+  // A fairness-excluded or uncertain peer is not a genuinely empty population.
+  // Release only the temporary exclusion, not the exact no-replay fence.
+  const deferred=scan.deferred.size;
+  const pendingExactReadback=new Set([...scan.unknownWrites,...scan.pendingPre.keys()]).size;
+  scan.deferred.clear();
+  return deferred||pendingExactReadback
+   ? {...empty(kind+"_DEFERRED_RECONCILIATION"),deferred,pendingExactReadback}
+   : empty("NO_DUE_WORK");
+ }
  const outcomes={};let processed=0,verified=0;
  for(let i=0;i<rows.length&&!signal.aborted;i+=parallelism){
   const group=rows.slice(i,i+parallelism);

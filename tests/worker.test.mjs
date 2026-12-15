@@ -61,7 +61,7 @@ test("F026 F048 W065 H065 S019: uncertain write does not poison peers or replay,
  assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.equal((await preservationTick(p,cfg,scan)).verified,1);
  assert.equal((await preservationTick(p,cfg,scan)).verified,1);
- assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await preservationTick(p,cfg,scan)).status,"PRE_DEFERRED_RECONCILIATION");
  assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.deepEqual(writes,["q0","q1","q2"]);
  rows[0].packetId=pid;
@@ -82,7 +82,7 @@ test("F042 F048 W075 S019 S039: shared POST scan defers a failed peer and reconc
  const cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
  assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal((await settlementTick(p,cfg,scan)).verified,1);
- assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await settlementTick(p,cfg,scan)).status,"POST_DEFERRED_RECONCILIATION");
  assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal(verified.size,3);assert.equal(mutationCalls,3);assert.deepEqual(inserted,rows.map(x=>x.packetId));
 });
 test("F042 S024 S039: automatic POST worker uses shared loop and excludes verified results",async()=>{
@@ -114,7 +114,7 @@ test("F026 F048 W065 S019: acknowledged PRE with lost readback never calls write
   commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:pid}},
   readIndependentPre:async(_,id)=>{assert.equal(id,pid);if(++reads===1)throw Error("lost readback");return {status:"VERIFIED_COMMIT",packetId:id,packet}}};
  assert.equal((await preservationTick(p,cfg,scan)).outcomes.PRE_READBACK_UNVERIFIED_NO_REPLAY,1);
- assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await preservationTick(p,cfg,scan)).status,"PRE_DEFERRED_RECONCILIATION");
  assert.equal((await preservationTick(p,cfg,scan)).verified,1);
  assert.equal(writes,1);assert.equal(reads,2);
 });
@@ -127,9 +127,9 @@ test("F042 F048 W075 S019: unknown POST without durable row never reenters mutat
   readIndependentPost:async x=>{if(x===rows[0])return null;verified.add(x.packetId);return outcome(x)}};
  assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.equal((await settlementTick(p,cfg,scan)).verified,1);
- assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await settlementTick(p,cfg,scan)).status,"POST_DEFERRED_RECONCILIATION");
  assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_READBACK_UNVERIFIED_NO_REPLAY,1);
- assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await settlementTick(p,cfg,scan)).status,"POST_DEFERRED_RECONCILIATION");
  assert.equal((await settlementTick(p,cfg,scan)).verified,0);
  assert.deepEqual(writes,rows.map(x=>x.packetId));
 });
@@ -179,4 +179,36 @@ test("F015/S040: uncertainty stops only its lane and preserves earlier deadline 
   return {status:"UNKNOWN_DELETE_NO_REPLAY"};
  }});
  assert.equal(calls,2);assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED");assert.equal(r.deadlineEvidenceHold,true);assert.equal(r.initialHardOverdue,63);
+});
+
+// F048/S019: skipped peer is not an empty scan, and an unknown write is
+// reconciled read-only when the temporary fairness exclusion expires.
+test("F048/S019: PRE and POST deferred peers remain pending without writer replay",async()=>{
+ for(const kind of ["PRE","POST"]){
+  const scan=newPreScan(),cfg={limit:1,parallelism:1,signal:signal()};
+  const ref=kind==="PRE"?reviewRef(99):{studyId:"test",opportunityId:"p",packetId:pid};
+  let writes=0,reads=0;
+  const p=kind==="PRE"?{
+   readDueReviewedPre:async(_,skip)=>skip.length?[]:[ref],
+   readReviewedPre:async()=>packet,
+   commitReviewedPreOnce:async()=>{writes++;throw Error("unknown commit")},
+   readIndependentPre:async()=>{reads++;return null}
+  }:{
+   readDueReviewedPost:async(_,skip)=>skip.length?[]:[ref],
+   readReviewedPost:async()=>({packetId:pid,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1}),
+   commitReviewedPostOnce:async()=>{writes++;throw Error("unknown commit")},
+   readIndependentPost:async()=>{reads++;return null}
+  };
+  const run=()=>kind==="PRE"?preservationTick(p,cfg,scan):settlementTick(p,cfg,scan);
+  assert.equal((await run()).status,kind+"_TICK_COMPLETE");
+  const deferred=await run();
+  assert.equal(deferred.status,kind+"_DEFERRED_RECONCILIATION");
+  assert.equal(deferred.deferred,1);
+  assert.equal(deferred.pendingExactReadback,1);
+  assert.equal((await run()).verified,0);
+  assert.equal(writes,1);
+  const pending=await run();
+  assert.equal(pending.status,kind+"_DEFERRED_RECONCILIATION");
+  assert.equal(pending.pendingExactReadback,1);
+ }
 });
