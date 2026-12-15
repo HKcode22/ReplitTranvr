@@ -157,7 +157,11 @@ try{
  const registryPath="data-collection/phase5/frozen/source_day01_registry_fixture.json",packetPath="data-collection/phase5/frozen/sourceq_day01_fixture.json";
  // Both signed SOURCE partitions must exist before ANY reservation: V0082 requires exact grid equality.
  const noNow=now;
- const noStart=start+180000,noEnd=noStart+60000;
+ // Run the non-content fixture shortly after the first committed SOURCE,
+ // before later PRE/PG16 integration work can reach the historical UTC
+ // 23:50 dispatch blackout. Keep the actual database clock and one-use
+ // signed 60-second window; never permit an elapsed request.
+ const noStart=start+120000,noEnd=noStart+60000;
  const local4=ms=>iso(ms+4*3600000).slice(0,16);
  // SOURCE uses a different signed slot and the SAME existing reviewed
  // service geometry. A later horizon keeps its original cutoff in future.
@@ -350,6 +354,22 @@ try{
  assert.equal((await row("SELECT canonical_flight_instance_id id FROM clean.flight_population WHERE flight_number='SQ789'")).id,expectedConditionalId);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE codeshare_resolution_status='phase5_duplicate_provider_record_ambiguous'"),2);
  assert.equal((await runProductionSourceChild(child)).status,"HOLD_NO_REPLAY");assert.equal(requests,1);
+
+ // Fresh distinct synthetic original, not a replay or time-compressed
+ // scientific label. Exact V0079/V0080/V0082 and V0083/V0129 are real.
+ // Wait for the distinct preplanned window in this disposable fixture only.
+ const noClock=(await row("SELECT clock_timestamp() AS at")).at.getTime();
+ if(noClock<noStart)await sleep(noStart-noClock+50);
+ const noSource=bind(noSp);
+ const noPrearm=await prearmProductionSourceOnce({binding:noSource,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});assert.equal(noPrearm.prearmVerified,true);
+ let noCalls=0;
+ const stub=(status,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{noCalls++;const response=Readable.from([]);response.statusCode=status;response.headers={};callback(response)};return req;};
+ const noPort=createProductionSourcePort({binding:noSource,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:sourceSink,requestImpl:(_url,_opts,callback)=>stub(204,callback)});
+ const noReceipt=await collectOriginalOnce(noQuery,noPort);
+ assert.equal(noReceipt.status,"PROVIDER_NO_CONTENT");assert.equal(noReceipt.outcomeAcknowledged,true);assert.equal(noReceipt.originalVerified,false);
+ assert.equal((await readProductionHttpOutcome({kind:"SOURCE",readerPool:outcomeReader,reservationSha256:noSource.token,requestSha256:noQuery})).httpStatus,204);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39"),1);
+ assert.equal((await collectOriginalOnce(noQuery,noPort)).status,"HOLD_NO_REPLAY");assert.equal(noCalls,1);
 
 // Actual installed V0091/V0100/V0112/V0114 functions, exact owner catalog
  // body digests, two independent source-bound members (native/conditional).
@@ -978,21 +998,6 @@ try{
  console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
  console.log("UV022_AUTHENTIC_PENDING_T6_NO_RAW_OR_PROOF_READ_PASS");
  }
- // Fresh distinct synthetic original, not a replay or time-compressed
- // scientific label. Exact V0079/V0080/V0082 and V0083/V0129 are real.
- // Wait for the distinct preplanned window in this disposable fixture only.
- const noClock=(await row("SELECT clock_timestamp() AS at")).at.getTime();
- if(noClock<noStart)await sleep(noStart-noClock+50);
- const noSource=bind(noSp);
- const noPrearm=await prearmProductionSourceOnce({binding:noSource,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});assert.equal(noPrearm.prearmVerified,true);
- let noCalls=0;
- const stub=(status,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{noCalls++;const response=Readable.from([]);response.statusCode=status;response.headers={};callback(response)};return req;};
- const noPort=createProductionSourcePort({binding:noSource,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:sourceSink,requestImpl:(_url,_opts,callback)=>stub(204,callback)});
- const noReceipt=await collectOriginalOnce(noQuery,noPort);
- assert.equal(noReceipt.status,"PROVIDER_NO_CONTENT");assert.equal(noReceipt.outcomeAcknowledged,true);assert.equal(noReceipt.originalVerified,false);
- assert.equal((await readProductionHttpOutcome({kind:"SOURCE",readerPool:outcomeReader,reservationSha256:noSource.token,requestSha256:noQuery})).httpStatus,204);
- assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39"),1);
- assert.equal((await collectOriginalOnce(noQuery,noPort)).status,"HOLD_NO_REPLAY");assert.equal(noCalls,1);
  // New independently signed POST physical window. HTTP 503 is observed
  // separately from SOURCE 204; neither becomes a bound original or label.
  const newNow=(await row("SELECT clock_timestamp() AS at")).at.getTime(),newStart=Math.floor(newNow/1000)*1000-1000,newEnd=newStart+60000,newFrom=Math.floor((newNow-7200000)/60000)*60000;
