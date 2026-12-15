@@ -117,7 +117,8 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   const result={status:"PRE_REVIEW_SWEEP_COMPLETE",selected:0,processed:0,issued:0,alreadyVerified:0,unverified:0,rejected:0,providerCalls:0,databaseWrites:0,scientificPreVerified:false},wires=[];
   const finish=status=>{result.status=status;Object.defineProperty(result,"privateProofs",{value:Object.freeze(wires),enumerable:false});return Object.freeze(result)};
   if(signal.aborted)return finish("PRE_REVIEW_STOPPED");
-  if(await assertCommissioned()!==true||signal.aborted)return finish("PRE_REVIEW_HOLD");
+  try{if(await assertCommissioned()!==true||signal.aborted)return finish("PRE_REVIEW_HOLD")}
+  catch{return finish("PRE_REVIEW_COMMISSIONING_UNAVAILABLE")}
   let entries;try{entries=await input.readReviewedEntries({limit,signal})}catch{return finish("PRE_REVIEW_ROSTER_UNAVAILABLE")}
   need(Array.isArray(entries)&&entries.length<=limit,"REVIEW_SWEEP_COUNT");result.selected=entries.length;
   const {readProductionEnrollmentPacket}=await import("./production.mjs");
@@ -146,7 +147,8 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   }
   for(const {x,p} of missing){
    if(signal.aborted)break;
-   if(await assertCommissioned()!==true||signal.aborted)return finish("PRE_REVIEW_HOLD");
+   try{if(await assertCommissioned()!==true||signal.aborted)return finish("PRE_REVIEW_HOLD")}
+   catch{return finish("PRE_REVIEW_COMMISSIONING_UNAVAILABLE")}
    result.processed++;
    if(presence!==null){
     const state=presence.get(researchDigest(p.prePermit));

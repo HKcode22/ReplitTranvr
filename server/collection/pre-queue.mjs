@@ -97,7 +97,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
  const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust),profile=bindProspectiveExecutionProfile(prospectiveTiming,trust);
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
- const current=async()=>!signal.aborted&&await assertCommissioned()===true;
+ const current=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  const witnessReady=typeof witnessPool?.connect==="function"&&![pool,fragmentReader,sourcePool].includes(witnessPool)&&typeof assertWitnessCommissioned==="function";
  const tx=(ro,work)=>checkedTransaction(pool,PRE,LOGIN,ro,work);
  return Object.freeze({
@@ -143,7 +143,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     delete x.packet;
    }catch{valid.delete(pin);rejected++;}}
    if(!valid.size)return result("NO_DUE_WORK");
-   if(!await current()||await liveAdmission(null)!==true)return result("HOLD_REVIEW_SCOPE");
+   // Before any claim mutation, an unavailable commissioning or live
+   // admission read is a known hold, not an uncertain lease or dead lane.
+   try{if(!await current()||await liveAdmission(null)!==true||signal.aborted)return result("HOLD_REVIEW_SCOPE")}
+   catch{return result("PRE_CLAIM_PREFLIGHT_UNAVAILABLE")}
    let claims,claimAttempted=false;
    try{claims=await tx(false,async(c)=>{
     await verifyQueue(c,profile);
@@ -171,7 +174,8 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    if(state.running)return hold("PRE_CLAIM_ALREADY_PROCESSING");
    state.running=true;
    try{
-   if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
+   try{if(!await current()||await liveAdmission(claim)!==true||signal.aborted)return hold("HOLD_REVIEW_SCOPE")}
+   catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}
    const proof=state.proof,reviewUntil=Math.min(proof.validUntilMs,state.reviewNotAfterMs??Infinity);
    if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
    let prepared;
@@ -183,7 +187,8 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // An independently signed but nonmatching field is a known review hold,
    // not an unknown scientific write. Rebind again at the actual issue clock.
    try{need(utc(prepared.observedAtUtc)+2000<reviewUntil,"REVIEW_EXPIRED");const m=prepared.buildAt(prepared.observedAtUtc);matchMaterial(claim,m.scope);proof.bindFeatures(m.features,prepared.observedAtUtc,claim.sourceExpiresAtUtc);}catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
-   if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
+   try{if(!await current()||await liveAdmission(claim)!==true||signal.aborted)return hold("HOLD_REVIEW_SCOPE")}
+   catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}
    // Once the start call may have run, never call it or the writer again
    // for this claim. The real queue watchdog owns durable recovery.
    state.started=true;

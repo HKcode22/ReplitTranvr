@@ -539,7 +539,7 @@ try{
  // provider request or mutation. Continue with actual V0106 readback.
  let commissioningChecks=0,reviewConnections=0;
  const transientReader={connect:async()=>{
-  if(++reviewConnections===1)throw Error("fixture temporary archive unavailable");
+  if([1,3].includes(++reviewConnections))throw Error("fixture temporary archive unavailable");
   return privateReader.pool.connect();
  }};
  const recoverReviewSweep=createStoredProductionDetachedSettlementSweep({...sweepCfg,readerPool:transientReader,assertCommissioned:async()=>{
@@ -551,6 +551,12 @@ try{
  const unavailableReview=await recoverReviewSweep();
  assert.equal(unavailableReview.status,"DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE");assert.equal(unavailableReview.issued,0);
  assert.equal(unavailableReview.providerCalls,0);assert.equal(unavailableReview.databaseWrites,0);
+ // The second failure occurs AFTER the successful page read, during
+ // exact archive presence verification. Its still-live first member
+ // must be evaluated on the very next ordinary wake, not skipped.
+ const unavailablePresence=await recoverReviewSweep();
+ assert.equal(unavailablePresence.status,"DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE");
+ assert.equal(unavailablePresence.selected,1);assert.equal(unavailablePresence.issued,0);
  const reviewedBatch=await recoverReviewSweep();
  assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
@@ -563,6 +569,18 @@ try{
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
  const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
  const args={limit:8,excludePacketIds:[],signal:routeSignal},denied=makeSelector(async()=>false);
+ // A successful approval page followed by a transient fragment-reader
+ // failure has not completed selection and cannot consume an attempt.
+ let fragmentConnections=0;
+ const transientSelector=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",fragmentReader:{connect:async()=>{
+  if(++fragmentConnections===1)throw Error("fixture temporary fragment reader unavailable");
+  return fragmentReader.connect();
+ }}});
+ await assert.rejects(()=>transientSelector(args),/temporary fragment reader unavailable/);
+ const recoveredPage=await transientSelector(args);
+ assert.equal(recoveredPage.length,1);assert.equal(recoveredPage[0].approvalSha256,actualApproval.approvalSha256);
+ assert.equal(recoveredPage[0].mode,"RECONCILE_ONLY");
+ console.log("UV022_AUTHENTIC_SETTLEMENT_PAGE_TRANSIENT_READ_RECOVERY_NO_ATTEMPT_PASS");
  const first=await denied(args);assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,actualApproval.approvalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
  const archivePath=kind=>"data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:"+kind+":v1").slice(0,16)+hash(JSON.stringify([kind,manifest,approvalRef.runDayIndex,ref.groupId])).slice(0,48)+".json";
  const markerPath=archivePath("DETACHED_CONDITIONAL_ATTEMPT");
@@ -800,6 +818,20 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
  console.log("UV022_AUTHENTIC_INDEPENDENT_PRE_PROOF_ISSUER_NO_MUTATION_PASS");
  const claimOptions={owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120};
+ {
+ // An authenticated valid proof exists. Commissioning or live admission
+ // read failure must hold BEFORE the actual claim connection is opened.
+ let opens=0;
+ const forbiddenWriter={connect:async()=>{opens++;throw Error("preflight must not claim")}};
+ for(const gates of [{assertCommissioned:async()=>{throw Error("fixture commissioning unavailable")}},{liveAdmission:async()=>{throw Error("fixture admission unavailable")}}]){
+  const deniedQueue=createProductionPreQueue({...queueConfig,...gates,pool:forbiddenWriter,prospectiveTiming});
+  const deniedClaim=await deniedQueue.claim(nativeOnly,claimOptions);
+  assert.equal(deniedClaim.status,"PRE_CLAIM_PREFLIGHT_UNAVAILABLE");assert.equal(deniedClaim.claimed,0);
+ }
+ assert.equal(opens,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'"),readyBefore);
+ console.log("UV022_AUTHENTIC_PRE_CLAIM_PREFLIGHT_FAILURE_NO_MUTATION_PASS");
+ }
  const wrongTiming=createProductionPreQueue({...queueConfig,prospectiveTiming:{...prospectiveTiming,reviewSha256:hash("wrong timing review")}});
  const heldTiming=await wrongTiming.claim(entries,claimOptions);assert.equal(heldTiming.status,"PRE_TIMING_PROFILE_HELD");assert.equal(heldTiming.claimed,0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'"),readyBefore);

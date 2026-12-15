@@ -1210,9 +1210,12 @@ export function createProductionDetachedPostRouteReader(config){
     }
     const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
     rollback=true;await c.query("ROLLBACK");
-    if(signal.aborted)return {rows:[],observedAtMs:final};
-    const last=q.rows.at(-1);cursor=last?{expiry:new Date(db(last.retention_not_after_utc)).toISOString(),path:last.logical_path}:null;
-    return {rows:rows.filter(v=>final<v.expiry),observedAtMs:final};
+    if(signal.aborted)return {rows:[],observedAtMs:final,advance:()=>{}};
+    const last=q.rows.at(-1),next=last?{expiry:new Date(db(last.retention_not_after_utc)).toISOString(),path:last.logical_path}:null;
+    // A successful archive snapshot is not a completed selection. Advance
+    // only when its consumer finishes the subsequent read-only checks;
+    // transient failures must not skip a short-lived approval.
+    return {rows:rows.filter(v=>final<v.expiry),observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
    }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   };
  }
@@ -1233,13 +1236,15 @@ export function createProductionDetachedPostRouteReader(config){
    try{
     if(!await admitted(callerSignal))return [];
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
-    if(!rows.length||!await admitted(callerSignal))return [];
+    if(!await admitted(callerSignal))return [];
+    if(!rows.length){page.advance();return []}
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
-    if(!batch.privateFragments?.length||!await admitted(callerSignal))return [];
+    if(batch.status==="RETAINED_FRAGMENT_HOLD"||!await admitted(callerSignal))return [];
+    if(!batch.privateFragments?.length){page.advance();return []}
     const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
     const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
     for(const row of rows){
-     if(!await admitted(callerSignal))break;
+     if(!await admitted(callerSignal)){selected.clear();return []}
      try{
       const fragment=fragments.get(row.ref.reference.rowId);if(!fragment)continue;
       const checked=compiled.authority.assemble(row.ref,row.wire,fragment,now),id=checked.bundle.packet.packetId;
@@ -1248,6 +1253,8 @@ export function createProductionDetachedPostRouteReader(config){
       selected.set(id,{row,checked});
      }catch{/* Independent invalid or expired fragment is not a label. */}
     }
+    if(!await admitted(callerSignal)){selected.clear();return []}
+    page.advance();
     for(const {checked} of selected.values())out.push(mode==="SETTLE"?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
     return out;
    }finally{running=false}
@@ -1337,10 +1344,10 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    try{page=await scan(limit)}
    catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
    out.selected=page.rows.length;
-   if(!page.rows.length)return finish();
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
+   if(!page.rows.length){page.advance();return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
-   if(!due.length)return finish();
+   if(!due.length){page.advance();return finish()}
    const selected=new Map(due.map(x=>[compiled.logicalPath(compiled.t,settlementKind,x.ref),x.ref]));
    let presence,routes;
    try{
@@ -1379,6 +1386,7 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
      }
     }catch{out.unverified+=entries.length}
    }
+   if(out.status!=="DETACHED_POST_SWEEP_HOLD")page.advance();
    return finish();
   }finally{running=false}
  };

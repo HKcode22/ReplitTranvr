@@ -127,6 +127,14 @@ test("W064/W065: automatic review refuses uncommissioned roster and invalid arch
  assert.equal(unknown.unverified,3);assert.equal(unknown.issued,0);assert.equal(issued,2);
  const omitted=await issueReviewedPreProofBatch({...batched,readExistingProofBatch:async()=>new Map()});
  assert.equal(omitted.unverified,3);assert.equal(issued,2);
+ const beforeReads=reads;
+ const firstHold=await issueReviewedPreProofBatch({...batched,assertCommissioned:async()=>{throw Error("fixture commissioning read unavailable")}});
+ assert.equal(firstHold.status,"PRE_REVIEW_COMMISSIONING_UNAVAILABLE");assert.equal(firstHold.issued,0);assert.equal(reads,beforeReads);
+ let checks=0;
+ const midHold=await issueReviewedPreProofBatch({...batched,assertCommissioned:async()=>{if(++checks===2)throw Error("fixture commissioning read unavailable");return true}});
+ assert.equal(midHold.status,"PRE_REVIEW_COMMISSIONING_UNAVAILABLE");assert.equal(midHold.issued,0);assert.equal(midHold.processed,0);
+ const next=await issueReviewedPreProofBatch(batched);
+ assert.equal(next.alreadyVerified,1);assert.equal(next.unverified,2);assert.equal(issued,3);
 });
 
 test("S024 W076: actual conditional proof requires exact signed prospective timing; historical floor stays 900s",()=>{
