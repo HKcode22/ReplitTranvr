@@ -1,9 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 function fixture(overrides={}){
  const events=[],claim={opportunityId:"q1",attemptId:"a1",status:"RESERVED_COMMITTED"};
- const counts={originalId:"original1",memberCount:12,eligibleCount:8,enqueuedCount:8};
+ const counts={originalId:"original1",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:8};
  const port={
   reserveOriginalOnce:async()=>{events.push("reserve");return claim},
   requestOriginalOnce:async()=>{events.push("request");return {...claim,httpStatus:200,body:Buffer.from("synthetic exact original")}},
@@ -52,3 +53,5 @@ test("F048: failed provider outcome write is not silently marked complete",async
  const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,httpStatus:204});let writes=0;f.port.recordOutcomeOnce=async()=>{writes++;throw Error("uncertain outcome ACK")};
  assert.deepEqual(await collectOriginalOnce("q1",f.port),{status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification:"PROVIDER_NO_CONTENT"});assert.equal(writes,1);
 });
+
+test("F026/F048: correct counts with substituted original bytes fail independent readback",async()=>{const f=fixture();f.port.readIndependentOriginalAndEnrollment=async()=>({...f.claim,...f.counts,originalSha256:"0".repeat(64),status:"VERIFIED_COMMIT"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY")});

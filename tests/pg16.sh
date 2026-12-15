@@ -12,17 +12,17 @@ expect "select current_database()||':'||(current_setting('server_version_num')::
 "${P[@]}" <<'SQL'
 INSERT INTO uv022_test.study VALUES ('incident',false,false,1004,1000),('independent',true,false,1002,1000),('concurrency',false,false,1002,1000),('rollback',false,false,1002,1000);
 INSERT INTO uv022_test.opportunity VALUES
- ('incident','q1',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true),
- ('incident','q2',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',3,true,true),
- ('incident','expired',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',2,true,true),
- ('concurrency','same',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true),
- ('rollback','q',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true);
+ ('incident','q1',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,1200,1800),
+ ('incident','q2',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',3,true,true,1200,1800),
+ ('incident','expired',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',2,true,true,1200,1800),
+ ('concurrency','same',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,1200,1800),
+ ('rollback','q',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,1200,1800);
 INSERT INTO uv022_test.temporary_original
  SELECT 'incident','primary','old-'||g,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,false FROM generate_series(1,55) g;
 INSERT INTO uv022_test.temporary_original VALUES
  ('incident','primary','fresh',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours',true,true,false),
  ('independent','private','predeadline',clock_timestamp()-interval '1 minute',clock_timestamp()+interval '30 minutes',true,true,false),
- ('independent','private','uncertain',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,true),
+ ('independent','private','uncertain',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,true,1200,1800),
  ('independent','research','blocked',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,false,false);
 SQL
 # Real atomic reservation refuses the exact UV020 incident count.
@@ -66,19 +66,27 @@ expect "select count(*) from uv022_test.reservation where study_id='rollback'" 0
 expect "select remaining_units from uv022_test.study where id='rollback'" 1002
 echo 'UV022_PG16_RETENTION_RESERVATION_REGRESSIONS_PASS_NO_PROVIDER'
 
-# F026/F048: real database commit binds a synthetic original identity and
-# registers eligible candidates atomically. Rollback leaves neither half.
-expect "select uv022_test.bind_and_enqueue('incident','q2','unreserved',12,array['m1'])" NO_COMMITTED_RESERVATION
-expect "select uv022_test.bind_and_enqueue('incident','q1','original1',12,array(select 'member-'||g from generate_series(1,8) g))" BOUND_AND_ENQUEUED_TEST_ONLY
+# F026/F048: exact bytes and eligible candidates committed in one transaction.
+expect "select uv022_test.bind_and_enqueue('incident','q2','unreserved',decode('6162','hex'),12,array['m1'])" NO_COMMITTED_RESERVATION
+expect "select uv022_test.bind_and_enqueue('incident','q1','original1',decode('6162','hex'),12,array['m1'])" NO_DISPATCH_CLAIM
+expect "select uv022_test.claim_dispatch('incident','q1')" DISPATCH_CLAIMED_TEST_ONLY
+expect "select uv022_test.claim_dispatch('incident','q1')" HOLD_NO_REPLAY
+expect "select uv022_test.bind_and_enqueue('incident','q1','original1',decode('6162','hex'),12,array(select 'member-'||g from generate_series(1,8) g))" BOUND_AND_ENQUEUED_TEST_ONLY
 expect "select member_count||':'||eligible_count from uv022_test.source_binding where study_id='incident' and opportunity_id='q1'" 12:8
 expect "select count(*) from uv022_test.pre_candidate where study_id='incident' and opportunity_id='q1'" 8
-expect "select uv022_test.bind_and_enqueue('incident','q1','original2',12,array['m1'])" HOLD_NO_REPLAY
+expect "select uv022_test.bind_and_enqueue('incident','q1','original2',decode('6162','hex'),12,array['m1'])" HOLD_NO_REPLAY
 expect "select uv022_test.reserve_source('rollback','q')" RESERVED_TEST_ONLY
-q "begin; select uv022_test.bind_and_enqueue('rollback','q','rollback-original',2,array['m1','m2']); rollback;" >/dev/null
+expect "select uv022_test.claim_dispatch('rollback','q')" DISPATCH_CLAIMED_TEST_ONLY
+q "begin; select uv022_test.bind_and_enqueue('rollback','q','rollback-original',decode('6162','hex'),2,array['m1','m2']); rollback;" >/dev/null
 expect "select count(*) from uv022_test.source_binding where study_id='rollback'" 0
 expect "select count(*) from uv022_test.pre_candidate where study_id='rollback'" 0
-if q "select uv022_test.bind_and_enqueue('rollback','q','invalid',2,array['m1','m1'])" >/dev/null 2>&1; then echo 'Duplicate candidate accepted' >&2; exit 1; fi
+expect "select count(*) from uv022_test.temporary_original where study_id='rollback'" 0
+expect "select count(*) from uv022_test.source_outcome where study_id='rollback'" 0
+if q "select uv022_test.bind_and_enqueue('rollback','q','invalid',decode('6162','hex'),2,array['m1','m1'])" >/dev/null 2>&1; then echo 'Duplicate candidate accepted' >&2; exit 1; fi
 expect "select count(*) from uv022_test.source_binding where study_id='rollback'" 0
-expect "select uv022_test.bind_and_enqueue('rollback','q','valid',2,array['m1','m2'])" BOUND_AND_ENQUEUED_TEST_ONLY
+expect "select uv022_test.bind_and_enqueue('rollback','q','valid',decode('6162','hex'),2,array['m1','m2'])" BOUND_AND_ENQUEUED_TEST_ONLY
 expect "select count(*) from uv022_test.pre_candidate where study_id='rollback'" 2
 echo 'UV022_PG16_ATOMIC_SOURCE_ENROLLMENT_PASS_NO_PROVIDER'
+# Fixture-only setup for real distinct login connections and loopback HTTP.
+q "insert into uv022_test.study values('http-fixture',false,false,1006,1000); insert into uv022_test.opportunity values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
+node tests/pg16-source.mjs

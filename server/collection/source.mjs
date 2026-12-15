@@ -2,6 +2,7 @@
 // Production ports must bind existing protected roles, actual signed scope,
 // database clock, rights, STOP and the irreversible reservation ledger.
 // No automatic retry, provider credentials, scheduler or independent signer.
+import {createHash} from "node:crypto";
 import {classifySource} from "./policy.mjs";
 const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256;
 const safeCount=x=>Number.isSafeInteger(x)&&x>=0;
@@ -34,12 +35,13 @@ export async function collectOriginalOnce(opportunityId,port){
  if(!Buffer.isBuffer(response.body)||!response.body.length)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
  // One atomic commit of the exact original and its eligible PRE candidate
  // work. A queue descriptor is not a verified PRE or a scientific fragment.
+ const originalSha256=createHash("sha256").update(response.body).digest("hex");
  let ack;
  try{ack=await port.bindOriginalAndEnqueueOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
  let read;
  try{read=await port.readIndependentOriginalAndEnrollment(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
- if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
+ if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
   return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
  return {status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false};
 }
