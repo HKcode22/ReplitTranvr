@@ -37,6 +37,7 @@ test("F026 S012 S019: exact signed scope, no inferred standalone authority, conf
  const bad=db({badPin:true});await assert.rejects(run(bad,[entry("3")]),/ENROLLMENT_FUNCTION_CONTRACT/);assert.equal(bad.calls.length,0);
 });
 test("F048: unknown registration acknowledgement is not success and same authenticated ENSURE reconciles",async()=>{
- const d=db({fault:true}),r=await run(d,[entry("1"),entry("2")]);assert.equal(r.uncertain,1);assert.equal(r.newlyRegistered,0);assert.equal(r.deferred,1);
- const again=await run(d,[entry("1")]);assert.equal(again.alreadyRegistered,1);assert.equal(d.ledger.size,1);
+ const d=db({fault:true}),items=[entry("1"),entry("2")],r=await run(d,items);assert.equal(r.uncertain,1);assert.equal(r.newlyRegistered,0);assert.equal(r.deferred,1);
+ const attempted=items.find(e=>JSON.parse(e.bytes.toString("utf8")).prePermit.flightInstanceId===d.calls[0][2]);assert.ok(attempted);
+ const again=await run(d,[attempted]);assert.equal(again.alreadyRegistered,1);assert.equal(d.ledger.size,1);
 });
