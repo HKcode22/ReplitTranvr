@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
+import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent} from "../scripts/uv022-source-runtime.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
@@ -249,4 +250,14 @@ test("C009/S009: exact SOURCE limits share role-plan pin; no commissioned child 
  let opened=0;
  const result=await runProtectedStoredSourceChild({ports:{get(){opened++;throw Error("forbidden")},commission:async()=>false},reader:{trust:{},scope:{}},credential:"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal});
  assert.equal(result.status,"HOLD_SCOPE_OR_STOP");assert.equal(opened,0);
+});
+
+test("F015/S040: retention executable returns nonzero for held or historical deadline evidence",()=>{
+ const exit=x=>retentionWakeExitCode(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:x}));
+ assert.equal(exit({status:"NO_DUE_WORK",dueCount:0,removed:1}),0);
+ assert.equal(exit({status:"RETENTION_VERIFY_ONLY",dueCount:0}),0);
+ for(const x of [{status:"RETENTION_VERIFY_ONLY",dueCount:7},{status:"NO_DUE_WORK",dueCount:1},{status:"NO_DUE_WORK"},{status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2}])assert.equal(exit(x),2);
+ assert.equal(retentionWakeExitCode({status:"UNKNOWN"}),2);
+ const attempted=spawnSync(process.execPath,[new URL("../scripts/uv022-retention-runtime.mjs",import.meta.url).pathname,"--once"],{env:{PATH:process.env.PATH},encoding:"utf8"});
+ assert.equal(attempted.status,2);assert.match(attempted.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
 });

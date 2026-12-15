@@ -2,7 +2,11 @@
 // protected primary expiry job. No branch workflow or schedule added.
 // Reuse the exact historical owner admission and complete SQL/ACL verifier.
 import {execFileSync} from "node:child_process";
+import {pathToFileURL} from "node:url";
 import {runAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+// The aggregate classifier is the single exit-code authority. Do not
+// reimplement an older per-lane predicate and lose due-count holds.
+export const retentionWakeExitCode=r=>["RETENTION_WAKE_COMPLETE","RETENTION_WAKE_VERIFY_ONLY_NO_DELETION"].includes(r?.status)?0:2;
 async function main(){
  const env=process.env;
  if(process.argv.length!==3||process.argv[2]!=="--once"||env.GITHUB_ACTIONS!=="true"||env.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||env.GITHUB_REF!=="refs/heads/main"||!/^[a-f0-9]{40}$/.test(env.GITHUB_SHA??"")||env.P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA!==env.GITHUB_SHA)throw Error("PROTECTED_MAIN_REQUIRED");
@@ -15,7 +19,7 @@ async function main(){
  try{
   const r=await runAdmittedRetentionWake({admission,endpointSha256:env.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256,verifyActor:verifyP5PrimaryExpiryActor,signal:controller.signal});
   console.log(JSON.stringify(r));
-  if(Object.values(r.lanes).some(x=>!["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status)||x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.hardOverdue>0||x.foreignHardOverdue>0||x.deletionStopUnresolved===true||x.invalid>0))process.exitCode=2;
+  process.exitCode=retentionWakeExitCode(r);
  }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop)}
 }
-main().catch(()=>{console.error("UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY");process.exitCode=2});
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main().catch(()=>{console.error("UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY");process.exitCode=2});

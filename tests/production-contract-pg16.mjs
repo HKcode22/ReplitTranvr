@@ -589,6 +589,15 @@ try{
  assert.equal(recoveredPage.length,1);assert.equal(recoveredPage[0].approvalSha256,actualApproval.approvalSha256);
  assert.equal(recoveredPage[0].mode,"RECONCILE_ONLY");
  console.log("UV022_AUTHENTIC_SETTLEMENT_PAGE_TRANSIENT_READ_RECOVERY_NO_ATTEMPT_PASS");
+ // A commissioning refusal during an otherwise valid selection is not
+ // an empty page. Recover with the same selector; no marker is consumed.
+ let admittedCalls=0,holdSelection=true;
+ const heldSelector=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",assertCommissioned:async()=>!holdSelection||++admittedCalls<2});
+ await assert.rejects(()=>heldSelector(args),/DETACHED_SETTLEMENT_SELECTION_HELD/);
+ holdSelection=false;
+ const heldRecovered=await heldSelector(args);
+ assert.equal(heldRecovered.length,1);assert.equal(heldRecovered[0].approvalSha256,actualApproval.approvalSha256);
+ console.log("UV022_AUTHENTIC_SETTLEMENT_COMMISSIONING_HOLD_RECOVERS_NO_ATTEMPT_PASS");
  const first=await denied(args);assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,actualApproval.approvalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
  const archivePath=kind=>"data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:"+kind+":v1").slice(0,16)+hash(JSON.stringify([kind,manifest,approvalRef.runDayIndex,ref.groupId])).slice(0,48)+".json";
  const markerPath=archivePath("DETACHED_CONDITIONAL_ATTEMPT");

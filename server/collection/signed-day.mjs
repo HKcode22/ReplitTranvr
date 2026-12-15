@@ -1234,17 +1234,17 @@ export function createProductionDetachedPostRouteReader(config){
   const select=async({limit,excludePacketIds=[],signal:callerSignal})=>{
    need(!running&&!claiming&&int(limit,1,96)&&Array.isArray(excludePacketIds)&&typeof callerSignal?.aborted==="boolean","DETACHED_SETTLEMENT_SELECTOR_INPUT");running=true;selected.clear();
    try{
-    if(!await admitted(callerSignal))return [];
+    need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
-    if(!await admitted(callerSignal))return [];
+    need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     if(!rows.length){page.advance();return []}
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
-    if(batch.status==="RETAINED_FRAGMENT_HOLD"||!await admitted(callerSignal))return [];
+    need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     if(!batch.privateFragments?.length){page.advance();return []}
     const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
     const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
     for(const row of rows){
-     if(!await admitted(callerSignal)){selected.clear();return []}
+     if(!await admitted(callerSignal)){selected.clear();need(false,"DETACHED_SETTLEMENT_SELECTION_HELD")}
      try{
       const fragment=fragments.get(row.ref.reference.rowId);if(!fragment)continue;
       const checked=compiled.authority.assemble(row.ref,row.wire,fragment,now),id=checked.bundle.packet.packetId;
@@ -1253,7 +1253,7 @@ export function createProductionDetachedPostRouteReader(config){
       selected.set(id,{row,checked});
      }catch{/* Independent invalid or expired fragment is not a label. */}
     }
-    if(!await admitted(callerSignal)){selected.clear();return []}
+    if(!await admitted(callerSignal)){selected.clear();need(false,"DETACHED_SETTLEMENT_SELECTION_HELD")}
     page.advance();
     for(const {checked} of selected.values())out.push(mode==="SETTLE"?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
     return out;

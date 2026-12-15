@@ -530,22 +530,25 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
  return Object.freeze({intervalMs,tick:async()=>{
   need(!running,"SETTLEMENT_LANE_OVERLAP");running=true;
   const out={status:"POST_TICK_COMPLETE",selected:0,processed:0,verified:0,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,providerCalls:0,databaseWrites:0,outcomes:{}};
-  const finish=status=>Object.freeze({...out,status,outcomes:Object.freeze(out.outcomes)});
+  const finish=status=>Object.freeze({...out,status,pending:pending.size,outcomes:Object.freeze(out.outcomes)});
   const outcome=k=>{out.outcomes[k]=(out.outcomes[k]??0)+1};
   const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
   try{
    if(signal.aborted)return finish("POST_STOPPED");
    if(!await admitted())return finish("POST_SETTLEMENT_COMMISSIONING_HELD");
    let entries;
-   try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...deferred])],signal})}catch{return finish("POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
+   // A failed member yields to peers for exactly one successful scan,
+   // not until the whole roster eventually becomes empty.
+   const excludedDeferred=new Set(deferred);
+   try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...excludedDeferred])],signal})}catch{return finish("POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
    if(!Array.isArray(entries)||entries.length>limit)return finish("POST_SETTLEMENT_SELECTION_INVALID");
    out.selected=entries.length;
+   deferred.clear();
    if(!entries.length){
     // The bounded selection intentionally skips local unresolved attempts
     // for one wake. This is not evidence that the durable attempt was
     // reconciled, or that an authority-held candidate ceased to exist.
-    const pendingReadback=pending.size>0,authorityDeferred=deferred.size>0;
-    deferred.clear();
+    const pendingReadback=pending.size>0,authorityDeferred=excludedDeferred.size>0;
     return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":"NO_DUE_WORK");
    }
    const candidates=new Map(),conflicts=new Set();
@@ -557,7 +560,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
      const v=validateCanonicalConditionalBundle(policy,e.bundle),id=v.packetId,key=researchDigest([v.bundleSha256,e.approvalSha256]);
      const known=verified.get(id)??pending.get(id);
      if(known!==undefined&&known!==key){conflicts.add(id);candidates.delete(id);out.rejected++;continue}
-     if(verified.has(id)||deferred.has(id)){out.locallyHeld++;continue}
+     if(verified.has(id)||excludedDeferred.has(id)){out.locallyHeld++;continue}
      if(conflicts.has(id)){out.rejected++;continue}
      const prior=candidates.get(id);
      if(prior){
@@ -599,7 +602,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    }
    // Keep successful independent settlements, but do not present a
    // partially rejected or uncertain page as a clean entire wake.
-   return finish(signal.aborted?"POST_STOPPED":out.unverified||out.rejected||out.conflicts||out.locallyHeld?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"POST_TICK_COMPLETE");
+   return finish(signal.aborted?"POST_STOPPED":out.unverified||out.rejected||out.conflicts||out.locallyHeld||pending.size||excludedDeferred.size?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"POST_TICK_COMPLETE");
   }finally{running=false}
  }});
 }

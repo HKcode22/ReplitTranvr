@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -65,4 +65,23 @@ test("W075: retained conditional validation rejects modified physical label, buc
  for(const modify of [b=>{b.conditional.physicalGateOutCertified=true},b=>{b.packet.rows[0].labelBuckets.delay_band=1},b=>{b.packet.rows[0].featureBuckets.dep_delta=99},b=>{b.paired.sourceMappingPersisted=true},b=>{b.conditional.rows[0].value=2}]){
   const bad=structuredClone(x.bundle);modify(bad);assert.throws(()=>validateCanonicalConditionalBundle(policy,bad),/UV022_PACKET_B_/);
  }
+});
+
+test("W075/F048/S019: bounded settlement deferral cannot starve pending readback behind valid peers",async()=>{
+ const s=scope("T-6h"),draft=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]);
+ const a={policySha256:h("policy"),reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre receipt"),postReceiptSha256:h("post receipt"),preCommitReceiptSha256:h("pre commit"),committedPostScopeSha256:h("post custody"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing T24"),originalPacketSha256:draft.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:1};
+ const entries=[0,1].map(i=>({mode:"SETTLE",bundle:buildStandaloneConditionalBundle(policy,stored(draft,randomUUID()),a).bundle,approvalSha256:h("fixture approval "+i),reviewedAtUtc:iso(Date.now()-1000),authorityExpiresAtUtc:iso(Date.now()+60000)}));
+ const ids=entries.map(e=>e.bundle.packet.packetId),pages=[],claims=[];
+ let reads=0,writes=0,failSelection=false;
+ const lane=createProductionConditionalSettlementLane({mode:"SETTLE",policy,signal:new AbortController().signal,intervalMs:100,limit:1,
+  reader:{connect:async()=>{reads++;throw Error("fixture readback unavailable")}},writer:{connect:async()=>{writes++;throw Error("must never write")}},
+  assertCommissioned:async()=>true,liveAdmission:async()=>true,
+  readReviewedBundles:async({excludePacketIds})=>{pages.push(excludePacketIds);if(failSelection)throw Error("temporary selection failure");return entries.filter(e=>!excludePacketIds.includes(e.bundle.packet.packetId)).slice(0,1)},
+  claimSelectedBundle:async e=>{const id=e.bundle.packet.packetId;claims.push(id);if(id===ids[0])throw Error("uncertain prior attempt");return "HOLD"}
+ });
+ const first=await lane.tick();assert.equal(first.pending,1);assert.equal(first.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ failSelection=true;assert.equal((await lane.tick()).status,"POST_SETTLEMENT_SELECTION_UNAVAILABLE");failSelection=false;
+ const peer=await lane.tick();assert.equal(peer.pending,1);assert.equal(peer.selected,1);assert.equal(peer.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ const recovery=await lane.tick();assert.equal(recovery.pending,1);assert.equal(reads,1);assert.equal(writes,0);
+ assert.deepEqual(claims,ids);assert.deepEqual(pages,[[],[ids[0]],[ids[0]],[ids[1]]]);
 });
