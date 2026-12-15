@@ -18,6 +18,7 @@ import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
+import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
@@ -532,7 +533,7 @@ try{
  await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED");
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
- const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:routeArchive.references,postSigningKey:postKey.privateKey,limit:8};
+ const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
  const reviewedBatch=await createStoredProductionDetachedSettlementSweep(sweepCfg)();
  assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
@@ -884,7 +885,21 @@ try{
   const got=await c.query("SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)",[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId]);
   assert.equal(got.rowCount,0);await c.query("ROLLBACK");
  }finally{c.release(true)}
+ // Genuine scoped reader and a synthetic exact T6 roster authentication
+ // for a member without a committed T6 task: neither proof nor raw reader
+ // may be contacted. Existing T24 facts are not relabeled as T6.
+ const pending=JSON.parse(entries.find(e=>JSON.parse(e.bytes.toString()).prePermit.flightInstanceId===expectedConditionalId).bytes.toString());
+ pending.schema="v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1";
+ pending.reviewArtifactSha256=hash("synthetic pending review");
+ delete pending.witnessReview;delete pending.phase7FieldProof;
+ const standaloneProtocol=hash("standalone prospective fixture"),v=pending.prePermit;
+ v.horizon="T-6h";delete v.reviewedT24WitnessReceipt;
+ v.reviewedStandaloneLaterNoT24={schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedOriginalResponseSha256:v.expectedSourceResponseSha256,reviewedNativeTSemanticsSha256:v.independentlyReviewedNativeTEvidenceSha256,reviewedProtocolSha256:standaloneProtocol,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true};
+ const pendingBytes=Buffer.from(JSON.stringify(pending));
+ const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>({authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}),readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},assertCommissioned:async()=>true,signal:routeSignal});
+ assert.equal(await readPending({bytes:pendingBytes,packetSha256:hash(pendingBytes)}),null);
  console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
+ console.log("UV022_AUTHENTIC_PENDING_T6_NO_RAW_OR_PROOF_READ_PASS");
  }
  // Fresh distinct synthetic original, not a replay or time-compressed
  // scientific label. Exact V0079/V0080/V0082 and V0083/V0129 are real.

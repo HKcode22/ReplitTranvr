@@ -1279,8 +1279,14 @@ export function createProductionDetachedPostRouteReader(config){
   const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION"});
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
   need(authority.scope.reviewedCodeSha===trust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
-  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal});
-  const compiled=compileDetachedSettlementArchive({trust,packetPolicy,associationTrust});let running=false;
+  const compiled=compileDetachedSettlementArchive({trust,packetPolicy,associationTrust});
+  const shouldIssue=async(ref,at)=>{
+   const path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
+   const presence=await readStoredReviewBatch(readerPool,compiled,preAttestationKind,new Map([[path,ref]]),signal,at,true);
+   return presence[0]?.state==="ABSENT";
+  };
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,shouldIssue,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal});
+  let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
    const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
@@ -1292,10 +1298,6 @@ export function createProductionDetachedPostRouteReader(config){
      if(signal.aborted)break;
      try{
       const e=await read(entry);if(!e){out.unverified++;continue}
-      const ref={reference:e.privateEvidence.reference,runDayIndex:e.privateEvidence.runDayIndex};
-      const path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
-      const presence=await readStoredReviewBatch(readerPool,compiled,preAttestationKind,new Map([[path,ref]]),signal,null,true);
-      if(presence[0]?.state!=="ABSENT"){if(presence[0]?.state!=="VERIFIED")out.unverified++;continue}
       const review=authority.issuePre({evidence:e,preSigningKey});
       if(review.issued!==1){out.unverified++;continue}
       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
@@ -1333,15 +1335,19 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    const presence=await readStoredReviewBatch(readerPool,compiled,settlementKind,selected,signal,page.observedAtMs,true);
    const absent=new Set(presence.filter(x=>x.state==="ABSENT").map(x=>x.ref.reference.groupId));
    const routes=await readRoutes({limit:routePins.length,observedAtUtc:new Date(page.observedAtMs).toISOString(),signal});
+   const dayByRequest=new Map(routePins.map(x=>[x.requestSha256,x.runDayIndex]));
    const groups=new Map();
    for(const row of due){
     if(!absent.has(row.ref.reference.groupId))continue;
     const m=row.wire.member,T=m.firstScheduledDepartureMs,W=T+7200000;
-    const candidates=routes.filter(r=>{const g=r.input.route;return g.airportIcao===m.originIcao&&utc(g.plannedSourceFromUtc)<=T&&T<utc(g.plannedSourceToUtc)&&utc(g.postDispatchEarliestUtc)>=T&&utc(g.postDispatchEarliestUtc)<=W;});
+    const dayRoutes=routes.filter(r=>dayByRequest.get(r.input.route.requestSha256)===row.ref.runDayIndex);
+    const expectedDayRoutes=routePins.filter(r=>r.runDayIndex===row.ref.runDayIndex).length;
+    const candidates=dayRoutes.filter(r=>{const g=r.input.route;return g.airportIcao===m.originIcao&&utc(g.plannedSourceFromUtc)<=T&&T<utc(g.plannedSourceToUtc)&&utc(g.postDispatchEarliestUtc)>=T&&utc(g.postDispatchEarliestUtc)<=W;});
     // If the configured exact authority contains an overlapping route
     // whose archive is absent, do not pretend the surviving route is unique:
-    // require a complete authenticated configured route set for this tick.
-    if(routes.length!==routePins.length||candidates.length!==1){out.unverified++;continue}
+    // require the complete authenticated set for this study day only.
+    // Missing/expired routes on a different day cannot veto this member.
+    if(dayRoutes.length!==expectedDayRoutes||candidates.length!==1){out.unverified++;continue}
     const r=candidates[0];
     let frame;try{frame=inspectDetachedPostReviewForCustody(r.input,r.trust,new Date(page.observedAtMs).toISOString()).privateFrameSha256}catch{out.unverified++;continue}
     const k=r.input.route.requestSha256;

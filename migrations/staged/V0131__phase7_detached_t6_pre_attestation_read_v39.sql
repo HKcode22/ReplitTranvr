@@ -22,7 +22,7 @@ CREATE FUNCTION phase7_private.read_detached_t6_pre_commit_v39(
  RETURNS TABLE(group_id uuid,row_id uuid,contract_sha256 text,profile_sha256 text,packet_sha256 text,packet_bytes bytea,
  task_receipt_sha256 text,verified_at_utc timestamptz,source_available_at_utc timestamptz,source_expires_at_utc timestamptz,
  source_body_sha256 text,source_population_query_id text,source_response_sha256 text,selected_native_t_utc timestamptz,
- config_sha256 text,selected_t_version text,origin_icao text,destination_icao text,operator_number text)
+ config_sha256 text,selected_t_version text,origin_icao text,destination_icao text,operator_number text,evidence_not_after_utc timestamptz)
  LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $read$
  DECLARE v_at timestamptz;
  BEGIN
@@ -35,7 +35,8 @@ CREATE FUNCTION phase7_private.read_detached_t6_pre_commit_v39(
  RETURN QUERY SELECT f.group_id,f.row_id,f.contract_sha256,f.profile_sha256,f.packet_sha256,f.packet_bytes,
  t.verified_receipt_sha256,t.verified_at_utc,r.available_at,b.source_expires_at_utc,
  b.decoded_original_body_sha256,b.population_query_id::text,b.response_hash,s.selected_t_milestone_utc,
- s.config_hash,s.selected_t_version,fp.dep_airport_icao,fp.arr_airport_icao,fp.flight_number
+ s.config_hash::text,s.selected_t_version::text,fp.dep_airport_icao::text,fp.arr_airport_icao::text,fp.flight_number::text,
+ least(s.prediction_cutoff_utc,b.source_expires_at_utc,l.expires_at_utc,pol.valid_until_utc,f.research_expiry_utc)
  FROM phase7_private.pre_source_link_v39 l
  JOIN phase7_private.pre_fragment_v39 f ON f.row_id=l.row_id
  JOIN clean.flight_snapshots s ON s.id=l.snapshot_id
