@@ -279,7 +279,7 @@ export function compileFidsSource(body,binding,originalId,retrievalMs){
    if(m.conditionalService&&route&&operator&&absentId(r.id)&&scope==="unknown"&&!knownOutOfScope(r)){
     const [flight,o,destIcao]=JSON.parse(route.key);
     if((serviceIndex.get(route.key)??[]).length===1){
-     canonical="leg:g5a:"+hash(JSON.stringify({protocol:"G5A_CONDITIONAL_IDLESS_OPERATOR_V2",frozenStudyStartUtc:m.conditionalService.cohortStartUtc,carrier:flight.slice(0,2),number:flight.slice(2),origin:o,destination:destIcao}));
+     canonical="leg:g5a:"+hash(JSON.stringify({protocol:"G5A_CONDITIONAL_IDLESS_OPERATOR_V2",frozenStudyStartUtc:m.conditionalService.cohortStartUtc,carrier:flight.slice(0,2),flightNumber:flight.slice(2),origin:o,destination:destIcao}));
      status="g5a_conditional_operator_composite_no_native_id";
     }else status="g5a_composite_duplicate_ambiguous";
    }else if(d==="departure"&&operator&&dep===frame.airportIcao){

@@ -134,6 +134,9 @@ try{
  assert.equal(await n("SELECT has_table_privilege($1,'clean.population_research_membership','INSERT')::int",[roleSource]),0);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE canonical_flight_instance_id LIKE 'leg:p5v1:%'"),1);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE canonical_flight_instance_id LIKE 'leg:g5a:%'"),1);
+ // Exact adopted identity preimage (not merely a successful prefix).
+ const expectedConditionalId="leg:g5a:"+hash(JSON.stringify({protocol:"G5A_CONDITIONAL_IDLESS_OPERATOR_V2",frozenStudyStartUtc:iso(service),carrier:"SQ",flightNumber:"789",origin:"WSSS",destination:"OMAA"}));
+ assert.equal((await row("SELECT canonical_flight_instance_id id FROM clean.flight_population WHERE flight_number='SQ789'")).id,expectedConditionalId);
  assert.equal(await n("SELECT count(*) FROM clean.flight_population WHERE codeshare_resolution_status='phase5_duplicate_provider_record_ambiguous'"),2);
  assert.equal((await collectOriginalOnce(query,a)).status,"HOLD_NO_REPLAY");assert.equal(requests,1);
 
