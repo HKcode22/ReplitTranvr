@@ -23,6 +23,7 @@ CREATE TABLE uv022_test.opportunity (
  fixture_rights_reviewed boolean NOT NULL,
  retention_eligible_seconds integer NOT NULL CHECK(retention_eligible_seconds>=0),
  retention_max_seconds integer NOT NULL CHECK(retention_max_seconds>retention_eligible_seconds),
+ route_kind text NOT NULL DEFAULT 'SOURCE' CHECK(route_kind IN ('SOURCE','POST')),
  PRIMARY KEY (study_id,id),
  CHECK (starts_at < ends_at)
 );
@@ -71,6 +72,7 @@ BEGIN
  IF EXISTS (SELECT 1 FROM uv022_test.temporary_original WHERE study_id=p_study AND hard_deadline_at<=at_clock) THEN RETURN 'HOLD_OVERDUE_RETENTION'; END IF;
  IF EXISTS (SELECT 1 FROM uv022_test.reservation WHERE study_id=p_study AND opportunity_id=p_id) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  IF at_clock<q.starts_at OR at_clock>=q.ends_at THEN RETURN 'OUTSIDE_ORIGINAL_WINDOW'; END IF;
+ IF q.route_kind='POST' AND NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  IF s.remaining_units-q.units<s.protected_floor THEN RETURN 'HOLD_BUDGET'; END IF;
  INSERT INTO uv022_test.reservation(study_id,opportunity_id,units,reserved_at) VALUES (p_study,p_id,q.units,at_clock);
  UPDATE uv022_test.study SET remaining_units=remaining_units-q.units WHERE id=p_study;
@@ -119,6 +121,7 @@ BEGIN
  IF a.dispatched_at IS NOT NULL THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  IF EXISTS (SELECT 1 FROM uv022_test.temporary_original WHERE study_id=p_study AND hard_deadline_at<=at_clock) THEN RETURN 'HOLD_OVERDUE_RETENTION'; END IF;
  IF at_clock<q.starts_at OR at_clock>=q.ends_at THEN RETURN 'OUTSIDE_ORIGINAL_WINDOW'; END IF;
+ IF q.route_kind='POST' AND NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  UPDATE uv022_test.reservation SET dispatched_at=at_clock WHERE study_id=p_study AND opportunity_id=p_id;
  RETURN 'DISPATCH_CLAIMED_TEST_ONLY';
 END $$;
@@ -184,6 +187,7 @@ BEGIN
  IF NOT q.fixture_rights_reviewed OR NOT q.fixture_scope_verified OR at_clock>=hard_at THEN RETURN 'HOLD_SOURCE_CUSTODY'; END IF;
  IF p_body IS NULL OR octet_length(p_body)=0 OR p_members IS NULL OR p_members<0 OR p_eligible IS NULL OR p_original IS NULL OR p_original='' THEN RAISE EXCEPTION 'INVALID_FIXTURE_MEMBERS'; END IF;
  n:=cardinality(p_eligible);
+ IF q.route_kind='POST' AND (n<>0 OR NOT uv022_test.live_post_scope(p_study,p_opportunity,at_clock)) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
  IF n>p_members OR EXISTS(SELECT 1 FROM unnest(p_eligible) AS m(k) WHERE k IS NULL OR k='') OR (SELECT count(DISTINCT k) FROM unnest(p_eligible) AS m(k))<>n THEN RAISE EXCEPTION 'INVALID_FIXTURE_MEMBERS'; END IF;
  -- All raw dependents in this prototype are in the same cascading boundary.
  -- No PRE-completion prerequisite; no lawful durable Packet B is stored here.
@@ -232,6 +236,7 @@ CREATE TABLE uv022_test.pre_scope (
  terms_sha256 text NOT NULL CHECK(terms_sha256~'^[a-f0-9]{64}$'),
  derived_review_sha256 text NOT NULL CHECK(derived_review_sha256~'^[a-f0-9]{64}$'),
  field_rules jsonb NOT NULL CHECK(jsonb_typeof(field_rules)='object'),
+ fixture_post_plan jsonb,
  PRIMARY KEY(study_id,opportunity_id,member_key),
  FOREIGN KEY(study_id,opportunity_id,member_key) REFERENCES uv022_test.pre_candidate ON DELETE CASCADE,
  FOREIGN KEY(study_id,cohort_bucket,split) REFERENCES uv022_test.cohort_split(study_id,cohort_bucket,split)
@@ -353,6 +358,149 @@ BEGIN
  RETURN OLD;
 END $$;
 CREATE TRIGGER discard_unverified_pre AFTER DELETE ON uv022_test.pre_review FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_unverified_pre();
+
+-- Detached POST fixture: the reviewed geometry is separately rights-scoped
+-- temporary custody, NOT an indefinitely retained identity map or a new paid
+-- opportunity. The production signer, real source rights and geometry remain
+-- unresolved. PRE and POST use the same reservation/dispatch/budget ledger.
+CREATE TABLE uv022_test.post_scope (
+ study_id text NOT NULL, opportunity_id text NOT NULL,
+ packet_id uuid NOT NULL UNIQUE REFERENCES uv022_test.packet_b(packet_id),
+ custody_lane text NOT NULL DEFAULT 'private' CHECK(custody_lane='private'),
+ custody_id text NOT NULL,
+ leg_key text NOT NULL, baseline_ms bigint NOT NULL,
+ rights_review_sha256 text NOT NULL CHECK(rights_review_sha256~'^[a-f0-9]{64}$'),
+ min_minutes numeric NOT NULL, max_minutes numeric NOT NULL CHECK(max_minutes>=min_minutes),
+ reviewed_minutes numeric,
+ PRIMARY KEY(study_id,opportunity_id),
+ FOREIGN KEY(study_id,opportunity_id) REFERENCES uv022_test.opportunity,
+ FOREIGN KEY(study_id,custody_lane,custody_id) REFERENCES uv022_test.temporary_original(study_id,lane,id) ON DELETE CASCADE
+);
+CREATE TABLE uv022_test.packet_outcome (
+ packet_id uuid PRIMARY KEY REFERENCES uv022_test.packet_b(packet_id),
+ revision_minutes numeric NOT NULL,
+ independently_verified boolean NOT NULL DEFAULT false
+);
+CREATE FUNCTION uv022_test.live_post_scope(p_study text,p_id text,p_clock timestamptz) RETURNS boolean LANGUAGE sql STABLE AS $$
+ SELECT EXISTS(SELECT 1 FROM uv022_test.post_scope d
+ JOIN uv022_test.temporary_original t ON (t.study_id,t.lane,t.id)=(d.study_id,d.custody_lane,d.custody_id)
+ WHERE d.study_id=p_study AND d.opportunity_id=p_id AND p_clock<t.hard_deadline_at AND NOT t.mutation_uncertain)
+$$;
+-- The fixture administrator preloads an exact prospective plan on the
+-- original PRE scope. A distinct review actor must bind that plan while PRE
+-- evidence is still accessible and independently verified.
+CREATE FUNCTION uv022_test.issue_detached_post(p_study text,p_pre text,p_member text,p_plan jsonb) RETURNS text
+LANGUAGE plpgsql AS $$
+DECLARE s uv022_test.pre_scope%ROWTYPE; v uv022_test.pre_review%ROWTYPE; b uv022_test.source_binding%ROWTYPE; q uv022_test.opportunity%ROWTYPE;
+ expiry timestamptz; at_clock timestamptz; base_at timestamptz; retire_at timestamptz; expires_at timestamptz;
+ keys text[]:=ARRAY['opportunityId','legKey','baselineMs','retireAfterMs','expiresMs','reviewSha256','minMinutes','maxMinutes','target'];
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO s FROM uv022_test.pre_scope WHERE study_id=p_study AND opportunity_id=p_pre AND member_key=p_member;
+ IF NOT FOUND OR s.horizon<>'T-6h' OR p_plan IS NULL OR s.fixture_post_plan IS DISTINCT FROM p_plan THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ IF jsonb_typeof(p_plan)<>'object' OR NOT(p_plan ?& keys) OR p_plan-keys<>'{}'::jsonb
+ OR p_plan->>'target' IS DISTINCT FROM 'conditional_schedule_revision'
+ OR coalesce(p_plan->>'reviewSha256','') !~ '^[a-f0-9]{64}$'
+ OR coalesce(p_plan->>'legKey','') !~ '^[a-z0-9-]+$'
+ OR coalesce(p_plan->>'baselineMs','') !~ '^[0-9]{1,13}$'
+ OR coalesce(p_plan->>'retireAfterMs','') !~ '^[0-9]{1,13}$'
+ OR coalesce(p_plan->>'expiresMs','') !~ '^[0-9]{1,13}$'
+ OR jsonb_typeof(p_plan->'minMinutes')<>'number' OR jsonb_typeof(p_plan->'maxMinutes')<>'number'
+ THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ SELECT * INTO v FROM uv022_test.pre_review WHERE study_id=p_study AND opportunity_id=p_pre AND member_key=p_member;
+ IF NOT FOUND OR v.verified_at IS NULL OR NOT EXISTS(SELECT 1 FROM uv022_test.packet_b p WHERE p.packet_id=v.packet_id AND p.study_id=p_study AND p.independently_verified) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ SELECT * INTO STRICT b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_pre;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
+ SELECT * INTO q FROM uv022_test.opportunity WHERE study_id=p_study AND id=p_plan->>'opportunityId';
+ IF NOT FOUND OR q.route_kind<>'POST' OR NOT q.fixture_scope_verified OR NOT q.fixture_rights_reviewed THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ at_clock:=clock_timestamp();
+ base_at:=to_timestamp((p_plan->>'baselineMs')::numeric/1000);
+ retire_at:=to_timestamp((p_plan->>'retireAfterMs')::numeric/1000);
+ expires_at:=to_timestamp((p_plan->>'expiresMs')::numeric/1000);
+ IF at_clock>=least(s.cutoff_at,expiry) OR v.verified_at>at_clock OR s.cutoff_at>=base_at OR base_at>q.starts_at OR q.starts_at<=at_clock
+ OR q.ends_at>retire_at OR retire_at>=expires_at OR (p_plan->>'minMinutes')::numeric>(p_plan->>'maxMinutes')::numeric THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.post_scope WHERE study_id=p_study AND (opportunity_id=q.id OR packet_id=v.packet_id)) OR EXISTS(SELECT 1 FROM uv022_test.reservation WHERE study_id=p_study AND opportunity_id=q.id) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ INSERT INTO uv022_test.temporary_original(study_id,lane,id,earliest_delete_at,hard_deadline_at,deletion_authorized,dependency_closure_verified,mutation_uncertain)
+ VALUES(p_study,'private','post-'||q.id,retire_at,expires_at,true,true,false);
+ INSERT INTO uv022_test.post_scope(study_id,opportunity_id,packet_id,custody_id,leg_key,baseline_ms,rights_review_sha256,min_minutes,max_minutes)
+ VALUES(p_study,q.id,v.packet_id,'post-'||q.id,p_plan->>'legKey',(p_plan->>'baselineMs')::bigint,p_plan->>'reviewSha256',(p_plan->>'minMinutes')::numeric,(p_plan->>'maxMinutes')::numeric);
+ RETURN 'DETACHED_REVIEWED_TEST_ONLY';
+END $$;
+-- Review the exact POST bytes, not a caller-supplied label. This parser is
+-- deliberately for synthetic fixture data; actual AeroDataBox field and leg
+-- semantics need independent review. The conditional target is never gate-out.
+CREATE FUNCTION uv022_test.issue_post_review(p_study text,p_id text,p_digest text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; p jsonb; expiry timestamptz; at_clock timestamptz; minutes numeric;
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id;
+ IF NOT FOUND THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ IF d.reviewed_minutes IS NOT NULL THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
+ IF NOT FOUND THEN RETURN 'NO_POST_ORIGINAL'; END IF;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
+ at_clock:=clock_timestamp();
+ IF at_clock>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,at_clock) OR b.bound_at<to_timestamp(d.baseline_ms::numeric/1000) OR b.bound_at>at_clock THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ IF p_digest IS DISTINCT FROM encode(sha256(b.body),'hex') THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ BEGIN p:=convert_from(b.body,'UTF8')::jsonb;
+ EXCEPTION WHEN data_exception THEN RETURN 'HOLD_POST_SCOPE'; END;
+ IF jsonb_typeof(p)<>'object' OR NOT(p ?& ARRAY['legKey','reportedRevisedMs','evidenceType'])
+ OR p-ARRAY['legKey','reportedRevisedMs','evidenceType']<>'{}'::jsonb
+ OR p->>'legKey' IS DISTINCT FROM d.leg_key OR p->>'evidenceType' IS DISTINCT FROM 'reported_schedule_revision'
+ OR jsonb_typeof(p->'reportedRevisedMs')<>'number' OR coalesce(p->>'reportedRevisedMs','') !~ '^[0-9]{1,13}$' THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ minutes:=((p->>'reportedRevisedMs')::numeric-d.baseline_ms)/60000;
+ IF minutes<d.min_minutes OR minutes>d.max_minutes THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ UPDATE uv022_test.post_scope SET reviewed_minutes=minutes WHERE study_id=p_study AND opportunity_id=p_id;
+ RETURN 'POST_REVIEWED_TEST_ONLY';
+END $$;
+CREATE FUNCTION uv022_test.reviewed_post_value(p_study text,p_id text) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('packetId',d.packet_id,'targetKind','conditional_schedule_revision','state','observed','valueMinutes',d.reviewed_minutes)
+ FROM uv022_test.post_scope d WHERE d.study_id=p_study AND d.opportunity_id=p_id AND d.reviewed_minutes IS NOT NULL
+$$;
+CREATE FUNCTION uv022_test.commit_reviewed_post(p_study text,p_id text) RETURNS text LANGUAGE plpgsql AS $$
+DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; expiry timestamptz; at_clock timestamptz;
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id;
+ IF NOT FOUND OR d.reviewed_minutes IS NULL THEN RETURN 'NO_POST_REVIEW'; END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id) THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
+ IF NOT FOUND THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
+ at_clock:=clock_timestamp();
+ IF at_clock>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN 'HOLD_POST_SCOPE'; END IF;
+ INSERT INTO uv022_test.packet_outcome(packet_id,revision_minutes) VALUES(d.packet_id,d.reviewed_minutes);
+ IF clock_timestamp()>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,clock_timestamp()) THEN RAISE EXCEPTION 'POST_CUSTODY_ELAPSED'; END IF;
+ RETURN 'COMMITTED';
+END $$;
+CREATE FUNCTION uv022_test.verify_reviewed_post(p_study text,p_id text) RETURNS jsonb LANGUAGE plpgsql AS $$
+DECLARE d uv022_test.post_scope%ROWTYPE; b uv022_test.source_binding%ROWTYPE; v uv022_test.packet_outcome%ROWTYPE; expiry timestamptz; at_clock timestamptz;
+BEGIN
+ PERFORM 1 FROM uv022_test.study WHERE id=p_study FOR UPDATE;
+ SELECT * INTO d FROM uv022_test.post_scope WHERE study_id=p_study AND opportunity_id=p_id;
+ IF NOT FOUND OR d.reviewed_minutes IS NULL THEN RETURN NULL; END IF;
+ SELECT * INTO b FROM uv022_test.source_binding WHERE study_id=p_study AND opportunity_id=p_id;
+ IF NOT FOUND THEN RETURN NULL; END IF;
+ SELECT * INTO v FROM uv022_test.packet_outcome WHERE packet_id=d.packet_id;
+ IF NOT FOUND OR v.revision_minutes IS DISTINCT FROM d.reviewed_minutes THEN RETURN NULL; END IF;
+ SELECT hard_deadline_at INTO STRICT expiry FROM uv022_test.temporary_original WHERE (study_id,lane,id)=(p_study,b.custody_lane,b.original_id);
+ at_clock:=clock_timestamp();
+ IF at_clock>=expiry OR NOT uv022_test.live_post_scope(p_study,p_id,at_clock) THEN RETURN NULL; END IF;
+ UPDATE uv022_test.packet_outcome SET independently_verified=true WHERE packet_id=d.packet_id;
+ RETURN uv022_test.reviewed_post_value(p_study,p_id);
+END $$;
+CREATE FUNCTION uv022_test.read_conditional_bundle(p_study text,p_packet uuid) RETURNS jsonb LANGUAGE sql STABLE AS $$
+ SELECT jsonb_build_object('pre',b.packet,'outcome',jsonb_build_object('targetKind','conditional_schedule_revision','state','observed','valueMinutes',o.revision_minutes))
+ FROM uv022_test.packet_b b JOIN uv022_test.packet_outcome o USING(packet_id)
+ WHERE b.study_id=p_study AND b.packet_id=p_packet AND b.independently_verified AND o.independently_verified
+$$;
+CREATE FUNCTION uv022_test.discard_unverified_post() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ DELETE FROM uv022_test.packet_outcome WHERE packet_id=OLD.packet_id AND NOT independently_verified;
+ RETURN OLD;
+END $$;
+CREATE TRIGGER discard_unverified_post AFTER DELETE ON uv022_test.post_scope FOR EACH ROW EXECUTE FUNCTION uv022_test.discard_unverified_post();
+
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.
 CREATE ROLE uv022_fixture_owner NOLOGIN;
@@ -389,3 +537,7 @@ GRANT EXECUTE ON FUNCTION uv022_test.read_source_evidence(text,text),uv022_test.
 GRANT EXECUTE ON FUNCTION uv022_test.issue_pre_review(text,text,text,text,jsonb) TO uv022_fixture_review;
 GRANT EXECUTE ON FUNCTION uv022_test.read_reviewed_pre(text,text,text),uv022_test.commit_reviewed_pre(text,text,text) TO uv022_fixture_preserve;
 GRANT EXECUTE ON FUNCTION uv022_test.read_independent_pre(text,text,text,uuid),uv022_test.read_durable_packet(text,uuid) TO uv022_fixture_reader;
+
+GRANT EXECUTE ON FUNCTION uv022_test.issue_detached_post(text,text,text,jsonb),uv022_test.issue_post_review(text,text,text) TO uv022_fixture_review;
+GRANT EXECUTE ON FUNCTION uv022_test.reviewed_post_value(text,text),uv022_test.commit_reviewed_post(text,text) TO uv022_fixture_preserve;
+GRANT EXECUTE ON FUNCTION uv022_test.verify_reviewed_post(text,text),uv022_test.read_conditional_bundle(text,uuid) TO uv022_fixture_reader;
