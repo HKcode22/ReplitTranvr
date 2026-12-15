@@ -453,7 +453,7 @@ async function readSourceOriginal({binding:p,pool,expected=null},pre){
  }
  function preparedBaseMaterial(scope,draft,observed,lease){
   const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);
-  return Object.freeze({buildAt(issuedAtUtc){
+  return Object.freeze({observedAtUtc:new Date(observed).toISOString(),buildAt(issuedAtUtc){
    const issued=utc(issuedAtUtc);
    if(issued<observed||issued+2000>=Math.min(cutoff,expiry,lease))fail("PRE_MATERIAL_CLOCK");
    const selection=selectBoundPreFeatures({memberKey:scope.flightInstanceId,horizon:scope.horizon,selectedNativeTUtc:scope.selectedNativeTUtc,cutoffUtc:scope.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:scope.sourceResponseSha256});

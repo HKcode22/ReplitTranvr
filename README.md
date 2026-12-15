@@ -107,3 +107,6 @@ The PRE worker compiles its one protected Packet B policy and reviewer key once,
 
 
 The restricted PRE queue now uses the existing SOURCE readback and real original membership to derive base material, instead of accepting a caller-built `prepare` function. It binds the already reviewed permit, exact historical SOURCE binding and actual current source custody. The protected caller still supplies a read-only lookup for the previously admitted binding and real independent roster/proof authority. No provider call, new module or database grant. Authentic positive integration and foreign-source rejection submitted for CI; no production activation.
+
+
+PRE material is checked against the signed proof before durable write-start and again at the actual issue clock. Overlapping invocations for one in-process claim cannot enter two writes. Existing durable queue recovery remains authoritative. Authentic regression now includes a signed but mismatched conditional field and overlapping native invocations. CI pending.

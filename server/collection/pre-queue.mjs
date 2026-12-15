@@ -90,6 +90,9 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
   async preserve(claim){
    const state=issued.get(claim);need(state,"UNKNOWN_CLAIM");
    if(state.started||state.finished)return hold("HOLD_NO_REPLAY");
+   if(state.running)return hold("PRE_CLAIM_ALREADY_PROCESSING");
+   state.running=true;
+   try{
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    const proof=state.proof;
    if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
@@ -100,6 +103,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     prepared=await prepareProductionPreMaterial({binding,pool:sourcePool,claim,permit:state.permit});
     if(!prepared)return hold("PRE_ORIGINAL_UNAVAILABLE");
    }catch{return hold("PRE_SOURCE_UNVERIFIED")}
+   // Verify the exact source-derived selection BEFORE durable write-start.
+   // An independently signed but nonmatching field is a known review hold,
+   // not an unknown scientific write. Rebind again at the actual issue clock.
+   try{const m=prepared.buildAt(prepared.observedAtUtc);matchMaterial(claim,m.scope);proof.bindFeatures(m.features,prepared.observedAtUtc,claim.sourceExpiresAtUtc);}catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    // Once the start call may have run, never call it or the writer again
    // for this claim. The real queue watchdog owns durable recovery.
@@ -137,6 +144,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    if(ack!==true)return hold("PRE_QUEUE_ACK_UNVERIFIED_NO_REPLAY");
    state.finished=true;const result={status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,labelQualified:false,providerCalls:0};
    Object.defineProperty(result,"privateReceipt",{value:receipt,enumerable:false});return Object.freeze(result);
+   }finally{state.running=false;}
   }
  });
 }
