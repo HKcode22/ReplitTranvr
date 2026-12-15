@@ -79,6 +79,7 @@ test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress de
  for(const x of [
   {...base,outcomeAcknowledged:false},
   {...base,originalVerified:true},
+  {...base,originalVerified:undefined},
   {...base,httpStatus:503},
   {...base,status:"HOLD_NO_REPLAY"},
   {...base,status:"SOURCE_ORIGINAL_VERIFIED"},

@@ -350,6 +350,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   let before;
   try{before=await status()}catch{return {status:"RETENTION_STATUS_UNAVAILABLE",removed:0};}
   let current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
+  const seenRuns=new Set();
   const report=s=>({status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid});
   if(before.deletionStopUnresolved||before.invalid)return report("RETENTION_HOLD");
   for(let i=0;i<maxBatches&&current.due>0;i++){
@@ -360,6 +361,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     await expiryTransaction(writer,"writer",async c=>{
      const args=[...scope,limit];
      batch=expirySweep(lane,one(await c.query("SELECT "+prefix+"sweep_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v,limit,current);
+     if(seenRuns.has(batch.runId))fail("DUPLICATE_EXPIRY_SWEEP_RUN");
      commitAttempted=true;
     });ack=true;
    }catch{
@@ -380,9 +382,9 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     }catch{stop=false;}
     return report(stop?"DELETION_STOP_RECORDED_NO_REPLAY":"DELETION_STOP_UNVERIFIED_NO_REPLAY");
    }
-   removed+=batch.removed;batches++;
+   seenRuns.add(batch.runId);removed+=batch.removed;batches++;
    try{current=await status();}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
-   if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+   if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)||lane==="private"&&current.claims<batch.claimsPreserved){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(lane==="primary"){
     deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
     if(batch.originalsCleared>0){
@@ -391,7 +393,16 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     }
    }else deadlineEvidenceHold||=current.hard>0||Boolean(current.foreignHard)||Boolean(batch.hardDueAtSweep);
    if(current.deletionStopUnresolved||current.invalid)return report("RETENTION_HOLD");
-   if(!batch.removed)break;
+   if(!batch.removed){
+    // Match the already-reviewed historical bounded retention behavior:
+    // an acknowledged, independently checked empty sweep can race a
+    // separate lawful cleanup + new due arrivals. Only a strictly newer
+    // census of fresh local due work can spend the next existing batch.
+    const cleanZero=ack&&!batch.nonempty&&(lane==="primary"?
+     batch.remainingEligibleAtCutoff===0&&batch.remainingHardDueAtCutoff===0:
+     batch.remainingDuePackets===0&&batch.remainingExpiredHeads===0&&(!Object.hasOwn(batch,"hardDueAtSweep")||batch.hardDueAtSweep===0));
+    if(!cleanZero||current.due===0||Date.parse(current.observedAtUtc)<=Date.parse(batch.observedAtUtc))break;
+   }
   }
   return report(current.due===0?"NO_DUE_WORK":removed>0?"RETENTION_REMAINS":"RETENTION_HOLD");
  };

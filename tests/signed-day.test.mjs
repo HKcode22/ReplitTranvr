@@ -351,3 +351,21 @@ test("C009/W064: protected proof actor binds only authenticated read roles and r
  assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,review:{...review,writerPool:sourcePool}},signal),/PRE_REVIEW_PROOF_CONFIG/);
  assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,trust:{...sourceTrust,expectedReaderSessionLogin:"foreign"}},signal),/PRE_REVIEW_ROLE_CONFIG/);
 });
+
+test("W076/S024: later PRE execution discovery honors the exact prospective earlier window without bypassing signed route time",async()=>{
+ const s=laterFixture(),index=JSON.parse(s.head.payload_bytes),route=index.entries[1],registry=s.packets.find(x=>x.kind==="LATER_PRE_DAY_REGISTRY"),reg=JSON.parse(registry.payload_bytes);
+ for(const [i,r] of s.packetsOnly.entries()){
+  const p=JSON.parse(r.payload_bytes);p.prePermit.selectedTNativeUtc=iso(T+21600000+600000);
+  r.payload_bytes=Buffer.from(JSON.stringify(p));r.content_sha256=hash(r.payload_bytes);
+  reg.entries[i].expectedPacketSha256=r.content_sha256;reg.entries[i].expectedSelectedTNativeUtc=p.prePermit.selectedTNativeUtc;
+ }
+ registry.payload_bytes=Buffer.from(JSON.stringify(reg));registry.content_sha256=hash(registry.payload_bytes);route.fileSha256=registry.content_sha256;
+ route.notBeforeUtc=iso(T-100);
+ const config={trust,scope:s.scope,runDayIndex:18,shardIndex:2,selectionPurpose:"PRE_EXECUTION"},prospectiveTiming={manifestSha256:config.scope.manifestSha256,protocolSha256:hash("timing protocol"),policySha256:hash("timing policy"),reviewSha256:hash("timing review"),reviewerFingerprintSha256:hash("timing reviewer")};
+ const opts={limit:96,signal:new AbortController().signal};
+ const open=extra=>createStoredProductionLaterPreInput({...config,...extra,pool:fixture({head:row(1,null,index.entries),packets:s.packets}).pool});
+ assert.equal((await open({}).readReviewedEntries(opts)).length,0);
+ assert.equal((await open({prospectiveTiming}).readReviewedEntries(opts)).length,2);
+ route.notBeforeUtc=iso(T+1000);
+ assert.equal((await open({prospectiveTiming}).readReviewedEntries(opts)).length,0);
+});
