@@ -1006,6 +1006,17 @@ try{
  await assert.rejects(sourceSink(wrongClaim,{httpStatus:204,classification:"PROVIDER_NO_CONTENT"}),/HTTP_OUTCOME_UNVERIFIED/);
  assert.equal(await readProductionHttpOutcome({kind:"SOURCE",readerPool:outcomeReader,reservationSha256:noSource.token,requestSha256:hash("wrong request")}),null);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
+ // Reproduce the actual PostgreSQL trigger with owner privileges: failed
+ // UPDATE/DELETE cannot erase the sole durable non-200 provider receipt.
+ const immutableReceipt=await row("SELECT reservation_sha256 FROM clean.phase5_http_non200_receipt_v39 ORDER BY reservation_sha256 LIMIT 1");
+ for(const mutation of [
+  "UPDATE clean.phase5_http_non200_receipt_v39 SET http_status=429 WHERE reservation_sha256=$1",
+  "DELETE FROM clean.phase5_http_non200_receipt_v39 WHERE reservation_sha256=$1"
+ ]){
+  await assert.rejects(q(mutation,[immutableReceipt.reservation_sha256]),/P5_IRREVERSIBLE_PHYSICAL_RESERVATION/);
+  assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
+ }
+ console.log("UV022_AUTHENTIC_V0130_RECEIPT_UPDATE_DELETE_IMMUTABLE_PASS");
  console.log("UV022_AUTHENTIC_V0130_SOURCE_204_POST_503_RESTRICTED_RECEIPTS_RESTART_READBACK_NO_PROVIDER_PASS");
 
 

@@ -79,6 +79,9 @@ test("F048: staged receipt/proof SQL is one transaction with intact exact digest
  const sql=readFileSync(new URL("../migrations/staged/V0130__phase5_http_non200_receipt_v39.sql",import.meta.url),"utf8");
  assert.equal((sql.match(/^BEGIN;$/gm)||[]).length,1);
  assert.equal((sql.match(/^COMMIT;$/gm)||[]).length,1);
+ // A non-200 receipt is an immutable original-attempt fact: a DELETE or
+ // UPDATE could erase the evidence needed to prevent retrospective replay.
+ assert.match(sql,/CREATE TRIGGER phase5_http_non200_immutable_v39 BEFORE UPDATE OR DELETE ON clean\.phase5_http_non200_receipt_v39/);
  const proof=sql.slice(sql.indexOf("CREATE FUNCTION clean.read_phase5_detached_reservation_proof_v39"));
  for(const name of ["p_manifest","p_request","p_rights","p_price","p_token","p_context","p_budget"])assert.ok(proof.includes(name+" !~ '^[a-f0-9]{64}$'"));
  assert.ok(proof.includes("p_run !~ '^[0-9]{5,25}$' OR p_run='00000'"));

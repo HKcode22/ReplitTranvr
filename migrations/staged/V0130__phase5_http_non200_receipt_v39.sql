@@ -26,7 +26,7 @@ REVOKE ALL ON clean.phase5_http_non200_receipt_v39 FROM PUBLIC;
 -- No body, airport, flight, source bytes, feature, or additional scientific
 -- mapping. Existing operational-ledger metadata lifetime needs reviewed
 -- scope; this migration does not authorize extending any raw retention.
-CREATE TRIGGER phase5_http_non200_immutable_v39 BEFORE UPDATE ON clean.phase5_http_non200_receipt_v39
+CREATE TRIGGER phase5_http_non200_immutable_v39 BEFORE UPDATE OR DELETE ON clean.phase5_http_non200_receipt_v39
  FOR EACH ROW EXECUTE FUNCTION clean.phase5_fids_attempt_immutable_v39();
 CREATE FUNCTION clean.record_phase5_http_non200_v39(p_kind text,p_reservation text,p_request text,p_status integer)
 RETURNS timestamptz LANGUAGE plpgsql VOLATILE SECURITY DEFINER
