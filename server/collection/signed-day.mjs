@@ -7,6 +7,8 @@ import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick} from "./pre-queue.mjs";
+import {researchDigest} from "./packet.mjs";
+import {authenticatePreLaneReceipt} from "./review.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -527,4 +529,48 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
    return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts};
   }finally{active=false}
  }});
+}
+
+
+// Read the existing V0106 immutable PRE_LANE_RECEIPT mailbox by the
+// historical canonical permit digest. No new role, table, archive service,
+// signer or publication permission. Do not return stale bytes or fallback
+// to a different permit. The subsequent independent proof issuer must
+// still reread the real original and reconcile selected feature digests.
+export function createProductionPreLaneArchive({pool,trust,policySha256,authorityPublicKeyPem,authorityFingerprintSha256,proofReviewerFingerprintSha256,forbiddenSignerFingerprints}){
+ const t=structuredClone(trust);
+ publicDayKey(t);
+ const realSha=x=>sha(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+ need(typeof pool?.connect==="function"&&[policySha256,authorityFingerprintSha256,proofReviewerFingerprintSha256].every(realSha)&&Array.isArray(forbiddenSignerFingerprints)&&forbiddenSignerFingerprints.length===4&&forbiddenSignerFingerprints.every(realSha)&&forbiddenSignerFingerprints.includes(t.dayReviewerFingerprintSha256)&&forbiddenSignerFingerprints.includes(t.queryReviewerFingerprintSha256)&&new Set([...forbiddenSignerFingerprints,authorityFingerprintSha256,proofReviewerFingerprintSha256]).size===6&&typeof authorityPublicKeyPem==="string"&&authorityPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&authorityPublicKeyPem.length<=4096,"PRE_LANE_ARCHIVE_TRUST");
+ const authority=createPublicKey(authorityPublicKeyPem);
+ need(authority.asymmetricKeyType==="ed25519"&&hash(authority.export({type:"spki",format:"der"}))===authorityFingerprintSha256,"PRE_LANE_ARCHIVE_KEY");
+ return async permit=>{
+  const p=structuredClone(permit);
+  need(p&&int(p.runDayIndex,1,31)&&p.manifestSha256===t.manifestSha256&&p.expectedReviewedSourceRightsSha256===t.rightsSha256,"PRE_LANE_ARCHIVE_SCOPE");
+  const permitSha256=researchDigest(p);
+  const logicalPath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_LANE_RECEIPT",p.runDayIndex,permitSha256]))+".json";
+  const c=await pool.connect();let begun=false,rollbackAttempted=false;
+  try{
+   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
+   const now=await readerClock(c,t);
+   const installed=one(await c.query("SELECT count(*)::int AS n FROM pg_constraint WHERE conrelid=$1::regclass AND convalidated AND conname='p6_v0101_kind_allowed' AND pg_get_constraintdef(oid) LIKE '%PHASE7_SIGNED_REVIEW%' AND pg_get_constraintdef(oid) LIKE '%PHASE7_RECOVERY_FENCE%' AND pg_get_constraintdef(oid) LIKE '%PHASE7_RECOVERY_RECEIPT%'",[PACKET]));
+   need(installed.n===1,"PRE_LANE_ARCHIVE_SCHEMA");
+   // No bytes of expired or oversized custody leave PostgreSQL.
+   const got=await c.query(packetSql,[logicalPath,"PHASE7_SIGNED_REVIEW",65000]);
+   need(got?.rowCount===1&&got.rows?.length===1,"PRE_LANE_ARCHIVE_MISSING");
+   const row=got.rows[0];
+   need(row.logical_path===logicalPath&&row.kind==="PHASE7_SIGNED_REVIEW"&&row.run_day_index===p.runDayIndex&&row.shard_index===1&&row.reviewed_code_sha===t.reviewedCodeSha&&row.manifest_sha256===t.manifestSha256&&row.rights_sha256===t.rightsSha256&&row.review_wire_bytes===null&&realSha(row.content_sha256)&&realSha(row.external_review_sha256),"PRE_LANE_ARCHIVE_ROW");
+   const reviewed=db(row.externally_reviewed_at_utc),committed=db(row.committed_at_utc),expiry=db(row.retention_not_after_utc);
+   need(reviewed<=committed&&committed<=now&&now<expiry&&expiry-reviewed<=86400000,"PRE_LANE_ARCHIVE_CLOCK");
+   const wire=json(row.payload_bytes,100,65000);
+   need(Buffer.from(JSON.stringify(wire)).equals(row.payload_bytes)&&hash(row.payload_bytes)===row.content_sha256,"PRE_LANE_ARCHIVE_BYTES");
+   const checked=authenticatePreLaneReceipt({permit:p,policySha256,authorityWire:wire,authorityKey:authority,now});
+   need(checked.reviewed===reviewed&&checked.valid===expiry&&hash(checked.bytes)===row.external_review_sha256,"PRE_LANE_ARCHIVE_RECEIPT_DRIFT");
+   const end=await readerClock(c,t);
+   need(end>=now&&end-now<=120000&&end<expiry,"PRE_LANE_ARCHIVE_FINAL_CLOCK");
+   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
+   return Object.freeze(wire);
+  }finally{try{if(begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
+ };
 }

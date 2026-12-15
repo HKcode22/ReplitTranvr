@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreReviewIssuer,createProductionPreReviewer} from "../server/collection/review.mjs";
+import {createProductionPreLaneArchive} from "../server/collection/signed-day.mjs";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {cfg,h,iso,native} from "./packet-fixture.mjs";
@@ -53,4 +54,34 @@ test("F026/F033/F048 S004/S024: independent issuance refuses foreign receipts, m
 test("F048 S019: protected reviewer rejects uncommissioned and stopped work before source or archive access",async()=>{
  const f=fixture();let reads=0,approved=false;const c=new AbortController(),review=createProductionPreReviewer({...f.config,sourcePool:{connect:async()=>{reads++;throw Error("forbidden")}},sourceReadTrust:{manifestSha256:f.permit.manifestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256},signal:c.signal,assertCommissioned:async()=>approved,readExactSignedLaneReceipt:async()=>{reads++;throw Error("forbidden")}});
  assert.equal((await review(f.permit)).status,"PRE_REVIEW_HOLD");approved=true;c.abort();assert.equal((await review(f.permit)).status,"PRE_REVIEW_HOLD");assert.equal(reads,0);
+});
+
+
+test("F026/F048 W064 S008/S038: existing V0106 lane receipt exact archive rejects drift and never returns unacknowledged or expired custody",async()=>{
+ const f=fixture(),at=Date.parse(f.scope.issuedAtUtc),day=generateKeyPairSync("ed25519"),query=generateKeyPairSync("ed25519");
+ const dayFp=fingerprint(day.publicKey),queryFp=fingerprint(query.publicKey),trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:f.permit.manifestSha256,calendarSha256:h("calendar"),releaseSha256:h("release"),rightsSha256:f.permit.expectedReviewedSourceRightsSha256,dayReviewerFingerprintSha256:dayFp,dayReviewerPublicKeyPem:pem(day.publicKey),queryReviewerFingerprintSha256:queryFp};
+ const wire=f.wire(),bytes=Buffer.from(JSON.stringify(wire)),hash=x=>createHash("sha256").update(x).digest("hex");
+ const logicalPath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_LANE_RECEIPT",f.permit.runDayIndex,researchDigest(f.permit)]))+".json";
+ const base={logical_path:logicalPath,kind:"PHASE7_SIGNED_REVIEW",run_day_index:f.permit.runDayIndex,shard_index:1,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,review_wire_bytes:null,content_sha256:hash(bytes),external_review_sha256:hash(Buffer.from(wire.payloadBase64,"base64")),externally_reviewed_at_utc:new Date(f.receipt.reviewedAtUtc),committed_at_utc:new Date(at-5000),retention_not_after_utc:new Date(f.receipt.validUntilUtc),payload_bytes:bytes};
+ function setup({row=base,final=at+10,rollbackFail=false,installed=1,badRole=false}={}){
+  let reads=0,release=0;
+  const c={release(discard){assert.equal(discard,true);release++},async query(sql,args){
+   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL"))return {};
+   if(sql==="ROLLBACK"){if(rollbackFail)throw Error("rollback lost");return {}}
+   if(sql.startsWith("SELECT current_database")){
+    const id={db:"neondb",ver:160016,ro:"on",replica:false,actor:badRole?"neondb_owner":"phase6_private_frozen_reader_v39",login:trust.expectedReaderSessionLogin,now:new Date(reads++?final:at),login_enabled:true,login_super:false,login_createrole:false,login_createdb:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false};
+    for(let i=0;i<3;i++){id["acl_"+i+"_select"]=true;for(const p of ["insert","update","delete","truncate"])id["acl_"+i+"_"+p]=false;}
+    return {rowCount:1,rows:[id]};
+   }
+   if(sql.includes("FROM pg_constraint"))return {rowCount:1,rows:[{n:installed}]};
+   if(sql.includes("FROM phase6_private.frozen_native_packet_v39")){assert.deepEqual(args,[logicalPath,"PHASE7_SIGNED_REVIEW",65000]);assert.ok(sql.includes("retention_not_after_utc>clock_timestamp()"));return {rowCount:row?1:0,rows:row?[row]:[]}}
+   throw Error("unexpected SQL");
+  }};
+  const read=createProductionPreLaneArchive({pool:{connect:async()=>c},trust,policySha256:f.config.policySha256,authorityPublicKeyPem:f.config.authorityPublicKeyPem,authorityFingerprintSha256:f.config.authorityFingerprintSha256,proofReviewerFingerprintSha256:f.config.proofReviewerFingerprintSha256,forbiddenSignerFingerprints:[dayFp,queryFp,h("later"),h("post")]});
+  return {read,release:()=>release};
+ }
+ const ok=setup();assert.deepEqual(await ok.read(f.permit),wire);assert.equal(ok.release(),1);
+ for(const [options,error] of [[{row:null},/PRE_LANE_ARCHIVE_MISSING/],[{row:{...base,reviewed_code_sha:"b".repeat(40)}},/PRE_LANE_ARCHIVE_ROW/],[{row:{...base,external_review_sha256:h("wrong digest")}},/PRE_LANE_ARCHIVE_RECEIPT_DRIFT/],[{row:{...base,retention_not_after_utc:new Date(at),payload_bytes:null}},/PRE_LANE_ARCHIVE_CLOCK/],[{final:at-1},/PRE_LANE_ARCHIVE_FINAL_CLOCK/],[{final:Date.parse(f.receipt.validUntilUtc)},/PRE_LANE_ARCHIVE_FINAL_CLOCK/],[{installed:0},/PRE_LANE_ARCHIVE_SCHEMA/],[{badRole:true},/READER_ROLE/],[{rollbackFail:true},/rollback lost/]]){
+  const x=setup(options);await assert.rejects(()=>x.read(f.permit),error);assert.equal(x.release(),1);
+ }
 });

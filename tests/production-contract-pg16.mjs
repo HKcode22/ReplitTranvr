@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
@@ -72,8 +72,11 @@ async function installPrivateReader(){
  const dir=".uv022-contracts/migrations/staged",sql=v=>{const a=readdirSync(dir).filter(x=>x.startsWith(v+"__"));assert.equal(a.length,1);return readFileSync(dir+"/"+a[0],"utf8")};
  await q("CREATE ROLE neondb_owner LOGIN PASSWORD '"+password+"' CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS");
  await q("GRANT CREATE ON DATABASE neondb TO neondb_owner");
+ // LOCAL fixture only: the historical V0106 owner must inspect/lock the stopped authorization table.
+ await q("GRANT USAGE ON SCHEMA clean TO neondb_owner");
+ await q("GRANT SELECT,UPDATE ON clean.adb_phase6_authorization TO neondb_owner");
  const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
- try{for(const v of ["V0094","V0095","V0097","V0098"])await owner.query(sql(v));}finally{await owner.end();}
+ try{for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0106"])await owner.query(sql(v));}finally{await owner.end();}
  const login="phase6_private_reader_login_uv022_fixture",group="phase6_private_frozen_reader_v39";
  await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
  await q("GRANT "+group+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
@@ -353,7 +356,19 @@ try{
  const separate=exactReview.features.filter(f=>f.value!==null&&f.value!==undefined&&reviewed.dispositions.find(d=>d.field===f.featureName).disposition!=="REVIEWED_DERIVED_BUCKET").map(f=>{const d=reviewed.dispositions.find(x=>x.field===f.featureName);return {field:f.featureName,disposition:d.disposition,purpose:d.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"?"independent_research":"identify",fieldReviewSha256:d.reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(f),durableEvidenceSha256:hash("synthetic exact lane readback "+f.featureName),durableReadAtUtc:reviewedMaterial.observedAtUtc}});
  const receiptBytes=Buffer.from(JSON.stringify({schema:"v39.phase7.independent-pre-lane-readback.v1",manifestSha256:manifest,rightsSha256:rights,policySha256:reviewSha256,permitSha256:researchDigest(reviewPermit),sourceExpiresAtUtc:exactReview.scope.sourceExpiresAtUtc,reviewedAtUtc:reviewedMaterial.observedAtUtc,validUntilUtc:exactReview.scope.cutoffUtc,fields:separate}));
  const timingPolicyBytes=Buffer.from(JSON.stringify({manifestSha256:manifest,effectiveMs:reviewedMaterial.plannedRequestMs-60000,validUntilMs:Date.parse(exactReview.scope.sourceExpiresAtUtc),reviewLeadSecondsByHorizon:{"T-24h":90,"T-6h":90,"T-90m":90}}));
- const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem:pem(laneAuthority),authorityFingerprintSha256:fingerprint(laneAuthority),proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256:fingerprint(fieldKeys),forbiddenSignerFingerprints:[fingerprint(dayKeys),fingerprint(queryKeys),hash("fixture later signer"),hash("fixture post signer")],readExactSignedLaneReceipt:async p=>{assert.equal(researchDigest(p),researchDigest(reviewPermit));return {payloadBase64:receiptBytes.toString("base64"),signatureBase64:sign(null,receiptBytes,laneAuthority.privateKey).toString("base64")}}});
+ const forbiddenSignerFingerprints=[fingerprint(dayKeys),fingerprint(queryKeys),hash("fixture later signer"),hash("fixture post signer")];
+ const authorityPublicKeyPem=pem(laneAuthority),authorityFingerprintSha256=fingerprint(laneAuthority),proofReviewerFingerprintSha256=fingerprint(fieldKeys);
+ const readExactSignedLaneReceipt=createProductionPreLaneArchive({pool:privateReader.pool,trust:stable,policySha256:reviewSha256,authorityPublicKeyPem,authorityFingerprintSha256,proofReviewerFingerprintSha256,forbiddenSignerFingerprints});
+ await assert.rejects(()=>readExactSignedLaneReceipt(reviewPermit),/PRE_LANE_ARCHIVE_MISSING/);
+ // A synthetic independent authority signs the fixture only. Use the real
+ // immutable V0106 storage and restricted reader, not a supplied receipt.
+ const laneWire={payloadBase64:receiptBytes.toString("base64"),signatureBase64:sign(null,receiptBytes,laneAuthority.privateKey).toString("base64")},wireBytes=Buffer.from(JSON.stringify(laneWire));
+ const lanePath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_LANE_RECEIPT",reviewPermit.runDayIndex,researchDigest(reviewPermit)]))+".json";
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES($1,'PHASE7_SIGNED_REVIEW',$2,1,$3,$4,$5,$6,$7,$8,$9,$10,NULL)",[lanePath,reviewPermit.runDayIndex,stable.reviewedCodeSha,manifest,rights,hash(wireBytes),hash(receiptBytes),reviewedMaterial.observedAtUtc,exactReview.scope.cutoffUtc,wireBytes]);
+ assert.deepEqual(await readExactSignedLaneReceipt(reviewPermit),laneWire);
+ await assert.rejects(()=>readExactSignedLaneReceipt({...reviewPermit,flightInstanceId:"foreign-permit"}),/PRE_LANE_ARCHIVE_MISSING/);
+ const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,readExactSignedLaneReceipt});
+ console.log("UV022_AUTHENTIC_V0106_PRE_LANE_ARCHIVE_EXACT_READBACK_NO_PROVIDER_PASS");
  const issued=await issuer(reviewPermit);assert.equal(issued.status,"PRE_FIELD_PROOF_ISSUED");assert.equal(issued.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(issued)),"privateProof"),false);
  const issuedAt=JSON.parse(Buffer.from(issued.privateProof.payloadBase64,"base64").toString("utf8")).issuedAtUtc;
  const verifiedProof=createPreFieldProofVerifier(fieldProofTrust)({permit:reviewPermit,wire:issued.privateProof,policy});

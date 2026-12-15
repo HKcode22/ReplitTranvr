@@ -18,6 +18,21 @@ function decode(s,max){
 }
 const receiptKeys=["schema","manifestSha256","rightsSha256","policySha256","permitSha256","sourceExpiresAtUtc","reviewedAtUtc","validUntilUtc","fields"];
 const fieldKeys=["field","disposition","purpose","fieldReviewSha256","selectedFeatureSha256","durableEvidenceSha256","durableReadAtUtc"];
+// Shared digest-only receipt authentication for both the private archive and
+// actual proof issuance. Storage metadata is checked by the archive; actual
+// selected features and source identity are checked by the issuer.
+export function authenticatePreLaneReceipt({permit,policySha256,authorityWire,authorityKey,now}){
+ const p=permit;
+ need(exact(authorityWire,["payloadBase64","signatureBase64"]),"WIRE");
+ const bytes=decode(authorityWire.payloadBase64,20000),signature=decode(authorityWire.signatureBase64,64);
+ need(authorityKey?.asymmetricKeyType==="ed25519"&&signature.length===64&&verify(null,bytes,authorityKey,signature),"AUTHORITY_SIGNATURE");
+ const r=JSON.parse(bytes.toString("utf8"));
+ need(exact(r,receiptKeys)&&r.schema==="v39.phase7.independent-pre-lane-readback.v1"&&[r.manifestSha256,r.rightsSha256,r.policySha256,r.permitSha256].every(sha)&&r.manifestSha256===p.manifestSha256&&r.rightsSha256===p.expectedReviewedSourceRightsSha256&&r.policySha256===policySha256&&r.permitSha256===researchDigest(p)&&Array.isArray(r.fields)&&r.fields.length<=16&&new Set(r.fields.map(f=>f?.field)).size===r.fields.length,"RECEIPT_BINDING");
+ const reviewed=clock(r.reviewedAtUtc),valid=clock(r.validUntilUtc),expiry=clock(r.sourceExpiresAtUtc);
+ need(Number.isSafeInteger(now)&&reviewed<=now&&now<valid&&valid<=expiry&&valid-reviewed<=86400000,"RECEIPT_CLOCK");
+ for(const e of r.fields)need(exact(e,fieldKeys)&&FEATURE_NAMES.includes(e.field)&&[e.fieldReviewSha256,e.selectedFeatureSha256,e.durableEvidenceSha256].every(sha)&&((e.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"&&e.purpose==="independent_research")||(e.disposition==="PURPOSE_BOUND_REFERENCE_LANE"&&["identify","link","retrieve"].includes(e.purpose)))&&clock(e.durableReadAtUtc)<=reviewed,"FIELD_EVIDENCE");
+ return {receipt:r,bytes,signature,reviewed,valid,expiry};
+}
 // The two independent signing identities must also be distinct from the
 // existing day/query/later/POST reviewer identities. The caller supplies
 // independently pinned configuration, never provider-derived pins.
@@ -38,12 +53,8 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
   const expiry=clock(s.sourceExpiresAtUtc),lead=timingLeadMs({manifestSha256:p.manifestSha256,timingPolicySha256,plannedRequestMs:material.plannedRequestMs,horizon:p.horizon},timing,now);
   need(lead!==null&&Math.min(cutoff,expiry)-now>lead,"TIMING_SCOPE");
   need(Array.isArray(features)&&features.length<=16&&features.every(f=>FEATURE_NAMES.includes(f?.featureName))&&new Set(features.map(f=>f.featureName)).size===features.length,"FEATURE_SELECTION");
-  need(exact(authorityWire,["payloadBase64","signatureBase64"]),"WIRE");
-  const bytes=decode(authorityWire.payloadBase64,20000),signature=decode(authorityWire.signatureBase64,64);
-  need(signature.length===64&&verify(null,bytes,authority,signature),"AUTHORITY_SIGNATURE");
-  const r=JSON.parse(bytes.toString("utf8"));
-  need(exact(r,receiptKeys)&&r.schema==="v39.phase7.independent-pre-lane-readback.v1"&&r.manifestSha256===p.manifestSha256&&r.rightsSha256===p.expectedReviewedSourceRightsSha256&&r.policySha256===policySha256&&r.permitSha256===permitSha256&&r.sourceExpiresAtUtc===s.sourceExpiresAtUtc&&Array.isArray(r.fields)&&r.fields.length<=16&&new Set(r.fields.map(f=>f?.field)).size===r.fields.length,"RECEIPT_BINDING");
-  const reviewed=clock(r.reviewedAtUtc),valid=clock(r.validUntilUtc);
+  const {receipt:r,bytes,signature,reviewed,valid}=authenticatePreLaneReceipt({permit:p,policySha256,authorityWire,authorityKey:authority,now});
+  need(r.permitSha256===permitSha256&&r.sourceExpiresAtUtc===s.sourceExpiresAtUtc,"RECEIPT_BINDING");
   // Retain the installed receipt lifetime semantics. Earlier-expiry
   // alternatives require compatible prospective publication/SQL adoption.
   need(reviewed<=now&&now<valid&&cutoff<=valid&&valid<=expiry&&valid-reviewed<=86400000&&cutoff-now<=86400000,"RECEIPT_CLOCK");
