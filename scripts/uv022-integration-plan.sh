@@ -3,6 +3,49 @@
 # in a new local detached worktree, with no push, DDL, startup or deployment.
 set -Eeuo pipefail
 set +x
+# Wire only the two exact existing files on a disposable/staged full-main
+# tree. A changed predecessor requires review, not fuzzy patch application.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-source" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
+  W=.github/workflows/phase5-one-signed-day-source-child-dispatch.yml
+  test -f "$DEST/scripts/uv022-source-runtime.mjs"
+  test "$(git -C "$DEST" hash-object "$S")" = 2a88d510d3affa1badcc9b9b17327894e5e1881e
+  test "$(git -C "$DEST" hash-object "$W")" = 53fbde8f5bcf5b0139d83417ff5d9634235f50b7
+  node --input-type=module - "$DEST" "$S" "$W" <<'UV022_CONNECT_SOURCE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,s,w]=process.argv.slice(2);
+const replace=(src,a,b)=>{if(src.split(a).length!==2)throw Error("EXACT_SOURCE_INTEGRATION_DRIFT");return src.replace(a,b)};
+let source=readFileSync(join(root,s),"utf8"),workflow=readFileSync(join(root,w),"utf8");
+source=replace(source,' runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))}).then(out=>{',` const execute=async()=>{\n  if(process.env.P6_PRIVATE_SOURCE_TRANSPORT_INPUT==="stored"){\n   const gate=admitP6PrivateSourceExistingChildRuntime(process.env);\n   const {runUv022StoredSourceChild}=await import("./uv022-source-runtime.mjs");\n   return runUv022StoredSourceChild(process.env,gate);\n  }\n  return runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))});\n };\n execute().then(out=>{`);
+source=replace(source,'  console.log(JSON.stringify(out));\n }).catch(()=>{','  console.log(JSON.stringify(out));\n  if(out.uv022ExecutionHold===true)process.exitCode=2;\n }).catch(()=>{');
+const old='          # Public approved recipe only: this step receives no PRE policy,';
+workflow=replace(workflow,old,'          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ inputs.private_transport == \'stored\' && secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 || \'\' }}\n          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ inputs.private_transport == \'stored\' && vars.UV022_PROTECTED_ROLE_PLAN_SHA256 || \'\' }}\n'+old);
+// PRE-only readiness is not paid SOURCE authorization. Keep explicit
+// preflight and enabled same-runner PRE checks AFTER verified SOURCE.
+workflow=replace(workflow,`            # Production stored SOURCE must preserve PRE, never fall back to audit-only.\n            test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1\n            test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1\n`,'');
+const preStart='      # Separate step-scoped secrets, exact pinned code and one ephemeral';
+const sourceStart='      - name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child';
+const afterSource='      - name: Independently read actual committed native candidates (NONPAID, no signing)';
+const i=workflow.indexOf(preStart),j=workflow.indexOf(sourceStart),k=workflow.indexOf(afterSource);
+if(!(i>=0&&i<j&&j<k))throw Error("SOURCE_STEP_ORDER_DRIFT");
+let pre=workflow.slice(i,j);
+pre=replace(pre,`      # Separate step-scoped secrets, exact pinned code and one ephemeral\n      # OS/runner trust boundary. Before any paid GET in the autonomous\n      # native mode, real restricted actors and V0106 custody must be ready.`,`      # Independent PRE roles remain scoped and are checked before their\n      # own work, never as a precondition of paid SOURCE custody.`);
+pre=replace(pre,'      - name: Preflight independent PRE lane role (no provider, no DB writes)','      - name: Preflight independent PRE lane role (no provider, no DB writes)\n        id: pre_lane_started');
+pre=pre.replaceAll("inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1'","inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true'");
+pre=replace(pre,'Validate native PRE publication readiness BEFORE SOURCE (NONPAID)','Validate native PRE publication readiness before PRE work (NONPAID)');
+pre=replace(pre,"|| inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET') }}","|| (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true')) }}");
+workflow=workflow.slice(0,i)+workflow.slice(j,k)+pre+workflow.slice(k);
+workflow=replace(workflow,`steps.pre_actor_dependencies.outcome == 'success' && inputs.private_transport == 'stored'`,`steps.pre_actor_dependencies.outcome == 'success' && (steps.pre_lane_started.outcome == 'success' || steps.pre_lane_started.outcome == 'failure') && inputs.private_transport == 'stored'`);
+writeFileSync(join(root,s),source);writeFileSync(join(root,w),workflow);
+UV022_CONNECT_SOURCE
+  node --check "$DEST/$S"
+  node --check "$DEST/scripts/uv022-source-runtime.mjs"
+  git -C "$DEST" add -- "$S" "$W"
+  printf '%s\n' "EXISTING_STORED_SOURCE_CLI_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -55,9 +98,10 @@ for p in "${added[@]}"; do
   test "$(git -C "$DEST" rev-parse ":$p")" = "$(git -C "$ROOT" rev-parse "$CANDIDATE:$p")"
 done
 test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
+bash "$(realpath -- "$0")" --connect-source "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
-echo "=== Exact staged additions (uncommitted, no deployment) ==="
+echo "=== Exact staged additions and existing SOURCE CLI connection (uncommitted, no deployment) ==="
 git -C "$DEST" diff --cached --stat
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."
