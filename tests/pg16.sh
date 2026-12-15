@@ -10,7 +10,7 @@ expect() { local actual; actual="$(q "$1")"; if [[ "$actual" != "$2" ]]; then pr
 expect "select current_database()||':'||(current_setting('server_version_num')::int/10000)" "uv022_offline:16"
 "${P[@]}" -f migrations/disposable/uv022_schema.sql
 "${P[@]}" <<'SQL'
-INSERT INTO uv022_test.study VALUES ('incident',false,false,1004,1000),('independent',true,false,1002,1000),('concurrency',false,false,1002,1000),('rollback',false,false,1002,1000);
+INSERT INTO uv022_test.study VALUES ('incident',false,false,1004,1000,64),('independent',true,false,1002,1000,64),('concurrency',false,false,1002,1000,64),('rollback',false,false,1002,1000,64);
 INSERT INTO uv022_test.opportunity VALUES
  ('incident','q1',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,1200,1800),
  ('incident','q2',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',3,true,true,1200,1800),
@@ -88,5 +88,5 @@ expect "select uv022_test.bind_and_enqueue('rollback','q','valid',decode('6162',
 expect "select count(*) from uv022_test.pre_candidate where study_id='rollback'" 2
 echo 'UV022_PG16_ATOMIC_SOURCE_ENROLLMENT_PASS_NO_PROVIDER'
 # Fixture-only setup for real distinct login connections and loopback HTTP.
-q "insert into uv022_test.study values('http-fixture',false,false,1006,1000); insert into uv022_test.opportunity values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
+q "insert into uv022_test.study values('http-fixture',false,false,1006,1000,64); insert into uv022_test.opportunity values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
 node tests/pg16-source.mjs

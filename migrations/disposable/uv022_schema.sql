@@ -10,7 +10,8 @@ CREATE TABLE uv022_test.study (
  paid_stop boolean NOT NULL,
  deletion_stop boolean NOT NULL,
  remaining_units integer NOT NULL CHECK (remaining_units >= 0),
- protected_floor integer NOT NULL CHECK (protected_floor >= 0 AND remaining_units >= protected_floor)
+ protected_floor integer NOT NULL CHECK (protected_floor >= 0 AND remaining_units >= protected_floor),
+ retention_batch_limit integer NOT NULL CHECK(retention_batch_limit>0)
 );
 CREATE TABLE uv022_test.opportunity (
  study_id text NOT NULL REFERENCES uv022_test.study(id),
@@ -53,6 +54,7 @@ CREATE TABLE uv022_test.retirement_receipt (
  study_id text NOT NULL REFERENCES uv022_test.study(id),
  lane text NOT NULL CHECK(lane IN ('primary','private','research')),
  committed_count integer NOT NULL CHECK(committed_count > 0),
+ hard_overdue_before integer NOT NULL CHECK(hard_overdue_before>=0),
  recorded_at timestamptz NOT NULL
 );
 -- The study row provides one atomic reservation/retirement fence for this
@@ -78,13 +80,15 @@ END $$;
 -- receipts, paid arm, sibling success, PRE/POST completion or research status.
 -- A real deletion STOP or unverified dependency closure is not bypassed.
 CREATE FUNCTION uv022_test.retire_due(p_study text,p_lane text,p_limit integer)
-RETURNS TABLE(receipt_id bigint,removed integer) LANGUAGE plpgsql AS $$
-DECLARE s uv022_test.study%ROWTYPE; n integer; rid bigint; at_clock timestamptz;
+RETURNS TABLE(receipt_id bigint,removed integer,hard_overdue_before integer) LANGUAGE plpgsql AS $
+DECLARE s uv022_test.study%ROWTYPE; n integer; overdue integer; rid bigint; at_clock timestamptz;
 BEGIN
- IF p_lane IS NULL OR p_lane NOT IN ('primary','private','research') OR p_limit IS NULL OR p_limit<1 OR p_limit>128 THEN RAISE EXCEPTION 'INVALID_RETENTION_SCOPE'; END IF;
+ IF p_lane IS NULL OR p_lane NOT IN ('primary','private','research') OR p_limit IS NULL OR p_limit<1 THEN RAISE EXCEPTION 'INVALID_RETENTION_SCOPE'; END IF;
  SELECT * INTO STRICT s FROM uv022_test.study WHERE id=p_study FOR UPDATE;
  IF s.deletion_stop THEN RAISE EXCEPTION 'DELETION_STOP'; END IF;
+ IF p_limit>s.retention_batch_limit THEN RAISE EXCEPTION 'INVALID_RETENTION_SCOPE'; END IF;
  at_clock:=clock_timestamp();
+ SELECT count(*)::int INTO overdue FROM uv022_test.temporary_original WHERE study_id=p_study AND lane=p_lane AND hard_deadline_at<=at_clock;
  WITH picked AS (
   SELECT t.id FROM uv022_test.temporary_original t
   WHERE t.study_id=p_study AND t.lane=p_lane AND t.earliest_delete_at<=at_clock
@@ -95,10 +99,10 @@ BEGIN
   WHERE t.study_id=p_study AND t.lane=p_lane AND t.id=picked.id RETURNING t.id
  )
  SELECT count(*)::int INTO n FROM deleted;
- IF n=0 THEN RETURN QUERY SELECT NULL::bigint,0; RETURN; END IF;
- INSERT INTO uv022_test.retirement_receipt(study_id,lane,committed_count,recorded_at)
- VALUES(p_study,p_lane,n,at_clock) RETURNING uv022_test.retirement_receipt.receipt_id INTO rid;
- RETURN QUERY SELECT rid,n;
+ IF n=0 THEN RETURN QUERY SELECT NULL::bigint,0,overdue; RETURN; END IF;
+ INSERT INTO uv022_test.retirement_receipt(study_id,lane,committed_count,hard_overdue_before,recorded_at)
+ VALUES(p_study,p_lane,n,overdue,at_clock) RETURNING uv022_test.retirement_receipt.receipt_id INTO rid;
+ RETURN QUERY SELECT rid,n,overdue;
 END $$;
 
 -- Fresh final dispatch fence. A reservation is not an HTTP request.
@@ -199,8 +203,8 @@ $$;
 CREATE FUNCTION uv022_test.read_source_outcome(p_study text,p_id text) RETURNS integer LANGUAGE sql STABLE AS $$
  SELECT http_status FROM uv022_test.source_outcome WHERE study_id=p_study AND opportunity_id=p_id
 $$;
-CREATE FUNCTION uv022_test.read_retirement_receipt(p_study text,p_lane text,p_receipt bigint) RETURNS integer LANGUAGE sql STABLE AS $$
- SELECT committed_count FROM uv022_test.retirement_receipt WHERE study_id=p_study AND lane=p_lane AND receipt_id=p_receipt
+CREATE FUNCTION uv022_test.read_retirement_receipt(p_study text,p_lane text,p_receipt bigint) RETURNS TABLE(committed_count integer,hard_overdue_before integer) LANGUAGE sql STABLE AS $
+ SELECT r.committed_count,r.hard_overdue_before FROM uv022_test.retirement_receipt r WHERE study_id=p_study AND lane=p_lane AND receipt_id=p_receipt
 $$;
 CREATE FUNCTION uv022_test.read_retention_status(p_study text,p_lane text)
 RETURNS TABLE(due_count integer,hard_overdue integer) LANGUAGE sql STABLE AS $$

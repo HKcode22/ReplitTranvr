@@ -5,6 +5,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {createHash} from "node:crypto";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
+import {retentionTick} from "../server/collection/worker.mjs";
 const exec=promisify(execFile);
 const password={uv022_source_ci:"uv022_source_fixture_only",uv022_retention_ci:"uv022_retention_fixture_only",uv022_reader_ci:"uv022_reader_fixture_only"};
 const src="uv022_source_ci",ret="uv022_retention_ci",reader="uv022_reader_ci";
@@ -65,9 +66,24 @@ try{
  assert.equal(await query(reader,"select * from uv022_test.read_retention_status('http-fixture','primary')"),"1|0");
  assert.equal((await collectOriginalOnce("empty",port())).status,"PROVIDER_NO_CONTENT");
  assert.equal(hits,2);
- const receipt=await query(ret,"select * from uv022_test.retire_due('http-fixture','primary',32)");
- const [rid,count]=receipt.split("|");assert.match(rid,/^[0-9]+$/);assert.equal(count,"1");
- assert.equal(await query(reader,"select uv022_test.read_retirement_receipt('http-fixture','primary',"+rid+")"),"1");
+ await assert.rejects(query(ret,"select * from uv022_test.retire_due('http-fixture','primary',65)"));
+ const retentionPort={
+  retireDueOnce:async(lane,limit)=>{
+   const [receiptId,count,overdue]=(await query(ret,"select * from uv022_test.retire_due('http-fixture',"+quote(lane)+","+limit+")")).split("|");
+   return {lane,status:receiptId?"COMMITTED":"NO_DUE_DELETE",receiptId:receiptId||null,removed:+count,hardOverdueBefore:+overdue};
+  },
+  readIndependentReceipt:async(lane,receiptId)=>{
+   assert.match(receiptId,/^[0-9]+$/);
+   const [count,overdue]=(await query(reader,"select * from uv022_test.read_retirement_receipt('http-fixture',"+quote(lane)+","+receiptId+")")).split("|");
+   return {lane,receiptId,status:"VERIFIED_COMMIT",removed:+count,hardOverdueBefore:+overdue};
+  },
+  readFreshStatus:async(lane)=>{
+   const [dueCount,hardOverdue]=(await query(reader,"select * from uv022_test.read_retention_status('http-fixture',"+quote(lane)+")")).split("|");
+   return {lane,dueCount:+dueCount,hardOverdue:+hardOverdue};
+  }
+ };
+ const retired=await retentionTick(retentionPort,"primary",{limit:32,maxBatches:4});
+ assert.equal(retired.status,"NO_DUE_WORK");assert.equal(retired.removed,1);assert.equal(retired.hardOverdue,0);
  assert.equal(await query(reader,"select * from uv022_test.read_source_evidence('http-fixture','ok')"),"");
  assert.equal(await query(reader,"select * from uv022_test.read_retention_status('http-fixture','primary')"),"0|0");
  assert.equal(await query(reader,"select uv022_test.read_source_outcome('http-fixture','ok')"),"200");

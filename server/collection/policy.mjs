@@ -66,45 +66,6 @@ export function reservationScreen(x){
  return "CANDIDATE_ONLY_ATOMIC_RESERVATION_REQUIRED";
 }
 
-export function retentionPlan(rows,nowMs,lane,limit=32){
- clock(nowMs);
- if(!["primary","private","research"].includes(lane)||!Number.isSafeInteger(limit)||limit<1||limit>128||!Array.isArray(rows))throw Error("INVALID_RETENTION_SCOPE");
- const seen=new Set(),due=[],blocked=[];
- let hardOverdue=0;
- for(const row of rows){
-  if(row.lane!==lane||typeof row.id!=="string"||!row.id||seen.has(row.id))throw Error("INVALID_RETENTION_ROW");
-  seen.add(row.id);
-  const eligible=clock(row.earliestDeleteMs),deadline=clock(row.hardDeadlineMs);
-  if(eligible>deadline)throw Error("INVALID_RETENTION_INTERVAL");
-  if(nowMs>=deadline)hardOverdue++;
-  if(nowMs<eligible)continue;
-  if(row.deletionAuthorized!==true||row.dependencyClosureVerified!==true||row.uncertainMutation===true){blocked.push(row.id);continue}
-  due.push(row);
- }
- due.sort((a,b)=>a.hardDeadlineMs-b.hardDeadlineMs||a.id.localeCompare(b.id));
- return {dueCount:due.length,hardOverdue,blockedCount:blocked.length,batchIds:due.slice(0,limit).map(x=>x.id)};
-}
-
-export async function retentionTick(port,lane,{maxBatches=4,limit=32}={}){
- if(!Number.isSafeInteger(maxBatches)||maxBatches<1||maxBatches>16)throw Error("INVALID_BATCH_BOUND");
- let removed=0,batches=0;
- for(let i=0;i<maxBatches;i++){
-  const snapshot=await port.readFresh(lane);
-  const plan=retentionPlan(snapshot.rows,snapshot.nowMs,lane,limit);
-  if(!plan.batchIds.length)return {status:plan.blockedCount||plan.hardOverdue?"RETENTION_HOLD":"NO_DUE_WORK",removed,batches,...plan};
-  // Adapter must atomically recheck the DB clock, rights, scope and dependencies.
-  // Uncertain acknowledgement must stop this lane, never trigger a retry.
-  const ack=await port.deleteDueOnce(lane,plan.batchIds);
-  if(!ack||ack.status!=="COMMITTED"||typeof ack.receiptId!=="string"||!ack.receiptId)return {status:"UNKNOWN_DELETE_NO_REPLAY",removed,batches};
-  const verified=await port.readIndependentReceipt(lane,ack.receiptId);
-  if(!verified||verified.status!=="VERIFIED_COMMIT"||!Array.isArray(verified.deletedIds)||verified.deletedIds.length!==plan.batchIds.length||new Set(verified.deletedIds).size!==verified.deletedIds.length||!plan.batchIds.every(id=>verified.deletedIds.includes(id)))return {status:"UNVERIFIED_DELETE_NO_REPLAY",removed,batches};
-  removed+=verified.deletedIds.length;batches++;
- }
- const final=await port.readFresh(lane);
- const plan=retentionPlan(final.rows,final.nowMs,lane,limit);
- return {status:plan.dueCount||plan.blockedCount||plan.hardOverdue?"RETENTION_REMAINS":"NO_DUE_WORK",removed,batches,...plan};
-}
-
 export async function independentTicks(lanes){
  // No lane receives another lane's result as admission. No shared automatic retry.
  const names=Object.keys(lanes);

@@ -1,0 +1,48 @@
+// UV022 independent retention worker. No provider, shared scheduler, or
+// production connection. The restricted adapter owns atomic due-only selection.
+// Operational bounds are explicit configuration; no hidden fallback.
+const positive=n=>Number.isSafeInteger(n)&&n>0;
+const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+const scope=(x,lane)=>x?.lane===lane;
+const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
+export async function retentionTick(port,lane,{limit,maxBatches}){
+ if(!["primary","private","research"].includes(lane)||!positive(limit)||!positive(maxBatches))throw Error("INVALID_RETENTION_CONFIG");
+ let removed=0,batches=0,initialHardOverdue=null;
+ const hold=status=>({status,removed,batches,initialHardOverdue});
+ async function finish(empty){
+  let current;
+  try{current=await port.readFreshStatus(lane)}catch{return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY")}
+  if(!validStatus(current,lane))return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");
+  return {...hold(current.dueCount===0?"NO_DUE_WORK":empty?"RETENTION_HOLD":"RETENTION_REMAINS"),dueCount:current.dueCount,hardOverdue:current.hardOverdue};
+ }
+ for(let i=0;i<maxBatches;i++){
+  let ack;
+  try{ack=await port.retireDueOnce(lane,limit)}catch{return hold("UNKNOWN_DELETE_NO_REPLAY")}
+  if(!scope(ack,lane)||!nonnegative(ack.removed)||ack.removed>limit||!nonnegative(ack.hardOverdueBefore))return hold("UNKNOWN_DELETE_NO_REPLAY");
+  if(initialHardOverdue===null)initialHardOverdue=ack.hardOverdueBefore;
+  if(ack.status==="NO_DUE_DELETE"&&ack.removed===0&&ack.receiptId===null)return finish(true);
+  if(ack.status!=="COMMITTED"||ack.removed===0||typeof ack.receiptId!=="string"||!ack.receiptId)return hold("UNKNOWN_DELETE_NO_REPLAY");
+  let receipt;
+  try{receipt=await port.readIndependentReceipt(lane,ack.receiptId)}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
+  if(!scope(receipt,lane)||receipt.status!=="VERIFIED_COMMIT"||receipt.receiptId!==ack.receiptId||receipt.removed!==ack.removed||receipt.hardOverdueBefore!==ack.hardOverdueBefore)return hold("UNVERIFIED_DELETE_NO_REPLAY");
+  removed+=receipt.removed;batches++;
+ }
+ return finish(false);
+}
+// One loop per independent lane, started under the same supervisor. A slow
+// sibling cannot delay another tick. Uncertain mutation stops the affected
+// loop instead of automatically reissuing a transaction. A durable production
+// reconciliation fence is required before restarting an uncertain lane.
+export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
+ if(!positive(intervalMs)||typeof tick!=="function"||typeof wait!=="function"||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_WORKER_CONFIG");
+ while(!signal.aborted){
+  let result;
+  try{result=await tick()}catch{return {status:"LANE_FAILED_RECONCILIATION_REQUIRED"}}
+  // A reporting failure is not an admission or preservation requirement.
+  try{report(result)}catch{/* optional sink */}
+  if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY")||result.status==="RETENTION_HOLD")return {status:"LANE_HOLD_RECONCILIATION_REQUIRED",lastResult:result};
+  if(signal.aborted)break;
+  try{await wait(intervalMs,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
+ }
+ return {status:"LANE_STOPPED"};
+}
