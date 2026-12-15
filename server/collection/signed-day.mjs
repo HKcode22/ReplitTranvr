@@ -9,7 +9,7 @@ import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
 import {researchDigest,loadPacketBPolicy} from "./packet.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
-import {bindProspectiveExecutionProfile,preExecutionWindowMs} from "./policy.mjs";
+import {bindProspectiveExecutionProfile,preExecutionWindowMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -392,7 +392,7 @@ const t24RegPath=/^data-collection\/phase5\/frozen\/t24r_[A-Za-z0-9_-]{8,100}\.j
 const t24PacketPath=/^data-collection\/phase5\/frozen\/t24p_[A-Za-z0-9_-]{8,100}\.json$/;
 const t24ScopeKeys=["protocolSha256","externalContentUseReviewSha256"];
 const validT24Scope=x=>exact(x,t24ScopeKeys)&&t24ScopeKeys.every(k=>sha(x[k]));
-function compileT24Policy({policyBytes,policySha256,reviewerPublicKeyPem},t){
+function compileT24Policy({policyBytes,policySha256,reviewerPublicKeyPem,prospectiveConditionalReview},t){
  need(Buffer.isBuffer(policyBytes)&&sha(policySha256)&&hash(policyBytes)===policySha256,"T24_POLICY_PIN");
  const p=json(policyBytes,100,35000),v=p.nativeLaterReview,sc=v?.selectedTConfig,f=p.nativePreFeatureReview;
  need(p.schema==="v39.phase6.delegated-daily-source-review-policy.v1"&&p.delegatedDailyPacketProductionApproved===true&&p.approvedCodeSha===t.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===t[k])&&v?.approved===true&&v.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole==="phase5_fids_t24_witness_prod_20261107"&&[v.frameSha256,v.configSha256,v.laterReviewerFingerprintSha256,sc?.artifactHash,sc?.semanticsEvidenceSha256].every(sha)&&v.frameSha256===p.frameSha256&&v.configSha256===p.configSha256&&sc?.verifiedProviderNativeSchedule===true&&sc.milestone==="departure.scheduledTime.utc"&&typeof sc.version==="string"&&sc.version.length>0&&int(v.maximumPrivateRetentionHours,1,168)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256)&&f?.approved===true&&f.rightsSha256===t.rightsSha256&&sha(f.externalContentUseReviewSha256),"T24_POLICY_SCOPE");
@@ -422,7 +422,9 @@ function compileT24Policy({policyBytes,policySha256,reviewerPublicKeyPem},t){
   const prior=structuredClone(p);delete prior.conditionalLaterPermitReview.standaloneActivation;prior.conditionalLaterPermitReview.standaloneNoT24ProtocolSha256=null;delete prior.nativeLaterReview.conditionalLaterDayAppendPolicy.conditionalLaterPreScope.independentlyApprovedStandaloneProtocolSha256;
   need(hash(JSON.stringify(prior))===a.previousPairedDailyPolicySha256,"T24_STANDALONE_PREDECESSOR_PIN");standalone=a;
  }
- return {key,policySha256,conditional,transition,standalone,from,until,maxRetentionMs:v.maximumPrivateRetentionHours*3600000,frame:v.frameSha256,config:v.configSha256,version:sc.milestone+":"+sc.version+":"+sc.artifactHash,reviewer:v.laterReviewerFingerprintSha256,nativeContentReview:f.externalContentUseReviewSha256};
+ let conditionalTiming=null,conditionalTimingInvalid=false;
+ try{conditionalTiming=bindConditionalReviewTiming(prospectiveConditionalReview,{manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,protocolSha256:conditional?.protocolSha256,activePolicyCommitmentSha256:policySha256})}catch{conditionalTimingInvalid=true;}
+ return {key,policySha256,conditional,transition,standalone,conditionalTiming,conditionalTimingInvalid,from,until,maxRetentionMs:v.maximumPrivateRetentionHours*3600000,frame:v.frameSha256,config:v.configSha256,version:sc.milestone+":"+sc.version+":"+sc.artifactHash,reviewer:v.laterReviewerFingerprintSha256,nativeContentReview:f.externalContentUseReviewSha256};
 }
 function matchesT24Policy(q,r,conditional){
  if(r.policySha256===q.policySha256)return true;
@@ -440,6 +442,8 @@ async function inspectT24Registry(c,t,index,signed,q,row,now,sourceCache){
  need(t24RegPath.test(r.logicalPath)&&int(r.shardIndex,1,100000)&&r.runDayIndex===index.runDayIndex&&reg.runDayIndex===r.runDayIndex&&reg.shardIndex===r.shardIndex&&reg.schema===schema&&r.schema===reviewSchema&&r.audience===domain+"_ONLY"&&r.reviewerFingerprintSha256===q.reviewer&&matchesT24Policy(q,r,conditional)&&["reviewedCodeSha","manifestSha256","rightsSha256","releaseSha256"].every(k=>r[k]===reg[k]&&r[k]===t[k])&&row.external_review_sha256===hash(row.review_wire_bytes),"T24_REGISTRY_SCOPE");
  if(conditional)need(validT24Scope(q.conditional)&&isDeepStrictEqual(reg.conditionalT24Scope,q.conditional)&&isDeepStrictEqual(r.conditionalT24Scope,q.conditional),"T24_CONDITIONAL_SCOPE");
  const reviewAt=utc(r.reviewedAtUtc),valid=utc(r.validUntilUtc),expiry=utc(r.retentionNotAfterUtc);
+ if(conditional)need(!q.conditionalTimingInvalid,"T24_CONDITIONAL_TIMING_PROFILE_INVALID");
+ const reviewLead=conditional&&r.policySha256===q.policySha256?conditionalReviewFloorMs(q.conditionalTiming,{manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,protocolSha256:q.conditional.protocolSha256,runDayIndex:r.runDayIndex,reviewedAtMs:reviewAt}):900000;
  need(reviewAt===meta.reviewed&&expiry===meta.expiry&&reviewAt>=q.from&&reviewAt<=now&&now<valid&&valid<=expiry&&expiry<=q.until&&expiry-reviewAt<=q.maxRetentionMs&&(!conditional||expiry<=utc(reg.sourceExpiresAtUtc)),"T24_REGISTRY_CLOCK");
  const sig=Buffer.from(wire.signatureBase64??"","base64");
  need(sig.length===64&&sig.toString("base64")===wire.signatureBase64&&verify(null,Buffer.from(domain+":v1\n"+JSON.stringify(r)),q.key,sig),"T24_REGISTRY_SIGNATURE");
@@ -450,7 +454,7 @@ async function inspectT24Registry(c,t,index,signed,q,row,now,sourceCache){
  const ids=new Set(),paths=new Set(),digests=new Set(),members=[];
  for(const e of reg.entries){
   const cutoff=utc(e?.cutoffUtc);
-  need(exact(e,["filePath","packetSha256","flightInstanceId","queryDigestSha256","selectedTNativeUtc","cutoffUtc"])&&t24PacketPath.test(e.filePath)&&sha(e.packetSha256)&&/^leg:[a-zA-Z0-9:|._-]{5,196}$/.test(e.flightInstanceId??"")&&(conditional?/^leg:g5a:[a-f0-9]{64}$/.test(e.flightInstanceId):!e.flightInstanceId.startsWith("leg:g5a:"))&&src.byQuery.has(e.queryDigestSha256)&&!ids.has(e.flightInstanceId)&&!paths.has(e.filePath)&&!digests.has(e.packetSha256)&&utc(e.selectedTNativeUtc)-cutoff===86400000&&cutoff>reviewAt+900000&&cutoff<valid,"T24_REGISTRY_MEMBER");
+  need(exact(e,["filePath","packetSha256","flightInstanceId","queryDigestSha256","selectedTNativeUtc","cutoffUtc"])&&t24PacketPath.test(e.filePath)&&sha(e.packetSha256)&&/^leg:[a-zA-Z0-9:|._-]{5,196}$/.test(e.flightInstanceId??"")&&(conditional?/^leg:g5a:[a-f0-9]{64}$/.test(e.flightInstanceId):!e.flightInstanceId.startsWith("leg:g5a:"))&&src.byQuery.has(e.queryDigestSha256)&&!ids.has(e.flightInstanceId)&&!paths.has(e.filePath)&&!digests.has(e.packetSha256)&&utc(e.selectedTNativeUtc)-cutoff===86400000&&cutoff>reviewAt+reviewLead&&cutoff<valid,"T24_REGISTRY_MEMBER");
   ids.add(e.flightInstanceId);paths.add(e.filePath);digests.add(e.packetSha256);
   members.push({entry:e,cutoff});
  }
@@ -660,7 +664,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // packets, no duplicate worker loop and no paid/provider credential.
  // Protected startup must still supply the genuine restricted pools,
  // reviewed trust, signed calendar, field policy and current admission.
- export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive,prospectiveTiming},selected=["PREPARE","PRE"]){
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive,prospectiveTiming,prospectiveConditionalReview},selected=["PREPARE","PRE"]){
   need(Array.isArray(selected)&&selected.length>0&&selected.length<=2&&new Set(selected).size===selected.length&&selected.every(x=>["PREPARE","PRE"].includes(x)),"LATER_LANE_SELECTION");
   const enrollment=selected.includes("PREPARE"),preservation=selected.includes("PRE");
   const pools=[readerPool,...(enrollment?[preparePool]:[]),...(preservation?[prePool,sourcePool,fragmentReader]:[])];
@@ -678,7 +682,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   if(t24ReviewerPublicKeyPem!==undefined){
    t24Configuration="T24_CONFIGURATION_HELD";
    try{
-    t24Review=compileT24Policy({policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem},trust);
+    t24Review=compileT24Policy({policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem,prospectiveConditionalReview},trust);
     t24Compiled=compileLaterCalendar(calendar,trust,{"T-24h":86400000});t24Configuration="T24_CONFIGURED";
    }catch{t24Review=null;t24Compiled=null;}
   }
@@ -924,7 +928,7 @@ export function createStoredProductionPreReviewSweep({readerPool,sourcePool,trus
  if(t24ReviewerPublicKeyPem!==undefined){
   // T24 is an independent optional domain; its absent/unusable
   // review configuration must not prevent authorized later review.
-  try{t24=createStoredProductionT24PreInput({...config,t24Policy:{policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem}})}catch{/* held domain */}
+  try{t24=createStoredProductionT24PreInput({...config,t24Policy:{policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem,prospectiveConditionalReview:review.prospectiveConditionalReview}})}catch{/* held domain */}
  }
  const input=combinePreInputs(later,t24);
  const transport={...archive,pool:readerPool,trust};
@@ -940,7 +944,7 @@ export function createStoredProductionPreReviewSweep({readerPool,sourcePool,trus
   laneWires=missing.length&&!stop.aborted?await readLaneBatch(missing,stop):new Map();
   return presence;
  };
- const reviewer=createProductionPreReviewer({...review,sourcePool,signal,assertCommissioned,readExactSignedLaneReceipt:async p=>{
+ const reviewer=createProductionPreReviewer({...review,activeDailyPolicySha256:calendar.policySha256,sourcePool,signal,assertCommissioned,readExactSignedLaneReceipt:async p=>{
   const wire=laneWires.get(researchDigest(p));need(wire,"PRE_LANE_ARCHIVE_MISSING");return wire;
  }});
  return async()=>{

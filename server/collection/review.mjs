@@ -3,7 +3,7 @@
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
 import {FEATURE_NAMES,selectedPreFeatureDigest,createPreFieldProofVerifier} from "./pre.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "./packet.mjs";
-import {loadTimingPolicy,timingLeadMs} from "./policy.mjs";
+import {loadTimingPolicy,timingLeadMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 const fail=x=>{throw Error("UV022_PRE_REVIEW_"+x)};
 const need=(v,x)=>{if(!v)fail(x)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
@@ -36,7 +36,7 @@ export function authenticatePreLaneReceipt({permit,policySha256,authorityWire,au
 // The two independent signing identities must also be distinct from the
 // existing day/query/later/POST reviewer identities. The caller supplies
 // independently pinned configuration, never provider-derived pins.
-export function createPreReviewIssuer({policy:input,policySha256,timingPolicyBytes,timingPolicySha256,authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints}){
+export function createPreReviewIssuer({policy:input,policySha256,timingPolicyBytes,timingPolicySha256,authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,prospectiveConditionalReview,activeDailyPolicySha256,conditionalProtocolSha256}){
  const policy=loadPacketBPolicy(input,policySha256),timing=loadTimingPolicy(timingPolicyBytes,timingPolicySha256);
  need(policy.review.manifestSha256===timing.manifestSha256&&policy.dispositions.every(x=>x.disposition!=="LONG_TERM_RIGHTS_REQUIRED"),"POLICY_SCOPE");
  need(typeof authorityPublicKeyPem==="string"&&authorityPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&authorityPublicKeyPem.length<=4096&&sha(authorityFingerprintSha256)&&sha(proofReviewerFingerprintSha256)&&Array.isArray(forbiddenSignerFingerprints)&&forbiddenSignerFingerprints.length===4&&forbiddenSignerFingerprints.every(sha)&&new Set(forbiddenSignerFingerprints).size===4,"SIGNER_SCOPE");
@@ -44,14 +44,19 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
  need(authority.asymmetricKeyType==="ed25519"&&proofSigningKey?.asymmetricKeyType==="ed25519"&&proofPublic&&fingerprint(authority)===authorityFingerprintSha256&&fingerprint(proofPublic)===proofReviewerFingerprintSha256&&new Set([...forbiddenSignerFingerprints,authorityFingerprintSha256,proofReviewerFingerprintSha256]).size===6,"DISTINCT_SIGNERS");
  const checkProof=createPreFieldProofVerifier({policySha256,reviewerPublicKeyPem:proofPublic.export({type:"spki",format:"pem"}).toString(),reviewerFingerprintSha256:proofReviewerFingerprintSha256});
  const dispositions=new Map(policy.dispositions.map(d=>[d.field,d]));
+ let transition=null,transitionInvalid=false;
+ try{transition=bindConditionalReviewTiming(prospectiveConditionalReview,{manifestSha256:policy.review.manifestSha256,rightsSha256:policy.review.rightsSha256,protocolSha256:conditionalProtocolSha256,activePolicyCommitmentSha256:activeDailyPolicySha256})}catch{transitionInvalid=true;}
  return ({permit,material,authorityWire})=>{
   const p=structuredClone(permit),permitSha256=researchDigest(p);
   need(p&&Object.hasOwn(offsets,p.horizon)&&p.manifestSha256===policy.review.manifestSha256&&p.expectedReviewedSourceRightsSha256===policy.review.rightsSha256&&typeof material?.buildAt==="function"&&Number.isSafeInteger(material.plannedRequestMs),"PERMIT_SCOPE");
   const at=material.observedAtUtc,now=clock(at),cutoff=clock(p.selectedTNativeUtc)-offsets[p.horizon];
   const selected=material.buildAt(at),s=selected?.scope,features=selected?.features;
   need(s&&s.manifestSha256===p.manifestSha256&&s.rightsSha256===p.expectedReviewedSourceRightsSha256&&s.queryDigestSha256===p.queryDigestSha256&&s.populationQueryId===p.expectedSourcePopulationQueryId&&s.sourceResponseSha256===p.expectedSourceResponseSha256&&s.flightInstanceId===p.flightInstanceId&&s.horizon===p.horizon&&s.runDayIndex===p.runDayIndex&&s.selectedNativeTUtc===p.selectedTNativeUtc&&clock(s.cutoffUtc)===cutoff&&s.issuedAtUtc===at,"MATERIAL_BINDING");
-  const expiry=clock(s.sourceExpiresAtUtc),lead=timingLeadMs({manifestSha256:p.manifestSha256,timingPolicySha256,plannedRequestMs:material.plannedRequestMs,horizon:p.horizon},timing,now);
-  need(lead!==null&&Math.min(cutoff,expiry)-now>lead,"TIMING_SCOPE");
+  const expiry=clock(s.sourceExpiresAtUtc),configuredLead=timingLeadMs({manifestSha256:p.manifestSha256,timingPolicySha256,plannedRequestMs:material.plannedRequestMs,horizon:p.horizon},timing,now);
+  const conditional=p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
+  if(conditional)need(!transitionInvalid,"CONDITIONAL_TIMING_PROFILE_INVALID");
+  const floor=conditional?conditionalReviewFloorMs(transition,{manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,protocolSha256:p.reviewedProtocolAmendmentSha256,runDayIndex:p.runDayIndex,reviewedAtMs:now,plannedRequestMs:material.plannedRequestMs}):0;
+  need(configuredLead!==null&&Math.min(cutoff,expiry)-now>Math.max(configuredLead,floor),"TIMING_SCOPE");
   need(Array.isArray(features)&&features.length<=16&&features.every(f=>FEATURE_NAMES.includes(f?.featureName))&&new Set(features.map(f=>f.featureName)).size===features.length,"FEATURE_SELECTION");
   const {receipt:r,bytes,signature,reviewed,valid}=authenticatePreLaneReceipt({permit:p,policySha256,authorityWire,authorityKey:authority,now});
   need(r.permitSha256===permitSha256&&r.sourceExpiresAtUtc===s.sourceExpiresAtUtc,"RECEIPT_BINDING");
@@ -85,7 +90,7 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
 // or paid role, no caller-supplied scientific material, no publication.
 export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,assertCommissioned,readExactSignedLaneReceipt,...config}){
  need(typeof sourcePool?.connect==="function"&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&typeof readExactSignedLaneReceipt==="function"&&sourceReadTrust?.manifestSha256===config.policy?.review?.manifestSha256&&sourceReadTrust?.rightsSha256===config.policy?.review?.rightsSha256,"PRODUCTION_SCOPE");
- const trust=structuredClone(sourceReadTrust),issue=createPreReviewIssuer(config);
+ const trust=structuredClone(sourceReadTrust),issue=createPreReviewIssuer({...config,conditionalProtocolSha256:trust.conditionalProtocolSha256});
  return async (permit,reviewNotAfterMs=null)=>{
   need(reviewNotAfterMs===null||Number.isSafeInteger(reviewNotAfterMs)&&reviewNotAfterMs>0,"PRODUCTION_ROSTER_FENCE");
   const p=structuredClone(permit);

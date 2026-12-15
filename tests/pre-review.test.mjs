@@ -1,6 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {conditionalReviewTimingPreimage} from "../scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs";
+import {bindConditionalReviewTiming,conditionalReviewFloorMs} from "../server/collection/policy.mjs";
 import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
@@ -125,4 +127,32 @@ test("W064/W065: automatic review refuses uncommissioned roster and invalid arch
  assert.equal(unknown.unverified,3);assert.equal(unknown.issued,0);assert.equal(issued,2);
  const omitted=await issueReviewedPreProofBatch({...batched,readExistingProofBatch:async()=>new Map()});
  assert.equal(omitted.unverified,3);assert.equal(issued,2);
+});
+
+test("S024 W076: actual conditional proof requires exact signed prospective timing; historical floor stays 900s",()=>{
+ const f=fixture({conditional:true,lead:300}),protocol=h("fixture conditional protocol"),activeDailyPolicySha256=h("fixture daily policy");
+ const permit={...f.permit,reviewedProtocolAmendmentSha256:protocol},receipt={...f.receipt,permitSha256:researchDigest(permit)};
+ const now=Date.parse(f.scope.cutoffUtc)-600000,planned=f.material.plannedRequestMs,effective=planned-120000,expiry=Date.parse(f.scope.sourceExpiresAtUtc);
+ const material={...f.material,observedAtUtc:iso(now)};
+ const signer=generateKeyPairSync("ed25519"),activePins={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,legacyFirstRunDayIndex:5,legacyEffectiveUtc:iso(effective-86400000),validUntilUtc:iso(expiry+1000)};
+ const custodyBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.conditional-review-timing-future-custody.v1",manifestSha256:permit.manifestSha256,activePolicyCommitmentSha256:activeDailyPolicySha256,observedDbClockUtc:iso(effective-1000),runDayIndex:18,genesisAbsent:true,preparedQueryCount:0,preparationOpensUtc:iso(effective+1000),firstRequestUtc:iso(planned),lastServiceWindowEndUtc:iso(now+1200000)}));
+ const reviewBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.prospective-conditional-review-timing.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,futureCustodySha256:h(custodyBytes),firstEligibleRunDayIndex:18,effectiveUtc:iso(effective),validUntilUtc:iso(expiry),minimumReviewLeadSeconds:300,independentTimingReviewSha256:h("fixture reviewed timing")}));
+ const prospectiveConditionalReview={reviewBytes,signature:sign(null,conditionalReviewTimingPreimage(reviewBytes),signer.privateKey),reviewerPublicKey:signer.publicKey,expectedReviewerFingerprintSha256:fingerprint(signer.publicKey),activePins,custodyBytes,expectedCustodySha256:h(custodyBytes)};
+ const config={...f.config,activeDailyPolicySha256,conditionalProtocolSha256:protocol},input={permit,material,authorityWire:f.wire(receipt)};
+ assert.throws(()=>createPreReviewIssuer(config)(input),/TIMING_SCOPE/);
+ const signedConfig={...config,prospectiveConditionalReview},issue=createPreReviewIssuer(signedConfig);
+ assert.ok(issue(input).signatureBase64);
+ assert.throws(()=>issue({...input,material:{...material,observedAtUtc:iso(Date.parse(f.scope.cutoffUtc)-300000)}}),/TIMING_SCOPE/);
+ assert.throws(()=>issue({...input,material:{...material,plannedRequestMs:effective-1}}),/TIMING_SCOPE/);
+ for(const bad of [{activeDailyPolicySha256:h("different daily policy")},{conditionalProtocolSha256:h("different protocol")},{prospectiveConditionalReview:{...prospectiveConditionalReview,signature:Buffer.alloc(64)}}]){
+  assert.throws(()=>createPreReviewIssuer({...signedConfig,...bad})(input),/CONDITIONAL_TIMING_PROFILE_INVALID/);
+ }
+ const profile=bindConditionalReviewTiming(prospectiveConditionalReview,activePins);
+ const scope={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:now,plannedRequestMs:planned};
+ assert.equal(conditionalReviewFloorMs(profile,scope),300000);
+ assert.equal(conditionalReviewFloorMs(profile,{...scope,runDayIndex:17}),900000);
+ assert.equal(conditionalReviewFloorMs({...profile},scope),900000);
+ assert.equal(conditionalReviewFloorMs(profile,{...scope,reviewedAtMs:expiry}),900000);
+ const nativeF=fixture({lead:300});
+ assert.ok(createPreReviewIssuer({...nativeF.config,prospectiveConditionalReview})({permit:nativeF.permit,material:nativeF.material,authorityWire:nativeF.wire()}).signatureBase64);
 });

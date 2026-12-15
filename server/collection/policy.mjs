@@ -1,5 +1,6 @@
 // UV022 clean-room offline domain policy. No provider, database, signing, or activation authority.
 import {createHash} from "node:crypto";
+import {previewP6ConditionalReviewTimingTransition} from "../../scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs";
 const horizons=Object.freeze(["T-24h","T-6h","T-90m"]);
 const sha=/^[a-f0-9]{64}$/;
 const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===keys.slice().sort().join("|");
@@ -90,3 +91,22 @@ export function preExecutionWindowMs(horizon,profile){
  return profile===null||profile===undefined?180000:horizon==="T-90m"?300000:900000;
 }
 export const prospectiveExecutionProfileArgs=p=>[p.manifestSha256,p.protocolSha256,p.policySha256,p.reviewSha256,p.reviewerFingerprintSha256];
+
+// Reuse the exact independent future-only review; an operational timing
+// JSON digest alone cannot lower the historical conditional floor.
+const conditionalTransitions=new WeakSet();
+export function bindConditionalReviewTiming(input,expected){
+ if(input===undefined)return null;
+ const p=previewP6ConditionalReviewTimingTransition(input),a=input.activePins;
+ if(!expected||!["manifestSha256","rightsSha256","protocolSha256","activePolicyCommitmentSha256"].every(k=>typeof expected[k]==="string"&&sha.test(expected[k])&&a[k]===expected[k]))throw Error("CONDITIONAL_REVIEW_TIMING_ACTIVE_SCOPE");
+ const c=JSON.parse(input.custodyBytes.toString("utf8"));
+ const profile=Object.freeze({...p.profile,firstRequestMs:Date.parse(c.firstRequestUtc),effectiveMs:Date.parse(p.profile.effectiveUtc),validUntilMs:Date.parse(p.profile.validUntilUtc)});
+ conditionalTransitions.add(profile);return profile;
+}
+export function conditionalReviewFloorMs(profile,{manifestSha256,rightsSha256,protocolSha256,runDayIndex,reviewedAtMs,plannedRequestMs}){
+ if(!conditionalTransitions.has(profile)||profile.manifestSha256!==manifestSha256||profile.rightsSha256!==rightsSha256||profile.protocolSha256!==protocolSha256||!Number.isSafeInteger(runDayIndex)||runDayIndex<profile.firstEligibleRunDayIndex||runDayIndex>31||!Number.isSafeInteger(reviewedAtMs)||reviewedAtMs<profile.firstRequestMs||reviewedAtMs>=profile.validUntilMs)return 900000;
+ // The registry has the authenticated review clock; the proof issuer
+ // additionally checks the actual committed SOURCE plan.
+ if(plannedRequestMs!==undefined&&(!Number.isSafeInteger(plannedRequestMs)||plannedRequestMs<profile.firstRequestMs||plannedRequestMs<profile.effectiveMs||plannedRequestMs>reviewedAtMs))return 900000;
+ return 300000;
+}

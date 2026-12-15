@@ -69,7 +69,7 @@ function combined(ports,aliases,original){
 // private handoff; the publisher authenticates them again before INSERT.
 // No signer key can be part of the publisher configuration.
 const reviewArchiveFields=["policy","policySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofReviewerPublicKeyPem","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
-const proofConfigFields=["sourceReadTrust","policy","policySha256","timingPolicyBytes","timingPolicySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofSigningKey","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
+const proofConfigFields=["sourceReadTrust","policy","policySha256","timingPolicyBytes","timingPolicySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofSigningKey","proofReviewerFingerprintSha256","forbiddenSignerFingerprints","prospectiveConditionalReview"];
 const only=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
 const reviewRoleAliases=Object.freeze({proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
 export function bindProtectedPreReviewRole(ports,role,input,signal){
