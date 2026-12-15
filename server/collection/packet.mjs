@@ -540,7 +540,14 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...deferred])],signal})}catch{return finish("POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
    if(!Array.isArray(entries)||entries.length>limit)return finish("POST_SETTLEMENT_SELECTION_INVALID");
    out.selected=entries.length;
-   if(!entries.length){deferred.clear();return finish("NO_DUE_WORK")}
+   if(!entries.length){
+    // The bounded selection intentionally skips local unresolved attempts
+    // for one wake. This is not evidence that the durable attempt was
+    // reconciled, or that an authority-held candidate ceased to exist.
+    const pendingReadback=pending.size>0,authorityDeferred=deferred.size>0;
+    deferred.clear();
+    return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":"NO_DUE_WORK");
+   }
    const candidates=new Map(),conflicts=new Set();
    for(const raw of entries){
     try{
