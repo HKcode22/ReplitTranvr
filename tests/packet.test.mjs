@@ -39,3 +39,19 @@ test("S012 standalone T6 uses existing V0116 receipt-pair shape without fabricat
  assert.throws(()=>buildStandaloneConditionalBundle(policy,fragment,{...a,missingT24Class:"PRESENT"}),/STANDALONE_RECEIPT_SCOPE/);
  assert.throws(()=>buildStandaloneConditionalBundle(policy,fragment,{...a,value:null}),/STANDALONE_RECEIPT_SCOPE/);
 });
+
+test("F026/S005/S014: separate evidence cannot promote absent or late optional fields to full parity",()=>{
+ const d=structuredClone(cfg.dispositions).map(x=>x.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...x,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:x);
+ const c=setup(contract,profile,d),p=loadPacketBPolicy(c,researchDigest(c.review)),s=scope("T-6h");
+ const observed=evidence(s,"reported_pre_departure_status","Expected","AERODATABOX_FIDS");
+ const good=buildCanonicalPreFragment(p,s,[observed]);
+ assert.equal(good.fullParityCandidate,true);assert.equal(good.sourceMissingPromoted,0);
+ const absent=buildCanonicalPreFragment(p,s,[observed],{separatelyVerifiedFields:["origin_icao"]});
+ assert.equal(absent.sourceMissingPromoted,1);assert.equal(absent.separatelyVerifiedFields,0);assert.equal(absent.fullParityCandidate,false);
+ const late=evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS",Date.parse(s.issuedAtUtc)+1);
+ const invalid=buildCanonicalPreFragment(p,s,[observed,late],{separatelyVerifiedFields:["origin_icao"]});
+ assert.equal(invalid.sourceMissingPromoted,1);assert.equal(invalid.fullParityCandidate,false);
+ const known=evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS");
+ const verified=buildCanonicalPreFragment(p,s,[observed,known],{separatelyVerifiedFields:["origin_icao"]});
+ assert.equal(verified.sourceMissingPromoted,0);assert.equal(verified.separatelyVerifiedFields,1);assert.equal(verified.fullParityCandidate,true);
+});

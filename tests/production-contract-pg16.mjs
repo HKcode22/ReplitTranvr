@@ -78,7 +78,12 @@ try{
  // not shift the database clock or bypass it; wait only in disposable CI.
  const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
  if(midnight-now<12*60000){await sleep(midnight-now+1000);now=(await row("SELECT clock_timestamp() t")).t.getTime();}
- const start=Math.floor(now/1000)*1000-1000,end=start+60000,service=Math.ceil((now+86400000+180000)/60000)*60000,cutoff=service-86400000;
+ // V0080 prearming must precede C-240s, while V0087 claims open
+ // at C-180s. The previous C+180s fixture could never prearm. Keep
+ // the real DB clock, exact historical SQL, and immediate SOURCE window.
+ const start=Math.floor(now/1000)*1000-1000,end=start+60000,service=Math.ceil((now+86400000+300000)/60000)*60000,cutoff=service-86400000;
+ assert.ok(cutoff-now>=300000&&cutoff-now<360000);
+ assert.ok(end<=cutoff-120000);
  const manifest=hash("fixture manifest"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),rights=hash("fixture rights"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),context=H("8");
  await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CI',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,"9".repeat(40),day(now)]);
  await q("INSERT INTO clean.adb_phase6_calendar_day(run_day_index,budget_day_id,calendar_hash,config_hash,date_utc,utc_slot,time_class,window_shape,evaluation_partition,draw_type,slot_regions,anchor_icao,frozen_draw_seed,scheduled_start_utc,active_duration_minutes,frame_hash) VALUES(1,'P6D01',$1,$2,$3,'CI','CI','4h','CI','NEW_TEMPLATE',$4::jsonb,'WSSS','uv022-ci',$5,240,$6)",[cal,cfg,day(service),JSON.stringify({HUB:"ASIA",MID_A:"MIDDLE_EAST",MID_B:"SOUTH_AMERICA",REGIONAL:"NORTH_AMERICA"}),iso(service),frame]);
@@ -99,7 +104,9 @@ try{
  await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'HUB','T-24h','WSSS',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Singapore','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[query,manifest,sp.queryKey,draw,release,rights,provider,sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,sp.dispatchStartUtc,day(now),sp.dispatchEndUtc,sp.predictionCutoffUtc]);
  await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
  const prearm=hash(["phase5-v0080",manifest,query,run,draw,rights].join("|"));
- await q("SELECT clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6)",[manifest,query,run,draw,rights,prearm]);
+ const prearmed=(await row("SELECT clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6) AS at",[manifest,query,run,draw,rights,prearm])).at;
+ assert.ok(prearmed.getTime()<cutoff-240000&&prearmed.getTime()<=end-10000);
+ console.log("UV022_AUTHENTIC_V0080_PREARM_WINDOW_PASS");
  const postFrom=Math.floor((now-7200000)/60000)*60000;
  const pp={...shared,kind:"POST",plannedSourceFromUtc:iso(postFrom),plannedSourceToUtc:iso(postFrom+14400000),fromLocal:local(postFrom),toLocal:local(postFrom+14400000),priceSha256:price,contextSha256:context,categoryBudgetSha256:category};
  pp.physicalRequestSha256=existingPostRequestSha(pp);
@@ -183,7 +190,7 @@ try{
  // Wait only until the existing real V0087 due window opens in LOCAL CI.
  // No clock modification, seeded lease, or changed database guard.
  const untilDue=cutoff-170000-(await row("SELECT clock_timestamp() AS t")).t.getTime();
- if(untilDue>0){assert.ok(untilDue<=80000);await sleep(untilDue);}
+ if(untilDue>0){assert.ok(untilDue<=210000);await sleep(untilDue);}
  const owner="uv022-ci-stage14",tasks=(await q("SELECT * FROM clean.phase5_cd_claim_due_v39($1,2,120)",[owner])).rows;
  assert.equal(tasks.length,2);
  const snapshotWrite=async(c,t,s,features)=>{

@@ -100,7 +100,7 @@ export function buildCanonicalPreFragment(policy,scope,features,{packetId=random
  need(native-cutoff===horizons[scope.horizon]&&issued<=now&&now<cutoff&&now<expiry&&now<clock(policy.contract.researchExpiryUtc),"AS_OF_CUSTODY");
  need(Array.isArray(features)&&features.length<=16&&unique(features.map(f=>f?.featureName))&&features.every(f=>obj(f)&&FEATURE_NAMES.includes(f.featureName))&&Array.isArray(separatelyVerifiedFields)&&unique(separatelyVerifiedFields)&&separatelyVerifiedFields.every(x=>policy.dispositions.some(d=>d.field===x&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition))),"FEATURE_SCOPE");
  const byName=new Map(features.map(f=>[f.featureName,f])),byField=new Map(policy.profile.fields.filter(f=>f.role==="feature").map(f=>[f.sourceField,f])),diagnostics={},featureBuckets={},labelBuckets={},missingness={};
- let flags=0,observed=0,separate=0,rightsRequired=0,loss=0;
+ let flags=0,observed=0,separate=0,rightsRequired=0,loss=0,falsePresence=0;
  for(const d of policy.dispositions){
   const e=byName.get(d.field),has=e?.value!==null&&e?.value!==undefined;
   const provenance=has&&e.source===PRE_FEATURE_SOURCES[d.field]&&typeof e.sourceVersion==="string"&&e.sourceVersion.length>=5&&e.informationAvailableAt instanceof Date&&Number.isFinite(e.informationAvailableAt.getTime())&&e.informationAvailableAt.getTime()<=issued;
@@ -114,15 +114,17 @@ export function buildCanonicalPreFragment(policy,scope,features,{packetId=random
   }else if(d.disposition==="LONG_TERM_RIGHTS_REQUIRED"){
    rightsRequired++;if(has){state="LONG_TERM_RIGHTS_REQUIRED";loss++;}
    else state="missing_rights_unresolved";
-  }else if(has&&provenance&&separatelyVerifiedFields.includes(d.field)){state="separately_verified";separate++;}
-  else if(has){state="separate_evidence_missing";loss++;}
+  }else if(separatelyVerifiedFields.includes(d.field)){
+   if(has&&provenance){state="separately_verified";separate++;}
+   else{state="separate_evidence_without_as_of_value";falsePresence++;if(has)loss++;}
+  }else if(has){state="separate_evidence_missing";loss++;}
   diagnostics[d.field]=state;
  }
  for(const f of policy.contract.labels){labelBuckets[f.name]=null;missingness[f.name]=true;flags|=17;}
  const row={releaseRowId:rowId,horizon:scope.horizon,cohortBucket:scope.runDayIndex-1,split:partition(scope.runDayIndex),featureBuckets,labelBuckets,missingness,qualityFlags:flags,censoring:"not_due"};
  const packet={schema:"v39.phase6.phase7-derived-release-packet.v1",packetId,contractVersion:policy.contract.version,featureDictionarySha256:policy.contract.featureDictionarySha256,rows:[row]};
  const bytes=canonicalResearchBytes(packet);
- return freeze({packet,bytes,packetSha256:researchDigest(packet),diagnostics,observedDerivedFields:observed,separatelyVerifiedFields:separate,sourcePresentNotPreserved:loss,fieldsRequiringRights:rightsRequired,fullParityCandidate:loss===0&&rightsRequired===0,hasUsefulDerivedObservation:observed>0,scientificLabelQualified:false,durableCommitVerified:false});
+ return freeze({packet,bytes,packetSha256:researchDigest(packet),diagnostics,observedDerivedFields:observed,separatelyVerifiedFields:separate,sourcePresentNotPreserved:loss,sourceMissingPromoted:falsePresence,fieldsRequiringRights:rightsRequired,fullParityCandidate:loss===0&&falsePresence===0&&rightsRequired===0,hasUsefulDerivedObservation:observed>0,scientificLabelQualified:false,durableCommitVerified:false});
 }
 // Exact stored fragment validator for canonical research packet bytes; no
 // association or source truth is inferred from a hash.
