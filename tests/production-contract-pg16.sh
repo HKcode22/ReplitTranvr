@@ -21,4 +21,8 @@ for v in V0078 V0079 V0080 V0082 V0083 V0103 V0104 V0107 V0129; do
   test -f "${files[0]}"
   "${D[@]}" -d neondb -f "${files[0]}" >/dev/null
 done
+# Reproduce the exact existing reviewed Phase5B membership-trigger
+# hardening (scripts/v39_phase5b_membership_trigger_owner.cjs at pinned main).
+# No direct membership grant; LOCAL fixture only, body remains unchanged.
+"${D[@]}" -d neondb -c "ALTER FUNCTION clean.ensure_population_research_membership() SECURITY DEFINER; ALTER FUNCTION clean.ensure_population_research_membership() SET search_path TO pg_catalog, pg_temp; REVOKE EXECUTE ON FUNCTION clean.ensure_population_research_membership() FROM PUBLIC" >/dev/null
 node tests/production-contract-pg16.mjs
