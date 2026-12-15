@@ -18,7 +18,7 @@ function db({fault=false,badPin=false}={}){
   if(sql.startsWith("SELECT current_database"))return one({db:"neondb",role:"phase5_fids_prepare_prod_20261107",login:"phase5_p30_prepare_login_20261107",ver:160016,ro:"off",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolinherit:false,rolreplication:false});
   if(sql.startsWith("SELECT x.sig")){const rows=Object.entries(enrollmentFunctionPins).map(([sig,body_sha256])=>({sig,body_sha256:badPin?H("0"):body_sha256,prosecdef:true,proconfig:["search_path=pg_catalog, pg_temp"],owner:"phase5_cd_source_registration_owner_v39",allowed:true,source_allowed:false,public_allowed:false}));return {rowCount:rows.length,rows};}
   if(sql.startsWith("SELECT has_table_privilege"))return one({task_insert:false,task_update:false,raw_read:false,member_read:false});
-  if(sql.includes("enrollment_clock")){calls.push(args);const key=args[2]+"|"+args[3];if(args[2].endsWith(H("5")))throw Object.assign(Error("P5_CD_V0091_SOURCE_MEMBER_NOT_NATIVE_OPERATING_LEG"),{code:"P0001"});if(ledger.has(key))return one({now:new Date(T),registration:[{task_id:ledger.get(key),newly_registered:false}]});const id=String(ledger.size+1);ledger.set(key,id);if(fault)throw Error("lost ack");return one({now:new Date(T),registration:[{task_id:id,newly_registered:true}]});}
+  if(sql.includes("enrollment_clock")){calls.push(args);if(T+2000>=Date.parse(args.at(-1)))return one({now:new Date(T),registration:null});const key=args[2]+"|"+args[3];if(args[2].endsWith(H("5")))throw Object.assign(Error("P5_CD_V0091_SOURCE_MEMBER_NOT_NATIVE_OPERATING_LEG"),{code:"P0001"});if(ledger.has(key))return one({now:new Date(T),registration:[{task_id:ledger.get(key),newly_registered:false}]});const id=String(ledger.size+1);ledger.set(key,id);if(fault)throw Error("lost ack");return one({now:new Date(T),registration:[{task_id:id,newly_registered:true}]});}
   throw Error("unexpected SQL");
  }})};return {pool,calls,ledger};
 }
@@ -59,4 +59,9 @@ test("F026 S019: unavailable selection, oversized batch and stopped PREPARE neve
  assert.equal((await tick()).status,"ENROLLMENT_SELECTION_INVALID");rows=[];
  assert.equal((await tick()).status,"NO_DUE_WORK");c.abort();assert.equal((await tick()).status,"ENROLLMENT_STOPPED");assert.equal(d.calls.length,0);
  await assert.rejects(run(d,[],{limit:385}),/ENROLLMENT_BATCH_SCOPE/);
+});
+
+test("F026/F033 W065: authenticated stored roster expiry reaches the enrollment SQL boundary",async()=>{
+ const d=db(),r=await run(d,[entry("1")],{authenticatePacket:async()=>({authenticated:true,validUntilMs:T+1000})});
+ assert.equal(r.expired,1);assert.equal(r.newlyRegistered,0);assert.equal(d.ledger.size,0);assert.equal(d.calls[0].at(-1),iso(T+1000));
 });

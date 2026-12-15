@@ -642,7 +642,9 @@ const receiptKeys=["schema","snapshotId","flightInstanceId","selectedTNativeUtc"
 export async function readProductionEnrollmentPacket(entry,scope,authenticatePacket){
  if(!entry||!Buffer.isBuffer(entry.bytes)||!sha(entry.packetSha256)||digest(entry.bytes)!==entry.packetSha256||!scope||!sha(scope.manifestSha256)||!sha(scope.rightsSha256)||!(/^[a-f0-9]{40}$/.test(scope.approvedCodeSha??""))||typeof authenticatePacket!=="function")fail("ENROLLMENT_PACKET_PIN");
  const bytes=Buffer.from(entry.bytes),pin=entry.packetSha256;
- if(await authenticatePacket({bytes:Buffer.from(bytes),packetSha256:pin,scope:structuredClone(scope)})!==true)fail("ENROLLMENT_REVIEW_AUTHENTICATION");
+ const authority=await authenticatePacket({bytes:Buffer.from(bytes),packetSha256:pin,scope:structuredClone(scope)});
+ if(authority!==true&&!(authority?.authenticated===true&&Number.isSafeInteger(authority.validUntilMs)&&authority.validUntilMs>0))fail("ENROLLMENT_REVIEW_AUTHENTICATION");
+ const reviewNotAfterMs=authority===true?null:authority.validUntilMs;
  const packet=JSON.parse(bytes.toString("utf8")),mode=enrollmentSchemas[packet?.schema],v=packet?.prePermit;
  if(!mode||!v||packet.reviewedCodeSha!==scope.approvedCodeSha||v.manifestSha256!==scope.manifestSha256||v.expectedReviewedSourceRightsSha256!==scope.rightsSha256||![v.queryDigestSha256,v.expectedSourceResponseSha256,v.independentlyReviewedNativeTEvidenceSha256].every(sha)||!/^[-a-f0-9]{36}$/.test(v.expectedSourcePopulationQueryId??"")||!/^[-A-Za-z0-9_.:|]{5,200}$/.test(v.flightInstanceId??"")||!Object.hasOwn(horizonOffset,v.horizon)||!Number.isSafeInteger(v.maxPopulationStalenessSeconds)||v.maxPopulationStalenessSeconds<1||v.maxPopulationStalenessSeconds>86400||!Number.isSafeInteger(v.runDayIndex)||v.runDayIndex<1||v.runDayIndex>31)fail("ENROLLMENT_PACKET_SCOPE");
  const t=utc(v.selectedTNativeUtc),cutoff=t-horizonOffset[v.horizon],conditional=v.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
@@ -666,7 +668,7 @@ export async function readProductionEnrollmentPacket(entry,scope,authenticatePac
  }
  const args=[v.manifestSha256,v.queryDigestSha256,v.flightInstanceId,v.horizon,v.selectedTNativeUtc,pin,v.expectedSourcePopulationQueryId,v.expectedSourceResponseSha256,v.expectedReviewedSourceRightsSha256,v.maxPopulationStalenessSeconds];
  if(conditional&&!mode.t24&&!mode.standalone)args.push(JSON.stringify(w));
- return Object.freeze({key:v.flightInstanceId+"|"+v.horizon,packetSha256:pin,cutoff,args:Object.freeze(args)});
+ return Object.freeze({key:v.flightInstanceId+"|"+v.horizon,packetSha256:pin,cutoff,reviewNotAfterMs,args:Object.freeze(args)});
 }
 async function verifyPrepareSession(c){
  const a=one(await c.query("SELECT current_database() db,current_user role,session_user login,current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolinherit,r.rolreplication FROM pg_roles r WHERE r.rolname=session_user"));
@@ -715,12 +717,13 @@ async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,ass
    // session on shutdown. A time-bound suffix is not a failed write.
    if(signal?.aborted||performance.now()-started>=120000)break;
    processed++;
-   if(last!==null&&last+2000>=x.cutoff){expired++;continue;}
+   const effectiveDeadline=Math.min(x.cutoff,x.reviewNotAfterMs??Infinity);
+   if(last!==null&&last+2000>=effectiveDeadline){expired++;continue;}
    const n=x.args.length,params="$1,$2,$3,$4,$5::timestamptz,$6,$7,$8,$9,$10"+(n===11?",$11::jsonb":"");
    const prev="$"+(n+1)+"::timestamptz",deadline="$"+(n+2)+"::timestamptz";
    const sql="WITH enrollment_clock AS MATERIALIZED (SELECT clock_timestamp() AS now) SELECT now,CASE WHEN ("+prev+" IS NULL OR now >= "+prev+") AND now < "+deadline+" - interval '2 seconds' THEN (SELECT jsonb_agg(jsonb_build_object('task_id',r.task_id::text,'newly_registered',r.newly_registered)) FROM clean.phase5_cd_ensure_exact_source_flight_v39("+params+") r) ELSE NULL END AS registration FROM enrollment_clock";
    let row;
-   try{row=one(await c.query(sql,[...x.args,last===null?null:new Date(last).toISOString(),new Date(x.cutoff).toISOString()]));}
+   try{row=one(await c.query(sql,[...x.args,last===null?null:new Date(last).toISOString(),new Date(effectiveDeadline).toISOString()]));}
    catch(e){
     // PostgreSQL's acknowledged raised exception rolls back this single
     // autocommit statement. Keep only exact known member-local refusals.
@@ -735,7 +738,7 @@ async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,ass
    }
    let now;try{now=dbMs(row.now)}catch{uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}
    if(last!==null&&now<last){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}last=now;
-   if(now+2000>=x.cutoff){if(row.registration!==null){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}expired++;continue;}
+   if(now+2000>=effectiveDeadline){if(row.registration!==null){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}expired++;continue;}
    const v=row.registration?.[0];
    if(!Array.isArray(row.registration)||row.registration.length!==1||!v||typeof v.task_id!=="string"||!(/^[1-9][0-9]{0,18}$/.test(v.task_id))||typeof v.newly_registered!=="boolean"){uncertain++;if(scan)scan.uncertain=x.packetSha256;break;}
    if(v.newly_registered)newlyRegistered++;else alreadyRegistered++;

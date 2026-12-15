@@ -72,7 +72,7 @@ const headSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_times
 const priorSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 AND revision=$2";
 const noGo=(status,day)=>Object.freeze({status,runDayIndex:day,providerCalls:0,databaseWrites:0,paidGo:false});
 export function readProductionSignedDay(config){return readSignedDay(config,null);}
-async function readSignedDay({pool,trust,runDayIndex},source){
+async function readSignedDay({pool,trust,runDayIndex},source,later=null){
  const t=structuredClone(trust),key=publicDayKey(t);
  need(typeof pool?.connect==="function"&&int(runDayIndex,1,31),"READ_SCOPE");
  if(source)need(int(source.indexRevision,1,1024)&&sha(source.indexSha256)&&sha(source.routingIntentSha256)&&sha(source.queryDigestSha256),"SOURCE_SELECTOR");
@@ -103,13 +103,13 @@ async function readSignedDay({pool,trust,runDayIndex},source){
       const previous=parseIndex(prior,t,runDayIndex);
       need(previous.entries.length<current.entries.length&&previous.entries.every((e,i)=>JSON.stringify(e)===JSON.stringify(current.entries[i])),"APPEND_ONLY");
      }
-     const selected=source?await readSourcePair(c,t,current,signed,source,now):null;
+     const selected=source?await readSourcePair(c,t,current,signed,source,now):later?await readLaterRoster(c,t,current,signed,later,now):null;
      const at=db(one(await c.query("SELECT clock_timestamp() AS now")).now);
      need(at>=now&&at<signed.valid&&at<signed.expiry&&(!selected||at<selected.validUntil&&at<selected.expiry&&at<selected.hardLatest),"FINAL_CLOCK");
      result={status:"SIGNED_DAY_INDEX_VERIFIED_NO_GO",runDayIndex,revision:row.revision,entryCount:current.entries.length,observedDbClockUtc:new Date(at).toISOString(),providerCalls:0,databaseWrites:0,paidGo:false};
      // Exact signed bytes stay in process; never serialize private identities
      // or confuse index integrity with actual SOURCE/PRE/POST admission.
-     Object.defineProperties(result,{privateIndex:{get:()=>structuredClone(current),enumerable:false},privateIndexBytes:{get:()=>Buffer.from(row.payload_bytes),enumerable:false},privateIndexSha256:{value:row.content_sha256,enumerable:false},...(selected?{privateSource:{value:selected,enumerable:false}}:{})});Object.freeze(result);
+     Object.defineProperties(result,{privateIndex:{get:()=>structuredClone(current),enumerable:false},privateIndexBytes:{get:()=>Buffer.from(row.payload_bytes),enumerable:false},privateIndexSha256:{value:row.content_sha256,enumerable:false},...(selected?{[later?"privateLater":"privateSource"]:{value:selected,enumerable:false}}:{})});Object.freeze(result);
     }
    }
   }
@@ -198,4 +198,112 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   try{verified=await readProductionSignedSourceChild(reader)}catch{return {status:"SIGNED_SOURCE_CHILD_UNVERIFIED_NO_REPLAY",originalVerified:false,scientificPreVerified:false}}
   if(verified.status!=="SIGNED_SOURCE_CHILD_BOUND_NO_GO")return {status:verified.status,originalVerified:false,scientificPreVerified:false};
   return runProductionSourceChild({...runtime,binding:verified.privateBinding,maxResponseAndPersistSeconds:verified.privateMaxResponseAndPersistSeconds,reviewNotAfterMs:Math.min(verified.privateReviewValidUntilMs,verified.privateReviewExpiryMs)});
+ }
+
+ // Existing LATER_PRE registry is authenticated by the independent day
+ // signature and exact immutable private rows. V0098 does not install
+ // a separate packet signature for these kinds; do not invent one.
+ const laterPath=x=>typeof x==="string"&&/^data-collection\/phase5\/frozen\/[A-Za-z0-9_-]{8,100}\.json$/.test(x);
+ const laterOffsets={"T-6h":21600000,"T-90m":5400000};
+ const rosterSql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path=ANY($1::text[]) AND kind=$2");
+ async function readLaterRoster(c,t,index,signed,selector,now){
+  const routes=index.entries.filter(e=>e.lane==="LATER_PRE"&&e.shardIndex===selector.shardIndex);
+  need(routes.length===1,"LATER_ROUTE");
+  const route=routes[0],hardLatest=utc(route.hardLatestUtc);
+  need(laterPath(route.filePath)&&now<hardLatest,"LATER_ROUTE_WINDOW");
+  const source=index.entries.find(e=>e.lane==="SOURCE"&&e.filePath===route.sourceRegistryFilePath&&e.fileSha256===route.sourceRegistrySha256);
+  need(source&&sourceReg.test(source.filePath),"LATER_SOURCE_LINK");
+  const lr=one(await c.query(packetSql,[route.filePath,"LATER_PRE_DAY_REGISTRY",250000]));
+  const lm=packetMeta(lr,t,route,"LATER_PRE_DAY_REGISTRY",route.filePath,route.fileSha256,250000,now);
+  need(lr.external_review_sha256===route.reviewEvidenceSha256&&lm.committed<=utc(route.publishedAtUtc),"LATER_REGISTRY_CUSTODY");
+  const reg=json(lr.payload_bytes,100,250000);
+  need(exact(reg,["schema","manifestSha256","reviewedCodeSha","sourceDayRegistrySha256","sourceDayRegistryFilePath","runDayIndex","shardIndex","entries"])&&reg.schema==="v39.phase5.signed-later-pre-day-registry.v1"&&reg.manifestSha256===t.manifestSha256&&reg.reviewedCodeSha===t.reviewedCodeSha&&reg.sourceDayRegistrySha256===source.fileSha256&&reg.sourceDayRegistryFilePath===source.filePath&&reg.runDayIndex===route.runDayIndex&&reg.shardIndex===route.shardIndex&&Array.isArray(reg.entries)&&int(reg.entries.length,1,96),"LATER_REGISTRY");
+  // Reuse SOURCE registry metadata only; its dispatch window and
+  // original transport review need not be current for nonpaid PRE.
+  const sr=one(await c.query(packetSql,[source.filePath,"SOURCE_DAY_REGISTRY",100000]));
+  const sm=packetMeta(sr,t,source,"SOURCE_DAY_REGISTRY",source.filePath,source.fileSha256,100000,now);
+  need(sr.external_review_sha256===source.reviewEvidenceSha256&&sm.committed<=utc(source.publishedAtUtc),"LATER_SOURCE_CUSTODY");
+  const s=json(sr.payload_bytes,100,100000);
+  need(exact(s,["schema","manifestSha256","runDayIndex","entries"])&&s.schema==="v39.phase5.signed-per-day-source-batch-readonly.v1"&&s.manifestSha256===t.manifestSha256&&s.runDayIndex===route.runDayIndex&&Array.isArray(s.entries)&&int(s.entries.length,1,96),"LATER_SOURCE_REGISTRY");
+  const sourcePaths=new Set(),sourceQueries=new Set(),paths=new Set(),members=new Set(),wanted=new Map();
+  for(const e of s.entries){
+   need(sourcePacket.test(e?.filePath??"")&&sha(e.expectedPacketSha256)&&sha(e.expectedQueryDigestSha256)&&!sourcePaths.has(e.filePath)&&!sourceQueries.has(e.expectedQueryDigestSha256),"LATER_SOURCE_MEMBER");
+   sourcePaths.add(e.filePath);sourceQueries.add(e.expectedQueryDigestSha256);
+  }
+  let elapsed=0;
+  for(const e of reg.entries){
+   need(e&&laterPath(e.filePath)&&e.filePath!==route.filePath&&e.filePath!==source.filePath&&!sourcePaths.has(e.filePath)&&sha(e.expectedPacketSha256)&&sourceQueries.has(e.expectedQueryDigestSha256)&&typeof e.expectedFlightInstanceId==="string"&&/^[\-A-Za-z0-9_.:|]{5,200}$/.test(e.expectedFlightInstanceId)&&Object.hasOwn(laterOffsets,e.expectedHorizon)&&/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(e.expectedSourcePopulationQueryId??"")&&(e.expectedT24ReceiptSha256===undefined||sha(e.expectedT24ReceiptSha256))&&!paths.has(e.filePath)&&!members.has(e.expectedFlightInstanceId+"|"+e.expectedHorizon),"LATER_REGISTRY_MEMBER");
+   const cutoff=utc(e.expectedSelectedTNativeUtc)-laterOffsets[e.expectedHorizon];
+   paths.add(e.filePath);members.add(e.expectedFlightInstanceId+"|"+e.expectedHorizon);
+   if(now+2000>=cutoff){elapsed++;continue;}
+   wanted.set(e.filePath,{entry:e,cutoff});
+  }
+  const expiry=Math.min(signed.expiry,lm.expiry,sm.expiry),validUntil=signed.valid;
+  const candidates=[];let rejected=0;
+  if(wanted.size){
+   const rows=await c.query(rosterSql,[[...wanted.keys()],"LATER_PRE_PACKET",200000]);
+   need(Array.isArray(rows.rows)&&rows.rowCount===rows.rows.length&&rows.rows.length<=wanted.size,"LATER_PACKET_COUNT");
+   const seen=new Set();
+   for(const row of rows.rows){
+    need(wanted.has(row.logical_path)&&!seen.has(row.logical_path),"LATER_FOREIGN_ROW");seen.add(row.logical_path);
+    const {entry:e,cutoff}=wanted.get(row.logical_path);
+    try{
+     const pm=packetMeta(row,t,route,"LATER_PRE_PACKET",e.filePath,e.expectedPacketSha256,200000,now);
+     need(row.external_review_sha256===route.reviewEvidenceSha256&&pm.committed<=lm.committed,"LATER_PACKET_CUSTODY");
+     const packet=json(row.payload_bytes,100,200000),v=packet?.prePermit;
+     need(v&&packet.reviewedCodeSha===t.reviewedCodeSha&&v.manifestSha256===t.manifestSha256&&v.expectedReviewedSourceRightsSha256===t.rightsSha256&&v.expectedReviewedReleaseSha256===t.releaseSha256&&v.runDayIndex===route.runDayIndex&&v.queryDigestSha256===e.expectedQueryDigestSha256&&v.flightInstanceId===e.expectedFlightInstanceId&&v.horizon===e.expectedHorizon&&v.selectedTNativeUtc===e.expectedSelectedTNativeUtc&&v.expectedSourcePopulationQueryId===e.expectedSourcePopulationQueryId&&v.reviewedT24WitnessReceipt?.receiptSha256===e.expectedT24ReceiptSha256,"LATER_PACKET_MEMBER");
+     // The signed registry authorizes exact bytes, not inferred scientific
+     // scope. Require existing native/conditional review attestation.
+     const conditional=v.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE",standalone=!!v.reviewedStandaloneLaterNoT24;
+     if(conditional){
+      need(packet.schema===(standalone?"v39.phase5.github-conditional-standalone-later-pre-asof-reviewed.v1":"v39.phase5.github-conditional-witnessed-later-pre-reviewed.v1")&&packet.independentlyReviewedConditionalScheduleServiceAndSourceAttested===true&&v.externalConditionalScheduleSourceAndUseReviewed===true&&v.requireProspectiveConditionalSourceMarker===true&&v.externalNativeTPhysicalLegAndSourceUseReviewed===undefined&&sha(selector.scope.conditionalPreScope?.externalContentUseReviewSha256)&&v.reviewedSupplementalFeatureBundle?.externalSourceAndContentsReviewReceiptSha256===selector.scope.conditionalPreScope.externalContentUseReviewSha256,"LATER_CONDITIONAL_REVIEW");
+     }else{
+      need((v.identityEvidenceTier===undefined||v.identityEvidenceTier==="PROVIDER_NATIVE_OPERATING_LEG")&&v.externalNativeTPhysicalLegAndSourceUseReviewed===true&&packet.schema===(standalone?"v39.phase5.github-standalone-later-pre-asof-reviewed.v2":"v39.phase5.github-witnessed-later-pre-reviewed.v1")&&(standalone?packet.independentlyReviewedLaterWithoutT24AsOfAttested===true:packet.independentLaterHorizonAndT24ReviewAttested===true),"LATER_NATIVE_REVIEW");
+     }
+     // Remaining detailed standalone/witness/permit and signed field
+     // verification is the same existing enrollment and PRE path.
+     need(packet.phase7FieldProof&&sha(packet.reviewArtifactSha256),"LATER_PROOF_METADATA");
+     candidates.push({bytes:Buffer.from(row.payload_bytes),packetSha256:e.expectedPacketSha256,cutoff,notAfter:Math.min(expiry,validUntil,hardLatest,pm.expiry)});
+    }catch{rejected++;}
+   }
+   rejected+=wanted.size-seen.size;
+  }
+  return {candidates,elapsed,rejected,total:reg.entries.length,validUntil,expiry,hardLatest};
+ }
+ export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope}){
+  need(int(shardIndex,1,100000)&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"LATER_SELECTOR_SCOPE");
+  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,scope:structuredClone(scope)});
+  if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
+  const roster=result.privateLater,at=utc(result.observedDbClockUtc);
+  const ready=roster.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
+  const out={status:"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex,revision:result.revision,selected:ready.length,reviewed:roster.total,rejected:roster.rejected,elapsedOrExpired:roster.elapsed+roster.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
+  // Private bytes stay only in the bounded selected roster. The authority
+  // lifetime is passed to the existing SQL claim and execution fences.
+  Object.defineProperty(out,"privateEntries",{get:()=>ready.map(e=>({bytes:Buffer.from(e.bytes),packetSha256:e.packetSha256,notAfter:e.notAfter})),enumerable:false});
+  return Object.freeze(out);
+ }
+ // One instance per independently scheduled lane. Only current digests
+ // are retained across the read/consume handoff, never raw private bytes.
+ // The protected scheduler supplies a single current exact day/shard.
+ export function createStoredProductionLaterPreInput(config){
+  const {pool,...plain}=config,stable=structuredClone(plain);let allowed=new Map(),running=false;
+  return Object.freeze({
+   async readReviewedEntries({limit,signal}){
+    need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running,"LATER_INPUT_SCOPE");
+    allowed.clear();if(signal.aborted)return [];
+    running=true;
+    try{
+     const r=await readProductionSignedLaterPreRoster({pool,...stable});
+     need(r.status==="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO"&&r.selected<=limit,"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
+     if(signal.aborted)return [];
+     const entries=r.privateEntries;
+     allowed=new Map(entries.map(e=>[e.packetSha256,e.notAfter]));
+     return entries.map(({bytes,packetSha256})=>({bytes,packetSha256}));
+    }finally{running=false;}
+   },
+   async authenticatePacket({bytes,packetSha256,scope}){
+    const until=allowed.get(packetSha256);
+    return !running&&Number.isSafeInteger(until)&&scope?.approvedCodeSha===stable.trust.reviewedCodeSha&&scope.manifestSha256===stable.trust.manifestSha256&&scope.rightsSha256===stable.trust.rightsSha256&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
+   }
+  });
  }

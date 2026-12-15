@@ -75,14 +75,14 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    try{claims=await tx(false,async(c)=>{
     await verifyQueue(c);
     const now=ms(one(await c.query("SELECT clock_timestamp() AS now")).now);
-    const eligible=[...valid.values()].filter(x=>now>=x.proof.validFromMs&&now+2000<Math.min(x.proof.validUntilMs,x.cutoff)&&x.cutoff-180000<=now).map(x=>x.packetSha256);
+    const eligible=[...valid.values()].filter(x=>now>=x.proof.validFromMs&&now+2000<Math.min(x.proof.validUntilMs,x.cutoff,x.reviewNotAfterMs??Infinity)&&x.cutoff-180000<=now).map(x=>x.packetSha256);
     if(!eligible.length)return [];
     const r=await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,$5)",[eligible,allowedHorizons,owner,limit,leaseSeconds]);
     need(Array.isArray(r.rows)&&r.rowCount===r.rows.length&&r.rows.length<=limit,"CLAIM_COUNT");
     const mapped=r.rows.map(row=>{const expected=valid.get(row.packet_sha256);need(expected&&eligible.includes(row.packet_sha256),"FOREIGN_CLAIM");return claimFromRow(row,expected,owner,now,leaseSeconds)});
     need(new Set(mapped.map(x=>x.taskId)).size===mapped.length,"DUPLICATE_CLAIM");return mapped;
    })}catch{return result("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
-   for(const c of claims)issued.set(c,{started:false,finished:false,proof:valid.get(c.packetSha256).proof,permit:valid.get(c.packetSha256).permit});
+   for(const c of claims)issued.set(c,{started:false,finished:false,proof:valid.get(c.packetSha256).proof,permit:valid.get(c.packetSha256).permit,reviewNotAfterMs:valid.get(c.packetSha256).reviewNotAfterMs});
    return result(claims.length?"PRE_CLAIMS_COMMITTED":"NO_DUE_WORK",claims);
   },
   // The queue cannot accept caller-generated scientific material. Read
@@ -94,7 +94,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    state.running=true;
    try{
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
-   const proof=state.proof;
+   const proof=state.proof,reviewUntil=Math.min(proof.validUntilMs,state.reviewNotAfterMs??Infinity);
    if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
    let prepared;
    try{
@@ -104,27 +104,27 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // Verify the exact source-derived selection BEFORE durable write-start.
    // An independently signed but nonmatching field is a known review hold,
    // not an unknown scientific write. Rebind again at the actual issue clock.
-   try{const m=prepared.buildAt(prepared.observedAtUtc);matchMaterial(claim,m.scope);proof.bindFeatures(m.features,prepared.observedAtUtc,claim.sourceExpiresAtUtc);}catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
+   try{need(utc(prepared.observedAtUtc)+2000<reviewUntil,"REVIEW_EXPIRED");const m=prepared.buildAt(prepared.observedAtUtc);matchMaterial(claim,m.scope);proof.bindFeatures(m.features,prepared.observedAtUtc,claim.sourceExpiresAtUtc);}catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
    if(!await current()||await liveAdmission(claim)!==true)return hold("HOLD_REVIEW_SCOPE");
    // Once the start call may have run, never call it or the writer again
    // for this claim. The real queue watchdog owns durable recovery.
    state.started=true;
    let started;
    try{started=await tx(false,async(c,now)=>{
-    if(now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),proof.validUntilMs))return false;
+    if(now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),reviewUntil))return false;
     return one(await c.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[claim.taskId,claim.owner,claim.generation])).ok;
    })}catch{return hold("PRE_START_UNKNOWN_NO_REPLAY")}
    if(started!==true)return hold("CLAIMED_NOT_STARTED");
    try{if(!await current()||await liveAdmission(claim)!==true)return hold("PRE_WRITE_STARTED_SCOPE_REVOKED_NO_REPLAY");}catch{return hold("PRE_WRITE_STARTED_SCOPE_UNVERIFIED_NO_REPLAY")}
    let receipt;
    try{receipt=await tx(false,async(c,now)=>{
-    if(signal.aborted||now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),proof.validUntilMs))throw Error("PRE_WINDOW_CLOSED");
+    if(signal.aborted||now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),reviewUntil))throw Error("PRE_WINDOW_CLOSED");
     const issuedAtUtc=iso(one(await c.query("SELECT clock_timestamp() AS now")).now);
     const material=await prepared.buildAt(issuedAtUtc,claim);
     matchMaterial(claim,material.scope);need(material.scope.issuedAtUtc===issuedAtUtc,"ISSUE_CLOCK");
     const verifiedFields=proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc);
     const receipt=await writeClaimedCanonicalPreInTransaction(c,{scope:material.scope,features:material.features,...verifiedFields,policy,claim});
-    need(utc(receipt.beforeCommitAtUtc)+2000<proof.validUntilMs,"PROOF_COMMIT_WINDOW");return receipt;
+    need(utc(receipt.beforeCommitAtUtc)+2000<reviewUntil,"PROOF_COMMIT_WINDOW");return receipt;
    })}catch{return hold("PRE_COMMIT_UNKNOWN_NO_REPLAY")}
    // Real fragment readback first, then a separately checked-out snapshot
    // readback. Both must be observed before actual cutoff/custody expiry.

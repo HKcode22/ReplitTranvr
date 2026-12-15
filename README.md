@@ -116,3 +116,6 @@ The PRE material resolver reconstructs historical normalization geometry inside 
 
 
 SOURCE now retains the exact observed non-200 HTTP status separately from the outcome sink acknowledgement, and the production adapter refuses invented or repeated outcome writes. Worker summaries include numeric non-200 counts and unacknowledged outcomes, including distinct 401 and 403. No new ledger; a real protected durable outcome sink and independent readback remain required. CI pending.
+
+
+`createStoredProductionLaterPreInput` provides the existing enrollment/PRE ticks with a fresh exact current signed LATER_PRE shard from restricted private storage (one complete bounded registry, linked SOURCE registry and batched member bytes). It is a consumer of genuine independently published review, not a review producer. Its authenticated expiry is carried to the actual enrollment SQL and PRE write/commit fences; no new paid authority or signer. Protected day/shard selection, actual production of independent review and T24 handoff remain open. CI pending.
