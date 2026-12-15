@@ -17,6 +17,8 @@ import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerif
 import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
+import {createDetachedSettlementAuthority} from "../server/collection/association.mjs";
+import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector} from "../server/collection/signed-day.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -505,6 +507,38 @@ try{
  assert.equal(joined.evidenceReady,1);assert.equal(joined.missing,1);assert.equal(joined.labelQualified,false);assert.equal(joined.associationVerified,false);assert.equal(joined.originalPreRead,false);
  assert.equal(joined.privateEvidence[0].fragment.packetSha256,ref.packetSha256);assert.equal(joined.privateEvidence[0].postOriginal.originalSha256,hash(postBody));assert.equal(joined.privateEvidence[0].draft.outcomeDraft.value,1);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(joined)),"privateEvidence"),false);
+ // Prospective synthetic independent authority, never a production approval.
+ // Actual retained row and actual POST bytes came from real PG16 above.
+ const preKey=generateKeyPairSync("ed25519"),postKey=generateKeyPairSync("ed25519");
+ const detachedPolicy={schema:"v39.phase6.detached-conditional-association-policy.v1",manifestSha256:manifest,rightsSha256:rights,packetBReviewSha256:reviewSha256,conditionalPolicySha256:hash("synthetic conditional policy"),reviewedCodeSha:stable.reviewedCodeSha,preReviewerFingerprintSha256:fingerprint(preKey),postReviewerFingerprintSha256:fingerprint(postKey),effectiveUtc:iso(draftMember.preAvailableMs-60000),validUntilUtc:iso(now+7200000),associationRightsReviewSha256:hash("synthetic detached reference purpose"),approvedDetachedConditionalAssociation:true,sourceMappingPersisted:false,physicalGateOutApproved:false};
+ const policyBytes=Buffer.from(JSON.stringify(detachedPolicy)),associationTrust={policyBytes,expectedPolicySha256:hash(policyBytes),preReviewerPublicKeyPem:pem(preKey),postReviewerPublicKeyPem:pem(postKey),forbiddenSignerFingerprints:[stable.dayReviewerFingerprintSha256,stable.queryReviewerFingerprintSha256]};
+ const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy:policy});
+ const attestation={schema:"v39.phase6.detached-conditional-pre-association.v1",policySha256:associationTrust.expectedPolicySha256,reference:ref,memberSha256:researchDigest(draftMember),preCommitReceiptSha256:hash("fixture actual commit attestation"),preReceiptSha256:hash("fixture pre receipt"),sourceFreezeReviewSha256:hash("fixture source freeze"),missingT24ReviewSha256:hash("fixture missing T24"),preCommitReadbackAtUtc:iso(draftMember.preVerifiedMs),originalSourceExpiresAtUtc:iso(draftMember.preVerifiedMs+500),reviewedAtUtc:iso(draftMember.preVerifiedMs),validUntilUtc:iso(draftMember.associationExpiryMs)};
+ const preBytes=Buffer.from(JSON.stringify(attestation)),preWire={payloadBase64:preBytes.toString("base64"),signatureBase64:sign(null,Buffer.concat([Buffer.from("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_PRE_ASSOCIATION:v1\n"),preBytes]),preKey.privateKey).toString("base64")};
+ assert.ok(Date.parse(attestation.originalSourceExpiresAtUtc)<Date.parse(joined.observedAtUtc));
+ assert.throws(()=>authority.issue({evidence:{...joined},reference:ref,preWire,postSigningKey:postKey.privateKey}),/ACTUAL_DETACHED_ASSOCIATION_EVIDENCE_REQUIRED/);
+ assert.throws(()=>authority.issue({evidence:joined,reference:ref,preWire:{...preWire,signatureBase64:Buffer.alloc(64).toString("base64")},postSigningKey:postKey.privateKey}),/SIGNATURE/);
+ const approved=authority.issue({evidence:joined,reference:ref,preWire,postSigningKey:postKey.privateKey});
+ assert.equal(approved.durableCommitVerified,false);assert.equal(approved.physicalGateOutVerified,false);
+ const signed=approved.privateWire,approvalRef=approved.privateReference;
+ const archiveTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
+ const archiveCfg={trust:archiveTrust,packetPolicy:policy,associationTrust,assertCommissioned:async()=>true,signal:routeSignal};
+ const publishApproval=createProductionDetachedSettlementPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
+ assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED");
+ const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
+ const makeSelector=()=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt:async()=>true});
+ const args={limit:8,excludePacketIds:[],signal:routeSignal},first=await makeSelector()(args);
+ assert.equal(first.length,1);assert.equal(first[0].mode,"SETTLE");assert.equal(first[0].approvalSha256,approved.privateApprovalSha256);assert.equal(first[0].bundle.conditional.rows[0].value,1);
+ const restartSelection=await makeSelector()(args);assert.equal(restartSelection.length,1);assert.equal(restartSelection[0].mode,"RECONCILE_ONLY");
+ const readOnly=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
+ assert.deepEqual(readOnly,restartSelection);assert.equal(readOnly[0].bundle.conditional.physicalGateOutCertified,false);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
+ // Remove disposable approval and marker only; preserve prior fixture counts.
+ for(const kind of ["DETACHED_CONDITIONAL_SETTLEMENT","DETACHED_CONDITIONAL_ATTEMPT"]){
+  const path="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,manifest,approvalRef.runDayIndex,ref.groupId]))+".json";
+  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[path]);
+ }
+ console.log("UV022_AUTHENTIC_DETACHED_SIGNED_ASSOCIATION_AND_AUTOMATIC_ONE_SHOT_SETTLEMENT_SELECTOR_PASS");
  const conflict=await readEvidence({input:postInput,entries:[entry,{...entry,reference:{...ref,packetSha256:hash("fixture conflicting fragment")}}]});
  assert.equal(conflict.evidenceReady,0);assert.equal(conflict.conflicts,1);
  assert.equal(postCalls,1);assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);assert.deepEqual(roles,["FRAGMENT_READER","SOURCE_READ"]);

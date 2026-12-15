@@ -4,7 +4,8 @@
 import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
-import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch} from "./signed-day.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher} from "./signed-day.mjs";
+import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
@@ -118,9 +119,29 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
+ if(mode==="PUBLISH_DETACHED_SETTLEMENT"){
+  need(only(input,["trust","policy","associationTrust","assertCommissioned"])&&input.policy&&input.associationTrust&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&input.trust?.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_SETTLEMENT_PUBLISHER_CONFIG");
+  return createProductionDetachedSettlementPublisher({trust:input.trust,packetPolicy:input.policy,associationTrust:input.associationTrust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal});
+ }
+ if(mode==="ISSUE_DETACHED_SETTLEMENT"){
+  need(only(input,["routeTrust","policy","associationTrust","postSigningKey","assertCommissioned"])&&input.policy&&input.routeTrust&&input.associationTrust&&input.postSigningKey,"DETACHED_SETTLEMENT_ISSUER_CONFIG");
+  const read=bindProtectedConditionalBundleRole(ports,"READ_ASSOCIATION_EVIDENCE",{routeTrust:input.routeTrust,policy:input.policy,assertCommissioned:input.assertCommissioned},signal);
+  const authority=createDetachedSettlementAuthority({...input.associationTrust,packetPolicy:input.policy});
+  return async x=>{
+   need(only(x,["input","entries"])&&Array.isArray(x.entries)&&x.entries.length>=1&&x.entries.length<=96,"DETACHED_SETTLEMENT_ISSUER_INPUT");
+   const entries=x.entries.map(e=>structuredClone(e)),evidence=await read({input:x.input,entries:entries.map(({reference,member})=>({reference,member}))});
+   const wires=[];
+   for(const e of entries){
+    if(signal.aborted)break;
+    try{const issued=authority.issue({evidence,reference:e.reference,preWire:e.preWire,postSigningKey:input.postSigningKey});wires.push({reference:issued.privateReference,wire:issued.privateWire})}catch{/* Independent signed association missing or held. */}
+   }
+   const out={status:"DETACHED_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:entries.length,issued:wires.length,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
+   Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false});return Object.freeze(out);
+  };
+ }
  need(only(input,mode==="READ_ASSOCIATION_EVIDENCE"?["routeTrust","policy","assertCommissioned"]:mode==="READ_POST_DRAFTS"?["routeTrust","assertCommissioned"]:mode==="SETTLE"?["policy","assertCommissioned","liveAdmission"]:["policy","assertCommissioned"])&&(mode==="READ_POST_DRAFTS"?input.routeTrust&&typeof input.routeTrust==="object":mode==="READ_ASSOCIATION_EVIDENCE"?input.policy&&input.routeTrust&&typeof input.routeTrust==="object":input.policy)&&typeof input.assertCommissioned==="function"&&(mode!=="SETTLE"||typeof input.liveAdmission==="function"),"BUNDLE_ROLE_CONFIG");
  const names=bundleRoleAliases[mode],admit=combined(ports,names,input.assertCommissioned),policy=input.policy;
  if(mode==="READ_ASSOCIATION_EVIDENCE"){
@@ -214,7 +235,18 @@ export function bindProtectedCollectorInputs(ports,inputs){
   return {intervalMs:x.intervalMs,limit:x.limit,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
  });
  if(inputs.postSettlement)bind("postSettlement",()=>{
-  const x=inputs.postSettlement,names=x.mode==="SETTLE"?bundleRoleAliases.SETTLE:bundleRoleAliases.RECONCILE_ONLY;
+  const x=inputs.postSettlement;
+  if(x.settlementArchive!==undefined){
+   need(["SETTLE","RECONCILE_ONLY"].includes(x.mode)&&only(x,x.mode==="SETTLE"?["mode","policy","settlementArchive","assertCommissioned","liveAdmission","intervalMs","limit"]:["mode","policy","settlementArchive","assertCommissioned","intervalMs","limit"])&&only(x.settlementArchive,["trust","associationTrust"])&&x.settlementArchive.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER"),"DETACHED_SETTLEMENT_RECEIVER_CONFIG");
+   const writing=x.mode==="SETTLE",names=[...bundleRoleAliases[x.mode],"DAY_READER","FRAGMENT_READER",...(writing?["REVIEW_PUBLISHER"]:[])],assertCommissioned=combined(ports,names,x.assertCommissioned);
+   if(writing)need(x.settlementArchive.trust.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_SETTLEMENT_PUBLISHER_LOGIN");
+   const liveAdmission=writing?combined(ports,names,x.liveAdmission):undefined;
+   const config={...x.settlementArchive,packetPolicy:x.policy,pool:ports.get("DAY_READER"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertCommissioned,mode:x.mode,...(writing?{writerPool:ports.get("REVIEW_PUBLISHER"),authorizeAttempt:liveAdmission}:{})};
+   let selector,sessionSignal;
+   const readReviewedBundles=args=>{if(!selector){sessionSignal=args.signal;selector=createProductionDetachedSettlementSelector({...config,signal:sessionSignal})}need(args.signal===sessionSignal,"DETACHED_SETTLEMENT_SESSION");return selector(args)};
+   return {mode:x.mode,policy:x.policy,readReviewedBundles,intervalMs:x.intervalMs,limit:x.limit,reader:ports.get("BUNDLE_READER"),assertCommissioned,...(writing?{writer:ports.get("BUNDLE_WRITER"),liveAdmission}:{})};
+  }
+  const names=x.mode==="SETTLE"?bundleRoleAliases.SETTLE:bundleRoleAliases.RECONCILE_ONLY;
   need(["SETTLE","RECONCILE_ONLY"].includes(x.mode)&&only(x,x.mode==="SETTLE"?["mode","policy","readReviewedBundles","assertCommissioned","liveAdmission","intervalMs","limit"]:["mode","policy","readReviewedBundles","assertCommissioned","intervalMs","limit"])&&typeof x.readReviewedBundles==="function","SETTLEMENT_RECEIVER_CONFIG");
   return {...x,reader:ports.get("BUNDLE_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned),...(x.mode==="SETTLE"?{writer:ports.get("BUNDLE_WRITER"),liveAdmission:combined(ports,names,x.liveAdmission)}:{})};
  });

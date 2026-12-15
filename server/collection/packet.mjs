@@ -224,6 +224,40 @@ function validateRetainedRow(policy,ref,v){
  need(canonicalResearchBytes(packet)===v.packet_bytes.toString("utf8")&&row.releaseRowId===ref.rowId&&row.horizon===ref.horizon&&row.cohortBucket===v.cohort_bucket&&row.split===v.split,"RETAINED_FRAGMENT_BYTES");
  return freeze(fragment);
 }
+async function retainedFragmentClock(c,expectedLogin,expiry){
+  const a=one(await c.query("SELECT current_database() AS db,current_user AS actor,session_user AS login,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS ver,pg_is_in_recovery() AS replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,r.rolinherit,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') AS can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') OR has_table_privilege(current_user,'phase7_private.pre_fragment_v39','DELETE,TRUNCATE') AS can_mutate FROM pg_roles r WHERE r.rolname=session_user"));
+  const at=dbClock(a.at);
+  need(a.db==="neondb"&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
+ return at;
+}
+// Metadata-only bounded selection of retained T6 fragments. This discovers
+// exact opaque review paths from the existing Packet B store; it cannot
+// select a SOURCE identity or create a same-leg association.
+export function createRetainedT6ReferenceSweep({reader,expectedLogin,policy,assertCommissioned,signal}){
+ need(policies.has(policy)&&typeof reader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RETAINED_T6_SWEEP_SCOPE");
+ let cursor=null,running=false;
+ return async limit=>{
+  need(!running&&Number.isInteger(limit)&&limit>=1&&limit<=96,"RETAINED_T6_SWEEP_LIMIT");running=true;
+  try{
+   if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return {status:"RETAINED_T6_SWEEP_HOLD",references:[]};
+   const expiry=clock(policy.contract.researchExpiryUtc),c=await reader.connect();let rollback=false;
+   try{
+    await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+    await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
+    const at=await retainedFragmentClock(c,expectedLogin,expiry);
+    const q=await c.query("SELECT row_id::text AS row_id,group_id::text AS group_id,packet_sha256,horizon,cohort_bucket FROM phase7_private.pre_fragment_v39 WHERE horizon='T-6h' AND contract_sha256=$1 AND profile_sha256=$2 AND research_expiry_utc>clock_timestamp() AND ($3::uuid IS NULL OR row_id>$3::uuid) ORDER BY row_id LIMIT $4",[policy.review.contractSha256,policy.review.profileSha256,cursor,limit]);
+    need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.row_id)).size===q.rows.length,"RETAINED_T6_SWEEP_ROWS");
+    const refs=q.rows.map(x=>{const ref={rowId:x.row_id,groupId:x.group_id,packetSha256:x.packet_sha256,horizon:x.horizon};need(validRetainedReference(ref)&&Number.isInteger(x.cohort_bucket)&&x.cohort_bucket>=0&&x.cohort_bucket<31,"RETAINED_T6_SWEEP_REFERENCE");return Object.freeze({reference:Object.freeze(ref),runDayIndex:x.cohort_bucket+1})});
+    const end=dbClock(one(await c.query("SELECT clock_timestamp() AS at")).at);
+    need(end>=at&&end<expiry&&end-at<=120000,"RETAINED_T6_SWEEP_CLOCK");
+    rollback=true;await c.query("ROLLBACK");
+    if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return {status:"RETAINED_T6_SWEEP_HOLD",references:[]};
+    cursor=refs.length?refs.at(-1).reference.rowId:null;
+    return {status:refs.length?"RETAINED_T6_SWEEP_PRIVATE_NO_GO":"NO_DUE_WORK",references:Object.freeze(refs),observedAtUtc:new Date(end).toISOString()};
+   }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
+  }finally{running=false}
+ };
+}
 // One bounded read of exact opaque references, no source-link read or
 // new association authority. A foreign/missing/expired peer cannot veto
 // independently valid fragments. Conflicting pins for one row hold both.
@@ -253,9 +287,7 @@ export async function readRetainedCanonicalPreBatch({reader,expectedLogin,policy
  try{
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
-  const a=one(await c.query("SELECT current_database() AS db,current_user AS actor,session_user AS login,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS ver,pg_is_in_recovery() AS replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,r.rolinherit,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') AS can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') OR has_table_privilege(current_user,'phase7_private.pre_fragment_v39','DELETE,TRUNCATE') AS can_mutate FROM pg_roles r WHERE r.rolname=session_user"));
-  const at=dbClock(a.at);
-  need(a.db==="neondb"&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
+  const at=await retainedFragmentClock(c,expectedLogin,expiry);
   // SQL binds all four opaque pins before returning any packet bytes.
   const wanted=[...refs.values()];
   const z=await c.query("SELECT f.row_id::text AS row_id,f.group_id::text AS group_id,f.horizon,f.cohort_bucket,f.split,f.contract_sha256,f.profile_sha256,f.research_expiry_utc,f.packet_sha256,f.packet_bytes FROM phase7_private.pre_fragment_v39 f JOIN unnest($1::uuid[],$2::uuid[],$3::text[],$4::text[]) AS r(row_id,group_id,packet_sha256,horizon) ON f.row_id=r.row_id AND f.group_id=r.group_id AND f.packet_sha256=r.packet_sha256 AND f.horizon=r.horizon WHERE f.research_expiry_utc>clock_timestamp() AND f.contract_sha256=$5 AND f.profile_sha256=$6 AND octet_length(f.packet_bytes) BETWEEN 1 AND 196608",[wanted.map(x=>x.rowId),wanted.map(x=>x.groupId),wanted.map(x=>x.packetSha256),wanted.map(x=>x.horizon),policy.review.contractSha256,policy.review.profileSha256]);
@@ -278,6 +310,11 @@ export async function readRetainedCanonicalPreBatch({reader,expectedLogin,policy
 // No original PRE read, new mapping, paid operation, or label publication.
 // One retained-fragment snapshot and one actual signed-route POST readback;
 // independently missing or conflicting peers do not veto valid evidence.
+const detachedEvidenceReadbacks=new WeakSet();
+export function requireDetachedAssociationEvidence(result){
+ need(detachedEvidenceReadbacks.has(result),"ACTUAL_DETACHED_ASSOCIATION_EVIDENCE_REQUIRED");
+ return result.privateEvidence;
+}
 export async function readDetachedAssociationEvidence({reader,expectedLogin,policy,readPostDrafts,entries,assertCommissioned,signal}){
  need(policies.has(policy)&&typeof readPostDrafts==="function"&&Array.isArray(entries)&&entries.length>=1&&entries.length<=96&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","ASSOCIATION_EVIDENCE_SCOPE");
  const refs=new Map(),conflicts=new Set();let rejected=0;
@@ -290,7 +327,7 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
  }
  const finish=(status,items=[],observedAtUtc=null,missing=0)=>{
   const out={status,selected:entries.length,evidenceReady:items.length,rejected,missing,conflicts:conflicts.size,observedAtUtc,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false,providerCalls:0,databaseWrites:0};
-  Object.defineProperty(out,"privateEvidence",{value:Object.freeze(items),enumerable:false});return Object.freeze(out);
+  Object.defineProperty(out,"privateEvidence",{value:Object.freeze(items),enumerable:false});const stable=Object.freeze(out);detachedEvidenceReadbacks.add(stable);return stable;
  };
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  if(!await admitted())return finish("ASSOCIATION_EVIDENCE_HOLD");

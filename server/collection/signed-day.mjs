@@ -7,7 +7,8 @@ import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
-import {researchDigest,loadPacketBPolicy} from "./packet.mjs";
+import {researchDigest,loadPacketBPolicy,createRetainedT6ReferenceSweep,readRetainedCanonicalPreBatch} from "./packet.mjs";
+import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
@@ -1142,3 +1143,76 @@ export function createProductionDetachedPostRouteReader(config){
   }finally{running=false}
  };
 }
+
+ // W075/S039: reuse V0106 exact immutable temporary review transport.
+ // Approved review and one-shot attempt marker are distinct paths with the
+ // same signed expiry. The marker never contains raw/member identity bytes.
+ const settlementKind="DETACHED_CONDITIONAL_SETTLEMENT",attemptKind="DETACHED_CONDITIONAL_ATTEMPT";
+ function compileDetachedSettlementArchive({trust,packetPolicy,associationTrust}){
+  const t=structuredClone(trust);publicDayKey(t);
+  const authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy}),p=authority.scope;
+  need(p.manifestSha256===t.manifestSha256&&p.rightsSha256===t.rightsSha256&&p.reviewedCodeSha===t.reviewedCodeSha&&[t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_SETTLEMENT_ARCHIVE_TRUST");
+  const logicalPath=(_t,kind,ref)=>{
+   need([settlementKind,attemptKind].includes(kind)&&exact(ref,["reference","runDayIndex"])&&int(ref.runDayIndex,1,31)&&typeof ref.reference?.groupId==="string"&&/^[a-f0-9-]{36}$/.test(ref.reference.groupId)&&realReviewSha(ref.reference.packetSha256),"DETACHED_SETTLEMENT_REF");
+   return "data-collection/phase5/frozen/p7review_"+hash(JSON.stringify([kind,t.manifestSha256,ref.runDayIndex,ref.reference.groupId]))+".json";
+  };
+  const authenticate=(_kind,ref,wire,now)=>authority.verifySettlement(ref,wire,now);
+  return {t,logicalPath,authenticate,authority};
+ }
+ export function createProductionDetachedSettlementPublisher(config){
+  const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_SETTLEMENT_REVIEW");
+  return ({reference,wire})=>publish({kind:settlementKind,permit:reference,wire});
+ }
+ // A fresh, independently read-back marker grants at most one write attempt.
+ // A lost acknowledgement, prior marker, denied admission or restart can
+ // only return readback-only. No marker is created in RECONCILE_ONLY mode.
+ export function createProductionDetachedSettlementSelector(config){
+  const {pool,fragmentReader,fragmentReaderLogin,packetPolicy,assertCommissioned,signal,mode,writerPool,authorizeAttempt}=config;
+  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&pool!==fragmentReader&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&(mode==="SETTLE"?typeof writerPool?.connect==="function"&&writerPool!==pool&&writerPool!==fragmentReader&&typeof authorizeAttempt==="function":writerPool===undefined&&authorizeAttempt===undefined),"DETACHED_SETTLEMENT_SELECTOR_SCOPE");
+  const compiled=compileDetachedSettlementArchive(config),scan=createRetainedT6ReferenceSweep({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,assertCommissioned,signal});
+  const claim=mode==="SETTLE"?createStoredReviewPublisher({writerPool,readerPool:pool,assertCommissioned,signal},compiled,"DETACHED_SETTLEMENT_ATTEMPT"):null;
+  let running=false;
+  return async({limit,excludePacketIds=[],signal:callerSignal})=>{
+   need(!running&&int(limit,1,96)&&Array.isArray(excludePacketIds)&&typeof callerSignal?.aborted==="boolean","DETACHED_SETTLEMENT_SELECTOR_INPUT");running=true;
+   const admitted=async()=>!signal.aborted&&!callerSignal.aborted&&await assertCommissioned()===true&&!signal.aborted&&!callerSignal.aborted;
+   try{
+    if(!await admitted())return [];
+    const page=await scan(limit);if(!page.references.length||!await admitted())return [];
+    const excluded=new Set(excludePacketIds),selected=new Map(),conflicts=new Set();
+    for(const ref of page.references){
+     if(excluded.has(ref.reference.groupId))continue;
+     const path=compiled.logicalPath(compiled.t,settlementKind,ref);
+     if(conflicts.has(path))continue;
+     if(selected.has(path)){selected.delete(path);conflicts.add(path);continue}
+     selected.set(path,ref);
+    }
+    if(!selected.size)return [];
+    const rows=await readStoredReviewBatch(pool,compiled,settlementKind,selected,signal,utc(page.observedAtUtc));
+    if(!rows.length||!await admitted())return [];
+    const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
+    if(!batch.privateFragments?.length||!await admitted())return [];
+    const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[];
+    const now=utc(batch.observedAtUtc);
+    for(const row of rows){
+     if(!await admitted())break;
+     let checked;
+     try{
+      const fragment=fragments.get(row.ref.reference.rowId);if(!fragment)continue;
+      checked=compiled.authority.assemble(row.ref,row.wire,fragment,now);
+     }catch{continue}
+     // Approval and exact retained bytes were independently authenticated.
+     // Actual one-shot write authority additionally requires the existing
+     // protected live admission and a newly acknowledged immutable marker.
+     let fresh=false;
+     if(mode==="SETTLE"){
+      const admission={packetId:checked.bundle.packet.packetId,bundleSha256:researchDigest(checked.bundle),approvalSha256:checked.approvalSha256,reviewedAtUtc:checked.reviewedAtUtc,authorityExpiresAtUtc:checked.authorityExpiresAtUtc,researchExpiryUtc:packetPolicy.contract.researchExpiryUtc};
+      if(await authorizeAttempt(Object.freeze(admission))!==true||!await admitted())continue;
+      try{const marker=await claim({kind:attemptKind,permit:row.ref,wire:row.wire});fresh=marker.status==="DETACHED_SETTLEMENT_ATTEMPT_COMMITTED_VERIFIED"&&marker.insertAttempted===true&&marker.commitAcknowledged===true&&marker.verified===true}catch{/* Unknown marker: no write. */}
+     }
+     if(!await admitted())break;
+     out.push(fresh?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
+    }
+    return out;
+   }finally{running=false}
+  };
+ }
