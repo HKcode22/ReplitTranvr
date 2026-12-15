@@ -45,10 +45,10 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled"]){
+ for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
- for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
+ for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
  return Object.freeze(safe);
 }

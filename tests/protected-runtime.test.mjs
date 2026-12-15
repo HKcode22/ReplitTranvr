@@ -1,0 +1,33 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
+const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
+const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
+const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
+const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
+test("C009: protected role plan exact byte pin, code, endpoint and actor scope; no admin credentials",async()=>{
+ const bytes=raw({SOURCE_WRITE:contract}),p=loadProtectedRolePlan(bytes,sha(bytes));
+ assert.throws(()=>loadProtectedRolePlan(bytes,H("2")),/ROLE_PLAN_PIN/);
+ assert.throws(()=>load({SOURCE_WRITE:{...contract,actor:"PRE"}}),/ROLE_ALIAS/);
+ assert.throws(()=>load({SOURCE_WRITE:{...contract,databaseUrlEnv:"DATABASE_URL"}}),/ROLE_ALIAS/);
+ assert.throws(()=>load({SOURCE_WRITE:contract,SOURCE_READ:{...contract,endpointSha256:H("2")}}),/ROLE_ENDPOINT_DRIFT/);
+ assert.throws(()=>createProtectedRuntimePorts({plan:p,env:{},actualCodeSha:"b".repeat(40)}),/ROLE_PLAN_CODE/);
+ const ports=createProtectedRuntimePorts({plan:p,env:{},actualCodeSha:code});
+ assert.equal(await ports.commission(["SOURCE_WRITE"]),false);await ports.close();
+});
+test("C009/S040: role-bound collector config with unavailable paid role leaves independently configured retention",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("fixture cannot connect")}}),pools={PRIMARY_WRITER:pool(),PRIMARY_READER:pool()};
+ const ports={get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async()=>true,has:n=>Boolean(pools[n]),expectedLogin:()=>undefined};
+ const b=bindProtectedCollectorInputs(ports,{source:{},retention:{primary:{assertCommissioned:async()=>true,intervalMs:100,limit:32,maxBatches:2},private:{}}});
+ assert.deepEqual(b.held,["source","private_retention"]);
+ assert.equal(b.configuration.retention.primary.writer,pools.PRIMARY_WRITER);
+ assert.equal(await b.configuration.retention.primary.assertCommissioned(),true);
+ assert.equal(b.releaseReady,false);
+});
+test("C009: staged retention executable refuses clean branch without opening DB or importing live runner",()=>{
+ const r=spawnSync(process.execPath,["scripts/uv022-retention-runtime.mjs","--once"],{encoding:"utf8",env:{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",GITHUB_SHA:code}});
+ assert.equal(r.status,2);assert.match(r.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
+ assert.equal(r.stdout,"");
+});

@@ -1,0 +1,132 @@
+// Operational assembly against the existing protected caller. No new
+// scientific approval format, credential scope, or paid scheduler.
+// The exact owner-supplied role-contract pin is independent of the input.
+import {createHash} from "node:crypto";
+import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
+import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
+import {createProductionRetentionTick,readProductionRetentionStatus} from "./production.mjs";
+const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const aliases=Object.freeze({
+ SOURCE_WRITE:"SOURCE",SOURCE_READ:"SOURCE",HTTP_RECEIPT_READER:"SOURCE",
+ DAY_READER:"PRIVATE_READER",PREPARE:"PREPARE",PRE_WRITER:"PRE",WITNESS:"WITNESS",
+ FRAGMENT_READER:"FRAGMENT_READER",POST_REVIEW:"POST_REVIEW",POST_RESERVE:"POST_RESERVE",
+ PRIMARY_WRITER:"RETENTION_WRITER",PRIMARY_READER:"RETENTION_READER",
+ PRIVATE_WRITER:"RETENTION_WRITER",PRIVATE_READER:"RETENTION_READER",
+ BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER"
+});
+const validated=new WeakSet();
+// Only operational role/endpoint/catalog pins; all calendar, source and
+// scientific approval bytes still use their existing independent validators.
+export function loadProtectedRolePlan(bytes,expectedSha256){
+ need(Buffer.isBuffer(bytes)&&bytes.length>=100&&bytes.length<=262144&&sha(expectedSha256)&&hash(bytes)===expectedSha256,"ROLE_PLAN_PIN");
+ const plan=JSON.parse(bytes);
+ need(plan?.schema==="v39.uv022.protected-role-plan.v1"&&Object.keys(plan).length===3&&/^[a-f0-9]{40}$/.test(plan.reviewedCodeSha??"")&&plan.roles&&typeof plan.roles==="object"&&!Array.isArray(plan.roles)&&Object.keys(plan.roles).length>0,"ROLE_PLAN");
+ for(const [alias,c] of Object.entries(plan.roles)){
+  need(Object.hasOwn(aliases,alias)&&c?.actor===aliases[alias]&&typeof c.databaseUrlEnv==="string"&&/^[A-Z][A-Z0-9_]{5,90}$/.test(c.databaseUrlEnv)&&!["DATABASE_URL","V39_DATABASE_RUNTIME_URL","PGPASSWORD"].includes(c.databaseUrlEnv)&&sha(c.endpointSha256)&&Array.isArray(c.functions)&&Array.isArray(c.tables)&&c.functions.length+c.tables.length>0,"ROLE_ALIAS");
+  need(Object.keys(c).every(k=>["actor","databaseUrlEnv","endpointSha256","expectedLogin","functions","tables","maxConnections"].includes(k)),"ROLE_PLAN_FIELDS");
+ }
+ // Plan describes one existing authoritative database, not independent
+ // replacement ledgers. Credentials may be shared only by the same role.
+ need(new Set(Object.values(plan.roles).map(x=>x.endpointSha256)).size===1,"ROLE_ENDPOINT_DRIFT");
+ const seen=new Map();
+ for(const c of Object.values(plan.roles)){need(!seen.has(c.databaseUrlEnv)||seen.get(c.databaseUrlEnv)===c.actor,"CROSS_ROLE_CREDENTIAL_ALIAS");seen.set(c.databaseUrlEnv,c.actor)}
+ const stable=Object.freeze(structuredClone(plan));validated.add(stable);return stable;
+}
+export function createProtectedRuntimePorts({plan,env,actualCodeSha}){
+ need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&env&&typeof env==="object","ROLE_PLAN_CODE");
+ const roles=structuredClone(plan.roles),pools=new Map(),commissioned=new Set();
+ const get=alias=>{
+  need(Object.hasOwn(roles,alias),"ROLE_NOT_CONFIGURED");
+  if(!pools.has(alias)){
+   const c=roles[alias];
+   pools.set(alias,createRestrictedRolePool({actor:c.actor,expectedLogin:c.expectedLogin,raw:env[c.databaseUrlEnv],endpointSha256:c.endpointSha256,maxConnections:c.maxConnections??2}));
+  }
+  return pools.get(alias);
+ };
+ const commission=async names=>{
+  // Positive catalog proof is session-local only. Each checkout still
+  // independently verifies login, TLS and reachable role authority.
+  for(const name of names)if(!commissioned.has(name)){
+   const c=roles[name];if(!c)return false;
+   try{const q=await inspectRestrictedContracts({pool:get(name),functions:c.functions,tables:c.tables});if(q.status!=="RESTRICTED_CONTRACTS_MATCH")return false;commissioned.add(name)}catch{return false}
+  }
+  return true;
+ };
+ return Object.freeze({get,commission,has:n=>Object.hasOwn(roles,n),expectedLogin:n=>roles[n]?.expectedLogin,close:async()=>{await Promise.allSettled([...pools.values()].map(p=>p.end()))}});
+}
+function combined(ports,aliases,original){
+ need(typeof original==="function","PROTECTED_AUTHORITY_REQUIRED");
+ return async(...args)=>await ports.commission(aliases)===true&&await original(...args)===true;
+}
+// Bind existing independently authenticated scientific configs to actual
+// role-separated pools. Each lane is isolated on missing configuration;
+// no booleans replace the existing owner/admission callbacks.
+export function bindProtectedCollectorInputs(ports,inputs){
+ need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs&&typeof inputs==="object","BIND_INPUT");
+ const out={},held=[];
+ const bind=(name,make)=>{try{out[name]=make()}catch{held.push(name)}};
+ if(inputs.source)bind("source",()=>{
+  const x=inputs.source,names=["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"];
+  return {...x,readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_WRITE"),runtime:{...x.runtime,assertCommissioned:combined(ports,names,x.runtime.assertCommissioned)},outcomeSink:{writerPool:ports.get("SOURCE_WRITE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.runtime.assertCommissioned)}};
+ });
+ if(inputs.pre)bind("pre",()=>{
+  const x=inputs.pre,names=["DAY_READER","PREPARE","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"];
+  let witness={};
+  if(x.t24ReviewerPublicKeyPem!==undefined&&ports.has("WITNESS")){
+   try{witness={witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:combined(ports,["WITNESS"],x.assertWitnessCommissioned)}}catch{/* T24 local hold */}
+  }
+  return {...x,...witness,readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:ports.get("PRE_WRITER"),sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),assertEnrollmentCommissioned:combined(ports,["DAY_READER","PREPARE"],x.assertEnrollmentCommissioned),assertPreCommissioned:combined(ports,names.filter(n=>n!=="PREPARE"),x.assertPreCommissioned)};
+ });
+ if(inputs.post)bind("post",()=>{
+  const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];
+  return {...x,sourcePool:ports.get("SOURCE_WRITE"),reviewPool:ports.get("POST_REVIEW"),reservePool:ports.get("POST_RESERVE"),assertCommissioned:combined(ports,names,x.assertCommissioned),outcomeSink:{writerPool:ports.get("POST_RESERVE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned)}};
+ });
+ const retention={};
+ for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){
+  try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
+ }
+ if(Object.keys(retention).length)out.retention=retention;
+ return Object.freeze({configuration:Object.freeze(out),held:Object.freeze(held),releaseReady:false});
+}
+export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report,wait}){
+ const ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
+ try{
+  const bound=bindProtectedCollectorInputs(ports,inputs);
+  const result=await runProductionCollector({configuration:bound.configuration,signal,sessionDeadlineMs,report,wait});
+  return Object.freeze({...result,configurationHeld:bound.held,releaseReady:false});
+ }finally{await ports.close()}
+}
+
+// Nonpaid executable adapter uses the existing main's admitted exact scope
+// and exact SQL/ACL verifier, not a new permission or self-assertion.
+// One bounded wake, no new schedule and no paid/runtime application secrets.
+export async function runAdmittedRetentionWake({admission,endpointSha256,verifyActor,signal}){
+ need(admission&&typeof admission.apply==="boolean"&&typeof admission.writerUrl==="string"&&typeof admission.readerUrl==="string"&&sha(endpointSha256)&&typeof verifyActor==="function"&&typeof signal?.aborted==="boolean","RETENTION_ADMISSION");
+ const ext=admission.privateExpiry;
+ need(ext&&typeof ext.enabled==="boolean"&&typeof ext.apply==="boolean"&&(!ext.apply||ext.enabled&&admission.apply)&&(!ext.enabled||sha(ext.manifest)),"RETENTION_SCOPE");
+ const options={primaryDeadlineProfile:admission.primaryDeadlineProfile,privateDeadlineProfile:ext.privateDeadlineProfile??"V0105",...(ext.enabled?{privateExpiry:true}:ext.commission?{privateCommission:true}:{})};
+ const lanes=[{lane:"primary",name:"PRIMARY_RETENTION",apply:admission.apply,limit:32,maxBatches:8}];
+ if(ext.enabled)lanes.push({lane:"private",name:"PRIVATE_RETENTION",apply:ext.apply,manifestSha256:ext.manifest,limit:128,maxBatches:4});
+ const results=await Promise.allSettled(lanes.map(async x=>{
+  let writer,reader;
+  try{
+   if(signal.aborted)return {status:"RETENTION_STOPPED"};
+   writer=createRestrictedRolePool({actor:"RETENTION_WRITER",raw:admission.writerUrl,endpointSha256,maxConnections:1});
+   reader=createRestrictedRolePool({actor:"RETENTION_READER",raw:admission.readerUrl,endpointSha256,maxConnections:1});
+   const states=[];
+   for(const [pool,actor] of [[writer,"writer"],[reader,"reader"]]){
+    const c=await pool.connect();
+    try{states.push(await verifyActor(c,actor,options))}finally{c.release(true)}
+   }
+   const ok=ext.commission?states[0]===states[1]&&["ABSENT","INERT","GRANTED"].includes(states[0]):states.every(v=>v===true);
+   if(!ok||signal.aborted)return {status:"EXPIRY_COMMISSIONING_REQUIRED"};
+   if(!x.apply)return readProductionRetentionStatus({lane:x.lane,manifestSha256:x.manifestSha256,reader});
+   // Already performed the actual scoped verifier, not a fabricated
+   // callback. Both worker DB functions recheck their own deletion STOP.
+   return await createProductionRetentionTick({...x,writer,reader,signal,assertCommissioned:async()=>ok&&!signal.aborted})();
+  }finally{await Promise.allSettled([writer?.end(),reader?.end()].filter(Boolean))}
+ }));
+ return Object.freeze({status:"RETENTION_WAKE_COMPLETE",lanes:Object.fromEntries(lanes.map((x,i)=>[x.name,summarizeRuntimeResult(x.name,results[i].status==="fulfilled"?results[i].value:{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})])),providerCalls:0,phase6PaidGo:false});
+}

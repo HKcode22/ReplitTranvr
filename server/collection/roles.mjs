@@ -73,8 +73,14 @@ export function createRestrictedRolePool(config){
  return freeze({
   async connect(){
    const c=await pool.connect();
-   try{await verifyRestrictedSession(c,config);return c;}
-   catch{c.release(true);throw Error("UV022_ROLE_CHECKOUT_REFUSED")}
+   try{
+    await verifyRestrictedSession(c,config);
+    // A switched or uncertain session must never be returned to a reusable
+    // connection pool, even when an old caller supplies release(false).
+    const release=c.release.bind(c);let released=false;
+    c.release=()=>{if(!released){released=true;release(true)}};
+    return c;
+   }catch{c.release(true);throw Error("UV022_ROLE_CHECKOUT_REFUSED")}
   },
   async end(){await pool.end()}
  });

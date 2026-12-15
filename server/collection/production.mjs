@@ -1130,3 +1130,15 @@ export function createProductionHttpOutcomeSink({kind,writerPool,readerPool,asse
   return Object.freeze({...claim,status:"COMMITTED",httpStatus:read.httpStatus,classification:read.classification,recordedAtUtc:read.recordedAtUtc,commitAcknowledged:ack,durableOutcomeReadback:true,scientificPreVerified:false});
  };
 }
+
+
+// Same installed due-status contract, without a sweep or STOP mutation.
+// Used by the protected retention entrypoint in its existing VERIFY_ONLY mode.
+export async function readProductionRetentionStatus({lane,manifestSha256,reader}){
+ if(!Object.hasOwn(expiryNames,lane)||typeof reader?.connect!=="function"||lane==="private"&&!sha(manifestSha256))fail("EXPIRY_SCOPE");
+ const args=lane==="private"?[manifestSha256]:[];
+ return expiryTransaction(reader,"reader",async c=>{
+  const v=expiryStatus(lane,one(await c.query("SELECT clean."+expiryNames[lane]+"status_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v);
+  return Object.freeze({status:"RETENTION_VERIFY_ONLY",dueCount:v.due,hardOverdue:v.hard,foreignHardOverdue:v.foreignHard??0,deletionStopUnresolved:v.deletionStopUnresolved,invalid:v.invalid,observedAtUtc:v.observedAtUtc,providerCalls:0,databaseWrites:0});
+ });
+}
