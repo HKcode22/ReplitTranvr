@@ -1,0 +1,103 @@
+// Authentic production function bodies from the pinned historical revision.
+// Synthetic manifest, clocks, airport draw and raw rows. No network provider
+// call, live credentials, or production migration. Local CI database only.
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {setTimeout as sleep} from "node:timers/promises";
+import pg from "pg";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick} from "../server/collection/production.mjs";
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
+const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
+const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
+const pools=[];
+const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString(),day=x=>iso(x).slice(0,10);
+const q=async(sql,args=[])=>admin.query(sql,args);
+const row=async(sql,args=[])=>(await q(sql,args)).rows[0];
+const n=async(sql,args=[])=>Number(Object.values(await row(sql,args))[0]);
+const roleSource="phase5_fids_source_prod_20261107",loginSource="phase5_p5_source_login_20261108";
+const rolePost="phase5_other_rest_reserve_prod_20261108",loginPost="phase5_p5_other_rest_reserve_login_20261110";
+const writerRole="phase5_primary_fids_expiry_prod20261116",readerRole="phase5_retention_reader_prod20261114",password="uv022_contract_fixture_only";
+function local(ms){
+ const shifted=new Date(ms+8*3600000).toISOString();
+ return shifted.slice(0,16);
+}
+async function makeRole(role,login=role){
+ if(login!==role){await q("CREATE ROLE "+role+" NOLOGIN NOINHERIT");}
+ await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE");
+ if(login!==role)await q("GRANT "+role+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ await q("GRANT USAGE ON SCHEMA clean TO "+role);
+ const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
+ return {connect:async()=>{const c=await pool.connect();try{if(login!==role)await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
+}
+function bind(p){
+ p.frame={opportunityId:p.physicalRequestSha256,manifestSha256:p.manifestSha256,contractSha256:p.providerContractSha256,airportIcao:p.airportIcao,fromLocal:p.fromLocal,toLocal:p.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:Date.parse(p.dispatchStartUtc),dispatchEndMs:Date.parse(p.dispatchEndUtc),timeoutMs:5000,maxBodyBytes:100000,maxRows:100};
+ p.frameSha256=hash(JSON.stringify(p.frame));const bytes=Buffer.from(JSON.stringify(p));return loadProductionBinding(bytes,hash(bytes));
+}
+try{
+ const identity=await row("SELECT current_database() db,current_setting('server_version_num')::int ver");
+ assert.equal(identity.db,"neondb");assert.equal(Math.floor(identity.ver/10000),16);
+ const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole);
+ await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39 TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.reserve_phase5_fids_physical_get_v39(text,text,text,text,text,text) TO "+roleSource);
+ await q("GRANT EXECUTE ON FUNCTION clean.reserve_phase5_detached_post_once_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz) TO "+rolePost);
+ await q("GRANT EXECUTE ON FUNCTION clean.phase5_primary_fids_expiry_sweep_v39(integer),clean.phase5_primary_fids_expiry_stop_v39(text) TO "+writerRole);
+ await q("GRANT EXECUTE ON FUNCTION clean.phase5_primary_fids_expiry_status_v39(),clean.phase5_primary_fids_expiry_receipt_v39(text) TO "+readerRole);
+ assert.equal(await n("SELECT has_table_privilege($1,'clean.phase5_other_rest_physical_reservation_v39','SELECT')::int",[rolePost]),0);
+ let now=(await row("SELECT clock_timestamp() t")).t.getTime();
+ // The historical real ledger has an explicit UTC midnight blackout. Do
+ // not shift the database clock or bypass it; wait only in disposable CI.
+ const midnight=Date.parse(day(now)+"T00:00:00.000Z")+86400000;
+ if(midnight-now<12*60000){await sleep(midnight-now+1000);now=(await row("SELECT clock_timestamp() t")).t.getTime();}
+ const start=Math.floor(now/1000)*1000-1000,end=start+240000,service=Math.ceil((now+29*3600000)/60000)*60000,cutoff=service-86400000;
+ const manifest=H("a"),cal=H("b"),cfg=H("c"),frame=H("d"),draw=H("e"),rights=H("f"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=H("7"),context=H("8");
+ await q("INSERT INTO clean.adb_phase6_authorization(authorization_id,manifest_sha256,calendar_hash,config_hash,code_sha,schema_version,phase6_start_date,alert_cap_per_parent_day,unsettled_burst_margin_credits,protected_alert_floor,enabled,predecessor_evidence_ids) VALUES('UV022-CI',$1,$2,$3,$4,'v39',$5,1900,10,1000,true,'[\"synthetic-uv022\"]'::jsonb)",[manifest,cal,cfg,"9".repeat(40),day(now)]);
+ await q("INSERT INTO clean.adb_phase6_calendar_day(run_day_index,budget_day_id,calendar_hash,config_hash,date_utc,utc_slot,time_class,window_shape,evaluation_partition,draw_type,slot_regions,anchor_icao,frozen_draw_seed,scheduled_start_utc,active_duration_minutes,frame_hash) VALUES(1,'P6D01',$1,$2,$3,'CI','CI','4h','CI','NEW_TEMPLATE',$4::jsonb,'WSSS','uv022-ci',$5,240,$6)",[cal,cfg,day(service),JSON.stringify({HUB:"ASIA",MID_A:"MIDDLE_EAST",MID_B:"SOUTH_AMERICA",REGIONAL:"NORTH_AMERICA"}),iso(service),frame]);
+ for(const [slot,airport,region] of [["HUB","WSSS","ASIA"],["MID_A","OMAA","MIDDLE_EAST"],["MID_B","SKBO","SOUTH_AMERICA"],["REGIONAL","KGPT","NORTH_AMERICA"]]){
+  await q("INSERT INTO clean.adb_sampling_draw(run_day_index,slot_id,target_region,draw_type,selected_icao,frozen_draw_seed,adaptive_state_hash,probability_vector,airport_layer_design_probability,selected_at_utc) VALUES(1,$1,$2,'NEW_TEMPLATE',$3,'uv022-ci',$4,$5::jsonb,$6,$7)",[slot,region,airport,slot==="REGIONAL"?H("9"):null,slot==="REGIONAL"?JSON.stringify([{icao:airport,probability:1,drawScore:1}]):null,slot==="REGIONAL"?1:null,iso(now-7200000)]);
+ }
+ await q("INSERT INTO clean.phase5_fids_cycle_budget_v39(manifest_sha256,cycle_api_ceiling,other_category_reserved_units,protected_api_floor_units) VALUES($1,2000,2,1000)",[manifest]);
+ await q("INSERT INTO clean.phase5_fids_day_budget_v39(manifest_sha256,run_day_index,budget_day_utc,calendar_hash,config_hash,frame_hash,early_draw_sha256,daily_api_ceiling,daily_other_reserved_units) VALUES($1,1,$2,$3,$4,$5,$6,20,2)",[manifest,day(service),cal,cfg,frame,draw]);
+ await q("INSERT INTO clean.phase5_fids_utc_charge_budget_v39(manifest_sha256,charge_day_utc,daily_api_ceiling,daily_other_reserved_units) VALUES($1,$2,20,2)",[manifest,day(now)]);
+ await q("INSERT INTO clean.phase5_fids_seven_rest_release_v39(manifest_sha256,reviewed_source_request_grid_sha256,reviewed_provider_range_sha256,verified_provider_max_range_minutes,reviewed_category_budget_sha256) VALUES($1,$2,$3,240,$4)",[manifest,grid,range,category]);
+ for(const cat of ["FIDS_BASE_UNITS","FIDS_SPLIT_UNITS","FIDS_RETRY_UNIT_BUDGET","VALIDATION_UNIT_BUDGET","OUTCOME_REST_UNIT_BUDGET","HISTORY_BOOTSTRAP_UNIT_BUDGET","DIAGNOSTIC_UNIT_BUDGET"]){
+  const units=["FIDS_BASE_UNITS","OUTCOME_REST_UNIT_BUDGET"].includes(cat)?2:0;
+  await q("INSERT INTO clean.phase5_fids_cycle_rest_category_cap_v39(manifest_sha256,category,ceiling_units) VALUES($1,$2,$3)",[manifest,cat,units]);
+  await q("INSERT INTO clean.phase5_fids_utc_rest_category_budget_v39(manifest_sha256,charge_day_utc,category,planned_units) VALUES($1,$2,$3,$4)",[manifest,day(now),cat,units]);
+ }
+ const shared={manifestSha256:manifest,providerContractSha256:provider,rightsSha256:rights,githubRunId:run,airportIcao:"WSSS",airportIanaTimezone:"Asia/Singapore",dispatchStartUtc:iso(start),dispatchEndUtc:iso(end)};
+ const sp={...shared,kind:"SOURCE",physicalRequestSha256:query,queryKey:"UV022-CI-T24",runDayIndex:1,slot:"HUB",horizon:"T-24h",earlyDrawSha256:draw,reviewedReleaseSha256:release,predictionCutoffUtc:iso(cutoff),plannedSourceFromUtc:iso(service),plannedSourceToUtc:iso(service+14400000),fromLocal:local(service),toLocal:local(service+14400000)};
+ await q("INSERT INTO clean.phase5_fids_allowed_query_v39(query_digest,manifest_sha256,run_day_index,query_key,slot_id,horizon,airport_icao,early_draw_sha256,reviewed_release_sha256,rights_review_sha256,provider_contract_sha256,github_run_id,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,provider_api_version,fids_protocol_version,planned_dispatch_utc,planned_charge_utc_date,hard_latest_dispatch_utc,prediction_cutoff_utc,state) VALUES($1,$2,1,$3,'HUB','T-24h','WSSS',$4,$5,$6,$7,'00000',$8,$9,$10,$11,'Asia/Singapore','1.15.4','v39',$12,$13,$14,$15,'PREPARED')",[query,manifest,sp.queryKey,draw,release,rights,provider,sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,sp.dispatchStartUtc,day(now),sp.dispatchEndUtc,sp.predictionCutoffUtc]);
+ await q("INSERT INTO clean.phase5_fids_exact_query_partition_v39(query_digest,manifest_sha256,segment_index,partition_index,window_shape,rest_category,reviewed_provider_range_sha256) VALUES($1,$2,1,1,'4h','FIDS_BASE_UNITS',$3)",[query,manifest,range]);
+ const prearm=hash(["phase5-v0080",manifest,query,run,draw,rights].join("|"));
+ await q("SELECT clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6)",[manifest,query,run,draw,rights,prearm]);
+ const postFrom=Math.floor((now-7200000)/60000)*60000;
+ const pp={...shared,kind:"POST",plannedSourceFromUtc:iso(postFrom),plannedSourceToUtc:iso(postFrom+14400000),fromLocal:local(postFrom),toLocal:local(postFrom+14400000),priceSha256:price,contextSha256:context,categoryBudgetSha256:category};
+ pp.physicalRequestSha256=existingPostRequestSha(pp);
+ await q("INSERT INTO clean.phase5_other_rest_reviewed_call_v39(request_sha256,manifest_sha256,rest_category,planned_charge_day_utc,earliest_dispatch_utc,hard_latest_dispatch_utc,github_run_id,rights_review_sha256,provider_price_sha256,reviewed_request_context_sha256,reviewed_category_budget_sha256,api_units_per_get) VALUES($1,$2,'OUTCOME_REST_UNIT_BUDGET',$3,$4,$5,$6,$7,$8,$9,$10,2)",[pp.physicalRequestSha256,manifest,day(now),pp.dispatchStartUtc,pp.dispatchEndUtc,run,rights,price,context,category]);
+ const insertRaw=(count,age)=>q("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT gen_random_uuid(),'WSSS','Departure',$1,$2,$3,$4,'Asia/Singapore',$5,$5,$5,encode(sha256(convert_to(g::text||$5::text,'UTF8')),'hex'),'{\"departures\":[]}'::jsonb,'1.15.4','v39',$6 FROM generate_series(1,$7::int) g",[sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,iso(now-age),provider,count]);
+ await insertRaw(55,25*3600000);await insertRaw(1,1000);
+ const source=bind(sp),post=bind(pp);
+ // Only test-fixture callbacks. Actual production readiness must come
+ // from the commissioned protected custody/authorization adapters.
+ const port=(p,pool)=>createProductionReservationPort({binding:p,pool,custodyReady:async()=>true,liveAdmission:async()=>true});
+ assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_OVERDUE_RETENTION");
+ assert.equal((await port(post,postPool).reserveOriginalOnce(pp.physicalRequestSha256)).status,"HOLD_OVERDUE_RETENTION");
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),0);
+ assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),0);
+ const retention=createProductionRetentionTick({lane:"primary",writer,reader,assertCommissioned:async()=>true,limit:32,maxBatches:2});
+ const cleaned=await retention();assert.equal(cleaned.status,"NO_DUE_WORK");assert.equal(cleaned.removed,55);assert.equal(cleaned.initialHardOverdue,55);assert.equal(cleaned.hardOverdue,0);assert.equal(cleaned.deadlineEvidenceHold,true);
+ assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.retention_tombstone WHERE surface='primary' AND source_table='clean.fids_query_response'"),55);
+ const a=port(source,sourcePool),sc=await a.reserveOriginalOnce(query);
+ assert.equal(sc.status,"RESERVED_COMMITTED");assert.equal((await a.claimDispatchOnce(sc)).status,"DISPATCH_COMMITTED");assert.equal((await a.claimDispatchOnce(sc)).status,"HOLD_NO_REPLAY");
+ assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_NO_REPLAY");
+ const b=port(post,postPool),pc=await b.reserveOriginalOnce(pp.physicalRequestSha256);
+ assert.equal(pc.status,"RESERVED_COMMITTED");assert.equal((await b.claimDispatchOnce(pc)).status,"DISPATCH_COMMITTED");
+ assert.equal((await port(post,postPool).reserveOriginalOnce(pp.physicalRequestSha256)).status,"HOLD_NO_REPLAY");
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),4);
+ assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),2);
+ console.log("UV022_AUTHENTIC_B0062_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_NO_PROVIDER");
+}finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}

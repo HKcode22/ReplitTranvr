@@ -7,7 +7,7 @@ permissions:
 jobs:
   regression:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16
@@ -24,8 +24,22 @@ jobs:
           --health-retries 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - run: node --test tests/*.test.mjs
       - name: Verify disposable PostgreSQL 16 transaction regressions
         env:
           PGPASSWORD: uv022_disposable_fixture_only
         run: bash tests/pg16.sh
+      - name: Retrieve exact prior production SQL contracts (fixtures only)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-contracts
+          persist-credentials: false
+          sparse-checkout: |
+            migrations/baseline
+            migrations/staged
+      - name: Exercise UV022 against authentic prior production SQL in separate local PG16
+        env:
+          PGPASSWORD: uv022_disposable_fixture_only
+        run: bash tests/production-contract-pg16.sh
