@@ -581,6 +581,24 @@ LANGUAGE sql STABLE AS $$
  ORDER BY least(s.cutoff_at,t.hard_deadline_at),v.opportunity_id,v.member_key LIMIT greatest(p_limit,0)
 $$;
 
+-- Same scientific scheduling contract for already-reviewed POST members.
+-- One source can serve multiple packets; no new provider admission.
+CREATE FUNCTION uv022_test.read_due_reviewed_post(p_study text,p_limit integer,p_skip jsonb DEFAULT '[]'::jsonb)
+RETURNS TABLE(opportunity_id text,packet_id uuid) LANGUAGE sql STABLE AS $$
+ SELECT d.opportunity_id,d.packet_id
+ FROM uv022_test.post_scope d
+ JOIN uv022_test.temporary_original a ON (a.study_id,a.lane,a.id)=(d.study_id,d.custody_lane,d.custody_id)
+ JOIN uv022_test.source_binding b ON (b.study_id,b.opportunity_id)=(d.study_id,d.opportunity_id)
+ JOIN uv022_test.temporary_original t ON (t.study_id,t.lane,t.id)=(b.study_id,b.custody_lane,b.original_id)
+ WHERE d.study_id=p_study AND p_limit>0 AND d.reviewed_delta_ms IS NOT NULL
+ AND statement_timestamp()<least(a.hard_deadline_at,t.hard_deadline_at)
+ AND NOT a.mutation_uncertain AND NOT t.mutation_uncertain
+ AND NOT EXISTS(SELECT 1 FROM uv022_test.packet_outcome o WHERE o.packet_id=d.packet_id AND o.independently_verified)
+ AND NOT EXISTS(SELECT 1 FROM jsonb_to_recordset(p_skip) AS k("opportunityId" text,"packetId" uuid)
+  WHERE (k."opportunityId",k."packetId")=(d.opportunity_id,d.packet_id))
+ ORDER BY least(a.hard_deadline_at,t.hard_deadline_at),d.opportunity_id,d.packet_id LIMIT greatest(p_limit,0)
+$$;
+
 -- Disposable role architecture. Real production login creation, scoped study
 -- binding, signed rights/identity and secret provisioning remain separate.
 CREATE ROLE uv022_fixture_owner NOLOGIN;
@@ -619,5 +637,5 @@ GRANT EXECUTE ON FUNCTION uv022_test.read_reviewed_pre(text,text,text),uv022_tes
 GRANT EXECUTE ON FUNCTION uv022_test.read_independent_pre(text,text,text,uuid),uv022_test.read_durable_packet(text,uuid) TO uv022_fixture_reader;
 
 GRANT EXECUTE ON FUNCTION uv022_test.issue_detached_post(text,text,text,jsonb),uv022_test.issue_post_review(text,text,uuid,text) TO uv022_fixture_review;
-GRANT EXECUTE ON FUNCTION uv022_test.reviewed_post_value(text,text,uuid),uv022_test.commit_reviewed_post(text,text,uuid) TO uv022_fixture_preserve;
+GRANT EXECUTE ON FUNCTION uv022_test.reviewed_post_value(text,text,uuid),uv022_test.commit_reviewed_post(text,text,uuid),uv022_test.read_due_reviewed_post(text,integer,jsonb) TO uv022_fixture_preserve;
 GRANT EXECUTE ON FUNCTION uv022_test.verify_reviewed_post(text,text,uuid),uv022_test.read_conditional_bundle(text,uuid) TO uv022_fixture_reader;

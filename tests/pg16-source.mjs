@@ -5,7 +5,7 @@ import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {createHash} from "node:crypto";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {runRetentionWorker,preservationTick,newPreScan} from "../server/collection/worker.mjs";
+import {runRetentionWorker,preservationTick,newPreScan,settlementTick} from "../server/collection/worker.mjs";
 import {FEATURE_NAMES,loadFeaturePolicy,buildPrePacket,preserveReviewedPreOnce} from "../server/collection/pre.mjs";
 import {settleConditionalPostOnce} from "../server/collection/post.mjs";
 import {setTimeout as sleep} from "node:timers/promises";
@@ -212,7 +212,7 @@ try{
  await query("postgres","update uv022_test.temporary_original set earliest_delete_at=clock_timestamp()-interval '2 seconds',hard_deadline_at=clock_timestamp()-interval '1 second' where study_id='http-fixture' and lane='private' and id='post-"+sharedPackets.m9+"'");
  assert.equal(await reviewPost(reviewer,postRef,digest),"POST_REVIEWED_TEST_ONLY");
  assert.equal(await reviewPost(reviewer,peer("m5"),digest),"POST_REVIEWED_TEST_ONLY");
- assert.equal(await reviewPost(reviewer,peer("m8"),digest),"POST_REVIEWED_TEST_ONLY");
+ // m8 remains unreviewed until the automatic settlement scan completes.
  // Verify exact signed millisecond arithmetic before expiry. The durable
  // table stores only the approved binary event, never the reconstructable delta.
  assert.equal(await query("postgres","select reviewed_delta_ms from uv022_test.post_scope where packet_id='"+preserved.packetId+"'::uuid"),"-899999");
@@ -232,11 +232,18 @@ try{
  assert.equal((await postPort.commitReviewedPostOnce(postRef)).status,"COMMITTED");
  assert.equal(await readBundle(preserved.packetId),null);
  assert.equal((await postPort.commitReviewedPostOnce(postRef)).status,"COMMITTED_PENDING_READBACK");
- const result=await settleConditionalPostOnce(postRef,postPort);
- assert.equal(result.status,"CONDITIONAL_OUTCOME_VERIFIED");assert.equal(result.value,0);assert.equal(result.physicalGateOutVerified,false);
+ await assert.rejects(query(src,"select * from uv022_test.read_due_reviewed_post('http-fixture',4)"));
+ const scheduledPost={...postPort,readDueReviewedPost:async(limit,skip)=>{
+  const value=await query(preserve,"select * from uv022_test.read_due_reviewed_post('http-fixture',"+limit+","+jsonLiteral(skip)+")");
+  return value?value.split("\n").map(line=>{const [opportunityId,packetId]=line.split("|");return {studyId:"http-fixture",opportunityId,packetId}}):[];
+ }};
+ assert.equal((await scheduledPost.readDueReviewedPost(4,[])).length,2);
+ const postCfg={limit:1,parallelism:1,signal:new AbortController().signal},postScan=newPreScan();
+ assert.equal((await settlementTick(scheduledPost,postCfg,postScan)).verified,1);
+ assert.equal((await settlementTick(scheduledPost,postCfg,postScan)).verified,1);
+ assert.equal((await settlementTick(scheduledPost,postCfg,postScan)).status,"NO_DUE_WORK");
  assert.equal((await settleConditionalPostOnce(postRef,postPort)).status,"HOLD_NO_REPLAY");
- const peerResult=await settleConditionalPostOnce(peer("m5"),postPort);
- assert.equal(peerResult.status,"CONDITIONAL_OUTCOME_VERIFIED");assert.equal(peerResult.value,1);
+ assert.equal(await reviewPost(reviewer,peer("m8"),digest),"POST_REVIEWED_TEST_ONLY");
  assert.equal((await postPort.commitReviewedPostOnce(peer("m8"))).status,"COMMITTED");
  assert.equal(await readBundle(sharedPackets.m8),null);
  const bundle=await readBundle(preserved.packetId);

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {collectionTick,runCollectionWorker,preservationTick,newPreScan} from "../server/collection/worker.mjs";
+import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker} from "../server/collection/worker.mjs";
 const signal=()=>new AbortController().signal;
 function port(ids,states={}){
  const requested=[],reserved=[];
@@ -68,4 +68,27 @@ test("F026 F048 W065 H065 S019: uncertain write does not poison peers or replay,
  assert.equal((await preservationTick(p,cfg,scan)).status,"NO_DUE_WORK");
  assert.equal((await preservationTick(p,cfg,scan)).verified,1);
  assert.deepEqual(writes,["q0","q1","q2"]);
+});
+
+
+test("F042 F048 W075 S019 S039: shared POST scan defers a failed peer and reconciles one pending commit without a second insert",async()=>{
+ const rows=[1,2,3].map(i=>({studyId:"test",opportunityId:"post",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")}));
+ const outcome=x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
+ const verified=new Set(),committed=new Set(),inserted=[];let fail=true;
+ const p={readDueReviewedPost:async(limit,skip)=>rows.filter(x=>!verified.has(x.packetId)&&!skip.some(y=>y.packetId===x.packetId)).slice(0,limit),
+ readReviewedPost:async x=>outcome(x),
+ commitReviewedPostOnce:async x=>{if(committed.has(x.packetId))return {status:"COMMITTED_PENDING_READBACK"};committed.add(x.packetId);inserted.push(x.packetId);if(x===rows[0]&&fail){fail=false;throw Error("lost ACK")};return {status:"COMMITTED"}},
+ readIndependentPost:async x=>{verified.add(x.packetId);return outcome(x)}};
+ const cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
+ assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
+ assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal((await settlementTick(p,cfg,scan)).verified,1);
+ assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal(verified.size,3);assert.deepEqual(inserted,rows.map(x=>x.packetId));
+});
+test("F042 S024 S039: automatic POST worker uses shared loop and excludes verified results",async()=>{
+ const c=new AbortController(),reports=[];const ref={studyId:"test",opportunityId:"post",packetId:pid};let done=false;
+ const outcome={packetId:pid,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:0};
+ const p={readDueReviewedPost:async()=>done?[]:[ref],readReviewedPost:async()=>outcome,commitReviewedPostOnce:async()=>({status:"COMMITTED"}),readIndependentPost:async()=>{done=true;return outcome}};
+ const result=await runPostWorker({port:p,intervalMs:60000,limit:1,parallelism:1,signal:c.signal,report:r=>{reports.push(r.status);if(r.status==="NO_DUE_WORK")c.abort()}});
+ assert.deepEqual(reports,["POST_TICK_COMPLETE","NO_DUE_WORK"]);assert.equal(result.status,"LANE_STOPPED");
 });

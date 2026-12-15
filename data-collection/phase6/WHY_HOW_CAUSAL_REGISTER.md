@@ -410,3 +410,8 @@ Candidate implementation stored signed revision_minutes durably; canonical exist
 ### UV022 — F005/F029/F030/F033/F042 S014/S019/S024/S039 provider-shaped conditional POST
 
 Implemented one reused FIDS entity parser and positive service index. Actual provider-shaped draft uses scheduledTime, fixed first-T minus six-hour cutoff and plus two-hour watermark, distinct original identity and reviewed per-member packet binding. Unit regressions cover +/-899999/900000/900001ms, negative/fractional minutes, no movement proxy, missing/ambiguous/explicit out-of-scope peers, expired association, source mismatch and early/late assessment. Scope is draft engineering; authenticated actual protected source, baseline and independent reviewer/settlement integration remain open. No new paid calls or historical root-cause assertion.
+
+
+### UV022 — F026/F042/F048 W064/W065/W068/W075 S019/S024/S039 automatic scientific settlement
+
+The disposable POST outcome had no automatic due-reviewed selector/worker path. Reuse existing PRE scan and runLaneLoop, with independent member key and restricted POST SQL selection, exact existing pending outcome reconciliation, peer defer and progress-driven immediate rescans. No duplicate paid request or additional scheduler infrastructure. Tests `tests/worker.test.mjs` and `tests/pg16-source.mjs` cover lost ACK, peer continuation, restricted SQL and actual two-bundle drain. Candidate scope only; protected runtime and actual provider review integration remain open.

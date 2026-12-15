@@ -4,6 +4,7 @@
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
+import {settleConditionalPostOnce} from "./post.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 const scope=(x,lane)=>x?.lane===lane;
@@ -49,7 +50,8 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // polling delay after each bounded batch. Yield to other lanes, then drain.
   // Known blocked inventory (no progress), empty scans and all other lanes
   // retain the configured cadence; uncertain mutations already returned above.
-  const nextDelay=result.status==="RETENTION_REMAINS"&&positive(result.removed)?0:intervalMs;
+  const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE"].includes(result.status)&&positive(result.verified));
+  const nextDelay=progress?0:intervalMs;
   try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
  }
  return {status:"LANE_STOPPED"};
@@ -89,43 +91,57 @@ export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,re
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }
 
-// One deadline-ordered PRE scan, not a new service, table or approval gate.
-// Failed candidates are deferred until the next scan, so a repeatedly failing
-// prefix cannot starve peers. Unknown writes stay held in this process until
-// an exact committed packet can be read; durable restart fencing is separate.
+// One deadline-ordered scientific scan shared by PRE and POST. No new
+// scheduler or scientific authority. Defer failed peers to avoid starvation;
+// known committed records recover via the same authoritative readback.
+const validText=x=>typeof x==="string"&&x.length>0;
 const preKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.memberKey]);
-const preRef=x=>x&&["studyId","opportunityId","memberKey"].every(k=>typeof x[k]==="string"&&x[k].length>0);
+const postKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.packetId]);
+const preRef=x=>x&&["studyId","opportunityId","memberKey"].every(k=>validText(x[k]))&&(x.packetId===null||validText(x.packetId));
+const postRef=x=>x&&["studyId","opportunityId"].every(k=>validText(x[k]))&&typeof x.packetId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.packetId);
 export function newPreScan(){return {deferred:new Map(),unknownWrites:new Set()}}
-export async function preservationTick(port,{limit,parallelism,signal},scan=newPreScan()){
- if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_PRE_WORKER_CONFIG");
+const scientificSpecs={
+ PRE:{key:preKey,valid:preRef,skip:x=>({opportunityId:x.opportunityId,memberKey:x.memberKey}),read:(port,limit,skip)=>port.readDueReviewedPre(limit,skip),
+ run:async(ref,port,scan,key)=>{
+  if(ref.packetId!==null)return reconcileReviewedPreOnce(ref,port,ref.packetId);
+  if(scan.unknownWrites.has(key))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+  return preserveReviewedPreOnce(ref,port);
+ }},
+ POST:{key:postKey,valid:postRef,skip:x=>({opportunityId:x.opportunityId,packetId:x.packetId}),read:(port,limit,skip)=>port.readDueReviewedPost(limit,skip),
+ // Existing locked settlement function distinguishes exact pending commit
+ // from a new insert and from already verified. Never repeats a paid GET.
+ run:(ref,port)=>settleConditionalPostOnce(ref,port)}
+};
+async function scientificTick(kind,port,{limit,parallelism,signal},scan){
+ const spec=scientificSpecs[kind];
+ if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_"+kind+"_WORKER_CONFIG");
  const empty=status=>({status,selected:0,processed:0,verified:0,outcomes:{}});
- if(signal.aborted)return empty("PRE_STOPPED");
+ if(signal.aborted)return empty(kind+"_STOPPED");
  let rows;
- try{rows=await port.readDueReviewedPre(limit,[...scan.deferred.values()])}catch{return empty("PRE_SELECTION_UNAVAILABLE")}
- if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!preRef(x)||(x.packetId!==null&&typeof x.packetId!=="string"))||new Set(rows.map(preKey)).size!==rows.length)return empty("PRE_SELECTION_INVALID");
+ try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+"_SELECTION_UNAVAILABLE")}
+ if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
  if(!rows.length){scan.deferred.clear();return empty("NO_DUE_WORK")}
  const outcomes={};let processed=0,verified=0;
  for(let i=0;i<rows.length&&!signal.aborted;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
   const results=await Promise.all(group.map(async ref=>{
    if(signal.aborted)return null;
-   const key=preKey(ref);
-   try{
-    if(ref.packetId!==null)return await reconcileReviewedPreOnce(ref,port,ref.packetId);
-    if(scan.unknownWrites.has(key))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
-    return await preserveReviewedPreOnce(ref,port);
-   }catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+   try{return await spec.run(ref,port,scan,spec.key(ref))}catch{return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
   }));
   for(let j=0;j<results.length;j++){
    const x=results[j],ref=group[j];if(!x)continue;
-   const key=preKey(ref);processed++;outcomes[x.status]=(outcomes[x.status]??0)+1;
+   const key=spec.key(ref);processed++;outcomes[x.status]=(outcomes[x.status]??0)+1;
    if(x.verified===true){verified++;scan.deferred.delete(key);scan.unknownWrites.delete(key)}
-   else{scan.deferred.set(key,{opportunityId:ref.opportunityId,memberKey:ref.memberKey});if(x.status==="PRE_COMMIT_UNKNOWN_NO_REPLAY")scan.unknownWrites.add(key)}
+   else{scan.deferred.set(key,spec.skip(ref));if(kind==="PRE"&&x.status==="PRE_COMMIT_UNKNOWN_NO_REPLAY")scan.unknownWrites.add(key)}
   }
  }
- return {status:signal.aborted?"PRE_STOPPED":"PRE_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
+ return {status:signal.aborted?kind+"_STOPPED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
 }
-export function runPreWorker({port,intervalMs,limit,parallelism,signal,report}){
+export function preservationTick(port,cfg,scan=newPreScan()){return scientificTick("PRE",port,cfg,scan)}
+export function settlementTick(port,cfg,scan=newPreScan()){return scientificTick("POST",port,cfg,scan)}
+function runScientificWorker(kind,{port,intervalMs,limit,parallelism,signal,report}){
  const scan=newPreScan();
- return runLaneLoop({tick:()=>preservationTick(port,{limit,parallelism,signal},scan),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+ return runLaneLoop({tick:()=>scientificTick(kind,port,{limit,parallelism,signal},scan),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }
+export function runPreWorker(config){return runScientificWorker("PRE",config)}
+export function runPostWorker(config){return runScientificWorker("POST",config)}
