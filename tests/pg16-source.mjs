@@ -64,8 +64,9 @@ try{
    },
    recordOutcomeOnce:async(c,o)=>{
     assert.equal(await query(src,"select uv022_test.record_source_outcome('http-fixture',"+quote(c.opportunityId)+","+o.httpStatus+")"),"OUTCOME_COMMITTED_TEST_ONLY");
-    assert.equal(await query(reader,"select uv022_test.read_source_outcome('http-fixture',"+quote(c.opportunityId)+")"),String(o.httpStatus));
-    return {...c,status:"COMMITTED",classification:o.classification};
+    const observed=Number(await query(reader,"select uv022_test.read_source_outcome('http-fixture',"+quote(c.opportunityId)+")"));
+    assert.equal(observed,o.httpStatus);
+    return {...c,status:"COMMITTED",httpStatus:observed,classification:o.classification};
    },
    bindOriginalAndEnqueueOnce:async(c,body)=>{
     const m=c.opportunityId==="post"?[]:JSON.parse(body.toString()).fixtureMembers;
@@ -84,7 +85,13 @@ try{
  const hash=createHash("sha256").update(bytes).digest("hex");
  assert.equal(await query(reader,"select body_sha256 from uv022_test.read_source_evidence('http-fixture','ok')"),hash);
  assert.equal(await query(reader,"select * from uv022_test.read_retention_status('http-fixture','primary')"),"1|0");
- assert.equal((await collectOriginalOnce("empty",port())).status,"PROVIDER_NO_CONTENT");
+ const missing=await collectOriginalOnce("empty",port());
+ assert.equal(missing.status,"PROVIDER_NO_CONTENT");
+ assert.equal(missing.httpStatus,204);
+ assert.equal(missing.outcomeAcknowledged,true);
+ assert.equal(missing.originalVerified,false);
+ assert.equal(missing.scientificPreVerified,false);
+ assert.equal(await query(reader,"select uv022_test.read_source_outcome('http-fixture','empty')"),"204");
  assert.equal(hits,2);
  await assert.rejects(query(ret,"select * from uv022_test.retire_due('http-fixture','primary',65)"));
  // Real independent reviewer and writer, scoped to the exact original.
