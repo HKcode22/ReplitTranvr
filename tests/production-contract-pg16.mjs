@@ -12,7 +12,7 @@ import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProduct
 import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
-import {createProductionPreReviewer} from "../server/collection/review.mjs";
+import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
@@ -195,7 +195,7 @@ try{
  const laterMembers=["3","4"].map(i=>{
   const v={manifestSha256:manifest,expectedReviewedSourceRightsSha256:rights,expectedReviewedReleaseSha256:release,runDayIndex:1,queryDigestSha256:query,flightInstanceId:"leg:p5v1:"+H(i),horizon:"T-6h",selectedTNativeUtc:laterT,expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:H("5"),independentlyReviewedNativeTEvidenceSha256:H("6"),maxPopulationStalenessSeconds:600,identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",externalNativeTPhysicalLegAndSourceUseReviewed:true};
   v.reviewedStandaloneLaterNoT24={schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:laterScope.independentlyApprovedStandaloneProtocolSha256,reviewedOriginalResponseSha256:v.expectedSourceResponseSha256,reviewedNativeTSemanticsSha256:v.independentlyReviewedNativeTEvidenceSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true};
-  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-standalone-later-pre-asof-reviewed.v2",reviewedCodeSha:stable.reviewedCodeSha,reviewArtifactSha256:H("7"),independentlyReviewedLaterWithoutT24AsOfAttested:true,prePermit:v,phase7FieldProof:{syntheticTransportOnly:true}}));
+  const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-standalone-later-pre-asof-reviewed.v2",reviewedCodeSha:stable.reviewedCodeSha,reviewArtifactSha256:H("7"),independentlyReviewedLaterWithoutT24AsOfAttested:true,prePermit:v}));
   return {bytes,entry:{filePath:"data-collection/phase5/frozen/fixture_later_member_"+i+".json",expectedPacketSha256:hash(bytes),expectedQueryDigestSha256:query,expectedFlightInstanceId:v.flightInstanceId,expectedHorizon:v.horizon,expectedSelectedTNativeUtc:v.selectedTNativeUtc,expectedSourcePopulationQueryId:v.expectedSourcePopulationQueryId}};
  });
  const laterBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.signed-later-pre-day-registry.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,sourceDayRegistrySha256:route.fileSha256,sourceDayRegistryFilePath:registryPath,runDayIndex:1,shardIndex:1,entries:laterMembers.map(x=>x.entry)}));
@@ -478,7 +478,14 @@ try{
  await assert.rejects(()=>readExactSignedLaneReceipt({...reviewPermit,flightInstanceId:"foreign-permit"}),/PRE_LANE_ARCHIVE_MISSING/);
  const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,readExactSignedLaneReceipt});
  console.log("UV022_AUTHENTIC_V0106_PRE_LANE_ARCHIVE_EXACT_READBACK_NO_PROVIDER_PASS");
- const issued=await issuer(reviewPermit);assert.equal(issued.status,"PRE_FIELD_PROOF_ISSUED");assert.equal(issued.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(issued)),"privateProof"),false);
+ // Actual roster-authenticated proof sweep and restricted original read.
+ // This fixture already uses the exact signed packet digests; only its
+ // local transport is synthetic. The historical archive and issuer are real.
+ const sweepInput={readReviewedEntries:async()=>nativeOnly,authenticatePacket:async e=>({authenticated:fixtureDigests.has(e.packetSha256),validUntilMs:Date.parse(exactReview.scope.cutoffUtc)})};
+ const sweepConfig={input:sweepInput,scope:trust,readExistingProof:readProof,reviewer:issuer,assertCommissioned:async()=>true,signal:new AbortController().signal,limit:8};
+ const sweep=await issueReviewedPreProofBatch(sweepConfig);
+ assert.equal(sweep.issued,1);assert.equal(sweep.databaseWrites,0);assert.equal(sweep.providerCalls,0);assert.equal(sweep.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(sweep)),"privateProofs"),false);
+ const issued={privateProof:sweep.privateProofs[0].wire};assert.deepEqual(sweep.privateProofs[0].permit,reviewPermit);
  // Inject loss of COMMIT acknowledgement after the real local PostgreSQL
  // commit. The publisher must independently recover the original bytes,
  // then a restarted publisher must read the existing path without INSERT.
@@ -496,6 +503,8 @@ try{
  assert.equal(proofBatch.has(researchDigest(missingPeer)),false);
  console.log("UV022_AUTHENTIC_V0106_SHARED_BATCH_PROOF_READ_ONE_CONNECTION_PEER_ISOLATED_PASS");
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
+ const alreadyProof=await issueReviewedPreProofBatch({...sweepConfig,reviewer:async()=>{throw Error("existing proof must not be reissued")}});assert.equal(alreadyProof.alreadyVerified,1);assert.equal(alreadyProof.issued,0);
+ console.log("UV022_AUTHENTIC_AUTOMATIC_REVIEW_SWEEP_EXACT_EXISTING_PROOF_NO_REISSUE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),3);
  await assert.rejects(()=>publish({...proofInput,permit:{...reviewPermit,flightInstanceId:"foreign-permit"}}),/PRE_FIELD_PROOF_PERMIT/);
  console.log("UV022_AUTHENTIC_V0106_PRE_PROOF_PUBLICATION_RESTART_LOST_ACK_READBACK_PASS");
@@ -510,7 +519,7 @@ try{
  // own independently signed expiry.
  const futurePermit={...reviewPermit,flightInstanceId:"leg:p5v1:synthetic_t24_transport_only",selectedTNativeUtc:futureNative,reviewedSupplementalFeatureBundle:{externalSourceAndContentsReviewReceiptSha256:t24Content}};
  const futureWitness={expectedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",flightInstanceId:futurePermit.flightInstanceId,sourcePopulationQueryId:futurePermit.expectedSourcePopulationQueryId,expectedSourceResponseSha256:futurePermit.expectedSourceResponseSha256,expectedSourceQueryDigestSha256:query,expectedFrameSha256:frame,expectedConfigSha256:cfg,selectedTNativeUtc:futureNative,expectedT24CutoffUtc:futureCutoff,expectedSelectedTVersion:t24Version};
- const t24PacketBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:stable.reviewedCodeSha,independentNativeT24AndSourceReviewAttested:true,prePermit:futurePermit,witnessReview:futureWitness,phase7FieldProof:{fixtureTransportOnly:true},reviewArtifactSha256:hash("synthetic t24 review artifact")}));
+ const t24PacketBytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:stable.reviewedCodeSha,independentNativeT24AndSourceReviewAttested:true,prePermit:futurePermit,witnessReview:futureWitness,reviewArtifactSha256:hash("synthetic t24 review artifact")}));
  const t24PacketPath="data-collection/phase5/frozen/t24p_uv022_transport_fixture.json",t24RegistryPath="data-collection/phase5/frozen/t24r_uv022_transport_fixture.json";
  const t24RegistryBytes=Buffer.from(JSON.stringify({schema:"v39.phase6.native-t24-private-registry.v1",runDayIndex:1,shardIndex:1,reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,sourceRegistryPath:registryPath,sourceRegistrySha256:hash(registryBytes),sourceReviewEvidenceSha256:registryEvidence,entries:[{filePath:t24PacketPath,packetSha256:hash(t24PacketBytes),flightInstanceId:futurePermit.flightInstanceId,queryDigestSha256:query,selectedTNativeUtc:futureNative,cutoffUtc:futureCutoff}]}));
  const t24Review={schema:"v39.phase6.native-t24-registry-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY_ONLY",logicalPath:t24RegistryPath,runDayIndex:1,shardIndex:1,registrySha256:hash(t24RegistryBytes),reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,policySha256:t24Policy.policySha256,reviewedAtUtc:iso(t24At),validUntilUtc:iso(t24At+1800000),retentionNotAfterUtc:iso(t24At+1800000),reviewerFingerprintSha256:fingerprint(t24Key)};

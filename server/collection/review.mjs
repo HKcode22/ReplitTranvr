@@ -86,7 +86,8 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
 export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,assertCommissioned,readExactSignedLaneReceipt,...config}){
  need(typeof sourcePool?.connect==="function"&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&typeof readExactSignedLaneReceipt==="function"&&sourceReadTrust?.manifestSha256===config.policy?.review?.manifestSha256&&sourceReadTrust?.rightsSha256===config.policy?.review?.rightsSha256,"PRODUCTION_SCOPE");
  const trust=structuredClone(sourceReadTrust),issue=createPreReviewIssuer(config);
- return async permit=>{
+ return async (permit,reviewNotAfterMs=null)=>{
+  need(reviewNotAfterMs===null||Number.isSafeInteger(reviewNotAfterMs)&&reviewNotAfterMs>0,"PRODUCTION_ROSTER_FENCE");
   const p=structuredClone(permit);
   if(signal.aborted||await assertCommissioned()!==true)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});
   const authorityWire=await readExactSignedLaneReceipt(structuredClone(p));
@@ -95,7 +96,53 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   const {readProductionPreReviewMaterial}=await import("./production.mjs");
   const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:trust});
   if(!material||signal.aborted)return Object.freeze({status:"PRE_REVIEW_ORIGINAL_UNAVAILABLE",issued:0});
+  if(reviewNotAfterMs!==null&&clock(material.observedAtUtc)>=reviewNotAfterMs)return Object.freeze({status:"PRE_REVIEW_ROSTER_EXPIRED",issued:0});
   const wire=issue({permit:p,material,authorityWire}),result={status:"PRE_FIELD_PROOF_ISSUED",issued:1,providerCalls:0,databaseWrites:0,scientificPreVerified:false};
   Object.defineProperty(result,"privateProof",{value:wire,enumerable:false});return Object.freeze(result);
  };
 }
+
+ // Exact signed roster selection and independent proof issuance only.
+ // Existing proof (including an invalid or unverified retained row)
+ // never authorizes replacing it. An archive read failure is not absence.
+ // Each independent member is evaluated with its existing evidence;
+ // no shared scientific write, paid request, or automatic publication.
+ export async function issueReviewedPreProofBatch({input,scope,readExistingProof,reviewer,assertCommissioned,signal,limit}){
+  need(typeof input?.readReviewedEntries==="function"&&typeof input?.authenticatePacket==="function"&&typeof readExistingProof==="function"&&typeof reviewer==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96,"REVIEW_SWEEP_SCOPE");
+  const result={status:"PRE_REVIEW_SWEEP_COMPLETE",selected:0,processed:0,issued:0,alreadyVerified:0,unverified:0,rejected:0,providerCalls:0,databaseWrites:0,scientificPreVerified:false},wires=[];
+  const finish=status=>{result.status=status;Object.defineProperty(result,"privateProofs",{value:Object.freeze(wires),enumerable:false});return Object.freeze(result)};
+  if(signal.aborted)return finish("PRE_REVIEW_STOPPED");
+  if(await assertCommissioned()!==true||signal.aborted)return finish("PRE_REVIEW_HOLD");
+  let entries;try{entries=await input.readReviewedEntries({limit,signal})}catch{return finish("PRE_REVIEW_ROSTER_UNAVAILABLE")}
+  need(Array.isArray(entries)&&entries.length<=limit,"REVIEW_SWEEP_COUNT");result.selected=entries.length;
+  const {readProductionEnrollmentPacket}=await import("./production.mjs");
+  const eligible=new Map(),conflicts=new Set();
+  for(const e of entries){
+   try{
+    const x=await readProductionEnrollmentPacket(e,scope,packet=>input.authenticatePacket(packet)),p=JSON.parse(e.bytes.toString("utf8"));
+    need(Number.isSafeInteger(x.reviewNotAfterMs)&&x.reviewNotAfterMs>0,"REVIEW_SWEEP_ROSTER_FENCE");
+    if(conflicts.has(x.key)){result.rejected++;continue}
+    if(eligible.has(x.key)){
+     if(eligible.get(x.key).x.packetSha256!==x.packetSha256){eligible.delete(x.key);conflicts.add(x.key);result.rejected+=2}else result.rejected++;
+     continue;
+    }
+    eligible.set(x.key,{x,p});
+   }catch{result.rejected++}
+  }
+  for(const {x,p} of eligible.values()){
+   if(signal.aborted)break;
+   if(await assertCommissioned()!==true||signal.aborted)return finish("PRE_REVIEW_HOLD");
+   // Never fall back from explicit inline material, even if malformed.
+   if(Object.hasOwn(p,"phase7FieldProof"))continue;
+   result.processed++;
+   let prior;try{prior=await readExistingProof(structuredClone(p.prePermit))}catch{result.unverified++;continue}
+   if(prior!==null){if(prior!==undefined)result.alreadyVerified++;else result.unverified++;continue}
+   if(signal.aborted)break;
+   try{
+    const issued=await reviewer(structuredClone(p.prePermit),Math.min(x.reviewNotAfterMs,x.cutoff));
+    if(issued?.status==="PRE_FIELD_PROOF_ISSUED"&&issued.issued===1&&issued.privateProof&&!signal.aborted){wires.push(Object.freeze({kind:"PRE_PROOF",permit:structuredClone(p.prePermit),wire:issued.privateProof}));result.issued++}
+    else result.unverified++;
+   }catch{result.unverified++}
+  }
+  return finish(signal.aborted?"PRE_REVIEW_STOPPED":result.unverified||result.rejected?"PRE_REVIEW_SWEEP_PARTIAL":entries.length?"PRE_REVIEW_SWEEP_COMPLETE":"NO_DUE_WORK");
+ }

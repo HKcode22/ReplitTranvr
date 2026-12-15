@@ -9,7 +9,7 @@ import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
 import {researchDigest,loadPacketBPolicy} from "./packet.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
-import {authenticatePreLaneReceipt} from "./review.mjs";
+import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -359,7 +359,10 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
      }
      // Remaining detailed standalone/witness/permit and signed field
      // verification is the same existing enrollment and PRE path.
-     need(packet.phase7FieldProof&&sha(packet.reviewArtifactSha256),"LATER_PROOF_METADATA");
+     // The registry authenticates the original permit, not the later
+     // independently issued field proof. The queue still verifies a
+     // present inline proof or the exact independently stored proof.
+     need(sha(packet.reviewArtifactSha256),"LATER_PROOF_METADATA");
      candidates.push({bytes:Buffer.from(row.payload_bytes),packetSha256:e.expectedPacketSha256,cutoff,notAfter:Math.min(expiry,validUntil,hardLatest,pm.expiry)});
     }catch{rejected++;}
    }
@@ -455,7 +458,7 @@ async function inspectT24Registry(c,t,index,signed,q,row,now,sourceCache){
 function verifyT24Packet(packet,e,q,t,conditional,scope){
  const p=packet?.prePermit,w=packet?.witnessReview;
  verifyT24WitnessReview(p,w);
- need(p&&w&&packet.reviewedCodeSha===t.reviewedCodeSha&&p.manifestSha256===t.manifestSha256&&p.expectedReviewedSourceRightsSha256===t.rightsSha256&&p.expectedReviewedReleaseSha256===t.releaseSha256&&p.horizon==="T-24h"&&p.flightInstanceId===e.flightInstanceId&&p.queryDigestSha256===e.queryDigestSha256&&p.selectedTNativeUtc===e.selectedTNativeUtc&&p.reviewedFrameSha256===q.frame&&p.reviewedConfigSha256===q.config&&p.selectedTConfig?.verifiedProviderNativeSchedule===true&&p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash===q.version&&w.expectedT24CutoffUtc===e.cutoffUtc&&packet.phase7FieldProof&&sha(packet.reviewArtifactSha256)&&!p.reviewedStandaloneLaterNoT24&&!p.reviewedT24WitnessReceipt,"T24_PACKET_WITNESS_SCOPE");
+ need(p&&w&&packet.reviewedCodeSha===t.reviewedCodeSha&&p.manifestSha256===t.manifestSha256&&p.expectedReviewedSourceRightsSha256===t.rightsSha256&&p.expectedReviewedReleaseSha256===t.releaseSha256&&p.horizon==="T-24h"&&p.flightInstanceId===e.flightInstanceId&&p.queryDigestSha256===e.queryDigestSha256&&p.selectedTNativeUtc===e.selectedTNativeUtc&&p.reviewedFrameSha256===q.frame&&p.reviewedConfigSha256===q.config&&p.selectedTConfig?.verifiedProviderNativeSchedule===true&&p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash===q.version&&w.expectedT24CutoffUtc===e.cutoffUtc&&sha(packet.reviewArtifactSha256)&&!p.reviewedStandaloneLaterNoT24&&!p.reviewedT24WitnessReceipt,"T24_PACKET_WITNESS_SCOPE");
  if(conditional){
   need(packet.schema==="v39.phase5.github-conditional-t24-pre-witness-reviewed.v1"&&packet.independentlyReviewedConditionalScheduleServiceAndSourceAttested===true&&p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&p.externalConditionalScheduleSourceAndUseReviewed===true&&p.requireProspectiveConditionalSourceMarker===true&&p.externalNativeTPhysicalLegAndSourceUseReviewed===undefined&&p.flightInstanceId==="leg:g5a:"+p.reviewedStableServiceKeySha256&&p.reviewedProtocolAmendmentSha256===q.conditional.protocolSha256&&packet.reviewedConditionalProtocolSha256===q.conditional.protocolSha256&&w.reviewedConditionalProtocolSha256===q.conditional.protocolSha256&&t24ScopeKeys.every(k=>scope.conditionalPreScope?.[k]===q.conditional[k])&&p.reviewedSupplementalFeatureBundle?.externalSourceAndContentsReviewReceiptSha256===q.conditional.externalContentUseReviewSha256,"T24_PACKET_CONDITIONAL");
  }else{
@@ -881,6 +884,34 @@ export function createProductionPreProofBatchReader(config){
   return new Map(rows.map(x=>[researchDigest(x.ref),Object.freeze(x.wire)]));
  };
 }
+// W064/W065/S019: independent reviewer uses the same signed current-day
+// roster (early enrollment view, not the late execution view) and existing
+// exact proof/authority archive. No PRE writer, publisher, or paid role.
+// The protected reviewer process passes the non-enumerable issued wires
+// to the existing separate immutable publisher; no new storage or approval.
+export function createStoredProductionPreReviewSweep({readerPool,sourcePool,trust,scope,calendar,t24ReviewerPublicKeyPem,archive,review,assertCommissioned,signal,limit}){
+ need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&int(limit,1,96)&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&review?.sourceReadTrust?.manifestSha256===scope.manifestSha256&&review.sourceReadTrust.rightsSha256===scope.rightsSha256&&archive&&review,"PRE_REVIEW_SWEEP_SCOPE");
+ const config={pool:readerPool,trust,scope,calendar,selectionPurpose:"ENROLLMENT"};
+ const later=createStoredProductionLaterPreInput(config);
+ let t24=null;
+ if(t24ReviewerPublicKeyPem!==undefined){
+  // T24 is an independent optional domain; its absent/unusable
+  // review configuration must not prevent authorized later review.
+  try{t24=createStoredProductionT24PreInput({...config,t24Policy:{policyBytes:calendar.policyBytes,policySha256:calendar.policySha256,reviewerPublicKeyPem:t24ReviewerPublicKeyPem}})}catch{/* held domain */}
+ }
+ const input=combinePreInputs(later,t24);
+ const transport={...archive,pool:readerPool,trust};
+ need(review.policySha256===transport.policySha256&&review.authorityFingerprintSha256===transport.authorityFingerprintSha256&&review.proofReviewerFingerprintSha256===transport.proofReviewerFingerprintSha256,"PRE_REVIEW_SWEEP_TRUST");
+ const readExistingProof=createProductionPreProofReader(transport);
+ const reviewer=createProductionPreReviewer({...review,sourcePool,signal,assertCommissioned,readExactSignedLaneReceipt:createProductionPreLaneArchive(transport)});
+ let running=false;
+ return async()=>{
+  need(!running,"PRE_REVIEW_SWEEP_OVERLAP");running=true;
+  try{return await issueReviewedPreProofBatch({input,scope,readExistingProof,reviewer,assertCommissioned,signal,limit})}
+  finally{running=false}
+ };
+}
+
 // The already-signed wire publisher holds NO signing or paid capability.
 // Use the existing distinct immutable INSERT and independent SELECT roles.
 // One insert attempt; after uncertain COMMIT use only exact readback.

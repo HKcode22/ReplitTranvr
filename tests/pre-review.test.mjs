@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {createPreReviewIssuer,createProductionPreReviewer} from "../server/collection/review.mjs";
+import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
@@ -102,4 +102,16 @@ test("F026/F048 S008/S038: PRE proof publisher requires distinct restricted pool
  assert.throws(()=>createProductionPreProofReader({...config,pool:readerPool,proofReviewerPublicKeyPem:pem(f.authority.publicKey)}),/KEY_PIN/);
  c.abort();assert.equal((await createProductionPreReviewPublisher({...config,assertCommissioned:async()=>true})({kind:"PRE_PROOF",permit:f.permit,wire})).status,"PRE_REVIEW_PUBLISH_HOLD");
  assert.equal(connections,0);
+});
+
+test("W064/W065: automatic review refuses uncommissioned roster and invalid archive without issuing a replacement",async()=>{
+ const f=fixture(),signal=new AbortController().signal,scope={approvedCodeSha:"a".repeat(40),manifestSha256:f.permit.manifestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256,independentlyApprovedStandaloneProtocolSha256:h("standalone policy")};
+ const p={...f.permit,identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",independentlyReviewedNativeTEvidenceSha256:h("native review"),maxPopulationStalenessSeconds:600,reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:scope.independentlyApprovedStandaloneProtocolSha256,reviewedOriginalResponseSha256:f.permit.expectedSourceResponseSha256,reviewedNativeTSemanticsSha256:h("native review"),missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
+ const makeEntry=(permit,extra={})=>{const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-standalone-later-pre-asof-reviewed.v2",reviewedCodeSha:scope.approvedCodeSha,prePermit:permit,...extra}));return {bytes,packetSha256:createHash("sha256").update(bytes).digest("hex")}};
+ let reads=0,issued=0;
+ const entries=[makeEntry(p),makeEntry({...p,flightInstanceId:"leg:fixture:2"},{phase7FieldProof:null}),makeEntry({...p,flightInstanceId:"leg:fixture:3"}),makeEntry({...p,flightInstanceId:"leg:fixture:4"})];
+ const config={input:{readReviewedEntries:async()=>{reads++;return entries},authenticatePacket:async()=>({authenticated:true,validUntilMs:Date.parse(p.selectedTNativeUtc)-21600000})},scope,readExistingProof:async permit=>{if(permit.flightInstanceId.endsWith(":1"))throw Error("archive unverified");if(permit.flightInstanceId.endsWith(":3"))return {existing:true};return null},reviewer:async()=>{issued++;return {status:"PRE_REVIEW_ROSTER_EXPIRED",issued:0}},assertCommissioned:async()=>true,signal,limit:8};
+ assert.equal((await issueReviewedPreProofBatch({...config,assertCommissioned:async()=>false})).status,"PRE_REVIEW_HOLD");assert.equal(reads,0);
+ const result=await issueReviewedPreProofBatch(config);assert.equal(result.processed,3);assert.equal(result.alreadyVerified,1);assert.equal(result.unverified,2);assert.equal(result.issued,0);assert.equal(issued,1);
+ assert.equal(result.rejected,0);assert.equal(result.databaseWrites,0);
 });
