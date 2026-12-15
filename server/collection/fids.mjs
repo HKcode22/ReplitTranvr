@@ -147,17 +147,25 @@ export function draftFidsMembers(body,frame,receipt,members){
  for(const row of rows){
   const id=row?.id;if(typeof id==="string"&&!absentId(id)){const peers=index.get(id)??[];peers.push(row);index.set(id,peers);}
  }
- for(const m of members){
-  if(typeof m?.providerRecordKey==="string"&&!absentId(m.providerRecordKey))nativeClaims.set(m.providerRecordKey,(nativeClaims.get(m.providerRecordKey)??0)+1);
-  if(absentId(m?.providerRecordKey)){const key=serviceKey(m);serviceClaims.set(key,(serviceClaims.get(key)??0)+1);}
-  if(typeof m?.memberKey==="string")memberClaims.set(m.memberKey,(memberClaims.get(m.memberKey)??0)+1);
- }
- return members.map(m=>{
+ for(const m of members)if(typeof m?.memberKey==="string")memberClaims.set(m.memberKey,(memberClaims.get(m.memberKey)??0)+1);
+ // Count physical identity claims only from members admissible for this
+ // exact original/cutoff. Duplicate member keys still hold all copies.
+ const scopes=members.map(m=>{
+  if(!object(m)||typeof m.memberKey!=="string"||!m.memberKey||memberClaims.get(m.memberKey)!==1||m.identityReviewed!==true||m.rightsReviewed!==true||!clock(m.cutoffMs)||receipt.observedMs>=m.cutoffMs||m.originIcao!==frame.airportIcao||!airport.test(m.destinationIcao??"")||!clock(m.originalSelectedDepartureMs))return "HOLD_MEMBER_SCOPE_OR_AS_OF";
+  if(absentId(m.providerRecordKey)){
+   if(m.conditionalScopeReviewed!==true)return "CONDITIONAL_IDENTITY_REVIEW_REQUIRED";
+   const key=serviceKey(m);serviceClaims.set(key,(serviceClaims.get(key)??0)+1);
+  }else{
+   if(typeof m.providerRecordKey!=="string")return "HOLD_NATIVE_ID_AMBIGUOUS";
+   nativeClaims.set(m.providerRecordKey,(nativeClaims.get(m.providerRecordKey)??0)+1);
+  }
+  return null;
+ });
+ return members.map((m,i)=>{
   const hold=reason=>({memberKey:typeof m?.memberKey==="string"?m.memberKey:null,status:reason});
-  if(!object(m)||typeof m.memberKey!=="string"||!m.memberKey||memberClaims.get(m.memberKey)!==1||m.identityReviewed!==true||m.rightsReviewed!==true||!clock(m.cutoffMs)||receipt.observedMs>=m.cutoffMs||m.originIcao!==frame.airportIcao||!airport.test(m.destinationIcao??"")||!clock(m.originalSelectedDepartureMs))return hold("HOLD_MEMBER_SCOPE_OR_AS_OF");
+  if(scopes[i]!==null)return hold(scopes[i]);
   let row,conditional=false,originFromRequest=false;
   if(absentId(m.providerRecordKey)){
-   if(m.conditionalScopeReviewed!==true)return hold("CONDITIONAL_IDENTITY_REVIEW_REQUIRED");
    const key=serviceKey(m),rows=serviceIndex.get(key)??[];
    if(rows.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_CONDITIONAL_SERVICE_AMBIGUOUS");
    ({row}=rows[0]);originFromRequest=rows[0].route.fromRequest;
@@ -166,7 +174,6 @@ export function draftFidsMembers(body,frame,receipt,members){
    if(explicitUtc(row.departure?.scheduledTime?.utc)!==m.originalSelectedDepartureMs)return hold("HOLD_ORIGINAL_IDENTITY_DRIFT");
    conditional=true;
   }else{
-   if(typeof m.providerRecordKey!=="string")return hold("HOLD_NATIVE_ID_AMBIGUOUS");
    const rows=index.get(m.providerRecordKey)??[];
    if(rows.length!==1||nativeClaims.get(m.providerRecordKey)!==1)return hold("HOLD_NATIVE_ID_AMBIGUOUS");
    row=rows[0];
@@ -189,18 +196,26 @@ export function draftFidsMembers(body,frame,receipt,members){
 export function draftConditionalPostMembers(body,frame,receipt,members){
  const rows=readFidsDepartures(body,frame,receipt,members);
  if(frame.direction!=="Departure"||frame.filters.withLeg!==true||frame.filters.withCancelled!==true||frame.filters.withCodeshared!==true||frame.filters.withCargo!==false||frame.filters.withPrivate!==false||frame.filters.withLocation!==false||!sha.test(receipt.originalSha256??"")||receipt.availableMs<frame.dispatchStartMs)throw Error("CONDITIONAL_POST_FRAME_OR_ORIGINAL_SCOPE");
- const index=positiveServices(rows,frame.airportIcao),serviceClaims=countsBy(members,serviceKey),packetClaims=countsBy(members,m=>m?.packetId);
- return members.map(m=>{
-  const hold=status=>({packetId:typeof m?.packetId==="string"?m.packetId:null,status,physicalGateOutVerified:false});
+ const index=positiveServices(rows,frame.airportIcao),serviceClaims=new Map(),packetClaims=countsBy(members,m=>m?.packetId);
+ // An unrelated foreign-frame or expired association is not a competing
+ // eligible service claim. Preserve genuine same-scope ambiguity and all
+ // duplicate packet-ID refusals, rather than first-wins selection.
+ const scopes=members.map(m=>{
   if(!object(m)||typeof m.packetId!=="string"||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(m.packetId)||packetClaims.get(m.packetId)!==1||
      m.horizon!=="T-6h"||m.identityReviewed!==true||m.rightsReviewed!==true||m.conditionalScopeReviewed!==true||m.latestAsOfReviewed!==true||
      m.manifestSha256!==frame.manifestSha256||m.postFrameSha256!==frame.sha256||m.originIcao!==frame.airportIcao||
      !absentId(m.providerRecordKey)||typeof m.preOpportunityId!=="string"||!m.preOpportunityId||m.preOpportunityId===receipt.opportunityId||!sha.test(m.preOriginalSha256??"")||m.preOriginalSha256===receipt.originalSha256||
-     ![m.firstScheduledDepartureMs,m.asOfScheduledDepartureMs,m.preAvailableMs,m.preVerifiedMs,m.associationExpiryMs].every(clock))return hold("HOLD_POST_MEMBER_SCOPE");
+     ![m.firstScheduledDepartureMs,m.asOfScheduledDepartureMs,m.preAvailableMs,m.preVerifiedMs,m.associationExpiryMs].every(clock))return "HOLD_POST_MEMBER_SCOPE";
   const T=m.firstScheduledDepartureMs,C=T-21600000,W=T+7200000;
   if(!clock(C)||!clock(W)||m.preAvailableMs>m.preVerifiedMs||m.preVerifiedMs>C||m.asOfScheduledDepartureMs!==T&&m.frozenReferenceReviewed!==true||
-     frame.dispatchStartMs<T||receipt.availableMs<=C||receipt.availableMs>W||receipt.observedMs>=m.associationExpiryMs)return hold("HOLD_POST_CLOCK_OR_CUSTODY");
-  if(receipt.observedMs<W)return hold("POST_ASSESSMENT_NOT_DUE");
+     frame.dispatchStartMs<T||receipt.availableMs<=C||receipt.availableMs>W||receipt.observedMs>=m.associationExpiryMs)return "HOLD_POST_CLOCK_OR_CUSTODY";
+  if(receipt.observedMs<W)return "POST_ASSESSMENT_NOT_DUE";
+  const key=serviceKey(m);serviceClaims.set(key,(serviceClaims.get(key)??0)+1);
+  return null;
+ });
+ return members.map((m,i)=>{
+  const hold=status=>({packetId:typeof m?.packetId==="string"?m.packetId:null,status,physicalGateOutVerified:false});
+  if(scopes[i]!==null)return hold(scopes[i]);
   const key=serviceKey(m),matched=index.get(key)??[];
   if(matched.length===0)return hold("NO_POST_MEMBER");
   if(matched.length!==1||serviceClaims.get(key)!==1)return hold("HOLD_POST_MEMBER_AMBIGUOUS");

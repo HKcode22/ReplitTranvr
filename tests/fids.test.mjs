@@ -144,3 +144,16 @@ test("F005/F030/F042 S006 S019: missing, ambiguous, native-conflict and explicit
  assert.equal(draft([idless({isPrivate:true})],[conditionalMember()])[0].status,"HOLD_CONDITIONAL_SCOPE_CONTRADICTION");
  assert.throws(()=>postDraft([postRow(1,0)],[[1,{}]],{bodySha256:"0".repeat(64)}),/UNVERIFIED_FIDS_ORIGINAL/);
 });
+
+test("F026/F027/S019: inadmissible native and conditional peer claims do not veto an eligible PRE",()=>{
+ assert.deepEqual(draft([native("good")],[member("good"),member("good",{memberKey:"late",cutoffMs:300})]).map(x=>x.status),["MATCHED_TEMPORARY_FIELD_DRAFT","HOLD_MEMBER_SCOPE_OR_AS_OF"]);
+ assert.deepEqual(draft([idless()],[conditionalMember(),conditionalMember({memberKey:"wrong",conditionalScopeReviewed:false})]).map(x=>x.status),["MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT","CONDITIONAL_IDENTITY_REVIEW_REQUIRED"]);
+ assert.deepEqual(draft([idless()],[conditionalMember(),conditionalMember({memberKey:"other"})]).map(x=>x.status),["HOLD_CONDITIONAL_SERVICE_AMBIGUOUS","HOLD_CONDITIONAL_SERVICE_AMBIGUOUS"]);
+ assert.deepEqual(draft([native("good")],[member("good"),member("good",{cutoffMs:300})]).map(x=>x.status),["HOLD_MEMBER_SCOPE_OR_AS_OF","HOLD_MEMBER_SCOPE_OR_AS_OF"]);
+});
+test("F042/W075/S019: foreign-frame and expired POST peers are local; eligible duplicate claims still hold",()=>{
+ const rows=[postRow(1,0)],peer={flightNumber:"SQ78"};
+ assert.deepEqual(postDraft(rows,[[1,{}],[2,{...peer,postFrameSha256:"f".repeat(64)}],[3,{...peer,associationExpiryMs:W}]]).map(x=>x.status),["OBSERVED_CONDITIONAL_TARGET_DRAFT","HOLD_POST_MEMBER_SCOPE","HOLD_POST_CLOCK_OR_CUSTODY"]);
+ assert.deepEqual(postDraft(rows,[[1,{}],[2,peer]]).map(x=>x.status),["HOLD_POST_MEMBER_AMBIGUOUS","HOLD_POST_MEMBER_AMBIGUOUS"]);
+ assert.deepEqual(postDraft(rows,[[1,{}],[1,{postFrameSha256:"f".repeat(64)}]]).map(x=>x.status),["HOLD_POST_MEMBER_SCOPE","HOLD_POST_MEMBER_SCOPE"]);
+});
