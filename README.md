@@ -128,3 +128,6 @@ The scheduled later-PRE input now accepts the original independently pinned dele
 
 
 `createProductionRetentionLanes` connects existing primary/private expiry adapters to the independent supervisor. Pre-mutation read or commissioning failures may recover on a fresh wake; unknown deletion retains the reconciliation/STOP boundary. Research retention and protected commissioning are separate outstanding work.
+
+
+The independent PRE review path can now use `readProductionPreReviewMaterial` to re-read the exact committed original before a queue claim, with the real restricted database clock and custody expiry. It shares the execution material reader without creating a lease, signature, provider call or permission. The proof issuer and protected publication remain outstanding.

@@ -15,7 +15,7 @@ import {selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collect
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy} from "./packet-fixture.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionEnrollmentPacket} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -318,6 +318,23 @@ try{
  // authenticated permit and existing PostgreSQL original; no SOURCE
  // worker binding, signed-day reader, credential or provider callback.
  const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,fieldProofTrust,sourcePool,sourceReadTrust});
+ // Real independent SOURCE readback before any queue claim. The reviewer
+ // is not supplied a fake lease or writer credential; derive expiry from
+ // the actual committed original in the restricted read transaction.
+ const reviewPermit=entries.map(e=>JSON.parse(e.bytes.toString("utf8")).prePermit).find(p=>p.flightInstanceId.startsWith("leg:p5v1:"));
+ const readyBefore=await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'");
+ const attemptBefore=await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39");
+ const reviewedMaterial=await readProductionPreReviewMaterial({pool:sourcePool,sourceReadTrust,permit:reviewPermit});
+ const exactReview=reviewedMaterial.buildAt(reviewedMaterial.observedAtUtc);
+ assert.equal(exactReview.scope.sourceExpiresAtUtc,proof.sourceExpiresAtUtc);
+ assert.equal(exactReview.scope.flightInstanceId,reviewPermit.flightInstanceId);
+ assert.equal(exactReview.features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
+ await assert.rejects(async()=>readProductionPreReviewMaterial({pool:sourcePool,sourceReadTrust,permit:{...reviewPermit,expectedSourceResponseSha256:hash("foreign original")}}),/PRE_ORIGINAL_CUSTODY/);
+ await assert.rejects(async()=>prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust,permit:reviewPermit}),/PRE_MATERIAL_SCOPE/);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'"),readyBefore);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),attemptBefore);
+ assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
+ console.log("UV022_AUTHENTIC_PRE_REVIEW_MATERIAL_BEFORE_CLAIM_NO_MUTATION_PASS");
  const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
  assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
  const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
@@ -328,6 +345,7 @@ try{
  await assert.rejects(async()=>prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust:{...sourceReadTrust,conditionalProtocolSha256:H("1")},claim:nativeClaim,permit:nativePermit}),/PRE_HISTORICAL_CONDITIONAL_SCOPE/);
  const prior=await prepareProductionPreMaterial({pool:sourcePool,sourceReadTrust,claim:nativeClaim,permit:nativePermit});
  assert.equal(prior.buildAt(prior.observedAtUtc).features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
+ assert.deepEqual(prior.buildAt(prior.observedAtUtc).features,exactReview.features);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),1);
  const conditionalClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:g5a:"));assert.ok(conditionalClaim);
  assert.equal((await queue.preserve(conditionalClaim)).status,"PRE_FIELD_PROOF_MISMATCH");

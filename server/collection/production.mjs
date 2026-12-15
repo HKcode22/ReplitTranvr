@@ -441,14 +441,28 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
 // limits, shared by the protected startup. They are not inferred from raw
 // provider content or given a new default. No credentials are needed.
  export function prepareProductionPreMaterial({pool,permit,claim,sourceReadTrust}){
-  if(!permit||!claim||typeof pool?.connect!=="function")fail("PRE_MATERIAL_SCOPE");
-  const v=structuredClone(permit),k=structuredClone(claim),trust=structuredClone(sourceReadTrust),lim=trust?.limits;
+  if(!claim)fail("PRE_MATERIAL_SCOPE");
+  return readPreMaterial({pool,permit,claim,sourceReadTrust},false);
+ }
+ // An independent reviewer must verify the committed original BEFORE the
+ // PRE queue can claim a signed packet. Reuse the same restricted source
+ // readback, with the actual source expiry and immutable forecast cutoff.
+ // This function creates no permit, signature, lease, or write authority.
+ export function readProductionPreReviewMaterial({pool,permit,sourceReadTrust}){
+  return readPreMaterial({pool,permit,sourceReadTrust},true);
+ }
+ function readPreMaterial({pool,permit,claim,sourceReadTrust},reviewOnly){
+  if(!permit||typeof pool?.connect!=="function")fail("PRE_MATERIAL_SCOPE");
+  const v=structuredClone(permit),trust=structuredClone(sourceReadTrust),lim=trust?.limits;
+  if(reviewOnly&&(!Object.hasOwn(horizonOffset,v.horizon)||!sha(v.expectedSourceResponseSha256)))fail("PRE_REVIEW_MATERIAL_SCOPE");
+  // The read-only projection is not a claimed task and has no lease.
+  const k=reviewOnly?{manifestSha256:v.manifestSha256,rightsSha256:v.expectedReviewedSourceRightsSha256,queryDigestSha256:v.queryDigestSha256,populationQueryId:v.expectedSourcePopulationQueryId,sourceResponseSha256:v.expectedSourceResponseSha256,flightInstanceId:v.flightInstanceId,horizon:v.horizon,selectedNativeTUtc:v.selectedTNativeUtc,cutoffUtc:new Date(utc(v.selectedTNativeUtc)-horizonOffset[v.horizon]).toISOString()}:structuredClone(claim);
   if(!trust||!lim||![trust.manifestSha256,trust.rightsSha256,trust.providerContractSha256].every(sha)||
    v.manifestSha256!==trust.manifestSha256||k.manifestSha256!==trust.manifestSha256||v.expectedReviewedSourceRightsSha256!==trust.rightsSha256||k.rightsSha256!==trust.rightsSha256||v.expectedProviderContractSha256!==trust.providerContractSha256||
    !sha(v.queryDigestSha256)||v.queryDigestSha256!==k.queryDigestSha256||!runId(v.expectedGithubSourceRunId)||v.expectedSourcePopulationQueryId!==k.populationQueryId||v.expectedSourceResponseSha256!==k.sourceResponseSha256||
    !Number.isSafeInteger(lim.timeoutMs)||lim.timeoutMs<1||lim.timeoutMs>3600000||!Number.isSafeInteger(lim.maxBodyBytes)||lim.maxBodyBytes<1||lim.maxBodyBytes>4194304||!Number.isSafeInteger(lim.maxRows)||lim.maxRows<1||lim.maxRows>10000||!Number.isSafeInteger(lim.sourceAccessSeconds)||lim.sourceAccessSeconds<1||lim.sourceAccessSeconds>82800||
    (trust.conditionalProtocolSha256!==undefined&&!sha(trust.conditionalProtocolSha256)))fail("PRE_HISTORICAL_READ_SCOPE");
-  const rightsEnd=utc(lim.rightsNotAfterUtc),cutoff=utc(k.cutoffUtc),expiry=utc(k.sourceExpiresAtUtc),lease=utc(k.leaseUntilUtc);
+  const rightsEnd=utc(lim.rightsNotAfterUtc),cutoff=utc(k.cutoffUtc),expiry=reviewOnly?Infinity:utc(k.sourceExpiresAtUtc),lease=reviewOnly?Infinity:utc(k.leaseUntilUtc);
   const token=digest([v.manifestSha256,v.queryDigestSha256,v.expectedGithubSourceRunId,"1"].join("|"));
   return transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
    if(now>=Math.min(rightsEnd,cutoff,expiry,lease))return null;
@@ -461,7 +475,12 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
    const original=await c.query(originalReadSql,[token]);
    if(original.rowCount===0)return null;
    const a=one(original);
-   if(a.id!==k.populationQueryId||a.response_hash!==k.sourceResponseSha256||a.raw_hash!==k.sourceResponseSha256||a.query_digest!==v.queryDigestSha256||a.reservation_sha256!==token||a.manifest_sha256!==v.manifestSha256||a.rights_review_sha256!==trust.rightsSha256||dbMs(a.source_expires_at_utc)!==expiry)fail("PRE_ORIGINAL_CUSTODY");
+   if(a.id!==k.populationQueryId||a.response_hash!==k.sourceResponseSha256||a.raw_hash!==k.sourceResponseSha256||a.query_digest!==v.queryDigestSha256||a.reservation_sha256!==token||a.manifest_sha256!==v.manifestSha256||a.rights_review_sha256!==trust.rightsSha256||!reviewOnly&&dbMs(a.source_expires_at_utc)!==expiry)fail("PRE_ORIGINAL_CUSTODY");
+   if(reviewOnly){
+    const actualExpiry=dbMs(a.source_expires_at_utc);
+    if(now>=actualExpiry)return null;
+    k.sourceExpiresAtUtc=new Date(actualExpiry).toISOString();
+   }
    // Reconstruct the already persisted request geometry solely for
    // normalizing this historical response. The recorded conditional
    // geometry must use the protected approved protocol; its complete
@@ -477,7 +496,7 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
    // passed to a reservation, prearm or transport entrypoint.
    const p=parseProductionBinding(bytes,digest(bytes),false);
    const pre=validatePrePermit(p,v,k);
-   return verifyCommittedSource(c,now,p,a,null,{...pre,allowed});
+   return verifyCommittedSource(c,now,p,a,null,{...pre,allowed,lease});
   });
  }
  function validatePrePermit(p,v,k){
@@ -501,7 +520,7 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
  }
  function materialFromVerifiedOriginal(p,pre,a,rows,body,at){
   const {permit:v,claim:k,conditional}=pre,cutoff=utc(k.cutoffUtc),expiry=dbMs(a.source_expires_at_utc),available=dbMs(a.available_at);
-  if(a.id!==k.populationQueryId||a.response_hash!==k.sourceResponseSha256||expiry!==utc(k.sourceExpiresAtUtc)||at>=Math.min(cutoff,expiry,utc(k.leaseUntilUtc))||available>cutoff||cutoff-available>v.maxPopulationStalenessSeconds*1000)fail("PRE_ORIGINAL_CUSTODY");
+  if(a.id!==k.populationQueryId||a.response_hash!==k.sourceResponseSha256||expiry!==utc(k.sourceExpiresAtUtc)||at>=Math.min(cutoff,expiry,pre.lease)||available>cutoff||cutoff-available>v.maxPopulationStalenessSeconds*1000)fail("PRE_ORIGINAL_CUSTODY");
   const members=rows.filter(x=>x.canonical_flight_instance_id===k.flightInstanceId&&x.analytic_identity_id===k.flightInstanceId&&x.population_role==="requested_airport_primary");
   if(members.length!==1)fail("PRE_EXACT_MEMBER");
   const m=members[0];
@@ -512,7 +531,7 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
   const scope={manifestSha256:k.manifestSha256,rightsSha256:k.rightsSha256,queryDigestSha256:k.queryDigestSha256,sourceResponseSha256:k.sourceResponseSha256,populationQueryId:k.populationQueryId,flightInstanceId:k.flightInstanceId,frameSha256:v.reviewedFrameSha256,configSha256:v.reviewedConfigSha256,selectedTVersion:v.selectedTConfig.milestone+":"+v.selectedTConfig.version+":"+v.selectedTConfig.artifactHash,runDayIndex:v.runDayIndex,horizon:k.horizon,selectedNativeTUtc:k.selectedNativeTUtc,cutoffUtc:k.cutoffUtc,sourceExpiresAtUtc:k.sourceExpiresAtUtc};
   // Only temporary selected fields survive the read transaction; no raw
   // response bytes, additional identifier ledger or optional provider call.
-  return preparedBaseMaterial(scope,draft,at,utc(k.leaseUntilUtc));
+  return preparedBaseMaterial(scope,draft,at,pre.lease);
  }
  function preparedBaseMaterial(scope,draft,observed,lease){
   const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);
