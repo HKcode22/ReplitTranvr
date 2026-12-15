@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -135,4 +135,34 @@ try{
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,3);
  console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_TWO_SYNTHETIC_BUNDLES_NO_PROVIDER");
  console.log("UV022_AUTHENTIC_BUNDLE_LIVE_ADMISSION_ROLLBACK_AND_CONCURRENT_EXACT_READBACK_PASS");
+
+ // Exact existing V0116 storage, supervised settlement. Fixture approvals
+ // are synthetic; production association/signing is not supplied by this lane.
+ {
+ const pendingBundle=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const goodBundle=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const ids=[pendingBundle.bundle.packet.packetId,goodBundle.bundle.packet.packetId];
+ const now=(await db.query("SELECT clock_timestamp() AS at")).rows[0].at;
+ const a={reviewedAtUtc:now.toISOString(),authorityExpiresAtUtc:new Date(now.getTime()+60000).toISOString()};
+ const candidates=[pendingBundle,goodBundle].map((b,i)=>({mode:"SETTLE",bundle:b.bundle,approvalSha256:h("fixture supervised approval "+i),...a}));
+ let attempts=0;
+ const uncertainWriter={connect:async()=>{
+  const c=await writer.connect();let packetId=null;
+  return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(sql.startsWith("INSERT INTO")){packetId=args[0];attempts++}
+   if(sql==="COMMIT"&&packetId===ids[0])throw Error("fixture lost connection before commit");
+   return c.query(sql,args);
+  }};
+ }};
+ const signal=new AbortController().signal,common={reader,policy,signal,intervalMs:10,limit:8,assertCommissioned:async()=>true};
+ const lane=createProductionConditionalSettlementLane({...common,mode:"SETTLE",writer:uncertainWriter,liveAdmission:async()=>true,readReviewedBundles:async({excludePacketIds})=>candidates.filter(e=>!excludePacketIds.includes(e.bundle.packet.packetId))});
+ const first=await lane.tick();assert.equal(first.verified,1);assert.equal(first.unverified,1);assert.equal(first.databaseWrites,1);assert.equal(attempts,2);
+ assert.equal((await lane.tick()).status,"NO_DUE_WORK");
+ const pendingRead=await lane.tick();assert.equal(pendingRead.verified,0);assert.equal(pendingRead.unverified,1);assert.equal(attempts,2);
+ const readOnly=createProductionConditionalSettlementLane({...common,mode:"RECONCILE_ONLY",readReviewedBundles:async()=>[{mode:"RECONCILE_ONLY",bundle:goodBundle.bundle,approvalSha256:candidates[1].approvalSha256},candidates[0]]});
+ const recovered=await readOnly.tick();assert.equal(recovered.verified,1);assert.equal(recovered.reconciled,1);assert.equal(recovered.rejected,1);assert.equal(recovered.databaseWrites,0);
+ assert.equal((await readOnly.tick()).verified,0);assert.equal(attempts,2);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,4);
+ console.log("UV022_AUTHENTIC_PROTECTED_SETTLEMENT_LANE_PEER_PROGRESS_READBACK_ONLY_NO_REPLAY_PASS");
+ }
 }finally{await Promise.all(pools.map(p=>p.end()));await db.end();}

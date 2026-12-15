@@ -92,3 +92,17 @@ test("W075/S039: protected POST comparison reader uses pinned route trust and on
  assert.equal((await read({input:{},members:[{}]})).status,"DETACHED_POST_DRAFT_HOLD");
  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_POST_DRAFTS",{routeTrust:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
 });
+
+
+test("W075/S039: protected settlement supervisor binds only existing bundle actors, no acquisition dependency",async()=>{
+ const pools={BUNDLE_READER:{connect:async()=>{throw Error("fixture must not connect")}},BUNDLE_WRITER:{connect:async()=>{throw Error("fixture must not connect")}}},selected=[],checked=[];
+ const ports={get:n=>{selected.push(n);if(!pools[n])throw Error("missing role");return pools[n]},commission:async names=>{checked.push(names);return false}};
+ const base={policy:{},readReviewedBundles:async()=>[],assertCommissioned:async()=>true,intervalMs:100,limit:8};
+ const read=bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"RECONCILE_ONLY"}});
+ assert.deepEqual(read.held,[]);assert.deepEqual(selected,["BUNDLE_READER"]);assert.equal(read.configuration.postSettlement.writer,undefined);
+ assert.equal(await read.configuration.postSettlement.assertCommissioned(),false);assert.deepEqual(checked,[["BUNDLE_READER"]]);
+ const write=bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"SETTLE",liveAdmission:async()=>false}});
+ assert.deepEqual(write.held,[]);assert.deepEqual(selected,["BUNDLE_READER","BUNDLE_READER","BUNDLE_WRITER"]);
+ assert.equal(write.configuration.postSettlement.writer,pools.BUNDLE_WRITER);assert.equal(await write.configuration.postSettlement.liveAdmission({}),false);
+ assert.deepEqual(bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"RECONCILE_ONLY",writer:pools.BUNDLE_WRITER}}).held,["postSettlement"]);
+});

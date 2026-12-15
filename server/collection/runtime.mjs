@@ -5,6 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
+import {createProductionConditionalSettlementLane} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
 export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
@@ -12,7 +13,7 @@ const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","PRIMARY_RETENTION",
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
-export function assembleProductionRuntime({source,prepare,pre,post,postRecovery,retention,signal}){
+export function assembleProductionRuntime({source,prepare,pre,post,postRecovery,postSettlement,retention,signal}){
  need(typeof signal?.aborted==="boolean","SIGNAL");
  const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
  const install=(names,build)=>{
@@ -38,6 +39,7 @@ export function assembleProductionRuntime({source,prepare,pre,post,postRecovery,
   const readReviewedRoutes=createProductionDetachedPostRouteReader({...postRecovery.routeArchive,mode:"RECOVER"});
   return {POST_RECOVER:createProductionDetachedPostRecoveryLane({...postRecovery,readReviewedRoutes,signal})};
  });
+ if(postSettlement!==undefined)install(["POST_SETTLE"],()=>({POST_SETTLE:createProductionConditionalSettlementLane({...postSettlement,signal})}));
  // Primary and private are intentionally separate here, including when
  // one has no credentials, invalid policy, or an uncommissioned role.
  for(const [key,name] of [["primary","PRIMARY_RETENTION"],["private","PRIVATE_RETENTION"]]){

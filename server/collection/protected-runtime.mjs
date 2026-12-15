@@ -189,6 +189,11 @@ export function bindProtectedCollectorInputs(ports,inputs){
   need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
   return {intervalMs:x.intervalMs,limit:x.limit,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
  });
+ if(inputs.postSettlement)bind("postSettlement",()=>{
+  const x=inputs.postSettlement,names=x.mode==="SETTLE"?bundleRoleAliases.SETTLE:bundleRoleAliases.RECONCILE_ONLY;
+  need(["SETTLE","RECONCILE_ONLY"].includes(x.mode)&&only(x,x.mode==="SETTLE"?["mode","policy","readReviewedBundles","assertCommissioned","liveAdmission","intervalMs","limit"]:["mode","policy","readReviewedBundles","assertCommissioned","intervalMs","limit"])&&typeof x.readReviewedBundles==="function","SETTLEMENT_RECEIVER_CONFIG");
+  return {...x,reader:ports.get("BUNDLE_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned),...(x.mode==="SETTLE"?{writer:ports.get("BUNDLE_WRITER"),liveAdmission:combined(ports,names,x.liveAdmission)}:{})};
+ });
  const retention={};
  for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){
   try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}

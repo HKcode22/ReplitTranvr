@@ -462,3 +462,76 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  catch{fail(concurrentInsert?"BUNDLE_CONCURRENT_READBACK_CONFLICT_NO_REPLAY":ack?"COMMITTED_READBACK_UNVERIFIED_NO_REPLAY":"COMMIT_UNKNOWN_NO_REPLAY");}
  return finish(read,!ack,ack);
 }
+
+
+// W075: existing receiver's exact approved bundle handoff, supervised by
+// the existing independent worker. No source/paid role, new queue, signature
+// format, or approval creation. The receiver owns durable attempt state:
+// after restart, uncertain attempts MUST arrive as RECONCILE_ONLY. Local
+// fences below are only additional process-local protection, not authority.
+export function createProductionConditionalSettlementLane({mode,reader,writer,policy,readReviewedBundles,assertCommissioned,liveAdmission,signal,intervalMs,limit}){
+ need(policies.has(policy)&&["SETTLE","RECONCILE_ONLY"].includes(mode)&&typeof reader?.connect==="function"&&typeof readReviewedBundles==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(intervalMs)&&intervalMs>=1&&intervalMs<=2147483647&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96,"SETTLEMENT_LANE_SCOPE");
+ need(mode==="SETTLE"?writer!==reader&&typeof writer?.connect==="function"&&typeof liveAdmission==="function":writer===undefined&&liveAdmission===undefined,"SETTLEMENT_LANE_ACTORS");
+ const pending=new Map(),verified=new Map(),deferred=new Set();
+ let running=false;
+ return Object.freeze({intervalMs,tick:async()=>{
+  need(!running,"SETTLEMENT_LANE_OVERLAP");running=true;
+  const out={status:"POST_TICK_COMPLETE",selected:0,processed:0,verified:0,reconciled:0,rejected:0,unverified:0,conflicts:0,locallyHeld:0,providerCalls:0,databaseWrites:0,outcomes:{}};
+  const finish=status=>Object.freeze({...out,status,outcomes:Object.freeze(out.outcomes)});
+  const outcome=k=>{out.outcomes[k]=(out.outcomes[k]??0)+1};
+  const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
+  try{
+   if(signal.aborted)return finish("POST_STOPPED");
+   if(!await admitted())return finish("POST_SETTLEMENT_COMMISSIONING_HELD");
+   let entries;
+   try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...deferred])],signal})}catch{return finish("POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
+   if(!Array.isArray(entries)||entries.length>limit)return finish("POST_SETTLEMENT_SELECTION_INVALID");
+   out.selected=entries.length;
+   if(!entries.length){deferred.clear();return finish("NO_DUE_WORK")}
+   const candidates=new Map(),conflicts=new Set();
+   for(const raw of entries){
+    try{
+     const e=structuredClone(raw),writing=e?.mode==="SETTLE";
+     need((writing&&mode==="SETTLE"&&exact(e,["mode","bundle","approvalSha256","reviewedAtUtc","authorityExpiresAtUtc"])||e?.mode==="RECONCILE_ONLY"&&exact(e,["mode","bundle","approvalSha256"]))&&sha(e.approvalSha256),"SETTLEMENT_ENTRY");
+     if(writing)need(clock(e.reviewedAtUtc)<clock(e.authorityExpiresAtUtc),"SETTLEMENT_ENTRY_CLOCK");
+     const v=validateCanonicalConditionalBundle(policy,e.bundle),id=v.packetId,key=researchDigest([v.bundleSha256,e.approvalSha256]);
+     const known=verified.get(id)??pending.get(id);
+     if(known!==undefined&&known!==key){conflicts.add(id);candidates.delete(id);out.rejected++;continue}
+     if(verified.has(id)||deferred.has(id)){out.locallyHeld++;continue}
+     if(conflicts.has(id)){out.rejected++;continue}
+     const prior=candidates.get(id);
+     if(prior){
+      // Conflicting authorizations (including expiry) cannot be selected
+      // first-wins. An exact duplicate is redundant, not another outcome.
+      if(researchDigest(prior.entry)!==researchDigest(e)){candidates.delete(id);conflicts.add(id);out.rejected+=2}else out.rejected++;
+      continue;
+     }
+     candidates.set(id,{entry:e,key});
+    }catch{out.rejected++}
+   }
+   out.conflicts=conflicts.size;
+   for(const [id,{entry:e,key}] of candidates){
+    if(signal.aborted)break;
+    if(!await admitted())return finish("POST_SETTLEMENT_COMMISSIONING_HELD");
+    out.processed++;
+    const readOnly=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(id);
+    try{
+     const receipt=readOnly?await reconcileCanonicalConditionalBundle({reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256}):await settleCanonicalConditionalBundle({writer,reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256,reviewedAtUtc:e.reviewedAtUtc,authorityExpiresAtUtc:e.authorityExpiresAtUtc,signal,liveAdmission:async scope=>await admitted()&&await liveAdmission(scope)===true&&!signal.aborted});
+     need(receipt.independentlyReadBack===true&&receipt.packetId===id,"SETTLEMENT_READBACK");
+     verified.set(id,key);pending.delete(id);deferred.delete(id);out.verified++;
+     if(receipt.status==="CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY")out.reconciled++;
+     out.databaseWrites+=receipt.databaseWrites;outcome(receipt.status);
+    }catch(error){
+     // Only the existing explicit, known no-commit admission/expiry holds
+     // can be reconsidered by the receiver. Every other failed write path
+     // is readback-only locally; a missing row never grants another write.
+     const knownHold=!readOnly&&["UV022_PACKET_B_BUNDLE_LIVE_ADMISSION_HELD","UV022_PACKET_B_BUNDLE_AUTHORITY_EXPIRED"].includes(error?.message);
+     if(!knownHold)pending.set(id,key);
+     deferred.add(id);out.unverified++;
+     outcome(knownHold?"POST_SETTLEMENT_AUTHORITY_HELD":"POST_SETTLEMENT_READBACK_REQUIRED_NO_REPLAY");
+    }
+   }
+   return finish(signal.aborted?"POST_STOPPED":"POST_TICK_COMPLETE");
+  }finally{running=false}
+ }});
+}
