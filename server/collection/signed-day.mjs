@@ -4,7 +4,8 @@
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
-import {runProductionSourceChild} from "./production.mjs";
+import {runProductionSourceChild,createProductionEnrollmentTick} from "./production.mjs";
+import {createProductionPreQueue,createProductionPreTick} from "./pre-queue.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -375,20 +376,23 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   }finally{try{if(begun&&!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
  }
  export function createStoredProductionLaterPreInput(config){
-  const {pool,calendar:calendarInput,...plain}=config,stable=structuredClone(plain);
-  const automatic=calendarInput!==undefined,calendar=automatic?compileLaterCalendar(calendarInput,stable.trust):null;
+  const {calendar,...rest}=config;
+  return makeLaterPreInput(rest,calendar===undefined?null:compileLaterCalendar(calendar,rest.trust));
+ }
+ function makeLaterPreInput(config,calendar){
+  const {pool,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
   need(!automatic||(stable.runDayIndex===undefined&&stable.shardIndex===undefined&&["ENROLLMENT","PRE_EXECUTION"].includes(stable.selectionPurpose)),"CALENDAR_INPUT_SCOPE");
-  let allowed=new Map(),running=false,previousDay;const previousShards=new Map();
+  let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map();
   return Object.freeze({
    async readReviewedEntries({limit,signal}){
     need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running,"LATER_INPUT_SCOPE");
-    allowed.clear();if(signal.aborted)return [];
+    allowed.clear();lastSelection=null;if(signal.aborted)return [];
     running=true;
     try{
      let r,calendarDeadline=Infinity;
      if(automatic){
       const now=await laterCalendarClock(pool,stable.trust),days=activeLaterDays(calendar,now);
-      if(!days.length||signal.aborted)return [];
+      if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
       const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
       previousDay=day;
       r=await readProductionSignedLaterPreRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day)});
@@ -399,6 +403,8 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
        calendarDeadline=calendar.validUntil;
       }
      }else r=await readProductionSignedLaterPreRoster({pool,...stable});
+     // Never expose private paths or packet digests in worker reporting.
+     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
      need(r.status==="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO"&&r.selected<=limit,"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
      need(!automatic||r.selected>0||r.heldShards===0&&r.conflictingMembers===0,"LATER_ROSTER_HELD");
      if(signal.aborted)return [];
@@ -407,9 +413,37 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
      return entries.map(({bytes,packetSha256})=>({bytes,packetSha256}));
     }finally{running=false;}
    },
+   selectionSummary(){return lastSelection;},
    async authenticatePacket({bytes,packetSha256,scope}){
     const until=allowed.get(packetSha256);
     return !running&&Number.isSafeInteger(until)&&isDeepStrictEqual(scope,stable.scope)&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
    }
   });
+ }
+
+ // Actual PREPARE and later PRE lane composition for the existing
+ // independent collector supervisor. No caller-supplied list of scientific
+ // packets, no duplicate worker loop and no paid/provider credential.
+ // Protected startup must still supply the genuine restricted pools,
+ // reviewed trust, signed calendar, field policy and current admission.
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds}){
+  const pools=[readerPool,preparePool,prePool,sourcePool,fragmentReader];
+  need(pools.every(p=>typeof p?.connect==="function")&&new Set(pools).size===pools.length&&typeof signal?.aborted==="boolean"&&int(prepareIntervalMs,1,2147483647)&&int(preIntervalMs,1,2147483647)&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&int(claimLimit,1,2)&&int(leaseSeconds,30,120)&&typeof assertEnrollmentCommissioned==="function"&&typeof assertPreCommissioned==="function"&&typeof livePreAdmission==="function","LATER_LANE_SCOPE");
+  need(scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&sourceReadTrust?.manifestSha256===scope.manifestSha256&&sourceReadTrust.rightsSha256===scope.rightsSha256&&fieldProofTrust?.policy?.review?.manifestSha256===scope.manifestSha256&&fieldProofTrust.policy.review.rightsSha256===scope.rightsSha256,"LATER_LANE_TRUST");
+  publicDayKey(trust);
+  const compiled=compileLaterCalendar(calendar,trust);
+  const input=purpose=>makeLaterPreInput({pool:readerPool,trust,scope,selectionPurpose:purpose},compiled);
+  // Separate ephemeral roster authority and selection cursors for each
+  // lane. Only immutable reviewed calendar metadata is shared.
+  const enroll=input("ENROLLMENT"),pre=input("PRE_EXECUTION");
+  const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:96,signal});
+  const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust});
+  const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
+  const lane=(tick,intervalMs,reader)=>Object.freeze({intervalMs,tick:async()=>{
+   const result=await tick();
+   const selection=reader.selectionSummary();
+   // A stopped lane must not report a stale prior selection.
+   return {...result,selection:signal.aborted?null:selection};
+  }});
+  return Object.freeze({PREPARE:lane(prepareTick,prepareIntervalMs,enroll),PRE:lane(preTick,preIntervalMs,pre)});
  }

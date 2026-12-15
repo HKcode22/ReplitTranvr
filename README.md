@@ -122,3 +122,6 @@ SOURCE now retains the exact observed non-200 HTTP status separately from the ou
 
 
 The scheduled later-PRE input now accepts the original independently pinned delegated daily policy and 31 day-plan bytes instead of a manual day/shard. It compiles calendar geometry once, uses a restricted fresh DB clock, authenticates the selected current day and chooses one complete eligible shard per wake. Active later registry metadata is inspected to identify conflicting member pins and isolate unavailable shards; only selected member bytes are hydrated. Existing SQL execution window and signed review/retention/policy expiry remain binding. No new scheduler or signing service. Actual protected startup and independent review production remain open; CI pending.
+
+
+`createProductionLaterPreLanes` composes the actual automatic PREPARE and later-PRE worker functions into two descriptors for the existing `runCollectorLanes` supervisor. One static reviewed calendar is shared; selection cursors and private roster capabilities are separate, role pools must be distinct, and reported selection diagnostics are redacted. This is not a production launcher or independent review producer. Hosted verification pending.

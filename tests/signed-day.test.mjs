@@ -1,7 +1,10 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
+import {runCollectorLanes} from "../server/collection/worker.mjs";
+import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
+import {researchDigest} from "../server/collection/packet.mjs";
 const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString();
 const {publicKey,privateKey}=generateKeyPairSync("ed25519"),pem=publicKey.export({type:"spki",format:"pem"}).toString();
 const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:H("b"),calendarSha256:H("c"),releaseSha256:H("d"),rightsSha256:H("e"),dayReviewerFingerprintSha256:hash(publicKey.export({type:"spki",format:"der"})),dayReviewerPublicKeyPem:pem};
@@ -183,4 +186,25 @@ test("F026/F048 S019: automatic selection isolates absent registries, rotates el
  reg3.payload_bytes=Buffer.from(JSON.stringify({...nextReg,entries:[conflicting]}));reg3.content_sha256=hash(reg3.payload_bytes);r3.fileSha256=reg3.content_sha256;
  const c=await readProductionSignedLaterPreRoster({...conf,pool:make()});
  assert.equal(c.conflictingMembers,1);assert.equal(c.selected,1);assert.equal(c.shardIndex,2);assert.equal(c.privateEntries[0].packetSha256,reg.entries[1].expectedPacketSha256);
+});
+
+test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calendar PREPARE and PRE lanes without shared authority",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),f=fixture(s),controller=new AbortController();
+ const reviewed=structuredClone(packetPolicyFixture);
+ reviewed.dispositions=reviewed.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ reviewed.review={...reviewed.review,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,dispositionsSha256:researchDigest(reviewed.dispositions)};
+ const fieldProofTrust={policy:reviewed,policySha256:researchDigest(reviewed.review),reviewerPublicKeyPem:pem,reviewerFingerprintSha256:trust.dayReviewerFingerprintSha256};
+ let writerOpens=0;
+ const forbidden=()=>({connect:async()=>{writerOpens++;throw Error("must not open writer")}});
+ const config={readerPool:f.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",trust,scope:s.scope,calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:controller.signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
+ assert.throws(()=>createProductionLaterPreLanes({...config,prePool:config.preparePool}),/LATER_LANE_SCOPE/);
+ const lanes=createProductionLaterPreLanes(config),reports=[];
+ const result=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>{},report:(name,r)=>{reports.push([name,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
+ assert.equal(result.PREPARE.status,"LANE_STOPPED");assert.equal(result.PRE.status,"LANE_STOPPED");
+ const pre=reports.find(x=>x[0]==="PRE")[1],enroll=reports.find(x=>x[0]==="PREPARE")[1];
+ // The synthetic fixture packets deliberately lack scientific permit
+ // material. Transport is genuine; they must not become enrolled tasks.
+ assert.equal(pre.claimed,0);assert.equal(pre.verified,0);
+ assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.selection.selected,2);
+ assert.equal(writerOpens,0);assert.ok(!JSON.stringify(reports).includes(s.packetsOnly[0].content_sha256));
 });
