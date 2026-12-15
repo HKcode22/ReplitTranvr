@@ -1,0 +1,53 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort} from "../server/collection/production.mjs";
+const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
+function fixture(kind="SOURCE",changes={}){
+ const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
+ if(kind==="POST"&&!changes.physicalRequestSha256)p.physicalRequestSha256=existingPostRequestSha(p);
+ p.frame={opportunityId:p.physicalRequestSha256,manifestSha256:p.manifestSha256,contractSha256:p.providerContractSha256,airportIcao:p.airportIcao,fromLocal:p.fromLocal,toLocal:p.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:Date.parse(p.dispatchStartUtc),dispatchEndMs:Date.parse(p.dispatchEndUtc),timeoutMs:10000,maxBodyBytes:100000,maxRows:100};
+ p.frameSha256=sha(JSON.stringify(p.frame));const bytes=Buffer.from(JSON.stringify(p));return loadProductionBinding(bytes,sha(bytes));
+}
+const one=x=>({rowCount:1,rows:[x]});
+function db(p,opts={}){
+ const calls=[],ledger=new Map();let now=T+1000,commits=0;
+ const source=p.kind==="SOURCE";
+ const q={query_digest:p.physicalRequestSha256,manifest_sha256:p.manifestSha256,github_run_id:p.githubRunId,query_key:p.queryKey,run_day_index:p.runDayIndex,slot_id:p.slot,horizon:p.horizon,airport_icao:p.airportIcao,early_draw_sha256:p.earlyDrawSha256,reviewed_release_sha256:p.reviewedReleaseSha256,rights_review_sha256:p.rightsSha256,provider_contract_sha256:p.providerContractSha256,from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,service_window_start_utc:new Date(p.from),service_window_end_utc:new Date(p.to),planned_dispatch_utc:new Date(p.start),hard_latest_dispatch_utc:new Date(p.end),prediction_cutoff_utc:new Date(p.predictionCutoffUtc),api_units_per_attempt:2,max_physical_attempts:1,state:"ACTIVE"};
+ const pool={connect:async()=>{let ro=false,pending=false;return {release:discard=>assert.equal(discard,true),query:async(sql,args=[])=>{
+ calls.push({sql,args});if(sql.startsWith("BEGIN")){ro=sql.endsWith("READ ONLY");return one({})}
+ if(sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one({});
+ if(sql.startsWith("SELECT current_database"))return one({db:"neondb",role:source?"phase5_fids_source_prod_20261107":"phase5_other_rest_reserve_prod_20261108",login:source?"phase5_p5_source_login_20261108":"phase5_p5_other_rest_reserve_login_20261110",ver:160016,ro:ro?"on":"off",now:new Date(now),rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false,...opts.session});
+ if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return one({...q,last_reserved_attempt:ledger.size?1:0,...opts.row});
+ if(sql.includes("SELECT clean.reserve_phase5_")){assert.equal(ro,false);assert.deepEqual(args,source?[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,p.token]:[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.rightsSha256,p.priceSha256,p.token,p.contextSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc]);if(opts.error)throw Object.assign(Error(opts.error),{code:"P0001"});if(ledger.size)throw Object.assign(Error("P5_V0083_DUPLICATE_PHYSICAL_GET_NEVER_RETRY"),{code:"P0001"});pending=true;return one({reserved_at:new Date(now)})}
+ if(sql==="COMMIT"){if(pending){ledger.set(p.token,now);commits++;if(opts.lostAck)throw Error("lost ack")}return one({})}
+ if(sql.includes("FROM clean.phase5_fids_physical_attempt_v39"))return one({reservation_sha256:p.token,query_digest:p.physicalRequestSha256,manifest_sha256:p.manifestSha256,github_run_id:p.githubRunId,physical_attempt_number:1,charged_reserved_units:2,committed_at_utc:new Date(ledger.get(p.token)),...opts.readback});
+ throw Error("unexpected SQL");
+ }}}};
+ return {pool,calls,ledger,commits:()=>commits,setNow:x=>{now=x}};
+}
+const port=(p,d,extra={})=>createProductionReservationPort({binding:p,pool:d.pool,custodyReady:async()=>true,liveAdmission:async()=>true,...extra});
+test("F003 F010 F034 F041 F048 W063 W074: existing V0079 identity, exact readback and one-use dispatch, no restart replay",async()=>{
+ const p=fixture(),d=db(p),a=port(p,d);
+ assert.notEqual(p.frame.sha256,p.physicalRequestSha256);
+ const c=await a.reserveOriginalOnce(p.frame.opportunityId);assert.equal(c.status,"RESERVED_COMMITTED");
+ assert.equal((await a.claimDispatchOnce(c)).status,"DISPATCH_COMMITTED");assert.equal((await a.claimDispatchOnce(c)).status,"HOLD_NO_REPLAY");
+ assert.equal((await port(p,d).reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_NO_REPLAY");assert.equal(d.commits(),1);
+});
+test("F042 F048 S039: V0129 exact physical identity, no per-member or restarted reservation, no reserve-role SELECT expansion",async()=>{
+ const p=fixture("POST"),d=db(p),a=port(p,d),c=await a.reserveOriginalOnce(p.frame.opportunityId);
+ assert.equal(c.status,"RESERVED_COMMITTED");assert.equal((await a.claimDispatchOnce(c)).status,"DISPATCH_COMMITTED");
+ assert.equal((await port(p,d).reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_NO_REPLAY");
+ assert.equal(d.commits(),1);assert.ok(d.calls.some(x=>x.sql.includes("reserve_phase5_detached_post_once_v39")));assert.ok(!d.calls.some(x=>x.sql.includes("FROM clean.phase5_other_rest_physical_reservation_v39")));
+ assert.throws(()=>fixture("POST",{physicalRequestSha256:H("9")}),/POST_SCOPE/);
+});
+test("F015 F048: lost COMMIT, mismatched readback, wrong actor, STOP, retention and unready custody never dispatch",async()=>{
+ for(const opts of [{lostAck:true},{readback:{charged_reserved_units:4}},{session:{login:"neondb_owner"}},{row:{from_local:"2026-12-15T01:00"}}]){
+  const p=fixture(),d=db(p,opts),a=port(p,d);await assert.rejects(a.reserveOriginalOnce(p.frame.opportunityId));
+  assert.equal((await a.claimDispatchOnce({opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,status:"RESERVED_COMMITTED"})).status,"HOLD_NO_REPLAY");
+ }
+ const p=fixture(),d=db(p,{error:"P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID"});assert.equal((await port(p,d).reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_OVERDUE_RETENTION");assert.equal(d.commits(),0);
+ const n=db(p);assert.equal((await port(p,n,{custodyReady:async()=>false}).reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_SCOPE_OR_STOP");assert.equal(n.calls.length,0);
+ const s=db(p),a=port(p,s,{liveAdmission:async()=>false}),c=await a.reserveOriginalOnce(p.frame.opportunityId);assert.equal((await a.claimDispatchOnce(c)).status,"HOLD_SCOPE_OR_STOP");
+ const l=db(p),b=port(p,l),v=await b.reserveOriginalOnce(p.frame.opportunityId);l.setNow(p.end);assert.equal((await b.claimDispatchOnce(v)).status,"OUTSIDE_ORIGINAL_WINDOW");
+});
