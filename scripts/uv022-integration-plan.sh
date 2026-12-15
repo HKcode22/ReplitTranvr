@@ -26,8 +26,9 @@ if [ "$#" -eq 2 ]; then
   exit 0
 fi
 test "$3" = "--stage"
-DEST=$4
-test -n "$DEST" && test ! -e "$DEST" && test ! -L "$DEST"
+test -n "$4"
+DEST=$(realpath -m -- "$4")
+test ! -e "$DEST" && test ! -L "$DEST"
 ROOT=$(git rev-parse --show-toplevel)
 # Use the same reviewed additive allowlist as complete-main offline CI.
 mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations)

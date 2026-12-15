@@ -501,7 +501,7 @@ try{
  const beforeBundles=await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39");
  const roles=[],readEvidence=bindProtectedConditionalBundleRole({get:name=>{roles.push(name);return name==="FRAGMENT_READER"?fragmentReader:sourcePool},commission:async()=>true,expectedLogin:()=>p7Login},"READ_ASSOCIATION_EVIDENCE",{policy,routeTrust:postTrust,assertCommissioned:async()=>true},routeSignal);
  const entry={reference:ref,member:draftMember},missingGroup="12345678-1234-4234-9234-123456789abf";
- const joined=await readEvidence({input:postInput,entries:[entry,{reference:{...ref,groupId:missingGroup},member:{...draftMember,packetId:missingGroup}}]});
+ const joined=await readEvidence({input:postInput,entries:[entry,{reference:{...ref,rowId:"12345678-1234-4234-9234-123456789abe",groupId:missingGroup},member:{...draftMember,packetId:missingGroup}}]});
  assert.equal(joined.evidenceReady,1);assert.equal(joined.missing,1);assert.equal(joined.labelQualified,false);assert.equal(joined.associationVerified,false);assert.equal(joined.originalPreRead,false);
  assert.equal(joined.privateEvidence[0].fragment.packetSha256,ref.packetSha256);assert.equal(joined.privateEvidence[0].postOriginal.originalSha256,hash(postBody));assert.equal(joined.privateEvidence[0].draft.outcomeDraft.value,1);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(joined)),"privateEvidence"),false);

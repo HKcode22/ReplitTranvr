@@ -1036,7 +1036,7 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
  need(/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(t.expectedPublisherSessionLogin??"")&&t.expectedPublisherSessionLogin!==t.expectedReaderSessionLogin,"PRE_REVIEW_PUBLISHER_LOGIN");
  return async({kind,permit,wire})=>{
   const p=structuredClone(permit),w=structuredClone(wire),logicalPath=(compiled.logicalPath??preReviewPath)(t,kind,p);
-  const hold=status=>Object.freeze({status,verified:false,providerCalls:0,scientificPreVerified:false});
+  const hold=(status,extra={})=>Object.freeze({status,verified:false,providerCalls:0,scientificPreVerified:false,...extra});
   if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold(prefix+"_PUBLISH_HOLD");
   const c=await writerPool.connect();let begun=false,insertAttempted=false,commitAttempted=false,commitAck=false,existing=false,discard=true;
   try{
@@ -1069,8 +1069,8 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
    // Known or unknown write: do not execute another insert in this call.
   }finally{c.release(discard)}
   let observed;
-  try{observed=await readStoredPreWire(readerPool,compiled,kind,p)}catch{return hold(prefix+"_PUBLISH_READBACK_UNKNOWN_NO_REPLAY")}
-  if(JSON.stringify(observed)!==JSON.stringify(w))return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY");
+  try{observed=await readStoredPreWire(readerPool,compiled,kind,p)}catch{return hold(prefix+"_PUBLISH_READBACK_UNKNOWN_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck})}
+  if(JSON.stringify(observed)!==JSON.stringify(w))return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck});
   return Object.freeze({status:existing?prefix+"_ALREADY_VERIFIED":commitAck?prefix+"_COMMITTED_VERIFIED":prefix+"_RECONCILED_VERIFIED",verified:true,insertAttempted,commitAcknowledged:commitAck,providerCalls:0,scientificPreVerified:false});
  };
 }
