@@ -94,3 +94,7 @@ The authentic PG16 contract regression now installs the pinned historical privat
 
 
 `runStoredProductionSourceChild` connects the exact authenticated stored reader directly to the actual SOURCE child. The protected runtime still supplies separate role pools, approved credential, live admission and outcome persistence. The authenticated review expiry is checked at database-clock prearm, reservation and final dispatch; live-admission denial is checked before consuming reservation and again before GET. No hidden activation or replay. Authentic local PG16 composition and additional regression candidates submitted; CI pending.
+
+
+### Restricted PRE claim and actual preservation composition
+`server/collection/pre-queue.mjs` connects the existing exact signed V0092 roster, durable V0087 start, V0088 snapshot/Packet B writer, separate Phase7 and PRE readbacks, and procedural queue ACK. A fresh protected scientific resolver must supply authenticated policy/source/field material, not a generated signature or default. The real local PG16 fixture exercises the restricted positive path and a separate negative rollback path. The independent PRE tick is available to the existing lane supervisor; production roster/proof generation and role commissioning remain open. Legacy claim geometry retained; no new queue or live operations. CI pending.

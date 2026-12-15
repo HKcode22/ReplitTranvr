@@ -9,6 +9,7 @@ import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild} from "../server/collection/signed-day.mjs";
+import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
@@ -47,14 +48,20 @@ async function installEnrollment(){
  const sql=v=>{const files=readdirSync(dir).filter(x=>x.startsWith(v+"__"));assert.equal(files.length,1);return readFileSync(dir+"/"+files[0],"utf8");};
  for(const v of ["V0081","V0111","V0087","V0088"])await q(sql(v));
  await q("CREATE ROLE phase5_fids_pre_writer_prod_20261107 NOLOGIN NOINHERIT");
+ await q("CREATE ROLE phase5_p30_pre_login_20261107 LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+ await q("GRANT phase5_fids_pre_writer_prod_20261107 TO phase5_p30_pre_login_20261107 WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ await q("GRANT USAGE ON SCHEMA clean TO phase5_fids_pre_writer_prod_20261107");
  await q("CREATE ROLE phase5_cd_ci_owner LOGIN PASSWORD '"+password+"' CREATEROLE NOINHERIT NOSUPERUSER NOCREATEDB NOBYPASSRLS");
  await q("ALTER SCHEMA clean OWNER TO phase5_cd_ci_owner");
  await q("ALTER TABLE clean.phase5_cd_pre_task_v39 OWNER TO phase5_cd_ci_owner");
+ await q("ALTER TABLE clean.phase5_cd_pre_admission_receipt_v39 OWNER TO phase5_cd_ci_owner");
+ await q("GRANT TRIGGER ON clean.flight_snapshots TO phase5_cd_ci_owner");
+ for(const sig of ["phase5_cd_claim_due_v39(text,integer,integer)","phase5_cd_mark_write_started_v39(bigint,text,bigint)","phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)","phase5_cd_reap_once_v39(integer)","phase5_cd_admit_stage14_pre_v39(bigint,text,bigint,text,text,text,text,timestamptz,timestamptz,text,text,text)","phase5_cd_scope_snapshot_insert_v39()","phase5_cd_scope_snapshot_immutable_v39()"])await q("ALTER FUNCTION clean."+sig+" OWNER TO phase5_cd_ci_owner");
  await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_fids_original_binding_v39,clean.fids_query_response,clean.flight_population,clean.flight_snapshots TO phase5_cd_ci_owner WITH GRANT OPTION");
  await q("GRANT SELECT(snapshot_id,flight_instance_id,population_query_id,fids_response_hash,source_query_digest,rights_review_sha256,selected_t_native_utc,selected_t_version,t24_cutoff_utc,frame_hash,config_hash,post_pre_commit_db_observed_at_utc) ON clean.phase5_t24_postcommit_witness_v39 TO phase5_cd_ci_owner WITH GRANT OPTION");
  await q("GRANT USAGE ON SEQUENCE clean.phase5_cd_pre_task_v39_task_id_seq TO phase5_cd_ci_owner WITH GRANT OPTION");
  const owner=new pg.Client({...config,user:"phase5_cd_ci_owner",password});
- await owner.connect();try{for(const v of ["V0091","V0100","V0112","V0114"])await owner.query(sql(v));}finally{await owner.end();}
+ await owner.connect();try{for(const v of ["V0089","V0090","V0092","V0091","V0100","V0112","V0114"])await owner.query(sql(v));}finally{await owner.end();}
 }
 
 // Install the exact previously commissioned private reader contracts in
@@ -254,12 +261,45 @@ try{
  // No clock modification, seeded lease, or changed database guard.
  const untilDue=cutoff-170000-(await row("SELECT clock_timestamp() AS t")).t.getTime();
  if(untilDue>0){assert.ok(untilDue<=210000);await sleep(untilDue);}
- const owner="uv022-ci-stage14",tasks=(await q("SELECT * FROM clean.phase5_cd_claim_due_v39($1,2,120)",[owner])).rows;
- assert.equal(tasks.length,2);
+ const owner="uv022-ci-stage14",preRole="phase5_fids_pre_writer_prod_20261107",preLogin="phase5_p30_pre_login_20261107",p7Role="phase7_pre_reader_prod20261120",p7Login="phase7_pre_reader_uv022_fixture";
+ // Local fixture grants reproduce the existing PRE and Phase7 reader roles.
+ // No direct queue DML, private association link read or paid capability.
+ await q("GRANT SELECT,INSERT ON clean.flight_snapshots TO "+preRole);
+ await q("GRANT SELECT ON clean.flight_population TO "+preRole);
+ await q("GRANT USAGE ON SEQUENCE clean.flight_snapshots_id_seq TO "+preRole);
+ await q("GRANT USAGE ON SCHEMA phase7_private TO "+preRole);
+ await q("GRANT EXECUTE ON FUNCTION phase7_private.persist_bound_pre_fragment_v39(text,text,bigint,uuid,uuid,text,text,text,text,bytea,text,timestamptz,timestamptz,integer,timestamptz) TO "+preRole);
+ await q("CREATE ROLE "+p7Role+" NOLOGIN NOINHERIT");
+ await q("CREATE ROLE "+p7Login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
+ await q("GRANT "+p7Role+" TO "+p7Login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
+ await q("GRANT USAGE ON SCHEMA phase7_private TO "+p7Role);
+ await q("GRANT SELECT ON phase7_private.pre_fragment_v39 TO "+p7Role);
+ function scopedPool(role,login){
+  const pool=new pg.Pool({...config,user:login,password,max:2});pools.push(pool);
+  return {connect:async()=>{const c=await pool.connect();try{await c.query("SET ROLE "+role);return c;}catch(e){c.release(true);throw e;}}};
+ }
+ const prePool=scopedPool(preRole,preLogin),fragmentReader=scopedPool(p7Role,p7Login);
+ const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin:p7Login,scope:trust,authenticatePacket:async e=>fixtureDigests.has(e.packetSha256),assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal});
+ const roster=await queue.claim(entries,{owner,allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
+ assert.equal(roster.status,"PRE_CLAIMS_COMMITTED");assert.equal(roster.claimed,2);
+ const nativeClaim=roster.privateClaims.find(c=>c.flightInstanceId.startsWith("leg:p5v1:"));assert.ok(nativeClaim);
+ const outcome=await queue.preserve(nativeClaim,async claim=>({policy,buildAt:async issuedAtUtc=>{
+  const s={manifestSha256:manifest,rightsSha256:rights,queryDigestSha256:query,sourceResponseSha256:proof.responseHash,populationQueryId:proof.originalId,flightInstanceId:claim.flightInstanceId,frameSha256:frame,configSha256:cfg,selectedTVersion:"departure.scheduledTime.utc:fixture:v39",runDayIndex:1,horizon:claim.horizon,selectedNativeTUtc:claim.selectedNativeTUtc,cutoffUtc:claim.cutoffUtc,issuedAtUtc,sourceExpiresAtUtc:claim.sourceExpiresAtUtc};
+  const bodyReceipt={requestSha256:source.frame.sha256,bodySha256:proof.originalSha256,opportunityId:source.frame.opportunityId,manifestSha256:manifest,availableMs:Date.parse(proof.availableAtUtc),expiryMs:Date.parse(proof.sourceExpiresAtUtc),observedMs:Date.parse(issuedAtUtc)};
+  const [draft]=draftFidsMembers(body,source.frame,bodyReceipt,[{memberKey:claim.flightInstanceId,identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,cutoffMs:Date.parse(s.cutoffUtc),originIcao:"WSSS",destinationIcao:"OMAA",flightNumber:"SQ123",providerRecordKey:"native1",originalSelectedDepartureMs:Date.parse(s.selectedNativeTUtc)}]);
+  const selection=selectBoundPreFeatures({memberKey:claim.flightInstanceId,horizon:claim.horizon,selectedNativeTUtc:s.selectedNativeTUtc,cutoffUtc:s.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:proof.responseHash});
+  assert.equal(selection.features.find(x=>x.featureName==="reported_pre_departure_status").value,"Expected");
+  return {scope:s,features:selection.features,separatelyVerifiedFields:["origin_icao","destination_icao"]};
+ }}));
+ assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED");assert.equal(outcome.scientificPreVerified,true);
+ assert.equal((await queue.preserve(nativeClaim,async()=>{throw Error("must never replay")})).status,"HOLD_NO_REPLAY");
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
+ console.log("UV022_AUTHENTIC_V0092_V0088_RESTRICTED_PRE_QUEUE_WRITER_READBACK_ACK_PASS");
+ const tasks=(await q("SELECT * FROM clean.phase5_cd_pre_task_v39 WHERE state='CLAIMED'")).rows;assert.equal(tasks.length,1);
  const snapshotWrite=async(c,t,s,features)=>{
   const result=await c.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'{}'::jsonb,'uv022-contract-fixture','{}'::jsonb) RETURNING id::text AS id",[t.flight_instance_id,t.horizon,s.cutoffUtc,s.selectedNativeTUtc,s.selectedTVersion,proof.originalId,proof.responseHash,frame,cfg,JSON.stringify(features.map(x=>({name:x.featureName,value:x.value})))]);assert.equal(result.rowCount,1);return result.rows[0].id;
  };
- let committed=null;
+ let committed=outcome.privateReceipt;
  for(const task of tasks){
   const shouldCommit=task.flight_instance_id.startsWith("leg:p5v1:");
   assert.equal((await row("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[task.task_id,owner,task.lease_generation])).ok,true);
@@ -305,7 +345,7 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),1);
  assert.equal(await n("SELECT count(*) FROM phase7_private.pre_source_link_v39"),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_admission_receipt_v39"),1);
- assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE state='VERIFIED_ON_TIME'"),1);
  console.log("UV022_AUTHENTIC_V0088_SAME_TRANSACTION_PRE_PACKET_B_COMMIT_ROLLBACK_READBACK_PASS");
 
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
