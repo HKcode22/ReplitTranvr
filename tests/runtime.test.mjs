@@ -102,3 +102,44 @@ test("F003/F017/F048: runtime reports exact HTTP counts separately from recovere
  assert.deepEqual(safe.recoveredNon200HttpStatusCounts,{"503":1});
  assert.equal(safe.unacknowledgedOutcomes,1);
 });
+
+
+// F034/F041/W069/S019/S039: a failure before any detached reservation or
+// provider action is a known, retryable read-only hold, not a dead lane.
+test("detached acquisition and recovery survive transient preflight failures without replay",async()=>{
+ for(const mode of ["POST","POST_RECOVERY"]){
+  let approvals=0,connections=0,reads=0,routeReads=0;
+  const signal=new AbortController().signal;
+  const clock=new Date("2026-12-15T04:00:00.000Z");
+  const sourcePool={connect:async()=>{
+   if(++connections===1)throw Error("temporary connection outage");
+   return {release(){},query:async(sql)=>{
+    assert.ok(/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(sql),sql);
+    if(sql.includes("current_database()"))return {rowCount:1,rows:[{
+     db:"neondb",role:productionActors.SOURCE.group,login:productionActors.SOURCE.login,
+     ro:"on",ver:160000,now:clock,rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false
+    }]};
+    return {rowCount:0,rows:[]};
+   }};
+  }};
+  const forbidden=async()=>{assert.fail("preflight attempted a paid operation")};
+  const config={sourcePool,signal,intervalMs:10,limit:1,
+   assertCommissioned:async()=>{if(++approvals===1)throw Error("temporary commissioning read failure");return true},
+   readReviewedRoutes:async({observedAtUtc})=>{
+    routeReads++;assert.equal(observedAtUtc,clock.toISOString());
+    if(++reads===1)throw Error("temporary archive outage");
+    return [];
+   }};
+  const lane=mode==="POST"?createProductionDetachedPostLane({...config,
+   reviewPool:{connect:forbidden},reservePool:{connect:forbidden},credential:"fixture",githubRunId:"123456",
+   parallelism:1,liveAdmission:forbidden,recordOutcomeOnce:forbidden,requestImpl:forbidden
+  }):createProductionDetachedPostRecoveryLane(config);
+  assert.equal((await lane.tick()).status,mode+"_COMMISSIONING_UNAVAILABLE");
+  assert.equal(connections,0);assert.equal(routeReads,0);
+  assert.equal((await lane.tick()).status,mode+"_CLOCK_UNAVAILABLE");
+  assert.equal(routeReads,0);
+  assert.equal((await lane.tick()).status,mode+"_SELECTION_UNAVAILABLE");
+  assert.equal((await lane.tick()).status,"NO_DUE_WORK");
+  assert.equal(routeReads,2);
+ }
+});

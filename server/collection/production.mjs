@@ -1125,6 +1125,22 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
  return recovered;
 }
 
+// Read-only preflight shared by the detached acquisition and recovery wakes.
+// No reservation, provider call, or write has started here. A transient
+// control-plane/connection failure is a known hold, not an unknown mutation.
+async function detachedPostWakeClock({sourcePool,assertCommissioned,signal,prefix}){
+ if(signal.aborted)return {status:"COLLECTION_STOPPED"};
+ try{
+  const commissioned=await assertCommissioned();
+  if(signal.aborted)return {status:"COLLECTION_STOPPED"};
+  if(commissioned!==true)return {status:prefix+"_COMMISSIONING_REQUIRED"};
+ }catch{return {status:signal.aborted?"COLLECTION_STOPPED":prefix+"_COMMISSIONING_UNAVAILABLE"}}
+ try{
+  const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+  return signal.aborted?{status:"COLLECTION_STOPPED"}:{now};
+ }catch{return {status:signal.aborted?"COLLECTION_STOPPED":prefix+"_CLOCK_UNAVAILABLE"}}
+}
+
 // W069/S039: automatic detached acquisition uses fresh independently signed
 // route wires, the actual restricted clock and the same physical ledger.
 // The reader is the commissioned temporary-custody transport; it must not
@@ -1139,9 +1155,9 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
   if(running)fail("DETACHED_LANE_OVERLAP");running=true;
   const empty=status=>({status,selected:0,processed:0,captured:0,outcomes:{}});
   try{
-   if(signal.aborted)return empty("COLLECTION_STOPPED");
-   if(await assertCommissioned()!==true||signal.aborted)return empty("POST_COMMISSIONING_REQUIRED");
-   const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+   const wake=await detachedPostWakeClock({sourcePool,assertCommissioned,signal,prefix:"POST"});
+   if(wake.status)return empty(wake.status);
+   const {now}=wake;
    for(const [id,end] of handled)if(end<=now)handled.delete(id);
    let rows;
    try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...handled.keys()],signal})}catch{return empty("POST_SELECTION_UNAVAILABLE")}
@@ -1231,9 +1247,9 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
   if(running)fail("DETACHED_RECOVERY_LANE_OVERLAP");running=true;
   const empty=status=>({status,selected:0,processed:0,recoveredCaptures:0,verifiedHttpReceipts:0,pending:0,unverified:0,rejected:0,providerCalls:0,databaseWrites:0,outcomes:{}});
   try{
-   if(signal.aborted)return empty("COLLECTION_STOPPED");
-   if(await assertCommissioned()!==true||signal.aborted)return empty("POST_RECOVERY_COMMISSIONING_REQUIRED");
-   const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+   const wake=await detachedPostWakeClock({sourcePool,assertCommissioned,signal,prefix:"POST_RECOVERY"});
+   if(wake.status)return empty(wake.status);
+   const {now}=wake;
    for(const [id,end] of observed)if(end<=now)observed.delete(id);
    let rows;try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...observed.keys()],signal})}catch{return empty("POST_RECOVERY_SELECTION_UNAVAILABLE")}
    if(!Array.isArray(rows)||rows.length>limit)return empty("POST_RECOVERY_SELECTION_INVALID");
@@ -1257,7 +1273,9 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    for(const e of candidates.values()){
     if(signal.aborted)break;
     if(now<e.start){result.pending++;continue}
-    if(await assertCommissioned()!==true||signal.aborted){result.status="POST_RECOVERY_COMMISSIONING_REQUIRED";break}
+    let commissioned;
+    try{commissioned=await assertCommissioned()}catch{result.status="POST_RECOVERY_COMMISSIONING_UNAVAILABLE";break}
+    if(commissioned!==true||signal.aborted){result.status="POST_RECOVERY_COMMISSIONING_REQUIRED";break}
     let out;try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}catch{out={status:"POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY"}}
     result.processed++;result.outcomes[out.status]=(result.outcomes[out.status]??0)+1;
     if(out.originalVerified===true){result.recoveredCaptures++;observed.set(e.id,e.valid)}
