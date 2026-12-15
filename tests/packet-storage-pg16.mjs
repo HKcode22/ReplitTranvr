@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,validateCanonicalPreFragment} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -27,5 +27,15 @@ try{
  const bad=structuredClone(x.bundle);bad.packet.packetId=randomUUID();bad.conditional.rows[0].value=2;const bytes=Buffer.from(JSON.stringify(bad));
  await assert.rejects(db.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[bad.packet.packetId,h(bytes),args[2],2,args[4],bytes]),e=>e.code==="23514");
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,1);
+ // Separate standalone association: the same actual V0116 storage
+ // contract accepts one reviewed T6 outcome without an invented T24 row.
+ const ss=scope("T-6h"),sf=stored(buildCanonicalPreFragment(policy,ss,[evidence(ss,"provider_revised_departure_utc",ss.selectedNativeTUtc,"AERODATABOX_FIDS")]),randomUUID());
+ const association={policySha256:h("fixture standalone policy"),reviewEvidenceSha256:h("fixture standalone review"),preReceiptSha256:h("fixture pre receipt"),postReceiptSha256:h("fixture post receipt"),preCommitReceiptSha256:h("fixture pre commit"),committedPostScopeSha256:h("fixture post scope"),sourceFreezeReviewSha256:h("fixture freeze"),missingT24ReviewSha256:h("fixture no T24"),originalPacketSha256:sf.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:0};
+ const standalone=buildStandaloneConditionalBundle(policy,sf,association);
+ await db.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[sf.groupId,standalone.bundleSha256,h("synthetic standalone approval"),standalone.rowCount,standalone.researchExpiryUtc,Buffer.from(standalone.bytes)]);
+ const solo=(await db.query("SELECT row_count,bundle_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[sf.groupId])).rows[0];
+ assert.equal(solo.row_count,1);assert.equal(solo.bundle_sha256,h(solo.payload_bytes));assert.equal(solo.payload_bytes.toString(),standalone.bytes);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+
  console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_ONE_SYNTHETIC_BUNDLE_NO_PROVIDER");
 }finally{await db.end();}

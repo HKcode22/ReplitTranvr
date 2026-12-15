@@ -200,3 +200,21 @@ export async function readCanonicalCommittedPre(c,receipt){
  const observed=dbClock(r.at);
  return Object.freeze({status:"COMMITTED_FRAGMENT_READBACK",fragmentVerified:true,onTimeReadback:observed<clock(receipt.cutoffUtc)&&observed<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(observed).toISOString(),scientificLabelQualified:false});
 }
+
+
+// S012: existing independently reviewed standalone T6 receipt-pair
+// envelope. Never invent T24/T90 to satisfy a paired dataset shape.
+// The receipt verifier must supply these exact authenticated digests;
+// this pure assembler checks association/shape, not signer authority.
+export function buildStandaloneConditionalBundle(policy,fragment,association){
+ const fields=["policySha256","reviewEvidenceSha256","preReceiptSha256","postReceiptSha256","preCommitReceiptSha256","committedPostScopeSha256","sourceFreezeReviewSha256","missingT24ReviewSha256"];
+ need(policies.has(policy)&&exact(association,[...fields,"originalPacketSha256","missingT24Class","value"])&&fields.every(k=>sha(association[k]))&&association.originalPacketSha256===fragment?.packetSha256&&association.preReceiptSha256!==association.postReceiptSha256&&association.missingT24Class==="HONEST_T24_UNOBSERVED_NOT_BACKFILLED"&&(association.value===0||association.value===1),"STANDALONE_RECEIPT_SCOPE");
+ const original=validateCanonicalPreFragment(policy,fragment);
+ need(original.horizon==="T-6h","STANDALONE_T6_ONLY");
+ const row={...original,censoring:"censored",qualityFlags:original.qualityFlags|0x10000000};
+ const packet={schema:"v39.phase6.phase7-derived-release-packet.v1",packetId:fragment.groupId,contractVersion:policy.contract.version,featureDictionarySha256:policy.contract.featureDictionarySha256,rows:[row]};
+ const packetSha256=researchDigest(packet),a=association;
+ const bundle={schema:"v39.phase7.conditional-schedule-derived-bundle.v1",packet,paired:{schema:"v39.phase7.standalone-t6-receipt-pair-association.v1",packetSha256,reviewEvidenceSha256:a.reviewEvidenceSha256,preReceiptSha256:a.preReceiptSha256,postReceiptSha256:a.postReceiptSha256,preCommitReceiptSha256:a.preCommitReceiptSha256,committedPostScopeSha256:a.committedPostScopeSha256,sourceFreezeReviewSha256:a.sourceFreezeReviewSha256,missingT24ReviewSha256:a.missingT24ReviewSha256,sourceMappingPersisted:false,approvedForUse:true},conditional:{schema:"v39.phase7.conditional-schedule-target.v1",policySha256:a.policySha256,derivedPacketSha256:packetSha256,targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",physicalGateOutCertified:false,rows:[{releaseRowId:row.releaseRowId,value:a.value,censoring:"observed"}]}};
+ const bytes=canonicalResearchBytes(bundle);need(Buffer.byteLength(bytes)<=196608,"BUNDLE_SIZE");
+ return freeze({bundle,bytes,bundleSha256:researchDigest(bundle),rowCount:1,researchExpiryUtc:policy.contract.researchExpiryUtc,receiptAuthorityVerifiedHere:false,durableCommitVerified:false});
+}

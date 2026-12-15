@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -28,4 +28,14 @@ test("conditional witnessed bundle has one binary T6 label, no false physical la
  assert.ok(x.bundle.packet.rows.every(r=>r.censoring==="censored"&&r.labelBuckets.delay_band===null&&(r.qualityFlags&0x10000000)!==0));assert.equal(x.bundleSha256,h(x.bytes));assert.equal(x.durableCommitVerified,false);
  assert.throws(()=>buildWitnessedConditionalBundle(policy,[a,{...b,groupId:randomUUID()}],input),/CROSS_GROUP/);
  assert.throws(()=>buildWitnessedConditionalBundle(policy,[b,b],input),/CONDITIONAL_ASSOCIATION/);
+});
+
+test("S012 standalone T6 uses existing V0116 receipt-pair shape without fabricated T24 or physical outcome",()=>{
+ const s=scope("T-6h"),fragment=stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),randomUUID());
+ const a={policySha256:h("policy"),reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre receipt"),postReceiptSha256:h("post receipt"),preCommitReceiptSha256:h("pre commit"),committedPostScopeSha256:h("post custody"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing T24"),originalPacketSha256:fragment.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:1};
+ const x=buildStandaloneConditionalBundle(policy,fragment,a);
+ assert.equal(x.rowCount,1);assert.equal(x.bundle.packet.rows[0].horizon,"T-6h");assert.equal(x.bundle.paired.schema,"v39.phase7.standalone-t6-receipt-pair-association.v1");assert.equal(x.bundle.conditional.rows[0].value,1);assert.equal(x.bundle.conditional.physicalGateOutCertified,false);assert.equal(x.bundle.packet.rows[0].labelBuckets.delay_band,null);assert.equal(x.receiptAuthorityVerifiedHere,false);assert.equal(x.durableCommitVerified,false);assert.equal(x.bundleSha256,h(x.bytes));
+ assert.throws(()=>buildStandaloneConditionalBundle(policy,fragment,{...a,originalPacketSha256:h("other original")}),/STANDALONE_RECEIPT_SCOPE/);
+ assert.throws(()=>buildStandaloneConditionalBundle(policy,fragment,{...a,missingT24Class:"PRESENT"}),/STANDALONE_RECEIPT_SCOPE/);
+ assert.throws(()=>buildStandaloneConditionalBundle(policy,fragment,{...a,value:null}),/STANDALONE_RECEIPT_SCOPE/);
 });
