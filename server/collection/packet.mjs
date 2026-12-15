@@ -211,6 +211,39 @@ export async function readCanonicalCommittedPre(c,receipt){
 }
 
 
+// W075/S039: exact lawfully retained Packet B bytes, independently read
+// by the existing Phase7 fragment reader. No lookup by flight/source/task,
+// no live PRE link, no raw read. The caller must supply the exact opaque
+// reference from independently authenticated association/commit evidence.
+// This mechanical read is NOT authority to associate a POST or write a label.
+export async function readRetainedCanonicalPreFragment({reader,expectedLogin,policy,reference,assertCommissioned,signal}){
+ need(policies.has(policy)&&typeof reader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&exact(reference,["rowId","groupId","packetSha256","horizon"])&&uuid(reference.rowId)&&uuid(reference.groupId)&&sha(reference.packetSha256)&&Object.hasOwn(horizons,reference.horizon),"RETAINED_FRAGMENT_SCOPE");
+ const ref=structuredClone(reference);
+ const hold=()=>Object.freeze({status:"RETAINED_FRAGMENT_HOLD",fragmentVerified:false,providerCalls:0,databaseWrites:0});
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold();
+ const expiry=clock(policy.contract.researchExpiryUtc),c=await reader.connect();
+ let begun=false,rollback=false;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
+  const a=one(await c.query("SELECT current_database() AS db,current_user AS actor,session_user AS login,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS ver,pg_is_in_recovery() AS replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,r.rolinherit,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') AS can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') OR has_table_privilege(current_user,'phase7_private.pre_fragment_v39','DELETE,TRUNCATE') AS can_mutate FROM pg_roles r WHERE r.rolname=session_user"));
+  const at=dbClock(a.at);
+  need(a.db==="neondb"&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
+  const z=await c.query("SELECT row_id::text AS row_id,group_id::text AS group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes FROM phase7_private.pre_fragment_v39 WHERE row_id=$1::uuid AND research_expiry_utc>clock_timestamp() AND octet_length(packet_bytes)<=196608",[ref.rowId]);
+  const v=one(z);
+  need(v.row_id===ref.rowId&&v.group_id===ref.groupId&&v.horizon===ref.horizon&&v.contract_sha256===policy.review.contractSha256&&v.profile_sha256===policy.review.profileSha256&&v.packet_sha256===ref.packetSha256&&dbIso(v.research_expiry_utc)===policy.contract.researchExpiryUtc&&Buffer.isBuffer(v.packet_bytes)&&v.packet_bytes.length>0&&createHash("sha256").update(v.packet_bytes).digest("hex")===ref.packetSha256,"RETAINED_FRAGMENT_IDENTITY");
+  const packet=JSON.parse(v.packet_bytes.toString("utf8")),fragment={groupId:ref.groupId,contractSha256:v.contract_sha256,profileSha256:v.profile_sha256,packetSha256:ref.packetSha256,packet};
+  const row=validateCanonicalPreFragment(policy,fragment);
+  need(canonicalResearchBytes(packet)===v.packet_bytes.toString("utf8")&&row.releaseRowId===ref.rowId&&row.horizon===ref.horizon&&row.cohortBucket===v.cohort_bucket&&row.split===v.split,"RETAINED_FRAGMENT_BYTES");
+  const end=dbClock(one(await c.query("SELECT clock_timestamp() AS at")).at);
+  need(end>=at&&end<expiry&&end-at<=120000,"RETAINED_FRAGMENT_CLOCK");
+  rollback=true;await c.query("ROLLBACK");begun=false;
+  if(signal.aborted)return hold();
+  const result={status:"RETAINED_FRAGMENT_EXACT_READBACK_NO_GO",fragmentVerified:true,observedAtUtc:new Date(end).toISOString(),providerCalls:0,databaseWrites:0,scientificLabelQualified:false,originalPreRead:false};
+  Object.defineProperty(result,"privateFragment",{value:freeze(fragment),enumerable:false});return Object.freeze(result);
+ }finally{try{if(begun&&!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
+}
+
 // S012: existing independently reviewed standalone T6 receipt-pair
 // envelope. Never invent T24/T90 to satisfy a paired dataset shape.
 // The receipt verifier must supply these exact authenticated digests;

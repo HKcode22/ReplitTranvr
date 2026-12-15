@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -26,13 +26,23 @@ try{
  // Fixture-only direct table insert tests shape and exact bytes. Real
  // PRE admission via persist_bound_pre_fragment_v39 remains a separate test.
  const group=randomUUID(),fragments=[];
+ const preReaderLogin="phase7_pre_reader_uv022_fixture",preReaderPool=new pg.Pool({host:"127.0.0.1",port:5432,database:"neondb",user:preReaderLogin,password:"uv022_contract_fixture_only",ssl:false,max:1});pools.push(preReaderPool);
+ const retainedReader={connect:async()=>{const c=await preReaderPool.connect();try{await c.query("SET ROLE phase7_pre_reader_prod20261120");return c}catch(e){c.release(true);throw e}}};
  for(const horizon of ["T-24h","T-6h"]){
   const s=scope(horizon),f=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",s.selectedNativeTUtc,"AERODATABOX_FIDS")]),row=f.packet.rows[0];
   const canonical=(await db.query("SELECT phase7_private.canonical_pre_jsonb_v39($1::jsonb) bytes",[f.bytes])).rows[0].bytes;assert.equal(canonical,f.bytes);
   await db.query("INSERT INTO phase7_private.pre_fragment_v39(row_id,group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[row.releaseRowId,group,horizon,row.cohortBucket,row.split,cfg.review.contractSha256,cfg.review.profileSha256,cfg.contract.researchExpiryUtc,f.packetSha256,Buffer.from(f.bytes)]);
   const read=(await db.query("SELECT packet_sha256,packet_bytes FROM phase7_private.pre_fragment_v39 WHERE row_id=$1",[row.releaseRowId])).rows[0];assert.equal(read.packet_sha256,h(read.packet_bytes));assert.equal(read.packet_bytes.toString(),f.bytes);
-  const storedFragment={...stored(f,group),packet:JSON.parse(read.packet_bytes.toString())};assert.deepEqual(validateCanonicalPreFragment(policy,storedFragment),row);fragments.push(storedFragment);
+  const storedFragment={...stored(f,group),packet:JSON.parse(read.packet_bytes.toString())};assert.deepEqual(validateCanonicalPreFragment(policy,storedFragment),row);
+  const ref={rowId:row.releaseRowId,groupId:group,packetSha256:f.packetSha256,horizon};
+  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.pre_source_link_v39 WHERE row_id=$1",[row.releaseRowId])).rows[0].n,0);
+  const input={reader:retainedReader,expectedLogin:preReaderLogin,policy,reference:ref,assertCommissioned:async()=>true,signal:new AbortController().signal};
+  const retained=await readRetainedCanonicalPreFragment(input);assert.equal(retained.fragmentVerified,true);assert.equal(retained.originalPreRead,false);assert.equal(retained.scientificLabelQualified,false);assert.equal(retained.databaseWrites,0);assert.equal(retained.providerCalls,0);assert.deepEqual(retained.privateFragment.packet,storedFragment.packet);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(retained)),"privateFragment"),false);
+  await assert.rejects(readRetainedCanonicalPreFragment({...input,reference:{...ref,packetSha256:h("wrong retained fragment")}}),/RETAINED_FRAGMENT_IDENTITY/);
+  assert.equal((await readRetainedCanonicalPreFragment({...input,assertCommissioned:async()=>false})).status,"RETAINED_FRAGMENT_HOLD");
+  fragments.push(retained.privateFragment);
  }
+ console.log("UV022_AUTHENTIC_RETAINED_FRAGMENT_NO_SOURCE_LINK_EXACT_READER_PASS");
  const x=buildWitnessedConditionalBundle(policy,fragments,{policySha256:h("synthetic conditional policy"),associationReviewSha256:h("synthetic association"),value:1}),args=[group,x.bundleSha256,h("synthetic approval"),x.rowCount,x.researchExpiryUtc,Buffer.from(x.bytes)];
  const result=await settleCanonicalConditionalBundle({writer,reader,policy,bundle:x.bundle,approvalSha256:args[2],...authority});
  assert.equal(result.independentlyReadBack,true);assert.equal(result.databaseWrites,1);
