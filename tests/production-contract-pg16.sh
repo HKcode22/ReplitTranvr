@@ -25,4 +25,12 @@ done
 # hardening (scripts/v39_phase5b_membership_trigger_owner.cjs at pinned main).
 # No direct membership grant; LOCAL fixture only, body remains unchanged.
 "${D[@]}" -d neondb -c "ALTER FUNCTION clean.ensure_population_research_membership() SECURITY DEFINER; ALTER FUNCTION clean.ensure_population_research_membership() SET search_path TO pg_catalog, pg_temp; REVOKE EXECUTE ON FUNCTION clean.ensure_population_research_membership() FROM PUBLIC" >/dev/null
+# Exact historical Phase7 storage DDL and installed V0116 envelope, local only.
+p7=.uv022-contracts/data-collection/phase5/review-tools
+test "$(git hash-object "$p7/p7_derived_release_storage_candidate_NOT_FOR_INSTALL.sql")" = 010ec630b0ee66e576ad28af99f60e60ff636dfd
+test "$(git hash-object "$p7/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.sql")" = 8d202ec52729100343f721da66a46a761e1a0101
+"${D[@]}" -d neondb -f "$p7/p7_derived_release_storage_candidate_NOT_FOR_INSTALL.sql" >/dev/null
+"${D[@]}" -d neondb -f "$p7/p7_pre_fragment_storage_candidate_NOT_FOR_INSTALL.sql" >/dev/null
+"${D[@]}" -d neondb -f .uv022-contracts/migrations/staged/V0116__phase7_conditional_schedule_settlement_v39.sql >/dev/null
 node tests/production-contract-pg16.mjs
+node tests/packet-storage-pg16.mjs

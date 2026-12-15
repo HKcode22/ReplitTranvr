@@ -39,6 +39,7 @@ jobs:
           sparse-checkout: |
             migrations/baseline
             migrations/staged
+            data-collection/phase5/review-tools
       - name: Exercise UV022 against authentic prior production SQL in separate local PG16
         env:
           PGPASSWORD: uv022_disposable_fixture_only
