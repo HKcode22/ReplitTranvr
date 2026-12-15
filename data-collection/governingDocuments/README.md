@@ -2,6 +2,10 @@
 
 **Single entry point for Travnr's scientific design, engineering implementation, legal/custody boundaries, operational simplification, continuous collection and iterative model development.** Owner-directed December 7, 2026 Pacific. This folder organizes existing authorities; it does not create another release gate or replace signed bytes. Canonical source files remain at their established paths because historic receipts, code, signatures, and exact build/test references depend on them. Do not copy them into new competing versions or physically relocate them without an actual dependency audit. The status of every original signed scope remains independently verifiable.
 
+## Local governing source documents — December 14 owner direction
+
+[Open the complete preserved source-document inventory](sourceDocuments/README.md). The V3.9 f.8/CURRENT plans, amendment lineage A/B/C/D1/D2/E, C+D ADR, Packet A/B, field-parity audit, implementation log and addenda, Phase 6B and source-rights decisions are physically present here as exact source blobs. They are read-only snapshots, not competing mutable authorities. Existing canonical paths and exact historical references remain intact. See the original source links for relative historical references; no signed bytes or adoption status changed. Phase 5B and Phase 7B are the active consolidated files in this folder. No runtime dependencies are introduced.
+
 ## 1. Scientific design and controlling amendments
 
 | Document | Purpose / precedence |

@@ -66,6 +66,24 @@ expect "select count(*) from uv022_test.reservation where study_id='rollback'" 0
 expect "select remaining_units from uv022_test.study where id='rollback'" 1002
 echo 'UV022_PG16_RETENTION_RESERVATION_REGRESSIONS_PASS_NO_PROVIDER'
 
+
+# UV020 observed-scale admission regression (176 due opportunities, 55 overdue).
+# No historical request replay: all IDs, clocks and budget are synthetic.
+q "insert into uv022_test.study values('uv020-scale',false,false,1352,1000,64); insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) select 'uv020-scale','q-'||g,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',2,true,true,1200,1800 from generate_series(1,176) g; insert into uv022_test.temporary_original select 'uv020-scale','primary','old-'||g,clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour',true,true,false from generate_series(1,55) g" >/dev/null
+expect "select count(*) from uv022_test.read_due_originals('uv020-scale',176)" 0
+expect "select uv022_test.reserve_source('uv020-scale','q-1')" HOLD_OVERDUE_RETENTION
+expect "select count(*) from uv022_test.reservation where study_id='uv020-scale'" 0
+expect "select remaining_units from uv022_test.study where id='uv020-scale'" 1352
+expect "select removed from uv022_test.retire_due('uv020-scale','primary',32)" 32
+expect "select count(*) from uv022_test.read_due_originals('uv020-scale',176)" 0
+expect "select removed from uv022_test.retire_due('uv020-scale','primary',32)" 23
+expect "select count(*) from uv022_test.read_due_originals('uv020-scale',176)" 176
+expect "select uv022_test.reserve_source('uv020-scale','q-1')" RESERVED_TEST_ONLY
+expect "select count(*) from uv022_test.read_due_originals('uv020-scale',176)" 175
+expect "select uv022_test.reserve_source('uv020-scale','q-1')" HOLD_NO_REPLAY
+expect "select remaining_units from uv022_test.study where id='uv020-scale'" 1350
+echo 'UV022_PG16_UV020_176_OPPORTUNITY_55_OVERDUE_ADMISSION_RECOVERY_TEST_ONLY'
+
 # F026/F048: exact bytes and eligible candidates committed in one transaction.
 expect "select uv022_test.bind_and_enqueue('incident','q2','unreserved',decode('6162','hex'),12,array['m1'])" NO_COMMITTED_RESERVATION
 expect "select uv022_test.bind_and_enqueue('incident','q1','original1',decode('6162','hex'),12,array['m1'])" NO_DISPATCH_CLAIM

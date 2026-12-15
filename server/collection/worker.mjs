@@ -45,7 +45,12 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   try{report(result)}catch{/* optional sink */}
   if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY"))return {status:"LANE_HOLD_RECONCILIATION_REQUIRED",lastResult:result};
   if(signal.aborted)break;
-  try{await wait(intervalMs,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
+  // Verified progress with remaining due retention inventory must not pay a full
+  // polling delay after each bounded batch. Yield to other lanes, then drain.
+  // Known blocked inventory (no progress), empty scans and all other lanes
+  // retain the configured cadence; uncertain mutations already returned above.
+  const nextDelay=result.status==="RETENTION_REMAINS"&&positive(result.removed)?0:intervalMs;
+  try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return {status:"LANE_WAIT_FAILED"}}
  }
  return {status:"LANE_STOPPED"};
 }

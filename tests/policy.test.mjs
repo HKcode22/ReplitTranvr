@@ -86,3 +86,16 @@ test("S019 S040: a known blocked row cannot stop future independently eligible r
 });
 
 test("F026/F033 S024 S040: earlier source expiry does not veto preservation before both real boundaries",()=>{const x=preFixture({cutoffMs:1900000,sourceExpiryMs:1400000});assert.equal(assessPre(x),"STANDALONE_PRE_CANDIDATE");assert.equal(assessPre({...x,sourceExpiryMs:1300000}),"REVIEW_LEAD_MISSED");assert.equal(assessPre({...x,sourceExpiryMs:1000000}),"SOURCE_EXPIRY")});
+
+test("UV020 F015 W067 H067 S040: backlog of 204 due originals drains at verified-progress speed, not polling speed",async()=>{
+ const c=new AbortController(),waits=[],receipts=new Map(),reports=[];let due=204,serial=0;
+ const port={retireDueOnce:async(lane,limit)=>{const removed=Math.min(due,limit);due-=removed;if(!removed)return {lane,status:"NO_DUE_DELETE",receiptId:null,removed:0,hardOverdueBefore:0};const receiptId="burst-"+(++serial),ack={lane,status:"COMMITTED",receiptId,removed,hardOverdueBefore:0};receipts.set(receiptId,ack);return ack},
+ readIndependentReceipt:async(_lane,id)=>({...receipts.get(id),status:"VERIFIED_COMMIT"}),
+ readFreshStatus:async lane=>({lane,dueCount:due,hardOverdue:0})};
+ const result=await runLaneLoop({tick:()=>retentionTick(port,"primary",{limit:32,maxBatches:2}),intervalMs:60000,signal:c.signal,report:r=>reports.push(r),wait:async ms=>{waits.push(ms);if(ms===60000)c.abort()}});
+ assert.deepEqual(waits,[0,0,0,60000]);assert.deepEqual(reports.map(x=>x.removed),[64,64,64,12]);assert.equal(due,0);assert.equal(result.status,"LANE_STOPPED");
+});
+test("F015 W067 S040: no-progress retention HOLD does not busy-spin and uncertain receipts stop",async()=>{
+ const c=new AbortController(),waits=[];const result=await runLaneLoop({tick:async()=>({status:"RETENTION_REMAINS",removed:0}),intervalMs:29,signal:c.signal,wait:async ms=>{waits.push(ms);c.abort()}});
+ assert.deepEqual(waits,[29]);assert.equal(result.status,"LANE_STOPPED");
+});

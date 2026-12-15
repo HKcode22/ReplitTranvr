@@ -26,6 +26,22 @@ await assert.rejects(query(ret,"select uv022_test.reserve_source('http-fixture',
 await assert.rejects(query(reader,"update uv022_test.study set paid_stop=false"));
 await assert.rejects(query(reader,"select uv022_test.claim_dispatch('http-fixture','ok')"));
 await assert.rejects(query(reader,"select body from uv022_test.source_binding"));
+// F015/W067/H067/S040: production-shaped burst, actual restricted PG16
+// independent readback, no waiting for another minute after verified progress.
+// Fresh future custody must survive; none of the 204 rows may become overdue.
+await query("postgres","insert into uv022_test.study values('burst-fixture',true,false,1000,1000,64); insert into uv022_test.temporary_original select 'burst-fixture','primary','due-'||g,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',true,true,false from generate_series(1,204) g; insert into uv022_test.temporary_original values('burst-fixture','primary','future',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours',true,true,false)");
+{
+ const c=new AbortController(),reports=[];
+ const port={retireDueOnce:async(lane,limit)=>{const [id,count,overdue]=(await query(ret,"select * from uv022_test.retire_due('burst-fixture',"+quote(lane)+","+limit+")")).split("|");return {lane,status:id?"COMMITTED":"NO_DUE_DELETE",receiptId:id||null,removed:+count,hardOverdueBefore:+overdue}},
+ readIndependentReceipt:async(lane,id)=>{assert.match(id,/^[0-9]+$/);const [count,overdue]=(await query(reader,"select * from uv022_test.read_retirement_receipt('burst-fixture',"+quote(lane)+","+id+")")).split("|");return {lane,status:"VERIFIED_COMMIT",receiptId:id,removed:+count,hardOverdueBefore:+overdue}},
+ readFreshStatus:async lane=>{const [due,overdue]=(await query(reader,"select * from uv022_test.read_retention_status('burst-fixture',"+quote(lane)+")")).split("|");return {lane,dueCount:+due,hardOverdue:+overdue}}};
+ const timer=setTimeout(()=>c.abort(),30000);
+ try{const result=await runRetentionWorker({port,lane:"primary",intervalMs:60000,limit:32,maxBatches:2,signal:c.signal,report:r=>{reports.push(r);if(r.status==="NO_DUE_WORK")c.abort()}});
+ assert.equal(result.status,"LANE_STOPPED");assert.deepEqual(reports.map(r=>r.removed),[64,64,64,12]);assert.ok(reports.every(r=>r.initialHardOverdue===0&&r.hardOverdue===0));assert.equal(await query(reader,"select * from uv022_test.read_retention_status('burst-fixture','primary')"),"0|0");assert.equal(await query("postgres","select string_agg(id,',') from uv022_test.temporary_original where study_id='burst-fixture'"),"future");
+ }finally{clearTimeout(timer)}
+}
+console.log("UV022_PG16_204_PREDEADLINE_RETENTION_BURST_TEST_ONLY");
+
 const bytes=Buffer.from(JSON.stringify({fixtureMembers:["m1","m2","m3","m4"]}));
 let hits=0,postBytes;
 const server=createServer((req,res)=>{
