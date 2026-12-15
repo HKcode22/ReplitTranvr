@@ -49,3 +49,84 @@ jobs:
         env:
           PGPASSWORD: uv022_disposable_fixture_only
         run: bash tests/production-contract-pg16.sh
+  complete-main-offline:
+    # C009/S009: build the exact additive collector overlay on the complete
+    # application, without merging, replacing manifests, pushing or starting
+    # a server. The existing production build source pin stays enforced.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-main
+          persist-credentials: false
+      - name: Construct disposable complete-main commit, additions only
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .uv022-main rev-parse HEAD)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations)
+          added=()
+          test_paths=()
+          for p in "${source_paths[@]}"; do
+            case "$p" in
+              server/collection/*.mjs|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql) ;;
+              *) continue ;;
+            esac
+            test -f "$p" && test ! -L "$p"
+            if git -C .uv022-main ls-files --error-unmatch "$p" >/dev/null 2>&1 || test -e ".uv022-main/$p"; then
+              echo "COMPLETE_MAIN_OVERLAY_PATH_COLLISION" >&2
+              exit 2
+            fi
+            mkdir -p ".uv022-main/$(dirname "$p")"
+            cp -p "$p" ".uv022-main/$p"
+            test "$(git hash-object "$p")" = "$(git -C .uv022-main hash-object "$p")"
+            added+=("$p")
+            case "$p" in tests/*.test.mjs) test_paths+=("$p");; esac
+          done
+          test "${#added[@]}" -gt 0 && test "${#test_paths[@]}" -gt 0
+          git -C .uv022-main add -- "${added[@]}"
+          test -z "$(git -C .uv022-main diff --cached --name-only --diff-filter=CDMRTUXB)"
+          git -C .uv022-main -c user.name='UV022 offline fixture' -c user.email='uv022-fixture@example.invalid' -c commit.gpgsign=false commit -m "Disposable exact additive UV022 compatibility overlay"
+          test "$(git -C .uv022-main rev-parse HEAD^)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          printf '%s\n' "${test_paths[@]}" > .uv022-main-test-paths
+          echo "COMPLETE_MAIN_ADDITIVE_OVERLAY_CREATED_NO_DEPLOYMENT"
+      - name: Install existing application dependency lock
+        working-directory: .uv022-main
+        run: npm ci --include=dev --no-audit --no-fund
+      - name: Existing application typecheck and build
+        working-directory: .uv022-main
+        run: |
+          set -Eeuo pipefail
+          set +x
+          npm run check
+          NODE_ENV=production npm run build
+          test -s dist/index.mjs
+          test -s dist/v39-build-meta.json
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {execFileSync} from "node:child_process"; const p=JSON.parse(readFileSync("dist/v39-build-meta.json","utf8")); if(p.git_head!==execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())process.exit(2)'
+      - name: Exercise the exact UV022 Node tests under the application lock
+        working-directory: .uv022-main
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mapfile -t test_paths < ../.uv022-main-test-paths
+          test "${#test_paths[@]}" -gt 0
+          node --test "${test_paths[@]}"
+          echo "COMPLETE_MAIN_BUILD_AND_UV022_NODE_REGRESSION_PASS_NO_PROVIDER"
