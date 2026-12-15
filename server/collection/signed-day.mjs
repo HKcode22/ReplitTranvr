@@ -3,6 +3,7 @@
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {translateSignedSourceChild} from "./signed-source.mjs";
+import {runProductionSourceChild} from "./production.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -184,3 +185,17 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
  Object.defineProperties(out,{privateBinding:{value:s.translated.binding,enumerable:false},privateMaxResponseAndPersistSeconds:{value:s.translated.maxResponseAndPersistSeconds,enumerable:false},privateReviewValidUntilMs:{value:s.validUntil,enumerable:false},privateReviewExpiryMs:{value:s.expiry,enumerable:false}});
  return Object.freeze(out);
 }
+
+ // Complete stored-child composition. This function does not acquire any
+ // authority from a workflow input: the protected runtime must already
+ // supply independently authenticated trust, actual role pools, approved
+ // operation, STOP and commissioning callbacks. It binds the reader's
+ // verified review lifetime into all actual DB-clock paid boundaries.
+ export async function runStoredProductionSourceChild({reader,runtime}){
+  need(runtime&&typeof runtime.signal?.aborted==="boolean","SOURCE_RUNTIME");
+  if(runtime.signal.aborted)return {status:"SOURCE_CHILD_STOPPED",originalVerified:false,scientificPreVerified:false};
+  let verified;
+  try{verified=await readProductionSignedSourceChild(reader)}catch{return {status:"SIGNED_SOURCE_CHILD_UNVERIFIED_NO_REPLAY",originalVerified:false,scientificPreVerified:false}}
+  if(verified.status!=="SIGNED_SOURCE_CHILD_BOUND_NO_GO")return {status:verified.status,originalVerified:false,scientificPreVerified:false};
+  return runProductionSourceChild({...runtime,binding:verified.privateBinding,maxResponseAndPersistSeconds:verified.privateMaxResponseAndPersistSeconds,reviewNotAfterMs:Math.min(verified.privateReviewValidUntilMs,verified.privateReviewExpiryMs)});
+ }

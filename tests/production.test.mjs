@@ -19,7 +19,7 @@ function db(p,opts={}){
  if(sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one({});
  if(sql.startsWith("SELECT current_database"))return one({db:"neondb",role:source?"phase5_fids_source_prod_20261107":"phase5_other_rest_reserve_prod_20261108",login:source?"phase5_p5_source_login_20261108":"phase5_p5_other_rest_reserve_login_20261110",ver:160016,ro:ro?"on":"off",now:new Date(now),rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false,...opts.session});
  if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return one({...q,last_reserved_attempt:ledger.size?1:0,...opts.row});
- if(sql.includes("SELECT clean.reserve_phase5_")){assert.equal(ro,false);assert.deepEqual(args,source?[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,p.token]:[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.rightsSha256,p.priceSha256,p.token,p.contextSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc]);if(opts.error)throw Object.assign(Error(opts.error),{code:"P0001"});if(ledger.size)throw Object.assign(Error("P5_V0083_DUPLICATE_PHYSICAL_GET_NEVER_RETRY"),{code:"P0001"});pending=true;return one({reserved_at:new Date(now)})}
+ if(sql.includes("clean.reserve_phase5_")){assert.equal(ro,false);const expected=source?[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,p.token]:[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.rightsSha256,p.priceSha256,p.token,p.contextSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc];assert.deepEqual(args.slice(0,expected.length),expected);if(sql.includes("CASE WHEN")){assert.equal(args.length,expected.length+1);if(now>=Date.parse(args.at(-1))||opts.expiredDuringStatement)return one({reserved_at:null});}else assert.equal(args.length,expected.length);if(opts.error)throw Object.assign(Error(opts.error),{code:"P0001"});if(ledger.size)throw Object.assign(Error("P5_V0083_DUPLICATE_PHYSICAL_GET_NEVER_RETRY"),{code:"P0001"});pending=true;return one({reserved_at:new Date(now)})}
  if(sql==="COMMIT"){if(pending){ledger.set(p.token,now);commits++;if(opts.lostAck)throw Error("lost ack")}return one({})}
  if(sql.includes("FROM clean.phase5_fids_physical_attempt_v39"))return one({reservation_sha256:p.token,query_digest:p.physicalRequestSha256,manifest_sha256:p.manifestSha256,github_run_id:p.githubRunId,physical_attempt_number:1,charged_reserved_units:2,committed_at_utc:new Date(ledger.get(p.token)),...opts.readback});
  throw Error("unexpected SQL");
@@ -48,7 +48,7 @@ test("F015 F048: lost COMMIT, mismatched readback, wrong actor, STOP, retention 
  }
  const p=fixture(),d=db(p,{error:"P5_PHYSICAL_REST_PRIMARY_FIDS_HARD_DUE_OR_INVALID"});assert.equal((await port(p,d).reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_OVERDUE_RETENTION");assert.equal(d.commits(),0);
  const n=db(p);assert.equal((await port(p,n,{custodyReady:async()=>false}).reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_SCOPE_OR_STOP");assert.equal(n.calls.length,0);
- const s=db(p),a=port(p,s,{liveAdmission:async()=>false}),c=await a.reserveOriginalOnce(p.frame.opportunityId);assert.equal((await a.claimDispatchOnce(c)).status,"HOLD_SCOPE_OR_STOP");
+ const s=db(p),a=port(p,s,{liveAdmission:async()=>false}),c=await a.reserveOriginalOnce(p.frame.opportunityId);assert.equal(c.status,"HOLD_SCOPE_OR_STOP");assert.equal(s.calls.length,0);assert.equal(s.commits(),0);
  const l=db(p),b=port(p,l),v=await b.reserveOriginalOnce(p.frame.opportunityId);l.setNow(p.end);assert.equal((await b.claimDispatchOnce(v)).status,"OUTSIDE_ORIGINAL_WINDOW");
 });
 
@@ -91,4 +91,11 @@ test("W063/F003/F048: stopped or unapproved child never starts prearm, reservati
  assert.equal((await runProductionSourceChild({...cfg,signal:c.signal})).status,"SOURCE_CHILD_STOPPED");
  assert.equal((await runProductionSourceChild({...cfg,signal:new AbortController().signal})).status,"HOLD_SCOPE_OR_STOP");
  assert.equal(d.calls.length,0);assert.equal(d.commits(),0);
+});
+
+test("F003/F010/F048 S019: protected STOP and signed review expiry before irreversible reservation or dispatch",async()=>{
+ const p=fixture(),expired=db(p),e=port(p,expired,{reviewNotAfterMs:T+500});assert.equal((await e.reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_SCOPE_OR_STOP");assert.equal(expired.commits(),0);
+ const boundary=db(p,{expiredDuringStatement:true}),b=port(p,boundary,{reviewNotAfterMs:T+10000});assert.equal((await b.reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_SCOPE_OR_STOP");assert.equal(boundary.commits(),0);
+ const later=db(p),l=port(p,later,{reviewNotAfterMs:T+10000}),c=await l.reserveOriginalOnce(p.frame.opportunityId);assert.equal(c.status,"RESERVED_COMMITTED");later.setNow(T+10000);assert.equal((await l.claimDispatchOnce(c)).status,"HOLD_SCOPE_OR_STOP");assert.equal(later.commits(),1);
+ let allow=true;const d=db(p),a=port(p,d,{liveAdmission:async()=>allow});const x=await a.reserveOriginalOnce(p.frame.opportunityId);assert.equal(x.status,"RESERVED_COMMITTED");allow=false;assert.equal((await a.claimDispatchOnce(x)).status,"HOLD_SCOPE_OR_STOP");assert.equal(d.commits(),1);
 });

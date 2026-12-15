@@ -15,6 +15,8 @@ const utc=x=>{
  const t=Date.parse(x);if(!Number.isFinite(t)||new Date(t).toISOString()!==x)fail("UTC_REQUIRED");return t;
 };
 const dbMs=x=>x instanceof Date&&Number.isFinite(x.getTime())?x.getTime():fail("DB_CLOCK_REQUIRED");
+const validReviewEnd=x=>x===null||Number.isSafeInteger(x)&&x>0;
+const reviewLive=(end,at)=>end===null||at<end;
 const utcDay=x=>new Date(x).toISOString().slice(0,10);
 const group=Object.freeze({SOURCE:"phase5_fids_source_prod_20261107",POST:"phase5_other_rest_reserve_prod_20261108"});
 const login=Object.freeze({SOURCE:"phase5_p5_source_login_20261108",POST:"phase5_p5_other_rest_reserve_login_20261110"});
@@ -130,30 +132,35 @@ async function inspectSourcePrearm(c,p,now){
 // V0080 mutation and a fresh read-only checkout. No provider, new table,
 // grant, calendar or independently issued authority. The protected caller
 // must have authenticated the signed input and real GitHub run first.
-export async function prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission}){
- if(!bindings.has(p)||p.kind!=="SOURCE"||typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function")fail("PREARM_SCOPE");
+export async function prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission,reviewNotAfterMs=null}){
+ if(!bindings.has(p)||p.kind!=="SOURCE"||typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function"||!validReviewEnd(reviewNotAfterMs))fail("PREARM_SCOPE");
  const hold=status=>({status,providerCalls:0,prearmVerified:false});
  const finish=(a,ack,attempted)=>({status:"SOURCE_PREARM_VERIFIED",prearmVerified:true,prearmedAtUtc:new Date(a.at).toISOString(),providerCalls:0,writeAttempted:attempted,commitAcknowledged:ack});
  if(await assertCommissioned(p,pool)!==true||await liveAdmission(p)!==true)return hold("HOLD_SCOPE_OR_STOP");
  const before=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
  if(before.state==="HOLD_NO_REPLAY")return hold("HOLD_NO_REPLAY");
+ if(!reviewLive(reviewNotAfterMs,before.now))return hold("HOLD_SCOPE_OR_STOP");
  if(before.state==="BOUND")return finish(before,false,false);
  if(before.now<p.start-7200000||before.now>p.end-10000||before.now>=utc(p.predictionCutoffUtc)-240000)return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
  let attempted=false,ack=false,exactAt=null;
  try{
   const result=await transaction(pool,p,false,async(c,now)=>{
+   if(!reviewLive(reviewNotAfterMs,now))return {state:"REVIEW_EXPIRED"};
    const current=await inspectSourcePrearm(c,p,now);
    if(current.state!=="PREPARED")return current;
    if(now<before.now)fail("PREARM_CLOCK_REGRESSION");
    if(now<p.start-7200000||now>p.end-10000||now>=utc(p.predictionCutoffUtc)-240000)return {state:"OUTSIDE"};
    attempted=true;
-   const row=one(await c.query("SELECT clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6)::text AS exact_at",[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,prearmDigest(p)]));
+   const call="clean.prearm_phase5_fids_github_query_v39($1,$2,$3,$4,$5,$6)::text",args=[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,prearmDigest(p)];
+   const row=one(await c.query(reviewNotAfterMs===null?"SELECT "+call+" AS exact_at":"SELECT CASE WHEN clock_timestamp()<$7::timestamptz THEN "+call+" ELSE NULL END AS exact_at",reviewNotAfterMs===null?args:[...args,new Date(reviewNotAfterMs).toISOString()]));
+   if(row.exact_at===null&&reviewNotAfterMs!==null)return {state:"REVIEW_EXPIRED"};
    if(typeof row.exact_at!=="string"||!row.exact_at)fail("PREARM_ACK");
    exactAt=row.exact_at;
    return {state:"WRITTEN"};
   });
   if(result.state==="HOLD_NO_REPLAY")return hold("HOLD_NO_REPLAY");
   if(result.state==="OUTSIDE")return hold("OUTSIDE_ORIGINAL_PREARM_WINDOW");
+  if(result.state==="REVIEW_EXPIRED")return hold("HOLD_SCOPE_OR_STOP");
   if(result.state==="WRITTEN")ack=true;
  }catch{
   // If the SQL may have run, only exact immutable readback can resolve it.
@@ -163,6 +170,7 @@ export async function prearmProductionSourceOnce({binding:p,pool,assertCommissio
  try{
   const read=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
   if(read.state!=="BOUND"||read.now<before.now||exactAt!==null&&read.exactAt!==exactAt)return hold("PREARM_UNVERIFIED_NO_REPLAY");
+  if(!reviewLive(reviewNotAfterMs,read.now))return hold("HOLD_SCOPE_OR_STOP");
   return finish(read,ack,attempted);
  }catch{return hold("PREARM_UNVERIFIED_NO_REPLAY")}
 }
@@ -172,8 +180,8 @@ export async function prearmProductionSourceOnce({binding:p,pool,assertCommissio
 // check (before spend); no exported runnable paid entrypoint is added here.
 // The final live admission callback must check the existing owner STOP,
 // actual rights and due custody under a freshly authenticated runtime role.
-export function createProductionReservationPort({binding:p,pool,custodyReady,liveAdmission}){
- if(!bindings.has(p)||typeof pool?.connect!=="function"||typeof custodyReady!=="function"||typeof liveAdmission!=="function")fail("ADAPTER_NOT_BOUND");
+export function createProductionReservationPort({binding:p,pool,custodyReady,liveAdmission,reviewNotAfterMs=null}){
+ if(!bindings.has(p)||typeof pool?.connect!=="function"||typeof custodyReady!=="function"||typeof liveAdmission!=="function"||!validReviewEnd(reviewNotAfterMs))fail("ADAPTER_NOT_BOUND");
  const claim={opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256};
  let attempted=false,committed=false,consumed=false;
  return Object.freeze({
@@ -181,11 +189,12 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
    if(id!==claim.opportunityId)fail("OPPORTUNITY_MISMATCH");
    if(attempted)return {...claim,status:"HOLD_NO_REPLAY"};attempted=true;
    // Do not spend against an uncommissioned storage adapter.
-   if(await custodyReady(p)!==true)return {...claim,status:"HOLD_SCOPE_OR_STOP"};
+   if(await custodyReady(p)!==true||await liveAdmission(p)!==true)return {...claim,status:"HOLD_SCOPE_OR_STOP"};
    let reserved;
    try{
     reserved=await transaction(pool,p,false,async(c,now)=>{
      if(!inWindow(p,now))return {hold:"OUTSIDE_ORIGINAL_WINDOW"};
+     if(!reviewLive(reviewNotAfterMs,now))return {hold:"HOLD_SCOPE_OR_STOP"};
      if(p.kind==="SOURCE"){
       const row=one(await c.query(sourceQuerySql,[p.physicalRequestSha256,p.manifestSha256]));
       sourceScope(row,p);
@@ -194,10 +203,13 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
      }
      const args=p.kind==="SOURCE"?[p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.earlyDrawSha256,p.rightsSha256,p.token]:
       [p.manifestSha256,p.physicalRequestSha256,p.githubRunId,p.rightsSha256,p.priceSha256,p.token,p.contextSha256,p.categoryBudgetSha256,p.dispatchStartUtc,p.dispatchEndUtc];
-     const sql=p.kind==="SOURCE"?"SELECT clean.reserve_phase5_fids_physical_get_v39($1,$2,$3,$4,$5,$6) AS reserved_at":
-      "SELECT clean.reserve_phase5_detached_post_once_v39($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) AS reserved_at";
-     const at=dbMs(one(await c.query(sql,args)).reserved_at);
-     if(at<now||!inWindow(p,at))fail("RESERVATION_CLOCK_DRIFT");
+     const call=p.kind==="SOURCE"?"clean.reserve_phase5_fids_physical_get_v39($1,$2,$3,$4,$5,$6)":
+      "clean.reserve_phase5_detached_post_once_v39($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)";
+     const sql=reviewNotAfterMs===null?"SELECT "+call+" AS reserved_at":"SELECT CASE WHEN clock_timestamp()<$"+(args.length+1)+"::timestamptz THEN "+call+" ELSE NULL END AS reserved_at";
+     const v=one(await c.query(sql,reviewNotAfterMs===null?args:[...args,new Date(reviewNotAfterMs).toISOString()])).reserved_at;
+     if(v===null&&reviewNotAfterMs!==null)return {hold:"HOLD_SCOPE_OR_STOP"};
+     const at=dbMs(v);
+     if(at<now||!inWindow(p,at)||!reviewLive(reviewNotAfterMs,at))fail("RESERVATION_CLOCK_DRIFT");
      return {at};
     });
    }catch(e){const status=knownRefusal(e);if(status)return {...claim,status};throw Error("UV022_RESERVATION_UNKNOWN_NO_REPLAY");}
@@ -219,7 +231,7 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
    if(!committed||consumed)return {...claim,status:"HOLD_NO_REPLAY"};
    consumed=true;
    if(await liveAdmission(p)!==true)return {...claim,status:"HOLD_SCOPE_OR_STOP"};
-   return transaction(pool,p,true,async(_c,now)=>inWindow(p,now)?{...claim,status:"DISPATCH_COMMITTED",databaseNowMs:now}:{...claim,status:"OUTSIDE_ORIGINAL_WINDOW"});
+   return transaction(pool,p,true,async(_c,now)=>!reviewLive(reviewNotAfterMs,now)?{...claim,status:"HOLD_SCOPE_OR_STOP"}:inWindow(p,now)?{...claim,status:"DISPATCH_COMMITTED",databaseNowMs:now}:{...claim,status:"OUTSIDE_ORIGINAL_WINDOW"});
   }
  });
 }
@@ -393,10 +405,10 @@ export async function readProductionSourceOriginal({binding:p,pool,expected=null
 // storage. Protected startup, authenticated review and durable non-200
 // outcome writer still must be supplied by the commissioned runtime.
 // No raw contents in status output, no standalone paid entrypoint.
-export function createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl}){
+export function createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl,reviewNotAfterMs=null}){
  if(!bindings.has(p)||p.kind!=="SOURCE"||!p.sourceCustody||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function"||typeof recordOutcomeOnce!=="function")fail("SOURCE_PORT_SCOPE");
  if(requestImpl!==undefined&&!(process.env.GITHUB_ACTIONS==="true"&&process.env.PGPASSWORD==="uv022_disposable_fixture_only"&&!process.env.DATABASE_URL&&!process.env.AERODATABOX_API_KEY&&!process.env.RAPIDAPI_KEY))fail("SOURCE_TEST_TRANSPORT_SCOPE");
- const reservation=createProductionReservationPort({binding:p,pool,custodyReady:async()=>await assertCommissioned(p,pool)===true&&await sourceStorageReady(pool,p),liveAdmission});
+ const reservation=createProductionReservationPort({binding:p,pool,custodyReady:async()=>await assertCommissioned(p,pool)===true&&await sourceStorageReady(pool,p),liveAdmission,reviewNotAfterMs});
  const transport=createFidsTransport({frame:p.frame,credential,claimDispatchOnce:reservation.claimDispatchOnce,...(requestImpl?{requestImpl}:{})});
  let receivedSha=null,started=false,expected=null;
  return Object.freeze({
@@ -457,14 +469,14 @@ export function sourcePacingTargetMs(p,maxResponseAndPersistSeconds,headroomSeco
 // supplies authenticated binding, commissioned role checkout, actual
 // current prearm/final admission and durable non-200 evidence writer.
 // No raw provider data or credential is returned.
-export async function runProductionSourceChild({binding:p,pool,credential,assertCommissioned,prearmAdmission,liveAdmission,recordOutcomeOnce,requestImpl,maxResponseAndPersistSeconds,pacingHeadroomSeconds,signal}){
- if(!signal||typeof signal.aborted!=="boolean"||typeof prearmAdmission!=="function")fail("SOURCE_CHILD_SCOPE");
+export async function runProductionSourceChild({binding:p,pool,credential,assertCommissioned,prearmAdmission,liveAdmission,recordOutcomeOnce,requestImpl,maxResponseAndPersistSeconds,pacingHeadroomSeconds,signal,reviewNotAfterMs=null}){
+ if(!signal||typeof signal.aborted!=="boolean"||typeof prearmAdmission!=="function"||!validReviewEnd(reviewNotAfterMs))fail("SOURCE_CHILD_SCOPE");
  const target=sourcePacingTargetMs(p,maxResponseAndPersistSeconds,pacingHeadroomSeconds);
- const port=createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl});
+ const port=createProductionSourcePort({binding:p,pool,credential,assertCommissioned,liveAdmission,recordOutcomeOnce,requestImpl,reviewNotAfterMs});
  const hold=status=>({status,originalVerified:false,scientificPreVerified:false});
  if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");
  let arm;
- try{arm=await prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission:prearmAdmission})}catch{return hold("SOURCE_PREARM_UNVERIFIED_NO_REPLAY")}
+ try{arm=await prearmProductionSourceOnce({binding:p,pool,assertCommissioned,liveAdmission:prearmAdmission,reviewNotAfterMs})}catch{return hold("SOURCE_PREARM_UNVERIFIED_NO_REPLAY")}
  if(arm.prearmVerified!==true)return hold(arm.status);
  let last=Date.parse(arm.prearmedAtUtc);
  // Exact adopted early-prearm horizon and DB clock polling. Never keep a
@@ -475,6 +487,7 @@ export async function runProductionSourceChild({binding:p,pool,credential,assert
   try{now=await transaction(pool,p,true,(_c,at)=>at)}catch{return hold("SOURCE_CLOCK_UNVERIFIED_NO_REPLAY")}
   if(!Number.isFinite(last)||now<last)return hold("SOURCE_CLOCK_UNVERIFIED_NO_REPLAY");
   last=now;
+  if(!reviewLive(reviewNotAfterMs,now))return hold("HOLD_SCOPE_OR_STOP");
   if(now>=p.end||now+maxResponseAndPersistSeconds*1000>utc(p.predictionCutoffUtc))return hold("OUTSIDE_ORIGINAL_WINDOW");
   if(now>=target){
    if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");

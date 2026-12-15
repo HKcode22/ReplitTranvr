@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild} from "../server/collection/signed-day.mjs";
 const H=x=>x.repeat(64),hash=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString();
 const {publicKey,privateKey}=generateKeyPairSync("ed25519"),pem=publicKey.export({type:"spki",format:"pem"}).toString();
 const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:H("b"),calendarSha256:H("c"),releaseSha256:H("d"),rightsSha256:H("e"),dayReviewerFingerprintSha256:hash(publicKey.export({type:"spki",format:"der"})),dayReviewerPublicKeyPem:pem};
@@ -101,4 +101,11 @@ test("F003/F034/F048: invalid selected query, registry, reviewer or exact revisi
   const f=fixture({selected:s.selected,packets:type==="missing"?[s.registry]:[s.registry,s.packet]});
   await assert.rejects(readProductionSignedSourceChild({pool:f.pool,...s.config}));assert.equal(f.releases(),1);
  }
+});
+
+test("F003/F034: unauthenticated stored child never opens a SOURCE writer or provider",async()=>{
+ const s=sourceFixture(),f=fixture({selected:s.selected,packets:[s.registry,s.packet]});let writes=0;
+ const runtime={signal:new AbortController().signal,pool:{connect:async()=>{writes++;throw Error("forbidden")}}};
+ const r=await runStoredProductionSourceChild({reader:{pool:f.pool,...s.config,indexSha256:H("0")},runtime});
+ assert.equal(r.status,"SIGNED_SOURCE_CHILD_UNVERIFIED_NO_REPLAY");assert.equal(writes,0);assert.equal(r.originalVerified,false);
 });

@@ -91,3 +91,6 @@ The existing restricted V0100/V0114 ENSURE batch now has a reusable PREPARE tick
 
 
 The authentic PG16 contract regression now installs the pinned historical private V0094/V0095/V0097/V0098 schema in its disposable database, exercises the restricted reader with distinct synthetic Ed25519 keys and exact signed revision selection, and passes the real resulting SOURCE binding into the existing reservation/custody/enrollment/PRE test chain. No live signed packet or provider call. New cumulative CI pending.
+
+
+`runStoredProductionSourceChild` connects the exact authenticated stored reader directly to the actual SOURCE child. The protected runtime still supplies separate role pools, approved credential, live admission and outcome persistence. The authenticated review expiry is checked at database-clock prearm, reservation and final dispatch; live-admission denial is checked before consuming reservation and again before GET. No hidden activation or replay. Authentic local PG16 composition and additional regression candidates submitted; CI pending.

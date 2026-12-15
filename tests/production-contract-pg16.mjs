@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild} from "../server/collection/signed-day.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
@@ -194,7 +194,8 @@ try{
  let requests=0;
  const requestImpl=(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{requests++;const response=Readable.from([body]);response.statusCode=200;response.headers={};callback(response);};return req;};
  const child={binding:source,pool:sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,prearmAdmission:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},requestImpl,maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:5,signal:new AbortController().signal};
- const result=await runProductionSourceChild(child);
+ const {binding:unusedBinding,maxResponseAndPersistSeconds:unusedDuration,...runtime}=child;
+ const result=await runStoredProductionSourceChild({reader:signedInput,runtime});
  assert.equal(result.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");assert.equal(result.memberCount,5);assert.equal(result.originalVerified,true);assert.equal(result.scientificPreVerified,false);
  const proof=await readProductionSourceOriginal({binding:source,pool:sourcePool});
  assert.equal(proof.originalSha256,hash(body));assert.equal(proof.memberCount,5);
