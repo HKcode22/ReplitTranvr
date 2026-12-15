@@ -524,6 +524,13 @@ try{
  assert.equal((await candidatePort({reference,limit:1,afterFlightInstanceId:page.privateCandidates[0].flightInstanceId})).selected,0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),before);
  assert.equal(requests,1);assert.deepEqual(selectedRoles,["SOURCE_READ"]);
+ const sweep=bindProtectedPreReviewRole({get:name=>{assert.equal(name,"SOURCE_READ");return sourcePool},commission:async()=>true,expectedLogin:()=>loginSource},"candidateSweep",{sourceReadTrust:{...sourceReadTrust,releaseSha256:release},assertCommissioned:async()=>true,limit:1},new AbortController().signal);
+ const auto1=await sweep(),auto2=await sweep();
+ assert.equal(auto1.selected,1);assert.equal(auto2.selected,1);
+ assert.deepEqual([auto1.privateCandidates[0].flightInstanceId,auto2.privateCandidates[0].flightInstanceId].sort(),two.map(x=>x.flightInstanceId).sort());
+ assert.equal((await sweep()).status,"NO_DUE_WORK");assert.equal((await sweep()).selected,1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),before);assert.equal(requests,1);
+ console.log("UV022_AUTHENTIC_PRE_CANDIDATE_AUTOMATIC_BOUND_SOURCE_SCAN_WRAP_PASS");
  console.log("UV022_AUTHENTIC_PRE_CANDIDATE_PRIVATE_PAGED_NO_PERMIT_OR_PAID_AUTHORITY_PASS");
  }
  // New process-equivalent PRE reader: only reviewed trust, current

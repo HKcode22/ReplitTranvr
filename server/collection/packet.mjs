@@ -273,6 +273,50 @@ export async function readRetainedCanonicalPreBatch({reader,expectedLogin,policy
   return result(rejected||missing?"RETAINED_FRAGMENT_PARTIAL_READBACK":"RETAINED_FRAGMENT_BATCH_EXACT_READBACK_NO_GO",fragments,new Date(end).toISOString(),missing);
  }finally{try{if(begun&&!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
 }
+// The actual retained PRE and actual POST are assembled for the existing
+// independent association reviewer, not qualified by caller-supplied flags.
+// No original PRE read, new mapping, paid operation, or label publication.
+// One retained-fragment snapshot and one actual signed-route POST readback;
+// independently missing or conflicting peers do not veto valid evidence.
+export async function readDetachedAssociationEvidence({reader,expectedLogin,policy,readPostDrafts,entries,assertCommissioned,signal}){
+ need(policies.has(policy)&&typeof readPostDrafts==="function"&&Array.isArray(entries)&&entries.length>=1&&entries.length<=96&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","ASSOCIATION_EVIDENCE_SCOPE");
+ const refs=new Map(),conflicts=new Set();let rejected=0;
+ for(const raw of entries){
+  if(!exact(raw,["reference","member"])||!validRetainedReference(raw.reference)||raw.reference.horizon!=="T-6h"||!obj(raw.member)||raw.member.packetId!==raw.reference.groupId||raw.member.horizon!=="T-6h"){rejected++;continue}
+  const e=structuredClone(raw),id=e.reference.groupId;
+  if(conflicts.has(id)){rejected++;continue}
+  if(refs.has(id)){if(researchDigest(refs.get(id))!==researchDigest(e)){refs.delete(id);conflicts.add(id);rejected+=2}else rejected++;continue}
+  refs.set(id,e);
+ }
+ const finish=(status,items=[],observedAtUtc=null,missing=0)=>{
+  const out={status,selected:entries.length,evidenceReady:items.length,rejected,missing,conflicts:conflicts.size,observedAtUtc,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false,providerCalls:0,databaseWrites:0};
+  Object.defineProperty(out,"privateEvidence",{value:Object.freeze(items),enumerable:false});return Object.freeze(out);
+ };
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ if(!await admitted())return finish("ASSOCIATION_EVIDENCE_HOLD");
+ if(!refs.size)return finish("ASSOCIATION_EVIDENCE_NO_ELIGIBLE_REFS");
+ const fragmentRead=await readRetainedCanonicalPreBatch({reader,expectedLogin,policy,references:[...refs.values()].map(e=>e.reference),assertCommissioned,signal});
+ if(fragmentRead.status==="RETAINED_FRAGMENT_HOLD"||!await admitted())return finish("ASSOCIATION_EVIDENCE_HOLD");
+ const eligible=new Map();
+ for(const fragment of fragmentRead.privateFragments){
+  const e=refs.get(fragment.groupId);
+  if(e&&e.reference.packetSha256===fragment.packetSha256&&e.reference.rowId===fragment.packet.rows[0].releaseRowId)eligible.set(fragment.groupId,{e,fragment});
+ }
+ if(!eligible.size)return finish("ASSOCIATION_EVIDENCE_PRE_UNAVAILABLE",[],fragmentRead.observedAtUtc,refs.size);
+ const post=await readPostDrafts([...eligible.values()].map(x=>x.e.member));
+ if(post?.status!=="DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO"||!post.privateOriginal||!Array.isArray(post.privateDrafts)||!await admitted())return finish("ASSOCIATION_EVIDENCE_POST_UNAVAILABLE",[],null,refs.size);
+ const observed=clock(post.observedAtUtc),prior=clock(fragmentRead.observedAtUtc);
+ need(observed>=prior&&observed<clock(policy.contract.researchExpiryUtc)&&observed<clock(post.privateOriginal.sourceExpiresAtUtc),"ASSOCIATION_EVIDENCE_CLOCK");
+ const items=[],seen=new Set();
+ for(const draft of post.privateDrafts){
+  const x=eligible.get(draft.packetId);
+  if(!x||seen.has(draft.packetId))fail("ASSOCIATION_EVIDENCE_POST_SCOPE");
+  seen.add(draft.packetId);
+  if(draft.status!=="OBSERVED_CONDITIONAL_TARGET_DRAFT"||draft.outcomeDraft?.packetId!==draft.packetId||draft.physicalGateOutVerified!==false||![0,1].includes(draft.outcomeDraft.value)||x.e.member.postFrameSha256!==post.privateOriginal.frameSha256||x.e.member.manifestSha256!==post.privateOriginal.manifestSha256)continue;
+  items.push(freeze({reference:x.e.reference,fragment:x.fragment,member:x.e.member,postOriginal:post.privateOriginal,draft}));
+ }
+ return finish(items.length===refs.size&&!rejected?"ASSOCIATION_EVIDENCE_PRIVATE_NO_GO":"ASSOCIATION_EVIDENCE_PARTIAL_NO_GO",items,post.observedAtUtc,refs.size-items.length);
+}
 // The original single-reference API shares the exact same reader and
 // retains its strict refusal behavior; no second implementation.
 export async function readRetainedCanonicalPreFragment({reference,...config}){

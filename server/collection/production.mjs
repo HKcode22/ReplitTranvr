@@ -469,7 +469,10 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
    if(dbMs(reservation.committed_at_utc)>dbMs(a.fids_retrieval_utc))fail("PRE_SOURCE_RESERVATION_CLOCK");
    const at=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
    if(at<now)fail("PRE_SOURCE_CLOCK_REGRESSION");
-   if(pre.candidateSelection)return selectPermitReviewCandidates(p,pre.candidateSelection,a,rebuilt.rows,at);
+   if(pre.candidateSelection){
+    if(at>=dbMs(a.source_expires_at_utc)||at>=utc(p.sourceCustody.rightsNotAfterUtc))return permitCandidateEmpty("PRE_CANDIDATE_CUSTODY_EXPIRED");
+    return selectPermitReviewCandidates(p,pre.candidateSelection,a,rebuilt.rows,at);
+   }
    return materialFromVerifiedOriginal(p,pre,a,rebuilt.rows,body,at);
   }
   return Object.freeze({status:"VERIFIED_COMMIT",opportunityId:p.frame.opportunityId,attemptId:p.token,requestSha256:p.frame.sha256,originalId:a.id,originalSha256:a.decoded_original_body_sha256,responseHash:a.response_hash,memberCount:a.normalized_members_count,availableAtUtc:a.available_at.toISOString(),sourceExpiresAtUtc:a.source_expires_at_utc.toISOString(),enrollmentPending:true});
@@ -478,9 +481,69 @@ async function verifyCommittedSource(c,now,p,a,expected,pre){
 // candidates BEFORE a permit exists. This is a private factual projection,
 // not identity/rights/permit review or a new signer. Only an existing
 // independently scoped reviewer may consume it; no paid binding is created.
+function validPermitCandidateTrust(pool,trust,assertCommissioned,signal){
+ const lim=trust?.limits;
+ return !(typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"||!trust||![trust.manifestSha256,trust.rightsSha256,trust.providerContractSha256,trust.releaseSha256].every(sha)||!lim||!Number.isSafeInteger(lim.timeoutMs)||lim.timeoutMs<1||lim.timeoutMs>3600000||!Number.isSafeInteger(lim.maxBodyBytes)||lim.maxBodyBytes<1||lim.maxBodyBytes>4194304||!Number.isSafeInteger(lim.maxRows)||lim.maxRows<1||lim.maxRows>10000||!Number.isSafeInteger(lim.sourceAccessSeconds)||lim.sourceAccessSeconds<1||lim.sourceAccessSeconds>82800||(trust.conditionalProtocolSha256!==undefined&&!sha(trust.conditionalProtocolSha256)));
+}
+const permitCandidateEmpty=status=>Object.freeze({status,selected:0,eligible:0,providerCalls:0,databaseWrites:0,permitIssued:false,scientificPreVerified:false});
+// Read only metadata of original bindings, never bodies, from the existing
+// ledger. This supplies the actual independent reviewer with due originals
+// rather than requiring a manually enumerated reference list. An opaque
+// digest cursor uses the original SQL timestamps and never grants authority.
+export async function readProductionPrePermitReferences({pool,sourceReadTrust,limit,afterQueryDigest=null,assertCommissioned,signal}){
+ const trust=structuredClone(sourceReadTrust);
+ if(!validPermitCandidateTrust(pool,trust,assertCommissioned,signal)||!Number.isSafeInteger(limit)||limit<1||limit>96||afterQueryDigest!==null&&!sha(afterQueryDigest))fail("PRE_CANDIDATE_REFERENCE_SCOPE");
+ const empty=status=>Object.freeze({status,selected:0,providerCalls:0,databaseWrites:0});
+ if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return empty("PRE_CANDIDATE_HOLD");
+ const result=await transaction(pool,{kind:"SOURCE"},true,async(c,now)=>{
+  if(now>=utc(trust.limits.rightsNotAfterUtc))return empty("PRE_CANDIDATE_CUSTODY_EXPIRED");
+  const at=new Date(now).toISOString();
+  const z=await c.query("SELECT q.query_digest,q.github_run_id,q.run_day_index,q.early_draw_sha256 FROM clean.phase5_fids_allowed_query_v39 q JOIN clean.phase5_fids_original_binding_v39 b ON b.query_digest=q.query_digest AND b.manifest_sha256=q.manifest_sha256 AND b.rights_review_sha256=q.rights_review_sha256 LEFT JOIN clean.phase5_fids_allowed_query_v39 a ON a.query_digest=$6 AND a.manifest_sha256=$1 AND a.reviewed_release_sha256=$2 AND a.rights_review_sha256=$3 AND a.provider_contract_sha256=$4 WHERE q.manifest_sha256=$1 AND q.reviewed_release_sha256=$2 AND q.rights_review_sha256=$3 AND q.provider_contract_sha256=$4 AND q.state='ACTIVE' AND q.last_reserved_attempt=1 AND b.source_expires_at_utc>$5::timestamptz AND q.service_window_end_utc-CASE q.horizon WHEN 'T-24h' THEN interval '24 hours' WHEN 'T-6h' THEN interval '6 hours' WHEN 'T-90m' THEN interval '90 minutes' END>$5::timestamptz AND (a.query_digest IS NULL OR (q.prediction_cutoff_utc,q.query_digest)>(a.prediction_cutoff_utc,a.query_digest)) ORDER BY q.prediction_cutoff_utc,q.query_digest LIMIT $7",[trust.manifestSha256,trust.releaseSha256,trust.rightsSha256,trust.providerContractSha256,at,afterQueryDigest,limit]);
+  if(!Array.isArray(z.rows)||z.rowCount!==z.rows.length||z.rows.length>limit||new Set(z.rows.map(x=>x.query_digest)).size!==z.rows.length||z.rows.some(x=>!sha(x.query_digest)||!runId(x.github_run_id)||!sha(x.early_draw_sha256)||!Number.isInteger(x.run_day_index)||x.run_day_index<1||x.run_day_index>31))fail("PRE_CANDIDATE_REFERENCE_ROWS");
+  const end=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
+  if(end<now||end>=utc(trust.limits.rightsNotAfterUtc))return empty("PRE_CANDIDATE_CUSTODY_EXPIRED");
+  const refs=z.rows.map(x=>Object.freeze({queryDigestSha256:x.query_digest,githubRunId:x.github_run_id,runDayIndex:x.run_day_index,earlyDrawSha256:x.early_draw_sha256}));
+  const out={status:refs.length?"PRE_CANDIDATE_REFERENCES_PRIVATE_NO_GO":"NO_DUE_WORK",selected:refs.length,observedAtUtc:new Date(end).toISOString(),providerCalls:0,databaseWrites:0};
+  Object.defineProperty(out,"privateReferences",{value:Object.freeze(refs),enumerable:false});return Object.freeze(out);
+ });
+ return signal.aborted||await assertCommissioned()!==true||signal.aborted?empty("PRE_CANDIDATE_HOLD"):result;
+}
+// One bounded original page per wake, with transient selection cursors.
+// The existing protected independent signer consumes the private output.
+// No private source bytes or member identity survives between wakes except
+// the exact opaque reference/cursor needed to scan a bounded original.
+export function createProductionPrePermitCandidateSweep({pool,sourceReadTrust,limit,assertCommissioned,signal}){
+ const trust=structuredClone(sourceReadTrust);
+ if(!validPermitCandidateTrust(pool,trust,assertCommissioned,signal)||!Number.isSafeInteger(limit)||limit<1||limit>96)fail("PRE_CANDIDATE_SWEEP_SCOPE");
+ let afterQueryDigest=null,current=null,afterFlightInstanceId=null,running=false;
+ return async()=>{
+  if(running)fail("PRE_CANDIDATE_SWEEP_OVERLAP");running=true;
+  try{
+   if(signal.aborted)return permitCandidateEmpty("PRE_CANDIDATE_HOLD");
+   if(!current){
+    let page;try{page=await readProductionPrePermitReferences({pool,sourceReadTrust:trust,limit:1,afterQueryDigest,assertCommissioned,signal})}catch{return permitCandidateEmpty("PRE_CANDIDATE_SELECTION_UNAVAILABLE")}
+    if(page.status==="NO_DUE_WORK"){afterQueryDigest=null;return permitCandidateEmpty("NO_DUE_WORK")}
+    if(page.selected!==1)return permitCandidateEmpty(page.status);
+    current=page.privateReferences[0];afterFlightInstanceId=null;
+   }
+   let result;
+   try{result=await readProductionPrePermitCandidates({pool,sourceReadTrust:trust,reference:current,limit,afterFlightInstanceId,assertCommissioned,signal})}
+   catch{
+    // A malformed/unavailable original cannot permanently strand peers.
+    // This is a read-only hold, not an absent original or scientific result.
+    afterQueryDigest=current.queryDigestSha256;current=null;afterFlightInstanceId=null;
+    return permitCandidateEmpty("PRE_CANDIDATE_ORIGINAL_UNVERIFIED");
+   }
+   if(result.status==="PRE_CANDIDATE_HOLD")return result;
+   if(result.hasMore)afterFlightInstanceId=result.privateNextCursor;
+   else{afterQueryDigest=current.queryDigestSha256;current=null;afterFlightInstanceId=null}
+   return result;
+  }finally{running=false}
+ };
+}
 export async function readProductionPrePermitCandidates({pool,sourceReadTrust,reference,limit,afterFlightInstanceId=null,assertCommissioned,signal}){
  const trust=structuredClone(sourceReadTrust),ref=structuredClone(reference),lim=trust?.limits;
- if(typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"||!trust||![trust.manifestSha256,trust.rightsSha256,trust.providerContractSha256,trust.releaseSha256].every(sha)||!lim||!Number.isSafeInteger(lim.timeoutMs)||lim.timeoutMs<1||lim.timeoutMs>3600000||!Number.isSafeInteger(lim.maxBodyBytes)||lim.maxBodyBytes<1||lim.maxBodyBytes>4194304||!Number.isSafeInteger(lim.maxRows)||lim.maxRows<1||lim.maxRows>10000||!Number.isSafeInteger(lim.sourceAccessSeconds)||lim.sourceAccessSeconds<1||lim.sourceAccessSeconds>82800||(trust.conditionalProtocolSha256!==undefined&&!sha(trust.conditionalProtocolSha256))||!ref||Object.keys(ref).length!==4||!sha(ref.queryDigestSha256)||!runId(ref.githubRunId)||!Number.isInteger(ref.runDayIndex)||ref.runDayIndex<1||ref.runDayIndex>31||!sha(ref.earlyDrawSha256)||!Number.isSafeInteger(limit)||limit<1||limit>96||(afterFlightInstanceId!==null&&!/^leg:(?:p5v1|g5a):[a-zA-Z0-9:|._-]{5,196}$/.test(afterFlightInstanceId)))fail("PRE_CANDIDATE_SCOPE");
+ if(!validPermitCandidateTrust(pool,trust,assertCommissioned,signal)||!ref||Object.keys(ref).length!==4||!sha(ref.queryDigestSha256)||!runId(ref.githubRunId)||!Number.isInteger(ref.runDayIndex)||ref.runDayIndex<1||ref.runDayIndex>31||!sha(ref.earlyDrawSha256)||!Number.isSafeInteger(limit)||limit<1||limit>96||(afterFlightInstanceId!==null&&!/^leg:(?:p5v1|g5a):[a-zA-Z0-9:|._-]{5,196}$/.test(afterFlightInstanceId)))fail("PRE_CANDIDATE_SCOPE");
  const rightsEnd=utc(lim.rightsNotAfterUtc);
  const empty=status=>Object.freeze({status,selected:0,eligible:0,providerCalls:0,databaseWrites:0,permitIssued:false,scientificPreVerified:false});
  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return empty("PRE_CANDIDATE_HOLD");
@@ -1106,10 +1169,10 @@ export async function readProductionDetachedPostCapture({sourcePool,capture}){
 // must authenticate the exact retained PRE and association before storage.
 // No raw bytes, new GET, signing, durable write or numerical physical label.
 const postDraftHold=status=>Object.freeze({status,drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
-function detachedPostDraftResult(read){
+function detachedPostDraftResult(read,p){
  const drafts=read.privateDrafts;
  const out={status:"DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO",selected:drafts.length,drafted:drafts.filter(d=>d.status==="OBSERVED_CONDITIONAL_TARGET_DRAFT").length,observedAtUtc:read.observedAtUtc,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false};
- Object.defineProperty(out,"privateDrafts",{value:Object.freeze(drafts.map(d=>Object.freeze({...d,...(d.outcomeDraft?{outcomeDraft:Object.freeze(d.outcomeDraft)}:{})}))),enumerable:false});
+ Object.defineProperties(out,{privateDrafts:{value:Object.freeze(drafts.map(d=>Object.freeze({...d,...(d.outcomeDraft?{outcomeDraft:Object.freeze(d.outcomeDraft)}:{})}))),enumerable:false},privateOriginal:{value:Object.freeze({originalId:read.originalId,originalSha256:read.originalSha256,responseSha256:read.responseSha256,availableAtUtc:read.availableAtUtc,sourceExpiresAtUtc:read.sourceExpiresAtUtc,observedAtUtc:read.observedAtUtc,requestSha256:p.physicalRequestSha256,reservationSha256:p.token,manifestSha256:p.manifestSha256,frameSha256:p.frame.sha256}),enumerable:false}});
  return Object.freeze(out);
 }
 export async function readProductionDetachedPostDrafts({sourcePool,capture,members,assertCommissioned,signal}){
@@ -1120,7 +1183,7 @@ export async function readProductionDetachedPostDrafts({sourcePool,capture,membe
  const read=await readDetachedPost(sourcePool,c.p,c.scope,c.expected,stable);
  if(!read)return postDraftHold("DETACHED_POST_DRAFT_ORIGINAL_UNAVAILABLE");
  if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
- return detachedPostDraftResult(read);
+ return detachedPostDraftResult(read,c.p);
 }
 
 // F048/W068/W075/S039: recover an already committed detached original using
@@ -1165,7 +1228,7 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
  }
  if(drafting){
   if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return postDraftHold("DETACHED_POST_DRAFT_HOLD");
-  return detachedPostDraftResult(read);
+  return detachedPostDraftResult(read,p);
  }
  // A simultaneous contradictory non-200 receipt can never qualify a
  // recovered original. The restricted proof function excludes conflicts.

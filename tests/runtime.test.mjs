@@ -143,3 +143,9 @@ test("detached acquisition and recovery survive transient preflight failures wit
   assert.equal(routeReads,2);
  }
 });
+
+test("C009: required runtime inventory includes detached recovery and settlement, not only paid and retention",()=>{
+ const x=assembleProductionRuntime({signal:new AbortController().signal});
+ assert.equal(x.coreExpected,8);assert.equal(x.configuredCore,0);
+ assert.equal(x.readiness.POST_RECOVER,"NOT_CONNECTED");assert.equal(x.readiness.POST_SETTLE,"NOT_CONNECTED");assert.equal(x.releaseReady,false);
+});

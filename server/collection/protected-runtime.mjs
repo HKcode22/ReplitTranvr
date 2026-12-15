@@ -5,8 +5,8 @@ import {createHash} from "node:crypto";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher} from "./signed-day.mjs";
-import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates} from "./production.mjs";
-import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch} from "./packet.mjs";
+import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep} from "./production.mjs";
+import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -71,9 +71,13 @@ function combined(ports,aliases,original){
 const reviewArchiveFields=["policy","policySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofReviewerPublicKeyPem","proofReviewerFingerprintSha256","forbiddenSignerFingerprints"];
 const proofConfigFields=["sourceReadTrust","policy","policySha256","timingPolicyBytes","timingPolicySha256","authorityPublicKeyPem","authorityFingerprintSha256","proofSigningKey","proofReviewerFingerprintSha256","forbiddenSignerFingerprints","prospectiveConditionalReview"];
 const only=(x,keys)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).every(k=>keys.includes(k));
-const reviewRoleAliases=Object.freeze({candidate:Object.freeze(["SOURCE_READ"]),proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
+const reviewRoleAliases=Object.freeze({candidate:Object.freeze(["SOURCE_READ"]),candidateSweep:Object.freeze(["SOURCE_READ"]),proof:Object.freeze(["DAY_READER","SOURCE_READ"]),publisher:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"])});
 export function bindProtectedPreReviewRole(ports,role,input,signal){
  need(Object.hasOwn(reviewRoleAliases,role)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function"&&typeof ports.expectedLogin==="function","PRE_REVIEW_ROLE_SCOPE");
+ if(role==="candidateSweep"){
+  need(only(input,["sourceReadTrust","limit","assertCommissioned"])&&input.sourceReadTrust&&typeof input.assertCommissioned==="function","PRE_CANDIDATE_ROLE_CONFIG");
+  return createProductionPrePermitCandidateSweep({pool:ports.get("SOURCE_READ"),sourceReadTrust:input.sourceReadTrust,limit:input.limit,assertCommissioned:combined(ports,reviewRoleAliases.candidateSweep,input.assertCommissioned),signal});
+ }
  if(role==="candidate"){
   need(only(input,["sourceReadTrust","assertCommissioned"])&&input.sourceReadTrust&&typeof input.assertCommissioned==="function","PRE_CANDIDATE_ROLE_CONFIG");
   const pool=ports.get("SOURCE_READ"),sourceReadTrust=structuredClone(input.sourceReadTrust),assertCommissioned=combined(ports,reviewRoleAliases.candidate,input.assertCommissioned);
@@ -112,11 +116,21 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"])});
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
- need(only(input,mode==="READ_POST_DRAFTS"?["routeTrust","assertCommissioned"]:mode==="SETTLE"?["policy","assertCommissioned","liveAdmission"]:["policy","assertCommissioned"])&&(mode==="READ_POST_DRAFTS"?input.routeTrust&&typeof input.routeTrust==="object":input.policy)&&typeof input.assertCommissioned==="function"&&(mode!=="SETTLE"||typeof input.liveAdmission==="function"),"BUNDLE_ROLE_CONFIG");
+ need(only(input,mode==="READ_ASSOCIATION_EVIDENCE"?["routeTrust","policy","assertCommissioned"]:mode==="READ_POST_DRAFTS"?["routeTrust","assertCommissioned"]:mode==="SETTLE"?["policy","assertCommissioned","liveAdmission"]:["policy","assertCommissioned"])&&(mode==="READ_POST_DRAFTS"?input.routeTrust&&typeof input.routeTrust==="object":mode==="READ_ASSOCIATION_EVIDENCE"?input.policy&&input.routeTrust&&typeof input.routeTrust==="object":input.policy)&&typeof input.assertCommissioned==="function"&&(mode!=="SETTLE"||typeof input.liveAdmission==="function"),"BUNDLE_ROLE_CONFIG");
  const names=bundleRoleAliases[mode],admit=combined(ports,names,input.assertCommissioned),policy=input.policy;
+ if(mode==="READ_ASSOCIATION_EVIDENCE"){
+  need(typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
+  const reader=ports.get("FRAGMENT_READER"),sourcePool=ports.get("SOURCE_READ"),expectedLogin=ports.expectedLogin("FRAGMENT_READER"),trust=structuredClone(input.routeTrust);
+  need(reader!==sourcePool,"BUNDLE_ROLE_ASSOCIATION_ACTORS");
+  return async x=>{
+   need(only(x,["input","entries"])&&x.input&&Array.isArray(x.entries)&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+   const route=structuredClone(x.input);
+   return readDetachedAssociationEvidence({reader,expectedLogin,policy,entries:x.entries,assertCommissioned:admit,signal,readPostDrafts:members=>reconcileProductionDetachedPostCapture({input:route,trust,sourcePool,draftMembers:members,assertCommissioned:admit,signal})});
+  };
+ }
  if(mode==="READ_POST_DRAFTS"){
   // The protected receiver supplies existing independent route trust once.
   // A request cannot substitute its own reviewer or acquire/write actor.

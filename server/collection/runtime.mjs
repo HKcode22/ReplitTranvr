@@ -9,7 +9,7 @@ import {createProductionConditionalSettlementLane} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
 export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
-const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
+const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
@@ -54,7 +54,7 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck"]){
+ for(const k of ["selected","processed","verified","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];

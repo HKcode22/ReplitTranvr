@@ -118,3 +118,20 @@ test("W064/W076: protected candidate reviewer has only SOURCE_READ, no writer or
  assert.equal((await read({reference,limit:1})).status,"PRE_CANDIDATE_HOLD");
  assert.throws(()=>bindProtectedPreReviewRole(ports,"candidate",{...config,proofSigningKey:{}},signal),/PRE_CANDIDATE_ROLE_CONFIG/);
 });
+
+test("W064: automatic candidate reader has only SOURCE_READ and denied admission never reads",async()=>{
+ const selected=[],pool={connect:async()=>{throw Error("must not connect")}},signal=new AbortController().signal;
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=>undefined};
+ const config={sourceReadTrust:{manifestSha256:H("1"),rightsSha256:H("2"),providerContractSha256:H("3"),releaseSha256:H("4"),limits:{timeoutMs:100,maxBodyBytes:1000,maxRows:10,sourceAccessSeconds:60,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}},assertCommissioned:async()=>true,limit:8};
+ const sweep=bindProtectedPreReviewRole(ports,"candidateSweep",config,signal);
+ assert.deepEqual(selected,["SOURCE_READ"]);assert.equal((await sweep()).status,"PRE_CANDIDATE_HOLD");
+});
+test("W075: association evidence process has exactly retained reader and POST source reader",async()=>{
+ const selected=[],pool=()=>({connect:async()=>{throw Error("must not connect")}}),pools={FRAGMENT_READER:pool(),SOURCE_READ:pool()};
+ const ports={get:n=>{selected.push(n);return pools[n]},commission:async()=>false,expectedLogin:()=>undefined};
+ const signal=new AbortController().signal;
+ const read=bindProtectedConditionalBundleRole(ports,"READ_ASSOCIATION_EVIDENCE",{policy:{},routeTrust:{},assertCommissioned:async()=>true},signal);
+ assert.deepEqual(selected,["FRAGMENT_READER","SOURCE_READ"]);
+ await assert.rejects(read({input:{},entries:[],trust:{}}),/BUNDLE_ROLE_ADMISSION/);
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_ASSOCIATION_EVIDENCE",{policy:{},routeTrust:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});
