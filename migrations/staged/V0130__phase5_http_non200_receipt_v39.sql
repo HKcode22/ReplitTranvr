@@ -92,46 +92,14 @@ SET search_path=pg_catalog,pg_temp AS $proof$
 DECLARE v_at timestamptz;
 BEGIN
  IF session_user<>'phase5_p5_source_login_20261108' OR current_setting('role')<>'phase5_fids_source_prod_20261107'
- OR p_manifest IS NULL OR p_manifest !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_request IS NULL OR p_request !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_rights IS NULL OR p_rights !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_price IS NULL OR p_price !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_token IS NULL OR p_token !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_context IS NULL OR p_context !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_budget IS NULL OR p_budget !~ '^[a-f0-9]{64} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
-
- OR p_run IS NULL OR p_run !~ '^[0-9]{5,25} Disposable tests alone grant record to
--- SOURCE/POST_RESERVE and read to SOURCE. Production commissioning must
--- verify exact function bodies/ACL/metadata rights.
-COMMIT;
- OR p_run='00000'
+ OR p_manifest IS NULL OR p_manifest !~ '^[a-f0-9]{64}$'
+ OR p_request IS NULL OR p_request !~ '^[a-f0-9]{64}$'
+ OR p_rights IS NULL OR p_rights !~ '^[a-f0-9]{64}$'
+ OR p_price IS NULL OR p_price !~ '^[a-f0-9]{64}$'
+ OR p_token IS NULL OR p_token !~ '^[a-f0-9]{64}$'
+ OR p_context IS NULL OR p_context !~ '^[a-f0-9]{64}$'
+ OR p_budget IS NULL OR p_budget !~ '^[a-f0-9]{64}$'
+ OR p_run IS NULL OR p_run !~ '^[0-9]{5,25}$' OR p_run='00000'
  OR p_start IS NULL OR p_end IS NULL OR p_start>=p_end
  OR (p_start AT TIME ZONE 'UTC')::date<>(p_end AT TIME ZONE 'UTC')::date
  THEN RAISE EXCEPTION 'P5_DETACHED_RESTART_SCOPE'; END IF;

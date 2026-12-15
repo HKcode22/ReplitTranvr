@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import {productionActors,parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 import {assembleProductionRuntime,runProductionCollector,summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {createProductionDetachedPostLane} from "../server/collection/production.mjs";
@@ -69,4 +70,15 @@ test("W069: POST automatic lane refuses missing custody callback and denied comm
  const config={sourcePool:pool(),reviewPool:pool(),reservePool:pool(),credential:"fixture",githubRunId:"123456",intervalMs:100,limit:2,parallelism:1,signal,readReviewedRoutes:async()=>{throw Error("must not read")},liveAdmission:async()=>false,assertCommissioned:async()=>false,recordOutcomeOnce:async()=>{},consumeVerifiedCapture:async()=>{}};
  assert.throws(()=>createProductionDetachedPostLane({...config,readReviewedRoutes:undefined}),/DETACHED_LANE_SCOPE/);
  assert.equal((await createProductionDetachedPostLane(config).tick()).status,"POST_COMMISSIONING_REQUIRED");
+});
+
+test("F048: staged receipt/proof SQL is one transaction with intact exact digest and run fences",()=>{
+ const sql=readFileSync(new URL("../migrations/staged/V0130__phase5_http_non200_receipt_v39.sql",import.meta.url),"utf8");
+ assert.equal((sql.match(/^BEGIN;$/gm)||[]).length,1);
+ assert.equal((sql.match(/^COMMIT;$/gm)||[]).length,1);
+ const proof=sql.slice(sql.indexOf("CREATE FUNCTION clean.read_phase5_detached_reservation_proof_v39"));
+ for(const name of ["p_manifest","p_request","p_rights","p_price","p_token","p_context","p_budget"])assert.ok(proof.includes(name+" !~ '^[a-f0-9]{64}$'"));
+ assert.ok(proof.includes("p_run !~ '^[0-9]{5,25}$' OR p_run='00000'"));
+ assert.ok(proof.includes("REVOKE ALL ON FUNCTION clean.read_phase5_detached_reservation_proof_v39"));
+ assert.ok(!/^GRANT /m.test(sql));
 });
