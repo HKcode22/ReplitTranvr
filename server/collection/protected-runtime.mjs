@@ -277,8 +277,8 @@ export function bindProtectedCollectorInputs(ports,inputs){
   if(x.t24ReviewerPublicKeyPem===undefined||!ports.has("WITNESS"))return unavailable;
   try{return {witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:combined(ports,["WITNESS"],x.assertWitnessCommissioned)}}catch{return unavailable}
  };
- if(inputs.pre)bind("prepare",()=>{
-  const x=inputs.pre;
+ if(inputs.prepare)bind("prepare",()=>{
+  const x=inputs.prepare;
   return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:undefined,sourcePool:undefined,fragmentReader:undefined,assertEnrollmentCommissioned:combined(ports,["DAY_READER","PREPARE"],x.assertEnrollmentCommissioned)};
  });
  if(inputs.pre)bind("pre",()=>{
