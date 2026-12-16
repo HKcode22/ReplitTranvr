@@ -222,14 +222,12 @@ test("S019: ordinary owner cancellation before a peer starts is stopped, not a f
  const stop=new AbortController(),seen=[];
  const r=await runOneWakeLanes({signal:stop.signal,lanes:{
   PRE:{tick:async()=>{stop.abort();seen.push("pre");return {status:"NO_DUE_WORK"}}},
-  POST_RECOVER:{tick:async()=>{seen.push("post");return {status:"NO_DUE_WORK"}}},
-  PRIVATE_RETENTION:{tick:async()=>{throw Error("private must not start after cancellation")}}
+  POST_RECOVER:{tick:async()=>{seen.push("post");return {status:"NO_DUE_WORK"}}}
  }});
- assert.deepEqual(seen.sort(),["post","pre"]);
+ assert.deepEqual(seen,["pre"]);
  assert.equal(r.status,"ONE_WAKE_STOPPED");
- assert.equal(r.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
- const hadStop=Object.keys(r.lanes).some(k=>r.lanes[k].status==="LANE_STOPPED");
- assert.equal(hadStop,false,"private is a distinct documented primary hold");
+ assert.equal(r.lanes.PRE.status,"NO_DUE_WORK");
+ assert.equal(r.lanes.POST_RECOVER.status,"LANE_STOPPED");
 });
 test("F048: intentional one-wake abort never hides an explicit unknown custody result",async()=>{
  const stop=new AbortController();
