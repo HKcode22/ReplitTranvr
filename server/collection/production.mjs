@@ -394,9 +394,11 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    // lane, as does a regressed clock or private claims count below.
    let statusPayload;
    try{statusPayload=await read("status",scope)}catch(e){
-    // A missing/invalid contract row or restricted-session violation is not
-    // a transient transport outage, even when it occurs during a read.
-    if(typeof e?.message==="string"&&e.message.startsWith("UV022_PRODUCTION_")){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+    // Only positive transport/timeout/serialization evidence warrants a
+    // fresh read on the next wake. Privilege, missing function, invalid
+    // transaction/session and unknown exceptions remain hard holds.
+    const transient=new Set(["08000","08001","08003","08004","08006","08007","08P01","40001","40P01","53300","57014","57P01","57P02","57P03","ECONNRESET","ETIMEDOUT","EPIPE"]);
+    if(!transient.has(e?.code)){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
     // Never misreport the pre-sweep census as the current inventory.
     return {status:"RETENTION_STATUS_UNAVAILABLE",removed,batches,
      initialHardOverdue:before.hard,
