@@ -269,3 +269,30 @@ test("S040: cancelled private retention does not invent a primary failure after 
  assert.equal(r.lanes.PRIVATE_RETENTION.status,"LANE_STOPPED");
  assert.equal(r.status,"ONE_WAKE_STOPPED");
 });
+
+test("S019/W064: nominal completion cannot hide held signed PRE, POST or pacing peers",async()=>{
+ const cases=[
+  ["PREPARE",{status:"ENROLLMENT_TICK_COMPLETE",memberHeld:2}],
+  ["PRE",{status:"PRE_TICK_COMPLETE",heldShards:1}],
+  ["PRE",{status:"PRE_TICK_COMPLETE",unavailableDays:1}],
+  ["PRE",{status:"PRE_TICK_COMPLETE",verifiedWithoutQueueAck:1}],
+  ["POST_SETTLE",{status:"POST_SETTLEMENT_TICK_COMPLETE",conflictingMembers:1}],
+  ["SOURCE",{status:"SOURCE_TICK_COMPLETE",invalidPacing:1}]
+ ];
+ for(const [name,receipt] of cases){
+  let calls=0;
+  const result=await runOneWakeLanes({
+   signal:signal(),
+   lanes:{[name]:{tick:async()=>{calls++;return receipt}}}
+  });
+  assert.equal(calls,1,"one attempt only: "+name);
+  assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED",name+" "+JSON.stringify(receipt));
+  assert.equal(result.lanes[name].status,receipt.status);
+  assert.equal(result.releaseReady,false);
+  assert.equal(result.scientificAcceptance,false);
+ }
+ const clean=await runOneWakeLanes({signal:signal(),lanes:{
+  PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1,memberHeld:0,conflictingMembers:0})}
+ }});
+ assert.equal(clean.status,"ONE_WAKE_EXECUTED_NO_GO");
+});
