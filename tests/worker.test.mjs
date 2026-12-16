@@ -8,6 +8,8 @@ function port(ids,states={}){
   readDueOriginals:async limit=>ids.slice(0,limit).map(opportunityId=>({opportunityId})),
   forOpportunity:async({opportunityId:id})=>({
    reserveOriginalOnce:async()=>{reserved.push(id);if(states[id]==="unknown")throw Error("uncertain");return {opportunityId:id,attemptId:id,status:states[id]??"RESERVED_COMMITTED"}},
+   bindOriginalAndEnqueueOnce:async()=>{throw Error("unexpected original custody for non-200 response")},
+   readIndependentOriginalAndEnrollment:async()=>{throw Error("unexpected readback for non-200 response")},
    requestOriginalOnce:async c=>{requested.push(id);return {...c,httpStatus:204}},
    recordOutcomeOnce:async(c,o)=>({...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification})
   })
@@ -145,7 +147,7 @@ test("F003/F017/F048 S018: actual HTTP status counts survive sink uncertainty in
  const responses=[401,403,429,503,204],seen=[];
  const port={readDueOriginals:async()=>responses.map(n=>({opportunityId:"q"+n})),forOpportunity:async row=>{
   const claim={opportunityId:row.opportunityId,attemptId:row.opportunityId+"a",status:"RESERVED_COMMITTED"},httpStatus=Number(row.opportunityId.slice(1));
-  return {reserveOriginalOnce:async()=>claim,requestOriginalOnce:async()=>{seen.push(httpStatus);return {...claim,httpStatus}},recordOutcomeOnce:async(c,o)=>{if(httpStatus===401)throw Error("unknown receipt");return {...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}}};
+  return {bindOriginalAndEnqueueOnce:async()=>{throw Error("unexpected original custody for non-200 response")},readIndependentOriginalAndEnrollment:async()=>{throw Error("unexpected readback for non-200 response")},reserveOriginalOnce:async()=>claim,requestOriginalOnce:async()=>{seen.push(httpStatus);return {...claim,httpStatus}},recordOutcomeOnce:async(c,o)=>{if(httpStatus===401)throw Error("unknown receipt");return {...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}}};
  }};
  const r=await collectionTick(port,{limit:5,parallelism:5,signal:signal()});
  assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");assert.equal(r.processed,5);assert.equal(r.unacknowledgedOutcomes,1);assert.equal(r.outcomes.OUTCOME_ACK_UNKNOWN_NO_REPLAY,1);
