@@ -4,7 +4,7 @@ import {P6_PHASE5B_REVIEWED_POLICY_ANCHOR} from "../server/lib/disruption/phase6
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {requireP5CdGithubPreparePrivateDayScope,requireP5CdGithubPrepareAdmission} from "../server/lib/disruption/phase5CdGithubPrepareRegistrationGate_v39";
-import {executeP6PrivateEnrollmentBatch} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
+import {executeP6PrivateEnrollmentBatch,selectUv022LaterEnrollmentRuntime} from "../scripts/v39_phase6_private_later_restartable_enrollment_v39";
 import {chooseP6BoundedProspectiveEnrollmentSelectors} from "../server/lib/disruption/phase6PrivateLaterQueueRosterReadOnce_v39.mjs";
 const code="a".repeat(40),h="b".repeat(64);
 const env=():NodeJS.ProcessEnv=>({
@@ -307,5 +307,19 @@ describe("independent nonpaid PREPARE admission through actual role gate",()=>{
    {P5_CD_GH_CODE_LINEAGE_VERIFIED:"wrong"},{P5_V39_PREPARE_DATABASE_URL:"postgresql://neondb_owner:ci@ep-test.neon.tech/neondb"}])
    expect(()=>requireP5CdGithubPreparePrivateDayScope({...current,...delta})).toThrow();
   expect(()=>requireP5CdGithubPrepareAdmission({...current,GITHUB_EVENT_NAME:"workflow_dispatch",P5_CD_GH_PRE_ROSTER_SHA256:h})).toThrow();
+ });
+});
+
+describe("UV022 protected later PREPARE rollout selection (no provider, no DB)",()=>{
+ it("keeps legacy scheduled runner until BOTH reviewed role-plan settings exist",()=>{
+  expect(selectUv022LaterEnrollmentRuntime({})).toBe("LEGACY");
+  expect(selectUv022LaterEnrollmentRuntime({UV022_PROTECTED_ROLE_PLAN_BASE64:"",UV022_PROTECTED_ROLE_PLAN_SHA256:""})).toBe("LEGACY");
+  expect(selectUv022LaterEnrollmentRuntime({UV022_PROTECTED_ROLE_PLAN_BASE64:"signed-fixture",UV022_PROTECTED_ROLE_PLAN_SHA256:"a".repeat(64)})).toBe("UV022");
+ });
+ it("rejects partial rollout rather than reusing legacy after a configured UV022 failure",()=>{
+  expect(()=>selectUv022LaterEnrollmentRuntime({UV022_PROTECTED_ROLE_PLAN_BASE64:"signed-fixture"})).toThrow("HOLD_UV022_PREPARE_ROLE_PLAN_PARTIAL_NO_FALLBACK");
+  expect(()=>selectUv022LaterEnrollmentRuntime({UV022_PROTECTED_ROLE_PLAN_SHA256:"b".repeat(64)})).toThrow("HOLD_UV022_PREPARE_ROLE_PLAN_PARTIAL_NO_FALLBACK");
+  expect(()=>selectUv022LaterEnrollmentRuntime({UV022_PROTECTED_ROLE_PLAN_BASE64:"",UV022_PROTECTED_ROLE_PLAN_SHA256:"b".repeat(64)})).toThrow();
+  expect(()=>selectUv022LaterEnrollmentRuntime({UV022_PROTECTED_ROLE_PLAN_BASE64:"signed-fixture",UV022_PROTECTED_ROLE_PLAN_SHA256:""})).toThrow();
  });
 });

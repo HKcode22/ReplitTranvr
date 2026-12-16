@@ -211,10 +211,20 @@ export async function runP6PrivateLaterEnrollment(env:NodeJS.ProcessEnv){
   }finally{conn.release();}
  }finally{await pool.end();}
 }
+// A newly merged collector must not commandeer an already lawful scheduled
+// PREPARE owner before the exact protected role-plan pair is provisioned.
+// Both absent => preserve original main runner. Partial or bad configuration
+// may NOT fall back once UV022 has been selected. The protected adapter
+// independently verifies signature/byte pin and actual restricted roles.
+export function selectUv022LaterEnrollmentRuntime(env:NodeJS.ProcessEnv):"LEGACY"|"UV022"{
+ const plan=env.UV022_PROTECTED_ROLE_PLAN_BASE64??"",pin=env.UV022_PROTECTED_ROLE_PLAN_SHA256??"";
+ if(Boolean(plan)!==Boolean(pin))throw Error("HOLD_UV022_PREPARE_ROLE_PLAN_PARTIAL_NO_FALLBACK");
+ return plan?"UV022":"LEGACY";
+}
 if(process.env.P6_PRIVATE_LATER_ENROLL_ENTRYPOINT==="1"){
  const execute=async()=>{
   const env=process.env;
-  if(env.GITHUB_EVENT_NAME==="schedule"||isP6CurrentEnrollmentDispatch(env,"LATER")){
+  if((env.GITHUB_EVENT_NAME==="schedule"||isP6CurrentEnrollmentDispatch(env,"LATER"))&&selectUv022LaterEnrollmentRuntime(env)==="UV022"){
    verifyP5CdGithubFrozenCodeLineage(env);
    const ctx=admitP6PrivateLaterEnrollment(env);
    const {runUv022CurrentLaterEnrollment,uv022PrepareExitCode}=await import("./uv022-prepare-runtime.mjs");
