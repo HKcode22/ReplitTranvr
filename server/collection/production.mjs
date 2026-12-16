@@ -1123,8 +1123,13 @@ export async function runProductionDetachedPostChild({input,trust,reviewPool,res
  const out=(status,extra={})=>Object.freeze({status,originalVerified:false,physicalGateOutVerified:false,labelQualified:false,...extra});
  const exact=structuredClone(input),pins=structuredClone(trust);
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted&&await liveAdmission()===true&&!signal.aborted;
- if(!await admitted())return out("HOLD_SCOPE_OR_STOP");
- const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+ let now;
+ // These checks cannot write or reserve. A temporary restricted-clock or
+ // commissioning failure is a retryable preflight hold, not lost custody.
+ try{
+  if(!await admitted())return out("HOLD_SCOPE_OR_STOP");
+  now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+ }catch{return out("POST_CHILD_PREFLIGHT_UNAVAILABLE")}
  // A fresh DB clock can close a route between selection and dispatch.
  // Authenticate the elapsed route for readback only; never mint a paid
  // binding or enter review/reservation writes on this known no-write path.
@@ -1134,7 +1139,9 @@ export async function runProductionDetachedPostChild({input,trust,reviewPool,res
  }
  const scope=detachedBinding(exact,pins,now),p=scope.p;
  if(!inWindow(p,now))return out("OUTSIDE_ORIGINAL_WINDOW");
- if(!await sourceStorageReady(sourcePool,{kind:"SOURCE"})||!await admitted())return out("HOLD_SCOPE_OR_STOP");
+ try{
+  if(!await sourceStorageReady(sourcePool,{kind:"SOURCE"})||!await admitted())return out("HOLD_SCOPE_OR_STOP");
+ }catch{return out("POST_CHILD_PREFLIGHT_UNAVAILABLE")}
  try{await prepareDetachedPostCall(reviewPool,p,scope.valid)}catch{return out("POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY")}
  const reservation=createProductionReservationPort({binding:p,pool:reservePool,custodyReady:admitted,liveAdmission:admitted,reviewNotAfterMs:scope.valid});
  let claim;
@@ -1365,7 +1372,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
        recoveredNon200HttpStatusCounts[out.httpStatus]=(recoveredNon200HttpStatusCounts[out.httpStatus]??0)+1;
       }
      }
-     if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET"].includes(key))handled.set(e.id,e.end);
+     if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET","POST_CHILD_PREFLIGHT_UNAVAILABLE"].includes(key))handled.set(e.id,e.end);
      // A lost reservation/review write is lane-wide uncertain until durable
      // restart reconciliation. Other member-local known terminal outcomes
      // do not stop independent peers or force another provider call.

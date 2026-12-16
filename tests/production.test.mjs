@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -167,4 +167,30 @@ test("W068 S039: detached POST denies uncommissioned or stopped work before DB a
  const stop=new AbortController();stop.abort();
  assert.equal((await runProductionDetachedPostChild({...runtime,signal:stop.signal})).status,"HOLD_SCOPE_OR_STOP");
  assert.equal(connections,0);
+});
+
+
+test("F042 F048 W075 S019 S039: signed POST expires between selection and child clock, no review/reservation write",async()=>{
+ const {input,trust}=detachedFixture(),clock=db(fixture());clock.setNow(T+60000);
+ let forbidden=0;
+ const never=()=>({connect:async()=>{forbidden++;throw Error("write role must not connect")}});
+ const runtime={input,trust,reviewPool:never(),reservePool:never(),sourcePool:clock.pool,credential:"fixture-no-provider",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("no outcome")},signal:new AbortController().signal};
+ assert.equal((await runProductionDetachedPostChild(runtime)).status,"OUTSIDE_ORIGINAL_WINDOW");
+ assert.equal(clock.commits(),0);assert.equal(forbidden,0);
+ assert.ok(clock.calls.every(x=>!x.sql.startsWith("BEGIN")||x.sql.endsWith("READ ONLY")));
+ await assert.rejects(()=>runProductionDetachedPostChild({...runtime,input:{...input,wire:{...input.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
+ assert.equal(forbidden,0);
+});
+
+test("F042 F048 S019 S039: transient child read-only preflight failure does not fence signed POST or stop peer scans",async()=>{
+ const {input,trust}=detachedFixture(),clock=db(fixture());let reads=0,forbidden=0;
+ const sourcePool={connect:async()=>{if(++reads%2===0)throw Error("transient child checkout");return clock.pool.connect()}};
+ const never=()=>({connect:async()=>{forbidden++;throw Error("no mutation")}});
+ const lane=createProductionDetachedPostLane({sourcePool,reviewPool:never(),reservePool:never(),credential:"fixture-no-provider",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("no outcome")},signal:new AbortController().signal,intervalMs:100,limit:1,parallelism:1,githubRunId:input.githubRunId,readReviewedRoutes:async()=>[{input,trust}]});
+ for(let i=0;i<2;i++){
+  const out=await lane.tick();
+  assert.equal(out.status,"POST_ACQUISITION_TICK_COMPLETE");
+  assert.deepEqual(out.outcomes,{POST_CHILD_PREFLIGHT_UNAVAILABLE:1});assert.equal(out.locallyHeld,0);assert.equal(out.captured,0);
+ }
+ assert.equal(reads,4);assert.equal(forbidden,0);assert.equal(clock.commits(),0);
 });
