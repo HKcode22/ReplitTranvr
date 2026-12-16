@@ -17,7 +17,7 @@ test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a 
  assert.equal((await tick()).status,"PRE_STOPPED");assert.equal(calls,0);
 });
 test("F026/F048 S019: independent PRE wake reports uncertain member separately and continues verified peer",async()=>{
- let reads=0;const queue={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{if(n===1)throw Error("uncertain");return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true}}};
+ let reads=0;const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{if(n===1)throw Error("uncertain");return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true}}};
  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>{reads++;return []},owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
  const r=await tick();assert.equal(reads,1);assert.equal(r.processed,2);assert.equal(r.verified,1);assert.equal(r.outcomes.PRE_EXECUTION_UNKNOWN_NO_REPLAY,1);assert.equal(r.outcomes.PRE_FRAGMENT_VERIFIED,1);
 });
@@ -64,7 +64,7 @@ test("F026/W065: T24 witness review is exact and cannot substitute a later or co
 });
 
 test("F048/W065: verified science, witness and queue acknowledgement are separate counters",async()=>{
- const q={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>n===1?{status:"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:true,queueAcknowledged:false}:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:true}};
+ const q={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>n===1?{status:"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:true,queueAcknowledged:false}:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:true}};
  const tick=createProductionPreTick({queue:q,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
  const result=await tick();assert.equal(result.verified,2);assert.equal(result.t24WitnessVerified,1);assert.equal(result.queueAcknowledged,1);assert.equal(result.verifiedWithoutQueueAck,1);
 });
@@ -88,17 +88,35 @@ test("W076/S024: existing prospective execution profile is distinct from review 
 test("F026 F048 S019: production PRE preserves verified peers and labels malformed attempted results as partial",async()=>{
  for(const malformed of [null,undefined,{}, {status:"invalid status"},{status:"PRE_FRAGMENT_VERIFIED",queueAcknowledged:true}]){
   let attempted=[];
-  const queue={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{attempted.push(n);return n===1?malformed:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}};
+  const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{attempted.push(n);return n===1?malformed:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}};
   const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
   const r=await tick();assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(r.verified,1);assert.equal(r.queueAcknowledged,1);
   assert.deepEqual(r.outcomes,{PRE_EXECUTION_UNKNOWN_NO_REPLAY:1,PRE_FRAGMENT_VERIFIED:1});assert.deepEqual(attempted,[1,2]);
  }
 });
 test("F048 S019: sparse PRE selection and malformed claimed roster do not invoke preservation",async()=>{
- let claims=0,writes=0,entries=Array(1),selected={claimed:2,privateClaims:[1]};
+ let claims=0,writes=0,entries=Array(1),selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[1]};
  const queue={claim:async()=>{claims++;return selected},preserve:async()=>{writes++;throw Error("forbidden")}};
  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>entries,owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
  assert.equal((await tick()).status,"PRE_SELECTION_INVALID");assert.equal(claims,0);
  entries=[];assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(claims,1);
- selected={claimed:2,privateClaims:[1,1]};assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+ selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[1,1]};assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+});
+
+
+test("F026/F048 S019: a lost PRE claim ACK or inconsistent claim status cannot reach the writer",async()=>{
+ let preserves=0,claimResult=new Error("ambiguous lease acknowledgement");
+ const queue={claim:async()=>{if(claimResult instanceof Error)throw claimResult;return claimResult},preserve:async()=>{
+  preserves++;return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true};
+ }};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+ assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(preserves,0);
+ for(const invalid of [{claimed:0},{status:"PRE_CLAIMS_COMMITTED",claimed:0,privateClaims:[]},
+  {status:"HOLD_REVIEW_SCOPE",claimed:1,privateClaims:[1]},
+  {status:"PRE_CLAIMS_COMMITTED",claimed:1.5,privateClaims:[1]}]){
+  claimResult=invalid;assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(preserves,0);
+ }
+ claimResult={status:"PRE_CLAIMS_COMMITTED",claimed:1,selected:1,privateClaims:[1]};
+ const verified=await tick();assert.equal(verified.status,"PRE_TICK_COMPLETE");assert.equal(verified.verified,1);
+ assert.equal(verified.queueAcknowledged,1);assert.equal(preserves,1);
 });
