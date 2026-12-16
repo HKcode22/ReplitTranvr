@@ -228,8 +228,12 @@ export function createP6EpochRetirementRuntime({verifyMetadata,verifyTrust}){
    reader=await readerPool.connect();
    try{
     const actual=await readClosedIndexRetirementReceipt(reader,result);
-    return Object.freeze({...actual,status:actual.committedBeforePhysicalDeadlineVerified?
-     "CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_VERIFIED":"CLOSED_INDEX_RETIREMENT_COMMITTED_LATE_OR_UNVERIFIED",
+    const status=!actual.committedBeforePhysicalDeadlineVerified?
+     "CLOSED_INDEX_RETIREMENT_COMMITTED_LATE_OR_UNVERIFIED":
+     actual.independentRestrictedActorVerified===true?
+      "CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_VERIFIED":
+      "CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_RESTRICTED_ACTOR_UNVERIFIED";
+    return Object.freeze({...actual,status,
      commitAcknowledged:result.commitAcknowledged,providerCalls:0,databaseWritesPossible:true,phase6PaidGo:false});
    }catch{
     readerDiscard=true;

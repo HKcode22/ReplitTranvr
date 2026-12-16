@@ -448,9 +448,10 @@ try{
   assert.equal(await n("SELECT has_table_privilege('neondb_owner','clean.adb_collection_meta','INSERT')::int"),1);
   const retired=await applyProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,readerPool:retirementReadbackPool,
    trust:stable,revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins:{...retirementPins,expectedPacketRightsReviewSha256:H("9")},finalClosureWire});
-  assert.equal(retired.status,"CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_VERIFIED",JSON.stringify(retired));
+  assert.equal(retired.status,"CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_RESTRICTED_ACTOR_UNVERIFIED",JSON.stringify(retired));
   assert.equal(retired.committedAggregateReceiptFound,true);assert.equal(retired.independentConnectionVerified,true);
   assert.equal(retired.independentRestrictedActorVerified,false);assert.equal(retired.claimPreserved,true);
+  assert.equal(retired.commitAcknowledged,true);assert.equal(retired.databaseWritesPossible,true);
   assert.equal(retired.indexRevisions,1);assert.equal(retired.packetDeletes,1);assert.equal(retired.providerCalls,0);
   assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),0);
   assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),0);
