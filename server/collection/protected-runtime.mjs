@@ -416,7 +416,7 @@ export function summarizeAdmittedRetentionWake(lanes){
  // A missing mandatory protected census field cannot prove a clean wake.
  // Foreign hard-due inventory is separately reported as an incident, not
  // assumed to belong to this lane or silently erased.
- const clean=x=>["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status)&&x.dueCount===0&&x.invalid===0&&x.deletionStopUnresolved===false&&x.hardOverdue===0&&Number.isSafeInteger(x.foreignHardOverdue)&&x.foreignHardOverdue>=0;
+ const clean=x=>["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status)&&x.dueCount===0&&x.invalid===0&&x.deletionStopUnresolved===false&&x.hardOverdue===0&&Number.isSafeInteger(x.foreignHardOverdue)&&x.foreignHardOverdue>=0&&(x.providerCalls===undefined||x.providerCalls===0)&&(x.status!=="RETENTION_VERIFY_ONLY"||x.removed===undefined||x.removed===0);
  const held=values.some(x=>!clean(x));
  const verifyOnly=values.some(x=>x.status==="RETENTION_VERIFY_ONLY");
  return Object.freeze({status:held?"RETENTION_WAKE_RECONCILIATION_REQUIRED":incident?"RETENTION_WAKE_DEADLINE_EVIDENCE":verifyOnly?"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION":"RETENTION_WAKE_COMPLETE",lanes:Object.freeze(lanes),providerCalls:0,phase6PaidGo:false});
