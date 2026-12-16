@@ -842,12 +842,17 @@ export function sourcePacingTargetMs(p,maxResponseAndPersistSeconds,headroomSeco
 // provider spacing. Fresh DB/STOP/budget checks still govern dispatch.
 export function planProductionSourceWake(entries,observedMs,headroomSeconds){
  if(!Array.isArray(entries)||entries.length>96||!Number.isSafeInteger(observedMs)||![5,15].includes(headroomSeconds))fail("SOURCE_WAKE_SCOPE");
- const ready=[],future=[];let waiting=0,invalidPacing=0,nextTargetMs=null;
+ const ready=[],future=[],seen=new Set();let waiting=0,invalidPacing=0,nextTargetMs=null;
  for(const x of entries){
   const p=x?.binding;
   if(!bindings.has(p)||p.kind!=="SOURCE"||!["PREPARED","ACTIVE"].includes(x.state)||!Number.isSafeInteger(x.reviewNotAfterMs)){invalidPacing++;continue;}
+  // A source wake is selected by the exact signed physical-request digest,
+  // never an optional display/queue key. Ignore duplicate entries rather
+  // than allocating two worker slots for one irreversible opportunity.
+  if(x.opportunityId!==undefined&&x.opportunityId!==p.physicalRequestSha256||seen.has(p.physicalRequestSha256)){invalidPacing++;continue;}
   let target;try{target=sourcePacingTargetMs(p,x.maxResponseAndPersistSeconds,headroomSeconds)}catch{invalidPacing++;continue;}
   if(observedMs>=Math.min(p.end,x.reviewNotAfterMs)||target>=x.reviewNotAfterMs){invalidPacing++;continue;}
+  seen.add(p.physicalRequestSha256);
   const item={entry:x,target,deadline:Math.min(p.end,x.reviewNotAfterMs)};
   if(target<=observedMs)ready.push(item);
   else{
@@ -855,8 +860,11 @@ export function planProductionSourceWake(entries,observedMs,headroomSeconds){
    if(x.state==="PREPARED")future.push(item);
   }
  }
- ready.sort((a,b)=>a.deadline-b.deadline||a.target-b.target||a.entry.opportunityId.localeCompare(b.entry.opportunityId));
- future.sort((a,b)=>a.target-b.target||a.deadline-b.deadline||a.entry.opportunityId.localeCompare(b.entry.opportunityId));
+ // Always sort by the authenticated binding, even when an optional
+ // opportunityId is omitted by a protected due-work adapter.
+ const byDigest=(a,b)=>a.entry.binding.physicalRequestSha256.localeCompare(b.entry.binding.physicalRequestSha256);
+ ready.sort((a,b)=>a.deadline-b.deadline||a.target-b.target||byDigest(a,b));
+ future.sort((a,b)=>a.target-b.target||a.deadline-b.deadline||byDigest(a,b));
  return {entries:[...ready,...future].map(x=>x.entry),ready:ready.length,waiting,invalidPacing,nextTargetMs};
 }
 // This is the actual one-query SOURCE child composition, not a second

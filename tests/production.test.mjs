@@ -140,6 +140,21 @@ test("F003/F010/F034 W063 S019/S024: a future prearm cannot consume a ready airp
  assert.equal(tooLate.invalidPacing,1);assert.deepEqual(tooLate.entries,[ready]);
 });
 
+test("F003/F010 S019: signed SOURCE wake tie-break never depends on optional IDs or duplicates a physical query",()=>{
+ const a=fixture("SOURCE",{slot:"HUB",physicalRequestSha256:sha("source A"),predictionCutoffUtc:iso(T+360000)});
+ const b=fixture("SOURCE",{slot:"HUB",physicalRequestSha256:sha("source B"),predictionCutoffUtc:iso(T+360000)});
+ const row=p=>({binding:p,state:"ACTIVE",maxResponseAndPersistSeconds:120,reviewNotAfterMs:T+60000});
+ const planned=planProductionSourceWake([row(b),row(a),row(a)],T+1000,15);
+ assert.equal(planned.ready,2);assert.equal(planned.invalidPacing,1);
+ assert.deepEqual(planned.entries.map(x=>x.binding.physicalRequestSha256),[a.physicalRequestSha256,b.physicalRequestSha256].sort());
+ assert.equal(planned.nextTargetMs,null);
+ const forged=planProductionSourceWake([{...row(a),opportunityId:b.physicalRequestSha256},row(b)],T+1000,15);
+ assert.equal(forged.invalidPacing,1);assert.deepEqual(forged.entries.map(x=>x.binding.physicalRequestSha256),[b.physicalRequestSha256]);
+ // A repeated authenticated binding cannot consume multiple future slots.
+ const waiting=planProductionSourceWake([{...row(a),state:"PREPARED"},{...row(a),state:"PREPARED"}],T-1000,15);
+ assert.equal(waiting.invalidPacing,1);assert.equal(waiting.entries.length,1);
+});
+
 function detachedFixture(){
  const p=fixture("POST"),keys=generateKeyPairSync("ed25519");
  const route={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:p.manifestSha256,reviewedProviderContractSha256:p.providerContractSha256,requestSha256:p.physicalRequestSha256,airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,postDispatchEarliestUtc:p.dispatchStartUtc,postDispatchHardLatestUtc:p.dispatchEndUtc};
