@@ -14,7 +14,7 @@ const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
-export function assembleProductionRuntime({source,prepare,pre,preReview,preAttestation,post,postRecovery,postReview,postSettlement,retention,signal}){
+export function assembleProductionRuntime({source,prepare,pre,preReview,preAttestation,post,postRecovery,postReview,postSettlement,retention,weather,adsb,signal}){
  need(typeof signal?.aborted==="boolean","SIGNAL");
  const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
  const install=(names,build)=>{
@@ -33,6 +33,18 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,preAttes
  if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
  // Same supervisor; optional review cannot gate paid SOURCE or base PRE.
  if(preReview!==undefined)install(["PRE_REVIEW"],()=>({PRE_REVIEW:{intervalMs:preReview.intervalMs,tick:preReview.createTick(signal)}}));
+ // Independent NOAA/ADS-B producers remain owner-supplied reviewed adapters.
+ // This runtime only connects their already-reviewed bounded tick; it does not
+ // fetch a source, mint rights, add a DB role, or make optional evidence a PRE gate.
+ const optionalEnrichment=(name,x)=>{
+  need(x&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype&&
+   Object.keys(x).sort().join("|")==="createTick|intervalMs"&&
+   int(x.intervalMs,1,2147483647)&&typeof x.createTick==="function","OPTIONAL_ENRICHMENT_CONFIG");
+  const tick=x.createTick(signal);need(typeof tick==="function","OPTIONAL_ENRICHMENT_TICK");
+  return {[name]:Object.freeze({intervalMs:x.intervalMs,tick})};
+ };
+ if(weather!==undefined)install(["WEATHER"],()=>optionalEnrichment("WEATHER",weather));
+ if(adsb!==undefined)install(["ADS_B"],()=>optionalEnrichment("ADS_B",adsb));
  // Optional signed association and settled POST review run independently.
  // These lanes publish only verified signed proofs to existing temporary
  // storage; neither can veto independently eligible base PRE or SOURCE.

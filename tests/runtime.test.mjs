@@ -15,6 +15,29 @@ test("W064/S019: supervisor builds optional independent PRE review without a new
  assert.equal(plan.configuredCore,0);assert.equal(plan.coreExpected,8);
  assert.equal(plan.releaseReady,false);
 });
+test("C008/S005/S019: reviewed WEATHER and ADS-B adapters are executable optional non-core lanes",async()=>{
+ const signal=new AbortController().signal,seen=[];
+ const adapter=name=>({intervalMs:123,createTick:s=>{assert.equal(s,signal);return async()=>{seen.push(name);return {status:"NO_DUE_WORK",providerCalls:0,databaseWrites:0}}}});
+ const plan=assembleProductionRuntime({weather:adapter("weather"),adsb:adapter("adsb"),signal});
+ assert.deepEqual(Object.keys(plan.lanes),["WEATHER","ADS_B"]);
+ assert.equal(plan.readiness.WEATHER,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(plan.readiness.ADS_B,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(plan.configuredCore,0);assert.equal(plan.coreExpected,8);
+ assert.equal((await plan.lanes.WEATHER.tick()).status,"NO_DUE_WORK");
+ assert.equal((await plan.lanes.ADS_B.tick()).status,"NO_DUE_WORK");
+ assert.deepEqual(seen,["weather","adsb"]);
+});
+test("C008/S005/S019: malformed optional enrichment is lane-local and cannot gain hidden capability",()=>{
+ const signal=new AbortController().signal,tick=()=>async()=>({status:"NO_DUE_WORK"});
+ const plan=assembleProductionRuntime({
+  weather:{intervalMs:100,createTick:tick,credential:"forbidden"},
+  adsb:{intervalMs:100,createTick:tick},signal
+ });
+ assert.equal(plan.readiness.WEATHER,"CONFIGURATION_HELD");
+ assert.equal(plan.readiness.ADS_B,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.deepEqual(Object.keys(plan.lanes),["ADS_B"]);
+ assert.equal(plan.configuredCore,0);
+});
 test("S005/S019: PRE-only configuration never implicitly starts or holds unrelated PREPARE",async()=>{
  const signal=new AbortController().signal;
  const preOnly=assembleProductionRuntime({pre:{},signal});

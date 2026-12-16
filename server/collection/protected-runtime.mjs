@@ -298,7 +298,7 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
 // or live admission callbacks. Both the native host and direct role binder
 // use this same plain-own-data boundary. A later change to the caller's
 // top-level selection (or nested retention lane map) cannot add a lane.
-const collectorInputs=["source","prepare","pre","preReview","preAttestation","post","postRecovery","postReview","postSettlement","retention"];
+const collectorInputs=["source","prepare","pre","preReview","preAttestation","post","postRecovery","postReview","postSettlement","retention","weather","adsb"];
 function ownLaneSelection(value,allowed){
  if(!value||typeof value!=="object"||Array.isArray(value))return null;
  const proto=Object.getPrototypeOf(value);
@@ -352,6 +352,14 @@ export function bindProtectedCollectorInputs(ports,inputs){
 
  // Optional role-bound PRE review uses the SAME supervisor and the existing
  // two independently restricted actors, not a new paid or witness gate.
+ for(const [key,lane] of [["weather","WEATHER"],["adsb","ADS_B"]])if(inputs[key])bind(key,()=>{
+  const x=inputs[key];
+  // The legacy producer closure owns its already-reviewed source-specific
+  // validation/rights. UV022 accepts no embedded credential or extra capability.
+  need(only(x,["intervalMs","createTick"])&&Number.isSafeInteger(x.intervalMs)&&x.intervalMs>=1&&
+   x.intervalMs<=2147483647&&typeof x.createTick==="function","OPTIONAL_ENRICHMENT_CONFIG");
+  return Object.freeze({intervalMs:x.intervalMs,createTick:x.createTick});
+ });
  if(inputs.preReview)bind("preReview",()=>{
   const x=inputs.preReview,p=x.proof,u=x.publication;
   need(only(x,["proof","publication","intervalMs"])&&Number.isSafeInteger(x.intervalMs)&&x.intervalMs>0&&x.intervalMs<=2147483647&&p&&u&&p.limit===u.limit&&Number.isSafeInteger(p.limit)&&p.limit>=1&&p.limit<=96,"PRE_REVIEW_WAKE_CONFIG");
@@ -458,7 +466,7 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
    result.status;
   // An unavailable protected role must be visible in per-lane readiness,
   // including an independently requested research-retention contract.
-  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",postReview:"POST_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",postReview:"POST_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",weather:"WEATHER",adsb:"ADS_B",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
   const readiness={...result.readiness};
   for(const name of bound.held)if(heldLane[name])readiness[heldLane[name]]="CONFIGURATION_HELD";
   return Object.freeze({...result,status,readiness:Object.freeze(readiness),configurationHeld:bound.held,releaseReady:false});

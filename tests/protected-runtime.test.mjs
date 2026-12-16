@@ -400,6 +400,21 @@ test("C009/S019: detached review binding isolates missing policy and refuses pub
  assert.deepEqual(absentPublisher.held,["postReview"]);
 });
 
+test("C008/C009/S005/S019: protected optional enrichment binding opens no DB role and rejects extra capability",()=>{
+ let roleCalls=0;const ports={get:()=>{roleCalls++;throw Error("optional enrichment must not open DB role")},commission:async()=>true};
+ const tick=()=>async()=>({status:"NO_DUE_WORK",providerCalls:0,databaseWrites:0});
+ const selected=snapshotProtectedCollectorInputs({weather:{intervalMs:100,createTick:tick},adsb:{intervalMs:200,createTick:tick}});
+ assert.deepEqual(Object.keys(selected),["weather","adsb"]);
+ const bound=bindProtectedCollectorInputs(ports,selected);
+ assert.deepEqual(bound.held,[]);
+ assert.equal(bound.configuration.weather.intervalMs,100);
+ assert.equal(bound.configuration.adsb.intervalMs,200);
+ assert.equal(roleCalls,0);
+ const bad=bindProtectedCollectorInputs(ports,{weather:{intervalMs:100,createTick:tick,token:"forbidden"},adsb:{intervalMs:0,createTick:tick}});
+ assert.deepEqual(bad.held,["weather","adsb"]);
+ assert.equal(bad.configuration.weather,undefined);assert.equal(bad.configuration.adsb,undefined);
+ assert.equal(roleCalls,0);
+});
 test("C009/F048: protected lane selection is immutable across asynchronous admission and shared by the direct binder",async()=>{
  const pool=()=>({connect:async()=>{throw Error("must not connect in selection test")}}),primary=pool(),reader=pool(),opened=[];
  const ports={get:n=>{opened.push(n);if(n==="PRIMARY_WRITER")return primary;if(n==="PRIMARY_READER")return reader;throw Error("unexpected actor")},commission:async()=>true};
