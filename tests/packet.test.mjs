@@ -115,3 +115,22 @@ test("F026/F048: canonical Packet B digests never alias invalid JSON values to v
  const cycle={};cycle.self=cycle;
  assert.throws(()=>researchDigest(cycle),/UV022_PACKET_B_NON_JSON/);
 });
+
+test("W075/F048/S019: invalid signed settlement peers are never an empty success or a veto on independent selection",async()=>{
+ const signal=new AbortController().signal,reader={connect:async()=>{throw Error("no bundle without a selected signed review")}};
+ let next=Object.defineProperty([],"unverified",{value:1,enumerable:false});
+ const lane=createProductionConditionalSettlementLane({mode:"RECONCILE_ONLY",policy,
+  signal,intervalMs:100,limit:3,reader,assertCommissioned:async()=>true,
+  readReviewedBundles:async()=>next});
+ const partial=await lane.tick();
+ assert.equal(partial.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(partial.selected,0);
+ assert.equal(partial.unverified,1);
+ assert.equal(partial.providerCalls,0);
+ assert.equal(partial.databaseWrites,0);
+ assert.deepEqual(JSON.parse(JSON.stringify(next)),[]);
+ next=Object.defineProperty([],"unverified",{value:4,enumerable:false});
+ assert.equal((await lane.tick()).status,"POST_SETTLEMENT_SELECTION_INVALID");
+ next=[];
+ assert.equal((await lane.tick()).status,"NO_DUE_WORK");
+});

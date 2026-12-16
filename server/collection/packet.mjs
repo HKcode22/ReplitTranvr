@@ -591,15 +591,22 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    const excludedDeferred=new Set(deferred);
    try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...excludedDeferred])],signal})}catch{return finish(signal.aborted?"POST_STOPPED":"POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return finish("POST_STOPPED");
-   if(!Array.isArray(entries)||entries.length>limit||Array.from(entries).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return finish("POST_SETTLEMENT_SELECTION_INVALID");
+   // The protected signed selector may return usable peers alongside a
+   // bounded count of invalid/conflicting approvals. Absence of a usable
+   // entry is not evidence that all signed settlement work is finished.
+   const missing=entries?.unverified??0;
+   if(!Array.isArray(entries)||entries.length>limit||!Number.isSafeInteger(missing)||missing<0||missing+entries.length>limit||
+    Array.from(entries).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return finish("POST_SETTLEMENT_SELECTION_INVALID");
    out.selected=entries.length;
+   out.unverified=missing;
    deferred.clear();
    if(!entries.length){
     // The bounded selection intentionally skips local unresolved attempts
     // for one wake. This is not evidence that the durable attempt was
     // reconciled, or that an authority-held candidate ceased to exist.
     const pendingReadback=pending.size>0,authorityDeferred=excludedDeferred.size>0;
-    return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":"NO_DUE_WORK");
+    return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":
+     out.unverified?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK");
    }
    const candidates=new Map(),conflicts=new Set();
    for(const raw of entries){

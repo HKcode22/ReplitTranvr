@@ -1314,6 +1314,11 @@ export function createProductionDetachedPostRouteReader(config){
     if(!await admitted(callerSignal)){selected.clear();need(false,"DETACHED_SETTLEMENT_SELECTION_HELD")}
     page.advance();
     for(const {checked} of selected.values())out.push(mode==="SETTLE"?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
+    // A valid peer can settle even if another signed approval is invalid,
+    // conflicting or lacks its retained fragment. Carry only the aggregate
+    // count across the existing bounded receiver; no source identity or
+    // private member detail leaves the protected selector.
+    Object.defineProperty(out,"unverified",{value:page.invalidRows+rows.length-selected.size,enumerable:false});
     return out;
    }finally{running=false}
   };
