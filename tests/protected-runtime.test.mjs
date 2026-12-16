@@ -119,22 +119,37 @@ test("F015/S040: private deletion follows verified clean primary, not parallel/u
  ])assert.equal(privateRetentionAfterVerifiedPrimary(bad),false);
 });
 test("F015/S040: independent retention wake reports held lanes and historical deadline evidence",()=>{
- const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:7};
+ const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:7,invalid:0,deletionStopUnresolved:false,hardOverdue:0,foreignHardOverdue:0};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_COMPLETE");
- const overdue={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
+ const overdue={...clean,lane:"PRIMARY_RETENTION",removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:overdue,PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
  // A lost per-tick incident flag must not erase actual initial hard overdue.
- const lostFlag={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2,hardOverdue:0,removed:2};
+ const lostFlag={...clean,lane:"PRIMARY_RETENTION",initialHardOverdue:2,removed:2};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:lostFlag}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
  // A contradictory no-due status with a positive due count cannot authorize
  // a clean outcome; keep the original readback for operator reconciliation.
  const inconsistent={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:1,removed:2};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:inconsistent}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
- const verifyDue={lane:"PRIVATE_RETENTION",status:"RETENTION_VERIFY_ONLY",dueCount:7,hardOverdue:0,invalid:0};
+ const verifyDue={...clean,status:"RETENTION_VERIFY_ONLY",dueCount:7,removed:undefined};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyDue}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const verifyEmpty={...verifyDue,dueCount:0};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:clean,PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
+
+ // A sanitized success label cannot conceal missing STOP, invalid-row or
+ // hard-deadline fields; the original restricted reader must supply them.
+ for(const field of ["invalid","deletionStopUnresolved","hardOverdue","foreignHardOverdue"]){
+  const incomplete={...clean};delete incomplete[field];
+  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:incomplete}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ }
+ for(const mutation of [
+  {invalid:1},{deletionStopUnresolved:true},{hardOverdue:1},{foreignHardOverdue:-1}
+ ])assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,...mutation}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:{...clean,status:"RETENTION_VERIFY_ONLY",removed:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,providerCalls:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ const foreignIncident={...clean,foreignHardOverdue:2};
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:foreignIncident}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{status:"NO_DUE_WORK",removed:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,deletionStopUnresolved:true}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const failed={lane:"PRIMARY_RETENTION",status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"};
