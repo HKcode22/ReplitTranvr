@@ -189,3 +189,42 @@ test("F026/F048/S029: a valid signed PRE roster without independent field proof 
  assert.equal(observed.status,"PRE_PROOF_SELECTION_HELD");
  assert.equal(observed.selected,1);assert.equal(observed.claimed,0);assert.equal(observed.verified,0);assert.equal(connections,0);
 });
+
+test("F026/F048/W065/S019: committed PRE claims remain accountable when cancellation precedes or interrupts preservation",async()=>{
+ for(const cancelAt of ["claim","first","last"]){
+  const c=new AbortController(),calls=[];
+  const queue={claim:async()=>{
+   if(cancelAt==="claim")c.abort();
+   return {status:"PRE_CLAIMS_COMMITTED",selected:2,claimed:2,privateClaims:[1,2],rejected:0,conflictingMembers:0};
+  },preserve:async n=>{
+   calls.push(n);
+   if(cancelAt==="first"&&n===1||cancelAt==="last"&&n===2)c.abort();
+   return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true};
+  }};
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:c.signal});
+  const result=await tick(),expected=cancelAt==="claim"?0:cancelAt==="first"?1:2;
+  assert.equal(result.claimed,2);assert.equal(result.processed,expected);assert.equal(result.verified,expected);
+  assert.equal(result.unstartedClaims,2-expected);assert.equal(result.queueAcknowledged,expected);
+  assert.equal(result.status,expected===2?"PRE_TICK_COMPLETE":"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+  assert.deepEqual(calls,[1,2].slice(0,expected));
+ }
+});
+test("F026/W065/S019: rejected signed PRE peers survive independently successful claims",async()=>{
+ const c=new AbortController();let writes=0;
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",selected:3,claimed:1,rejected:2,conflictingMembers:1,privateClaims:[1]}),
+  preserve:async()=>{writes++;return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:c.signal});
+ const result=await tick();
+ assert.equal(writes,1);assert.equal(result.verified,1);assert.equal(result.rejected,2);assert.equal(result.conflictingMembers,1);
+ assert.equal(result.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+});
+test("F026/F048/S019: cancellation cannot hide signed proof hold or rejected zero-claim roster",async()=>{
+ for(const status of ["PRE_PROOF_SELECTION_HELD","NO_DUE_WORK"]){
+  const c=new AbortController();
+  const queue={claim:async()=>{c.abort();return {status,selected:2,claimed:0,rejected:2,conflictingMembers:0,privateClaims:["not-for-logs"]}},
+   preserve:async()=>{throw Error("must not preserve")}};
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:c.signal});
+  const result=await tick();assert.equal(result.status,"PRE_PROOF_SELECTION_HELD");assert.equal(result.rejected,2);
+  assert.equal(Object.hasOwn(result,"privateClaims"),false);
+ }
+});
