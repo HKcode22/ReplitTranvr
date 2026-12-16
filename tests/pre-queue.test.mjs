@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -259,4 +259,24 @@ test("F048/S026: reaper refuses revoked admission, wrong grants and ambiguous re
  const stop=new AbortController();stop.abort();
  await assert.rejects(reapProductionPreLeasesOnce({pool:f.pool,assertAdmitted:async()=>true,signal:stop.signal}),/REAPER_ADMISSION/);
  assert.equal(f.counts().mutations,0);
+});
+
+test("F026/F027/S012: scheduled proof isolation accepts only exact member-local pre-claim refusal codes",()=>{
+ for(const code of ["HOLD_P7_SIGNED_PRE_PROOF_EXACT_PERMIT","HOLD_P7_SIGNED_PRE_PROOF_PREPARED_FRAGMENT_SCOPE","HOLD_P7_SIGNED_PRE_PROOF_PROSPECTIVE_WINDOW","HOLD_P7_SIGNED_PRE_PROOF_FIELD_SCOPE","REFUSED_P5_CD_GH_TICK_P7_PRESERVATION_PROOF_WRONG_EXACT_PACKET"]){
+  assert.equal(isMemberLocalPreProofRefusal(Error(code)),true);
+  assert.equal(isMemberLocalPreProofRefusal(Error(code+":private")),false);
+  assert.equal(isMemberLocalPreProofRefusal(Object.assign(Error(code),{code:"42501"})),false);
+ }
+ for(const code of ["HOLD_P7_SIGNED_PRE_PROOF_SIGNATURE","HOLD_P7_SIGNED_PRE_PROOF_PROTECTED_TRUST","HOLD_P7_SIGNED_PRE_PROOF_BASE64","REFUSED_P5_CD_GH_TICK_PHASE6_P7_PRESERVATION_RESOLVER_REQUIRED_BEFORE_QUEUE","transport"]){
+  assert.equal(isMemberLocalPreProofRefusal(Error(code)),false);
+ }
+ assert.equal(isMemberLocalPreProofRefusal("HOLD_P7_SIGNED_PRE_PROOF_EXACT_PERMIT"),false);
+});
+test("F026/F048: only a fully accounted pre-claim proof hold can leave independent scheduled PRE peers running",()=>{
+ const base={schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",preflightHeld:2,claimed:1,verified:1,results:[{taskId:"12",result:"VERIFIED_ON_TIME"}],reaped:[],providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
+ assert.equal(isIndependentPreflightOnlyHold(base),true);
+ assert.equal(isIndependentPreflightOnlyHold({...base,claimed:0,verified:0,results:[]}),true);
+ for(const bad of [{preflightHeld:0},{preflightHeld:97},{verified:0},{reaped:[{}]},{results:[{taskId:"12",result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"}]},{results:[{...base.results[0],confirmedStage14SerializationAbort:true}]},{claimed:2,verified:2,results:[base.results[0],base.results[0]]},{providerCalls:1},{phase6PaidGoGrantedByTick:true}]){
+  assert.equal(isIndependentPreflightOnlyHold({...base,...bad}),false);
+ }
 });

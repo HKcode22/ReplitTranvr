@@ -117,7 +117,8 @@ jobs:
           bash scripts/uv022-integration-plan.sh --connect-retention .uv022-main
           bash scripts/uv022-integration-plan.sh --connect-prepare .uv022-main
           bash scripts/uv022-integration-plan.sh --connect-watchdog .uv022-main
-          test "$(git -C .uv022-main diff --cached --name-only --diff-filter=M | sort | tr '\n' ' ')" = ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml .github/workflows/phase5-primary-fids-expiry-no-provider.yml .github/workflows/phase6-private-later-enrollment.yml scripts/v39_phase5_cd_github_lease_watchdog_once_v39.ts scripts/v39_phase6_private_later_restartable_enrollment_v39.ts scripts/v39_phase6_private_source_one_original_child_github_v39.mjs scripts/v39_phase7_expiry_github_v39.ts "
+          bash scripts/uv022-integration-plan.sh --connect-scheduled-pre .uv022-main
+          test "$(git -C .uv022-main diff --cached --name-only --diff-filter=M | sort | tr '\n' ' ')" = ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml .github/workflows/phase5-primary-fids-expiry-no-provider.yml .github/workflows/phase6-private-later-enrollment.yml scripts/v39_phase5_cd_github_lease_watchdog_once_v39.ts scripts/v39_phase6_private_current_later_pre_schedule_v39.ts scripts/v39_phase6_private_later_restartable_enrollment_v39.ts scripts/v39_phase6_private_source_one_original_child_github_v39.mjs scripts/v39_phase7_expiry_github_v39.ts server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts "
           git -C .uv022-main -c user.name='UV022 offline fixture' -c user.email='uv022-fixture@example.invalid' -c commit.gpgsign=false commit -m "Disposable UV022 compatibility overlay and exact SOURCE/retention/PREPARE/watchdog connections"
           test "$(git -C .uv022-main rev-parse HEAD^)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
           printf '%s\n' "${test_paths[@]}" > .uv022-main-test-paths

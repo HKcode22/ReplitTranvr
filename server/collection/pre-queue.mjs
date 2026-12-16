@@ -295,6 +295,31 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
   }
  });
 }
+// F026/F027/S012: only exact known packet-specific proof refusals can
+// be isolated before any queue claim. Shared trust, signer-key/signature,
+// transport and unexpected errors still fail closed for this invocation.
+const memberLocalProofRefusals=new Set([
+ "HOLD_P7_SIGNED_PRE_PROOF_EXACT_PERMIT",
+ "HOLD_P7_SIGNED_PRE_PROOF_PREPARED_FRAGMENT_SCOPE",
+ "HOLD_P7_SIGNED_PRE_PROOF_PROSPECTIVE_WINDOW",
+ "HOLD_P7_SIGNED_PRE_PROOF_FIELD_SCOPE",
+ "REFUSED_P5_CD_GH_TICK_P7_PRESERVATION_PROOF_WRONG_EXACT_PACKET"
+]);
+export function isMemberLocalPreProofRefusal(error){
+ return error instanceof Error&&error.code===undefined&&memberLocalProofRefusals.has(error.message);
+}
+// This is only the old scheduled tick's no-mutation preflight HOLD.
+// It never grants another attempt for an unknown claim or write.
+export function isIndependentPreflightOnlyHold(report){
+ return !!report&&report.schema==="v39.phase5.cd-gh-bounded-pre-tick.v1"&&
+ report.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY"&&
+ int(report.preflightHeld,1,96)&&int(report.claimed,0,2)&&report.verified===report.claimed&&
+ Array.isArray(report.results)&&report.results.length===report.claimed&&
+ report.results.every(x=>x?.result==="VERIFIED_ON_TIME"&&typeof x.taskId==="string"&&/^[0-9]{1,24}$/.test(x.taskId)&&x.confirmedStage14SerializationAbort===undefined&&x.confirmedStage14IdentityLockAbort===undefined)&&
+ new Set(report.results.map(x=>x.taskId)).size===report.claimed&&
+ Array.isArray(report.reaped)&&report.reaped.length===0&&report.providerCalls===0&&report.paidProviderCalls===0&&report.tasksEnqueued===0&&report.independentScientificFreezeGranted===false&&report.phase6PaidGoGrantedByTick===false;
+}
+
 // Connect to the existing independent lane supervisor: one fresh bounded
 // roster per wake, per-member isolation, no new scheduler or database queue.
 export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal}){

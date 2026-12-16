@@ -160,6 +160,31 @@ UV022_CONNECT_WATCHDOG
   printf '%s\n' "EXISTING_INDEPENDENT_LEASE_WATCHDOG_CONNECTED_NO_GO"
   exit 0
 fi
+# Connect member-local pre-claim proof isolation to the existing scheduled
+# PRE tick and owner. Do not replace the old Stage14 writer or its credentials.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-scheduled-pre" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  T=server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts
+  S=scripts/v39_phase6_private_current_later_pre_schedule_v39.ts
+  test -f "$DEST/server/collection/pre-queue.mjs"
+  test "$(git -C "$DEST" hash-object "$T")" = 73ad8ffa77aadc75be949dd4f8a566f52265831c
+  test "$(git -C "$DEST" hash-object "$S")" = 6ffafac995c5a25bfbb25ad3929123df583c4850
+  node --input-type=module - "$DEST" <<'UV022_CONNECT_SCHEDULED_PRE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const root=process.argv[2],patches=[["server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts","import {createHash} from \"node:crypto\";","import {createHash} from \"node:crypto\";\nimport {isMemberLocalPreProofRefusal} from \"../../collection/pre-queue.mjs\";"],["server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts"," claimed:number;verified:number;\n reaped:Array<{taskId:string;state:string}>;"," claimed:number;verified:number;\n preflightHeld?:number;\n reaped:Array<{taskId:string;state:string}>;"],["server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts"," const claimPackets=projection?.selected??deps.packets;\n const preservation=new Map<string,Phase7PreIntegration>();\n for(const record of claimPackets.values()){\n  const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);\n  if(policy)preservation.set(record.packetSha256,policy);\n }"," const claimPackets=new Map(projection?.selected??deps.packets);\n const preservation=new Map<string,Phase7PreIntegration>();\n const isolate=release.releaseMode===\"PHASE6_APPROVED\"&&env.P5_CD_GH_PRIVATE_LATER_MODE===\"PRIVATE_CURRENT_SCHEDULE\";\n let preflightHeld=0;\n for(const record of claimPackets.values()){\n  try{\n   const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);\n   if(policy)preservation.set(record.packetSha256,policy);\n  }catch(e){\n   if(!isolate||!isMemberLocalPreProofRefusal(e))throw e;\n   // Remove only this exact authenticated member from the claim allowlist.\n   // Never edit its signed bytes, synthesize proof or consume a lease.\n   claimPackets.delete(record.packetSha256);preflightHeld++;\n  }\n }"],["server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts"," status:results.some(x=>x.result!==\"VERIFIED_ON_TIME\")||"," status:preflightHeld>0||results.some(x=>x.result!==\"VERIFIED_ON_TIME\")||"],["server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts","  claimed:tasks.length,\n  verified:results.filter","  claimed:tasks.length,\n  ...(isolate?{preflightHeld}:{}),\n  verified:results.filter"],["scripts/v39_phase6_private_current_later_pre_schedule_v39.ts","import {Client,Pool} from \"pg\";","import {Client,Pool} from \"pg\";\nimport {isIndependentPreflightOnlyHold} from \"../server/collection/pre-queue.mjs\";"],["scripts/v39_phase6_private_current_later_pre_schedule_v39.ts"," let stopped=false,isolatedAbortLanes=0,lookaheadDeferredLanes=0;"," let stopped=false,isolatedAbortLanes=0,lookaheadDeferredLanes=0,preflightOnlyHeldLanes=0,preflightHeldPacketObservations=0;"],["scripts/v39_phase6_private_current_later_pre_schedule_v39.ts","      if(z.status===\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\"){\n       if(canContinueIndependentLaterPreLanes(z))isolatedAbortLanes++;","      preflightHeldPacketObservations+=z.preflightHeld??0;\n      if(z.status===\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\"){\n       if(isIndependentPreflightOnlyHold(z))preflightOnlyHeldLanes++;\n       else if(canContinueIndependentLaterPreLanes(z))isolatedAbortLanes++;"],["scripts/v39_phase6_private_current_later_pre_schedule_v39.ts","   failureCategoryCounts:failureCounts,isolatedAbortLanes,lookaheadDeferredLanes,proofRoutingPacketObservations,","   failureCategoryCounts:failureCounts,isolatedAbortLanes,lookaheadDeferredLanes,proofRoutingPacketObservations,\n   preflightOnlyHeldLanes,preflightHeldPacketObservations,"],["scripts/v39_phase6_private_current_later_pre_schedule_v39.ts","   aggregateCountsMayExcludeUnknownCommits:held>0,","   aggregateCountsMayExcludeUnknownCommits:held>preflightOnlyHeldLanes,"]];
+const files=new Map();
+for(const [path,a,b] of patches){
+ const s=files.get(path)??readFileSync(join(root,path),"utf8");
+ if(s.split(a).length!==2)throw Error("EXACT_SCHEDULED_PRE_INTEGRATION_DRIFT");
+ files.set(path,s.replace(a,b));
+}
+for(const [path,s] of files)writeFileSync(join(root,path),s);
+UV022_CONNECT_SCHEDULED_PRE
+  git -C "$DEST" add -- "$T" "$S"
+  printf '%s\n' "EXISTING_SCHEDULED_PRE_MEMBER_PROOF_ISOLATION_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -216,6 +241,7 @@ bash "$(realpath -- "$0")" --connect-source "$DEST"
 bash "$(realpath -- "$0")" --connect-retention "$DEST"
 bash "$(realpath -- "$0")" --connect-prepare "$DEST"
 bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
+bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="
