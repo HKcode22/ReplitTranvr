@@ -154,6 +154,31 @@ try{
  }}),/BUNDLE_LIVE_ADMISSION_HELD/);
  assert.equal(checks,3);
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ // A durable attempt marker may require readback only. An uncertain
+ // rollback must discard the session, never issue a second terminal SQL.
+ let terminalRollbacks=0,markerCalls=0,markerInserts=0,discarded=0;
+ const markerWriter={connect:async()=>{
+  const c=await writer.connect();return {release:x=>{assert.equal(x,true);discarded++;c.release(x)},query:async(sql,args)=>{
+   if(sql.startsWith("INSERT INTO"))markerInserts++;
+   const r=await c.query(sql,args);
+   if(sql==="ROLLBACK"){terminalRollbacks++;throw Error("fixture lost marker rollback ACK")}
+   return r;
+  }};
+ }};
+ await assert.rejects(settleCanonicalConditionalBundle({...heldInput,writer:markerWriter,claimAttempt:async()=>{markerCalls++;return "RECONCILE_ONLY"}}),/BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY/);
+ assert.deepEqual([terminalRollbacks,markerCalls,markerInserts,discarded],[1,1,0,1]);
+ // A fresh consumed marker cannot authorize a write after cancellation.
+ const markerStop=new AbortController();let cancelledInserts=0;
+ const guardedWriter={connect:async()=>{
+  const c=await writer.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(sql.startsWith("INSERT INTO"))cancelledInserts++;
+   return c.query(sql,args);
+  }};
+ }};
+ await assert.rejects(settleCanonicalConditionalBundle({...heldInput,writer:guardedWriter,signal:markerStop.signal,claimAttempt:async()=>{markerStop.abort();return "FRESH"}}),/BUNDLE_LIVE_ADMISSION_HELD/);
+ assert.equal(cancelledInserts,0);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ console.log("UV022_AUTHENTIC_SETTLEMENT_MARKER_CANCEL_AND_UNKNOWN_ROLLBACK_NO_REPLAY_PASS");
  // Insert a racing exact row with the real restricted writer, then make
  // the original attempt hit the unique key. It must only reconcile.
  const race=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association),raceApproval=h("synthetic race approval");

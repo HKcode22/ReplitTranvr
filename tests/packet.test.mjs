@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle} from "../server/collection/packet.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -181,4 +181,26 @@ test("W075/F048/S019: cancellation after one verified Packet B readback retains 
  assert.equal(r.providerCalls,0);
  assert.equal(readbacks,1);
  assert.equal(writerOpens,0);
+});
+
+test("W075/F048: consumed settlement marker cannot authorize another terminal command or a cancelled insert",async()=>{
+ const s=scope("T-6h"),f=stored(buildCanonicalPreFragment(policy,s,[]),randomUUID());
+ const bundle=buildStandaloneConditionalBundle(policy,f,{policySha256:h("policy"),reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre"),postReceiptSha256:h("post"),preCommitReceiptSha256:h("commit"),committedPostScopeSha256:h("scope"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing"),originalPacketSha256:f.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:0}).bundle;
+ for(const mode of ["rollback","cancel","expired","clock"]){
+  const controller=new AbortController(),trace=[];let writes=0,marker=0,actorReads=0;
+  const pool=ro=>({connect:async()=>({release:x=>{assert.equal(x,true)},query:async(sql)=>{
+   if(!ro)trace.push(sql);
+   if(sql.startsWith("SELECT clock_timestamp() AS at")){
+    const at=new Date();if(!ro){actorReads++;if(actorReads===2&&mode==="expired")at.setTime(Date.now()+120000);if(actorReads===3&&mode==="clock")at.setTime(Date.now()-10000)}
+    return {rowCount:1,rows:[{at,actor:ro?"phase7_bundle_reader_prod20261120":"phase7_bundle_writer_prod20261120",login:ro?"phase7_bundle_reader_prod20261120":"phase7_bundle_writer_prod20261120",db:"neondb",ro:ro?"on":"off",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro}]};
+   }
+   if(!ro&&sql==="ROLLBACK"&&mode==="rollback")throw Error("lost rollback acknowledgement");
+   if(sql.startsWith("INSERT INTO")){writes++;return {rowCount:1,rows:[]}}
+   return {rowCount:0,rows:[]};
+  }})});
+  await assert.rejects(settleCanonicalConditionalBundle({writer:pool(false),reader:pool(true),policy,bundle,approvalSha256:h("approval"),reviewedAtUtc:iso(Date.now()-1000),authorityExpiresAtUtc:iso(Date.now()+60000),signal:controller.signal,liveAdmission:async()=>true,claimAttempt:async()=>{
+   marker++;if(mode==="cancel")controller.abort();return mode==="rollback"?"RECONCILE_ONLY":"FRESH";
+  }}),mode==="rollback"?/BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY/:mode==="cancel"?/BUNDLE_LIVE_ADMISSION_HELD/:mode==="expired"?/BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY/:/BUNDLE_CLOCK_REGRESSION/);
+  assert.equal(marker,1);assert.equal(writes,mode==="clock"?1:0);assert.equal(trace.filter(x=>x==="ROLLBACK").length,1);assert.equal(trace.includes("COMMIT"),false);
+ }
 });

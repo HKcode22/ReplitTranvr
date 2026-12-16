@@ -675,7 +675,7 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  // are required BEFORE consuming the existing durable one-shot marker.
  // A transient writer checkout / BEGIN / actor / admission failure is
  // known not to have attempted a bundle write; it must not strand T6.
- let ack=false,error=null,c,latestClock=priorAt,rollbackKnown=false;
+ let ack=false,error=null,c,latestClock=priorAt,rollbackKnown=false,rollbackAttempted=false;
  try{
   c=await writer.connect();
   await c.query("BEGIN");
@@ -691,23 +691,33 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
    if(disposition==="HOLD")fail("BUNDLE_LIVE_ADMISSION_HELD");
    need(["FRESH","RECONCILE_ONLY"].includes(disposition),"SETTLEMENT_ATTEMPT_DISPOSITION");
    if(disposition==="RECONCILE_ONLY"){
-    await c.query("ROLLBACK");
-    rollbackKnown=true;c.release(true);c=null;
+    rollbackAttempted=true;
+    try{await c.query("ROLLBACK");rollbackKnown=true}
+    catch{fail("BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY")}
+    finally{c.release(true);c=null}
     const read=await readExactBundle(reader,v,false);
     need(clock(read.observedAtUtc)>=priorAt,"BUNDLE_CLOCK_REGRESSION");
     return finish(read,true,false);
    }
+   // The durable marker can involve an independently awaited transaction.
+   // FRESH is not permission to insert after cancellation, STOP or expiry.
+   // A consumed marker remains readback-only on restart even with no INSERT.
+   await admit();
+   latestClock=await bundleActor(c,false,expires);
+   need(latestClock>=at,"BUNDLE_CLOCK_REGRESSION");
+   need(!signal.aborted,"BUNDLE_LIVE_ADMISSION_HELD");
   }
   insertAttempts++;
   const insert=await c.query("INSERT INTO "+bundleTable+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
   need(insert.rowCount===1,"BUNDLE_INSERT_COUNT");
   await admit();
-  latestClock=await bundleActor(c,false,expires);
-  need(latestClock>=at,"BUNDLE_CLOCK_REGRESSION");
+  const finalClock=await bundleActor(c,false,expires);
+  need(finalClock>=latestClock&&finalClock>=at,"BUNDLE_CLOCK_REGRESSION");
+  latestClock=finalClock;
   need(!signal.aborted,"BUNDLE_LIVE_ADMISSION_HELD");
   commitAttempted=true;await c.query("COMMIT");ack=true;
  }catch(e){error=e;}
- finally{if(c){try{if(!commitAttempted){await c.query("ROLLBACK");rollbackKnown=true;}}catch(e){error=e;}finally{c.release(true);}}}
+ finally{if(c){try{if(!commitAttempted&&!rollbackAttempted){rollbackAttempted=true;await c.query("ROLLBACK");rollbackKnown=true;}}catch{error=Error("UV022_PACKET_B_BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY");}finally{c.release(true);}}}
  // A concurrent exact insert is not a reason to issue another INSERT.
  // Only a known rollback following a uniqueness error admits readback.
  if(error&&!commitAttempted){
