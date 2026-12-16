@@ -3,7 +3,21 @@
 // independent restricted database/transport adapters. No extra paid request.
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function exactOutcome(x){
- return x!==null&&typeof x==="object"&&Object.keys(x).sort().join("|")==="packetId|state|targetKind|value"&&uuid.test(x.packetId??"")&&x.targetKind==="provider_schedule_revision_abs_ge_15_min"&&x.state==="observed"&&(x.value===0||x.value===1);
+ // A conditional target must be an exact ordinary JSON value. Accessor,
+ // hidden, inherited or aliased fields cannot certify an irreversible
+ // settlement or independent committed readback.
+ if(!x||typeof x!=="object"||Array.isArray(x)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(x)))return false;
+ const names=["packetId","state","targetKind","value"],keys=Reflect.ownKeys(x);
+ if(keys.length!==names.length||keys.some(k=>typeof k!=="string"||!names.includes(k)))return false;
+ const values={};
+ for(const key of names){
+  const d=Object.getOwnPropertyDescriptor(x,key);
+  if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return false;
+  values[key]=d.value;
+ }
+ return uuid.test(values.packetId??"")&&values.targetKind==="provider_schedule_revision_abs_ge_15_min"&&
+  values.state==="observed"&&(values.value===1||values.value===0&&!Object.is(values.value,-0));
 }
 async function reviewedPost(ref,port,readbackOnly){
  if(typeof ref?.studyId!=="string"||!ref.studyId||typeof ref?.opportunityId!=="string"||!ref.opportunityId||!uuid.test(ref?.packetId??""))return {status:"HOLD_POST_SCOPE",verified:false};

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {settleConditionalPostOnce} from "../server/collection/post.mjs";
+import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "../server/collection/post.mjs";
 const ref={studyId:"fixture",opportunityId:"post",packetId:"12345678-1234-4234-9234-123456789abc"};
 const original={packetId:"12345678-1234-4234-9234-123456789abc",targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1};
 function port(extra={}){return {readReviewedPost:async()=>original,commitReviewedPostOnce:async()=>({status:"COMMITTED"}),readIndependentPost:async()=>({...original}),...extra}}
@@ -33,4 +33,37 @@ test("F042 S006 S013 S039: shared POST selects exact packet and rejects mismatch
  let writes=0,reads=0;const guarded=port({readReviewedPost:async()=>{reads++;return original},commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}}});
  assert.equal((await settleConditionalPostOnce({...ref,packetId:null},guarded)).status,"HOLD_POST_SCOPE");assert.equal(reads,0);
  assert.equal((await settleConditionalPostOnce({...ref,packetId:"22345678-1234-4234-9234-123456789abc"},guarded)).status,"HOLD_POST_SCOPE");assert.equal(writes,0);
+});
+
+
+test("F029/F042/F048/S039: conditional POST rejects hidden fields, getter aliases, prototype drift and negative zero",async()=>{
+ const hidden={...original};Object.defineProperty(hidden,"rawSource",{value:"unapproved",enumerable:false});
+ const getter={...original};Object.defineProperty(getter,"value",{get:()=>1,enumerable:true});
+ const inherited=Object.assign(Object.create({secret:"source"}),original);
+ const disguised=[hidden,getter,inherited,{...original,value:-0}];
+ for(const candidate of disguised){
+  let writes=0;
+  const pre=await settleConditionalPostOnce(ref,port({
+   readReviewedPost:async()=>candidate,
+   commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}}
+  }));
+  assert.equal(pre.status,"HOLD_POST_SCOPE");
+  assert.equal(pre.verified,false);
+  assert.equal(writes,0,"bad reviewed target never starts settlement");
+  const post=await settleConditionalPostOnce(ref,port({
+   readIndependentPost:async()=>candidate,
+   commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}}
+  }));
+  assert.equal(post.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(post.verified,false);
+  assert.equal(writes,1,"unknown post-commit state is not automatically retried");
+  const recovered=await reconcileConditionalPostOnce(ref,port({
+   readIndependentPost:async()=>candidate,
+   commitReviewedPostOnce:async()=>{writes++;throw Error("readback must never write")}
+  }));
+  assert.equal(recovered.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(writes,1);
+ }
+ const healthy=await reconcileConditionalPostOnce(ref,port());
+ assert.equal(healthy.status,"CONDITIONAL_OUTCOME_VERIFIED");
 });
