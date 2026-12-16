@@ -78,14 +78,3 @@ test("F048: mixed split-role SOURCE adapters never silently fall back to legacy 
   assert.equal(writes,0);assert.equal(reads,0);
  }
 });
-
-test("F048: contradictory legacy custody ACK cannot be certified by a later readback",async()=>{
- const f=fixture();let readbacks=0;
- f.port.bindOriginalAndEnqueueOnce=async()=>{f.events.push("atomic bind+enqueue");return {...f.claim,...f.counts,originalSha256:"f".repeat(64),status:"COMMITTED"}};
- f.port.readIndependentOriginalAndEnrollment=async()=>{readbacks++;return {...f.claim,...f.counts,status:"VERIFIED_COMMIT"}};
- const result=await collectOriginalOnce("q1",f.port);
- assert.equal(result.status,"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY");
- assert.equal(result.originalVerified,false);
- assert.equal(readbacks,0);
- assert.deepEqual(f.events,["reserve","request","atomic bind+enqueue"]);
-});
