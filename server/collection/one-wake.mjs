@@ -49,10 +49,16 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   safe[name]=projected;
   try{Promise.resolve(report(projected)).catch(()=>{})}catch{/* reporting cannot affect custody */}
  };
- // All other lanes can make progress independently. Private deletion does
- // NOT race the primary sweep, including when SOURCE or POST is held.
- await Promise.all(names.filter(n=>n!=="PRIVATE_RETENTION").map(execute));
- if(names.includes("PRIVATE_RETENTION")){
+ // Keep independent SOURCE/PRE/POST peers running while private expiry
+ // waits ONLY for the primary receipt. The old all-peer barrier delayed
+ // mandatory private deletion behind unrelated slow network/science work.
+ // No new scheduler, retry or expiry permission: primary is still required.
+ const independent=names.filter(n=>n!=="PRIVATE_RETENTION").map(name=>({
+  name,done:Promise.resolve().then(()=>execute(name))
+ }));
+ const primary=independent.find(x=>x.name==="PRIMARY_RETENTION")?.done;
+ const privateWork=async()=>{
+  if(primary)await primary;
   if(!signal.aborted&&privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)){
    await execute("PRIVATE_RETENTION");
   }else{
@@ -60,7 +66,9 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
    safe.PRIVATE_RETENTION=summarizeRuntimeResult("PRIVATE_RETENTION",actual.PRIVATE_RETENTION);
    try{Promise.resolve(report(safe.PRIVATE_RETENTION)).catch(()=>{})}catch{}
   }
- }
+ };
+ await Promise.all([...independent.map(x=>x.done),
+  ...(names.includes("PRIVATE_RETENTION")?[privateWork()]:[])]);
  const results=names.map(n=>safe[n]?.status);
  return summary(
   results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>receiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":

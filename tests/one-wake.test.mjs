@@ -257,17 +257,48 @@ test("F048: intentional one-wake abort never hides an explicit unknown custody r
  assert.equal(r.lanes.SOURCE.status,"REQUEST_UNCERTAIN_NO_REPLAY");
 });
 
-test("S040: cancelled private retention does not invent a primary failure after verified primary",async()=>{
- const stop=new AbortController(),seen=[];let notifyPrimary;const primaryDone=new Promise(resolve=>{notifyPrimary=resolve});
+test("S040: owner cancellation after clean primary receipt does not start private retention",async()=>{
+ const stop=new AbortController(),seen=[];
  const r=await runOneWakeLanes({signal:stop.signal,lanes:{
-  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");notifyPrimary();return retention()}},
-  PRE:{tick:async()=>{await primaryDone;stop.abort();return {status:"NO_DUE_WORK"}}},
+  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");return retention()}},
   PRIVATE_RETENTION:{tick:async()=>{seen.push("private");throw Error("cancelled private must not run")}}
- }});
+ },report:v=>{if(v.lane==="PRIMARY_RETENTION")stop.abort()}});
  assert.deepEqual(seen,["primary"]);
  assert.equal(r.lanes.PRIMARY_RETENTION.status,"NO_DUE_WORK");
  assert.equal(r.lanes.PRIVATE_RETENTION.status,"LANE_STOPPED");
  assert.equal(r.status,"ONE_WAKE_STOPPED");
+});
+
+test("S008/S040: clean primary retention permits private cleanup while slow SOURCE is still in flight",async()=>{
+ const stop=new AbortController(),seen=[];let releaseSource,notifyPrivate;
+ const sourceGate=new Promise(resolve=>{releaseSource=resolve});
+ const privateStarted=new Promise(resolve=>{notifyPrivate=resolve});
+ const running=runOneWakeLanes({signal:stop.signal,lanes:{
+  SOURCE:{tick:async()=>{seen.push("source-start");await sourceGate;seen.push("source-end");return {status:"NO_DUE_WORK"}}},
+  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");return retention()}},
+  PRIVATE_RETENTION:{tick:async()=>{seen.push("private");notifyPrivate();return retention()}}
+ }});
+ try{
+  await Promise.race([privateStarted,new Promise((_,reject)=>setTimeout(()=>reject(Error("PRIVATE_EXPIRY_BLOCKED_BY_UNRELATED_SOURCE")),1000))]);
+  assert.equal(seen.includes("source-end"),false,"slow SOURCE must not gate private expiry");
+  assert.ok(seen.indexOf("primary")<seen.indexOf("private"),"primary readback first");
+ }finally{releaseSource()}
+ const result=await running;
+ assert.equal(result.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(result.lanes.PRIVATE_RETENTION.status,"NO_DUE_WORK");
+ assert.equal(result.lanes.SOURCE.status,"NO_DUE_WORK");
+});
+
+test("S040: a held primary remains an isolated private deletion veto while SOURCE progresses",async()=>{
+ const order=[];
+ const r=await runOneWakeLanes({signal:signal(),lanes:{
+  SOURCE:{tick:async()=>{order.push("source");return {status:"COLLECTION_TICK_COMPLETE",processed:1}}},
+  PRIMARY_RETENTION:{tick:async()=>{order.push("primary");return retention({status:"RETENTION_REMAINS",dueCount:1})}},
+  PRIVATE_RETENTION:{tick:async()=>{throw Error("private must never touch writer")}}
+ }});
+ assert.ok(order.includes("source"));
+ assert.equal(r.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
+ assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
 });
 
 test("S019/W064: nominal completion cannot hide held signed PRE, POST or pacing peers",async()=>{
