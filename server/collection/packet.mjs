@@ -17,9 +17,39 @@ const statusDomain=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClo
 const identifiers=new Set(["origin_icao","destination_icao","operating_carrier"]);
 
 export function canonicalResearchBytes(x){
- if(x===null||typeof x!=="object"){const s=JSON.stringify(x);need(typeof s==="string","NON_JSON");return s;}
- if(Array.isArray(x))return "["+x.map(canonicalResearchBytes).join(",")+"]";
- return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonicalResearchBytes(x[k])).join(",")+"}";
+ // Research bytes must represent JSON values exactly. JSON.stringify
+ // otherwise aliases NaN/Infinity to null, Date/Map to {}, -0 to 0,
+ // and silently drops symbol keys. Such aliases invalidate digest-based
+ // scientific comparisons and make a false independent readback possible.
+ const seen=new WeakSet();
+ const encode=v=>{
+  if(v===null)return "null";
+  if(typeof v==="number"){need(Number.isFinite(v)&&!Object.is(v,-0),"NON_JSON_NUMBER");return JSON.stringify(v)}
+  if(typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
+  need(typeof v==="object"&&!seen.has(v),"NON_JSON");
+  const array=Array.isArray(v),proto=Object.getPrototypeOf(v);
+  need(array?proto===Array.prototype:proto===Object.prototype||proto===null,"NON_JSON_OBJECT");
+  seen.add(v);
+  try{
+   const keys=Reflect.ownKeys(v);
+   if(array){
+    need(keys.every(k=>k==="length"||typeof k==="string"&&/^(0|[1-9][0-9]*)$/.test(k)&&Number(k)<v.length)&&
+     keys.length===v.length+1,"NON_JSON_ARRAY");
+    return "["+Array.from({length:v.length},(_,i)=>{
+     const d=Object.getOwnPropertyDescriptor(v,String(i));
+     need(d&&Object.hasOwn(d,"value")&&d.enumerable===true,"NON_JSON_ARRAY");
+     return encode(d.value);
+    }).join(",")+"]";
+   }
+   need(keys.every(k=>typeof k==="string"),"NON_JSON_OBJECT");
+   return "{"+keys.sort().map(k=>{
+    const d=Object.getOwnPropertyDescriptor(v,k);
+    need(d&&d.enumerable===true&&Object.hasOwn(d,"value"),"NON_JSON_OBJECT");
+    return JSON.stringify(k)+":"+encode(d.value);
+   }).join(",")+"}";
+  }finally{seen.delete(v)}
+ };
+ return encode(x);
 }
 export const researchDigest=x=>createHash("sha256").update(canonicalResearchBytes(x),"utf8").digest("hex");
 function clock(x){

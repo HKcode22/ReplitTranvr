@@ -99,3 +99,19 @@ test("W075/F048/S019: bounded settlement deferral cannot starve pending readback
  const recovery=await lane.tick();assert.equal(recovery.pending,1);assert.equal(reads,3);assert.equal(writes,2);
  assert.deepEqual(claims,ids);assert.deepEqual(pages,[[],[ids[0]],[ids[0]],[ids[0]],[ids[1]]]);
 });
+
+test("F026/F048: canonical Packet B digests never alias invalid JSON values to valid null or empty objects",()=>{
+ assert.equal(researchDigest({b:[0,null,true],a:"x"}),researchDigest({a:"x",b:[0,null,true]}));
+ assert.equal(researchDigest({v:null}),researchDigest({v:null}));
+ for(const invalid of [
+  {v:NaN},{v:Infinity},{v:-Infinity},{v:-0},{v:new Date(0)},{v:new Map()},[undefined],
+  Array(1),{v:BigInt(1)},{v:()=>0},{v:Symbol("hidden")},
+  Object.assign({v:1},{[Symbol("key")]:5}),
+  Object.defineProperty({},"computed",{enumerable:true,get(){return 1}}),
+  Object.assign([1],{shadow:"ignored"})
+ ]){
+  assert.throws(()=>researchDigest(invalid),/UV022_PACKET_B_NON_JSON/);
+ }
+ const cycle={};cycle.self=cycle;
+ assert.throws(()=>researchDigest(cycle),/UV022_PACKET_B_NON_JSON/);
+});
