@@ -330,6 +330,20 @@ function receiptMatches(lane,b,r){
  if(lane==="primary")return r.schema==="v39.phase5.primary-fids-expiry-receipt.v1"&&["originalsCleared","populationCleared","tombstones"].every(k=>r[k]===b[k])&&r.nonemptyPrimaryReceiptVerified===b.nonempty;
  return r.schema==="v39.phase6.private-epoch-expiry-receipt.v1"&&r.committedAggregateReceiptFound===b.nonempty&&(!b.nonempty||(r.observedAtUtc===b.observedAtUtc&&privateCounts.every(k=>r[k]===b[k])&&(!Object.hasOwn(b,"hardDueAtSweep")||r.hardDueAtSweep===b.hardDueAtSweep)));
 }
+// Preserve the already-reviewed legacy bounded-backlog continuation:
+// only eight full 32-original batches, each with acknowledged COMMIT,
+// independently matched tombstones and exact inventory conservation.
+// A status string, external report or copied object cannot authorize
+// private expiry. The evidence stays process-local and carries no raw IDs.
+const verifiedPrimaryBacklogs=new WeakSet();
+export function hasVerifiedPrimaryBoundedBacklog(result){
+ return result!==null&&typeof result==="object"&&verifiedPrimaryBacklogs.has(result);
+}
+function exactPrimaryInventory(v){
+ return count(v.liveOriginals)&&v.liveOriginals>=v.due&&v.unboundLiveOriginals===0&&
+  v.completeRetentionDeploymentVerified===false&&v.backupOrPitrVerified===false&&
+  v.invalid===0&&v.deletionStopUnresolved===false;
+}
 // Instantiate only after the existing protected expiry actor/function/ACL
 // commissioning check has authenticated exact installed functions and TLS.
 // No new deletion authority; no live entrypoint is enabled by this module.
@@ -357,7 +371,17 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   try{before=await status()}catch{return {status:"RETENTION_STATUS_UNAVAILABLE",removed:0};}
   let current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
   const seenRuns=new Set();
-  const report=s=>({status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid});
+  let backlogProof=lane==="primary"&&limit===32&&maxBatches===8&&exactPrimaryInventory(before);
+  const report=s=>{
+   const result={status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid};
+   if(s==="RETENTION_REMAINS"&&backlogProof&&batches===8&&removed===256&&current.due>0&&
+      before.due===removed+current.due&&before.liveOriginals===removed+current.liveOriginals){
+    // The backlog remains a reportable incident, not a clean wake.
+    verifiedPrimaryBacklogs.add(result);
+    return Object.freeze(result);
+   }
+   return result;
+  };
   if(before.deletionStopUnresolved||before.invalid)return report("RETENTION_HOLD");
   for(let i=0;i<maxBatches&&current.due>0;i++){
    const authorized=await admission();
@@ -392,6 +416,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    // The exact sweep is independently receipt-verified. Only a read-only
    // transport failure is retryable; a malformed census still holds this
    // lane, as does a regressed clock or private claims count below.
+   const prior=current;
    let statusPayload;
    try{statusPayload=await read("status",scope)}catch(e){
     // Only positive transport/timeout/serialization evidence warrants a
@@ -408,6 +433,11 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    try{current=expiryStatus(lane,statusPayload);}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)||lane==="private"&&current.claims<batch.claimsPreserved){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(lane==="primary"){
+    backlogProof=backlogProof&&ack&&batch.originalsCleared===32&&
+     batch.objectDeletions===0&&batch.completeRetentionDeploymentVerified===false&&batch.backupOrPitrVerified===false&&
+     exactPrimaryInventory(current)&&prior.due===batch.originalsCleared+batch.remainingEligibleAtCutoff&&
+     current.due===batch.remainingEligibleAtCutoff&&current.hard===batch.remainingHardDueAtCutoff&&
+     prior.liveOriginals===batch.originalsCleared+current.liveOriginals;
     deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
     if(batch.originalsCleared>0){
      if(!Object.hasOwn(batch,"earliestClearedHardDeadlineUtc"))predeadlineUnproven=true;
@@ -812,12 +842,17 @@ export function sourcePacingTargetMs(p,maxResponseAndPersistSeconds,headroomSeco
 // provider spacing. Fresh DB/STOP/budget checks still govern dispatch.
 export function planProductionSourceWake(entries,observedMs,headroomSeconds){
  if(!Array.isArray(entries)||entries.length>96||!Number.isSafeInteger(observedMs)||![5,15].includes(headroomSeconds))fail("SOURCE_WAKE_SCOPE");
- const ready=[],future=[];let waiting=0,invalidPacing=0,nextTargetMs=null;
+ const ready=[],future=[],seen=new Set();let waiting=0,invalidPacing=0,nextTargetMs=null;
  for(const x of entries){
   const p=x?.binding;
   if(!bindings.has(p)||p.kind!=="SOURCE"||!["PREPARED","ACTIVE"].includes(x.state)||!Number.isSafeInteger(x.reviewNotAfterMs)){invalidPacing++;continue;}
+  // A source wake is selected by the exact signed physical-request digest,
+  // never an optional display/queue key. Ignore duplicate entries rather
+  // than allocating two worker slots for one irreversible opportunity.
+  if(x.opportunityId!==undefined&&x.opportunityId!==p.physicalRequestSha256||seen.has(p.physicalRequestSha256)){invalidPacing++;continue;}
   let target;try{target=sourcePacingTargetMs(p,x.maxResponseAndPersistSeconds,headroomSeconds)}catch{invalidPacing++;continue;}
   if(observedMs>=Math.min(p.end,x.reviewNotAfterMs)||target>=x.reviewNotAfterMs){invalidPacing++;continue;}
+  seen.add(p.physicalRequestSha256);
   const item={entry:x,target,deadline:Math.min(p.end,x.reviewNotAfterMs)};
   if(target<=observedMs)ready.push(item);
   else{
@@ -825,8 +860,11 @@ export function planProductionSourceWake(entries,observedMs,headroomSeconds){
    if(x.state==="PREPARED")future.push(item);
   }
  }
- ready.sort((a,b)=>a.deadline-b.deadline||a.target-b.target||a.entry.opportunityId.localeCompare(b.entry.opportunityId));
- future.sort((a,b)=>a.target-b.target||a.deadline-b.deadline||a.entry.opportunityId.localeCompare(b.entry.opportunityId));
+ // Always sort by the authenticated binding, even when an optional
+ // opportunityId is omitted by a protected due-work adapter.
+ const byDigest=(a,b)=>a.entry.binding.physicalRequestSha256.localeCompare(b.entry.binding.physicalRequestSha256);
+ ready.sort((a,b)=>a.deadline-b.deadline||a.target-b.target||byDigest(a,b));
+ future.sort((a,b)=>a.target-b.target||a.deadline-b.deadline||byDigest(a,b));
  return {entries:[...ready,...future].map(x=>x.entry),ready:ready.length,waiting,invalidPacing,nextTargetMs};
 }
 // This is the actual one-query SOURCE child composition, not a second
@@ -1334,6 +1372,13 @@ async function detachedPostWakeClock({sourcePool,assertCommissioned,signal,prefi
  }catch{return {status:signal.aborted?"COLLECTION_STOPPED":prefix+"_CLOCK_UNAVAILABLE"}}
 }
 
+// A recovered, independently verified HTTP receipt is known. Every other
+// no-replay child status still needs durable reconciliation and must never
+// become a clean acquisition wake after an empty follow-up selection.
+export const detachedPostOutcomeNeedsReconciliation=status=>
+ typeof status==="string"&&status.endsWith("_NO_REPLAY")&&
+ status!=="DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY";
+
 // W069/S039: automatic detached acquisition uses fresh independently signed
 // route wires, the actual restricted clock and the same physical ledger.
 // The reader is the commissioned temporary-custody transport; it must not
@@ -1420,7 +1465,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      // A lost reservation/review write is lane-wide uncertain until durable
      // restart reconciliation. Other member-local known terminal outcomes
      // do not stop independent peers or force another provider call.
-     if(["RESERVATION_UNKNOWN_NO_REPLAY","POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY","POST_EXECUTION_UNKNOWN_NO_REPLAY"].includes(key))uncertain=true;
+     if(detachedPostOutcomeNeedsReconciliation(key))uncertain=true;
     }
    }
    return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};

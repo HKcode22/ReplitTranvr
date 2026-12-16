@@ -17,9 +17,39 @@ const statusDomain=["Unknown","Expected","EnRoute","CheckIn","Boarding","GateClo
 const identifiers=new Set(["origin_icao","destination_icao","operating_carrier"]);
 
 export function canonicalResearchBytes(x){
- if(x===null||typeof x!=="object"){const s=JSON.stringify(x);need(typeof s==="string","NON_JSON");return s;}
- if(Array.isArray(x))return "["+x.map(canonicalResearchBytes).join(",")+"]";
- return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonicalResearchBytes(x[k])).join(",")+"}";
+ // Research bytes must represent JSON values exactly. JSON.stringify
+ // otherwise aliases NaN/Infinity to null, Date/Map to {}, -0 to 0,
+ // and silently drops symbol keys. Such aliases invalidate digest-based
+ // scientific comparisons and make a false independent readback possible.
+ const seen=new WeakSet();
+ const encode=v=>{
+  if(v===null)return "null";
+  if(typeof v==="number"){need(Number.isFinite(v)&&!Object.is(v,-0),"NON_JSON_NUMBER");return JSON.stringify(v)}
+  if(typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
+  need(typeof v==="object"&&!seen.has(v),"NON_JSON");
+  const array=Array.isArray(v),proto=Object.getPrototypeOf(v);
+  need(array?proto===Array.prototype:proto===Object.prototype||proto===null,"NON_JSON_OBJECT");
+  seen.add(v);
+  try{
+   const keys=Reflect.ownKeys(v);
+   if(array){
+    need(keys.every(k=>k==="length"||typeof k==="string"&&/^(0|[1-9][0-9]*)$/.test(k)&&Number(k)<v.length)&&
+     keys.length===v.length+1,"NON_JSON_ARRAY");
+    return "["+Array.from({length:v.length},(_,i)=>{
+     const d=Object.getOwnPropertyDescriptor(v,String(i));
+     need(d&&Object.hasOwn(d,"value")&&d.enumerable===true,"NON_JSON_ARRAY");
+     return encode(d.value);
+    }).join(",")+"]";
+   }
+   need(keys.every(k=>typeof k==="string"),"NON_JSON_OBJECT");
+   return "{"+keys.sort().map(k=>{
+    const d=Object.getOwnPropertyDescriptor(v,k);
+    need(d&&d.enumerable===true&&Object.hasOwn(d,"value"),"NON_JSON_OBJECT");
+    return JSON.stringify(k)+":"+encode(d.value);
+   }).join(",")+"}";
+  }finally{seen.delete(v)}
+ };
+ return encode(x);
 }
 export const researchDigest=x=>createHash("sha256").update(canonicalResearchBytes(x),"utf8").digest("hex");
 function clock(x){
@@ -453,6 +483,119 @@ async function readExactBundle(pool,v,allowAbsent){
   return {state,observedAtUtc:new Date(after).toISOString()};
  }finally{try{if(!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
 }
+
+// Phase 7B P7-0 structural audit, not scientific acceptance or a release.
+// No source data, persistent identity mapping, model training or test-label
+// distribution is exposed. A conditional target is not physical gate-out.
+export function auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc}){
+ need(policies.has(policy)&&Array.isArray(fragments)&&Array.isArray(bundles)&&fragments.length+bundles.length<=4096&&sha(conditionalPolicySha256),"RESEARCH_QA_SCOPE");
+ need(clock(observedAtUtc)<clock(policy.contract.researchExpiryUtc),"RESEARCH_QA_EXPIRED");
+ canonicalResearchBytes({fragments,bundles});
+ const rows=new Map(),groups=new Map(),fragmentPackets=new Map(),bundlePackets=new Map(),targets=new Set();
+ let duplicateFragments=0,duplicateBundles=0;
+ const remember=(map,key,digest,why)=>{
+  if(map.has(key)){need(map.get(key)===digest,why);return false}
+  map.set(key,digest);return true;
+ };
+ const add=(group,row,settled)=>{
+  const g=groups.get(group)??{split:row.split,cohort:row.cohortBucket,horizons:new Map()};
+  need(g.split===row.split&&g.cohort===row.cohortBucket,"RESEARCH_QA_CROSS_SPLIT_GROUP");
+  need(!g.horizons.has(row.horizon)||g.horizons.get(row.horizon)===row.releaseRowId,"RESEARCH_QA_GROUP_HORIZON_CONFLICT");
+  g.horizons.set(row.horizon,row.releaseRowId);groups.set(group,g);
+  const pre=settled?{...row,censoring:"not_due",qualityFlags:row.qualityFlags&~0x10000000}:row;
+  const digest=researchDigest(pre),old=rows.get(row.releaseRowId);
+  need(!old||(old.group===group&&old.digest===digest),"RESEARCH_QA_ROW_CONFLICT");
+  if(!old)rows.set(row.releaseRowId,{group,digest,row:pre});
+ };
+ for(const f of fragments){
+  need(exact(f,["groupId","contractSha256","profileSha256","packetSha256","packet"]),"RESEARCH_QA_FRAGMENT_SHAPE");
+  const row=validateCanonicalPreFragment(policy,f);
+  if(!remember(fragmentPackets,f.packet.packetId,researchDigest(f),"RESEARCH_QA_FRAGMENT_PACKET_CONFLICT")){duplicateFragments++;continue}
+  add(f.groupId,row,false);
+ }
+ for(const b of bundles){
+  const v=validateCanonicalConditionalBundle(policy,b);
+  need(b.conditional.policySha256===conditionalPolicySha256,"RESEARCH_QA_TARGET_POLICY");
+  if(!remember(bundlePackets,v.packetId,v.bundleSha256,"RESEARCH_QA_BUNDLE_CONFLICT")){duplicateBundles++;continue}
+  for(const row of b.packet.rows)add(v.packetId,row,true);
+  const id=b.conditional.rows[0].releaseRowId;
+  need(!targets.has(id),"RESEARCH_QA_DUPLICATE_TARGET");targets.add(id);
+ }
+ const splits=Object.fromEntries(["train","validation","test"].map(s=>[s,{groups:0,rows:0,conditionalEnvelopeRows:0,withoutConditionalEnvelope:0,horizons:{"T-24h":0,"T-6h":0,"T-90m":0}}]));
+ const developmentFeatureMissingness=Object.fromEntries(policy.contract.features.map(f=>[f.name,{observed:0,missing:0}]));
+ // These are observed retained day buckets, not an eligible denominator
+ // or proof that each signed day produced a usable scientific observation.
+ // Preserve the original 20/5/6 chronological split in one bounded audit.
+ const distinctDays={train:new Set(),validation:new Set(),test:new Set()};
+ for(const g of groups.values()){
+  splits[g.split].groups++;
+  distinctDays[g.split].add(g.cohort);
+ }
+ for(const [split,expectedDays] of [["train",20],["validation",5],["test",6]]){
+  splits[split].expectedStudyDayBuckets=expectedDays;
+  splits[split].distinctRetainedDayBuckets=distinctDays[split].size;
+  splits[split].unrepresentedStudyDayBuckets=expectedDays-distinctDays[split].size;
+ }
+ for(const [id,{row}] of rows){
+  const s=splits[row.split];s.rows++;s.horizons[row.horizon]++;
+  if(targets.has(id))s.conditionalEnvelopeRows++;else s.withoutConditionalEnvelope++;
+  if(row.split!=="test")for(const f of policy.contract.features)developmentFeatureMissingness[f.name][row.missingness[f.name]?"missing":"observed"]++;
+ }
+ // P7-0 reproducibility without opening the held-out test target. This
+ // fingerprint binds the reviewed profile, exact group/row membership,
+ // feature/missingness bytes and whether a conditional envelope exists.
+ // It intentionally excludes the conditional outcome value and any claimed
+ // physical label. This is NOT an approved dataset/release fingerprint.
+ const structuralFingerprintSha256=researchDigest({
+  schema:"v39.uv022.p7-structural-only.v1",
+  reviewSha256:policy.reviewSha256,
+  conditionalPolicySha256,
+  rows:[...rows.entries()].map(([releaseRowId,{group,digest}])=>({
+   groupId:group,releaseRowId,rowSha256:digest,
+   conditionalEnvelopePresent:targets.has(releaseRowId)
+  })).sort((a,b)=>a.releaseRowId<b.releaseRowId?-1:a.releaseRowId>b.releaseRowId?1:0)
+ });
+ const dispositionCounts={REVIEWED_DERIVED_BUCKET:0,INDEPENDENT_SOURCE_EXACT_LANE:0,PURPOSE_BOUND_REFERENCE_LANE:0,LONG_TERM_RIGHTS_REQUIRED:0};
+ for(const d of policy.dispositions)dispositionCounts[d.disposition]++;
+ return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
+}
+
+// Exact restricted V0116 readback of a caller-selected independently
+// reviewed batch. No database-wide scan, raw source read, or new grants.
+// Scope and approval digests come from the protected scientific receiver.
+export async function auditRetainedConditionalResearch({reader,policy,entries,conditionalPolicySha256,assertCommissioned,signal}){
+ need(policies.has(policy)&&Array.isArray(entries)&&entries.length>=1&&entries.length<=96&&sha(conditionalPolicySha256)&&typeof reader?.connect==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RESEARCH_READBACK_SCOPE");
+ canonicalResearchBytes(entries);
+ const selected=entries.map(e=>{
+  need(exact(e,["bundle","approvalSha256"])&&sha(e.approvalSha256),"RESEARCH_READBACK_ENTRY");
+  const v=validateCanonicalConditionalBundle(policy,e.bundle);
+  need(e.bundle.conditional.policySha256===conditionalPolicySha256,"RESEARCH_QA_TARGET_POLICY");
+  return {...v,approvalSha256:e.approvalSha256,bundle:structuredClone(e.bundle)};
+ });
+ need(unique(selected.map(e=>e.packetId)),"RESEARCH_READBACK_DUPLICATE_PACKET");
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ need(await admitted(),"RESEARCH_READBACK_ADMISSION");
+ const c=await reader.connect();let rolled=false,out;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
+  const expiry=clock(policy.contract.researchExpiryUtc),before=await bundleActor(c,true,expiry);
+  out=auditCanonicalResearch({policy,fragments:[],bundles:selected.map(e=>e.bundle),conditionalPolicySha256,observedAtUtc:new Date(before).toISOString()});
+  need(!signal.aborted,"RESEARCH_READBACK_STOPPED");
+  const q=await c.query("SELECT b.packet_id::text AS packet_id,b.bundle_sha256,b.approval_sha256,b.row_count,b.research_expiry_utc,b.payload_bytes FROM "+bundleTable+" b JOIN unnest($1::uuid[],$2::text[],$3::text[]) AS r(packet_id,bundle_sha256,approval_sha256) ON b.packet_id=r.packet_id AND b.bundle_sha256=r.bundle_sha256 AND b.approval_sha256=r.approval_sha256 WHERE b.research_expiry_utc>clock_timestamp() AND octet_length(b.payload_bytes) BETWEEN 1 AND 196608",[selected.map(e=>e.packetId),selected.map(e=>e.bundleSha256),selected.map(e=>e.approvalSha256)]);
+  need(q?.rowCount===selected.length&&Array.isArray(q.rows)&&q.rows.length===selected.length&&unique(q.rows.map(z=>z.packet_id)),"RESEARCH_READBACK_MISSING_OR_CONFLICT");
+  const byId=new Map(q.rows.map(z=>[z.packet_id,z]));
+  for(const v of selected){
+   const z=byId.get(v.packetId);
+   need(z&&z.bundle_sha256===v.bundleSha256&&z.approval_sha256===v.approvalSha256&&z.row_count===v.rowCount&&dbIso(z.research_expiry_utc)===v.researchExpiryUtc&&Buffer.isBuffer(z.payload_bytes)&&z.payload_bytes.equals(Buffer.from(v.bytes)),"RESEARCH_READBACK_CONFLICT");
+  }
+  const after=await bundleActor(c,true,expiry);need(after>=before&&after-before<=120000&&!signal.aborted,"RESEARCH_READBACK_CLOCK_OR_STOP");
+  await c.query("ROLLBACK");rolled=true;
+ }finally{try{if(!rolled)await c.query("ROLLBACK")}finally{c.release(true)}}
+ need(await admitted(),"RESEARCH_READBACK_ADMISSION");
+ return freeze({...out,status:"P7_QA_EXACT_BUNDLE_READBACK_NO_GO",storageReadbackVerified:true,readbackBundles:selected.length});
+}
+
 // This is the existing protected caller's storage boundary. It receives a
 // bundle and approval digest FROM the authenticated scientific receiver.
 // It does not sign, infer rights, or accept provider rows as authority.
@@ -561,15 +704,22 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    const excludedDeferred=new Set(deferred);
    try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...excludedDeferred])],signal})}catch{return finish(signal.aborted?"POST_STOPPED":"POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return finish("POST_STOPPED");
-   if(!Array.isArray(entries)||entries.length>limit||Array.from(entries).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return finish("POST_SETTLEMENT_SELECTION_INVALID");
+   // The protected signed selector may return usable peers alongside a
+   // bounded count of invalid/conflicting approvals. Absence of a usable
+   // entry is not evidence that all signed settlement work is finished.
+   const missing=entries?.unverified??0;
+   if(!Array.isArray(entries)||entries.length>limit||!Number.isSafeInteger(missing)||missing<0||missing+entries.length>limit||
+    Array.from(entries).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return finish("POST_SETTLEMENT_SELECTION_INVALID");
    out.selected=entries.length;
+   out.unverified=missing;
    deferred.clear();
    if(!entries.length){
     // The bounded selection intentionally skips local unresolved attempts
     // for one wake. This is not evidence that the durable attempt was
     // reconciled, or that an authority-held candidate ceased to exist.
     const pendingReadback=pending.size>0,authorityDeferred=excludedDeferred.size>0;
-    return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":"NO_DUE_WORK");
+    return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":
+     out.unverified?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK");
    }
    const candidates=new Map(),conflicts=new Set();
    for(const raw of entries){
@@ -626,7 +776,14 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    }
    // Keep successful independent settlements, but do not present a
    // partially rejected or uncertain page as a clean entire wake.
-   return finish(signal.aborted?"POST_STOPPED":out.unverified||out.rejected||out.conflicts||out.locallyHeld||pending.size||excludedDeferred.size?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"POST_TICK_COMPLETE");
+   // A stopped session after a verified readback may still contain
+   // selected, unattempted peers. Keep the successful bundle and surface
+   // unfinished scientific work; do not mislabel it a clean POST_STOPPED
+   // or silently reenter a write on restart.
+   const partial=out.unverified||out.rejected||out.conflicts||out.locallyHeld||pending.size||
+    excludedDeferred.size||signal.aborted&&out.processed>0&&out.processed<entries.length;
+   return finish(partial?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":
+    signal.aborted&&out.processed===0?"POST_STOPPED":"POST_TICK_COMPLETE");
   }finally{running=false}
  }});
 }

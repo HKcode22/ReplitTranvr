@@ -60,7 +60,7 @@ test("PRE_REVIEW is accepted by the existing supervisor and a failing review doe
   signal:controller.signal,
   lanes:{
    PRE_REVIEW:{intervalMs:10,tick:async()=>{reviewed++;throw Error("fixture review failure")}},
-   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{retained++;controller.abort();return {status:"NO_DUE_WORK"}}}
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{retained++;controller.abort();return {status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}}}
   },
   wait:async()=>{}
  });
@@ -100,4 +100,13 @@ test("F026/F048: PREPARE report preserves bounded enrollment missingness, not pr
   memberHeld:-1,conflictingMembers:1.5,duplicate:Infinity,acknowledgedInCurrentScan:"4"
  });
  for(const name of ["memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan"])assert.equal(Object.hasOwn(malformed,name),false);
+});
+
+test("F026/F048/S019: signed roster failures are visible independently of successful PRE queue counts",async()=>{
+ const {workerReceiptConcern}=await import("../server/collection/worker.mjs");
+ const r=summarizeRuntimeResult("PRE",{status:"PRE_TICK_COMPLETE",verified:1,rosterRejected:2,rosterHeldShards:1,rosterConflictingMembers:1,rosterHeldDomains:1,rosterElapsedOrExpired:5,rosterDeferredShards:3,rosterDeferredMembers:9,selection:{packetSha256:"SECRET"}});
+ assert.equal(r.verified,1);assert.equal(r.rosterRejected,2);assert.equal(r.rosterHeldShards,1);assert.equal(r.rosterConflictingMembers,1);assert.equal(r.rosterHeldDomains,1);
+ assert.equal(r.rosterElapsedOrExpired,5);assert.equal(r.rosterDeferredShards,3);assert.equal(r.rosterDeferredMembers,9);
+ assert.equal(workerReceiptConcern(r),true);assert.equal(Object.hasOwn(r,"selection"),false);
+ assert.equal(workerReceiptConcern({status:"PRE_TICK_COMPLETE",rosterDeferredMembers:9,rosterElapsedOrExpired:5}),false);
 });

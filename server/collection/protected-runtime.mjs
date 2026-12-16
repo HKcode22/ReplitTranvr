@@ -2,8 +2,12 @@
 // scientific approval format, credential scope, or paid scheduler.
 // The exact owner-supplied role-contract pin is independent of the input.
 import {createHash} from "node:crypto";
+import {isDeepStrictEqual} from "node:util";
+import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
+import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
+export {privateRetentionAfterVerifiedPrimary};
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
@@ -17,7 +21,8 @@ const aliases=Object.freeze({
  FRAGMENT_READER:"FRAGMENT_READER",POST_REVIEW:"POST_REVIEW",POST_RESERVE:"POST_RESERVE",
  PRIMARY_WRITER:"RETENTION_WRITER",PRIMARY_READER:"RETENTION_READER",
  PRIVATE_WRITER:"RETENTION_WRITER",PRIVATE_READER:"RETENTION_READER",
- BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER",POST_SCOPED:"POST_SCOPED"
+ BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER",POST_SCOPED:"POST_SCOPED",
+ RESEARCH_EXPIRY_READER:"RESEARCH_EXPIRY_READER",RESEARCH_EXPIRY_WRITER:"RESEARCH_EXPIRY_WRITER"
 });
 const validated=new WeakSet();
 const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))deepFreeze(v);Object.freeze(x)}return x};
@@ -262,8 +267,37 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
  };
 }
 
+// Snapshot the selected capabilities, not the underlying signed policy
+// or live admission callbacks. Both the native host and direct role binder
+// use this same plain-own-data boundary. A later change to the caller's
+// top-level selection (or nested retention lane map) cannot add a lane.
+const collectorInputs=["source","prepare","pre","preReview","preAttestation","post","postRecovery","postReview","postSettlement","retention"];
+function ownLaneSelection(value,allowed){
+ if(!value||typeof value!=="object"||Array.isArray(value))return null;
+ const proto=Object.getPrototypeOf(value);
+ if(proto!==Object.prototype&&proto!==null)return null;
+ const descriptors=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(descriptors);
+ const snapshot=Object.create(null);
+ for(const key of keys){
+  const d=descriptors[key];
+  if(typeof key!=="string"||!allowed.includes(key)||!d.enumerable||!("value" in d))return null;
+  snapshot[key]=d.value;
+ }
+ return snapshot;
+}
+export function snapshotProtectedCollectorInputs(inputs){
+ const selected=ownLaneSelection(inputs,collectorInputs);
+ if(!selected)return null;
+ if(selected.retention!==undefined&&selected.retention!==null){
+  const retention=ownLaneSelection(selected.retention,["primary","private","research"]);
+  if(!retention)return null;
+  selected.retention=Object.freeze(retention);
+ }
+ return Object.freeze(selected);
+}
 export function bindProtectedCollectorInputs(ports,inputs){
- need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs&&typeof inputs==="object","BIND_INPUT");
+ inputs=snapshotProtectedCollectorInputs(inputs);
+ need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs,"BIND_INPUT");
  const out={},held=[];
  const bind=(name,make)=>{try{out[name]=make()}catch{held.push(name)}};
  if(inputs.source)bind("source",()=>{
@@ -302,6 +336,34 @@ export function bindProtectedCollectorInputs(ports,inputs){
    return createProtectedPreReviewPublicationTick({issue,publish,signal,limit:p.limit});
   }};
  });
+ // Scoped optional scientific review: the protected signer is bound to
+ // SOURCE/fragment readers; the distinct immutable publisher is bound
+ // only to DAY_READER + REVIEW_PUBLISHER. Signing secrets never enter
+ // the publication adapter or any operator report.
+ for(const [name,kind,issuerMode,publisherMode] of [
+  ["preAttestation","PRE_ATTESTATION","ISSUE_DETACHED_PRE_ATTESTATION","PUBLISH_DETACHED_PRE_ATTESTATION"],
+  ["postReview","POST_REVIEW","ISSUE_DETACHED_SETTLEMENT_SWEEP","PUBLISH_DETACHED_SETTLEMENT"]
+ ]){
+  if(!inputs[name])continue;
+  bind(name,()=>{
+   const x=inputs[name],p=x.issue,u=x.publication;
+   need(only(x,["issue","publication","intervalMs"])&&Number.isSafeInteger(x.intervalMs)&&x.intervalMs>=1&&x.intervalMs<=2147483647&&p&&u&&
+    Number.isSafeInteger(p.limit)&&p.limit>=1&&p.limit<=96&&
+    typeof p.assertCommissioned==="function"&&typeof u.assertCommissioned==="function"&&
+    only(u,["trust","policy","associationTrust","assertCommissioned"])&&
+    isDeepStrictEqual(p.policy,u.policy)&&isDeepStrictEqual(p.associationTrust,u.associationTrust),
+    "DETACHED_SIGNED_REVIEW_CONFIG");
+   for(const k of ["reviewedCodeSha","manifestSha256","rightsSha256","expectedReaderSessionLogin"]){
+    need(typeof p.trust?.[k]==="string"&&p.trust[k]===u.trust?.[k],"DETACHED_SIGNED_REVIEW_TRUST");
+   }
+   need(typeof ports.expectedLogin==="function"&&p.trust.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&
+    u.trust.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_SIGNED_REVIEW_LOGINS");
+   return {intervalMs:x.intervalMs,createTick:signal=>
+    createProtectedSignedReviewTick({kind,limit:p.limit,signal,
+     issue:bindProtectedConditionalBundleRole(ports,issuerMode,p,signal),
+     publish:bindProtectedConditionalBundleRole(ports,publisherMode,u,signal)})};
+  });
+ }
  if(inputs.post)bind("post",()=>{
   const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];
   // Protected production must use actual stored review transport. Do not
@@ -338,10 +400,21 @@ export function bindProtectedCollectorInputs(ports,inputs){
  for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){
   try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
  }
+ // Research expiry does not borrow primary/private credentials: distinct
+ // exact-SQL-catalog-checked Phase 7 roles are mandatory for each mode.
+ if(inputs.retention&&Object.hasOwn(inputs.retention,"research")&&inputs.retention.research!==undefined){
+  try{
+   const x=inputs.retention.research,writing=x?.mode==="APPLY_DUE_ONLY";
+   need(only(x,["mode","intervalMs","limit","maxBatches","maxDurationMs","assertCommissioned"])&&
+    ["VERIFY_ONLY","APPLY_DUE_ONLY"].includes(x.mode)&&typeof x.assertCommissioned==="function",
+    "RESEARCH_EXPIRY_SCOPE");
+   const names=["RESEARCH_EXPIRY_READER",...(writing?["RESEARCH_EXPIRY_WRITER"]:[])];
+   retention.research={...x,reader:ports.get("RESEARCH_EXPIRY_READER"),
+    ...(writing?{writer:ports.get("RESEARCH_EXPIRY_WRITER")}:{}),
+    assertCommissioned:combined(ports,names,x.assertCommissioned)};
+  }catch{held.push("research_retention")}
+ }
  if(Object.keys(retention).length)out.retention=retention;
- // The existing primary/private credentials are not authorized research
- // retention actors. Never silently discard an explicitly requested lane.
- if(inputs.retention&&Object.hasOwn(inputs.retention,"research")&&inputs.retention.research!==undefined)held.push("research_retention");
  return Object.freeze({configuration:Object.freeze(out),held:Object.freeze(held),releaseReady:false});
 }
 export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report,wait}){
@@ -358,7 +431,7 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
    result.status;
   // An unavailable protected role must be visible in per-lane readiness,
   // including an independently requested research-retention contract.
-  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",postReview:"POST_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
   const readiness={...result.readiness};
   for(const name of bound.held)if(heldLane[name])readiness[heldLane[name]]="CONFIGURATION_HELD";
   return Object.freeze({...result,status,readiness:Object.freeze(readiness),configurationHeld:bound.held,releaseReady:false});
@@ -373,11 +446,6 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
 // backlog proof. This summary does NOT contain that full proof; refuse
 // to invent it. Historical deadline incidents alone do not erase a
 // verified clean current inventory, and remain visible in the aggregate.
-export function privateRetentionAfterVerifiedPrimary(primary){
- return primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
-  primary.invalid===0&&primary.deletionStopUnresolved===false&&
-  primary.hardOverdue===0&&primary.foreignHardOverdue===0;
-}
 export async function runAdmittedRetentionWake({admission,endpointSha256,verifyActor,signal}){
  need(admission&&typeof admission.apply==="boolean"&&typeof admission.writerUrl==="string"&&typeof admission.readerUrl==="string"&&sha(endpointSha256)&&typeof verifyActor==="function"&&typeof signal?.aborted==="boolean","RETENTION_ADMISSION");
  const ext=admission.privateExpiry;
@@ -405,17 +473,17 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
   }finally{await Promise.allSettled([writer?.end(),reader?.end()].filter(Boolean))}
  };
  const runSafely=async x=>{
-  try{return summarizeRuntimeResult(x.name,await runLane(x))}
-  catch{return summarizeRuntimeResult(x.name,{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})}
+  try{return await runLane(x)}
+  catch{return {status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"}}
  };
  // No concurrent primary/private mutation: preserve the existing
  // production main's primary-before-private deletion/STOP ordering.
- const primary=await runSafely(lanes[0]),out={PRIMARY_RETENTION:primary};
+ const primary=await runSafely(lanes[0]),out={PRIMARY_RETENTION:summarizeRuntimeResult("PRIMARY_RETENTION",primary)};
  if(lanes.length===2){
   const x=lanes[1];
-  out.PRIVATE_RETENTION=x.apply&&!privateRetentionAfterVerifiedPrimary(primary)?
-   summarizeRuntimeResult(x.name,{status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}):
-   await runSafely(x);
+  out.PRIVATE_RETENTION=summarizeRuntimeResult(x.name,x.apply&&!privateRetentionAfterVerifiedPrimary(primary)?
+   {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}:
+   await runSafely(x));
  }
  return summarizeAdmittedRetentionWake(out);
 }

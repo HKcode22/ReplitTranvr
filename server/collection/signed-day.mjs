@@ -569,7 +569,8 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   return makeLaterPreInput(rest,calendar===undefined?null:compileLaterCalendar(calendar,rest.trust));
  }
  function makeLaterPreInput(config,calendar,readRoster=readProductionSignedLaterPreRoster,successStatus="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO"){
-  const {pool,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
+  const {pool,maxActiveDays=31,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
+  need(int(maxActiveDays,1,31),"LATER_ACTIVE_DAY_BOUND");
   need(!automatic||(stable.runDayIndex===undefined&&stable.shardIndex===undefined&&["ENROLLMENT","PRE_EXECUTION"].includes(stable.selectionPurpose)),"CALENDAR_INPUT_SCOPE");
   let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map(),memberCursors=new Map();
   return Object.freeze({
@@ -578,9 +579,10 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
     allowed.clear();lastSelection=null;if(signal.aborted)return [];
     running=true;
     try{
-     let r,calendarDeadline=Infinity;
+     let r,calendarDeadline=Infinity,activeDays=0,deferredDays=0;
      if(automatic){
-      const now=await laterCalendarClock(pool,stable.trust),days=activeLaterDays(calendar,now);
+      const now=await laterCalendarClock(pool,stable.trust),allDays=activeLaterDays(calendar,now),days=allDays.slice(0,maxActiveDays);
+      activeDays=days.length;deferredDays=allDays.length-days.length;
       if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
       const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
       // A failed restricted roster read must not consume this active
@@ -597,7 +599,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
-     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
+     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,activeDays,deferredDays,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
      need(r.status===successStatus&&int(r.selected,0,96),"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
      need(!automatic||r.selected>0||r.heldShards===0&&r.conflictingMembers===0,"LATER_ROSTER_HELD");
      if(signal.aborted)return [];
@@ -625,6 +627,74 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   });
  }
 
+ // Native current enrollment has the existing two-day, four-shard,
+ // 384-member bound. A short-lived scheduled process must not reset to
+ // the same first 96 members on every invocation. Each page uses the
+ // existing signed reader and stores only its exact ephemeral authority.
+ export function createStoredProductionEnrollmentInput(config){
+  const {calendar,...rest}=config;
+  return makeEnrollmentInput(rest,compileLaterCalendar(calendar,rest.trust));
+ }
+ function makeEnrollmentInput({scope,...rest},compiled){
+  const stableScope=structuredClone(scope);
+  const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2},compiled);
+  let allowed=new Map(),running=false,last=null;
+  return Object.freeze({
+   async readReviewedEntries({limit,signal}){
+    need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running,"ENROLLMENT_INPUT_SCOPE");
+    allowed.clear();last=null;if(signal.aborted)return [];
+    running=true;
+    try{
+     const entries=new Map(),pages=new Set(),shards=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map();
+     let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false;
+     for(let i=0;i<4&&entries.size<limit&&!signal.aborted;i++){
+      let selected,failed=false;
+      try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal});}
+      catch{failed=true;selected=[];}
+      if(signal.aborted)break;
+      const page=reader.selectionSummary();
+      // A checkout failure has no observed page and must not be mistaken
+      // for a signed empty roster. Leave it for the next ordinary wake.
+      if(!page){readFailed=true;break;}
+      lastPage=page;
+      if(page.activeDays===0){if(!failed)successful++;else readFailed=true;break;}
+      const key=String(page.runDayIndex)+":"+String(page.shardIndex);
+      deferredDays=Math.max(deferredDays,page.deferredDays??0);
+      // A repeated unavailable/empty day is not a reason to skip the next
+      // independent shard on the other day. Spend no more than four reads.
+      if(pages.has(key)){if(page.activeDays<=1)break;continue;}
+      pages.add(key);days.add(page.runDayIndex);
+      if(page.shardIndex!==null)shards.add(key);
+      if(failed)heldDays.add(page.runDayIndex);else successful++;
+      rejected+=page.rejected??0;elapsedOrExpired+=page.elapsedOrExpired??0;
+      // Whole-day registry conflict/hold counts are not additive across
+      // repeated shard reads. Keep the highest observed count per day.
+      const prior=dayCounts.get(page.runDayIndex)??{heldShards:0,conflictingMembers:0,eligibleShards:0,observedShards:0};
+      dayCounts.set(page.runDayIndex,{heldShards:Math.max(prior.heldShards,page.heldShards??0),conflictingMembers:Math.max(prior.conflictingMembers,page.conflictingMembers??0),eligibleShards:Math.max(prior.eligibleShards,(page.deferredShards??0)+Number(page.shardIndex!==null)),observedShards:prior.observedShards+Number(page.shardIndex!==null)});
+      for(const e of selected){
+       const a=await reader.authenticatePacket({...e,scope:stableScope});
+       need(a?.authenticated===true&&Number.isSafeInteger(a.validUntilMs),"ENROLLMENT_PAGE_AUTHORITY");
+       const previous=allowed.get(e.packetSha256);
+       if(previous===undefined)entries.set(e.packetSha256,e);
+       allowed.set(e.packetSha256,previous===undefined?a.validUntilMs:Math.min(previous,a.validUntilMs));
+      }
+      if(page.activeDays<=1&&(page.deferredShards??0)===0)break;
+     }
+     if(signal.aborted){allowed.clear();return [];}
+     const counts=[...dayCounts.values()];
+     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",selected:entries.size,selectedDays:days.size,selectedShards:shards.size,unavailableDays:heldDays.size,deferredDays,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+Math.max(0,v.eligibleShards-v.observedShards),0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
+     need(successful>0,"ENROLLMENT_PAGES_UNAVAILABLE");
+     return [...entries.values()];
+    }finally{running=false;}
+   },
+   selectionSummary(){return last;},
+   async authenticatePacket({bytes,packetSha256,scope}){
+    const until=allowed.get(packetSha256);
+    return !running&&Number.isSafeInteger(until)&&isDeepStrictEqual(scope,stableScope)&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
+   }
+  });
+ }
+
  // The same current roster input can select native/conditional T24
  // registries under the exact original calendar and signed policy. This
  // provides authenticated input only; the distinct V0081 witness writer
@@ -648,15 +718,19 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    async readReviewedEntries(opts){
     need(!running,"PRE_DOMAIN_INPUT_OVERLAP");running=true;current=null;last=null;
     const first=next;next=(next+1)%inputs.length;const held=[];let available=0;
+    const counts={rejected:0,heldShards:0,conflictingMembers:0,elapsedOrExpired:0,deferredShards:0,deferredMembers:0,unavailableDays:0,deferredDays:0};
+    const observe=reader=>{const v=reader.selectionSummary();for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
     try{
      for(let i=0;i<inputs.length&&!opts.signal.aborted;i++){
       const [domain,reader]=inputs[(first+i)%inputs.length];
-      let entries;try{entries=await reader.readReviewedEntries(opts);available++;}catch{held.push(domain);continue;}
+      let entries;try{entries=await reader.readReviewedEntries(opts);available++;}catch{observe(reader);held.push(domain);continue;}
+      observe(reader);
+      if(reader.selectionSummary()?.heldDomains?.length)held.push(domain);
       if(entries.length){
-       current=reader;last=Object.freeze({...reader.selectionSummary(),selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
+       current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
       }
      }
-     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0});
+     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0,...counts});
      need(available>0||opts.signal.aborted,"PRE_DOMAINS_UNAVAILABLE");return [];
     }finally{running=false;}
    },
@@ -699,7 +773,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const input=purpose=>{
    const c={pool:readerPool,trust,scope,selectionPurpose:purpose,...(purpose==="PRE_EXECUTION"?{prospectiveTiming}: {})};
    const t24Enabled=!!t24Review&&(purpose==="ENROLLMENT"||t24Execution);
-   const later=makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
+   const later=purpose==="ENROLLMENT"?makeEnrollmentInput(c,compiled):makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
    return combinePreInputs(later,t24);
   };
   // Separate ephemeral roster authority and selection cursors for each
@@ -707,12 +781,23 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const lane=(tick,intervalMs,reader,execution=false)=>Object.freeze({intervalMs,tick:async()=>{
    const result=await tick();
    const selection=reader.selectionSummary();
-   return {...result,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
+   // The signed transport and the queue have different denominators.
+   // Keep both; a rejected/held peer must not invalidate a valid commit,
+   // but cannot disappear when the selected batch itself is clean.
+   const counts={};
+   for(const [key,name] of [["rejected","rosterRejected"],["heldShards","rosterHeldShards"],["conflictingMembers","rosterConflictingMembers"],["elapsedOrExpired","rosterElapsedOrExpired"],["deferredShards","rosterDeferredShards"],["deferredMembers","rosterDeferredMembers"],["unavailableDays","rosterUnavailableDays"],["deferredDays","rosterDeferredDays"],["selectedDays","rosterSelectedDays"],["selectedShards","rosterSelectedShards"]]){
+    if(Number.isSafeInteger(selection?.[key])&&selection[key]>=0)counts[name]=selection[key];
+   }
+   if(Array.isArray(selection?.heldDomains))counts.rosterHeldDomains=selection.heldDomains.length;
+   const held=counts.rosterRejected>0||counts.rosterHeldShards>0||counts.rosterConflictingMembers>0||counts.rosterHeldDomains>0||counts.rosterUnavailableDays>0;
+   const status=held&&["NO_DUE_WORK","PRE_TICK_COMPLETE","ENROLLMENT_TICK_COMPLETE","PRE_STOPPED","ENROLLMENT_STOPPED"].includes(result.status)?
+    (execution?"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED":"ENROLLMENT_ROSTER_PARTIAL_RECONCILIATION_REQUIRED"):result.status;
+   return {...result,...counts,status,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
   }});
   const lanes={};
   if(enrollment){
    const enroll=input("ENROLLMENT");
-   const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:96,signal});
+   const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:384,signal});
    lanes.PREPARE=lane(prepareTick,prepareIntervalMs,enroll);
   }
   if(preservation){
@@ -759,16 +844,10 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
      const byDay=new Map();
      for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
      const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
-     const verified=new Map();
-     observedMs=utc(due.observedDbClockUtc);
-     for(const a of all){
-      if(a.status!=="fulfilled"||a.value.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue;}
-      const at=utc(a.value.observedDbClockUtc);
-      need(at>=utc(due.observedDbClockUtc),"SOURCE_WAKE_CLOCK_REGRESSION");
-      observedMs=Math.max(observedMs,at);
-      heldShards+=a.value.heldShards;conflicts+=a.value.conflictingMembers;
-      for(const x of a.value.privateEntries){need(!verified.has(x.opportunityId),"SOURCE_CROSS_DAY_DUPLICATE");verified.set(x.opportunityId,x);}
-     }
+     const pages=reconcileAuthenticatedSourcePages(all,due.observedDbClockUtc);
+     const {verified}=pages;
+     observedMs=pages.observedMs;unavailableDays=pages.unavailableDays;
+     heldShards=pages.heldShards;conflicts=pages.conflicts;
      const ordered=due.privateCandidates.flatMap(x=>{
       const child=verified.get(x.queryDigestSha256);return child?[{...child,state:x.state}]:[];
      });authenticated=ordered.length;
@@ -805,6 +884,35 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
  }});
 }
 
+
+// The signed-day batch and the due selector share the one physical request
+// digest. Keep verified days independent: a failed or clock-regressed day
+// cannot erase unrelated eligible peers, while a duplicate physical identity
+// cannot silently select a first-match original. This is read-only.
+export function reconcileAuthenticatedSourcePages(results,initialClockUtc){
+ need(Array.isArray(results)&&typeof initialClockUtc==="string","SOURCE_PAGE_SCOPE");
+ const earliest=utc(initialClockUtc),verified=new Map(),ambiguous=new Set();
+ let observedMs=earliest,unavailableDays=0,heldShards=0,conflicts=0;
+ for(const page of results){
+  const v=page?.status==="fulfilled"?page.value:null;
+  if(v?.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue}
+  let at;
+  try{at=utc(v.observedDbClockUtc)}catch{unavailableDays++;continue}
+  if(at<earliest||!Array.isArray(v.privateEntries)||v.privateEntries.some(x=>!sha(x?.opportunityId)||x?.binding?.physicalRequestSha256!==x.opportunityId)){
+   unavailableDays++;continue;
+  }
+  observedMs=Math.max(observedMs,at);
+  heldShards+=v.heldShards;
+  conflicts+=v.conflictingMembers;
+  for(const x of v.privateEntries){
+   const key=x.opportunityId;
+   if(ambiguous.has(key))continue;
+   if(verified.has(key)){verified.delete(key);ambiguous.add(key);conflicts++;continue}
+   verified.set(key,x);
+  }
+ }
+ return {verified,observedMs,unavailableDays,heldShards,conflicts};
+}
 
 // Existing V0106 immutable signed-review transport: common exact custody
 // for lane receipts and field proofs. No separate archive or storage table.
@@ -1220,7 +1328,7 @@ export function createProductionDetachedPostRouteReader(config){
     const sql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
     const q=await c.query(sql,[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit]);
     need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
-    const rows=[];
+    const rows=[];let invalidRows=0;
     for(const v of q.rows){
      try{
       need(v.logical_path.startsWith(settlementPathPrefix(kind)),"DETACHED_SETTLEMENT_PATH");
@@ -1232,7 +1340,7 @@ export function createProductionDetachedPostRouteReader(config){
       const candidate=json(Buffer.from(signed.payloadBase64,"base64"),100,16000),ref={reference:candidate.reference,runDayIndex:candidate.runDayIndex};
       need(compiled.logicalPath(t,kind,ref)===v.logical_path,"DETACHED_SETTLEMENT_PATH_DRIFT");
       rows.push({ref,...authenticateStoredReviewRow(v,compiled,kind,ref,v.logical_path,now)});
-     }catch{/* Invalid/expired signed peer is local; no authority inferred. */}
+     }catch{invalidRows++;/* Invalid signed peer is not an empty archive. */}
     }
     const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
     rollback=true;await c.query("ROLLBACK");
@@ -1241,7 +1349,7 @@ export function createProductionDetachedPostRouteReader(config){
     // A successful archive snapshot is not a completed selection. Advance
     // only when its consumer finishes the subsequent read-only checks;
     // transient failures must not skip a short-lived approval.
-    return {rows:rows.filter(v=>final<v.expiry),observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
+    return {rows:rows.filter(v=>final<v.expiry),invalidRows,observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
    }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   };
  }
@@ -1263,7 +1371,12 @@ export function createProductionDetachedPostRouteReader(config){
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
-    if(!rows.length){page.advance();return []}
+    if(!rows.length){
+     // Bad signed rows are not proof of an empty page. The next ordinary
+     // scan may read them after owner-side repair; no marker is claimed.
+     need(page.invalidRows===0,"DETACHED_SETTLEMENT_UNVERIFIED_PAGE");
+     page.advance();return [];
+    }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     // A signed settlement approval with no independently retained PRE
@@ -1286,6 +1399,11 @@ export function createProductionDetachedPostRouteReader(config){
     if(!await admitted(callerSignal)){selected.clear();need(false,"DETACHED_SETTLEMENT_SELECTION_HELD")}
     page.advance();
     for(const {checked} of selected.values())out.push(mode==="SETTLE"?{mode:"SETTLE",...checked}:{mode:"RECONCILE_ONLY",bundle:checked.bundle,approvalSha256:checked.approvalSha256});
+    // A valid peer can settle even if another signed approval is invalid,
+    // conflicting or lacks its retained fragment. Carry only the aggregate
+    // count across the existing bounded receiver; no source identity or
+    // private member detail leaves the protected selector.
+    Object.defineProperty(out,"unverified",{value:page.invalidRows+rows.length-selected.size,enumerable:false});
     return out;
    }finally{running=false}
   };
@@ -1373,23 +1491,31 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
  const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
  return async()=>{
   need(!running,"DETACHED_POST_SWEEP_OVERLAP");running=true;
-  const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
+  const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,notDue:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
   const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
   try{
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    let page;
    try{page=await scan(limit)}
    catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
-   out.selected=page.rows.length;
+   out.selected=page.rows.length+page.invalidRows;
+   out.unverified=page.invalidRows;
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    if(!page.rows.length){page.advance();return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
+   out.notDue=page.rows.length-due.length;
    if(!due.length){page.advance();return finish()}
    const selected=new Map(due.map(x=>[compiled.logicalPath(compiled.t,settlementKind,x.ref),x.ref]));
    let presence,routes;
    try{
     presence=await readStoredReviewBatch(readerPool,compiled,settlementKind,selected,signal,page.observedAtMs,true);
     if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
+    need(presence.length===selected.size,"DETACHED_POST_SWEEP_PRESENCE_COUNT");
+    out.alreadyVerified=presence.filter(x=>x.state==="VERIFIED").length;
+    out.unverified+=presence.filter(x=>x.state==="UNVERIFIED").length;
+    // Existing exact verified approvals and not-due peers need no original
+    // POST read. A conflicting archive path is unverified, never absent.
+    if(!presence.some(x=>x.state==="ABSENT")){page.advance();return finish()}
     routes=await readRoutes({limit:routePins.length,observedAtUtc:new Date(page.observedAtMs).toISOString(),signal});
    }catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
    // Presence is tied to the exact study-day/archive path, not a bare group.

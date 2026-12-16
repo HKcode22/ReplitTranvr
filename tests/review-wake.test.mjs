@@ -1,0 +1,128 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
+import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
+const sig=()=>new AbortController().signal;
+const opaque=(kind,rows)=>Object.defineProperty({status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:rows.length,issued:rows.length,unverified:0,providerCalls:0,databaseWrites:0},"privateWires",{value:rows,enumerable:false});
+const ref=n=>({runDayIndex:14,reference:{id:"ref-"+n}});
+const wire=n=>({payloadBase64:"signed"+n,signatureBase64:"proof"+n});
+test("F026: PRE association publishes verified signed proof without leaking member",async()=>{
+ const members=[{...ref(1),member:{privateFlight:"secret"},wire:wire(1)}],seen=[];
+ const tick=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>opaque("PRE_ATTESTATION",members),publish:async x=>{seen.push(x);return {status:"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}},limit:4,signal:sig()});
+ const r=await tick();
+ assert.equal(r.status,"PRE_ATTESTATION_PUBLISHED_VERIFIED");assert.equal(r.published,1);assert.equal(r.insertAttempts,1);
+ assert.deepEqual(seen,members);assert.equal(JSON.stringify(r).includes("secret"),false);assert.equal(r.physicalGateOutVerified,false);
+});
+test("F042: conflicting signed POST proofs for one path cannot double-publish",async()=>{
+ const x={...ref(1),wire:wire(1)},y={...ref(1),wire:wire(2)},z={...ref(3),wire:wire(3)},seen=[];
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[x,y,z]),publish:async e=>{seen.push(e);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}},limit:5,signal:sig()});
+ const r=await tick();assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");assert.equal(r.published,1);assert.equal(r.rejected,2);assert.deepEqual(seen,[z]);
+});
+test("F048: unknown POST write does not retry and healthy peer publishes",async()=>{
+ let invoked=0;const rows=[{...ref(1),wire:wire(1)},{...ref(2),wire:wire(2)}];
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",rows),publish:async()=>{invoked++;if(invoked===1)throw Error("lost ACK");return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false,commitAcknowledged:false}},limit:3,signal:sig()});
+ const r=await tick();assert.equal(invoked,2);assert.equal(r.published,1);assert.equal(r.unverified,1);assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+});
+test("F026: missing and partial issuer evidence cannot be misreported as empty",async()=>{
+ let writes=0;const pub=async()=>{writes++;throw Error("must not publish")};
+ const held=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>({status:"DETACHED_PRE_ATTESTATION_HOLD",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0}),publish:pub,limit:4,signal:sig()});
+ assert.equal((await held()).status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");
+ const partial=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>Object.defineProperty({status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:2,issued:0,unverified:2,providerCalls:0,databaseWrites:0},"privateWires",{value:[]}),publish:pub,limit:4,signal:sig()});
+ assert.equal((await partial()).status,"SIGNED_REVIEW_ISSUER_PARTIAL");assert.equal(writes,0);
+});
+test("S019: optional association and post review lanes are isolated from broken paid peers",async()=>{
+ const signal=sig(),plan=assembleProductionRuntime({signal,preAttestation:{intervalMs:100,createTick:()=>async()=>({status:"NO_DUE_WORK"})},postReview:{intervalMs:100,createTick:()=>async()=>({status:"NO_DUE_WORK"})},post:{},pre:{}});
+ assert.equal(plan.readiness.PRE_ATTEST,"ASSEMBLED_NOT_COMMISSIONED");assert.equal(plan.readiness.POST_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(plan.readiness.PRE,"CONFIGURATION_HELD");assert.equal(plan.readiness.POST_ACQUIRE,"CONFIGURATION_HELD");
+ const x=await runOneWakeLanes({lanes:{PRE_ATTEST:plan.lanes.PRE_ATTEST,POST_REVIEW:plan.lanes.POST_REVIEW},signal});
+ assert.equal(x.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
+});
+
+test("F026/F042: empty page requires actual empty private wire projection, not merely zero counters",async()=>{
+ const good=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[]),publish:async()=>{throw Error("no publish")},limit:4,signal:sig()});
+ assert.equal((await good()).status,"NO_DUE_WORK");
+ const invalid=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>({
+  status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0
+ }),publish:async()=>{throw Error("no publish")},limit:4,signal:sig()});
+ assert.equal((await invalid()).status,"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
+});
+
+test("F042/S019: verified existing and not-due POST approvals are not missing evidence",async()=>{
+ const run=async (rows,counts)=>createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:8,signal:sig(),
+  issue:async()=>Object.defineProperty({...opaque("POST_REVIEW",rows),...counts},"privateWires",{value:rows}),
+  publish:async()=>({status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true})})();
+ const idle=await run([],{selected:3,alreadyVerified:2,notDue:1});
+ assert.equal(idle.status,"NO_DUE_WORK");assert.equal(idle.alreadyVerified,2);assert.equal(idle.notDue,1);
+ const mixed=await run([{...ref(1),wire:wire(1)}],{selected:4,alreadyVerified:2,notDue:1});
+ assert.equal(mixed.status,"POST_REVIEW_PUBLISHED_VERIFIED");assert.equal(mixed.verifiedInserts,1);assert.equal(mixed.databaseWrites,undefined);
+ assert.equal((await run([],{selected:1,alreadyVerified:2})).status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");
+ assert.equal((await run([],{selected:1,unverified:1})).status,"SIGNED_REVIEW_ISSUER_PARTIAL");
+});
+test("F048: reordered signed reference keys cannot bypass duplicate publication fence",async()=>{
+ const a={reference:ref(1).reference,runDayIndex:14},b={runDayIndex:14,reference:ref(1).reference};
+ let writes=0;
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[{reference:a,wire:wire(1)},{reference:b,wire:wire(2)}]),publish:async()=>{writes++;throw Error("no write")},limit:4,signal:sig()});
+ const r=await tick();assert.equal(r.rejected,2);assert.equal(writes,0);
+});
+
+test("F048/S039: signed review only accepts coherent insert and COMMIT/readback outcomes",async()=>{
+ const cases=[
+  {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",insertAttempted:true,commitAcknowledged:true,accepted:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",insertAttempted:false,commitAcknowledged:false,accepted:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED",insertAttempted:true,commitAcknowledged:false,accepted:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",insertAttempted:false,commitAcknowledged:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",insertAttempted:true,commitAcknowledged:false},
+  {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",insertAttempted:true,commitAcknowledged:false},
+  {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",insertAttempted:false,commitAcknowledged:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED",insertAttempted:false,commitAcknowledged:false},
+  {status:"DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED",insertAttempted:true,commitAcknowledged:true}
+ ];
+ for(const p of cases){
+  let writes=0;
+  const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[{...ref(1),wire:wire(1)}]),
+   publish:async()=>{writes++;return {...p,verified:true}},limit:2,signal:sig()});
+  const out=await tick();
+  assert.equal(writes,1,"publisher invoked once, no uncertain-write replay");
+  assert.equal(out.published,p.accepted?1:0,p.status+":"+p.insertAttempted+":"+p.commitAcknowledged);
+  assert.equal(out.unverified,p.accepted?0:1,p.status);
+  assert.equal(out.status,p.accepted?"POST_REVIEW_PUBLISHED_VERIFIED":"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+  assert.equal(out.verifiedInserts,p.accepted&&p.insertAttempted?1:0);
+ }
+});
+
+test("F048/S019: cancellation during signed publication retains confirmed peer and unprocessed work",async()=>{
+ for(const kind of ["PRE_ATTESTATION","POST_REVIEW"]){
+  const stop=new AbortController(),items=[{...ref(1),...kind==="PRE_ATTESTATION"?{member:{opaque:"one"}}:{},wire:wire(1)},
+   {...ref(2),...kind==="PRE_ATTESTATION"?{member:{opaque:"two"}}:{},wire:wire(2)}];
+  let calls=0;
+  const r=await createProtectedSignedReviewTick({kind,limit:2,signal:stop.signal,
+   issue:async()=>opaque(kind,items),
+   publish:async()=>{calls++;stop.abort();return {
+    status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED":"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",
+    verified:true,insertAttempted:true,commitAcknowledged:true
+   }}
+  })();
+  assert.equal(calls,1);
+  assert.equal(r.published,1);
+  assert.equal(r.insertAttempts,1);
+  assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+  assert.equal(r.physicalGateOutVerified,false);
+ }
+});
+test("F048: cancellation with lost publisher ACK is reconciliation, but stopping before first write is clean",async()=>{
+ const stop=new AbortController(),items=[{...ref(1),wire:wire(1)}];
+ const unknown=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:2,signal:stop.signal,
+  issue:async()=>opaque("POST_REVIEW",items),
+  publish:async()=>{stop.abort();throw Error("lost COMMIT ack")}
+ })();
+ assert.equal(unknown.unverified,1);
+ assert.equal(unknown.published,0);
+ assert.equal(unknown.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+ const early=new AbortController(),paused=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:2,signal:early.signal,
+  issue:async()=>{early.abort();return opaque("POST_REVIEW",items)},
+  publish:async()=>{throw Error("no write allowed")}
+ })();
+ assert.equal(paused.status,"SIGNED_REVIEW_STOPPED");
+ assert.equal(paused.insertAttempts,0);
+});

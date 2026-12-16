@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -266,7 +266,7 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  const enrollOnly=createProductionLaterPreLanes({...config,prePool:undefined,sourcePool:undefined,fragmentReader:undefined,fieldProofTrust:undefined,sourceReadTrust:undefined},["PREPARE"]);
  assert.deepEqual(Object.keys(enrollOnly),["PREPARE"]);
  const enrolledOnly=await enrollOnly.PREPARE.tick();
- assert.equal(enrolledOnly.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(enrolledOnly.newlyRegistered,0);assert.equal(enrolledOnly.rejected,2);assert.equal(enrolledOnly.processed,0);assert.equal(enrolledOnly.providerCalls,0);assert.equal(enrolledOnly.selection.selected,2);
+ assert.equal(enrolledOnly.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(enrolledOnly.newlyRegistered,0);assert.equal(enrolledOnly.rejected,2);assert.equal(enrolledOnly.selection.selected,2);
  const preOnly=createProductionLaterPreLanes({...config,preparePool:undefined,assertEnrollmentCommissioned:undefined},["PRE"]);
  assert.deepEqual(Object.keys(preOnly),["PRE"]);
  const preservedOnly=await preOnly.PRE.tick();
@@ -274,12 +274,15 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  assert.equal(writerOpens,0);
  const lanes=createProductionLaterPreLanes(config),reports=[];
  const result=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),report:(name,r)=>{reports.push([name,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
- assert.equal(result.PREPARE.status,"LANE_STOPPED");assert.equal(result.PRE.status,"LANE_STOPPED");
+ assert.equal(result.PREPARE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ // PRE independently saw no claimable work; cancellation after both reports
+ // must not invent a failed PRE preservation attempt.
+ assert.equal(result.PRE.status,"LANE_STOPPED");
  const pre=reports.find(x=>x[0]==="PRE")[1],enroll=reports.find(x=>x[0]==="PREPARE")[1];
  // The synthetic fixture packets deliberately lack scientific permit
  // material. Transport is genuine; they must not become enrolled tasks.
  assert.equal(pre.claimed,0);assert.equal(pre.verified,0);
- assert.equal(enroll.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.rejected,2);assert.equal(enroll.processed,0);assert.equal(enroll.providerCalls,0);assert.equal(enroll.selection.selected,2);
+ assert.equal(enroll.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.rejected,2);assert.equal(enroll.selection.selected,2);
  assert.equal(writerOpens,0);assert.ok(!JSON.stringify(reports).includes(s.packetsOnly[0].content_sha256));
 });
 
@@ -360,7 +363,7 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  assert.equal(opens,0);
  const tampered=stored();tampered[0].review_wire_bytes[20]^=1;
  const held=createProductionLaterPreLanes({...conf,readerPool:fixture({head:bothHead,packets:[...laterData.packets,...tampered]}).pool});
- await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(opens,0);
+ await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(other.rosterHeldDomains,1);assert.equal(opens,0);
 });
 
 test("C009/W064: protected proof actor binds only authenticated read roles and rejects publisher or paid capability",async()=>{
@@ -401,4 +404,50 @@ test("W076/S024: later PRE execution discovery honors the exact prospective earl
  assert.equal((await open({prospectiveTiming}).readReviewedEntries(opts)).length,2);
  route.notBeforeUtc=iso(T+1000);
  assert.equal((await open({prospectiveTiming}).readReviewedEntries(opts)).length,0);
+});
+
+test("S019/F034: signed SOURCE page isolation preserves verified peers without first-match duplicated paid requests",()=>{
+ const first=hash("source query on independently admitted day one"),other=hash("other verified source query");
+ const selectedAt=iso(T),later=iso(T+50),earlier=iso(T-1);
+ const entry=id=>({opportunityId:id,binding:{physicalRequestSha256:id}});
+ const page=(items,at=later)=>({status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:at,
+  privateEntries:items.map(entry),heldShards:0,conflictingMembers:0}});
+ const results=[
+  {status:"rejected",reason:Error("fixture other day unavailable")},
+  page([first,other]),
+  page([first]),
+  page([hash("clock regression must stay held")],earlier)
+ ];
+ const outcome=reconcileAuthenticatedSourcePages(results,selectedAt);
+ assert.equal(outcome.unavailableDays,2);
+ assert.equal(outcome.conflicts,1);
+ assert.equal(outcome.verified.has(first),false,"duplicate original cannot be paid");
+ assert.equal(outcome.verified.has(other),true,"independent verified peer survives");
+ assert.equal(outcome.verified.size,1);
+ assert.equal(outcome.observedMs,T+50);
+ const invalid=reconcileAuthenticatedSourcePages([{
+  status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:later,
+   privateEntries:[{opportunityId:first,binding:{physicalRequestSha256:other}}],heldShards:0,conflictingMembers:0}
+ }],selectedAt);
+ assert.equal(invalid.unavailableDays,1);
+ assert.equal(invalid.verified.size,0);
+});
+
+test("F026/F048 S019: a fresh bounded PREPARE owner reads the independent signed day after an unavailable earlier day",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),policy=JSON.parse(calendar.policyBytes);
+ const planned=JSON.parse(calendar.dayPlans[16]);
+ planned.templates=planned.templates.map(t=>({...t,scheduledRequestUtc:iso(T-60000),earliestPlannedCutoffUtc:iso(T+60000),serviceWindowEndUtc:iso(T+21600000+180000)}));
+ calendar.dayPlans[16]=Buffer.from(JSON.stringify(planned));policy.dayPlanSha256s[16].sha256=hash(calendar.dayPlans[16]);calendar.policyBytes=Buffer.from(JSON.stringify(policy));calendar.policySha256=hash(calendar.policyBytes);
+ const f=fixture(s),days=[];
+ const pool={connect:async()=>{const c=await f.pool.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.includes("ORDER BY revision DESC")){days.push(args[0]);if(args[0]===17)return {rowCount:0,rows:[]};}
+  return c.query(sql,args);
+ }}}};
+ const input=createStoredProductionEnrollmentInput({pool,trust,scope:s.scope,calendar});
+ const entries=await input.readReviewedEntries({limit:384,signal:new AbortController().signal});
+ assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.equal(input.selectionSummary().selectedShards,1);assert.equal(input.selectionSummary().unavailableDays,1);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
+ assert.ok(days.includes(17)&&days.includes(18)&&days.length<=4);
+ assert.equal((await input.authenticatePacket({...entries[0],scope:s.scope})).authenticated,true);
+ assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,manifestSha256:H("0")}}),false);
+ assert.equal(await input.authenticatePacket({...entries[0],bytes:Buffer.from("changed"),scope:s.scope}),false);
 });

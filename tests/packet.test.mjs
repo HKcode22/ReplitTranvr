@@ -99,3 +99,86 @@ test("W075/F048/S019: bounded settlement deferral cannot starve pending readback
  const recovery=await lane.tick();assert.equal(recovery.pending,1);assert.equal(reads,3);assert.equal(writes,2);
  assert.deepEqual(claims,ids);assert.deepEqual(pages,[[],[ids[0]],[ids[0]],[ids[0]],[ids[1]]]);
 });
+
+test("F026/F048: canonical Packet B digests never alias invalid JSON values to valid null or empty objects",()=>{
+ assert.equal(researchDigest({b:[0,null,true],a:"x"}),researchDigest({a:"x",b:[0,null,true]}));
+ assert.equal(researchDigest({v:null}),researchDigest({v:null}));
+ for(const invalid of [
+  {v:NaN},{v:Infinity},{v:-Infinity},{v:-0},{v:new Date(0)},{v:new Map()},[undefined],
+  Array(1),{v:BigInt(1)},{v:()=>0},{v:Symbol("hidden")},
+  Object.assign({v:1},{[Symbol("key")]:5}),
+  Object.defineProperty({},"computed",{enumerable:true,get(){return 1}}),
+  Object.assign([1],{shadow:"ignored"})
+ ]){
+  assert.throws(()=>researchDigest(invalid),/UV022_PACKET_B_NON_JSON/);
+ }
+ const cycle={};cycle.self=cycle;
+ assert.throws(()=>researchDigest(cycle),/UV022_PACKET_B_NON_JSON/);
+});
+
+test("W075/F048/S019: invalid signed settlement peers are never an empty success or a veto on independent selection",async()=>{
+ const signal=new AbortController().signal,reader={connect:async()=>{throw Error("no bundle without a selected signed review")}};
+ let next=Object.defineProperty([],"unverified",{value:1,enumerable:false});
+ const lane=createProductionConditionalSettlementLane({mode:"RECONCILE_ONLY",policy,
+  signal,intervalMs:100,limit:3,reader,assertCommissioned:async()=>true,
+  readReviewedBundles:async()=>next});
+ const partial=await lane.tick();
+ assert.equal(partial.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(partial.selected,0);
+ assert.equal(partial.unverified,1);
+ assert.equal(partial.providerCalls,0);
+ assert.equal(partial.databaseWrites,0);
+ assert.deepEqual(JSON.parse(JSON.stringify(next)),[]);
+ next=Object.defineProperty([],"unverified",{value:4,enumerable:false});
+ assert.equal((await lane.tick()).status,"POST_SETTLEMENT_SELECTION_INVALID");
+ next=[];
+ assert.equal((await lane.tick()).status,"NO_DUE_WORK");
+});
+
+test("W075/F048/S019: cancellation after one verified Packet B readback retains unfinished scientific peers",async()=>{
+ const signal=new AbortController();
+ const study=scope("T-6h"),draft=buildCanonicalPreFragment(policy,study,[
+  evidence(study,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")
+ ]);
+ const a={policySha256:h("policy"),reviewEvidenceSha256:h("review"),
+  preReceiptSha256:h("pre receipt"),postReceiptSha256:h("post receipt"),
+  preCommitReceiptSha256:h("pre commit"),committedPostScopeSha256:h("post custody"),
+  sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing T24"),
+  originalPacketSha256:draft.packetSha256,
+  missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:1};
+ const rows=[1,2].map(i=>{
+  const bundle=buildStandaloneConditionalBundle(policy,stored(draft,randomUUID()),a).bundle;
+  return {mode:"RECONCILE_ONLY",bundle,approvalSha256:h("approval "+i)}
+ });
+ const reviewed=new Map(rows.map(x=>{const v=validateCanonicalConditionalBundle(policy,x.bundle);return [v.packetId,{...v,approvalSha256:x.approvalSha256}]}));
+ let readbacks=0,writerOpens=0;
+ const reader={connect:async()=>({release(){},query:async(sql,args)=>{
+  if(sql.startsWith("SELECT clock_timestamp() AS at"))return {rowCount:1,rows:[{
+   at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",
+   db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,
+   rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,
+   can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,
+   can_write:false,can_write_any:false
+  }]};
+  if(sql.includes("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes")){
+   const v=reviewed.get(args[0]);
+   readbacks++;signal.abort();
+   return {rowCount:1,rows:[{bundle_sha256:v.bundleSha256,approval_sha256:v.approvalSha256,
+    row_count:v.rowCount,research_expiry_utc:new Date(v.researchExpiryUtc),payload_bytes:Buffer.from(v.bytes)}]};
+  }
+  return {rowCount:0,rows:[]};
+ }})};
+ const lane=createProductionConditionalSettlementLane({mode:"RECONCILE_ONLY",
+  policy,signal:signal.signal,intervalMs:100,limit:2,reader,
+  readReviewedBundles:async()=>rows,assertCommissioned:async()=>true});
+ const r=await lane.tick();
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,1);
+ assert.equal(r.verified,1);
+ assert.equal(r.reconciled,1);
+ assert.equal(r.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.databaseWrites,0);
+ assert.equal(r.providerCalls,0);
+ assert.equal(readbacks,1);
+ assert.equal(writerOpens,0);
+});

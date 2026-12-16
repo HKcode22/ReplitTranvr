@@ -100,6 +100,7 @@ jobs:
             tests/claimed-pre.test.mjs
             tests/fids.test.mjs
             tests/gateout.test.mjs
+            tests/one-wake.test.mjs
             tests/packet.test.mjs
             tests/policy.test.mjs
             tests/post.test.mjs
@@ -107,11 +108,16 @@ jobs:
             tests/pre-review.test.mjs
             tests/pre-selection.test.mjs
             tests/pre.test.mjs
+            tests/prepare-runtime.test.mjs
             tests/production-enrollment.test.mjs
             tests/production-retention.test.mjs
             tests/production.test.mjs
+            tests/research-expiry.test.mjs
+            tests/research-qa.test.mjs
+            tests/review-wake.test.mjs
             tests/protected-runtime.test.mjs
             tests/runtime.test.mjs
+            tests/scientific-role-runtime.test.mjs
             tests/signed-day.test.mjs
             tests/signed-source.test.mjs
             tests/source.test.mjs

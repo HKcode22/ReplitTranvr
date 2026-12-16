@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,detachedPostOutcomeNeedsReconciliation,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -140,6 +140,21 @@ test("F003/F010/F034 W063 S019/S024: a future prearm cannot consume a ready airp
  assert.equal(tooLate.invalidPacing,1);assert.deepEqual(tooLate.entries,[ready]);
 });
 
+test("F003/F010 S019: signed SOURCE wake tie-break never depends on optional IDs or duplicates a physical query",()=>{
+ const a=fixture("SOURCE",{slot:"HUB",physicalRequestSha256:sha("source A"),predictionCutoffUtc:iso(T+360000)});
+ const b=fixture("SOURCE",{slot:"HUB",physicalRequestSha256:sha("source B"),predictionCutoffUtc:iso(T+360000)});
+ const row=p=>({binding:p,state:"ACTIVE",maxResponseAndPersistSeconds:120,reviewNotAfterMs:T+60000});
+ const planned=planProductionSourceWake([row(b),row(a),row(a)],T+1000,15);
+ assert.equal(planned.ready,2);assert.equal(planned.invalidPacing,1);
+ assert.deepEqual(planned.entries.map(x=>x.binding.physicalRequestSha256),[a.physicalRequestSha256,b.physicalRequestSha256].sort());
+ assert.equal(planned.nextTargetMs,null);
+ const forged=planProductionSourceWake([{...row(a),opportunityId:b.physicalRequestSha256},row(b)],T+1000,15);
+ assert.equal(forged.invalidPacing,1);assert.deepEqual(forged.entries.map(x=>x.binding.physicalRequestSha256),[b.physicalRequestSha256]);
+ // A repeated authenticated binding cannot consume multiple future slots.
+ const waiting=planProductionSourceWake([{...row(a),state:"PREPARED"},{...row(a),state:"PREPARED"}],T-1000,15);
+ assert.equal(waiting.invalidPacing,1);assert.equal(waiting.entries.length,1);
+});
+
 function detachedFixture(){
  const p=fixture("POST"),keys=generateKeyPairSync("ed25519");
  const route={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:p.manifestSha256,reviewedProviderContractSha256:p.providerContractSha256,requestSha256:p.physicalRequestSha256,airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,postDispatchEarliestUtc:p.dispatchStartUtc,postDispatchHardLatestUtc:p.dispatchEndUtc};
@@ -228,4 +243,24 @@ test("F042 F048 S019 S039: optional detached POST draft commissioning exception 
  const result=await reconcileProductionDetachedPostCapture({input,trust,sourcePool:pool,draftMembers:[{packetId:"12345678-1234-4234-9234-123456789abc"}],assertCommissioned:async()=>{throw Error("temporary optional review outage")},signal});
  assert.deepEqual(result,{status:"DETACHED_POST_DRAFT_HOLD",drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
  assert.equal(connections,0);
+});
+
+test("F042/F048/S039: no-replay child cannot disappear behind a later empty acquisition wake",()=>{
+ // The original three statuses were covered. The previously omitted
+ // physical transport, persistence and outcome-ACK failures are equally
+ // irreversible and must hold the paid lane for reconciliation.
+ for(const status of [
+  "RESERVATION_UNKNOWN_NO_REPLAY","POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY",
+  "POST_EXECUTION_UNKNOWN_NO_REPLAY","REQUEST_UNCERTAIN_NO_REPLAY",
+  "OUTCOME_ACK_UNKNOWN_NO_REPLAY","POST_CAPTURE_UNKNOWN_NO_REPLAY",
+  "POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY","MALFORMED_ORIGINAL_NO_REPLAY",
+  "DETACHED_RESTART_READBACK_UNAVAILABLE_NO_REPLAY",
+  "DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY"
+ ])assert.equal(detachedPostOutcomeNeedsReconciliation(status),true,status);
+ for(const known of [
+  "DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY",
+  "POST_CHILD_PREFLIGHT_UNAVAILABLE","HOLD_SCOPE_OR_STOP",
+  "DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED",
+  "PROVIDER_NO_CONTENT","NO_DUE_WORK"
+ ])assert.equal(detachedPostOutcomeNeedsReconciliation(known),false,known);
 });

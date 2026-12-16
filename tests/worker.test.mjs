@@ -106,7 +106,7 @@ test("S005/S019/S040: one supervisor starts independent lanes; uncertain SOURCE 
  const c=new AbortController(),seen=[],reports=[];let sourceCalls=0,retentionCalls=0;
  const result=await runCollectorLanes({signal:c.signal,wait:async()=>{},lanes:{
   SOURCE:{intervalMs:1000,tick:async()=>{sourceCalls++;seen.push("source");return {status:"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"}}},
-  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return {status:retentionCalls===1?"RETENTION_REMAINS":"NO_DUE_WORK",removed:retentionCalls===1?32:0}}},
+  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return {status:retentionCalls===1?"RETENTION_REMAINS":"NO_DUE_WORK",removed:retentionCalls===1?32:0,dueCount:retentionCalls===1?2:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}}},
   WEATHER:{intervalMs:1000,tick:async()=>{throw Error("optional source unavailable")}}
  },report:async(name,result)=>{reports.push([name,result.status]);if(name==="PRIMARY_RETENTION"&&retentionCalls===2)c.abort();throw Error("optional diagnostic rejection")}});
  assert.equal(sourceCalls,1);assert.equal(retentionCalls,2);
@@ -295,7 +295,7 @@ test("F048 S019: cancellation before a peer starts is not an unknown attempted m
   readDueOriginals:async()=>["first","unstarted"].map(opportunityId=>({opportunityId})),
   runOriginalOnce:async row=>{calls.push(row.opportunityId);c.abort();return {status:"HOLD_NO_REPLAY"}}
  },{limit:2,parallelism:2,signal:c.signal});
- assert.deepEqual(calls,["first"]);assert.equal(result.status,"COLLECTION_STOPPED");
+ assert.deepEqual(calls,["first"]);assert.equal(result.status,"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED");
  assert.equal(result.processed,1);assert.deepEqual(result.outcomes,{HOLD_NO_REPLAY:1});
 });
 
@@ -452,4 +452,288 @@ test("F048: opaque paid SOURCE callback cannot spoof safe pre-reservation failur
  assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1});
  assert.equal(result.processed,1);
  assert.equal(Object.hasOwn(result,"executionAdmissionHold"),false);
+});
+
+test("W065/F048: malformed PRE readback after acknowledged write reconciles exact packet without a second commit",async()=>{
+ const ref=reviewRef(55),scan=newPreScan(),cfg={limit:1,parallelism:1,signal:signal()};
+ let writes=0,reads=0;const cyclic={};cyclic.self=cyclic;
+ const p={readDueReviewedPre:async(_limit,skip)=>skip.length?[]:[ref],
+  readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async(_ref,id)=>{reads++;assert.equal(id,pid);return {status:"VERIFIED_COMMIT",packetId:id,packet:reads===1?cyclic:packet}}
+ };
+ const first=await preservationTick(p,cfg,scan);
+ assert.equal(first.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(first.outcomes.PRE_READBACK_UNVERIFIED_NO_REPLAY,1);
+ assert.equal(scan.pendingPre.get(JSON.stringify([ref.studyId,ref.opportunityId,ref.memberKey])),pid);
+ assert.equal((await preservationTick(p,cfg,scan)).status,"PRE_DEFERRED_RECONCILIATION");
+ assert.equal((await preservationTick(p,cfg,scan)).verified,1);
+ assert.equal(writes,1);assert.equal(reads,2);
+});
+
+test("W065/F048: PRE restart reconciles a durable packet ID without repeating the original write",async()=>{
+ const ref=reviewRef(901),cfg={limit:1,parallelism:1,signal:signal()};
+ let writes=0,reads=0;
+ const p={readDueReviewedPre:async()=>[ref],
+  readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async(_ref,id)=>{reads++;assert.equal(id,pid);if(reads===1)throw Error("readback transport lost");return {status:"VERIFIED_COMMIT",packetId:id,packet}}
+ };
+ const before=await preservationTick(p,cfg,newPreScan());
+ assert.equal(before.outcomes.PRE_READBACK_UNVERIFIED_NO_REPLAY,1);
+ assert.equal(writes,1);
+ // Existing authoritative selector reports the committed packet on restart.
+ // New process memory is empty; durable identity must suppress a new INSERT.
+ ref.packetId=pid;
+ const recovered=await preservationTick(p,cfg,newPreScan());
+ assert.equal(recovered.verified,1);
+ assert.equal(recovered.outcomes.PRE_FRAGMENT_VERIFIED,1);
+ assert.equal(writes,1);assert.equal(reads,2);
+});
+
+test("F003/F048: a SOURCE callback cannot claim committed original custody by status text alone",async()=>{
+ for(const alleged of ["ORIGINAL_BOUND_PRE_WORK_REGISTERED","ORIGINAL_BOUND_ENROLLMENT_PENDING"]){
+  const seen=[];
+  const result=await collectionTick({
+   readDueOriginals:async()=>["unsupported","verified-peer","later"].map(opportunityId=>({opportunityId})),
+   runOriginalOnce:async row=>{
+    seen.push(row.opportunityId);
+    return row.opportunityId==="unsupported"?{status:alleged,originalVerified:false}:
+     {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:1};
+   }
+  },{limit:3,parallelism:2,signal:signal()});
+  assert.deepEqual(seen,["unsupported","verified-peer"]);
+  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+  assert.equal(result.outcomes.SOURCE_ORIGINAL_UNVERIFIED_NO_REPLAY,1);
+  assert.equal(result.outcomes.ORIGINAL_BOUND_ENROLLMENT_PENDING,1);
+  assert.equal(result.processed,2);
+ }
+});
+
+test("S019: ordinary owner cancellation during a tick is a clean stop, not fabricated reconciliation",async()=>{
+ const stop=new AbortController(),reports=[];
+ const out=await runLaneLoop({intervalMs:100,signal:stop.signal,wait:async()=>{throw Error("no additional wait")},tick:async()=>{
+  stop.abort();return {status:"POST_STOPPED",providerCalls:0};
+ },report:x=>reports.push(x.status)});
+ assert.equal(out.status,"LANE_STOPPED");
+ assert.deepEqual(reports,["POST_STOPPED"]);
+});
+
+test("S040: continuous private expiry never runs without an independently verified primary census",async()=>{
+ const full={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ const unsafe=[
+  {status:"RETENTION_REMAINS",dueCount:2,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false},
+  {...full,invalid:1},{...full,foreignHardOverdue:1},
+  {...full,deletionStopUnresolved:true},{...full,dueCount:1},
+  {status:"NO_DUE_WORK",dueCount:0}
+ ];
+ for(const primaryReceipt of [null,...unsafe]){
+  const stop=new AbortController(),observed=[];let privateCalls=0,primaryCalls=0;
+  const lanes={
+   ...(primaryReceipt?{PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryCalls++;return primaryReceipt}}}:{}),
+   PRIVATE_RETENTION:{intervalMs:10,tick:async()=>{privateCalls++;return full}}
+  };
+  const out=await runCollectorLanes({lanes,signal:stop.signal,
+   wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
+   report:(name,v)=>{observed.push([name,v.status]);if(name==="PRIVATE_RETENTION")stop.abort()}});
+  assert.equal(privateCalls,0,primaryReceipt?.status??"no primary lane");
+  assert.equal(out.PRIVATE_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+  assert.ok(observed.some(([n,s])=>n==="PRIVATE_RETENTION"&&s==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD"));
+  assert.ok(primaryCalls<=1);
+ }
+});
+test("S040: clean primary readback enables private expiry only after the primary tick finishes",async()=>{
+ const stop=new AbortController(),seen=[];let primaryRelease,markPrivateStarted,privateCalls=0,primaryTicks=0;
+ const primaryGate=new Promise(resolve=>{primaryRelease=resolve});
+ const privateStarted=new Promise(resolve=>{markPrivateStarted=resolve});
+ const full={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ const out=await runCollectorLanes({signal:stop.signal,
+  wait:ms=>ms===100?privateStarted:Promise.resolve(),
+  lanes:{
+   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryTicks++;if(primaryTicks===1)await primaryGate;return full}},
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;seen.push("private");markPrivateStarted();return full}},
+   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
+  },
+  report:(name,v)=>{
+   if(name==="PRIVATE_RETENTION"&&v.status==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD")primaryRelease();
+   if(name==="PRIMARY_RETENTION"&&v.status==="NO_DUE_WORK")seen.push("primary");
+   if(name==="PRIVATE_RETENTION"&&v.status==="NO_DUE_WORK")stop.abort();
+  }});
+ assert.equal(privateCalls,1);
+ assert.deepEqual(seen,["primary","private"]);
+ assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+});
+
+test("S040: continuous primary and private expiry cannot overlap or reuse a prior clean primary readback",async()=>{
+ const stop=new AbortController(),events=[];let primaryWrites=0,privateWrites=0,privateBusy=false,overlap=false,releasePrivate,markPrivateStarted;
+ const privateGate=new Promise(resolve=>{releasePrivate=resolve});
+ const privateStarted=new Promise(resolve=>{markPrivateStarted=resolve});
+ const clean={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ // The primary waits for the private actor to enter its first mutation;
+ // exercise the real supervisor ordering without timing-dependent sleeps.
+ const out=await runCollectorLanes({signal:stop.signal,wait:ms=>ms===10?privateStarted:Promise.resolve(),
+  lanes:{
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryWrites++;if(privateBusy)overlap=true;return clean}},
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateWrites++;privateBusy=true;markPrivateStarted();await privateGate;privateBusy=false;return clean}}
+  },report:(name,r)=>{
+   events.push(name+":"+r.status);
+   if(name==="PRIMARY_RETENTION"&&r.status==="RETENTION_HOLD")releasePrivate();
+   if(name==="PRIVATE_RETENTION"&&r.status==="NO_DUE_WORK")stop.abort();
+  }});
+ assert.equal(overlap,false,"no primary deletion while private cleanup is in flight");
+ assert.equal(privateWrites,1,"old primary receipt cannot authorize another private transaction");
+ assert.equal(primaryWrites,1,"the in-flight private cleanup blocks the next primary mutation");
+ assert.ok(events.includes("PRIMARY_RETENTION:RETENTION_HOLD"));
+ assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+});
+
+test("S019/S040: owner cancellation during a tick retains unresolved custody but not intentional STOPPED",async()=>{
+ for(const pending of [
+  {status:"RETENTION_REMAINS",removed:7,dueCount:4},
+  {status:"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED",verified:1,processed:2},
+  {status:"SOURCE_SIGNED_SELECTION_HELD",dueCandidates:3,unverified:3}
+ ]){
+  const stop=new AbortController(),seen=[];
+  const r=await runLaneLoop({
+   intervalMs:100,signal:stop.signal,
+   wait:async()=>{throw Error("cancelled work must not poll again")},
+   tick:async()=>{stop.abort();return pending},
+   report:v=>seen.push(v.status)
+  });
+  assert.deepEqual(seen,[pending.status]);
+  assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED",pending.status);
+ }
+ const stop=new AbortController();
+ const clean=await runLaneLoop({intervalMs:100,signal:stop.signal,
+  wait:async()=>{throw Error("no poll after cancellation")},
+  tick:async()=>{stop.abort();return {status:"PRE_STOPPED"}},
+  report:()=>{}});
+ assert.equal(clean.status,"LANE_STOPPED");
+});
+
+test("W064/W065 S019: signed PRE enrollment rejection persists across empty polls but does not block independent PRE",async()=>{
+ const stop=new AbortController(),reports=[];
+ let enrollmentTicks=0,preTicks=0;
+ const out=await runCollectorLanes({
+  signal:stop.signal,
+  wait:async()=>new Promise(resolve=>setImmediate(resolve)),
+  lanes:{
+   PREPARE:{intervalMs:100,tick:async()=>++enrollmentTicks===1?
+    {status:"ENROLLMENT_SIGNED_ROSTER_REJECTED",rejected:2,newlyRegistered:0}:
+    {status:"NO_DUE_WORK",dueCount:0}},
+   PRE:{intervalMs:100,tick:async()=>{preTicks++;return {status:"NO_DUE_WORK",dueCount:0}}}
+  },
+  report:(name,result)=>{
+   reports.push([name,result.status]);
+   if(enrollmentTicks>=2&&preTicks>=2)stop.abort();
+  }
+ });
+ assert.ok(reports.some(([name,status])=>name==="PREPARE"&&status==="ENROLLMENT_SIGNED_ROSTER_REJECTED"));
+ assert.ok(reports.some(([name,status])=>name==="PREPARE"&&status==="NO_DUE_WORK"));
+ assert.equal(out.PREPARE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(out.PRE.status,"LANE_STOPPED");
+ assert.ok(preTicks>=2,"independent PRE must continue after rejected enrollment");
+});
+
+test("S019: signed PRE rejection zero without failed candidates is not a permanent session hold",async()=>{
+ const stop=new AbortController();let calls=0;
+ const out=await runLaneLoop({intervalMs:100,signal:stop.signal,wait:async()=>{},
+  tick:async()=>{calls++;if(calls===2)stop.abort();return calls===1?
+   {status:"ENROLLMENT_SIGNED_ROSTER_REJECTED",rejected:0}:
+   {status:"NO_DUE_WORK",dueCount:0}},
+  report:()=>{}});
+ assert.equal(out.status,"LANE_STOPPED");
+});
+
+test("W065/W075/S019: cancelling a partially processed PRE batch preserves verified peer and marks remaining work",async()=>{
+ const controller=new AbortController(),rows=[reviewRef(0),reviewRef(1)],writes=[];
+ const p={
+  readDueReviewedPre:async()=>rows,
+  readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async ref=>{writes.push(ref.opportunityId);return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async()=>{controller.abort();return {status:"VERIFIED_COMMIT",packetId:pid,packet}}
+ };
+ const r=await preservationTick(p,{limit:2,parallelism:1,signal:controller.signal},newPreScan());
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,1);
+ assert.equal(r.verified,1);
+ assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.deepEqual(writes,["q0"],"second selected PRE must not mutate after cancellation");
+});
+test("W075/F042/S019: cancelling a partially processed POST batch preserves first verified outcome",async()=>{
+ const controller=new AbortController(),ids=[1,2].map(i=>({studyId:"test",opportunityId:"qpost",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")})),writes=[];
+ const outcome=ref=>({packetId:ref.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
+ const p={
+  readDueReviewedPost:async()=>ids,
+  readReviewedPost:async x=>outcome(x),
+  commitReviewedPostOnce:async ref=>{writes.push(ref.packetId);return {status:"COMMITTED"}},
+  readIndependentPost:async ref=>{controller.abort();return outcome(ref)}
+ };
+ const r=await settlementTick(p,{limit:2,parallelism:1,signal:controller.signal},newPreScan());
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,1);
+ assert.equal(r.verified,1);
+ assert.equal(r.status,"POST_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.deepEqual(writes,[ids[0].packetId]);
+});
+test("W065/W075/S019: cancellation before PRE mutation is a clean scoped stop",async()=>{
+ const stop=new AbortController(),rows=[reviewRef(0)];let mutations=0;
+ const r=await preservationTick({
+  readDueReviewedPre:async()=>{stop.abort();return rows},
+  commitReviewedPreOnce:async()=>{mutations++;throw Error("must not commit")},
+  readReviewedPre:async()=>packet
+ },{limit:1,parallelism:1,signal:stop.signal},newPreScan());
+ assert.equal(r.status,"PRE_STOPPED");
+ assert.equal(mutations,0);
+});
+
+test("F048/W075/S019: SOURCE cancellation preserves a verified original and does not dispatch an unstarted peer",async()=>{
+ const stop=new AbortController(),calls=[];
+ const r=await collectionTick({
+  readDueOriginals:async()=>["first","later"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async x=>{calls.push(x.opportunityId);stop.abort();return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true}}
+ },{limit:2,parallelism:1,signal:stop.signal});
+ assert.deepEqual(calls,["first"]);
+ assert.equal(r.status,"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.selected,2);assert.equal(r.processed,1);
+ assert.deepEqual(r.outcomes,{ORIGINAL_BOUND_ENROLLMENT_PENDING:1});
+});
+test("W064/W075/S019: continuous worker retains final held peers even under nominal completion or cancellation",async()=>{
+ for(const receipt of [
+  {status:"COLLECTION_TICK_COMPLETE",outcomes:{HOLD_SCOPE_OR_STOP:1,PROVIDER_NO_CONTENT:1}},
+  {status:"PRE_TICK_COMPLETE",heldShards:1},
+  {status:"POST_SETTLEMENT_TICK_COMPLETE",conflictingMembers:1},
+  {status:"SOURCE_SCAN_PAGE_EXHAUSTED",conflicts:1},
+  {status:"PRE_STOPPED",pendingExactReadback:1},
+  {status:"COLLECTION_STOPPED",outcomes:{HOLD_NO_REPLAY:1}}
+ ]){
+  const stop=new AbortController();let calls=0;
+  const result=await runLaneLoop({intervalMs:100,signal:stop.signal,
+   tick:async()=>{calls++;stop.abort();return receipt},
+   wait:async()=>{throw Error("cancelled worker must not poll")},report:()=>{}});
+  assert.equal(calls,1);
+  assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED",JSON.stringify(receipt));
+ }
+ const stop=new AbortController();
+ const clean=await runLaneLoop({intervalMs:100,signal:stop.signal,
+  tick:async()=>{stop.abort();return {status:"COLLECTION_STOPPED",outcomes:{PROVIDER_NO_CONTENT:1}}},
+  wait:async()=>{throw Error("cancelled worker must not poll")}});
+ assert.equal(clean.status,"LANE_STOPPED");
+});
+
+test("F015/S040: continuous primary-only runner refuses incomplete empty census and preserves independent PRE",async()=>{
+ const stop=new AbortController(),seen=[];let primaryCalls=0,preCalls=0;
+ const out=await runCollectorLanes({signal:stop.signal,
+  wait:async()=>new Promise(resolve=>setImmediate(resolve)),
+  lanes:{
+   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryCalls++;return {status:"NO_DUE_WORK",dueCount:0,hardOverdue:0}}},
+   PRE:{intervalMs:100,tick:async()=>{preCalls++;return {status:"PRE_TICK_COMPLETE",verified:1}}}
+  },report:(name,v)=>{
+   seen.push([name,v.status]);
+   if(name==="PRIMARY_RETENTION")stop.abort();
+  }});
+ assert.equal(primaryCalls,1,"no retry of a potentially already completed deletion");
+ assert.equal(preCalls,1,"independent PRE is not gated on malformed primary result");
+ assert.deepEqual(seen.find(([n])=>n==="PRIMARY_RETENTION"),["PRIMARY_RETENTION","PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"]);
+ assert.equal(out.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });

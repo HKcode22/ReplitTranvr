@@ -283,7 +283,15 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    if(!validWorkerStatus(selected?.status)||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
     (selected.claimed>0&&selected.status!=="PRE_CLAIMS_COMMITTED")||
     (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
-   if(!selected.claimed)return {...selected,status:signal.aborted&&!selected.status.includes("NO_REPLAY")?"PRE_STOPPED":selected.status,processed:0,verified:0,outcomes:{}};
+   const rejected=selected.rejected??0,conflictingMembers=selected.conflictingMembers??0;
+   if(![rejected,conflictingMembers].every(x=>Number.isSafeInteger(x)&&x>=0))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+   // The original roster may have both verified claims and rejected peers.
+   // Do not lose those counts or turn a scoped HOLD into an empty stop.
+   if(!selected.claimed){
+    const status=selected.status==="NO_DUE_WORK"?
+     rejected||conflictingMembers?"PRE_PROOF_SELECTION_HELD":signal.aborted?"PRE_STOPPED":"NO_DUE_WORK":selected.status;
+    return {status,selected:selected.selected,claimed:0,rejected,conflictingMembers,processed:0,verified:0,outcomes:{},providerCalls:0};
+   }
    if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.
@@ -304,7 +312,12 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     if(r.t24WitnessVerified===true)t24WitnessVerified++;
     outcomes[r.status]=(outcomes[r.status]??0)+1;
    }
-   return {status:signal.aborted?"PRE_STOPPED":processed!==verified||verifiedWithoutQueueAck?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,outcomes,providerCalls:0};
+   // A successfully committed lease is already durable work, even if
+   // shutdown occurs before its first preservation call. Leave unstarted
+   // claims to the existing lease expiry/recovery; never reissue a claim.
+   const unstartedClaims=selected.claimed-processed;
+   const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0};
   }finally{active=false}
  };
 }

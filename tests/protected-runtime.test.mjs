@@ -2,9 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
-import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {retentionWakeExitCode,protectedRetentionApplyHostApproved} from "../scripts/uv022-retention-runtime.mjs";
+import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved,protectedStoredSourceHostApproved} from "../scripts/uv022-source-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -87,6 +87,24 @@ test("C009/S009/F003: protected stored SOURCE honors EXACT existing main executa
   {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:normal,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"not-a-commit"}
  ])assert.equal(protectedSourceExecutableCodeApproved(bad),false);
 });
+
+test("C009/F003: paid SOURCE host approval is isolated from GitHub branch spoofing, rerun and insecure transport",()=>{
+ const sha="b".repeat(40);
+ const valid={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49800000001",GITHUB_SHA:sha,
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
+  V39_P5_APPROVED_CODE_SHA:sha,V39_P5_SOURCE_OWNER_APPROVED:"1",ADB_AUTO_COLLECT:"0"};
+ assert.equal(protectedStoredSourceHostApproved(valid),true);
+ for(const injected of [
+  {NODE_TLS_REJECT_UNAUTHORIZED:"0"},{GITHUB_RUN_ATTEMPT:"2"},
+  {GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_EVENT_NAME:"pull_request"},
+  {GITHUB_SHA:"c".repeat(40)},{V39_P5_SOURCE_OWNER_APPROVED:"0"},
+  {ADB_AUTO_COLLECT:"1"},{DATABASE_URL:"postgresql://forbidden"},
+  {V39_DATABASE_RUNTIME_URL:"postgresql://forbidden"},
+  {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/unapproved.yml@refs/heads/main"}
+ ])assert.equal(protectedStoredSourceHostApproved({...valid,...injected}),false,JSON.stringify(injected));
+});
+
 test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress dependent PRE",()=>{
  const base={status:"PROVIDER_NO_CONTENT",httpStatus:204,outcomeAcknowledged:true,originalVerified:false};
  assert.equal(isAcknowledgedSourceNoContent(base),true);
@@ -360,4 +378,96 @@ test("S040: protected collector reports research retention hold without stealing
  assert.deepEqual(result.configurationHeld,["research_retention"]);
  assert.equal(result.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
  assert.equal(result.releaseReady,false);
+});
+
+test("C009/S019: detached review binding isolates missing policy and refuses publisher signing credentials",()=>{
+ const login={DAY_READER:"phase6_private_reader_fixture",REVIEW_PUBLISHER:"phase6_private_publisher_fixture"};
+ const ports={get:()=>{throw Error("no actor acquisition during binding")},commission:async()=>false,expectedLogin:n=>login[n]};
+ const trust={reviewedCodeSha:"a".repeat(40),manifestSha256:"1".repeat(64),rightsSha256:"2".repeat(64),
+  expectedReaderSessionLogin:login.DAY_READER,expectedPublisherSessionLogin:login.REVIEW_PUBLISHER};
+ const policy={reviewSha256:"3".repeat(64)},associationTrust={policySha256:"4".repeat(64)};
+ const issue={trust,policy,associationTrust,limit:4,assertCommissioned:async()=>false};
+ const publication={trust:{...trust},policy:{...policy},associationTrust:{...associationTrust},assertCommissioned:async()=>false};
+ const allowed=bindProtectedCollectorInputs(ports,{postReview:{issue,publication,intervalMs:60000},retention:{research:{}}});
+ assert.deepEqual(allowed.held,["research_retention"]);assert.ok(allowed.configuration.postReview);
+ assert.equal(allowed.configuration.postReview.intervalMs,60000);
+ assert.equal(allowed.configuration.source,undefined);
+ const secretLeak=bindProtectedCollectorInputs(ports,{postReview:{issue,publication:{...publication,postSigningKey:"SHOULD_NOT_RECEIVE"},intervalMs:60000}});
+ assert.deepEqual(secretLeak.held,["postReview"]);
+ const policyMismatch=bindProtectedCollectorInputs(ports,{preAttestation:{issue,publication:{...publication,policy:{reviewSha256:"5".repeat(64)}},intervalMs:60000}});
+ assert.deepEqual(policyMismatch.held,["preAttestation"]);
+ const absentPublisher=bindProtectedCollectorInputs({...ports,expectedLogin:n=>n==="REVIEW_PUBLISHER"?undefined:login[n]},{postReview:{issue,publication,intervalMs:60000}});
+ assert.deepEqual(absentPublisher.held,["postReview"]);
+});
+
+test("C009/F048: protected lane selection is immutable across asynchronous admission and shared by the direct binder",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("must not connect in selection test")}}),primary=pool(),reader=pool(),opened=[];
+ const ports={get:n=>{opened.push(n);if(n==="PRIMARY_WRITER")return primary;if(n==="PRIMARY_READER")return reader;throw Error("unexpected actor")},commission:async()=>true};
+ const config={assertCommissioned:async()=>true,intervalMs:100,limit:8,maxBatches:1};
+ const caller={retention:{primary:config}};
+ const selected=snapshotProtectedCollectorInputs(caller);
+ assert.ok(Object.isFrozen(selected));assert.ok(Object.isFrozen(selected.retention));
+ await Promise.resolve().then(()=>{caller.source={};caller.retention.private={};delete caller.retention.primary});
+ const bound=bindProtectedCollectorInputs(ports,selected);
+ assert.deepEqual(bound.held,[]);assert.deepEqual(opened,["PRIMARY_WRITER","PRIMARY_READER"]);
+ assert.equal(bound.configuration.retention.primary.writer,primary);
+ assert.equal(bound.configuration.source,undefined);assert.equal(bound.configuration.retention.private,undefined);
+});
+test("C009/F048: direct protected binder denies hidden, accessor and inherited lane capabilities before opening roles",()=>{
+ let calls=0;const ports={get:()=>{calls++;throw Error("unexpected role")},commission:async()=>true};
+ const hidden={};Object.defineProperty(hidden,"source",{value:{},enumerable:false});
+ const accessor={};Object.defineProperty(accessor,"source",{get(){calls++;throw Error("getter executed")},enumerable:true});
+ const hiddenRetention={};Object.defineProperty(hiddenRetention,"private",{value:{},enumerable:false});
+ const symbolLane={};symbolLane[Symbol("source")]={};
+ for(const input of [hidden,accessor,Object.create({source:{}}),{retention:hiddenRetention},{retention:Object.create({private:{}})},symbolLane,{unknownLane:{}}]){
+  assert.equal(snapshotProtectedCollectorInputs(input),null);
+  assert.throws(()=>bindProtectedCollectorInputs(ports,input),/UV022_PROTECTED_BIND_INPUT/);
+ }
+ assert.equal(calls,0);
+ const empty=snapshotProtectedCollectorInputs(Object.create(null));
+ assert.ok(empty);assert.deepEqual(Object.keys(empty),[]);
+});
+
+test("F015/C009/S040: existing retention owner selects only exact main APPLY, never commissioning or a replay",()=>{
+ const env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-primary-fids-expiry-no-provider.yml@refs/heads/main",
+  GITHUB_EVENT_NAME:"schedule",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:code,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:code,
+  P5_PRIMARY_FIDS_EXPIRY_MODE:"APPLY_DUE_ONLY",P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY"};
+ assert.equal(protectedRetentionApplyHostApproved(env),true);
+ assert.equal(protectedRetentionApplyHostApproved({...env,GITHUB_EVENT_NAME:"workflow_dispatch"},code),true);
+ for(const changes of [{NODE_TLS_REJECT_UNAUTHORIZED:"0"},{P5_PRIMARY_FIDS_EXPIRY_MODE:"VERIFY_ONLY"},{P6_PRIVATE_EPOCH_EXPIRY_MODE:"COMMISSION_VERIFY_ONLY"},
+  {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},
+  {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},
+  {P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:"b".repeat(40)}]){
+  assert.equal(protectedRetentionApplyHostApproved({...env,...changes}),false,JSON.stringify(changes));
+ }
+});
+
+test("S040: separate research expiry role projections require exact reviewed mode and no primary credentials",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("offline regression must not connect")}});
+ const reader=pool(),writer=pool(),got=[],commissioned=[];
+ const ports={get:n=>{got.push(n);if(n==="RESEARCH_EXPIRY_READER")return reader;if(n==="RESEARCH_EXPIRY_WRITER")return writer;throw Error("unexpected actor")},
+  commission:async names=>{commissioned.push(names);return true}};
+ const common={intervalMs:100,limit:10,maxBatches:2,maxDurationMs:2000,assertCommissioned:async()=>true};
+ const verify=bindProtectedCollectorInputs(ports,{retention:{research:{...common,mode:"VERIFY_ONLY"}}});
+ assert.deepEqual(verify.held,[]);
+ assert.equal(verify.configuration.retention.research.reader,reader);
+ assert.equal(verify.configuration.retention.research.writer,undefined);
+ assert.deepEqual(got,["RESEARCH_EXPIRY_READER"]);
+ assert.equal(await verify.configuration.retention.research.assertCommissioned(),true);
+ assert.deepEqual(commissioned[0],["RESEARCH_EXPIRY_READER"]);
+ const apply=bindProtectedCollectorInputs(ports,{retention:{research:{...common,mode:"APPLY_DUE_ONLY"}}});
+ assert.deepEqual(apply.held,[]);
+ assert.equal(apply.configuration.retention.research.writer,writer);
+ assert.equal(await apply.configuration.retention.research.assertCommissioned(),true);
+ assert.deepEqual(commissioned[1],["RESEARCH_EXPIRY_READER","RESEARCH_EXPIRY_WRITER"]);
+ for(const bad of [{...common},{...common,mode:"APPLY_DUE_ONLY",writer},{...common,mode:"VERIFY_ONLY",reader}]){
+  assert.deepEqual(bindProtectedCollectorInputs(ports,{retention:{research:bad}}).held,["research_retention"]);
+ }
+ const missing={...ports,get:n=>n==="RESEARCH_EXPIRY_READER"?reader:(()=>{throw Error("writer missing")})()};
+ const held=bindProtectedCollectorInputs(missing,{retention:{research:{...common,mode:"APPLY_DUE_ONLY"}}});
+ assert.deepEqual(held.held,["research_retention"]);
+ const roleContract={...contract,actor:"RESEARCH_EXPIRY_READER",databaseUrlEnv:"UV022_TEST_P7_READER_URL"};
+ assert.ok(load({RESEARCH_EXPIRY_READER:roleContract}));
+ assert.throws(()=>load({RESEARCH_EXPIRY_READER:{...roleContract,actor:"RETENTION_READER"}}),/ROLE_ALIAS/);
 });

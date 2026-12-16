@@ -1,0 +1,115 @@
+// UV022 one bounded wake for the EXISTING protected GitHub/relay control plane.
+// No cron, scheduler, new queue, authorization, paid retry or automatic
+// production promotion. Each selected lane receives at most one tick.
+// Primary retention is verified before private cleanup can be attempted.
+import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
+import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
+import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
+
+const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
+const checkedMs=x=>Number.isSafeInteger(x)&&x>=100&&x<=21600000;
+
+const summary=(status,lanes={},extra={})=>Object.freeze({status,lanes:Object.freeze(lanes),releaseReady:false,scientificAcceptance:false,...extra});
+
+// Operational ticks are asynchronous and may have performed irreversible
+// mutations before a result becomes unavailable. Never retry inside a wake.
+// A reporting callback is observational only, without bytes or identifiers.
+export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
+ need(lanes&&typeof lanes==="object"&&!Array.isArray(lanes)&&typeof signal?.aborted==="boolean"&&typeof report==="function","CONFIG");
+ const prototype=Object.getPrototypeOf(lanes);
+ need(prototype===Object.prototype||prototype===null,"LANES");
+ const descriptors=Object.getOwnPropertyDescriptors(lanes);
+ const names=Object.keys(lanes);
+ // Descriptors are always enumerable *on the descriptor map*; inspect the
+ // original object's own enumerable keys instead. Reject getters, hidden
+ // properties, symbols and inherited execution capabilities before opening
+ // any actor. No accessor is evaluated during these checks.
+ need(Reflect.ownKeys(lanes).length===names.length&&names.length>0&&
+  names.every(n=>runtimeLaneNames.includes(n)&&descriptors[n].enumerable===true&&"value" in descriptors[n]&&
+   descriptors[n].value&&typeof descriptors[n].value==="object"&&
+   Object.getOwnPropertyDescriptor(descriptors[n].value,"tick")?.value instanceof Function),"LANES");
+ // Capture the exact admitted functions before any asynchronous peer can replace them.
+ const admittedTicks=Object.fromEntries(names.map(n=>[n,Object.getOwnPropertyDescriptor(descriptors[n].value,"tick").value.bind(descriptors[n].value)]));
+ if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
+ const actual={},safe={};
+ const execute=async name=>{
+  if(signal.aborted){
+   actual[name]={status:"LANE_STOPPED"};
+  }else{
+   try{actual[name]=await admittedTicks[name]()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
+   if(!validWorkerStatus(actual[name]?.status))actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
+  }
+  const projected=summarizeRuntimeResult(name,actual[name]);
+  safe[name]=projected;
+  try{Promise.resolve(report(projected)).catch(()=>{})}catch{/* reporting cannot affect custody */}
+ };
+ // Keep independent SOURCE/PRE/POST peers running while private expiry
+ // waits ONLY for the primary receipt. The old all-peer barrier delayed
+ // mandatory private deletion behind unrelated slow network/science work.
+ // No new scheduler, retry or expiry permission: primary is still required.
+ const independent=names.filter(n=>n!=="PRIVATE_RETENTION").map(name=>({
+  name,done:Promise.resolve().then(()=>execute(name))
+ }));
+ const primary=independent.find(x=>x.name==="PRIMARY_RETENTION")?.done;
+ const privateWork=async()=>{
+  if(primary)await primary;
+  if(!signal.aborted&&privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)){
+   await execute("PRIVATE_RETENTION");
+  }else{
+   actual.PRIVATE_RETENTION={status:signal.aborted?"LANE_STOPPED":"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
+   safe.PRIVATE_RETENTION=summarizeRuntimeResult("PRIVATE_RETENTION",actual.PRIVATE_RETENTION);
+   try{Promise.resolve(report(safe.PRIVATE_RETENTION)).catch(()=>{})}catch{}
+  }
+ };
+ await Promise.all([...independent.map(x=>x.done),
+  ...(names.includes("PRIVATE_RETENTION")?[privateWork()]:[])]);
+ const results=names.map(n=>safe[n]?.status);
+ // An incomplete primary-retention census is not a clean no-work receipt,
+ // even when private retention was not requested on this wake.
+ const primaryCensusUnverified=names.includes("PRIMARY_RETENTION")&&
+  safe.PRIMARY_RETENTION?.status==="NO_DUE_WORK"&&
+  !privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION);
+ return summary(
+  primaryCensusUnverified||results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  signal.aborted?"ONE_WAKE_STOPPED":
+  results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
+  "ONE_WAKE_EXECUTED_NO_GO",
+  Object.fromEntries(names.map(n=>[n,safe[n]]))
+ );
+}
+
+// The existing protected owner supplies independently reviewed lane inputs,
+// signed scope, actor credentials and live admission callbacks. There is NO
+// optional self-issued admission and no fallback to generic DATABASE_URL.
+// This function creates/commissions actual role-separated pools and closes
+// every opened pool, even when one wake is rejected.
+export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report=()=>{}}){
+ need(typeof signal?.aborted==="boolean"&&checkedMs(sessionDeadlineMs)&&typeof report==="function","SESSION");
+ if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
+ const controller=new AbortController(),abort=()=>controller.abort();
+ signal.addEventListener("abort",abort,{once:true});
+ const timer=setTimeout(abort,sessionDeadlineMs);
+ let ports;
+ try{
+  if(controller.signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
+  ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
+  const bound=bindProtectedCollectorInputs(ports,inputs);
+  const assembly=assembleProductionRuntime({...bound.configuration,signal:controller.signal});
+  const configured=Object.keys(assembly.lanes);
+  const configurationHeld=[...bound.held,...Object.entries(assembly.readiness).filter(([,v])=>v==="CONFIGURATION_HELD").map(([n])=>n)];
+  if(!configured.length)return summary(configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":"ONE_WAKE_NO_LANES",{},{
+   readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)
+  });
+  const out=await runOneWakeLanes({lanes:assembly.lanes,signal:controller.signal,report});
+  // An absent protected actor is a real configured-lane hold, not an
+  // optional observation or a successful empty run.
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postReview:"POST_REVIEW",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const readiness={...assembly.readiness};
+  for(const n of bound.held)if(heldLane[n])readiness[heldLane[n]]="CONFIGURATION_HELD";
+  return Object.freeze({...out,status:configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":out.status,
+   readiness:Object.freeze(readiness),configurationHeld:Object.freeze(configurationHeld)});
+ }finally{
+  clearTimeout(timer);signal.removeEventListener("abort",abort);
+  if(ports)await ports.close();
+ }
+}

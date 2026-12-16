@@ -97,5 +97,5 @@ test("UV020 F015 W067 H067 S040: backlog of 204 due originals drains at verified
 });
 test("F015 W067 S040: no-progress retention HOLD does not busy-spin and uncertain receipts stop",async()=>{
  const c=new AbortController(),waits=[];const result=await runLaneLoop({tick:async()=>({status:"RETENTION_REMAINS",removed:0}),intervalMs:29,signal:c.signal,wait:async ms=>{waits.push(ms);c.abort()}});
- assert.deepEqual(waits,[29]);assert.equal(result.status,"LANE_STOPPED");
+ assert.deepEqual(waits,[29]);assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });

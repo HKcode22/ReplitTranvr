@@ -95,9 +95,9 @@ test("S040/C009: runtime assembly keeps independently configured primary retenti
  assert.equal((await plan.lanes.PRIMARY_RETENTION.tick()).status,"EXPIRY_COMMISSIONING_REQUIRED");
  const reports=[];
  const run=await runProductionCollector({configuration:{source:{},retention},signal:c.signal,sessionDeadlineMs:1000,report:x=>{reports.push(x);c.abort()}});
- assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+ assert.equal(run.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
  assert.equal(run.readiness.SOURCE,"CONFIGURATION_HELD");
- assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
 test("S040/C009: rejected protected retention commissioning cannot finish as a clean runtime",async()=>{
  const c=new AbortController();let touches=0;
@@ -111,9 +111,9 @@ test("S040/C009: rejected protected retention commissioning cannot finish as a c
  assert.equal(touches,0);
  assert.deepEqual(reports.map(x=>x.status),["EXPIRY_COMMISSIONING_REQUIRED"]);
  assert.equal(run.readiness.PRIMARY_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
- assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_EXECUTION_HOLD");
+ assert.equal(run.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
  assert.equal(run.executionAdmissionHold,true);
- assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
  assert.equal(run.lanes.PRIMARY_RETENTION.executionAdmissionHold,true);
  assert.equal(run.releaseReady,false);
 });
@@ -126,7 +126,7 @@ test("S019/S040: commissioning evidence survives later healthy ticks without blo
   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{
    checked++;
    if(checked===1)return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE"};
-   return {status:"NO_DUE_WORK",removed:0};
+   return {status:"NO_DUE_WORK",removed:0,dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
   }},
   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
  },report:(name,result)=>{
@@ -300,4 +300,142 @@ test("S019/C009: pre-aborted protected session cannot claim a clean stop or touc
  assert.equal(result.readiness.SOURCE,"NOT_STARTED");
  assert.equal(result.readiness.PRIMARY_RETENTION,"NOT_STARTED");
  assert.equal(touched,0);
+});
+
+test("F026/F042/S019: supervised runtime admits both optional scientific review lanes and isolates a failed peer",async()=>{
+ const c=new AbortController(),reports=[];
+ const r=await runProductionCollector({
+  signal:c.signal,sessionDeadlineMs:1000,
+  configuration:{
+   preAttestation:{intervalMs:10,createTick:()=>async()=>({status:"NO_DUE_WORK",providerCalls:0})},
+   postReview:{intervalMs:10,createTick:()=>async()=>({status:"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY",unverified:1,providerCalls:0})}
+  },
+  report:x=>{reports.push(x);if(new Set(reports.map(y=>y.lane)).size===2)c.abort()}
+ });
+ assert.equal(r.readiness.PRE_ATTEST,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(r.readiness.POST_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.ok(reports.some(x=>x.lane==="PRE_ATTEST"&&x.status==="NO_DUE_WORK"));
+ assert.ok(reports.some(x=>x.lane==="POST_REVIEW"&&x.status==="SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY"));
+ assert.equal(r.lanes.POST_REVIEW.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(r.lanes.PRE_ATTEST.status,"LANE_STOPPED");
+ assert.equal(r.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
+ assert.equal(r.releaseReady,false);
+});
+
+test("S019/S040: the shared supervisor preserves an unresolved final scientific or retention tick",async()=>{
+ const scenarios=[
+  ["POST_REVIEW",{status:"POST_REVIEW_PUBLISHED_VERIFIED",unverified:1}],
+  ["PRE_ATTEST",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",issued:0,unverified:1}],
+  ["PRIMARY_RETENTION",{status:"NO_DUE_WORK",dueCount:3,hardOverdue:0,foreignHardOverdue:0}],
+  ["POST_SETTLE",{status:"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED",verified:1,pending:1}]
+ ];
+ for(const [name,receipt] of scenarios){
+  const stop=new AbortController(),reports=[];
+  const config={};
+  if(name==="POST_REVIEW")config.postReview={intervalMs:10,createTick:()=>async()=>receipt};
+  if(name==="PRE_ATTEST")config.preAttestation={intervalMs:10,createTick:()=>async()=>receipt};
+  if(name==="POST_SETTLE")config.postSettlement={mode:"INVALID_MODE"};
+  if(name==="PRIMARY_RETENTION")config.retention={primary:{writer:{connect:async()=>{}},reader:{connect:async()=>{}},assertCommissioned:async()=>false,intervalMs:10,limit:1,maxBatches:1}};
+  // Use the same already-exported supervisor for a synthetic runtime lane;
+  // never establish a provider, signing or database actor in this test.
+  const {runCollectorLanes}=await import("../server/collection/worker.mjs");
+  const result=await runCollectorLanes({lanes:{[name]:{intervalMs:10,tick:async()=>receipt}},signal:stop.signal,
+   report:(lane,v)=>{reports.push([lane,v.status]);stop.abort()},wait:async()=>{}});
+  assert.deepEqual(reports,[[name,name==="PRIMARY_RETENTION"?"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY":receipt.status]]);
+  assert.equal(result[name].status,"LANE_HOLD_RECONCILIATION_REQUIRED",name);
+ }
+});
+test("S019: later independently clean review tick clears transient partial without suppressing a healthy sibling",async()=>{
+ const {runCollectorLanes}=await import("../server/collection/worker.mjs");
+ const stop=new AbortController();let checks=0,peer=0;
+ const result=await runCollectorLanes({signal:stop.signal,wait:async()=>{},lanes:{
+  POST_REVIEW:{intervalMs:10,tick:async()=>++checks===1?{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:1}:{status:"NO_DUE_WORK",unverified:0}},
+  PRE_ATTEST:{intervalMs:10,tick:async()=>{peer++;return {status:"NO_DUE_WORK"}}}
+ },report:(name)=>{if(name==="POST_REVIEW"&&checks===2)stop.abort()}});
+ assert.equal(checks,2);
+ assert.ok(peer>=1);
+ assert.equal(result.POST_REVIEW.status,"LANE_STOPPED");
+ assert.equal(result.PRE_ATTEST.status,"LANE_STOPPED");
+});
+
+test("S019/S040: held SOURCE selection, deferred scientific review and remaining deletion are unresolved at session end",async()=>{
+ const {runCollectorLanes,unresolvedWorkerStatus}=await import("../server/collection/worker.mjs");
+ for(const status of ["SOURCE_SIGNED_SELECTION_HELD","PRE_DEFERRED_RECONCILIATION","RETENTION_REMAINS"]){
+  assert.equal(unresolvedWorkerStatus(status),true);
+  const stop=new AbortController();
+  const out=await runCollectorLanes({signal:stop.signal,wait:async()=>{},lanes:{
+   SOURCE:{intervalMs:100,tick:async()=>({status,dueCount:2})},
+   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
+  },report:(name)=>{if(name==="SOURCE")stop.abort()}});
+  assert.equal(out.SOURCE.status,"LANE_HOLD_RECONCILIATION_REQUIRED",status);
+ }
+ assert.equal(unresolvedWorkerStatus("SOURCE_WAITING_FOR_PACING"),false);
+ assert.equal(unresolvedWorkerStatus("NO_DUE_WORK"),false);
+});
+
+test("S040: independently role-commissioned research expiry is never silently an empty/paid lane",async()=>{
+ const controller=new AbortController();let opens=0,commission=0;
+ const reader={connect:async()=>{opens++;throw Error("uncommissioned")}};
+ const writer={connect:async()=>{opens++;throw Error("uncommissioned")}};
+ const common={intervalMs:100,limit:10,maxBatches:2,maxDurationMs:5000,reader,assertCommissioned:async()=>{commission++;return false}};
+ const verify=assembleProductionRuntime({retention:{research:{...common,mode:"VERIFY_ONLY"}},signal:controller.signal});
+ assert.equal(verify.readiness.RESEARCH_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(verify.readiness.PRIMARY_RETENTION,"NOT_CONNECTED");
+ assert.equal((await verify.lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_COMMISSIONING_REQUIRED");
+ const apply=assembleProductionRuntime({retention:{research:{...common,writer,mode:"APPLY_DUE_ONLY"}},signal:controller.signal});
+ assert.equal(apply.readiness.RESEARCH_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal((await apply.lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_COMMISSIONING_REQUIRED");
+ assert.equal(opens,0);assert.equal(commission,2);
+ for(const invalid of [
+  {...common,writer,mode:"VERIFY_ONLY"},
+  {...common,writer:reader,mode:"APPLY_DUE_ONLY"},
+  {...common,mode:"APPLY_DUE_ONLY"},
+  {...common,mode:"VERIFY_ONLY",limit:1001}
+ ])assert.equal(assembleProductionRuntime({retention:{research:invalid},signal:controller.signal}).readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ const aborted=new AbortController();aborted.abort();
+ assert.equal((await assembleProductionRuntime({retention:{research:{...common,mode:"VERIFY_ONLY"}},signal:aborted.signal}).lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_STOPPED");
+ assert.equal(opens,0);
+});
+
+test("S040: commissioned P7 research expiry runs verified census then due-only SQL with independent readback",async()=>{
+ let due=2,commits=0,readerOpens=0,writerOpens=0,readbacks=0;
+ const names=["phase7_private.pre_link_expiry_status_v39()","phase7_private.research_expiry_status_v39()",
+  "phase7_private.sweep_due_pre_links_v39(integer)","phase7_private.sweep_due_research_outputs_v39(integer)"];
+ const pool=read=>({connect:async()=>{
+  if(read)readerOpens++;else writerOpens++;
+  return {release(){},query:async(sql,args)=>{
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{
+    actor:read?"phase7_expiry_reader_prod20261120":"phase7_expiry_writer_prod20261120",
+    login:read?"phase7_expiry_reader_prod20261120":"phase7_expiry_writer_prod20261120",
+    db:"neondb",ver:160000,ro:read?"on":"off",replica:false,rolcanlogin:true,rolinherit:false,
+    rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolbypassrls:false,rolreplication:false,
+    member:false,can_use:true,can_create:false,direct:false
+   }]};
+   if(sql.startsWith("SELECT x.sig"))return {rowCount:4,rows:names.map((sig,i)=>({sig,ok:read?i<2:i>=2,public_execute:false,definer:true}))};
+   if(sql.startsWith("SELECT phase7_private.pre_link_expiry_status")){
+    readbacks++;
+    const at=new Date(Date.UTC(2026,11,16,4,0,readbacks)).toISOString(),base={observedAtUtc:at,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+    return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks:0,dueNextHour:0},
+     research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks:0,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
+   }
+   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links"))return {rowCount:1,rows:[{n:0}]};
+   if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]};}
+   if(sql==="COMMIT")commits++;
+   return {rowCount:0,rows:[]};
+  }};
+ }});
+ const reader=pool(true),writer=pool(false),signal=new AbortController().signal;
+ const base={intervalMs:100,limit:2,maxBatches:2,maxDurationMs:30000,reader,assertCommissioned:async()=>true};
+ const verify=assembleProductionRuntime({retention:{research:{...base,mode:"VERIFY_ONLY"}},signal});
+ const observed=await verify.lanes.RESEARCH_RETENTION.tick();
+ assert.equal(observed.status,"P7_EXPIRY_VERIFY_ONLY_NO_GO");
+ assert.equal(observed.dueCount,2);assert.equal(observed.deletedBundles,0);
+ assert.equal(writerOpens,0);assert.equal(due,2);
+ const apply=assembleProductionRuntime({retention:{research:{...base,writer,mode:"APPLY_DUE_ONLY"}},signal});
+ const removed=await apply.lanes.RESEARCH_RETENTION.tick();
+ assert.equal(removed.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");
+ assert.equal(removed.deletedBundles,2);assert.equal(removed.dueCount,0);
+ assert.equal(commits,1);assert.equal(due,0);
+ assert.ok(readerOpens>=3&&writerOpens>=2&&readbacks>=3);
+ assert.equal(summarizeRuntimeResult("RESEARCH_RETENTION",removed).deletedBundles,2);
 });

@@ -5,9 +5,38 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
+import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
+ // One classification for the bounded one-wake and the continuous loop.
+ // A due peer still held, an unreconciled original or remaining retention
+ // inventory is not an empty/complete wake; other lanes can still progress.
+ export const unresolvedWorkerStatus=x=>validWorkerStatus(x)&&
+  /NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|HELD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED|RECONCILIATION|REMAINS/.test(x);
+// The same current-receipt concern is used by bounded and continuous wakes.
+ // Keep nominal completion from hiding held peers, including on cancellation.
+ export function workerReceiptConcern(x){
+  if(!x||typeof x!=="object")return false;
+  return x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||
+   positive(x.initialHardOverdue)||x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
+   ["unacknowledgedOutcomes","unverified","rejected","invalid","memberHeld",
+    "conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing",
+    "verifiedWithoutQueueAck","pendingExactReadback","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays"].some(k=>positive(x[k]))||
+   (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x[k])))||
+   (x.status==="P7_EXPIRY_VERIFY_ONLY_NO_GO"&&positive(x.dueCount))||
+   (x.outcomes&&typeof x.outcomes==="object"&&Object.entries(x.outcomes)
+    .some(([name,n])=>positive(n)&&unresolvedWorkerStatus(name)))===true;
+ }
+ // One exact primary-retention readback predicate shared by both owners.
+// An absent, contradictory or incomplete census never authorizes private
+// deletion. The private role still verifies its own STOP, rights and expiry.
+export function privateRetentionAfterVerifiedPrimary(primary){
+ return hasVerifiedPrimaryBoundedBacklog(primary)||
+  (primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
+   primary.invalid===0&&primary.deletionStopUnresolved===false&&
+   primary.hardOverdue===0&&primary.foreignHardOverdue===0);
+}
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
 export async function retentionTick(port,lane,{limit,maxBatches}){
@@ -43,7 +72,15 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  // Retain observed deadline evidence across this process, even if the
  // next due-only sweep clears the inventory. It never blocks cleanup.
  const evidence={};
- const finish=(status,extra={})=>({status,...extra,...evidence});
+ // Preserve an unresolved final tick when the owner ends a bounded session.
+ // A later genuinely healthy tick clears a transient hold; no new retry,
+ // queue, or permanent incident latch is created.
+ let pendingResultHold=false;
+ // A rejected authenticated roster is scientifically meaningful missingness.
+ // Later empty polling is not evidence that those rejected candidates were
+ // repaired; keep the hold for this bounded session without blocking peers.
+ let signedEnrollmentRejected=false;
+ const finish=(status,extra={})=>({status:status==="LANE_STOPPED"&&(pendingResultHold||signedEnrollmentRejected)?"LANE_HOLD_RECONCILIATION_REQUIRED":status,...extra,...evidence});
  while(!signal.aborted){
   let result;
   try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
@@ -54,6 +91,18 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // that observation even if a later tick is healthy or session time ends.
   // Keep this diagnostic separate from irreversible NO_REPLAY custody holds.
   if(result?.executionAdmissionHold===true||typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
+  if(result?.status==="ENROLLMENT_SIGNED_ROSTER_REJECTED"&&positive(result.rejected))
+   signedEnrollmentRejected=true;
+  // A final interrupted session must not erase an unresolved scientific
+  // peer, contradictory empty census or incomplete publication. A verified
+  // clean subsequent tick may supersede a transient read-only failure.
+  // Cancellation can arrive during an already executing tick. It
+  // excuses an intentional STOPPED receipt, but must never erase a
+  // returned unresolved retention, SOURCE or scientific result.
+  pendingResultHold=validWorkerStatus(result?.status)&&(
+   workerReceiptConcern(result)||
+   (!(signal.aborted&&result.status.endsWith("_STOPPED"))&&unresolvedWorkerStatus(result.status))
+  );
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
   if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
@@ -112,8 +161,13 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    }
    // Only a request skipped before execution may return null. A malformed
    // attempted result has unknown custody, not an empty or successful scan.
-   return validWorkerStatus(result?.status)
-    ? result : {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
+   if(!validWorkerStatus(result?.status))return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
+   // Only the already independent original readback may assert custody.
+   // A callback's status string alone is not a committed original; halt
+   // subsequent paid groups, but retain verified peer results.
+   if(result.status.startsWith("ORIGINAL_BOUND")&&result.originalVerified!==true)
+    return {status:"SOURCE_ORIGINAL_UNVERIFIED_NO_REPLAY"};
+   return result;
   }));
   for(const result of done){
    if(!result)continue;
@@ -126,7 +180,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    else{outcomes[key]=(outcomes[key]??0)+1;if(inProcessPreAdmissionCheck&&knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
   }
  }
- return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted&&processed>0&&processed<rows.length?"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED":signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
@@ -198,7 +252,14 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  }
  // A verified peer never certifies an unverified sibling or a full wake.
  // Keep successful custody usable while the unresolved peer remains local.
- return {status:signal.aborted?kind+"_STOPPED":processed!==verified?kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
+ // Cancellation after work has begun cannot turn a partially admitted
+ // scientific batch into an ordinary unstarted STOPPED receipt. Keep
+ // independently verified PRE/POST peers and expose unfinished selection.
+ // Pre-mutation cancellation remains an intentional no-replay-safe stop.
+ const incomplete=processed!==verified||signal.aborted&&processed<rows.length;
+ return {status:signal.aborted&&processed===0?kind+"_STOPPED":
+  incomplete?kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED":kind+"_TICK_COMPLETE",
+  selected:rows.length,processed,verified,outcomes};
 }
 export function preservationTick(port,cfg,scan=newPreScan()){return scientificTick("PRE",port,cfg,scan)}
 export function settlementTick(port,cfg,scan=newPreScan()){return scientificTick("POST",port,cfg,scan)}
@@ -217,10 +278,47 @@ export function runPostWorker(config){return runScientificWorker("POST",config)}
 export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,signal)=>sleep(ms,undefined,{signal})}){
  if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
  const names=Object.keys(lanes);
- if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","PRE_REVIEW","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ // Private expiry cannot race primary cleanup or start on a stale
+ // primary census. The one-wake owner uses the same exact predicate.
+ // Other lanes retain independent progress and their original cadence.
+ let latestPrimary=null,primaryInFlight=false,privateInFlight=false;
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=lanes[name];
-  return runLaneLoop({tick:cfg?.tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
+  let tick=cfg?.tick;
+  if(name==="PRIMARY_RETENTION"&&typeof tick==="function"){
+   const original=tick;
+   tick=async()=>{
+    latestPrimary=null;
+    // The private transaction already admitted by a clean primary receipt
+    // must finish before a new primary deletion transaction begins.
+    if(privateInFlight)return {status:"RETENTION_HOLD",removed:0};
+    primaryInFlight=true;
+    try{
+     const result=await original();
+     // A fabricated/partial NO_DUE_WORK census cannot authorize private
+     // deletion or leave the primary-only worker reporting a clean idle run.
+     // Hold this lane; never repeat a possibly completed deletion sweep.
+     if(result?.status==="NO_DUE_WORK"&&!privateRetentionAfterVerifiedPrimary(result)){
+      latestPrimary=null;
+      return {...result,status:"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"};
+     }
+     latestPrimary=result;return result;
+    }finally{primaryInFlight=false}
+   };
+  }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
+   const original=tick;
+   tick=async()=>{
+    if(primaryInFlight||privateInFlight||!privateRetentionAfterVerifiedPrimary(latestPrimary))
+     return {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
+    // Consume one current primary verification per bounded private cleanup;
+    // another deletion tick needs its own fresh primary census.
+    latestPrimary=null;privateInFlight=true;
+    try{return await original()}
+    finally{privateInFlight=false}
+   };
+  }
+  return runLaneLoop({tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
  })));
  return Object.fromEntries(names.map((name,i)=>[name,completed[i].status==="fulfilled"?completed[i].value:{status:"LANE_FAILED_RECONCILIATION_REQUIRED"}]));
 }

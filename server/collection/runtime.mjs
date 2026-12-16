@@ -5,15 +5,16 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
+import {runP7ExpiryOnce} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
-export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","PRE_REVIEW","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
+export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
 const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
-export function assembleProductionRuntime({source,prepare,pre,preReview,post,postRecovery,postSettlement,retention,signal}){
+export function assembleProductionRuntime({source,prepare,pre,preReview,preAttestation,post,postRecovery,postReview,postSettlement,retention,signal}){
  need(typeof signal?.aborted==="boolean","SIGNAL");
  const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
  const install=(names,build)=>{
@@ -32,6 +33,11 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,post,pos
  if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
  // Same supervisor; optional review cannot gate paid SOURCE or base PRE.
  if(preReview!==undefined)install(["PRE_REVIEW"],()=>({PRE_REVIEW:{intervalMs:preReview.intervalMs,tick:preReview.createTick(signal)}}));
+ // Optional signed association and settled POST review run independently.
+ // These lanes publish only verified signed proofs to existing temporary
+ // storage; neither can veto independently eligible base PRE or SOURCE.
+ if(preAttestation!==undefined)install(["PRE_ATTEST"],()=>({PRE_ATTEST:{intervalMs:preAttestation.intervalMs,tick:preAttestation.createTick(signal)}}));
+ if(postReview!==undefined)install(["POST_REVIEW"],()=>({POST_REVIEW:{intervalMs:postReview.intervalMs,tick:postReview.createTick(signal)}}));
  if(post!==undefined)install(["POST_ACQUIRE"],()=>{
   const recordOutcomeOnce=post.outcomeSink===undefined?post.recordOutcomeOnce:createProductionHttpOutcomeSink({...post.outcomeSink,kind:"POST"});
   const readReviewedRoutes=post.routeArchive===undefined?post.readReviewedRoutes:createProductionDetachedPostRouteReader({...post.routeArchive,githubRunId:post.githubRunId,mode:"ACQUIRE"});
@@ -48,10 +54,32 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,post,pos
   const c=retention?.[key];if(c===undefined)continue;
   install([name],()=>({[name]:Object.freeze({intervalMs:c.intervalMs,tick:createProductionRetentionTick({...c,lane:key,signal})})}));
  }
- // Research expiry has a distinct, uncommissioned contract. A requested
- // research lane must not disappear from readiness or be impersonated by
- // primary/private deletion credentials. Unrequested peers remain optional.
- if(retention&&Object.hasOwn(retention,"research")&&retention.research!==undefined)readiness.RESEARCH_RETENTION="CONFIGURATION_HELD";
+ // The distinct existing restricted Phase 7 reader/writer and catalog proof
+ // are supplied by the protected owner. Verify-only does not even open a
+ // writer; due-only mutation uses the existing bounded SQL and readback.
+ if(retention&&Object.hasOwn(retention,"research")&&retention.research!==undefined)install(["RESEARCH_RETENTION"],()=>{
+  const x=retention.research,writing=x?.mode==="APPLY_DUE_ONLY";
+  need(x&&["VERIFY_ONLY","APPLY_DUE_ONLY"].includes(x.mode)&&
+   typeof x.reader?.connect==="function"&&
+   (writing?typeof x.writer?.connect==="function"&&x.writer!==x.reader:x.writer===undefined)&&
+   typeof x.assertCommissioned==="function"&&
+   int(x.limit,1,1000)&&int(x.maxBatches,1,8)&&int(x.maxDurationMs,1,180000),
+   "RESEARCH_EXPIRY_CONFIG");
+  return {RESEARCH_RETENTION:Object.freeze({intervalMs:x.intervalMs,tick:async()=>{
+   if(signal.aborted)return {status:"P7_EXPIRY_STOPPED",providerCalls:0};
+   let commissioned=false;
+   try{commissioned=await x.assertCommissioned()===true}catch{/* refusal */}
+   if(!commissioned||signal.aborted)return {status:"P7_EXPIRY_COMMISSIONING_REQUIRED",providerCalls:0};
+   const result=await runP7ExpiryOnce(x.reader,writing?x.writer:undefined,x.mode,{
+    signal,limit:x.limit,maxBatches:x.maxBatches,maxDurationMs:x.maxDurationMs
+   });
+   const a=result.after,dueCount=a?.dueLinks+a?.dueBundles+a?.dueFragments;
+   need(Number.isSafeInteger(dueCount)&&dueCount>=0,"RESEARCH_EXPIRY_READBACK_COUNT");
+   // A verified read-only census with due inventory is not successful
+   // deletion. Expose only aggregate counts, not restricted row IDs.
+   return Object.freeze({...result,dueCount});
+  }})};
+ });
  return Object.freeze({lanes:Object.freeze(lanes),readiness:Object.freeze(readiness),configuredCore:[...core].filter(n=>Object.hasOwn(lanes,n)).length,coreExpected:core.size,releaseReady:false});
 }
 const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
@@ -60,7 +88,7 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","issued","published","insertAttempts","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
+ for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];

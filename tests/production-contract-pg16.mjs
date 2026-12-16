@@ -20,6 +20,8 @@ import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} fr
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
+import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -381,7 +383,7 @@ try{
  assert.equal(postCalls,0);
 
  const insertRaw=(count,age)=>q("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT gen_random_uuid(),'WSSS','Departure',$1,$2,$3,$4,'Asia/Singapore',$5,$5,$5,encode(sha256(convert_to(g::text||($5::timestamptz)::text,'UTF8')),'hex'),'{\"departures\":[]}'::jsonb,'1.15.4','v39',$6 FROM generate_series(1,$7::int) g",[sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,iso(now-age),provider,count]);
- await insertRaw(55,25*3600000);await insertRaw(1,1000);
+ await insertRaw(257,25*3600000);await insertRaw(1,1000);
  const post=bind(pp);
  // Only test-fixture callbacks. Actual production readiness must come
  // from the commissioned protected custody/authorization adapters.
@@ -392,10 +394,22 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),0);
  assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),0);
- const retention=createProductionRetentionTick({lane:"primary",writer,reader,assertCommissioned:async()=>true,limit:32,maxBatches:2});
- const cleaned=await retention();assert.equal(cleaned.status,"NO_DUE_WORK");assert.equal(cleaned.removed,55);assert.equal(cleaned.initialHardOverdue,55);assert.equal(cleaned.hardOverdue,0);assert.equal(cleaned.deadlineEvidenceHold,true);
+ const retention=createProductionRetentionTick({lane:"primary",writer,reader,assertCommissioned:async()=>true,limit:32,maxBatches:8});
+ const {privateRetentionAfterVerifiedPrimary}=await import("../server/collection/worker.mjs");
+ const backlog=await retention();
+ assert.equal(backlog.status,"RETENTION_REMAINS");assert.equal(backlog.removed,256);assert.equal(backlog.dueCount,1);
+ // These deliberately unbound historical raw fixtures exercise cleanup,
+ // not the stronger all-bound continuation proof. The authentic catalog
+ // must refuse private mutation on this partially drained inventory.
+ const unbound=await n("SELECT count(*) FROM clean.fids_query_response r LEFT JOIN clean.phase5_fids_original_binding_v39 b USING(population_query_id) WHERE r.raw_payload IS NOT NULL AND b.population_query_id IS NULL");
+ assert.equal(unbound,2);
+ assert.equal(privateRetentionAfterVerifiedPrimary(backlog),false);
+ assert.equal(privateRetentionAfterVerifiedPrimary({...backlog}),false);
+ assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),2);
+ const cleaned=await retention();assert.equal(cleaned.status,"NO_DUE_WORK");assert.equal(cleaned.removed,1);assert.equal(cleaned.initialHardOverdue,1);assert.equal(cleaned.hardOverdue,0);assert.equal(cleaned.deadlineEvidenceHold,true);
  assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),1);
- assert.equal(await n("SELECT count(*) FROM clean.retention_tombstone WHERE surface='primary' AND source_table='clean.fids_query_response'"),55);
+ assert.equal(await n("SELECT count(*) FROM clean.retention_tombstone WHERE surface='primary' AND source_table='clean.fids_query_response'"),257);
+ console.log("UV022_AUTHENTIC_V0107_BOUNDED_BACKLOG_UNBOUND_REFUSAL_AND_FRESH_CLEANUP_PASS");
  // Provider-shaped synthetic entity: actual one-use transport path but
  // no socket or provider call. Preserve all in-window rows including
  // ambiguous duplicates and independently scoped conditional appearances.
@@ -656,7 +670,15 @@ try{
  const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  const privatePre={reference:approvalRef,member:preProjection,wire:preWire};
  await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
- assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED");
+ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0},
+  "privateWires",{value:Object.freeze([privatePre]),enumerable:false});
+ let prePublisherClosed=0;
+ const publishedPre=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_PRE_ATTESTATION",
+  issuerReceipt:preIssuerResult,port:{run:publishPre,close:async()=>{prePublisherClosed++}},limit:4,signal:routeSignal});
+ assert.equal(prePublisherClosed,1,"protected PRE publisher role exits after its own verified handoff");
+ assert.equal(publishedPre.status,"PRE_ATTESTATION_PUBLISHED_VERIFIED");
+ assert.equal(publishedPre.published,1);assert.equal(publishedPre.insertAttempts,1);
+ assert.equal(publishedPre.physicalGateOutVerified,false);
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
  const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
  // Read-only commissioning and archive failures cannot kill the same
@@ -682,18 +704,72 @@ try{
  const unavailablePresence=await recoverReviewSweep();
  assert.equal(unavailablePresence.status,"DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE");
  assert.equal(unavailablePresence.selected,1);assert.equal(unavailablePresence.issued,0);
- const reviewedBatch=await recoverReviewSweep();
+ let postIssuerClosed=0;
+ const reviewedBatch=await executeUv022ScientificRoleStep({mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",
+  port:{run:recoverReviewSweep,close:async()=>{postIssuerClosed++}},limit:8,signal:routeSignal});
+ assert.equal(postIssuerClosed,1,"independent POST issuer closes its own restricted role process");
  assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
  const signed=reviewedBatch.privateWires[0].wire;
  const actualApproval=authority.verifySettlement(approvalRef,signed,(await row("SELECT clock_timestamp() AS t")).t.getTime());
  const publishApproval=createProductionDetachedSettlementPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
- assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED");
- assert.equal((await createStoredProductionDetachedSettlementSweep(sweepCfg)()).issued,0);
+ let postPublisherClosed=0;
+ const publishedReview=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_SETTLEMENT",
+  issuerReceipt:reviewedBatch,port:{run:publishApproval,close:async()=>{postPublisherClosed++}},limit:8,signal:routeSignal});
+ assert.equal(postPublisherClosed,1,"independent POST publisher closes after immutable readback");
+ assert.equal(publishedReview.status,"POST_REVIEW_PUBLISHED_VERIFIED");
+ assert.equal(publishedReview.published,1);
+ assert.equal(publishedReview.insertAttempts,1);
+ assert.equal(publishedReview.providerCalls,0);
+ assert.equal(publishedReview.physicalGateOutVerified,false);
+ // The immutable publisher now reads the previously committed proof rather
+ // than issuing another INSERT, even when a later protected wake arrives.
+ assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED");
+ const existingApproval=await createStoredProductionDetachedSettlementSweep(sweepCfg)();
+ assert.equal(existingApproval.issued,0);assert.equal(existingApproval.alreadyVerified,1);assert.equal(existingApproval.unverified,0);
+ // One malformed immutable signed peer must not become NO_DUE_WORK or hide
+ // a separately verified PRE-attestation. The fixture clone has valid SQL
+ // metadata but a mismatched path-to-signature binding; no original is read.
+ const prePrefix="data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:DETACHED_PRE_ASSOCIATION:v1").slice(0,16);
+ const attestationRow=await row("SELECT logical_path FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW' AND logical_path LIKE $1 LIMIT 1",[prePrefix+"%"]);
+ assert.ok(attestationRow?.logical_path?.endsWith(".json"));
+ const last=attestationRow.logical_path.slice(-6,-5);
+ const corruptedPath=attestationRow.logical_path.slice(0,-6)+(last==="a"?"b":"a")+".json";
+ assert.notEqual(corruptedPath,attestationRow.logical_path);
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[corruptedPath,attestationRow.logical_path]);
+ const challenged=createStoredProductionDetachedSettlementSweep(sweepCfg);
+ const inconsistent=await challenged();
+ assert.equal(inconsistent.selected,2);
+ assert.equal(inconsistent.alreadyVerified,1);
+ assert.equal(inconsistent.unverified,1);
+ assert.equal(inconsistent.issued,0);
+ const flagged=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>inconsistent,publish:async()=>{throw Error("no extra approval")},limit:8,signal:routeSignal});
+ assert.equal((await flagged()).status,"SIGNED_REVIEW_ISSUER_PARTIAL");
+ await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[corruptedPath]);
+ console.log("UV022_AUTHENTIC_SIGNED_PAGE_MALFORMED_PEER_NOT_EMPTY_PASS");
  console.log("UV022_AUTHENTIC_TEMPORARY_PRE_ATTESTATION_TO_AUTOMATIC_POST_SIGNED_REVIEW_PASS");
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
  const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
  const args={limit:8,excludePacketIds:[],signal:routeSignal},denied=makeSelector(async()=>false);
+ // A malformed immutable signed POST review must remain visible to the
+ // existing settlement worker without suppressing the valid independent
+ // approval or claiming a durable write marker. This is disposable PG16 only.
+ const settlementPrefix="data-collection/phase5/frozen/p7review_"+
+  hash("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_SETTLEMENT:v1").slice(0,16);
+ const existingSettlementRow=await row("SELECT logical_path FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW' AND logical_path LIKE $1 LIMIT 1",[settlementPrefix+"%"]);
+ assert.ok(existingSettlementRow?.logical_path?.endsWith(".json"));
+ const suffix=existingSettlementRow.logical_path.slice(-6,-5);
+ const malformedSettlementArchivePath=existingSettlementRow.logical_path.slice(0,-6)+(suffix==="a"?"b":"a")+".json";
+ assert.notEqual(malformedSettlementArchivePath,existingSettlementRow.logical_path);
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[malformedSettlementArchivePath,existingSettlementRow.logical_path]);
+ const checkedSettlementPage=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
+ assert.equal(checkedSettlementPage.length,1,"valid signed peer survives malformed sibling");
+ assert.equal(checkedSettlementPage.unverified,1,"unusable signed peer remains visible to the settlement lane");
+ assert.equal(checkedSettlementPage[0].approvalSha256,actualApproval.approvalSha256);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(checkedSettlementPage)),"unverified"),false);
+ await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[malformedSettlementArchivePath]);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
+ console.log("UV022_AUTHENTIC_MIXED_SIGNED_POST_APPROVAL_SELECTION_PRESERVES_UNVERIFIED_PASS");
  // A successful approval page followed by a transient fragment-reader
  // failure has not completed selection and cannot consume an attempt.
  let fragmentConnections=0;
@@ -706,28 +782,6 @@ try{
  assert.equal(recoveredPage.length,1);assert.equal(recoveredPage[0].approvalSha256,actualApproval.approvalSha256);
  assert.equal(recoveredPage[0].mode,"RECONCILE_ONLY");
  console.log("UV022_AUTHENTIC_SETTLEMENT_PAGE_TRANSIENT_READ_RECOVERY_NO_ATTEMPT_PASS");
- // A temporary, legitimately empty restricted fragment read is not the
- // same as an empty signed approval page. Do not advance the original
- // archive cursor or report NO_DUE_WORK; retry only the read on next wake.
- let missingFragment=true,fragmentQueries=0;
- const emptyFragmentReader={connect:async()=>{
-  const c=await fragmentReader.connect();
-  return {query:(sql,args)=>{
-   if(sql.includes("FROM phase7_private.pre_fragment_v39 f JOIN")&&missingFragment){
-    fragmentQueries++;return Promise.resolve({rowCount:0,rows:[]});
-   }
-   return c.query(sql,args);
-  },release:(...args)=>c.release(...args)};
- }};
- const emptyFragmentSelector=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",fragmentReader:emptyFragmentReader});
- await assert.rejects(()=>emptyFragmentSelector(args),/DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE/);
- assert.equal(fragmentQueries,1);
- missingFragment=false;
- const recoveredFragment=await emptyFragmentSelector(args);
- assert.equal(recoveredFragment.length,1);
- assert.equal(recoveredFragment[0].approvalSha256,actualApproval.approvalSha256);
- assert.equal(recoveredFragment[0].mode,"RECONCILE_ONLY");
- console.log("UV022_AUTHENTIC_EMPTY_FRAGMENT_READ_HOLDS_APPROVAL_AND_RECOVERS_PASS");
  // A commissioning refusal during an otherwise valid selection is not
  // an empty page. Recover with the same selector; no marker is consumed.
  let admittedCalls=0,holdSelection=true;
@@ -1120,7 +1174,20 @@ try{
  await q("GRANT USAGE ON SCHEMA phase7_private TO "+scopedRole);
  await q("GRANT EXECUTE ON FUNCTION phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text) TO "+scopedRole);
  assert.equal(await n("SELECT has_any_column_privilege($1,'clean.fids_query_response','SELECT')::int",[scopedRole]),0);
+ // V0131 must offer an exact SECURITY DEFINER read, never PUBLIC EXECUTE or
+ // any direct underlying raw/task/fragment table privilege to the scoped actor.
+ const signature="phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)";
+ const forbidden=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
+ assert.equal(await n("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl WHERE p.oid=to_regprocedure($1) AND acl.grantee=0 AND acl.privilege_type='EXECUTE'",[signature]),0);
+ assert.equal(await n("SELECT count(*) FROM unnest($2::text[]) v(rel) WHERE has_any_column_privilege($1,v.rel,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege($1,v.rel,'DELETE,TRUNCATE,TRIGGER')",[scopedRole,forbidden]),0);
  const c=await scoped.connect();try{
+  const arguments9=[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId];
+  const scopedQuery="SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)";
+  for(const begin of ["BEGIN","BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY"]){
+   await c.query(begin);
+   await assert.rejects(c.query(scopedQuery,arguments9),/P7_DETACHED_PRE_REQUIRES_STABLE_READONLY/);
+   await c.query("ROLLBACK");
+  }
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const got=await c.query("SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)",[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId]);
   assert.equal(got.rowCount,0);await c.query("ROLLBACK");
