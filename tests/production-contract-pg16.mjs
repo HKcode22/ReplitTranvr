@@ -1355,7 +1355,8 @@ try{
  // Direct-login restricted sessions may return to their role-specific pool
  // after an acknowledged transaction. Recheckout revalidates the same role;
  // a lost terminal acknowledgement destroys the client instead of reusing it.
- const directBundleReadPool={connect:async()=>bindRestrictedRoleClientRelease(await br.connect(),true)};
+ const directBundlePgPool=new pg.Pool({...config,user:"phase7_bundle_reader_prod20261120",password:"uv022_bundle_fixture_only",max:1});pools.push(directBundlePgPool);
+ const directBundleReadPool={connect:async()=>bindRestrictedRoleClientRelease(await directBundlePgPool.connect(),true)};
  const readDirectBackend=()=>discardedTransaction(directBundleReadPool,"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",true,async c=>{
   const x=(await c.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_backend_pid() pid")).rows[0];
   assert.equal(x.db,"neondb");assert.equal(x.actor,"phase7_bundle_reader_prod20261120");assert.equal(x.login,x.actor);assert.equal(x.version>=160000&&x.version<170000,true);assert.equal(x.ro,"on");return x.pid;
@@ -1363,7 +1364,7 @@ try{
  const reusedPid=await readDirectBackend();
  assert.equal(await readDirectBackend(),reusedPid,"confirmed read-only transaction reuses the same authenticated PG16 backend");
  const uncertainDirectPool={connect:async()=>{
-  const c=bindRestrictedRoleClientRelease(await br.connect(),true),query=c.query.bind(c);
+  const c=bindRestrictedRoleClientRelease(await directBundlePgPool.connect(),true),query=c.query.bind(c);
   c.query=async(sql,args)=>{const result=await query(sql,args);if(sql==="COMMIT")throw Error("synthetic lost COMMIT acknowledgement");return result};
   return c;
  }};
