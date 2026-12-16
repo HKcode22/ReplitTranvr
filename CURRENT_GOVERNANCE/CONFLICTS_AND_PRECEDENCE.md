@@ -29,6 +29,6 @@ Apply the existing source decisions below; this table is an interpretation/navig
 
 ## Work sequence for this documentation review
 
-The current owner request is to reconcile governing material before further implementation on the clean branch. Review the exact branch head, this crosswalk, the applicable detailed sources and existing tier evidence; report any unresolved substantive authority conflict rather than silently choosing a convenient rule. This sequencing is not a new standing approval gate, does not change signed policy, and must not pause or mutate existing production. When the owner returns to implementation, use this same current hub and existing tests, not a competing plan.
+The owner has directed implementation to resume on the clean branch after the governance reconciliation. Continue applying this crosswalk to every implementation batch. Review the exact branch head, this crosswalk, the applicable detailed sources and existing tier evidence; report any unresolved substantive authority conflict rather than silently choosing a convenient rule. This sequencing is not a new standing approval gate, does not change signed policy, and must not pause or mutate existing production. Use this same current hub and existing tests during implementation, not a competing plan.
 
 Use the [registers](TIERS/README.md) for actual engineering status, and exact current protected readback for live/paid/scientific status. The [pre-reorganization full precedence discussion](HISTORY/BEFORE_RELOCATION_CONFLICTS_AND_PRECEDENCE.md) is preserved for audit.

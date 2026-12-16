@@ -28,13 +28,15 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   names.every(n=>runtimeLaneNames.includes(n)&&descriptors[n].enumerable===true&&"value" in descriptors[n]&&
    descriptors[n].value&&typeof descriptors[n].value==="object"&&
    Object.getOwnPropertyDescriptor(descriptors[n].value,"tick")?.value instanceof Function),"LANES");
+ // Capture the exact admitted functions before any asynchronous peer can replace them.
+ const admittedTicks=Object.fromEntries(names.map(n=>[n,Object.getOwnPropertyDescriptor(descriptors[n].value,"tick").value.bind(descriptors[n].value)]));
  if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
  const actual={},safe={};
  const execute=async name=>{
   if(signal.aborted){
    actual[name]={status:"LANE_STOPPED"};
   }else{
-   try{actual[name]=await lanes[name].tick()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
+   try{actual[name]=await admittedTicks[name]()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
    if(!validWorkerStatus(actual[name]?.status))actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
   }
   const projected=summarizeRuntimeResult(name,actual[name]);

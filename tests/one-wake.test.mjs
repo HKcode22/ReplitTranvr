@@ -393,3 +393,11 @@ test("F015/S040: primary-only one wake refuses a structurally incomplete clean r
  assert.equal(accepted.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
  assert.equal(accepted.scientificAcceptance,false);
 });
+
+test("C009/F048: concurrent peers cannot replace an admitted wake capability",async()=>{
+ let original=0,replacement=0;
+ const lanes={PREPARE:{tick:async()=>{lanes.PRE={tick:async()=>{replacement++;return {status:"PRE_TICK_COMPLETE"}}};return {status:"ENROLLMENT_TICK_COMPLETE"}}},
+ PRE:{tick:async()=>{original++;return {status:"PRE_TICK_COMPLETE",verified:1}}}};
+ const out=await runOneWakeLanes({lanes,signal:signal()});
+ assert.equal(original,1);assert.equal(replacement,0);assert.equal(out.lanes.PRE.verified,1);
+});

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -61,6 +61,17 @@ try{
  const again=await settleCanonicalConditionalBundle({writer,reader,policy,bundle:x.bundle,approvalSha256:args[2],...authority});
  assert.equal(again.databaseWrites,0);assert.equal(again.independentlyReadBack,true);
  await assert.rejects(reconcileCanonicalConditionalBundle({reader,policy,bundle:x.bundle,approvalSha256:h("wrong approval")}),/BUNDLE_READBACK_CONFLICT/);
+ let qaCheckouts=0;
+ const qaReader={connect:async()=>{qaCheckouts++;return reader.connect()}};
+ const qaArgs={reader:qaReader,policy,entries:[{bundle:x.bundle,approvalSha256:args[2]}],conditionalPolicySha256:h("synthetic conditional policy"),assertCommissioned:async()=>true,signal:new AbortController().signal};
+ const qa=await auditRetainedConditionalResearch(qaArgs);
+ assert.equal(qaCheckouts,1);assert.equal(qa.storageReadbackVerified,true);assert.equal(qa.uniquePreRows,2);assert.equal(qa.conditionalEnvelopeRows,1);assert.equal(qa.physicalGateOutLabels,0);assert.equal(qa.trainingAuthorized,false);
+ assert.equal(JSON.stringify(qa).includes(group),false);
+ await assert.rejects(auditRetainedConditionalResearch({...qaArgs,assertCommissioned:async()=>false}),/RESEARCH_READBACK_ADMISSION/);
+ assert.equal(qaCheckouts,1);
+ await assert.rejects(auditRetainedConditionalResearch({...qaArgs,entries:[{bundle:x.bundle,approvalSha256:h("different approval")}]}),/RESEARCH_READBACK_MISSING_OR_CONFLICT/);
+ assert.equal(qaCheckouts,2);
+ console.log("UV022_AUTHENTIC_P7_QA_EXACT_BUNDLE_READBACK_NO_PROVIDER_PASS");
  const read=(await db.query("SELECT bundle_sha256,payload_bytes,row_count FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[group])).rows[0];assert.equal(read.bundle_sha256,h(read.payload_bytes));assert.equal(read.payload_bytes.toString(),x.bytes);assert.equal(read.row_count,2);
  const bad=structuredClone(x.bundle);bad.packet.packetId=randomUUID();bad.conditional.rows[0].value=2;const bytes=Buffer.from(JSON.stringify(bad));
  await assert.rejects(db.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[bad.packet.packetId,h(bytes),args[2],2,args[4],bytes]),e=>e.code==="23514");
