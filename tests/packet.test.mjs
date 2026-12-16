@@ -134,3 +134,51 @@ test("W075/F048/S019: invalid signed settlement peers are never an empty success
  next=[];
  assert.equal((await lane.tick()).status,"NO_DUE_WORK");
 });
+
+test("W075/F048/S019: cancellation after one verified Packet B readback retains unfinished scientific peers",async()=>{
+ const signal=new AbortController();
+ const study=scope("T-6h"),draft=buildCanonicalPreFragment(policy,study,[
+  evidence(study,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")
+ ]);
+ const a={policySha256:h("policy"),reviewEvidenceSha256:h("review"),
+  preReceiptSha256:h("pre receipt"),postReceiptSha256:h("post receipt"),
+  preCommitReceiptSha256:h("pre commit"),committedPostScopeSha256:h("post custody"),
+  sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing T24"),
+  originalPacketSha256:draft.packetSha256,
+  missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:1};
+ const rows=[1,2].map(i=>{
+  const bundle=buildStandaloneConditionalBundle(policy,stored(draft,randomUUID()),a).bundle;
+  return {mode:"RECONCILE_ONLY",bundle,approvalSha256:h("approval "+i)}
+ });
+ const reviewed=new Map(rows.map(x=>{const v=validateCanonicalConditionalBundle(policy,x.bundle);return [v.packetId,{...v,approvalSha256:x.approvalSha256}]}));
+ let readbacks=0,writerOpens=0;
+ const reader={connect:async()=>({release(){},query:async(sql,args)=>{
+  if(sql.startsWith("SELECT clock_timestamp() AS at"))return {rowCount:1,rows:[{
+   at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",
+   db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,
+   rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,
+   can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,
+   can_write:false,can_write_any:false
+  }]};
+  if(sql.includes("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes")){
+   const v=reviewed.get(args[0]);
+   readbacks++;signal.abort();
+   return {rowCount:1,rows:[{bundle_sha256:v.bundleSha256,approval_sha256:v.approvalSha256,
+    row_count:v.rowCount,research_expiry_utc:v.researchExpiryUtc,payload_bytes:Buffer.from(v.bytes)}]};
+  }
+  return {rowCount:0,rows:[]};
+ }})};
+ const lane=createProductionConditionalSettlementLane({mode:"RECONCILE_ONLY",
+  policy,signal:signal.signal,intervalMs:100,limit:2,reader,
+  readReviewedBundles:async()=>rows,assertCommissioned:async()=>true});
+ const r=await lane.tick();
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,1);
+ assert.equal(r.verified,1);
+ assert.equal(r.reconciled,1);
+ assert.equal(r.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.databaseWrites,0);
+ assert.equal(r.providerCalls,0);
+ assert.equal(readbacks,1);
+ assert.equal(writerOpens,0);
+});

@@ -663,7 +663,14 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    }
    // Keep successful independent settlements, but do not present a
    // partially rejected or uncertain page as a clean entire wake.
-   return finish(signal.aborted?"POST_STOPPED":out.unverified||out.rejected||out.conflicts||out.locallyHeld||pending.size||excludedDeferred.size?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"POST_TICK_COMPLETE");
+   // A stopped session after a verified readback may still contain
+   // selected, unattempted peers. Keep the successful bundle and surface
+   // unfinished scientific work; do not mislabel it a clean POST_STOPPED
+   // or silently reenter a write on restart.
+   const partial=out.unverified||out.rejected||out.conflicts||out.locallyHeld||pending.size||
+    excludedDeferred.size||signal.aborted&&out.processed>0&&out.processed<entries.length;
+   return finish(partial?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":
+    signal.aborted&&out.processed===0?"POST_STOPPED":"POST_TICK_COMPLETE");
   }finally{running=false}
  }});
 }
