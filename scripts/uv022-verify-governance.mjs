@@ -17,7 +17,7 @@ for(const e of manifest.files){
  if(segments.length>2||(segments.length===2&&!["TIERS","HISTORY","REFERENCE"].includes(segments[0])))
   throw Error("UV022_GOVERNANCE_BAD_FOLDER_"+e.path);
  const bytes=readFileSync(join(root,e.path));
- const sha=createHash("sha1").update("blob "+bytes.length+"\\0").update(bytes).digest("hex");
+ const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
  if(sha!==e.blobSha1)throw Error("UV022_GOVERNANCE_BLOB_DRIFT_"+e.path);
  paths.add(e.path);
 }
