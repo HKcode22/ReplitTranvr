@@ -429,8 +429,14 @@ try{
 
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
- assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),4);
- assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),2);
+ // Two SOURCE reservations (including the observed 204) and one POST.
+ // A non-200 does not refund an irreversible reservation.
+ assert.equal(await n("SELECT sum(charged_reserved_units) FROM clean.phase5_fids_physical_attempt_v39"),4);
+ assert.equal(await n("SELECT sum(approved_api_units) FROM clean.phase5_other_rest_physical_reservation_v39"),2);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='FIDS_BASE_UNITS'"),4);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),2);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),6);
+ assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),4);
 
  // Actual same-transaction Stage14 + Packet B storage contract. The
  // synthetic reviewed policy resolves every selected field disposition;
@@ -1032,7 +1038,13 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_http_non200_receipt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),2);
+ // The independent POST 503 consumes its own original reservation too.
+ assert.equal(await n("SELECT sum(charged_reserved_units) FROM clean.phase5_fids_physical_attempt_v39"),4);
+ assert.equal(await n("SELECT sum(approved_api_units) FROM clean.phase5_other_rest_physical_reservation_v39"),4);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='FIDS_BASE_UNITS'"),4);
+ assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39 WHERE category='OUTCOME_REST_UNIT_BUDGET'"),4);
  assert.equal(await n("SELECT sum(physically_reserved_units) FROM clean.phase5_fids_utc_rest_category_budget_v39"),8);
+ assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),4);
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_original_binding_v39"),1);
  // Foreign request and fabricated success must never become an outcome.
