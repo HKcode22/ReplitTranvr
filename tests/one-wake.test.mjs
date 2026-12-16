@@ -43,6 +43,18 @@ test("F048/S019: unknown paid custody holds only that original wake; unrelated P
  assert.equal(JSON.stringify(r).includes("MUST_NOT_REPORT"),false);
  assert.equal(observed.length,3);
 });
+test("C009/F048: untrusted lane descriptors cannot execute before wake admission",async()=>{
+ let calls=0;
+ const tick=async()=>{calls++;return {status:"PRE_TICK_COMPLETE"}};
+ const inherited=Object.create({PRE:{tick}});
+ const getter={};Object.defineProperty(getter,"PRE",{enumerable:true,get(){throw Error("getter executed")}});
+ const nonenumerable={};Object.defineProperty(nonenumerable,"PRE",{value:{tick}});
+ const inheritedTick={PRE:Object.create({tick})};
+ for(const lanes of [inherited,getter,nonenumerable,inheritedTick]){
+  await assert.rejects(runOneWakeLanes({lanes,signal:signal()}),/UV022_WAKE_LANES/);
+ }
+ assert.equal(calls,0);
+});
 test("F048: one wake never calls any lane twice and rejects malformed completion",async()=>{
  let ticks=0;
  const r=await runOneWakeLanes({signal:signal(),lanes:{PRE:{tick:async()=>{ticks++;return {status:"ok",scientificPreVerified:true}}}}});
