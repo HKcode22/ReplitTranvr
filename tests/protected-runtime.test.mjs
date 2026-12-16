@@ -186,16 +186,24 @@ test("C009: staged retention executable refuses clean branch without opening DB 
  assert.equal(r.stdout,"");
 });
 
-test("S019/W064: protected enrollment and preservation bind independently without peer credentials",async()=>{
+test("S019/W064: protected enrollment and preservation require explicit independent input and credentials",async()=>{
  const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}});
  const makePorts=pools=>({get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async()=>true,has:n=>Boolean(pools[n]),expectedLogin:()=> "phase7_pre_reader_fixture"});
- const inputs={pre:{assertEnrollmentCommissioned:async()=>true,assertPreCommissioned:async()=>true}};
- const enrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),inputs);
- assert.deepEqual(enrollment.held,["pre"]);assert.ok(enrollment.configuration.prepare);assert.equal(enrollment.configuration.pre,undefined);
+ const inputs={prepare:{assertEnrollmentCommissioned:async()=>true},pre:{assertPreCommissioned:async()=>true}};
+ const enrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),{prepare:inputs.prepare});
+ assert.deepEqual(enrollment.held,[]);assert.ok(enrollment.configuration.prepare);assert.equal(enrollment.configuration.pre,undefined);
  assert.equal(await enrollment.configuration.prepare.assertEnrollmentCommissioned(),true);
- const preservation=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),inputs);
- assert.deepEqual(preservation.held,["prepare"]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
+ const preservation=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),{pre:inputs.pre});
+ assert.deepEqual(preservation.held,[]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
  assert.equal(await preservation.configuration.pre.assertPreCommissioned(),true);
+ // A PRE-only request cannot implicitly use or even require the separate
+ // enrollment actor, including when that actor happens to be available.
+ const noAccidentalEnrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),{pre:inputs.pre});
+ assert.deepEqual(noAccidentalEnrollment.held,["pre"]);
+ assert.equal(noAccidentalEnrollment.configuration.prepare,undefined);
+ const both=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),inputs);
+ assert.deepEqual(both.held,[]);
+ assert.ok(both.configuration.prepare);assert.ok(both.configuration.pre);
 });
 
 test("W068/W075 S039: protected read-only recovery binds without paid or settlement credentials",async()=>{
