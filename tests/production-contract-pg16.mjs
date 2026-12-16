@@ -1098,7 +1098,20 @@ try{
  await q("GRANT USAGE ON SCHEMA phase7_private TO "+scopedRole);
  await q("GRANT EXECUTE ON FUNCTION phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text) TO "+scopedRole);
  assert.equal(await n("SELECT has_any_column_privilege($1,'clean.fids_query_response','SELECT')::int",[scopedRole]),0);
+ // V0131 must offer an exact SECURITY DEFINER read, never PUBLIC EXECUTE or
+ // any direct underlying raw/task/fragment table privilege to the scoped actor.
+ const signature="phase7_private.read_detached_t6_pre_commit_v39(text,text,text,text,integer,text,text,text,text)";
+ const forbidden=["phase7_private.pre_fragment_v39","phase7_private.pre_source_link_v39","phase7_private.pre_preservation_policy_v39","phase7_private.derived_release_bundle_v39","clean.flight_snapshots","clean.flight_population","clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_allowed_query_v39","clean.phase5_cd_pre_task_v39","clean.phase5_t24_postcommit_witness_v39"];
+ assert.equal(await n("SELECT count(*) FROM pg_proc p CROSS JOIN LATERAL aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) acl WHERE p.oid=to_regprocedure($1) AND acl.grantee=0 AND acl.privilege_type='EXECUTE'",[signature]),0);
+ assert.equal(await n("SELECT count(*) FROM unnest($2::text[]) v(rel) WHERE has_any_column_privilege($1,v.rel,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege($1,v.rel,'DELETE,TRUNCATE,TRIGGER')",[scopedRole,forbidden]),0);
  const c=await scoped.connect();try{
+  const arguments9=[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId];
+  const scopedQuery="SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)";
+  for(const begin of ["BEGIN","BEGIN ISOLATION LEVEL READ COMMITTED READ ONLY"]){
+   await c.query(begin);
+   await assert.rejects(c.query(scopedQuery,arguments9),/P7_DETACHED_PRE_REQUIRES_STABLE_READONLY/);
+   await c.query("ROLLBACK");
+  }
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const got=await c.query("SELECT * FROM phase7_private.read_detached_t6_pre_commit_v39($1,$2,$3,$4,$5,$6,$7,$8,$9)",[manifest,rights,query,nativeOnly[0].packetSha256,1,"WSSS",frame,H("0"),expectedConditionalId]);
   assert.equal(got.rowCount,0);await c.query("ROLLBACK");
