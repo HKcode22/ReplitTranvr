@@ -139,3 +139,8 @@ Current mutable canonical blobs: RECOVERY_REGISTER `4b65e7e1cfef587bb605926f14f0
 ## December 16 — I262/T259 exact successor closure
 
 The prior exact hosted candidate failed only in the complete-main additive overlay because the changed helper filename was outside the existing `scripts/uv022-*` copy rule. W076/H076 now records that reproduced integration mechanism separately from the timing-policy code mismatch. The helper now resides under the included UV022 path. Exact run [49865591959](https://github.com/HKcode22/ReplitTranvr/actions/runs/49865591959) on `cbee483e82bbb280161355170901c4f7aa2b7d70` passed regression job 153661771582 and complete-main job 153661770760; the latter includes app typecheck/build and all 381 UV022 tests under the application lock. The regression job includes the full Node suite, disposable PostgreSQL 16 checks and authentic prior production SQL contract fixtures. I262/T259 is ENG_CLOSED only for this tested code/test scope; S024 review of an actual future profile, production activation, prospective timing outcome, deployment and scientific acceptance remain pending.
+
+
+## December 16 — I263/T260 candidate trace
+
+A local clean-branch regression reproduced the mismatch between the existing protected POST review role adapter and the stricter one-wake workflow/lane allowlist. The candidate adds `postReview` only to the two existing POST workflow lane sets and preserves their event restrictions. Local one-wake coverage passed 30/30 and the full Node suite passed 382/382. Exact hosted CI and the remainder of S039 are pending; this is not a main caller, deployment or production/science receipt.

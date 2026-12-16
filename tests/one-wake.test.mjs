@@ -131,7 +131,7 @@ test("S023/S026: existing scheduled PRE owner may invoke nonpaid reviewed lanes 
   GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49759147382",GITHUB_SHA:"a".repeat(40)};
  const nonpaid={prepare:{},pre:{}};
  assert.equal(protectedOneWakeHostApproved(base,base.GITHUB_SHA,nonpaid),true);
- for(const denied of [{source:{}},{post:{}},{postRecovery:{}},{postSettlement:{}},{preReview:{}},{preAttestation:{}},{retention:{primary:{}}}]){
+ for(const denied of [{source:{}},{post:{}},{postRecovery:{}},{postSettlement:{}},{postReview:{}},{preReview:{}},{preAttestation:{}},{retention:{primary:{}}}]){
   assert.equal(protectedOneWakeHostApproved(base,base.GITHUB_SHA,{...nonpaid,...denied}),false);
  }
  assert.equal(protectedOneWakeHostApproved({...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},base.GITHUB_SHA,nonpaid),false);
@@ -210,6 +210,7 @@ test("F042/S019: automatic no-provider POST recovery inherits workflow_run, not 
  const roles={DAY_READER:{databaseUrlEnv:"DAY_URL"},SOURCE_READ:{databaseUrlEnv:"SOURCE_URL"},FRAGMENT_READER:{databaseUrlEnv:"FRAGMENT_URL"},REVIEW_PUBLISHER:{databaseUrlEnv:"PUBLISH_URL"}};
  assert.equal(protectedOneWakeHostApproved(root,sha,{postRecovery:{}}),true);
  assert.equal(protectedOneWakeHostApproved(root,sha,{postSettlement:{}}),true);
+ assert.equal(protectedOneWakeHostApproved(root,sha,{postReview:{}}),true);
  assert.equal(protectedOneWakeHostApproved({...root,GITHUB_EVENT_NAME:"schedule"},sha,{postRecovery:{}}),false);
  assert.equal(protectedOneWakeHostApproved(root,sha,{source:{}}),false);
  assert.equal(protectedOneWakeHostApproved({...root,GITHUB_RUN_ATTEMPT:"2"},sha,{postRecovery:{}}),false);
@@ -218,6 +219,21 @@ test("F042/S019: automatic no-provider POST recovery inherits workflow_run, not 
  const publisher={...root,DAY_URL:"fixture",PUBLISH_URL:"fixture"};
  assert.equal(protectedReviewEnvironmentApproved({env:publisher,code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),true);
  assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),false);
+});
+
+test("F042/F048/S039: protected detached POST review is admitted only by its two existing POST workflows",()=>{
+ const sha="a".repeat(40),base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49763710507",GITHUB_SHA:sha};
+ const manual={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main"};
+ const stored={...base,GITHUB_EVENT_NAME:"workflow_run",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main"};
+ assert.equal(protectedOneWakeHostApproved(manual,sha,{postReview:{}}),true);
+ assert.equal(protectedOneWakeHostApproved({...manual,GITHUB_EVENT_NAME:"workflow_run"},sha,{postReview:{}}),false);
+ assert.equal(protectedOneWakeHostApproved(stored,sha,{postReview:{}}),true);
+ assert.equal(protectedOneWakeHostApproved({...stored,GITHUB_EVENT_NAME:"workflow_dispatch"},sha,{postReview:{}}),true);
+ assert.equal(protectedOneWakeHostApproved({...stored,GITHUB_EVENT_NAME:"schedule"},sha,{postReview:{}}),false);
+ const prep={...stored,GITHUB_EVENT_NAME:"workflow_run",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main"};
+ assert.equal(protectedOneWakeHostApproved(prep,sha,{postReview:{}}),false);
+ assert.equal(protectedOneWakeHostApproved(manual,sha,{postReview:{},source:{}}),false);
 });
 
 test("F015/S040: cleared final retention census must not erase an earlier hard deadline incident",async()=>{
