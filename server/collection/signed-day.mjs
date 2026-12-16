@@ -1169,7 +1169,7 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
   const p=structuredClone(permit),w=structuredClone(wire),logicalPath=(compiled.logicalPath??preReviewPath)(t,kind,p);
   const hold=(status,extra={})=>Object.freeze({status,verified:false,providerCalls:0,scientificPreVerified:false,...extra});
   if(signal.aborted||await assertCommissioned()!==true||signal.aborted)return hold(prefix+"_PUBLISH_HOLD");
-  const c=await writerPool.connect();let begun=false,insertAttempted=false,commitAttempted=false,commitAck=false,existing=false,discard=true;
+  const c=await writerPool.connect();let begun=false,insertAttempted=false,commitAttempted=false,rollbackAttempted=false,commitAck=false,existing=false,discard=true;
   try{
    begun=true;await c.query("BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
    await c.query("SET LOCAL statement_timeout='10000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
@@ -1180,10 +1180,10 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
    need(prior.n===0||prior.n===1,"PRE_REVIEW_PUBLISH_COUNT");existing=prior.n===1;
    if(existing){
     // Never overwrite or issue a second INSERT for a retained exact path.
-    await c.query("ROLLBACK");begun=false;
+    rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
    }else{
     if(signal.aborted||await assertCommissioned()!==true||signal.aborted){
-     await c.query("ROLLBACK");begun=false;return hold(prefix+"_PUBLISH_HOLD");
+     rollbackAttempted=true;await c.query("ROLLBACK");begun=false;return hold(prefix+"_PUBLISH_HOLD");
     }
     insertAttempted=true;
     const z=await c.query("INSERT INTO "+PACKET+" (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES($1,'PHASE7_SIGNED_REVIEW',$2,1,$3,$4,$5,$6,$7,$8,$9,$10,NULL)",[logicalPath,p.runDayIndex,t.reviewedCodeSha,t.manifestSha256,t.rightsSha256,hash(bytes),hash(checked.bytes),new Date(checked.reviewed).toISOString(),new Date(checked.valid).toISOString(),bytes]);
@@ -1196,9 +1196,10 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
    }
   }catch(e){
    // COMMIT may already have succeeded despite a lost acknowledgement.
+   // A lost ROLLBACK ACK is equally terminal; never send another command.
    // Never issue ROLLBACK (or any other command) on that uncertain
    // connection; discard it and use the separate restricted readback.
-   if(begun&&!commitAttempted){try{await c.query("ROLLBACK")}catch{}begun=false;}
+   if(begun&&!commitAttempted&&!rollbackAttempted){try{await c.query("ROLLBACK")}catch{}begun=false;}
    if(!insertAttempted&&!existing)throw e;
    // Known or unknown write: do not execute another insert in this call.
   }finally{c.release(discard)}

@@ -625,6 +625,25 @@ try{
  const alreadyArchivedRoute=await publishRoute();
  assert.equal(alreadyArchivedRoute.status,"POST_ROUTE_ALREADY_VERIFIED");assert.equal(alreadyArchivedRoute.verified,true);
  assert.equal(routePublisherClosed,2,"detached route publisher role closes after each independently verified handoff");
+ // Real signed V0106 custody: lose ROLLBACK ACK when the route already exists.
+ // Reconcile only via the separate reader; one terminal, no second INSERT.
+ let existingRouteRollbackCalls=0,existingRouteInsertCalls=0,existingRouteDiscards=0;
+ const lostExistingRollbackPool={connect:async()=>{
+  const c=await privateReader.publisherPool.connect();
+  return {release:discard=>{assert.equal(discard,true);existingRouteDiscards++;c.release(discard)},query:async(sql,args)=>{
+   if(/^INSERT INTO phase6_private\\.frozen_native_packet_v39/i.test(sql))existingRouteInsertCalls++;
+   const result=await c.query(sql,args);
+   if(sql==="ROLLBACK"){existingRouteRollbackCalls++;throw Error("fixture lost known route ROLLBACK ACK")}
+   return result;
+  }};
+ }};
+ const checkedExisting=await createProductionDetachedPostRoutePublisher({...routeArchive,
+  readerPool:privateReader.pool,writerPool:lostExistingRollbackPool,assertCommissioned:async()=>true,signal:routeSignal})({reference:routeRef,input:postInput});
+ assert.equal(checkedExisting.status,"POST_ROUTE_ALREADY_VERIFIED");
+ assert.equal(checkedExisting.insertAttempted,false);
+ assert.equal(checkedExisting.verified,true);assert.equal(checkedExisting.commitAcknowledged,false);
+ assert.deepEqual([existingRouteRollbackCalls,existingRouteInsertCalls,existingRouteDiscards],[1,0,1]);
+ console.log("UV022_AUTHENTIC_PG16_EXISTING_POST_ROUTE_LOST_ROLLBACK_ACK_ONE_TERMINAL_NO_REPLAY_PASS");
  assert.deepEqual(routePublisherGets,["DAY_READER","REVIEW_PUBLISHER"]);
  assert.ok(routePublisherRoles.length>0&&routePublisherRoles.every(names=>JSON.stringify(names)==='["DAY_READER","REVIEW_PUBLISHER"]'));
  // Reproduce a lost COMMIT acknowledgement after PostgreSQL has committed
