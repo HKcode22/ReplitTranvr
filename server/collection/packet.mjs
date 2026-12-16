@@ -563,8 +563,8 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
 // Exact restricted V0116 readback of a caller-selected independently
 // reviewed batch. No database-wide scan, raw source read, or new grants.
 // Scope and approval digests come from the protected scientific receiver.
-export async function auditRetainedConditionalResearch({reader,policy,entries,conditionalPolicySha256,assertCommissioned,signal}){
- need(policies.has(policy)&&Array.isArray(entries)&&entries.length>=1&&entries.length<=96&&sha(conditionalPolicySha256)&&typeof reader?.connect==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RESEARCH_READBACK_SCOPE");
+function selectRetainedConditionalEntries(policy,entries,conditionalPolicySha256){
+ need(policies.has(policy)&&Array.isArray(entries)&&entries.length>=1&&entries.length<=96&&sha(conditionalPolicySha256),"RESEARCH_READBACK_SCOPE");
  canonicalResearchBytes(entries);
  const selected=entries.map(e=>{
   need(exact(e,["bundle","approvalSha256"])&&sha(e.approvalSha256),"RESEARCH_READBACK_ENTRY");
@@ -573,27 +573,71 @@ export async function auditRetainedConditionalResearch({reader,policy,entries,co
   return {...v,approvalSha256:e.approvalSha256,bundle:structuredClone(e.bundle)};
  });
  need(unique(selected.map(e=>e.packetId)),"RESEARCH_READBACK_DUPLICATE_PACKET");
+ return selected;
+}
+async function readRetainedConditionalBatch({reader,policy,selected,assertCommissioned,signal}){
+ need(typeof reader?.connect==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RESEARCH_READBACK_SCOPE");
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  need(await admitted(),"RESEARCH_READBACK_ADMISSION");
- const c=await reader.connect();let rolled=false,out;
+ const c=await reader.connect();let rollbackAttempted=false,bundles=[],observedAtUtc;
  try{
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
   const expiry=clock(policy.contract.researchExpiryUtc),before=await bundleActor(c,true,expiry);
-  out=auditCanonicalResearch({policy,fragments:[],bundles:selected.map(e=>e.bundle),conditionalPolicySha256,observedAtUtc:new Date(before).toISOString()});
   need(!signal.aborted,"RESEARCH_READBACK_STOPPED");
   const q=await c.query("SELECT b.packet_id::text AS packet_id,b.bundle_sha256,b.approval_sha256,b.row_count,b.research_expiry_utc,b.payload_bytes FROM "+bundleTable+" b JOIN unnest($1::uuid[],$2::text[],$3::text[]) AS r(packet_id,bundle_sha256,approval_sha256) ON b.packet_id=r.packet_id AND b.bundle_sha256=r.bundle_sha256 AND b.approval_sha256=r.approval_sha256 WHERE b.research_expiry_utc>clock_timestamp() AND octet_length(b.payload_bytes) BETWEEN 1 AND 196608",[selected.map(e=>e.packetId),selected.map(e=>e.bundleSha256),selected.map(e=>e.approvalSha256)]);
-  need(q?.rowCount===selected.length&&Array.isArray(q.rows)&&q.rows.length===selected.length&&unique(q.rows.map(z=>z.packet_id)),"RESEARCH_READBACK_MISSING_OR_CONFLICT");
-  const byId=new Map(q.rows.map(z=>[z.packet_id,z]));
-  for(const v of selected){
-   const z=byId.get(v.packetId);
-   need(z&&z.bundle_sha256===v.bundleSha256&&z.approval_sha256===v.approvalSha256&&z.row_count===v.rowCount&&dbIso(z.research_expiry_utc)===v.researchExpiryUtc&&Buffer.isBuffer(z.payload_bytes)&&z.payload_bytes.equals(Buffer.from(v.bytes)),"RESEARCH_READBACK_CONFLICT");
+  need(Array.isArray(q?.rows)&&q.rowCount===q.rows.length&&q.rows.length<=selected.length&&unique(q.rows.map(z=>z.packet_id)),"RESEARCH_READBACK_MISSING_OR_CONFLICT");
+  const byId=new Map(selected.map(v=>[v.packetId,v]));
+  for(const z of q.rows){
+   const v=byId.get(z.packet_id);
+   need(v&&z.bundle_sha256===v.bundleSha256&&z.approval_sha256===v.approvalSha256&&z.row_count===v.rowCount&&dbIso(z.research_expiry_utc)===v.researchExpiryUtc&&Buffer.isBuffer(z.payload_bytes)&&z.payload_bytes.equals(Buffer.from(v.bytes)),"RESEARCH_READBACK_CONFLICT");
+   bundles.push(v.bundle);
   }
   const after=await bundleActor(c,true,expiry);need(after>=before&&after-before<=120000&&!signal.aborted,"RESEARCH_READBACK_CLOCK_OR_STOP");
-  await c.query("ROLLBACK");rolled=true;
- }finally{try{if(!rolled)await c.query("ROLLBACK")}finally{c.release(true)}}
+  observedAtUtc=new Date(after).toISOString();
+  rollbackAttempted=true;await c.query("ROLLBACK");
+ }finally{try{if(!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
  need(await admitted(),"RESEARCH_READBACK_ADMISSION");
+ return {bundles,missing:selected.length-bundles.length,observedAtUtc};
+}
+export async function auditRetainedConditionalResearch({reader,policy,entries,conditionalPolicySha256,assertCommissioned,signal}){
+ const selected=selectRetainedConditionalEntries(policy,entries,conditionalPolicySha256);
+ const r=await readRetainedConditionalBatch({reader,policy,selected,assertCommissioned,signal});
+ // Preserve the existing exact-only caller contract.
+ need(r.missing===0,"RESEARCH_READBACK_MISSING_OR_CONFLICT");
+ const out=auditCanonicalResearch({policy,fragments:[],bundles:r.bundles,conditionalPolicySha256,observedAtUtc:r.observedAtUtc});
  return freeze({...out,status:"P7_QA_EXACT_BUNDLE_READBACK_NO_GO",storageReadbackVerified:true,readbackBundles:selected.length});
+}
+
+// P7-0 selected-scope inventory. Read independent retained PRE and outcome
+// bytes using only their existing readers, never operational source/link
+// tables. Missing exact pins remain explicit, and verified partial rows
+// survive missing outcomes. This is not a whole-study or atomic cross-role
+// snapshot, nor an approved dataset/release or target qualification.
+export async function auditRetainedResearch({fragmentReader,expectedLogin,bundleReader,policy,references,entries,conditionalPolicySha256,assertCommissioned,signal}){
+ need(policies.has(policy)&&Array.isArray(references)&&references.length<=96&&Array.isArray(entries)&&entries.length<=96&&references.length+entries.length>0&&sha(conditionalPolicySha256)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RESEARCH_INVENTORY_SCOPE");
+ canonicalResearchBytes({references,entries});
+ const refs=structuredClone(references);
+ need(refs.every(validRetainedReference)&&unique(refs.map(x=>x.rowId)),"RESEARCH_INVENTORY_FRAGMENT_PINS");
+ need((refs.length===0||typeof fragmentReader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120")&&(entries.length===0||typeof bundleReader?.connect==="function")&&(!refs.length||!entries.length||fragmentReader!==bundleReader),"RESEARCH_INVENTORY_ACTORS");
+ const selected=entries.length?selectRetainedConditionalEntries(policy,entries,conditionalPolicySha256):[];
+ const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
+ let fragments=[],bundles=[],observedAtUtc=null,missingFragments=0,rejectedFragments=0,missingBundles=0;
+ if(refs.length){
+  const r=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin,policy,references:refs,assertCommissioned:admitted,signal});
+  need(r.status!=="RETAINED_FRAGMENT_HOLD"&&typeof r.observedAtUtc==="string"&&await admitted(),"RESEARCH_INVENTORY_FRAGMENT_HOLD");
+  fragments=r.privateFragments;missingFragments=r.missing;rejectedFragments=r.rejected;observedAtUtc=r.observedAtUtc;
+ }
+ if(selected.length){
+  const r=await readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:admitted,signal});
+  need(observedAtUtc===null||clock(r.observedAtUtc)>=clock(observedAtUtc)&&clock(r.observedAtUtc)-clock(observedAtUtc)<=120000,"RESEARCH_INVENTORY_CLOCK");
+  bundles=r.bundles;missingBundles=r.missing;observedAtUtc=r.observedAtUtc;
+ }
+ need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
+ const out=auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc});
+ const partial=missingFragments+rejectedFragments+missingBundles>0;
+ return freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});
 }
 
 // This is the existing protected caller's storage boundary. It receives a

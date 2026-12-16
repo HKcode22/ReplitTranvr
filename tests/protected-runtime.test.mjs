@@ -471,3 +471,15 @@ test("S040: separate research expiry role projections require exact reviewed mod
  assert.ok(load({RESEARCH_EXPIRY_READER:roleContract}));
  assert.throws(()=>load({RESEARCH_EXPIRY_READER:{...roleContract,actor:"RETENTION_READER"}}),/ROLE_ALIAS/);
 });
+
+test("P7-0/C008: joint research role exposes only two existing read actors",async()=>{
+ const selected=[],pool=()=>({connect:async()=>{throw Error("must not connect")}}),pools={FRAGMENT_READER:pool(),BUNDLE_READER:pool()};
+ const ports={get:n=>{selected.push(n);return pools[n]},commission:async()=>false,expectedLogin:()=> "phase7_fixture_pre_reader"};
+ const signal=new AbortController().signal;
+ const read=bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{policy:{},assertCommissioned:async()=>false},signal);
+ assert.deepEqual(selected,["FRAGMENT_READER","BUNDLE_READER"]);
+ await assert.rejects(read({references:[{}],entries:[{}],conditionalPolicySha256:H("1"),writer:pool()}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({references:[],entries:[{}],conditionalPolicySha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({references:[{}],entries:[{}],conditionalPolicySha256:H("1")}),/RESEARCH_INVENTORY_SCOPE/);
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{policy:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});

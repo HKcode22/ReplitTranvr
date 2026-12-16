@@ -5,7 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
-import {auditCanonicalResearch,auditRetainedConditionalResearch,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
 const target=h("qa conditional policy");
 const frag=(day,horizon="T-6h",group=randomUUID())=>{const s=scope(horizon,day);return stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),group)};
@@ -75,4 +75,18 @@ test("P7-0 structural fingerprint is reproducible across order and duplicate inp
  assert.equal(first.datasetReleaseAuthorized,false);
  assert.ok(!JSON.stringify(first).includes(group));
  assert.ok(!JSON.stringify(first).includes(sealed.groupId));
+});
+
+test("P7-0: joint retained QA validates exact pins and cancellation before either actor opens",async()=>{
+ const f=frag(20),row=f.packet.rows[0],reference={rowId:row.releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:row.horizon},entry={bundle:solo(f),approvalSha256:h("qa approval")};
+ let opens=0;const pool=()=>({connect:async()=>{opens++;throw Error("must not open")}});
+ const args={fragmentReader:pool(),bundleReader:pool(),expectedLogin:"phase7_fixture_pre_reader",policy,references:[reference],entries:[entry],conditionalPolicySha256:target,assertCommissioned:async()=>false,signal:new AbortController().signal};
+ await assert.rejects(auditRetainedResearch(args),/RESEARCH_INVENTORY_ADMISSION/);
+ await assert.rejects(auditRetainedResearch({...args,references:[reference,reference]}),/RESEARCH_INVENTORY_FRAGMENT_PINS/);
+ await assert.rejects(auditRetainedResearch({...args,entries:[entry,entry]}),/RESEARCH_READBACK_DUPLICATE_PACKET/);
+ await assert.rejects(auditRetainedResearch({...args,bundleReader:args.fragmentReader}),/RESEARCH_INVENTORY_ACTORS/);
+ await assert.rejects(auditRetainedResearch({...args,references:[],entries:[]}),/RESEARCH_INVENTORY_SCOPE/);
+ const c=new AbortController();c.abort();
+ await assert.rejects(auditRetainedResearch({...args,signal:c.signal,assertCommissioned:async()=>true}),/RESEARCH_INVENTORY_ADMISSION/);
+ assert.equal(opens,0);
 });

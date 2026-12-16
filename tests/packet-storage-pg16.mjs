@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch,auditRetainedResearch} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -72,6 +72,22 @@ try{
  await assert.rejects(auditRetainedConditionalResearch({...qaArgs,entries:[{bundle:x.bundle,approvalSha256:h("different approval")}]}),/RESEARCH_READBACK_MISSING_OR_CONFLICT/);
  assert.equal(qaCheckouts,2);
  console.log("UV022_AUTHENTIC_P7_QA_EXACT_BUNDLE_READBACK_NO_PROVIDER_PASS");
+ // Joint read uses the existing independent readers. Duplicate PRE rows
+ // represented by both stored fragments and bundle count only once.
+ const jointArgs={fragmentReader:retainedReader,expectedLogin:preReaderLogin,bundleReader:reader,policy,references:refs,entries:qaArgs.entries,conditionalPolicySha256:qaArgs.conditionalPolicySha256,assertCommissioned:async()=>true,signal:new AbortController().signal};
+ const joint=await auditRetainedResearch(jointArgs);
+ assert.equal(joint.status,"P7_QA_SELECTED_RETAINED_READBACK_NO_GO");assert.equal(joint.storageReadbackVerified,true);
+ assert.equal(joint.readbackFragments,2);assert.equal(joint.readbackBundles,1);assert.equal(joint.uniquePreRows,2);assert.equal(joint.conditionalEnvelopeRows,1);assert.equal(joint.crossRoleAtomicSnapshot,false);
+ assert.equal(joint.trainingAuthorized,false);assert.equal(joint.physicalGateOutLabels,0);assert.equal(JSON.stringify(joint).includes(group),false);
+ const missingOutcome=await auditRetainedResearch({...jointArgs,entries:[{bundle:x.bundle,approvalSha256:h("unmatched approval pin")}]});
+ assert.equal(missingOutcome.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");assert.equal(missingOutcome.missingBundles,1);assert.equal(missingOutcome.readbackFragments,2);assert.equal(missingOutcome.uniquePreRows,2);assert.equal(missingOutcome.conditionalEnvelopeRows,0);assert.equal(missingOutcome.storageReadbackVerified,false);
+ const missingFragment=await auditRetainedResearch({...jointArgs,references:[...refs,missingRef]});
+ assert.equal(missingFragment.missingFragments,1);assert.equal(missingFragment.readbackBundles,1);assert.equal(missingFragment.uniquePreRows,2);assert.equal(missingFragment.storageReadbackVerified,false);
+ const fragmentsOnly=await auditRetainedResearch({...jointArgs,entries:[],bundleReader:undefined});
+ assert.equal(fragmentsOnly.uniquePreRows,2);assert.equal(fragmentsOnly.conditionalEnvelopeRows,0);assert.equal(fragmentsOnly.storageReadbackVerified,true);
+ const bundlesOnly=await auditRetainedResearch({...jointArgs,references:[],fragmentReader:undefined,expectedLogin:undefined});
+ assert.equal(bundlesOnly.uniquePreRows,2);assert.equal(bundlesOnly.conditionalEnvelopeRows,1);assert.equal(bundlesOnly.storageReadbackVerified,true);
+ console.log("UV022_AUTHENTIC_P7_JOINT_RETAINED_INVENTORY_PARTIAL_NO_SOURCE_NO_PROVIDER_PASS");
  const read=(await db.query("SELECT bundle_sha256,payload_bytes,row_count FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[group])).rows[0];assert.equal(read.bundle_sha256,h(read.payload_bytes));assert.equal(read.payload_bytes.toString(),x.bytes);assert.equal(read.row_count,2);
  const bad=structuredClone(x.bundle);bad.packet.packetId=randomUUID();bad.conditional.rows[0].value=2;const bytes=Buffer.from(JSON.stringify(bad));
  await assert.rejects(db.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[bad.packet.packetId,h(bytes),args[2],2,args[4],bytes]),e=>e.code==="23514");

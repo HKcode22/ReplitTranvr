@@ -11,7 +11,7 @@ export {privateRetentionAfterVerifiedPrimary};
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
-import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
+import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence,auditRetainedResearch} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -145,7 +145,7 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),AUDIT_RETAINED_RESEARCH:Object.freeze(["FRAGMENT_READER","BUNDLE_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
  if(mode==="ISSUE_DETACHED_PRE_ATTESTATION"){
@@ -203,6 +203,15 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
   return async x=>{
    need(only(x,["references"])&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
    return readRetainedCanonicalPreBatch({reader,expectedLogin,policy,references:x.references,assertCommissioned:admit,signal});
+  };
+ }
+ if(mode==="AUDIT_RETAINED_RESEARCH"){
+  need(typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
+  const fragmentReader=ports.get("FRAGMENT_READER"),bundleReader=ports.get("BUNDLE_READER"),expectedLogin=ports.expectedLogin("FRAGMENT_READER");
+  need(fragmentReader!==bundleReader,"RESEARCH_INVENTORY_ACTORS");
+  return async x=>{
+   need(only(x,["references","entries","conditionalPolicySha256"])&&Array.isArray(x.references)&&Array.isArray(x.entries)&&x.references.length>0&&x.entries.length>0&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+   return auditRetainedResearch({fragmentReader,bundleReader,expectedLogin,policy,references:x.references,entries:x.entries,conditionalPolicySha256:x.conditionalPolicySha256,assertCommissioned:admit,signal});
   };
  }
  const reader=ports.get("BUNDLE_READER");
