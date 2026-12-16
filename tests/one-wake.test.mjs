@@ -130,6 +130,8 @@ test("C009/F048: detached reviewer and publisher step environments cannot share 
  const pub={...base,DAY_READER_URL:"fixture",PUBLISHER_URL:"fixture"};
  const allowed=(env,mode)=>protectedReviewEnvironmentApproved({env,code,mode,roles});
  assert.equal(allowed(issuer,"ISSUE_DETACHED_PRE_ATTESTATION"),true);
+ assert.equal(allowed({...issuer,P6_PHASE7_POST_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...issuer,UNRELATED_PRIVATE_KEY:"injected"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed(pub,"PUBLISH_DETACHED_PRE_ATTESTATION"),true);
  assert.equal(allowed({...issuer,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed({...pub,P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
@@ -140,6 +142,7 @@ test("C009/F048: detached reviewer and publisher step environments cannot share 
  const post={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
   DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",FRAGMENT_READER_URL:"fixture",P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"};
  assert.equal(allowed(post,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),true);
+ assert.equal(allowed({...post,P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
  assert.equal(allowed({...post,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
 });
 

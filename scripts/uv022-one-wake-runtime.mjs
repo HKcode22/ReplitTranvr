@@ -74,7 +74,13 @@ export function protectedReviewEnvironmentApproved({env,code,mode,roles}){
  for(const [name,role] of Object.entries(roles)){
   if(!cfg.roles.includes(name)&&!allowed.has(role.databaseUrlEnv)&&env[role.databaseUrlEnv])return false;
  }
- if(mode.startsWith("PUBLISH_")&&Object.entries(env).some(([k,v])=>!!v&&(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64"))))return false;
+ const privateKeyEntries=Object.entries(env).filter(([k,v])=>!!v&&(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64")));
+ if(mode.startsWith("PUBLISH_")&&privateKeyEntries.length)return false;
+ // Signers have distinct existing identities. A PRE-only reviewer must not
+ // inherit the POST signing key (or an unrelated private key), and vice versa.
+ const issuerKey=mode==="ISSUE_DETACHED_PRE_ATTESTATION"?"P6_PHASE7_PRE_PRIVATE_KEY_BASE64":
+  mode==="ISSUE_DETACHED_SETTLEMENT_SWEEP"?"P6_PHASE7_POST_PRIVATE_KEY_BASE64":null;
+ if(issuerKey&&privateKeyEntries.some(([k])=>k!==issuerKey))return false;
  return true;
 }
 // Actual existing owner starts one dedicated role process. This adapter
