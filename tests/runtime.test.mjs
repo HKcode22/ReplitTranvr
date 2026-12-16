@@ -301,3 +301,23 @@ test("S019/C009: pre-aborted protected session cannot claim a clean stop or touc
  assert.equal(result.readiness.PRIMARY_RETENTION,"NOT_STARTED");
  assert.equal(touched,0);
 });
+
+test("F026/F042/S019: supervised runtime admits both optional scientific review lanes and isolates a failed peer",async()=>{
+ const c=new AbortController(),reports=[];
+ const r=await runProductionCollector({
+  signal:c.signal,sessionDeadlineMs:1000,
+  configuration:{
+   preAttestation:{intervalMs:10,createTick:()=>async()=>({status:"NO_DUE_WORK",providerCalls:0})},
+   postReview:{intervalMs:10,createTick:()=>async()=>({status:"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY",unverified:1,providerCalls:0})}
+  },
+  report:x=>{reports.push(x);if(new Set(reports.map(y=>y.lane)).size===2)c.abort()}
+ });
+ assert.equal(r.readiness.PRE_ATTEST,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(r.readiness.POST_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.ok(reports.some(x=>x.lane==="PRE_ATTEST"&&x.status==="NO_DUE_WORK"));
+ assert.ok(reports.some(x=>x.lane==="POST_REVIEW"&&x.status==="SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY"));
+ assert.equal(r.lanes.POST_REVIEW.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(r.lanes.PRE_ATTEST.status,"LANE_STOPPED");
+ assert.equal(r.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
+ assert.equal(r.releaseReady,false);
+});
