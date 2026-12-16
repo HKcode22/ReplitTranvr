@@ -55,3 +55,16 @@ test("PRE_REVIEW is accepted by the existing supervisor and a failing review doe
  assert.equal(result.PRE_REVIEW.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
  assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
 });
+
+test("SOURCE uncertainty stops new groups but a known no-replay refusal preserves independent opportunities",async()=>{
+ const {collectionTick}=await import("../server/collection/worker.mjs");
+ for(const status of ["PERSISTENCE_UNCERTAIN_NO_REPLAY","OUTCOME_ACK_UNKNOWN_NO_REPLAY","HOLD_NO_REPLAY"]){
+  const calls=[];
+  const result=await collectionTick({
+   readDueOriginals:async()=>[{opportunityId:"a"},{opportunityId:"b"}],
+   runOriginalOnce:async row=>{calls.push(row.opportunityId);return {status:row.opportunityId==="a"?status:"VERIFIED"}}
+  },{limit:2,parallelism:1,signal:new AbortController().signal});
+  assert.deepEqual(calls,status==="HOLD_NO_REPLAY"?["a","b"]:["a"]);
+  assert.equal(result.status,status==="HOLD_NO_REPLAY"?"COLLECTION_TICK_COMPLETE":"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ }
+});
