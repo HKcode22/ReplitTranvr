@@ -11,6 +11,8 @@ const sameClaim=(x,c)=>x?.opportunityId===c.opportunityId&&x?.attemptId===c.atte
 const validCounts=x=>safeCount(x?.memberCount)&&safeCount(x?.eligibleCount)&&safeCount(x?.enqueuedCount)&&x.eligibleCount<=x.memberCount&&x.enqueuedCount===x.eligibleCount;
 export async function collectOriginalOnce(opportunityId,port){
  if(!validId(opportunityId))throw Error("INVALID_OPPORTUNITY");
+ // Validate every required pre-paid adapter before irreversible reservation.
+ if(typeof port?.reserveOriginalOnce!=="function"||typeof port?.requestOriginalOnce!=="function"||typeof port?.recordOutcomeOnce!=="function")return {status:"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY",originalVerified:false};
  // Refuse partially bound custody before a paid reservation or HTTP request.
  // The split SOURCE/reader pair cannot silently fall back to a legacy writer.
  const splitBind=typeof port?.bindOriginalOnce==="function";
