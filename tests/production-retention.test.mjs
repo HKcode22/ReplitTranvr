@@ -27,7 +27,9 @@ function tick(lane,f,maxBatches=2){return createProductionRetentionTick({lane,ma
 test("UV020 F015 W067 H067 S040: production V0107 status, real function arguments, 55 due originals, exact independent receipts and lost commit ACK",async()=>{
  const f=fixture("primary",{lostAck:true}),run=tick("primary",f),r=await run();
  assert.equal(r.status,"NO_DUE_WORK");assert.equal(r.removed,55);assert.equal(r.initialHardOverdue,55);assert.equal(r.deadlineEvidenceHold,true);assert.equal(r.hardOverdue,0);
- assert.deepEqual(f.counts(),{remaining:0,stopped:false,commits:2,attempts:2,reads:2});assert.equal((await run()).removed,0);
+ assert.deepEqual(f.counts(),{remaining:0,stopped:false,commits:2,attempts:2,reads:2});
+ assert.equal(f.calls.filter(x=>x.actor==="writer"&&x.sql==="ROLLBACK").length,0,"unknown sweep COMMIT must only reconcile through the independent reader");
+ assert.equal((await run()).removed,0);
 });
 test("F015 S040: unknown deletion receipt sets exact existing STOP and never reissues",async()=>{
  const f=fixture("primary",{badReceipt:true}),run=tick("primary",f);

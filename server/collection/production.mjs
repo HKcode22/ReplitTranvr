@@ -76,23 +76,32 @@ function parseProductionBinding(bytes,expectedSha256,paid){
  const out=Object.freeze({...p,frame,token,start,end,from,to,sourceCustody});if(paid)bindings.add(out);return out;
 }
 const one=q=>q?.rowCount===1&&q.rows?.length===1?q.rows[0]:fail("EXPECTED_ONE_ROW");
-async function transaction(pool,binding,readOnly,work){
- const c=await pool.connect();
- // Always discard the connection. An uncertain COMMIT/BEGIN cannot leak
- // an open transaction or privileged role into another borrower.
- let begun=false;
+// Shared SOURCE/POST and primary/private expiry transaction lifetime.
+// A lost BEGIN is safe to roll back once; a lost terminal acknowledgement
+// is not permission for another command on that connection. Independent
+// committed readback, not a guessed ROLLBACK after COMMIT, resolves custody.
+async function discardedTransaction(pool,beginSql,readOnly,work){
+ const c=await pool.connect();let terminalAttempted=false;
  try{
-  await c.query(readOnly?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");begun=true;
+  await c.query(beginSql);
+  const result=await work(c);
+  terminalAttempted=true;
+  await c.query(readOnly?"ROLLBACK":"COMMIT");
+  return result;
+ }finally{
+  try{
+   if(!terminalAttempted)await c.query("ROLLBACK").catch(()=>{});
+  }finally{c.release(true)}
+ }
+}
+async function transaction(pool,binding,readOnly,work){
+ return discardedTransaction(pool,readOnly?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE",readOnly,async c=>{
   await c.query("SET LOCAL statement_timeout='12000ms'");
   await c.query("SET LOCAL lock_timeout='2000ms'");
   const id=one(await c.query("SELECT current_database() AS db,current_user AS role,session_user AS login,current_setting('server_version_num')::int AS ver,current_setting('transaction_read_only') AS ro,clock_timestamp() AS now,a.rolsuper,a.rolcreaterole,a.rolbypassrls,a.rolcreatedb FROM pg_catalog.pg_roles a WHERE a.rolname=session_user"));
   if(id.db!=="neondb"||id.role!==group[binding.kind]||id.login!==login[binding.kind]||id.ver<160000||id.ver>=170000||id.ro!==(readOnly?"on":"off")||id.rolsuper!==false||id.rolcreaterole!==false||id.rolbypassrls!==false||id.rolcreatedb!==false)fail("RESTRICTED_SESSION");
-  const result=await work(c,dbMs(id.now));
-  await c.query(readOnly?"ROLLBACK":"COMMIT");begun=false;return result;
- }finally{
-  if(begun)await c.query("ROLLBACK").catch(()=>{});
-  c.release(true);
- }
+  return work(c,dbMs(id.now));
+ });
 }
 const inWindow=(p,at)=>at>=p.start&&at<p.end&&utcDay(at)===utcDay(p.start)&&new Date(at).toISOString().slice(11,16)<"23:50";
 const knownRefusal=e=>{
@@ -289,16 +298,13 @@ const expiryRun={primary:/^P5-PRIMARY-FIDS-SWEEP-[a-f0-9-]{36}$/,private:/^P6-PR
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 const observed=x=>typeof x==="string"&&Number.isFinite(Date.parse(x));
 async function expiryTransaction(pool,actor,work){
- const c=await pool.connect();let begun=false;
- try{
-  await c.query(actor==="reader"?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN");begun=true;
+ return discardedTransaction(pool,actor==="reader"?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN",actor==="reader",async c=>{
   await c.query("SET LOCAL statement_timeout='20000ms'");
   await c.query("SET LOCAL lock_timeout='3000ms'");
   const a=one(await c.query("SELECT current_database() AS db,current_user AS role,session_user AS login,current_setting('server_version_num')::int AS ver,current_setting('transaction_read_only') AS ro,r.rolsuper,r.rolcreaterole,r.rolbypassrls,r.rolcreatedb FROM pg_roles r WHERE r.rolname=session_user"));
   if(a.db!=="neondb"||a.role!==expiryRoles[actor]||a.login!==a.role||a.ver<160000||a.ver>=170000||a.ro!==(actor==="reader"?"on":"off")||[a.rolsuper,a.rolcreaterole,a.rolbypassrls,a.rolcreatedb].some(x=>x!==false))fail("EXPIRY_ACTOR");
-  const v=await work(c);
-  await c.query(actor==="reader"?"ROLLBACK":"COMMIT");begun=false;return v;
- }finally{if(begun)await c.query("ROLLBACK").catch(()=>{});c.release(true);}
+  return work(c);
+ });
 }
 function expiryStatus(lane,v){
  if(!v||!observed(v.observedAtUtc)||typeof v.deletionStopUnresolved!=="boolean"||v.providerCalls!==0||v.databaseWrites!==0||v.phase6PaidGo!==false)fail("EXPIRY_STATUS");

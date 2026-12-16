@@ -240,6 +240,16 @@ try{
  assert.equal(source.dispatchEndUtc,sp.dispatchEndUtc);
  const dueConfig={pool:sourcePool,manifestSha256:manifest,rightsSha256:rights,releaseSha256:release,providerContractSha256:provider,githubRunId:run,prearmLeadSeconds:60,limit:8};
  const due=await readProductionDueSourceCandidates(dueConfig);assert.equal(due.selected,1);
+ // Actual read-only PostgreSQL transaction loses the terminal response;
+ // the restricted adapter must discard the connection, not repeat rollback.
+ let readRollbackAttempts=0,readReleases=0;
+ const lostReadTerminal={connect:async()=>{
+  const c=await sourcePool.connect();return {release:x=>{assert.equal(x,true);readReleases++;c.release(x)},query:async(sql,args)=>{
+   const r=await c.query(sql,args);if(sql==="ROLLBACK"){readRollbackAttempts++;throw Error("fixture lost read rollback ACK")}return r;
+  }};
+ }};
+ await assert.rejects(readProductionDueSourceCandidates({...dueConfig,pool:lostReadTerminal}),/fixture lost read rollback ACK/);
+ assert.equal(readRollbackAttempts,1);assert.equal(readReleases,1);
  // Existing allowed-query order is preserved; the cursor cannot revive a
  // different manifest, expired window or reserved opportunity.
  const paged={...dueConfig,prearmLeadSeconds:7200,limit:1};
@@ -312,7 +322,19 @@ try{
  console.log("UV022_AUTHENTIC_SOURCE_SIGNED_ARCHIVE_OUTAGE_ONE_BOUND_RETRY_PEER_PROGRESS_PASS");
  }
  const prearm=()=>prearmProductionSourceOnce({binding:source,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});
- const armed=await prearm();assert.equal(armed.prearmVerified,true);assert.equal(armed.writeAttempted,true);assert.equal(armed.providerCalls,0);
+ // Lose the acknowledgement after an actual committed V0080 prearm.
+ // One write, no guessed rollback, exact independent readback only.
+ let prearmCommitAttempts=0,postCommitRollbackAttempts=0,prearmWrites=0;
+ const lostPrearmAckPool={connect:async()=>{
+  const c=await sourcePool.connect();let terminalCommit=false;return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(sql.includes("SELECT clean.prearm_phase5_fids_github_query_v39"))prearmWrites++;
+   if(sql==="ROLLBACK"&&terminalCommit)postCommitRollbackAttempts++;
+   const r=await c.query(sql,args);if(sql==="COMMIT"){terminalCommit=true;prearmCommitAttempts++;throw Error("fixture lost prearm commit ACK")}return r;
+  }};
+ }};
+ const armed=await prearmProductionSourceOnce({binding:source,pool:lostPrearmAckPool,assertCommissioned:async()=>true,liveAdmission:async()=>true});
+ assert.equal(armed.prearmVerified,true);assert.equal(armed.writeAttempted,true);assert.equal(armed.providerCalls,0);
+ assert.equal(armed.commitAcknowledged,false);assert.equal(prearmWrites,1);assert.equal(prearmCommitAttempts,1);assert.equal(postCommitRollbackAttempts,0);
  const prearmed=new Date(armed.prearmedAtUtc);assert.ok(prearmed.getTime()<cutoff-240000&&prearmed.getTime()<=end-10000);
  const again=await prearm();assert.equal(again.prearmVerified,true);assert.equal(again.writeAttempted,false);assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),1);
  console.log("UV022_AUTHENTIC_V0080_PREARM_WINDOW_PASS");

@@ -15,7 +15,8 @@ function db(p,opts={}){
  const source=p.kind==="SOURCE";
  const q={query_digest:p.physicalRequestSha256,manifest_sha256:p.manifestSha256,github_run_id:p.githubRunId,query_key:p.queryKey,run_day_index:p.runDayIndex,slot_id:p.slot,horizon:p.horizon,airport_icao:p.airportIcao,early_draw_sha256:p.earlyDrawSha256,reviewed_release_sha256:p.reviewedReleaseSha256,rights_review_sha256:p.rightsSha256,provider_contract_sha256:p.providerContractSha256,from_local:p.fromLocal,to_local:p.toLocal,airport_iana_timezone:p.airportIanaTimezone,service_window_start_utc:new Date(p.from),service_window_end_utc:new Date(p.to),planned_dispatch_utc:new Date(p.start),hard_latest_dispatch_utc:new Date(p.end),prediction_cutoff_utc:new Date(p.predictionCutoffUtc),api_units_per_attempt:2,max_physical_attempts:1,state:"ACTIVE"};
  const pool={connect:async()=>{let ro=false,pending=false;return {release:discard=>assert.equal(discard,true),query:async(sql,args=[])=>{
- calls.push({sql,args});if(sql.startsWith("BEGIN")){ro=sql.endsWith("READ ONLY");return one({})}
+ calls.push({sql,args});if(sql.startsWith("BEGIN")){ro=sql.endsWith("READ ONLY");if(opts.lostBegin)throw Error("lost BEGIN acknowledgement");return one({})}
+ if(sql==="ROLLBACK"&&opts.lostRollback)throw Error("lost ROLLBACK acknowledgement");
  if(sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one({});
  if(sql.startsWith("SELECT current_database"))return one({db:"neondb",role:source?"phase5_fids_source_prod_20261107":"phase5_other_rest_reserve_prod_20261108",login:source?"phase5_p5_source_login_20261108":"phase5_p5_other_rest_reserve_login_20261110",ver:160016,ro:ro?"on":"off",now:new Date(now),rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false,...opts.session});
  if(sql.includes("FROM clean.phase5_fids_allowed_query_v39"))return one({...q,last_reserved_attempt:ledger.size?1:0,...opts.row});
@@ -263,4 +264,24 @@ test("F042/F048/S039: no-replay child cannot disappear behind a later empty acqu
   "DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED",
   "PROVIDER_NO_CONTENT","NO_DUE_WORK"
  ])assert.equal(detachedPostOutcomeNeedsReconciliation(known),false,known);
+});
+
+test("F048: reservation transaction discards sessions without repeating an uncertain terminal command",async()=>{
+ for(const kind of ["SOURCE","POST"]){
+  const p=fixture(kind),unknown=db(p,{lostAck:true}),a=port(p,unknown);
+  await assert.rejects(a.reserveOriginalOnce(p.frame.opportunityId),/RESERVATION_UNKNOWN_NO_REPLAY/);
+  assert.equal(unknown.calls.filter(x=>x.sql==="COMMIT").length,1);
+  assert.equal(unknown.calls.filter(x=>x.sql==="ROLLBACK").length,0);
+  assert.equal(unknown.commits(),1);
+  assert.equal((await a.reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_NO_REPLAY");
+  const lostBegin=db(p,{lostBegin:true});
+  await assert.rejects(port(p,lostBegin).reserveOriginalOnce(p.frame.opportunityId),/RESERVATION_UNKNOWN_NO_REPLAY/);
+  assert.equal(lostBegin.calls.filter(x=>x.sql==="ROLLBACK").length,1);
+  assert.equal(lostBegin.calls.filter(x=>x.sql.includes("reserve_phase5_")).length,0);
+ }
+ const p=fixture(),f=db(p,{lostRollback:true}),a=port(p,f);
+ await assert.rejects(a.reserveOriginalOnce(p.frame.opportunityId),/lost ROLLBACK acknowledgement/);
+ assert.equal(f.calls.filter(x=>x.sql==="ROLLBACK").length,1);
+ assert.equal(f.commits(),1);
+ assert.equal((await a.reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_NO_REPLAY");
 });
