@@ -122,3 +122,12 @@ test("F048: absent combined SOURCE writer or independent readback never reserves
   assert.deepEqual(f.events,[]);
  }
 });
+
+test("F003/F048: incomplete SOURCE admission or outcome port cannot reserve or spend provider credits",async()=>{
+ for(const missing of ["reserveOriginalOnce","requestOriginalOnce","recordOutcomeOnce"]){
+  const f=fixture();delete f.port[missing];
+  const result=await collectOriginalOnce("q1",f.port);
+  assert.deepEqual(result,{status:"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY",originalVerified:false},missing);
+  assert.deepEqual(f.events,[],missing);
+ }
+});
