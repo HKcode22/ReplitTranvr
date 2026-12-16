@@ -783,7 +783,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
     async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs,waitForDispatch:false});}
    };
    const result=await collectionTick(port,{limit,parallelism,signal});
-   if(["COLLECTION_TICK_COMPLETE","NO_DUE_WORK"].includes(result.status)){
+   if(["COLLECTION_TICK_COMPLETE","COLLECTION_TICK_PARTIAL_ADMISSION_HOLD","NO_DUE_WORK"].includes(result.status)){
     // An unavailable signed-day archive is an unknown read, not proof
     // that a due physical opportunity was ineligible. Give this exact
     // full page one more ordinary wake before advancing the cursor.
