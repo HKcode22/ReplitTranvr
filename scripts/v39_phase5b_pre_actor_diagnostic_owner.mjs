@@ -26,7 +26,7 @@ export const PRE_ACTOR_REQUIRED_STEPS=Object.freeze([
  "Preflight independent PRE lane role (no provider, no DB writes)",
  "Preflight independent PRE proof role (no provider, no DB writes)",
  "Preflight independent PRE publisher role (no provider, no DB writes)",
- "Validate native PRE publication readiness BEFORE SOURCE (NONPAID)",
+ "Validate native PRE publication readiness before PRE work (NONPAID)",
  "Stop private PRE role processes and verify scratch cleanup"
 ]);
 export const PRE_ACTOR_SKIPPED_STEPS=Object.freeze([

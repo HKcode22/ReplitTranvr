@@ -1,0 +1,78 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {randomUUID} from "node:crypto";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+import {spawnSync} from "node:child_process";
+import {auditCanonicalResearch,auditRetainedConditionalResearch,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {cfg,policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
+const target=h("qa conditional policy");
+const frag=(day,horizon="T-6h",group=randomUUID())=>{const s=scope(horizon,day);return stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),group)};
+const solo=(f,value=0,targetSha=target)=>buildStandaloneConditionalBundle(policy,f,{policySha256:targetSha,reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre"),postReceiptSha256:h("post"),preCommitReceiptSha256:h("commit"),committedPostScopeSha256:h("scope"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing"),originalPacketSha256:f.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value}).bundle;
+const audit=(fragments=[],bundles=[],other={})=>auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256:target,observedAtUtc:iso(native),...other});
+test("P7-0: partial rows, conditional zero, chronological groups and duplicate overlap remain distinct from physical labels",()=>{
+ const g=randomUUID(),t24=frag(20,"T-24h",g),t6=frag(20,"T-6h",g),val=frag(21),testRow=frag(26);
+ const paired=buildWitnessedConditionalBundle(policy,[t24,t6],{policySha256:target,associationReviewSha256:h("paired"),value:1}).bundle,s=solo(val,0);
+ const out=audit([t24,t6,val,testRow,t6],[paired,s,s]);
+ assert.equal(out.groups,3);assert.equal(out.uniquePreRows,4);assert.equal(out.conditionalEnvelopeRows,2);assert.equal(out.withoutConditionalEnvelope,2);
+ assert.equal(out.duplicateFragments,1);assert.equal(out.duplicateBundles,1);assert.equal(out.splits.train.rows,2);
+ assert.equal(out.splits.validation.conditionalEnvelopeRows,1);assert.equal(out.splits.test.withoutConditionalEnvelope,1);
+ assert.deepEqual(["train","validation","test"].map(s=>[out.splits[s].expectedStudyDayBuckets,out.splits[s].distinctRetainedDayBuckets,out.splits[s].unrepresentedStudyDayBuckets]),[[20,1,19],[5,1,4],[6,1,5]]);
+ assert.equal(out.developmentFeatureMissingness.wind_band.missing,3);assert.equal(out.physicalGateOutLabels,0);assert.equal(out.trainingAuthorized,false);assert.equal(out.fullFeatureParityVerified,false);
+ assert.equal(out.testTargetDistributionExposed,false);assert.equal(out.testFeatureDistributionExposed,false);
+ assert.ok(!JSON.stringify(out).includes(g));assert.ok(!JSON.stringify(out).includes(t6.packet.rows[0].releaseRowId));
+});
+test("P7-0: refuse cross-split groups, conflicting horizons, reused rows, changed targets, expiry and sparse input",()=>{
+ const g=randomUUID(),a=frag(20,"T-6h",g),b=frag(21,"T-24h",g);
+ assert.throws(()=>audit([a,b]),/RESEARCH_QA_CROSS_SPLIT_GROUP/);
+ assert.throws(()=>audit([a,frag(20,"T-6h",g)]),/RESEARCH_QA_GROUP_HORIZON_CONFLICT/);
+ assert.throws(()=>audit([a,{...a,groupId:randomUUID()}]),/RESEARCH_QA_FRAGMENT_PACKET_CONFLICT/);
+ assert.throws(()=>audit([a],[solo(a,1,h("wrong policy"))]),/RESEARCH_QA_TARGET_POLICY/);
+ assert.throws(()=>audit([a],[solo(a,0),solo(a,1)]),/RESEARCH_QA_BUNDLE_CONFLICT/);
+ assert.throws(()=>audit([],[],{observedAtUtc:cfg.contract.researchExpiryUtc}),/RESEARCH_QA_EXPIRED/);
+ assert.throws(()=>audit(Array(1),[]),/NON_JSON_ARRAY/);
+ assert.equal(audit().status,"P7_QA_EMPTY_NO_GO");
+});
+test("P7-0: restricted batch rejects duplicate pins, wrong target and uncommissioned actor before opening database",async()=>{
+ const entry={bundle:solo(frag(20)),approvalSha256:h("approval")};let opens=0;
+ const args={reader:{connect:async()=>{opens++;throw Error("must not open")}},policy,entries:[entry],conditionalPolicySha256:target,assertCommissioned:async()=>false,signal:new AbortController().signal};
+ await assert.rejects(auditRetainedConditionalResearch(args),/RESEARCH_READBACK_ADMISSION/);
+ await assert.rejects(auditRetainedConditionalResearch({...args,entries:[entry,entry]}),/RESEARCH_READBACK_DUPLICATE_PACKET/);
+ await assert.rejects(auditRetainedConditionalResearch({...args,conditionalPolicySha256:h("wrong")}),/RESEARCH_QA_TARGET_POLICY/);
+ assert.equal(opens,0);
+});
+test("P7-0 executable verifies exact input and refuses drift or provider credentials",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"uv022-qa-"));
+ try{
+  const f=frag(20),input=JSON.stringify({schema:"v39.uv022.p7-offline-qa-input.v1",policy:cfg,fragments:[f],bundles:[solo(f)]}),path=join(dir,"fixture.json");
+  writeFileSync(path,input,{mode:0o600});
+  const env={...process.env,DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",AERODATABOX_API_KEY:"",RAPIDAPI_KEY:"",AERODATABOX_WEBHOOK_SECRET:""};
+  const args=["scripts/uv022-research-qa.mjs","--offline",path,h(input),researchDigest(cfg.review),target];
+  const ok=spawnSync(process.execPath,args,{encoding:"utf8",env});
+  assert.equal(ok.status,0,ok.stderr);const out=JSON.parse(ok.stdout);assert.equal(out.conditionalEnvelopeRows,1);assert.equal(out.trainingAuthorized,false);
+  assert.ok(!ok.stdout.includes(f.groupId));
+  const wrong=spawnSync(process.execPath,[...args.slice(0,3),h("wrong"),...args.slice(4)],{encoding:"utf8",env});
+  assert.equal(wrong.status,2);assert.equal(wrong.stdout,"");
+  const paid=spawnSync(process.execPath,args,{encoding:"utf8",env:{...env,AERODATABOX_API_KEY:"do-not-echo"}});
+  assert.equal(paid.status,2);assert.ok(!paid.stderr.includes("do-not-echo"));
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("P7-0 structural fingerprint is reproducible across order and duplicate inputs, without opening test labels",()=>{
+ const group=randomUUID(),train=frag(20,"T-6h",group),sealed=frag(26);
+ const first=audit([train,sealed],[solo(train,0)]);
+ const reordered=audit([sealed,train,train],[solo(train,0),solo(train,0)]);
+ const changedTarget=audit([train,sealed],[solo(train,1)]);
+ const changedMembership=audit([train],[solo(train,0)]);
+ assert.match(first.structuralFingerprintSha256,/^[a-f0-9]{64}$/);
+ assert.equal(first.structuralFingerprintSha256,reordered.structuralFingerprintSha256);
+ // The structural audit binds target *presence*, never target values:
+ // changing an unapproved conditional label does not expose it via hash.
+ assert.equal(first.structuralFingerprintSha256,changedTarget.structuralFingerprintSha256);
+ assert.notEqual(first.structuralFingerprintSha256,changedMembership.structuralFingerprintSha256);
+ assert.equal(first.testTargetDistributionExposed,false);
+ assert.equal(first.datasetReleaseAuthorized,false);
+ assert.ok(!JSON.stringify(first).includes(group));
+ assert.ok(!JSON.stringify(first).includes(sealed.groupId));
+});

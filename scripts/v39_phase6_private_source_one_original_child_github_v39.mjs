@@ -429,12 +429,21 @@ export async function runP6OnePrivateSourceOriginalGHChild(
  });
 }
 if(process.env.P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT==="1"){
- runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))}).then(out=>{
+ const execute=async()=>{
+  if(process.env.P6_PRIVATE_SOURCE_TRANSPORT_INPUT==="stored"){
+   const gate=admitP6PrivateSourceExistingChildRuntime(process.env);
+   const {runUv022StoredSourceChild}=await import("./uv022-source-runtime.mjs");
+   return runUv022StoredSourceChild(process.env,gate);
+  }
+  return runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))});
+ };
+ execute().then(out=>{
   // Skip only this query's observation-dependent follow-on steps; peer
   // requests and scheduled workers remain independent. No source is invented.
   if(process.env.GITHUB_OUTPUT)
    appendFileSync(process.env.GITHUB_OUTPUT,"source_no_content="+String(out.providerNoContent)+"\n");
   console.log(JSON.stringify(out));
+  if(out.uv022ExecutionHold===true)process.exitCode=2;
  }).catch(()=>{
   console.error("HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_NO_RETRY_NO_GO_REDACTED");
   process.exitCode=2;

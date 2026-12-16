@@ -1,0 +1,101 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {FEATURE_NAMES,loadFeaturePolicy,buildPrePacket,preserveReviewedPreOnce,reconcileReviewedPreOnce} from "../server/collection/pre.mjs";
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const manifest="a".repeat(64);
+function profile(extra={}){
+ const fieldRules=Object.fromEntries(FEATURE_NAMES.map(n=>[n,{mode:"not_released"}]));
+ fieldRules.origin_metar_wind_kt={mode:"integer",min:0,max:100};
+ const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules,...extra}));
+ return {bytes,p:loadFeaturePolicy(bytes,hash(bytes))};
+}
+const scope={manifestSha256:manifest,horizon:"T-6h",cohortBucket:1,split:"train",asOfMs:1000,qualityMask:0};
+test("F026 S005 S014: all 16 canonical dispositions; approved observed integer, no raw or invented label",()=>{
+ const {p}=profile();
+ const {packet}=buildPrePacket(scope,{origin_metar_wind_kt:{state:"observed",value:12,availableMs:1000},scheduled_arrival_utc:{state:"observed",value:999,availableMs:1000},raw:"private"},p);
+ assert.equal(FEATURE_NAMES.length,16);assert.equal(Object.keys(packet.fieldDispositions).length,16);assert.equal(Object.keys(packet.missingness).length,16);
+ assert.deepEqual(packet.featureValues,{origin_metar_wind_kt:12});
+ assert.equal(packet.fieldDispositions.scheduled_arrival_utc,"LONG_TERM_RIGHTS_REQUIRED");
+ assert.equal(packet.missingness.origin_metar_wind_kt,false);assert.equal(packet.missingness.scheduled_arrival_utc,true);
+ assert.equal(packet.labelState,"not_due");assert.equal("labels" in packet,false);assert.equal("raw" in packet,false);
+});
+test("F026 S005 S029: unavailable, censored, future or malformed optional evidence never fabricates a value",()=>{
+ const {p}=profile();
+ for(const value of [{state:"observed",value:12,availableMs:1001},{state:"observed",value:"12",availableMs:999},{state:"observed",value:101,availableMs:999},{state:"censored"},undefined]){
+  const {packet}=buildPrePacket(scope,{origin_metar_wind_kt:value},p);
+  assert.deepEqual(packet.featureValues,{});assert.equal(packet.missingness.origin_metar_wind_kt,true);
+  assert.equal(packet.fieldDispositions.origin_metar_wind_kt,value?.state==="censored"?"censored":"missing");
+ }
+});
+test("F026 S004 S014: malformed, unpinned or foreign field profile cannot authorize preservation",()=>{
+ const {p,bytes}=profile();assert.throws(()=>loadFeaturePolicy(bytes,"0".repeat(64)),/PIN_MISMATCH/);
+ assert.throws(()=>buildPrePacket({...scope,manifestSha256:"e".repeat(64)},{},p),/INVALID_PRE_SCOPE/);
+ assert.throws(()=>buildPrePacket(scope,{}, {...p}),/INVALID_PRE_SCOPE/);
+ assert.throws(()=>profile({fieldRules:{}}),/INVALID_FEATURE_POLICY/);
+});
+const ref={studyId:"test",opportunityId:"q",memberKey:"m"};
+const id="12345678-1234-4234-9234-123456789abc";
+function ports(overrides={}){
+ const {packet}=buildPrePacket(scope,{},profile().p);
+ return {packet,port:{readReviewedPre:async()=>packet,commitReviewedPreOnce:async()=>({status:"COMMITTED",packetId:id}),readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet}),...overrides}};
+}
+test("F026/F048: verified partial PRE is not a qualified training row",async()=>{
+ const {port}=ports();assert.deepEqual(await preserveReviewedPreOnce(ref,port),{status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId:id,labelQualified:false});
+});
+test("F026/F048: no review, late cutoff, uncertain write, wrong readback do not replay or certify",async()=>{
+ for(const [method,reply,status] of [
+  ["readReviewedPre",null,"NO_REVIEW"],
+  ["commitReviewedPreOnce",{status:"HOLD_CUTOFF_OR_CUSTODY"},"HOLD_CUTOFF_OR_CUSTODY"],
+  ["commitReviewedPreOnce",Error("uncertain"),"PRE_COMMIT_UNKNOWN_NO_REPLAY"],
+  ["readIndependentPre",{status:"VERIFIED_COMMIT",packetId:id,packet:{labelState:"observed"}},"PRE_READBACK_UNVERIFIED_NO_REPLAY"]
+ ]){
+  let calls=0;const {port}=ports({[method]:async()=>{calls++;if(reply instanceof Error)throw reply;return reply}});
+  const x=await preserveReviewedPreOnce(ref,port);assert.equal(x.status,status);assert.equal(x.verified,false);assert.equal(calls,1);
+ }
+});
+
+test("F026/F048 W065 H065: committed pending PRE recovers through independent readback without a writer replay",async()=>{
+ let writes=0,reads=0;const f=ports();f.port.commitReviewedPreOnce=async()=>{writes++;throw Error("must not write")};
+ f.port.readIndependentPre=async(_,packetId)=>{reads++;return {status:"VERIFIED_COMMIT",packetId,packet:f.packet}};
+ assert.equal((await reconcileReviewedPreOnce(ref,f.port,id)).verified,true);
+ assert.equal(writes,0);assert.equal(reads,1);
+ assert.equal((await reconcileReviewedPreOnce(ref,f.port,"invalid")).verified,false);
+ f.port.readIndependentPre=async()=>({status:"MISSING",packetId:id,packet:null});
+ assert.equal((await reconcileReviewedPreOnce(ref,f.port,id)).verified,false);assert.equal(writes,0);
+});
+
+test("F026/F048: malformed acknowledged PRE readback preserves packet identity without throwing or replay",async()=>{
+ const f=ports();let writes=0;
+ const originalWriter=f.port.commitReviewedPreOnce;
+ f.port.commitReviewedPreOnce=async (...args)=>{writes++;return originalWriter(...args)};
+ const cyclic={};cyclic.circular=cyclic;
+ f.port.readIndependentPre=async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:cyclic});
+ assert.deepEqual(await preserveReviewedPreOnce(ref,f.port),{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+ assert.equal(writes,1);
+ const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:f.packet})},id);
+ assert.equal(recovered.verified,true);
+ assert.equal(writes,1);
+});
+
+test("F026/F048: non-JSON packet values cannot be independently verified as identical custody",async()=>{
+ const f=ports();let writes=0;
+ const sourceWrite=f.port.commitReviewedPreOnce;
+ f.port.commitReviewedPreOnce=async(...args)=>{writes++;return sourceWrite(...args)};
+ const cases=[
+  [{...f.packet,qualityMask:NaN},{...f.packet,qualityMask:null}],
+  [{...f.packet,fieldDispositions:new Date("2026-12-15T00:00:00.000Z")},{...f.packet,fieldDispositions:{}}],
+  [{...f.packet,featureValues:[,1]},{...f.packet,featureValues:[,1]}]
+ ];
+ for(const [expected,observed] of cases){
+  const p={...f.port,readReviewedPre:async()=>expected,readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:observed})};
+  const outcome=await preserveReviewedPreOnce(ref,p);
+  assert.equal(outcome.status,"PRE_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(outcome.verified,false);
+  assert.equal(outcome.packetId,id);
+ }
+ assert.equal(writes,cases.length);
+ // Reconciliation must be read-only even after a malformed acknowledged write.
+ const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readReviewedPre:async()=>({...f.packet,qualityMask:NaN}),readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:{...f.packet,qualityMask:null}})},id);
+ assert.equal(recovered.verified,false);assert.equal(writes,cases.length);
+});

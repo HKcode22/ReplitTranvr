@@ -181,10 +181,19 @@ test("malformed durable intent blocks instead of being overwritten",async()=>{
 test("concurrent invocations share one exclusive intent and can send at most one POST",async()=>{
  await withFixture({},async f=>{const values=await Promise.allSettled([f.run(),f.run()]);assert.equal(f.posts(),1);assert(values.some(x=>x.status==="fulfilled"&&x.value.actorPreflightVerified));assert(values.some(x=>x.status==="rejected"));});
 });
-test("step and confirmation pins exactly match the existing workflow",()=>{
+test("step and confirmation pins exactly match SOURCE-independent PRE and protected paid admission",()=>{
  const yaml=readFileSync(new URL("../.github/workflows/"+PRE_ACTOR_WORKFLOW,import.meta.url),"utf8");
  for(const name of [...PRE_ACTOR_REQUIRED_STEPS,...PRE_ACTOR_SKIPPED_STEPS])assert(yaml.includes("- name: "+name),name);
  assert(yaml.includes(PRE_ACTOR_CONFIRM));
+ const start=yaml.indexOf("  exact-private-source-existing-one-get-child:");
+ const child=yaml.slice(start),source=child.indexOf("name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child");
+ const lane=child.indexOf("name: Preflight independent PRE lane role (no provider, no DB writes)");
+ const ready=child.indexOf("name: "+PRE_ACTOR_REQUIRED_STEPS[4]),cleanup=child.indexOf("name: "+PRE_ACTOR_REQUIRED_STEPS[5]);
+ assert(start>=0&&source>0&&lane>source&&ready>lane&&cleanup>ready,"SOURCE_PRE_INDEPENDENT_ORDER");
+ const paid=child.slice(source,lane),pre=child.slice(lane,cleanup);
+ assert(paid.includes("ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET")&&!paid.includes("P6_PHASE7_PRE_POLICY_BASE64"),"SOURCE_PAID_ROLE_ISOLATION");
+ assert(pre.includes("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER")&&pre.includes("steps.original_source.outputs.source_no_content != 'true'"),"PRE_NO_CONTENT_AND_ROLE_GATES");
+ assert(child.slice(cleanup).includes("always() && steps.pre_actor_dependencies.outcome == 'success'"),"ROLE_SCRATCH_CLEANUP");
 });
 for(const response of ["lost","empty204"])test("separate CLI processes cannot replay after "+response+" dispatch response",()=>{
  const directory=mkdtempSync(join(tmpdir(),"p5b-pre-actor-cli-")),bin=join(directory,"bin"),receipts=join(directory,"receipts"),state=join(directory,"state.json");

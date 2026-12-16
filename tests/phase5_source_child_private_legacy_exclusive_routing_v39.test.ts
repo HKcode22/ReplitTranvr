@@ -6,6 +6,10 @@ import {readFileSync} from "node:fs";
 import {describe,it,expect} from "vitest";
 const yaml=readFileSync(
  ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
+const sourceEntrypoint=readFileSync(
+ "scripts/v39_phase6_private_source_one_original_child_github_v39.mjs","utf8");
+const uv022Workflow=readFileSync(
+ ".github/workflows/uv022-offline.yml","utf8");
 const LEGACY="exact-reviewed-source-child";
 const PRIVATE="exact-private-source-existing-one-get-child";
 const job=(name:string)=>{
@@ -22,6 +26,12 @@ const getMode=(block:string)=>{
  const modes=[...cond.matchAll(/inputs\.private_transport == '(true|false|stored)'/g)].map(x=>x[1]);
  if(!modes.length)return null;
  return {condition:cond,modes};
+};
+const uv022PullRequestPaths=()=>{
+ const start=uv022Workflow.indexOf("\n  pull_request:\n");
+ const end=uv022Workflow.indexOf("\npermissions:",start);
+ if(start<0||end<0)return [];
+ return [...uv022Workflow.slice(start,end).matchAll(/^ {6}- '([^']+)'$/gm)].map(x=>x[1]);
 };
 describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
  it("requires exact false for checkout-local, exact true for protected private",()=>{
@@ -81,19 +91,30 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
   expect(only).not.toContain("secrets.");
   for(const step of steps.filter(x=>x.startsWith("Independently read actual committed")||x.startsWith("Review and publish later PRE"))){expect(step).toContain(paid);expect(step).not.toContain(pre);}
  });
- it("stored paid SOURCE cannot bypass native PRE readiness; actor-only uses no provider",()=>{
-  const b=job(PRIVATE);
+ it("stored SOURCE retains paid approval while independent PRE has its own post-SOURCE admission",()=>{
+  const b=job(PRIVATE),paid="Authenticate real private PG16 signed index",lane="Preflight independent PRE lane role",ready="Validate native PRE publication readiness before PRE work (NONPAID)";
   const gate=b.slice(b.indexOf("Reject unfinished release BEFORE"),b.indexOf("Admission for real actor preflight ONLY"));
-  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
-  expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');
-  const ready=b.indexOf("Validate native PRE publication readiness BEFORE SOURCE");
-  expect(ready).toBeGreaterThan(b.indexOf("Preflight independent PRE publisher role"));
-  expect(ready).toBeLessThan(b.indexOf("Authenticate real private PG16 signed index"));
-  const step=b.slice(ready,b.indexOf("Authenticate real private PG16 signed index"));
-  expect(step).toContain("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER");
-  expect(step).toContain(" --preflight");
-  expect(step).not.toContain("secrets.AERODATABOX_API_KEY");
-  expect(step).toContain("P6_PHASE7_PRE_READBACK_DATABASE_URL");
+  const paidAt=b.indexOf(paid),laneAt=b.indexOf(lane),readyAt=b.indexOf(ready);
+  // Phase5B/6B independence: a PRE actor failure cannot veto an otherwise
+  // authorized SOURCE. This does not remove SOURCE rights or budget admission.
+  expect(paidAt).toBeGreaterThan(b.indexOf("Reject unfinished release BEFORE"));
+  expect(laneAt).toBeGreaterThan(paidAt);
+  expect(readyAt).toBeGreaterThan(laneAt);
+  expect(gate).toContain("P6_PRIVATE_SOURCE_TRANSPORT_APPROVED");
+  expect(gate).toContain("V39_PHASE5_SOURCE_RIGHTS_APPROVED");
+  const paidStep=b.slice(paidAt,laneAt);
+  expect(paidStep).toContain("inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'");
+  expect(paidStep).toContain("V39_P5_SOURCE_DATABASE_URL");
+  expect(paidStep).not.toContain("P6_PHASE7_PRE_READBACK_DATABASE_URL");
+  expect(paidStep).not.toContain("P6_PHASE7_PRE_POLICY_BASE64");
+  const pre=b.slice(readyAt,b.indexOf("Stop private PRE role processes"));
+  expect(pre).toContain("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER");
+  expect(pre).toContain(" --preflight");
+  expect(pre).not.toContain("secrets.AERODATABOX_API_KEY");
+  expect(pre).toContain("P6_PHASE7_PRE_READBACK_DATABASE_URL");
+  expect(pre).toContain("vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1'");
+  expect(pre).toContain("vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1'");
+  expect(pre).toContain("steps.original_source.outputs.source_no_content != 'true'");
  });
  it("private mode never falls back to old packet files and retains own PG16 review",()=>{
   const old=job(LEGACY),privateJob=job(PRIVATE);
@@ -107,5 +128,44 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
   expect(yaml).toContain("group: p5-source-child-${{ inputs.query_digest }}");
   expect(yaml).toContain("cancel-in-progress: false");
   expect(yaml).toContain("default: 'false'");
+ });
+ it("stored SOURCE invokes the UV022 runtime only after existing admission; other transports keep the existing child",()=>{
+  const start=sourceEntrypoint.indexOf(
+   'if(process.env.P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT==="1"){');
+  expect(start).toBeGreaterThanOrEqual(0);
+  const entry=sourceEntrypoint.slice(start),stored=entry.indexOf(
+   'if(process.env.P6_PRIVATE_SOURCE_TRANSPORT_INPUT==="stored"){');
+  const admitted=entry.indexOf(
+   "const gate=admitP6PrivateSourceExistingChildRuntime(process.env);");
+  const runtime=entry.indexOf(
+   'await import("./uv022-source-runtime.mjs")');
+  const uv022=entry.indexOf(
+   "return runUv022StoredSourceChild(process.env,gate);");
+  const legacy=entry.indexOf(
+   "return runP6OnePrivateSourceOriginalGHChild(process.env,");
+  expect(stored).toBeGreaterThanOrEqual(0);
+  expect(admitted).toBeGreaterThan(stored);
+  expect(runtime).toBeGreaterThan(admitted);
+  expect(uv022).toBeGreaterThan(runtime);
+  expect(legacy).toBeGreaterThan(uv022);
+  expect(entry.slice(stored,legacy)).not.toContain(
+   "runP6OnePrivateSourceOriginalGHChild");
+  expect(entry).toContain(
+   "if(out.uv022ExecutionHold===true)process.exitCode=2;");
+ });
+ it("runs the UV022 full-main checks when any protected runtime entrypoint changes",()=>{
+  const paths=uv022PullRequestPaths();
+  expect(paths.length).toBeGreaterThan(0);
+  for(const path of [
+   ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
+   ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",
+   ".github/workflows/phase5-autonomous-clock-canary-no-provider.yml",
+   ".github/workflows/phase5-primary-fids-expiry-no-provider.yml",
+   "scripts/uv022-*.mjs",
+   "scripts/uv022-integration-plan.sh",
+   "scripts/v39_phase6_private_source_one_original_child_github_v39.mjs",
+   "tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts"
+  ])expect(paths).toContain(path);
+  expect(uv022Workflow).toContain("node --check scripts/v39_phase6_private_source_one_original_child_github_v39.mjs");
  });
 });

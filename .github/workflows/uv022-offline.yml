@@ -1,0 +1,146 @@
+name: UV022 offline regression
+# The clean branch already owns the historical UV022 offline workflow.
+# This additive main candidate reuses that name and the same Node/PG16
+# test scripts, running against the exact integrated PR head rather than
+# an obsolete clean-branch overlay. Never run production/provider commands.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/uv022-offline.yml'
+      - '.github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml'
+      - '.github/workflows/phase5-one-signed-day-source-child-dispatch.yml'
+      - '.github/workflows/phase5-autonomous-clock-canary-no-provider.yml'
+      - '.github/workflows/phase5-primary-fids-expiry-no-provider.yml'
+      - 'server/collection/**'
+      - 'scripts/uv022-*.mjs'
+      - 'scripts/uv022-integration-plan.sh'
+      - 'scripts/v39_phase6_private_source_one_original_child_github_v39.mjs'
+      - 'tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts'
+      - 'tests/*.mjs'
+      - 'tests/*.sh'
+      - 'migrations/disposable/uv022_schema.sql'
+      - 'migrations/staged/V0130__phase5_http_non200_receipt_v39.sql'
+      - 'migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql'
+permissions:
+  contents: read
+concurrency:
+  group: uv022-offline-integrated-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+jobs:
+  integrated-offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: uv022_offline
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: uv022_disposable_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d uv022_offline"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - name: Checkout exact candidate (no PR merge ref)
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - name: Verify head and prohibited production environment
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "${{ github.event.pull_request.head.sha }}"
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
+          test -f migrations/disposable/uv022_schema.sql
+          test -f tests/production-contract-pg16.sh
+      - name: Install complete-main application lock without lifecycle scripts
+        run: npm ci --ignore-scripts --include=dev --no-audit --no-fund
+      - name: Syntax and executable inventory
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          for f in server/collection/*.mjs scripts/uv022-*.mjs tests/*.mjs; do node --check "$f"; done
+          node --check scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
+          bash -n scripts/uv022-integration-plan.sh
+          node scripts/uv022-operator-audit.mjs --inventory
+      - name: Complete-main typecheck and production build (no server start)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm run check
+          NODE_ENV=production npm run build
+          test -s dist/index.mjs
+          test -s dist/v39-build-meta.json
+          node --input-type=module -e 'import {readFileSync} from "node:fs"; import {execFileSync} from "node:child_process"; const p=JSON.parse(readFileSync("dist/v39-build-meta.json","utf8")); if(p.git_head!==execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())process.exit(2)'
+      - name: UV022 Node positive and adverse regressions (exact collector suite)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # The complete main repository also contains thousands of
+          # historical *.test.mjs files with their own TS loader/CI contract.
+          # Never run those with bare node --test; keep their existing checks.
+          uv022_tests=(
+            tests/claimed-pre.test.mjs
+            tests/fids.test.mjs
+            tests/gateout.test.mjs
+            tests/one-wake.test.mjs
+            tests/packet.test.mjs
+            tests/policy.test.mjs
+            tests/post.test.mjs
+            tests/pre-queue.test.mjs
+            tests/pre-review.test.mjs
+            tests/pre-selection.test.mjs
+            tests/pre.test.mjs
+            tests/prepare-runtime.test.mjs
+            tests/production-enrollment.test.mjs
+            tests/production-retention.test.mjs
+            tests/production.test.mjs
+            tests/research-expiry.test.mjs
+            tests/research-qa.test.mjs
+            tests/review-wake.test.mjs
+            tests/protected-runtime.test.mjs
+            tests/runtime.test.mjs
+            tests/scientific-role-runtime.test.mjs
+            tests/signed-day.test.mjs
+            tests/signed-source.test.mjs
+            tests/source.test.mjs
+            tests/uv022-runtime-report-boundary.test.mjs
+            tests/worker.test.mjs
+          )
+          for f in "${uv022_tests[@]}"; do test -f "$f"; done
+          node --test "${uv022_tests[@]}"
+      - name: Synthetic disposable PG16 concurrency/retention/SOURCE
+        env:
+          PGPASSWORD: uv022_disposable_fixture_only
+        run: bash tests/pg16.sh
+      - name: Checkout exact historical production SQL fixtures, no credentials
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-contracts
+          persist-credentials: false
+          sparse-checkout: |
+            migrations/baseline
+            migrations/staged
+            data-collection/phase5/review-tools
+      - name: V0130/V0131 and historic SQL actor contracts in disposable PG16
+        env:
+          PGPASSWORD: uv022_disposable_fixture_only
+        run: bash tests/production-contract-pg16.sh

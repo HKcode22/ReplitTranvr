@@ -1,0 +1,74 @@
+// Bounded signed scientific review handoff; existing protected actor
+// is responsible for source proof, review signatures, and immutable publisher.
+// No new authority, paid GET, scheduler, queue or storage contract.
+import {researchDigest} from "./packet.mjs";
+const need=(v,c)=>{if(!v)throw Error("UV022_SIGNED_REVIEW_"+c)};
+const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
+const specs=Object.freeze({
+ PRE_ATTESTATION:{issuer:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",publisher:"DETACHED_PRE_ATTESTATION",complete:"PRE_ATTESTATION_PUBLISHED_VERIFIED"},
+ POST_REVIEW:{issuer:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",publisher:"DETACHED_SETTLEMENT_REVIEW",complete:"POST_REVIEW_PUBLISHED_VERIFIED"}
+});
+export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal}){
+ need(Object.hasOwn(specs,kind)&&typeof issue==="function"&&typeof publish==="function"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
+ const spec=specs[kind];let running=false;
+ return async()=>{
+  need(!running,"OVERLAP");running=true;
+  const out={selected:0,issued:0,published:0,insertAttempts:0,verifiedInserts:0,unverified:0,rejected:0,alreadyVerified:0,notDue:0,providerCalls:0,scientificPreVerified:false,physicalGateOutVerified:false};
+  const finish=status=>Object.freeze({status,...out});
+  try{
+   if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
+   let issued;
+   try{issued=await issue()}catch{return finish("SIGNED_REVIEW_ISSUER_UNAVAILABLE")}
+   if(!issued||issued.status!==spec.issuer||!count(issued.selected,limit)||!count(issued.issued,limit)||issued.issued>issued.selected||
+    !count(issued.unverified,limit)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
+    return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
+   const already=issued.alreadyVerified??0,notDue=issued.notDue??0;
+   if(!count(already,limit)||!count(notDue,limit)||issued.issued+issued.unverified+already+notDue>issued.selected)
+    return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
+   out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;out.alreadyVerified=already;out.notDue=notDue;
+   if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
+   const wires=issued.privateWires;
+   if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
+   if(!issued.issued)return finish(out.unverified===0&&out.selected===out.alreadyVerified+out.notDue?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
+   const entries=new Map(),conflicts=new Set();
+   for(const item of wires){
+    if(!item||typeof item!=="object"||Array.isArray(item)||!item.reference||typeof item.reference!=="object"||
+     !item.wire||typeof item.wire!=="object"||(kind==="PRE_ATTESTATION"&&(!item.member||typeof item.member!=="object"))){
+     out.rejected++;continue;
+    }
+    let key;try{key=researchDigest(item.reference)}catch{out.rejected++;continue}
+    if(conflicts.has(key)){out.rejected++;continue}
+    if(entries.has(key)){entries.delete(key);conflicts.add(key);out.rejected+=2;continue}
+    entries.set(key,item);
+   }
+   // No second writer call after unknown INSERT/COMMIT; the existing
+   // publisher and later reconciliation are authoritative.
+   for(const item of entries.values()){
+    if(signal.aborted)break;
+    let r;try{r=await publish(item)}catch{out.unverified++;continue}
+    if(r?.insertAttempted===true)out.insertAttempts++;
+    // A readback-verified publisher has exactly three lawful outcomes:
+    // acknowledged COMMIT, an already-stored exact path, or a recovered
+    // uncertain COMMIT. Never turn a contradictory write/ACK into success.
+    const committed=r?.status===spec.publisher+"_COMMITTED_VERIFIED"&&
+      r.insertAttempted===true&&r.commitAcknowledged===true;
+    const existing=r?.status===spec.publisher+"_ALREADY_VERIFIED"&&
+      r.insertAttempted===false&&r.commitAcknowledged===false;
+    const reconciled=r?.status===spec.publisher+"_RECONCILED_VERIFIED"&&
+      r.insertAttempted===true&&r.commitAcknowledged===false;
+    if(r?.verified===true&&(committed||existing||reconciled)){
+     out.published++;
+     if(committed||reconciled)out.verifiedInserts++;
+    }else out.unverified++;
+   }
+   // Cancellation during a publisher call can race an irreversible INSERT
+   // or COMMIT. Preserve every observed ACK and unknown write, and do not
+   // mislabel a partial committed batch as a clean stopped lane. Cancellation
+   // before any publication attempt is still a normal scoped stop.
+   if(signal.aborted)return finish(out.published||out.unverified||out.rejected||out.insertAttempts?
+    "SIGNED_REVIEW_PARTIAL_NO_REPLAY":"SIGNED_REVIEW_STOPPED");
+   return finish(out.published===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
+    spec.complete:"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+  }finally{running=false}
+ };
+}

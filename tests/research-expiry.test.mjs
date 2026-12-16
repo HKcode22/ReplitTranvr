@@ -1,0 +1,42 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
+const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
+const fixture=({backlog=3,unknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false}={})=>{
+ const controller=new AbortController();let due=backlog,commits=0,sweeps=0,reads=0,writerOpens=0;
+ const pool=read=>({connect:async()=>{
+  if(!read)writerOpens++;
+  return {release(){},query:async(sql,args)=>{
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{actor:read?readerRole:writerRole,login:read?readerRole:writerRole,db:"neondb",ver:160000,ro:read?"on":"off",replica:false,rolcanlogin:true,rolinherit:false,rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,direct:false}]};
+   if(sql.startsWith("SELECT x.sig"))return {rowCount:4,rows:args[0].map((sig,i)=>({sig,ok:read?i<2:i>=2,public_execute:publicGrant&&i===0,definer:true}))};
+   if(sql.startsWith("SELECT phase7_private.pre_link_expiry_status")){
+    reads++;const at=new Date(Date.UTC(2026,11,16,0,0,clockRegression?-reads:reads)).toISOString(),base={observedAtUtc:at,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+    return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks:0,dueNextHour:0},research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks:0,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
+   }
+   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;return {rowCount:1,rows:[{n:0}]}}
+   if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]}}
+   if(sql==="COMMIT"){commits++;if(abortOnCommit)controller.abort();if(unknown)throw Error("unknown")}
+   return {rowCount:0,rows:[]};
+  }};
+ }});
+ return {reader:pool(true),writer:pool(false),controller,counts:()=>({commits,sweeps,reads,writerOpens})};
+};
+test("F015/S040: research expiry reuses due-only SQL, independent readback for each bounded commit",async()=>{
+ const f=fixture();const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:2});
+ assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.equal(r.deletedBundles,3);assert.equal(r.after.dueBundles,0);
+ assert.deepEqual(f.counts(),{commits:2,sweeps:2,reads:3,writerOpens:3});
+});
+test("research verify-only never opens writer; empty apply authenticates writer",async()=>{
+ const f=fixture({backlog:0});assert.equal((await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY")).status,"P7_EXPIRY_VERIFY_ONLY_NO_GO");assert.equal(f.counts().writerOpens,0);
+ await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY");assert.equal(f.counts().writerOpens,1);assert.equal(f.counts().sweeps,0);
+});
+test("unknown commit, public grant, regressed clock and invalid bounds never retry",async()=>{
+ for(const cfg of [{unknown:true},{publicGrant:true},{clockRegression:true}]){
+  const f=fixture(cfg);await assert.rejects(runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:1}));assert.ok(f.counts().sweeps<=1);
+ }
+ const f=fixture();await assert.rejects(runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:1001}));assert.equal(f.counts().writerOpens,0);
+});
+test("owner cancellation after commit still reads back the acknowledged batch and preserves backlog",async()=>{
+ const f=fixture({abortOnCommit:true});const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{signal:f.controller.signal,limit:1});
+ assert.equal(r.status,"P7_EXPIRY_BACKLOG_HOLD");assert.equal(r.deletedBundles,1);assert.equal(r.after.dueBundles,2);assert.deepEqual(f.counts(),{commits:1,sweeps:1,reads:2,writerOpens:2});
+});
