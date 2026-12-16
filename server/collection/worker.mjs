@@ -97,7 +97,12 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    if(typeof port.runOriginalOnce==="function"){
     try{result=await port.runOriginalOnce(row)}catch{return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"}}
    }else{
-    try{result=await collectOriginalOnce(row.opportunityId,await port.forOpportunity(row))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
+    // Adapter construction is read-only. A failed factory is not an unknown
+    // paid reservation; only an exception during the actual one-use SOURCE
+    // operation can have uncertain custody. Both stop later paid groups.
+    let opportunityPort;
+    try{if(typeof port.forOpportunity!=="function")return {status:"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY"};opportunityPort=await port.forOpportunity(row)}catch{return {status:"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY"}}
+    try{result=await collectOriginalOnce(row.opportunityId,opportunityPort)}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
    }
    // Only a request skipped before execution may return null. A malformed
    // attempted result has unknown custody, not an empty or successful scan.
