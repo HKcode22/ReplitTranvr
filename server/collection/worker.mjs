@@ -39,7 +39,7 @@ export async function retentionTick(port,lane,{limit,maxBatches}){
 // loop instead of automatically reissuing a transaction. A durable production
 // reconciliation fence is required before restarting an uncertain lane.
 export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
- if(!positive(intervalMs)||typeof tick!=="function"||typeof wait!=="function"||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_WORKER_CONFIG");
+ if(!positive(intervalMs)||intervalMs>2147483647||typeof tick!=="function"||typeof wait!=="function"||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_WORKER_CONFIG");
  // Retain observed deadline evidence across this process, even if the
  // next due-only sweep clears the inventory. It never blocks cleanup.
  const evidence={};
@@ -77,8 +77,12 @@ export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal
 // and scientific loops continue. Restart requires durable reconciliation.
 export async function collectionTick(port,{limit,parallelism,signal}){
  if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
+ const stopped=()=>({status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},non200HttpStatusCounts:{},unacknowledgedOutcomes:0});
+ if(signal.aborted)return stopped();
  let rows;
- try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
+ try{rows=await port.readDueOriginals(limit)}catch{return signal.aborted?stopped():{status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
+ // Cancellation during read-only selection is not an attempted original.
+ if(signal.aborted)return stopped();
  if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||x.opportunityId.length<1||x.opportunityId.length>256)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
  const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0;
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
@@ -142,7 +146,8 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  const empty=status=>({status,selected:0,processed:0,verified:0,outcomes:{}});
  if(signal.aborted)return empty(kind+"_STOPPED");
  let rows;
- try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+"_SELECTION_UNAVAILABLE")}
+ try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+(signal.aborted?"_STOPPED":"_SELECTION_UNAVAILABLE"))}
+ if(signal.aborted)return empty(kind+"_STOPPED");
  if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
  if(!rows.length){
   // A fairness-excluded or uncertain peer is not a genuinely empty population.

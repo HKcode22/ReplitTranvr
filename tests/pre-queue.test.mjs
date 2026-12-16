@@ -146,3 +146,21 @@ test("F026/F048 S019: PRE success flags must agree with exact postcommit evidenc
   assert.deepEqual(attempted,[1,2]);
  }
 });
+
+
+test("F026/F048 S019/S040: cancelled PRE archive selection never starts a lease claim",async()=>{
+ for(const reject of [false,true]){
+  const c=new AbortController();let claims=0,preserves=0;
+  const queue={claim:async()=>{claims++;throw Error("must not claim")},preserve:async()=>{preserves++;throw Error("must not preserve")}};
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>{c.abort();if(reject)throw Error("cancelled selection");return []},owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:c.signal});
+  assert.equal((await tick()).status,"PRE_STOPPED");assert.equal(claims,0);assert.equal(preserves,0);
+ }
+});
+test("F048 S019/S040: cancelled PRE claim keeps uncertain mutation visible and known empty claim stops",async()=>{
+ for(const status of ["NO_DUE_WORK","PRE_CLAIM_UNKNOWN_NO_REPLAY"]){
+  const c=new AbortController();let preserves=0;
+  const queue={claim:async()=>{c.abort();return {status,claimed:0,selected:0}},preserve:async()=>{preserves++;throw Error("must not preserve")}};
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:c.signal});
+  assert.equal((await tick()).status,status.includes("NO_REPLAY")?status:"PRE_STOPPED");assert.equal(preserves,0);
+ }
+});
