@@ -75,7 +75,11 @@ export async function preserveReviewedPreOnce(ref,port){
 async function verifyCommittedPre(ref,port,packetId,expected){
  let read;
  try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId}}
- if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId||canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
+ if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
+ // An unreadable/malformed independent packet must not erase an acknowledged
+ // commit identity. Keep the exact packet ID for read-only reconciliation.
+ try{if(canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
+ catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
  return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId,labelQualified:false};
 }
 // Only for an existing exact pending packet returned by authoritative due
