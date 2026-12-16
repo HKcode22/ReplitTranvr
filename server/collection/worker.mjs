@@ -53,7 +53,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // An uncommissioned protected role is not an ordinary idle tick. Retain
   // that observation even if a later tick is healthy or session time ends.
   // Keep this diagnostic separate from irreversible NO_REPLAY custody holds.
-  if(typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
+  if(result?.executionAdmissionHold===true||typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
   if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
@@ -88,7 +88,10 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  // Cancellation during read-only selection is not an attempted original.
  if(signal.aborted)return stopped();
  if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||x.opportunityId.length<1||x.opportunityId.length>256)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
- const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0;
+ const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0,preAdmissionHolds=0;
+ // Only statuses emitted before any reservation are independently retryable
+ // on a later *fresh* wake; an attempted paid operation remains NO_REPLAY.
+ const knownPreAdmissionHold=new Set(["SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY","ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY"]);
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
   const done=await Promise.all(group.map(async row=>{
@@ -117,10 +120,10 @@ export async function collectionTick(port,{limit,parallelism,signal}){
     if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
    }
    if(typeof key!=="string")uncertain=true;
-   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
+   else{outcomes[key]=(outcomes[key]??0)+1;if(knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
   }
  }
- return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes};
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
