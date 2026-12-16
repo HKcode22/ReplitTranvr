@@ -1220,7 +1220,7 @@ export function createProductionDetachedPostRouteReader(config){
     const sql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
     const q=await c.query(sql,[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit]);
     need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
-    const rows=[];
+    const rows=[];let invalidRows=0;
     for(const v of q.rows){
      try{
       need(v.logical_path.startsWith(settlementPathPrefix(kind)),"DETACHED_SETTLEMENT_PATH");
@@ -1232,7 +1232,7 @@ export function createProductionDetachedPostRouteReader(config){
       const candidate=json(Buffer.from(signed.payloadBase64,"base64"),100,16000),ref={reference:candidate.reference,runDayIndex:candidate.runDayIndex};
       need(compiled.logicalPath(t,kind,ref)===v.logical_path,"DETACHED_SETTLEMENT_PATH_DRIFT");
       rows.push({ref,...authenticateStoredReviewRow(v,compiled,kind,ref,v.logical_path,now)});
-     }catch{/* Invalid/expired signed peer is local; no authority inferred. */}
+     }catch{invalidRows++;/* Invalid signed peer is not an empty archive. */}
     }
     const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
     rollback=true;await c.query("ROLLBACK");
@@ -1241,7 +1241,7 @@ export function createProductionDetachedPostRouteReader(config){
     // A successful archive snapshot is not a completed selection. Advance
     // only when its consumer finishes the subsequent read-only checks;
     // transient failures must not skip a short-lived approval.
-    return {rows:rows.filter(v=>final<v.expiry),observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
+    return {rows:rows.filter(v=>final<v.expiry),invalidRows,observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
    }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   };
  }
@@ -1263,7 +1263,12 @@ export function createProductionDetachedPostRouteReader(config){
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
-    if(!rows.length){page.advance();return []}
+    if(!rows.length){
+     // Bad signed rows are not proof of an empty page. The next ordinary
+     // scan may read them after owner-side repair; no marker is claimed.
+     need(page.invalidRows===0,"DETACHED_SETTLEMENT_UNVERIFIED_PAGE");
+     page.advance();return [];
+    }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     // A signed settlement approval with no independently retained PRE
@@ -1380,7 +1385,8 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    let page;
    try{page=await scan(limit)}
    catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
-   out.selected=page.rows.length;
+   out.selected=page.rows.length+page.invalidRows;
+   out.unverified=page.invalidRows;
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    if(!page.rows.length){page.advance();return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
@@ -1393,7 +1399,7 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
     if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
     need(presence.length===selected.size,"DETACHED_POST_SWEEP_PRESENCE_COUNT");
     out.alreadyVerified=presence.filter(x=>x.state==="VERIFIED").length;
-    out.unverified=presence.filter(x=>x.state==="UNVERIFIED").length;
+    out.unverified+=presence.filter(x=>x.state==="UNVERIFIED").length;
     // Existing exact verified approvals and not-due peers need no original
     // POST read. A conflicting archive path is unverified, never absent.
     if(!presence.some(x=>x.state==="ABSENT")){page.advance();return finish()}

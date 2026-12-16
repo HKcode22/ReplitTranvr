@@ -709,6 +709,26 @@ try{
  assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED");
  const existingApproval=await createStoredProductionDetachedSettlementSweep(sweepCfg)();
  assert.equal(existingApproval.issued,0);assert.equal(existingApproval.alreadyVerified,1);assert.equal(existingApproval.unverified,0);
+ // One malformed immutable signed peer must not become NO_DUE_WORK or hide
+ // a separately verified PRE-attestation. The fixture clone has valid SQL
+ // metadata but a mismatched path-to-signature binding; no original is read.
+ const prePrefix="data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:DETACHED_PRE_ASSOCIATION:v1").slice(0,16);
+ const attestationRow=await row("SELECT logical_path FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW' AND logical_path LIKE $1 LIMIT 1",[prePrefix+"%"]);
+ assert.ok(attestationRow?.logical_path?.endsWith(".json"));
+ const last=attestationRow.logical_path.slice(-6,-5);
+ const corruptedPath=attestationRow.logical_path.slice(0,-6)+(last==="a"?"b":"a")+".json";
+ assert.notEqual(corruptedPath,attestationRow.logical_path);
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[corruptedPath,attestationRow.logical_path]);
+ const challenged=createStoredProductionDetachedSettlementSweep(sweepCfg);
+ const inconsistent=await challenged();
+ assert.equal(inconsistent.selected,2);
+ assert.equal(inconsistent.alreadyVerified,1);
+ assert.equal(inconsistent.unverified,1);
+ assert.equal(inconsistent.issued,0);
+ const flagged=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>inconsistent,publish:async()=>{throw Error("no extra approval")},limit:8,signal:routeSignal});
+ assert.equal((await flagged()).status,"SIGNED_REVIEW_ISSUER_PARTIAL");
+ await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[corruptedPath]);
+ console.log("UV022_AUTHENTIC_SIGNED_PAGE_MALFORMED_PEER_NOT_EMPTY_PASS");
  console.log("UV022_AUTHENTIC_TEMPORARY_PRE_ATTESTATION_TO_AUTOMATIC_POST_SIGNED_REVIEW_PASS");
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
  const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
