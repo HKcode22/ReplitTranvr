@@ -159,7 +159,13 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
   const group=rows.slice(i,i+parallelism);
   const results=await Promise.all(group.map(async ref=>{
    if(signal.aborted)return null;
-   try{return await spec.run(ref,port,scan,spec.key(ref))}catch{return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+   try{
+    const result=await spec.run(ref,port,scan,spec.key(ref));
+    // A malformed adapter result after an attempted write has unknown
+    // custody. Keep processing independently completed peers in this group.
+    return validWorkerStatus(result?.status)&&typeof result.verified==="boolean"
+     ? result : {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+   }catch{return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
   }));
   for(let j=0;j<results.length;j++){
    const x=results[j],ref=group[j];if(!x)continue;
