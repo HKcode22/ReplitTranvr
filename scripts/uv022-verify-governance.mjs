@@ -3,7 +3,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync,statSync,existsSync} from "node:fs";
 import {join,resolve,dirname} from "node:path";
-import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages} from "./uv022-governance-markdown.mjs";
+import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks} from "./uv022-governance-markdown.mjs";
 const root=resolve("CURRENT_GOVERNANCE");
 const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
 if(manifest.schema!=="uv022.current-governance.frozen-blob-inventory.v1"||!Array.isArray(manifest.files)||manifest.files.length<55)
@@ -38,6 +38,8 @@ for(const path of list(root))if(!allowed.has(path)&&!paths.has(path))throw Error
 if(list(root).length!==allowed.size+paths.size)throw Error("UV022_GOVERNANCE_MISSING_FILES");
 for(const essential of ["V3.9_F8_FULL_PLAN.md","V3.9_CURRENT_EXECUTION.md","PHASE_5B.md","PHASE_6B.md","PHASE_7B.md","C_PLUS_D_ARCHITECTURE.md","AMENDMENT_E_CANONICAL.md","AMENDMENT_E_PAIRED_OBSERVABILITY.md","PACKET_A_SOURCE_CUSTODY_DESIGN.md","PACKET_B_DERIVED_RELEASE.md","REFERENCE/PACKET_AB_FIELD_PRESERVATION_CORRECTION.md","SOURCE_LIBRARY/SQL_RETENTION_SURFACES_AND_CLASSIFICATION_REPAIR.md","SOURCE_LIBRARY/PHASE5_DATABASE_ATLAS_SQL_TABLES_AND_RELATIONSHIPS.md","SOURCE_LIBRARY/PHASE5B_PHASE6_RECOVERY_MAP.md","SOURCE_LIBRARY/MAIN_GOVERNING_DOCUMENTS_INDEX.md","TIERS/RECOVERY_REGISTER.md","TIERS/WHY_HOW_CAUSAL_REGISTER.md","TIERS/SIMPLIFICATION_REGISTER.md","TIERS/CLOSURE_MATRIX.json","TIERS/REPAIR_RELEASE_REGISTER.md"]){if(!paths.has(essential))throw Error("UV022_GOVERNANCE_MISSING_ESSENTIAL_"+essential);}
 for(const n of ["AMENDMENT_A.md","AMENDMENT_B.md","AMENDMENT_C.md","AMENDMENT_D1_TARGET.md","AMENDMENT_D2_SAMPLING.md"]){if(paths.has(n)||!paths.has("HISTORY/"+n))throw Error("UV022_GOVERNANCE_HISTORICAL_AUTHORITY_CONFUSION_"+n);}
+const missingIndex=missingRestoredSourceLinks(manifest.files,readFileSync(join(root,"SOURCE_LIBRARY/README.md"),"utf8"));
+if(missingIndex.length)throw Error("UV022_GOVERNANCE_SOURCE_INDEX_MISSING_"+missingIndex[0].path+"_"+missingIndex[0].href);
 for(const page of governanceLinkAuditPages(list(root))){
  const text=readFileSync(resolve(page),"utf8");
  for(const link of markdownHrefDestinations(text)){
@@ -49,3 +51,4 @@ for(const page of governanceLinkAuditPages(list(root))){
 }
 console.log("UV022_GOVERNANCE_ROOT_PINNED_PASS "+paths.size);
 console.log("UV022_GOVERNANCE_LINK_PAGES_PASS "+governanceLinkAuditPages(list(root)).length);
+console.log("UV022_GOVERNANCE_RESTORED_SOURCE_INDEX_PASS "+manifest.files.filter(e=>e.role==="MAIN_SOURCE_REFERENCE"||e.path==="REFERENCE/PACKET_AB_FIELD_PRESERVATION_CORRECTION.md").length);

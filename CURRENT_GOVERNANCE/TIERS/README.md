@@ -1,6 +1,6 @@
 # Current canonical tier registers
 
-These are the branch's **actual latest retained tracking sources**, relocated byte-for-byte from the earlier working directories. A tier guide is not a live closure count. Validate current F/W/H/I/T/C/S rows and evidence against current exact CI, production readback and [issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413).
+These are the branch's **actual latest retained tracking sources**, relocated from the earlier working directories, with link-only navigation repairs backed by byte-preserved originals. A tier guide is not a live closure count. Validate current F/W/H/I/T/C/S rows and evidence against current exact CI, production readback and [issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413).
 
 | Tier | Actual register | Reading guide |
 | --- | --- | --- |
