@@ -3,7 +3,7 @@
 import {Pool} from "pg";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
 import {P7_INERT_ROLES} from "../server/lib/disruption/phase7InertStorageCommission_v39";
-import {runP7ExpiryOnce} from "../server/lib/disruption/phase7ExpiryRunner_v39";
+import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const hold=(s:string):never=>{throw Error("HOLD_P7_EXPIRY_RUNTIME_"+s);};
 async function main(){
  const e=process.env,mode=e.P7_EXPIRY_MODE;
@@ -31,7 +31,8 @@ async function main(){
  if(w&&!sameP6NeonDatabaseEndpoint(u,w))hold("DATABASE_ENDPOINT_DRIFT");
  const make=(v:URL)=>new Pool({connectionString:v.toString(),max:1,connectionTimeoutMillis:8000,query_timeout:20000,application_name:"phase7_due_only_expiry"});
  const reader=make(u),writer=w?make(w):undefined;
- try{const r=await runP7ExpiryOnce(reader,writer,mode as "VERIFY_ONLY"|"APPLY_DUE_ONLY");console.log(JSON.stringify(r));if(r.status==="P7_EXPIRY_BACKLOG_HOLD")process.exitCode=2;}
- finally{await Promise.allSettled([reader.end(),...(writer?[writer.end()]:[])]);}
+ const controller=new AbortController(),stop=()=>controller.abort();process.once("SIGINT",stop);process.once("SIGTERM",stop);
+ try{const r=await runP7ExpiryOnce(reader,writer,mode as "VERIFY_ONLY"|"APPLY_DUE_ONLY",{signal:controller.signal});console.log(JSON.stringify(r));if(r.status==="P7_EXPIRY_BACKLOG_HOLD")process.exitCode=2;}
+ finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);await Promise.allSettled([reader.end(),...(writer?[writer.end()]:[])]);}
 }
 main().catch(()=>{console.error("HOLD_P7_EXPIRY_REDACTED_READBACK_NO_REPLAY");process.exitCode=2;});

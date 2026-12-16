@@ -46,6 +46,84 @@ UV022_CONNECT_SOURCE
   printf '%s\n' "EXISTING_STORED_SOURCE_CLI_CONNECTED_NO_GO"
   exit 0
 fi
+# Connect the existing primary/private expiry owner only on the exact
+# reviewed disposable full-main tree. Legacy primary verification/commissioning
+# stays unchanged; the separate research job reuses its original admission.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-retention" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  W=.github/workflows/phase5-primary-fids-expiry-no-provider.yml
+  test -f "$DEST/scripts/uv022-retention-runtime.mjs"
+  test "$(git -C "$DEST" hash-object "$W")" = 617f602bfbcca499457ece204b613344cece9b20
+  test "$(git -C "$DEST" hash-object scripts/v39_phase5_primary_fids_expiry_github_v39.mjs)" = a1acedda24eda603052fe41fbacdc82ae896d4c0
+  R=scripts/v39_phase7_expiry_github_v39.ts
+  test "$(git -C "$DEST" hash-object "$R")" = b6e7349eb3f26a72f842342c087392022324689c
+  test -f "$DEST/server/collection/research-expiry.mjs"
+  node --input-type=module - "$DEST" "$W" "$R" <<'UV022_CONNECT_RETENTION'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {execFileSync} from "node:child_process";
+const [root,path,research]=process.argv.slice(2);
+const file=join(root,path),old=readFileSync(file,"utf8");
+const before='          node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs';
+const after=`          # One owner, one invocation. Do not fall back after a failed APPLY.
+          # Preserve the legacy read-only/commission transition protocol.
+          if [[ "$P5_PRIMARY_FIDS_EXPIRY_MODE" == APPLY_DUE_ONLY && "$P6_PRIVATE_EPOCH_EXPIRY_MODE" != COMMISSION_VERIFY_ONLY ]]; then
+            node scripts/uv022-retention-runtime.mjs --once
+          else
+            node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs
+          fi`;
+if(old.split(before).length!==2)throw Error("EXACT_RETENTION_INTEGRATION_DRIFT");
+execFileSync("bash",["-n"],{input:after,stdio:["pipe","ignore","pipe"]});
+const researchFile=join(root,research);let r=readFileSync(researchFile,"utf8");
+const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_RESEARCH_EXPIRY_INTEGRATION_DRIFT");return s.replace(a,b)};
+r=replace(r,'from "../server/lib/disruption/phase7ExpiryRunner_v39"','from "../server/collection/research-expiry.mjs"');
+r=replace(r,'try{const r=await runP7ExpiryOnce(reader,writer,mode as "VERIFY_ONLY"|"APPLY_DUE_ONLY");','const controller=new AbortController(),stop=()=>controller.abort();process.once("SIGINT",stop);process.once("SIGTERM",stop);\n try{const r=await runP7ExpiryOnce(reader,writer,mode as "VERIFY_ONLY"|"APPLY_DUE_ONLY",{signal:controller.signal});');
+r=replace(r,'finally{await Promise.allSettled([reader.end(),...(writer?[writer.end()]:[])]);}','finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);await Promise.allSettled([reader.end(),...(writer?[writer.end()]:[])]);}');
+writeFileSync(researchFile,r);
+writeFileSync(file,old.replace(before,after));
+UV022_CONNECT_RETENTION
+  node --check "$DEST/scripts/uv022-retention-runtime.mjs"
+  node --check "$DEST/server/collection/research-expiry.mjs"
+  git -C "$DEST" add -- "$W" "$R"
+  printf '%s\n' "EXISTING_PRIMARY_PRIVATE_AND_RESEARCH_RETENTION_CONNECTED_NO_GO"
+  exit 0
+fi
+# Reuse the existing scheduled later-enrollment owner, only after its
+# original code-lineage and independent nonpaid admission succeed.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-prepare" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=scripts/v39_phase6_private_later_restartable_enrollment_v39.ts
+  W=.github/workflows/phase6-private-later-enrollment.yml
+  test -f "$DEST/scripts/uv022-prepare-runtime.mjs"
+  test "$(git -C "$DEST" hash-object "$S")" = 5fece90095d368ddc576809052f923fd59942546
+  test "$(git -C "$DEST" hash-object "$W")" = 1bc1e0c22a5b11f993fb8d84a3dd770775269bd2
+  node --input-type=module - "$DEST" "$S" "$W" <<'UV022_CONNECT_PREPARE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,s,w]=process.argv.slice(2);
+const replace=(src,a,b)=>{if(src.split(a).length!==2)throw Error("EXACT_PREPARE_INTEGRATION_DRIFT");return src.replace(a,b)};
+let script=readFileSync(join(root,s),"utf8"),workflow=readFileSync(join(root,w),"utf8");
+script=replace(script,' runP6PrivateLaterEnrollment(process.env).then(x=>console.log(JSON.stringify(x))).catch(()=>{',` const execute=async()=>{
+  const env=process.env;
+  if(env.GITHUB_EVENT_NAME==="schedule"||isP6CurrentEnrollmentDispatch(env,"LATER")){
+   verifyP5CdGithubFrozenCodeLineage(env);
+   const ctx=admitP6PrivateLaterEnrollment(env);
+   const {runUv022CurrentLaterEnrollment,uv022PrepareExitCode}=await import("./uv022-prepare-runtime.mjs");
+   const r=await runUv022CurrentLaterEnrollment(env,ctx);
+   if(uv022PrepareExitCode(r)!==0)process.exitCode=2;
+   return r;
+  }
+  return runP6PrivateLaterEnrollment(env);
+ };
+ execute().then(x=>console.log(JSON.stringify(x))).catch(()=>{`);
+workflow=replace(workflow,"      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'",'      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}\n      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ vars.UV022_PROTECTED_ROLE_PLAN_SHA256 }}\n      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: \'1\'');
+writeFileSync(join(root,s),script);writeFileSync(join(root,w),workflow);
+UV022_CONNECT_PREPARE
+  node --check "$DEST/scripts/uv022-prepare-runtime.mjs"
+  git -C "$DEST" add -- "$S" "$W"
+  printf '%s\n' "EXISTING_LATER_PREPARE_OWNER_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -74,11 +152,11 @@ DEST=$(realpath -m -- "$4")
 test ! -e "$DEST" && test ! -L "$DEST"
 ROOT=$(git rev-parse --show-toplevel)
 # Use the same reviewed additive allowlist as complete-main offline CI.
-mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations)
+mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations GOVERNANCE.md CURRENT_GOVERNANCE)
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql) ;;
+    server/collection/*.mjs|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then
@@ -99,9 +177,11 @@ for p in "${added[@]}"; do
 done
 test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
 bash "$(realpath -- "$0")" --connect-source "$DEST"
+bash "$(realpath -- "$0")" --connect-retention "$DEST"
+bash "$(realpath -- "$0")" --connect-prepare "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
-echo "=== Exact staged additions and existing SOURCE CLI connection (uncommitted, no deployment) ==="
+echo "=== Exact staged additions and existing SOURCE/retention/PREPARE connections (uncommitted, no deployment) ==="
 git -C "$DEST" diff --cached --stat
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."

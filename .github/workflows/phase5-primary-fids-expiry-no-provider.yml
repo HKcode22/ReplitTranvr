@@ -104,7 +104,13 @@ jobs:
           test "$GITHUB_RUN_ATTEMPT" = 1
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
           node --check scripts/v39_phase5_primary_fids_expiry_github_v39.mjs
-          node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs
+          # One existing owner, no fallback after a failed APPLY.
+          # Legacy read-only and commissioning transitions are unchanged.
+          if [[ "$P5_PRIMARY_FIDS_EXPIRY_MODE" == APPLY_DUE_ONLY && "$P6_PRIVATE_EPOCH_EXPIRY_MODE" != COMMISSION_VERIFY_ONLY ]]; then
+            node scripts/uv022-retention-runtime.mjs --once
+          else
+            node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs
+          fi
 
   phase7-expiry:
     # Independent scope, same existing cadence. This does not inherit
