@@ -60,7 +60,7 @@ export async function collectOriginalOnce(opportunityId,port){
  }
  let ack;
  try{ack=await port.bindOriginalAndEnqueueOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
- if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
+ if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
  let read;
  try{read=await port.readIndependentOriginalAndEnrollment(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
