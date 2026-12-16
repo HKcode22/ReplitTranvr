@@ -398,13 +398,18 @@ try{
  const {privateRetentionAfterVerifiedPrimary}=await import("../server/collection/worker.mjs");
  const backlog=await retention();
  assert.equal(backlog.status,"RETENTION_REMAINS");assert.equal(backlog.removed,256);assert.equal(backlog.dueCount,1);
- assert.equal(privateRetentionAfterVerifiedPrimary(backlog),true);
+ // These deliberately unbound historical raw fixtures exercise cleanup,
+ // not the stronger all-bound continuation proof. The authentic catalog
+ // must refuse private mutation on this partially drained inventory.
+ const unbound=await n("SELECT count(*) FROM clean.fids_query_response r LEFT JOIN clean.phase5_fids_original_binding_v39 b USING(population_query_id) WHERE r.raw_payload IS NOT NULL AND b.population_query_id IS NULL");
+ assert.equal(unbound,2);
+ assert.equal(privateRetentionAfterVerifiedPrimary(backlog),false);
  assert.equal(privateRetentionAfterVerifiedPrimary({...backlog}),false);
  assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),2);
  const cleaned=await retention();assert.equal(cleaned.status,"NO_DUE_WORK");assert.equal(cleaned.removed,1);assert.equal(cleaned.initialHardOverdue,1);assert.equal(cleaned.hardOverdue,0);assert.equal(cleaned.deadlineEvidenceHold,true);
  assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),1);
  assert.equal(await n("SELECT count(*) FROM clean.retention_tombstone WHERE surface='primary' AND source_table='clean.fids_query_response'"),257);
- console.log("UV022_AUTHENTIC_V0107_BOUNDED_BACKLOG_CONSERVATION_AND_FRESH_DUE_ONLY_CONTINUATION_PASS");
+ console.log("UV022_AUTHENTIC_V0107_BOUNDED_BACKLOG_UNBOUND_REFUSAL_AND_FRESH_CLEANUP_PASS");
  // Provider-shaped synthetic entity: actual one-use transport path but
  // no socket or provider call. Preserve all in-window rows including
  // ambiguous duplicates and independently scoped conditional appearances.
