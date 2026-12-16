@@ -356,3 +356,17 @@ test("S024/S040: oversized Node timer interval cannot silently become a one-mill
  await assert.rejects(runLaneLoop({intervalMs:2147483648,signal:c.signal,tick:async()=>{ticks++;c.abort();return {status:"NO_DUE_WORK"}},wait:async()=>{}}),/INVALID_WORKER_CONFIG/);
  assert.equal(ticks,0);
 });
+
+test("F003/F048: failed SOURCE adapter construction is not recorded as unknown reservation",async()=>{
+ for(const mode of ["missing","throws"]){
+  let reservations=0,requests=0;
+  const port={readDueOriginals:async()=>[{opportunityId:"a"},{opportunityId:"b"}],
+   ...(mode==="throws"?{forOpportunity:async()=>{throw Error("read-only adapter unavailable")}}:{}),
+   reserveOriginalOnce:async()=>{reservations++},requestOriginalOnce:async()=>{requests++}};
+  const result=await collectionTick(port,{limit:2,parallelism:1,signal:signal()});
+  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+  assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1});
+  assert.equal(result.processed,1);
+  assert.equal(reservations,0);assert.equal(requests,0);
+ }
+});
