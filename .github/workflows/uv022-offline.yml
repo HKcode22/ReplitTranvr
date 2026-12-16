@@ -1,7 +1,7 @@
 name: UV022 offline regression
 on:
   push:
-    branches: [phase6b/uv022-clean-restart, review/uv022-runtime-configuration-truth-20261215]
+    branches: [phase6b/uv022-clean-restart]
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
