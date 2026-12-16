@@ -81,6 +81,10 @@ export function summarizeRuntimeResult(lane,result){
 // or fallback to another credential.
 export async function runProductionCollector({configuration,signal,sessionDeadlineMs,report=()=>{},wait}){
  need(typeof signal?.aborted==="boolean"&&int(sessionDeadlineMs,1,2147483647)&&typeof report==="function","SESSION");
+ // An already-cancelled protected invocation has not examined authority,
+ // started custody or executed any lane. Never report a clean session stop
+ // or an ordinary no-work tick for zero actual execution.
+ if(signal.aborted)return Object.freeze({status:"RUNTIME_ABORTED_BEFORE_START_NO_WORK",readiness:Object.freeze(Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_STARTED"]))),lanes:Object.freeze({}),releaseReady:false});
  const controller=new AbortController(),stop=()=>controller.abort();
  if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true});
  const timeout=setTimeout(stop,sessionDeadlineMs);

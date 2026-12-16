@@ -219,3 +219,16 @@ test("S040: explicitly requested research retention is never a false clean no-wo
  assert.equal(run.releaseReady,false);
  assert.equal(assembleProductionRuntime({retention:{},signal}).readiness.RESEARCH_RETENTION,"NOT_CONNECTED");
 });
+
+test("S019/C009: pre-aborted protected session cannot claim a clean stop or touch a paid/retention actor",async()=>{
+ const c=new AbortController();c.abort();
+ let touched=0;
+ const configuration={source:{get runtime(){touched++;throw Error("source touched")}},retention:{primary:{get writer(){touched++;throw Error("retention touched")}}}};
+ const result=await runProductionCollector({configuration,signal:c.signal,sessionDeadlineMs:100});
+ assert.equal(result.status,"RUNTIME_ABORTED_BEFORE_START_NO_WORK");
+ assert.equal(result.releaseReady,false);
+ assert.deepEqual(result.lanes,{});
+ assert.equal(result.readiness.SOURCE,"NOT_STARTED");
+ assert.equal(result.readiness.PRIMARY_RETENTION,"NOT_STARTED");
+ assert.equal(touched,0);
+});
