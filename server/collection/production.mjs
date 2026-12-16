@@ -1364,6 +1364,13 @@ async function detachedPostWakeClock({sourcePool,assertCommissioned,signal,prefi
  }catch{return {status:signal.aborted?"COLLECTION_STOPPED":prefix+"_CLOCK_UNAVAILABLE"}}
 }
 
+// A recovered, independently verified HTTP receipt is known. Every other
+// no-replay child status still needs durable reconciliation and must never
+// become a clean acquisition wake after an empty follow-up selection.
+export const detachedPostOutcomeNeedsReconciliation=status=>
+ typeof status==="string"&&status.endsWith("_NO_REPLAY")&&
+ status!=="DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY";
+
 // W069/S039: automatic detached acquisition uses fresh independently signed
 // route wires, the actual restricted clock and the same physical ledger.
 // The reader is the commissioned temporary-custody transport; it must not
@@ -1450,7 +1457,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      // A lost reservation/review write is lane-wide uncertain until durable
      // restart reconciliation. Other member-local known terminal outcomes
      // do not stop independent peers or force another provider call.
-     if(["RESERVATION_UNKNOWN_NO_REPLAY","POST_REVIEW_COMMIT_UNKNOWN_NO_REPLAY","POST_EXECUTION_UNKNOWN_NO_REPLAY"].includes(key))uncertain=true;
+     if(detachedPostOutcomeNeedsReconciliation(key))uncertain=true;
     }
    }
    return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
