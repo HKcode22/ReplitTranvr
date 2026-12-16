@@ -478,6 +478,10 @@ try{
  const draftMember={packetId:"12345678-1234-4234-9234-123456789abc",horizon:"T-6h",identityReviewed:true,rightsReviewed:true,conditionalScopeReviewed:true,latestAsOfReviewed:true,manifestSha256:manifest,postFrameSha256:postFrameSha,originIcao:"WSSS",destinationIcao:"OMAA",flightNumber:"SQ999",providerRecordKey:null,preOpportunityId:query,preOriginalSha256:proof.originalSha256,firstScheduledDepartureMs:postFirstT,asOfScheduledDepartureMs:postFirstT,preAvailableMs:postFirstT-21600000-120000,preVerifiedMs:postFirstT-21600000-1000,associationExpiryMs:now+3600000};
  const draftConfig={sourcePool,capture:restart,members:[draftMember],assertCommissioned:async()=>true,signal:routeSignal};
  assert.equal((await readProductionDetachedPostDrafts({...draftConfig,assertCommissioned:async()=>false})).status,"DETACHED_POST_DRAFT_HOLD");
+ let draftCommission=0;
+ assert.equal((await readProductionDetachedPostDrafts({...draftConfig,assertCommissioned:async()=>{throw Error("temporary commissioning")}})).status,"DETACHED_POST_DRAFT_HOLD");
+ assert.equal((await readProductionDetachedPostDrafts({...draftConfig,assertCommissioned:async()=>{if(++draftCommission===2)throw Error("temporary commissioning after read");return true}})).status,"DETACHED_POST_DRAFT_HOLD");
+ assert.equal(draftCommission,2);assert.equal(postCalls,1);
  await assert.rejects(()=>readProductionDetachedPostDrafts({...draftConfig,capture:{...restart}}),/DETACHED_POST_DRAFT_SCOPE/);
  const drafted=await readProductionDetachedPostDrafts(draftConfig);
  assert.equal(drafted.drafted,1,JSON.stringify({status:drafted.status,draftStatuses:drafted.privateDrafts?.map(x=>x.status),originalAvailableAt:originalForDraft.privateOriginal.availableAtUtc,assessmentWatermarkUtc:iso(postFirstT+7200000),draftObservedAt:drafted.observedAtUtc}));assert.equal(drafted.privateDrafts[0].privateDeltaMs,900000);assert.equal(drafted.privateDrafts[0].outcomeDraft.value,1);
@@ -494,8 +498,11 @@ try{
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(directDraft)),"privateDrafts"),false);
  restartCheckouts=0;
  assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>false})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,0);
+ assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>{throw Error("temporary preflight outage")}})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,0);
  let checks=0;
  assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>++checks<2})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,1);
+ restartCheckouts=0;checks=0;
+ assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>{if(++checks===2)throw Error("temporary mid-read outage");return true}})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,1);
  restartCheckouts=0;checks=0;
  assert.equal((await reconcileProductionDetachedPostCapture({...draftRestartConfig,assertCommissioned:async()=>++checks<3})).status,"DETACHED_POST_DRAFT_HOLD");assert.equal(restartCheckouts,2);
  const mixedDraft=await reconcileProductionDetachedPostCapture({...draftRestartConfig,draftMembers:[draftMember,{...draftMember,packetId:"12345678-1234-4234-9234-123456789abd",postFrameSha256:hash("foreign frame")}]});assert.equal(mixedDraft.drafted,1);
