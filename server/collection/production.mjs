@@ -8,6 +8,7 @@ import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
+import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient} from "./roles.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const runId=x=>typeof x==="string"&&/^[0-9]{5,25}$/.test(x)&&x!=="00000";
@@ -81,17 +82,26 @@ const one=q=>q?.rowCount===1&&q.rows?.length===1?q.rows[0]:fail("EXPECTED_ONE_RO
 // is not permission for another command on that connection. Independent
 // committed readback, not a guessed ROLLBACK after COMMIT, resolves custody.
 export async function discardedTransaction(pool,beginSql,readOnly,work){
- const c=await pool.connect();let terminalAttempted=false;
+ const c=await pool.connect();let terminalAttempted=false,terminalAcknowledged=false,rollbackAcknowledged=false;
+ const directRole=isDirectRestrictedRoleClient(c);
  try{
   await c.query(beginSql);
   const result=await work(c);
   terminalAttempted=true;
   await c.query(readOnly?"ROLLBACK":"COMMIT");
+  terminalAcknowledged=true;
   return result;
  }finally{
   try{
-   if(!terminalAttempted)await c.query("ROLLBACK").catch(()=>{});
-  }finally{c.release(true)}
+   // A failed BEGIN or work body gets exactly one cleanup attempt. A
+   // confirmed rollback makes this transaction safe to return to a pool;
+   // an unknown COMMIT/ROLLBACK acknowledgement never does.
+   if(!terminalAttempted){try{await c.query("ROLLBACK");rollbackAcknowledged=true}catch{}}
+  }finally{
+   const reusable=directRole&&(terminalAcknowledged||rollbackAcknowledged);
+   if(reusable)authorizeRestrictedRoleClientReuse(c);
+   c.release(!reusable);
+  }
  }
 }
 async function transaction(pool,binding,readOnly,work){

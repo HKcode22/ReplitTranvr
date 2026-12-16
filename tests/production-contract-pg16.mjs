@@ -22,8 +22,9 @@ import {createProductionDetachedPreEvidenceReader} from "../server/collection/pr
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
+import {bindRestrictedRoleClientRelease} from "../server/collection/roles.mjs";
 import pg from "pg";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
+import {discardedTransaction,loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
 const config={host:"127.0.0.1",port:5432,database:"neondb",ssl:false,connectionTimeoutMillis:5000};
 const admin=new pg.Pool({...config,user:"postgres",password:process.env.PGPASSWORD,max:2});
@@ -1351,5 +1352,24 @@ try{
  const nextRecovery=await reapProductionPreLeasesOnce(reapArgs);
  assert.equal(nextRecovery.taskResults.some(x=>recoveryIds.includes(x.taskId)),false);
  console.log("UV022_AUTHENTIC_EXISTING_QUEUE_LEASE_REAPER_READY_QUARANTINE_NO_REPLAY_PASS");
+ // Direct-login restricted sessions may return to their role-specific pool
+ // after an acknowledged transaction. Recheckout revalidates the same role;
+ // a lost terminal acknowledgement destroys the client instead of reusing it.
+ const directBundleReadPool={connect:async()=>bindRestrictedRoleClientRelease(await br.connect(),true)};
+ const readDirectBackend=()=>discardedTransaction(directBundleReadPool,"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY",true,async c=>{
+  const x=(await c.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int version,current_setting('transaction_read_only') ro,pg_backend_pid() pid")).rows[0];
+  assert.equal(x.db,"neondb");assert.equal(x.actor,"phase7_bundle_reader_prod20261120");assert.equal(x.login,x.actor);assert.equal(x.version>=160000&&x.version<170000,true);assert.equal(x.ro,"on");return x.pid;
+ });
+ const reusedPid=await readDirectBackend();
+ assert.equal(await readDirectBackend(),reusedPid,"confirmed read-only transaction reuses the same authenticated PG16 backend");
+ const uncertainDirectPool={connect:async()=>{
+  const c=bindRestrictedRoleClientRelease(await br.connect(),true),query=c.query.bind(c);
+  c.query=async(sql,args)=>{const result=await query(sql,args);if(sql==="COMMIT")throw Error("synthetic lost COMMIT acknowledgement");return result};
+  return c;
+ }};
+ await assert.rejects(discardedTransaction(uncertainDirectPool,"BEGIN",false,async c=>{await c.query("SELECT 1")} ),/synthetic lost COMMIT acknowledgement/);
+ const postUncertainPid=await readDirectBackend();
+ assert.notEqual(postUncertainPid,reusedPid,"uncertain terminal acknowledgement destroys the prior backend");
+ console.log("UV022_AUTHENTIC_PG16_DIRECT_ROLE_ACKNOWLEDGED_SESSION_REUSE_AND_UNKNOWN_ACK_DESTROY_PASS");
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}

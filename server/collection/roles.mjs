@@ -7,6 +7,9 @@ const hash=b=>createHash("sha256").update(b).digest("hex");
 const roleName=x=>typeof x==="string"&&/^[a-z][a-z0-9_]{5,62}$/.test(x);
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const freeze=Object.freeze;
+const directRestrictedRoleClients=new WeakSet();
+const restrictedClientReleaseStates=new WeakMap();
+export const isDirectRestrictedRoleClient=client=>!!client&&directRestrictedRoleClients.has(client);
 const spec=(group,login)=>freeze({group,login});
 export const productionActors=freeze({
  SOURCE:spec("phase5_fids_source_prod_20261107","phase5_p5_source_login_20261108"),
@@ -74,20 +77,55 @@ export function createRestrictedRolePool(config){
  const stable=Object.freeze({...config}),scope=parseRestrictedDatabaseUrl(stable),pool=new pg.Pool(scope.config);
  // Pool idle error must not become an unhandled process event or leak DSNs.
  pool.on("error",()=>{});
+ const directRole=scope.group===scope.login;
  return freeze({
   async connect(){
    const c=await pool.connect();
    try{
+    // Reset the release guard on every pool checkout. Direct-role sessions
+    // remain destroy-by-default unless a caller confirms a clean transaction.
+    bindRestrictedRoleClientRelease(c,directRole);
     await verifyRestrictedSession(c,stable);
-    // A switched or uncertain session must never be returned to a reusable
-    // connection pool, even when an old caller supplies release(false).
-    const release=c.release.bind(c);let released=false;
-    c.release=()=>{if(!released){released=true;release(true)}};
+    // A session switched with SET ROLE must always be destroyed. A direct
+    // login already has the exact restricted role, so it may return to this
+    // role-specific pool only after its caller confirms transaction outcome.
     return c;
    }catch{c.release(true);throw Error("UV022_ROLE_CHECKOUT_REFUSED")}
   },
   async end(){await pool.end()}
  });
+}
+export function bindRestrictedRoleClientRelease(client,directRole){
+ need(client&&typeof client.release==="function"&&typeof directRole==="boolean","CLIENT_RELEASE_SCOPE");
+ let state=restrictedClientReleaseStates.get(client);
+ if(state){
+  need(state.directRole===directRole,"CLIENT_RELEASE_ROLE_DRIFT");
+  // pg-pool installs a fresh one-shot release callback on every checkout.
+  // Capture that callback before restoring our boundary wrapper.
+  if(client.release!==state.wrapper)state.release=client.release.bind(client);
+  state.released=false;state.reuseAuthorized=false;
+ }
+ else{
+  state={directRole,released:false,reuseAuthorized:false,release:client.release.bind(client),wrapper:null};
+  restrictedClientReleaseStates.set(client,state);
+ }
+ state.wrapper=destroy=>{
+  if(state.released)return;
+  state.released=true;
+  const reuse=state.directRole&&state.reuseAuthorized&&!destroy;
+  state.reuseAuthorized=false;
+  if(reuse)directRestrictedRoleClients.add(client);else directRestrictedRoleClients.delete(client);
+  state.release(reuse?undefined:true);
+ };
+ client.release=state.wrapper;
+ if(directRole)directRestrictedRoleClients.add(client);
+ else directRestrictedRoleClients.delete(client);
+ return client;
+}
+export function authorizeRestrictedRoleClientReuse(client){
+ const state=restrictedClientReleaseStates.get(client);
+ need(state?.directRole===true&&!state.released,"CLIENT_REUSE_SCOPE");
+ state.reuseAuthorized=true;
 }
 // Read-only commissioning proof for exact existing SQL contracts. Trusted
 // pins must describe the ACTUAL reviewed function body, not a self-computed
