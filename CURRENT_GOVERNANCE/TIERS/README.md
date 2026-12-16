@@ -13,3 +13,5 @@ These are the branch's **actual latest retained tracking sources**, relocated by
 [Original definitions and tier reading route](TIERS_OVERVIEW.md). Historical numerical counts in old sections are dated, not a current status tally. Never renumber existing identifiers to make the branch look simpler.
 
 **Navigation integrity:** the six guides now use the relocated current registers and immutable pinned-main historical checkpoint links. Their unmodified source Markdown is retained in [HISTORY](../HISTORY/README.md). No IDs or closure evidence were altered.
+
+**Append-only register links audited:** four large canonical F/W/H/I/T/C/S and release registers had 343 old relative links resolved. Original register records are [byte-preserved](../HISTORY/README.md) and the scientific/engineering status entries are unchanged; only hyperlink targets differ. Unresolved old checkpoints were linked to their exact existing pinned-main files rather than fabricated.
