@@ -392,3 +392,49 @@ test("F003/S019: failed read-only adapter does not suppress an already-selected 
  assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1,PROVIDER_NO_CONTENT:1});
  assert.deepEqual(result.non200HttpStatusCounts,{204:1});
 });
+
+test("S019/F048: read-only SOURCE adapter failure cannot waste later independent paid groups",async()=>{
+ const f=port(["unavailable","good","other"]);
+ const original=f.port.forOpportunity;
+ f.port.forOpportunity=async row=>row.opportunityId==="unavailable"?Promise.reject(Error("offline adapter failed")):original(row);
+ const r=await collectionTick(f.port,{limit:3,parallelism:1,signal:signal()});
+ assert.equal(r.status,"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD");
+ assert.equal(r.executionAdmissionHold,true);
+ assert.deepEqual(r.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1,PROVIDER_NO_CONTENT:2});
+ assert.deepEqual(f.reserved,["good","other"]);
+ assert.deepEqual(f.requested,["good","other"]);
+ assert.deepEqual(r.non200HttpStatusCounts,{204:2});
+ assert.equal(r.processed,3);
+});
+
+test("S019/F048: missing original-custody adapter before reservation allows safe peer progress",async()=>{
+ const f=port(["not-wired","peer"]);
+ const original=f.port.forOpportunity;
+ f.port.forOpportunity=async row=>{
+  const p=await original(row);
+  if(row.opportunityId==="not-wired"){
+   delete p.bindOriginalAndEnqueueOnce;
+   delete p.readIndependentOriginalAndEnrollment;
+  }
+  return p;
+ };
+ const r=await collectionTick(f.port,{limit:2,parallelism:1,signal:signal()});
+ assert.equal(r.status,"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD");
+ assert.deepEqual(r.outcomes,{ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY:1,PROVIDER_NO_CONTENT:1});
+ assert.equal(r.executionAdmissionHold,true);
+ assert.deepEqual(f.reserved,["peer"]);
+ assert.deepEqual(f.requested,["peer"]);
+});
+
+test("C009/S019: a later healthy wake cannot erase an earlier read-only admission incident",async()=>{
+ const c=new AbortController();let n=0;
+ const result=await runLaneLoop({intervalMs:10,signal:c.signal,wait:async()=>{},
+  tick:async()=>{
+   n++;
+   if(n===2)c.abort();
+   return n===1?{status:"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD",executionAdmissionHold:true}:{status:"NO_DUE_WORK"};
+  }
+ });
+ assert.equal(n,2);
+ assert.deepEqual(result,{status:"LANE_STOPPED",executionAdmissionHold:true});
+});
