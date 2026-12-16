@@ -12,14 +12,25 @@ const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 // A detached caller must not use this owner bridge from the clean branch,
 // an automatic rerun or an unrelated workflow. This is in addition to the
 // live per-lane database/rights/STOP checks, never a substitute for them.
-export const protectedOneWakeHostApproved=(env,code)=>!!env&&
+const ownerWorkflows=Object.freeze({
+ "phase5-one-signed-day-source-child-dispatch.yml":Object.freeze({events:["workflow_dispatch"],lanes:["source","prepare","pre","preReview","preAttestation"]}),
+ "phase5-cd-github-bounded-pre-tick.yml":Object.freeze({events:["schedule","workflow_dispatch"],lanes:["prepare","pre","preReview","preAttestation"]}),
+ "phase5-one-signed-future-post-v0083-main-manual.yml":Object.freeze({events:["workflow_dispatch"],lanes:["post","postRecovery","postReview","postSettlement"]})
+});
+export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
+ if(!env||!laneInputs||typeof laneInputs!=="object"||Array.isArray(laneInputs))return false;
+ const prefix="HKcode22/ReplitTranvr/.github/workflows/",suffix="@refs/heads/main";
+ const ref=env.GITHUB_WORKFLOW_REF;
+ if(typeof ref!=="string"||!ref.startsWith(prefix)||!ref.endsWith(suffix))return false;
+ const workflow=ownerWorkflows[ref.slice(prefix.length,-suffix.length)];
+ return !!workflow&&workflow.events.includes(env.GITHUB_EVENT_NAME)&&
+ Object.keys(laneInputs).every(k=>workflow.lanes.includes(k))&&
  env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
- env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_EVENT_NAME==="workflow_dispatch"&&
- typeof env.GITHUB_WORKFLOW_REF==="string"&&
- /^HKcode22\/ReplitTranvr\/\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml@refs\/heads\/main$/.test(env.GITHUB_WORKFLOW_REF)&&
- env.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(env.GITHUB_RUN_ID??"")&&
+ env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_RUN_ATTEMPT==="1"&&
+ /^[1-9][0-9]{4,24}$/.test(env.GITHUB_RUN_ID??"")&&
  /^[a-f0-9]{40}$/.test(code??"")&&env.GITHUB_SHA===code&&
  !env.DATABASE_URL&&!env.V39_DATABASE_RUNTIME_URL;
+};
 
 // A zero exit code means only that the bounded operational wake has no
 // *observed* reconciliation hold. It never certifies paid GO or science.
@@ -29,7 +40,7 @@ export const uv022OneWakeExitCode=r=>
 
 export async function executeUv022ProtectedOneWake({planBase64,planSha256,actualCodeSha,env,inputs,signal,sessionDeadlineMs,report,ownerAdmission}){
  need(typeof planBase64==="string"&&planBase64.length>=136&&planBase64.length<=350000&&/^[A-Za-z0-9+/]+={0,2}$/.test(planBase64)&&/^[a-f0-9]{64}$/.test(planSha256??"")&&/^[a-f0-9]{40}$/.test(actualCodeSha??"")&&env&&typeof env==="object"&&inputs&&typeof inputs==="object"&&typeof signal?.aborted==="boolean","PINNED_INPUT");
- need(env===process.env&&protectedOneWakeHostApproved(env,actualCodeSha)&&typeof ownerAdmission==="function","PROTECTED_OWNER");
+ need(env===process.env&&protectedOneWakeHostApproved(env,actualCodeSha,inputs)&&typeof ownerAdmission==="function","PROTECTED_OWNER");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim()===actualCodeSha,"EXECUTABLE_DRIFT");
  const bytes=Buffer.from(planBase64,"base64");
  need(bytes.toString("base64")===planBase64&&createHash("sha256").update(bytes).digest("hex")===planSha256,"PLAN_BYTES");

@@ -99,3 +99,21 @@ test("F003/F017: acknowledged HTTP 204 remains truthful missingness, not an unre
  assert.equal(r.status,"ONE_WAKE_EXECUTED_NO_GO");
  assert.equal(r.lanes.SOURCE.non200HttpStatusCounts["204"],1);
 });
+
+test("S023/S026: existing scheduled PRE owner may invoke nonpaid reviewed lanes but not paid SOURCE or POST",()=>{
+ const base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"schedule",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49759147382",GITHUB_SHA:"a".repeat(40)};
+ const nonpaid={prepare:{},pre:{},preReview:{},preAttestation:{}};
+ assert.equal(protectedOneWakeHostApproved(base,base.GITHUB_SHA,nonpaid),true);
+ for(const denied of [{source:{}},{post:{}},{postRecovery:{}},{postSettlement:{}},{retention:{primary:{}}}]){
+  assert.equal(protectedOneWakeHostApproved(base,base.GITHUB_SHA,{...nonpaid,...denied}),false);
+ }
+ assert.equal(protectedOneWakeHostApproved({...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},base.GITHUB_SHA,nonpaid),false);
+ const paidSource={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"};
+ assert.equal(protectedOneWakeHostApproved(paidSource,base.GITHUB_SHA,{source:{}}),true);
+ assert.equal(protectedOneWakeHostApproved({...paidSource,GITHUB_EVENT_NAME:"schedule"},base.GITHUB_SHA,{source:{}}),false);
+ const paidPost={...paidSource,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main"};
+ assert.equal(protectedOneWakeHostApproved(paidPost,base.GITHUB_SHA,{post:{},postRecovery:{}}),true);
+ assert.equal(protectedOneWakeHostApproved(paidPost,base.GITHUB_SHA,{source:{}}),false);
+});
