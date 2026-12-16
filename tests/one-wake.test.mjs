@@ -1,0 +1,63 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
+import {runOneWakeLanes,runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
+import {executeUv022ProtectedOneWake} from "../scripts/uv022-one-wake-runtime.mjs";
+const signal=()=>new AbortController().signal;
+const retention=(overrides={})=>({status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false,...overrides});
+
+test("F015/S040: one wake enforces primary-before-private deletion and preserves independent PRE",async()=>{
+ const called=[],r=await runOneWakeLanes({signal:signal(),lanes:{
+  PRIMARY_RETENTION:{tick:async()=>{called.push("primary");return retention()}},
+  PREPARE:{tick:async()=>{called.push("prepare");return {status:"ENROLLMENT_TICK_COMPLETE",newlyRegistered:3,providerCalls:0}}},
+  PRIVATE_RETENTION:{tick:async()=>{assert.ok(called.includes("primary"));called.push("private");return retention()}}
+ }});
+ assert.deepEqual(called.slice(-1),["private"]);
+ assert.equal(r.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(r.lanes.PREPARE.newlyRegistered,3);
+ assert.equal(r.releaseReady,false);
+});
+test("F015/S040: private deletion cannot start on primary backlog, STOP or unverifiable census",async()=>{
+ for(const bad of [undefined,retention({status:"RETENTION_REMAINS",dueCount:7}),retention({invalid:1}),retention({foreignHardOverdue:1}),retention({deletionStopUnresolved:true}),retention({hardOverdue:1}),retention({status:"UNKNOWN_DELETE_NO_REPLAY"})]){
+  let privateCalls=0;const lanes={
+   ...(bad===undefined?{}:{PRIMARY_RETENTION:{tick:async()=>bad}}),
+   PRIVATE_RETENTION:{tick:async()=>{privateCalls++;return retention()}}
+  };
+  const r=await runOneWakeLanes({lanes,signal:signal()});
+  assert.equal(privateCalls,0);assert.equal(r.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
+  assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ }
+});
+test("F048/S019: unknown paid custody holds only that original wake; unrelated PRE and POST recovery finish",async()=>{
+ const calls=[],observed=[];
+ const r=await runOneWakeLanes({signal:signal(),report:x=>{observed.push(x);throw Error("report ignored")},lanes:{
+  SOURCE:{tick:async()=>{calls.push("source");throw Error("unknown reservation")}},
+  PRE:{tick:async()=>{calls.push("pre");return {status:"PRE_TICK_COMPLETE",verified:1,privateBody:"MUST_NOT_REPORT"}}},
+  POST_RECOVER:{tick:async()=>{calls.push("recover");return {status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:2}}}
+ }});
+ assert.equal(r.lanes.SOURCE.status,"LANE_EXECUTION_UNKNOWN_NO_REPLAY");
+ assert.equal(r.lanes.PRE.verified,1);
+ assert.equal(r.lanes.POST_RECOVER.recoveredCaptures,2);
+ assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.deepEqual(calls.sort(),["pre","recover","source"]);
+ assert.equal(JSON.stringify(r).includes("MUST_NOT_REPORT"),false);
+ assert.equal(observed.length,3);
+});
+test("F048: one wake never calls any lane twice and rejects malformed completion",async()=>{
+ let ticks=0;
+ const r=await runOneWakeLanes({signal:signal(),lanes:{PRE:{tick:async()=>{ticks++;return {status:"ok",scientificPreVerified:true}}}}});
+ assert.equal(ticks,1);
+ assert.equal(r.lanes.PRE.status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+});
+test("C009: pre-aborted session or invalid config cannot commission or open roles",async()=>{
+ const c=new AbortController();c.abort();
+ assert.equal((await runOneWakeLanes({lanes:{SOURCE:{tick:()=>{throw Error("must not execute")}}},signal:c.signal})).status,"ONE_WAKE_ABORTED_BEFORE_WORK");
+ assert.equal((await runRoleBoundOneWake({plan:{},env:{},actualCodeSha:"",inputs:{},signal:c.signal,sessionDeadlineMs:1000})).status,"ONE_WAKE_ABORTED_BEFORE_WORK");
+ await assert.rejects(runRoleBoundOneWake({plan:{},env:{},inputs:{},signal:signal(),sessionDeadlineMs:0}),/UV022_WAKE_SESSION/);
+ await assert.rejects(executeUv022ProtectedOneWake({planBase64:"",planSha256:"",actualCodeSha:"",env:{},inputs:{},signal:signal()}),/UV022_ONE_WAKE_PINNED_INPUT/);
+});
+test("C009: new script cannot start itself without a protected existing owner",()=>{
+ const out=spawnSync(process.execPath,["scripts/uv022-one-wake-runtime.mjs"],{encoding:"utf8",env:{...process.env,DATABASE_URL:"",AERODATABOX_API_KEY:""}});
+ assert.equal(out.status,2);assert.match(out.stderr,/UV022_ONE_WAKE_PROTECTED_OWNER_REQUIRED/);
+});

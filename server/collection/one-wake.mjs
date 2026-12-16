@@ -1,0 +1,85 @@
+// UV022 one bounded wake for the EXISTING protected GitHub/relay control plane.
+// No cron, scheduler, new queue, authorization, paid retry or automatic
+// production promotion. Each selected lane receives at most one tick.
+// Primary retention is verified before private cleanup can be attempted.
+import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
+import {validWorkerStatus} from "./worker.mjs";
+import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
+
+const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
+const checkedMs=x=>Number.isSafeInteger(x)&&x>=100&&x<=21600000;
+const held=x=>/NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED/.test(x);
+const summary=(status,lanes={},extra={})=>Object.freeze({status,lanes:Object.freeze(lanes),releaseReady:false,scientificAcceptance:false,...extra});
+
+// Operational ticks are asynchronous and may have performed irreversible
+// mutations before a result becomes unavailable. Never retry inside a wake.
+// A reporting callback is observational only, without bytes or identifiers.
+export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
+ need(lanes&&typeof lanes==="object"&&!Array.isArray(lanes)&&typeof signal?.aborted==="boolean"&&typeof report==="function","CONFIG");
+ const names=Object.keys(lanes);
+ need(names.length>0&&names.every(n=>runtimeLaneNames.includes(n)&&typeof lanes[n]?.tick==="function")&&new Set(names).size===names.length,"LANES");
+ if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
+ const actual={},safe={};
+ const execute=async name=>{
+  if(signal.aborted){
+   actual[name]={status:"LANE_STOPPED"};
+  }else{
+   try{actual[name]=await lanes[name].tick()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
+   if(!validWorkerStatus(actual[name]?.status))actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
+  }
+  const projected=summarizeRuntimeResult(name,actual[name]);
+  safe[name]=projected;
+  try{Promise.resolve(report(projected)).catch(()=>{})}catch{/* reporting cannot affect custody */}
+ };
+ // All other lanes can make progress independently. Private deletion does
+ // NOT race the primary sweep, including when SOURCE or POST is held.
+ await Promise.all(names.filter(n=>n!=="PRIVATE_RETENTION").map(execute));
+ if(names.includes("PRIVATE_RETENTION")){
+  if(!signal.aborted&&privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)){
+   await execute("PRIVATE_RETENTION");
+  }else{
+   actual.PRIVATE_RETENTION={status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
+   safe.PRIVATE_RETENTION=summarizeRuntimeResult("PRIVATE_RETENTION",actual.PRIVATE_RETENTION);
+   try{Promise.resolve(report(safe.PRIVATE_RETENTION)).catch(()=>{})}catch{}
+  }
+ }
+ const results=names.map(n=>safe[n]?.status);
+ return summary(
+  results.some(held)?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  signal.aborted?"ONE_WAKE_STOPPED":
+  results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
+  "ONE_WAKE_EXECUTED_NO_GO",
+  Object.fromEntries(names.map(n=>[n,safe[n]]))
+ );
+}
+
+// The existing protected owner supplies independently reviewed lane inputs,
+// signed scope, actor credentials and live admission callbacks. There is NO
+// optional self-issued admission and no fallback to generic DATABASE_URL.
+// This function creates/commissions actual role-separated pools and closes
+// every opened pool, even when one wake is rejected.
+export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report=()=>{}}){
+ need(typeof signal?.aborted==="boolean"&&checkedMs(sessionDeadlineMs)&&typeof report==="function","SESSION");
+ if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
+ const controller=new AbortController(),abort=()=>controller.abort();
+ signal.addEventListener("abort",abort,{once:true});
+ const timer=setTimeout(abort,sessionDeadlineMs);
+ let ports;
+ try{
+  if(controller.signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
+  ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
+  const bound=bindProtectedCollectorInputs(ports,inputs);
+  const assembly=assembleProductionRuntime({...bound.configuration,signal:controller.signal});
+  const configured=Object.keys(assembly.lanes);
+  const configurationHeld=[...bound.held,...Object.entries(assembly.readiness).filter(([,v])=>v==="CONFIGURATION_HELD").map(([n])=>n)];
+  if(!configured.length)return summary(configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":"ONE_WAKE_NO_LANES",{},{
+   readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)
+  });
+  const out=await runOneWakeLanes({lanes:assembly.lanes,signal:controller.signal,report});
+  return Object.freeze({...out,status:configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":out.status,
+   readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)});
+ }finally{
+  clearTimeout(timer);signal.removeEventListener("abort",abort);
+  if(ports)await ports.close();
+ }
+}
