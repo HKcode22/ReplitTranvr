@@ -346,7 +346,14 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
  try{
   const bound=bindProtectedCollectorInputs(ports,inputs);
   const result=await runProductionCollector({configuration:bound.configuration,signal,sessionDeadlineMs,report,wait});
-  return Object.freeze({...result,configurationHeld:bound.held,releaseReady:false});
+  // A missing protected role is not a successful no-work session. The
+  // independently bound lanes retain their original results; this only
+  // prevents a false clean aggregate when a requested role was refused.
+  const status=bound.held.length===0?result.status:
+   result.status==="NO_CONFIGURED_LANES"?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":
+   result.status==="RUNTIME_SESSION_STOPPED"?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":
+   result.status;
+  return Object.freeze({...result,status,configurationHeld:bound.held,releaseReady:false});
  }finally{await ports.close()}
 }
 
