@@ -217,3 +217,26 @@ test("F003/F026/F015: held signed SOURCE selection and remaining scientific or r
   assert.equal(peers,1);
  }
 });
+
+test("S019: ordinary owner cancellation before a peer starts is stopped, not a fabricated reconciliation",async()=>{
+ const stop=new AbortController(),seen=[];
+ const r=await runOneWakeLanes({signal:stop.signal,lanes:{
+  PRE:{tick:async()=>{stop.abort();seen.push("pre");return {status:"NO_DUE_WORK"}}},
+  POST_RECOVER:{tick:async()=>{seen.push("post");return {status:"NO_DUE_WORK"}}},
+  PRIVATE_RETENTION:{tick:async()=>{throw Error("private must not start after cancellation")}}
+ }});
+ assert.deepEqual(seen.sort(),["post","pre"]);
+ assert.equal(r.status,"ONE_WAKE_STOPPED");
+ assert.equal(r.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
+ const hadStop=Object.keys(r.lanes).some(k=>r.lanes[k].status==="LANE_STOPPED");
+ assert.equal(hadStop,false,"private is a distinct documented primary hold");
+});
+test("F048: intentional one-wake abort never hides an explicit unknown custody result",async()=>{
+ const stop=new AbortController();
+ const r=await runOneWakeLanes({signal:stop.signal,lanes:{
+  SOURCE:{tick:async()=>{stop.abort();return {status:"REQUEST_UNCERTAIN_NO_REPLAY"}}},
+  PRE:{tick:async()=>({status:"NO_DUE_WORK"})}
+ }});
+ assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(r.lanes.SOURCE.status,"REQUEST_UNCERTAIN_NO_REPLAY");
+});

@@ -53,7 +53,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  }
  const results=names.map(n=>safe[n]?.status);
  return summary(
-  results.some(unresolvedWorkerStatus)||names.some(n=>receiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>receiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":
   results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
   "ONE_WAKE_EXECUTED_NO_GO",
