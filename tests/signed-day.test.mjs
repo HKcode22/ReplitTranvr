@@ -168,6 +168,39 @@ test("F026/F048 W064 S019: smaller review page rotates exact signed peers withou
  const early=await readProductionSignedLaterPreRoster({pool:f.pool,trust,scope:s.scope,runDayIndex:18,shardIndex:2,selectionPurpose:"PRE_EXECUTION"});
  assert.equal(early.selected,0);
 });
+test("F026/F048 S019: PREPARE day scan retries a failed live roster before rotating independent days",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),policy=JSON.parse(calendar.policyBytes);
+ // Two independently prospective study days are active at this DB clock.
+ // Day 17 is absent after a transient checkout; Day 18 has a valid
+ // signed current roster. An unobserved Day 17 must not be skipped.
+ const planned=JSON.parse(calendar.dayPlans[16]);
+ planned.templates=planned.templates.map(t=>({...t,scheduledRequestUtc:iso(T-60000),earliestPlannedCutoffUtc:iso(T+60000),serviceWindowEndUtc:iso(T+21600000+180000)}));
+ calendar.dayPlans[16]=Buffer.from(JSON.stringify(planned));
+ policy.dayPlanSha256s[16].sha256=hash(calendar.dayPlans[16]);
+ calendar.policyBytes=Buffer.from(JSON.stringify(policy));
+ calendar.policySha256=hash(calendar.policyBytes);
+ const f=fixture(s),days=[];let connects=0;
+ const pool={connect:async()=>{
+  if(++connects===2)throw Error("transient day-17 restricted reader checkout");
+  const c=await f.pool.connect();
+  return {release:discard=>c.release(discard),query:async(sql,args)=>{
+   if(sql.includes("ORDER BY revision DESC")){
+    days.push(args[0]);
+    if(args[0]===17)return {rowCount:0,rows:[]};
+   }
+   return c.query(sql,args);
+  }};
+ }};
+ const input=createStoredProductionLaterPreInput({pool,trust,scope:s.scope,calendar,selectionPurpose:"ENROLLMENT"}),opts={limit:96,signal:new AbortController().signal};
+ await assert.rejects(()=>input.readReviewedEntries(opts),/transient day-17 restricted reader checkout/);
+ // The next wake must retry Day 17, establishing genuine absence
+ // before advancing; the third wake must still serve independent Day 18.
+ await assert.rejects(()=>input.readReviewedEntries(opts),/LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE/);
+ assert.deepEqual(days,[17]);
+ const day18=await input.readReviewedEntries(opts);
+ assert.equal(day18.length,2);assert.deepEqual(days,[17,18]);
+ assert.equal(input.selectionSummary().runDayIndex,18);
+});
 test("F026/F033 W064/W065 S019/S024: automatic current calendar and signed shard selection use DB clock and bounded authority",async()=>{
  const s=laterFixture(),calendar=calendarFixture(),f=fixture(s),config={pool:f.pool,trust,scope:s.scope,calendar,selectionPurpose:"ENROLLMENT"},opts={limit:96,signal:new AbortController().signal};
  const input=createStoredProductionLaterPreInput(config),entries=await input.readReviewedEntries(opts);

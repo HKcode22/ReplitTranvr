@@ -583,14 +583,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       const now=await laterCalendarClock(pool,stable.trust),days=activeLaterDays(calendar,now);
       if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
       const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
-      previousDay=day;
+      // A failed restricted roster read must not consume this active
+      // calendar day. Rotate only on a completed, noncancelled scan;
+      // an authentic missing/held day still yields to independent peers.
       r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day)});
-      if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
       if(r.status===successStatus){
        const at=utc(r.observedDbClockUtc);
        need(at>=now&&activeLaterDays(calendar,at).some(x=>x.day===day),"CALENDAR_READ_CLOCK");
        calendarDeadline=calendar.validUntil;
       }
+      if(signal.aborted)return [];
+      previousDay=day;
+      if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
      lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
