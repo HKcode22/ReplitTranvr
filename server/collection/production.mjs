@@ -330,6 +330,20 @@ function receiptMatches(lane,b,r){
  if(lane==="primary")return r.schema==="v39.phase5.primary-fids-expiry-receipt.v1"&&["originalsCleared","populationCleared","tombstones"].every(k=>r[k]===b[k])&&r.nonemptyPrimaryReceiptVerified===b.nonempty;
  return r.schema==="v39.phase6.private-epoch-expiry-receipt.v1"&&r.committedAggregateReceiptFound===b.nonempty&&(!b.nonempty||(r.observedAtUtc===b.observedAtUtc&&privateCounts.every(k=>r[k]===b[k])&&(!Object.hasOwn(b,"hardDueAtSweep")||r.hardDueAtSweep===b.hardDueAtSweep)));
 }
+// Preserve the already-reviewed legacy bounded-backlog continuation:
+// only eight full 32-original batches, each with acknowledged COMMIT,
+// independently matched tombstones and exact inventory conservation.
+// A status string, external report or copied object cannot authorize
+// private expiry. The evidence stays process-local and carries no raw IDs.
+const verifiedPrimaryBacklogs=new WeakSet();
+export function hasVerifiedPrimaryBoundedBacklog(result){
+ return result!==null&&typeof result==="object"&&verifiedPrimaryBacklogs.has(result);
+}
+function exactPrimaryInventory(v){
+ return count(v.liveOriginals)&&v.liveOriginals>=v.due&&v.unboundLiveOriginals===0&&
+  v.completeRetentionDeploymentVerified===false&&v.backupOrPitrVerified===false&&
+  v.invalid===0&&v.deletionStopUnresolved===false;
+}
 // Instantiate only after the existing protected expiry actor/function/ACL
 // commissioning check has authenticated exact installed functions and TLS.
 // No new deletion authority; no live entrypoint is enabled by this module.
@@ -357,7 +371,17 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   try{before=await status()}catch{return {status:"RETENTION_STATUS_UNAVAILABLE",removed:0};}
   let current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
   const seenRuns=new Set();
-  const report=s=>({status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid});
+  let backlogProof=lane==="primary"&&limit===32&&maxBatches===8&&exactPrimaryInventory(before);
+  const report=s=>{
+   const result={status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid};
+   if(s==="RETENTION_REMAINS"&&backlogProof&&batches===8&&removed===256&&current.due>0&&
+      before.due===removed+current.due&&before.liveOriginals===removed+current.liveOriginals){
+    // The backlog remains a reportable incident, not a clean wake.
+    verifiedPrimaryBacklogs.add(result);
+    return Object.freeze(result);
+   }
+   return result;
+  };
   if(before.deletionStopUnresolved||before.invalid)return report("RETENTION_HOLD");
   for(let i=0;i<maxBatches&&current.due>0;i++){
    const authorized=await admission();
@@ -392,6 +416,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    // The exact sweep is independently receipt-verified. Only a read-only
    // transport failure is retryable; a malformed census still holds this
    // lane, as does a regressed clock or private claims count below.
+   const prior=current;
    let statusPayload;
    try{statusPayload=await read("status",scope)}catch(e){
     // Only positive transport/timeout/serialization evidence warrants a
@@ -408,6 +433,11 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    try{current=expiryStatus(lane,statusPayload);}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)||lane==="private"&&current.claims<batch.claimsPreserved){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(lane==="primary"){
+    backlogProof=backlogProof&&ack&&batch.originalsCleared===32&&
+     batch.objectDeletions===0&&batch.completeRetentionDeploymentVerified===false&&batch.backupOrPitrVerified===false&&
+     exactPrimaryInventory(current)&&prior.due===batch.originalsCleared+batch.remainingEligibleAtCutoff&&
+     current.due===batch.remainingEligibleAtCutoff&&current.hard===batch.remainingHardDueAtCutoff&&
+     prior.liveOriginals===batch.originalsCleared+current.liveOriginals;
     deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
     if(batch.originalsCleared>0){
      if(!Object.hasOwn(batch,"earliestClearedHardDeadlineUtc"))predeadlineUnproven=true;

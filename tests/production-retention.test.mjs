@@ -1,20 +1,20 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createProductionRetentionTick,createProductionRetentionLanes} from "../server/collection/production.mjs";
-import {runCollectorLanes} from "../server/collection/worker.mjs";
+import {runCollectorLanes,privateRetentionAfterVerifiedPrimary} from "../server/collection/worker.mjs";
 const stamp="2026-12-15T02:00:00.000Z",later="2026-12-15T02:00:01.000Z";
-function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null,statusMalformedAt=null,statusEmptyAt=null,statusDeniedAt=null,statusUnknownAt=null}={}){
+function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null,statusMalformedAt=null,statusEmptyAt=null,statusDeniedAt=null,statusUnknownAt=null,unbound=false,inventoryDrift=false}={}){
  let remaining=due,stopped=false,commits=0,attempts=0,reads=0,statusReads=0;const receipts=new Map(),calls=[];
  const common={observedAtUtc:stamp,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  const one=v=>({rowCount:1,rows:[{v}]});
- const status=()=>lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:commits?later:stamp,eligibleOriginals:remaining,hardDueOriginals:Math.min(remaining,hard),markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:stopped}:
+ const status=()=>lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:commits?later:stamp,eligibleOriginals:remaining,liveOriginals:remaining+1+(inventoryDrift&&commits?1:0),unboundLiveOriginals:unbound?1:0,completeRetentionDeploymentVerified:false,backupOrPitrVerified:false,hardDueOriginals:Math.min(remaining,hard),markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:stopped}:
  {...common,schema:"v39.phase6.private-epoch-expiry-status.v2",observedAtUtc:commits?later:stamp,duePackets:remaining,dueOperationalMetadataPackets:remaining,dueIndexes:0,expiredHeads:0,foreignDuePackets:0,foreignDueIndexes:0,claims:claimsRegress&&commits?2:3,deletionStopUnresolved:stopped};
  const pool=actor=>({connect:async()=>{let batch=null,stop=false;return {release:x=>assert.equal(x,true),query:async(sql,args=[])=>{
   calls.push({actor,sql,args});if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one(null);
   if(sql.startsWith("SELECT current_database"))return {rowCount:1,rows:[{db:"neondb",role:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",login:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",ver:160016,ro:actor==="reader"?"on":"off",rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false}]};
   if(sql.includes("status_v39")){assert.equal(actor,"reader");statusReads++;if(statusReads===statusFailureAt||statusFailures>0){if(statusFailures>0)statusFailures--;throw Object.assign(Error("temporary read failure"),{code:"08006"})}if(statusReads===statusEmptyAt)return {rowCount:0,rows:[]};if(statusReads===statusDeniedAt)throw Object.assign(Error("role denied"),{code:"42501"});if(statusReads===statusUnknownAt)throw Error("unknown read error");const v=status();return one(statusReads===statusMalformedAt?{...v,schema:"uv022.fixture.invalid-status"}:v);}
   if(sql.includes("sweep_v39")){assert.equal(actor,"writer");attempts++;const freshZero=freshDueAfterZero&&attempts===1,n=zero||freshZero?0:Math.min(remaining,args.at(-1));const runId=(lane==="primary"?"P5-PRIMARY-FIDS-SWEEP-":"P6-PRIVATE-SWEEP-")+"12345678-1234-4234-9234-"+String(repeatRun?1:attempts).padStart(12,"0");
-   batch=lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",runId,originalsCleared:n,populationCleared:n*2,tombstones:n*3,remainingEligibleAtCutoff:freshZero?0:remaining-n,remainingHardDueAtCutoff:freshZero?0:Math.max(0,Math.min(hard,remaining)-n),earliestClearedHardDeadlineUtc:n?"2026-12-15T03:00:00.000Z":null}:
+   batch=lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",objectDeletions:0,completeRetentionDeploymentVerified:false,backupOrPitrVerified:false,runId,originalsCleared:n,populationCleared:n*2,tombstones:n*3,remainingEligibleAtCutoff:freshZero?0:remaining-n,remainingHardDueAtCutoff:freshZero?0:Math.max(0,Math.min(hard,remaining)-n),earliestClearedHardDeadlineUtc:n?"2026-12-15T03:00:00.000Z":null}:
    {...common,schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId,packets:n,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:3,remainingDuePackets:freshZero?0:remaining-n,remainingExpiredHeads:0,hardDueAtSweep:0};batch.observedAtUtc=commits?later:stamp;return one(batch);}
   if(sql==="COMMIT"){if(stop)stopped=true;if(batch){remaining-=batch.originalsCleared??batch.packets;commits++;if(freshDueAfterZero&&commits===1)remaining=1;receipts.set(batch.runId,batch);if(lostAck&&commits===1)throw Error("lost acknowledgement")}return one(null);}
   if(sql.includes("receipt_v39")){assert.equal(actor,"reader");reads++;const b=receipts.get(args.at(-1));if(!b||badReceipt)return one(null);return one(lane==="primary"?{...b,schema:"v39.phase5.primary-fids-expiry-receipt.v1",nonemptyPrimaryReceiptVerified:b.tombstones>0}:{...b,schema:"v39.phase6.private-epoch-expiry-receipt.v1",committedAggregateReceiptFound:b.packets+b.indexRevisions>0});}
@@ -145,5 +145,27 @@ test("F015/F048 S040: role denial or unknown post-sweep status failure cannot re
    assert.equal((await run()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");
    assert.equal(f.counts().attempts,1);
   }
+ }
+});
+
+test("F015/W067/S040: exact full primary backlog proof permits independent private expiry without certifying clean retention",async()=>{
+ const f=fixture("primary",{due:257,hard:0}),r=await tick("primary",f,8)();
+ assert.equal(r.status,"RETENTION_REMAINS");assert.equal(r.removed,256);assert.equal(r.dueCount,1);
+ assert.equal(f.counts().reads,8);assert.equal(privateRetentionAfterVerifiedPrimary(r),true);
+ assert.equal(privateRetentionAfterVerifiedPrimary({...r}),false,"copied aggregate is not custody proof");
+ assert.equal(privateRetentionAfterVerifiedPrimary(JSON.parse(JSON.stringify(r))),false);
+ assert.equal(Object.isFrozen(r),true);
+ const priv=fixture("private",{due:1,hard:0}),controller=new AbortController(),receipts=[];
+ const done=await runCollectorLanes({signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),lanes:{
+  PRIMARY_RETENTION:{intervalMs:100,tick:async()=>r},
+  PRIVATE_RETENTION:{intervalMs:100,tick:tick("private",priv)}
+ },report:(lane,receipt)=>{receipts.push([lane,receipt.status]);if(lane==="PRIVATE_RETENTION"&&receipt.status==="NO_DUE_WORK")controller.abort()}});
+ assert.equal(priv.counts().attempts,1);assert.equal(done.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.ok(receipts.some(x=>x[0]==="PRIVATE_RETENTION"&&x[1]==="NO_DUE_WORK"));
+});
+test("F015/F048/S040: incomplete primary backlog accounting cannot admit private deletion",async()=>{
+ for(const [config,max] of [[{due:257,hard:0,unbound:true},8],[{due:257,hard:0,inventoryDrift:true},8],[{due:257,hard:0,lostAck:true},8],[{due:257,hard:0},7]]){
+  const f=fixture("primary",config),r=await tick("primary",f,max)();
+  assert.equal(r.status,"RETENTION_REMAINS");assert.equal(privateRetentionAfterVerifiedPrimary(r),false,JSON.stringify(config));
  }
 });

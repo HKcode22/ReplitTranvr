@@ -5,6 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
+import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
@@ -30,9 +31,10 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
 // An absent, contradictory or incomplete census never authorizes private
 // deletion. The private role still verifies its own STOP, rights and expiry.
 export function privateRetentionAfterVerifiedPrimary(primary){
- return primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
-  primary.invalid===0&&primary.deletionStopUnresolved===false&&
-  primary.hardOverdue===0&&primary.foreignHardOverdue===0;
+ return hasVerifiedPrimaryBoundedBacklog(primary)||
+  (primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
+   primary.invalid===0&&primary.deletionStopUnresolved===false&&
+   primary.hardOverdue===0&&primary.foreignHardOverdue===0);
 }
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;

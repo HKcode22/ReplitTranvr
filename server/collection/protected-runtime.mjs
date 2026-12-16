@@ -461,17 +461,17 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
   }finally{await Promise.allSettled([writer?.end(),reader?.end()].filter(Boolean))}
  };
  const runSafely=async x=>{
-  try{return summarizeRuntimeResult(x.name,await runLane(x))}
-  catch{return summarizeRuntimeResult(x.name,{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})}
+  try{return await runLane(x)}
+  catch{return {status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"}}
  };
  // No concurrent primary/private mutation: preserve the existing
  // production main's primary-before-private deletion/STOP ordering.
- const primary=await runSafely(lanes[0]),out={PRIMARY_RETENTION:primary};
+ const primary=await runSafely(lanes[0]),out={PRIMARY_RETENTION:summarizeRuntimeResult("PRIMARY_RETENTION",primary)};
  if(lanes.length===2){
   const x=lanes[1];
-  out.PRIVATE_RETENTION=x.apply&&!privateRetentionAfterVerifiedPrimary(primary)?
-   summarizeRuntimeResult(x.name,{status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}):
-   await runSafely(x);
+  out.PRIVATE_RETENTION=summarizeRuntimeResult(x.name,x.apply&&!privateRetentionAfterVerifiedPrimary(primary)?
+   {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}:
+   await runSafely(x));
  }
  return summarizeAdmittedRetentionWake(out);
 }
