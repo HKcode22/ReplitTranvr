@@ -83,6 +83,14 @@ test("C009/F048: owner native GitHub scope and first attempt are required before
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,Object.create({source:{}})),false);
  const accessor={};Object.defineProperty(accessor,"pre",{enumerable:true,get(){throw Error("must not evaluate lane getter")}});
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,accessor),false);
+ // A hidden paid SOURCE field must not bypass a PRE-only native workflow
+ // allowlist merely because Object.keys() doesn't enumerate it.
+ const hiddenPaid={pre:{}};
+ Object.defineProperty(hiddenPaid,"source",{value:{runtime:{credential:"forbidden"}},enumerable:false});
+ assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,hiddenPaid),false);
+ const symbolLane={pre:{}};symbolLane[Symbol("hidden-paid")]=Object.freeze({source:{}});
+ assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,symbolLane),false);
+ assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,{pre:{}}),true);
  for(const change of [{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_SHA:"b".repeat(40)},{GITHUB_WORKFLOW_REF:"other/repo/.github/workflows/replay.yml@refs/heads/main"},
   {DATABASE_URL:"postgresql://admin:secret@host/neondb"},{GITHUB_EVENT_NAME:"pull_request"}]){

@@ -27,7 +27,12 @@ export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
  // A handoff must contain only inert, explicitly supplied own data fields.
  const prototype=Object.getPrototypeOf(laneInputs);
  if(prototype!==Object.prototype&&prototype!==null)return false;
- if(Object.values(Object.getOwnPropertyDescriptors(laneInputs)).some(d=>!("value" in d)))return false;
+ const ownDescriptors=Object.getOwnPropertyDescriptors(laneInputs);
+ // Object.keys() alone skips non-enumerable/symbol-backed capabilities,
+ // which the downstream binder would still read (e.g. hidden SOURCE).
+ // Count the actual object's own keys before admitting any work.
+ if(Reflect.ownKeys(laneInputs).length!==Object.keys(laneInputs).length||
+  Object.values(ownDescriptors).some(d=>!d.enumerable||!("value" in d)))return false;
  const prefix="HKcode22/ReplitTranvr/.github/workflows/",suffix="@refs/heads/main";
  const ref=env.GITHUB_WORKFLOW_REF;
  if(typeof ref!=="string"||!ref.startsWith(prefix)||!ref.endsWith(suffix))return false;
