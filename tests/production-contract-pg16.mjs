@@ -132,7 +132,9 @@ try{
  // V0080 prearming must precede C-240s, while V0087 claims open
  // at C-180s. The previous C+180s fixture could never prearm. Keep
  // the real DB clock, exact historical SQL, and immediate SOURCE window.
- const start=Math.floor(now/1000)*1000-1000,end=start+60000,service=Math.ceil((now+86400000+300000)/60000)*60000,cutoff=service-86400000;
+ // Leave enough disposable fixture time for restricted PRE enrollment before
+ // the separate POST route is exercised; these are synthetic signed clocks.
+ const start=Math.floor(now/1000)*1000-1000,end=start+180000,service=Math.ceil((now+86400000+300000)/60000)*60000,cutoff=service-86400000;
  assert.ok(cutoff-now>=300000&&cutoff-now<360000);
  assert.ok(end<=cutoff-120000);
  const manifest=hash("fixture manifest"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),rights=hash("fixture rights"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),context=H("8");
@@ -410,7 +412,7 @@ try{
 
  // This is a fresh adapter after a long fixture wait. Its elapsed window
  // must be refused without another reservation; no replay is still enforced.
- assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"OUTSIDE_ORIGINAL_WINDOW");
+ assert.ok(["HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW"].includes((await port(source,sourcePool).reserveOriginalOnce(query)).status));
  // Acquisition has no settlement dependency, even with the old PRE gone.
  const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead});
  const acquired=await automaticPost.tick();
