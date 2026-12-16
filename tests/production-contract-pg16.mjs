@@ -603,7 +603,9 @@ try{
  await putIndex(1,null,[postIndexEntry],{runDayIndex:postIndexDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).revision,1);
  const postRouteDay=1,postRouteIndexValidUntil=iso(postIndexNow+5000);
- await putIndex(3,currentSha,[route,laterRoute],{runDayIndex:postRouteDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postRouteIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
+ const postRouteIndexEntry={...epochEntry(postRouteDay,"detached-post-route"),lane:"POST",sourceRegistryFilePath:route.filePath,
+  sourceRegistrySha256:route.fileSha256,publishedAtUtc:iso(postIndexNow-2000),notBeforeUtc:iso(postIndexNow-1000),hardLatestUtc:iso(postIndexNow+60000)};
+ await putIndex(3,currentSha,[route,laterRoute,postRouteIndexEntry],{runDayIndex:postRouteDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postRouteIndexValidUntil,retentionNotAfterUtc:expiry});
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).revision,3);
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
  const routeRef={runDayIndex:postRouteDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
