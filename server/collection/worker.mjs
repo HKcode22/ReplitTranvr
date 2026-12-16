@@ -252,21 +252,32 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
  // Private expiry cannot race primary cleanup or start on a stale
  // primary census. The one-wake owner uses the same exact predicate.
  // Other lanes retain independent progress and their original cadence.
- let latestPrimary=null,primaryInFlight=false;
+ let latestPrimary=null,primaryInFlight=false,privateInFlight=false;
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=lanes[name];
   let tick=cfg?.tick;
   if(name==="PRIMARY_RETENTION"&&typeof tick==="function"){
    const original=tick;
    tick=async()=>{
-    latestPrimary=null;primaryInFlight=true;
+    latestPrimary=null;
+    // The private transaction already admitted by a clean primary receipt
+    // must finish before a new primary deletion transaction begins.
+    if(privateInFlight)return {status:"RETENTION_HOLD",removed:0};
+    primaryInFlight=true;
     try{const result=await original();latestPrimary=result;return result}
     finally{primaryInFlight=false}
    };
   }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
    const original=tick;
-   tick=()=>primaryInFlight||!privateRetentionAfterVerifiedPrimary(latestPrimary)
-    ?{status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}:original();
+   tick=async()=>{
+    if(primaryInFlight||privateInFlight||!privateRetentionAfterVerifiedPrimary(latestPrimary))
+     return {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
+    // Consume one current primary verification per bounded private cleanup;
+    // another deletion tick needs its own fresh primary census.
+    latestPrimary=null;privateInFlight=true;
+    try{return await original()}
+    finally{privateInFlight=false}
+   };
   }
   return runLaneLoop({tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
  })));

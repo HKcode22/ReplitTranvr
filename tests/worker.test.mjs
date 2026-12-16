@@ -562,3 +562,24 @@ test("S040: clean primary readback enables private expiry only after the primary
  assert.deepEqual(seen,["primary","private"]);
  assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
 });
+
+test("S040: continuous primary and private expiry cannot overlap or reuse a prior clean primary readback",async()=>{
+ const stop=new AbortController(),events=[];let primaryWrites=0,privateWrites=0,privateBusy=false,overlap=false,releasePrivate;
+ const privateGate=new Promise(resolve=>{releasePrivate=resolve});
+ const clean={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ const out=await runCollectorLanes({signal:stop.signal,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+  lanes:{
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryWrites++;if(privateBusy)overlap=true;return clean}},
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateWrites++;privateBusy=true;await privateGate;privateBusy=false;return clean}},
+   PRE_REVIEW:{intervalMs:20,tick:async()=>({status:"NO_DUE_WORK"})}
+  },report:(name,r)=>{
+   events.push(name+":"+r.status);
+   if(name==="PRIMARY_RETENTION"&&r.status==="RETENTION_HOLD")releasePrivate();
+   if(name==="PRIVATE_RETENTION"&&r.status==="NO_DUE_WORK")stop.abort();
+  }});
+ assert.equal(overlap,false,"no primary deletion while private cleanup is in flight");
+ assert.equal(privateWrites,1,"old primary receipt cannot authorize another private transaction");
+ assert.equal(primaryWrites,1,"the in-flight private cleanup blocks the next primary mutation");
+ assert.ok(events.includes("PRIMARY_RETENTION:RETENTION_HOLD"));
+ assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+});
