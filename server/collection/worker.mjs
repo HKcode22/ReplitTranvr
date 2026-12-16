@@ -50,6 +50,10 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   if(result?.deadlineEvidenceHold===true)evidence.deadlineEvidenceHold=true;
   if(result?.predeadlineUnproven===true)evidence.predeadlineUnproven=true;
   if(positive(result?.initialHardOverdue))evidence.initialHardOverdue=Math.max(evidence.initialHardOverdue??0,result.initialHardOverdue);
+  // An uncommissioned protected role is not an ordinary idle tick. Retain
+  // that observation even if a later tick is healthy or session time ends.
+  // Keep this diagnostic separate from irreversible NO_REPLAY custody holds.
+  if(typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
   if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
