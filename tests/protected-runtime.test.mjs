@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
+import {retentionWakeExitCode,protectedRetentionApplyHostApproved} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
@@ -408,4 +408,19 @@ test("C009/F048: direct protected binder denies hidden, accessor and inherited l
  assert.equal(calls,0);
  const empty=snapshotProtectedCollectorInputs(Object.create(null));
  assert.ok(empty);assert.deepEqual(Object.keys(empty),[]);
+});
+
+test("F015/C009/S040: existing retention owner selects only exact main APPLY, never commissioning or a replay",()=>{
+ const env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-primary-fids-expiry-no-provider.yml@refs/heads/main",
+  GITHUB_EVENT_NAME:"schedule",GITHUB_RUN_ATTEMPT:"1",GITHUB_SHA:code,P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:code,
+  P5_PRIMARY_FIDS_EXPIRY_MODE:"APPLY_DUE_ONLY",P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY"};
+ assert.equal(protectedRetentionApplyHostApproved(env),true);
+ assert.equal(protectedRetentionApplyHostApproved({...env,GITHUB_EVENT_NAME:"workflow_dispatch"},code),true);
+ for(const changes of [{P5_PRIMARY_FIDS_EXPIRY_MODE:"VERIFY_ONLY"},{P6_PRIVATE_EPOCH_EXPIRY_MODE:"COMMISSION_VERIFY_ONLY"},
+  {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},
+  {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},
+  {P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:"b".repeat(40)}]){
+  assert.equal(protectedRetentionApplyHostApproved({...env,...changes}),false,JSON.stringify(changes));
+ }
 });

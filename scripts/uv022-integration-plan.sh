@@ -46,6 +46,38 @@ UV022_CONNECT_SOURCE
   printf '%s\n' "EXISTING_STORED_SOURCE_CLI_CONNECTED_NO_GO"
   exit 0
 fi
+# Connect the existing primary/private expiry owner only on the exact
+# reviewed disposable full-main tree. Legacy verification/commissioning
+# stays unchanged; the already separate research expiry job is untouched.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-retention" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  W=.github/workflows/phase5-primary-fids-expiry-no-provider.yml
+  test -f "$DEST/scripts/uv022-retention-runtime.mjs"
+  test "$(git -C "$DEST" hash-object "$W")" = 617f602bfbcca499457ece204b613344cece9b20
+  test "$(git -C "$DEST" hash-object scripts/v39_phase5_primary_fids_expiry_github_v39.mjs)" = a1acedda24eda603052fe41fbacdc82ae896d4c0
+  node --input-type=module - "$DEST" "$W" <<'UV022_CONNECT_RETENTION'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {execFileSync} from "node:child_process";
+const [root,path]=process.argv.slice(2);
+const file=join(root,path),old=readFileSync(file,"utf8");
+const before='          node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs';
+const after=`          # One owner, one invocation. Do not fall back after a failed APPLY.
+          # Preserve the legacy read-only/commission transition protocol.
+          if [[ "$P5_PRIMARY_FIDS_EXPIRY_MODE" == APPLY_DUE_ONLY && "$P6_PRIVATE_EPOCH_EXPIRY_MODE" != COMMISSION_VERIFY_ONLY ]]; then
+            node scripts/uv022-retention-runtime.mjs --once
+          else
+            node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs
+          fi`;
+if(old.split(before).length!==2)throw Error("EXACT_RETENTION_INTEGRATION_DRIFT");
+execFileSync("bash",["-n"],{input:after,stdio:["pipe","ignore","pipe"]});
+writeFileSync(file,old.replace(before,after));
+UV022_CONNECT_RETENTION
+  node --check "$DEST/scripts/uv022-retention-runtime.mjs"
+  git -C "$DEST" add -- "$W"
+  printf '%s\n' "EXISTING_RETENTION_APPLY_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -99,9 +131,10 @@ for p in "${added[@]}"; do
 done
 test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
 bash "$(realpath -- "$0")" --connect-source "$DEST"
+bash "$(realpath -- "$0")" --connect-retention "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
-echo "=== Exact staged additions and existing SOURCE CLI connection (uncommitted, no deployment) ==="
+echo "=== Exact staged additions and existing SOURCE/retention connections (uncommitted, no deployment) ==="
 git -C "$DEST" diff --cached --stat
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."
