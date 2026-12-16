@@ -1,0 +1,8 @@
+// Exact protected legacy receipt-to-storage bridge. The existing owner
+// authenticates signed source evidence; UV022 validates canonical bytes.
+import type {Pool} from "pg";
+export function persistProtectedConditionalSettlement(input:{
+ writer:Pick<Pool,"connect">;reader:Pick<Pool,"connect">;contract:unknown;
+ candidate:{bytes:string;bundleSha256:string;packetId:string;rowCount:number;researchExpiryUtc:string;approvalSha256:string};
+ authorityExpiresAtUtc:string;observedAtUtc:string;signal:AbortSignal;
+}):Promise<{reused:boolean;observedAtUtc:string;databaseWrites:number;insertAttempts:number;commitAcknowledged:boolean;independentlyReadBack:true}>;

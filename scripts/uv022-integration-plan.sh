@@ -185,6 +185,30 @@ UV022_CONNECT_SCHEDULED_PRE
   printf '%s\n' "EXISTING_SCHEDULED_PRE_MEMBER_PROOF_ISOLATION_CONNECTED_NO_GO"
   exit 0
 fi
+# Reuse the exact existing protected witnessed and standalone POST owners.
+# Only the storage transaction is replaced; all signed receipt validation,
+# retained group checks and original expiry/digest computations stay intact.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-post-settlement" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=server/lib/disruption/phase7ConditionalScheduleSettlement_v39.ts
+  test -f "$DEST/server/collection/packet.d.mts"
+  test "$(git -C "$DEST" hash-object "$S")" = d331e8ff0110dced7ed1bf97480d34bd4049312c
+  node --input-type=module - "$DEST" "$S" <<'UV022_CONNECT_POST_SETTLEMENT'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2);
+let s=readFileSync(join(root,path),"utf8");
+const edits=[["import {createHash} from \"node:crypto\";","import {createHash} from \"node:crypto\";\nimport {persistProtectedConditionalSettlement} from \"../../collection/packet.mjs\";"],["hashPhase7DurableCandidate as hash,serializePhase7DurableCandidate,assertPhase7DerivedStorageActor","hashPhase7DurableCandidate as hash,serializePhase7DurableCandidate"],["async function readExact(reader:Pick<Pool,\"connect\">,v:Stored,absent:boolean,notBeforeMs:number){\n const c=await reader.connect();let rollback=false,discard=false;\n try{\n  await c.query(\"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY\");await c.query(\"SET LOCAL statement_timeout='12000ms'\");\n  const started=await assertPhase7DerivedStorageActor(c,\"phase7_bundle_reader_prod20261120\",true,v.researchExpiryUtc);\n  if(started.getTime()<notBeforeMs)hold(\"COMPLETED_CLOCK_REGRESSION\");\n  const q=await c.query(\"SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM \"+TABLE+\" WHERE packet_id=$1\",[v.packetId]);\n  let result:\"EXACT\"|\"ABSENT\";\n  if(q.rowCount===0&&absent)result=\"ABSENT\";\n  else if(q.rowCount===1&&q.rows.length===1&&q.rows[0].bundle_sha256===v.bundleSha256&&q.rows[0].approval_sha256===v.approvalSha256&&q.rows[0].row_count===v.rowCount&&\n   new Date(q.rows[0].research_expiry_utc).toISOString()===v.researchExpiryUtc&&Buffer.isBuffer(q.rows[0].payload_bytes)&&q.rows[0].payload_bytes.equals(Buffer.from(v.bytes)))result=\"EXACT\";\n  else return hold(\"INDEPENDENT_READBACK_CONFLICT\");\n  const completed=await assertPhase7DerivedStorageActor(c,\"phase7_bundle_reader_prod20261120\",true,v.researchExpiryUtc);\n  if(completed.getTime()<started.getTime())hold(\"COMPLETED_CLOCK_REGRESSION\");\n  rollback=true;try{await c.query(\"ROLLBACK\")}catch{discard=true;hold(\"ROLLBACK_UNACKNOWLEDGED\")}\n  return {state:result,observedAtUtc:completed.toISOString()};\n }finally{try{if(!rollback){try{await c.query(\"ROLLBACK\")}catch{discard=true;hold(\"ROLLBACK_UNACKNOWLEDGED\")}}}finally{c.release(discard)}}\n}\n/** Both conditional lanes have the same durable transaction contract.\n * Distinct signed observations and approval digests stay with their callers.\n * One independently checked INSERT, no replay after uncertain acknowledgement. */\nasync function persistConditionalSettlement(writer:Pick<Pool,\"connect\">,reader:Pick<Pool,\"connect\">,v:Stored,expiry:string,groupClockUtc:string,rollbackFailure:string){\n let insertAttempts=0,insertSucceeded=false,commit=false,ack=false;\n const result=(reused:boolean,observedAtUtc:string)=>({reused,observedAtUtc,\n  databaseWrites:insertSucceeded&&commit?1:0,insertAttempts,commitAcknowledged:ack,independentlyReadBack:true});\n const prior=await readExact(reader,v,true,at(groupClockUtc));if(prior.state===\"EXACT\")return result(true,prior.observedAtUtc);\n let latestClockMs=at(prior.observedAtUtc);\n const c=await writer.connect();let discard=false,error:unknown,failed=false;\n try{\n  await c.query(\"BEGIN\");await c.query(\"SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'\");\n  const clock=await assertPhase7DerivedStorageActor(c,\"phase7_bundle_writer_prod20261120\",false,expiry);\n  if(clock.getTime()<latestClockMs)hold(\"COMPLETED_CLOCK_REGRESSION\");\n  latestClockMs=clock.getTime();\n  insertAttempts++;\n  const q=await c.query(\"INSERT INTO \"+TABLE+\"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)\",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);\n  if(q.rowCount!==1)hold(\"INSERT_COUNT\");\n  insertSucceeded=true;\n  const beforeCommit=await assertPhase7DerivedStorageActor(c,\"phase7_bundle_writer_prod20261120\",false,expiry);\n  if(beforeCommit.getTime()<latestClockMs)hold(\"COMPLETED_CLOCK_REGRESSION\");\n  latestClockMs=beforeCommit.getTime();\n  commit=true;await c.query(\"COMMIT\");ack=true;\n }catch(e){failed=true;error=e}\n finally{\n  try{if(!commit){try{await c.query(\"ROLLBACK\")}catch{discard=true;failed=true;error=Error(rollbackFailure)}}}\n  finally{c.release(discard||commit&&!ack);}\n }\n if(failed){try{const read=await readExact(reader,v,false,latestClockMs);if(read.state===\"EXACT\")return result(true,read.observedAtUtc)}catch{/* one independent read only; never replay */}throw error}\n if(!ack)hold(\"UNKNOWN_COMMIT_NO_REPLAY\");\n const final=await readExact(reader,v,false,latestClockMs);return result(false,final.observedAtUtc);\n}\n","// Existing signed receipt verification and approval digests remain above\n// this boundary. Both protected consumers now use the UV022 storage engine.\nasync function persistConditionalSettlement(writer:Pick<Pool,\"connect\">,reader:Pick<Pool,\"connect\">,contract:Phase7DerivedReleaseContract,v:Stored,expiry:string,groupClockUtc:string,rollbackFailure:string){\n const controller=new AbortController(),stop=()=>controller.abort();\n process.once(\"SIGINT\",stop);process.once(\"SIGTERM\",stop);\n try{return await persistProtectedConditionalSettlement({writer,reader,contract,candidate:v,authorityExpiresAtUtc:expiry,observedAtUtc:groupClockUtc,signal:controller.signal});}\n catch(e){\n  if((e as Error)?.message===\"UV022_PACKET_B_BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY\")throw Error(rollbackFailure);\n  throw e;\n }finally{process.removeListener(\"SIGINT\",stop);process.removeListener(\"SIGTERM\",stop);}\n}\n"],["persistConditionalSettlement(input.bundleWriter,input.bundleReader,v,expiry,","persistConditionalSettlement(input.bundleWriter,input.bundleReader,input.contract,v,expiry,"]];
+for(const [i,[a,b]] of edits.entries()){
+ if(s.split(a).length-1!==(i===3?2:1))throw Error("EXACT_POST_SETTLEMENT_INTEGRATION_DRIFT");
+ s=s.split(a).join(b);
+}
+writeFileSync(join(root,path),s);
+UV022_CONNECT_POST_SETTLEMENT
+  git -C "$DEST" add -- "$S"
+  printf '%s\n' "EXISTING_PROTECTED_POST_SETTLEMENT_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -217,7 +241,7 @@ mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- serve
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|server/collection/pre-queue.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then
@@ -242,6 +266,7 @@ bash "$(realpath -- "$0")" --connect-retention "$DEST"
 bash "$(realpath -- "$0")" --connect-prepare "$DEST"
 bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
 bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
+bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

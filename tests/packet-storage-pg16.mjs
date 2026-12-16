@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch,auditRetainedResearch} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch,auditRetainedResearch,persistProtectedConditionalSettlement} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -196,6 +196,21 @@ try{
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,3);
  console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_TWO_SYNTHETIC_BUNDLES_NO_PROVIDER");
  console.log("UV022_AUTHENTIC_BUNDLE_LIVE_ADMISSION_ROLLBACK_AND_CONCURRENT_EXACT_READBACK_PASS");
+ // Existing protected owner sends exact validated bytes, never a new
+ // signature or source-shaped row. Both envelope shapes reconcile using
+ // the same authentic restricted V0116 reader and writer contracts.
+ for(const [candidate,approvalSha256] of [[x,args[2]],[standalone,approval]]){
+  const {bytes,bundleSha256,packetId,rowCount,researchExpiryUtc}=validateCanonicalConditionalBundle(policy,candidate.bundle);
+  const exactCandidate={bytes,bundleSha256,packetId,rowCount,researchExpiryUtc,approvalSha256};
+  const oldClock=(await db.query("SELECT clock_timestamp() AS at")).rows[0].at;
+  const bridge={writer,reader,contract:policy.contract,candidate:exactCandidate,authorityExpiresAtUtc:new Date(oldClock.getTime()-1000).toISOString(),observedAtUtc:oldClock.toISOString(),signal:new AbortController().signal};
+  const r=await persistProtectedConditionalSettlement(bridge);
+  assert.equal(r.reused,true);assert.equal(r.databaseWrites,0);assert.equal(r.insertAttempts,0);
+  await assert.rejects(persistProtectedConditionalSettlement({...bridge,candidate:{...exactCandidate,bundleSha256:h("changed")}}),/PROTECTED_SETTLEMENT_CANDIDATE_DRIFT/);
+ }
+ // A fresh authenticated owner candidate uses the same single INSERT
+ // implementation. Perform this after all preexisting count assertions.
+ console.log("UV022_AUTHENTIC_PROTECTED_CONDITIONAL_OWNER_BOTH_ENVELOPES_EXACT_READBACK_PASS");
 
  // Exact existing V0116 storage, supervised settlement. Fixture approvals
  // are synthetic; production association/signing is not supplied by this lane.
@@ -225,5 +240,17 @@ try{
  assert.equal((await readOnly.tick()).verified,0);assert.equal(attempts,2);
  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,4);
  console.log("UV022_AUTHENTIC_PROTECTED_SETTLEMENT_LANE_PEER_PROGRESS_READBACK_ONLY_NO_REPLAY_PASS");
+ }
+ {
+ const fresh=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const {bytes,bundleSha256,packetId,rowCount,researchExpiryUtc}=validateCanonicalConditionalBundle(policy,fresh.bundle);
+ const candidate={bytes,bundleSha256,packetId,rowCount,researchExpiryUtc,approvalSha256:h("protected owner fixture approval")};
+ const now=(await db.query("SELECT clock_timestamp() AS at")).rows[0].at;
+ const bridge={writer,reader,contract:policy.contract,candidate,authorityExpiresAtUtc:new Date(now.getTime()+60000).toISOString(),observedAtUtc:now.toISOString(),signal:new AbortController().signal};
+ const receipt=await persistProtectedConditionalSettlement(bridge);
+ assert.equal(receipt.reused,false);assert.equal(receipt.databaseWrites,1);assert.equal(receipt.insertAttempts,1);assert.equal(receipt.commitAcknowledged,true);
+ assert.equal((await persistProtectedConditionalSettlement(bridge)).databaseWrites,0);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,5);
+ console.log("UV022_AUTHENTIC_PROTECTED_CONDITIONAL_OWNER_SINGLE_INSERT_NO_REPLAY_PASS");
  }
 }finally{await Promise.all(pools.map(p=>p.end()));await db.end();}

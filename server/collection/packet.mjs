@@ -436,8 +436,14 @@ export async function readClaimedCanonicalSnapshot(c,receipt){
 // routes. This is a mechanical check of already-reviewed derived bytes,
 // not authentication of an upstream signed PRE/POST receipt.
 export function validateCanonicalConditionalBundle(policy,b){
- need(policies.has(policy)&&exact(b,["schema","packet","paired","conditional"])&&b.schema==="v39.phase7.conditional-schedule-derived-bundle.v1","BUNDLE_SHAPE");
- const c=policy.contract,x=b.packet,a=b.paired,y=b.conditional;
+ need(policies.has(policy),"BUNDLE_SHAPE");
+ return validateConditionalBundleForContract(policy.contract,b);
+}
+// Internal shared validation; the protected legacy adapter additionally
+// binds the exact already authenticated candidate bytes and contract.
+function validateConditionalBundleForContract(c,b){
+ need(exact(b,["schema","packet","paired","conditional"])&&b.schema==="v39.phase7.conditional-schedule-derived-bundle.v1","BUNDLE_SHAPE");
+ const x=b.packet,a=b.paired,y=b.conditional;
  need(exact(x,["schema","packetId","contractVersion","featureDictionarySha256","rows"])&&x.schema==="v39.phase6.phase7-derived-release-packet.v1"&&uuid(x.packetId)&&x.contractVersion===c.version&&x.featureDictionarySha256===c.featureDictionarySha256&&Array.isArray(x.rows)&&x.rows.length>=1&&x.rows.length<=3,"BUNDLE_PACKET");
  const rows=x.rows.map(row=>validateUnlabelledResearchRow(c,row,true)),packetSha256=researchDigest(x),t6=rows.find(row=>row.horizon==="T-6h");
  need(t6&&unique(rows.map(row=>row.horizon))&&unique(rows.map(row=>row.releaseRowId))&&rows.every(row=>row.cohortBucket===t6.cohortBucket&&row.split===t6.split),"BUNDLE_MEMBER_SCOPE");
@@ -464,12 +470,13 @@ async function bundleActor(c,readOnly,expiry){
  need(row.actor===expected&&row.login===expected&&row.db==="neondb"&&row.ro===(readOnly?"on":"off")&&row.can_use===true&&["replica","rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_create","can_update","can_reference","can_mutate"].every(k=>row[k]===false)&&row.can_read===readOnly&&row.can_read_any===readOnly&&row.can_write===!readOnly&&row.can_write_any===!readOnly&&at<expiry,"BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY");
  return at;
 }
-async function readExactBundle(pool,v,allowAbsent){
+async function readExactBundle(pool,v,allowAbsent,notBefore=-Infinity){
  const c=await pool.connect();let rollbackAttempted=false;
  try{
   await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");
   const expiry=clock(v.researchExpiryUtc),before=await bundleActor(c,true,expiry);
+  need(before>=notBefore,"BUNDLE_CLOCK_REGRESSION");
   const q=await c.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+bundleTable+" WHERE packet_id=$1",[v.packetId]);
   let state;
   if(q.rowCount===0&&allowAbsent)state="ABSENT";
@@ -655,8 +662,31 @@ export async function reconcileCanonicalConditionalBundle({reader,policy,bundle,
 // The DB INSERT and independent committed readback are the only mutations.
 export async function settleCanonicalConditionalBundle({writer,reader,policy,bundle,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal,claimAttempt}){
  const v=Object.freeze({...validateCanonicalConditionalBundle(policy,bundle),approvalSha256});
- const reviewed=clock(reviewedAtUtc),expires=Math.min(clock(authorityExpiresAtUtc),clock(v.researchExpiryUtc));
- need(writer!==reader&&sha(approvalSha256)&&reviewed<expires&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean"&&(claimAttempt===undefined||typeof claimAttempt==="function"),"BUNDLE_REVIEW_SCOPE");
+ return settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal,claimAttempt});
+}
+// The existing protected receipt verifier remains the authority for
+// witnessed and standalone POST. This adapter accepts its exact already
+// validated candidate (never raw source or an unauthenticated review).
+// Recheck contract, canonical bytes and all metadata before opening roles.
+export async function persistProtectedConditionalSettlement({writer,reader,contract,candidate,authorityExpiresAtUtc,observedAtUtc,signal}){
+ checkContract(contract);
+ need(exact(candidate,["bytes","bundleSha256","packetId","rowCount","researchExpiryUtc","approvalSha256"])&&typeof candidate.bytes==="string"&&Buffer.byteLength(candidate.bytes)<=196608&&sha(candidate.approvalSha256),"PROTECTED_SETTLEMENT_CANDIDATE");
+ const v=Object.freeze({...validateConditionalBundleForContract(contract,JSON.parse(candidate.bytes)),approvalSha256:candidate.approvalSha256});
+ need(["bytes","bundleSha256","packetId","rowCount","researchExpiryUtc"].every(k=>candidate[k]===v[k]),"PROTECTED_SETTLEMENT_CANDIDATE_DRIFT");
+ // Legacy receiver's exact signed authority expires at the supplied
+ // earlier source/review bound; readback may survive that write deadline.
+ // No separate marker is invented for the existing immutable-key owner.
+ try{
+  const receipt=await settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc:observedAtUtc,authorityExpiresAtUtc,signal,liveAdmission:async()=>!signal.aborted,allowExpiredReadback:true});
+  return Object.freeze({reused:receipt.status==="CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY",observedAtUtc:receipt.observedAtUtc,databaseWrites:receipt.databaseWrites,insertAttempts:receipt.insertAttempts,commitAcknowledged:receipt.commitAcknowledged,independentlyReadBack:true});
+ }catch(e){
+  if(e?.message==="UV022_PACKET_B_BUNDLE_CLOCK_REGRESSION")fail("COMPLETED_CLOCK_REGRESSION");
+  throw e;
+ }
+}
+async function settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal,claimAttempt,allowExpiredReadback=false}){
+ const approvalSha256=v.approvalSha256,reviewed=clock(reviewedAtUtc),expires=Math.min(clock(authorityExpiresAtUtc),clock(v.researchExpiryUtc));
+ need(writer!==reader&&typeof writer?.connect==="function"&&typeof reader?.connect==="function"&&sha(approvalSha256)&&(allowExpiredReadback||reviewed<expires)&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean"&&(claimAttempt===undefined||typeof claimAttempt==="function"),"BUNDLE_REVIEW_SCOPE");
  // This is the existing authenticated receiver admission, not a new
  // scientific signature or a default allow. Bind its check to the exact
  // canonical payload and approval. Expired/stopped writes are never replayed.
@@ -665,7 +695,7 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  let insertAttempts=0;
  const finish=(read,reused,acknowledged)=>Object.freeze({status:reused?"CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY":"CONDITIONAL_BUNDLE_DURABLE_INDEPENDENT_READBACK",packetId:v.packetId,bundleSha256:v.bundleSha256,rowCount:v.rowCount,value:v.value,observedAtUtc:read.observedAtUtc,databaseWrites:acknowledged&&!reused?1:0,insertAttempts,recoveredUncertainCommit:commitAttempted&&!acknowledged,recoveredConcurrentInsert:concurrentInsert,commitAcknowledged:acknowledged,providerCalls:0,sourceMappingPersisted:false,physicalGateOutVerified:false,independentlyReadBack:true});
  let commitAttempted=false,concurrentInsert=false;
- const prior=await readExactBundle(reader,v,true);
+ const prior=await readExactBundle(reader,v,true,reviewed);
  const priorAt=clock(prior.observedAtUtc);
  need(priorAt>=reviewed,"BUNDLE_CLOCK_REGRESSION");
  if(prior.state==="EXACT")return finish(prior,true,false);
@@ -695,7 +725,7 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
     try{await c.query("ROLLBACK");rollbackKnown=true}
     catch{fail("BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY")}
     finally{c.release(true);c=null}
-    const read=await readExactBundle(reader,v,false);
+    const read=await readExactBundle(reader,v,false,priorAt);
     need(clock(read.observedAtUtc)>=priorAt,"BUNDLE_CLOCK_REGRESSION");
     return finish(read,true,false);
    }
@@ -727,7 +757,7 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  // A lost COMMIT acknowledgment receives a single independent exact read.
  // No INSERT retry, fabricated count, or source/POST replay.
  let read;
- try{read=await readExactBundle(reader,v,false);need(clock(read.observedAtUtc)>=latestClock,"BUNDLE_CLOCK_REGRESSION");}
+ try{read=await readExactBundle(reader,v,false,latestClock);need(clock(read.observedAtUtc)>=latestClock,"BUNDLE_CLOCK_REGRESSION");}
  catch{fail(concurrentInsert?"BUNDLE_CONCURRENT_READBACK_CONFLICT_NO_REPLAY":ack?"COMMITTED_READBACK_UNVERIFIED_NO_REPLAY":"COMMIT_UNKNOWN_NO_REPLAY");}
  return finish(read,!ack,ack);
 }
