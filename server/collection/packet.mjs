@@ -523,7 +523,19 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  }
  const splits=Object.fromEntries(["train","validation","test"].map(s=>[s,{groups:0,rows:0,conditionalEnvelopeRows:0,withoutConditionalEnvelope:0,horizons:{"T-24h":0,"T-6h":0,"T-90m":0}}]));
  const developmentFeatureMissingness=Object.fromEntries(policy.contract.features.map(f=>[f.name,{observed:0,missing:0}]));
- for(const g of groups.values())splits[g.split].groups++;
+ // These are observed retained day buckets, not an eligible denominator
+ // or proof that each signed day produced a usable scientific observation.
+ // Preserve the original 20/5/6 chronological split in one bounded audit.
+ const distinctDays={train:new Set(),validation:new Set(),test:new Set()};
+ for(const g of groups.values()){
+  splits[g.split].groups++;
+  distinctDays[g.split].add(g.cohort);
+ }
+ for(const [split,expectedDays] of [["train",20],["validation",5],["test",6]]){
+  splits[split].expectedStudyDayBuckets=expectedDays;
+  splits[split].distinctRetainedDayBuckets=distinctDays[split].size;
+  splits[split].unrepresentedStudyDayBuckets=expectedDays-distinctDays[split].size;
+ }
  for(const [id,{row}] of rows){
   const s=splits[row.split];s.rows++;s.horizons[row.horizon]++;
   if(targets.has(id))s.conditionalEnvelopeRows++;else s.withoutConditionalEnvelope++;

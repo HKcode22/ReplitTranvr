@@ -18,6 +18,7 @@ test("P7-0: partial rows, conditional zero, chronological groups and duplicate o
  assert.equal(out.groups,3);assert.equal(out.uniquePreRows,4);assert.equal(out.conditionalEnvelopeRows,2);assert.equal(out.withoutConditionalEnvelope,2);
  assert.equal(out.duplicateFragments,1);assert.equal(out.duplicateBundles,1);assert.equal(out.splits.train.rows,2);
  assert.equal(out.splits.validation.conditionalEnvelopeRows,1);assert.equal(out.splits.test.withoutConditionalEnvelope,1);
+ assert.deepEqual(["train","validation","test"].map(s=>[out.splits[s].expectedStudyDayBuckets,out.splits[s].distinctRetainedDayBuckets,out.splits[s].unrepresentedStudyDayBuckets]),[[20,1,19],[5,1,4],[6,1,5]]);
  assert.equal(out.developmentFeatureMissingness.wind_band.missing,3);assert.equal(out.physicalGateOutLabels,0);assert.equal(out.trainingAuthorized,false);assert.equal(out.fullFeatureParityVerified,false);
  assert.equal(out.testTargetDistributionExposed,false);assert.equal(out.testFeatureDistributionExposed,false);
  assert.ok(!JSON.stringify(out).includes(g));assert.ok(!JSON.stringify(out).includes(t6.packet.rows[0].releaseRowId));
