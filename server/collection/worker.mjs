@@ -293,8 +293,17 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
     // must finish before a new primary deletion transaction begins.
     if(privateInFlight)return {status:"RETENTION_HOLD",removed:0};
     primaryInFlight=true;
-    try{const result=await original();latestPrimary=result;return result}
-    finally{primaryInFlight=false}
+    try{
+     const result=await original();
+     // A fabricated/partial NO_DUE_WORK census cannot authorize private
+     // deletion or leave the primary-only worker reporting a clean idle run.
+     // Hold this lane; never repeat a possibly completed deletion sweep.
+     if(result?.status==="NO_DUE_WORK"&&!privateRetentionAfterVerifiedPrimary(result)){
+      latestPrimary=null;
+      return {...result,status:"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"};
+     }
+     latestPrimary=result;return result;
+    }finally{primaryInFlight=false}
    };
   }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
    const original=tick;

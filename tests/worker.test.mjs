@@ -106,7 +106,7 @@ test("S005/S019/S040: one supervisor starts independent lanes; uncertain SOURCE 
  const c=new AbortController(),seen=[],reports=[];let sourceCalls=0,retentionCalls=0;
  const result=await runCollectorLanes({signal:c.signal,wait:async()=>{},lanes:{
   SOURCE:{intervalMs:1000,tick:async()=>{sourceCalls++;seen.push("source");return {status:"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"}}},
-  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return {status:retentionCalls===1?"RETENTION_REMAINS":"NO_DUE_WORK",removed:retentionCalls===1?32:0}}},
+  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return {status:retentionCalls===1?"RETENTION_REMAINS":"NO_DUE_WORK",removed:retentionCalls===1?32:0,dueCount:retentionCalls===1?2:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}}},
   WEATHER:{intervalMs:1000,tick:async()=>{throw Error("optional source unavailable")}}
  },report:async(name,result)=>{reports.push([name,result.status]);if(name==="PRIMARY_RETENTION"&&retentionCalls===2)c.abort();throw Error("optional diagnostic rejection")}});
  assert.equal(sourceCalls,1);assert.equal(retentionCalls,2);
@@ -719,4 +719,21 @@ test("W064/W075/S019: continuous worker retains final held peers even under nomi
   tick:async()=>{stop.abort();return {status:"COLLECTION_STOPPED",outcomes:{PROVIDER_NO_CONTENT:1}}},
   wait:async()=>{throw Error("cancelled worker must not poll")}});
  assert.equal(clean.status,"LANE_STOPPED");
+});
+
+test("F015/S040: continuous primary-only runner refuses incomplete empty census and preserves independent PRE",async()=>{
+ const stop=new AbortController(),seen=[];let primaryCalls=0,preCalls=0;
+ const out=await runCollectorLanes({signal:stop.signal,
+  wait:async()=>new Promise(resolve=>setImmediate(resolve)),
+  lanes:{
+   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryCalls++;return {status:"NO_DUE_WORK",dueCount:0,hardOverdue:0}}},
+   PRE:{intervalMs:100,tick:async()=>{preCalls++;return {status:"PRE_TICK_COMPLETE",verified:1}}}
+  },report:(name,v)=>{
+   seen.push([name,v.status]);
+   if(name==="PRIMARY_RETENTION")stop.abort();
+  }});
+ assert.equal(primaryCalls,1,"no retry of a potentially already completed deletion");
+ assert.equal(preCalls,1,"independent PRE is not gated on malformed primary result");
+ assert.deepEqual(seen.find(([n])=>n==="PRIMARY_RETENTION"),["PRIMARY_RETENTION","PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"]);
+ assert.equal(out.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
