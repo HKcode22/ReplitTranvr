@@ -4,6 +4,7 @@ import {createHash} from "node:crypto";
 import {readFileSync,readdirSync,statSync,existsSync} from "node:fs";
 import {join,resolve,dirname} from "node:path";
 import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks} from "./uv022-governance-markdown.mjs";
+import {validateCanonicalRegisterBaseline} from "./uv022-governance-register-baseline.mjs";
 const root=resolve("CURRENT_GOVERNANCE");
 const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
 if(manifest.schema!=="uv022.current-governance.frozen-blob-inventory.v1"||!Array.isArray(manifest.files)||manifest.files.length<55)
@@ -22,6 +23,7 @@ for(const e of manifest.files){
  const bytes=readFileSync(join(root,e.path));
  const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
  if(sha!==e.blobSha1)throw Error("UV022_GOVERNANCE_BLOB_DRIFT_"+e.path);
+ validateCanonicalRegisterBaseline(e,manifest.files);
  if(e.linkAdjustedFrom){
   const source=manifest.files.find(x=>x.path===e.linkAdjustedFrom);
   if(!source||source.role!=="HISTORICAL"||source.blobSha1!==e.originalSourceBlobSha1)

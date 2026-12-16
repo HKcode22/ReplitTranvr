@@ -2,7 +2,7 @@
 // Synthetic manifest, clocks, airport draw and raw rows. No network provider
 // call, live credentials, or production migration. Local CI database only.
 import assert from "node:assert/strict";
-import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {createHash,generateKeyPairSync,randomUUID,sign} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
@@ -10,12 +10,12 @@ import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
-import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
+import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
 import {selectBoundPreFeatures,selectedPreFeatureDigest,createPreFieldProofVerifier} from "../server/collection/pre.mjs";
 import {createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
-import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
+import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,loadPacketBPolicy,researchDigest,buildCanonicalPreFragment,buildWitnessedConditionalBundle,persistProtectedReviewedSettlement,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
@@ -856,6 +856,40 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles+1);
  await q("DELETE FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);
  console.log("UV022_AUTHENTIC_DETACHED_SIGNED_REVIEW_TO_DURABLE_BUNDLE_AND_RESTART_NO_REPLAY_PASS");
+ // I260: the unified protected-reviewed entrypoint reuses the existing
+ // V0116 writer and independent reader roles. This is a synthetic conditional
+ // review fixture: it tests storage and uncertain-commit recovery only, not a
+ // real provider outcome, physical gate-out label or scientific acceptance.
+ const sharedGroupId=randomUUID(),sharedT24Scope={...packetScope("T-24h",1),manifestSha256:manifest,rightsSha256:rights};
+ const sharedT24=buildCanonicalPreFragment(policy,sharedT24Scope,[packetEvidence(sharedT24Scope,"provider_revised_departure_utc",sharedT24Scope.selectedNativeTUtc,"AERODATABOX_FIDS")]);
+ const sharedFragment=d=>({groupId:sharedGroupId,contractSha256:policy.review.contractSha256,profileSha256:policy.review.profileSha256,packetSha256:d.packetSha256,packet:d.packet});
+ const sharedBundle=buildWitnessedConditionalBundle(policy,[sharedFragment(candidate),sharedFragment(sharedT24)],
+  {policySha256:reviewSha256,associationReviewSha256:hash("synthetic V0116 role contract only"),value:0});
+ const sharedApproval=hash("synthetic previously-reviewed settlement");
+ const sharedInput={contract:policy.contract,candidate:{bytes:sharedBundle.bytes,bundleSha256:sharedBundle.bundleSha256,
+  packetId:sharedGroupId,rowCount:sharedBundle.rowCount,researchExpiryUtc:sharedBundle.researchExpiryUtc,approvalSha256:sharedApproval},
+  authorityExpiresAtUtc:policy.contract.researchExpiryUtc,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal:new AbortController().signal};
+ let sharedInserts=0;
+ const lostBundleAckWriter={connect:async()=>{const c=await bw.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39"))sharedInserts++;
+  const z=await c.query(sql,args);if(sql==="COMMIT")throw Error("fixture V0116 commit acknowledgement lost");return z;
+ }}}};
+ const sharedCount=await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39");
+ const sharedReceipt=await persistProtectedReviewedSettlement({...sharedInput,writer:lostBundleAckWriter,reader:br});
+ assert.equal(sharedReceipt.reused,true);assert.equal(sharedReceipt.commitAcknowledged,false);assert.equal(sharedReceipt.insertAttempts,1);
+ assert.equal(sharedReceipt.independentlyReadBack,true);assert.equal(sharedInserts,1);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),sharedCount+1);
+ const sharedRow=await row("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[sharedGroupId]);
+ assert.equal(sharedRow.bundle_sha256,hash(sharedRow.payload_bytes));assert.equal(sharedRow.bundle_sha256,sharedBundle.bundleSha256);
+ assert.equal(sharedRow.approval_sha256,sharedApproval);assert.equal(sharedRow.row_count,sharedBundle.rowCount);
+ assert.equal(sharedRow.payload_bytes.toString(),sharedBundle.bytes);
+ let forbiddenWriterOpens=0;
+ const sharedRestart=await persistProtectedReviewedSettlement({...sharedInput,writer:{connect:async()=>{forbiddenWriterOpens++;throw Error("restart must not write")}},reader:br});
+ assert.equal(sharedRestart.reused,true);assert.equal(sharedRestart.insertAttempts,0);assert.equal(sharedRestart.databaseWrites,0);
+ assert.equal(forbiddenWriterOpens,0);assert.equal(sharedInserts,1);
+ await q("DELETE FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[sharedGroupId]);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),sharedCount);
+ console.log("UV022_AUTHENTIC_V0116_SHARED_REVIEWED_SETTLEMENT_LOST_ACK_RECONCILE_NO_REPLAY_PASS");
  // Remove disposable approval and marker only; preserve prior fixture counts.
  for(const kind of ["DETACHED_CONDITIONAL_SETTLEMENT","DETACHED_CONDITIONAL_ATTEMPT","DETACHED_PRE_ASSOCIATION"]){
   const path=archivePath(kind);
@@ -994,7 +1028,10 @@ try{
  // local transport is synthetic. The historical archive and issuer are real.
  const sweepInput={readReviewedEntries:async()=>nativeOnly,authenticatePacket:async e=>({authenticated:fixtureDigests.has(e.packetSha256),validUntilMs:Date.parse(exactReview.scope.cutoffUtc)})};
  const sweepConfig={input:sweepInput,scope:trust,readExistingProofBatch:readProofPresence,reviewer:issuer,assertCommissioned:async()=>true,signal:new AbortController().signal,limit:8};
- const sweep=await issueReviewedPreProofBatch(sweepConfig);
+ let sweepIssuerClosed=0;
+ const sweep=await executeUv022ScientificRoleStep({mode:"ISSUE_PRE_PROOF",
+  port:{run:()=>issueReviewedPreProofBatch(sweepConfig),close:async()=>{sweepIssuerClosed++}},limit:8,signal:new AbortController().signal});
+ assert.equal(sweepIssuerClosed,1,"restricted PRE proof issuer role exits after its exact review sweep");
  assert.equal(sweep.issued,1);assert.equal(sweep.databaseWrites,0);assert.equal(sweep.providerCalls,0);assert.equal(sweep.scientificPreVerified,false);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(sweep)),"privateProofs"),false);
  const issued={privateProof:sweep.privateProofs[0].wire};assert.deepEqual(sweep.privateProofs[0].permit,reviewPermit);
  // Inject loss of COMMIT acknowledgement after the real local PostgreSQL
@@ -1018,12 +1055,20 @@ try{
  assert.equal(presence.get(researchDigest(missingPeer)),"ABSENT");assert.equal(presence.get(researchDigest(reviewPermit)),"VERIFIED");
  console.log("UV022_AUTHENTIC_V0106_SHARED_BATCH_PROOF_READ_ONE_CONNECTION_PEER_ISOLATED_PASS");
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
- // The real protected supervisor handoff consumes the actual previously
- // signed Ed25519 proof and the exact immutable V0106 committed row.
- // A new publisher process verifies instead of inserting a duplicate.
+ // The real protected role-step executor hands the actual previously signed
+ // Ed25519 proof to the exact restricted V0106 publisher/readback actors.
+ // A new publisher role verifies the committed row without a second INSERT.
  const handoffPublisher=bindProtectedPreReviewRole(publisherPorts,"publisherBatch",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
- const protectedHandoff=createProtectedPreReviewPublicationTick({issue:async()=>sweep,publish:handoffPublisher,signal:publisherConfig.signal,limit:4});
- const handoff=await protectedHandoff();
+ let rejectedHandoffCalls=0,rejectedHandoffClosed=0;
+ await assert.rejects(()=>executeUv022ScientificRoleStep({mode:"PUBLISH_PRE_PROOF",issuerReceipt:{...sweep},
+  port:{run:async()=>{rejectedHandoffCalls++;return{}},close:async()=>{rejectedHandoffClosed++}},limit:4,signal:publisherConfig.signal}),
+ /UV022_SCIENTIFIC_ROLE_ISSUER_RESULT/);
+ assert.deepEqual({rejectedHandoffCalls,rejectedHandoffClosed},{rejectedHandoffCalls:0,rejectedHandoffClosed:1},
+  "malformed PRE proof handoff is rejected before opening its publisher port");
+ let preProofPublisherClosed=0;
+ const handoff=await executeUv022ScientificRoleStep({mode:"PUBLISH_PRE_PROOF",issuerReceipt:sweep,
+  port:{run:handoffPublisher,close:async()=>{preProofPublisherClosed++}},limit:4,signal:publisherConfig.signal});
+ assert.equal(preProofPublisherClosed,1,"restricted PRE proof publisher role exits after immutable readback");
  assert.equal(handoff.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");
  assert.equal(handoff.issued,1);assert.equal(handoff.published,1);
  assert.equal(handoff.insertAttempts,0);

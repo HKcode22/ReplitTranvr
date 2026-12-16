@@ -2,7 +2,7 @@
   "schema": "uv022.current-governance.frozen-blob-inventory.v1",
   "capturedFromCommit": "03e0923c38636f7b7daef1761868f7c69a89458d",
   "sourceMainSnapshot": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
-  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY/ORIGINAL_SOURCE_*.md. Both source and current blob SHAs are pinned and compared by CI. Six tier guides have only verified Markdown links repaired; their unchanged original SHA is retained under HISTORY/ORIGINAL_SOURCE_TIERS_*.md. Four reference/authority documents have 63 verified Markdown destinations repaired; originals remain under HISTORY/ORIGINAL_SOURCE_REFERENCE_*.md. Four canonical F/W/H/I/T/C/S and release registers have only 343 verified local/pinned-history link destinations repaired; their verbatim original contents are preserved in HISTORY and all identifier evidence remains untouched. Restored detailed original main sources, with sourceCommit per entry; SOURCE_LIBRARY documents are verbatim reference snapshots with historical relative links. The Packet A/B field-preservation correction is an exact local scoped reference.",
+  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY. Six tier guides have only verified Markdown links repaired; their unchanged original SHA is retained under HISTORY. Four reference/authority documents have 63 verified Markdown destinations repaired; originals remain under HISTORY. The four canonical F/W/H/I/T/C/S and release registers retain their verbatim relocation seeds under HISTORY; current canonical register revisions are live evidence ledgers and are hash-pinned separately. Restored detailed original main sources, with sourceCommit per entry; SOURCE_LIBRARY documents are verbatim reference snapshots with historical relative links. The Packet A/B field-preservation correction is an exact local scoped reference.",
   "files": [
     {
       "path": "AMENDMENT_E_CANONICAL.md",
@@ -318,33 +318,36 @@
     },
     {
       "path": "TIERS/CLOSURE_MATRIX.json",
-      "blobSha1": "fb4b430ae8b179a38baad83a2a44c7acbe75326a",
+      "blobSha1": "6358a3ca3a3a46f647d80b12d262146bff0d23f2",
       "source": "data-collection/phase5b/closure-matrix.json",
       "role": "REGISTER_OR_GUIDE"
     },
     {
       "path": "TIERS/RECOVERY_REGISTER.md",
-      "blobSha1": "e34b3f726a42b84514f671a7e63544a02a08b490",
+      "blobSha1": "c1aad38ff3525db1e361880050d1d3033efd731d",
       "source": "data-collection/phase6/RECOVERY_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
-      "originalSourceBlobSha1": "1cf654764a74fdd9ae325a143fcab73c67a413bf",
-      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_RECOVERY_REGISTER.md"
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_RECOVERY_REGISTER.md",
+      "originalSourceBlobSha1": "1cf654764a74fdd9ae325a143fcab73c67a413bf"
     },
     {
       "path": "TIERS/REPAIR_RELEASE_REGISTER.md",
       "blobSha1": "53472a0ccf2dc3d3628ff5e972d74cfc7d778bc9",
       "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
-      "originalSourceBlobSha1": "1be7a515c95aa6c43c2b404a6e1d0c86f55a6d64",
-      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_REPAIR_RELEASE_REGISTER.md"
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_REPAIR_RELEASE_REGISTER.md",
+      "originalSourceBlobSha1": "1be7a515c95aa6c43c2b404a6e1d0c86f55a6d64"
     },
     {
       "path": "TIERS/SIMPLIFICATION_REGISTER.md",
-      "blobSha1": "8715acb832e4853d3038e30d8ce84aa727540b7b",
+      "blobSha1": "d5c0f6bd3e8984d627b6eeabcb416dc163d178f0",
       "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
-      "originalSourceBlobSha1": "3005f61d1b77a38b84981b0d9fa46ec6f84404a7",
-      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_SIMPLIFICATION_REGISTER.md"
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_SIMPLIFICATION_REGISTER.md",
+      "originalSourceBlobSha1": "3005f61d1b77a38b84981b0d9fa46ec6f84404a7"
     },
     {
       "path": "TIERS/TIER_C_COMPONENTS.md",
@@ -396,11 +399,12 @@
     },
     {
       "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
-      "blobSha1": "83629d07e09f02f28806e0621b4b57c24b361a1c",
+      "blobSha1": "946eb17b2845273467346747fac96e3b769d971e",
       "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
-      "originalSourceBlobSha1": "81af1f8154ca9c95e1dab7fb13e11a94e0a73bb5",
-      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_WHY_HOW_CAUSAL_REGISTER.md"
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_WHY_HOW_CAUSAL_REGISTER.md",
+      "originalSourceBlobSha1": "81af1f8154ca9c95e1dab7fb13e11a94e0a73bb5"
     },
     {
       "path": "V3.9_CURRENT_EXECUTION.md",
