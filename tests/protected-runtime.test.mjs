@@ -130,7 +130,7 @@ test("F015/S040: independent retention wake reports held lanes and historical de
  // a clean outcome; keep the original readback for operator reconciliation.
  const inconsistent={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:1,removed:2};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:inconsistent}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
- const verifyDue={...clean,status:"RETENTION_VERIFY_ONLY",dueCount:7};
+ const verifyDue={...clean,status:"RETENTION_VERIFY_ONLY",dueCount:7,removed:undefined};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyDue}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const verifyEmpty={...verifyDue,dueCount:0};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
@@ -145,6 +145,8 @@ test("F015/S040: independent retention wake reports held lanes and historical de
  for(const mutation of [
   {invalid:1},{deletionStopUnresolved:true},{hardOverdue:1},{foreignHardOverdue:-1}
  ])assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,...mutation}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:{...clean,status:"RETENTION_VERIFY_ONLY",removed:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,providerCalls:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const foreignIncident={...clean,foreignHardOverdue:2};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:foreignIncident}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
 
