@@ -5,6 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
+import {runP7ExpiryOnce} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
@@ -53,10 +54,27 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,preAttes
   const c=retention?.[key];if(c===undefined)continue;
   install([name],()=>({[name]:Object.freeze({intervalMs:c.intervalMs,tick:createProductionRetentionTick({...c,lane:key,signal})})}));
  }
- // Research expiry has a distinct, uncommissioned contract. A requested
- // research lane must not disappear from readiness or be impersonated by
- // primary/private deletion credentials. Unrequested peers remain optional.
- if(retention&&Object.hasOwn(retention,"research")&&retention.research!==undefined)readiness.RESEARCH_RETENTION="CONFIGURATION_HELD";
+ // The distinct existing restricted Phase 7 reader/writer and catalog proof
+ // are supplied by the protected owner. Verify-only does not even open a
+ // writer; due-only mutation uses the existing bounded SQL and readback.
+ if(retention&&Object.hasOwn(retention,"research")&&retention.research!==undefined)install(["RESEARCH_RETENTION"],()=>{
+  const x=retention.research,writing=x?.mode==="APPLY_DUE_ONLY";
+  need(x&&["VERIFY_ONLY","APPLY_DUE_ONLY"].includes(x.mode)&&
+   typeof x.reader?.connect==="function"&&
+   (writing?typeof x.writer?.connect==="function"&&x.writer!==x.reader:x.writer===undefined)&&
+   typeof x.assertCommissioned==="function"&&
+   int(x.limit,1,1000)&&int(x.maxBatches,1,8)&&int(x.maxDurationMs,1,180000),
+   "RESEARCH_EXPIRY_CONFIG");
+  return {RESEARCH_RETENTION:Object.freeze({intervalMs:x.intervalMs,tick:async()=>{
+   if(signal.aborted)return {status:"P7_EXPIRY_STOPPED",providerCalls:0};
+   let commissioned=false;
+   try{commissioned=await x.assertCommissioned()===true}catch{/* refusal */}
+   if(!commissioned||signal.aborted)return {status:"P7_EXPIRY_COMMISSIONING_REQUIRED",providerCalls:0};
+   return runP7ExpiryOnce(x.reader,writing?x.writer:undefined,x.mode,{
+    signal,limit:x.limit,maxBatches:x.maxBatches,maxDurationMs:x.maxDurationMs
+   });
+  }})};
+ });
  return Object.freeze({lanes:Object.freeze(lanes),readiness:Object.freeze(readiness),configuredCore:[...core].filter(n=>Object.hasOwn(lanes,n)).length,coreExpected:core.size,releaseReady:false});
 }
 const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
@@ -65,7 +83,7 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
+ for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
