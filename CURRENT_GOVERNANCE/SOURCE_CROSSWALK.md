@@ -8,7 +8,7 @@ The pinned complete-main baseline for the existing [draft PR #1092](https://gith
 
 ## Link-only repaired current sources
 
-Eight active copies now link directly to verified local retained files or immutable GitHub source paths. Exactly **109 Markdown destinations** were rewritten (not the wording, calculations, headings, original scientific decisions or signatures). For each, HISTORY/ORIGINAL_SOURCE_*.md preserves the complete original and the machine manifest records both SHA-1 blob identities. No new production, provider or policy approval is created.
+Link-only navigation repairs are cumulative, not limited to the original eight active copies: six tier guides, four scoped reference/authority documents, four canonical registers, and the Packet A multiline companion link have since received verified destinations. Their immutable original bytes are retained under `HISTORY/ORIGINAL_SOURCE_*.md`; the manifest pins both current and original Git blob SHAs, and the offline integrity script checks scientific text parity and multiline links. The original 109-link count was a dated initial batch, **not** the complete present inventory. No new production, provider, scientific or paid policy approval is created.
 
 ## Top-level README clarification
 
