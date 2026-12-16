@@ -22,8 +22,12 @@ try{
  assert.ok(priorLinks.length>=1,"earlier authentic PRE contract must retain a live source link");
  const priorDueLinks=priorLinks.filter(x=>!x.live),priorLiveLinks=priorLinks.filter(x=>x.live);
  assert.ok(priorFragments.every(x=>x.live),"unexpected earlier due fragment in disposable fixture");
- const fragments=priorFragments.slice(0,2);
- assert.equal(fragments.length,2,"existing PG16 PRE storage should provide two independent source-link hosts");
+ // A PRE row may already have an authentic source link; the installed
+ // table has a UNIQUE(row_id) invariant. Seed only previously unlinked
+ // retained fragments, never repoint or overwrite a valid existing link.
+ const linkedRowIds=new Set(priorLinks.map(x=>x.row_id));
+ const fragments=priorFragments.filter(x=>!linkedRowIds.has(x.row_id)).slice(0,2);
+ assert.equal(fragments.length,2,"existing PG16 PRE storage should provide two independent unlinked source-link hosts");
  await db.query("INSERT INTO phase7_private.pre_source_link_v39(snapshot_id,row_id,expires_at_utc) VALUES (900001,$1,clock_timestamp()-interval '1 hour'),(900002,$2,clock_timestamp()+interval '1 hour')",[fragments[0].row_id,fragments[1].row_id]);
  const seededLinks=await readLinks(),expectedLiveLinks=seededLinks.filter(x=>x.live),expectedDueLinks=seededLinks.filter(x=>!x.live);
  assert.equal(seededLinks.length,priorLinks.length+2);
