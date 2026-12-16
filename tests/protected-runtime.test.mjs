@@ -493,3 +493,20 @@ test("P7-0/C008: protected research audit pins policy and selects only requested
  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{...config,inventoryScope:"JOINT",conditionalPolicySha256:"not-a-pin"},signal),/RESEARCH_INVENTORY_CONFIG/);
  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{...config,inventoryScope:"ALL"},signal),/RESEARCH_INVENTORY_CONFIG/);
 });
+
+test("P7-1/C008: candidate preparation pins target and uses only the existing bundle reader",async()=>{
+ const abort=new AbortController(),selected=[],config={policy:{},assertCommissioned:async()=>false,conditionalPolicySha256:H("1")};
+ const pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);if(n!=="BUNDLE_READER")throw Error("unexpected role");return pool},commission:async()=>false};
+ const prepare=bindProtectedConditionalBundleRole(ports,"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",config,abort.signal);
+ assert.deepEqual(selected,["BUNDLE_READER"]);
+ for(const input of [{entries:[{}],conditionalPolicySha256:H("2")},{entries:[{}],writer:{}},{entries:[]},{entries:[{}],references:[{}]}]){
+  await assert.rejects(prepare(input),/BUNDLE_ROLE_ADMISSION/);
+ }
+ await assert.rejects(prepare({entries:[{}]}),/RESEARCH_READBACK_SCOPE/);
+ abort.abort();await assert.rejects(prepare({entries:[{}]}),/BUNDLE_ROLE_ADMISSION/);
+ for(const bad of [{...config,conditionalPolicySha256:"not-a-pin"},{...config,liveAdmission:async()=>true},{...config,inventoryScope:"JOINT"}]){
+  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",bad,abort.signal),/RESEARCH_CANDIDATE_CONFIG/);
+ }
+ assert.deepEqual(selected,["BUNDLE_READER"]);
+});
