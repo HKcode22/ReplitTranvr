@@ -180,3 +180,17 @@ test("F042/S019: automatic no-provider POST recovery inherits workflow_run, not 
  assert.equal(protectedReviewEnvironmentApproved({env:publisher,code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),true);
  assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),false);
 });
+
+test("F015/S040: cleared final retention census must not erase an earlier hard deadline incident",async()=>{
+ let cleanIndependent=0;
+ const output=await runOneWakeLanes({signal:signal(),lanes:{
+  PRIMARY_RETENTION:{tick:async()=>retention({initialHardOverdue:5,hardOverdue:0,dueCount:0,deadlineEvidenceHold:false})},
+  PREPARE:{tick:async()=>{cleanIndependent++;return {status:"ENROLLMENT_TICK_COMPLETE",newlyRegistered:2}}}
+ }});
+ assert.equal(output.lanes.PRIMARY_RETENTION.status,"NO_DUE_WORK");
+ assert.equal(output.lanes.PRIMARY_RETENTION.initialHardOverdue,5);
+ assert.equal(output.lanes.PREPARE.newlyRegistered,2);
+ assert.equal(cleanIndependent,1);
+ assert.equal(output.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(output.releaseReady,false);
+});

@@ -11,6 +11,7 @@ const checkedMs=x=>Number.isSafeInteger(x)&&x>=100&&x<=21600000;
 const held=x=>/NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED/.test(x);
 const positive=(x,k)=>Number.isSafeInteger(x[k])&&x[k]>0;
 const receiptConcern=x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||
+ positive(x,"initialHardOverdue")||
  x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
  // A nominal lane status must not hide failed members or a missed expiry.
  ["unacknowledgedOutcomes","unverified","rejected","invalid"].some(k=>positive(x,k))||
