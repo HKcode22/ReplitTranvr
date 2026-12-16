@@ -50,6 +50,10 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   if(result?.deadlineEvidenceHold===true)evidence.deadlineEvidenceHold=true;
   if(result?.predeadlineUnproven===true)evidence.predeadlineUnproven=true;
   if(positive(result?.initialHardOverdue))evidence.initialHardOverdue=Math.max(evidence.initialHardOverdue??0,result.initialHardOverdue);
+  // An uncommissioned protected role is not an ordinary idle tick. Retain
+  // that observation even if a later tick is healthy or session time ends.
+  // Keep this diagnostic separate from irreversible NO_REPLAY custody holds.
+  if(typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
   if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
@@ -60,7 +64,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // retain the configured cadence; uncertain mutations already returned above.
   const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE","PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED"].includes(result.status)&&positive(result.verified));
   const cadence=positive(result.nextWakeMs)?Math.min(intervalMs,result.nextWakeMs):intervalMs;
-  const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
+  const nextDelay=progress||(["ENROLLMENT_TICK_COMPLETE","ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD"].includes(result.status)&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
   try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return finish("LANE_WAIT_FAILED")}
  }
  return finish("LANE_STOPPED");

@@ -266,7 +266,7 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  const enrollOnly=createProductionLaterPreLanes({...config,prePool:undefined,sourcePool:undefined,fragmentReader:undefined,fieldProofTrust:undefined,sourceReadTrust:undefined},["PREPARE"]);
  assert.deepEqual(Object.keys(enrollOnly),["PREPARE"]);
  const enrolledOnly=await enrollOnly.PREPARE.tick();
- assert.equal(enrolledOnly.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(enrolledOnly.newlyRegistered,0);assert.equal(enrolledOnly.selection.selected,2);
+ assert.equal(enrolledOnly.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(enrolledOnly.newlyRegistered,0);assert.equal(enrolledOnly.rejected,2);assert.equal(enrolledOnly.selection.selected,2);
  const preOnly=createProductionLaterPreLanes({...config,preparePool:undefined,assertEnrollmentCommissioned:undefined},["PRE"]);
  assert.deepEqual(Object.keys(preOnly),["PRE"]);
  const preservedOnly=await preOnly.PRE.tick();
@@ -279,7 +279,7 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  // The synthetic fixture packets deliberately lack scientific permit
  // material. Transport is genuine; they must not become enrolled tasks.
  assert.equal(pre.claimed,0);assert.equal(pre.verified,0);
- assert.equal(enroll.status,"ENROLLMENT_TICK_COMPLETE");assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.selection.selected,2);
+ assert.equal(enroll.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(enroll.newlyRegistered,0);assert.equal(enroll.rejected,2);assert.equal(enroll.selection.selected,2);
  assert.equal(writerOpens,0);assert.ok(!JSON.stringify(reports).includes(s.packetsOnly[0].content_sha256));
 });
 

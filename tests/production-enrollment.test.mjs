@@ -32,7 +32,7 @@ test("F026 F030 W064 W066: exact existing standalone, witnessed and T24 routing,
 test("F026 S012 S019: exact signed scope, no inferred standalone authority, conflicting member held locally",async()=>{
  const d=db(),items=[entry("1"),entry("1","standalone",true,{maxPopulationStalenessSeconds:601}),entry("2")];
  const r=await run(d,items);assert.equal(r.conflictingMembers,1);assert.equal(r.newlyRegistered,1);
- const a=await run(d,[entry("3")],{authenticatePacket:async()=>false});assert.equal(a.rejected,1);assert.equal(d.calls.length,1);
+ const a=await run(d,[entry("3")],{authenticatePacket:async()=>false});assert.equal(a.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");assert.equal(a.rejected,1);assert.equal(d.calls.length,1);
  const invalid=structuredClone(scope);invalid.conditionalPreScope.standaloneApproval=null;await assert.rejects(readProductionEnrollmentPacket(entry("3"),invalid,async()=>true));
  const bad=db({badPin:true});assert.equal((await run(bad,[entry("3")])).status,"ENROLLMENT_CONTRACT_UNVERIFIED");assert.equal(bad.calls.length,0);
 });
@@ -96,4 +96,30 @@ test("F026/F048 S019: cancelled PREPARE archive read performs no authentication 
   const tick=createProductionEnrollmentTick({pool:{connect:async()=>{connections++;throw Error("forbidden")}},scope,limit:2,signal:c.signal,authenticatePacket:async()=>{authenticated++;return true},assertCommissioned:async()=>true,readReviewedEntries:async()=>{c.abort();if(reject)throw Error("cancelled");return [entry("1")]}});
   assert.equal((await tick()).status,"ENROLLMENT_STOPPED");assert.equal(authenticated,0);assert.equal(connections,0);
  }
+});
+
+test("F026/F048: nonempty invalid PREPARE roster never becomes successful or opens a writer",async()=>{
+ const d=db(),entryOne=entry("1"),bad=entry("2");
+ let connections=0;
+ const pool={connect:async()=>{connections++;return d.pool.connect()}};
+ const tick=createProductionEnrollmentTick({pool,scope,limit:4,signal:new AbortController().signal,authenticatePacket:async()=>false,assertCommissioned:async()=>true,readReviewedEntries:async()=>[entryOne,bad]});
+ const held=await tick();
+ assert.equal(held.status,"ENROLLMENT_SIGNED_ROSTER_REJECTED");
+ assert.equal(held.selected,2);assert.equal(held.rejected,2);
+ assert.equal(held.processed,0);assert.equal(held.newlyRegistered,0);assert.equal(connections,0);
+});
+
+test("F026/S019: PREPARE preserves valid peer but reports rejected peer as partial",async()=>{
+ const d=db(),ok=entry("1"),bad=entry("2");
+ const tick=createProductionEnrollmentTick({pool:d.pool,scope,limit:4,signal:new AbortController().signal,
+  authenticatePacket:async ({packetSha256})=>packetSha256===ok.packetSha256,
+  assertCommissioned:async()=>true,readReviewedEntries:async()=>[ok,bad]});
+ const first=await tick();
+ assert.equal(first.status,"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD");
+ assert.equal(first.selected,2);assert.equal(first.rejected,1);
+ assert.equal(first.newlyRegistered,1);assert.equal(first.processed,1);assert.equal(d.calls.length,1);
+ const again=await tick();
+ assert.equal(again.status,"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD");
+ assert.equal(again.acknowledgedInCurrentScan,1);assert.equal(again.processed,0);
+ assert.equal(d.calls.length,1);
 });

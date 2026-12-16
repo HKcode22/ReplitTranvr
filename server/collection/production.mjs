@@ -389,7 +389,23 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     return report(stop?"DELETION_STOP_RECORDED_NO_REPLAY":"DELETION_STOP_UNVERIFIED_NO_REPLAY");
    }
    seenRuns.add(batch.runId);removed+=batch.removed;batches++;
-   try{current=await status();}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+   // The exact sweep is independently receipt-verified. Only a read-only
+   // transport failure is retryable; a malformed census still holds this
+   // lane, as does a regressed clock or private claims count below.
+   let statusPayload;
+   try{statusPayload=await read("status",scope)}catch(e){
+    // Only positive transport/timeout/serialization evidence warrants a
+    // fresh read on the next wake. Privilege, missing function, invalid
+    // transaction/session and unknown exceptions remain hard holds.
+    const transient=new Set(["08000","08001","08003","08004","08006","08007","08P01","40001","40P01","53300","57014","57P01","57P02","57P03","ECONNRESET","ETIMEDOUT","EPIPE"]);
+    if(!transient.has(e?.code)){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+    // Never misreport the pre-sweep census as the current inventory.
+    return {status:"RETENTION_STATUS_UNAVAILABLE",removed,batches,
+     initialHardOverdue:before.hard,
+     deadlineEvidenceHold:deadlineEvidenceHold||Boolean(batch.remainingHardDueAtCutoff||batch.hardDueAtSweep),
+     predeadlineUnproven:predeadlineUnproven||(lane==="primary"&&batch.originalsCleared>0&&!Object.hasOwn(batch,"earliestClearedHardDeadlineUtc"))};
+   }
+   try{current=expiryStatus(lane,statusPayload);}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)||lane==="private"&&current.claims<batch.claimsPreserved){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(lane==="primary"){
     deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
@@ -949,7 +965,11 @@ async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,ass
  if(scan?.uncertain&&!current.has(scan.uncertain))scan.uncertain=null;
  const work=eligible.filter(x=>!scan?.acknowledged.has(x.packetSha256)).sort((a,b)=>Number(a.packetSha256===scan?.uncertain)-Number(b.packetSha256===scan?.uncertain)||a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
  const summary=status=>({status,selected:entries.length,processed,newlyRegistered,alreadyRegistered,expired,memberHeld,rejected,duplicate,conflictingMembers:conflicts.size,uncertain,acknowledgedInCurrentScan:eligible.length-work.length,deferred:work.length-processed,scientificPreVerified:false,providerCalls:0});
- if(!work.length)return summary("ENROLLMENT_TICK_COMPLETE");
+ // A nonempty authenticated signed roster can be wholly rejected or
+ // conflicted. That is an observable acquisition loss, not NO_DUE_WORK or
+ // successful enrollment. Previously acknowledged exact packets are safe
+ // to skip without replay, but rejection remains visible.
+ if(!work.length)return summary(!eligible.length?"ENROLLMENT_SIGNED_ROSTER_REJECTED":rejected||conflicts.size?"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD":"ENROLLMENT_TICK_COMPLETE");
  if(signal?.aborted)return summary("ENROLLMENT_STOPPED");
  // Commissioning, checkout and catalog inspection precede every ENSURE.
  // A failed read here has no ambiguous registration to reconcile.
@@ -994,7 +1014,10 @@ async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,ass
    if(v.newly_registered)newlyRegistered++;else alreadyRegistered++;
    if(scan){scan.acknowledged.add(x.packetSha256);if(scan.uncertain===x.packetSha256)scan.uncertain=null;}
   }
-  return summary(uncertain?"ENROLLMENT_ACK_UNKNOWN_EXACT_RECONCILIATION_REQUIRED":signal?.aborted?"ENROLLMENT_STOPPED":"ENROLLMENT_TICK_COMPLETE");
+  // Independently committed valid peers remain usable, but rejected,
+  // expired, conflicted or member-held peers cannot be certified by a
+  // superficially clean aggregate. Never retry an uncertain ENSURE here.
+  return summary(uncertain?"ENROLLMENT_ACK_UNKNOWN_EXACT_RECONCILIATION_REQUIRED":signal?.aborted?"ENROLLMENT_STOPPED":rejected||conflicts.size||expired||memberHeld?"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD":"ENROLLMENT_TICK_COMPLETE");
  }finally{c.release(true);}
 }
 

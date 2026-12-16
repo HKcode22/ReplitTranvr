@@ -15,6 +15,33 @@ test("W064/S019: supervisor builds optional independent PRE review without a new
  assert.equal(plan.configuredCore,0);assert.equal(plan.coreExpected,8);
  assert.equal(plan.releaseReady,false);
 });
+test("S005/S019: PRE-only configuration never implicitly starts or holds unrelated PREPARE",async()=>{
+ const signal=new AbortController().signal;
+ const preOnly=assembleProductionRuntime({pre:{},signal});
+ assert.equal(preOnly.readiness.PRE,"CONFIGURATION_HELD");
+ assert.equal(preOnly.readiness.PREPARE,"NOT_CONNECTED");
+ assert.equal(preOnly.configuredCore,0);
+ const prepareOnly=assembleProductionRuntime({prepare:{},signal});
+ assert.equal(prepareOnly.readiness.PREPARE,"CONFIGURATION_HELD");
+ assert.equal(prepareOnly.readiness.PRE,"NOT_CONNECTED");
+ const neither=assembleProductionRuntime({signal});
+ assert.equal(neither.readiness.PREPARE,"NOT_CONNECTED");
+ assert.equal(neither.readiness.PRE,"NOT_CONNECTED");
+ // A broken PRE configuration must not make an independently configured
+ // optional review look like an absent or failed enrollment worker.
+ const controller=new AbortController(),reported=[];
+ const run=await runProductionCollector({
+  configuration:{pre:{},preReview:{intervalMs:10,createTick:()=>async()=>({status:"NO_DUE_WORK"})}},
+  signal:controller.signal,sessionDeadlineMs:200,
+  report:x=>{reported.push(x);controller.abort()}
+ });
+ assert.equal(run.readiness.PREPARE,"NOT_CONNECTED");
+ assert.equal(run.readiness.PRE,"CONFIGURATION_HELD");
+ assert.equal(run.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD");
+ assert.equal(reported.length,1);
+});
+
 test("C009: scoped TLS URLs refuse app login, endpoint drift, disabled TLS, role confusion and injection",()=>{
  const raw="postgresql://"+login+":fixture-only@"+host+"/neondb?sslmode=require",base={actor:"SOURCE",raw,endpointSha256:pin};
  const a=parseRestrictedDatabaseUrl(base);
@@ -68,8 +95,52 @@ test("S040/C009: runtime assembly keeps independently configured primary retenti
  assert.equal((await plan.lanes.PRIMARY_RETENTION.tick()).status,"EXPIRY_COMMISSIONING_REQUIRED");
  const reports=[];
  const run=await runProductionCollector({configuration:{source:{},retention},signal:c.signal,sessionDeadlineMs:1000,report:x=>{reports.push(x);c.abort()}});
- assert.equal(run.status,"RUNTIME_SESSION_STOPPED");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+ assert.equal(run.readiness.SOURCE,"CONFIGURATION_HELD");
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
 });
+test("S040/C009: rejected protected retention commissioning cannot finish as a clean runtime",async()=>{
+ const c=new AbortController();let touches=0;
+ const forbidden={connect:async()=>{touches++;throw Error("protected connection must not be opened")}};
+ const primary={writer:forbidden,reader:{connect:forbidden.connect},assertCommissioned:async()=>false,limit:1,maxBatches:1,intervalMs:100};
+ const reports=[];
+ const run=await runProductionCollector({
+  configuration:{retention:{primary}},signal:c.signal,sessionDeadlineMs:500,
+  report:x=>{reports.push(x);c.abort()}
+ });
+ assert.equal(touches,0);
+ assert.deepEqual(reports.map(x=>x.status),["EXPIRY_COMMISSIONING_REQUIRED"]);
+ assert.equal(run.readiness.PRIMARY_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_EXECUTION_HOLD");
+ assert.equal(run.executionAdmissionHold,true);
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(run.lanes.PRIMARY_RETENTION.executionAdmissionHold,true);
+ assert.equal(run.releaseReady,false);
+});
+
+test("S019/S040: commissioning evidence survives later healthy ticks without blocking an independent lane",async()=>{
+ const {runLaneLoop,runCollectorLanes}=await import("../server/collection/worker.mjs");
+ const controller=new AbortController(),observed=[];
+ let checked=0;
+ const result=await runCollectorLanes({signal:controller.signal,wait:async()=>{},lanes:{
+  PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{
+   checked++;
+   if(checked===1)return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE"};
+   return {status:"NO_DUE_WORK",removed:0};
+  }},
+  PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
+ },report:(name,result)=>{
+  observed.push([name,result.status]);
+  if(checked>=2&&name==="PRIMARY_RETENTION")controller.abort();
+ }});
+ assert.equal(checked,2);
+ assert.ok(observed.some(([name,status])=>name==="PRE_REVIEW"&&status==="NO_DUE_WORK"));
+ assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(result.PRIMARY_RETENTION.executionAdmissionHold,true);
+ assert.equal(result.PRE_REVIEW.status,"LANE_STOPPED");
+ assert.equal(result.PRE_REVIEW.executionAdmissionHold,undefined);
+});
+
 test("C009: report contains aggregate status only, not private bytes, identifiers or arbitrary error",()=>{
  const x=summarizeRuntimeResult("POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,secret:"fixture",privateOriginal:{id:"secret"},outcomes:{PROVIDER_NO_CONTENT:2,"secret id":1}});
  assert.deepEqual(x,{lane:"POST_ACQUIRE",status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,outcomes:{PROVIDER_NO_CONTENT:2}});
@@ -173,4 +244,60 @@ test("F042/F048 S019: detached POST selectors distinguish cancellation and malfo
    const r=await lane.tick();assert.equal(r.status,scenario==="sparse"?mode+"_SELECTION_INVALID":"COLLECTION_STOPPED");assert.equal(r.processed,0);assert.equal(connections,1);assert.equal(routeReads,1);
   }
  }
+});
+
+test("C009/S019: misconfigured-only runtime remains explicit HOLD, not a normal empty session",async()=>{
+ const result=await runProductionCollector({
+  configuration:{source:{}},signal:new AbortController().signal,sessionDeadlineMs:100
+ });
+ assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.equal(result.readiness.SOURCE,"CONFIGURATION_HELD");
+ assert.equal(result.lanes,undefined);
+ assert.equal(result.releaseReady,false);
+ const genuinelyEmpty=await runProductionCollector({
+  configuration:{},signal:new AbortController().signal,sessionDeadlineMs:100
+ });
+ assert.equal(genuinelyEmpty.status,"NO_CONFIGURED_LANES");
+});
+
+test("C009/S019: absent optional lanes do not manufacture a configuration failure",async()=>{
+ const stop=new AbortController();let ticks=0;
+ const result=await runProductionCollector({
+  configuration:{preReview:{intervalMs:100,createTick:()=>async()=>{ticks++;return {status:"NO_DUE_WORK",providerCalls:0}}}},
+  signal:stop.signal,sessionDeadlineMs:250,report:()=>stop.abort()
+ });
+ assert.equal(ticks,1);
+ assert.equal(result.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(result.readiness.SOURCE,"NOT_CONNECTED");
+ assert.equal(result.status,"RUNTIME_SESSION_STOPPED");
+ assert.equal(result.releaseReady,false);
+});
+
+// The research-retention contract is distinct from primary/private expiry.
+// Until a separately approved actor is wired, its request must be a HOLD.
+test("S040: explicitly requested research retention is never a false clean no-work runtime",async()=>{
+ const signal=new AbortController().signal;
+ const configuration={retention:{research:{intervalMs:100}}};
+ const plan=assembleProductionRuntime({...configuration,signal});
+ assert.deepEqual(Object.keys(plan.lanes),[]);
+ assert.equal(plan.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ assert.equal(plan.readiness.PRIMARY_RETENTION,"NOT_CONNECTED");
+ const run=await runProductionCollector({configuration,signal,sessionDeadlineMs:100});
+ assert.equal(run.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.equal(run.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ assert.equal(run.releaseReady,false);
+ assert.equal(assembleProductionRuntime({retention:{},signal}).readiness.RESEARCH_RETENTION,"NOT_CONNECTED");
+});
+
+test("S019/C009: pre-aborted protected session cannot claim a clean stop or touch a paid/retention actor",async()=>{
+ const c=new AbortController();c.abort();
+ let touched=0;
+ const configuration={source:{get runtime(){touched++;throw Error("source touched")}},retention:{primary:{get writer(){touched++;throw Error("retention touched")}}}};
+ const result=await runProductionCollector({configuration,signal:c.signal,sessionDeadlineMs:100});
+ assert.equal(result.status,"RUNTIME_ABORTED_BEFORE_START_NO_WORK");
+ assert.equal(result.releaseReady,false);
+ assert.deepEqual(result.lanes,{});
+ assert.equal(result.readiness.SOURCE,"NOT_STARTED");
+ assert.equal(result.readiness.PRIMARY_RETENTION,"NOT_STARTED");
+ assert.equal(touched,0);
 });

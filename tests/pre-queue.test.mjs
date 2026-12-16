@@ -10,7 +10,7 @@ test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a 
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
  const cfg={owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120};
  const r=await queue.claim([{bytes:Buffer.from("untrusted"),packetSha256:"a".repeat(64)}],cfg);
- assert.equal(r.status,"NO_DUE_WORK");assert.equal(r.rejected,1);assert.equal(calls,0);
+ assert.equal(r.status,"PRE_SIGNED_ROSTER_REJECTED");assert.equal(r.rejected,1);assert.equal(calls,0);
  await assert.rejects(queue.preserve({}),/UNKNOWN_CLAIM/);
  await assert.rejects(queue.claim([],{...cfg,limit:3}),/CLAIM_SCOPE/);
  c.abort();const tick=createProductionPreTick({queue,readReviewedEntries:async()=>{throw Error("forbidden")},...cfg,signal:c.signal});
@@ -28,7 +28,7 @@ test("F026/F048 S019: conflicting authenticated PRE packets never select either 
  let opened=0;const pool={connect:async()=>{opened++;throw Error("forbidden")}};
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope,authenticatePacket:async()=>true,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal});
  const r=await queue.claim([packet(1),packet(2),packet(1)],{owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
- assert.equal(r.status,"NO_DUE_WORK");assert.equal(r.conflictingMembers,1);assert.equal(r.rejected,3);assert.equal(opened,0);
+ assert.equal(r.status,"PRE_SIGNED_ROSTER_REJECTED");assert.equal(r.conflictingMembers,1);assert.equal(r.rejected,3);assert.equal(opened,0);
  const noTrust=await queue.claim([packet(1)],{owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});assert.equal(noTrust.status,"PRE_REVIEW_UNAVAILABLE");assert.equal(noTrust.claimed,0);assert.equal(opened,0);
 });
 
@@ -163,4 +163,29 @@ test("F048 S019/S040: cancelled PRE claim keeps uncertain mutation visible and k
   const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:c.signal});
   assert.equal((await tick()).status,status.includes("NO_REPLAY")?status:"PRE_STOPPED");assert.equal(preserves,0);
  }
+});
+
+test("F026/F048/S029: a valid signed PRE roster without independent field proof is HOLD, not zero due",async()=>{
+ const digest=x=>createHash("sha256").update(x).digest("hex");
+ const h=x=>x.repeat(64),keys=generateKeyPairSync("ed25519");
+ const policyInput=structuredClone(policyFixture);
+ policyInput.dispositions=policyInput.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ policyInput.review.dispositionsSha256=researchDigest(policyInput.dispositions);
+ const policy=loadPacketBPolicy(policyInput,researchDigest(policyInput.review));
+ const scope={manifestSha256:policy.review.manifestSha256,rightsSha256:policy.review.rightsSha256,approvedCodeSha:"c".repeat(40)};
+ const permit={manifestSha256:scope.manifestSha256,queryDigestSha256:h("a"),flightInstanceId:"leg:p5v1:fixture",horizon:"T-24h",selectedTNativeUtc:"2026-12-17T00:00:00.000Z",expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:h("b"),expectedReviewedSourceRightsSha256:scope.rightsSha256,maxPopulationStalenessSeconds:3600,runDayIndex:18,independentlyReviewedNativeTEvidenceSha256:h("d"),identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG"};
+ const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:scope.approvedCodeSha,witnessReview:{notUsedBeforeProof:true},prePermit:permit}));
+ let connections=0;
+ const port=()=>({connect:async()=>{connections++;throw Error("no database checkout before proof")}});
+ const queue=createProductionPreQueue({pool:port(),fragmentReader:port(),fragmentReaderLogin:"phase7_pre_reader_fixture",scope,authenticatePacket:async()=>true,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal,
+  sourcePool:port(),sourceReadTrust:{manifestSha256:scope.manifestSha256,rightsSha256:scope.rightsSha256},
+  fieldProofTrust:{policy:policyInput,policySha256:policy.reviewSha256,reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),reviewerFingerprintSha256:digest(keys.publicKey.export({type:"spki",format:"der"}))}});
+ const entry={bytes,packetSha256:digest(bytes)},cfg={owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120};
+ const r=await queue.claim([entry],cfg);
+ assert.equal(r.status,"PRE_PROOF_SELECTION_HELD");
+ assert.equal(r.selected,1);assert.equal(r.claimed,0);assert.equal(r.rejected,1);assert.equal(connections,0);
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[entry],...cfg,signal:new AbortController().signal});
+ const observed=await tick();
+ assert.equal(observed.status,"PRE_PROOF_SELECTION_HELD");
+ assert.equal(observed.selected,1);assert.equal(observed.claimed,0);assert.equal(observed.verified,0);assert.equal(connections,0);
 });

@@ -277,8 +277,8 @@ export function bindProtectedCollectorInputs(ports,inputs){
   if(x.t24ReviewerPublicKeyPem===undefined||!ports.has("WITNESS"))return unavailable;
   try{return {witnessPool:ports.get("WITNESS"),assertWitnessCommissioned:combined(ports,["WITNESS"],x.assertWitnessCommissioned)}}catch{return unavailable}
  };
- if(inputs.pre)bind("prepare",()=>{
-  const x=inputs.pre;
+ if(inputs.prepare)bind("prepare",()=>{
+  const x=inputs.prepare;
   return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:undefined,sourcePool:undefined,fragmentReader:undefined,assertEnrollmentCommissioned:combined(ports,["DAY_READER","PREPARE"],x.assertEnrollmentCommissioned)};
  });
  if(inputs.pre)bind("pre",()=>{
@@ -339,6 +339,9 @@ export function bindProtectedCollectorInputs(ports,inputs){
   try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
  }
  if(Object.keys(retention).length)out.retention=retention;
+ // The existing primary/private credentials are not authorized research
+ // retention actors. Never silently discard an explicitly requested lane.
+ if(inputs.retention&&Object.hasOwn(inputs.retention,"research")&&inputs.retention.research!==undefined)held.push("research_retention");
  return Object.freeze({configuration:Object.freeze(out),held:Object.freeze(held),releaseReady:false});
 }
 export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report,wait}){
@@ -346,7 +349,19 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
  try{
   const bound=bindProtectedCollectorInputs(ports,inputs);
   const result=await runProductionCollector({configuration:bound.configuration,signal,sessionDeadlineMs,report,wait});
-  return Object.freeze({...result,configurationHeld:bound.held,releaseReady:false});
+  // A missing protected role is not a successful no-work session. The
+  // independently bound lanes retain their original results; this only
+  // prevents a false clean aggregate when a requested role was refused.
+  const status=bound.held.length===0?result.status:
+   result.status==="NO_CONFIGURED_LANES"?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":
+   result.status==="RUNTIME_SESSION_STOPPED"?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":
+   result.status;
+  // An unavailable protected role must be visible in per-lane readiness,
+  // including an independently requested research-retention contract.
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const readiness={...result.readiness};
+  for(const name of bound.held)if(heldLane[name])readiness[heldLane[name]]="CONFIGURATION_HELD";
+  return Object.freeze({...result,status,readiness:Object.freeze(readiness),configurationHeld:bound.held,releaseReady:false});
  }finally{await ports.close()}
 }
 
@@ -413,7 +428,11 @@ export function summarizeAdmittedRetentionWake(lanes){
  const incident=values.some(x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.initialHardOverdue>0||x.hardOverdue>0||x.foreignHardOverdue>0||x.deletionStopUnresolved===true||x.invalid>0);
  // Verification alone does not establish applied deletion; missing due
  // inventory, invalid rows or deletion STOP must not become a clean wake.
- const held=values.some(x=>!["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status)||!Number.isSafeInteger(x.dueCount)||x.dueCount!==0||x.invalid>0||x.deletionStopUnresolved===true);
+ // A missing mandatory protected census field cannot prove a clean wake.
+ // Foreign hard-due inventory is separately reported as an incident, not
+ // assumed to belong to this lane or silently erased.
+ const clean=x=>["NO_DUE_WORK","RETENTION_VERIFY_ONLY"].includes(x.status)&&x.dueCount===0&&x.invalid===0&&x.deletionStopUnresolved===false&&x.hardOverdue===0&&Number.isSafeInteger(x.foreignHardOverdue)&&x.foreignHardOverdue>=0&&(x.providerCalls===undefined||x.providerCalls===0)&&(x.status!=="RETENTION_VERIFY_ONLY"||x.removed===undefined||x.removed===0);
+ const held=values.some(x=>!clean(x));
  const verifyOnly=values.some(x=>x.status==="RETENTION_VERIFY_ONLY");
  return Object.freeze({status:held?"RETENTION_WAKE_RECONCILIATION_REQUIRED":incident?"RETENTION_WAKE_DEADLINE_EVIDENCE":verifyOnly?"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION":"RETENTION_WAKE_COMPLETE",lanes:Object.freeze(lanes),providerCalls:0,phase6PaidGo:false});
 }

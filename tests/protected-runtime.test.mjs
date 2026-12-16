@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -119,22 +119,37 @@ test("F015/S040: private deletion follows verified clean primary, not parallel/u
  ])assert.equal(privateRetentionAfterVerifiedPrimary(bad),false);
 });
 test("F015/S040: independent retention wake reports held lanes and historical deadline evidence",()=>{
- const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:7};
+ const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:7,invalid:0,deletionStopUnresolved:false,hardOverdue:0,foreignHardOverdue:0};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_COMPLETE");
- const overdue={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
+ const overdue={...clean,lane:"PRIMARY_RETENTION",removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:overdue,PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
  // A lost per-tick incident flag must not erase actual initial hard overdue.
- const lostFlag={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2,hardOverdue:0,removed:2};
+ const lostFlag={...clean,lane:"PRIMARY_RETENTION",initialHardOverdue:2,removed:2};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:lostFlag}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
  // A contradictory no-due status with a positive due count cannot authorize
  // a clean outcome; keep the original readback for operator reconciliation.
  const inconsistent={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:1,removed:2};
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:inconsistent}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
- const verifyDue={lane:"PRIVATE_RETENTION",status:"RETENTION_VERIFY_ONLY",dueCount:7,hardOverdue:0,invalid:0};
+ const verifyDue={...clean,status:"RETENTION_VERIFY_ONLY",dueCount:7,removed:undefined};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyDue}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const verifyEmpty={...verifyDue,dueCount:0};
  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:clean,PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
+
+ // A sanitized success label cannot conceal missing STOP, invalid-row or
+ // hard-deadline fields; the original restricted reader must supply them.
+ for(const field of ["invalid","deletionStopUnresolved","hardOverdue","foreignHardOverdue"]){
+  const incomplete={...clean};delete incomplete[field];
+  assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:incomplete}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ }
+ for(const mutation of [
+  {invalid:1},{deletionStopUnresolved:true},{hardOverdue:1},{foreignHardOverdue:-1}
+ ])assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,...mutation}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:{...clean,status:"RETENTION_VERIFY_ONLY",removed:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,providerCalls:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ const foreignIncident={...clean,foreignHardOverdue:2};
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:foreignIncident}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{status:"NO_DUE_WORK",removed:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,deletionStopUnresolved:true}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
  const failed={lane:"PRIMARY_RETENTION",status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"};
@@ -171,16 +186,24 @@ test("C009: staged retention executable refuses clean branch without opening DB 
  assert.equal(r.stdout,"");
 });
 
-test("S019/W064: protected enrollment and preservation bind independently without peer credentials",async()=>{
+test("S019/W064: protected enrollment and preservation require explicit independent input and credentials",async()=>{
  const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}});
  const makePorts=pools=>({get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async()=>true,has:n=>Boolean(pools[n]),expectedLogin:()=> "phase7_pre_reader_fixture"});
- const inputs={pre:{assertEnrollmentCommissioned:async()=>true,assertPreCommissioned:async()=>true}};
- const enrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),inputs);
- assert.deepEqual(enrollment.held,["pre"]);assert.ok(enrollment.configuration.prepare);assert.equal(enrollment.configuration.pre,undefined);
+ const inputs={prepare:{assertEnrollmentCommissioned:async()=>true},pre:{assertPreCommissioned:async()=>true}};
+ const enrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),{prepare:inputs.prepare});
+ assert.deepEqual(enrollment.held,[]);assert.ok(enrollment.configuration.prepare);assert.equal(enrollment.configuration.pre,undefined);
  assert.equal(await enrollment.configuration.prepare.assertEnrollmentCommissioned(),true);
- const preservation=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),inputs);
- assert.deepEqual(preservation.held,["prepare"]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
+ const preservation=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),{pre:inputs.pre});
+ assert.deepEqual(preservation.held,[]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
  assert.equal(await preservation.configuration.pre.assertPreCommissioned(),true);
+ // A PRE-only request cannot implicitly use or even require the separate
+ // enrollment actor, including when that actor happens to be available.
+ const noAccidentalEnrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),{pre:inputs.pre});
+ assert.deepEqual(noAccidentalEnrollment.held,["pre"]);
+ assert.equal(noAccidentalEnrollment.configuration.prepare,undefined);
+ const both=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),inputs);
+ assert.deepEqual(both.held,[]);
+ assert.ok(both.configuration.prepare);assert.ok(both.configuration.pre);
 });
 
 test("W068/W075 S039: protected read-only recovery binds without paid or settlement credentials",async()=>{
@@ -285,10 +308,11 @@ test("C009/S009: exact SOURCE limits share role-plan pin; no commissioned child 
 });
 
 test("F015/S040: retention executable returns nonzero for held or historical deadline evidence",()=>{
+ const clean={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
  const exit=x=>retentionWakeExitCode(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:x}));
- assert.equal(exit({status:"NO_DUE_WORK",dueCount:0,removed:1}),0);
- assert.equal(exit({status:"RETENTION_VERIFY_ONLY",dueCount:0}),0);
- for(const x of [{status:"RETENTION_VERIFY_ONLY",dueCount:7},{status:"NO_DUE_WORK",dueCount:1},{status:"NO_DUE_WORK"},{status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2}])assert.equal(exit(x),2);
+ assert.equal(exit({...clean,removed:1}),0);
+ assert.equal(exit({...clean,status:"RETENTION_VERIFY_ONLY"}),0);
+ for(const x of [{...clean,status:"RETENTION_VERIFY_ONLY",dueCount:7},{...clean,dueCount:1},{status:"NO_DUE_WORK"},{...clean,initialHardOverdue:2},{...clean,invalid:1},{...clean,deletionStopUnresolved:true},{...clean,hardOverdue:1}])assert.equal(exit(x),2);
  assert.equal(retentionWakeExitCode({status:"UNKNOWN"}),2);
  const attempted=spawnSync(process.execPath,[new URL("../scripts/uv022-retention-runtime.mjs",import.meta.url).pathname,"--once"],{env:{PATH:process.env.PATH},encoding:"utf8"});
  assert.equal(attempted.status,2);assert.match(attempted.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
@@ -302,4 +326,38 @@ test("F048/S019: sparse private proof handoff cannot reach the restricted publis
  const result=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>{calls++;return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:2,insertAttempts:2}},signal,limit:4})();
  assert.equal(result.status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
  assert.equal(calls,0);assert.equal(result.published,0);
+});
+
+test("C009/S019: protected role-binding rejection is not a successful empty runtime",async()=>{
+ const plan=load({SOURCE_WRITE:contract});
+ const result=await runRoleBoundProductionCollector({
+  plan,env:{},actualCodeSha:code,inputs:{source:{}},
+  signal:new AbortController().signal,sessionDeadlineMs:100
+ });
+ assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.deepEqual(result.configurationHeld,["source"]);
+ assert.equal(result.releaseReady,false);
+ // The requested, unbound SOURCE lane must now be visible as held; it
+ // must never disappear into a successful empty session.
+ assert.deepEqual(Object.keys(result.readiness).filter(k=>result.readiness[k]!=="NOT_CONNECTED"),["SOURCE"]);
+ assert.equal(result.readiness.SOURCE,"CONFIGURATION_HELD");
+});
+
+// No research-retention credential or function is commissioned by this plan.
+// A bad requested lane is held while an independent eligible peer survives.
+test("S040: protected collector reports research retention hold without stealing primary authority",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("no live DB in offline regression")}});
+ const pools={PRIMARY_WRITER:pool(),PRIMARY_READER:pool()};
+ const ports={get:n=>{if(!pools[n])throw Error("role not available");return pools[n]},commission:async()=>true};
+ const input={retention:{primary:{assertCommissioned:async()=>true,intervalMs:100,limit:32,maxBatches:2},research:{intervalMs:100}}};
+ const bound=bindProtectedCollectorInputs(ports,input);
+ assert.deepEqual(bound.held,["research_retention"]);
+ assert.equal(bound.configuration.retention.primary.writer,pools.PRIMARY_WRITER);
+ assert.equal(bound.configuration.retention.primary.reader,pools.PRIMARY_READER);
+ const plan=load({SOURCE_WRITE:contract});
+ const result=await runRoleBoundProductionCollector({plan,env:{},actualCodeSha:code,inputs:{retention:{research:{intervalMs:100}}},signal:new AbortController().signal,sessionDeadlineMs:100});
+ assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.deepEqual(result.configurationHeld,["research_retention"]);
+ assert.equal(result.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ assert.equal(result.releaseReady,false);
 });

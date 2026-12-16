@@ -20,6 +20,20 @@ test("UV022 reports cannot leak flight identity, HTTP bodies, or arbitrary error
  assert.equal(Object.isFrozen(result),true);
 });
 
+test("C009/S040: sanitized terminal report retains only boolean protected-admission hold evidence",()=>{
+ const held=summarizeRuntimeResult("PRIMARY_RETENTION",{
+  status:"LANE_STOPPED",executionAdmissionHold:true,secret:"private",
+  executionAdmissionReason:"provider secret",privateFlightId:"leg:SECRET"
+ });
+ assert.equal(held.executionAdmissionHold,true);
+ assert.equal(Object.hasOwn(held,"executionAdmissionReason"),false);
+ assert.equal(JSON.stringify(held).includes("SECRET"),false);
+ for(const value of ["true",1,{},null]){
+  const malformed=summarizeRuntimeResult("PRIMARY_RETENTION",{status:"LANE_STOPPED",executionAdmissionHold:value});
+  assert.equal(Object.hasOwn(malformed,"executionAdmissionHold"),false);
+ }
+});
+
 test("UV022 unknown or malformed outcome is never reported as success",()=>{
  for(const raw of [null,undefined,{}, {status:"OK\nprivate"}, {status:""}, {status:42}]){
   assert.equal(summarizeRuntimeResult("PRE",raw).status,"UNVERIFIED_RESULT");
@@ -67,4 +81,23 @@ test("SOURCE uncertainty stops new groups but a known no-replay refusal preserve
   assert.deepEqual(calls,status==="HOLD_NO_REPLAY"?["a","b"]:["a"]);
   assert.equal(result.status,status==="HOLD_NO_REPLAY"?"COLLECTION_TICK_COMPLETE":"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
  }
+});
+
+test("F026/F048: PREPARE report preserves bounded enrollment missingness, not private identities",()=>{
+ const result=summarizeRuntimeResult("PREPARE",{
+  status:"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",selected:4,processed:2,
+  newlyRegistered:1,alreadyRegistered:1,rejected:1,memberHeld:1,
+  conflictingMembers:1,duplicate:1,acknowledgedInCurrentScan:1,
+  deferred:0,uncertain:1,flightInstanceId:"leg:SECRET",packetSha256:"f".repeat(64),
+  originalBody:Buffer.from("sensitive"),responseHash:"a".repeat(64)
+ });
+ assert.equal(result.status,"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD");
+ for(const [name,value] of Object.entries({selected:4,processed:2,newlyRegistered:1,alreadyRegistered:1,rejected:1,memberHeld:1,conflictingMembers:1,duplicate:1,acknowledgedInCurrentScan:1,deferred:0}))assert.equal(result[name],value);
+ for(const name of ["flightInstanceId","packetSha256","originalBody","responseHash"])assert.equal(Object.hasOwn(result,name),false);
+ assert.equal(JSON.stringify(result).includes("SECRET"),false);
+ const malformed=summarizeRuntimeResult("PREPARE",{
+  status:"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",
+  memberHeld:-1,conflictingMembers:1.5,duplicate:Infinity,acknowledgedInCurrentScan:"4"
+ });
+ for(const name of ["memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan"])assert.equal(Object.hasOwn(malformed,name),false);
 });
