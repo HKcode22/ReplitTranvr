@@ -99,6 +99,48 @@ test("S040/C009: runtime assembly keeps independently configured primary retenti
  assert.equal(run.readiness.SOURCE,"CONFIGURATION_HELD");
  assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
 });
+test("S040/C009: rejected protected retention commissioning cannot finish as a clean runtime",async()=>{
+ const c=new AbortController();let touches=0;
+ const forbidden={connect:async()=>{touches++;throw Error("protected connection must not be opened")}};
+ const primary={writer:forbidden,reader:{connect:forbidden.connect},assertCommissioned:async()=>false,limit:1,maxBatches:1,intervalMs:100};
+ const reports=[];
+ const run=await runProductionCollector({
+  configuration:{retention:{primary}},signal:c.signal,sessionDeadlineMs:500,
+  report:x=>{reports.push(x);c.abort()}
+ });
+ assert.equal(touches,0);
+ assert.deepEqual(reports.map(x=>x.status),["EXPIRY_COMMISSIONING_REQUIRED"]);
+ assert.equal(run.readiness.PRIMARY_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_EXECUTION_HOLD");
+ assert.equal(run.executionAdmissionHold,true);
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(run.lanes.PRIMARY_RETENTION.executionAdmissionHold,true);
+ assert.equal(run.releaseReady,false);
+});
+
+test("S019/S040: commissioning evidence survives later healthy ticks without blocking an independent lane",async()=>{
+ const {runLaneLoop,runCollectorLanes}=await import("../server/collection/worker.mjs");
+ const controller=new AbortController(),observed=[];
+ let checked=0;
+ const result=await runCollectorLanes({signal:controller.signal,wait:async()=>{},lanes:{
+  PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{
+   checked++;
+   if(checked===1)return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE"};
+   return {status:"NO_DUE_WORK",removed:0};
+  }},
+  PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
+ },report:(name,result)=>{
+  observed.push([name,result.status]);
+  if(checked>=2&&name==="PRIMARY_RETENTION")controller.abort();
+ }});
+ assert.equal(checked,2);
+ assert.ok(observed.some(([name,status])=>name==="PRE_REVIEW"&&status==="NO_DUE_WORK"));
+ assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(result.PRIMARY_RETENTION.executionAdmissionHold,true);
+ assert.equal(result.PRE_REVIEW.status,"LANE_STOPPED");
+ assert.equal(result.PRE_REVIEW.executionAdmissionHold,undefined);
+});
+
 test("C009: report contains aggregate status only, not private bytes, identifiers or arbitrary error",()=>{
  const x=summarizeRuntimeResult("POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,secret:"fixture",privateOriginal:{id:"secret"},outcomes:{PROVIDER_NO_CONTENT:2,"secret id":1}});
  assert.deepEqual(x,{lane:"POST_ACQUIRE",status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,outcomes:{PROVIDER_NO_CONTENT:2}});
