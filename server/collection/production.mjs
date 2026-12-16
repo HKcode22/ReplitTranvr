@@ -389,7 +389,23 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     return report(stop?"DELETION_STOP_RECORDED_NO_REPLAY":"DELETION_STOP_UNVERIFIED_NO_REPLAY");
    }
    seenRuns.add(batch.runId);removed+=batch.removed;batches++;
-   try{current=await status();}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+   // The exact sweep is independently receipt-verified. Only a read-only
+   // transport failure is retryable; a malformed census still holds this
+   // lane, as does a regressed clock or private claims count below.
+   let statusPayload;
+   try{statusPayload=await read("status",scope)}catch(e){
+    // Only positive transport/timeout/serialization evidence warrants a
+    // fresh read on the next wake. Privilege, missing function, invalid
+    // transaction/session and unknown exceptions remain hard holds.
+    const transient=new Set(["08000","08001","08003","08004","08006","08007","08P01","40001","40P01","53300","57014","57P01","57P02","57P03","ECONNRESET","ETIMEDOUT","EPIPE"]);
+    if(!transient.has(e?.code)){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+    // Never misreport the pre-sweep census as the current inventory.
+    return {status:"RETENTION_STATUS_UNAVAILABLE",removed,batches,
+     initialHardOverdue:before.hard,
+     deadlineEvidenceHold:deadlineEvidenceHold||Boolean(batch.remainingHardDueAtCutoff||batch.hardDueAtSweep),
+     predeadlineUnproven:predeadlineUnproven||(lane==="primary"&&batch.originalsCleared>0&&!Object.hasOwn(batch,"earliestClearedHardDeadlineUtc"))};
+   }
+   try{current=expiryStatus(lane,statusPayload);}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)||lane==="private"&&current.claims<batch.claimsPreserved){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(lane==="primary"){
     deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
