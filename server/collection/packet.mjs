@@ -484,19 +484,10 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  if(prior.state==="EXACT")return finish(prior,true,false);
  need(priorAt<expires,"BUNDLE_AUTHORITY_EXPIRED");
  await admit();
- // A positive prior read is required before consuming the existing
- // durable one-shot marker. An already exact row needs no marker at all.
- // If a marker already exists, only independent readback is permitted.
- if(claimAttempt!==undefined){
-  const disposition=await claimAttempt();
-  if(disposition==="HOLD")fail("BUNDLE_LIVE_ADMISSION_HELD");
-  need(["FRESH","RECONCILE_ONLY"].includes(disposition),"SETTLEMENT_ATTEMPT_DISPOSITION");
-  if(disposition==="RECONCILE_ONLY"){
-   const read=await readExactBundle(reader,v,false);
-   need(clock(read.observedAtUtc)>=priorAt,"BUNDLE_CLOCK_REGRESSION");
-   return finish(read,true,false);
-  }
- }
+ // A positive prior read and successful restricted writer preflight
+ // are required BEFORE consuming the existing durable one-shot marker.
+ // A transient writer checkout / BEGIN / actor / admission failure is
+ // known not to have attempted a bundle write; it must not strand T6.
  let ack=false,error=null,c,latestClock=priorAt,rollbackKnown=false;
  try{
   c=await writer.connect();
@@ -505,6 +496,21 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
   const at=await bundleActor(c,false,expires);
   need(at>=priorAt,"BUNDLE_CLOCK_REGRESSION");
   await admit();
+  // Last pre-insert boundary: preserve the durable one-shot marker.
+  // Its uncertain result authorizes ONLY exact independent readback;
+  // never issue a second INSERT based on a missing row.
+  if(claimAttempt!==undefined){
+   const disposition=await claimAttempt();
+   if(disposition==="HOLD")fail("BUNDLE_LIVE_ADMISSION_HELD");
+   need(["FRESH","RECONCILE_ONLY"].includes(disposition),"SETTLEMENT_ATTEMPT_DISPOSITION");
+   if(disposition==="RECONCILE_ONLY"){
+    await c.query("ROLLBACK");
+    rollbackKnown=true;c.release(true);c=null;
+    const read=await readExactBundle(reader,v,false);
+    need(clock(read.observedAtUtc)>=priorAt,"BUNDLE_CLOCK_REGRESSION");
+    return finish(read,true,false);
+   }
+  }
   insertAttempts++;
   const insert=await c.query("INSERT INTO "+bundleTable+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
   need(insert.rowCount===1,"BUNDLE_INSERT_COUNT");

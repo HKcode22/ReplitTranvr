@@ -701,12 +701,17 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
  const bundlePool=role=>{const p=new pg.Pool({...config,user:role,password:"uv022_bundle_fixture_only",max:1});pools.push(p);return p};
  const bw=bundlePool("phase7_bundle_writer_prod20261120"),br=bundlePool("phase7_bundle_reader_prod20261120");
+ let writerConnections=0;
+ const transientBundleWriter={connect:async()=>{
+  if(++writerConnections===1)throw Error("temporary restricted bundle-writer checkout");
+  return bw.connect();
+ }};
  let authorizationReads=0,bundleReadConnections=0;
  const transientBundleReader={connect:async()=>{
   if(++bundleReadConnections===1)throw Error("temporary bundle pre-read outage");
   return br.connect();
  }};
- const selection=makeSelector(async()=>{if(++authorizationReads===1)throw Error("temporary pre-marker authorization outage");return true}),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:transientBundleReader,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const selection=makeSelector(async()=>{if(++authorizationReads===1)throw Error("temporary pre-marker authorization outage");return true}),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:transientBundleReader,writer:transientBundleWriter,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
  const held=await settle.tick();
  assert.equal(held.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(held.pending,0);assert.equal(held.outcomes.POST_SETTLEMENT_AUTHORITY_HELD,1);assert.equal(authorizationReads,0);
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
@@ -720,7 +725,7 @@ try{
   assert.equal(settled.pending,0);
   assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
  }
- assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);assert.equal(authorizationReads,2);
+ assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);assert.equal(authorizationReads,2);assert.equal(writerConnections,3);
  console.log("UV022_AUTHENTIC_PRE_MARKER_AUTHORIZATION_OUTAGE_RECOVERS_SAME_LANE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
  const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,actualApproval.approvalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
