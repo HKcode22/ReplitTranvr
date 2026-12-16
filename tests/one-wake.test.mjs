@@ -401,3 +401,20 @@ test("C009/F048: concurrent peers cannot replace an admitted wake capability",as
  const out=await runOneWakeLanes({lanes,signal:signal()});
  assert.equal(original,1);assert.equal(replacement,0);assert.equal(out.lanes.PRE.verified,1);
 });
+
+test("F015/S040: verify-only Phase7 research census with due data never reports a clean wake",async()=>{
+ let pre=0;
+ const due=await runOneWakeLanes({signal:signal(),lanes:{
+  RESEARCH_RETENTION:{tick:async()=>({status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",dueCount:3,providerCalls:0})},
+  PRE:{tick:async()=>{pre++;return {status:"PRE_TICK_COMPLETE",verified:1,providerCalls:0}}}
+ }});
+ assert.equal(pre,1);
+ assert.equal(due.lanes.PRE.verified,1);
+ assert.equal(due.lanes.RESEARCH_RETENTION.dueCount,3);
+ assert.equal(due.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ const empty=await runOneWakeLanes({signal:signal(),lanes:{
+  RESEARCH_RETENTION:{tick:async()=>({status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",dueCount:0,providerCalls:0})}
+ }});
+ assert.equal(empty.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(empty.scientificAcceptance,false);
+});

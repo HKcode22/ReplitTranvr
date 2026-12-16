@@ -70,9 +70,14 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,preAttes
    let commissioned=false;
    try{commissioned=await x.assertCommissioned()===true}catch{/* refusal */}
    if(!commissioned||signal.aborted)return {status:"P7_EXPIRY_COMMISSIONING_REQUIRED",providerCalls:0};
-   return runP7ExpiryOnce(x.reader,writing?x.writer:undefined,x.mode,{
+   const result=await runP7ExpiryOnce(x.reader,writing?x.writer:undefined,x.mode,{
     signal,limit:x.limit,maxBatches:x.maxBatches,maxDurationMs:x.maxDurationMs
    });
+   const a=result.after,dueCount=a?.dueLinks+a?.dueBundles+a?.dueFragments;
+   need(Number.isSafeInteger(dueCount)&&dueCount>=0,"RESEARCH_EXPIRY_READBACK_COUNT");
+   // A verified read-only census with due inventory is not successful
+   // deletion. Expose only aggregate counts, not restricted row IDs.
+   return Object.freeze({...result,dueCount});
   }})};
  });
  return Object.freeze({lanes:Object.freeze(lanes),readiness:Object.freeze(readiness),configuredCore:[...core].filter(n=>Object.hasOwn(lanes,n)).length,coreExpected:core.size,releaseReady:false});

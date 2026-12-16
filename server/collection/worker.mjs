@@ -24,6 +24,7 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
     "conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing",
     "verifiedWithoutQueueAck","pendingExactReadback","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays"].some(k=>positive(x[k]))||
    (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x[k])))||
+   (x.status==="P7_EXPIRY_VERIFY_ONLY_NO_GO"&&positive(x.dueCount))||
    (x.outcomes&&typeof x.outcomes==="object"&&Object.entries(x.outcomes)
     .some(([name,n])=>positive(n)&&unresolvedWorkerStatus(name)))===true;
  }
