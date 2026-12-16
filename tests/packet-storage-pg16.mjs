@@ -87,6 +87,16 @@ try{
  assert.equal(fragmentsOnly.uniquePreRows,2);assert.equal(fragmentsOnly.conditionalEnvelopeRows,0);assert.equal(fragmentsOnly.storageReadbackVerified,true);
  const bundlesOnly=await auditRetainedResearch({...jointArgs,references:[],fragmentReader:undefined,expectedLogin:undefined});
  assert.equal(bundlesOnly.uniquePreRows,2);assert.equal(bundlesOnly.conditionalEnvelopeRows,1);assert.equal(bundlesOnly.storageReadbackVerified,true);
+ // Cancellation after an independently read PRE snapshot must not open
+ // the second actor or return a falsely complete aggregate.
+ const auditStop=new AbortController();let cancelledBundleOpens=0;
+ const cancellingFragments={connect:async()=>{
+  const c=await retainedReader.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+   const r=await c.query(sql,args);if(sql==="ROLLBACK")auditStop.abort();return r;
+  }};
+ }};
+ await assert.rejects(auditRetainedResearch({...jointArgs,fragmentReader:cancellingFragments,bundleReader:{connect:async()=>{cancelledBundleOpens++;return reader.connect()}},signal:auditStop.signal}),/RESEARCH_INVENTORY_FRAGMENT_HOLD/);
+ assert.equal(cancelledBundleOpens,0);
  console.log("UV022_AUTHENTIC_P7_JOINT_RETAINED_INVENTORY_PARTIAL_NO_SOURCE_NO_PROVIDER_PASS");
  const read=(await db.query("SELECT bundle_sha256,payload_bytes,row_count FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[group])).rows[0];assert.equal(read.bundle_sha256,h(read.payload_bytes));assert.equal(read.payload_bytes.toString(),x.bytes);assert.equal(read.row_count,2);
  const bad=structuredClone(x.bundle);bad.packet.packetId=randomUUID();bad.conditional.rows[0].value=2;const bytes=Buffer.from(JSON.stringify(bad));

@@ -472,14 +472,24 @@ test("S040: separate research expiry role projections require exact reviewed mod
  assert.throws(()=>load({RESEARCH_EXPIRY_READER:{...roleContract,actor:"RETENTION_READER"}}),/ROLE_ALIAS/);
 });
 
-test("P7-0/C008: joint research role exposes only two existing read actors",async()=>{
- const selected=[],pool=()=>({connect:async()=>{throw Error("must not connect")}}),pools={FRAGMENT_READER:pool(),BUNDLE_READER:pool()};
- const ports={get:n=>{selected.push(n);return pools[n]},commission:async()=>false,expectedLogin:()=> "phase7_fixture_pre_reader"};
- const signal=new AbortController().signal;
- const read=bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{policy:{},assertCommissioned:async()=>false},signal);
- assert.deepEqual(selected,["FRAGMENT_READER","BUNDLE_READER"]);
- await assert.rejects(read({references:[{}],entries:[{}],conditionalPolicySha256:H("1"),writer:pool()}),/BUNDLE_ROLE_ADMISSION/);
- await assert.rejects(read({references:[],entries:[{}],conditionalPolicySha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
- await assert.rejects(read({references:[{}],entries:[{}],conditionalPolicySha256:H("1")}),/RESEARCH_INVENTORY_SCOPE/);
- assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{policy:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+test("P7-0/C008: protected research audit pins policy and selects only requested read actors",async()=>{
+ const signal=new AbortController().signal,config={policy:{},assertCommissioned:async()=>false,conditionalPolicySha256:H("1")};
+ for(const [inventoryScope,names,references,entries] of [
+  ["FRAGMENTS_ONLY",["FRAGMENT_READER"],[{}],[]],
+  ["BUNDLES_ONLY",["BUNDLE_READER"],[],[{}]],
+  ["JOINT",["FRAGMENT_READER","BUNDLE_READER"],[{}],[{}]]
+ ]){
+  const selected=[],pools=Object.fromEntries(names.map(n=>[n,{connect:async()=>{throw Error("must not connect")}}]));
+  const ports={get:n=>{selected.push(n);if(!pools[n])throw Error("unexpected role");return pools[n]},commission:async()=>false,expectedLogin:()=> "phase7_fixture_pre_reader"};
+  const read=bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{...config,inventoryScope},signal);
+  assert.deepEqual(selected,names);
+  await assert.rejects(read({references,entries,conditionalPolicySha256:H("2")}),/BUNDLE_ROLE_ADMISSION/);
+  await assert.rejects(read({references,entries,writer:{}}),/BUNDLE_ROLE_ADMISSION/);
+  await assert.rejects(read({references:[],entries:[]}),/BUNDLE_ROLE_ADMISSION/);
+  await assert.rejects(read({references,entries}),/RESEARCH_INVENTORY_SCOPE/);
+  assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{...config,inventoryScope,liveAdmission:async()=>true},signal),/RESEARCH_INVENTORY_CONFIG/);
+ }
+ const ports={get:()=>{throw Error("must not open")},commission:async()=>false};
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{...config,inventoryScope:"JOINT",conditionalPolicySha256:"not-a-pin"},signal),/RESEARCH_INVENTORY_CONFIG/);
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"AUDIT_RETAINED_RESEARCH",{...config,inventoryScope:"ALL"},signal),/RESEARCH_INVENTORY_CONFIG/);
 });
