@@ -9,6 +9,7 @@ on:
     paths:
       - '.github/workflows/uv022-offline.yml'
       - '.github/workflows/phase5-one-signed-day-source-child-dispatch.yml'
+      - '.github/workflows/phase5-primary-fids-expiry-no-provider.yml'
       - 'server/collection/**'
       - 'scripts/uv022-*.mjs'
       - 'scripts/uv022-integration-plan.sh'

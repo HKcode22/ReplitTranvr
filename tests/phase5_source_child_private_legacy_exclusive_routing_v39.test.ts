@@ -27,6 +27,12 @@ const getMode=(block:string)=>{
  if(!modes.length)return null;
  return {condition:cond,modes};
 };
+const uv022PullRequestPaths=()=>{
+ const start=uv022Workflow.indexOf("\n  pull_request:\n");
+ const end=uv022Workflow.indexOf("\npermissions:",start);
+ if(start<0||end<0)return [];
+ return [...uv022Workflow.slice(start,end).matchAll(/^      - '([^']+)'$/gm)].map(x=>x[1]);
+};
 describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
  it("requires exact false for checkout-local, exact true for protected private",()=>{
   const a=getMode(job(LEGACY)),b=getMode(job(PRIVATE));
@@ -148,13 +154,16 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
    "if(out.uv022ExecutionHold===true)process.exitCode=2;");
  });
  it("runs the UV022 full-main checks when any protected runtime entrypoint changes",()=>{
+  const paths=uv022PullRequestPaths();
+  expect(paths.length).toBeGreaterThan(0);
   for(const path of [
-   "'.github/workflows/phase5-one-signed-day-source-child-dispatch.yml'",
-   "'scripts/uv022-*.mjs'",
-   "'scripts/uv022-integration-plan.sh'",
-   "'scripts/v39_phase6_private_source_one_original_child_github_v39.mjs'",
-   "'tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts'"
-  ])expect(uv022Workflow).toContain("      - "+path);
+   ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",
+   ".github/workflows/phase5-primary-fids-expiry-no-provider.yml",
+   "scripts/uv022-*.mjs",
+   "scripts/uv022-integration-plan.sh",
+   "scripts/v39_phase6_private_source_one_original_child_github_v39.mjs",
+   "tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts"
+  ])expect(paths).toContain(path);
   expect(uv022Workflow).toContain("node --check scripts/v39_phase6_private_source_one_original_child_github_v39.mjs");
  });
 });
