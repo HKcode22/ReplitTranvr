@@ -31,8 +31,8 @@ const entrypoints=["README.md","GOVERNANCE.md","data-collection/governingDocumen
  "data-collection/CURRENT_GOVERNANCE/PROVENANCE.md"];
 for(const page of entrypoints){
  const text=readFileSync(resolve(page),"utf8");
- for(const [,link] of text.matchAll(/\\[[^\\]\\n]*\\]\\(([^)\\n]+)\\)/g)){
-  const path=link.trim().split(/\\s+"/)[0].split("#")[0].split("?")[0];
+ for(const [,link] of text.matchAll(/\[[^\]\n]*\]\(([^)\n]+)\)/g)){
+  const path=link.trim().split(/\s+"/)[0].split("#")[0].split("?")[0];
   if(!path||/^[a-z][a-z0-9+.-]*:/i.test(path)||path.startsWith("//"))continue;
   if(!existsSync(resolve(dirname(resolve(page)),decodeURIComponent(path))))
    throw Error("UV022_GOVERNANCE_BROKEN_ENTRYPOINT_LINK_"+page+"_"+path);
