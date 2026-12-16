@@ -215,7 +215,7 @@ test("T059 actual protected SOURCE workflow projects conditional public verifier
   return workflow.slice(start,end<0?undefined:end);
  };
  const keys=["P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256","P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64"];
- for(const name of ["Validate native PRE publication readiness BEFORE SOURCE (NONPAID)","Review and publish later PRE using existing private registry (NONPAID, separately approved)"]){
+ for(const name of ["Validate native PRE publication readiness before PRE work (NONPAID)","Review and publish later PRE using existing private registry (NONPAID, separately approved)"]){
   const s=step(name);
   for(const k of keys)assert.ok(s.includes("          "+k+": ${{ secrets."+k+" }}"),name+" missing "+k);
   assert.match(s,/AERODATABOX_API_KEY: ''/);
