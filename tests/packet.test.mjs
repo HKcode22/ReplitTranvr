@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,canonicalResearchBytes,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle,persistProtectedReviewedSettlement} from "../server/collection/packet.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -183,6 +183,34 @@ test("W075/F048/S019: cancellation after one verified Packet B readback retains 
  assert.equal(writerOpens,0);
 });
 
+test("F042/S014: protected reviewed storage accepts exact legacy continuous candidate without weakening scientific verification",async()=>{
+ const packetId=randomUUID(),bundle={schema:"v39.phase7.durable-derived-bundle.v1",
+  packet:{schema:"v39.phase6.phase7-derived-release-packet.v1",packetId,contractVersion:contract.version,featureDictionarySha256:contract.featureDictionarySha256,rows:[{opaque:"already independently verified"}]},
+  paired:{opaque:"verified upstream"},continuous:{opaque:"verified upstream"}};
+ const bytes=canonicalResearchBytes(bundle),candidate={bytes,bundleSha256:researchDigest(bundle),packetId,rowCount:1,researchExpiryUtc:contract.researchExpiryUtc,approvalSha256:h("legacy independent approval")};
+ let writerOpens=0,readerOpens=0;
+ const writer={connect:async()=>{writerOpens++;throw Error("exact readback must not open writer")}};
+ const reader={connect:async()=>{readerOpens++;return {release:x=>assert.equal(x,true),query:async(sql,args)=>{
+  if(sql.startsWith("SELECT clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
+  if(sql.startsWith("SELECT bundle_sha256")){assert.deepEqual(args,[packetId]);return {rowCount:1,rows:[{bundle_sha256:candidate.bundleSha256,approval_sha256:candidate.approvalSha256,row_count:1,research_expiry_utc:new Date(candidate.researchExpiryUtc),payload_bytes:Buffer.from(bytes)}]}}
+  return {rowCount:0,rows:[]};
+ }}}};
+ const r=await persistProtectedReviewedSettlement({writer,reader,contract,candidate,authorityExpiresAtUtc:contract.researchExpiryUtc,observedAtUtc:iso(Date.now()-1000),signal:new AbortController().signal});
+ assert.equal(r.reused,true);assert.equal(r.databaseWrites,0);assert.equal(r.insertAttempts,0);assert.equal(writerOpens,0);assert.equal(readerOpens,1);
+});
+test("F042/S004: protected reviewed storage rejects unknown schema and candidate drift before any database checkout",async()=>{
+ const pool={connect:async()=>{throw Error("must reject before checkout")}},packetId=randomUUID();
+ const base={schema:"v39.phase7.durable-derived-bundle.v1",packet:{schema:"v39.phase6.phase7-derived-release-packet.v1",packetId,contractVersion:contract.version,featureDictionarySha256:contract.featureDictionarySha256,rows:[{}]},paired:{},continuous:{}};
+ for(const mutate of [
+  b=>{b.schema="v39.phase7.unreviewed-raw.v1"},
+  b=>{b.packet.contractVersion="wrong"},
+  b=>{b.packet.rows.push({})}
+ ]){
+  const b=structuredClone(base);mutate(b);const bytes=canonicalResearchBytes(b);
+  const candidate={bytes,bundleSha256:researchDigest(b),packetId,rowCount:1,researchExpiryUtc:contract.researchExpiryUtc,approvalSha256:h("approval")};
+  await assert.rejects(persistProtectedReviewedSettlement({writer:pool,reader:pool,contract,candidate,authorityExpiresAtUtc:contract.researchExpiryUtc,observedAtUtc:iso(Date.now()-1000),signal:new AbortController().signal}),/UV022_PACKET_B_PROTECTED_SETTLEMENT_/);
+ }
+});
 test("W075/F048: consumed settlement marker cannot authorize another terminal command or a cancelled insert",async()=>{
  const s=scope("T-6h"),f=stored(buildCanonicalPreFragment(policy,s,[]),randomUUID());
  const bundle=buildStandaloneConditionalBundle(policy,f,{policySha256:h("policy"),reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre"),postReceiptSha256:h("post"),preCommitReceiptSha256:h("commit"),committedPostScopeSha256:h("scope"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing"),originalPacketSha256:f.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:0}).bundle;

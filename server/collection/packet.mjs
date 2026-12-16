@@ -706,18 +706,39 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  const v=Object.freeze({...validateCanonicalConditionalBundle(policy,bundle),approvalSha256});
  return settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal,claimAttempt});
 }
-// The existing protected receipt verifier remains the authority for
-// witnessed and standalone POST. This adapter accepts its exact already
-// validated candidate (never raw source or an unauthenticated review).
-// Recheck contract, canonical bytes and all metadata before opening roles.
-export async function persistProtectedConditionalSettlement({writer,reader,contract,candidate,authorityExpiresAtUtc,observedAtUtc,signal}){
+// The existing protected receipt/review verifier remains the scientific
+// authority. This boundary receives only its frozen candidate and performs
+// mechanical contract/canonical-byte/storage checks before opening roles.
+function validateProtectedReviewedCandidate(contract,candidate,conditionalOnly=false){
  checkContract(contract);
- need(exact(candidate,["bytes","bundleSha256","packetId","rowCount","researchExpiryUtc","approvalSha256"])&&typeof candidate.bytes==="string"&&Buffer.byteLength(candidate.bytes)<=196608&&sha(candidate.approvalSha256),"PROTECTED_SETTLEMENT_CANDIDATE");
- const v=Object.freeze({...validateConditionalBundleForContract(contract,JSON.parse(candidate.bytes)),approvalSha256:candidate.approvalSha256});
- need(["bytes","bundleSha256","packetId","rowCount","researchExpiryUtc"].every(k=>candidate[k]===v[k]),"PROTECTED_SETTLEMENT_CANDIDATE_DRIFT");
- // Legacy receiver's exact signed authority expires at the supplied
- // earlier source/review bound; readback may survive that write deadline.
- // No separate marker is invented for the existing immutable-key owner.
+ need(exact(candidate,["bytes","bundleSha256","packetId","rowCount","researchExpiryUtc","approvalSha256"])&&
+  typeof candidate.bytes==="string"&&sha(candidate.bundleSha256)&&uuid(candidate.packetId)&&
+  Number.isSafeInteger(candidate.rowCount)&&candidate.rowCount>=1&&candidate.rowCount<=100000&&
+  candidate.researchExpiryUtc===contract.researchExpiryUtc&&sha(candidate.approvalSha256),"PROTECTED_SETTLEMENT_CANDIDATE");
+ let b;try{b=JSON.parse(candidate.bytes)}catch{fail("PROTECTED_SETTLEMENT_CANDIDATE")}
+ let v,maxBytes;
+ if(b?.schema==="v39.phase7.conditional-schedule-derived-bundle.v1"){
+  v=validateConditionalBundleForContract(contract,b);maxBytes=196608;
+ }else{
+  need(!conditionalOnly&&exact(b,["schema","packet","paired","continuous"])&&b.schema==="v39.phase7.durable-derived-bundle.v1","PROTECTED_SETTLEMENT_SCHEMA");
+  const x=b.packet;
+  need(exact(x,["schema","packetId","contractVersion","featureDictionarySha256","rows"])&&
+   x.schema==="v39.phase6.phase7-derived-release-packet.v1"&&uuid(x.packetId)&&
+   x.contractVersion===contract.version&&x.featureDictionarySha256===contract.featureDictionarySha256&&
+   Array.isArray(x.rows)&&x.rows.length>=1&&x.rows.length<=100000,"PROTECTED_SETTLEMENT_PACKET");
+  const bytes=canonicalResearchBytes(b);maxBytes=32*1024*1024;
+  v=Object.freeze({packetId:x.packetId,bytes,bundleSha256:createHash("sha256").update(bytes).digest("hex"),
+   rowCount:x.rows.length,researchExpiryUtc:contract.researchExpiryUtc});
+ }
+ need(Buffer.byteLength(candidate.bytes)<=maxBytes&&candidate.bytes===v.bytes&&
+  ["bundleSha256","packetId","rowCount","researchExpiryUtc"].every(k=>candidate[k]===v[k]),"PROTECTED_SETTLEMENT_CANDIDATE_DRIFT");
+ return Object.freeze({...v,approvalSha256:candidate.approvalSha256});
+}
+async function persistProtectedReviewed({writer,reader,contract,candidate,authorityExpiresAtUtc,observedAtUtc,signal,conditionalOnly=false}){
+ const v=validateProtectedReviewedCandidate(contract,candidate,conditionalOnly);
+ // Legacy receiver's exact signed/reviewed authority expires at the supplied
+ // existing bound. Readback may survive that write deadline; no new grant,
+ // approval, source mapping or durable marker is invented here.
  try{
   const receipt=await settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc:observedAtUtc,authorityExpiresAtUtc,signal,liveAdmission:async()=>!signal.aborted,allowExpiredReadback:true});
   return Object.freeze({reused:receipt.status==="CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY",observedAtUtc:receipt.observedAtUtc,databaseWrites:receipt.databaseWrites,insertAttempts:receipt.insertAttempts,commitAcknowledged:receipt.commitAcknowledged,independentlyReadBack:true});
@@ -725,6 +746,17 @@ export async function persistProtectedConditionalSettlement({writer,reader,contr
   if(e?.message==="UV022_PACKET_B_BUNDLE_CLOCK_REGRESSION")fail("COMPLETED_CLOCK_REGRESSION");
   throw e;
  }
+}
+// Backward-compatible conditional-only owner boundary.
+export async function persistProtectedConditionalSettlement(input){
+ return persistProtectedReviewed({...input,conditionalOnly:true});
+}
+// F042/S014: same restricted V0116 transaction for independently verified
+// continuous durable bundles and conditional schedule bundles. This function
+// deliberately does NOT validate scientific target semantics; the existing
+// independent verifier must have produced the exact frozen candidate first.
+export async function persistProtectedReviewedSettlement(input){
+ return persistProtectedReviewed(input);
 }
 async function settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal,claimAttempt,allowExpiredReadback=false}){
  const approvalSha256=v.approvalSha256,reviewed=clock(reviewedAtUtc),expires=Math.min(clock(authorityExpiresAtUtc),clock(v.researchExpiryUtc));
