@@ -537,7 +537,7 @@ test("S040: continuous private expiry never runs without an independently verifi
    wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
    report:(name,v)=>{observed.push([name,v.status]);if(name==="PRIVATE_RETENTION")stop.abort()}});
   assert.equal(privateCalls,0,primaryReceipt?.status??"no primary lane");
-  assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+  assert.equal(out.PRIVATE_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
   assert.ok(observed.some(([n,s])=>n==="PRIVATE_RETENTION"&&s==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD"));
   assert.ok(primaryCalls<=1);
  }
