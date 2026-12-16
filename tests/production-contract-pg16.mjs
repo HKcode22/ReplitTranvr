@@ -627,6 +627,53 @@ try{
  assert.equal(routePublisherClosed,2,"detached route publisher role closes after each independently verified handoff");
  assert.deepEqual(routePublisherGets,["DAY_READER","REVIEW_PUBLISHER"]);
  assert.ok(routePublisherRoles.length>0&&routePublisherRoles.every(names=>JSON.stringify(names)==='["DAY_READER","REVIEW_PUBLISHER"]'));
+ // Reproduce a lost COMMIT acknowledgement after PostgreSQL has committed
+ // the exact signed route. The publisher must verify it through its separate
+ // reader, return one reconciled receipt, and never issue a second INSERT.
+ const reconciledRequestSha=hash("synthetic detached route lost-commit acknowledgement"),reconciledRoute={...postRoute,requestSha256:reconciledRequestSha},
+  reconciledReview={...postReview,requestSha256:reconciledRequestSha},reconciledInput={...postInput,route:reconciledRoute,
+   wire:{review:reconciledReview,signatureBase64:sign(null,detachedPostReviewPreimage(reconciledReview),postKeys.privateKey).toString("base64")}},
+  reconciledRef={...routeRef,requestSha256:reconciledRequestSha};
+ let routeInsertAttempts=0,routeCommitAttempts=0,routeRollbackAfterCommit=0;
+ const lostRouteAckPool={connect:async()=>{
+  const c=await privateReader.publisherPool.connect();let commitExecuted=false;
+  return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(/^INSERT INTO phase6_private\.frozen_native_packet_v39/i.test(sql))routeInsertAttempts++;
+   if(sql==="ROLLBACK"&&commitExecuted)routeRollbackAfterCommit++;
+   const result=await c.query(sql,args);
+   if(sql==="COMMIT"){routeCommitAttempts++;commitExecuted=true;throw Error("fixture lost detached route COMMIT ACK")}
+   return result;
+  }};
+ }};
+ const lostRoutePort=bindProtectedConditionalBundleRole({
+  get:name=>name==="DAY_READER"?privateReader.pool:name==="REVIEW_PUBLISHER"?lostRouteAckPool:undefined,
+  expectedLogin:name=>name==="DAY_READER"?privateReader.login:name==="REVIEW_PUBLISHER"?privateReader.publisherLogin:undefined,
+  commission:async names=>names.length===2&&names[0]==="DAY_READER"&&names[1]==="REVIEW_PUBLISHER"
+ },"PUBLISH_DETACHED_POST_ROUTE",{trust:routeArchive.trust,references:[reconciledRef],assertCommissioned:async()=>true},routeSignal);
+ const reconciledPublication={reference:{runDayIndex:reconciledRef.runDayIndex,requestSha256:reconciledRef.requestSha256,githubRunId:reconciledRef.githubRunId},input:reconciledInput};
+ const reconciledRouteReceipt=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",
+  port:{run:lostRoutePort,close:async()=>{}},routePublication:reconciledPublication,limit:1,signal:routeSignal});
+ assert.equal(reconciledRouteReceipt.status,"POST_ROUTE_RECONCILED_VERIFIED",JSON.stringify(reconciledRouteReceipt));
+ assert.equal(reconciledRouteReceipt.verified,true);assert.equal(reconciledRouteReceipt.insertAttempted,true);assert.equal(reconciledRouteReceipt.commitAcknowledged,false);
+ assert.equal(routeInsertAttempts,1);assert.equal(routeCommitAttempts,1);assert.equal(routeRollbackAfterCommit,1);
+ let recoveredInsertAttempts=0;
+ const recoveredRoutePool={connect:async()=>{
+  const c=await privateReader.publisherPool.connect();
+  return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(/^INSERT INTO phase6_private\.frozen_native_packet_v39/i.test(sql))recoveredInsertAttempts++;
+   return c.query(sql,args);
+  }};
+ }};
+ const recoveredRoutePort=bindProtectedConditionalBundleRole({
+  get:name=>name==="DAY_READER"?privateReader.pool:name==="REVIEW_PUBLISHER"?recoveredRoutePool:undefined,
+  expectedLogin:name=>name==="DAY_READER"?privateReader.login:name==="REVIEW_PUBLISHER"?privateReader.publisherLogin:undefined,
+  commission:async names=>names.length===2&&names[0]==="DAY_READER"&&names[1]==="REVIEW_PUBLISHER"
+ },"PUBLISH_DETACHED_POST_ROUTE",{trust:routeArchive.trust,references:[reconciledRef],assertCommissioned:async()=>true},routeSignal);
+ const reconciledAgain=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",
+  port:{run:recoveredRoutePort,close:async()=>{}},routePublication:reconciledPublication,limit:1,signal:routeSignal});
+ assert.equal(reconciledAgain.status,"POST_ROUTE_ALREADY_VERIFIED");assert.equal(reconciledAgain.verified,true);
+ assert.equal(recoveredInsertAttempts,0,"recovered route must not repeat its insert");
+ console.log("UV022_AUTHENTIC_PG16_DETACHED_ROUTE_LOST_COMMIT_ACK_READBACK_NO_RETRY_PASS");
  const postRouteReadSql=[];
  const postRouteReaderPool={connect:async()=>{
   const c=await privateReader.pool.connect();
