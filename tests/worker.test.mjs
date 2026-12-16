@@ -438,3 +438,16 @@ test("C009/S019: a later healthy wake cannot erase an earlier read-only admissio
  assert.equal(n,2);
  assert.deepEqual(result,{status:"LANE_STOPPED",executionAdmissionHold:true});
 });
+
+test("F048: opaque paid SOURCE callback cannot spoof safe pre-reservation failure status",async()=>{
+ const calls=[];
+ const result=await collectionTick({
+  readDueOriginals:async()=>["opaque","later"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async row=>{calls.push(row.opportunityId);return {status:"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY"};}
+ },{limit:2,parallelism:1,signal:signal()});
+ assert.deepEqual(calls,["opaque"]);
+ assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1});
+ assert.equal(result.processed,1);
+ assert.equal(Object.hasOwn(result,"executionAdmissionHold"),false);
+});
