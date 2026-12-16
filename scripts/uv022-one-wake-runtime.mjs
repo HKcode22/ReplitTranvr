@@ -5,7 +5,7 @@
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-import {loadProtectedRolePlan} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort} from "../server/collection/protected-runtime.mjs";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
 const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 
@@ -13,9 +13,13 @@ const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 // an automatic rerun or an unrelated workflow. This is in addition to the
 // live per-lane database/rights/STOP checks, never a substitute for them.
 const ownerWorkflows=Object.freeze({
- "phase5-one-signed-day-source-child-dispatch.yml":Object.freeze({events:["workflow_dispatch"],lanes:["source","prepare","pre","preReview","preAttestation"]}),
- "phase5-cd-github-bounded-pre-tick.yml":Object.freeze({events:["schedule","workflow_dispatch"],lanes:["prepare","pre","preReview","preAttestation"]}),
- "phase5-one-signed-future-post-v0083-main-manual.yml":Object.freeze({events:["workflow_dispatch"],lanes:["post","postRecovery","postReview","postSettlement"]})
+ // Paid children keep their exact existing one-original admission. Do not
+ // give them a broader due-query scanner merely because the host matches.
+ // Signers/publishers use separate projected role processes below.
+ "phase5-one-signed-day-source-child-dispatch.yml":Object.freeze({events:["workflow_dispatch"],lanes:["prepare","pre"]}),
+ "phase5-cd-github-bounded-pre-tick.yml":Object.freeze({events:["schedule","workflow_dispatch"],lanes:["prepare","pre"]}),
+ "phase5-one-signed-future-post-v0083-main-manual.yml":Object.freeze({events:["workflow_dispatch"],lanes:["postRecovery","postSettlement"]}),
+ "phase6-stored-post-recovery-no-provider.yml":Object.freeze({events:["schedule","workflow_dispatch"],lanes:["postRecovery","postSettlement"]})
 });
 export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
  if(!env||!laneInputs||typeof laneInputs!=="object"||Array.isArray(laneInputs))return false;
@@ -51,6 +55,47 @@ export async function executeUv022ProtectedOneWake({planBase64,planSha256,actual
  if(!admitted)return Object.freeze({status:"ONE_WAKE_OWNER_ADMISSION_HELD",lanes:Object.freeze({}),releaseReady:false,scientificAcceptance:false});
  return runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report});
 }
+
+const reviewRoleScopes=Object.freeze({
+ ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"],roles:["DAY_READER","SOURCE_READ","POST_SCOPED"]}),
+ PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
+ ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","SOURCE_READ","FRAGMENT_READER"]}),
+ PUBLISH_DETACHED_SETTLEMENT:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]})
+});
+// Check the actual existing step-scoped role environment. Role-plan bytes
+// are approved separately; neither a signer key nor a credential is sent
+// to the other process or emitted to an operator log.
+export function protectedReviewEnvironmentApproved({env,code,mode,roles}){
+ const cfg=reviewRoleScopes[mode];
+ if(!cfg||!protectedOneWakeHostApproved(env,code)||!roles||!cfg.workflows.some(w=>env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/"+w+"@refs/heads/main"))return false;
+ if(env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.AERODATABOX_WEBHOOK_SECRET||env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0")return false;
+ const allowed=new Set(cfg.roles.map(n=>roles[n]?.databaseUrlEnv));
+ if(allowed.has(undefined)||[...allowed].some(n=>typeof env[n]!=="string"||!env[n]))return false;
+ for(const [name,role] of Object.entries(roles)){
+  if(!cfg.roles.includes(name)&&!allowed.has(role.databaseUrlEnv)&&env[role.databaseUrlEnv])return false;
+ }
+ if(mode.startsWith("PUBLISH_")&&Object.entries(env).some(([k,v])=>!!v&&(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64"))))return false;
+ return true;
+}
+// Actual existing owner starts one dedicated role process. This adapter
+// does not spawn, publish a wire from a log, or create another IPC protocol.
+// The protected caller retains its current private same-run handoff.
+let openedReviewRole=false;
+export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission}){
+ need(env===process.env&&typeof ownerAdmission==="function"&&typeof signal?.aborted==="boolean"&&!openedReviewRole,"REVIEW_ROLE_OWNER");
+ need(typeof env.UV022_PROTECTED_ROLE_PLAN_BASE64==="string"&&env.UV022_PROTECTED_ROLE_PLAN_BASE64.length<=350000&&/^[a-f0-9]{64}$/.test(env.UV022_PROTECTED_ROLE_PLAN_SHA256??""),"REVIEW_ROLE_PLAN");
+ const bytes=Buffer.from(env.UV022_PROTECTED_ROLE_PLAN_BASE64,"base64");
+ need(bytes.toString("base64")===env.UV022_PROTECTED_ROLE_PLAN_BASE64,"REVIEW_ROLE_BYTES");
+ const plan=loadProtectedRolePlan(bytes,env.UV022_PROTECTED_ROLE_PLAN_SHA256);
+ need(plan.reviewedCodeSha===actualCodeSha&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles}),"REVIEW_ROLE_SCOPE");
+ need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
+ need(!signal.aborted&&await ownerAdmission()===true&&!signal.aborted,"REVIEW_ROLE_ADMISSION");
+ openedReviewRole=true;
+ // Even if commissioning fails, the role process cannot turn into a
+ // different signer or writer. The existing owner must close it.
+ return openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal});
+}
+
 // No free-running CLI; this module must only be invoked from the existing
 // native protected owner with its live signer/actor/rights callbacks.
 // Running it directly MUST NOT start a collector or open a database.

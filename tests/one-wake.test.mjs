@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {runOneWakeLanes,runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
-import {executeUv022ProtectedOneWake,protectedOneWakeHostApproved,uv022OneWakeExitCode} from "../scripts/uv022-one-wake-runtime.mjs";
+import {executeUv022ProtectedOneWake,protectedOneWakeHostApproved,uv022OneWakeExitCode,protectedReviewEnvironmentApproved} from "../scripts/uv022-one-wake-runtime.mjs";
 const signal=()=>new AbortController().signal;
 const retention=(overrides={})=>({status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false,...overrides});
 
@@ -104,16 +104,41 @@ test("S023/S026: existing scheduled PRE owner may invoke nonpaid reviewed lanes 
  const base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
   GITHUB_EVENT_NAME:"schedule",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
   GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49759147382",GITHUB_SHA:"a".repeat(40)};
- const nonpaid={prepare:{},pre:{},preReview:{},preAttestation:{}};
+ const nonpaid={prepare:{},pre:{}};
  assert.equal(protectedOneWakeHostApproved(base,base.GITHUB_SHA,nonpaid),true);
- for(const denied of [{source:{}},{post:{}},{postRecovery:{}},{postSettlement:{}},{retention:{primary:{}}}]){
+ for(const denied of [{source:{}},{post:{}},{postRecovery:{}},{postSettlement:{}},{preReview:{}},{preAttestation:{}},{retention:{primary:{}}}]){
   assert.equal(protectedOneWakeHostApproved(base,base.GITHUB_SHA,{...nonpaid,...denied}),false);
  }
  assert.equal(protectedOneWakeHostApproved({...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},base.GITHUB_SHA,nonpaid),false);
  const paidSource={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"};
- assert.equal(protectedOneWakeHostApproved(paidSource,base.GITHUB_SHA,{source:{}}),true);
+ assert.equal(protectedOneWakeHostApproved(paidSource,base.GITHUB_SHA,{source:{}}),false);
  assert.equal(protectedOneWakeHostApproved({...paidSource,GITHUB_EVENT_NAME:"schedule"},base.GITHUB_SHA,{source:{}}),false);
  const paidPost={...paidSource,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-future-post-v0083-main-manual.yml@refs/heads/main"};
- assert.equal(protectedOneWakeHostApproved(paidPost,base.GITHUB_SHA,{post:{},postRecovery:{}}),true);
+ assert.equal(protectedOneWakeHostApproved(paidPost,base.GITHUB_SHA,{post:{},postRecovery:{}}),false);
+ assert.equal(protectedOneWakeHostApproved(paidPost,base.GITHUB_SHA,{postRecovery:{}}),true);
  assert.equal(protectedOneWakeHostApproved(paidPost,base.GITHUB_SHA,{source:{}}),false);
+});
+
+test("C009/F048: detached reviewer and publisher step environments cannot share signing or paid capabilities",()=>{
+ const code="a".repeat(40),base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"schedule",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49760657883",GITHUB_SHA:code,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+ const roles={DAY_READER:{databaseUrlEnv:"DAY_READER_URL"},SOURCE_READ:{databaseUrlEnv:"SOURCE_READ_URL"},
+  POST_SCOPED:{databaseUrlEnv:"POST_SCOPED_URL"},FRAGMENT_READER:{databaseUrlEnv:"FRAGMENT_READER_URL"},
+  REVIEW_PUBLISHER:{databaseUrlEnv:"PUBLISHER_URL"}};
+ const issuer={...base,DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",POST_SCOPED_URL:"fixture",P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"fixture"};
+ const pub={...base,DAY_READER_URL:"fixture",PUBLISHER_URL:"fixture"};
+ const allowed=(env,mode)=>protectedReviewEnvironmentApproved({env,code,mode,roles});
+ assert.equal(allowed(issuer,"ISSUE_DETACHED_PRE_ATTESTATION"),true);
+ assert.equal(allowed(pub,"PUBLISH_DETACHED_PRE_ATTESTATION"),true);
+ assert.equal(allowed({...issuer,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...pub,P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...pub,SOURCE_READ_URL:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...pub,AERODATABOX_API_KEY:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...issuer,POST_SCOPED_URL:""},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed(issuer,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
+ const post={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
+  DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",FRAGMENT_READER_URL:"fixture",P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"};
+ assert.equal(allowed(post,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),true);
+ assert.equal(allowed({...post,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
 });
