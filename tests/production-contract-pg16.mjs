@@ -802,9 +802,14 @@ try{
  assert.equal(acquired.captured,1,JSON.stringify(acquired));assert.equal(acquired.processed,1);
  assert.equal(acquired.outcomes.DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED,1);assert.equal(postCalls,1);
  assert.ok(detachedSourceSelects.length>=2);
+ const detachedPostReservation=await row("SELECT reservation_sha256 FROM clean.phase5_other_rest_physical_reservation_v39 WHERE request_sha256=$1",[postRoute.requestSha256]);
+ assert.match(detachedPostReservation.reservation_sha256,/^[a-f0-9]{64}$/);
+ assert.notEqual(detachedPostReservation.reservation_sha256,postRoute.requestSha256);
  for(const observed of detachedSourceSelects){
   assert.match(observed.sql,/raw_payload->>'phase5PostReservationSha256'=\$1/);
-  assert.equal(observed.args[0],postRoute.requestSha256);
+  // The source lookup is keyed by the actual immutable V0083 reservation
+  // token carried in the original envelope, not by the route request digest.
+  assert.equal(observed.args[0],detachedPostReservation.reservation_sha256);
  }
  const captured=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
  assert.equal(captured.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
