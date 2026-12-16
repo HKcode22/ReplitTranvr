@@ -60,7 +60,11 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  // A later genuinely healthy tick clears a transient hold; no new retry,
  // queue, or permanent incident latch is created.
  let pendingResultHold=false;
- const finish=(status,extra={})=>({status:status==="LANE_STOPPED"&&pendingResultHold?"LANE_HOLD_RECONCILIATION_REQUIRED":status,...extra,...evidence});
+ // A rejected authenticated roster is scientifically meaningful missingness.
+ // Later empty polling is not evidence that those rejected candidates were
+ // repaired; keep the hold for this bounded session without blocking peers.
+ let signedEnrollmentRejected=false;
+ const finish=(status,extra={})=>({status:status==="LANE_STOPPED"&&(pendingResultHold||signedEnrollmentRejected)?"LANE_HOLD_RECONCILIATION_REQUIRED":status,...extra,...evidence});
  while(!signal.aborted){
   let result;
   try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
@@ -71,6 +75,8 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // that observation even if a later tick is healthy or session time ends.
   // Keep this diagnostic separate from irreversible NO_REPLAY custody holds.
   if(result?.executionAdmissionHold===true||typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
+  if(result?.status==="ENROLLMENT_SIGNED_ROSTER_REJECTED"&&positive(result.rejected))
+   signedEnrollmentRejected=true;
   // A final interrupted session must not erase an unresolved scientific
   // peer, contradictory empty census or incomplete publication. A verified
   // clean subsequent tick may supersede a transient read-only failure.
