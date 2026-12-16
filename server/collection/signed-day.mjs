@@ -1322,7 +1322,19 @@ export function createProductionDetachedPostRouteReader(config){
   const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_PRE_ATTESTATION");
   return ({reference,member,wire})=>publish({kind:preAttestationKind,permit:reference,wire:{member,attestation:wire}});
  }
- function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind){
+ // Separately count fully authenticated rows whose lawful source lifetime
+// elapses between the initial read and the final restricted DB clock.
+// They are missing observations, never inferred successful POST labels.
+export function partitionDetachedReviewPageByReadbackClock(rows,observedAtMs){
+ need(Array.isArray(rows)&&Number.isSafeInteger(observedAtMs)&&observedAtMs>=0,"DETACHED_REVIEW_FINAL_CLOCK");
+ const live=[];let expiredRows=0;
+ for(const row of rows){
+  if(Number.isSafeInteger(row?.expiry)&&observedAtMs<row.expiry)live.push(row);
+  else expiredRows++;
+ }
+ return Object.freeze({rows:live,expiredRows});
+}
+function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlementKind){
   let cursor=null;
   return async limit=>{
    const {t}=compiled,c=await pool.connect();let rollback=false;
@@ -1349,12 +1361,13 @@ export function createProductionDetachedPostRouteReader(config){
     }
     const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
     rollback=true;await c.query("ROLLBACK");
-    if(signal.aborted)return {rows:[],observedAtMs:final,advance:()=>{}};
+    if(signal.aborted)return {rows:[],invalidRows:0,expiredRows:0,observedAtMs:final,advance:()=>{}};
     const last=q.rows.at(-1),next=last?{expiry:new Date(db(last.retention_not_after_utc)).toISOString(),path:last.logical_path}:null;
     // A successful archive snapshot is not a completed selection. Advance
     // only when its consumer finishes the subsequent read-only checks;
     // transient failures must not skip a short-lived approval.
-    return {rows:rows.filter(v=>final<v.expiry),invalidRows,observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
+    const visible=partitionDetachedReviewPageByReadbackClock(rows,final);
+    return {rows:visible.rows,invalidRows,expiredRows:visible.expiredRows,observedAtMs:final,advance:()=>{if(!signal.aborted)cursor=next}};
    }finally{try{if(!rollback)await c.query("ROLLBACK")}finally{c.release(true)}}
   };
  }
@@ -1380,7 +1393,10 @@ export function createProductionDetachedPostRouteReader(config){
      // Bad signed rows are not proof of an empty page. The next ordinary
      // scan may read them after owner-side repair; no marker is claimed.
      need(page.invalidRows===0,"DETACHED_SETTLEMENT_UNVERIFIED_PAGE");
-     page.advance();return [];
+     page.advance();
+     // Preserve expiry at the final clock as unverified missingness. The
+     // existing settlement receiver recognizes this non-enumerable count.
+     return Object.defineProperty([],"unverified",{value:page.expiredRows,enumerable:false});
     }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
@@ -1408,7 +1424,7 @@ export function createProductionDetachedPostRouteReader(config){
     // conflicting or lacks its retained fragment. Carry only the aggregate
     // count across the existing bounded receiver; no source identity or
     // private member detail leaves the protected selector.
-    Object.defineProperty(out,"unverified",{value:page.invalidRows+rows.length-selected.size,enumerable:false});
+    Object.defineProperty(out,"unverified",{value:page.invalidRows+page.expiredRows+rows.length-selected.size,enumerable:false});
     return out;
    }finally{running=false}
   };
@@ -1500,7 +1516,7 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
   // Keep only fixed, aggregate stage markers in the sanitized receipt. This
   // distinguishes a missing route/evidence peer from signer rejection after
   // a hold, without exposing a flight, path, wire, SQL detail or exception.
-  const unverifiedStages={invalidStoredReview:0,presenceConflict:0,routeSetIncomplete:0,routeMatchUnavailable:0,
+  const unverifiedStages={invalidStoredReview:0,expiredStoredReview:0,presenceConflict:0,routeSetIncomplete:0,routeMatchUnavailable:0,
    routeCustodyUnverified:0,associationEvidenceUnavailable:0,settlementSignatureUnavailable:0};
   const markUnverified=stage=>{out.unverified++;unverifiedStages[stage]++};
   const finish=()=>Object.freeze(Object.defineProperties(out,{
@@ -1512,9 +1528,10 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    let page;
    try{page=await scan(limit)}
    catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
-   out.selected=page.rows.length+page.invalidRows;
+   out.selected=page.rows.length+page.invalidRows+page.expiredRows;
    if(page.invalidRows)unverifiedStages.invalidStoredReview=page.invalidRows;
-   out.unverified=page.invalidRows;
+   if(page.expiredRows)unverifiedStages.expiredStoredReview=page.expiredRows;
+   out.unverified=page.invalidRows+page.expiredRows;
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    if(!page.rows.length){page.advance();return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);

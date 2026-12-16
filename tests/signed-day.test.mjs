@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -597,4 +597,17 @@ test("F015/W067/H067 I254/T251: metadata recheck cleans up uncertain BEGIN once 
  assert.equal(rollback.calls.filter(x=>x==="ROLLBACK").length,1,"an unknown rollback is never retried");
  assert.equal(rollback.calls.includes("COMMIT"),false);assert.equal(rollback.released(),true);
  assert.equal(held.physicalDeletionAuthorizedHere,false);assert.equal(held.databaseWrites,0);assert.equal(held.providerCalls,0);
+});
+
+test("F042/W068/S039: final restricted POST readback counts expired signed review as missingness",()=>{
+ const at=Date.parse("2026-12-16T12:00:00.000Z");
+ const signed=[{id:"late",expiry:at-1},{id:"boundary",expiry:at},
+  {id:"live",expiry:at+1},{id:"invalidClock",expiry:null}];
+ const result=partitionDetachedReviewPageByReadbackClock(signed,at);
+ assert.deepEqual(result.rows,[signed[2]]);
+ assert.equal(result.expiredRows,3);
+ assert.equal(result.rows.length+result.expiredRows,signed.length);
+ assert.equal(signed.length,4,"read-only final-clock partition never mutates source inventory");
+ assert.deepEqual(partitionDetachedReviewPageByReadbackClock([],at),{rows:[],expiredRows:0});
+ assert.throws(()=>partitionDetachedReviewPageByReadbackClock(signed,NaN),/DETACHED_REVIEW_FINAL_CLOCK/);
 });
