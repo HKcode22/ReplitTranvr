@@ -39,3 +39,9 @@ Do not overwrite/delete original plans, signed bytes, checkpoints, evidence or h
 ## December 16 — explicit file-status and main-delta reconciliation
 
 To avoid treating all 25 mirrored documents as coequal release instructions, consult [DOCUMENT_STATUS_MATRIX](DOCUMENT_STATUS_MATRIX.md): only CORE and applicable exact-scoped corrections can govern implementation without a *new* signed prospective scope. The matrix classifies each document by what it can actually authorize. [SOURCE_CROSSWALK](SOURCE_CROSSWALK.md) differentiates byte-equal historical plans and branch-specific Phase5B/Phase6B/agent amendments from the pinned production main, without silently rewriting main. These are navigation checks, not new approvals or scientific amendments.
+
+## December 16 — historical links in the clean restart (verified navigation exception)
+
+The slim UV022 worktree deliberately excludes **34 old checkpoint files** that are linked relative to the root `AGENTS.md`. At the pinned main baseline `7c17d960b1188ae5ef48dc0cb3021007d9402016`, all **34/34** exist and remain historical evidence, not lost documents or current operational instructions. Resolve a legacy link to a checkpoint by opening its **same repository-relative path** under [that immutable main commit](https://github.com/HKcode22/ReplitTranvr/tree/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection); do not manufacture a local checkpoint or treat the dated entry as current release approval. Historical relative links embedded in byte-pinned mirror text may similarly point to their original source directory; use [PROVENANCE](PROVENANCE.md) for the exact original file and its links.
+
+The lightweight navigation checker validates the *current front doors and crosswalks*, not historical texts and read-only mirrors; this preserves historic bytes without making stale historical references a release gate.
