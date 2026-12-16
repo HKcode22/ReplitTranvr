@@ -64,3 +64,16 @@ test("F026/F048 W065 H065: committed pending PRE recovers through independent re
  f.port.readIndependentPre=async()=>({status:"MISSING",packetId:id,packet:null});
  assert.equal((await reconcileReviewedPreOnce(ref,f.port,id)).verified,false);assert.equal(writes,0);
 });
+
+test("F026/F048: malformed acknowledged PRE readback preserves packet identity without throwing or replay",async()=>{
+ const f=ports();let writes=0;
+ const originalWriter=f.port.commitReviewedPreOnce;
+ f.port.commitReviewedPreOnce=async (...args)=>{writes++;return originalWriter(...args)};
+ const cyclic={};cyclic.circular=cyclic;
+ f.port.readIndependentPre=async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:cyclic});
+ assert.deepEqual(await preserveReviewedPreOnce(ref,f.port),{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+ assert.equal(writes,1);
+ const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:f.packet})},id);
+ assert.equal(recovered.verified,true);
+ assert.equal(writes,1);
+});
