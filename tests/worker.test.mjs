@@ -564,14 +564,16 @@ test("S040: clean primary readback enables private expiry only after the primary
 });
 
 test("S040: continuous primary and private expiry cannot overlap or reuse a prior clean primary readback",async()=>{
- const stop=new AbortController(),events=[];let primaryWrites=0,privateWrites=0,privateBusy=false,overlap=false,releasePrivate;
+ const stop=new AbortController(),events=[];let primaryWrites=0,privateWrites=0,privateBusy=false,overlap=false,releasePrivate,markPrivateStarted;
  const privateGate=new Promise(resolve=>{releasePrivate=resolve});
+ const privateStarted=new Promise(resolve=>{markPrivateStarted=resolve});
  const clean={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
- const out=await runCollectorLanes({signal:stop.signal,wait:ms=>new Promise(resolve=>setTimeout(resolve,ms)),
+ // The primary waits for the private actor to enter its first mutation;
+ // exercise the real supervisor ordering without timing-dependent sleeps.
+ const out=await runCollectorLanes({signal:stop.signal,wait:ms=>ms===10?privateStarted:Promise.resolve(),
   lanes:{
    PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryWrites++;if(privateBusy)overlap=true;return clean}},
-   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateWrites++;privateBusy=true;await privateGate;privateBusy=false;return clean}},
-   PRE_REVIEW:{intervalMs:20,tick:async()=>({status:"NO_DUE_WORK"})}
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateWrites++;privateBusy=true;markPrivateStarted();await privateGate;privateBusy=false;return clean}}
   },report:(name,r)=>{
    events.push(name+":"+r.status);
    if(name==="PRIMARY_RETENTION"&&r.status==="RETENTION_HOLD")releasePrivate();
