@@ -15,6 +15,7 @@ export function protectedRetentionApplyHostApproved(env){
   env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase5-primary-fids-expiry-no-provider.yml@refs/heads/main"&&
   ["schedule","workflow_dispatch"].includes(env.GITHUB_EVENT_NAME)&&env.GITHUB_RUN_ATTEMPT==="1"&&
   /^[a-f0-9]{40}$/.test(env.GITHUB_SHA??"")&&env.P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA===env.GITHUB_SHA&&
+  env.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&
   env.P5_PRIMARY_FIDS_EXPIRY_MODE==="APPLY_DUE_ONLY"&&env.P6_PRIVATE_EPOCH_EXPIRY_MODE!=="COMMISSION_VERIFY_ONLY";
 }
 async function main(){

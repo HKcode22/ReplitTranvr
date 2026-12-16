@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode,protectedRetentionApplyHostApproved} from "../scripts/uv022-retention-runtime.mjs";
-import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
+import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved,protectedStoredSourceHostApproved} from "../scripts/uv022-source-runtime.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
@@ -87,6 +87,24 @@ test("C009/S009/F003: protected stored SOURCE honors EXACT existing main executa
   {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:normal,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"not-a-commit"}
  ])assert.equal(protectedSourceExecutableCodeApproved(bad),false);
 });
+
+test("C009/F003: paid SOURCE host approval is isolated from GitHub branch spoofing, rerun and insecure transport",()=>{
+ const sha="b".repeat(40);
+ const valid={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49800000001",GITHUB_SHA:sha,
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
+  V39_P5_APPROVED_CODE_SHA:sha,V39_P5_SOURCE_OWNER_APPROVED:"1",ADB_AUTO_COLLECT:"0"};
+ assert.equal(protectedStoredSourceHostApproved(valid),true);
+ for(const injected of [
+  {NODE_TLS_REJECT_UNAUTHORIZED:"0"},{GITHUB_RUN_ATTEMPT:"2"},
+  {GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_EVENT_NAME:"pull_request"},
+  {GITHUB_SHA:"c".repeat(40)},{V39_P5_SOURCE_OWNER_APPROVED:"0"},
+  {ADB_AUTO_COLLECT:"1"},{DATABASE_URL:"postgresql://forbidden"},
+  {V39_DATABASE_RUNTIME_URL:"postgresql://forbidden"},
+  {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/unapproved.yml@refs/heads/main"}
+ ])assert.equal(protectedStoredSourceHostApproved({...valid,...injected}),false,JSON.stringify(injected));
+});
+
 test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress dependent PRE",()=>{
  const base={status:"PROVIDER_NO_CONTENT",httpStatus:204,outcomeAcknowledged:true,originalVerified:false};
  assert.equal(isAcknowledgedSourceNoContent(base),true);
@@ -417,7 +435,7 @@ test("F015/C009/S040: existing retention owner selects only exact main APPLY, ne
   P5_PRIMARY_FIDS_EXPIRY_MODE:"APPLY_DUE_ONLY",P6_PRIVATE_EPOCH_EXPIRY_MODE:"APPLY_DUE_ONLY"};
  assert.equal(protectedRetentionApplyHostApproved(env),true);
  assert.equal(protectedRetentionApplyHostApproved({...env,GITHUB_EVENT_NAME:"workflow_dispatch"},code),true);
- for(const changes of [{P5_PRIMARY_FIDS_EXPIRY_MODE:"VERIFY_ONLY"},{P6_PRIVATE_EPOCH_EXPIRY_MODE:"COMMISSION_VERIFY_ONLY"},
+ for(const changes of [{NODE_TLS_REJECT_UNAUTHORIZED:"0"},{P5_PRIMARY_FIDS_EXPIRY_MODE:"VERIFY_ONLY"},{P6_PRIVATE_EPOCH_EXPIRY_MODE:"COMMISSION_VERIFY_ONLY"},
   {GITHUB_RUN_ATTEMPT:"2"},{GITHUB_EVENT_NAME:"pull_request"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},
   {GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/other.yml@refs/heads/main"},
   {P5_PRIMARY_FIDS_EXPIRY_APPROVED_MAIN_SHA:"b".repeat(40)}]){
