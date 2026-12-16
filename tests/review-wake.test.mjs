@@ -38,3 +38,12 @@ test("S019: optional association and post review lanes are isolated from broken 
  const x=await runOneWakeLanes({lanes:{PRE_ATTEST:plan.lanes.PRE_ATTEST,POST_REVIEW:plan.lanes.POST_REVIEW},signal});
  assert.equal(x.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
 });
+
+test("F026/F042: empty page requires actual empty private wire projection, not merely zero counters",async()=>{
+ const good=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[]),publish:async()=>{throw Error("no publish")},limit:4,signal:sig()});
+ assert.equal((await good()).status,"NO_DUE_WORK");
+ const invalid=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>({
+  status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0
+ }),publish:async()=>{throw Error("no publish")},limit:4,signal:sig()});
+ assert.equal((await invalid()).status,"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
+});

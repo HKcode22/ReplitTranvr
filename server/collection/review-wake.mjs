@@ -23,9 +23,9 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
-   if(!issued.issued)return finish(out.selected===0?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
    const wires=issued.privateWires;
    if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
+   if(!issued.issued)return finish(out.selected===0?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
    const entries=new Map(),conflicts=new Set();
    for(const item of wires){
     if(!item||typeof item!=="object"||Array.isArray(item)||!item.reference||typeof item.reference!=="object"||
