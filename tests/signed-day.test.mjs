@@ -445,7 +445,7 @@ test("F026/F048 S019: a fresh bounded PREPARE owner reads the independent signed
  }}}};
  const input=createStoredProductionEnrollmentInput({pool,trust,scope:s.scope,calendar});
  const entries=await input.readReviewedEntries({limit:384,signal:new AbortController().signal});
- assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
+ assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.equal(input.selectionSummary().selectedShards,1);assert.equal(input.selectionSummary().unavailableDays,1);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
  assert.ok(days.includes(17)&&days.includes(18)&&days.length<=4);
  assert.equal((await input.authenticatePacket({...entries[0],scope:s.scope})).authenticated,true);
  assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,manifestSha256:H("0")}}),false);

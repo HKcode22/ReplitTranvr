@@ -579,10 +579,10 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
     allowed.clear();lastSelection=null;if(signal.aborted)return [];
     running=true;
     try{
-     let r,calendarDeadline=Infinity,activeDays=0;
+     let r,calendarDeadline=Infinity,activeDays=0,deferredDays=0;
      if(automatic){
       const now=await laterCalendarClock(pool,stable.trust),allDays=activeLaterDays(calendar,now),days=allDays.slice(0,maxActiveDays);
-      activeDays=days.length;
+      activeDays=days.length;deferredDays=allDays.length-days.length;
       if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
       const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
       // A failed restricted roster read must not consume this active
@@ -599,7 +599,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
-     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,activeDays,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
+     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,activeDays,deferredDays,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
      need(r.status===successStatus&&int(r.selected,0,96),"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
      need(!automatic||r.selected>0||r.heldShards===0&&r.conflictingMembers===0,"LATER_ROSTER_HELD");
      if(signal.aborted)return [];
@@ -632,9 +632,12 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // the same first 96 members on every invocation. Each page uses the
  // existing signed reader and stores only its exact ephemeral authority.
  export function createStoredProductionEnrollmentInput(config){
-  const {calendar,scope,...rest}=config;
+  const {calendar,...rest}=config;
+  return makeEnrollmentInput(rest,compileLaterCalendar(calendar,rest.trust));
+ }
+ function makeEnrollmentInput({scope,...rest},compiled){
   const stableScope=structuredClone(scope);
-  const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2},compileLaterCalendar(calendar,rest.trust));
+  const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2},compiled);
   let allowed=new Map(),running=false,last=null;
   return Object.freeze({
    async readReviewedEntries({limit,signal}){
@@ -642,8 +645,8 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
     allowed.clear();last=null;if(signal.aborted)return [];
     running=true;
     try{
-     const entries=new Map(),pages=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map();
-     let successful=0,rejected=0,elapsedOrExpired=0,lastPage=null,readFailed=false;
+     const entries=new Map(),pages=new Set(),shards=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map();
+     let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false;
      for(let i=0;i<4&&entries.size<limit&&!signal.aborted;i++){
       let selected,failed=false;
       try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal});}
@@ -656,14 +659,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       lastPage=page;
       if(page.activeDays===0){if(!failed)successful++;else readFailed=true;break;}
       const key=String(page.runDayIndex)+":"+String(page.shardIndex);
-      if(pages.has(key))break;
+      deferredDays=Math.max(deferredDays,page.deferredDays??0);
+      // A repeated unavailable/empty day is not a reason to skip the next
+      // independent shard on the other day. Spend no more than four reads.
+      if(pages.has(key)){if(page.activeDays<=1)break;continue;}
       pages.add(key);days.add(page.runDayIndex);
+      if(page.shardIndex!==null)shards.add(key);
       if(failed)heldDays.add(page.runDayIndex);else successful++;
       rejected+=page.rejected??0;elapsedOrExpired+=page.elapsedOrExpired??0;
       // Whole-day registry conflict/hold counts are not additive across
       // repeated shard reads. Keep the highest observed count per day.
-      const prior=dayCounts.get(page.runDayIndex)??{heldShards:0,conflictingMembers:0,deferredShards:0};
-      dayCounts.set(page.runDayIndex,{heldShards:Math.max(prior.heldShards,page.heldShards??0),conflictingMembers:Math.max(prior.conflictingMembers,page.conflictingMembers??0),deferredShards:page.deferredShards??0});
+      const prior=dayCounts.get(page.runDayIndex)??{heldShards:0,conflictingMembers:0,eligibleShards:0,observedShards:0};
+      dayCounts.set(page.runDayIndex,{heldShards:Math.max(prior.heldShards,page.heldShards??0),conflictingMembers:Math.max(prior.conflictingMembers,page.conflictingMembers??0),eligibleShards:Math.max(prior.eligibleShards,(page.deferredShards??0)+Number(page.shardIndex!==null)),observedShards:prior.observedShards+Number(page.shardIndex!==null)});
       for(const e of selected){
        const a=await reader.authenticatePacket({...e,scope:stableScope});
        need(a?.authenticated===true&&Number.isSafeInteger(a.validUntilMs),"ENROLLMENT_PAGE_AUTHORITY");
@@ -675,7 +682,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
      }
      if(signal.aborted){allowed.clear();return [];}
      const counts=[...dayCounts.values()];
-     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",selected:entries.size,selectedDays:days.size,selectedShards:pages.size,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+v.deferredShards,0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
+     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",selected:entries.size,selectedDays:days.size,selectedShards:shards.size,unavailableDays:heldDays.size,deferredDays,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+Math.max(0,v.eligibleShards-v.observedShards),0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
      need(successful>0,"ENROLLMENT_PAGES_UNAVAILABLE");
      return [...entries.values()];
     }finally{running=false;}
@@ -711,7 +718,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    async readReviewedEntries(opts){
     need(!running,"PRE_DOMAIN_INPUT_OVERLAP");running=true;current=null;last=null;
     const first=next;next=(next+1)%inputs.length;const held=[];let available=0;
-    const counts={rejected:0,heldShards:0,conflictingMembers:0,elapsedOrExpired:0,deferredShards:0,deferredMembers:0};
+    const counts={rejected:0,heldShards:0,conflictingMembers:0,elapsedOrExpired:0,deferredShards:0,deferredMembers:0,unavailableDays:0,deferredDays:0};
     const observe=reader=>{const v=reader.selectionSummary();for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
     try{
      for(let i=0;i<inputs.length&&!opts.signal.aborted;i++){
@@ -766,7 +773,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const input=purpose=>{
    const c={pool:readerPool,trust,scope,selectionPurpose:purpose,...(purpose==="PRE_EXECUTION"?{prospectiveTiming}: {})};
    const t24Enabled=!!t24Review&&(purpose==="ENROLLMENT"||t24Execution);
-   const later=purpose==="ENROLLMENT"?createStoredProductionEnrollmentInput({...c,calendar}):makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
+   const later=purpose==="ENROLLMENT"?makeEnrollmentInput(c,compiled):makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
    return combinePreInputs(later,t24);
   };
   // Separate ephemeral roster authority and selection cursors for each
@@ -778,11 +785,11 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    // Keep both; a rejected/held peer must not invalidate a valid commit,
    // but cannot disappear when the selected batch itself is clean.
    const counts={};
-   for(const [key,name] of [["rejected","rosterRejected"],["heldShards","rosterHeldShards"],["conflictingMembers","rosterConflictingMembers"],["elapsedOrExpired","rosterElapsedOrExpired"],["deferredShards","rosterDeferredShards"],["deferredMembers","rosterDeferredMembers"]]){
+   for(const [key,name] of [["rejected","rosterRejected"],["heldShards","rosterHeldShards"],["conflictingMembers","rosterConflictingMembers"],["elapsedOrExpired","rosterElapsedOrExpired"],["deferredShards","rosterDeferredShards"],["deferredMembers","rosterDeferredMembers"],["unavailableDays","rosterUnavailableDays"],["deferredDays","rosterDeferredDays"],["selectedDays","rosterSelectedDays"],["selectedShards","rosterSelectedShards"]]){
     if(Number.isSafeInteger(selection?.[key])&&selection[key]>=0)counts[name]=selection[key];
    }
    if(Array.isArray(selection?.heldDomains))counts.rosterHeldDomains=selection.heldDomains.length;
-   const held=counts.rosterRejected>0||counts.rosterHeldShards>0||counts.rosterConflictingMembers>0||counts.rosterHeldDomains>0;
+   const held=counts.rosterRejected>0||counts.rosterHeldShards>0||counts.rosterConflictingMembers>0||counts.rosterHeldDomains>0||counts.rosterUnavailableDays>0;
    const status=held&&["NO_DUE_WORK","PRE_TICK_COMPLETE","ENROLLMENT_TICK_COMPLETE","PRE_STOPPED","ENROLLMENT_STOPPED"].includes(result.status)?
     (execution?"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED":"ENROLLMENT_ROSTER_PARTIAL_RECONCILIATION_REQUIRED"):result.status;
    return {...result,...counts,status,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
