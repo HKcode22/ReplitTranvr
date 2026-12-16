@@ -248,6 +248,19 @@ test("W075/S039/C009: conditional settlement and reconcile-only use separate rol
  await assert.rejects(write({bundle:{},approvalSha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
 });
 
+test("W068/S039/C009: detached route publisher rejects extra admission and actor-login drift before pool access",()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("fixture must not connect")}};
+ const ports={get:name=>{selected.push(name);return pool},commission:async()=>true,
+  expectedLogin:name=>name==="DAY_READER"?"day_reader_fixture":name==="REVIEW_PUBLISHER"?"publisher_fixture":undefined};
+ const trust={expectedReaderSessionLogin:"day_reader_fixture",expectedPublisherSessionLogin:"publisher_fixture"};
+ const config={trust,references:[{runDayIndex:1,requestSha256:H("1"),githubRunId:"49763710511",trust:{pins:{}}}],assertCommissioned:async()=>true};
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"PUBLISH_DETACHED_POST_ROUTE",
+  {...config,liveAdmission:async()=>true},signal),/DETACHED_POST_ROUTE_PUBLISHER_CONFIG/);
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"PUBLISH_DETACHED_POST_ROUTE",
+  {...config,trust:{...trust,expectedPublisherSessionLogin:"unreviewed_login"}},signal),/DETACHED_POST_ROUTE_PUBLISHER_CONFIG/);
+ assert.deepEqual(selected,[]);
+});
+
 test("W075/S039: retained-fragment receiver uses only the existing read role and rejects injected writer or source fields",async()=>{
  const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
  const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=> "phase7_fixture_pre_reader"};

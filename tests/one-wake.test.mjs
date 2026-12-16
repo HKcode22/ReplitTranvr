@@ -219,6 +219,9 @@ test("F042/S019: automatic no-provider POST recovery inherits workflow_run, not 
  const publisher={...root,DAY_URL:"fixture",PUBLISH_URL:"fixture"};
  assert.equal(protectedReviewEnvironmentApproved({env:publisher,code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),true);
  assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),false);
+ assert.equal(protectedReviewEnvironmentApproved({env:publisher,code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),true);
+ assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),false);
+ assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,GITHUB_EVENT_NAME:"schedule"},code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),false);
 });
 
 test("F042/F048/S039: protected detached POST review is admitted only by its two existing POST workflows",()=>{
@@ -234,6 +237,13 @@ test("F042/F048/S039: protected detached POST review is admitted only by its two
  const prep={...stored,GITHUB_EVENT_NAME:"workflow_run",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main"};
  assert.equal(protectedOneWakeHostApproved(prep,sha,{postReview:{}}),false);
  assert.equal(protectedOneWakeHostApproved(manual,sha,{postReview:{},source:{}}),false);
+ const roles={DAY_READER:{databaseUrlEnv:"DAY_URL"},REVIEW_PUBLISHER:{databaseUrlEnv:"PUBLISH_URL"}};
+ const scopedManual={...manual,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",DAY_URL:"fixture",PUBLISH_URL:"fixture"};
+ const scopedStored={...stored,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",DAY_URL:"fixture",PUBLISH_URL:"fixture"};
+ assert.equal(protectedReviewEnvironmentApproved({env:scopedManual,code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),true);
+ assert.equal(protectedReviewEnvironmentApproved({env:scopedStored,code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),true);
+ assert.equal(protectedReviewEnvironmentApproved({env:{...scopedStored,GITHUB_EVENT_NAME:"schedule"},code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),false);
+ assert.equal(protectedReviewEnvironmentApproved({env:{...scopedManual,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_POST_ROUTE",roles}),false);
 });
 
 test("F015/S040: cleared final retention census must not erase an earlier hard deadline incident",async()=>{

@@ -1493,13 +1493,23 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
  return async()=>{
   need(!running,"DETACHED_POST_SWEEP_OVERLAP");running=true;
   const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,notDue:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
-  const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
+  // Keep only fixed, aggregate stage markers in the sanitized receipt. This
+  // distinguishes a missing route/evidence peer from signer rejection after
+  // a hold, without exposing a flight, path, wire, SQL detail or exception.
+  const unverifiedStages={invalidStoredReview:0,presenceConflict:0,routeSetIncomplete:0,routeMatchUnavailable:0,
+   routeCustodyUnverified:0,associationEvidenceUnavailable:0,settlementSignatureUnavailable:0};
+  const markUnverified=stage=>{out.unverified++;unverifiedStages[stage]++};
+  const finish=()=>Object.freeze(Object.defineProperties(out,{
+   privateWires:{value:Object.freeze(wires),enumerable:false},
+   unverifiedStages:{value:Object.freeze({...unverifiedStages}),enumerable:true}
+  }));
   try{
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    let page;
    try{page=await scan(limit)}
    catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
    out.selected=page.rows.length+page.invalidRows;
+   if(page.invalidRows)unverifiedStages.invalidStoredReview=page.invalidRows;
    out.unverified=page.invalidRows;
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    if(!page.rows.length){page.advance();return finish()}
@@ -1513,7 +1523,8 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
     if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
     need(presence.length===selected.size,"DETACHED_POST_SWEEP_PRESENCE_COUNT");
     out.alreadyVerified=presence.filter(x=>x.state==="VERIFIED").length;
-    out.unverified+=presence.filter(x=>x.state==="UNVERIFIED").length;
+    const presenceConflicts=presence.filter(x=>x.state==="UNVERIFIED").length;
+    out.unverified+=presenceConflicts;unverifiedStages.presenceConflict=presenceConflicts;
     // Existing exact verified approvals and not-due peers need no original
     // POST read. A conflicting archive path is unverified, never absent.
     if(!presence.some(x=>x.state==="ABSENT")){page.advance();return finish()}
@@ -1533,9 +1544,10 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
     // whose archive is absent, do not pretend the surviving route is unique:
     // require the complete authenticated set for this study day only.
     // Missing/expired routes on a different day cannot veto this member.
-    if(dayRoutes.length!==expectedDayRoutes||candidates.length!==1){out.unverified++;continue}
+    if(dayRoutes.length!==expectedDayRoutes){markUnverified("routeSetIncomplete");continue}
+    if(candidates.length!==1){markUnverified("routeMatchUnavailable");continue}
     const r=candidates[0];
-    let frame;try{frame=inspectDetachedPostReviewForCustody(r.input,r.trust,new Date(page.observedAtMs).toISOString()).privateFrameSha256}catch{out.unverified++;continue}
+    let frame;try{frame=inspectDetachedPostReviewForCustody(r.input,r.trust,new Date(page.observedAtMs).toISOString()).privateFrameSha256}catch{markUnverified("routeCustodyUnverified");continue}
     const k=r.input.route.requestSha256;
     if(!groups.has(k))groups.set(k,{route:r,entries:[]});
     groups.get(k).entries.push({row,member:{...m,postFrameSha256:frame}});
@@ -1546,9 +1558,9 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
      const evidence=await readDetachedAssociationEvidence({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,entries:entries.map(x=>({reference:x.row.ref.reference,member:x.member})),assertCommissioned,signal,readPostDrafts:members=>reconcileProductionDetachedPostCapture({...route,sourcePool,draftMembers:members,assertCommissioned,signal})});
      for(const x of entries){
       if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";break}
-      try{const review=authority.issue({evidence,reference:x.row.ref.reference,preWire:x.row.wire.attestation,postSigningKey});wires.push({reference:review.privateReference,wire:review.privateWire});out.issued++}catch{out.unverified++}
+      try{const review=authority.issue({evidence,reference:x.row.ref.reference,preWire:x.row.wire.attestation,postSigningKey});wires.push({reference:review.privateReference,wire:review.privateWire});out.issued++}catch{markUnverified("settlementSignatureUnavailable")}
      }
-    }catch{out.unverified+=entries.length}
+    }catch{out.unverified+=entries.length;unverifiedStages.associationEvidenceUnavailable+=entries.length}
    }
    if(out.status!=="DETACHED_POST_SWEEP_HOLD")page.advance();
    return finish();

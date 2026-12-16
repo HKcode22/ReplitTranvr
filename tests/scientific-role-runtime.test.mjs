@@ -98,6 +98,34 @@ test("W075/F048: missing issuer wires and conflicting identities refuse unsafe p
  assert.equal(conflict.rejected,2);
  assert.deepEqual(b(),{closed:1,calls:0});
 });
+
+test("W068/S039: detached POST route publisher performs one protected attempt and never leaks its signed handoff",async()=>{
+ const route={runDayIndex:14,requestSha256:"a".repeat(64),githubRunId:"49763710508"};
+ const input={githubRunId:route.githubRunId,route:{requestSha256:route.requestSha256,airportIcao:"WSSS"},
+  wire:{review:{schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:"b".repeat(64)},signatureBase64:"s".repeat(88)}};
+ const routePublication={reference:route,input},seen=[];
+ const {port,counts}=makePort(x=>{seen.push(x);return {status:"POST_ROUTE_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}});
+ const r=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",port,routePublication,limit:1,signal:sig()});
+ assert.equal(r.status,"POST_ROUTE_COMMITTED_VERIFIED");assert.equal(r.verified,true);assert.equal(r.insertAttempted,true);
+ assert.equal(r.providerCalls,0);assert.equal(r.scientificPreVerified,false);assert.deepEqual(seen,[routePublication]);
+ assert.equal(JSON.stringify(r).includes("signatureBase64"),false);assert.equal(JSON.stringify(r).includes("s".repeat(88)),false);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});
+test("W068/S039: detached POST route unknown commit is one-shot and malformed handoff closes without writing",async()=>{
+ let attempts=0;const {port,counts}=makePort(()=>{attempts++;throw Error("lost publication acknowledgement")});
+ const route={runDayIndex:14,requestSha256:"a".repeat(64),githubRunId:"49763710509"};
+ const input={githubRunId:route.githubRunId,route:{requestSha256:route.requestSha256},wire:{review:{schema:"v39.phase6.detached-physical-post-review.v1"},signatureBase64:"s".repeat(88)}};
+ const unknown=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",port,
+  routePublication:{reference:route,input},limit:1,signal:sig()});
+ assert.equal(unknown.status,"POST_ROUTE_PUBLISH_UNKNOWN_NO_REPLAY");assert.equal(attempts,1);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+ const bad=makePort(()=>{throw Error("malformed route must not reach publisher")});
+ await assert.rejects(executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",port:bad.port,
+  routePublication:{reference:route,input:{...input,githubRunId:"49763710510"}},limit:1,signal:sig()}),
+  /UV022_SCIENTIFIC_ROLE_HANDOFF_SCOPE/);
+ assert.deepEqual(bad.counts(),{closed:1,calls:0});
+});
+
 test("C009: role errors close the one scoped process; direct invocation cannot launch a signer",async()=>{
  const {port,counts}=makePort(()=>({status:"INVALID",issued:1,privateWires:[wire(1)],providerCalls:0,databaseWrites:0}));
  await assert.rejects(executeUv022ScientificRoleStep({mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",port,limit:2,signal:sig()}),
@@ -133,6 +161,11 @@ test("C009/F048: scientific role step validates bounds and private handoff befor
  const postResult=await runUv022ProtectedScientificRoleStep({...params,mode:"PUBLISH_DETACHED_SETTLEMENT",limit:1,
   issuerReceipt:postHold,ownerAdmission:async()=>{opened=true;throw Error("held POST must not open publisher")}});
  assert.equal(postResult.status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");
+ assert.equal(opened,false);
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...params,mode:"PUBLISH_DETACHED_POST_ROUTE",limit:1,
+  routePublication:{reference:{runDayIndex:1,requestSha256:"a".repeat(64),githubRunId:"49763710512"},input:{}},
+  ownerAdmission:async()=>{opened=true;throw Error("malformed route must not open publisher")}}),
+  /UV022_SCIENTIFIC_ROLE_HANDOFF_SCOPE/);
  assert.equal(opened,false);
 });
 

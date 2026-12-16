@@ -68,7 +68,8 @@ const reviewRoleScopes=Object.freeze({
  ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:preReviewWorkflows,roles:["DAY_READER","SOURCE_READ","POST_SCOPED"]}),
  PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
  ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","SOURCE_READ","FRAGMENT_READER"]}),
- PUBLISH_DETACHED_SETTLEMENT:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]})
+ PUBLISH_DETACHED_SETTLEMENT:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
+ PUBLISH_DETACHED_POST_ROUTE:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]})
 });
 // Check the actual existing step-scoped role environment. Role-plan bytes
 // are approved separately; neither a signer key nor a credential is sent

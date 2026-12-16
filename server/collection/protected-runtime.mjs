@@ -8,7 +8,7 @@ import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
 export {privateRetentionAfterVerifiedPrimary};
-import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createProductionDetachedPostRoutePublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence,auditRetainedResearch,prepareRetainedConditionalResearchCandidate} from "./packet.mjs";
@@ -145,7 +145,7 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),AUDIT_RETAINED_RESEARCH:Object.freeze(["FRAGMENT_READER","BUNDLE_READER"]),PREPARE_RETAINED_CONDITIONAL_CANDIDATE:Object.freeze(["BUNDLE_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),AUDIT_RETAINED_RESEARCH:Object.freeze(["FRAGMENT_READER","BUNDLE_READER"]),PREPARE_RETAINED_CONDITIONAL_CANDIDATE:Object.freeze(["BUNDLE_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),PUBLISH_DETACHED_POST_ROUTE:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
 // The existing protected owner pins the target policy and selected read
 // scope once. A fragment-only QA invocation never requires an outcome
 // reader, and the request cannot choose a different policy or add a role.
@@ -185,6 +185,15 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  if(mode==="PUBLISH_DETACHED_PRE_ATTESTATION"||mode==="PUBLISH_DETACHED_SETTLEMENT"){
   need(only(input,["trust","policy","associationTrust","assertCommissioned"])&&input.policy&&input.associationTrust&&input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&input.trust?.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_SETTLEMENT_PUBLISHER_CONFIG");
   return (mode==="PUBLISH_DETACHED_PRE_ATTESTATION"?createProductionDetachedPreAttestationPublisher:createProductionDetachedSettlementPublisher)({trust:input.trust,packetPolicy:input.policy,associationTrust:input.associationTrust,readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal});
+ }
+ if(mode==="PUBLISH_DETACHED_POST_ROUTE"){
+  need(only(input,["trust","references","assertCommissioned"])&&Array.isArray(input.references)&&input.references.length>=1&&input.references.length<=384&&
+   typeof input.assertCommissioned==="function"&&typeof ports.expectedLogin==="function"&&
+   input.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&
+   input.trust?.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_POST_ROUTE_PUBLISHER_CONFIG");
+  return createProductionDetachedPostRoutePublisher({trust:input.trust,references:input.references,
+   readerPool:ports.get("DAY_READER"),writerPool:ports.get("REVIEW_PUBLISHER"),
+   assertCommissioned:combined(ports,bundleRoleAliases[mode],input.assertCommissioned),signal});
  }
  if(mode==="ISSUE_DETACHED_SETTLEMENT"){
   need(only(input,["routeTrust","policy","associationTrust","postSigningKey","assertCommissioned"])&&input.policy&&input.routeTrust&&input.associationTrust&&input.postSigningKey,"DETACHED_SETTLEMENT_ISSUER_CONFIG");

@@ -605,11 +605,25 @@ try{
  const routeRef={runDayIndex:postIndexDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
  const routeSignal=new AbortController().signal;
- const archivePub=createProductionDetachedPostRoutePublisher({...routeArchive,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,assertCommissioned:async()=>true,signal:routeSignal});
+ const routePublisherRoles=[],routePublisherGets=[];
+ const routePublisher=bindProtectedConditionalBundleRole({
+  get:name=>{routePublisherGets.push(name);if(name==="DAY_READER")return privateReader.pool;if(name==="REVIEW_PUBLISHER")return privateReader.publisherPool;throw Error("forbidden detached route role")},
+  expectedLogin:name=>name==="DAY_READER"?privateReader.login:name==="REVIEW_PUBLISHER"?privateReader.publisherLogin:undefined,
+  commission:async names=>{routePublisherRoles.push([...names]);return names.length===2&&names[0]==="DAY_READER"&&names[1]==="REVIEW_PUBLISHER"}
+ },"PUBLISH_DETACHED_POST_ROUTE",{trust:routeArchive.trust,references:routeArchive.references,assertCommissioned:async()=>true},routeSignal);
  const deniedArchive=createProductionDetachedPostRoutePublisher({...routeArchive,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,assertCommissioned:async()=>false,signal:routeSignal});
  assert.equal((await deniedArchive({reference:routeRef,input:postInput})).status,"POST_ROUTE_PUBLISH_HOLD");
- assert.equal((await archivePub({reference:routeRef,input:postInput})).status,"POST_ROUTE_COMMITTED_VERIFIED");
- assert.equal((await archivePub({reference:routeRef,input:postInput})).status,"POST_ROUTE_ALREADY_VERIFIED");
+ const routeHandoff={reference:{runDayIndex:routeRef.runDayIndex,requestSha256:routeRef.requestSha256,githubRunId:routeRef.githubRunId},input:postInput};
+ let routePublisherClosed=0;
+ const publishRoute=()=>executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",
+  port:{run:routePublisher,close:async()=>{routePublisherClosed++}},routePublication:routeHandoff,limit:1,signal:routeSignal});
+ const archivedRoute=await publishRoute();
+ assert.equal(archivedRoute.status,"POST_ROUTE_COMMITTED_VERIFIED");assert.equal(archivedRoute.verified,true);
+ const alreadyArchivedRoute=await publishRoute();
+ assert.equal(alreadyArchivedRoute.status,"POST_ROUTE_ALREADY_VERIFIED");assert.equal(alreadyArchivedRoute.verified,true);
+ assert.equal(routePublisherClosed,2,"detached route publisher role closes after each independently verified handoff");
+ assert.deepEqual(routePublisherGets,["DAY_READER","REVIEW_PUBLISHER"]);
+ assert.ok(routePublisherRoles.length>0&&routePublisherRoles.every(names=>JSON.stringify(names)==='["DAY_READER","REVIEW_PUBLISHER"]'));
  const postRouteReadSql=[];
  const postRouteReaderPool={connect:async()=>{
   const c=await privateReader.pool.connect();
@@ -1019,7 +1033,9 @@ try{
  assert.equal(postIssuerClosed,1,"independent POST issuer closes its own restricted role process");
  assert.equal(reviewedBatch.issued,1,JSON.stringify({status:reviewedBatch.status,selected:reviewedBatch.selected,
   unverified:reviewedBatch.unverified,alreadyVerified:reviewedBatch.alreadyVerified,notDue:reviewedBatch.notDue,
-  privateWireCount:reviewedBatch.privateWires?.length}));
+  privateWireCount:reviewedBatch.privateWires?.length,unverifiedStages:reviewedBatch.unverifiedStages}));
+ assert.equal(Object.values(reviewedBatch.unverifiedStages).reduce((a,b)=>a+b,0),reviewedBatch.unverified,
+  "fixed stage counters account for every unverified member without exposing private evidence");
  assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
  const signed=reviewedBatch.privateWires[0].wire;

@@ -13,9 +13,26 @@ const modes=Object.freeze({
  ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze({family:"SIGNED",kind:"PRE_ATTESTATION",issuer:true}),
  PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze({family:"SIGNED",kind:"PRE_ATTESTATION",issuer:false}),
  ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:true}),
- PUBLISH_DETACHED_SETTLEMENT:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:false})
+ PUBLISH_DETACHED_SETTLEMENT:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:false}),
+ PUBLISH_DETACHED_POST_ROUTE:Object.freeze({family:"ROUTE",issuer:false})
 });
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
+const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
+const exact=(x,keys)=>plain(x)&&Reflect.ownKeys(x).length===keys.length&&keys.every(k=>{
+ const d=Object.getOwnPropertyDescriptor(x,k);return !!d&&d.enumerable===true&&!d.get&&!d.set;
+});
+const routePublicationValid=x=>{
+ if(!exact(x,["reference","input"])||!exact(x.reference,["runDayIndex","requestSha256","githubRunId"])||
+  !Number.isSafeInteger(x.reference.runDayIndex)||x.reference.runDayIndex<1||x.reference.runDayIndex>31||
+  !/^[a-f0-9]{64}$/.test(x.reference.requestSha256??"")||!(/^[1-9][0-9]{4,24}$/).test(x.reference.githubRunId??"")||
+  !exact(x.input,["githubRunId","route","wire"])||x.input.githubRunId!==x.reference.githubRunId||!plain(x.input.route)||
+  !exact(x.input.wire,["review","signatureBase64"])||!plain(x.input.wire.review)||typeof x.input.wire.signatureBase64!=="string"||
+  x.input.wire.signatureBase64.length<80||x.input.wire.signatureBase64.length>100000)return false;
+ for(const record of [x.reference,x.input,x.input.route,x.input.wire,x.input.wire.review]){
+  for(const k of Reflect.ownKeys(record)){const d=Object.getOwnPropertyDescriptor(record,k);if(typeof k!=="string"||!d?.enumerable||d.get||d.set)return false;}
+ }
+ return true;
+};
 const signedExpected=cfg=>cfg.kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO";
 const preProofStatuses=new Set(["PRE_REVIEW_SWEEP_COMPLETE","PRE_REVIEW_SWEEP_PARTIAL","NO_DUE_WORK",
  "PRE_REVIEW_STOPPED","PRE_REVIEW_HOLD","PRE_REVIEW_COMMISSIONING_UNAVAILABLE","PRE_REVIEW_ROSTER_UNAVAILABLE"]);
@@ -46,13 +63,21 @@ const validIssuer=(cfg,r,limit)=>{
 // protected role plan; in production only openUv022ProtectedReviewRole does so.
 // The issuer result intentionally retains non-enumerable privateWires for
 // the owner's existing same-run private handoff, NEVER for stdout or logs.
-export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,limit,signal}){
+export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,limit,signal}){
  const cfg=modes[mode];
- need(cfg&&port&&typeof port.run==="function"&&typeof port.close==="function"&&
-  Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
- need(cfg.issuer?issuerReceipt===undefined:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ need(port&&typeof port.run==="function"&&typeof port.close==="function","CONFIG");
  try{
-  if(signal.aborted)return Object.freeze({status:"SIGNED_REVIEW_STOPPED",providerCalls:0});
+  need(cfg&&Number.isSafeInteger(limit)&&limit>=1&&(cfg.family==="ROUTE"?limit===1:limit<=96)&&typeof signal?.aborted==="boolean","CONFIG");
+  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?routePublicationValid(routePublication):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+  if(signal.aborted)return Object.freeze({status:cfg.family==="ROUTE"?"DETACHED_POST_ROUTE_PUBLISH_STOPPED":"SIGNED_REVIEW_STOPPED",providerCalls:0,scientificPreVerified:false});
+  if(cfg.family==="ROUTE"){
+   let result;try{result=await port.run(routePublication)}catch{return Object.freeze({status:"POST_ROUTE_PUBLISH_UNKNOWN_NO_REPLAY",providerCalls:0,scientificPreVerified:false})}
+   const allowed=new Set(["POST_ROUTE_COMMITTED_VERIFIED","POST_ROUTE_ALREADY_VERIFIED","POST_ROUTE_RECONCILED_VERIFIED","POST_ROUTE_PUBLISH_HOLD","POST_ROUTE_PUBLISH_READBACK_UNKNOWN_NO_REPLAY","POST_ROUTE_PUBLISH_CONFLICT_NO_REPLAY"]);
+   if(!result||!allowed.has(result.status))return Object.freeze({status:"POST_ROUTE_PUBLISH_UNVERIFIED_NO_REPLAY",providerCalls:0,scientificPreVerified:false});
+   return Object.freeze({status:result.status,verified:result.verified===true,
+    insertAttempted:result.insertAttempted===true,commitAcknowledged:result.commitAcknowledged===true,
+    providerCalls:0,scientificPreVerified:false});
+  }
   if(cfg.issuer){
    const r=await port.run();
    // The publisher preflight and issuer completion use one exact validator,
@@ -85,15 +110,15 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,li
 // Real role-local owner adapter. Existing main GitHub workflow, code pin,
 // signer isolation, database roles and actual owner admission are enforced
 // before the first connection by openUv022ProtectedReviewRole.
-export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mode,input,issuerReceipt,limit,signal,ownerAdmission}){
+export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mode,input,issuerReceipt,routePublication,limit,signal,ownerAdmission}){
  need(Object.hasOwn(modes,mode),"MODE");
  need(Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
  const cfg=modes[mode];
- need(cfg.issuer?issuerReceipt===undefined:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(routePublication):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
  // Validate the full private handoff before opening a reader/publisher pool.
  // Invalid bytes cannot consume a restricted DB connection or become an
  // oracle for which part of a malformed review passed database admission.
- if(!cfg.issuer){
+ if(!cfg.issuer&&cfg.family!=="ROUTE"){
   need(validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
   // Zero-work PRE proof receipts and any non-publishable detached HOLD are
   // resolved without opening the independent publisher/readback roles.
@@ -105,7 +130,7 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
   }
  }
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
- return executeUv022ScientificRoleStep({mode,port,issuerReceipt,limit,signal});
+ return executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,limit,signal});
 }
 
 // Not an executable on the isolated branch and never self-authorizes.
