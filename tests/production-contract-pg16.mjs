@@ -673,8 +673,18 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
  const bundlePool=role=>{const p=new pg.Pool({...config,user:role,password:"uv022_bundle_fixture_only",max:1});pools.push(p);return p};
  const bw=bundlePool("phase7_bundle_writer_prod20261120"),br=bundlePool("phase7_bundle_reader_prod20261120");
- const selection=makeSelector(),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
- const settled=await settle.tick();assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);
+ let authorizationReads=0;
+ const selection=makeSelector(async()=>{if(++authorizationReads===1)throw Error("temporary pre-marker authorization outage");return true}),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const held=await settle.tick();
+ assert.equal(held.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(held.pending,0);assert.equal(held.outcomes.POST_SETTLEMENT_AUTHORITY_HELD,1);
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
+ // The existing bounded cursor and one-wake deferral revisit the same
+ // exact approval, now eligible, without fabricating a prior attempt.
+ let settled;
+ for(let i=0;i<5;i++){settled=await settle.tick();if(settled.verified===1)break;}
+ assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);assert.equal(authorizationReads,2);
+ console.log("UV022_AUTHENTIC_PRE_MARKER_AUTHORIZATION_OUTAGE_RECOVERS_SAME_LANE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
  const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,actualApproval.approvalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
  const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});

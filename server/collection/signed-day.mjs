@@ -1269,9 +1269,12 @@ export function createProductionDetachedPostRouteReader(config){
     const id=entry?.bundle?.packet?.packetId,chosen=selected.get(id);
     need(chosen&&entry.mode==="SETTLE"&&researchDigest(entry)===researchDigest({mode:"SETTLE",...chosen.checked}),"DETACHED_SETTLEMENT_UNSELECTED_ATTEMPT");
     const {row,checked}=chosen;
-    if(!await admitted(callerSignal))return "HOLD";
     const admission={packetId:id,bundleSha256:researchDigest(checked.bundle),approvalSha256:checked.approvalSha256,reviewedAtUtc:checked.reviewedAtUtc,authorityExpiresAtUtc:checked.authorityExpiresAtUtc,researchExpiryUtc:packetPolicy.contract.researchExpiryUtc};
-    if(await authorizeAttempt(Object.freeze(admission))!==true||!await admitted(callerSignal))return "HOLD";
+    // No marker has been attempted yet. A transient read-only admission
+    // failure must not force this exact bundle into readback-only forever.
+    try{
+     if(!await admitted(callerSignal)||await authorizeAttempt(Object.freeze(admission))!==true||!await admitted(callerSignal))return "HOLD";
+    }catch{return "HOLD"}
     selected.delete(id);
     try{
      const marker=await claim({kind:attemptKind,permit:row.ref,wire:row.wire});

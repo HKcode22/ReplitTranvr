@@ -540,7 +540,8 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    // A failed member yields to peers for exactly one successful scan,
    // not until the whole roster eventually becomes empty.
    const excludedDeferred=new Set(deferred);
-   try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...excludedDeferred])],signal})}catch{return finish("POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
+   try{entries=await readReviewedBundles({limit,excludePacketIds:[...new Set([...verified.keys(),...excludedDeferred])],signal})}catch{return finish(signal.aborted?"POST_STOPPED":"POST_SETTLEMENT_SELECTION_UNAVAILABLE")}
+   if(signal.aborted)return finish("POST_STOPPED");
    if(!Array.isArray(entries)||entries.length>limit||Array.from(entries).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return finish("POST_SETTLEMENT_SELECTION_INVALID");
    out.selected=entries.length;
    deferred.clear();
