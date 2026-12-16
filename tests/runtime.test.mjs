@@ -15,6 +15,33 @@ test("W064/S019: supervisor builds optional independent PRE review without a new
  assert.equal(plan.configuredCore,0);assert.equal(plan.coreExpected,8);
  assert.equal(plan.releaseReady,false);
 });
+test("S005/S019: PRE-only configuration never implicitly starts or holds unrelated PREPARE",async()=>{
+ const signal=new AbortController().signal;
+ const preOnly=assembleProductionRuntime({pre:{},signal});
+ assert.equal(preOnly.readiness.PRE,"CONFIGURATION_HELD");
+ assert.equal(preOnly.readiness.PREPARE,"NOT_CONNECTED");
+ assert.equal(preOnly.configuredCore,0);
+ const prepareOnly=assembleProductionRuntime({prepare:{},signal});
+ assert.equal(prepareOnly.readiness.PREPARE,"CONFIGURATION_HELD");
+ assert.equal(prepareOnly.readiness.PRE,"NOT_CONNECTED");
+ const neither=assembleProductionRuntime({signal});
+ assert.equal(neither.readiness.PREPARE,"NOT_CONNECTED");
+ assert.equal(neither.readiness.PRE,"NOT_CONNECTED");
+ // A broken PRE configuration must not make an independently configured
+ // optional review look like an absent or failed enrollment worker.
+ const controller=new AbortController(),reported=[];
+ const run=await runProductionCollector({
+  configuration:{pre:{},preReview:{intervalMs:10,createTick:()=>async()=>({status:"NO_DUE_WORK"})}},
+  signal:controller.signal,sessionDeadlineMs:200,
+  report:x=>{reported.push(x);controller.abort()}
+ });
+ assert.equal(run.readiness.PREPARE,"NOT_CONNECTED");
+ assert.equal(run.readiness.PRE,"CONFIGURATION_HELD");
+ assert.equal(run.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD");
+ assert.equal(reported.length,1);
+});
+
 test("C009: scoped TLS URLs refuse app login, endpoint drift, disabled TLS, role confusion and injection",()=>{
  const raw="postgresql://"+login+":fixture-only@"+host+"/neondb?sslmode=require",base={actor:"SOURCE",raw,endpointSha256:pin};
  const a=parseRestrictedDatabaseUrl(base);
