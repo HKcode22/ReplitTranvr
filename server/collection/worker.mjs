@@ -95,7 +95,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
     if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
    }
    if(typeof key!=="string")uncertain=true;
-   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
+   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
   }
  }
  return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes};
