@@ -260,8 +260,15 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
   try{
    let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold("PRE_SELECTION_UNAVAILABLE")}
    if(!Array.isArray(entries)||entries.length>96||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return hold("PRE_SELECTION_INVALID");
-   const selected=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds});
-   if(!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+   // A claim adapter can lose its acknowledgement after committing a lease.
+   // Never treat that exception, or a malformed claim result, as an
+   // authoritative empty scan or permission to start a PRE write.
+   let selected;
+   try{selected=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds})}
+   catch{return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
+   if(!validWorkerStatus(selected?.status)||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
+    (selected.claimed>0&&selected.status!=="PRE_CLAIMS_COMMITTED")||
+    (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    if(!selected.claimed)return {...selected,processed:0,verified:0,outcomes:{}};
    if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0;const outcomes={};
