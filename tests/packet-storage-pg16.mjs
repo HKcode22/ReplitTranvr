@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
 import pg from "pg";
-import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch,auditRetainedResearch,persistProtectedConditionalSettlement} from "../server/collection/packet.mjs";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane,auditRetainedConditionalResearch,auditRetainedResearch,persistProtectedConditionalSettlement,prepareRetainedConditionalResearchCandidate} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
 const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
@@ -72,6 +72,14 @@ try{
  await assert.rejects(auditRetainedConditionalResearch({...qaArgs,entries:[{bundle:x.bundle,approvalSha256:h("different approval")}]}),/RESEARCH_READBACK_MISSING_OR_CONFLICT/);
  assert.equal(qaCheckouts,2);
  console.log("UV022_AUTHENTIC_P7_QA_EXACT_BUNDLE_READBACK_NO_PROVIDER_PASS");
+ const candidate=await prepareRetainedConditionalResearchCandidate({...qaArgs,reader});
+ assert.equal(candidate.storageReadbackVerified,true);assert.equal(candidate.conditionalCandidateRows,1);
+ assert.equal(candidate.privateDevelopment.train.length+candidate.privateDevelopment.validation.length,1);
+ assert.equal(candidate.trainingAuthorized,false);assert.equal(candidate.datasetReleaseAuthorized,false);
+ assert.equal(candidate.privateReviewManifest.manifest.selectedPins.train.length+candidate.privateReviewManifest.manifest.selectedPins.validation.length,1);
+ assert.equal(JSON.stringify(candidate).includes(group),false);
+ await assert.rejects(prepareRetainedConditionalResearchCandidate({...qaArgs,reader,entries:[{bundle:x.bundle,approvalSha256:h("wrong candidate approval")}]}),/RESEARCH_CANDIDATE_INCOMPLETE/);
+ console.log("UV022_AUTHENTIC_P7_CONDITIONAL_CANDIDATE_EXACT_READBACK_PRIVATE_NO_RELEASE_PASS");
  // Joint read uses the existing independent readers. Duplicate PRE rows
  // represented by both stored fragments and bundle count only once.
  const jointArgs={fragmentReader:retainedReader,expectedLogin:preReaderLogin,bundleReader:reader,policy,references:refs,entries:qaArgs.entries,conditionalPolicySha256:qaArgs.conditionalPolicySha256,assertCommissioned:async()=>true,signal:new AbortController().signal};

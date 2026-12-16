@@ -5,7 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
-import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,prepareRetainedConditionalResearchCandidate,validateCanonicalConditionalBundle,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
 const target=h("qa conditional policy");
 const frag=(day,horizon="T-6h",group=randomUUID())=>{const s=scope(horizon,day);return stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),group)};
@@ -89,4 +89,33 @@ test("P7-0: joint retained QA validates exact pins and cancellation before eithe
  const c=new AbortController();c.abort();
  await assert.rejects(auditRetainedResearch({...args,signal:c.signal,assertCommissioned:async()=>true}),/RESEARCH_INVENTORY_ADMISSION/);
  assert.equal(opens,0);
+});
+
+test("P7-1 candidate: exact pinned retained inputs, independent conditional target, deterministic development and reviewer-only test pins",async()=>{
+ const train=frag(20),val=frag(21),held=frag(26),extra=frag(20,"T-24h",train.groupId);
+ const paired=buildWitnessedConditionalBundle(policy,[extra,train],{policySha256:target,associationReviewSha256:h("pair review"),value:1}).bundle;
+ const entries=[paired,solo(val,0),solo(held,1)].map((bundle,i)=>({bundle,approvalSha256:h("approval "+i)}));
+ const rows=entries.map(e=>{const v=validateCanonicalConditionalBundle(policy,e.bundle);return {packet_id:v.packetId,bundle_sha256:v.bundleSha256,approval_sha256:e.approvalSha256,row_count:v.rowCount,research_expiry_utc:new Date(v.researchExpiryUtc),payload_bytes:Buffer.from(v.bytes)}});
+ let opens=0,missing=false;
+ const reader={connect:async()=>{opens++;return {release:x=>assert.equal(x,true),query:async(sql)=>{
+  if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
+  if(sql.includes("JOIN unnest")){const r=missing?rows.slice(0,2):rows;return {rowCount:r.length,rows:r}}
+  return {rowCount:0,rows:[]};
+ }}}};
+ const args={reader,policy,entries,conditionalPolicySha256:target,assertCommissioned:async()=>true,signal:new AbortController().signal};
+ const a=await prepareRetainedConditionalResearchCandidate(args);
+ assert.deepEqual(a.splitCounts,{train:1,validation:1,test:1});assert.equal(a.developmentRows,2);assert.equal(a.physicalGateOutLabels,0);
+ assert.equal(a.privateDevelopment.train[0].target,1);assert.equal(a.privateDevelopment.validation[0].target,0);
+ assert.equal(Object.hasOwn(a.privateDevelopment,"test"),false);assert.equal(a.privateReviewManifest.manifest.selectedPins.test.length,1);
+ assert.equal(a.trainingAuthorized,false);assert.equal(a.datasetReleaseAuthorized,false);assert.equal(a.fullFeatureParityVerified,false);
+ assert.equal(Object.isFrozen(a.privateDevelopment.train[0].featureBuckets),true);
+ assert.ok(!JSON.stringify(a).includes(held.groupId));assert.ok(!JSON.stringify(a.privateDevelopment).includes(held.groupId));
+ assert.ok(!JSON.stringify(a).includes(a.privateReviewManifest.manifestSha256));
+ const b=await prepareRetainedConditionalResearchCandidate({...args,entries:[...entries].reverse()});
+ assert.equal(a.privateReviewManifest.manifestSha256,b.privateReviewManifest.manifestSha256);
+ assert.equal(a.privateReviewManifest.manifest.developmentSha256,b.privateReviewManifest.manifest.developmentSha256);
+ missing=true;await assert.rejects(prepareRetainedConditionalResearchCandidate(args),/RESEARCH_CANDIDATE_INCOMPLETE/);
+ const before=opens;await assert.rejects(prepareRetainedConditionalResearchCandidate({...args,assertCommissioned:async()=>false}),/RESEARCH_READBACK_ADMISSION/);
+ await assert.rejects(prepareRetainedConditionalResearchCandidate({...args,conditionalPolicySha256:h("different")}),/RESEARCH_QA_TARGET_POLICY/);
+ assert.equal(opens,before);
 });

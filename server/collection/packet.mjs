@@ -616,6 +616,48 @@ export async function auditRetainedConditionalResearch({reader,policy,entries,co
  return freeze({...out,status:"P7_QA_EXACT_BUNDLE_READBACK_NO_GO",storageReadbackVerified:true,readbackBundles:selected.length});
 }
 
+// P7-1 candidate preparation, not a released dataset or a training grant.
+// Reuse exact approved V0116 pins and the original chronological split.
+// This receiver is private: development rows and review manifest are never
+// enumerable/loggable. The held-out test payload is not returned at all.
+// The independent reviewer retains only its exact bundle pins for a future
+// separately authorized assessment, not a source mapping or new store.
+function prepareConditionalCandidate(policy,selected,conditionalPolicySha256,observedAtUtc){
+ const qa=auditCanonicalResearch({policy,fragments:[],bundles:selected.map(e=>e.bundle),conditionalPolicySha256,observedAtUtc});
+ const parts={train:[],validation:[]},counts={train:0,validation:0,test:0},pins={train:[],validation:[],test:[]};
+ for(const e of selected){
+  const b=e.bundle,y=b.conditional.rows[0],row=b.packet.rows.find(r=>r.releaseRowId===y.releaseRowId);
+  need(row?.horizon==="T-6h"&&y.censoring==="observed"&&(y.value===0||y.value===1),"CANDIDATE_TARGET");
+  const split=row.split;
+  counts[split]++;
+  pins[split].push({groupId:e.packetId,bundleSha256:e.bundleSha256,approvalSha256:e.approvalSha256});
+  if(split!=="test")parts[split].push({groupId:e.packetId,releaseRowId:row.releaseRowId,cohortBucket:row.cohortBucket,featureBuckets:structuredClone(row.featureBuckets),missingness:Object.fromEntries(policy.contract.features.map(f=>[f.name,row.missingness[f.name]])),qualityFlags:row.qualityFlags&~0x10000000,target:y.value});
+ }
+ const order=(a,b)=>a.groupId<b.groupId?-1:a.groupId>b.groupId?1:0;
+ for(const s of ["train","validation","test"]){pins[s].sort(order);if(s!=="test")parts[s].sort(order)}
+ need(qa.conditionalEnvelopeRows===selected.length&&qa.groups===selected.length&&counts.train+counts.validation+counts.test===selected.length,"CANDIDATE_GROUP_ACCOUNTING");
+ const development=freeze({schema:"v39.uv022.p7-conditional-development-input.v1",contractSha256:policy.review.contractSha256,profileSha256:policy.review.profileSha256,conditionalPolicySha256,targetName:"provider_schedule_revision_abs_ge_15_min",primaryHorizon:"T-6h",assessment:"FIRST_T_PLUS_2H",researchExpiryUtc:policy.contract.researchExpiryUtc,features:policy.contract.features.map(f=>({name:f.name,bucketCount:f.bucketCount})),train:parts.train,validation:parts.validation});
+ const developmentSha256=researchDigest(development);
+ // Bind exact retained approvals, not only reconstructed feature values.
+ // No timestamp of a repeated read enters the immutable content identity.
+ const manifest=freeze({schema:"v39.uv022.p7-conditional-candidate-manifest.v1",manifestSha256:policy.review.manifestSha256,rightsSha256:policy.review.rightsSha256,reviewSha256:policy.reviewSha256,contractSha256:policy.review.contractSha256,profileSha256:policy.review.profileSha256,featureDictionarySha256:policy.contract.featureDictionarySha256,conditionalPolicySha256,targetName:development.targetName,primaryHorizon:development.primaryHorizon,assessment:development.assessment,researchExpiryUtc:development.researchExpiryUtc,partition:"ORIGINAL_20_5_6_GROUPED_CHRONOLOGICAL",developmentSha256,selectedPins:pins,counts,fullStudyScopeVerified:false,independentScientificAcceptance:false});
+ const privateManifest=freeze({manifest,manifestSha256:researchDigest(manifest)});
+ const report={status:counts.train?"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE":"P7_CONDITIONAL_CANDIDATE_NO_TRAIN_ROWS_NO_RELEASE",selectedBundles:selected.length,conditionalCandidateRows:selected.length,physicalGateOutLabels:0,splitCounts:freeze({...counts}),developmentRows:counts.train+counts.validation,heldOutTestRows:counts.test,testPayloadReturned:false,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,adequacyVerified:false,fullFeatureParityVerified:false,independentScientificAcceptance:false,datasetReleaseAuthorized:false,trainingAuthorized:false,storageReadbackVerified:true,observedAtUtc,providerCalls:0,databaseWrites:0};
+ Object.defineProperties(report,{privateDevelopment:{value:development,enumerable:false},privateReviewManifest:{value:privateManifest,enumerable:false}});
+ return Object.freeze(report);
+}
+export async function prepareRetainedConditionalResearchCandidate({reader,policy,entries,conditionalPolicySha256,assertCommissioned,signal}){
+ const selected=selectRetainedConditionalEntries(policy,entries,conditionalPolicySha256);
+ const r=await readRetainedConditionalBatch({reader,policy,selected,assertCommissioned,signal});
+ // A partial or expired selection can still be examined by P7-0, but
+ // cannot silently become the exact immutable candidate in this call.
+ need(r.missing===0,"RESEARCH_CANDIDATE_INCOMPLETE");
+ need(!signal.aborted,"RESEARCH_CANDIDATE_STOPPED");
+ const out=prepareConditionalCandidate(policy,selected,conditionalPolicySha256,r.observedAtUtc);
+ need(!signal.aborted&&await assertCommissioned()===true&&!signal.aborted,"RESEARCH_CANDIDATE_ADMISSION");
+ return out;
+}
+
 // P7-0 selected-scope inventory. Read independent retained PRE and outcome
 // bytes using only their existing readers, never operational source/link
 // tables. Missing exact pins remain explicit, and verified partial rows

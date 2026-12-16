@@ -11,7 +11,7 @@ export {privateRetentionAfterVerifiedPrimary};
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
-import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence,auditRetainedResearch} from "./packet.mjs";
+import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence,auditRetainedResearch,prepareRetainedConditionalResearchCandidate} from "./packet.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -145,7 +145,7 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // and chooses SETTLE or RECONCILE_ONLY from its durable attempt state.
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
-const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),AUDIT_RETAINED_RESEARCH:Object.freeze(["FRAGMENT_READER","BUNDLE_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
+const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),AUDIT_RETAINED_RESEARCH:Object.freeze(["FRAGMENT_READER","BUNDLE_READER"]),PREPARE_RETAINED_CONDITIONAL_CANDIDATE:Object.freeze(["BUNDLE_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
 // The existing protected owner pins the target policy and selected read
 // scope once. A fragment-only QA invocation never requires an outcome
 // reader, and the request cannot choose a different policy or add a role.
@@ -155,6 +155,14 @@ function retainedAuditRoles(input){
 }
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
+ if(mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"){
+  need(only(input,["policy","assertCommissioned","conditionalPolicySha256"])&&input.policy&&typeof input.assertCommissioned==="function"&&sha(input.conditionalPolicySha256),"RESEARCH_CANDIDATE_CONFIG");
+  const reader=ports.get("BUNDLE_READER"),{policy,conditionalPolicySha256,assertCommissioned}=input,admit=combined(ports,bundleRoleAliases[mode],assertCommissioned);
+  return async x=>{
+   need(only(x,["entries"])&&Array.isArray(x.entries)&&x.entries.length>0&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+   return prepareRetainedConditionalResearchCandidate({reader,policy,entries:x.entries,conditionalPolicySha256,assertCommissioned:admit,signal});
+  };
+ }
  if(mode==="AUDIT_RETAINED_RESEARCH"){
   const names=retainedAuditRoles(input),withFragments=names.includes("FRAGMENT_READER"),withBundles=names.includes("BUNDLE_READER");
   need(!withFragments||typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
