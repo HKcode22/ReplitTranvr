@@ -78,3 +78,36 @@ test("F048: mixed split-role SOURCE adapters never silently fall back to legacy 
   assert.equal(writes,0);assert.equal(reads,0);
  }
 });
+
+test("F026/F048: split-role SOURCE verifies an uncertain commit by independent exact readback",async()=>{
+ const f=fixture();
+ f.port.bindOriginalOnce=async(c,body)=>{
+  f.events.push("split bind");
+  assert.equal(body.toString("utf8"),"synthetic exact original");
+  return {...c,status:"COMMIT_UNCERTAIN",originalId:f.counts.originalId,originalSha256:f.counts.originalSha256,memberCount:12,enrollmentPending:true};
+ };
+ f.port.readIndependentOriginal=async c=>{
+  f.events.push("split readback");
+  return {...c,status:"VERIFIED_COMMIT",originalId:f.counts.originalId,originalSha256:f.counts.originalSha256,memberCount:12,enrollmentPending:true};
+ };
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.deepEqual(result,{status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:12,enrollmentPending:true,scientificPreVerified:false});
+ assert.deepEqual(f.events,["reserve","request","split bind","split readback"]);
+});
+
+test("F048: split-role SOURCE never certifies contradictory independent custody after uncertain commit",async()=>{
+ for(const changed of ["originalSha256","originalId","memberCount","enrollmentPending","attemptId"]){
+  const f=fixture();let readbacks=0;
+  f.port.bindOriginalOnce=async c=>({...c,status:"COMMIT_UNCERTAIN",originalId:f.counts.originalId,originalSha256:f.counts.originalSha256,memberCount:12,enrollmentPending:true});
+  f.port.readIndependentOriginal=async c=>{
+   readbacks++;
+   const row={...c,status:"VERIFIED_COMMIT",originalId:f.counts.originalId,originalSha256:f.counts.originalSha256,memberCount:12,enrollmentPending:true};
+   return {...row,[changed]:changed==="memberCount"?11:changed==="enrollmentPending"?false:"mismatch"};
+  };
+  const result=await collectOriginalOnce("q1",f.port);
+  assert.equal(result.status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",changed);
+  assert.equal(result.originalVerified,false);
+  assert.equal(readbacks,1);
+  assert.deepEqual(f.events,["reserve","request"]);
+ }
+});
