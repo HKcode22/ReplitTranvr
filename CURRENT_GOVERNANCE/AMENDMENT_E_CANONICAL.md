@@ -47,9 +47,9 @@ Pipeline: approved airport/day/segment sampling → charge-day-reserved AeroData
 
 Existing repository sources to reuse:
 
-- [Nov 9 ADSB.lol physical departure error research and evidence-tier protocol](2026-11-09_ADSBLOL_PHYSICAL_DEPARTURE_LABEL_ERROR_RESEARCH_PROTOCOL.md)
-- [Earlier one-free-request ADSB.lol prototype](../../scripts/v39_gate05_adsb_lol_wsss_one_free_get_20261029.ts) and [bounded prototype](../../scripts/v39_gate05_adsb_lol_wsss_bounded_live_20261029.ts)
-- [Existing continuity analysis](../../server/lib/disruption/gate05LiveAdsbContinuity_v39.ts), [free ADSB evidence adapter](../../server/lib/disruption/gate05ZeroCostAdsbEvidence_v39.ts), [dual-source safety](../../server/lib/disruption/phase4Gate5DualSourceAdsbAdmission_v39.ts), [airborne materializer](../../server/lib/disruption/airborneMaterializer_v39.ts), [snapshot builder](../../server/lib/disruption/airborneSnapshotBuilder_v3.ts)
+- [Nov 9 ADSB.lol physical departure error research and evidence-tier protocol](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection/phase5/2026-11-09_ADSBLOL_PHYSICAL_DEPARTURE_LABEL_ERROR_RESEARCH_PROTOCOL.md)
+- [Earlier one-free-request ADSB.lol prototype](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/scripts/v39_gate05_adsb_lol_wsss_one_free_get_20261029.ts) and [bounded prototype](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/scripts/v39_gate05_adsb_lol_wsss_bounded_live_20261029.ts)
+- [Existing continuity analysis](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/gate05LiveAdsbContinuity_v39.ts), [free ADSB evidence adapter](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/gate05ZeroCostAdsbEvidence_v39.ts), [dual-source safety](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/phase4Gate5DualSourceAdsbAdmission_v39.ts), [airborne materializer](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/airborneMaterializer_v39.ts), [snapshot builder](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/airborneSnapshotBuilder_v3.ts)
 
 **Public-source facts checked November 11, 2026:**
 
@@ -89,23 +89,23 @@ Existing repository sources to reuse:
 - [2026 Japan network/conformal delay intervals](https://doi.org/10.1016/j.jairtraman.2026.103037): supports trying calibrated uncertainty conditional on transferability tests, not copying Japanese empirical coverage.
 - [2026 flight-delay distribution tail analysis](https://www.sciencedirect.com/science/article/pii/S0969699726001481): supports meaningful tail risk and quantiles; its data and operating environment differ from ours.
 - [2026 probabilistic block-time work](https://www.sciencedirect.com/science/article/pii/S0957417425029288): independent support for uncertainty in travel-time forecasts, not proof of our airborne ETA accuracy.
-- [Earlier full traveler-first literature and quantitative consistency working paper](2026-11-11_AMENDMENT_E2_TRAVELER_FIRST_PRE_AIRBORNE_PREDICTION_2026_RESEARCH.md): preserved *historical source* despite E2 in its filename. **There is only one forward-looking Amendment E.**
+- [Earlier full traveler-first literature and quantitative consistency working paper](HISTORY/AMENDMENT_E2_RESEARCH_DRAFT.md): preserved *historical source* despite E2 in its filename. **There is only one forward-looking Amendment E.**
 
 ## F. Critical implementation map — what to open first
 
 | Read in this order | Repository file | What it controls |
 | --- | --- | --- |
-| 1 | [C+D ADR](2026-11-10_ADR_PHASE6_AUTONOMOUS_C_PLUS_D_HYBRID_DESIGN.md) | Operating design, timelines, permissions, SOURCE/PRE/POST and code atlas |
-| 2 | [Independent C+D audit](2026-11-10_INDEPENDENT_PHASE6_PARALLEL_AUTOMATION_DESIGN_AND_BUDGET_AUDIT.md) | 31-day geometry, billing arithmetic, concurrency risks and missing parts |
-| 3 | [Stage14 one-flight PRE writer](../../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39.ts) | One flight/horizon source-bound cutoff-safe SQL write |
-| 4 | [C parallel selector/worker proof](../../server/lib/disruption/phase5CPlusDParallelPreProofOfConcept_v39.ts) | Offline due tasks and bounded parallel adapter, **not** live worker |
-| 5 | [D disposable PG16 queue test](../../tests/phase5_cplusd_disposable_pg16_queue_lease_fencing_v39.test.ts) | Real PG test of atomic claim/lease/unknown commit, **not** production migration |
-| 6 | [Watchdog](../../server/lib/disruption/phase6SafetyWatchdog_v39.ts) | Existing Phase6 safety-check logic to review/reuse |
-| 7 | [Amendment E offline forecast consistency](../../server/lib/disruption/phase5AmendmentE2ForecastConsistencyOffline_v39.ts) | Pure consistency guard, not trained model; filename remains historical |
-| 8 | [Catalog-only owner checker](../../scripts/v39_phase5_cd_queue_catalog_owner_readonly_once.mjs) | Read-only real PostgreSQL schema inventory |
-| 9 | [Isolated free ADB quota owner checker](../../scripts/v39_phase5_free_quota_exact_pinned_isolated_replit_once.sh) | Safe immutable-source, metadata-only account quota read in Replit |
-| 10 | [ADSB.lol repo study](2026-11-09_ADSBLOL_PHYSICAL_DEPARTURE_LABEL_ERROR_RESEARCH_PROTOCOL.md) | Existing physical-milestone estimation and evidence limits |
-| 11 | [Existing airborne materializer](../../server/lib/disruption/airborneMaterializer_v39.ts) | Existing AIRBORNE data path to audit before changing |
+| 1 | [C+D ADR](C_PLUS_D_ARCHITECTURE.md) | Operating design, timelines, permissions, SOURCE/PRE/POST and code atlas |
+| 2 | [Independent C+D audit](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection/phase5/2026-11-10_INDEPENDENT_PHASE6_PARALLEL_AUTOMATION_DESIGN_AND_BUDGET_AUDIT.md) | 31-day geometry, billing arithmetic, concurrency risks and missing parts |
+| 3 | [Stage14 one-flight PRE writer](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39.ts) | One flight/horizon source-bound cutoff-safe SQL write |
+| 4 | [C parallel selector/worker proof](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/phase5CPlusDParallelPreProofOfConcept_v39.ts) | Offline due tasks and bounded parallel adapter, **not** live worker |
+| 5 | [D disposable PG16 queue test](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/tests/phase5_cplusd_disposable_pg16_queue_lease_fencing_v39.test.ts) | Real PG test of atomic claim/lease/unknown commit, **not** production migration |
+| 6 | [Watchdog](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/phase6SafetyWatchdog_v39.ts) | Existing Phase6 safety-check logic to review/reuse |
+| 7 | [Amendment E offline forecast consistency](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/phase5AmendmentE2ForecastConsistencyOffline_v39.ts) | Pure consistency guard, not trained model; filename remains historical |
+| 8 | [Catalog-only owner checker](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/scripts/v39_phase5_cd_queue_catalog_owner_readonly_once.mjs) | Read-only real PostgreSQL schema inventory |
+| 9 | [Isolated free ADB quota owner checker](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/scripts/v39_phase5_free_quota_exact_pinned_isolated_replit_once.sh) | Safe immutable-source, metadata-only account quota read in Replit |
+| 10 | [ADSB.lol repo study](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection/phase5/2026-11-09_ADSBLOL_PHYSICAL_DEPARTURE_LABEL_ERROR_RESEARCH_PROTOCOL.md) | Existing physical-milestone estimation and evidence limits |
+| 11 | [Existing airborne materializer](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/airborneMaterializer_v39.ts) | Existing AIRBORNE data path to audit before changing |
 | 12 | [Phase 5 README](README.md) | Overall working checkpoints and remaining release gates |
 
 **Final distinction:** Building a sophisticated database/pipeline is meaningful engineering progress, but it is not the same as having an independently validated predictor. The purpose of the remaining Phase5 work is to make Phase6 collect the evidence needed to discover what really works, rather than promise accuracy in advance.
@@ -113,7 +113,7 @@ Existing repository sources to reuse:
 
 ## G. Incremental C+D implementation added in this review
 
-The [Stage14 result bridge](../../server/lib/disruption/phase5CPlusDStage14ResultBridgeOffline_v39.ts) and [offline consistency tests](../../tests/phase5_cplusd_stage14_result_bridge_offline_v39.test.ts) map the **existing writer's committed-snapshot acknowledgment** to the offline parallel worker's result contract, refusing mismatched flight/horizon/native-T/cutoff/source identities and late post-commit evidence. It does not run Stage14 SQL, own a production lease, install a queue, authenticate an external research permit, or prove throughput. This is a narrow usable implementation step toward the full disposable-PG16 integration rather than a new data pipeline or second writer.
+The [Stage14 result bridge](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/server/lib/disruption/phase5CPlusDStage14ResultBridgeOffline_v39.ts) and [offline consistency tests](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/tests/phase5_cplusd_stage14_result_bridge_offline_v39.test.ts) map the **existing writer's committed-snapshot acknowledgment** to the offline parallel worker's result contract, refusing mismatched flight/horizon/native-T/cutoff/source identities and late post-commit evidence. It does not run Stage14 SQL, own a production lease, install a queue, authenticate an external research permit, or prove throughput. This is a narrow usable implementation step toward the full disposable-PG16 integration rather than a new data pipeline or second writer.
 
 ## H. Source-rights warning verified November 11: published 2026 AeroDataBox terms are not just about quota
 

@@ -2,13 +2,15 @@
   "schema": "uv022.current-governance.frozen-blob-inventory.v1",
   "capturedFromCommit": "03e0923c38636f7b7daef1761868f7c69a89458d",
   "sourceMainSnapshot": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
-  "note": "Git blob SHA checks preserved UTF-8 bytes, not approval or live readiness. Only metadata indexes are edited; original source text is exact.",
+  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY/ORIGINAL_SOURCE_*.md. Both source and current blob SHAs are pinned and compared by CI.",
   "files": [
     {
       "path": "AMENDMENT_E_CANONICAL.md",
-      "blobSha1": "e566bfe8d3ed3c21fb9c2583803fd64065b2b470",
+      "blobSha1": "9594b6fd5b487389381804983195f526b7b27f08",
       "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_CANONICAL.md",
-      "role": "OWNER_DIRECTION"
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_AMENDMENT_E_CANONICAL.md",
+      "originalSourceBlobSha1": "e566bfe8d3ed3c21fb9c2583803fd64065b2b470"
     },
     {
       "path": "AMENDMENT_E_PAIRED_OBSERVABILITY.md",
@@ -18,9 +20,11 @@
     },
     {
       "path": "C_PLUS_D_ARCHITECTURE.md",
-      "blobSha1": "e5821c2dddb7b78fcb2ec12d4668d0896e33d0e5",
+      "blobSha1": "6c345415eaecd8f621c88d813b7129e5c1053210",
       "source": "data-collection/CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md",
-      "role": "OWNER_DIRECTION"
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_C_PLUS_D_ARCHITECTURE.md",
+      "originalSourceBlobSha1": "e5821c2dddb7b78fcb2ec12d4668d0896e33d0e5"
     },
     {
       "path": "HISTORY/AMENDMENT_A.md",
@@ -186,27 +190,35 @@
     },
     {
       "path": "PHASE_5B.md",
-      "blobSha1": "e9627a0f7a124128fa3fede49d8f23e1a766afe5",
+      "blobSha1": "6615d07131685b16dcfecb1649f94d79cf741bf0",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_5B.md",
-      "role": "CORE"
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_5B.md",
+      "originalSourceBlobSha1": "e9627a0f7a124128fa3fede49d8f23e1a766afe5"
     },
     {
       "path": "PHASE_6B.md",
-      "blobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
+      "blobSha1": "f8dfedb2ac0b2880fc4d8d25c0dd4c4ec1881737",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
-      "role": "CORE"
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
+      "originalSourceBlobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5"
     },
     {
       "path": "PHASE_7B.md",
-      "blobSha1": "e22270b0b8a6eeae3a139f4476fe80abddf1d275",
+      "blobSha1": "f927f58eebf6ab2e2cb0121ff2c5ab501798ef62",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_7B.md",
-      "role": "CORE"
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_7B.md",
+      "originalSourceBlobSha1": "e22270b0b8a6eeae3a139f4476fe80abddf1d275"
     },
     {
       "path": "PHASE6B_FLEXIBILITY_DECISION.md",
-      "blobSha1": "bedb24f8412b6919352434d58c2f64193be834bb",
+      "blobSha1": "4939ed9ff5ebfbfa43de2a423cb05705c24e89b8",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE6B_FLEXIBILITY_DECISION.md",
-      "role": "OWNER_DIRECTION"
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE6B_FLEXIBILITY_DECISION.md",
+      "originalSourceBlobSha1": "bedb24f8412b6919352434d58c2f64193be834bb"
     },
     {
       "path": "REFERENCE/ADSB_STUDY_FLIGHT_COLLECTION_RECOVERY.md",
@@ -288,9 +300,11 @@
     },
     {
       "path": "SCIENTIFIC_RECOVERY_GOAL.md",
-      "blobSha1": "b75edb2e986d298ad43c30d81c3401e14fe98a47",
+      "blobSha1": "44e50e54043b504d247ae8f359226b33f0c972eb",
       "source": "data-collection/CURRENT_GOVERNANCE/SCIENTIFIC_RECOVERY_GOAL.md",
-      "role": "OWNER_DIRECTION"
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_SCIENTIFIC_RECOVERY_GOAL.md",
+      "originalSourceBlobSha1": "b75edb2e986d298ad43c30d81c3401e14fe98a47"
     },
     {
       "path": "TIERS/CLOSURE_MATRIX.json",
@@ -360,15 +374,73 @@
     },
     {
       "path": "V3.9_CURRENT_EXECUTION.md",
-      "blobSha1": "162659cf7c0a405f19c936c3fc8bd46f35a8d04b",
+      "blobSha1": "725c33838ce1ae22a2f6648762f0b9222647696c",
       "source": "data-collection/CURRENT_GOVERNANCE/V3.9_CURRENT_EXECUTION.md",
-      "role": "CORE"
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md",
+      "originalSourceBlobSha1": "162659cf7c0a405f19c936c3fc8bd46f35a8d04b"
     },
     {
       "path": "V3.9_F8_FULL_PLAN.md",
       "blobSha1": "3ef1b8730e3148b936fcf02b46d0a091e69f7480",
       "source": "data-collection/CURRENT_GOVERNANCE/V3.9_F8_FULL_PLAN.md",
       "role": "CORE"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_AMENDMENT_E_CANONICAL.md",
+      "blobSha1": "e566bfe8d3ed3c21fb9c2583803fd64065b2b470",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_CANONICAL.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_C_PLUS_D_ARCHITECTURE.md",
+      "blobSha1": "e5821c2dddb7b78fcb2ec12d4668d0896e33d0e5",
+      "source": "data-collection/CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE_5B.md",
+      "blobSha1": "e9627a0f7a124128fa3fede49d8f23e1a766afe5",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_5B.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
+      "blobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE_7B.md",
+      "blobSha1": "e22270b0b8a6eeae3a139f4476fe80abddf1d275",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_7B.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE6B_FLEXIBILITY_DECISION.md",
+      "blobSha1": "bedb24f8412b6919352434d58c2f64193be834bb",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE6B_FLEXIBILITY_DECISION.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_SCIENTIFIC_RECOVERY_GOAL.md",
+      "blobSha1": "b75edb2e986d298ad43c30d81c3401e14fe98a47",
+      "source": "data-collection/CURRENT_GOVERNANCE/SCIENTIFIC_RECOVERY_GOAL.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md",
+      "blobSha1": "162659cf7c0a405f19c936c3fc8bd46f35a8d04b",
+      "source": "data-collection/CURRENT_GOVERNANCE/V3.9_CURRENT_EXECUTION.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
     }
   ]
 }

@@ -7,3 +7,16 @@ These documents are byte-identical, read-only archives in the UV022 restart. The
 **Other important history:** [Nov 9 E proposal — not adopted](AMENDMENT_E_2026-11-09_NOT_ADOPTED.md), [E2 research](AMENDMENT_E2_RESEARCH_DRAFT.md), [prior Phase 6B baseline](PHASE_6B_PRIOR_BASELINE.md), [frozen V3.9 implementation log](V3.9_IMPLEMENTATION_LOG.md), [UV022 Dec 15 SOURCE boundary checkpoint](UV022_SOURCE_ATTEMPT_BOUNDARY_2026-12-15.md), and [pre-reorganization navigation snapshot](BEFORE_RELOCATION_README.md). Other `LEGACY_` files are retained where the cleaned branch contained a newer blob not found byte-identical on pinned main; they are not competing status sources.
 
 For a historical source's original relative links, open its exact [immutable location before the move](https://github.com/HKcode22/ReplitTranvr/tree/03e0923c38636f7b7daef1761868f7c69a89458d/data-collection). Historical checkpoints may also be present in [pinned main](https://github.com/HKcode22/ReplitTranvr/tree/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection).
+
+## Verbatim originals underlying current reading copies
+
+These remain **exact original bytes**; their matching current versions differ only in hyperlink destinations.
+
+- [Original AMENDMENT_E_CANONICAL.md](ORIGINAL_SOURCE_AMENDMENT_E_CANONICAL.md)
+- [Original C_PLUS_D_ARCHITECTURE.md](ORIGINAL_SOURCE_C_PLUS_D_ARCHITECTURE.md)
+- [Original PHASE_5B.md](ORIGINAL_SOURCE_PHASE_5B.md)
+- [Original PHASE_6B.md](ORIGINAL_SOURCE_PHASE_6B.md)
+- [Original PHASE_7B.md](ORIGINAL_SOURCE_PHASE_7B.md)
+- [Original PHASE6B_FLEXIBILITY_DECISION.md](ORIGINAL_SOURCE_PHASE6B_FLEXIBILITY_DECISION.md)
+- [Original SCIENTIFIC_RECOVERY_GOAL.md](ORIGINAL_SOURCE_SCIENTIFIC_RECOVERY_GOAL.md)
+- [Original V3.9_CURRENT_EXECUTION.md](ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md)

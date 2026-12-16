@@ -2,7 +2,7 @@
 
 **This is the only current governing-document folder on `phase6b/uv022-clean-restart`.** Engine code, tests, migrations, and CI remain outside it; the old `data-collection/` tree is not a second local docs source. Root [AGENTS.md](../AGENTS.md) is the agent execution policy. **Start here, not in HISTORY.**
 
-Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence](CONFLICTS_AND_PRECEDENCE.md) before applying any old instruction. [PROVENANCE](PROVENANCE.md) and [MANIFEST.json](MANIFEST.json) identify every copied blob; no historic document content was silently truncated. Documents with original directory-relative links can be viewed at their [pinned original source paths](PROVENANCE.md) if a referenced historical page is not local. Navigation does **not** grant rights, independent approval, paid API admission, new study scope, or deployment.
+Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence](CONFLICTS_AND_PRECEDENCE.md) before applying any old instruction. [PROVENANCE](PROVENANCE.md) and [MANIFEST.json](MANIFEST.json) identify each copied blob and its link-only reading adjustment; no historic document content was silently truncated. Active reading copies have repaired historical relative links; verbatim originals remain under [HISTORY](HISTORY/README.md), and original pinned locations remain in [PROVENANCE](PROVENANCE.md). Historical reference-only files may still use original relative links. Navigation does **not** grant rights, independent approval, paid API admission, new study scope, or deployment.
 
 ## Essential current reading order
 
