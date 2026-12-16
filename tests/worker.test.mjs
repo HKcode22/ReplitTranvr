@@ -27,6 +27,13 @@ test("F048 S019: unknown reservation halts only subsequent paid groups, no repla
 test("F003 S024: duplicate/oversized due selection refused before reservation, known empty and read-only failure distinct",async()=>{
  const f=port(["same","same"]);const x=await collectionTick(f.port,{limit:2,parallelism:1,signal:signal()});
  assert.equal(x.status,"DUE_SELECTION_INVALID_NO_REPLAY");assert.deepEqual(f.reserved,[]);
+ // The same source contract rejects opportunity IDs longer than 256
+ // BEFORE reservation. Previously the worker accepted this read-only
+ // selector then mislabeled a pre-reservation exception as unknown custody.
+ let attempted=0;
+ const oversized={readDueOriginals:async()=>[{opportunityId:"x".repeat(257)}],reserveOriginalOnce:async()=>{attempted++;throw Error("must not reserve")}};
+ const invalid=await collectionTick(oversized,{limit:1,parallelism:1,signal:signal()});
+ assert.equal(invalid.status,"DUE_SELECTION_INVALID_NO_REPLAY");assert.equal(invalid.processed,0);assert.equal(attempted,0);
  assert.equal((await collectionTick({readDueOriginals:async()=>{throw Error("read")}}, {limit:1,parallelism:1,signal:signal()})).status,"DUE_SELECTION_UNAVAILABLE");
  assert.equal((await collectionTick(port([]).port,{limit:1,parallelism:1,signal:signal()})).status,"NO_DUE_WORK");
  await assert.rejects(collectionTick(f.port,{limit:1,parallelism:2,signal:signal()}),/INVALID_COLLECTION_CONFIG/);
