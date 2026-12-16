@@ -183,7 +183,7 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
    databaseWrites:0,providerCalls:0,phase6PaidGo:false};
   if(apply){
    stage="RETIREMENT_WRITE";
-   pending=await retireLockedClosedIndexEpoch(writer,{...args,revisions:dbRevisions},result);
+   pending=await retireLockedClosedIndexEpoch(writer,{...args,revisions:dbRevisions},result,value=>{stage=value});
    begun=false;
    stage="COMMIT";
    try{await writer.query("COMMIT");pending={...pending,commitAcknowledged:true}}

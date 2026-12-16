@@ -425,6 +425,27 @@ try{
    operationId:"P6-ADVANCE-12345678-1234-1234-1234-123456789abc"};
   const finalClosureWire={review:closureReview,signatureBase64:sign(null,
    Buffer.from("HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n"+JSON.stringify(closureReview)),retirementKeys.privateKey).toString("base64")};
+  // The existing owner ACL can reach the aggregate receipt insert only if
+  // the fixture explicitly grants it. First prove a denied receipt write
+  // rolls back both preceding deletes and preserves the signed epoch.
+  const receiptPrivilegeHold=await applyProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,readerPool:retirementReadbackPool,
+   trust:stable,revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins:{...retirementPins,expectedPacketRightsReviewSha256:H("9")},finalClosureWire});
+  assert.equal(receiptPrivilegeHold.status,"EPOCH_RETIREMENT_HOLD_NO_DELETE",JSON.stringify(receiptPrivilegeHold));
+  assert.equal(receiptPrivilegeHold.failureStage,"RETIREMENT_RECEIPT_INSERT");
+  assert.equal(receiptPrivilegeHold.failureClass,"DATABASE_PRIVILEGE");
+  assert.equal(receiptPrivilegeHold.databaseWritesPossible,false);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),1,
+   "receipt denial rolls back the signed index delete");
+  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),1,
+   "receipt denial rolls back the packet delete");
+  assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1",[planDay]),1,
+   "receipt denial preserves the immutable no-replay claim");
+  assert.equal(await n("SELECT count(*) FROM clean.adb_collection_meta WHERE key=$1",["phase6_advance_epoch_retirement:"+closureReview.operationId]),0,
+   "receipt denial leaves no aggregate receipt");
+  // A fixture-local INSERT privilege exercises the complete positive path.
+  // It is revoked after readback and is not a production ACL proposal.
+  await q("GRANT INSERT ON clean.adb_collection_meta TO neondb_owner");
+  assert.equal(await n("SELECT has_table_privilege('neondb_owner','clean.adb_collection_meta','INSERT')::int"),1);
   const retired=await applyProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,readerPool:retirementReadbackPool,
    trust:stable,revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins:{...retirementPins,expectedPacketRightsReviewSha256:H("9")},finalClosureWire});
   assert.equal(retired.status,"CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_VERIFIED",JSON.stringify(retired));
@@ -437,6 +458,9 @@ try{
   await q("REVOKE UPDATE ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_cd_pre_task_v39,clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 FROM neondb_owner");
   for(const table of ["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39","clean.phase5_cd_pre_task_v39","clean.phase5_other_rest_reviewed_call_v39","clean.phase5_other_rest_physical_reservation_v39"])
    assert.equal(await n("SELECT has_table_privilege('neondb_owner',$1,'UPDATE')::int",[table]),0,`local I254 SHARE lock grant revoked: ${table}`);
+  await q("REVOKE INSERT ON clean.adb_collection_meta FROM neondb_owner");
+  assert.equal(await n("SELECT has_table_privilege('neondb_owner','clean.adb_collection_meta','INSERT')::int"),0,
+   "local I254 aggregate-receipt grant revoked");
   console.log("UV022_I254_T251_REAL_PG16_LOCKED_DEPENDENCY_CENSUS_ATOMIC_CLOSED_EPOCH_RETIREMENT_SEPARATE_RECEIPT_READBACK_PASS_NO_PRODUCTION_MUTATION");
  const routingIntentSha256=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",1,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
  const signedInput={pool:privateReader.pool,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:signedSha,routingIntentSha256,queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:sp.sourceCustody.sourceAccessSeconds,rightsNotAfterUtc:sp.sourceCustody.rightsNotAfterUtc}}};

@@ -196,7 +196,7 @@ const locksSql="SELECT current_database() db,current_user actor,session_user log
 /** In-transaction operation; the existing owner orchestrator owns rollback,
  * COMMIT acknowledgement and uncertain-client quarantine. No receipt is
  * evidence of a commit until a distinct read-only session reads it back. */
-export async function retireLockedClosedIndexEpoch(c,args,result){
+export async function retireLockedClosedIndexEpoch(c,args,result,onStage=()=>{}){
  const plan=args?.retirementWire?.review;
  const proposedClosure=args?.finalClosureWire?.review;
  verifyCensus(result,plan,proposedClosure?.packetCount,attributed(proposedClosure),hasSourceClosure(proposedClosure));
@@ -220,14 +220,18 @@ export async function retireLockedClosedIndexEpoch(c,args,result){
  const inventory=row(await c.query(inventorySql,[plan.runDayIndex,plan.manifestSha256]),'PACKET_INVENTORY_DRIFT');
  if(inventory.n!==final.packetCount||inventory.foreign_n!==0||inventory.inventory_sha256!==final.packetInventorySha256||instant(inventory.earliest)!==final.packetPhysicalNotAfterUtc)HOLD('PACKET_INVENTORY_DRIFT');
  const physicalMax=plan.physicalNotAfterUtc<final.packetPhysicalNotAfterUtc?plan.physicalNotAfterUtc:final.packetPhysicalNotAfterUtc;
+ onStage('RETIREMENT_INDEX_DELETE');
  const deleted=await c.query('DELETE FROM '+I+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256]);
  if(deleted.rowCount!==plan.headRevision)HOLD('DELETE_COUNT');
+ onStage('RETIREMENT_PACKET_DELETE');
  const packets=await c.query('DELETE FROM '+P+' WHERE run_day_index=$1 AND manifest_sha256=$2',[plan.runDayIndex,plan.manifestSha256]);
  if(packets.rowCount!==final.packetCount)HOLD('DELETE_COUNT');
+ onStage('RETIREMENT_COUNTS_READBACK');
  closedCounts(row(await c.query(countsSql,[plan.runDayIndex]),'TRANSACTION_READBACK'),'TRANSACTION_READBACK');
  const at=instant(row(await c.query('SELECT clock_timestamp() now'),'FINAL_CLOCK').now);
  if(at<now||at>=physicalMax||Date.parse(at)-Date.parse(final.reviewedAtUtc)>120000)HOLD('FINAL_CLOCK');
  const receipt={schema:'v39.phase6.closed-index-retirement-aggregate.v1',runId:final.operationId,manifestSha256:plan.manifestSha256,runDayIndex:plan.runDayIndex,indexRevisions:plan.headRevision,observedAtUtc:at,physicalNotAfterUtc:physicalMax,claimPreserved:true,packetDeletes:final.packetCount,providerCalls:0,backupOrPitrVerified:false,phase6PaidGo:false};
+ onStage('RETIREMENT_RECEIPT_INSERT');
  const ins=await c.query('INSERT INTO clean.adb_collection_meta(key,value) VALUES($1,$2)',[prefix+receipt.runId,JSON.stringify(receipt)]);
  if(ins.rowCount!==1)HOLD('RECEIPT_INSERT');
  const end=instant(row(await c.query('SELECT clock_timestamp() now'),'FINAL_CLOCK').now);
