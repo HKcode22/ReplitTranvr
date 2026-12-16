@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -572,4 +572,29 @@ test("F015 I254/T251: epoch retirement refuses bad scope, clocks, chain, signatu
  ]) assert.throws(()=>verifyP6AdvanceEpochRetirementMetadata({...bad,observedDbClockUtc:iso(T+130000)}),/UV022_SIGNED_DAY_/);
  const tamperedHead={...revisions[1],indexBytes:Buffer.concat([revisions[1].indexBytes,Buffer.from(" ")])};
  assert.throws(()=>verifyP6AdvanceEpochRetirementPlan({...args,revisions:[revisions[0],tamperedHead]}),/RETIREMENT_CHAIN_OR_LIVE_REVIEW/);
+});
+
+test("F015/W067/H067 I254/T251: metadata recheck cleans up uncertain BEGIN once and quarantines unknown rollback",async()=>{
+ const retirementPins={expectedRunDayIndex:18};
+ const makePool=({beginFails=false,rollbackFails=false}={})=>{
+  const calls=[];let released=null;
+  const pool={connect:async()=>({query:async sql=>{
+   calls.push(sql);
+   if(sql.startsWith("BEGIN")&&beginFails)throw Error("lost BEGIN acknowledgement");
+   if(sql==="ROLLBACK"&&rollbackFails)throw Error("lost ROLLBACK acknowledgement");
+   if(sql.includes("FROM pg_roles"))throw Error("injected reader identity failure");
+   return {rowCount:0,rows:[]};
+  },release:discard=>{released=discard}})};
+  return {pool,calls,released:()=>released};
+ };
+ const begin=makePool({beginFails:true}),beginArgs={pool:begin.pool,trust,runDayIndex:18,retirementWire:{},retirementPublicKeyPem:pem,retirementPins};
+ await assert.rejects(readProductionP6AdvanceEpochRetirementMetadata(beginArgs),/READ_FAILED_NO_DELETE/);
+ assert.equal(begin.calls.filter(x=>x==="ROLLBACK").length,1,"an uncertain BEGIN gets one cleanup rollback");
+ assert.equal(begin.calls.includes("COMMIT"),false);assert.equal(begin.released(),true);
+ const rollback=makePool({rollbackFails:true});
+ const held=await readProductionP6AdvanceEpochRetirementMetadata({...beginArgs,pool:rollback.pool});
+ assert.equal(held.status,"EPOCH_RETIREMENT_ROLLBACK_UNACKNOWLEDGED_NO_DELETE");
+ assert.equal(rollback.calls.filter(x=>x==="ROLLBACK").length,1,"an unknown rollback is never retried");
+ assert.equal(rollback.calls.includes("COMMIT"),false);assert.equal(rollback.released(),true);
+ assert.equal(held.physicalDeletionAuthorizedHere,false);assert.equal(held.databaseWrites,0);assert.equal(held.providerCalls,0);
 });
