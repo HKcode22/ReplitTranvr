@@ -1661,16 +1661,16 @@ try{
  }
  // New independently signed POST physical window. HTTP 503 is observed
  // separately from SOURCE 204; neither becomes a bound original or label.
- const newNow=(await row("SELECT clock_timestamp() AS at")).at.getTime(),newStart=Math.floor(newNow/1000)*1000-1000,newEnd=newStart+60000,newFrom=Math.floor((newNow-7200000)/60000)*60000;
+ const newNow=(await row("SELECT clock_timestamp() AS at")).at.getTime(),newStart=Math.floor(newNow/1000)*1000-1000,newEnd=newStart+600000,newFrom=Math.floor((newNow-7200000)/60000)*60000;
  const pp2={...pp,airportIcao:"OMAA",airportIanaTimezone:"Asia/Dubai",plannedSourceFromUtc:iso(newFrom),plannedSourceToUtc:iso(newFrom+14400000),fromLocal:local4(newFrom),toLocal:local4(newFrom+14400000),dispatchStartUtc:iso(newStart),dispatchEndUtc:iso(newEnd)};
  pp2.physicalRequestSha256=existingPostRequestSha(pp2);
  const route2={...postRoute,requestSha256:pp2.physicalRequestSha256,airportIcao:pp2.airportIcao,airportIanaTimezone:pp2.airportIanaTimezone,plannedSourceFromUtc:pp2.plannedSourceFromUtc,plannedSourceToUtc:pp2.plannedSourceToUtc,fromLocal:pp2.fromLocal,toLocal:pp2.toLocal,postDispatchEarliestUtc:pp2.dispatchStartUtc,postDispatchHardLatestUtc:pp2.dispatchEndUtc};
- const review2={...postReview,requestSha256:route2.requestSha256,reviewedAtUtc:iso(newStart-120000),sourceAccessNotAfterUtc:iso(newStart-60000),validUntilUtc:iso(newEnd+60000),routeRetentionNotAfterUtc:iso(newEnd+3600000)};
+ const review2={...postReview,requestSha256:route2.requestSha256,reviewedAtUtc:iso(newStart-120000),sourceAccessNotAfterUtc:iso(newStart-60000),validUntilUtc:iso(newEnd+600000),routeRetentionNotAfterUtc:iso(newEnd+3600000)};
  const input2={route:route2,wire:{review:review2,signatureBase64:sign(null,detachedPostReviewPreimage(review2),postKeys.privateKey).toString("base64")},githubRunId:run};
  const trust2={...postTrust,pins:{...postTrust.pins,expectedSourceAccessNotAfterUtc:review2.sourceAccessNotAfterUtc,policyValidFromUtc:iso(newStart-180000),policyValidUntilUtc:review2.routeRetentionNotAfterUtc,maximumRouteRetentionNotAfterUtc:review2.routeRetentionNotAfterUtc}};
  let postClaim=null;
  const lane=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:2,parallelism:1,readReviewedRoutes:async()=>[{input:input2,trust:trust2}],consumeVerifiedCapture:async()=>{throw Error("no capture expected")},recordOutcomeOnce:async(c,o)=>{postClaim=c;return postSink(c,o)},requestImpl:(_url,_opts,callback)=>stub(503,callback)});
- const noPost=await lane.tick();assert.equal(noPost.outcomes.PROVIDER_SERVER_ERROR,1);assert.equal(noPost.captured,0);assert.deepEqual(noPost.non200HttpStatusCounts,{"503":1});assert.deepEqual(noPost.recoveredNon200HttpStatusCounts,{});assert.equal(noPost.unacknowledgedOutcomes,0);
+ const noPost=await lane.tick();assert.equal(noPost.outcomes.PROVIDER_SERVER_ERROR,1,JSON.stringify({status:noPost.status,outcomes:noPost.outcomes,selected:noPost.selected,processed:noPost.processed,rejected:noPost.rejected,expired:noPost.expired}));assert.equal(noPost.captured,0);assert.deepEqual(noPost.non200HttpStatusCounts,{"503":1});assert.deepEqual(noPost.recoveredNon200HttpStatusCounts,{});assert.equal(noPost.unacknowledgedOutcomes,0);
  assert.equal((await readProductionHttpOutcome({kind:"POST",readerPool:outcomeReader,reservationSha256:postClaim.attemptId,requestSha256:postClaim.opportunityId})).httpStatus,503);
  assert.equal((await lane.tick()).locallyHeld,1);assert.equal(noCalls,2);
  const restartHttp=await reconcileProductionDetachedPostCapture({input:input2,trust:trust2,sourcePool});
