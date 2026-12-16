@@ -60,6 +60,11 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,li
    need(validIssuer(cfg,r,limit),"ISSUER_RESULT");
    return r;
   }
+  // The PRE publisher boundary repeats its issuer's exact validator. A
+  // stripped proof must be refused before its publisher adapter can run.
+  // Detached review sweeps retain their existing member-local hold behavior;
+  // the protected production adapter validates their handoff before opening.
+  if(cfg.family==="PRE_PROOF")need(validIssuer(cfg,issuerReceipt,limit),"ISSUER_RESULT");
   if(cfg.family==="PRE_PROOF"){
    const tick=createProtectedPreReviewPublicationTick({
     limit,signal,issue:async()=>issuerReceipt,publish:entries=>port.run(entries)
