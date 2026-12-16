@@ -173,8 +173,12 @@ export async function prearmProductionSourceOnce({binding:p,pool,assertCommissio
  if(!bindings.has(p)||p.kind!=="SOURCE"||typeof pool?.connect!=="function"||typeof assertCommissioned!=="function"||typeof liveAdmission!=="function"||!validReviewEnd(reviewNotAfterMs))fail("PREARM_SCOPE");
  const hold=status=>({status,providerCalls:0,prearmVerified:false});
  const finish=(a,ack,attempted)=>({status:"SOURCE_PREARM_VERIFIED",prearmVerified:true,prearmedAtUtc:new Date(a.at).toISOString(),providerCalls:0,writeAttempted:attempted,commitAcknowledged:ack});
- if(await assertCommissioned(p,pool)!==true||await liveAdmission(p)!==true)return hold("HOLD_SCOPE_OR_STOP");
- const before=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
+ // No mutation is attempted during commissioning or the initial exact read.
+ let before;
+ try{
+  if(await assertCommissioned(p,pool)!==true||await liveAdmission(p)!==true)return hold("HOLD_SCOPE_OR_STOP");
+  before=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
+ }catch{return hold("SOURCE_PREFLIGHT_UNAVAILABLE")}
  if(before.state==="HOLD_NO_REPLAY")return hold("HOLD_NO_REPLAY");
  if(!reviewLive(reviewNotAfterMs,before.now))return hold("HOLD_SCOPE_OR_STOP");
  if(before.state==="BOUND")return finish(before,false,false);
@@ -202,7 +206,7 @@ export async function prearmProductionSourceOnce({binding:p,pool,assertCommissio
  }catch{
   // If the SQL may have run, only exact immutable readback can resolve it.
   // No second call to the mutation, including after a lost COMMIT.
-  if(!attempted)return hold("PREARM_UNVERIFIED_NO_REPLAY");
+  if(!attempted)return hold("SOURCE_PREFLIGHT_UNAVAILABLE");
  }
  try{
   const read=await transaction(pool,p,true,(c,now)=>inspectSourcePrearm(c,p,now));
@@ -226,7 +230,9 @@ export function createProductionReservationPort({binding:p,pool,custodyReady,liv
    if(id!==claim.opportunityId)fail("OPPORTUNITY_MISMATCH");
    if(attempted)return {...claim,status:"HOLD_NO_REPLAY"};attempted=true;
    // Do not spend against an uncommissioned storage adapter.
-   if(await custodyReady(p)!==true||await liveAdmission(p)!==true)return {...claim,status:"HOLD_SCOPE_OR_STOP"};
+   try{
+    if(await custodyReady(p)!==true||await liveAdmission(p)!==true)return {...claim,status:"HOLD_SCOPE_OR_STOP"};
+   }catch{return {...claim,status:"RESERVATION_PREFLIGHT_UNAVAILABLE"}}
    let reserved;
    try{
     reserved=await transaction(pool,p,false,async(c,now)=>{
@@ -827,7 +833,8 @@ export async function runProductionSourceChild({binding:p,pool,credential,assert
  for(let poll=0;poll<=1500;poll++){
   if(signal.aborted)return hold("SOURCE_CHILD_STOPPED");
   let now;
-  try{now=await transaction(pool,p,true,(_c,at)=>at)}catch{return hold("SOURCE_CLOCK_UNVERIFIED_NO_REPLAY")}
+  // Prearm is already verified; this failed read cannot spend or write.
+  try{now=await transaction(pool,p,true,(_c,at)=>at)}catch{return hold("SOURCE_PREFLIGHT_UNAVAILABLE")}
   if(!Number.isFinite(last)||now<last)return hold("SOURCE_CLOCK_UNVERIFIED_NO_REPLAY");
   last=now;
   if(!reviewLive(reviewNotAfterMs,now))return hold("HOLD_SCOPE_OR_STOP");
@@ -1372,7 +1379,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
        recoveredNon200HttpStatusCounts[out.httpStatus]=(recoveredNon200HttpStatusCounts[out.httpStatus]??0)+1;
       }
      }
-     if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET","POST_CHILD_PREFLIGHT_UNAVAILABLE"].includes(key))handled.set(e.id,e.end);
+     if(!["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_BUDGET","POST_CHILD_PREFLIGHT_UNAVAILABLE","RESERVATION_PREFLIGHT_UNAVAILABLE"].includes(key))handled.set(e.id,e.end);
      // A lost reservation/review write is lane-wide uncertain until durable
      // restart reconciliation. Other member-local known terminal outcomes
      // do not stop independent peers or force another provider call.

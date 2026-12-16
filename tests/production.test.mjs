@@ -78,6 +78,12 @@ test("F003/F010/F048 W063: actual prearm is one immutable V0080 write and fresh 
  const wake=await runProductionSourceChild({binding:p,pool,credential:"fixture-no-provider",assertCommissioned:async()=>true,prearmAdmission:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("must not record")},maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:15,signal:new AbortController().signal,waitForDispatch:false});
  assert.equal(wake.status,"SOURCE_PREARMED_WAITING_FOR_PACING");assert.equal(wake.prearmVerified,true);assert.equal(attempts,1);
  assert.ok(!calls.some(s=>s.includes("reserve_phase5_fids_physical_get")));
+ // Lost read-only clock after positive immutable prearm is a local hold.
+ let reads=0;
+ const brokenClock={connect:async()=>{if(++reads===2)throw Error("clock checkout");return pool.connect()}};
+ const held=await runProductionSourceChild({binding:p,pool:brokenClock,credential:"fixture-no-provider",assertCommissioned:async()=>true,prearmAdmission:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("must not record")},maxResponseAndPersistSeconds:120,pacingHeadroomSeconds:15,signal:new AbortController().signal,waitForDispatch:false});
+ assert.equal(held.status,"SOURCE_PREFLIGHT_UNAVAILABLE");assert.equal(reads,2);assert.equal(attempts,1);
+ assert.ok(!calls.some(s=>s.includes("reserve_phase5_fids_physical_get")));
  state="PREPARED";loseAck=true;r=await run();assert.equal(r.prearmVerified,true);assert.equal(r.commitAcknowledged,false);assert.equal(attempts,2);
  state="PREPARED";missing=true;r=await run();assert.equal(r.status,"PREARM_UNVERIFIED_NO_REPLAY");assert.equal(attempts,3);
 });
@@ -193,4 +199,23 @@ test("F042 F048 S019 S039: transient child read-only preflight failure does not 
   assert.deepEqual(out.outcomes,{POST_CHILD_PREFLIGHT_UNAVAILABLE:1});assert.equal(out.locallyHeld,0);assert.equal(out.captured,0);
  }
  assert.equal(reads,4);assert.equal(forbidden,0);assert.equal(clock.commits(),0);
+});
+
+
+test("F003 F048 S019: read-only SOURCE prearm and reservation admission exceptions do not imply an attempted mutation",async()=>{
+ const p=fixture("SOURCE",{sourceCustody:{providerApiVersion:"1.15.4",fidsProtocolVersion:"v39",sourceAccessSeconds:72000,rightsNotAfterUtc:iso(T+86400000)}}),d=db(p);
+ const unavailable=async()=>{throw Error("fixture control plane unavailable")};
+ const base={binding:p,pool:d.pool,assertCommissioned:async()=>true,liveAdmission:async()=>true};
+ assert.equal((await prearmProductionSourceOnce({...base,assertCommissioned:unavailable})).status,"SOURCE_PREFLIGHT_UNAVAILABLE");
+ assert.equal((await prearmProductionSourceOnce({...base,pool:{connect:unavailable}})).status,"SOURCE_PREFLIGHT_UNAVAILABLE");
+ assert.equal(d.calls.length,0);
+ for(const kind of ["SOURCE","POST"]){
+  const binding=fixture(kind),state=db(binding);
+  for(const checks of [{custodyReady:unavailable},{liveAdmission:unavailable}]){
+   const a=port(binding,state,checks),claim=await a.reserveOriginalOnce(binding.physicalRequestSha256);
+   assert.equal(claim.status,"RESERVATION_PREFLIGHT_UNAVAILABLE");
+   assert.equal((await a.reserveOriginalOnce(binding.physicalRequestSha256)).status,"HOLD_NO_REPLAY");
+   assert.equal(state.commits(),0);assert.equal(state.calls.length,0);
+  }
+ }
 });
