@@ -77,3 +77,25 @@ test("F026/F048: malformed acknowledged PRE readback preserves packet identity w
  assert.equal(recovered.verified,true);
  assert.equal(writes,1);
 });
+
+test("F026/F048: non-JSON packet values cannot be independently verified as identical custody",async()=>{
+ const f=ports();let writes=0;
+ const sourceWrite=f.port.commitReviewedPreOnce;
+ f.port.commitReviewedPreOnce=async(...args)=>{writes++;return sourceWrite(...args)};
+ const cases=[
+  [{...f.packet,qualityMask:NaN},{...f.packet,qualityMask:null}],
+  [{...f.packet,fieldDispositions:new Date("2026-12-15T00:00:00.000Z")},{...f.packet,fieldDispositions:{}}],
+  [{...f.packet,featureValues:[,1]},{...f.packet,featureValues:[,1]}]
+ ];
+ for(const [expected,observed] of cases){
+  const p={...f.port,readReviewedPre:async()=>expected,readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:observed})};
+  const outcome=await preserveReviewedPreOnce(ref,p);
+  assert.equal(outcome.status,"PRE_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(outcome.verified,false);
+  assert.equal(outcome.packetId,id);
+ }
+ assert.equal(writes,cases.length);
+ // Reconciliation must be read-only even after a malformed acknowledged write.
+ const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readReviewedPre:async()=>({...f.packet,qualityMask:NaN}),readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:{...f.packet,qualityMask:null}})},id);
+ assert.equal(recovered.verified,false);assert.equal(writes,cases.length);
+});

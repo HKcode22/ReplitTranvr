@@ -56,8 +56,18 @@ export function buildPrePacket(scope,evidence,profile){
 // clock. The atomic transaction fences the write; independent observation
 // of the committed row must also precede cutoff and expiry.
 function canonical(x){
- if(x===null||typeof x!=="object")return JSON.stringify(x);
- if(Array.isArray(x))return "["+x.map(canonical).join(",")+"]";
+ // A signed/committed PRE packet is JSON data. JSON.stringify silently
+ // aliases NaN/Infinity to null and Date to {}, producing false readbacks.
+ if(x===null)return "null";
+ if(typeof x!=="object"){
+  if(!["string","boolean","number"].includes(typeof x)||typeof x==="number"&&!Number.isFinite(x))throw Error("INVALID_CANONICAL_PRE");
+  return JSON.stringify(x);
+ }
+ if(Array.isArray(x)){
+  if(Array.from({length:x.length},(_,i)=>Object.hasOwn(x,i)).includes(false))throw Error("INVALID_CANONICAL_PRE");
+  return "["+x.map(canonical).join(",")+"]";
+ }
+ if(![Object.prototype,null].includes(Object.getPrototypeOf(x))||Object.getOwnPropertySymbols(x).length)throw Error("INVALID_CANONICAL_PRE");
  return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}";
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
