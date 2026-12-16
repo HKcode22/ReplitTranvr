@@ -422,10 +422,10 @@ test("S019/F034: signed SOURCE page isolation preserves verified peers without f
  assert.equal(outcome.verified.has(other),true,"independent verified peer survives");
  assert.equal(outcome.verified.size,1);
  assert.equal(outcome.observedMs,T+50);
- const invalid=reconcileAuthenticatedSourcePages([page([{bogus:true}].map(()=>first)).value?{
+ const invalid=reconcileAuthenticatedSourcePages([{
   status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:later,
    privateEntries:[{opportunityId:first,binding:{physicalRequestSha256:other}}],heldShards:0,conflictingMembers:0}
- }:null],selectedAt);
+ }],selectedAt);
  assert.equal(invalid.unavailableDays,1);
  assert.equal(invalid.verified.size,0);
 });
