@@ -1,0 +1,10 @@
+# Scoped evidence and operational references
+
+These are retained **exact source/evidence bytes**, not fresh permission to change a signed protocol, consume provider credits, extend retention or activate a protected actor. Current status must be verified against genuine signed scopes, account/budget/STOP, runtime identities and observed timestamps.
+
+- [Scientific freeze adoption (November 22)](SCIENTIFIC_FREEZE_2026-11-22.md) — bounded original 31-day study, not today's paid GO.
+- [16-field Packet B parity audit (NO-GO)](FIELD_PARITY_AUDIT_NO_GO.md) — do not confuse a passing offline transformation with cleared rights and parity.
+- [Provider source-use/rights review](PROVIDER_RIGHTS_REVIEW.md), [budget approval](PROVIDER_BUDGET_APPROVAL_2026-11-22.md), [STOP approval](STOP_APPROVAL_2026-11-22.md), [runtime binding review](SCIENTIFIC_RUNTIME_BINDING_REVIEW_2026-11-22.md), [owner risk/review](OWNER_RISK_AND_REVIEW_2026-11-22.md).
+- [Original Phase 5B/6 authority index](PHASE5B_PHASE6_AUTHORITY_INDEX.md), [Dec 13 causal simplification directive](PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md), [daily read-only audit](OWNER_DAILY_READONLY_AUDIT.md), [Phase 7B data guide](OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md), [database storage guide](OWNER_DATABASE_STORAGE_GUIDE.md).
+
+The previously published documents' historical relative links were written under their original directories. If a cross-link is no longer local, follow [PROVENANCE](../PROVENANCE.md) to open its immutable original at the documented Git revision. The branch does not contain a second `data-collection/` documentation tree.

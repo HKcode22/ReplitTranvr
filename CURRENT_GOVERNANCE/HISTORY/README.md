@@ -1,0 +1,9 @@
+# Preserved history — NOT the active governing instructions
+
+These documents are byte-identical, read-only archives in the UV022 restart. Their titles and historical claims retain their exact original meaning. Do not treat their presence as new scientific/operational authorization.
+
+**Earlier named amendments:** [A](AMENDMENT_A.md), [B](AMENDMENT_B.md), [C](AMENDMENT_C.md), [D1: conditional schedule-revision target](AMENDMENT_D1_TARGET.md), [D2: four-HUB sampling proposal](AMENDMENT_D2_SAMPLING.md), and [dated lineage](AMENDMENT_LINEAGE.md). They are not the selected C+D worker architecture. B corrects A on its original Gate 5 science; no historical failure is magically passed.
+
+**Other important history:** [Nov 9 E proposal — not adopted](AMENDMENT_E_2026-11-09_NOT_ADOPTED.md), [E2 research](AMENDMENT_E2_RESEARCH_DRAFT.md), [prior Phase 6B baseline](PHASE_6B_PRIOR_BASELINE.md), [frozen V3.9 implementation log](V3.9_IMPLEMENTATION_LOG.md), [UV022 Dec 15 SOURCE boundary checkpoint](UV022_SOURCE_ATTEMPT_BOUNDARY_2026-12-15.md), and [pre-reorganization navigation snapshot](BEFORE_RELOCATION_README.md). Other `LEGACY_` files are retained where the cleaned branch contained a newer blob not found byte-identical on pinned main; they are not competing status sources.
+
+For a historical source's original relative links, open its exact [immutable location before the move](https://github.com/HKcode22/ReplitTranvr/tree/03e0923c38636f7b7daef1761868f7c69a89458d/data-collection). Historical checkpoints may also be present in [pinned main](https://github.com/HKcode22/ReplitTranvr/tree/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection).

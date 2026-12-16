@@ -1,0 +1,13 @@
+# Current canonical tier registers
+
+These are the branch's **actual latest retained tracking sources**, relocated byte-for-byte from the earlier working directories. A tier guide is not a live closure count. Validate current F/W/H/I/T/C/S rows and evidence against current exact CI, production readback and [issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413).
+
+| Tier | Actual register | Reading guide |
+| --- | --- | --- |
+| F (failure), I (implementation), T (test), C (component) | [RECOVERY_REGISTER.md](RECOVERY_REGISTER.md) | [F](TIER_F_FAILURES.md) · [I](TIER_I_IMPLEMENTATIONS.md) · [T](TIER_T_REGRESSIONS.md) · [C](TIER_C_COMPONENTS.md) |
+| W (why), H (how) | [WHY_HOW_CAUSAL_REGISTER.md](WHY_HOW_CAUSAL_REGISTER.md) | Mechanism and confidence; do not invent root causes. |
+| S (simplification) | [SIMPLIFICATION_REGISTER.md](SIMPLIFICATION_REGISTER.md) | [S guide](TIER_S_SIMPLIFICATIONS.md) |
+| closure projection | [CLOSURE_MATRIX.json](CLOSURE_MATRIX.json) | Read only with original F/I/T/C/S evidence. |
+| 6B UV adoption/history | [REPAIR_RELEASE_REGISTER.md](REPAIR_RELEASE_REGISTER.md) | CI, deployed state and science are separate. |
+
+[Original definitions and tier reading route](TIERS_OVERVIEW.md). Historical numerical counts in old sections are dated, not a current status tally. Never renumber existing identifiers to make the branch look simpler.

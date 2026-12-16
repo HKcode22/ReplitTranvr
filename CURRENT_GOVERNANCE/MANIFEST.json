@@ -1,0 +1,374 @@
+{
+  "schema": "uv022.current-governance.frozen-blob-inventory.v1",
+  "capturedFromCommit": "03e0923c38636f7b7daef1761868f7c69a89458d",
+  "sourceMainSnapshot": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+  "note": "Git blob SHA checks preserved UTF-8 bytes, not approval or live readiness. Only metadata indexes are edited; original source text is exact.",
+  "files": [
+    {
+      "path": "AMENDMENT_E_CANONICAL.md",
+      "blobSha1": "e566bfe8d3ed3c21fb9c2583803fd64065b2b470",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_CANONICAL.md",
+      "role": "OWNER_DIRECTION"
+    },
+    {
+      "path": "AMENDMENT_E_PAIRED_OBSERVABILITY.md",
+      "blobSha1": "af3f7b4e0996db348cf3544bce97a2bbb2bc8fd3",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_PAIRED_OBSERVABILITY.md",
+      "role": "SCOPED_EVIDENCE"
+    },
+    {
+      "path": "C_PLUS_D_ARCHITECTURE.md",
+      "blobSha1": "e5821c2dddb7b78fcb2ec12d4668d0896e33d0e5",
+      "source": "data-collection/CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md",
+      "role": "OWNER_DIRECTION"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_A.md",
+      "blobSha1": "cf850d0e21a04f154c1aa200c59be608fc83172c",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_A.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_B.md",
+      "blobSha1": "398f25e29d6bd4c4b0a8a1841549f3286c0eb5c2",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_B.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_C.md",
+      "blobSha1": "c8bc57bf55401eab3f5e0430bd69864c059ef343",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_C.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_D1_TARGET.md",
+      "blobSha1": "988a7d00148ad3af22bf345f99514c673beb2f46",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_D1_TARGET.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_D2_SAMPLING.md",
+      "blobSha1": "525f2275beb97e402acbe63ac3531a82dfa502a1",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_D2_SAMPLING.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_E_2026-11-09_NOT_ADOPTED.md",
+      "blobSha1": "58b236df807769e8b84cbdd2739a827a419e6704",
+      "source": "data-collection/plans/PROPOSED_Amendment_E_20261109_PRESERVED_NOT_ADOPTED.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_E2_RESEARCH_DRAFT.md",
+      "blobSha1": "d3edd139ae582bf162532cd8858e41c7538c5b60",
+      "source": "data-collection/governingDocuments/sourceDocuments/phase5/2026-11-11_AMENDMENT_E2_TRAVELER_FIRST_PRE_AIRBORNE_PREDICTION_2026_RESEARCH.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_LINEAGE.md",
+      "blobSha1": "905bde87e1c856f77c6615a558348d35845850f6",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_LINEAGE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_CONFLICTS_AND_PRECEDENCE.md",
+      "blobSha1": "07f977bc52a8258d793e967825e69ccec467ee64",
+      "source": "data-collection/CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_DOCUMENT_STATUS_MATRIX.md",
+      "blobSha1": "0eb27831f53d2298f80e315a006383f851606c06",
+      "source": "data-collection/CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_PROVENANCE.md",
+      "blobSha1": "7f25e6781a633fd740fe4a7b1fc69799c6f012f1",
+      "source": "data-collection/CURRENT_GOVERNANCE/PROVENANCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_README.md",
+      "blobSha1": "9d6c231c4443be044b6bba2dfe302cd7e32527fa",
+      "source": "data-collection/CURRENT_GOVERNANCE/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_SOURCE_CROSSWALK.md",
+      "blobSha1": "1f2180e2e684893918d0299b053cad10bc2a94c4",
+      "source": "data-collection/CURRENT_GOVERNANCE/SOURCE_CROSSWALK.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_CURRENT_GOVERNANCE__AGENTS_POLICY_REFERENCE.md",
+      "blobSha1": "c42f28681d0b1470ec9bfde3c57a1f6e0222271e",
+      "source": "data-collection/CURRENT_GOVERNANCE/AGENTS_POLICY_REFERENCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_governingDocuments__README.md",
+      "blobSha1": "62d6b4cd559a951c703322a1ea74160feb9e52e8",
+      "source": "data-collection/governingDocuments/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_governingDocuments__sourceDocuments__plans__README.md",
+      "blobSha1": "7359de457d8ac89c9b74bf0ec0615d3a53f0b2e0",
+      "source": "data-collection/governingDocuments/sourceDocuments/plans/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_governingDocuments__sourceDocuments__README.md",
+      "blobSha1": "2005954cbd2a4cac7f791d4b5b5a23fd3d9c85c5",
+      "source": "data-collection/governingDocuments/sourceDocuments/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_phase5b__README.md",
+      "blobSha1": "b0522123672b7e6b8352f4cc28f381afc49a2cfb",
+      "source": "data-collection/phase5b/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PHASE_6B_PRIOR_BASELINE.md",
+      "blobSha1": "0d233288251ae7f7e97d2f0f9c05f82a9c2d5ce5",
+      "source": "data-collection/governingDocuments/sourceDocuments/phase6b/GOVERNING_DOCUMENT.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PHASE5B_PRIOR_RUNBOOK.md",
+      "blobSha1": "6abf1f16ef5d2c9a0fa48b73a779c934be29073b",
+      "source": "data-collection/phase5b/RUNBOOK.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PHASE7_T6_TARGET_DRAFT.md",
+      "blobSha1": "55c13b9b159e0bf9f0959aaf3d19b056c657e0ee",
+      "source": "data-collection/phase5/2026-11-19_PHASE7_CONTINUOUS_T6_TARGET_CLEAN_CURRENT_MAIN_DRAFT.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PRIOR_ROOT_GOVERNANCE_NAVIGATION.md",
+      "blobSha1": "039e9815af4457d90d480d8d85a8feaec83cdd49",
+      "source": "GOVERNANCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PRIOR_SCIENTIFIC_REPAIR_HOLD.md",
+      "blobSha1": "1630f37c9a00f6eb61bfe9516bb8e184c158a1f6",
+      "source": "data-collection/phase5b/2026-11-28_SCIENTIFIC_REPAIR_HOLD.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/UV022_SOURCE_ATTEMPT_BOUNDARY_2026-12-15.md",
+      "blobSha1": "92a55400bc58b24bcf68a083e217a670ca31dda9",
+      "source": "data-collection/phase6b/checkpoints/2026-12-15_UV022_SOURCE_ATTEMPT_RESULT_BOUNDARY.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/V3.9_IMPLEMENTATION_LOG.md",
+      "blobSha1": "0a5e4bedfa7c743feaf05ec2dc66f22084f39236",
+      "source": "data-collection/governingDocuments/sourceDocuments/implementation/V3.9_IMPLEMENTATION_LOG.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "blobSha1": "aad0485431a95147662d8d0ee2b755e264a0b1d8",
+      "source": "data-collection/CURRENT_GOVERNANCE/PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "role": "DESIGN_CANDIDATE"
+    },
+    {
+      "path": "PACKET_B_DERIVED_RELEASE.md",
+      "blobSha1": "01fa2c56ff00976dcbb2274c5aee09366655c87f",
+      "source": "data-collection/CURRENT_GOVERNANCE/PACKET_B_DERIVED_RELEASE.md",
+      "role": "DESIGN_CANDIDATE"
+    },
+    {
+      "path": "PHASE_5B.md",
+      "blobSha1": "e9627a0f7a124128fa3fede49d8f23e1a766afe5",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_5B.md",
+      "role": "CORE"
+    },
+    {
+      "path": "PHASE_6B.md",
+      "blobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
+      "role": "CORE"
+    },
+    {
+      "path": "PHASE_7B.md",
+      "blobSha1": "e22270b0b8a6eeae3a139f4476fe80abddf1d275",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_7B.md",
+      "role": "CORE"
+    },
+    {
+      "path": "PHASE6B_FLEXIBILITY_DECISION.md",
+      "blobSha1": "bedb24f8412b6919352434d58c2f64193be834bb",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE6B_FLEXIBILITY_DECISION.md",
+      "role": "OWNER_DIRECTION"
+    },
+    {
+      "path": "REFERENCE/ADSB_STUDY_FLIGHT_COLLECTION_RECOVERY.md",
+      "blobSha1": "3adb4c4e1fc3500facd9058e4a775cdd05c7b3b1",
+      "source": "data-collection/phase6b/ADSB_STUDY_FLIGHT_COLLECTION_RECOVERY.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/FIELD_PARITY_AUDIT_NO_GO.md",
+      "blobSha1": "e041fb669a3f546709e68f81a821fc848b55c779",
+      "source": "data-collection/phase5/evidence/2026-11-20_packet_b_amendment_e_field_parity_audit_NO_GO.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/OWNER_DAILY_READONLY_AUDIT.md",
+      "blobSha1": "c5054a4f80ea260a61ae33f585c7b31523fda342",
+      "source": "data-collection/phase6b/OWNER_DAILY_READONLY_AUDIT.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "blobSha1": "017ef313adda336f87ccba5a52209ba995ecd1b6",
+      "source": "data-collection/phase6b/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/OWNER_DATABASE_STORAGE_GUIDE.md",
+      "blobSha1": "5f575969e914245436f01b5138746ae5ef6dbd0c",
+      "source": "data-collection/phase6b/OWNER_DATABASE_STORAGE_GUIDE.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/OWNER_RISK_AND_REVIEW_2026-11-22.md",
+      "blobSha1": "ede9b6806842da30a7ae215abd4fd6dfc5adb92b",
+      "source": "data-collection/phase5/evidence/2026-11-22_owner_risk_acceptance_and_agent_review_adoption.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md",
+      "blobSha1": "790f578c06d9a09aff70b05cf506015b67ad937f",
+      "source": "data-collection/phase5b/checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "blobSha1": "7e77d3584ea1ad8d3d918de643a1224b0fff08f2",
+      "source": "data-collection/plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/PROVIDER_BUDGET_APPROVAL_2026-11-22.md",
+      "blobSha1": "a7f0c4bcd01e9f5b96bba7fcb76607b0c9f342cf",
+      "source": "data-collection/phase5/evidence/2026-11-22_phase6_provider_account_and_budget_approval.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
+      "blobSha1": "77231a8ff5922dc533fb773dd06295fc5dc82b85",
+      "source": "data-collection/phase5/evidence/2026-11-19_aerodatabox_bounded_published_terms_source_use_review.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/SCIENTIFIC_FREEZE_2026-11-22.md",
+      "blobSha1": "fb920424f2814de067bc583753d2ed59fd3c3cb7",
+      "source": "data-collection/phase5/evidence/2026-11-22_phase6_scientific_freeze_adoption.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/SCIENTIFIC_RUNTIME_BINDING_REVIEW_2026-11-22.md",
+      "blobSha1": "3f20569309057ca818d433e271d7771983e60e0c",
+      "source": "data-collection/phase5/evidence/2026-11-22_PHASE6_RUNTIME_BINDING_OWNER_DELEGATED_SCOPE_REVIEW.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/STOP_APPROVAL_2026-11-22.md",
+      "blobSha1": "9dca8fb152a30b8df3712215ed3d770bd74e368d",
+      "source": "data-collection/phase5/evidence/2026-11-22_phase6_published_and_github_stop_approval.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "SCIENTIFIC_RECOVERY_GOAL.md",
+      "blobSha1": "b75edb2e986d298ad43c30d81c3401e14fe98a47",
+      "source": "data-collection/CURRENT_GOVERNANCE/SCIENTIFIC_RECOVERY_GOAL.md",
+      "role": "OWNER_DIRECTION"
+    },
+    {
+      "path": "TIERS/CLOSURE_MATRIX.json",
+      "blobSha1": "fb4b430ae8b179a38baad83a2a44c7acbe75326a",
+      "source": "data-collection/phase5b/closure-matrix.json",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/RECOVERY_REGISTER.md",
+      "blobSha1": "1cf654764a74fdd9ae325a143fcab73c67a413bf",
+      "source": "data-collection/phase6/RECOVERY_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/REPAIR_RELEASE_REGISTER.md",
+      "blobSha1": "1be7a515c95aa6c43c2b404a6e1d0c86f55a6d64",
+      "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/SIMPLIFICATION_REGISTER.md",
+      "blobSha1": "3005f61d1b77a38b84981b0d9fa46ec6f84404a7",
+      "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/TIER_C_COMPONENTS.md",
+      "blobSha1": "e28c9ce5f48b9d8ac3c06379957a4162c6947a0e",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_C_COMPONENTS.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/TIER_F_FAILURES.md",
+      "blobSha1": "c447ee930c099178578a891ce34543fcefba212c",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_F_FAILURES.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/TIER_I_IMPLEMENTATIONS.md",
+      "blobSha1": "fdd4cb82c235826a20e3422d423e81bac770b0b0",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_I_IMPLEMENTATIONS.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/TIER_S_SIMPLIFICATIONS.md",
+      "blobSha1": "ff8e950dc967940158b8023d15f84bb9d8959f39",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_S_SIMPLIFICATIONS.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/TIER_T_REGRESSIONS.md",
+      "blobSha1": "f6525f55318af3f46415e596cbbbebd0976a0c44",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_T_REGRESSIONS.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/TIERS_OVERVIEW.md",
+      "blobSha1": "407e7ff01b86b8b5fdafd1efad0de75686d12eb1",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIERS_OVERVIEW.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
+      "blobSha1": "81af1f8154ca9c95e1dab7fb13e11a94e0a73bb5",
+      "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "V3.9_CURRENT_EXECUTION.md",
+      "blobSha1": "162659cf7c0a405f19c936c3fc8bd46f35a8d04b",
+      "source": "data-collection/CURRENT_GOVERNANCE/V3.9_CURRENT_EXECUTION.md",
+      "role": "CORE"
+    },
+    {
+      "path": "V3.9_F8_FULL_PLAN.md",
+      "blobSha1": "3ef1b8730e3148b936fcf02b46d0a091e69f7480",
+      "source": "data-collection/CURRENT_GOVERNANCE/V3.9_F8_FULL_PLAN.md",
+      "role": "CORE"
+    }
+  ]
+}

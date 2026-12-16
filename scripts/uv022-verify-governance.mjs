@@ -1,41 +1,38 @@
-// UV022 read-only documentation identity guard; never creates approval or edits files.
+// Offline UV022 governance integrity: byte-preserved source, one root hub, active links.
+// This is not a scientific approval, paid GO, provider request or release test.
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync,statSync,existsSync} from "node:fs";
 import {join,resolve,dirname} from "node:path";
-const root=resolve("data-collection/CURRENT_GOVERNANCE");
-const manifest=readFileSync(join(root,"PROVENANCE.md"),"utf8");
-const rows=[...manifest.matchAll(/^\| `([A-Za-z0-9_.-]+\.md)` \| `([a-f0-9]{40})` \| \[`([^\n]+)`\]\(([^\n]+)\) \|/gm)];
-if(rows.length!==25)throw Error("UV022_GOVERNANCE_PIN_COUNT_DRIFT");
-const permitted=new Set(["README.md","CONFLICTS_AND_PRECEDENCE.md","DOCUMENT_STATUS_MATRIX.md","SOURCE_CROSSWALK.md","PROVENANCE.md"]),sourcePaths=new Set();
-for(const [,name,sha,source] of rows){
- if(permitted.has(name)||sourcePaths.has(source)||!source.startsWith("AGENTS.md")&&!source.startsWith("data-collection/"))throw Error("UV022_GOVERNANCE_DUPLICATE_OR_SCOPE");
- sourcePaths.add(source);permitted.add(name);
- const bytes=readFileSync(join(root,name));
- const got=createHash("sha1").update("blob "+bytes.length+String.fromCharCode(0)).update(bytes).digest("hex");
- if(got!==sha)throw Error("UV022_GOVERNANCE_MIRROR_DRIFT_"+name);
- // Detect divergence of the same existing source on this checkout without
- // interpreting rights, signatures, version precedence, or runtime admission.
- const original=readFileSync(resolve(source));
- if(!original.equals(bytes))throw Error("UV022_GOVERNANCE_SOURCE_DRIFT_"+name);
+const root=resolve("CURRENT_GOVERNANCE");
+const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
+if(manifest.schema!=="uv022.current-governance.frozen-blob-inventory.v1"||!Array.isArray(manifest.files)||manifest.files.length<55)
+ throw Error("UV022_GOVERNANCE_INVALID_MANIFEST");
+if(existsSync(resolve("data-collection")))throw Error("UV022_GOVERNANCE_LEGACY_DOC_TREE_RETURNED");
+const paths=new Set(), allowed=new Set(["README.md","MANIFEST.json","PROVENANCE.md","DOCUMENT_STATUS_MATRIX.md","CONFLICTS_AND_PRECEDENCE.md","SOURCE_CROSSWALK.md","TIERS/README.md","HISTORY/README.md","REFERENCE/README.md"]);
+for(const e of manifest.files){
+ if(!e||typeof e.path!=="string"||!(/^[A-Za-z0-9_./-]+\.(md|json)$/).test(e.path)||e.path.includes("..")||typeof e.source!=="string"||!(/^[a-f0-9]{40}$/).test(e.blobSha1))
+  throw Error("UV022_GOVERNANCE_BAD_PIN");
+ if(paths.has(e.path)||allowed.has(e.path))throw Error("UV022_GOVERNANCE_DUPLICATE_PIN_"+e.path);
+ const segments=e.path.split("/");
+ if(segments.length>2||(segments.length===2&&!["TIERS","HISTORY","REFERENCE"].includes(segments[0])))
+  throw Error("UV022_GOVERNANCE_BAD_FOLDER_"+e.path);
+ const bytes=readFileSync(join(root,e.path));
+ const sha=createHash("sha1").update("blob "+bytes.length+"\\0").update(bytes).digest("hex");
+ if(sha!==e.blobSha1)throw Error("UV022_GOVERNANCE_BLOB_DRIFT_"+e.path);
+ paths.add(e.path);
 }
-const found=readdirSync(root);
-if(found.length!==permitted.size||found.some(name=>!permitted.has(name)||!statSync(join(root,name)).isFile()))
- throw Error("UV022_GOVERNANCE_ACTIVE_FOLDER_NOT_FLAT");
-// Resolve active front-door links; historical originals and mirrors can legitimately
-// point at archived paths outside this deliberately slim clean worktree.
-const entrypoints=["README.md","GOVERNANCE.md","data-collection/governingDocuments/README.md",
- "data-collection/CURRENT_GOVERNANCE/README.md",
- "data-collection/CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md",
- "data-collection/CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md",
- "data-collection/CURRENT_GOVERNANCE/SOURCE_CROSSWALK.md",
- "data-collection/CURRENT_GOVERNANCE/PROVENANCE.md"];
-for(const page of entrypoints){
+function list(p,prefix=""){const result=[];for(const n of readdirSync(p)){const st=statSync(join(p,n)),key=prefix+n;if(st.isDirectory()){if(prefix||!["TIERS","HISTORY","REFERENCE"].includes(n))throw Error("UV022_GOVERNANCE_FOLDER_DRIFT_"+key);result.push(...list(join(p,n),key+"/"));}else if(st.isFile())result.push(key);else throw Error("UV022_GOVERNANCE_UNEXPECTED_TYPE_"+key);}return result;}
+for(const path of list(root))if(!allowed.has(path)&&!paths.has(path))throw Error("UV022_GOVERNANCE_UNLISTED_"+path);
+if(list(root).length!==allowed.size+paths.size)throw Error("UV022_GOVERNANCE_MISSING_FILES");
+for(const essential of ["V3.9_F8_FULL_PLAN.md","V3.9_CURRENT_EXECUTION.md","PHASE_5B.md","PHASE_6B.md","PHASE_7B.md","C_PLUS_D_ARCHITECTURE.md","AMENDMENT_E_CANONICAL.md","AMENDMENT_E_PAIRED_OBSERVABILITY.md","PACKET_A_SOURCE_CUSTODY_DESIGN.md","PACKET_B_DERIVED_RELEASE.md","TIERS/RECOVERY_REGISTER.md","TIERS/WHY_HOW_CAUSAL_REGISTER.md","TIERS/SIMPLIFICATION_REGISTER.md","TIERS/CLOSURE_MATRIX.json","TIERS/REPAIR_RELEASE_REGISTER.md"]){if(!paths.has(essential))throw Error("UV022_GOVERNANCE_MISSING_ESSENTIAL_"+essential);}
+for(const n of ["AMENDMENT_A.md","AMENDMENT_B.md","AMENDMENT_C.md","AMENDMENT_D1_TARGET.md","AMENDMENT_D2_SAMPLING.md"]){if(paths.has(n)||!paths.has("HISTORY/"+n))throw Error("UV022_GOVERNANCE_HISTORICAL_AUTHORITY_CONFUSION_"+n);}
+for(const page of ["README.md","GOVERNANCE.md","AGENTS.md","CURRENT_GOVERNANCE/README.md","CURRENT_GOVERNANCE/PROVENANCE.md","CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md","CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md","CURRENT_GOVERNANCE/SOURCE_CROSSWALK.md","CURRENT_GOVERNANCE/TIERS/README.md","CURRENT_GOVERNANCE/HISTORY/README.md","CURRENT_GOVERNANCE/REFERENCE/README.md"]){
  const text=readFileSync(resolve(page),"utf8");
  for(const [,link] of text.matchAll(/\[[^\]\n]*\]\(([^)\n]+)\)/g)){
-  const path=link.trim().split(/\s+"/)[0].split("#")[0].split("?")[0];
-  if(!path||/^[a-z][a-z0-9+.-]*:/i.test(path)||path.startsWith("//"))continue;
-  if(!existsSync(resolve(dirname(resolve(page)),decodeURIComponent(path))))
-   throw Error("UV022_GOVERNANCE_BROKEN_ENTRYPOINT_LINK_"+page+"_"+path);
+  const raw=link.trim().split(/\s+"/)[0].split("#")[0].split("?")[0];
+  if(!raw||raw.startsWith("//")||/^[a-z][a-z0-9+.-]*:/i.test(raw))continue;
+  const full=resolve(dirname(resolve(page)),decodeURIComponent(raw));
+  if(!existsSync(full))throw Error("UV022_GOVERNANCE_BROKEN_LINK_"+page+"_"+raw);
  }
 }
-console.log("UV022_GOVERNANCE_PINNED_FLAT_READONLY_PASS "+rows.length);
+console.log("UV022_GOVERNANCE_ROOT_PINNED_PASS "+paths.size);

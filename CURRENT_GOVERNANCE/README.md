@@ -1,0 +1,29 @@
+# Travnr UV022 — current governing documents
+
+**This is the only current governing-document folder on `phase6b/uv022-clean-restart`.** Engine code, tests, migrations, and CI remain outside it; the old `data-collection/` tree is not a second local docs source. Root [AGENTS.md](../AGENTS.md) is the agent execution policy. **Start here, not in HISTORY.**
+
+Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence](CONFLICTS_AND_PRECEDENCE.md) before applying any old instruction. [PROVENANCE](PROVENANCE.md) and [MANIFEST.json](MANIFEST.json) identify every copied blob; no historic document content was silently truncated. Documents with original directory-relative links can be viewed at their [pinned original source paths](PROVENANCE.md) if a referenced historical page is not local. Navigation does **not** grant rights, independent approval, paid API admission, new study scope, or deployment.
+
+## Essential current reading order
+
+1. [Original V3.9 f.8 full plan §§0–21](V3.9_F8_FULL_PLAN.md) — baseline protocol and scientific limits; apply only actually adopted scoped corrections.
+2. [V3.9 current execution crosswalk](V3.9_CURRENT_EXECUTION.md) — later owner operation changes, not a replacement source license.
+3. [Phase 5B](PHASE_5B.md) — simple, failure-tolerant engineering and required preservation.
+4. [Phase 6B](PHASE_6B.md) and [flexibility decision](PHASE6B_FLEXIBILITY_DECISION.md) — lawful ongoing collection and fresh clean restart.
+5. [Phase 7B](PHASE_7B.md) — qualified derived datasets and model iteration.
+6. [C+D bounded parallel architecture](C_PLUS_D_ARCHITECTURE.md) — owner-selected controller + durable PostgreSQL worker/lease/recovery *engineering design*, **not** Amendments C/D1/D2.
+7. [Amendment E canonical traveler-first direction](AMENDMENT_E_CANONICAL.md) and [paired observability / physical-label limits](AMENDMENT_E_PAIRED_OBSERVABILITY.md).
+8. [Packet A ephemeral source-custody design](PACKET_A_SOURCE_CUSTODY_DESIGN.md) and [Packet B derived-release design](PACKET_B_DERIVED_RELEASE.md) — **design candidates**, not unrestricted source retention approval.
+9. [Scientific recovery objective](SCIENTIFIC_RECOVERY_GOAL.md); then the actual canonical [F/W/H/I/T/C/S tier ledgers](TIERS/README.md).
+
+## Separate, clearly classified material
+
+- [TIERS — live failure, cause, implementation, regression, components, simplifications and release-register source](TIERS/README.md). These are the **actual retained registers**, not just tier definitions.
+- [REFERENCE — actual scoped approvals, provider rights/budget, STOP, 16-field parity NO-GO and owner guides](REFERENCE/README.md). A dated prior approval is not proof of today's arm, remaining quota, or prospective new scope.
+- [HISTORY — Amendments A/B/C/D1/D2, old E drafts, old status snapshots and implementation log](HISTORY/README.md). Retained intact, **not competing active instructions**. B's precise correction of A's Gate 5 downgrade continues for that original historical scope.
+
+## Non-negotiable distinctions
+
+The original signed 31-day 20/5/6 study and actual rights/STOP/budget/retention remain binding in their applicable scope. Prospective extension requires its own exact authorization. T−6 can be independent when actually reviewed; optional T−24/T−90/weather/ADS-B cannot silently veto an eligible independently admitted observation. Physical gate-out is **not** a provider schedule revision, and unavailable labels remain unavailable. Packet B is a separate independently reviewed derived representation; Packet A is temporary. Never replay unknown irreversible SOURCE/PRE/POST writes or treat green CI as real scientific acceptance.
+
+**Integration:** only this clean development branch was reorganized. Do not wholesale-merge its reduced worktree over `main`; draft PR #1092 remains an independent complete-main candidate and needs a reviewed docs crosswalk. Preserve root app code and production/source identity; follow [current status](SOURCE_CROSSWALK.md) for exact boundaries.
