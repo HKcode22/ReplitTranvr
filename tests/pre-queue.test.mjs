@@ -83,3 +83,22 @@ test("W076/S024: existing prospective execution profile is distinct from review 
  assert.throws(()=>bindProspectiveExecutionProfile(null,scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
  profile.policySha256=h("drift");assert.notEqual(p.policySha256,profile.policySha256);
 });
+
+
+test("F026 F048 S019: production PRE preserves verified peers and labels malformed attempted results as partial",async()=>{
+ for(const malformed of [null,undefined,{}, {status:"invalid status"},{status:"PRE_FRAGMENT_VERIFIED",queueAcknowledged:true}]){
+  let attempted=[];
+  const queue={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{attempted.push(n);return n===1?malformed:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}};
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+  const r=await tick();assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(r.verified,1);assert.equal(r.queueAcknowledged,1);
+  assert.deepEqual(r.outcomes,{PRE_EXECUTION_UNKNOWN_NO_REPLAY:1,PRE_FRAGMENT_VERIFIED:1});assert.deepEqual(attempted,[1,2]);
+ }
+});
+test("F048 S019: sparse PRE selection and malformed claimed roster do not invoke preservation",async()=>{
+ let claims=0,writes=0,entries=Array(1),selected={claimed:2,privateClaims:[1]};
+ const queue={claim:async()=>{claims++;return selected},preserve:async()=>{writes++;throw Error("forbidden")}};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>entries,owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+ assert.equal((await tick()).status,"PRE_SELECTION_INVALID");assert.equal(claims,0);
+ entries=[];assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(claims,1);
+ selected={claimed:2,privateClaims:[1,1]};assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+});

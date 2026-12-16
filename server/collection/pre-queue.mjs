@@ -4,6 +4,7 @@
 // optionally, the existing V0124 prospective profile pins. Exact installed
 // SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
+import {validWorkerStatus} from "./worker.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
@@ -258,11 +259,23 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
   if(signal.aborted)return hold("PRE_STOPPED");need(!active,"TICK_OVERLAP");active=true;
   try{
    let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold("PRE_SELECTION_UNAVAILABLE")}
+   if(!Array.isArray(entries)||entries.length>96||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return hold("PRE_SELECTION_INVALID");
    const selected=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds});
+   if(!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    if(!selected.claimed)return {...selected,processed:0,verified:0,outcomes:{}};
+   if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0;const outcomes={};
-   for(const claim of selected.privateClaims){if(signal.aborted)break;let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}processed++;if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}if(r.queueAcknowledged===true)queueAcknowledged++;if(r.t24WitnessVerified===true)t24WitnessVerified++;outcomes[r.status]=(outcomes[r.status]??0)+1}
-   return {status:"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,outcomes,providerCalls:0};
+   for(const claim of selected.privateClaims){
+    if(signal.aborted)break;
+    let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
+    if(!validWorkerStatus(r?.status)||((r?.queueAcknowledged===true||r?.t24WitnessVerified===true)&&r?.scientificPreVerified!==true))r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY");
+    processed++;
+    if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
+    if(r.queueAcknowledged===true)queueAcknowledged++;
+    if(r.t24WitnessVerified===true)t24WitnessVerified++;
+    outcomes[r.status]=(outcomes[r.status]??0)+1;
+   }
+   return {status:signal.aborted?"PRE_STOPPED":processed!==verified||verifiedWithoutQueueAck?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,outcomes,providerCalls:0};
   }finally{active=false}
  };
 }

@@ -7,7 +7,7 @@ import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
-const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
+export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
 export async function retentionTick(port,lane,{limit,maxBatches}){
@@ -159,7 +159,11 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
   const group=rows.slice(i,i+parallelism);
   const results=await Promise.all(group.map(async ref=>{
    if(signal.aborted)return null;
-   try{return await spec.run(ref,port,scan,spec.key(ref))}catch{return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+   try{
+    const result=await spec.run(ref,port,scan,spec.key(ref));
+    if(validWorkerStatus(result?.status))return result;
+   }catch{/* An attempted operation with no valid result is not an unstarted peer. */}
+   return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
   }));
   for(let j=0;j<results.length;j++){
    const x=results[j],ref=group[j];if(!x)continue;
