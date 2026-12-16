@@ -620,7 +620,12 @@ try{
  const storedRoutes=await scan(archiveRead);assert.equal(storedRoutes.length,1);assert.deepEqual(storedRoutes[0].input,postInput);
  assert.equal(storedRoutes[0].input.wire.review.sourceAccessNotAfterUtc,postReview.sourceAccessNotAfterUtc);
  assert.ok(Date.parse(storedRoutes[0].input.wire.review.sourceAccessNotAfterUtc)<Date.parse(storedRoutes[0].input.wire.review.validUntilUtc));
- assert.ok(postRouteReadSql.length>0&&postRouteReadSql.every(sql=>!sql.includes("signed_run_day_index_revision_v39")));
+ // The shared restricted-role identity snapshot names the signed-day
+ // relation in has_table_privilege checks. That is an ACL check, not a read
+ // or refresh of the expired source index. The detached route must read its
+ // V0106 archive row without selecting from the source-index relation.
+ assert.ok(postRouteReadSql.length>0&&postRouteReadSql.some(sql=>/\bFROM phase6_private\.frozen_native_packet_v39\b/i.test(sql)));
+ assert.ok(postRouteReadSql.every(sql=>!/\b(?:FROM|JOIN) phase6_private\.signed_run_day_index_revision_v39\b/i.test(sql)));
  let postIndexExpired=false;
  for(let i=0;i<500;i++){
   const at=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
