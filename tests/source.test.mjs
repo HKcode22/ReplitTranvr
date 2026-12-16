@@ -74,7 +74,7 @@ test("F048: mixed split-role SOURCE adapters never silently fall back to legacy 
   const result=await collectOriginalOnce("q1",f.port);
   assert.equal(result.status,"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY");
   assert.equal(result.originalVerified,false);
-  assert.deepEqual(f.events,["reserve","request"]);
+  assert.deepEqual(f.events,[]); // invalid adapter spends zero provider credits
   assert.equal(writes,0);assert.equal(reads,0);
  }
 });
