@@ -132,9 +132,9 @@ try{
  // V0080 prearming must precede C-240s, while V0087 claims open
  // at C-180s. The previous C+180s fixture could never prearm. Keep
  // the real DB clock, exact historical SQL, and immediate SOURCE window.
- // Leave enough disposable fixture time for restricted PRE enrollment before
- // the separate POST route is exercised; these are synthetic signed clocks.
- const start=Math.floor(now/1000)*1000-1000,end=start+180000,service=Math.ceil((now+86400000+300000)/60000)*60000,cutoff=service-86400000;
+ // SOURCE follows the historical Stage8 60s hard latest exactly. POST has
+ // its own independently signed fixture window through later enrollment.
+ const start=Math.floor(now/1000)*1000-1000,end=start+60000,postEnd=start+150000,service=Math.ceil((now+86400000+300000)/60000)*60000,cutoff=service-86400000;
  assert.ok(cutoff-now>=300000&&cutoff-now<360000);
  assert.ok(end<=cutoff-120000);
  const manifest=hash("fixture manifest"),cal=H("b"),cfg=hash("fixture config"),frame=hash("fixture frame"),draw=H("e"),rights=hash("fixture rights"),provider=H("1"),release=H("2"),category=H("3"),price=H("4"),grid=H("5"),range=H("6"),run="12345678910",query=hash("fixture query"),context=H("8");
@@ -274,13 +274,13 @@ try{
  const again=await prearm();assert.equal(again.prearmVerified,true);assert.equal(again.writeAttempted,false);assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),1);
  console.log("UV022_AUTHENTIC_V0080_PREARM_WINDOW_PASS");
  const postFrom=Math.floor((now-7200000)/60000)*60000;
- const pp={...shared,kind:"POST",plannedSourceFromUtc:iso(postFrom),plannedSourceToUtc:iso(postFrom+14400000),fromLocal:local(postFrom),toLocal:local(postFrom+14400000),priceSha256:price,contextSha256:context,categoryBudgetSha256:category};
+ const pp={...shared,kind:"POST",dispatchEndUtc:iso(postEnd),plannedSourceFromUtc:iso(postFrom),plannedSourceToUtc:iso(postFrom+14400000),fromLocal:local(postFrom),toLocal:local(postFrom+14400000),priceSha256:price,contextSha256:context,categoryBudgetSha256:category};
  pp.physicalRequestSha256=existingPostRequestSha(pp);
  const postKeys=generateKeyPairSync("ed25519"),postPolicy=hash("detached conditional policy"),geometryReview=hash("detached geometry review"),eligibilityReview=hash("independent prior eligibility");
  const postRoute={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:manifest,reviewedProviderContractSha256:provider,requestSha256:pp.physicalRequestSha256,airportIcao:pp.airportIcao,plannedSourceFromUtc:pp.plannedSourceFromUtc,plannedSourceToUtc:pp.plannedSourceToUtc,fromLocal:pp.fromLocal,toLocal:pp.toLocal,airportIanaTimezone:pp.airportIanaTimezone,postDispatchEarliestUtc:pp.dispatchStartUtc,postDispatchHardLatestUtc:pp.dispatchEndUtc};
- const postReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,requestSha256:pp.physicalRequestSha256,conditionalPolicySha256:postPolicy,reviewedSourceRightsSha256:rights,reviewedProviderPriceSha256:price,reviewedCategoryBudgetSha256:category,detachedGeometryRightsReviewSha256:geometryReview,independentEligibilityReviewSha256:eligibilityReview,reviewerFingerprintSha256:fingerprint(postKeys),reviewedAtUtc:iso(start-120000),sourceAccessNotAfterUtc:iso(start-60000),validUntilUtc:iso(end+600000),routeRetentionNotAfterUtc:iso(end+3600000)};
+ const postReview={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:manifest,reviewedCodeSha:stable.reviewedCodeSha,requestSha256:pp.physicalRequestSha256,conditionalPolicySha256:postPolicy,reviewedSourceRightsSha256:rights,reviewedProviderPriceSha256:price,reviewedCategoryBudgetSha256:category,detachedGeometryRightsReviewSha256:geometryReview,independentEligibilityReviewSha256:eligibilityReview,reviewerFingerprintSha256:fingerprint(postKeys),reviewedAtUtc:iso(start-120000),sourceAccessNotAfterUtc:iso(start-60000),validUntilUtc:iso(postEnd+600000),routeRetentionNotAfterUtc:iso(postEnd+3600000)};
  const postInput={route:postRoute,wire:{review:postReview,signatureBase64:sign(null,detachedPostReviewPreimage(postReview),postKeys.privateKey).toString("base64")},githubRunId:run};
- const postTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:manifest,expectedReviewedCodeSha:stable.reviewedCodeSha,expectedConditionalPolicySha256:postPolicy,expectedSourceRightsSha256:rights,expectedProviderPriceSha256:price,expectedCategoryBudgetSha256:category,expectedDetachedGeometryRightsReviewSha256:geometryReview,expectedIndependentEligibilityReviewSha256:eligibilityReview,expectedReviewerFingerprintSha256:fingerprint(postKeys),expectedSourceAccessNotAfterUtc:postReview.sourceAccessNotAfterUtc,policyValidFromUtc:iso(start-180000),policyValidUntilUtc:iso(end+3600000),maximumRouteRetentionNotAfterUtc:iso(end+3600000)},reviewerPublicKeyPem:pem(postKeys),providerContractSha256:provider,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:iso(now+48*3600000)}};
+ const postTrust={pins:{independentDetachedGeometryReviewApproved:true,expectedManifestSha256:manifest,expectedReviewedCodeSha:stable.reviewedCodeSha,expectedConditionalPolicySha256:postPolicy,expectedSourceRightsSha256:rights,expectedProviderPriceSha256:price,expectedCategoryBudgetSha256:category,expectedDetachedGeometryRightsReviewSha256:geometryReview,expectedIndependentEligibilityReviewSha256:eligibilityReview,expectedReviewerFingerprintSha256:fingerprint(postKeys),expectedSourceAccessNotAfterUtc:postReview.sourceAccessNotAfterUtc,policyValidFromUtc:iso(start-180000),policyValidUntilUtc:iso(postEnd+3600000),maximumRouteRetentionNotAfterUtc:iso(postEnd+3600000)},reviewerPublicKeyPem:pem(postKeys),providerContractSha256:provider,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,maxRangeMinutes:240,rightsNotAfterUtc:iso(now+48*3600000)}};
  pp.contextSha256=hash(JSON.stringify({schema:"v39.phase6.detached-v0083-reviewed-call-context.v1",requestSha256:pp.physicalRequestSha256,detachedReviewSha256:hash(detachedPostReviewPreimage(postReview)),githubRunId:run}));
  assert.equal(inspectDetachedPostReview(postInput,postTrust,iso(now)).originalAccessWindowClosed,true);
  let postCalls=0;
@@ -416,7 +416,7 @@ try{
  // Acquisition has no settlement dependency, even with the old PRE gone.
  const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead});
  const acquired=await automaticPost.tick();
- assert.equal(acquired.captured,1);assert.equal(acquired.processed,1);
+ assert.equal(acquired.captured,1,JSON.stringify(acquired));assert.equal(acquired.processed,1);
  assert.equal(acquired.outcomes.DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED,1);assert.equal(postCalls,1);
  const captured=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
  assert.equal(captured.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
@@ -439,13 +439,18 @@ try{
  await q("INSERT INTO phase7_private.pre_preservation_policy_v39(manifest_sha256,contract_sha256,profile_sha256,rights_sha256,policy_review_sha256,valid_from_utc,valid_until_utc,feature_dictionary_sha256,contract_version,feature_bucket_limits,label_bucket_limits,mapping_hours,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)",[manifest,reviewed.review.contractSha256,reviewed.review.profileSha256,rights,reviewSha256,iso(now-60000),iso(now+86400000),reviewed.contract.featureDictionarySha256,reviewed.contract.version,limits(reviewed.contract.features),limits(reviewed.contract.labels),reviewed.review.mappingHours,reviewed.review.researchExpiryUtc]);
  // Wait only until the existing real V0087 due window opens in LOCAL CI.
  // No clock modification, seeded lease, or changed database guard.
- const untilDue=cutoff-170000-(await row("SELECT clock_timestamp() AS t")).t.getTime();
+ const untilDue=Math.max(cutoff-170000,postEnd+100)-(await row("SELECT clock_timestamp() AS t")).t.getTime();
  if(untilDue>0){assert.ok(untilDue<=210000);await sleep(untilDue);}
  // A new worker has only the retained, independently signed route. No
  // in-memory capture token, old PRE bytes, credential or transport.
  const recoveryRoutes=await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}));
  assert.equal(recoveryRoutes.length,1);assert.deepEqual(recoveryRoutes[0].input,postInput);
  assert.equal((await scan(archiveRead)).length,0);
+ // A route can expire between selection and a child's fresh DB clock.
+ // This is a known no-write hold, not uncertain mutation or a replay.
+ const elapsedPost=await runProductionDetachedPostChild(postRuntime);
+ assert.equal(elapsedPost.status,"OUTSIDE_ORIGINAL_WINDOW");assert.equal(postCalls,1);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),1);
  let restartCheckouts=0;
  const countedRestartPool={connect:async()=>{restartCheckouts++;return sourcePool.connect()}};
  const restart=await reconcileProductionDetachedPostCapture({...recoveryRoutes[0],sourcePool:countedRestartPool});

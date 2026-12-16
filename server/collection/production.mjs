@@ -1125,6 +1125,13 @@ export async function runProductionDetachedPostChild({input,trust,reviewPool,res
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted&&await liveAdmission()===true&&!signal.aborted;
  if(!await admitted())return out("HOLD_SCOPE_OR_STOP");
  const now=await transaction(sourcePool,{kind:"SOURCE"},true,async(_c,at)=>at);
+ // A fresh DB clock can close a route between selection and dispatch.
+ // Authenticate the elapsed route for readback only; never mint a paid
+ // binding or enter review/reservation writes on this known no-write path.
+ if(now>=utc(exact.route?.postDispatchHardLatestUtc)){
+  detachedBinding(exact,pins,now,true);
+  return out("OUTSIDE_ORIGINAL_WINDOW");
+ }
  const scope=detachedBinding(exact,pins,now),p=scope.p;
  if(!inWindow(p,now))return out("OUTSIDE_ORIGINAL_WINDOW");
  if(!await sourceStorageReady(sourcePool,{kind:"SOURCE"})||!await admitted())return out("HOLD_SCOPE_OR_STOP");
