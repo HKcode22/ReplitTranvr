@@ -92,6 +92,9 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  // Only statuses emitted before any reservation are independently retryable
  // on a later *fresh* wake; an attempted paid operation remains NO_REPLAY.
  const knownPreAdmissionHold=new Set(["SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY","ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY"]);
+ // A runOriginalOnce callback may already have attempted a paid operation.
+ // Never trust its status text alone as proof that no reservation happened.
+ const inProcessPreAdmissionCheck=typeof port.runOriginalOnce!=="function";
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
   const done=await Promise.all(group.map(async row=>{
@@ -120,7 +123,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
     if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
    }
    if(typeof key!=="string")uncertain=true;
-   else{outcomes[key]=(outcomes[key]??0)+1;if(knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
+   else{outcomes[key]=(outcomes[key]??0)+1;if(inProcessPreAdmissionCheck&&knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
   }
  }
  return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
