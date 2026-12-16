@@ -329,7 +329,10 @@ test("C009/S019: protected role-binding rejection is not a successful empty runt
  assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
  assert.deepEqual(result.configurationHeld,["source"]);
  assert.equal(result.releaseReady,false);
- assert.deepEqual(Object.keys(result.readiness).filter(k=>result.readiness[k]!=="NOT_CONNECTED"),[]);
+ // The requested, unbound SOURCE lane must now be visible as held; it
+ // must never disappear into a successful empty session.
+ assert.deepEqual(Object.keys(result.readiness).filter(k=>result.readiness[k]!=="NOT_CONNECTED"),["SOURCE"]);
+ assert.equal(result.readiness.SOURCE,"CONFIGURATION_HELD");
 });
 
 // No research-retention credential or function is commissioned by this plan.

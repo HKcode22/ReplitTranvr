@@ -80,8 +80,37 @@ jobs:
           test -s dist/index.mjs
           test -s dist/v39-build-meta.json
           node --input-type=module -e 'import {readFileSync} from "node:fs"; import {execFileSync} from "node:child_process"; const p=JSON.parse(readFileSync("dist/v39-build-meta.json","utf8")); if(p.git_head!==execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim())process.exit(2)'
-      - name: UV022 Node positive and adverse regressions
-        run: node --test tests/*.test.mjs
+      - name: UV022 Node positive and adverse regressions (exact collector suite)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          # The complete main repository also contains thousands of
+          # historical *.test.mjs files with their own TS loader/CI contract.
+          # Never run those with bare node --test; keep their existing checks.
+          uv022_tests=(
+            tests/claimed-pre.test.mjs
+            tests/fids.test.mjs
+            tests/gateout.test.mjs
+            tests/packet.test.mjs
+            tests/policy.test.mjs
+            tests/post.test.mjs
+            tests/pre-queue.test.mjs
+            tests/pre-review.test.mjs
+            tests/pre-selection.test.mjs
+            tests/pre.test.mjs
+            tests/production-enrollment.test.mjs
+            tests/production-retention.test.mjs
+            tests/production.test.mjs
+            tests/protected-runtime.test.mjs
+            tests/runtime.test.mjs
+            tests/signed-day.test.mjs
+            tests/signed-source.test.mjs
+            tests/source.test.mjs
+            tests/uv022-runtime-report-boundary.test.mjs
+            tests/worker.test.mjs
+          )
+          for f in "${uv022_tests[@]}"; do test -f "$f"; done
+          node --test "${uv022_tests[@]}"
       - name: Synthetic disposable PG16 concurrency/retention/SOURCE
         env:
           PGPASSWORD: uv022_disposable_fixture_only
