@@ -1,3 +1,5 @@
+> **UV022 CURRENT GOVERNANCE ENTRYPOINT — December 16, 2026 (clean branch only).** For any new or continuing engineering work, first read [CURRENT_GOVERNANCE/README.md](CURRENT_GOVERNANCE/README.md), then [the authority/status matrix](CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md) and [precise precedence](CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md). The only current governing-documents folder is the root `CURRENT_GOVERNANCE/`; [TIERS](CURRENT_GOVERNANCE/TIERS/README.md) contains the actual F/W/H/I/T/C/S ledgers, [REFERENCE](CURRENT_GOVERNANCE/REFERENCE/README.md) contains scoped evidence, and [HISTORY](CURRENT_GOVERNANCE/HISTORY/README.md) contains old amendments and original snapshots. Obsolete `data-collection/` paths in preserved historical paragraphs refer to older commits, not active local files. **This paragraph changes documentation navigation only**—not signed scientific authority, source rights, STOP, budget, original expiry, no-replay, production adoption or paid GO.
+
 # ReplitTranvr — standing operator/tool boundary
 
 ## December 14 — standing owner directive: proactive engineering and clean UV022 rebuild
