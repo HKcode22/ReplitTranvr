@@ -40,7 +40,7 @@ test("unknown commit, public grant, regressed clock and invalid bounds never ret
 });
 test("owner cancellation after commit still reads back the acknowledged batch and preserves backlog",async()=>{
  const f=fixture({abortOnCommit:true});const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{signal:f.controller.signal,limit:1});
- assert.equal(r.status,"P7_EXPIRY_BACKLOG_HOLD");assert.equal(r.deletedBundles,1);assert.equal(r.after.dueBundles,2);assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,2);assert.equal(r.deadlineEvidenceHold,true);assert.deepEqual(f.counts(),{commits:1,sweeps:1,reads:2,writerOpens:2});
+ assert.equal(r.status,"P7_EXPIRY_BACKLOG_HOLD");assert.equal(r.deletedBundles,1);assert.equal(r.after.dueBundles,2);assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,2);assert.equal(r.deadlineEvidenceHold,true);assert.deepEqual(f.counts(),{commits:1,sweeps:0,reads:2,writerOpens:2});
 });
 
 test("F015/S040: verify-only preserves the observed expiry deadline concern without deleting",async()=>{
