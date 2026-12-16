@@ -370,3 +370,25 @@ test("F003/F048: failed SOURCE adapter construction is not recorded as unknown r
   assert.equal(reservations,0);assert.equal(requests,0);
  }
 });
+
+test("F003/S019: failed read-only adapter does not suppress an already-selected healthy SOURCE peer",async()=>{
+ const called=[];
+ const result=await collectionTick({
+  readDueOriginals:async()=>["unavailable","peer","later"].map(opportunityId=>({opportunityId})),
+  forOpportunity:async row=>{
+   if(row.opportunityId==="unavailable")throw Error("factory unavailable");
+   return {
+    reserveOriginalOnce:async()=>{called.push("reserved:"+row.opportunityId);return {opportunityId:row.opportunityId,attemptId:row.opportunityId,status:"RESERVED_COMMITTED"}},
+    requestOriginalOnce:async claim=>({...claim,httpStatus:204}),
+    recordOutcomeOnce:async(c,o)=>({...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}),
+    bindOriginalAndEnqueueOnce:async()=>{throw Error("not called for 204")},
+    readIndependentOriginalAndEnrollment:async()=>{throw Error("not called for 204")}
+   };
+  }
+ },{limit:3,parallelism:2,signal:signal()});
+ assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ assert.deepEqual(called,["reserved:peer"]);
+ assert.equal(result.processed,2);
+ assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1,PROVIDER_NO_CONTENT:1});
+ assert.deepEqual(result.non200HttpStatusCounts,{204:1});
+});
