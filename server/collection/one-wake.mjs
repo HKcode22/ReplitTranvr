@@ -9,8 +9,12 @@ import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentio
 const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
 const checkedMs=x=>Number.isSafeInteger(x)&&x>=100&&x<=21600000;
 const held=x=>/NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED/.test(x);
-const receiptConcern=x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.deletionStopUnresolved===true||
- (Number.isSafeInteger(x.unacknowledgedOutcomes)&&x.unacknowledgedOutcomes>0)||
+const positive=(x,k)=>Number.isSafeInteger(x[k])&&x[k]>0;
+const receiptConcern=x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||
+ x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
+ // A nominal lane status must not hide failed members or a missed expiry.
+ ["unacknowledgedOutcomes","unverified","rejected","invalid"].some(k=>positive(x,k))||
+ (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x,k)))||
  (x.outcomes&&Object.entries(x.outcomes).some(([name,n])=>Number.isSafeInteger(n)&&n>0&&held(name)));
 
 const summary=(status,lanes={},extra={})=>Object.freeze({status,lanes:Object.freeze(lanes),releaseReady:false,scientificAcceptance:false,...extra});

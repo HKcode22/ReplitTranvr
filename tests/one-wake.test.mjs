@@ -142,3 +142,24 @@ test("C009/F048: detached reviewer and publisher step environments cannot share 
  assert.equal(allowed(post,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),true);
  assert.equal(allowed({...post,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
 });
+
+test("F048/S019/S040: nominal success cannot conceal rejected review, unverified members or retention backlog",async()=>{
+ const cases=[
+  ["POST_REVIEW",{status:"POST_REVIEW_PUBLISHED_VERIFIED",rejected:1}],
+  ["PRE",{status:"PRE_TICK_COMPLETE",unverified:2}],
+  ["SOURCE",{status:"COLLECTION_TICK_COMPLETE",executionAdmissionHold:true}],
+  ["PRIMARY_RETENTION",{status:"NO_DUE_WORK",dueCount:1,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}],
+  ["PRIMARY_RETENTION",{status:"NO_DUE_WORK",dueCount:0,hardOverdue:1,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}],
+  ["PRIMARY_RETENTION",{status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:1,deletionStopUnresolved:false}]
+ ];
+ for(const [lane,suspicious] of cases){
+  let healthy=0;
+  const r=await runOneWakeLanes({signal:signal(),lanes:{
+   PREPARE:{tick:async()=>{healthy++;return {status:"ENROLLMENT_TICK_COMPLETE",newlyRegistered:1}}},
+   [lane]:{tick:async()=>suspicious}
+  }});
+  assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED",lane);
+  assert.equal(r.lanes.PREPARE.newlyRegistered,1);
+  assert.equal(healthy,1,"independent PREPARE proceeds exactly once");
+ }
+});
