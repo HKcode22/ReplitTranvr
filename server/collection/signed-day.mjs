@@ -1136,15 +1136,21 @@ export function createProductionDetachedPostRouteReader(config){
   need(!running&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&Array.isArray(excludeRequestSha256s)&&excludeRequestSha256s.every(sha),"POST_ROUTE_SCAN_SCOPE");
   if(signal.aborted||!list.length)return [];
   const priorClock=utc(observedAtUtc),excluded=new Set(excludeRequestSha256s),selected=new Map();
+  // A page is consumed only after its exact restricted snapshot succeeds.
+  // A transient checkout/read/rollback failure cannot skip a due route.
+  let nextCursor=cursor;
   for(let i=0;i<list.length&&selected.size<limit;i++){
-   const [key,ref]=list[cursor];cursor=(cursor+1)%list.length;
+   const [key,ref]=list[nextCursor];nextCursor=(nextCursor+1)%list.length;
    if(!excluded.has(ref.requestSha256))selected.set(key,ref);
   }
   if(!selected.size)return [];
   running=true;
   try{
    const rows=await readStoredReviewBatch(pool,compiled,detachedRouteKind,selected,signal,priorClock);
-   return rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+   if(signal.aborted)return [];
+   const live=rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+   cursor=nextCursor;
+   return live;
   }finally{running=false}
  };
 }

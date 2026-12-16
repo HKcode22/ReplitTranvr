@@ -325,6 +325,34 @@ try{
  const scan=async(reader)=>reader({limit:8,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal:routeSignal});
  const storedRoutes=await scan(archiveRead);assert.equal(storedRoutes.length,1);assert.deepEqual(storedRoutes[0].input,postInput);
  assert.equal((await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:"987654321"}))).length,0);
+ // Exercise the exact installed read-only route archive with a bounded
+ // two-reference cursor, not a mock return value. A failed or cancelled
+ // snapshot must not silently consume the first independently signed route.
+ const missingRouteRef={...routeRef,requestSha256:hash("fixture absent detached route")};
+ const cursorCfg={...routeArchive,references:[routeRef,missingRouteRef],mode:"RECOVER"};
+ let failRouteCheckout=true;
+ const transientRouteReader=createProductionDetachedPostRouteReader({...cursorCfg,pool:{connect:async()=>{
+  if(failRouteCheckout){failRouteCheckout=false;throw Error("fixture route checkout unavailable")}
+  return privateReader.pool.connect();
+ }}});
+ const scanOne=async(reader,signal=routeSignal)=>reader({limit:1,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal});
+ await assert.rejects(()=>scanOne(transientRouteReader),/fixture route checkout unavailable/);
+ assert.deepEqual((await scanOne(transientRouteReader)).map(x=>x.input),[postInput]);
+ assert.equal((await scanOne(transientRouteReader)).length,0);
+ const cancelledRouteScan=new AbortController();
+ let cancelRouteRead=true;
+ const cancelledRouteReader=createProductionDetachedPostRouteReader({...cursorCfg,pool:{connect:async()=>{
+  const c=await privateReader.pool.connect();
+  return {release:x=>c.release(x),query:async(sql,params)=>{
+   const result=await c.query(sql,params);
+   if(sql==="ROLLBACK"&&cancelRouteRead){cancelRouteRead=false;cancelledRouteScan.abort()}
+   return result;
+  }};
+ }}});
+ assert.deepEqual(await scanOne(cancelledRouteReader,cancelledRouteScan.signal),[]);
+ assert.deepEqual((await scanOne(cancelledRouteReader)).map(x=>x.input),[postInput]);
+ assert.equal((await scanOne(cancelledRouteReader)).length,0);
+ console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_CURSOR_RETAINS_FAILED_OR_CANCELLED_PAGE_PASS");
  console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_PUBLICATION_AND_DISCOVERY_NO_PROVIDER_PASS");
  const postRuntime={input:postInput,trust:postTrust,reviewPool:postReviewPool,reservePool:postPool,sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal:new AbortController().signal,requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{postCalls++;const response=Readable.from([postBody]);response.statusCode=200;response.headers={};callback(response)};return req;}};
  await assert.rejects(()=>runProductionDetachedPostChild({...postRuntime,input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
