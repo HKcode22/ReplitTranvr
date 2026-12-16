@@ -79,7 +79,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
  let rows;
  try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
- if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
+ if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||x.opportunityId.length<1||x.opportunityId.length>256)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
  const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0;
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
