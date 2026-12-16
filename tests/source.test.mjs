@@ -131,3 +131,14 @@ test("F003/F048: incomplete SOURCE admission or outcome port cannot reserve or s
   assert.deepEqual(f.events,[],missing);
  }
 });
+
+test("F026/F048: contradictory commit acknowledgement digest never qualifies an original",async()=>{
+ const f=fixture();let readbacks=0;
+ f.port.bindOriginalAndEnqueueOnce=async()=>({...f.claim,...f.counts,originalSha256:"0".repeat(64),status:"COMMITTED"});
+ f.port.readIndependentOriginalAndEnrollment=async()=>{readbacks++;return {...f.claim,...f.counts,status:"VERIFIED_COMMIT"}};
+ const outcome=await collectOriginalOnce("q1",f.port);
+ assert.equal(outcome.status,"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY");
+ assert.equal(outcome.originalVerified,false);
+ assert.equal(readbacks,0);
+ assert.deepEqual(f.events,["reserve","request"]);
+});
