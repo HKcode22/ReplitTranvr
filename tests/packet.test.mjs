@@ -164,7 +164,7 @@ test("W075/F048/S019: cancellation after one verified Packet B readback retains 
    const v=reviewed.get(args[0]);
    readbacks++;signal.abort();
    return {rowCount:1,rows:[{bundle_sha256:v.bundleSha256,approval_sha256:v.approvalSha256,
-    row_count:v.rowCount,research_expiry_utc:v.researchExpiryUtc,payload_bytes:Buffer.from(v.bytes)}]};
+    row_count:v.rowCount,research_expiry_utc:new Date(v.researchExpiryUtc),payload_bytes:Buffer.from(v.bytes)}]};
   }
   return {rowCount:0,rows:[]};
  }})};
