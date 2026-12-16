@@ -53,7 +53,7 @@ fi
 )
 ```
 
-Run as needed; no manual daily action is required to execute collection. Preserve aggregate audit output and UTC checkpoint in your journal, not database URLs or private payloads. For actual CI refer to #1067 / current SHA and the [release register](REPAIR_RELEASE_REGISTER.md). If the study/rights/schema changes, update the audited blob deliberately with tests rather than following an unreviewed mutable script.
+Run as needed; no manual daily action is required to execute collection. Preserve aggregate audit output and UTC checkpoint in your journal, not database URLs or private payloads. For actual CI refer to #1067 / current SHA and the [release register](../TIERS/REPAIR_RELEASE_REGISTER.md). If the study/rights/schema changes, update the audited blob deliberately with tests rather than following an unreviewed mutable script.
 
 
 ## Live schema, role and feature-level coverage

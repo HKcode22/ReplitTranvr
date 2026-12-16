@@ -8,3 +8,5 @@ These are retained **exact source/evidence bytes**, not fresh permission to chan
 - [Original Phase 5B/6 authority index](PHASE5B_PHASE6_AUTHORITY_INDEX.md), [Dec 13 causal simplification directive](PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md), [daily read-only audit](OWNER_DAILY_READONLY_AUDIT.md), [Phase 7B data guide](OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md), [database storage guide](OWNER_DATABASE_STORAGE_GUIDE.md).
 
 The previously published documents' historical relative links were written under their original directories. If a cross-link is no longer local, follow [PROVENANCE](../PROVENANCE.md) to open its immutable original at the documented Git revision. The branch does not contain a second `data-collection/` documentation tree.
+
+**Navigation fixes:** four moved reference/authority files now use current local sources or pinned-main historical links. Their unmodified original text is in [HISTORY](../HISTORY/README.md). The original 2026 signatures, scope, rights and scientific findings were **not** changed.

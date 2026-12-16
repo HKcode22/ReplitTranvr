@@ -2,7 +2,7 @@
   "schema": "uv022.current-governance.frozen-blob-inventory.v1",
   "capturedFromCommit": "03e0923c38636f7b7daef1761868f7c69a89458d",
   "sourceMainSnapshot": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
-  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY/ORIGINAL_SOURCE_*.md. Both source and current blob SHAs are pinned and compared by CI. Six tier guides have only verified Markdown links repaired; their unchanged original SHA is retained under HISTORY/ORIGINAL_SOURCE_TIERS_*.md.",
+  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY/ORIGINAL_SOURCE_*.md. Both source and current blob SHAs are pinned and compared by CI. Six tier guides have only verified Markdown links repaired; their unchanged original SHA is retained under HISTORY/ORIGINAL_SOURCE_TIERS_*.md. Four reference/authority documents have 63 verified Markdown destinations repaired; originals remain under HISTORY/ORIGINAL_SOURCE_REFERENCE_*.md.",
   "files": [
     {
       "path": "AMENDMENT_E_CANONICAL.md",
@@ -234,15 +234,19 @@
     },
     {
       "path": "REFERENCE/OWNER_DAILY_READONLY_AUDIT.md",
-      "blobSha1": "c5054a4f80ea260a61ae33f585c7b31523fda342",
+      "blobSha1": "0159193720d38aee908d019359ef06eeb6c0a8b8",
       "source": "data-collection/phase6b/OWNER_DAILY_READONLY_AUDIT.md",
-      "role": "EVIDENCE_OR_REFERENCE"
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "c5054a4f80ea260a61ae33f585c7b31523fda342",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DAILY_READONLY_AUDIT.md"
     },
     {
       "path": "REFERENCE/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
-      "blobSha1": "017ef313adda336f87ccba5a52209ba995ecd1b6",
+      "blobSha1": "e59514f365abd46b709ec38383552a47e5911acb",
       "source": "data-collection/phase6b/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
-      "role": "EVIDENCE_OR_REFERENCE"
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "017ef313adda336f87ccba5a52209ba995ecd1b6",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md"
     },
     {
       "path": "REFERENCE/OWNER_DATABASE_STORAGE_GUIDE.md",
@@ -258,15 +262,19 @@
     },
     {
       "path": "REFERENCE/PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md",
-      "blobSha1": "790f578c06d9a09aff70b05cf506015b67ad937f",
+      "blobSha1": "59ba0c510aeb339c66eb23b7ca31cc20cd290d8d",
       "source": "data-collection/phase5b/checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md",
-      "role": "EVIDENCE_OR_REFERENCE"
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "790f578c06d9a09aff70b05cf506015b67ad937f",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md"
     },
     {
       "path": "REFERENCE/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
-      "blobSha1": "7e77d3584ea1ad8d3d918de643a1224b0fff08f2",
+      "blobSha1": "b902e6f08499cfd8d6e66030292e65e87c266285",
       "source": "data-collection/plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
-      "role": "EVIDENCE_OR_REFERENCE"
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "7e77d3584ea1ad8d3d918de643a1224b0fff08f2",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_PHASE6_AUTHORITY_INDEX.md"
     },
     {
       "path": "REFERENCE/PROVIDER_BUDGET_APPROVAL_2026-11-22.md",
@@ -502,6 +510,34 @@
       "source": "data-collection/CURRENT_GOVERNANCE/TIER_T_REGRESSIONS.md",
       "role": "HISTORICAL",
       "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DAILY_READONLY_AUDIT.md",
+      "blobSha1": "c5054a4f80ea260a61ae33f585c7b31523fda342",
+      "source": "data-collection/phase6b/OWNER_DAILY_READONLY_AUDIT.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "blobSha1": "017ef313adda336f87ccba5a52209ba995ecd1b6",
+      "source": "data-collection/phase6b/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md",
+      "blobSha1": "790f578c06d9a09aff70b05cf506015b67ad937f",
+      "source": "data-collection/phase5b/checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "blobSha1": "7e77d3584ea1ad8d3d918de643a1224b0fff08f2",
+      "source": "data-collection/plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
     }
   ]
 }
