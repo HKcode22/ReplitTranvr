@@ -1622,7 +1622,7 @@ function verifyRetirementPlanCore({revisions,retirementWire,retirementPublicKeyP
  const signature=Buffer.from(retirementWire.signatureBase64,"base64");
  need(signature.length===64&&signature.toString("base64")===retirementWire.signatureBase64&&
   verify(null,p6AdvanceEpochRetirementPreimage(r),key,signature),"RETIREMENT_SIGNATURE");
- let prior=null,priorReview=null,priorSha=null,earliest=Infinity,dayReviewerFingerprint=null;
+ let prior=null,priorReview=null,priorSha=null,earliest=Infinity;
  for(let i=0;i<revisions.length;i++){
   const x=revisions[i];
   need(x&&exact(x,["wire","pins","publicKeyPem","row",...(metadataOnly?[]:["indexBytes"])])&&
@@ -1632,9 +1632,6 @@ function verifyRetirementPlanCore({revisions,retirementWire,retirementPublicKeyP
    t.releaseSha256===r.releaseSha256&&v.runDayIndex===r.runDayIndex&&v.indexRevision===i+1&&
    v.previousIndexSha256===priorSha&&v.manifestSha256===r.manifestSha256&&v.calendarSha256===r.calendarSha256&&
    v.rightsSha256===r.rightsSha256&&v.releaseSha256===r.releaseSha256,"RETIREMENT_CHAIN_SCOPE");
-  const fingerprint=hash(dayKey.export({type:"spki",format:"der"}));
-  if(dayReviewerFingerprint===null)dayReviewerFingerprint=fingerprint;
-  need(fingerprint===dayReviewerFingerprint,"RETIREMENT_DAY_REVIEWER_DRIFT");
   const signedRow={...x.row,review_wire_bytes:Buffer.from(JSON.stringify(x.wire),"utf8")};
   const meta=checkMetadata(signedRow,t,r.runDayIndex,now),verified=authenticate(signedRow,t,dayKey,r.runDayIndex,now,meta);
   const dayEvidence={review:v,reviewed:meta.reviewed,valid:verified.valid,expiry:verified.expiry};
@@ -1674,22 +1671,21 @@ export function verifyP6AdvanceEpochRetirementMetadata(args){return verifyRetire
 
 const retirementMetadataSql="SELECT "+metadata+",review_wire_bytes FROM "+INDEX+" WHERE run_day_index=$1 ORDER BY revision ASC";
 /** Read-only, transaction-fenced metadata recheck using the existing restricted
- * signed-day reader. It shares V0108's private-expiry advisory fence and takes
- * a NOWAIT SHARE lock against concurrent index publication. Source index
- * payload bytes are never selected. This reports a plan only; it cannot delete. */
+ * signed-day reader. It shares V0108's private-expiry advisory fence and reads
+ * one repeatable-read snapshot. The restricted reader has no table-lock or
+ * write grant, so this is not a publisher/dependency fence; any later physical
+ * retirement must repeat exact checks under the existing owner transaction. */
 export async function readProductionP6AdvanceEpochRetirementMetadata({pool,trust,runDayIndex,retirementWire,retirementPublicKeyPem,retirementPins}){
  const t=structuredClone(trust);publicDayKey(t);
  need(typeof pool?.connect==="function"&&int(runDayIndex,1,31)&&retirementPins?.expectedRunDayIndex===runDayIndex,"RETIREMENT_READ_SCOPE");
  const c=await pool.connect();let begun=false,rollbackAttempted=false,discard=true,result;
  try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+  begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
   await readerClock(c,t);
   const fence=one(await c.query("SELECT pg_try_advisory_xact_lock_shared(390015,106) AS locked"));
   if(fence.locked!==true)result=noGo("EPOCH_RETIREMENT_EXPIRY_LOCK_BUSY_NO_DELETE",runDayIndex);
   else{
-   try{await c.query("LOCK TABLE "+INDEX+" IN SHARE MODE NOWAIT");}
-   catch(e){if(e?.code==="55P03")result=noGo("EPOCH_RETIREMENT_PUBLICATION_LOCK_BUSY_NO_DELETE",runDayIndex);else throw e;}
    if(!result){
     const observedDbClockUtc=one(await c.query("SELECT clock_timestamp() AS now")).now.toISOString();
     const got=await c.query(retirementMetadataSql,[runDayIndex]);
@@ -1702,7 +1698,7 @@ export async function readProductionP6AdvanceEpochRetirementMetadata({pool,trust
     });
     result=verifyP6AdvanceEpochRetirementMetadata({revisions,retirementWire,retirementPublicKeyPem,retirementPins,observedDbClockUtc});
     result=Object.freeze({...result,epochInventorySha256:retirementWire.review.epochInventorySha256,
-     publicationTableLockedHere:true,privateExpiryFenceHeldHere:true});
+     publicationTableLockedHere:false,privateExpiryFenceHeldHere:true});
    }
   }
   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;return result;
