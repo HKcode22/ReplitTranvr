@@ -15,7 +15,7 @@ const result={lockedExactMetadataReadVerified:true,lockedDatabaseDependencyCensu
 const args={retirementWire:{review:plan},retirementPublicKeyPem:pem,retirementPins:{expectedPacketRightsReviewSha256:'9'.repeat(64)},finalClosureWire:wire()};
 test('I254 unexpected owner-boundary failures expose only a fixed redacted stage',async()=>{
  const marker='do not expose private SQLSTATE or provider material',calls=[];
- const runtime=createP6EpochRetirementRuntime({verifyMetadata(){},verifyTrust(){throw Error(marker)}});
+ const runtime=createP6EpochRetirementRuntime({verifyMetadata(){},verifyTrust(){const e=Error(marker);e.code='42501';throw e}});
  const trust={independentStudyTrustPinsApproved:true,manifestSha256:manifest,calendarSha256:'6'.repeat(64),
   releaseSha256:'7'.repeat(64),rightsSha256:'8'.repeat(64)};
  const result=await runtime.review({writerPool:{connect:async()=>({query:async sql=>calls.push(sql),release(){}})},trust,
@@ -24,6 +24,7 @@ test('I254 unexpected owner-boundary failures expose only a fixed redacted stage
   retirementWire:{review:{runDayIndex:5},signatureBase64:''},revisions:[]});
  assert.equal(result.status,'EPOCH_RETIREMENT_HOLD_NO_DELETE');
  assert.equal(result.failureStage,'TRUST_BINDING');
+ assert.equal(result.failureClass,'DATABASE_PRIVILEGE');
  assert(!JSON.stringify(result).includes(marker));assert.deepEqual(calls,[]);
 });
 function db(mode='ok',outcomeRows=[],sourceRows=[]){

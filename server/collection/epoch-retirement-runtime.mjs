@@ -57,8 +57,10 @@ async function readLockedPrivatePacketDependencies(c,plan,at){
 // Exact established V0079/V0087/V0083 consumers. NOWAIT preserves active
 // collection; each nonzero/unattributed item remains a hold unless a signed
 // terminal proof covers that precise immutable ledger row.
-async function readLockedConsumerDependencies(c,plan){
+async function readLockedConsumerDependencies(c,plan,onStage=()=>{}){
+ onStage("CONSUMER_TABLE_LOCKS");
  await c.query("LOCK TABLE "+CONSUMERS.join(", ")+" IN SHARE MODE NOWAIT");
+ onStage("CONSUMER_DEPENDENCY_QUERY");
  const sql="WITH task_scope AS MATERIALIZED (SELECT t.state,q.run_day_index FROM clean.phase5_cd_pre_task_v39 t "+
   "LEFT JOIN clean.phase5_fids_original_binding_v39 b ON b.population_query_id::text=t.source_population_query_id AND b.manifest_sha256=t.manifest_sha256 "+
   "LEFT JOIN clean.phase5_fids_allowed_query_v39 q ON q.query_digest=b.query_digest AND q.manifest_sha256=t.manifest_sha256 "+
@@ -160,7 +162,7 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
   stage="PACKET_CENSUS";
   const packetCensus=await readLockedPrivatePacketDependencies(writer,args.retirementWire.review,observed);
   stage="CONSUMER_CENSUS";
-  const consumerCensus=await readLockedConsumerDependencies(writer,args.retirementWire.review);
+  const consumerCensus=await readLockedConsumerDependencies(writer,args.retirementWire.review,value=>{stage=value});
   if(includeInventory){
    stage="OUTCOME_LEDGER_CENSUS";
    outcomeInventory=await readLockedP6OutcomeRetirementInventory(writer,args.retirementWire.review,consumerCensus);
@@ -191,8 +193,13 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
   const message=String(e?.message??"");
   if(message.startsWith("HOLD_P6_PRIVATE_ADVANCE_")||message.startsWith("UV022_EPOCH_RETIREMENT_"))throw e;
   // Preserve the redacted public error while identifying only the fixed
-  // internal boundary. Never expose SQL text, provider data or exception text.
-  throw Error("UV022_EPOCH_RETIREMENT_STAGE_"+stage);
+  // internal boundary and broad SQLSTATE class. Never expose SQL text,
+  // provider data, exact SQLSTATE or exception text.
+  const sqlState=typeof e?.code==="string"&&/^[0-9A-Z]{5}$/.test(e.code)?e.code:null;
+  const failureClass=sqlState===null?"UNKNOWN":sqlState==="42501"?"DATABASE_PRIVILEGE":
+   sqlState.startsWith("42")?"DATABASE_SCHEMA":sqlState.startsWith("40")?"DATABASE_TRANSACTION":
+   sqlState==="55P03"||sqlState==="57014"?"DATABASE_LOCK_OR_TIMEOUT":"DATABASE_OTHER";
+  throw Error("UV022_EPOCH_RETIREMENT_STAGE_"+stage+"_"+failureClass);
  }finally{
   if(begun&&!rollbackAttempted){rollbackAttempted=true;
    try{await writer.query("ROLLBACK");rollbackAck=true;begun=false}
@@ -230,10 +237,10 @@ export function createP6EpochRetirementRuntime({verifyMetadata,verifyTrust}){
    }
   }catch(e){
    const message=String(e?.message??"");
-   const failureStage=message.match(/^UV022_EPOCH_RETIREMENT_STAGE_([A-Z_]+)$/)?.[1];
+   const failure=message.match(/^UV022_EPOCH_RETIREMENT_STAGE_([A-Z_]+)_(UNKNOWN|DATABASE_PRIVILEGE|DATABASE_SCHEMA|DATABASE_TRANSACTION|DATABASE_LOCK_OR_TIMEOUT|DATABASE_OTHER)$/);
    const status=message.startsWith("HOLD_P6_PRIVATE_ADVANCE_")||message.startsWith("UV022_EPOCH_RETIREMENT_")?
     "EPOCH_RETIREMENT_HOLD_NO_DELETE":"EPOCH_RETIREMENT_REDACTED_HOLD_NO_DELETE";
-   return Object.freeze({status,...(failureStage?{failureStage}:{}),providerCalls:0,databaseWritesPossible:false,phase6PaidGo:false});
+   return Object.freeze({status,...(failure?{failureStage:failure[1],failureClass:failure[2]}:{}),providerCalls:0,databaseWritesPossible:false,phase6PaidGo:false});
   }finally{
    if(reader)reader.release(readerDiscard);
    if(writer)writer.release(writerDiscard);
