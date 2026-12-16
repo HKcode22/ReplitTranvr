@@ -111,7 +111,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // polling delay after each bounded batch. Yield to other lanes, then drain.
   // Known blocked inventory (no progress), empty scans and all other lanes
   // retain the configured cadence; uncertain mutations already returned above.
-  const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE","PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED"].includes(result.status)&&positive(result.verified));
+  const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE","PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED"].includes(result.status)&&positive(result.verified))||(["PRE_ATTESTATION_PUBLISHED_VERIFIED","POST_REVIEW_PUBLISHED_VERIFIED"].includes(result.status)&&positive(result.verifiedInserts));
   const cadence=positive(result.nextWakeMs)?Math.min(intervalMs,result.nextWakeMs):intervalMs;
   const nextDelay=progress||(["ENROLLMENT_TICK_COMPLETE","ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD"].includes(result.status)&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
   try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return finish("LANE_WAIT_FAILED")}

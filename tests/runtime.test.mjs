@@ -463,4 +463,6 @@ test("S040: commissioned P7 research expiry runs verified census then due-only S
  assert.ok(readerOpens>=3&&writerOpens>=2&&readbacks>=3);
  const receipt=summarizeRuntimeResult("RESEARCH_RETENTION",removed);
  assert.equal(receipt.deletedBundles,2);assert.equal(receipt.initialHardOverdue,2);assert.equal(receipt.hardOverdue,0);assert.equal(receipt.deadlineEvidenceHold,true);
+ const postReviewSummary=summarizeRuntimeResult("POST_REVIEW",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:2,unverifiedStages:{routeSetIncomplete:1,routeCustodyUnverified:1,badKey:-2,"1bad":3}});
+ assert.deepEqual(postReviewSummary.unverifiedStages,{routeSetIncomplete:1,routeCustodyUnverified:1});
 });

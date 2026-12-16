@@ -737,3 +737,15 @@ test("F015/S040: continuous primary-only runner refuses incomplete empty census 
  assert.deepEqual(seen.find(([n])=>n==="PRIMARY_RETENTION"),["PRIMARY_RETENTION","PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"]);
  assert.equal(out.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
+test("S019/S039: verified signed review inserts drain without sleeping full intervalMs",async()=>{
+ const stop=new AbortController(),waits=[];let step=0;
+ const tick=async()=>{
+  step++;
+  if(step===1)return {status:"POST_REVIEW_PUBLISHED_VERIFIED",verifiedInserts:2};
+  if(step===2)return {status:"NO_DUE_WORK",verifiedInserts:0};
+  stop.abort();
+  return {status:"SIGNED_REVIEW_STOPPED",verifiedInserts:0};
+ };
+ await runLaneLoop({tick,intervalMs:5000,signal:stop.signal,wait:async ms=>{waits.push(ms)}});
+ assert.deepEqual(waits,[0,5000]);
+});

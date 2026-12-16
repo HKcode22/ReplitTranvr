@@ -105,6 +105,7 @@ export function summarizeRuntimeResult(lane,result){
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
+ if(result?.unverifiedStages&&typeof result.unverifiedStages==="object"&&!Array.isArray(result.unverifiedStages))safe.unverifiedStages=Object.freeze(Object.fromEntries(Object.entries(result.unverifiedStages).filter(([k,v])=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,16)));
  // Separate newly observed HTTP responses from read-only receipt recovery.
  // Never log bodies or arbitrary keys, and never classify HTTP 200 as an
  // observed original without its separate verified custody result.

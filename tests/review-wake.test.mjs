@@ -126,3 +126,14 @@ test("F048: cancellation with lost publisher ACK is reconciliation, but stopping
  assert.equal(paused.status,"SIGNED_REVIEW_STOPPED");
  assert.equal(paused.insertAttempts,0);
 });
+test("F042/W068: POST_REVIEW preserves sanitized unverifiedStages from detached settlement sweep",async()=>{
+ const r=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:4,signal:sig(),
+  issue:async()=>Object.defineProperty({
+   ...opaque("POST_REVIEW",[]),selected:3,issued:0,unverified:3,
+   unverifiedStages:{routeMatchUnavailable:2,associationEvidenceUnavailable:1,bad:-1,"invalid-key":4}
+  },"privateWires",{value:[],enumerable:false}),
+  publish:async()=>{throw Error("must not publish")}
+ })();
+ assert.equal(r.status,"SIGNED_REVIEW_ISSUER_PARTIAL");
+ assert.deepEqual(r.unverifiedStages,{routeMatchUnavailable:2,associationEvidenceUnavailable:1});
+});
