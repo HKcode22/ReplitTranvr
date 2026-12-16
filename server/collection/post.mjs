@@ -45,7 +45,9 @@ export function assessPhysicalGateOut(input){
  const s=input.scheduled,o=input.outcome;
  if(typeof input.operatingLegIdentityExternallyVerified!=="boolean"||typeof s.externallyVerifiedGateOutMeaning!=="boolean"||typeof o.externallyVerifiedActualOnly!=="boolean"||typeof o.recoveryGraceElapsed!=="boolean"||!["SCHEDULED_GATE_OUT","GENERAL_SCHEDULED_DEPARTURE","SCHEDULED_WHEELS_OFF","UNKNOWN"].includes(s.milestone)||!["OPERATED","CONFIRMED_CANCELLED","UNKNOWN"].includes(o.operation)||!["ACTUAL_GATE_OUT","ACTUAL_WHEELS_OFF","ADSBLOL_TAKEOFF_PROXY","ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE","NO_EVENT"].includes(o.event)||(s.evidenceSha256!==null&&!gateSha(s.evidenceSha256))||(o.evidenceSha256!==null&&!gateSha(o.evidenceSha256)))throw Error("UV022_GATEOUT_EVIDENCE");
  const native=gateClock(input.selectedNativeTUtc),issued=gateClock(input.preIssuedAtUtc),available=gateClock(input.originalSourceAvailableAtUtc),cutoff=native-gateOffsets[input.horizon];
- if(available>issued||issued>cutoff)throw Error("UV022_GATEOUT_PRE_NOT_AS_OF");
+ // PRE is admissible only strictly before its immutable scientific cutoff.
+ // An issuance exactly at cutoff cannot be revived by a later POST assessment.
+ if(available>issued||issued>=cutoff)throw Error("UV022_GATEOUT_PRE_NOT_AS_OF");
  const scheduled=s.utc===null?null:gateClock(s.utc),actual=o.actualUtc===null?null:gateClock(o.actualUtc),observed=o.firstAvailableAtUtc===null?null:gateClock(o.firstAvailableAtUtc);
  if(actual!==null&&(observed===null||observed<actual)||o.operation==="CONFIRMED_CANCELLED"&&(actual!==null||o.event!=="NO_EVENT"||observed===null||!o.evidenceSha256)||(o.event==="NO_EVENT")!==(actual===null))throw Error("UV022_GATEOUT_CONTRADICTORY_EVENT");
  let status,delay=null;
