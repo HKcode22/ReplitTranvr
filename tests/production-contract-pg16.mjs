@@ -286,16 +286,16 @@ try{
   }finally{await rollbackWriter.query("ROLLBACK").catch(()=>{});rollbackWriter.release(true)}
   assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:rollbackDay})).status,"SIGNED_DAY_NOT_PUBLISHED");
   await putIndex(1,null,[rollbackEntry],{runDayIndex:rollbackDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
-  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust,runDayIndex:rollbackDay})).revision,1);
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:rollbackDay})).revision,1);
   const lockDay=5,lockEntry=epochEntry(lockDay,"lock");
   const contendedPublisher=await privateReader.publisherPool.connect();await contendedPublisher.query("BEGIN");
   try{
    await putIndex(1,null,[lockEntry],{runDayIndex:lockDay,client:contendedPublisher,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
    await assert.rejects(privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_sweep_v39($1,1)",[manifest]),e=>e.code==="55P03");
   }finally{await contendedPublisher.query("ROLLBACK").catch(()=>{});contendedPublisher.release(true)}
-  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust,runDayIndex:lockDay})).status,"SIGNED_DAY_NOT_PUBLISHED");
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:lockDay})).status,"SIGNED_DAY_NOT_PUBLISHED");
   await putIndex(1,null,[lockEntry],{runDayIndex:lockDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
-  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust,runDayIndex:lockDay})).revision,1);
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:lockDay})).revision,1);
   const expiryStatus=(await privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_status_v39($1) AS status",[manifest])).rows[0].status;
   assert.equal(expiryStatus.schema,"v39.phase6.private-epoch-expiry-status.v2");assert.equal(expiryStatus.duePackets,0);assert.equal(expiryStatus.dueIndexes,0);assert.equal(expiryStatus.claims,5);
   const expiryHolder=await admin.connect();await expiryHolder.query("BEGIN");
