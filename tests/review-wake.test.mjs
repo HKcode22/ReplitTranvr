@@ -1,0 +1,40 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
+import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
+const sig=()=>new AbortController().signal;
+const opaque=(kind,rows)=>Object.defineProperty({status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:rows.length,issued:rows.length,unverified:0,providerCalls:0,databaseWrites:0},"privateWires",{value:rows,enumerable:false});
+const ref=n=>({runDayIndex:14,reference:{id:"ref-"+n}});
+const wire=n=>({payloadBase64:"signed"+n,signatureBase64:"proof"+n});
+test("F026: PRE association publishes verified signed proof without leaking member",async()=>{
+ const members=[{...ref(1),member:{privateFlight:"secret"},wire:wire(1)}],seen=[];
+ const tick=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>opaque("PRE_ATTESTATION",members),publish:async x=>{seen.push(x);return {status:"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED",verified:true,insertAttempted:true}},limit:4,signal:sig()});
+ const r=await tick();
+ assert.equal(r.status,"PRE_ATTESTATION_PUBLISHED_VERIFIED");assert.equal(r.published,1);assert.equal(r.insertAttempts,1);
+ assert.deepEqual(seen,members);assert.equal(JSON.stringify(r).includes("secret"),false);assert.equal(r.physicalGateOutVerified,false);
+});
+test("F042: conflicting signed POST proofs for one path cannot double-publish",async()=>{
+ const x={...ref(1),wire:wire(1)},y={...ref(1),wire:wire(2)},z={...ref(3),wire:wire(3)},seen=[];
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[x,y,z]),publish:async e=>{seen.push(e);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true}},limit:5,signal:sig()});
+ const r=await tick();assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");assert.equal(r.published,1);assert.equal(r.rejected,2);assert.deepEqual(seen,[z]);
+});
+test("F048: unknown POST write does not retry and healthy peer publishes",async()=>{
+ let invoked=0;const rows=[{...ref(1),wire:wire(1)},{...ref(2),wire:wire(2)}];
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",rows),publish:async()=>{invoked++;if(invoked===1)throw Error("lost ACK");return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false}},limit:3,signal:sig()});
+ const r=await tick();assert.equal(invoked,2);assert.equal(r.published,1);assert.equal(r.unverified,1);assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+});
+test("F026: missing and partial issuer evidence cannot be misreported as empty",async()=>{
+ let writes=0;const pub=async()=>{writes++;throw Error("must not publish")};
+ const held=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>({status:"DETACHED_PRE_ATTESTATION_HOLD",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0}),publish:pub,limit:4,signal:sig()});
+ assert.equal((await held()).status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");
+ const partial=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>({status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:2,issued:0,unverified:2,providerCalls:0,databaseWrites:0}),publish:pub,limit:4,signal:sig()});
+ assert.equal((await partial()).status,"SIGNED_REVIEW_ISSUER_PARTIAL");assert.equal(writes,0);
+});
+test("S019: optional association and post review lanes are isolated from broken paid peers",async()=>{
+ const signal=sig(),plan=assembleProductionRuntime({signal,preAttestation:{intervalMs:100,createTick:()=>async()=>({status:"NO_DUE_WORK"})},postReview:{intervalMs:100,createTick:()=>async()=>({status:"NO_DUE_WORK"})},post:{},pre:{}});
+ assert.equal(plan.readiness.PRE_ATTEST,"ASSEMBLED_NOT_COMMISSIONED");assert.equal(plan.readiness.POST_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(plan.readiness.PRE,"CONFIGURATION_HELD");assert.equal(plan.readiness.POST_ACQUIRE,"CONFIGURATION_HELD");
+ const x=await runOneWakeLanes({lanes:{PRE_ATTEST:plan.lanes.PRE_ATTEST,POST_REVIEW:plan.lanes.POST_REVIEW},signal});
+ assert.equal(x.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
+});
