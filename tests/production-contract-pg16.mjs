@@ -1437,22 +1437,24 @@ try{
  assert.equal(handoff.insertAttempts,0);
  assert.deepEqual(await readProof(reviewPermit),issued.privateProof);
  console.log("UV022_AUTHENTIC_PROTECTED_PRE_REVIEW_TO_V0106_ED25519_COMMITTED_READBACK_NO_REPLAY_PASS");
+ const preReviewCountBeforeIdempotence=await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'");
  {
  const batch=bindProtectedPreReviewRole(publisherPorts,"publisherBatch",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
  const readback=bindProtectedPreReviewRole(publisherPorts,"publisherReadback",{trust:publisherTrust,archive:publisherArchive,assertCommissioned:async()=>true,limit:4},publisherConfig.signal);
- const before=await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'");
  const known={mode:"RECONCILE_ONLY",...proofInput},fresh={mode:"PUBLISH",...laneInput};
  const checked=await batch([known,fresh]);assert.equal(checked.verified,2);assert.equal(checked.reconciled,1);assert.equal(checked.insertAttempts,0);
  const absent={...known,permit:{...reviewPermit,flightInstanceId:"unknown-fixture-member"}};
  const unknown=await readback([absent,known]);assert.equal(unknown.verified,1);assert.equal(unknown.unverified,1);
  const held=await batch([absent,known]);assert.equal(held.verified,1);assert.equal(held.unverified,1);
  const attempted=await batch([{...absent,mode:"PUBLISH"}]);assert.equal(attempted.unverified,1);assert.equal(attempted.insertAttempts,0);
- assert.equal((await readback([fresh])).rejected,1);assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),before);
+ assert.equal((await readback([fresh])).rejected,1);assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),preReviewCountBeforeIdempotence);
  console.log("UV022_AUTHENTIC_PRE_PUBLICATION_BATCH_EXACT_READBACK_AND_UNCERTAIN_NO_REPLAY_PASS");
  }
  const alreadyProof=await issueReviewedPreProofBatch({...sweepConfig,reviewer:async()=>{throw Error("existing proof must not be reissued")}});assert.equal(alreadyProof.alreadyVerified,1);assert.equal(alreadyProof.issued,0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_REVIEW_SWEEP_EXACT_EXISTING_PROOF_NO_REISSUE_PASS");
- assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),3);
+ // Independent signed POST routes use the same reviewed transport table.
+ // Their valid prior publication must not break PRE proof idempotence.
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW'"),preReviewCountBeforeIdempotence);
  await assert.rejects(()=>publish({...proofInput,permit:{...reviewPermit,flightInstanceId:"foreign-permit"}}),/PRE_FIELD_PROOF_PERMIT/);
  // Existing wrong-permit bytes at the exact peer path are not absence.
  // Copy a signed fixture row under a different exact path; no production
