@@ -361,3 +361,23 @@ test("S040: protected collector reports research retention hold without stealing
  assert.equal(result.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
  assert.equal(result.releaseReady,false);
 });
+
+test("C009/S019: detached review binding isolates missing policy and refuses publisher signing credentials",()=>{
+ const login={DAY_READER:"phase6_private_reader_fixture",REVIEW_PUBLISHER:"phase6_private_publisher_fixture"};
+ const ports={get:()=>{throw Error("no actor acquisition during binding")},commission:async()=>false,expectedLogin:n=>login[n]};
+ const trust={reviewedCodeSha:"a".repeat(40),manifestSha256:"1".repeat(64),rightsSha256:"2".repeat(64),
+  expectedReaderSessionLogin:login.DAY_READER,expectedPublisherSessionLogin:login.REVIEW_PUBLISHER};
+ const policy={reviewSha256:"3".repeat(64)},associationTrust={policySha256:"4".repeat(64)};
+ const issue={trust,policy,associationTrust,limit:4,assertCommissioned:async()=>false};
+ const publication={trust:{...trust},policy:{...policy},associationTrust:{...associationTrust},assertCommissioned:async()=>false};
+ const allowed=bindProtectedCollectorInputs(ports,{postReview:{issue,publication,intervalMs:60000},retention:{research:{}}});
+ assert.deepEqual(allowed.held,["research_retention"]);assert.ok(allowed.configuration.postReview);
+ assert.equal(allowed.configuration.postReview.intervalMs,60000);
+ assert.equal(allowed.configuration.source,undefined);
+ const secretLeak=bindProtectedCollectorInputs(ports,{postReview:{issue,publication:{...publication,postSigningKey:"SHOULD_NOT_RECEIVE"},intervalMs:60000}});
+ assert.deepEqual(secretLeak.held,["postReview"]);
+ const policyMismatch=bindProtectedCollectorInputs(ports,{preAttestation:{issue,publication:{...publication,policy:{reviewSha256:"5".repeat(64)}},intervalMs:60000}});
+ assert.deepEqual(policyMismatch.held,["preAttestation"]);
+ const absentPublisher=bindProtectedCollectorInputs({...ports,expectedLogin:n=>n==="REVIEW_PUBLISHER"?undefined:login[n]},{postReview:{issue,publication,intervalMs:60000}});
+ assert.deepEqual(absentPublisher.held,["postReview"]);
+});
