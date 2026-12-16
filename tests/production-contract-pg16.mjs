@@ -657,7 +657,14 @@ try{
  const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  const privatePre={reference:approvalRef,member:preProjection,wire:preWire};
  await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
- assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED");
+ const publishedPreTick=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",
+  issue:async()=>Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0},
+   "privateWires",{value:Object.freeze([privatePre]),enumerable:false}),
+  publish:publishPre,limit:4,signal:routeSignal});
+ const publishedPre=await publishedPreTick();
+ assert.equal(publishedPre.status,"PRE_ATTESTATION_PUBLISHED_VERIFIED");
+ assert.equal(publishedPre.published,1);assert.equal(publishedPre.insertAttempts,1);
+ assert.equal(publishedPre.physicalGateOutVerified,false);
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
  const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
  // Read-only commissioning and archive failures cannot kill the same
