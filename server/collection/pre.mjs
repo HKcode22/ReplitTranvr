@@ -101,23 +101,25 @@ export async function preserveReviewedPreOnce(ref,port){
  // Validate the authenticated review as exact JSON before any irreversible
  // write. Post-commit readback still independently compares actual custody.
  // A malformed review is a known pre-write hold, not a lost COMMIT ACK.
+ let expectedCanonical;
  try{
   if(typeof expected!=="object"||Array.isArray(expected))throw Error("INVALID_REVIEW_PACKET");
-  canonical(expected);
+  // Snapshot the reviewed bytes before crossing an async mutation boundary.
+  expectedCanonical=canonical(expected);
  }catch{return {status:"PRE_REVIEW_INVALID",verified:false}}
  let ack;
  try{ack=await port.commitReviewedPreOnce(ref)}catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(holds.has(ack?.status))return {status:ack.status,verified:false};
  if(ack?.status!=="COMMITTED"||!uuid.test(ack.packetId??""))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
- return verifyCommittedPre(ref,port,ack.packetId,expected);
+ return verifyCommittedPre(ref,port,ack.packetId,expectedCanonical);
 }
-async function verifyCommittedPre(ref,port,packetId,expected){
+async function verifyCommittedPre(ref,port,packetId,expectedCanonical){
  let read;
  try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId}}
  if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
  // An unreadable/malformed independent packet must not erase an acknowledged
  // commit identity. Keep the exact packet ID for read-only reconciliation.
- try{if(canonical(read.packet)!==canonical(expected))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
+ try{if(canonical(read.packet)!==expectedCanonical)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
  catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
  return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId,labelQualified:false};
 }
@@ -128,7 +130,9 @@ export async function reconcileReviewedPreOnce(ref,port,packetId){
  let expected;
  try{expected=await port.readReviewedPre(ref)}catch{return {status:"PRE_REVIEW_UNAVAILABLE",verified:false}}
  if(!expected)return {status:"NO_REVIEW",verified:false};
- return verifyCommittedPre(ref,port,packetId,expected);
+ let expectedCanonical;
+ try{expectedCanonical=canonical(expected)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId}}
+ return verifyCommittedPre(ref,port,packetId,expectedCanonical);
 }
 
 export const PRE_FEATURE_SOURCES=Object.freeze({

@@ -153,3 +153,30 @@ test("F026/F048/S014: reviewer rejects invalid numbers before mutation and prese
  assert.equal(valid.packet.featureValues.origin_metar_wind_kt,0);
  assert.equal((await preserveReviewedPreOnce(ref,f.port)).status,"PRE_FRAGMENT_VERIFIED");
 });
+
+
+test("F026/F048/S014: independent PRE readback is compared with a precommit immutable snapshot",async()=>{
+ for(const stage of ["commit","readback"]){
+  const f=ports(),reviewed=structuredClone(f.packet),changed=structuredClone(f.packet);
+  changed.qualityMask=17;let writes=0,reads=0;
+  const p={...f.port,readReviewedPre:async()=>reviewed,
+   commitReviewedPreOnce:async()=>{writes++;if(stage==="commit")reviewed.qualityMask=17;return {status:"COMMITTED",packetId:id}},
+   readIndependentPre:async()=>{reads++;if(stage==="readback")reviewed.qualityMask=17;return {status:"VERIFIED_COMMIT",packetId:id,packet:changed}}};
+  const out=await preserveReviewedPreOnce(ref,p);
+  assert.deepEqual(out,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+  assert.equal(writes,1);assert.equal(reads,1);
+ }
+ // On existing uncertain custody, an in-flight read cannot rewrite the
+ // already captured reviewed expectation; reconciliation never calls writer.
+ const f=ports(),reviewed=structuredClone(f.packet);
+ const changed={...reviewed,qualityMask:23};let writes=0;
+ const r=await reconcileReviewedPreOnce(ref,{
+  ...f.port,readReviewedPre:async()=>reviewed,
+  commitReviewedPreOnce:async()=>{writes++;throw Error("must not write")},
+  readIndependentPre:async()=>{reviewed.qualityMask=23;return {status:"VERIFIED_COMMIT",packetId:id,packet:changed}}
+ },id);
+ assert.equal(r.status,"PRE_READBACK_UNVERIFIED_NO_REPLAY");
+ assert.equal(writes,0);
+ const healthy=await reconcileReviewedPreOnce(ref,f.port,id);
+ assert.equal(healthy.status,"PRE_FRAGMENT_VERIFIED");
+});
