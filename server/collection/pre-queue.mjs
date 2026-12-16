@@ -123,7 +123,9 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     valid.set(x.packetSha256,{...x,packet});keys.set(x.key,x.packetSha256);
    }
    const result=(status,claims=[])=>{const o={status,selected:entries.length,rejected,conflictingMembers:conflicts.size,claimed:claims.length,providerCalls:0,scientificPreVerified:false};Object.defineProperty(o,"privateClaims",{value:Object.freeze(claims),enumerable:false});return Object.freeze(o)};
-   if(!valid.size)return result("NO_DUE_WORK");
+   // A populated signed roster with no authenticated eligible member is
+   // not the same as an empty roster. Preserve truthful missingness/holds.
+   if(!valid.size)return result(entries.length?"PRE_SIGNED_ROSTER_REJECTED":"NO_DUE_WORK");
    if(!authenticateProof||!policy)return result("PRE_REVIEW_UNAVAILABLE");
    if(typeof sourcePool?.connect!=="function"||sourcePool===pool||sourcePool===fragmentReader||!readTrust||readTrust.manifestSha256!==trust.manifestSha256||readTrust.rightsSha256!==trust.rightsSha256)return result("PRE_SOURCE_READER_UNAVAILABLE");
    // Validate only eligible member-local reviews; do not consume a lease
@@ -151,7 +153,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     }
     delete x.packet;
    }catch{valid.delete(pin);rejected++;}}
-   if(!valid.size)return result("NO_DUE_WORK");
+   // All signed members may be waiting on independently issued field proof
+   // or an optional T24 witness. Never report an empty scientific population.
+   // Retry only read-only proof discovery on the next ordinary PRE wake.
+   if(!valid.size)return result("PRE_PROOF_SELECTION_HELD");
    // Before any claim mutation, an unavailable commissioning or live
    // admission read is a known hold, not an uncertain lease or dead lane.
    try{if(!await current()||await liveAdmission(null)!==true||signal.aborted)return result("HOLD_REVIEW_SCOPE")}
