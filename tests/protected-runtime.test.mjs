@@ -300,10 +300,11 @@ test("C009/S009: exact SOURCE limits share role-plan pin; no commissioned child 
 });
 
 test("F015/S040: retention executable returns nonzero for held or historical deadline evidence",()=>{
+ const clean={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
  const exit=x=>retentionWakeExitCode(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:x}));
- assert.equal(exit({status:"NO_DUE_WORK",dueCount:0,removed:1}),0);
- assert.equal(exit({status:"RETENTION_VERIFY_ONLY",dueCount:0}),0);
- for(const x of [{status:"RETENTION_VERIFY_ONLY",dueCount:7},{status:"NO_DUE_WORK",dueCount:1},{status:"NO_DUE_WORK"},{status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2}])assert.equal(exit(x),2);
+ assert.equal(exit({...clean,removed:1}),0);
+ assert.equal(exit({...clean,status:"RETENTION_VERIFY_ONLY"}),0);
+ for(const x of [{...clean,status:"RETENTION_VERIFY_ONLY",dueCount:7},{...clean,dueCount:1},{status:"NO_DUE_WORK"},{...clean,initialHardOverdue:2},{...clean,invalid:1},{...clean,deletionStopUnresolved:true},{...clean,hardOverdue:1}])assert.equal(exit(x),2);
  assert.equal(retentionWakeExitCode({status:"UNKNOWN"}),2);
  const attempted=spawnSync(process.execPath,[new URL("../scripts/uv022-retention-runtime.mjs",import.meta.url).pathname,"--once"],{env:{PATH:process.env.PATH},encoding:"utf8"});
  assert.equal(attempted.status,2);assert.match(attempted.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
