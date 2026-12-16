@@ -274,7 +274,10 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  assert.equal(writerOpens,0);
  const lanes=createProductionLaterPreLanes(config),reports=[];
  const result=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),report:(name,r)=>{reports.push([name,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
- assert.equal(result.PREPARE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");assert.equal(result.PRE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(result.PREPARE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ // PRE independently saw no claimable work; cancellation after both reports
+ // must not invent a failed PRE preservation attempt.
+ assert.equal(result.PRE.status,"LANE_STOPPED");
  const pre=reports.find(x=>x[0]==="PRE")[1],enroll=reports.find(x=>x[0]==="PREPARE")[1];
  // The synthetic fixture packets deliberately lack scientific permit
  // material. Transport is genuine; they must not become enrolled tasks.
