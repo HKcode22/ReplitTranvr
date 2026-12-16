@@ -1195,7 +1195,10 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
     commitAttempted=true;await c.query("COMMIT");commitAck=true;begun=false;
    }
   }catch(e){
-   if(begun){try{await c.query("ROLLBACK")}catch{}begun=false;}
+   // COMMIT may already have succeeded despite a lost acknowledgement.
+   // Never issue ROLLBACK (or any other command) on that uncertain
+   // connection; discard it and use the separate restricted readback.
+   if(begun&&!commitAttempted){try{await c.query("ROLLBACK")}catch{}begun=false;}
    if(!insertAttempted&&!existing)throw e;
    // Known or unknown write: do not execute another insert in this call.
   }finally{c.release(discard)}

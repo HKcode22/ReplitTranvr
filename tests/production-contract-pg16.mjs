@@ -630,7 +630,12 @@ try{
  // Reproduce a lost COMMIT acknowledgement after PostgreSQL has committed
  // the exact signed route. The publisher must verify it through its separate
  // reader, return one reconciled receipt, and never issue a second INSERT.
- const reconciledRequestSha=hash("synthetic detached route lost-commit acknowledgement"),reconciledRoute={...postRoute,requestSha256:reconciledRequestSha},
+ // A second signed route must have a DISTINCT *valid derived physical key*,
+ // not an arbitrary digest disconnected from its original request geometry.
+ const reconciledEndUtc=iso(postEnd-1000);
+ const reconciledRequestSha=existingPostRequestSha({...pp,dispatchEndUtc:reconciledEndUtc});
+ assert.notEqual(reconciledRequestSha,postRoute.requestSha256);
+ const reconciledRoute={...postRoute,postDispatchHardLatestUtc:reconciledEndUtc,requestSha256:reconciledRequestSha},
   reconciledReview={...postReview,requestSha256:reconciledRequestSha},reconciledInput={...postInput,route:reconciledRoute,
    wire:{review:reconciledReview,signatureBase64:sign(null,detachedPostReviewPreimage(reconciledReview),postKeys.privateKey).toString("base64")}},
   reconciledRef={...routeRef,requestSha256:reconciledRequestSha};
@@ -655,7 +660,8 @@ try{
   port:{run:lostRoutePort,close:async()=>{}},routePublication:reconciledPublication,limit:1,signal:routeSignal});
  assert.equal(reconciledRouteReceipt.status,"POST_ROUTE_RECONCILED_VERIFIED",JSON.stringify(reconciledRouteReceipt));
  assert.equal(reconciledRouteReceipt.verified,true);assert.equal(reconciledRouteReceipt.insertAttempted,true);assert.equal(reconciledRouteReceipt.commitAcknowledged,false);
- assert.equal(routeInsertAttempts,1);assert.equal(routeCommitAttempts,1);assert.equal(routeRollbackAfterCommit,1);
+ assert.equal(routeInsertAttempts,1);assert.equal(routeCommitAttempts,1);assert.equal(routeRollbackAfterCommit,0,
+  "unknown COMMIT must discard its session; no subsequent ROLLBACK is permitted");
  let recoveredInsertAttempts=0;
  const recoveredRoutePool={connect:async()=>{
   const c=await privateReader.publisherPool.connect();
