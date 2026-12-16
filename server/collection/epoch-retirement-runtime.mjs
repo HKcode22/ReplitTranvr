@@ -115,23 +115,34 @@ async function ownerIdentity(c){
 
 async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,includeInventory,apply}){
  const runDay=args?.retirementWire?.review?.runDayIndex;
- if(!writer||typeof writer.query!=="function"||!trustMatchesReviewPins(trust,args?.retirementPins,runDay)||
-    !sha(args.retirementPins.expectedManifestSha256)||args.retirementPins.expectedRightsSha256!==trust.rightsSha256||
-    !exact(args.retirementWire,["review","signatureBase64"])||!Array.isArray(args.revisions))HOLD("PLAN_SCOPE");
- const t=verifyTrust(trust),revisions=bindRevisionsToTrust(args.revisions,t);
- if(apply&&!args.finalClosureWire)HOLD("FINAL_CLOSURE_REQUIRED");
- let begun=false,rollbackAttempted=false,rollbackAck=false,result,pending,outcomeInventory,sourceInventory;
+ let stage="PLAN_SCOPE",begun=false,rollbackAttempted=false,rollbackAck=false,result,pending,outcomeInventory,sourceInventory;
  try{
+  if(!writer||typeof writer.query!=="function"||!trustMatchesReviewPins(trust,args?.retirementPins,runDay)||
+     !sha(args.retirementPins.expectedManifestSha256)||args.retirementPins.expectedRightsSha256!==trust.rightsSha256||
+     !exact(args.retirementWire,["review","signatureBase64"])||!Array.isArray(args.revisions))HOLD("PLAN_SCOPE");
+  stage="TRUST_BINDING";
+  const t=verifyTrust(trust),revisions=bindRevisionsToTrust(args.revisions,t);
+  if(apply&&!args.finalClosureWire)HOLD("FINAL_CLOSURE_REQUIRED");
+  stage="BEGIN";
   begun=true;await writer.query("BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE");
+  stage="TRANSACTION_TIMEOUTS";
   await writer.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='3000ms'");
+  stage="OWNER_IDENTITY";
   const initial=await ownerIdentity(writer);
+  stage="STOP_FENCE";
   if(one(await writer.query("SELECT pg_try_advisory_xact_lock_shared(390015,104) AS locked"),"STOP_FENCE").locked!==true)HOLD("STOP_FENCE");
+  stage="EXPIRY_FENCE";
   if(one(await writer.query("SELECT pg_try_advisory_xact_lock(390015,106) AS locked"),"EXPIRY_FENCE").locked!==true)HOLD("EXPIRY_FENCE");
+  stage="AUTHORIZATION_LOCK";
   one(await writer.query("SELECT manifest_sha256 FROM clean.adb_phase6_authorization WHERE singleton_key AND manifest_sha256=$1 FOR SHARE NOWAIT",[args.retirementPins.expectedManifestSha256]),"MANIFEST_AUTHORITY");
+  stage="DELETION_STOP_READ";
   if(one(await writer.query("SELECT EXISTS(SELECT 1 FROM clean.adb_incident_stop WHERE cause='deletion' AND NOT resolved) AS stopped"),"DELETION_STOP").stopped!==false)HOLD("DELETION_STOP");
+  stage="PRIVATE_TABLE_LOCKS";
   await writer.query("LOCK TABLE "+P+", "+I+", "+C+" IN SHARE ROW EXCLUSIVE MODE NOWAIT");
+  stage="IMMUTABLE_CLAIM_READ";
   const claim=one(await writer.query("SELECT run_day_index FROM "+C+" WHERE run_day_index=$1",[runDay]),"IMMUTABLE_CLAIM");
   if(claim.run_day_index!==runDay)HOLD("IMMUTABLE_CLAIM");
+  stage="SIGNED_INDEX_READ";
   const got=await writer.query(RETIREMENT_ROWS,[runDay]);
   if(got?.rowCount!==got?.rows?.length||got.rows.length!==revisions.length||got.rows.length<1||got.rows.length>1024)HOLD("INVENTORY_DRIFT");
   const dbRevisions=got.rows.map((row,i)=>{
@@ -140,17 +151,24 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
    const {review_wire_bytes,...metadata}=row;
    return {...revisions[i],wire,row:{...metadata,review_wire_sha256:row.review_wire_sha256}};
   });
+  stage="DB_CLOCK";
   const observed=instant(one(await writer.query("SELECT clock_timestamp() AS now"),"DB_CLOCK").now);
   if(Date.parse(observed)<Date.parse(initial))HOLD("CLOCK_REGRESSED");
+  stage="SIGNED_INDEX_VERIFY";
   result=verifyMetadata({revisions:dbRevisions,retirementWire:args.retirementWire,
    retirementPublicKeyPem:args.retirementPublicKeyPem,retirementPins:args.retirementPins,observedDbClockUtc:observed});
+  stage="PACKET_CENSUS";
   const packetCensus=await readLockedPrivatePacketDependencies(writer,args.retirementWire.review,observed);
+  stage="CONSUMER_CENSUS";
   const consumerCensus=await readLockedConsumerDependencies(writer,args.retirementWire.review);
   if(includeInventory){
+   stage="OUTCOME_LEDGER_CENSUS";
    outcomeInventory=await readLockedP6OutcomeRetirementInventory(writer,args.retirementWire.review,consumerCensus);
+   stage="SOURCE_LEDGER_CENSUS";
    if(consumerCensus.targetSourceUnboundReservations>0)
     sourceInventory=await readLockedP6SourceTerminalInventory(writer,args.retirementWire.review,consumerCensus);
   }
+  stage="FINAL_CLOCK";
   const end=instant(one(await writer.query("SELECT clock_timestamp() AS now"),"FINAL_CLOCK").now);
   if(Date.parse(end)<Date.parse(observed)||Date.parse(end)>=Date.parse(result.physicalNotAfterUtc))HOLD("FINAL_CLOCK");
   const remaining=Math.floor((Date.parse(result.physicalNotAfterUtc)-Date.parse(end))/1000);
@@ -162,11 +180,19 @@ async function withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,i
    actualLockedDependencyClosureVerifiedHere:false,physicalDeletionAuthorizedHere:false,claimPreserved:true,
    databaseWrites:0,providerCalls:0,phase6PaidGo:false};
   if(apply){
+   stage="RETIREMENT_WRITE";
    pending=await retireLockedClosedIndexEpoch(writer,{...args,revisions:dbRevisions},result);
    begun=false;
+   stage="COMMIT";
    try{await writer.query("COMMIT");pending={...pending,commitAcknowledged:true}}
    catch{pending={...pending,commitAcknowledged:false}}
   }
+ }catch(e){
+  const message=String(e?.message??"");
+  if(message.startsWith("HOLD_P6_PRIVATE_ADVANCE_")||message.startsWith("UV022_EPOCH_RETIREMENT_"))throw e;
+  // Preserve the redacted public error while identifying only the fixed
+  // internal boundary. Never expose SQL text, provider data or exception text.
+  throw Error("UV022_EPOCH_RETIREMENT_STAGE_"+stage);
  }finally{
   if(begun&&!rollbackAttempted){rollbackAttempted=true;
    try{await writer.query("ROLLBACK");rollbackAck=true;begun=false}
@@ -204,9 +230,10 @@ export function createP6EpochRetirementRuntime({verifyMetadata,verifyTrust}){
    }
   }catch(e){
    const message=String(e?.message??"");
+   const failureStage=message.match(/^UV022_EPOCH_RETIREMENT_STAGE_([A-Z_]+)$/)?.[1];
    const status=message.startsWith("HOLD_P6_PRIVATE_ADVANCE_")||message.startsWith("UV022_EPOCH_RETIREMENT_")?
     "EPOCH_RETIREMENT_HOLD_NO_DELETE":"EPOCH_RETIREMENT_REDACTED_HOLD_NO_DELETE";
-   return Object.freeze({status,providerCalls:0,databaseWritesPossible:false,phase6PaidGo:false});
+   return Object.freeze({status,...(failureStage?{failureStage}:{}),providerCalls:0,databaseWritesPossible:false,phase6PaidGo:false});
   }finally{
    if(reader)reader.release(readerDiscard);
    if(writer)writer.release(writerDiscard);

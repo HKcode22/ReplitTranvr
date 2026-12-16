@@ -378,7 +378,7 @@ try{
   const packetInventorySha256=(await row("SELECT encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') AS sha FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay])).sha;
   const lockedReview=await reviewProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,trust:stable,
    revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins});
-  assert.equal(lockedReview.status,"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE");
+ assert.equal(lockedReview.status,"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE",JSON.stringify(lockedReview));
   assert.equal(lockedReview.lockedDatabaseDependencyCensusVerifiedHere,true);
   assert.equal(lockedReview.privatePacketCensus.packetCount,1);
   assert.equal(lockedReview.databaseWrites,0);assert.equal(lockedReview.physicalDeletionAuthorizedHere,false);

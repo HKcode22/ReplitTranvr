@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash,generateKeyPairSync,sign} from 'node:crypto';
 import {retireLockedClosedIndexEpoch,readClosedIndexRetirementReceipt} from '../server/collection/closed-epoch-retirement.mjs';
+import {createP6EpochRetirementRuntime} from '../server/collection/epoch-retirement-runtime.mjs';
 const keys=generateKeyPairSync('ed25519'), pem=keys.publicKey.export({type:'spki',format:'pem'}).toString();
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const manifest='a'.repeat(64), closurePlan='b'.repeat(64), head='c'.repeat(64), now='2035-01-01T01:10:00.000Z';
@@ -12,6 +13,19 @@ const census={packetCount:3,duePacketCount:0,retainedPacketCount:3,foreignPacket
 const consumers={sourceWindowsAfterClosure:0,targetNonterminalPre:0,unattributedNonterminalPre:0,targetQuarantinedPre:0,unattributedQuarantinedPre:0,studyOutcomeWindowsAfterClosure:0,targetSourceReservations:3,targetSourceBoundReservations:3,targetSourceUnboundReservations:0,studyOutcomeReservations:0,postDayAttributionVerifiedHere:false,externalJobDrainVerifiedHere:false};
 const result={lockedExactMetadataReadVerified:true,lockedDatabaseDependencyCensusVerifiedHere:true,physicalDeletionAuthorizedHere:false,claimPreserved:true,runDayIndex:5,indexRevisions:2,observedDbClockUtc:now,physicalNotAfterUtc:plan.physicalNotAfterUtc,privatePacketCensus:census,databaseConsumerCensus:consumers};
 const args={retirementWire:{review:plan},retirementPublicKeyPem:pem,retirementPins:{expectedPacketRightsReviewSha256:'9'.repeat(64)},finalClosureWire:wire()};
+test('I254 unexpected owner-boundary failures expose only a fixed redacted stage',async()=>{
+ const marker='do not expose private SQLSTATE or provider material',calls=[];
+ const runtime=createP6EpochRetirementRuntime({verifyMetadata(){},verifyTrust(){throw Error(marker)}});
+ const trust={independentStudyTrustPinsApproved:true,manifestSha256:manifest,calendarSha256:'6'.repeat(64),
+  releaseSha256:'7'.repeat(64),rightsSha256:'8'.repeat(64)};
+ const result=await runtime.review({writerPool:{connect:async()=>({query:async sql=>calls.push(sql),release(){}})},trust,
+  retirementPins:{expectedRunDayIndex:5,expectedManifestSha256:manifest,expectedCalendarSha256:trust.calendarSha256,
+   expectedReleaseSha256:trust.releaseSha256,expectedRightsSha256:trust.rightsSha256},
+  retirementWire:{review:{runDayIndex:5},signatureBase64:''},revisions:[]});
+ assert.equal(result.status,'EPOCH_RETIREMENT_HOLD_NO_DELETE');
+ assert.equal(result.failureStage,'TRUST_BINDING');
+ assert(!JSON.stringify(result).includes(marker));assert.deepEqual(calls,[]);
+});
 function db(mode='ok',outcomeRows=[],sourceRows=[]){
  const calls=[];let receipt;
  const c={query:async(sql,params)=>{calls.push({sql,params});const rows=(r)=>({rowCount:r.length,rows:r});
