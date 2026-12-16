@@ -67,6 +67,10 @@ test("C009/F048: owner native GitHub scope and first attempt are required before
   GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
   GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49756974726",GITHUB_SHA:"a".repeat(40)};
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA),true);
+ // An inherited lane or getter must never influence protected admission.
+ assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,Object.create({source:{}})),false);
+ const accessor={};Object.defineProperty(accessor,"pre",{enumerable:true,get(){throw Error("must not evaluate lane getter")}});
+ assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,accessor),false);
  for(const change of [{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_SHA:"b".repeat(40)},{GITHUB_WORKFLOW_REF:"other/repo/.github/workflows/replay.yml@refs/heads/main"},
   {DATABASE_URL:"postgresql://admin:secret@host/neondb"},{GITHUB_EVENT_NAME:"pull_request"}]){
