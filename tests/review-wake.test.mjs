@@ -9,19 +9,19 @@ const ref=n=>({runDayIndex:14,reference:{id:"ref-"+n}});
 const wire=n=>({payloadBase64:"signed"+n,signatureBase64:"proof"+n});
 test("F026: PRE association publishes verified signed proof without leaking member",async()=>{
  const members=[{...ref(1),member:{privateFlight:"secret"},wire:wire(1)}],seen=[];
- const tick=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>opaque("PRE_ATTESTATION",members),publish:async x=>{seen.push(x);return {status:"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED",verified:true,insertAttempted:true}},limit:4,signal:sig()});
+ const tick=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",issue:async()=>opaque("PRE_ATTESTATION",members),publish:async x=>{seen.push(x);return {status:"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}},limit:4,signal:sig()});
  const r=await tick();
  assert.equal(r.status,"PRE_ATTESTATION_PUBLISHED_VERIFIED");assert.equal(r.published,1);assert.equal(r.insertAttempts,1);
  assert.deepEqual(seen,members);assert.equal(JSON.stringify(r).includes("secret"),false);assert.equal(r.physicalGateOutVerified,false);
 });
 test("F042: conflicting signed POST proofs for one path cannot double-publish",async()=>{
  const x={...ref(1),wire:wire(1)},y={...ref(1),wire:wire(2)},z={...ref(3),wire:wire(3)},seen=[];
- const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[x,y,z]),publish:async e=>{seen.push(e);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true}},limit:5,signal:sig()});
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[x,y,z]),publish:async e=>{seen.push(e);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}},limit:5,signal:sig()});
  const r=await tick();assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");assert.equal(r.published,1);assert.equal(r.rejected,2);assert.deepEqual(seen,[z]);
 });
 test("F048: unknown POST write does not retry and healthy peer publishes",async()=>{
  let invoked=0;const rows=[{...ref(1),wire:wire(1)},{...ref(2),wire:wire(2)}];
- const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",rows),publish:async()=>{invoked++;if(invoked===1)throw Error("lost ACK");return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false}},limit:3,signal:sig()});
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",rows),publish:async()=>{invoked++;if(invoked===1)throw Error("lost ACK");return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false,commitAcknowledged:false}},limit:3,signal:sig()});
  const r=await tick();assert.equal(invoked,2);assert.equal(r.published,1);assert.equal(r.unverified,1);assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
 });
 test("F026: missing and partial issuer evidence cannot be misreported as empty",async()=>{
@@ -51,7 +51,7 @@ test("F026/F042: empty page requires actual empty private wire projection, not m
 test("F042/S019: verified existing and not-due POST approvals are not missing evidence",async()=>{
  const run=async (rows,counts)=>createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:8,signal:sig(),
   issue:async()=>Object.defineProperty({...opaque("POST_REVIEW",rows),...counts},"privateWires",{value:rows}),
-  publish:async()=>({status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true})})();
+  publish:async()=>({status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true})})();
  const idle=await run([],{selected:3,alreadyVerified:2,notDue:1});
  assert.equal(idle.status,"NO_DUE_WORK");assert.equal(idle.alreadyVerified,2);assert.equal(idle.notDue,1);
  const mixed=await run([{...ref(1),wire:wire(1)}],{selected:4,alreadyVerified:2,notDue:1});
@@ -64,4 +64,29 @@ test("F048: reordered signed reference keys cannot bypass duplicate publication 
  let writes=0;
  const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[{reference:a,wire:wire(1)},{reference:b,wire:wire(2)}]),publish:async()=>{writes++;throw Error("no write")},limit:4,signal:sig()});
  const r=await tick();assert.equal(r.rejected,2);assert.equal(writes,0);
+});
+
+test("F048/S039: signed review only accepts coherent insert and COMMIT/readback outcomes",async()=>{
+ const cases=[
+  {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",insertAttempted:true,commitAcknowledged:true,accepted:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",insertAttempted:false,commitAcknowledged:false,accepted:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED",insertAttempted:true,commitAcknowledged:false,accepted:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",insertAttempted:false,commitAcknowledged:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",insertAttempted:true,commitAcknowledged:false},
+  {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",insertAttempted:true,commitAcknowledged:false},
+  {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",insertAttempted:false,commitAcknowledged:true},
+  {status:"DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED",insertAttempted:false,commitAcknowledged:false},
+  {status:"DETACHED_SETTLEMENT_REVIEW_RECONCILED_VERIFIED",insertAttempted:true,commitAcknowledged:true}
+ ];
+ for(const p of cases){
+  let writes=0;
+  const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>opaque("POST_REVIEW",[{...ref(1),wire:wire(1)}]),
+   publish:async()=>{writes++;return {...p,verified:true}},limit:2,signal:sig()});
+  const out=await tick();
+  assert.equal(writes,1,"publisher invoked once, no uncertain-write replay");
+  assert.equal(out.published,p.accepted?1:0,p.status+":"+p.insertAttempted+":"+p.commitAcknowledged);
+  assert.equal(out.unverified,p.accepted?0:1,p.status);
+  assert.equal(out.status,p.accepted?"POST_REVIEW_PUBLISHED_VERIFIED":"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+  assert.equal(out.verifiedInserts,p.accepted&&p.insertAttempted?1:0);
+ }
 });

@@ -47,14 +47,19 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
     if(signal.aborted)break;
     let r;try{r=await publish(item)}catch{out.unverified++;continue}
     if(r?.insertAttempted===true)out.insertAttempts++;
-    if(r?.verified===true&&[
-      spec.publisher+"_COMMITTED_VERIFIED",
-      spec.publisher+"_ALREADY_VERIFIED",
-      spec.publisher+"_RECONCILED_VERIFIED"].includes(r.status)){
+    // A readback-verified publisher has exactly three lawful outcomes:
+    // acknowledged COMMIT, an already-stored exact path, or a recovered
+    // uncertain COMMIT. Never turn a contradictory write/ACK into success.
+    const committed=r?.status===spec.publisher+"_COMMITTED_VERIFIED"&&
+      r.insertAttempted===true&&r.commitAcknowledged===true;
+    const existing=r?.status===spec.publisher+"_ALREADY_VERIFIED"&&
+      r.insertAttempted===false&&r.commitAcknowledged===false;
+    const reconciled=r?.status===spec.publisher+"_RECONCILED_VERIFIED"&&
+      r.insertAttempted===true&&r.commitAcknowledged===false;
+    if(r?.verified===true&&(committed||existing||reconciled)){
      out.published++;
-     if(r.insertAttempted===true&&r.status!==spec.publisher+"_ALREADY_VERIFIED")out.verifiedInserts++;
-    }
-    else out.unverified++;
+     if(committed||reconciled)out.verifiedInserts++;
+    }else out.unverified++;
    }
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
    return finish(out.published===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
