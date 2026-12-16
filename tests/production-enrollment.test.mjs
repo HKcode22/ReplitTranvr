@@ -34,7 +34,7 @@ test("F026 S012 S019: exact signed scope, no inferred standalone authority, conf
  const r=await run(d,items);assert.equal(r.conflictingMembers,1);assert.equal(r.newlyRegistered,1);
  const a=await run(d,[entry("3")],{authenticatePacket:async()=>false});assert.equal(a.rejected,1);assert.equal(d.calls.length,1);
  const invalid=structuredClone(scope);invalid.conditionalPreScope.standaloneApproval=null;await assert.rejects(readProductionEnrollmentPacket(entry("3"),invalid,async()=>true));
- const bad=db({badPin:true});await assert.rejects(run(bad,[entry("3")]),/ENROLLMENT_FUNCTION_CONTRACT/);assert.equal(bad.calls.length,0);
+ const bad=db({badPin:true});assert.equal((await run(bad,[entry("3")])).status,"ENROLLMENT_CONTRACT_UNVERIFIED");assert.equal(bad.calls.length,0);
 });
 test("F048: unknown registration acknowledgement is not success and same authenticated ENSURE reconciles",async()=>{
  const d=db({fault:true}),items=[entry("1"),entry("2")],r=await run(d,items);assert.equal(r.uncertain,1);assert.equal(r.newlyRegistered,0);assert.equal(r.deferred,1);
@@ -64,4 +64,27 @@ test("F026 S019: unavailable selection, oversized batch and stopped PREPARE neve
 test("F026/F033 W065: authenticated stored roster expiry reaches the enrollment SQL boundary",async()=>{
  const d=db(),r=await run(d,[entry("1")],{authenticatePacket:async()=>({authenticated:true,validUntilMs:T+1000})});
  assert.equal(r.expired,1);assert.equal(r.newlyRegistered,0);assert.equal(d.ledger.size,0);assert.equal(d.calls[0].at(-1),iso(T+1000));
+});
+
+
+test("F026 F048 S019: PREPARE read-only commissioning, checkout and catalog failure recover on the same worker",async()=>{
+ const good=db(),bad=db({badPin:true});let commissions=0,connections=0,reads=0;
+ const pool={connect:async()=>{connections++;if(connections===1)throw Error("checkout");return (connections===2?bad:good).pool.connect()}};
+ const tick=createProductionEnrollmentTick({pool,scope,limit:2,signal:new AbortController().signal,authenticatePacket:async()=>true,assertCommissioned:async()=>{if(++commissions===1)throw Error("commissioning");return true},readReviewedEntries:async()=>{reads++;return [entry("1")]}});
+ for(const expected of ["ENROLLMENT_PREFLIGHT_UNAVAILABLE","ENROLLMENT_PREFLIGHT_UNAVAILABLE","ENROLLMENT_CONTRACT_UNVERIFIED"]){
+  const out=await tick();assert.equal(out.status,expected);assert.equal(out.processed,0);assert.equal(out.uncertain,0);assert.equal(out.deferred,1);
+  assert.equal(good.calls.length,0);assert.equal(bad.calls.length,0);
+ }
+ assert.equal((await tick()).newlyRegistered,1);assert.equal(good.ledger.size,1);
+ assert.equal((await tick()).acknowledgedInCurrentScan,1);assert.equal(good.calls.length,1);
+ assert.equal(connections,3);assert.equal(reads,5);
+});
+test("F026 F048 S019: malformed or sparse PREPARE selection cannot erase exact prior acknowledgements",async()=>{
+ const d=db(),item=entry("1");let rows=[item];
+ const tick=createProductionEnrollmentTick({pool:d.pool,scope,limit:2,signal:new AbortController().signal,authenticatePacket:async()=>true,assertCommissioned:async()=>true,readReviewedEntries:async()=>rows});
+ assert.equal((await tick()).newlyRegistered,1);
+ for(const invalid of [Array(1),[null],[{bytes:item.bytes,packetSha256:"invalid"}]]){
+  rows=invalid;assert.equal((await tick()).status,"ENROLLMENT_SELECTION_INVALID");assert.equal(d.calls.length,1);
+ }
+ rows=[item];assert.equal((await tick()).acknowledgedInCurrentScan,1);assert.equal(d.calls.length,1);
 });

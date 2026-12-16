@@ -951,10 +951,17 @@ async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,ass
  const summary=status=>({status,selected:entries.length,processed,newlyRegistered,alreadyRegistered,expired,memberHeld,rejected,duplicate,conflictingMembers:conflicts.size,uncertain,acknowledgedInCurrentScan:eligible.length-work.length,deferred:work.length-processed,scientificPreVerified:false,providerCalls:0});
  if(!work.length)return summary("ENROLLMENT_TICK_COMPLETE");
  if(signal?.aborted)return summary("ENROLLMENT_STOPPED");
- if(await assertCommissioned(trust,pool)!==true)return summary("ENROLLMENT_COMMISSIONING_REQUIRED");
- const c=await pool.connect();let last=null;
+ // Commissioning, checkout and catalog inspection precede every ENSURE.
+ // A failed read here has no ambiguous registration to reconcile.
+ let c;
  try{
-  await verifyPrepareSession(c);
+  if(await assertCommissioned(trust,pool)!==true)return summary("ENROLLMENT_COMMISSIONING_REQUIRED");
+  if(signal?.aborted)return summary("ENROLLMENT_STOPPED");
+  c=await pool.connect();
+ }catch{return summary("ENROLLMENT_PREFLIGHT_UNAVAILABLE")}
+ let last=null;
+ try{
+  try{await verifyPrepareSession(c)}catch{return summary("ENROLLMENT_CONTRACT_UNVERIFIED")}
   for(const x of work){
    // Preserve the historical two-minute execution bound, and release the
    // session on shutdown. A time-bound suffix is not a failed write.
@@ -1007,7 +1014,7 @@ export function createProductionEnrollmentTick({pool,readReviewedEntries,scope,a
   running=true;
   try{
    let entries;try{entries=await readReviewedEntries({limit,signal})}catch{return {status:"ENROLLMENT_SELECTION_UNAVAILABLE",providerCalls:0,scientificPreVerified:false};}
-   if(!Array.isArray(entries)||entries.length>limit){scan.acknowledged.clear();scan.uncertain=null;return {status:"ENROLLMENT_SELECTION_INVALID",providerCalls:0,scientificPreVerified:false};}
+   if(!Array.isArray(entries)||entries.length>limit||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return {status:"ENROLLMENT_SELECTION_INVALID",providerCalls:0,scientificPreVerified:false};
    if(!entries.length){scan.acknowledged.clear();scan.uncertain=null;return {status:"NO_DUE_WORK",providerCalls:0,scientificPreVerified:false};}
    return await executeEnrollmentBatch({pool,entries,scope:trust,authenticatePacket,assertCommissioned,limit,signal},scan);
   }finally{running=false;}
