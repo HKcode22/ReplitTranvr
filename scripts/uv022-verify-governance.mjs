@@ -11,7 +11,7 @@ for(const [,name,sha,source] of rows){
  if(permitted.has(name)||sourcePaths.has(source)||!source.startsWith("AGENTS.md")&&!source.startsWith("data-collection/"))throw Error("UV022_GOVERNANCE_DUPLICATE_OR_SCOPE");
  sourcePaths.add(source);permitted.add(name);
  const bytes=readFileSync(join(root,name));
- const got=createHash("sha1").update("blob "+bytes.length+"\\0").update(bytes).digest("hex");
+ const got=createHash("sha1").update("blob "+bytes.length+String.fromCharCode(0)).update(bytes).digest("hex");
  if(got!==sha)throw Error("UV022_GOVERNANCE_MIRROR_DRIFT_"+name);
  // Detect divergence of the same existing source on this checkout without
  // interpreting rights, signatures, version precedence, or runtime admission.
