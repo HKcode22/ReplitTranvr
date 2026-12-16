@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -318,4 +318,16 @@ test("F048/S019: sparse private proof handoff cannot reach the restricted publis
  const result=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>{calls++;return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:2,insertAttempts:2}},signal,limit:4})();
  assert.equal(result.status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
  assert.equal(calls,0);assert.equal(result.published,0);
+});
+
+test("C009/S019: protected role-binding rejection is not a successful empty runtime",async()=>{
+ const plan=load({SOURCE_WRITE:contract});
+ const result=await runRoleBoundProductionCollector({
+  plan,env:{},actualCodeSha:code,inputs:{source:{}},
+  signal:new AbortController().signal,sessionDeadlineMs:100
+ });
+ assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.deepEqual(result.configurationHeld,["source"]);
+ assert.equal(result.releaseReady,false);
+ assert.deepEqual(Object.keys(result.readiness).filter(k=>result.readiness[k]!=="NOT_CONNECTED"),[]);
 });

@@ -68,7 +68,9 @@ test("S040/C009: runtime assembly keeps independently configured primary retenti
  assert.equal((await plan.lanes.PRIMARY_RETENTION.tick()).status,"EXPIRY_COMMISSIONING_REQUIRED");
  const reports=[];
  const run=await runProductionCollector({configuration:{source:{},retention},signal:c.signal,sessionDeadlineMs:1000,report:x=>{reports.push(x);c.abort()}});
- assert.equal(run.status,"RUNTIME_SESSION_STOPPED");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+ assert.equal(run.readiness.SOURCE,"CONFIGURATION_HELD");
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
 });
 test("C009: report contains aggregate status only, not private bytes, identifiers or arbitrary error",()=>{
  const x=summarizeRuntimeResult("POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,secret:"fixture",privateOriginal:{id:"secret"},outcomes:{PROVIDER_NO_CONTENT:2,"secret id":1}});
@@ -173,4 +175,31 @@ test("F042/F048 S019: detached POST selectors distinguish cancellation and malfo
    const r=await lane.tick();assert.equal(r.status,scenario==="sparse"?mode+"_SELECTION_INVALID":"COLLECTION_STOPPED");assert.equal(r.processed,0);assert.equal(connections,1);assert.equal(routeReads,1);
   }
  }
+});
+
+test("C009/S019: misconfigured-only runtime remains explicit HOLD, not a normal empty session",async()=>{
+ const result=await runProductionCollector({
+  configuration:{source:{}},signal:new AbortController().signal,sessionDeadlineMs:100
+ });
+ assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.equal(result.readiness.SOURCE,"CONFIGURATION_HELD");
+ assert.equal(result.lanes,undefined);
+ assert.equal(result.releaseReady,false);
+ const genuinelyEmpty=await runProductionCollector({
+  configuration:{},signal:new AbortController().signal,sessionDeadlineMs:100
+ });
+ assert.equal(genuinelyEmpty.status,"NO_CONFIGURED_LANES");
+});
+
+test("C009/S019: absent optional lanes do not manufacture a configuration failure",async()=>{
+ const stop=new AbortController();let ticks=0;
+ const result=await runProductionCollector({
+  configuration:{preReview:{intervalMs:100,createTick:()=>async()=>{ticks++;return {status:"NO_DUE_WORK",providerCalls:0}}}},
+  signal:stop.signal,sessionDeadlineMs:250,report:()=>stop.abort()
+ });
+ assert.equal(ticks,1);
+ assert.equal(result.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(result.readiness.SOURCE,"NOT_CONNECTED");
+ assert.equal(result.status,"RUNTIME_SESSION_STOPPED");
+ assert.equal(result.releaseReady,false);
 });
