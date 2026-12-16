@@ -1373,7 +1373,7 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
  const admitted=async()=>{try{return !signal.aborted&&await assertCommissioned()===true&&!signal.aborted}catch{return false}};
  return async()=>{
   need(!running,"DETACHED_POST_SWEEP_OVERLAP");running=true;
-  const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
+  const wires=[],out={status:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,notDue:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false};
   const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
   try{
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
@@ -1384,12 +1384,19 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    if(!page.rows.length){page.advance();return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
+   out.notDue=page.rows.length-due.length;
    if(!due.length){page.advance();return finish()}
    const selected=new Map(due.map(x=>[compiled.logicalPath(compiled.t,settlementKind,x.ref),x.ref]));
    let presence,routes;
    try{
     presence=await readStoredReviewBatch(readerPool,compiled,settlementKind,selected,signal,page.observedAtMs,true);
     if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
+    need(presence.length===selected.size,"DETACHED_POST_SWEEP_PRESENCE_COUNT");
+    out.alreadyVerified=presence.filter(x=>x.state==="VERIFIED").length;
+    out.unverified=presence.filter(x=>x.state==="UNVERIFIED").length;
+    // Existing exact verified approvals and not-due peers need no original
+    // POST read. A conflicting archive path is unverified, never absent.
+    if(!presence.some(x=>x.state==="ABSENT")){page.advance();return finish()}
     routes=await readRoutes({limit:routePins.length,observedAtUtc:new Date(page.observedAtMs).toISOString(),signal});
    }catch{out.status="DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE";return finish()}
    // Presence is tied to the exact study-day/archive path, not a bare group.

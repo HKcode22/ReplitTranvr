@@ -1,6 +1,7 @@
 // Bounded signed scientific review handoff; existing protected actor
 // is responsible for source proof, review signatures, and immutable publisher.
 // No new authority, paid GET, scheduler, queue or storage contract.
+import {researchDigest} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_SIGNED_REVIEW_"+c)};
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
 const specs=Object.freeze({
@@ -12,7 +13,7 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
  const spec=specs[kind];let running=false;
  return async()=>{
   need(!running,"OVERLAP");running=true;
-  const out={selected:0,issued:0,published:0,insertAttempts:0,unverified:0,rejected:0,providerCalls:0,databaseWrites:0,scientificPreVerified:false,physicalGateOutVerified:false};
+  const out={selected:0,issued:0,published:0,insertAttempts:0,verifiedInserts:0,unverified:0,rejected:0,alreadyVerified:0,notDue:0,providerCalls:0,scientificPreVerified:false,physicalGateOutVerified:false};
   const finish=status=>Object.freeze({status,...out});
   try{
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
@@ -21,18 +22,21 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
    if(!issued||issued.status!==spec.issuer||!count(issued.selected,limit)||!count(issued.issued,limit)||issued.issued>issued.selected||
     !count(issued.unverified,limit)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
-   out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;
+   const already=issued.alreadyVerified??0,notDue=issued.notDue??0;
+   if(!count(already,limit)||!count(notDue,limit)||issued.issued+issued.unverified+already+notDue>issued.selected)
+    return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
+   out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;out.alreadyVerified=already;out.notDue=notDue;
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
    const wires=issued.privateWires;
    if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
-   if(!issued.issued)return finish(out.selected===0?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
+   if(!issued.issued)return finish(out.unverified===0&&out.selected===out.alreadyVerified+out.notDue?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
    const entries=new Map(),conflicts=new Set();
    for(const item of wires){
     if(!item||typeof item!=="object"||Array.isArray(item)||!item.reference||typeof item.reference!=="object"||
      !item.wire||typeof item.wire!=="object"||(kind==="PRE_ATTESTATION"&&(!item.member||typeof item.member!=="object"))){
      out.rejected++;continue;
     }
-    let key;try{key=JSON.stringify(item.reference);need(key&&key.length<=4096,"REFERENCE_SIZE")}catch{out.rejected++;continue}
+    let key;try{key=researchDigest(item.reference)}catch{out.rejected++;continue}
     if(conflicts.has(key)){out.rejected++;continue}
     if(entries.has(key)){entries.delete(key);conflicts.add(key);out.rejected+=2;continue}
     entries.set(key,item);
@@ -46,11 +50,14 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
     if(r?.verified===true&&[
       spec.publisher+"_COMMITTED_VERIFIED",
       spec.publisher+"_ALREADY_VERIFIED",
-      spec.publisher+"_RECONCILED_VERIFIED"].includes(r.status))out.published++;
+      spec.publisher+"_RECONCILED_VERIFIED"].includes(r.status)){
+     out.published++;
+     if(r.insertAttempted===true&&r.status!==spec.publisher+"_ALREADY_VERIFIED")out.verifiedInserts++;
+    }
     else out.unverified++;
    }
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
-   return finish(out.published===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued?
+   return finish(out.published===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
     spec.complete:"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
   }finally{running=false}
  };

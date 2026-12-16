@@ -707,7 +707,8 @@ try{
  // The immutable publisher now reads the previously committed proof rather
  // than issuing another INSERT, even when a later protected wake arrives.
  assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED");
- assert.equal((await createStoredProductionDetachedSettlementSweep(sweepCfg)()).issued,0);
+ const existingApproval=await createStoredProductionDetachedSettlementSweep(sweepCfg)();
+ assert.equal(existingApproval.issued,0);assert.equal(existingApproval.alreadyVerified,1);assert.equal(existingApproval.unverified,0);
  console.log("UV022_AUTHENTIC_TEMPORARY_PRE_ATTESTATION_TO_AUTOMATIC_POST_SIGNED_REVIEW_PASS");
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
  const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
