@@ -8,7 +8,12 @@ on:
     branches: [main]
     paths:
       - '.github/workflows/uv022-offline.yml'
+      - '.github/workflows/phase5-one-signed-day-source-child-dispatch.yml'
       - 'server/collection/**'
+      - 'scripts/uv022-*.mjs'
+      - 'scripts/uv022-integration-plan.sh'
+      - 'scripts/v39_phase6_private_source_one_original_child_github_v39.mjs'
+      - 'tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts'
       - 'tests/*.mjs'
       - 'tests/*.sh'
       - 'migrations/disposable/uv022_schema.sql'
@@ -69,6 +74,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           for f in server/collection/*.mjs scripts/uv022-*.mjs tests/*.mjs; do node --check "$f"; done
+          node --check scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
           bash -n scripts/uv022-integration-plan.sh
           node scripts/uv022-operator-audit.mjs --inventory
       - name: Complete-main typecheck and production build (no server start)

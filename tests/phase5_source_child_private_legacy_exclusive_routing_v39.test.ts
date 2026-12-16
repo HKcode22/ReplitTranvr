@@ -8,6 +8,8 @@ const yaml=readFileSync(
  ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
 const sourceEntrypoint=readFileSync(
  "scripts/v39_phase6_private_source_one_original_child_github_v39.mjs","utf8");
+const uv022Workflow=readFileSync(
+ ".github/workflows/uv022-offline.yml","utf8");
 const LEGACY="exact-reviewed-source-child";
 const PRIVATE="exact-private-source-existing-one-get-child";
 const job=(name:string)=>{
@@ -144,5 +146,15 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
    "runP6OnePrivateSourceOriginalGHChild");
   expect(entry).toContain(
    "if(out.uv022ExecutionHold===true)process.exitCode=2;");
+ });
+ it("runs the UV022 full-main checks when any protected runtime entrypoint changes",()=>{
+  for(const path of [
+   "'.github/workflows/phase5-one-signed-day-source-child-dispatch.yml'",
+   "'scripts/uv022-*.mjs'",
+   "'scripts/uv022-integration-plan.sh'",
+   "'scripts/v39_phase6_private_source_one_original_child_github_v39.mjs'",
+   "'tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts'"
+  ])expect(uv022Workflow).toContain("      - "+path);
+  expect(uv022Workflow).toContain("node --check scripts/v39_phase6_private_source_one_original_child_github_v39.mjs");
  });
 });

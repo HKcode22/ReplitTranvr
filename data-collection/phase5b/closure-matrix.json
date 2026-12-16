@@ -399,7 +399,8 @@
         "I082",
         "I094",
         "I136",
-        "I187"
+        "I187",
+        "I259"
       ],
       "next": "Preserve narrow correction; reopen only on material new evidence",
       "closureStatus": "CLOSED",
@@ -1544,8 +1545,8 @@
   },
   "registerCounts": {
     "failures": 62,
-    "implementations": 258,
-    "regressionScenarios": 255,
+    "implementations": 259,
+    "regressionScenarios": 256,
     "incompleteComponents": 10
   },
   "currentIteration": {
