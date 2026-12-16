@@ -270,7 +270,7 @@ try{
  console.log("UV022_AUTHENTIC_V0094_V0097_LATER_ROSTER_TRANSPORT_ONLY_NO_PROVIDER");
  const current=await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:1});assert.equal(current.revision,2);
   const dbNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
-  const epochEntry=(runDayIndex,stamp)=>({...route,runDayIndex,filePath:`data-collection/phase5/frozen/uv022_epoch_${runDayIndex}_${stamp}.json`,fileSha256:H(String(runDayIndex)),publishedAtUtc:iso(dbNow-2000),notBeforeUtc:iso(dbNow+1000),hardLatestUtc:iso(dbNow+60000)});
+  const epochEntry=(runDayIndex,stamp)=>({...route,runDayIndex,filePath:`data-collection/phase5/frozen/uv022_epoch_${runDayIndex}_${stamp}.json`,fileSha256:hash(String(runDayIndex)),publishedAtUtc:iso(dbNow-2000),notBeforeUtc:iso(dbNow+1000),hardLatestUtc:iso(dbNow+60000)});
   const closedReviewUntil=iso(dbNow-1),epochExpiry=iso(dbNow+3600000),closedDay=2;
   await putIndex(1,null,[epochEntry(closedDay,"clock")],{runDayIndex:closedDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:closedReviewUntil,retentionNotAfterUtc:epochExpiry});
   assert.ok(Date.parse((await row("SELECT clock_timestamp() AS now")).now)>Date.parse(closedReviewUntil));
@@ -597,7 +597,9 @@ try{
  // index is allowed to expire while that exact independently reviewed route
  // remains live; route lookup must not refresh or reopen the source index.
  const postIndexDay=30,postIndexNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now),postIndexValidUntil=iso(postIndexNow+5000);
- await putIndex(1,null,[epochEntry(postIndexDay,"detached-post-index")],{runDayIndex:postIndexDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
+ const postIndexEntry=epochEntry(postIndexDay,"detached-post-index");
+ assert.match(postIndexEntry.fileSha256,/^[a-f0-9]{64}$/,"synthetic multi-digit day entry needs a SHA-256-shaped fixture digest");
+ await putIndex(1,null,[postIndexEntry],{runDayIndex:postIndexDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).revision,1);
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
  const routeRef={runDayIndex:postIndexDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
