@@ -353,6 +353,16 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
 // Nonpaid executable adapter uses the existing main's admitted exact scope
 // and exact SQL/ACL verifier, not a new permission or self-assertion.
 // One bounded wake, no new schedule and no paid/runtime application secrets.
+// The historical main proceeds to private deletion only after a clean
+// primary readback, or a much richer independently reconciled bounded
+// backlog proof. This summary does NOT contain that full proof; refuse
+// to invent it. Historical deadline incidents alone do not erase a
+// verified clean current inventory, and remain visible in the aggregate.
+export function privateRetentionAfterVerifiedPrimary(primary){
+ return primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
+  primary.invalid===0&&primary.deletionStopUnresolved===false&&
+  primary.hardOverdue===0&&primary.foreignHardOverdue===0;
+}
 export async function runAdmittedRetentionWake({admission,endpointSha256,verifyActor,signal}){
  need(admission&&typeof admission.apply==="boolean"&&typeof admission.writerUrl==="string"&&typeof admission.readerUrl==="string"&&sha(endpointSha256)&&typeof verifyActor==="function"&&typeof signal?.aborted==="boolean","RETENTION_ADMISSION");
  const ext=admission.privateExpiry;
@@ -360,7 +370,7 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
  const options={primaryDeadlineProfile:admission.primaryDeadlineProfile,privateDeadlineProfile:ext.privateDeadlineProfile??"V0105",...(ext.enabled?{privateExpiry:true}:ext.commission?{privateCommission:true}:{})};
  const lanes=[{lane:"primary",name:"PRIMARY_RETENTION",apply:admission.apply,limit:32,maxBatches:8}];
  if(ext.enabled)lanes.push({lane:"private",name:"PRIVATE_RETENTION",apply:ext.apply,manifestSha256:ext.manifest,limit:128,maxBatches:4});
- const results=await Promise.allSettled(lanes.map(async x=>{
+ const runLane=async x=>{
   let writer,reader;
   try{
    if(signal.aborted)return {status:"RETENTION_STOPPED"};
@@ -378,8 +388,21 @@ export async function runAdmittedRetentionWake({admission,endpointSha256,verifyA
    // callback. Both worker DB functions recheck their own deletion STOP.
    return await createProductionRetentionTick({...x,writer,reader,signal,assertCommissioned:async()=>ok&&!signal.aborted})();
   }finally{await Promise.allSettled([writer?.end(),reader?.end()].filter(Boolean))}
- }));
- return summarizeAdmittedRetentionWake(Object.fromEntries(lanes.map((x,i)=>[x.name,summarizeRuntimeResult(x.name,results[i].status==="fulfilled"?results[i].value:{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})])));
+ };
+ const runSafely=async x=>{
+  try{return summarizeRuntimeResult(x.name,await runLane(x))}
+  catch{return summarizeRuntimeResult(x.name,{status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"})}
+ };
+ // No concurrent primary/private mutation: preserve the existing
+ // production main's primary-before-private deletion/STOP ordering.
+ const primary=await runSafely(lanes[0]),out={PRIMARY_RETENTION:primary};
+ if(lanes.length===2){
+  const x=lanes[1];
+  out.PRIVATE_RETENTION=x.apply&&!privateRetentionAfterVerifiedPrimary(primary)?
+   summarizeRuntimeResult(x.name,{status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}):
+   await runSafely(x);
+ }
+ return summarizeAdmittedRetentionWake(out);
 }
 // A completed invocation is not proof that every independently admitted lane
 // cleared its inventory or met its deadline. Preserve positive cleanup while

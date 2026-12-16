@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -100,6 +100,23 @@ test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress de
   {...base,httpStatus:200},
   null
  ])assert.equal(isAcknowledgedSourceNoContent(x),false);
+});
+test("F015/S040: private deletion follows verified clean primary, not parallel/unknown primary",()=>{
+ const clean={status:"NO_DUE_WORK",dueCount:0,invalid:0,deletionStopUnresolved:false,hardOverdue:0,foreignHardOverdue:0};
+ assert.equal(privateRetentionAfterVerifiedPrimary(clean),true);
+ // Historical late cleanup remains an incident, not a permanent new
+ // blocker to a separately scoped lawful private due-only deletion.
+ assert.equal(privateRetentionAfterVerifiedPrimary({...clean,initialHardOverdue:4,deadlineEvidenceHold:true}),true);
+ for(const bad of [
+  null,{...clean,status:"RETENTION_STATUS_UNAVAILABLE"},
+  {...clean,status:"RETENTION_REMAINS",dueCount:1,removed:8,batches:8},
+  {...clean,status:"UNKNOWN_DELETE_NO_REPLAY"},
+  {...clean,dueCount:1},{...clean,dueCount:undefined},
+  {...clean,invalid:1},{...clean,invalid:undefined},
+  {...clean,hardOverdue:1},{...clean,foreignHardOverdue:1},
+  {...clean,deletionStopUnresolved:true},{...clean,deletionStopUnresolved:undefined},
+  {...clean,status:"RETENTION_VERIFY_ONLY"}
+ ])assert.equal(privateRetentionAfterVerifiedPrimary(bad),false);
 });
 test("F015/S040: independent retention wake reports held lanes and historical deadline evidence",()=>{
  const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:7};
