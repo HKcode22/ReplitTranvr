@@ -381,9 +381,10 @@ test("S019: later independently clean review tick clears transient partial witho
  assert.equal(result.PRE_ATTEST.status,"LANE_STOPPED");
 });
 
-test("S019/S040: held SOURCE selection, deferred scientific review and remaining deletion are unresolved at session end",async()=>{
+test("S019/S040/I254: held SOURCE selection, deferred review, remaining deletion and owner-only retirement readback stay unresolved",async()=>{
  const {runCollectorLanes,unresolvedWorkerStatus}=await import("../server/collection/worker.mjs");
- for(const status of ["SOURCE_SIGNED_SELECTION_HELD","PRE_DEFERRED_RECONCILIATION","RETENTION_REMAINS"]){
+ for(const status of ["SOURCE_SIGNED_SELECTION_HELD","PRE_DEFERRED_RECONCILIATION","RETENTION_REMAINS",
+  "CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_RESTRICTED_ACTOR_UNVERIFIED"]){
   assert.equal(unresolvedWorkerStatus(status),true);
   const stop=new AbortController();
   const out=await runCollectorLanes({signal:stop.signal,wait:async()=>{},lanes:{

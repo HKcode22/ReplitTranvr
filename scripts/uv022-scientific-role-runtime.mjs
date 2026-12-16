@@ -72,8 +72,17 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
   if(signal.aborted)return Object.freeze({status:cfg.family==="ROUTE"?"DETACHED_POST_ROUTE_PUBLISH_STOPPED":"SIGNED_REVIEW_STOPPED",providerCalls:0,scientificPreVerified:false});
   if(cfg.family==="ROUTE"){
    let result;try{result=await port.run(routePublication)}catch{return Object.freeze({status:"POST_ROUTE_PUBLISH_UNKNOWN_NO_REPLAY",providerCalls:0,scientificPreVerified:false})}
-   const allowed=new Set(["POST_ROUTE_COMMITTED_VERIFIED","POST_ROUTE_ALREADY_VERIFIED","POST_ROUTE_RECONCILED_VERIFIED","POST_ROUTE_PUBLISH_HOLD","POST_ROUTE_PUBLISH_READBACK_UNKNOWN_NO_REPLAY","POST_ROUTE_PUBLISH_CONFLICT_NO_REPLAY"]);
-   if(!result||!allowed.has(result.status))return Object.freeze({status:"POST_ROUTE_PUBLISH_UNVERIFIED_NO_REPLAY",providerCalls:0,scientificPreVerified:false});
+   const successFlags={
+    POST_ROUTE_COMMITTED_VERIFIED:[true,true],
+    POST_ROUTE_ALREADY_VERIFIED:[false,false],
+    POST_ROUTE_RECONCILED_VERIFIED:[true,false]
+   };
+   const held=new Set(["POST_ROUTE_PUBLISH_HOLD","POST_ROUTE_PUBLISH_READBACK_UNKNOWN_NO_REPLAY","POST_ROUTE_PUBLISH_CONFLICT_NO_REPLAY"]);
+   if(!result||!(Object.hasOwn(successFlags,result.status)||held.has(result.status))||
+    (Object.hasOwn(successFlags,result.status)?
+     result.verified!==true||result.insertAttempted!==successFlags[result.status][0]||result.commitAcknowledged!==successFlags[result.status][1]:
+     result.verified!==false))
+    return Object.freeze({status:"POST_ROUTE_PUBLISH_UNVERIFIED_NO_REPLAY",providerCalls:0,scientificPreVerified:false});
    return Object.freeze({status:result.status,verified:result.verified===true,
     insertAttempted:result.insertAttempted===true,commitAcknowledged:result.commitAcknowledged===true,
     providerCalls:0,scientificPreVerified:false});

@@ -111,6 +111,25 @@ test("W068/S039: detached POST route publisher performs one protected attempt an
  assert.equal(JSON.stringify(r).includes("signatureBase64"),false);assert.equal(JSON.stringify(r).includes("s".repeat(88)),false);
  assert.deepEqual(counts(),{closed:1,calls:1});
 });
+test("W068/S039/T252: contradictory route publication status and receipt flags remain unresolved",async()=>{
+ const route={runDayIndex:14,requestSha256:"a".repeat(64),githubRunId:"49763710518"};
+ const input={githubRunId:route.githubRunId,route:{requestSha256:route.requestSha256},
+  wire:{review:{schema:"v39.phase6.detached-physical-post-review.v1"},signatureBase64:"s".repeat(88)}};
+ for(const receipt of [
+  {status:"POST_ROUTE_COMMITTED_VERIFIED",verified:false,insertAttempted:true,commitAcknowledged:true},
+  {status:"POST_ROUTE_COMMITTED_VERIFIED",verified:true,insertAttempted:false,commitAcknowledged:true},
+  {status:"POST_ROUTE_ALREADY_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:false},
+  {status:"POST_ROUTE_RECONCILED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true},
+  {status:"POST_ROUTE_PUBLISH_HOLD",verified:true,insertAttempted:false,commitAcknowledged:false},
+ ]){
+  const {port,counts}=makePort(()=>receipt);
+  const out=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_POST_ROUTE",port,
+   routePublication:{reference:route,input},limit:1,signal:sig()});
+  assert.equal(out.status,"POST_ROUTE_PUBLISH_UNVERIFIED_NO_REPLAY");
+  assert.equal(out.providerCalls,0);assert.equal(out.scientificPreVerified,false);
+  assert.deepEqual(counts(),{closed:1,calls:1});
+ }
+});
 test("W068/S039: detached POST route unknown commit is one-shot and malformed handoff closes without writing",async()=>{
  let attempts=0;const {port,counts}=makePort(()=>{attempts++;throw Error("lost publication acknowledgement")});
  const route={runDayIndex:14,requestSha256:"a".repeat(64),githubRunId:"49763710509"};
