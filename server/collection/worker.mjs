@@ -1,0 +1,206 @@
+// UV022 independent retention worker. No provider, shared scheduler, or
+// production connection. The restricted adapter owns atomic due-only selection.
+// Operational bounds are explicit configuration; no hidden fallback.
+import {setTimeout as sleep} from "node:timers/promises";
+import {collectOriginalOnce} from "./source.mjs";
+import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
+import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
+const positive=n=>Number.isSafeInteger(n)&&n>0;
+const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
+const scope=(x,lane)=>x?.lane===lane;
+const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
+export async function retentionTick(port,lane,{limit,maxBatches}){
+ if(!["primary","private","research"].includes(lane)||!positive(limit)||!positive(maxBatches))throw Error("INVALID_RETENTION_CONFIG");
+ let removed=0,batches=0,initialHardOverdue=null;
+ const hold=status=>({status,removed,batches,initialHardOverdue});
+ async function finish(empty){
+  let current;
+  try{current=await port.readFreshStatus(lane)}catch{return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY")}
+  if(!validStatus(current,lane))return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");
+  return {...hold(current.dueCount===0?"NO_DUE_WORK":empty?"RETENTION_HOLD":"RETENTION_REMAINS"),dueCount:current.dueCount,hardOverdue:current.hardOverdue};
+ }
+ for(let i=0;i<maxBatches;i++){
+  let ack;
+  try{ack=await port.retireDueOnce(lane,limit)}catch{return hold("UNKNOWN_DELETE_NO_REPLAY")}
+  if(!scope(ack,lane)||!nonnegative(ack.removed)||ack.removed>limit||!nonnegative(ack.hardOverdueBefore))return hold("UNKNOWN_DELETE_NO_REPLAY");
+  if(initialHardOverdue===null)initialHardOverdue=ack.hardOverdueBefore;
+  if(ack.status==="NO_DUE_DELETE"&&ack.removed===0&&ack.receiptId===null)return finish(true);
+  if(ack.status!=="COMMITTED"||ack.removed===0||typeof ack.receiptId!=="string"||!ack.receiptId)return hold("UNKNOWN_DELETE_NO_REPLAY");
+  let receipt;
+  try{receipt=await port.readIndependentReceipt(lane,ack.receiptId)}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
+  if(!scope(receipt,lane)||receipt.status!=="VERIFIED_COMMIT"||receipt.receiptId!==ack.receiptId||receipt.removed!==ack.removed||receipt.hardOverdueBefore!==ack.hardOverdueBefore)return hold("UNVERIFIED_DELETE_NO_REPLAY");
+  removed+=receipt.removed;batches++;
+ }
+ return finish(false);
+}
+// One loop per independent lane, started under the same supervisor. A slow
+// sibling cannot delay another tick. Uncertain mutation stops the affected
+// loop instead of automatically reissuing a transaction. A durable production
+// reconciliation fence is required before restarting an uncertain lane.
+export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
+ if(!positive(intervalMs)||typeof tick!=="function"||typeof wait!=="function"||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_WORKER_CONFIG");
+ // Retain observed deadline evidence across this process, even if the
+ // next due-only sweep clears the inventory. It never blocks cleanup.
+ const evidence={};
+ const finish=(status,extra={})=>({status,...extra,...evidence});
+ while(!signal.aborted){
+  let result;
+  try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
+  if(result?.deadlineEvidenceHold===true)evidence.deadlineEvidenceHold=true;
+  if(result?.predeadlineUnproven===true)evidence.predeadlineUnproven=true;
+  if(positive(result?.initialHardOverdue))evidence.initialHardOverdue=Math.max(evidence.initialHardOverdue??0,result.initialHardOverdue);
+  // A reporting failure is not an admission or preservation requirement.
+  try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
+  if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
+  if(signal.aborted)break;
+  // Verified progress with remaining due retention inventory must not pay a full
+  // polling delay after each bounded batch. Yield to other lanes, then drain.
+  // Known blocked inventory (no progress), empty scans and all other lanes
+  // retain the configured cadence; uncertain mutations already returned above.
+  const progress=(result.status==="RETENTION_REMAINS"&&positive(result.removed))||(["PRE_TICK_COMPLETE","POST_TICK_COMPLETE","PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_TICK_PARTIAL_RECONCILIATION_REQUIRED","POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED"].includes(result.status)&&positive(result.verified));
+  const cadence=positive(result.nextWakeMs)?Math.min(intervalMs,result.nextWakeMs):intervalMs;
+  const nextDelay=progress||(result.status==="ENROLLMENT_TICK_COMPLETE"&&positive(result.newlyRegistered)&&positive(result.deferred))?0:cadence;
+  try{await wait(nextDelay,signal)}catch{if(!signal.aborted)return finish("LANE_WAIT_FAILED")}
+ }
+ return finish("LANE_STOPPED");
+}
+
+export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal,report}){
+ return runLaneLoop({tick:()=>retentionTick(port,lane,{limit,maxBatches}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+}
+
+// Shared bounded SOURCE/POST dispatch lane. The database orders and excludes
+// already reserved originals, and each fresh reservation remains authoritative.
+// Parallelism is explicit and must match the reviewed provider pacing policy.
+// Unknown reservation acknowledgement stops this paid lane; other retention
+// and scientific loops continue. Restart requires durable reconciliation.
+export async function collectionTick(port,{limit,parallelism,signal}){
+ if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
+ let rows;
+ try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
+ if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
+ const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0;
+ for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
+  const group=rows.slice(i,i+parallelism);
+  const done=await Promise.all(group.map(async row=>{
+   if(signal.aborted)return null;
+   let result;
+   if(typeof port.runOriginalOnce==="function"){
+    try{result=await port.runOriginalOnce(row)}catch{return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"}}
+   }else{
+    try{result=await collectOriginalOnce(row.opportunityId,await port.forOpportunity(row))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
+   }
+   // Only a request skipped before execution may return null. A malformed
+   // attempted result has unknown custody, not an empty or successful scan.
+   return validWorkerStatus(result?.status)
+    ? result : {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
+  }));
+  for(const result of done){
+   if(!result)continue;
+   processed++;const key=result.status;
+   if(result.providerResponseObserved===true&&Number.isInteger(result.httpStatus)&&result.httpStatus>=100&&result.httpStatus<=599&&result.httpStatus!==200){
+    non200HttpStatusCounts[result.httpStatus]=(non200HttpStatusCounts[result.httpStatus]??0)+1;
+    if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
+   }
+   if(typeof key!=="string")uncertain=true;
+   else{outcomes[key]=(outcomes[key]??0)+1;if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
+  }
+ }
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes};
+}
+export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
+ return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+}
+
+// One deadline-ordered scientific scan shared by PRE and POST. No new
+// scheduler or scientific authority. Defer failed peers to avoid starvation;
+// known committed records recover via the same authoritative readback.
+const validText=x=>typeof x==="string"&&x.length>0;
+const preKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.memberKey]);
+const postKey=x=>JSON.stringify([x.studyId,x.opportunityId,x.packetId]);
+const preRef=x=>x&&["studyId","opportunityId","memberKey"].every(k=>validText(x[k]))&&(x.packetId===null||validText(x.packetId));
+const postRef=x=>x&&["studyId","opportunityId"].every(k=>validText(x[k]))&&typeof x.packetId==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(x.packetId);
+export function newPreScan(){return {deferred:new Map(),unknownWrites:new Set(),pendingPre:new Map()}}
+const scientificSpecs={
+ PRE:{key:preKey,valid:preRef,skip:x=>({opportunityId:x.opportunityId,memberKey:x.memberKey}),read:(port,limit,skip)=>port.readDueReviewedPre(limit,skip),
+ run:async(ref,port,scan,key)=>{
+  const known=scan.pendingPre.get(key);
+  if(known&&ref.packetId!==null&&known!==ref.packetId)return {status:"PRE_READBACK_IDENTITY_CONFLICT_NO_REPLAY",verified:false};
+  if(known||ref.packetId!==null)return reconcileReviewedPreOnce(ref,port,known??ref.packetId);
+  if(scan.unknownWrites.has(key))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+  return preserveReviewedPreOnce(ref,port);
+ }},
+ POST:{key:postKey,valid:postRef,skip:x=>({opportunityId:x.opportunityId,packetId:x.packetId}),read:(port,limit,skip)=>port.readDueReviewedPost(limit,skip),
+ // An uncertain or unverified write is read-only on subsequent scans.
+ // Restart still requires the protected durable selector to supply state.
+ run:(ref,port,scan,key)=>scan.unknownWrites.has(key)?reconcileConditionalPostOnce(ref,port):settleConditionalPostOnce(ref,port)}
+};
+async function scientificTick(kind,port,{limit,parallelism,signal},scan){
+ const spec=scientificSpecs[kind];
+ if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_"+kind+"_WORKER_CONFIG");
+ const empty=status=>({status,selected:0,processed:0,verified:0,outcomes:{}});
+ if(signal.aborted)return empty(kind+"_STOPPED");
+ let rows;
+ try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+"_SELECTION_UNAVAILABLE")}
+ if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
+ if(!rows.length){
+  // A fairness-excluded or uncertain peer is not a genuinely empty population.
+  // Release only the temporary exclusion, not the exact no-replay fence.
+  const deferred=scan.deferred.size;
+  const pendingExactReadback=new Set([...scan.unknownWrites,...scan.pendingPre.keys()]).size;
+  scan.deferred.clear();
+  return deferred||pendingExactReadback
+   ? {...empty(kind+"_DEFERRED_RECONCILIATION"),deferred,pendingExactReadback}
+   : empty("NO_DUE_WORK");
+ }
+ const outcomes={};let processed=0,verified=0;
+ for(let i=0;i<rows.length&&!signal.aborted;i+=parallelism){
+  const group=rows.slice(i,i+parallelism);
+  const results=await Promise.all(group.map(async ref=>{
+   if(signal.aborted)return null;
+   try{
+    const result=await spec.run(ref,port,scan,spec.key(ref));
+    if(validWorkerStatus(result?.status))return result;
+   }catch{/* An attempted operation with no valid result is not an unstarted peer. */}
+   return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+  }));
+  for(let j=0;j<results.length;j++){
+   const x=results[j],ref=group[j];if(!x)continue;
+   const key=spec.key(ref);processed++;outcomes[x.status]=(outcomes[x.status]??0)+1;
+   if(x.verified===true){verified++;scan.deferred.delete(key);scan.unknownWrites.delete(key);scan.pendingPre.delete(key)}
+   else{
+    scan.deferred.set(key,spec.skip(ref));
+    if(typeof x.status==="string"&&x.status.includes("NO_REPLAY"))scan.unknownWrites.add(key);
+    if(kind==="PRE"&&x.status==="PRE_READBACK_UNVERIFIED_NO_REPLAY"&&typeof x.packetId==="string")scan.pendingPre.set(key,x.packetId);
+   }
+  }
+ }
+ // A verified peer never certifies an unverified sibling or a full wake.
+ // Keep successful custody usable while the unresolved peer remains local.
+ return {status:signal.aborted?kind+"_STOPPED":processed!==verified?kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
+}
+export function preservationTick(port,cfg,scan=newPreScan()){return scientificTick("PRE",port,cfg,scan)}
+export function settlementTick(port,cfg,scan=newPreScan()){return scientificTick("POST",port,cfg,scan)}
+function runScientificWorker(kind,{port,intervalMs,limit,parallelism,signal,report}){
+ const scan=newPreScan();
+ return runLaneLoop({tick:()=>scientificTick(kind,port,{limit,parallelism,signal},scan),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+}
+export function runPreWorker(config){return runScientificWorker("PRE",config)}
+export function runPostWorker(config){return runScientificWorker("POST",config)}
+
+
+// One supervisor for independently configured and already bound lanes.
+// No new scheduler, no shared admission, and no automatic restart of an
+// uncertain lane. The protected deployment caller supplies the actual
+// authenticated adapters, timing/pacing configuration and shutdown signal.
+export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,signal)=>sleep(ms,undefined,{signal})}){
+ if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
+ const names=Object.keys(lanes);
+ if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","PRE_REVIEW","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
+  const cfg=lanes[name];
+  return runLaneLoop({tick:cfg?.tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
+ })));
+ return Object.fromEntries(names.map((name,i)=>[name,completed[i].status==="fulfilled"?completed[i].value:{status:"LANE_FAILED_RECONCILIATION_REQUIRED"}]));
+}

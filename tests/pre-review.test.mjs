@@ -1,0 +1,166 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {conditionalReviewTimingPreimage} from "../scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs";
+import {bindConditionalReviewTiming,conditionalReviewFloorMs} from "../server/collection/policy.mjs";
+import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
+import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
+import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
+import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
+import {cfg,h,iso,native} from "./packet-fixture.mjs";
+const fingerprint=k=>createHash("sha256").update(k.export({type:"spki",format:"der"})).digest("hex"),pem=k=>k.export({type:"spki",format:"pem"}).toString();
+function fixture({conditional=false,lead=900}={}){
+ const authority=generateKeyPairSync("ed25519"),reviewer=generateKeyPairSync("ed25519"),policy=structuredClone(cfg);
+ policy.dispositions=policy.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ policy.review.dispositionsSha256=researchDigest(policy.dispositions);
+ const policySha256=researchDigest(policy.review),cutoff=native-21600000,now=cutoff-1200000,expiry=cutoff+3600000;
+ const timingPolicyBytes=Buffer.from(JSON.stringify({manifestSha256:policy.review.manifestSha256,effectiveMs:now-86400000,validUntilMs:expiry,reviewLeadSecondsByHorizon:{"T-24h":lead,"T-6h":lead,"T-90m":lead}}));
+ const permit={manifestSha256:policy.review.manifestSha256,expectedReviewedSourceRightsSha256:policy.review.rightsSha256,queryDigestSha256:h("query"),expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:h("response"),flightInstanceId:"leg:fixture:1",horizon:"T-6h",runDayIndex:18,selectedTNativeUtc:iso(native),identityEvidenceTier:conditional?"CONDITIONAL_QUERY_FILTERED_SERVICE":"PROVIDER_NATIVE_OPERATING_LEG",...(conditional?{reviewedStandaloneLaterNoT24:{fixture:true}}:{})};
+ const scope={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,queryDigestSha256:permit.queryDigestSha256,populationQueryId:permit.expectedSourcePopulationQueryId,sourceResponseSha256:permit.expectedSourceResponseSha256,flightInstanceId:permit.flightInstanceId,horizon:permit.horizon,runDayIndex:18,selectedNativeTUtc:permit.selectedTNativeUtc,cutoffUtc:iso(cutoff),sourceExpiresAtUtc:iso(expiry),issuedAtUtc:iso(now)};
+ const features=[{featureName:"origin_icao",value:"WSSS",source:"AERODATABOX_FIDS",sourceVersion:permit.expectedSourceResponseSha256,informationAvailableAt:new Date(now-60000)},{featureName:"reported_pre_departure_status",value:"Expected",source:"AERODATABOX_FIDS",sourceVersion:permit.expectedSourceResponseSha256,informationAvailableAt:new Date(now-60000)},{featureName:"origin_metar_wind_kt",value:null}];
+ const material={plannedRequestMs:now-120000,observedAtUtc:iso(now),buildAt:at=>({scope:{...scope,issuedAtUtc:at},features})};
+ const receipt={schema:"v39.phase7.independent-pre-lane-readback.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,policySha256,permitSha256:researchDigest(permit),sourceExpiresAtUtc:scope.sourceExpiresAtUtc,reviewedAtUtc:iso(now-10000),validUntilUtc:iso(cutoff),fields:[{field:"origin_icao",disposition:"PURPOSE_BOUND_REFERENCE_LANE",purpose:"identify",fieldReviewSha256:policy.dispositions.find(x=>x.field==="origin_icao").reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(features[0]),durableEvidenceSha256:h("synthetic independent receipt"),durableReadAtUtc:iso(now-20000)}]};
+ const wire=(r=receipt,key=authority.privateKey)=>{const bytes=Buffer.from(JSON.stringify(r));return {payloadBase64:bytes.toString("base64"),signatureBase64:sign(null,bytes,key).toString("base64")}};
+ const config={policy,policySha256,timingPolicyBytes,timingPolicySha256:h(timingPolicyBytes),authorityPublicKeyPem:pem(authority.publicKey),authorityFingerprintSha256:fingerprint(authority.publicKey),proofSigningKey:reviewer.privateKey,proofReviewerFingerprintSha256:fingerprint(reviewer.publicKey),forbiddenSignerFingerprints:["day","later","query","post"].map(h)};
+ const verify=createPreFieldProofVerifier({policySha256,reviewerPublicKeyPem:pem(reviewer.publicKey),reviewerFingerprintSha256:fingerprint(reviewer.publicKey)}),compiled=loadPacketBPolicy(policy,policySha256);
+ return {authority,reviewer,config,permit,material,scope,features,receipt,wire,verify,compiled};
+}
+test("F026/F048 W064/W065 S008/S038: independent signed receipt issues the actual verified PRE proof, optional fields remain missing",()=>{
+ const f=fixture(),issue=createPreReviewIssuer(f.config),wire=issue({permit:f.permit,material:f.material,authorityWire:f.wire()});
+ const proof=f.verify({permit:f.permit,wire,policy:f.compiled}),bound=proof.bindFeatures(f.features,f.scope.issuedAtUtc,f.scope.sourceExpiresAtUtc);
+ assert.deepEqual(bound,{separatelyVerifiedFields:["origin_icao"]});
+ const raw=Buffer.from(wire.payloadBase64,"base64").toString("utf8");assert.ok(!raw.includes("WSSS"));assert.ok(!raw.includes("Expected"));
+ const fragment=buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},f.features,bound);
+ assert.equal(fragment.fullParityCandidate,true);assert.equal(fragment.packet.rows[0].missingness.wind_band,true);assert.equal(fragment.packet.rows[0].labelBuckets.delay_band,null);
+});
+test("W068/W075 S012/S039: standalone conditional T6 proof binds an exact precomputed Packet B, not a physical label",()=>{
+ const f=fixture({conditional:true}),wire=createPreReviewIssuer(f.config)({permit:f.permit,material:f.material,authorityWire:f.wire()});
+ const bound=f.verify({permit:f.permit,wire,policy:f.compiled}).bindFeatures(f.features,f.scope.issuedAtUtc,f.scope.sourceExpiresAtUtc),p=bound.preparedFragment;
+ assert.ok(p);const draft=buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},f.features,{packetId:p.packetId,rowId:p.rowId,separatelyVerifiedFields:bound.separatelyVerifiedFields});
+ assert.equal(draft.packetSha256,p.packetSha256);assert.equal(draft.scientificLabelQualified,false);
+});
+test("F026/F033/F048 S004/S024: independent issuance refuses foreign receipts, missing real evidence, invalid clocks, signer aliases and late review",()=>{
+ const f=fixture(),issue=createPreReviewIssuer(f.config),run=(authorityWire,material=f.material)=>issue({permit:f.permit,material,authorityWire});
+ assert.throws(()=>run(f.wire(f.receipt,f.reviewer.privateKey)),/AUTHORITY_SIGNATURE/);
+ assert.throws(()=>run(f.wire({...f.receipt,permitSha256:h("foreign permit")})),/RECEIPT_BINDING/);
+ assert.throws(()=>run(f.wire({...f.receipt,fields:[]})),/COMPLETE_SEPARATE_EVIDENCE/);
+ assert.throws(()=>run(f.wire({...f.receipt,fields:[{...f.receipt.fields[0],selectedFeatureSha256:h("foreign value")}]})),/FIELD_EVIDENCE/);
+ assert.throws(()=>run(f.wire({...f.receipt,fields:[{...f.receipt.fields[0],purpose:"independent_research"}]})),/FIELD_EVIDENCE/);
+ assert.throws(()=>run(f.wire({...f.receipt,validUntilUtc:f.scope.issuedAtUtc})),/RECEIPT_CLOCK/);
+ assert.throws(()=>run(f.wire(),{...f.material,plannedRequestMs:0}),/TIMING_SCOPE/);
+ assert.throws(()=>run(f.wire(),{...f.material,buildAt:at=>({scope:{...f.scope,issuedAtUtc:at,populationQueryId:"foreign"},features:f.features})}),/MATERIAL_BINDING/);
+ assert.throws(()=>createPreReviewIssuer({...f.config,proofSigningKey:f.authority.privateKey,proofReviewerFingerprintSha256:f.config.authorityFingerprintSha256}),/DISTINCT_SIGNERS/);
+ assert.throws(()=>createPreReviewIssuer({...f.config,forbiddenSignerFingerprints:[f.config.authorityFingerprintSha256,...f.config.forbiddenSignerFingerprints.slice(1)]}),/DISTINCT_SIGNERS/);
+ const late=fixture({lead:1200});assert.throws(()=>createPreReviewIssuer(late.config)({permit:late.permit,material:late.material,authorityWire:late.wire()}),/TIMING_SCOPE/);
+});
+test("F048 S019: protected reviewer rejects uncommissioned and stopped work before source or archive access",async()=>{
+ const f=fixture();let reads=0,approved=false;const c=new AbortController(),review=createProductionPreReviewer({...f.config,sourcePool:{connect:async()=>{reads++;throw Error("forbidden")}},sourceReadTrust:{manifestSha256:f.permit.manifestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256},signal:c.signal,assertCommissioned:async()=>approved,readExactSignedLaneReceipt:async()=>{reads++;throw Error("forbidden")}});
+ assert.equal((await review(f.permit)).status,"PRE_REVIEW_HOLD");approved=true;c.abort();assert.equal((await review(f.permit)).status,"PRE_REVIEW_HOLD");assert.equal(reads,0);
+});
+
+
+test("F026/F048 W064 S008/S038: existing V0106 lane receipt exact archive rejects drift and never returns unacknowledged or expired custody",async()=>{
+ const f=fixture(),at=Date.parse(f.scope.issuedAtUtc),day=generateKeyPairSync("ed25519"),query=generateKeyPairSync("ed25519");
+ const dayFp=fingerprint(day.publicKey),queryFp=fingerprint(query.publicKey),trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:f.permit.manifestSha256,calendarSha256:h("calendar"),releaseSha256:h("release"),rightsSha256:f.permit.expectedReviewedSourceRightsSha256,dayReviewerFingerprintSha256:dayFp,dayReviewerPublicKeyPem:pem(day.publicKey),queryReviewerFingerprintSha256:queryFp};
+ const wire=f.wire(),bytes=Buffer.from(JSON.stringify(wire)),hash=x=>createHash("sha256").update(x).digest("hex");
+ const logicalPath="data-collection/phase5/frozen/p7review_"+hash(JSON.stringify(["PRE_LANE_RECEIPT",f.permit.runDayIndex,researchDigest(f.permit)]))+".json";
+ const base={logical_path:logicalPath,kind:"PHASE7_SIGNED_REVIEW",run_day_index:f.permit.runDayIndex,shard_index:1,reviewed_code_sha:trust.reviewedCodeSha,manifest_sha256:trust.manifestSha256,rights_sha256:trust.rightsSha256,review_wire_bytes:null,content_sha256:hash(bytes),external_review_sha256:hash(Buffer.from(wire.payloadBase64,"base64")),externally_reviewed_at_utc:new Date(f.receipt.reviewedAtUtc),committed_at_utc:new Date(at-5000),retention_not_after_utc:new Date(f.receipt.validUntilUtc),payload_bytes:bytes};
+ function setup({row=base,final=at+10,rollbackFail=false,installed=1,badRole=false}={}){
+  let reads=0,release=0;
+  const c={release(discard){assert.equal(discard,true);release++},async query(sql,args){
+   if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL"))return {};
+   if(sql==="ROLLBACK"){if(rollbackFail)throw Error("rollback lost");return {}}
+   if(sql.startsWith("SELECT current_database")){
+    const id={db:"neondb",ver:160016,ro:"on",replica:false,actor:badRole?"neondb_owner":"phase6_private_frozen_reader_v39",login:trust.expectedReaderSessionLogin,now:new Date(reads++?final:at),login_enabled:true,login_super:false,login_createrole:false,login_createdb:false,login_bypass:false,group_login:false,group_super:false,group_bypass:false};
+    for(let i=0;i<3;i++){id["acl_"+i+"_select"]=true;for(const p of ["insert","update","delete","truncate"])id["acl_"+i+"_"+p]=false;}
+    return {rowCount:1,rows:[id]};
+   }
+   if(sql.includes("FROM pg_constraint"))return {rowCount:1,rows:[{n:installed}]};
+   if(sql.includes("FROM phase6_private.frozen_native_packet_v39")){assert.deepEqual(args,[logicalPath,"PHASE7_SIGNED_REVIEW",65000]);assert.ok(sql.includes("retention_not_after_utc>clock_timestamp()"));return {rowCount:row?1:0,rows:row?[row]:[]}}
+   throw Error("unexpected SQL");
+  }};
+  const read=createProductionPreLaneArchive({pool:{connect:async()=>c},trust,policySha256:f.config.policySha256,authorityPublicKeyPem:f.config.authorityPublicKeyPem,authorityFingerprintSha256:f.config.authorityFingerprintSha256,proofReviewerFingerprintSha256:f.config.proofReviewerFingerprintSha256,forbiddenSignerFingerprints:[dayFp,queryFp,h("later"),h("post")]});
+  return {read,release:()=>release};
+ }
+ const ok=setup();assert.deepEqual(await ok.read(f.permit),wire);assert.equal(ok.release(),1);
+ for(const [options,error] of [[{row:null},/PRE_LANE_ARCHIVE_MISSING/],[{row:{...base,reviewed_code_sha:"b".repeat(40)}},/PRE_LANE_ARCHIVE_ROW/],[{row:{...base,external_review_sha256:h("wrong digest")}},/PRE_LANE_ARCHIVE_RECEIPT_DRIFT/],[{row:{...base,retention_not_after_utc:new Date(at),payload_bytes:null}},/PRE_LANE_ARCHIVE_CLOCK/],[{final:at-1},/PRE_LANE_ARCHIVE_FINAL_CLOCK/],[{final:Date.parse(f.receipt.validUntilUtc)},/PRE_LANE_ARCHIVE_FINAL_CLOCK/],[{installed:0},/PRE_LANE_ARCHIVE_SCHEMA/],[{badRole:true},/READER_ROLE/],[{rollbackFail:true},/rollback lost/]]){
+  const x=setup(options);await assert.rejects(()=>x.read(f.permit),error);assert.equal(x.release(),1);
+ }
+});
+
+
+test("F026/F048 S008/S038: PRE proof publisher requires distinct restricted pools and commissioned scope before checkout",async()=>{
+ const f=fixture(),day=generateKeyPairSync("ed25519"),query=generateKeyPairSync("ed25519");
+ const dayFp=fingerprint(day.publicKey),queryFp=fingerprint(query.publicKey);
+ const trust={independentStudyTrustPinsApproved:true,expectedReaderSessionLogin:"phase6_private_reader_login_fixture",expectedPublisherSessionLogin:"phase6_private_publisher_login_fixture",reviewedCodeSha:"a".repeat(40),manifestSha256:f.permit.manifestSha256,calendarSha256:h("calendar"),releaseSha256:h("release"),rightsSha256:f.permit.expectedReviewedSourceRightsSha256,dayReviewerFingerprintSha256:dayFp,dayReviewerPublicKeyPem:pem(day.publicKey),queryReviewerFingerprintSha256:queryFp};
+ let connections=0;
+ const pool=()=>({connect:async()=>{connections++;throw Error("forbidden checkout")}});
+ const c=new AbortController(),writerPool=pool(),readerPool=pool(),config={trust,policy:f.config.policy,policySha256:f.config.policySha256,authorityPublicKeyPem:f.config.authorityPublicKeyPem,authorityFingerprintSha256:f.config.authorityFingerprintSha256,proofReviewerFingerprintSha256:f.config.proofReviewerFingerprintSha256,proofReviewerPublicKeyPem:pem(f.reviewer.publicKey),forbiddenSignerFingerprints:[dayFp,queryFp,h("later"),h("post")],writerPool,readerPool,signal:c.signal,assertCommissioned:async()=>false};
+ const wire=createPreReviewIssuer(f.config)({permit:f.permit,material:f.material,authorityWire:f.wire()});
+ const publish=createProductionPreReviewPublisher(config);
+ assert.equal((await publish({kind:"PRE_PROOF",permit:f.permit,wire})).status,"PRE_REVIEW_PUBLISH_HOLD");
+ assert.throws(()=>createProductionPreReviewPublisher({...config,readerPool:writerPool}),/PUBLISHER_SCOPE/);
+ assert.throws(()=>createProductionPreReviewPublisher({...config,trust:{...trust,expectedPublisherSessionLogin:"neondb_owner"}}),/PUBLISHER_LOGIN/);
+ assert.throws(()=>createProductionPreProofReader({...config,pool:readerPool,proofReviewerPublicKeyPem:pem(f.authority.publicKey)}),/KEY_PIN/);
+ c.abort();assert.equal((await createProductionPreReviewPublisher({...config,assertCommissioned:async()=>true})({kind:"PRE_PROOF",permit:f.permit,wire})).status,"PRE_REVIEW_PUBLISH_HOLD");
+ assert.equal(connections,0);
+});
+
+test("W064/W065: automatic review refuses uncommissioned roster and invalid archive without issuing a replacement",async()=>{
+ const f=fixture(),signal=new AbortController().signal,scope={approvedCodeSha:"a".repeat(40),manifestSha256:f.permit.manifestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256,independentlyApprovedStandaloneProtocolSha256:h("standalone policy")};
+ const p={...f.permit,identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG",independentlyReviewedNativeTEvidenceSha256:h("native review"),maxPopulationStalenessSeconds:600,reviewedStandaloneLaterNoT24:{schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedProtocolSha256:scope.independentlyApprovedStandaloneProtocolSha256,reviewedOriginalResponseSha256:f.permit.expectedSourceResponseSha256,reviewedNativeTSemanticsSha256:h("native review"),missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true}};
+ const makeEntry=(permit,extra={})=>{const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-standalone-later-pre-asof-reviewed.v2",reviewedCodeSha:scope.approvedCodeSha,prePermit:permit,...extra}));return {bytes,packetSha256:createHash("sha256").update(bytes).digest("hex")}};
+ let reads=0,issued=0;
+ const entries=[makeEntry(p),makeEntry({...p,flightInstanceId:"leg:fixture:2"},{phase7FieldProof:null}),makeEntry({...p,flightInstanceId:"leg:fixture:3"}),makeEntry({...p,flightInstanceId:"leg:fixture:4"})];
+ const config={input:{readReviewedEntries:async()=>{reads++;return entries},authenticatePacket:async()=>({authenticated:true,validUntilMs:Date.parse(p.selectedTNativeUtc)-21600000})},scope,readExistingProof:async permit=>{if(permit.flightInstanceId.endsWith(":1"))throw Error("archive unverified");if(permit.flightInstanceId.endsWith(":3"))return {existing:true};return null},reviewer:async()=>{issued++;return {status:"PRE_REVIEW_ROSTER_EXPIRED",issued:0}},assertCommissioned:async()=>true,signal,limit:8};
+ assert.equal((await issueReviewedPreProofBatch({...config,assertCommissioned:async()=>false})).status,"PRE_REVIEW_HOLD");assert.equal(reads,0);
+ const result=await issueReviewedPreProofBatch(config);assert.equal(result.processed,3);assert.equal(result.alreadyVerified,1);assert.equal(result.unverified,2);assert.equal(result.issued,0);assert.equal(issued,1);
+ assert.equal(result.rejected,0);assert.equal(result.databaseWrites,0);
+ let snapshots=0;
+ const batched={...config,readExistingProof:async()=>{throw Error("no per-member fallback")},readExistingProofBatch:async permits=>{
+  snapshots++;assert.equal(permits.length,3);
+  return new Map([[researchDigest(permits[0]),"UNVERIFIED"],[researchDigest(permits[1]),"VERIFIED"],[researchDigest(permits[2]),"ABSENT"]]);
+ }};
+ const b=await issueReviewedPreProofBatch(batched);
+ assert.equal(snapshots,1);assert.equal(b.alreadyVerified,1);assert.equal(b.unverified,2);assert.equal(issued,2);
+ const unknown=await issueReviewedPreProofBatch({...batched,readExistingProofBatch:async()=>{throw Error("archive unavailable")}});
+ assert.equal(unknown.unverified,3);assert.equal(unknown.issued,0);assert.equal(issued,2);
+ const omitted=await issueReviewedPreProofBatch({...batched,readExistingProofBatch:async()=>new Map()});
+ assert.equal(omitted.unverified,3);assert.equal(issued,2);
+ const beforeReads=reads;
+ const firstHold=await issueReviewedPreProofBatch({...batched,assertCommissioned:async()=>{throw Error("fixture commissioning read unavailable")}});
+ assert.equal(firstHold.status,"PRE_REVIEW_COMMISSIONING_UNAVAILABLE");assert.equal(firstHold.issued,0);assert.equal(reads,beforeReads);
+ let checks=0;
+ const midHold=await issueReviewedPreProofBatch({...batched,assertCommissioned:async()=>{if(++checks===2)throw Error("fixture commissioning read unavailable");return true}});
+ assert.equal(midHold.status,"PRE_REVIEW_COMMISSIONING_UNAVAILABLE");assert.equal(midHold.issued,0);assert.equal(midHold.processed,0);
+ const next=await issueReviewedPreProofBatch(batched);
+ assert.equal(next.alreadyVerified,1);assert.equal(next.unverified,2);assert.equal(issued,3);
+});
+
+test("S024 W076: actual conditional proof requires exact signed prospective timing; historical floor stays 900s",()=>{
+ const f=fixture({conditional:true,lead:300}),protocol=h("fixture conditional protocol"),activeDailyPolicySha256=h("fixture daily policy");
+ const permit={...f.permit,reviewedProtocolAmendmentSha256:protocol},receipt={...f.receipt,permitSha256:researchDigest(permit)};
+ const now=Date.parse(f.scope.cutoffUtc)-600000,planned=f.material.plannedRequestMs,effective=planned-120000,expiry=Date.parse(f.scope.sourceExpiresAtUtc);
+ const material={...f.material,observedAtUtc:iso(now)};
+ const signer=generateKeyPairSync("ed25519"),activePins={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,legacyFirstRunDayIndex:5,legacyEffectiveUtc:iso(effective-86400000),validUntilUtc:iso(expiry+1000)};
+ const custodyBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.conditional-review-timing-future-custody.v1",manifestSha256:permit.manifestSha256,activePolicyCommitmentSha256:activeDailyPolicySha256,observedDbClockUtc:iso(effective-1000),runDayIndex:18,genesisAbsent:true,preparedQueryCount:0,preparationOpensUtc:iso(effective+1000),firstRequestUtc:iso(planned),lastServiceWindowEndUtc:iso(now+1200000)}));
+ const reviewBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.prospective-conditional-review-timing.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,futureCustodySha256:h(custodyBytes),firstEligibleRunDayIndex:18,effectiveUtc:iso(effective),validUntilUtc:iso(expiry),minimumReviewLeadSeconds:300,independentTimingReviewSha256:h("fixture reviewed timing")}));
+ const prospectiveConditionalReview={reviewBytes,signature:sign(null,conditionalReviewTimingPreimage(reviewBytes),signer.privateKey),reviewerPublicKey:signer.publicKey,expectedReviewerFingerprintSha256:fingerprint(signer.publicKey),activePins,custodyBytes,expectedCustodySha256:h(custodyBytes)};
+ const config={...f.config,activeDailyPolicySha256,conditionalProtocolSha256:protocol},input={permit,material,authorityWire:f.wire(receipt)};
+ assert.throws(()=>createPreReviewIssuer(config)(input),/TIMING_SCOPE/);
+ const signedConfig={...config,prospectiveConditionalReview},issue=createPreReviewIssuer(signedConfig);
+ assert.ok(issue(input).signatureBase64);
+ assert.throws(()=>issue({...input,material:{...material,observedAtUtc:iso(Date.parse(f.scope.cutoffUtc)-300000)}}),/TIMING_SCOPE/);
+ assert.throws(()=>issue({...input,material:{...material,plannedRequestMs:effective-1}}),/TIMING_SCOPE/);
+ for(const bad of [{activeDailyPolicySha256:h("different daily policy")},{conditionalProtocolSha256:h("different protocol")},{prospectiveConditionalReview:{...prospectiveConditionalReview,signature:Buffer.alloc(64)}}]){
+  assert.throws(()=>createPreReviewIssuer({...signedConfig,...bad})(input),/CONDITIONAL_TIMING_PROFILE_INVALID/);
+ }
+ const profile=bindConditionalReviewTiming(prospectiveConditionalReview,activePins);
+ const scope={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:now,plannedRequestMs:planned};
+ assert.equal(conditionalReviewFloorMs(profile,scope),300000);
+ assert.equal(conditionalReviewFloorMs(profile,{...scope,runDayIndex:17}),900000);
+ assert.equal(conditionalReviewFloorMs({...profile},scope),900000);
+ assert.equal(conditionalReviewFloorMs(profile,{...scope,reviewedAtMs:expiry}),900000);
+ const nativeF=fixture({lead:300});
+ assert.ok(createPreReviewIssuer({...nativeF.config,prospectiveConditionalReview})({permit:nativeF.permit,material:nativeF.material,authorityWire:nativeF.wire()}).signatureBase64);
+});

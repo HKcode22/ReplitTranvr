@@ -218,9 +218,6 @@ jobs:
           test -z "$V39_DATABASE_RUNTIME_URL"
           test "$V39_P5_CHILD_CONFIRM" = 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'
           if [[ "$P6_PRIVATE_SOURCE_TRANSPORT_INPUT" == stored ]]; then
-            # Production stored SOURCE must preserve PRE, never fall back to audit-only.
-            test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1
-            test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1
             test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1
             test -n "$P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64"
             test "$REGISTRY_FILE" = PRIVATE_STORED
@@ -289,11 +286,34 @@ jobs:
           cache: npm
       - id: pre_actor_dependencies
         run: npm ci --include=dev --no-audit --no-fund
-      # Separate step-scoped secrets, exact pinned code and one ephemeral
-      # OS/runner trust boundary. Before any paid GET in the autonomous
-      # native mode, real restricted actors and V0106 custody must be ready.
+      - name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child
+        id: original_source
+        if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' }}
+        shell: bash
+        env:
+          REGISTRY_FILE: ${{ inputs.signed_registry_file }}
+          RELEASE_FILE: ${{ inputs.frozen_release_file }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ inputs.private_transport == 'stored' && secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 || '' }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ inputs.private_transport == 'stored' && vars.UV022_PROTECTED_ROLE_PLAN_SHA256 || '' }}
+          # Public approved recipe only: this step receives no PRE policy,
+          # reviewer key or publisher credential. Legacy static transport
+          # retains its original environment and admission.
+          P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ inputs.private_transport == 'stored' && vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 || '' }}
+          P6_PHASE5B_DERIVATION_LEGACY_SELECTOR: ${{ vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || '' }}
+          P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA || '' }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
+          echo 'P6_SIGNED_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_RETURNED_NOT_PROVIDER_RECEIPT_NO_PRE_POST_CLAIM'
+      # Independent PRE roles remain scoped and are checked before their
+      # own work, never as a precondition of paid SOURCE custody.
       - name: Preflight independent PRE lane role (no provider, no DB writes)
-        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1')) }}
+        id: pre_lane_started
+        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true')) }}
         env:
           P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64 || '' }}
           P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256 || '' }}
@@ -339,7 +359,7 @@ jobs:
           if [[ "$V39_P5_CHILD_CONFIRM" != ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER ]]; then test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1; fi
           node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase7_local_pre_evidence_roles_v39.ts start lane
       - name: Preflight independent PRE proof role (no provider, no DB writes)
-        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1')) }}
+        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true')) }}
         env:
           P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64 || '' }}
           P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256 || '' }}
@@ -374,7 +394,7 @@ jobs:
           set +x
           node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase7_local_pre_evidence_roles_v39.ts start proof
       - name: Preflight independent PRE publisher role (no provider, no DB writes)
-        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1')) }}
+        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true')) }}
         env:
           P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_BASE64 || '' }}
           P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256: ${{ vars.P6_CONDITIONAL_POST_RECEIPTS_APPROVED == '1' && secrets.P6_STANDALONE_T6_SCHEDULE_POLICY_SHA256 || '' }}
@@ -401,8 +421,8 @@ jobs:
           set -Eeuo pipefail
           set +x
           npx --no-install tsx scripts/v39_phase7_local_pre_evidence_roles_v39.ts start publisher
-      - name: Validate native PRE publication readiness BEFORE SOURCE (NONPAID)
-        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET') }}
+      - name: Validate native PRE publication readiness before PRE work (NONPAID)
+        if: ${{ success() && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true')) }}
         # Mutually exclusive with audit-only. Never expose the private
         # reviewer keys or publisher credential to the original paid step.
         env:
@@ -445,27 +465,6 @@ jobs:
           set +x
           test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL"
           node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_stored_source_postcommit_native_later_v39.mjs --preflight
-      - name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child
-        id: original_source
-        if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' }}
-        shell: bash
-        env:
-          REGISTRY_FILE: ${{ inputs.signed_registry_file }}
-          RELEASE_FILE: ${{ inputs.frozen_release_file }}
-          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
-          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
-          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
-          # Public approved recipe only: this step receives no PRE policy,
-          # reviewer key or publisher credential. Legacy static transport
-          # retains its original environment and admission.
-          P6_PHASE5B_DERIVATION_APPROVAL_BASE64: ${{ inputs.private_transport == 'stored' && vars.P6_PHASE5B_CONDITIONAL_DERIVATION_APPROVAL_BASE64 || '' }}
-          P6_PHASE5B_DERIVATION_LEGACY_SELECTOR: ${{ vars.P6_PHASE5B_CONDITIONAL_ACTIVE_PROTOCOL_SHA256 || '' }}
-          P6_PHASE5B_DERIVATION_EXECUTABLE_SHA: ${{ vars.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA || '' }}
-        run: |
-          set -Eeuo pipefail
-          set +x
-          node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
-          echo 'P6_SIGNED_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_RETURNED_NOT_PROVIDER_RECEIPT_NO_PRE_POST_CLAIM'
       - name: Independently read actual committed native candidates (NONPAID, no signing)
         if: ${{ success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && inputs.private_transport == 'stored' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED != '1' && steps.original_source.outputs.source_no_content != 'true' }}
         # Same runner, new process, blank provider/app/write-role credentials.
@@ -539,7 +538,7 @@ jobs:
 
       - name: Stop private PRE role processes and verify scratch cleanup
         # No local role can start until dependencies are installed.
-        if: ${{ always() && steps.pre_actor_dependencies.outcome == 'success' && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1')) }}
+        if: ${{ always() && steps.pre_actor_dependencies.outcome == 'success' && (steps.pre_lane_started.outcome == 'success' || steps.pre_lane_started.outcome == 'failure') && inputs.private_transport == 'stored' && (inputs.confirm == 'ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER' || (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1')) }}
         env:
           V39_PHASE6_PROCESS_ARMED: '0'
           P6_PHASE7_PRE_SAME_RUNNER_HANDOFF_APPROVED: ${{ secrets.P6_PHASE7_PRE_SAME_RUNNER_HANDOFF_APPROVED }}

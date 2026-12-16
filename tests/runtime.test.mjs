@@ -1,0 +1,162 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {productionActors,parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
+import {assembleProductionRuntime,runProductionCollector,summarizeRuntimeResult} from "../server/collection/runtime.mjs";
+import {createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane} from "../server/collection/production.mjs";
+const hash=x=>createHash("sha256").update(x).digest("hex");
+const host="ep-reviewed-fixture.us-east-1.aws.neon.tech",pin=hash(host+"/neondb"),login=productionActors.SOURCE.login;
+test("W064/S019: supervisor builds optional independent PRE review without a new core gate",()=>{
+ const signal=new AbortController().signal,plan=assembleProductionRuntime({source:{},preReview:{intervalMs:100,createTick:s=>{assert.equal(s,signal);return async()=>({status:"NO_DUE_WORK",providerCalls:0})}},signal});
+ assert.deepEqual(Object.keys(plan.lanes),["PRE_REVIEW"]);
+ assert.equal(plan.readiness.SOURCE,"CONFIGURATION_HELD");
+ assert.equal(plan.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(plan.configuredCore,0);assert.equal(plan.coreExpected,8);
+ assert.equal(plan.releaseReady,false);
+});
+test("C009: scoped TLS URLs refuse app login, endpoint drift, disabled TLS, role confusion and injection",()=>{
+ const raw="postgresql://"+login+":fixture-only@"+host+"/neondb?sslmode=require",base={actor:"SOURCE",raw,endpointSha256:pin};
+ const a=parseRestrictedDatabaseUrl(base);
+ assert.equal(a.config.ssl.rejectUnauthorized,true);assert.equal(a.config.ssl.servername,host);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw.replace(login,"neondb_owner")}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,endpointSha256:"0".repeat(64)}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw.replace("require","disable")}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw+"&options=-crole%3Dneondb_owner"}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,raw:raw+"&sslmode=verify-full"}),/REFUSED/);
+ assert.throws(()=>parseRestrictedDatabaseUrl({...base,actor:"POST_RESERVE"}),/REFUSED/);
+});
+function roleClient(change={}){
+ const group=productionActors.SOURCE.group;let effective=login;const calls=[];
+ const one=x=>({rowCount:1,rows:[x]});
+ const c={query:async(sql,args)=>{
+  calls.push(sql);
+  if(sql.startsWith("SELECT current_database"))return one({db:"neondb",actor:effective,login,ver:160016,replica:false,can_login:true,tls:true,superuser:false,create_role:false,create_db:false,bypass:false,replication:false,inherits:false,...change.identity});
+  if(sql.includes("FROM pg_catalog.pg_auth_members"))return one({target:group,set_option:true,inherit_option:false,admin_option:false,...change.membership});
+  if(sql.startsWith("SELECT rolname,rolcanlogin"))return one({rolname:group,rolcanlogin:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,rolinherit:false});
+  if(sql.includes("pg_has_role"))return {rows:[...new Set(Object.values(productionActors).map(x=>x.group))].map(rolname=>({rolname,can_set:rolname===group||rolname===change.other,inherits:false}))};
+  if(sql==="SET ROLE "+group){effective=group;return {}}
+  throw Error("unexpected SQL");
+ }};return {c,calls};
+}
+test("C009: actual restricted role switch requires exact membership, TLS and no reachable peer role",async()=>{
+ let x=roleClient();assert.equal((await verifyRestrictedSession(x.c,{actor:"SOURCE"})).tlsVerified,true);
+ assert.equal(x.calls.filter(s=>s.startsWith("SET ROLE")).length,1);
+ for(const change of [{identity:{tls:false}},{identity:{superuser:true}},{membership:{admin_option:true}},{membership:{inherit_option:true}},{other:productionActors.PRE.group}]){
+  x=roleClient(change);await assert.rejects(verifyRestrictedSession(x.c,{actor:"SOURCE"}));
+  assert.equal(x.calls.filter(s=>s.startsWith("SET ROLE")).length,0);
+ }
+});
+test("C009: contract proof checks exact function body, security and role ACL without mutation",async()=>{
+ const calls=[],signature="clean.fixture(text)",body="SELECT 1",relation="clean.fixture",owner="fixture_owner";
+ const pool={connect:async()=>({release:x=>assert.equal(x,true),query:async(sql)=>{
+  calls.push(sql);if(sql.includes("pg_proc"))return {rows:[{sig:signature,owner,body,definer:true,execute:true,public_execute:false}]};
+  if(sql.includes("pg_class"))return {rows:[{rel:relation,select:true,insert:false,update:false,delete:false,truncate:false}]};return {};
+ }})};
+ const cfg={pool,functions:[{signature,bodySha256:hash(body),securityDefiner:true,execute:true,owner}],tables:[{relation,select:true,insert:false,update:false,delete:false,truncate:false}]};
+ assert.equal((await inspectRestrictedContracts(cfg)).status,"RESTRICTED_CONTRACTS_MATCH");
+ assert.equal((await inspectRestrictedContracts({...cfg,functions:[{...cfg.functions[0],bodySha256:hash("other")}]})).status,"RESTRICTED_CONTRACTS_MISMATCH");
+ assert.ok(calls.every(s=>/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(s)));
+ assert.equal(calls.filter(s=>s==="ROLLBACK").length,2); // one per successful snapshot, not two
+});
+test("S040/C009: runtime assembly keeps independently configured primary retention despite broken paid/private config",async()=>{
+ const c=new AbortController(),p={connect:async()=>{throw Error("uncommissioned must not connect")}},q={connect:p.connect};
+ const retention={primary:{writer:p,reader:q,assertCommissioned:async()=>false,limit:32,maxBatches:2,intervalMs:100},private:{}};
+ const plan=assembleProductionRuntime({source:{},retention,signal:c.signal});
+ assert.deepEqual(Object.keys(plan.lanes),["PRIMARY_RETENTION"]);
+ assert.equal(plan.readiness.SOURCE,"CONFIGURATION_HELD");assert.equal(plan.readiness.PRIVATE_RETENTION,"CONFIGURATION_HELD");assert.equal(plan.readiness.POST_SETTLE,"NOT_CONNECTED");
+ assert.equal((await plan.lanes.PRIMARY_RETENTION.tick()).status,"EXPIRY_COMMISSIONING_REQUIRED");
+ const reports=[];
+ const run=await runProductionCollector({configuration:{source:{},retention},signal:c.signal,sessionDeadlineMs:1000,report:x=>{reports.push(x);c.abort()}});
+ assert.equal(run.status,"RUNTIME_SESSION_STOPPED");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+});
+test("C009: report contains aggregate status only, not private bytes, identifiers or arbitrary error",()=>{
+ const x=summarizeRuntimeResult("POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,secret:"fixture",privateOriginal:{id:"secret"},outcomes:{PROVIDER_NO_CONTENT:2,"secret id":1}});
+ assert.deepEqual(x,{lane:"POST_ACQUIRE",status:"POST_ACQUISITION_TICK_COMPLETE",processed:3,captured:1,outcomes:{PROVIDER_NO_CONTENT:2}});
+});
+test("W069/S039: acquisition requires signed routes, not optional settlement handoff; denied commissioning before connecting",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("must not connect")}}),signal=new AbortController().signal;
+ const config={sourcePool:pool(),reviewPool:pool(),reservePool:pool(),credential:"fixture",githubRunId:"123456",intervalMs:100,limit:2,parallelism:1,signal,readReviewedRoutes:async()=>{throw Error("must not read")},liveAdmission:async()=>false,assertCommissioned:async()=>false,recordOutcomeOnce:async()=>{},consumeVerifiedCapture:async()=>{}};
+ assert.throws(()=>createProductionDetachedPostLane({...config,readReviewedRoutes:undefined}),/DETACHED_LANE_SCOPE/);
+ assert.equal((await createProductionDetachedPostLane({...config,consumeVerifiedCapture:undefined}).tick()).status,"POST_COMMISSIONING_REQUIRED");
+ assert.throws(()=>createProductionDetachedPostLane({...config,consumeVerifiedCapture:true}),/DETACHED_LANE_SCOPE/);
+ assert.equal((await createProductionDetachedPostLane(config).tick()).status,"POST_COMMISSIONING_REQUIRED");
+});
+
+test("F048: staged receipt/proof SQL is one transaction with intact exact digest and run fences",()=>{
+ const sql=readFileSync(new URL("../migrations/staged/V0130__phase5_http_non200_receipt_v39.sql",import.meta.url),"utf8");
+ assert.equal((sql.match(/^BEGIN;$/gm)||[]).length,1);
+ assert.equal((sql.match(/^COMMIT;$/gm)||[]).length,1);
+ // A non-200 receipt is an immutable original-attempt fact: a DELETE or
+ // UPDATE could erase the evidence needed to prevent retrospective replay.
+ assert.match(sql,/CREATE TRIGGER phase5_http_non200_immutable_v39 BEFORE UPDATE OR DELETE ON clean\.phase5_http_non200_receipt_v39/);
+ const proof=sql.slice(sql.indexOf("CREATE FUNCTION clean.read_phase5_detached_reservation_proof_v39"));
+ for(const name of ["p_manifest","p_request","p_rights","p_price","p_token","p_context","p_budget"])assert.ok(proof.includes(name+" !~ '^[a-f0-9]{64}$'"));
+ assert.ok(proof.includes("p_run !~ '^[0-9]{5,25}$' OR p_run='00000'"));
+ assert.ok(proof.includes("REVOKE ALL ON FUNCTION clean.read_phase5_detached_reservation_proof_v39"));
+ assert.ok(!/^GRANT /m.test(sql));
+});
+
+test("W068/W075 S039: recovery has no paid or settlement prerequisite; denied commissioning precedes read",async()=>{
+ const c=new AbortController(),p={connect:async()=>{throw Error("must not connect")}};
+ const config={sourcePool:p,assertCommissioned:async()=>false,readReviewedRoutes:async()=>{throw Error("must not read")},signal:c.signal,intervalMs:100,limit:8};
+ const lane=createProductionDetachedPostRecoveryLane(config);
+ assert.equal((await lane.tick()).status,"POST_RECOVERY_COMMISSIONING_REQUIRED");
+ c.abort();assert.equal((await lane.tick()).status,"COLLECTION_STOPPED");
+ assert.throws(()=>createProductionDetachedPostRecoveryLane({...config,readReviewedRoutes:undefined}),/DETACHED_RECOVERY_LANE_SCOPE/);
+});
+
+test("F003/F017/F048: runtime reports exact HTTP counts separately from recovered receipts, no raw response data",()=>{
+ const result={status:"COLLECTION_TICK_COMPLETE",non200HttpStatusCounts:{"204":2,"401":1,"403":1,"429":3,"503":4,"200":9,"600":9,"099":9,"secret":5,"502":-1},recoveredNon200HttpStatusCounts:{"503":1,"200":1},unacknowledgedOutcomes:1};
+ const safe=summarizeRuntimeResult("SOURCE",result);
+ assert.deepEqual(safe.non200HttpStatusCounts,{"204":2,"401":1,"403":1,"429":3,"503":4});
+ assert.deepEqual(safe.recoveredNon200HttpStatusCounts,{"503":1});
+ assert.equal(safe.unacknowledgedOutcomes,1);
+});
+
+
+// F034/F041/W069/S019/S039: a failure before any detached reservation or
+// provider action is a known, retryable read-only hold, not a dead lane.
+test("detached acquisition and recovery survive transient preflight failures without replay",async()=>{
+ for(const mode of ["POST","POST_RECOVERY"]){
+  let approvals=0,connections=0,reads=0,routeReads=0;
+  const signal=new AbortController().signal;
+  const clock=new Date("2026-12-15T04:00:00.000Z");
+  const sourcePool={connect:async()=>{
+   if(++connections===1)throw Error("temporary connection outage");
+   return {release(){},query:async(sql)=>{
+    assert.ok(/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(sql),sql);
+    if(sql.includes("current_database()"))return {rowCount:1,rows:[{
+     db:"neondb",role:productionActors.SOURCE.group,login:productionActors.SOURCE.login,
+     ro:"on",ver:160000,now:clock,rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false
+    }]};
+    return {rowCount:0,rows:[]};
+   }};
+  }};
+  const forbidden=async()=>{assert.fail("preflight attempted a paid operation")};
+  const config={sourcePool,signal,intervalMs:10,limit:1,
+   assertCommissioned:async()=>{if(++approvals===1)throw Error("temporary commissioning read failure");return true},
+   readReviewedRoutes:async({observedAtUtc})=>{
+    routeReads++;assert.equal(observedAtUtc,clock.toISOString());
+    if(++reads===1)throw Error("temporary archive outage");
+    return [];
+   }};
+  const lane=mode==="POST"?createProductionDetachedPostLane({...config,
+   reviewPool:{connect:forbidden},reservePool:{connect:forbidden},credential:"fixture",githubRunId:"123456",
+   parallelism:1,liveAdmission:forbidden,recordOutcomeOnce:forbidden,requestImpl:forbidden
+  }):createProductionDetachedPostRecoveryLane(config);
+  assert.equal((await lane.tick()).status,mode+"_COMMISSIONING_UNAVAILABLE");
+  assert.equal(connections,0);assert.equal(routeReads,0);
+  assert.equal((await lane.tick()).status,mode+"_CLOCK_UNAVAILABLE");
+  assert.equal(routeReads,0);
+  assert.equal((await lane.tick()).status,mode+"_SELECTION_UNAVAILABLE");
+  assert.equal((await lane.tick()).status,"NO_DUE_WORK");
+  assert.equal(routeReads,2);
+ }
+});
+
+test("C009: required runtime inventory includes detached recovery and settlement, not only paid and retention",()=>{
+ const x=assembleProductionRuntime({signal:new AbortController().signal});
+ assert.equal(x.coreExpected,8);assert.equal(x.configuredCore,0);
+ assert.equal(x.readiness.POST_RECOVER,"NOT_CONNECTED");assert.equal(x.readiness.POST_SETTLE,"NOT_CONNECTED");assert.equal(x.releaseReady,false);
+});

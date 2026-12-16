@@ -1,0 +1,104 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
+import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
+import {cfg as policyFixture} from "./packet-fixture.mjs";
+import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "../server/collection/pre-queue.mjs";
+test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
+ let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
+ const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
+ const cfg={owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120};
+ const r=await queue.claim([{bytes:Buffer.from("untrusted"),packetSha256:"a".repeat(64)}],cfg);
+ assert.equal(r.status,"NO_DUE_WORK");assert.equal(r.rejected,1);assert.equal(calls,0);
+ await assert.rejects(queue.preserve({}),/UNKNOWN_CLAIM/);
+ await assert.rejects(queue.claim([],{...cfg,limit:3}),/CLAIM_SCOPE/);
+ c.abort();const tick=createProductionPreTick({queue,readReviewedEntries:async()=>{throw Error("forbidden")},...cfg,signal:c.signal});
+ assert.equal((await tick()).status,"PRE_STOPPED");assert.equal(calls,0);
+});
+test("F026/F048 S019: independent PRE wake reports uncertain member separately and continues verified peer",async()=>{
+ let reads=0;const queue={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{if(n===1)throw Error("uncertain");return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true}}};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>{reads++;return []},owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+ const r=await tick();assert.equal(reads,1);assert.equal(r.processed,2);assert.equal(r.verified,1);assert.equal(r.outcomes.PRE_EXECUTION_UNKNOWN_NO_REPLAY,1);assert.equal(r.outcomes.PRE_FRAGMENT_VERIFIED,1);
+});
+
+test("F026/F048 S019: conflicting authenticated PRE packets never select either version",async()=>{
+ const H=x=>x.repeat(64),hash=b=>createHash("sha256").update(b).digest("hex"),scope={manifestSha256:H("a"),rightsSha256:H("b"),approvedCodeSha:"c".repeat(40)};
+ function packet(variant){const bytes=Buffer.from(JSON.stringify({schema:"v39.phase5.github-native-t24-pre-witness-reviewed.v1",reviewedCodeSha:scope.approvedCodeSha,witnessReview:{variant},prePermit:{manifestSha256:scope.manifestSha256,queryDigestSha256:H("d"),flightInstanceId:"leg:test:12345",horizon:"T-24h",selectedTNativeUtc:"2026-12-17T00:00:00.000Z",expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:H("e"),expectedReviewedSourceRightsSha256:scope.rightsSha256,maxPopulationStalenessSeconds:3600,runDayIndex:18,independentlyReviewedNativeTEvidenceSha256:H("f"),identityEvidenceTier:"PROVIDER_NATIVE_OPERATING_LEG"}}));return {bytes,packetSha256:hash(bytes)}}
+ let opened=0;const pool={connect:async()=>{opened++;throw Error("forbidden")}};
+ const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope,authenticatePacket:async()=>true,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:new AbortController().signal});
+ const r=await queue.claim([packet(1),packet(2),packet(1)],{owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});
+ assert.equal(r.status,"NO_DUE_WORK");assert.equal(r.conflictingMembers,1);assert.equal(r.rejected,3);assert.equal(opened,0);
+ const noTrust=await queue.claim([packet(1)],{owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120});assert.equal(noTrust.status,"PRE_REVIEW_UNAVAILABLE");assert.equal(noTrust.claimed,0);assert.equal(opened,0);
+});
+
+test("F026/F048 W065 S029: existing independent Ed25519 field proof binds real values and preserves optional missingness",()=>{
+ const keys=generateKeyPairSync("ed25519"),input=structuredClone(policyFixture);
+ input.dispositions=input.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ input.review.dispositionsSha256=researchDigest(input.dispositions);
+ const policy=loadPacketBPolicy(input,researchDigest(input.review));
+ const verify=createPreFieldProofVerifier({policySha256:policy.reviewSha256,reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),reviewerFingerprintSha256:createHash("sha256").update(keys.publicKey.export({type:"spki",format:"der"})).digest("hex")});
+ const permit={manifestSha256:policy.review.manifestSha256,expectedReviewedSourceRightsSha256:policy.review.rightsSha256,horizon:"T-6h",selectedTNativeUtc:"2026-12-17T12:00:00.000Z"};
+ const feature={featureName:"origin_icao",value:"WSSS",informationAvailableAt:new Date("2026-12-17T05:40:00.000Z"),source:"AERODATABOX_FIDS",sourceVersion:"fixture"};
+ const proof={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,policySha256:policy.reviewSha256,permitSha256:researchDigest(permit),issuedAtUtc:"2026-12-17T05:45:00.000Z",validUntilUtc:"2026-12-17T06:00:00.000Z",fields:[{field:"origin_icao",selectedFeatureSha256:selectedPreFeatureDigest(feature),independentEvidenceSha256:researchDigest("synthetic proof")}]};
+ const wire=x=>{const bytes=Buffer.from(JSON.stringify(x));return {payloadBase64:bytes.toString("base64"),signatureBase64:sign(null,bytes,keys.privateKey).toString("base64")}};
+ const v=verify({permit,policy,wire:wire(proof)}),issued="2026-12-17T05:57:00.000Z",expiry="2026-12-17T07:00:00.000Z";
+ assert.deepEqual(v.bindFeatures([feature,{featureName:"origin_metar_wind_kt",value:null}],issued,expiry),{separatelyVerifiedFields:["origin_icao"]});
+ assert.throws(()=>v.bindFeatures([{...feature,value:"KJFK"}],issued,expiry),/SELECTED_VALUE_DRIFT/);
+ assert.throws(()=>v.bindFeatures([feature],"2026-12-17T06:00:00.000Z",expiry),/LIVE_WINDOW/);
+ assert.throws(()=>v.bindFeatures([feature],issued,"2026-12-17T05:59:00.000Z"),/LIVE_WINDOW/);
+ assert.throws(()=>verify({permit:{...permit,horizon:"T-90m"},policy,wire:wire(proof)}),/PERMIT/);
+ assert.throws(()=>verify({permit,policy,wire:{...wire(proof),signatureBase64:Buffer.alloc(64).toString("base64")}}),/SIGNATURE/);
+ assert.throws(()=>verify({permit,policy,wire:wire({...proof,fields:[...proof.fields,...proof.fields]})}),/PERMIT/);
+});
+
+
+test("F026/W065: T24 witness review is exact and cannot substitute a later or conditional identity",()=>{
+ const H=x=>x.repeat(64),p={horizon:"T-24h",flightInstanceId:"leg:p5v1:fixture",expectedRestrictedPreWriterRole:"phase5_fids_pre_writer_prod_20261107",expectedSourcePopulationQueryId:"12345678-1234-4234-9234-123456789012",expectedSourceResponseSha256:H("a"),queryDigestSha256:H("b"),reviewedFrameSha256:H("c"),reviewedConfigSha256:H("d"),selectedTNativeUtc:"2026-12-17T00:00:00.000Z",selectedTConfig:{verifiedProviderNativeSchedule:true,milestone:"departure.scheduledTime.utc",version:"v1",artifactHash:H("e")}};
+ const w={expectedWitnessOnlyRole:"phase5_fids_t24_witness_prod_20261107",flightInstanceId:p.flightInstanceId,sourcePopulationQueryId:p.expectedSourcePopulationQueryId,expectedSourceResponseSha256:p.expectedSourceResponseSha256,expectedSourceQueryDigestSha256:p.queryDigestSha256,expectedFrameSha256:p.reviewedFrameSha256,expectedConfigSha256:p.reviewedConfigSha256,selectedTNativeUtc:p.selectedTNativeUtc,expectedT24CutoffUtc:"2026-12-16T00:00:00.000Z",expectedSelectedTVersion:p.selectedTConfig.milestone+":"+p.selectedTConfig.version+":"+p.selectedTConfig.artifactHash};
+ assert.equal(verifyT24WitnessReview(p,w),true);
+ assert.throws(()=>verifyT24WitnessReview(p,{...w,expectedT24CutoffUtc:"2026-12-16T00:00:01.000Z"}),/T24_WITNESS_SCOPE/);
+ assert.throws(()=>verifyT24WitnessReview(p,{...w,expectedWitnessOnlyRole:p.expectedRestrictedPreWriterRole}),/T24_WITNESS_SCOPE/);
+ assert.throws(()=>verifyT24WitnessReview(p,{...w,reviewedConditionalProtocolSha256:H("f")}),/T24_WITNESS_PROTOCOL/);
+ assert.throws(()=>verifyT24WitnessReview({...p,horizon:"T-6h"},w),/T24_WITNESS_SCOPE/);
+});
+
+test("F048/W065: verified science, witness and queue acknowledgement are separate counters",async()=>{
+ const q={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>n===1?{status:"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:true,queueAcknowledged:false}:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:true}};
+ const tick=createProductionPreTick({queue:q,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+ const result=await tick();assert.equal(result.verified,2);assert.equal(result.t24WitnessVerified,1);assert.equal(result.queueAcknowledged,1);assert.equal(result.verifiedWithoutQueueAck,1);
+});
+
+// Metadata pins do not activate anything: exact DB match is a separate
+// precondition of the actual queue adapter. Historical/default = 180s.
+test("W076/S024: existing prospective execution profile is distinct from review lead and strictly manifest-bound",async()=>{
+ const {bindProspectiveExecutionProfile,preExecutionWindowMs}=await import("../server/collection/policy.mjs");
+ const h=x=>createHash("sha256").update(x).digest("hex"),scope={manifestSha256:h("manifest")};
+ const profile={...scope,protocolSha256:h("protocol"),policySha256:h("policy"),reviewSha256:h("review"),reviewerFingerprintSha256:h("reviewer")};
+ const p=bindProspectiveExecutionProfile(profile,scope);
+ assert.deepEqual(["T-24h","T-6h","T-90m"].map(h=>preExecutionWindowMs(h,p)),[900000,900000,300000]);
+ assert.deepEqual(["T-24h","T-6h","T-90m"].map(h=>preExecutionWindowMs(h,null)),[180000,180000,180000]);
+ assert.throws(()=>bindProspectiveExecutionProfile({...profile,manifestSha256:h("foreign")},scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
+ assert.throws(()=>bindProspectiveExecutionProfile({...profile,reviewLeadSeconds:300},scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
+ assert.throws(()=>bindProspectiveExecutionProfile(null,scope),/PROSPECTIVE_EXECUTION_PROFILE_SCOPE/);
+ profile.policySha256=h("drift");assert.notEqual(p.policySha256,profile.policySha256);
+});
+
+
+test("F026 F048 S019: production PRE preserves verified peers and labels malformed attempted results as partial",async()=>{
+ for(const malformed of [null,undefined,{}, {status:"invalid status"},{status:"PRE_FRAGMENT_VERIFIED",queueAcknowledged:true}]){
+  let attempted=[];
+  const queue={claim:async()=>({claimed:2,selected:2,privateClaims:[1,2]}),preserve:async n=>{attempted.push(n);return n===1?malformed:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}};
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+  const r=await tick();assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(r.verified,1);assert.equal(r.queueAcknowledged,1);
+  assert.deepEqual(r.outcomes,{PRE_EXECUTION_UNKNOWN_NO_REPLAY:1,PRE_FRAGMENT_VERIFIED:1});assert.deepEqual(attempted,[1,2]);
+ }
+});
+test("F048 S019: sparse PRE selection and malformed claimed roster do not invoke preservation",async()=>{
+ let claims=0,writes=0,entries=Array(1),selected={claimed:2,privateClaims:[1]};
+ const queue={claim:async()=>{claims++;return selected},preserve:async()=>{writes++;throw Error("forbidden")}};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>entries,owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+ assert.equal((await tick()).status,"PRE_SELECTION_INVALID");assert.equal(claims,0);
+ entries=[];assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(claims,1);
+ selected={claimed:2,privateClaims:[1,1]};assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+});

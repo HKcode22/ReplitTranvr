@@ -1,0 +1,274 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
+import {isAcknowledgedSourceNoContent} from "../scripts/uv022-source-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
+const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
+const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
+const load=roles=>{const b=raw(roles);return loadProtectedRolePlan(b,sha(b))};
+
+test("W064/S019/F048: signed proof reaches existing publisher with no private report",async()=>{
+ const signal=new AbortController().signal,entries=[],wire={payloadBase64:"signed-fixture",signatureBase64:"fixture-signature"};
+ const issued=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{reviewed:"fixture"},wire}],enumerable:false});
+ const tick=createProtectedPreReviewPublicationTick({issue:async()=>issued,publish:async x=>{entries.push(x);return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1}},signal,limit:4});
+ const out=await tick();
+ assert.equal(out.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");assert.equal(out.issued,1);assert.equal(out.published,1);
+ assert.equal(out.insertAttempts,1);assert.equal(out.providerCalls,0);assert.equal(out.scientificPreVerified,false);
+ assert.deepEqual(entries[0],[{mode:"PUBLISH",kind:"PRE_PROOF",permit:{reviewed:"fixture"},wire}]);
+ assert.ok(!JSON.stringify(out).includes("signed-fixture"));
+});
+test("S019: a verified individual publication cannot conceal an unrelated rejected or unverified peer",async()=>{
+ const signal=new AbortController().signal;
+ const issue={status:"PRE_REVIEW_SWEEP_PARTIAL",selected:2,issued:1,unverified:1,rejected:0};
+ Object.defineProperty(issue,"privateProofs",{value:[{kind:"PRE_PROOF",permit:{},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}}]});
+ const out=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1,unverified:0,rejected:0}),signal,limit:4})();
+ assert.equal(out.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
+ assert.equal(out.published,1);assert.equal(out.unverified,1);
+ const noPublish=async()=>{throw Error("NO_PUBLICATION_FOR_HELD_PEERS")};
+ const zeroIssued=await createProtectedPreReviewPublicationTick({
+  issue:async()=>({status:"PRE_REVIEW_SWEEP_PARTIAL",selected:2,issued:0,unverified:2,rejected:0}),
+  publish:noPublish,signal,limit:4
+ })();
+ assert.equal(zeroIssued.status,"PRE_REVIEW_ISSUER_HOLD");
+ assert.equal(zeroIssued.selected,2);assert.equal(zeroIssued.unverified,2);assert.equal(zeroIssued.published,0);
+ const zeroRejected=await createProtectedPreReviewPublicationTick({
+  issue:async()=>({status:"PRE_REVIEW_SWEEP_PARTIAL",selected:1,issued:0,unverified:0,rejected:1}),
+  publish:noPublish,signal,limit:4
+ })();
+ assert.equal(zeroRejected.status,"PRE_REVIEW_ISSUER_HOLD");
+ assert.equal(zeroRejected.rejected,1);
+ const genuinelyEmpty=await createProtectedPreReviewPublicationTick({
+  issue:async()=>({status:"NO_DUE_WORK",selected:0,issued:0,unverified:0,rejected:0}),
+  publish:noPublish,signal,limit:4
+ })();
+ assert.equal(genuinelyEmpty.status,"NO_DUE_WORK");
+ // Preserve the opaque, non-enumerable wire exactly as the real issuer
+ // does. Spreading the private result deliberately strips the wire.
+ const complete=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0},"privateProofs",{value:issue.privateProofs});
+ let publisherCalls=0;
+ const misleading=await createProtectedPreReviewPublicationTick({issue:async()=>complete,publish:async()=>{publisherCalls++;return {status:"PRE_REVIEW_PUBLICATION_BATCH_HOLD",verified:1,insertAttempts:0}},signal,limit:4})();
+ assert.equal(misleading.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
+ assert.equal(publisherCalls,1);
+ const stripped=await createProtectedPreReviewPublicationTick({issue:async()=>({...complete}),publish:async()=>{publisherCalls++;throw Error("missing wire must not reach publisher")},signal,limit:4})();
+ assert.equal(stripped.status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+ assert.equal(publisherCalls,1);
+});
+test("F048/S019: uncertain publisher and malformed issuer never make another attempt",async()=>{
+ const signal=new AbortController().signal;let attempts=0;
+ const make=issue=>createProtectedPreReviewPublicationTick({issue,publish:async()=>{attempts++;throw Error("lost ACK")},signal,limit:4});
+ const issued=Object.defineProperty({selected:1,issued:1,status:"PRE_REVIEW_SWEEP_COMPLETE"},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}}]});
+ assert.equal((await make(async()=>issued)()).status,"PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");assert.equal(attempts,1);
+ assert.equal((await make(async()=>({selected:1,issued:0,status:"PRE_REVIEW_SWEEP_PARTIAL"}))()).status,"PRE_REVIEW_ISSUER_HOLD");assert.equal(attempts,1);
+ assert.equal((await make(async()=>({selected:1,issued:1,status:"PRE_REVIEW_SWEEP_COMPLETE"}))()).status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");assert.equal(attempts,1);
+ const c=new AbortController();c.abort();
+ assert.equal((await createProtectedPreReviewPublicationTick({issue:async()=>{throw Error("must not issue")},publish:async()=>{throw Error("must not publish")},signal:c.signal,limit:4})()).status,"PRE_REVIEW_WAKE_STOPPED");
+});
+test("S019: foreign review policy holds only optional review, before opening roles",()=>{
+ const ports={get(){throw Error("DO_NOT_OPEN_ROLES")},commission:async()=>false,expectedLogin:()=>undefined};
+ const x={intervalMs:100,proof:{limit:4,trust:{reviewedCodeSha:"a",manifestSha256:"b",rightsSha256:"c",expectedReaderSessionLogin:"d"},archive:{policySha256:"p",authorityFingerprintSha256:"f",proofReviewerFingerprintSha256:"e"}},publication:{limit:4,trust:{reviewedCodeSha:"a",manifestSha256:"b",rightsSha256:"c",expectedReaderSessionLogin:"other"},archive:{policySha256:"p",authorityFingerprintSha256:"f",proofReviewerFingerprintSha256:"e"}}};
+ const result=bindProtectedCollectorInputs(ports,{preReview:x});
+ assert.deepEqual(result.held,["preReview"]);assert.equal(result.configuration.preReview,undefined);
+});
+
+test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress dependent PRE",()=>{
+ const base={status:"PROVIDER_NO_CONTENT",httpStatus:204,outcomeAcknowledged:true,originalVerified:false};
+ assert.equal(isAcknowledgedSourceNoContent(base),true);
+ for(const x of [
+  {...base,outcomeAcknowledged:false},
+  {...base,originalVerified:true},
+  {...base,originalVerified:undefined},
+  {...base,httpStatus:503},
+  {...base,status:"HOLD_NO_REPLAY"},
+  {...base,status:"SOURCE_ORIGINAL_VERIFIED"},
+  {...base,httpStatus:200},
+  null
+ ])assert.equal(isAcknowledgedSourceNoContent(x),false);
+});
+test("F015/S040: independent retention wake reports held lanes and historical deadline evidence",()=>{
+ const clean={lane:"PRIVATE_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:7};
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_COMPLETE");
+ const overdue={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:0,removed:3,deadlineEvidenceHold:true,initialHardOverdue:3};
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:overdue,PRIVATE_RETENTION:clean}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+ // A lost per-tick incident flag must not erase actual initial hard overdue.
+ const lostFlag={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2,hardOverdue:0,removed:2};
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:lostFlag}).status,"RETENTION_WAKE_DEADLINE_EVIDENCE");
+ // A contradictory no-due status with a positive due count cannot authorize
+ // a clean outcome; keep the original readback for operator reconciliation.
+ const inconsistent={lane:"PRIMARY_RETENTION",status:"NO_DUE_WORK",dueCount:1,removed:2};
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:inconsistent}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ const verifyDue={lane:"PRIVATE_RETENTION",status:"RETENTION_VERIFY_ONLY",dueCount:7,hardOverdue:0,invalid:0};
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyDue}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ const verifyEmpty={...verifyDue,dueCount:0};
+ assert.equal(summarizeAdmittedRetentionWake({PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:clean,PRIVATE_RETENTION:verifyEmpty}).status,"RETENTION_WAKE_VERIFY_ONLY_NO_DELETION");
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{status:"NO_DUE_WORK",removed:1}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:{...clean,deletionStopUnresolved:true}}).status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ const failed={lane:"PRIMARY_RETENTION",status:"RETENTION_LANE_FAILED_RECONCILIATION_REQUIRED"};
+ const r=summarizeAdmittedRetentionWake({PRIMARY_RETENTION:failed,PRIVATE_RETENTION:clean});
+ assert.equal(r.status,"RETENTION_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(r.lanes.PRIVATE_RETENTION.removed,7);
+ assert.throws(()=>summarizeAdmittedRetentionWake({SOURCE:clean}),/RETENTION_RESULT_SCOPE/);
+});
+test("C009: protected role plan exact byte pin, code, endpoint and actor scope; no admin credentials",async()=>{
+ const bytes=raw({SOURCE_WRITE:contract}),p=loadProtectedRolePlan(bytes,sha(bytes));
+ assert.throws(()=>loadProtectedRolePlan(bytes,H("2")),/ROLE_PLAN_PIN/);
+ assert.throws(()=>{p.roles.SOURCE_WRITE.endpointSha256=H("2")},TypeError);
+ assert.throws(()=>{p.roles.SOURCE_WRITE.tables[0].insert=false},TypeError);
+ assert.equal(p.roles.SOURCE_WRITE.tables[0].insert,true);
+ assert.throws(()=>load({SOURCE_WRITE:{...contract,actor:"PRE"}}),/ROLE_ALIAS/);
+ assert.throws(()=>load({SOURCE_WRITE:{...contract,databaseUrlEnv:"DATABASE_URL"}}),/ROLE_ALIAS/);
+ assert.throws(()=>load({SOURCE_WRITE:contract,SOURCE_READ:{...contract,endpointSha256:H("2")}}),/ROLE_ENDPOINT_DRIFT/);
+ assert.throws(()=>createProtectedRuntimePorts({plan:p,env:{},actualCodeSha:"b".repeat(40)}),/ROLE_PLAN_CODE/);
+ const ports=createProtectedRuntimePorts({plan:p,env:{},actualCodeSha:code});
+ assert.equal(await ports.commission(["SOURCE_WRITE"]),false);await ports.close();
+});
+test("C009/S040: role-bound collector config with unavailable paid role leaves independently configured retention",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("fixture cannot connect")}}),pools={PRIMARY_WRITER:pool(),PRIMARY_READER:pool()};
+ const ports={get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async()=>true,has:n=>Boolean(pools[n]),expectedLogin:()=>undefined};
+ const b=bindProtectedCollectorInputs(ports,{source:{},retention:{primary:{assertCommissioned:async()=>true,intervalMs:100,limit:32,maxBatches:2},private:{}}});
+ assert.deepEqual(b.held,["source","private_retention"]);
+ assert.equal(b.configuration.retention.primary.writer,pools.PRIMARY_WRITER);
+ assert.equal(await b.configuration.retention.primary.assertCommissioned(),true);
+ assert.equal(b.releaseReady,false);
+});
+test("C009: staged retention executable refuses clean branch without opening DB or importing live runner",()=>{
+ const r=spawnSync(process.execPath,["scripts/uv022-retention-runtime.mjs","--once"],{encoding:"utf8",env:{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",GITHUB_SHA:code}});
+ assert.equal(r.status,2);assert.match(r.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
+ assert.equal(r.stdout,"");
+});
+
+test("S019/W064: protected enrollment and preservation bind independently without peer credentials",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}});
+ const makePorts=pools=>({get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async()=>true,has:n=>Boolean(pools[n]),expectedLogin:()=> "phase7_pre_reader_fixture"});
+ const inputs={pre:{assertEnrollmentCommissioned:async()=>true,assertPreCommissioned:async()=>true}};
+ const enrollment=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PREPARE:pool()}),inputs);
+ assert.deepEqual(enrollment.held,["pre"]);assert.ok(enrollment.configuration.prepare);assert.equal(enrollment.configuration.pre,undefined);
+ assert.equal(await enrollment.configuration.prepare.assertEnrollmentCommissioned(),true);
+ const preservation=bindProtectedCollectorInputs(makePorts({DAY_READER:pool(),PRE_WRITER:pool(),SOURCE_READ:pool(),FRAGMENT_READER:pool()}),inputs);
+ assert.deepEqual(preservation.held,["prepare"]);assert.ok(preservation.configuration.pre);assert.equal(preservation.configuration.prepare,undefined);
+ assert.equal(await preservation.configuration.pre.assertPreCommissioned(),true);
+});
+
+test("W068/W075 S039: protected read-only recovery binds without paid or settlement credentials",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}}),pools={DAY_READER:pool(),SOURCE_READ:pool()};
+ const calls=[];const ports={get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async n=>{calls.push(n);return true},has:n=>Boolean(pools[n]),expectedLogin:()=>undefined};
+ const b=bindProtectedCollectorInputs(ports,{post:{},postRecovery:{routeArchive:{trust:{}},intervalMs:100,limit:8,assertCommissioned:async()=>true,credential:"not forwarded",consumeVerifiedCapture:()=>{throw Error("not forwarded")}}});
+ assert.deepEqual(b.held,["post"]);assert.equal(b.configuration.post,undefined);assert.equal(b.configuration.postRecovery.sourcePool,pools.SOURCE_READ);
+ assert.equal(b.configuration.postRecovery.routeArchive.pool,pools.DAY_READER);assert.equal(b.configuration.postRecovery.credential,undefined);assert.equal(b.configuration.postRecovery.consumeVerifiedCapture,undefined);
+ assert.equal(await b.configuration.postRecovery.assertCommissioned(),true);assert.deepEqual(calls,[["DAY_READER","SOURCE_READ"]]);
+});
+
+test("W075/S039/C009: conditional settlement and reconcile-only use separate role scopes and no default authorization",async()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>true};
+ const policy={};
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"SETTLE",{policy,assertCommissioned:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+ assert.deepEqual(selected,[]);
+ const read=bindProtectedConditionalBundleRole(ports,"RECONCILE_ONLY",{policy,assertCommissioned:async()=>false},signal);
+ assert.deepEqual(selected,["BUNDLE_READER"]);
+ await assert.rejects(read({bundle:{},approvalSha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({bundle:{},approvalSha256:H("1"),writer:pool}),/BUNDLE_ROLE_ADMISSION/);
+ const write=bindProtectedConditionalBundleRole(ports,"SETTLE",{policy,assertCommissioned:async()=>false,liveAdmission:async()=>false},signal);
+ assert.deepEqual(selected,["BUNDLE_READER","BUNDLE_READER","BUNDLE_WRITER"]);
+ await assert.rejects(write({bundle:{},approvalSha256:H("1")}),/BUNDLE_ROLE_ADMISSION/);
+});
+
+test("W075/S039: retained-fragment receiver uses only the existing read role and rejects injected writer or source fields",async()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=> "phase7_fixture_pre_reader"};
+ const read=bindProtectedConditionalBundleRole(ports,"READ_FRAGMENTS",{policy:{},assertCommissioned:async()=>false},signal);
+ assert.deepEqual(selected,["FRAGMENT_READER"]);
+ await assert.rejects(read({references:[],writer:pool}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({references:[]}),/RETAINED_FRAGMENT_SCOPE/); // uncompiled policy is not authority
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_FRAGMENTS",{policy:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});
+
+
+test("W075/S039: protected POST comparison reader uses pinned route trust and only SOURCE_READ",async()=>{
+ const signal=new AbortController().signal,selected=[],pool={connect:async()=>{throw Error("must not connect")}};
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false};
+ const read=bindProtectedConditionalBundleRole(ports,"READ_POST_DRAFTS",{routeTrust:{pins:{}},assertCommissioned:async()=>true},signal);
+ assert.deepEqual(selected,["SOURCE_READ"]);
+ await assert.rejects(read({input:{},members:[{}],trust:{}}),/BUNDLE_ROLE_ADMISSION/);
+ await assert.rejects(read({input:{},members:[]}),/DETACHED_POST_DRAFT_SCOPE/);
+ assert.equal((await read({input:{},members:[{}]})).status,"DETACHED_POST_DRAFT_HOLD");
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_POST_DRAFTS",{routeTrust:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});
+
+
+test("W075/S039: protected settlement supervisor binds only existing bundle actors, no acquisition dependency",async()=>{
+ const pools={BUNDLE_READER:{connect:async()=>{throw Error("fixture must not connect")}},BUNDLE_WRITER:{connect:async()=>{throw Error("fixture must not connect")}}},selected=[],checked=[];
+ const ports={get:n=>{selected.push(n);if(!pools[n])throw Error("missing role");return pools[n]},commission:async names=>{checked.push(names);return false}};
+ const base={policy:{},readReviewedBundles:async()=>[],assertCommissioned:async()=>true,intervalMs:100,limit:8};
+ const read=bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"RECONCILE_ONLY"}});
+ assert.deepEqual(read.held,[]);assert.deepEqual(selected,["BUNDLE_READER"]);assert.equal(read.configuration.postSettlement.writer,undefined);
+ assert.equal(await read.configuration.postSettlement.assertCommissioned(),false);assert.deepEqual(checked,[["BUNDLE_READER"]]);
+ const write=bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"SETTLE",liveAdmission:async()=>false}});
+ assert.deepEqual(write.held,[]);assert.deepEqual(selected,["BUNDLE_READER","BUNDLE_READER","BUNDLE_WRITER"]);
+ assert.equal(write.configuration.postSettlement.writer,pools.BUNDLE_WRITER);assert.equal(await write.configuration.postSettlement.liveAdmission({}),false);
+ assert.deepEqual(bindProtectedCollectorInputs(ports,{postSettlement:{...base,mode:"RECONCILE_ONLY",writer:pools.BUNDLE_WRITER}}).held,["postSettlement"]);
+});
+
+test("W064/W076: protected candidate reviewer has only SOURCE_READ, no writer or caller trust override",async()=>{
+ const selected=[],pool={connect:async()=>{throw Error("must not connect")}},signal=new AbortController().signal;
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=>undefined};
+ const config={sourceReadTrust:{manifestSha256:H("1"),rightsSha256:H("2"),providerContractSha256:H("3"),releaseSha256:H("4"),limits:{timeoutMs:100,maxBodyBytes:1000,maxRows:10,sourceAccessSeconds:60,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}},assertCommissioned:async()=>true};
+ const read=bindProtectedPreReviewRole(ports,"candidate",config,signal);
+ assert.deepEqual(selected,["SOURCE_READ"]);
+ const reference={queryDigestSha256:H("5"),githubRunId:"123456",runDayIndex:1,earlyDrawSha256:H("6")};
+ await assert.rejects(read({reference,limit:1,sourceReadTrust:{}}),/PRE_CANDIDATE_ROLE_ADMISSION/);
+ assert.equal((await read({reference,limit:1})).status,"PRE_CANDIDATE_HOLD");
+ assert.throws(()=>bindProtectedPreReviewRole(ports,"candidate",{...config,proofSigningKey:{}},signal),/PRE_CANDIDATE_ROLE_CONFIG/);
+});
+
+test("W064: automatic candidate reader has only SOURCE_READ and denied admission never reads",async()=>{
+ const selected=[],pool={connect:async()=>{throw Error("must not connect")}},signal=new AbortController().signal;
+ const ports={get:n=>{selected.push(n);return pool},commission:async()=>false,expectedLogin:()=>undefined};
+ const config={sourceReadTrust:{manifestSha256:H("1"),rightsSha256:H("2"),providerContractSha256:H("3"),releaseSha256:H("4"),limits:{timeoutMs:100,maxBodyBytes:1000,maxRows:10,sourceAccessSeconds:60,rightsNotAfterUtc:"2027-01-01T00:00:00.000Z"}},assertCommissioned:async()=>true,limit:8};
+ const sweep=bindProtectedPreReviewRole(ports,"candidateSweep",config,signal);
+ assert.deepEqual(selected,["SOURCE_READ"]);assert.equal((await sweep()).status,"PRE_CANDIDATE_HOLD");
+});
+test("W075: association evidence process has exactly retained reader and POST source reader",async()=>{
+ const selected=[],pool=()=>({connect:async()=>{throw Error("must not connect")}}),pools={FRAGMENT_READER:pool(),SOURCE_READ:pool()};
+ const ports={get:n=>{selected.push(n);return pools[n]},commission:async()=>false,expectedLogin:()=>undefined};
+ const signal=new AbortController().signal;
+ const read=bindProtectedConditionalBundleRole(ports,"READ_ASSOCIATION_EVIDENCE",{policy:{},routeTrust:{},assertCommissioned:async()=>true},signal);
+ assert.deepEqual(selected,["FRAGMENT_READER","SOURCE_READ"]);
+ await assert.rejects(read({input:{},entries:[],trust:{}}),/BUNDLE_ROLE_ADMISSION/);
+ assert.throws(()=>bindProtectedConditionalBundleRole(ports,"READ_ASSOCIATION_EVIDENCE",{policy:{},routeTrust:{},assertCommissioned:async()=>true,liveAdmission:async()=>true},signal),/BUNDLE_ROLE_CONFIG/);
+});
+
+
+test("C009/S009: exact SOURCE limits share role-plan pin; no commissioned child opens on hold",async()=>{
+ const sourceLimits={manifestSha256:H("a"),rightsSha256:H("b"),timeoutMs:15000,maxBodyBytes:4194304,maxRows:10000,sourceAccessSeconds:82800,rightsNotAfterUtc:"2026-12-31T00:00:00.000Z",pacingHeadroomSeconds:5};
+ const bytes=Buffer.from(JSON.stringify({...JSON.parse(raw({SOURCE_WRITE:contract})),sourceLimits}));
+ assert.deepEqual(loadProtectedRolePlan(bytes,sha(bytes)).sourceLimits,sourceLimits);
+ const bad=Buffer.from(JSON.stringify({...JSON.parse(bytes),sourceLimits:{...sourceLimits,sourceAccessSeconds:82801}}));
+ assert.throws(()=>loadProtectedRolePlan(bad,sha(bad)),/SOURCE_LIMITS/);
+ let opened=0;
+ const result=await runProtectedStoredSourceChild({ports:{get(){opened++;throw Error("forbidden")},commission:async()=>false},reader:{trust:{},scope:{}},credential:"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal});
+ assert.equal(result.status,"HOLD_SCOPE_OR_STOP");assert.equal(opened,0);
+});
+
+test("F015/S040: retention executable returns nonzero for held or historical deadline evidence",()=>{
+ const exit=x=>retentionWakeExitCode(summarizeAdmittedRetentionWake({PRIMARY_RETENTION:x}));
+ assert.equal(exit({status:"NO_DUE_WORK",dueCount:0,removed:1}),0);
+ assert.equal(exit({status:"RETENTION_VERIFY_ONLY",dueCount:0}),0);
+ for(const x of [{status:"RETENTION_VERIFY_ONLY",dueCount:7},{status:"NO_DUE_WORK",dueCount:1},{status:"NO_DUE_WORK"},{status:"NO_DUE_WORK",dueCount:0,initialHardOverdue:2}])assert.equal(exit(x),2);
+ assert.equal(retentionWakeExitCode({status:"UNKNOWN"}),2);
+ const attempted=spawnSync(process.execPath,[new URL("../scripts/uv022-retention-runtime.mjs",import.meta.url).pathname,"--once"],{env:{PATH:process.env.PATH},encoding:"utf8"});
+ assert.equal(attempted.status,2);assert.match(attempted.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
+});
+
+test("F048/S019: sparse private proof handoff cannot reach the restricted publisher",async()=>{
+ const signal=new AbortController().signal;
+ let calls=0;
+ const issue=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:2,issued:2,unverified:0,rejected:0},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}},,]});
+ assert.equal(issue.privateProofs.length,2);
+ const result=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>{calls++;return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:2,insertAttempts:2}},signal,limit:4})();
+ assert.equal(result.status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+ assert.equal(calls,0);assert.equal(result.published,0);
+});

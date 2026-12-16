@@ -1,0 +1,40 @@
+// Invoked only by the existing stored SOURCE child after its actual
+// independently approved main/stored-route admission. No new scheduler,
+// temporary private registry pair, nested paid child, or fallback GET.
+import {execFileSync} from "node:child_process";
+import {appendFileSync,lstatSync} from "node:fs";
+import {isAbsolute} from "node:path";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
+const need=(x,c)=>{if(!x)throw Error("UV022_SOURCE_RUNTIME_"+c)};
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+// A 204 is truthful missing provider content only after an acknowledged
+// immutable operational receipt. No synthetic success and no replay.
+export const isAcknowledgedSourceNoContent=x=>x?.status==="PROVIDER_NO_CONTENT"&&x.httpStatus===204&&x.outcomeAcknowledged===true&&x.originalVerified===false;
+export async function runUv022StoredSourceChild(env,gate){
+ need(env===process.env&&gate?.stored===true&&env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_EVENT_NAME==="workflow_dispatch"&&env.GITHUB_RUN_ATTEMPT==="1"&&env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"&&env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===env.GITHUB_SHA&&env.V39_P5_SOURCE_OWNER_APPROVED==="1"&&env.ADB_AUTO_COLLECT==="0"&&!env.DATABASE_URL&&!env.V39_DATABASE_RUNTIME_URL&&/^[0-9]{5,25}$/.test(env.GITHUB_RUN_ID??"")&&env.GITHUB_RUN_ID!=="00000","PROTECTED_MAIN_REQUIRED");
+ need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim()===env.GITHUB_SHA,"EXECUTABLE_DRIFT");
+ // The existing GitHub SOURCE step owns this file. Verify it is real
+ // BEFORE prearm/reservation so no credited 204 can silently run PRE.
+ need(typeof env.GITHUB_OUTPUT==="string"&&isAbsolute(env.GITHUB_OUTPUT)&&env.GITHUB_OUTPUT.length<=4096&&lstatSync(env.GITHUB_OUTPUT).isFile(),"GITHUB_OUTPUT_REQUIRED");
+ need(typeof env.UV022_PROTECTED_ROLE_PLAN_BASE64==="string"&&env.UV022_PROTECTED_ROLE_PLAN_BASE64.length<=350000&&sha(env.UV022_PROTECTED_ROLE_PLAN_SHA256),"ROLE_PLAN_REQUIRED");
+ const raw=Buffer.from(env.UV022_PROTECTED_ROLE_PLAN_BASE64,"base64");
+ need(raw.toString("base64")===env.UV022_PROTECTED_ROLE_PLAN_BASE64,"ROLE_PLAN_ENCODING");
+ const plan=loadProtectedRolePlan(raw,env.UV022_PROTECTED_ROLE_PLAN_SHA256),s=plan.sourceLimits,t=gate.trust;
+ need(plan.reviewedCodeSha===env.GITHUB_SHA&&s&&s.manifestSha256===t.manifestSha256&&s.rightsSha256===t.rightsSha256&&gate.url===env.P6_PRIVATE_READER_DATABASE_URL&&sha(env.V39_P5_PROVIDER_CONTRACT_SHA256)&&sha(env.V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256)&&/^[1-9][0-9]{0,2}$/.test(env.V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES??""),"SCOPE");
+ const names=["SOURCE_WRITE","HTTP_RECEIPT_READER","DAY_READER"];
+ need(names.every(n=>plan.roles[n])&&plan.roles.SOURCE_WRITE.databaseUrlEnv==="V39_P5_SOURCE_DATABASE_URL"&&plan.roles.HTTP_RECEIPT_READER.databaseUrlEnv==="V39_P5_SOURCE_DATABASE_URL"&&plan.roles.DAY_READER.databaseUrlEnv==="P6_PRIVATE_READER_DATABASE_URL"&&plan.roles.DAY_READER.expectedLogin===t.expectedReaderSessionLogin,"ROLE_PROJECTION");
+ const requireFunction=(n,sig,execute)=>plan.roles[n].functions.some(x=>x.signature===sig&&x.execute===execute&&x.securityDefiner===true);
+ need(requireFunction("SOURCE_WRITE","clean.prearm_phase5_fids_github_query_v39(text,text,text,text,text,text)",true)&&requireFunction("SOURCE_WRITE","clean.reserve_phase5_fids_physical_get_v39(text,text,text,text,text,text)",true)&&requireFunction("SOURCE_WRITE","clean.phase5_physical_rest_live_guard_v39()",false)&&requireFunction("SOURCE_WRITE","clean.read_phase5_source_live_admission_v39(text,text,text,text)",true)&&requireFunction("SOURCE_WRITE","clean.record_phase5_http_non200_v39(text,text,text,integer)",true)&&requireFunction("HTTP_RECEIPT_READER","clean.read_phase5_http_non200_v39(text,text,text)",true),"REQUIRED_EXISTING_CONTRACTS");
+ const ports=createProtectedRuntimePorts({plan,actualCodeSha:env.GITHUB_SHA,env:{V39_P5_SOURCE_DATABASE_URL:env.V39_P5_SOURCE_DATABASE_URL,P6_PRIVATE_READER_DATABASE_URL:env.P6_PRIVATE_READER_DATABASE_URL}});
+ const controller=new AbortController(),stop=()=>controller.abort();
+ process.once("SIGINT",stop);process.once("SIGTERM",stop);
+ try{
+  const {manifestSha256,rightsSha256,pacingHeadroomSeconds,...limits}=s;
+  const result=await runProtectedStoredSourceChild({ports,reader:{trust:t,runDayIndex:gate.runDayIndex,indexRevision:gate.indexRevision,indexSha256:gate.indexSha256,routingIntentSha256:gate.routingIntentSha256,queryDigestSha256:gate.queryDigestSha256,scope:{githubRunId:env.GITHUB_RUN_ID,providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,rangeEvidenceSha256:env.V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256,conditionalProtocolSha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256,maxRangeMinutes:Number(env.V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES),limits}},credential:env.AERODATABOX_API_KEY,pacingHeadroomSeconds,signal:controller.signal});
+  const providerNoContent=isAcknowledgedSourceNoContent(result);
+  // The PRE-only steps already consult this exact GitHub output. Do not
+  // issue a second paid GET or manufacture an original for HTTP 204.
+  if(providerNoContent)appendFileSync(env.GITHUB_OUTPUT,"source_no_content=true\n",{encoding:"utf8"});
+  return Object.freeze({status:result.status,originalVerified:result.originalVerified===true,scientificPreVerified:false,providerNoContent,...(Number.isInteger(result.httpStatus)?{httpStatus:result.httpStatus,outcomeAcknowledged:result.outcomeAcknowledged===true}:{}),...(Number.isSafeInteger(result.memberCount)?{memberCount:result.memberCount}:{}),uv022ExecutionHold:result.originalVerified!==true&&!providerNoContent,phase6PaidGoCertifiedHere:false});
+ }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);await ports.close()}
+}

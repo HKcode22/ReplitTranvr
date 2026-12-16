@@ -1,0 +1,61 @@
+// Detached conditional schedule-revision settlement, not physical gate-out.
+// Actual authorization, raw parsing and rights/clock fences belong to the
+// independent restricted database/transport adapters. No extra paid request.
+const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+function exactOutcome(x){
+ return x!==null&&typeof x==="object"&&Object.keys(x).sort().join("|")==="packetId|state|targetKind|value"&&uuid.test(x.packetId??"")&&x.targetKind==="provider_schedule_revision_abs_ge_15_min"&&x.state==="observed"&&(x.value===0||x.value===1);
+}
+async function reviewedPost(ref,port,readbackOnly){
+ if(typeof ref?.studyId!=="string"||!ref.studyId||typeof ref?.opportunityId!=="string"||!ref.opportunityId||!uuid.test(ref?.packetId??""))return {status:"HOLD_POST_SCOPE",verified:false};
+ let expected;
+ try{expected=await port.readReviewedPost(ref)}catch{return {status:"POST_REVIEW_UNAVAILABLE",verified:false}}
+ if(expected==null)return {status:"NO_POST_REVIEW",verified:false};
+ if(!exactOutcome(expected)||expected.packetId!==ref.packetId)return {status:"HOLD_POST_SCOPE",verified:false};
+ if(readbackOnly)return verifyConditionalPost(ref,port,expected);
+ let ack;
+ try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+ if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ack?.status))return {status:ack.status,verified:false};
+ // A durable exact pending outcome may survive a lost commit acknowledgement.
+ // The database returns this status without issuing a second write. A new
+ // process can independently verify it while its reviewed custody is live.
+ if(!["COMMITTED","COMMITTED_PENDING_READBACK"].includes(ack?.status))return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ return verifyConditionalPost(ref,port,expected);
+}
+async function verifyConditionalPost(ref,port,expected){
+ let read;
+ try{read=await port.readIndependentPost(ref)}catch{return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
+ if(!exactOutcome(read)||Object.keys(expected).some(k=>expected[k]!==read[k]))return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
+ return {status:"CONDITIONAL_OUTCOME_VERIFIED",verified:true,packetId:read.packetId,value:read.value,physicalGateOutVerified:false};
+}
+
+export function settleConditionalPostOnce(ref,port){return reviewedPost(ref,port,false)}
+// Reconciliation is strictly read-only, even when the previous commit never
+// reached the database. Absence is not evidence that another write is safe.
+export function reconcileConditionalPostOnce(ref,port){return reviewedPost(ref,port,true)}
+
+// Amendment E physical target. This evaluates the exact existing reviewed
+// milestone evidence contract; it is never a provider-data inference or
+// independent certification. Generic FIDS scheduled/revised/runway times,
+// ADS-B airborne indications and cancellation are not gate-out labels.
+const gateOffsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+const gateSha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+const gateClock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;if(!Number.isFinite(n)||new Date(n).toISOString()!==x)throw Error("UV022_GATEOUT_CLOCK");return n;};
+export function assessPhysicalGateOut(input){
+ if(!input||input.schema!=="v39.phase5.amendment-e-gateout-first-cycle-candidate.v1"||!gateSha(input.frozenSourceOriginalSha256)||typeof input.flightInstanceId!=="string"||!/^[A-Za-z0-9_.:|-]{5,200}$/.test(input.flightInstanceId)||!Object.hasOwn(gateOffsets,input.horizon)||!input.scheduled||!input.outcome)throw Error("UV022_GATEOUT_SCOPE");
+ const s=input.scheduled,o=input.outcome;
+ if(typeof input.operatingLegIdentityExternallyVerified!=="boolean"||typeof s.externallyVerifiedGateOutMeaning!=="boolean"||typeof o.externallyVerifiedActualOnly!=="boolean"||typeof o.recoveryGraceElapsed!=="boolean"||!["SCHEDULED_GATE_OUT","GENERAL_SCHEDULED_DEPARTURE","SCHEDULED_WHEELS_OFF","UNKNOWN"].includes(s.milestone)||!["OPERATED","CONFIRMED_CANCELLED","UNKNOWN"].includes(o.operation)||!["ACTUAL_GATE_OUT","ACTUAL_WHEELS_OFF","ADSBLOL_TAKEOFF_PROXY","ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE","NO_EVENT"].includes(o.event)||(s.evidenceSha256!==null&&!gateSha(s.evidenceSha256))||(o.evidenceSha256!==null&&!gateSha(o.evidenceSha256)))throw Error("UV022_GATEOUT_EVIDENCE");
+ const native=gateClock(input.selectedNativeTUtc),issued=gateClock(input.preIssuedAtUtc),available=gateClock(input.originalSourceAvailableAtUtc),cutoff=native-gateOffsets[input.horizon];
+ if(available>issued||issued>cutoff)throw Error("UV022_GATEOUT_PRE_NOT_AS_OF");
+ const scheduled=s.utc===null?null:gateClock(s.utc),actual=o.actualUtc===null?null:gateClock(o.actualUtc),observed=o.firstAvailableAtUtc===null?null:gateClock(o.firstAvailableAtUtc);
+ if(actual!==null&&(observed===null||observed<actual)||o.operation==="CONFIRMED_CANCELLED"&&(actual!==null||o.event!=="NO_EVENT"||observed===null||!o.evidenceSha256)||(o.event==="NO_EVENT")!==(actual===null))throw Error("UV022_GATEOUT_CONTRADICTORY_EVENT");
+ let status,delay=null;
+ if(!input.operatingLegIdentityExternallyVerified)status="OPERATING_LEG_IDENTITY_UNVERIFIED";
+ else if(o.operation==="CONFIRMED_CANCELLED")status="CANCELLATION_SEPARATE_OUTCOME";
+ else if(scheduled===null||scheduled!==native||s.milestone!=="SCHEDULED_GATE_OUT"||!s.externallyVerifiedGateOutMeaning||!s.evidenceSha256)status="SCHEDULED_GATE_OUT_SEMANTICS_UNVERIFIED";
+ else if(o.event==="NO_EVENT")status=o.recoveryGraceElapsed?"CENSORED_GATE_OUT_EVIDENCE_MISSING":"PENDING_GATE_OUT_EVIDENCE";
+ else if(o.event!=="ACTUAL_GATE_OUT")status="OUTCOME_NOT_ACTUAL_GATE_OUT";
+ else if(!o.externallyVerifiedActualOnly||!o.evidenceSha256||o.evidenceSha256===s.evidenceSha256||o.evidenceSha256===input.frozenSourceOriginalSha256||o.operation!=="OPERATED")status="ACTUAL_GATE_OUT_SEMANTICS_UNVERIFIED";
+ else if(actual<=issued)status="EARLY_ACTUAL_EVENT_BEFORE_PRE_ISSUE";
+ else{status="MATCHED_ACTUAL_GATE_OUT_CANDIDATE";delay=(actual-scheduled)/60000;}
+ return Object.freeze({status,metric:"actual_gate_out_minus_originally_scheduled_gate_out_minutes",horizon:input.horizon,cutoffUtc:new Date(cutoff).toISOString(),candidateDelayMinutes:delay,hasNumericalCandidate:delay!==null,isLeadingT6Candidate:input.horizon==="T-6h",physicalMilestoneIndependentlyCertifiedByThisFunction:false,authorizedForModelTrainingOrPrimaryHeadline:false});
+}

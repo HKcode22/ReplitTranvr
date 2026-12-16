@@ -1,0 +1,66 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {collectOriginalOnce} from "../server/collection/source.mjs";
+function fixture(overrides={}){
+ const events=[],claim={opportunityId:"q1",attemptId:"a1",status:"RESERVED_COMMITTED"};
+ const counts={originalId:"original1",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:8};
+ const port={
+  reserveOriginalOnce:async()=>{events.push("reserve");return claim},
+  requestOriginalOnce:async()=>{events.push("request");return {...claim,httpStatus:200,body:Buffer.from("synthetic exact original")}},
+  recordOutcomeOnce:async(c,o)=>{events.push("outcome");return {...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}},
+  bindOriginalAndEnqueueOnce:async()=>{events.push("atomic bind+enqueue");return {...claim,...counts,status:"COMMITTED"}},
+  readIndependentOriginalAndEnrollment:async()=>{events.push("independent readback");return {...claim,...counts,status:"VERIFIED_COMMIT"}},
+  ...overrides
+ };return {port,events,claim,counts};
+}
+test("F026 W064/W066: one SOURCE request atomically registers every eligible PRE candidate, not scientific completion",async()=>{
+ const {port,events}=fixture();const result=await collectOriginalOnce("q1",port);
+ assert.deepEqual(events,["reserve","request","atomic bind+enqueue","independent readback"]);
+ assert.deepEqual(result,{status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:12,eligibleCount:8,enqueuedCount:8,scientificPreVerified:false});
+});
+test("F003 F010 F015: overdue retention, budget, STOP and prior claims never reach a provider",async()=>{
+ for(const status of ["HOLD_OVERDUE_RETENTION","HOLD_BUDGET","HOLD_SCOPE_OR_STOP","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW","HOLD_POST_SCOPE","RESERVATION_PREFLIGHT_UNAVAILABLE"]){
+  const {port,events}=fixture({reserveOriginalOnce:async()=>({opportunityId:"q1",status})});
+  assert.equal((await collectOriginalOnce("q1",port)).status,status);assert.deepEqual(events,[]);
+ }
+});
+test("F003 F017 S018: 204, 429, auth, 5xx are accounted without pretending to preserve data",async()=>{
+ for(const [httpStatus,status] of [[204,"PROVIDER_NO_CONTENT"],[429,"PROVIDER_RATE_LIMIT"],[401,"PROVIDER_AUTH_REJECTION"],[403,"PROVIDER_AUTH_REJECTION"],[503,"PROVIDER_SERVER_ERROR"]]){
+  const f=fixture();f.port.requestOriginalOnce=async()=>{f.events.push("request");return {...f.claim,httpStatus}};
+  const result=await collectOriginalOnce("q1",f.port);assert.equal(result.status,status);assert.equal(result.httpStatus,httpStatus);assert.equal(result.providerResponseObserved,true);assert.equal(result.outcomeAcknowledged,true);assert.equal(result.originalVerified,false);assert.equal(result.scientificPreVerified,false);assert.deepEqual(f.events,["reserve","request","outcome"]);
+ }
+});
+test("F026 F048: successful HTTP with zero or partial enrollment is not a verified original chain",async()=>{
+ const f=fixture();f.port.bindOriginalAndEnqueueOnce=async()=>({...f.claim,...f.counts,status:"COMMITTED",enqueuedCount:0});
+ assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY");
+ assert.deepEqual(f.events,["reserve","request"]);
+});
+test("F048: unknown reservation, request, write and readback never retry or claim success",async()=>{
+ const stages=[["reserveOriginalOnce","RESERVATION_UNKNOWN_NO_REPLAY"],["requestOriginalOnce","REQUEST_UNCERTAIN_NO_REPLAY"],["bindOriginalAndEnqueueOnce","PERSISTENCE_UNCERTAIN_NO_REPLAY"],["readIndependentOriginalAndEnrollment","ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY"]];
+ for(const [method,status] of stages){const f=fixture();let calls=0;f.port[method]=async()=>{calls++;throw Error("synthetic uncertain ACK")};assert.equal((await collectOriginalOnce("q1",f.port)).status,status);assert.equal(calls,1)}
+});
+test("F026/F048: foreign response, malformed original and mismatched independent readback stay unresolved",async()=>{
+ const a=fixture();a.port.requestOriginalOnce=async()=>({...a.claim,attemptId:"other",httpStatus:200,body:Buffer.from("test")});assert.equal((await collectOriginalOnce("q1",a.port)).status,"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY");
+ const b=fixture();b.port.requestOriginalOnce=async()=>({...b.claim,httpStatus:200,body:Buffer.alloc(0)});assert.equal((await collectOriginalOnce("q1",b.port)).status,"MALFORMED_ORIGINAL_NO_REPLAY");
+ const c=fixture();c.port.readIndependentOriginalAndEnrollment=async()=>({...c.claim,...c.counts,originalId:"other",status:"VERIFIED_COMMIT"});assert.equal((await collectOriginalOnce("q1",c.port)).status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY");
+});
+test("F003/F026: genuinely empty eligible set is distinct from enrollment failure",async()=>{
+ const f=fixture();const counts={...f.counts,eligibleCount:0,enqueuedCount:0};f.port.bindOriginalAndEnqueueOnce=async()=>({...f.claim,...counts,status:"COMMITTED"});f.port.readIndependentOriginalAndEnrollment=async()=>({...f.claim,...counts,status:"VERIFIED_COMMIT"});
+ const result=await collectOriginalOnce("q1",f.port);assert.equal(result.originalVerified,true);assert.equal(result.enqueuedCount,0);assert.equal(result.scientificPreVerified,false);
+});
+test("F048: failed provider outcome write is not silently marked complete",async()=>{
+ const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,httpStatus:204});let writes=0;f.port.recordOutcomeOnce=async()=>{writes++;throw Error("uncertain outcome ACK")};
+ assert.deepEqual(await collectOriginalOnce("q1",f.port),{status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",originalVerified:false,classification:"PROVIDER_NO_CONTENT",httpStatus:204,providerResponseObserved:true,scientificPreVerified:false,outcomeAcknowledged:false});assert.equal(writes,1);
+});
+
+test("F026/F048: correct counts with substituted original bytes fail independent readback",async()=>{const f=fixture();f.port.readIndependentOriginalAndEnrollment=async()=>({...f.claim,...f.counts,originalSha256:"0".repeat(64),status:"VERIFIED_COMMIT"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY")});
+
+test("F003/F010: known final dispatch refusal is not an uncertain provider call",async()=>{const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,status:"OUTSIDE_ORIGINAL_WINDOW"});assert.equal((await collectOriginalOnce("q1",f.port)).status,"OUTSIDE_ORIGINAL_WINDOW");assert.deepEqual(f.events,["reserve"])});
+
+test("F017/F048 S018: acknowledgement of a different HTTP code is not the observed outcome",async()=>{
+ const f=fixture();f.port.requestOriginalOnce=async()=>({...f.claim,httpStatus:401});let writes=0;
+ f.port.recordOutcomeOnce=async(c,o)=>{writes++;assert.equal(o.httpStatus,401);return {...c,status:"COMMITTED",httpStatus:403,classification:o.classification}};
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.equal(result.status,"OUTCOME_ACK_UNKNOWN_NO_REPLAY");assert.equal(result.httpStatus,401);assert.equal(result.classification,"PROVIDER_AUTH_REJECTION");assert.equal(result.outcomeAcknowledged,false);assert.equal(result.originalVerified,false);assert.equal(writes,1);
+});

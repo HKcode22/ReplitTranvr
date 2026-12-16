@@ -1,0 +1,91 @@
+// One assembly of the actual collector lane factories. The existing protected
+// main workflow is the owner of execution/admission. This module is not a
+// second scheduler, does not create reviews, and has no default paid scope.
+import {setTimeout as sleep} from "node:timers/promises";
+import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
+import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
+import {runCollectorLanes} from "./worker.mjs";
+import {createProductionConditionalSettlementLane} from "./packet.mjs";
+const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
+const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
+export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","PRE_REVIEW","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
+const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
+// The adapter configs are the protected caller's existing reviewed inputs.
+// They are never substituted with permissive dummy callbacks. Incompatible
+// config is reported at lane scope and does not suppress other retention.
+export function assembleProductionRuntime({source,prepare,pre,preReview,post,postRecovery,postSettlement,retention,signal}){
+ need(typeof signal?.aborted==="boolean","SIGNAL");
+ const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
+ const install=(names,build)=>{
+  try{
+   const result=build();
+   for(const n of names)need(result[n]&&typeof result[n].tick==="function"&&int(result[n].intervalMs,1,2147483647),"LANE_CONFIG");
+   for(const n of names){lanes[n]=result[n];readiness[n]="ASSEMBLED_NOT_COMMISSIONED";}
+  }catch{for(const n of names)readiness[n]="CONFIGURATION_HELD";}
+ };
+ if(source!==undefined)install(["SOURCE"],()=>{
+  const runtime=source.outcomeSink===undefined?source.runtime:{...source.runtime,recordOutcomeOnce:createProductionHttpOutcomeSink({...source.outcomeSink,kind:"SOURCE"})};
+  return {SOURCE:createProductionSourceLane({...source,runtime,signal})};
+ });
+ // Construction faults in either nonpaid worker must not disable its peer.
+ if(prepare!==undefined||pre!==undefined)install(["PREPARE"],()=>createProductionPreLanes({...((prepare===undefined)?pre:prepare),signal},["PREPARE"]));
+ if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
+ // Same supervisor; optional review cannot gate paid SOURCE or base PRE.
+ if(preReview!==undefined)install(["PRE_REVIEW"],()=>({PRE_REVIEW:{intervalMs:preReview.intervalMs,tick:preReview.createTick(signal)}}));
+ if(post!==undefined)install(["POST_ACQUIRE"],()=>{
+  const recordOutcomeOnce=post.outcomeSink===undefined?post.recordOutcomeOnce:createProductionHttpOutcomeSink({...post.outcomeSink,kind:"POST"});
+  const readReviewedRoutes=post.routeArchive===undefined?post.readReviewedRoutes:createProductionDetachedPostRouteReader({...post.routeArchive,githubRunId:post.githubRunId,mode:"ACQUIRE"});
+  return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,readReviewedRoutes,signal})};
+ });
+ if(postRecovery!==undefined)install(["POST_RECOVER"],()=>{
+  const readReviewedRoutes=createProductionDetachedPostRouteReader({...postRecovery.routeArchive,mode:"RECOVER"});
+  return {POST_RECOVER:createProductionDetachedPostRecoveryLane({...postRecovery,readReviewedRoutes,signal})};
+ });
+ if(postSettlement!==undefined)install(["POST_SETTLE"],()=>({POST_SETTLE:createProductionConditionalSettlementLane({...postSettlement,signal})}));
+ // Primary and private are intentionally separate here, including when
+ // one has no credentials, invalid policy, or an uncommissioned role.
+ for(const [key,name] of [["primary","PRIMARY_RETENTION"],["private","PRIVATE_RETENTION"]]){
+  const c=retention?.[key];if(c===undefined)continue;
+  install([name],()=>({[name]:Object.freeze({intervalMs:c.intervalMs,tick:createProductionRetentionTick({...c,lane:key,signal})})}));
+ }
+ return Object.freeze({lanes:Object.freeze(lanes),readiness:Object.freeze(readiness),configuredCore:[...core].filter(n=>Object.hasOwn(lanes,n)).length,coreExpected:core.size,releaseReady:false});
+}
+const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
+// Reports contain only status, whitelisted counters and bounded outcome
+// categories. No untrusted error text, bytes, request IDs or flight identity.
+export function summarizeRuntimeResult(lane,result){
+ need(runtimeLaneNames.includes(lane),"REPORT_LANE");
+ const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
+ for(const k of ["selected","processed","verified","issued","published","insertAttempts","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
+  if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
+ }
+ for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
+ if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
+ // Separate newly observed HTTP responses from read-only receipt recovery.
+ // Never log bodies or arbitrary keys, and never classify HTTP 200 as an
+ // observed original without its separate verified custody result.
+ for(const k of ["non200HttpStatusCounts","recoveredNon200HttpStatusCounts"]){
+  const counts=result?.[k];
+  if(counts&&typeof counts==="object"&&!Array.isArray(counts))safe[k]=Object.fromEntries(Object.entries(counts).filter(([code,n])=>/^[1-5][0-9]{2}$/.test(code)&&code!=="200"&&Number.isSafeInteger(n)&&n>=0));
+ }
+ return Object.freeze(safe);
+}
+// Bounded process entrypoint for the existing protected owner. The outer
+// owner supplies its actual deadline and has already admitted the invocation.
+// A shutdown prevents new work; existing transactions finish their own
+// clock/no-replay checks. No process.kill, forced cancellation, auto-restart,
+// or fallback to another credential.
+export async function runProductionCollector({configuration,signal,sessionDeadlineMs,report=()=>{},wait}){
+ need(typeof signal?.aborted==="boolean"&&int(sessionDeadlineMs,1,2147483647)&&typeof report==="function","SESSION");
+ const controller=new AbortController(),stop=()=>controller.abort();
+ if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true});
+ const timeout=setTimeout(stop,sessionDeadlineMs);
+ try{
+  const plan=assembleProductionRuntime({...configuration,signal:controller.signal});
+  if(!Object.keys(plan.lanes).length)return {status:"NO_CONFIGURED_LANES",readiness:plan.readiness,releaseReady:false};
+  const results=await runCollectorLanes({lanes:plan.lanes,signal:controller.signal,report:(n,v)=>report(summarizeRuntimeResult(n,v)),wait:wait??((ms,s)=>sleep(ms,undefined,{signal:s}))});
+  const lanes=Object.fromEntries(Object.entries(results).map(([n,v])=>[n,summarizeRuntimeResult(n,v)]));
+  const terminal=Object.values(lanes),deadlineEvidenceHold=terminal.some(v=>v.deadlineEvidenceHold===true),predeadlineUnproven=terminal.some(v=>v.predeadlineUnproven===true);
+  return Object.freeze({status:terminal.some(v=>v.status!=="LANE_STOPPED")?"RUNTIME_LANE_RECONCILIATION_REQUIRED":deadlineEvidenceHold||predeadlineUnproven?"RUNTIME_SESSION_STOPPED_WITH_RETENTION_INCIDENT":"RUNTIME_SESSION_STOPPED",...(deadlineEvidenceHold?{deadlineEvidenceHold}:{}),...(predeadlineUnproven?{predeadlineUnproven}:{}),readiness:plan.readiness,lanes,releaseReady:false});
+ }finally{clearTimeout(timeout);signal.removeEventListener("abort",stop)}
+}

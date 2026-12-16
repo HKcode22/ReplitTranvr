@@ -1,0 +1,167 @@
+// Disposable exact historical Phase7 DDL compatibility, not production
+// commissioning or a claim that Stage14 already invokes this writer.
+import assert from "node:assert/strict";
+import {randomUUID,createHash} from "node:crypto";
+import pg from "pg";
+import {buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalPreFragment,readRetainedCanonicalPreFragment,readRetainedCanonicalPreBatch,settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,createProductionConditionalSettlementLane} from "../server/collection/packet.mjs";
+import {cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_PACKET_STORAGE_ONLY");
+const db=new pg.Client({host:"127.0.0.1",port:5432,user:"postgres",database:"neondb",password:process.env.PGPASSWORD,ssl:false,connectionTimeoutMillis:5000});
+const h=x=>createHash("sha256").update(x).digest("hex");
+const pools=[];
+try{
+ await db.connect();
+ const check=(await db.query("SELECT current_database() db,current_setting('server_version_num')::int ver")).rows[0];assert.equal(check.db,"neondb");assert.equal(Math.floor(check.ver/10000),16);
+ // Existing distinct actor contract, installed only in this guarded
+ // disposable fixture. No live grants or role provisioning.
+ const makePool=async(role,privilege)=>{
+  // Created once in the guarded local production-contract-pg16.sh.
+  const check=(await db.query("SELECT has_table_privilege($1,'phase7_private.derived_release_bundle_v39',$2) AS granted",[role,privilege])).rows[0];assert.equal(check.granted,true);
+  const pool=new pg.Pool({host:"127.0.0.1",port:5432,database:"neondb",user:role,password:"uv022_bundle_fixture_only",ssl:false,max:1});pools.push(pool);return pool;
+ };
+ const writer=await makePool("phase7_bundle_writer_prod20261120","INSERT"),reader=await makePool("phase7_bundle_reader_prod20261120","SELECT");
+ const reviewClock=(await db.query("SELECT clock_timestamp() AS at")).rows[0].at;
+ const authority={reviewedAtUtc:reviewClock.toISOString(),authorityExpiresAtUtc:new Date(reviewClock.getTime()+60000).toISOString(),liveAdmission:async()=>true,signal:new AbortController().signal};
+ // Fixture-only direct table insert tests shape and exact bytes. Real
+ // PRE admission via persist_bound_pre_fragment_v39 remains a separate test.
+ const group=randomUUID(),fragments=[];
+ const preReaderLogin="phase7_pre_reader_uv022_fixture",preReaderPool=new pg.Pool({host:"127.0.0.1",port:5432,database:"neondb",user:preReaderLogin,password:"uv022_contract_fixture_only",ssl:false,max:1});pools.push(preReaderPool);
+ const retainedReader={connect:async()=>{const c=await preReaderPool.connect();try{await c.query("SET ROLE phase7_pre_reader_prod20261120");return c}catch(e){c.release(true);throw e}}};
+ for(const horizon of ["T-24h","T-6h"]){
+  const s=scope(horizon),f=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",s.selectedNativeTUtc,"AERODATABOX_FIDS")]),row=f.packet.rows[0];
+  const canonical=(await db.query("SELECT phase7_private.canonical_pre_jsonb_v39($1::jsonb) bytes",[f.bytes])).rows[0].bytes;assert.equal(canonical,f.bytes);
+  await db.query("INSERT INTO phase7_private.pre_fragment_v39(row_id,group_id,horizon,cohort_bucket,split,contract_sha256,profile_sha256,research_expiry_utc,packet_sha256,packet_bytes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)",[row.releaseRowId,group,horizon,row.cohortBucket,row.split,cfg.review.contractSha256,cfg.review.profileSha256,cfg.contract.researchExpiryUtc,f.packetSha256,Buffer.from(f.bytes)]);
+  const read=(await db.query("SELECT packet_sha256,packet_bytes FROM phase7_private.pre_fragment_v39 WHERE row_id=$1",[row.releaseRowId])).rows[0];assert.equal(read.packet_sha256,h(read.packet_bytes));assert.equal(read.packet_bytes.toString(),f.bytes);
+  const storedFragment={...stored(f,group),packet:JSON.parse(read.packet_bytes.toString())};assert.deepEqual(validateCanonicalPreFragment(policy,storedFragment),row);
+  const ref={rowId:row.releaseRowId,groupId:group,packetSha256:f.packetSha256,horizon};
+  assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.pre_source_link_v39 WHERE row_id=$1",[row.releaseRowId])).rows[0].n,0);
+  const input={reader:retainedReader,expectedLogin:preReaderLogin,policy,reference:ref,assertCommissioned:async()=>true,signal:new AbortController().signal};
+  const retained=await readRetainedCanonicalPreFragment(input);assert.equal(retained.fragmentVerified,true);assert.equal(retained.originalPreRead,false);assert.equal(retained.scientificLabelQualified,false);assert.equal(retained.databaseWrites,0);assert.equal(retained.providerCalls,0);assert.deepEqual(retained.privateFragment.packet,storedFragment.packet);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(retained)),"privateFragment"),false);
+  await assert.rejects(readRetainedCanonicalPreFragment({...input,reference:{...ref,packetSha256:h("wrong retained fragment")}}),/RETAINED_FRAGMENT_IDENTITY/);
+  assert.equal((await readRetainedCanonicalPreFragment({...input,assertCommissioned:async()=>false})).status,"RETAINED_FRAGMENT_HOLD");
+  fragments.push(retained.privateFragment);
+ }
+ console.log("UV022_AUTHENTIC_RETAINED_FRAGMENT_NO_SOURCE_LINK_EXACT_READER_PASS");
+ const refs=fragments.map(f=>({rowId:f.packet.rows[0].releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:f.packet.rows[0].horizon}));
+ let fragmentCheckouts=0;
+ const batchReader={connect:async()=>{fragmentCheckouts++;return retainedReader.connect()}};
+ const batchCfg={reader:batchReader,expectedLogin:preReaderLogin,policy,assertCommissioned:async()=>true,signal:new AbortController().signal};
+ const missingRef={...refs[0],rowId:randomUUID()},foreign={...refs[0],packetSha256:h("wrong retained peer")};
+ const batch=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,missingRef]});
+ assert.equal(fragmentCheckouts,1);assert.equal(batch.verified,refs.length);assert.equal(batch.missing,1);assert.equal(batch.status,"RETAINED_FRAGMENT_PARTIAL_READBACK");assert.deepEqual(batch.privateFragments.map(f=>f.packetSha256).sort(),fragments.map(f=>f.packetSha256).sort());
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(batch)),"privateFragments"),false);
+ const conflict=await readRetainedCanonicalPreBatch({...batchCfg,references:[...refs,foreign]});
+ assert.equal(conflict.conflicts,1);assert.equal(conflict.verified,refs.length-1);assert.equal(conflict.privateFragments.some(f=>f.packetSha256===refs[0].packetSha256),false);
+ const denied=await readRetainedCanonicalPreBatch({...batchCfg,references:refs,assertCommissioned:async()=>false});
+ assert.equal(denied.status,"RETAINED_FRAGMENT_HOLD");assert.equal(fragmentCheckouts,2);
+ console.log("UV022_AUTHENTIC_RETAINED_FRAGMENT_BATCH_EXACT_PINS_NO_LINK_ONE_CONNECTION_PASS");
+ const x=buildWitnessedConditionalBundle(policy,fragments,{policySha256:h("synthetic conditional policy"),associationReviewSha256:h("synthetic association"),value:1}),args=[group,x.bundleSha256,h("synthetic approval"),x.rowCount,x.researchExpiryUtc,Buffer.from(x.bytes)];
+ const result=await settleCanonicalConditionalBundle({writer,reader,policy,bundle:x.bundle,approvalSha256:args[2],...authority});
+ assert.equal(result.independentlyReadBack,true);assert.equal(result.databaseWrites,1);
+ const again=await settleCanonicalConditionalBundle({writer,reader,policy,bundle:x.bundle,approvalSha256:args[2],...authority});
+ assert.equal(again.databaseWrites,0);assert.equal(again.independentlyReadBack,true);
+ await assert.rejects(reconcileCanonicalConditionalBundle({reader,policy,bundle:x.bundle,approvalSha256:h("wrong approval")}),/BUNDLE_READBACK_CONFLICT/);
+ const read=(await db.query("SELECT bundle_sha256,payload_bytes,row_count FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[group])).rows[0];assert.equal(read.bundle_sha256,h(read.payload_bytes));assert.equal(read.payload_bytes.toString(),x.bytes);assert.equal(read.row_count,2);
+ const bad=structuredClone(x.bundle);bad.packet.packetId=randomUUID();bad.conditional.rows[0].value=2;const bytes=Buffer.from(JSON.stringify(bad));
+ await assert.rejects(db.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[bad.packet.packetId,h(bytes),args[2],2,args[4],bytes]),e=>e.code==="23514");
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,1);
+ // Separate standalone association: the same actual V0116 storage
+ // contract accepts one reviewed T6 outcome without an invented T24 row.
+ const ss=scope("T-6h"),sf=stored(buildCanonicalPreFragment(policy,ss,[evidence(ss,"provider_revised_departure_utc",ss.selectedNativeTUtc,"AERODATABOX_FIDS")]),randomUUID());
+ const association={policySha256:h("fixture standalone policy"),reviewEvidenceSha256:h("fixture standalone review"),preReceiptSha256:h("fixture pre receipt"),postReceiptSha256:h("fixture post receipt"),preCommitReceiptSha256:h("fixture pre commit"),committedPostScopeSha256:h("fixture post scope"),sourceFreezeReviewSha256:h("fixture freeze"),missingT24ReviewSha256:h("fixture no T24"),originalPacketSha256:sf.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:0};
+ const standalone=buildStandaloneConditionalBundle(policy,sf,association);
+ const approval=h("synthetic standalone approval");
+ let insertAttempts=0;
+ const lostAckWriter={connect:async()=>{
+  const c=await writer.connect();return {release:x=>c.release(x),query:async(sql,params)=>{
+   if(sql.startsWith("INSERT INTO"))insertAttempts++;
+   const result=await c.query(sql,params);if(sql==="COMMIT")throw Error("synthetic lost commit ACK");return result;
+  }};
+ }};
+ const recovered=await settleCanonicalConditionalBundle({writer:lostAckWriter,reader,policy,bundle:standalone.bundle,approvalSha256:approval,...authority});
+ assert.equal(recovered.independentlyReadBack,true);assert.equal(recovered.commitAcknowledged,false);assert.equal(insertAttempts,1);
+ assert.equal(recovered.insertAttempts,1);assert.equal(recovered.recoveredUncertainCommit,true);
+ const reconciled=await reconcileCanonicalConditionalBundle({reader,policy,bundle:standalone.bundle,approvalSha256:approval});
+ assert.equal(reconciled.databaseWrites,0);assert.equal(reconciled.independentlyReadBack,true);assert.equal(reconciled.rowCount,1);
+
+ const solo=(await db.query("SELECT row_count,bundle_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[sf.groupId])).rows[0];
+ assert.equal(solo.row_count,1);assert.equal(solo.bundle_sha256,h(solo.payload_bytes));assert.equal(solo.payload_bytes.toString(),standalone.bytes);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+
+ // A second synthetic transaction loses its connection BEFORE COMMIT is
+ // sent. No exact durable row exists, so no retry or success is allowed.
+ const absent=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ let attempted=0;
+ const unknownWriter={connect:async()=>{
+  const c=await writer.connect();return {release:x=>c.release(x),query:async(sql,params)=>{
+   if(sql==="COMMIT")throw Error("synthetic connection lost before commit");
+   if(sql.startsWith("INSERT INTO"))attempted++;
+   return c.query(sql,params);
+  }};
+ }};
+ await assert.rejects(settleCanonicalConditionalBundle({writer:unknownWriter,reader,policy,bundle:absent.bundle,approvalSha256:h("synthetic unresolved approval"),...authority}),/COMMIT_UNKNOWN_NO_REPLAY/);
+ assert.equal(attempted,1);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ // Denial before opening the writer and revocation after INSERT but
+ // before COMMIT must leave the previously verified outputs unchanged.
+ const held=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const heldApproval=h("synthetic held approval");
+ const heldInput={writer,reader,policy,bundle:held.bundle,approvalSha256:heldApproval,...authority};
+ let opened=0;
+ await assert.rejects(settleCanonicalConditionalBundle({...heldInput,writer:{connect:async()=>{opened++;throw Error("unexpected writer")}},liveAdmission:async()=>false}),/BUNDLE_LIVE_ADMISSION_HELD/);
+ assert.equal(opened,0);
+ let checks=0;
+ await assert.rejects(settleCanonicalConditionalBundle({...heldInput,liveAdmission:async x=>{
+  assert.equal(x.bundleSha256,held.bundleSha256);assert.equal(x.approvalSha256,heldApproval);
+  return ++checks<3;
+ }}),/BUNDLE_LIVE_ADMISSION_HELD/);
+ assert.equal(checks,3);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,2);
+ // Insert a racing exact row with the real restricted writer, then make
+ // the original attempt hit the unique key. It must only reconcile.
+ const race=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association),raceApproval=h("synthetic race approval");
+ let competing=0;
+ const racingWriter={connect:async()=>{
+  const c=await writer.connect();
+  try{
+   competing++;
+   await c.query("INSERT INTO phase7_private.derived_release_bundle_v39(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[race.bundle.packet.packetId,race.bundleSha256,raceApproval,race.rowCount,race.researchExpiryUtc,Buffer.from(race.bytes)]);
+   return c;
+  }catch(e){c.release(true);throw e}
+ }};
+ const raced=await settleCanonicalConditionalBundle({writer:racingWriter,reader,policy,bundle:race.bundle,approvalSha256:raceApproval,...authority});
+ assert.equal(competing,1);assert.equal(raced.insertAttempts,1);assert.equal(raced.recoveredConcurrentInsert,true);assert.equal(raced.recoveredUncertainCommit,false);assert.equal(raced.databaseWrites,0);assert.equal(raced.independentlyReadBack,true);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,3);
+ console.log("UV022_AUTHENTIC_PHASE7_PACKET_BYTES_V0116_CONDITIONAL_STORAGE_PASS_TWO_FRAGMENTS_TWO_SYNTHETIC_BUNDLES_NO_PROVIDER");
+ console.log("UV022_AUTHENTIC_BUNDLE_LIVE_ADMISSION_ROLLBACK_AND_CONCURRENT_EXACT_READBACK_PASS");
+
+ // Exact existing V0116 storage, supervised settlement. Fixture approvals
+ // are synthetic; production association/signing is not supplied by this lane.
+ {
+ const pendingBundle=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const goodBundle=buildStandaloneConditionalBundle(policy,{...sf,groupId:randomUUID()},association);
+ const ids=[pendingBundle.bundle.packet.packetId,goodBundle.bundle.packet.packetId];
+ const now=(await db.query("SELECT clock_timestamp() AS at")).rows[0].at;
+ const a={reviewedAtUtc:now.toISOString(),authorityExpiresAtUtc:new Date(now.getTime()+60000).toISOString()};
+ const candidates=[pendingBundle,goodBundle].map((b,i)=>({mode:"SETTLE",bundle:b.bundle,approvalSha256:h("fixture supervised approval "+i),...a}));
+ let attempts=0;
+ const uncertainWriter={connect:async()=>{
+  const c=await writer.connect();let packetId=null;
+  return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(sql.startsWith("INSERT INTO")){packetId=args[0];attempts++}
+   if(sql==="COMMIT"&&packetId===ids[0])throw Error("fixture lost connection before commit");
+   return c.query(sql,args);
+  }};
+ }};
+ const signal=new AbortController().signal,common={reader,policy,signal,intervalMs:10,limit:8,assertCommissioned:async()=>true};
+ const lane=createProductionConditionalSettlementLane({...common,mode:"SETTLE",writer:uncertainWriter,liveAdmission:async()=>true,readReviewedBundles:async({excludePacketIds})=>candidates.filter(e=>!excludePacketIds.includes(e.bundle.packet.packetId))});
+ const first=await lane.tick();assert.equal(first.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(first.verified,1);assert.equal(first.unverified,1);assert.equal(first.databaseWrites,1);assert.equal(attempts,2);
+ const excluded=await lane.tick();assert.equal(excluded.status,"POST_SETTLEMENT_PENDING_RECONCILIATION");assert.equal(excluded.selected,0);assert.equal(excluded.databaseWrites,0);assert.equal(attempts,2);
+ const pendingRead=await lane.tick();assert.equal(pendingRead.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(pendingRead.verified,0);assert.equal(pendingRead.unverified,1);assert.equal(attempts,2);
+ const readOnly=createProductionConditionalSettlementLane({...common,mode:"RECONCILE_ONLY",readReviewedBundles:async()=>[{mode:"RECONCILE_ONLY",bundle:goodBundle.bundle,approvalSha256:candidates[1].approvalSha256},candidates[0]]});
+ const recovered=await readOnly.tick();assert.equal(recovered.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(recovered.verified,1);assert.equal(recovered.reconciled,1);assert.equal(recovered.rejected,1);assert.equal(recovered.databaseWrites,0);
+ assert.equal((await readOnly.tick()).verified,0);assert.equal(attempts,2);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39")).rows[0].n,4);
+ console.log("UV022_AUTHENTIC_PROTECTED_SETTLEMENT_LANE_PEER_PROGRESS_READBACK_ONLY_NO_REPLAY_PASS");
+ }
+}finally{await Promise.all(pools.map(p=>p.end()));await db.end();}
