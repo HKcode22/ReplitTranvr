@@ -2,6 +2,8 @@
 // scientific approval format, credential scope, or paid scheduler.
 // The exact owner-supplied role-contract pin is independent of the input.
 import {createHash} from "node:crypto";
+import {isDeepStrictEqual} from "node:util";
+import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
@@ -302,6 +304,34 @@ export function bindProtectedCollectorInputs(ports,inputs){
    return createProtectedPreReviewPublicationTick({issue,publish,signal,limit:p.limit});
   }};
  });
+ // Scoped optional scientific review: the protected signer is bound to
+ // SOURCE/fragment readers; the distinct immutable publisher is bound
+ // only to DAY_READER + REVIEW_PUBLISHER. Signing secrets never enter
+ // the publication adapter or any operator report.
+ for(const [name,kind,issuerMode,publisherMode] of [
+  ["preAttestation","PRE_ATTESTATION","ISSUE_DETACHED_PRE_ATTESTATION","PUBLISH_DETACHED_PRE_ATTESTATION"],
+  ["postReview","POST_REVIEW","ISSUE_DETACHED_SETTLEMENT_SWEEP","PUBLISH_DETACHED_SETTLEMENT"]
+ ]){
+  if(!inputs[name])continue;
+  bind(name,()=>{
+   const x=inputs[name],p=x.issue,u=x.publication;
+   need(only(x,["issue","publication","intervalMs"])&&Number.isSafeInteger(x.intervalMs)&&x.intervalMs>=1&&x.intervalMs<=2147483647&&p&&u&&
+    Number.isSafeInteger(p.limit)&&p.limit>=1&&p.limit<=96&&
+    typeof p.assertCommissioned==="function"&&typeof u.assertCommissioned==="function"&&
+    only(u,["trust","policy","associationTrust","assertCommissioned"])&&
+    isDeepStrictEqual(p.policy,u.policy)&&isDeepStrictEqual(p.associationTrust,u.associationTrust),
+    "DETACHED_SIGNED_REVIEW_CONFIG");
+   for(const k of ["reviewedCodeSha","manifestSha256","rightsSha256","expectedReaderSessionLogin"]){
+    need(typeof p.trust?.[k]==="string"&&p.trust[k]===u.trust?.[k],"DETACHED_SIGNED_REVIEW_TRUST");
+   }
+   need(typeof ports.expectedLogin==="function"&&p.trust.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER")&&
+    u.trust.expectedPublisherSessionLogin===ports.expectedLogin("REVIEW_PUBLISHER"),"DETACHED_SIGNED_REVIEW_LOGINS");
+   return {intervalMs:x.intervalMs,createTick:signal=>
+    createProtectedSignedReviewTick({kind,limit:p.limit,signal,
+     issue:bindProtectedConditionalBundleRole(ports,issuerMode,p,signal),
+     publish:bindProtectedConditionalBundleRole(ports,publisherMode,u,signal)})};
+  });
+ }
  if(inputs.post)bind("post",()=>{
   const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];
   // Protected production must use actual stored review transport. Do not
@@ -358,7 +388,7 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
    result.status;
   // An unavailable protected role must be visible in per-lane readiness,
   // including an independently requested research-retention contract.
-  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",postReview:"POST_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
   const readiness={...result.readiness};
   for(const name of bound.held)if(heldLane[name])readiness[heldLane[name]]="CONFIGURATION_HELD";
   return Object.freeze({...result,status,readiness:Object.freeze(readiness),configurationHeld:bound.held,releaseReady:false});
