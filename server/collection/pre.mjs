@@ -220,8 +220,51 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   if(x.memberKey!==memberKey||x.source!==PRE_FEATURE_SOURCES[field]||typeof x.sourceRecordId!=="string"||x.sourceRecordId.length<5||x.sourceRecordId.length>200||!scalar(x.value)){diagnostics[field]="SOURCE_SCOPE_INVALID";continue;}
   const at=utcMs(x.availableAtUtc),observed=x.observedAtUtc===null?null:utcMs(x.observedAtUtc);
   if(x.rightsDisposition!=="EXTERNALLY_REVIEWED_ALLOW"){diagnostics[field]="RIGHTS_UNVERIFIED";continue;}
-  if(at===null||x.observedAtUtc!==null&&observed===null||observed!==null&&observed>at){diagnostics[field]="MISSING_OR_INVALID_TIMESTAMP";continue;}
+  if(at===null||observed===null||observed>at){diagnostics[field]="MISSING_OR_INVALID_TIMESTAMP";continue;}
   if(at>issued){diagnostics[field]="NOT_AVAILABLE_BY_ISSUE";continue;}
+  // The original Stage14 signed supplemental contract requires station
+  // identity, observation age and distance for METAR; an as-of receipt
+  // alone is insufficient proof of weather at the flight's origin.
+  if(x.source==="NOAA_METAR"){
+   const bound=sourceDraft.temporaryFields?.origin_icao;
+   if(bound?.state!=="observed"||!/^[A-Z]{4}$/.test(bound.value??"")||
+      !integer(bound.availableMs)||bound.availableMs>issued||
+      x.airportIcao!==bound.value||x.stationIcao!==bound.value||
+      typeof x.stationDistanceKm!=="number"||!Number.isFinite(x.stationDistanceKm)||
+      x.stationDistanceKm<0||x.stationDistanceKm>30){
+    diagnostics[field]="METAR_STATION_UNVERIFIED";continue;
+   }
+   if(observed>issued||issued-observed>21600000){
+    diagnostics[field]="METAR_STALE_OR_FUTURE";continue;
+   }
+  }
+  // The existing separately reviewed ADS-B leg/ODbL receipts must be
+  // bound to this original origin airport. A position age is calculated
+  // from the actual PRE issue clock, never accepted as an arbitrary claim.
+  if(x.source==="ADSB_LOL"){
+   const bound=sourceDraft.temporaryFields?.origin_icao;
+   if(bound?.state!=="observed"||!/^[A-Z]{4}$/.test(bound.value??"")||
+      !integer(bound.availableMs)||bound.availableMs>issued||
+      x.airportIcao!==bound.value||!sha.test(x.reviewedPhysicalAircraftLinkSha256??"")||
+      !sha.test(x.reviewedODbLUseReviewSha256??"")){
+    diagnostics[field]="ADSB_LINK_OR_RIGHTS_UNVERIFIED";continue;
+   }
+   if(observed>issued||issued-observed>900000||at-observed>120000){
+    diagnostics[field]="ADSB_POSITION_NOT_AS_OF";continue;
+   }
+   if(field==="prior_aircraft_adsb_position_age_seconds"&&x.value!==null&&
+      (typeof x.value!=="number"||Math.abs(x.value-(issued-observed)/1000)>0.001)){
+    diagnostics[field]="ADSB_POSITION_AGE_MISMATCH";continue;
+   }
+  }
+  // A historical aggregate is eligible only in its genuine reviewed
+  // valid-time interval. Late and expired windows remain local missingness.
+  if(x.source==="REVIEWED_HISTORIC_CONTEXT"){
+   const from=utcMs(x.validFromUtc),to=x.validToUtc==null?null:utcMs(x.validToUtc);
+   if(from===null||from>issued||x.validToUtc!=null&&(to===null||to<=issued)){
+    diagnostics[field]="HISTORY_NOT_VALID_AT_ISSUE";continue;
+   }
+  }
   // NOAA TAF is a forecast for the original frozen native departure, not
   // observed weather or a generic airport label. A pre-issue TAF with the
   // wrong airport or a forecast period covering a different time is missing,

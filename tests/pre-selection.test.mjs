@@ -8,7 +8,7 @@ const weather=(field,value,at,sourceRecordId,rightsDisposition="EXTERNALLY_REVIE
  memberKey:id,field,value,source:field.includes("taf")?"NOAA_TAF":"NOAA_METAR",
  sourceRecordId,availableAtUtc:iso(at),observedAtUtc:iso(at-1000),rightsDisposition,
  ...(field.includes("taf")?{airportIcao:"WSSS",stationIcao:"WSSS",
-  validFromUtc:iso(now-3600000),validToUtc:iso(now+21600000+2000)}:{})
+  validFromUtc:iso(now-3600000),validToUtc:iso(now+21600000+2000)}:{airportIcao:"WSSS",stationIcao:"WSSS",stationDistanceKm:0})
 });
 test("one as-of selector joins real parsed FIDS and optional sources with exact UTC conversion",()=>{
  const x=selectBoundPreFeatures({...input,supplemental:[weather("origin_metar_wind_kt",12,now-10000,"wind-1"),weather("origin_metar_wind_kt",99,now+1,"future"),weather("origin_metar_visibility_m",1000,now-1000,"visibility-1","HOLD_UNVERIFIED"),weather("origin_taf_flight_category","VFR",now-1000,"taf-1"),weather("origin_taf_flight_category","IFR",now-1000,"taf-2")]});
@@ -44,4 +44,67 @@ test("F026/S005: TAF must match source-bound ICAO and cover the frozen native fl
   ...input.sourceDraft.temporaryFields,origin_icao:{state:"missing"}
  }}};
  assert.equal(selectBoundPreFeatures({...noAirport,supplemental:[valid]}).features.find(x=>x.featureName==="origin_taf_flight_category").value,null);
+});
+
+test("F026/S005/S014: NOAA METAR is bounded to the actual origin station, 30km and six hours",()=>{
+ const valid=weather("origin_metar_wind_kt",12,now-1000,"metar-observed-1");
+ const cases=[
+  [valid,12,"OBSERVED_AS_OF"],
+  [{...valid,airportIcao:"YSSY"},null,"METAR_STATION_UNVERIFIED"],
+  [{...valid,stationIcao:"YSSY"},null,"METAR_STATION_UNVERIFIED"],
+  [{...valid,stationDistanceKm:31},null,"METAR_STATION_UNVERIFIED"],
+  [{...valid,stationDistanceKm:-1},null,"METAR_STATION_UNVERIFIED"],
+  [{...valid,stationDistanceKm:undefined},null,"METAR_STATION_UNVERIFIED"],
+  [{...valid,observedAtUtc:iso(now-21600001)},null,"METAR_STALE_OR_FUTURE"],
+  [{...valid,observedAtUtc:null},null,"MISSING_OR_INVALID_TIMESTAMP"]
+ ];
+ for(const [candidate,want,diagnostic]of cases){
+  const result=selectBoundPreFeatures({...input,supplemental:[candidate]});
+  assert.equal(result.features.find(x=>x.featureName==="origin_metar_wind_kt").value,want);
+  assert.equal(result.diagnostics.origin_metar_wind_kt,diagnostic);
+  assert.equal(result.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
+ }
+});
+test("F026/S005/S014: optional ADS-B needs original-airport leg/ODbL evidence and exact as-of age",()=>{
+ const valid={memberKey:id,field:"prior_aircraft_adsb_position_age_seconds",value:120,
+  source:"ADSB_LOL",sourceRecordId:"airborne-receipt-1",availableAtUtc:iso(now-1000),
+  observedAtUtc:iso(now-120000),rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW",
+  airportIcao:"WSSS",reviewedPhysicalAircraftLinkSha256:input.sourceRecordId,
+  reviewedODbLUseReviewSha256:input.sourceRecordId};
+ const cases=[
+  [valid,120,"OBSERVED_AS_OF"],
+  [{...valid,value:0},null,"ADSB_POSITION_AGE_MISMATCH"],
+  [{...valid,airportIcao:"YSSY"},null,"ADSB_LINK_OR_RIGHTS_UNVERIFIED"],
+  [{...valid,reviewedODbLUseReviewSha256:undefined},null,"ADSB_LINK_OR_RIGHTS_UNVERIFIED"],
+  [{...valid,reviewedPhysicalAircraftLinkSha256:"bad"},null,"ADSB_LINK_OR_RIGHTS_UNVERIFIED"],
+  [{...valid,observedAtUtc:iso(now-900001)},null,"ADSB_POSITION_NOT_AS_OF"],
+  [{...valid,availableAtUtc:iso(now),observedAtUtc:iso(now-120001)},null,"ADSB_POSITION_NOT_AS_OF"]
+ ];
+ for(const [candidate,want,diagnostic] of cases){
+  const result=selectBoundPreFeatures({...input,supplemental:[candidate]});
+  assert.equal(result.features.find(x=>x.featureName==="prior_aircraft_adsb_position_age_seconds").value,want);
+  assert.equal(result.diagnostics.prior_aircraft_adsb_position_age_seconds,diagnostic);
+  assert.equal(result.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
+ }
+});
+test("F026/S005/S014: reviewed historical context is valid at actual PRE issue",()=>{
+ const valid={memberKey:id,field:"prior_route_departure_delay_median_minutes",value:-11,
+  source:"REVIEWED_HISTORIC_CONTEXT",sourceRecordId:"historical-median-1",
+  observedAtUtc:iso(now-60000),availableAtUtc:iso(now-1000),
+  rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW",
+  validFromUtc:iso(now-86400000),validToUtc:iso(now+1000)};
+ const cases=[
+  [valid,-11,"OBSERVED_AS_OF"],
+  [{...valid,validFromUtc:iso(now+1)},null,"HISTORY_NOT_VALID_AT_ISSUE"],
+  [{...valid,validToUtc:iso(now)},null,"HISTORY_NOT_VALID_AT_ISSUE"],
+  [{...valid,validToUtc:null},-11,"OBSERVED_AS_OF"],
+  [{...valid,validFromUtc:"invalid"},null,"HISTORY_NOT_VALID_AT_ISSUE"],
+  [{...valid,observedAtUtc:null},null,"MISSING_OR_INVALID_TIMESTAMP"]
+ ];
+ for(const [candidate,want,diagnostic] of cases){
+  const result=selectBoundPreFeatures({...input,supplemental:[candidate]});
+  assert.equal(result.features.find(x=>x.featureName==="prior_route_departure_delay_median_minutes").value,want);
+  assert.equal(result.diagnostics.prior_route_departure_delay_median_minutes,diagnostic);
+  assert.equal(result.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
+ }
 });
