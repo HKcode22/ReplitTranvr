@@ -16,3 +16,17 @@ test("no movement estimate, airborne proxy, generic schedule, same evidence or m
  const e=sample(-22000000);assert.equal(assessPhysicalGateOut(e).status,"EARLY_ACTUAL_EVENT_BEFORE_PRE_ISSUE");
  const f=sample();f.preIssuedAtUtc=iso(t-21600000+1);assert.throws(()=>assessPhysicalGateOut(f),/PRE_NOT_AS_OF/);
 });
+
+test("F029/S024: exact scientific cutoff is not prospective for any PRE horizon",()=>{
+ const offset={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+ for(const [horizon,ms] of Object.entries(offset)){
+  const x=sample();x.horizon=horizon;
+  x.preIssuedAtUtc=iso(t-ms);
+  x.originalSourceAvailableAtUtc=iso(t-ms-1);
+  assert.throws(()=>assessPhysicalGateOut(x),/PRE_NOT_AS_OF/,horizon+" exact cutoff");
+  x.preIssuedAtUtc=iso(t-ms-1);
+  assert.equal(assessPhysicalGateOut(x).status,"MATCHED_ACTUAL_GATE_OUT_CANDIDATE",horizon+" one millisecond before");
+  x.originalSourceAvailableAtUtc=iso(t-ms);
+  assert.throws(()=>assessPhysicalGateOut(x),/PRE_NOT_AS_OF/,horizon+" source after issue");
+ }
+});
