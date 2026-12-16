@@ -6,14 +6,15 @@ import {createProductionSourceLane,createProductionPreLanes,createProductionDeta
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
+import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
-export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","PRE_REVIEW","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
+export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
 const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
-export function assembleProductionRuntime({source,prepare,pre,preReview,post,postRecovery,postSettlement,retention,signal}){
+export function assembleProductionRuntime({source,prepare,pre,preReview,preAttestation,post,postRecovery,postReview,postSettlement,retention,signal}){
  need(typeof signal?.aborted==="boolean","SIGNAL");
  const lanes={},readiness=Object.fromEntries(runtimeLaneNames.map(n=>[n,"NOT_CONNECTED"]));
  const install=(names,build)=>{
@@ -32,6 +33,11 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,post,pos
  if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
  // Same supervisor; optional review cannot gate paid SOURCE or base PRE.
  if(preReview!==undefined)install(["PRE_REVIEW"],()=>({PRE_REVIEW:{intervalMs:preReview.intervalMs,tick:preReview.createTick(signal)}}));
+ // Optional signed association and settled POST review run independently.
+ // These lanes publish only verified signed proofs to existing temporary
+ // storage; neither can veto independently eligible base PRE or SOURCE.
+ if(preAttestation!==undefined)install(["PRE_ATTEST"],()=>({PRE_ATTEST:{intervalMs:preAttestation.intervalMs,tick:preAttestation.createTick(signal)}}));
+ if(postReview!==undefined)install(["POST_REVIEW"],()=>({POST_REVIEW:{intervalMs:postReview.intervalMs,tick:postReview.createTick(signal)}}));
  if(post!==undefined)install(["POST_ACQUIRE"],()=>{
   const recordOutcomeOnce=post.outcomeSink===undefined?post.recordOutcomeOnce:createProductionHttpOutcomeSink({...post.outcomeSink,kind:"POST"});
   const readReviewedRoutes=post.routeArchive===undefined?post.readReviewedRoutes:createProductionDetachedPostRouteReader({...post.routeArchive,githubRunId:post.githubRunId,mode:"ACQUIRE"});
