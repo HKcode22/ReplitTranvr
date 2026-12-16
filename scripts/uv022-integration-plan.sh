@@ -47,19 +47,22 @@ UV022_CONNECT_SOURCE
   exit 0
 fi
 # Connect the existing primary/private expiry owner only on the exact
-# reviewed disposable full-main tree. Legacy verification/commissioning
-# stays unchanged; the already separate research expiry job is untouched.
+# reviewed disposable full-main tree. Legacy primary verification/commissioning
+# stays unchanged; the separate research job reuses its original admission.
 if [ "$#" -eq 2 ] && [ "$1" = "--connect-retention" ]; then
   DEST=$(cd "$2" && pwd -P)
   W=.github/workflows/phase5-primary-fids-expiry-no-provider.yml
   test -f "$DEST/scripts/uv022-retention-runtime.mjs"
   test "$(git -C "$DEST" hash-object "$W")" = 617f602bfbcca499457ece204b613344cece9b20
   test "$(git -C "$DEST" hash-object scripts/v39_phase5_primary_fids_expiry_github_v39.mjs)" = a1acedda24eda603052fe41fbacdc82ae896d4c0
-  node --input-type=module - "$DEST" "$W" <<'UV022_CONNECT_RETENTION'
+  R=scripts/v39_phase7_expiry_github_v39.ts
+  test "$(git -C "$DEST" hash-object "$R")" = b6e7349eb3f26a72f842342c087392022324689c
+  test -f "$DEST/server/collection/research-expiry.mjs"
+  node --input-type=module - "$DEST" "$W" "$R" <<'UV022_CONNECT_RETENTION'
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {execFileSync} from "node:child_process";
-const [root,path]=process.argv.slice(2);
+const [root,path,research]=process.argv.slice(2);
 const file=join(root,path),old=readFileSync(file,"utf8");
 const before='          node scripts/v39_phase5_primary_fids_expiry_github_v39.mjs';
 const after=`          # One owner, one invocation. Do not fall back after a failed APPLY.
@@ -71,11 +74,18 @@ const after=`          # One owner, one invocation. Do not fall back after a fai
           fi`;
 if(old.split(before).length!==2)throw Error("EXACT_RETENTION_INTEGRATION_DRIFT");
 execFileSync("bash",["-n"],{input:after,stdio:["pipe","ignore","pipe"]});
+const researchFile=join(root,research);let r=readFileSync(researchFile,"utf8");
+const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_RESEARCH_EXPIRY_INTEGRATION_DRIFT");return s.replace(a,b)};
+r=replace(r,'from "../server/lib/disruption/phase7ExpiryRunner_v39"','from "../server/collection/research-expiry.mjs"');
+r=replace(r,'try{const r=await runP7ExpiryOnce(reader,writer,mode as "VERIFY_ONLY"|"APPLY_DUE_ONLY");','const controller=new AbortController(),stop=()=>controller.abort();process.once("SIGINT",stop);process.once("SIGTERM",stop);\n try{const r=await runP7ExpiryOnce(reader,writer,mode as "VERIFY_ONLY"|"APPLY_DUE_ONLY",{signal:controller.signal});');
+r=replace(r,'finally{await Promise.allSettled([reader.end(),...(writer?[writer.end()]:[])]);}','finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);await Promise.allSettled([reader.end(),...(writer?[writer.end()]:[])]);}');
+writeFileSync(researchFile,r);
 writeFileSync(file,old.replace(before,after));
 UV022_CONNECT_RETENTION
   node --check "$DEST/scripts/uv022-retention-runtime.mjs"
-  git -C "$DEST" add -- "$W"
-  printf '%s\n' "EXISTING_RETENTION_APPLY_CONNECTED_NO_GO"
+  node --check "$DEST/server/collection/research-expiry.mjs"
+  git -C "$DEST" add -- "$W" "$R"
+  printf '%s\n' "EXISTING_PRIMARY_PRIVATE_AND_RESEARCH_RETENTION_CONNECTED_NO_GO"
   exit 0
 fi
 # Reuse the existing scheduled later-enrollment owner, only after its

@@ -1,0 +1,76 @@
+// S040/F015: independently scoped Phase 7 expiry under the existing owner.
+// Reuse installed V0116/Phase7 due-only SQL; no source table, new scheduler,
+// grant, expiry extension, per-row identifiers, or mutation retry.
+import {performance} from "node:perf_hooks";
+const roles=Object.freeze({read:"phase7_expiry_reader_prod20261120",write:"phase7_expiry_writer_prod20261120"});
+const statusFns=["phase7_private.pre_link_expiry_status_v39()","phase7_private.research_expiry_status_v39()"];
+const sweepFns=["phase7_private.sweep_due_pre_links_v39(integer)","phase7_private.sweep_due_research_outputs_v39(integer)"];
+const need=(v,s)=>{if(!v)throw Error("HOLD_P7_EXPIRY_"+s)};
+const count=x=>Number.isSafeInteger(x)&&x>=0;
+const one=q=>{need(q?.rowCount===1&&q.rows?.length===1,"EXACT_ROW");return q.rows[0]};
+const due=x=>x.dueLinks+x.dueBundles+x.dueFragments;
+const clock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n),"CLOCK");return n};
+async function actor(c,read){
+ const role=read?roles.read:roles.write;
+ const x=one(await c.query("SELECT current_user actor,session_user login,current_database() db,current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,r.rolcanlogin,r.rolinherit,r.rolsuper,r.rolcreatedb,r.rolcreaterole,r.rolbypassrls,r.rolreplication,EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) member,has_schema_privilege(r.oid,'phase7_private','USAGE') can_use,has_schema_privilege(r.oid,'phase7_private','CREATE') can_create,(SELECT count(*)<>4 OR coalesce(bool_or(has_any_column_privilege(r.oid,c.oid,'SELECT,INSERT,UPDATE,REFERENCES') OR has_table_privilege(r.oid,c.oid,'DELETE,TRUNCATE,TRIGGER')),true) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='phase7_private' AND c.relkind='r') direct FROM pg_roles r WHERE r.rolname=current_user"));
+ need(x.actor===role&&x.login===role&&x.db==="neondb"&&x.ver>=160000&&x.ver<170000&&x.ro===(read?"on":"off")&&x.rolcanlogin===true&&x.can_use===true&&["replica","rolinherit","rolsuper","rolcreatedb","rolcreaterole","rolbypassrls","rolreplication","member","can_create","direct"].every(k=>x[k]===false),"DISTINCT_RESTRICTED_ACTOR");
+ // One catalog round trip, not four redundant checks. The exact existing
+ // function allowlist stays unchanged and both public and opposite-role
+ // authority are refused.
+ const q=await c.query("SELECT x.sig,has_function_privilege(current_user,p.oid,'EXECUTE') ok,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_execute,p.prosecdef definer FROM unnest($1::text[]) x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[[...statusFns,...sweepFns]]);
+ need(q.rowCount===4&&q.rows?.length===4&&new Set(q.rows.map(v=>v.sig)).size===4&&[...statusFns,...sweepFns].every(sig=>q.rows.some(v=>v.sig===sig&&v.ok===(read?statusFns:sweepFns).includes(sig)&&v.public_execute===false&&v.definer===true)),"FUNCTION_PRIVILEGE");
+}
+async function transaction(pool,read,work){
+ const c=await pool.connect();let begun=false,commitAttempted=false,finished=false;
+ try{
+  begun=true;await c.query(read?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN READ WRITE");
+  await c.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='1500ms'");
+  await actor(c,read);
+  const v=await work(c);
+  if(v.commit===true){commitAttempted=true;await c.query("COMMIT")}else await c.query("ROLLBACK");
+  finished=true;return v.value;
+ }finally{
+  // Never send another write or even a guessed rollback after uncertain COMMIT.
+  try{if(begun&&!finished&&!commitAttempted)await c.query("ROLLBACK")}finally{c.release(true)}
+ }
+}
+export async function readP7ExpiryStatus(reader){
+ return transaction(reader,true,async c=>{
+  const r=one(await c.query("SELECT phase7_private.pre_link_expiry_status_v39() links,phase7_private.research_expiry_status_v39() research")),l=r.links,s=r.research;
+  need(l?.schema==="v39.phase7.pre-link-expiry-status.v1"&&s?.schema==="v39.phase7.research-expiry-status.v1"&&[l.liveLinks,l.dueLinks,l.dueNextHour,s.dueBundles,s.dueFragments,s.dueLinks,s.liveLinksOnDueFragments].every(count)&&l.providerCalls===0&&l.databaseWrites===0&&l.phase6PaidGo===false&&s.providerCalls===0&&s.databaseWrites===0&&s.phase6PaidGo===false,"AGGREGATE_STATUS");
+  const at=clock(s.observedAtUtc),linksAt=clock(l.observedAtUtc);
+  need(Math.abs(at-linksAt)<=15000,"STATUS_CLOCK_DRIFT");
+  return {value:{observedAtUtc:new Date(Math.max(at,linksAt)).toISOString(),liveLinks:l.liveLinks,dueLinks:Math.max(l.dueLinks,s.dueLinks),dueNextHour:l.dueNextHour,dueBundles:s.dueBundles,dueFragments:s.dueFragments,liveLinksOnDueFragments:s.liveLinksOnDueFragments}};
+ });
+}
+async function sweep(writer,limit,signal){
+ return transaction(writer,false,async c=>{
+  need(!signal.aborted,"STOPPED_BEFORE_SWEEP");
+  const l=one(await c.query("SELECT phase7_private.sweep_due_pre_links_v39($1::integer) n",[limit])).n;
+  const out=one(await c.query("SELECT * FROM phase7_private.sweep_due_research_outputs_v39($1::integer)",[limit]));
+  need(count(l)&&l<=limit&&count(out.bundle_rows)&&count(out.fragment_rows)&&out.bundle_rows+out.fragment_rows<=limit,"BOUNDED_SWEEP_COUNTS");
+  // Once the transaction started, finish its atomic due-only operation.
+  // The caller must read it back even when shutdown is requested.
+  return {commit:true,value:{links:l,bundles:out.bundle_rows,fragments:out.fragment_rows}};
+ });
+}
+export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortController().signal,limit=1000,maxBatches=8,maxDurationMs=180000}={}){
+ need(typeof reader?.connect==="function"&&["VERIFY_ONLY","APPLY_DUE_ONLY"].includes(mode)&&(mode==="VERIFY_ONLY"?writer===undefined:typeof writer?.connect==="function"&&writer!==reader)&&typeof signal?.aborted==="boolean"&&Number.isSafeInteger(limit)&&limit>=1&&limit<=1000&&Number.isSafeInteger(maxBatches)&&maxBatches>=1&&maxBatches<=8&&Number.isSafeInteger(maxDurationMs)&&maxDurationMs>=1&&maxDurationMs<=180000,"MODE_OR_BOUNDS");
+ need(!signal.aborted,"STOPPED_BEFORE_WORK");
+ if(mode==="APPLY_DUE_ONLY")await transaction(writer,false,async()=>({value:undefined}));
+ const before=await readP7ExpiryStatus(reader);
+ if(mode==="VERIFY_ONLY")return {status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",before,after:before,deletedLinks:0,deletedBundles:0,deletedFragments:0,providerCalls:0,phase6PaidGo:false};
+ let after=before,deletedLinks=0,deletedBundles=0,deletedFragments=0;
+ const started=performance.now();
+ for(let i=0;i<maxBatches&&!signal.aborted&&performance.now()-started<maxDurationMs&&due(after)>0;i++){
+  need(after.liveLinksOnDueFragments===0,"UNEXPECTED_LIVE_LINK");
+  const q=await sweep(writer,limit,signal);
+  // No second sweep unless the independent aggregate reader completed.
+  // An unknown commit/readback throws; the existing owner reports HOLD.
+  const next=await readP7ExpiryStatus(reader);
+  need(clock(next.observedAtUtc)>=clock(after.observedAtUtc),"READBACK_CLOCK_REGRESSION");
+  deletedLinks+=q.links;deletedBundles+=q.bundles;deletedFragments+=q.fragments;after=next;
+  if(q.links+q.bundles+q.fragments===0)break;
+ }
+ return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false};
+}

@@ -24,3 +24,7 @@ The previous, much longer root README is preserved **unchanged** as [historical 
 ## Phase 7B P7-0 research QA (candidate)
 
 [Packet B QA](server/collection/packet.mjs) checks grouped chronological partitions, duplicate/conflicting PRE rows, exact conditional envelopes and missingness, without exposing test feature/target distributions or claiming scientific acceptance. The [offline executable](scripts/uv022-research-qa.mjs) accepts only rights-cleared derived input (`--offline <file> <file-sha256> <review-sha256> <conditional-policy-sha256>`). Existing V0116 restricted bundle readback supports an exact selected batch; genuine protected owner integration remains separate. [Regression tests](tests/research-qa.test.mjs) and the disposable PG16 storage suite exercise the path. Phase 7B P7-0, F026/F029/F048/S012/S014/S019/S029/W075 are advanced, not declared closed. No paid collection, new role, table, scheduler, model training or data release is authorized.
+
+## Independent research expiry (S040/F015 candidate)
+
+The [research expiry adapter](server/collection/research-expiry.mjs) uses the exact existing four Phase7 due-only/status functions, separate restricted actors, bounded transaction batches, fresh independent aggregate readback and cancellation without repeating an uncertain write. The existing protected research expiry job is connected only by the exact full-main integration script; no duplicate scheduler, source access, database role or deployment is added. Actual production admission and deadline evidence remain separate from offline CI.
