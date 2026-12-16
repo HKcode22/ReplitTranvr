@@ -72,7 +72,7 @@ try{
     const m=c.opportunityId==="post"?[]:JSON.parse(body.toString()).fixtureMembers;
     const id="raw-"+c.opportunityId;
     assert.equal(await query(src,"select uv022_test.bind_and_enqueue('http-fixture',"+quote(c.opportunityId)+","+quote(id)+",decode('"+body.toString("hex")+"','hex'),"+m.length+",array["+m.map(quote).join(",")+"]::text[])"),"BOUND_AND_ENQUEUED_TEST_ONLY");
-    return {...c,status:"COMMITTED",originalId:id,memberCount:m.length,eligibleCount:m.length,enqueuedCount:m.length};
+    return {...c,status:"COMMITTED",originalId:id,originalSha256:createHash("sha256").update(body).digest("hex"),memberCount:m.length,eligibleCount:m.length,enqueuedCount:m.length};
    },
    readIndependentOriginalAndEnrollment:async(c)=>{
     const row=await query(reader,"select * from uv022_test.read_source_evidence('http-fixture',"+quote(c.opportunityId)+")");
