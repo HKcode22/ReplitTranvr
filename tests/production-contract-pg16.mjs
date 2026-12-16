@@ -87,6 +87,9 @@ async function installPrivateReader(){
  // remove it before any restricted runtime contract is exercised.
  await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
  await q("GRANT SELECT,UPDATE ON clean.adb_phase6_authorization TO neondb_owner");
+ // Exact V0108 status and receipt reads for its SECURITY DEFINER owner.
+ // These grants exist only in the isolated historical-SQL test database.
+ await q("GRANT SELECT ON clean.adb_incident_stop,clean.adb_collection_meta TO neondb_owner");
  const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
  try{
   for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0105","V0106","V0108"]){
