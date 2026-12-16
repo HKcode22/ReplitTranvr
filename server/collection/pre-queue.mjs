@@ -22,6 +22,14 @@ const iso=x=>new Date(ms(x)).toISOString();
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
 const utc=x=>{need(typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString()===x,"UTC");return Date.parse(x)};
 const hold=status=>Object.freeze({status,scientificPreVerified:false,providerCalls:0});
+// Only these four statuses are issued after independently verified PRE/Packet B
+// readback. A reported success flag on an unrelated HOLD is not evidence.
+const verifiedPreStatuses=new Set([
+ "PRE_FRAGMENT_VERIFIED",
+ "PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",
+ "PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNVERIFIED_NO_REPLAY",
+ "PRE_FRAGMENT_VERIFIED_T24_WITNESS_UNKNOWN_NO_REPLAY"
+]);
 async function checkedTransaction(pool,actor,login,ro,work){
  const c=await pool.connect();let begun=false;
  try{
@@ -271,11 +279,19 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    if(!selected.claimed)return {...selected,processed:0,verified:0,outcomes:{}};
    if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+   // Two separate JS objects can represent the same durable task. A
+   // reference-only Set would issue two preservation calls for that lease.
+   const taskIds=selected.privateClaims.filter(c=>c&&typeof c==="object"&&Object.hasOwn(c,"taskId")).map(c=>String(c.taskId));
+   if(new Set(taskIds).size!==taskIds.length)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0;const outcomes={};
    for(const claim of selected.privateClaims){
     if(signal.aborted)break;
     let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
-    if(!validWorkerStatus(r?.status)||((r?.queueAcknowledged===true||r?.t24WitnessVerified===true)&&r?.scientificPreVerified!==true))r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY");
+    if(!validWorkerStatus(r?.status)||
+     (r?.scientificPreVerified===true)!==verifiedPreStatuses.has(r?.status)||
+     (r?.queueAcknowledged===true&&r?.status!=="PRE_FRAGMENT_VERIFIED")||
+     ((r?.queueAcknowledged===true||r?.t24WitnessVerified===true)&&r?.scientificPreVerified!==true))
+     r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY");
     processed++;
     if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
     if(r.queueAcknowledged===true)queueAcknowledged++;

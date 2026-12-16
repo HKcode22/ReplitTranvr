@@ -101,6 +101,9 @@ test("F048 S019: sparse PRE selection and malformed claimed roster do not invoke
  assert.equal((await tick()).status,"PRE_SELECTION_INVALID");assert.equal(claims,0);
  entries=[];assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(claims,1);
  selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[1,1]};assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+ // Different object identities do not make the same durable task distinct.
+ selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[{taskId:"18",generation:"1"},{taskId:"18",generation:"2"}]};
+ assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
 });
 
 
@@ -119,4 +122,27 @@ test("F026/F048 S019: a lost PRE claim ACK or inconsistent claim status cannot r
  claimResult={status:"PRE_CLAIMS_COMMITTED",claimed:1,selected:1,privateClaims:[1]};
  const verified=await tick();assert.equal(verified.status,"PRE_TICK_COMPLETE");assert.equal(verified.verified,1);
  assert.equal(verified.queueAcknowledged,1);assert.equal(preserves,1);
+});
+
+test("F026/F048 S019: PRE success flags must agree with exact postcommit evidence status",async()=>{
+ const invalid=[
+  {status:"HOLD_NO_REPLAY",scientificPreVerified:true,queueAcknowledged:true},
+  {status:"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY",scientificPreVerified:true,queueAcknowledged:true},
+  {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:false,queueAcknowledged:false},
+  {status:"PRE_FRAGMENT_VERIFIED_T24_WITNESS_UNKNOWN_NO_REPLAY",scientificPreVerified:false,t24WitnessVerified:false}
+ ];
+ for(const bad of invalid){
+  const attempted=[];
+  const queue={
+   claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:[1,2]}),
+   preserve:async n=>{attempted.push(n);return n===1?bad:{status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}
+  };
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
+  const result=await tick();
+  assert.equal(result.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+  assert.equal(result.processed,2);assert.equal(result.verified,1);assert.equal(result.queueAcknowledged,1);
+  assert.equal(result.outcomes.PRE_EXECUTION_UNKNOWN_NO_REPLAY,1);
+  assert.equal(result.outcomes.PRE_FRAGMENT_VERIFIED,1);
+  assert.deepEqual(attempted,[1,2]);
+ }
 });
