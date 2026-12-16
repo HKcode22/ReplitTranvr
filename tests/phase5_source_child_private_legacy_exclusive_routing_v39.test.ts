@@ -31,7 +31,7 @@ const uv022PullRequestPaths=()=>{
  const start=uv022Workflow.indexOf("\n  pull_request:\n");
  const end=uv022Workflow.indexOf("\npermissions:",start);
  if(start<0||end<0)return [];
- return [...uv022Workflow.slice(start,end).matchAll(/^      - '([^']+)'$/gm)].map(x=>x[1]);
+ return [...uv022Workflow.slice(start,end).matchAll(/^ {6}- '([^']+)'$/gm)].map(x=>x[1]);
 };
 describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
  it("requires exact false for checkout-local, exact true for protected private",()=>{
