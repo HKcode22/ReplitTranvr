@@ -470,3 +470,23 @@ test("W065/F048: malformed PRE readback after acknowledged write reconciles exac
  assert.equal((await preservationTick(p,cfg,scan)).verified,1);
  assert.equal(writes,1);assert.equal(reads,2);
 });
+
+test("W065/F048: PRE restart reconciles a durable packet ID without repeating the original write",async()=>{
+ const ref=reviewRef(901),cfg={limit:1,parallelism:1,signal:signal()};
+ let writes=0,reads=0;
+ const p={readDueReviewedPre:async()=>[ref],
+  readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async(_ref,id)=>{reads++;assert.equal(id,pid);if(reads===1)throw Error("readback transport lost");return {status:"VERIFIED_COMMIT",packetId:id,packet}}
+ };
+ const before=await preservationTick(p,cfg,newPreScan());
+ assert.equal(before.outcomes.PRE_READBACK_UNVERIFIED_NO_REPLAY,1);
+ assert.equal(writes,1);
+ // Existing authoritative selector reports the committed packet on restart.
+ // New process memory is empty; durable identity must suppress a new INSERT.
+ ref.packetId=pid;
+ const recovered=await preservationTick(p,cfg,newPreScan());
+ assert.equal(recovered.verified,1);
+ assert.equal(recovered.outcomes.PRE_FRAGMENT_VERIFIED,1);
+ assert.equal(writes,1);assert.equal(reads,2);
+});
