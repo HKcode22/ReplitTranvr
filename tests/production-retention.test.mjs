@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {createProductionRetentionTick,createProductionRetentionLanes} from "../server/collection/production.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 const stamp="2026-12-15T02:00:00.000Z",later="2026-12-15T02:00:01.000Z";
-function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0}={}){
- let remaining=due,stopped=false,commits=0,attempts=0,reads=0;const receipts=new Map(),calls=[];
+function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null}={}){
+ let remaining=due,stopped=false,commits=0,attempts=0,reads=0,statusReads=0;const receipts=new Map(),calls=[];
  const common={observedAtUtc:stamp,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  const one=v=>({rowCount:1,rows:[{v}]});
  const status=()=>lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:commits?later:stamp,eligibleOriginals:remaining,hardDueOriginals:Math.min(remaining,hard),markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:stopped}:
@@ -12,7 +12,7 @@ function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,
  const pool=actor=>({connect:async()=>{let batch=null,stop=false;return {release:x=>assert.equal(x,true),query:async(sql,args=[])=>{
   calls.push({actor,sql,args});if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one(null);
   if(sql.startsWith("SELECT current_database"))return {rowCount:1,rows:[{db:"neondb",role:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",login:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",ver:160016,ro:actor==="reader"?"on":"off",rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false}]};
-  if(sql.includes("status_v39")){assert.equal(actor,"reader");if(statusFailures>0){statusFailures--;throw Error("temporary read failure")}return one(status());}
+  if(sql.includes("status_v39")){assert.equal(actor,"reader");statusReads++;if(statusReads===statusFailureAt||statusFailures>0){if(statusFailures>0)statusFailures--;throw Error("temporary read failure")}return one(status());}
   if(sql.includes("sweep_v39")){assert.equal(actor,"writer");attempts++;const freshZero=freshDueAfterZero&&attempts===1,n=zero||freshZero?0:Math.min(remaining,args.at(-1));const runId=(lane==="primary"?"P5-PRIMARY-FIDS-SWEEP-":"P6-PRIVATE-SWEEP-")+"12345678-1234-4234-9234-"+String(repeatRun?1:attempts).padStart(12,"0");
    batch=lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",runId,originalsCleared:n,populationCleared:n*2,tombstones:n*3,remainingEligibleAtCutoff:freshZero?0:remaining-n,remainingHardDueAtCutoff:freshZero?0:Math.max(0,Math.min(hard,remaining)-n),earliestClearedHardDeadlineUtc:n?"2026-12-15T03:00:00.000Z":null}:
    {...common,schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId,packets:n,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:3,remainingDuePackets:freshZero?0:remaining-n,remainingExpiredHeads:0,hardDueAtSweep:0};batch.observedAtUtc=commits?later:stamp;return one(batch);}
@@ -98,4 +98,19 @@ test("F015/F048/S040: retained private claims cannot disappear after acknowledge
  const duplicate=fixture("primary",{repeatRun:true}),drain=tick("primary",duplicate);
  const r=await drain();assert.equal(r.status,"UNKNOWN_DELETE_NO_REPLAY");assert.equal(r.removed,32);assert.equal(duplicate.counts().commits,1);
  assert.equal((await drain()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");assert.equal(duplicate.counts().attempts,2);
+});
+
+test("F015/F048 S040: verified retention sweep receipt survives transient post-sweep census outage without replay",async()=>{
+ for(const lane of ["primary","private"]){
+  const f=fixture(lane,{due:55,hard:0,statusFailureAt:2}),run=tick(lane,f);
+  const first=await run();
+  assert.equal(first.status,"RETENTION_STATUS_UNAVAILABLE");
+  assert.equal(first.removed,32);assert.equal(first.batches,1);
+  assert.equal(Object.hasOwn(first,"dueCount"),false);
+  assert.equal(Object.hasOwn(first,"hardOverdue"),false);
+  assert.equal(f.counts().attempts,1);assert.equal(f.counts().reads,1);
+  const second=await run();
+  assert.equal(second.status,"NO_DUE_WORK");assert.equal(second.removed,23);
+  assert.deepEqual(f.counts(),{remaining:0,stopped:false,commits:2,attempts:2,reads:2});
+ }
 });
