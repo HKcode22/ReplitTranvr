@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -218,4 +218,14 @@ test("F003 F048 S019: read-only SOURCE prearm and reservation admission exceptio
    assert.equal(state.commits(),0);assert.equal(state.calls.length,0);
   }
  }
+});
+
+
+test("F042 F048 S019 S039: optional detached POST draft commissioning exception never reaches a restricted checkout",async()=>{
+ const {input,trust}=detachedFixture();let connections=0;
+ const pool={connect:async()=>{connections++;throw Error("fixture no DB allowed")}};
+ const signal=new AbortController().signal;
+ const result=await reconcileProductionDetachedPostCapture({input,trust,sourcePool:pool,draftMembers:[{packetId:"12345678-1234-4234-9234-123456789abc"}],assertCommissioned:async()=>{throw Error("temporary optional review outage")},signal});
+ assert.deepEqual(result,{status:"DETACHED_POST_DRAFT_HOLD",drafted:0,providerCalls:0,databaseWrites:0,associationVerified:false,labelQualified:false,physicalGateOutVerified:false});
+ assert.equal(connections,0);
 });
