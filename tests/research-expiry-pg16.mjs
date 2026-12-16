@@ -9,13 +9,26 @@ const reader=new pg.Pool({...config,user:"phase7_expiry_reader_prod20261120",pas
 try{
  await db.connect();
  const version=(await db.query("SELECT current_database() db,current_setting('server_version_num')::int ver")).rows[0];assert.equal(version.db,"neondb");assert.equal(Math.floor(version.ver/10000),16);
- // Expire one previously committed derived bundle in this local fixture.
- // This is not an operational deadline change or production command.
- const q=await db.query("UPDATE phase7_private.derived_release_bundle_v39 SET created_at_utc=clock_timestamp()-interval '2 hours',research_expiry_utc=clock_timestamp()-interval '1 hour' WHERE packet_id=(SELECT packet_id FROM phase7_private.derived_release_bundle_v39 ORDER BY packet_id LIMIT 1)");assert.equal(q.rowCount,1);
- const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");assert.ok(v.after.dueBundles>=1);assert.equal(v.deletedBundles,0);assert.ok(v.initialHardOverdue>=1);assert.equal(v.deadlineEvidenceHold,true);
- const r=await runP7ExpiryOnce(reader,writer,"APPLY_DUE_ONLY",{limit:1,maxBatches:8});
- assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.ok(r.deletedBundles>=1);assert.equal(r.after.dueBundles,0);assert.equal(r.after.dueFragments,0);assert.equal(r.after.dueLinks,0);
- assert.ok(r.initialHardOverdue>=1);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
+ // In a disposable PG16 fixture, reproduce mixed due work across BOTH
+ // existing installed Phase7 sweep functions. No original or live rights
+ // clock is changed in production; other retained bundles stay untouched.
+ const q=await db.query("UPDATE phase7_private.derived_release_bundle_v39 SET created_at_utc=clock_timestamp()-interval '2 hours',research_expiry_utc=clock_timestamp()-interval '1 hour' WHERE packet_id IN (SELECT packet_id FROM phase7_private.derived_release_bundle_v39 ORDER BY packet_id LIMIT 2)");
+ assert.equal(q.rowCount,2,"two distinct committed research outputs required");
+ const fragments=(await db.query("SELECT row_id FROM phase7_private.pre_fragment_v39 ORDER BY row_id LIMIT 2")).rows;
+ assert.equal(fragments.length,2,"existing PG16 PRE storage should provide two independent source-link hosts");
+ await db.query("INSERT INTO phase7_private.pre_source_link_v39(snapshot_id,row_id,expires_at_utc) VALUES (900001,$1,clock_timestamp()-interval '1 hour'),(900002,$2,clock_timestamp()+interval '1 hour')",[fragments[0].row_id,fragments[1].row_id]);
+ const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");
+ assert.equal(v.after.dueBundles,2);assert.equal(v.after.dueLinks,1);assert.equal(v.after.liveLinks,1);
+ assert.equal(v.deletedBundles,0);assert.equal(v.deletedLinks,0);assert.equal(v.initialHardOverdue,3);assert.equal(v.deadlineEvidenceHold,true);
+ // With limit=2, each restricted transaction may remove at most one
+ // due link plus one research output; independent readback is required
+ // before another sweep. This used to overrun the combined budget.
+ const r=await runP7ExpiryOnce(reader,writer,"APPLY_DUE_ONLY",{limit:2,maxBatches:8});
+ assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.equal(r.deletedLinks,1);assert.equal(r.deletedBundles,2);
+ assert.equal(r.after.dueBundles,0);assert.equal(r.after.dueFragments,0);assert.equal(r.after.dueLinks,0);assert.equal(r.after.liveLinks,1);
+ assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.pre_source_link_v39")).rows[0].n,1,"unexpired source link must survive");
+ assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n,2,"unexpired derived PRE fragments must survive");
  assert.ok((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39 WHERE research_expiry_utc>clock_timestamp()")).rows[0].n>0);
- console.log("UV022_AUTHENTIC_RESEARCH_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK_PASS");
+ console.log("UV022_AUTHENTIC_PG16_MIXED_LINK_AND_RESEARCH_EXPIRY_BOUNDED_READBACK_PASS");
 }finally{await Promise.allSettled([db.end(),reader.end(),writer.end()])}
