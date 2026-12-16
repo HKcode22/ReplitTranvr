@@ -66,7 +66,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // A final interrupted session must not erase an unresolved scientific
   // peer, contradictory empty census or incomplete publication. A verified
   // clean subsequent tick may supersede a transient read-only failure.
-  pendingResultHold=validWorkerStatus(result?.status)&&(
+  pendingResultHold=!signal.aborted&&validWorkerStatus(result?.status)&&(
    unresolvedWorkerStatus(result.status)||
    ["unverified","rejected","invalid","unacknowledgedOutcomes"].some(k=>positive(result[k]))||
    result.deletionStopUnresolved===true||

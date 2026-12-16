@@ -509,3 +509,12 @@ test("F003/F048: a SOURCE callback cannot claim committed original custody by st
   assert.equal(result.processed,2);
  }
 });
+
+test("S019: ordinary owner cancellation during a tick is a clean stop, not fabricated reconciliation",async()=>{
+ const stop=new AbortController(),reports=[];
+ const out=await runLaneLoop({intervalMs:100,signal:stop.signal,wait:async()=>{throw Error("no additional wait")},tick:async()=>{
+  stop.abort();return {status:"POST_STOPPED",providerCalls:0};
+ },report:x=>reports.push(x.status)});
+ assert.equal(out.status,"LANE_STOPPED");
+ assert.deepEqual(reports,["POST_STOPPED"]);
+});
