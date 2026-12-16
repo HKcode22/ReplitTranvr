@@ -177,6 +177,24 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   if(x.rightsDisposition!=="EXTERNALLY_REVIEWED_ALLOW"){diagnostics[field]="RIGHTS_UNVERIFIED";continue;}
   if(at===null||x.observedAtUtc!==null&&observed===null||observed!==null&&observed>at){diagnostics[field]="MISSING_OR_INVALID_TIMESTAMP";continue;}
   if(at>issued){diagnostics[field]="NOT_AVAILABLE_BY_ISSUE";continue;}
+  // NOAA TAF is a forecast for the original frozen native departure, not
+  // observed weather or a generic airport label. A pre-issue TAF with the
+  // wrong airport or a forecast period covering a different time is missing,
+  // independently of otherwise eligible FIDS/METAR/POST work.
+  if(x.source==="NOAA_TAF"){
+   const airport=field==="origin_taf_flight_category"?"origin_icao":"destination_icao";
+   const bound=sourceDraft.temporaryFields?.[airport];
+   if(bound?.state!=="observed"||!/^[A-Z]{4}$/.test(bound.value??"")||
+      !integer(bound.availableMs)||bound.availableMs>issued||
+      x.airportIcao!==bound.value||x.stationIcao!==bound.value){
+    diagnostics[field]="TAF_AIRPORT_UNVERIFIED";continue;
+   }
+   const from=utcMs(x.validFromUtc),to=utcMs(x.validToUtc);
+   if(observed===null||observed>issued||from===null||to===null||
+      from>t||to<=t||from>=to){
+    diagnostics[field]="TAF_NOT_VALID_AT_NATIVE_T";continue;
+   }
+  }
   candidates.get(field).push({value:x.value,source:x.source,sourceVersion:x.sourceRecordId,at});
  }
  const features=FEATURE_NAMES.map(featureName=>{
