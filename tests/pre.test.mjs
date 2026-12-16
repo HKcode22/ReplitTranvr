@@ -25,7 +25,9 @@ test("F026 S005 S014: separately reviewed Packet B types preserve exact approved
  Object.assign(fieldRules,{
   origin_icao:{mode:"reference"},destination_icao:{mode:"reference"},operating_carrier:{mode:"reference"},
   scheduled_arrival_utc:{mode:"utc"},reported_pre_departure_status:{mode:"enum",values:["scheduled","delayed"]},
-  prior_aircraft_adsb_not_ground_reported:{mode:"boolean"},origin_metar_visibility_m:{mode:"integer",min:0,max:100000}
+  prior_aircraft_adsb_not_ground_reported:{mode:"boolean"},origin_metar_visibility_m:{mode:"integer",min:0,max:100000},
+  origin_metar_wind_kt:{mode:"number",min:0,max:250},prior_route_departure_delay_median_minutes:{mode:"number",min:-1440,max:2880},
+  origin_taf_flight_category:{mode:"enum",values:["VFR","MVFR","IFR","LIFR"]}
  });
  const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules}));
  const p=loadFeaturePolicy(bytes,hash(bytes));
@@ -37,12 +39,16 @@ test("F026 S005 S014: separately reviewed Packet B types preserve exact approved
   reported_pre_departure_status:{state:"observed",value:"delayed",availableMs:900},
   prior_aircraft_adsb_not_ground_reported:{state:"observed",value:false,availableMs:900},
   origin_metar_visibility_m:{state:"observed",value:16000,availableMs:900},
+  origin_metar_wind_kt:{state:"observed",value:12.5,availableMs:900},
+  prior_route_departure_delay_median_minutes:{state:"observed",value:-17.25,availableMs:900},
+  origin_taf_flight_category:{state:"observed",value:"MVFR",availableMs:900},
   destination_taf_flight_category:{state:"observed",value:"VFR",availableMs:900}
  },p);
  assert.deepEqual(packet.featureValues,{
   origin_icao:"KSFO",destination_icao:"WSSS",operating_carrier:"UA",
   scheduled_arrival_utc:"2026-12-17T04:00:00.000Z",reported_pre_departure_status:"delayed",
-  origin_metar_visibility_m:16000,prior_aircraft_adsb_not_ground_reported:false
+  origin_metar_visibility_m:16000,origin_metar_wind_kt:12.5,origin_taf_flight_category:"MVFR",
+  prior_aircraft_adsb_not_ground_reported:false,prior_route_departure_delay_median_minutes:-17.25
  });
  assert.equal(packet.fieldDispositions.destination_taf_flight_category,"LONG_TERM_RIGHTS_REQUIRED");
  assert.equal(diagnostics.destination_taf_flight_category,undefined);
@@ -55,7 +61,12 @@ test("F026 S004 S014: typed Packet B policy is exact and cannot smuggle arbitrar
   {origin_icao:{mode:"reference",max:4}},
   {scheduled_arrival_utc:{mode:"utc",format:"iso"}},
   {reported_pre_departure_status:{mode:"enum",values:["delayed","delayed"]}},
-  {reported_pre_departure_status:{mode:"enum",values:["ok","bad\nvalue"]}}
+  {reported_pre_departure_status:{mode:"enum",values:["ok","bad\nvalue"]}},
+  {origin_icao:{mode:"enum",values:["KSFO"]}},
+  {scheduled_arrival_utc:{mode:"boolean"}},
+  {origin_metar_wind_kt:{mode:"number",min:-1,max:250}},
+  {prior_aircraft_adsb_position_age_seconds:{mode:"number",min:0,max:901}},
+  {origin_taf_flight_category:{mode:"enum",values:["VFR","UNKNOWN"]}}
  ]){
   const bytes=make(rules);assert.throws(()=>loadFeaturePolicy(bytes,hash(bytes)),/INVALID_FEATURE_RULE/);
  }

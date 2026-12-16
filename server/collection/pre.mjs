@@ -15,21 +15,45 @@ const sha=/^[a-f0-9]{64}$/;
 const integer=x=>Number.isSafeInteger(x)&&!Object.is(x,-0);
 const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===keys.slice().sort().join("|");
 const enumToken=x=>typeof x==="string"&&x.length>=1&&x.length<=64&&!/[\u0000-\u001f\u007f]/.test(x);
+const finite=x=>typeof x==="number"&&Number.isFinite(x)&&!Object.is(x,-0);
 const canonicalUtc=x=>{if(typeof x!=="string")return false;const t=Date.parse(x);return Number.isFinite(t)&&new Date(t).toISOString()===x;};
+const referenceFields=new Set(["origin_icao","destination_icao","operating_carrier"]);
+const utcFields=new Set(["scheduled_arrival_utc","provider_revised_departure_utc"]);
+const enumFields=new Set(["reported_pre_departure_status","origin_taf_flight_category","destination_taf_flight_category"]);
+const booleanFields=new Set(["prior_aircraft_adsb_not_ground_reported"]);
+const numericBounds=Object.freeze({
+ origin_metar_visibility_m:Object.freeze([0,100000]),
+ origin_metar_wind_kt:Object.freeze([0,250]),
+ prior_aircraft_turnaround_minutes:Object.freeze([0,2880]),
+ prior_aircraft_adsb_position_age_seconds:Object.freeze([0,900]),
+ prior_route_departure_delay_median_minutes:Object.freeze([-1440,2880]),
+ prior_airport_departure_delay_median_minutes:Object.freeze([-1440,2880]),
+ airport_congestion_1h:Object.freeze([0,100000])
+});
+const tafFields=new Set(["origin_taf_flight_category","destination_taf_flight_category"]);
+const tafCategories=new Set(["VFR","MVFR","IFR","LIFR"]);
 const referenceValue=(name,x)=>typeof x==="string"&&(
  ["origin_icao","destination_icao"].includes(name)?/^[A-Z0-9]{4}$/.test(x):
  name==="operating_carrier"?/^[A-Z0-9]{2,3}$/.test(x):false);
+const numericRule=(name,rule,integersOnly)=>{
+ const bounds=numericBounds[name];if(!bounds||!exact(rule,["mode","min","max"]))return false;
+ const valid=integersOnly?integer:finite;
+ return valid(rule.min)&&valid(rule.max)&&rule.min<=rule.max&&rule.min>=bounds[0]&&rule.max<=bounds[1];
+};
 const validRule=(name,rule)=>{
  if(exact(rule,["mode"])&&rule.mode==="not_released")return true;
- if(exact(rule,["mode","min","max"])&&rule.mode==="integer")return integer(rule.min)&&integer(rule.max)&&rule.min<=rule.max;
- if(exact(rule,["mode"])&&rule.mode==="boolean")return true;
- if(exact(rule,["mode"])&&rule.mode==="utc")return ["scheduled_arrival_utc","provider_revised_departure_utc"].includes(name);
- if(exact(rule,["mode"])&&rule.mode==="reference")return ["origin_icao","destination_icao","operating_carrier"].includes(name);
- return exact(rule,["mode","values"])&&rule.mode==="enum"&&Array.isArray(rule.values)&&rule.values.length>=1&&rule.values.length<=32&&
-  rule.values.every(enumToken)&&new Set(rule.values).size===rule.values.length;
+ if(rule?.mode==="integer")return numericRule(name,rule,true);
+ if(rule?.mode==="number")return numericRule(name,rule,false);
+ if(exact(rule,["mode"])&&rule.mode==="boolean")return booleanFields.has(name);
+ if(exact(rule,["mode"])&&rule.mode==="utc")return utcFields.has(name);
+ if(exact(rule,["mode"])&&rule.mode==="reference")return referenceFields.has(name);
+ if(!(exact(rule,["mode","values"])&&rule.mode==="enum"&&enumFields.has(name)&&Array.isArray(rule.values)&&
+  rule.values.length>=1&&rule.values.length<=32&&rule.values.every(enumToken)&&new Set(rule.values).size===rule.values.length))return false;
+ return !tafFields.has(name)||rule.values.every(v=>tafCategories.has(v));
 };
 const approvedValue=(name,rule,value)=>
  rule.mode==="integer"?integer(value)&&value>=rule.min&&value<=rule.max:
+ rule.mode==="number"?finite(value)&&value>=rule.min&&value<=rule.max:
  rule.mode==="boolean"?typeof value==="boolean":
  rule.mode==="utc"?canonicalUtc(value):
  rule.mode==="reference"?referenceValue(name,value):
