@@ -1017,7 +1017,10 @@ try{
  const reviewedBatch=await executeUv022ScientificRoleStep({mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",
   port:{run:recoverReviewSweep,close:async()=>{postIssuerClosed++}},limit:8,signal:routeSignal});
  assert.equal(postIssuerClosed,1,"independent POST issuer closes its own restricted role process");
- assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
+ assert.equal(reviewedBatch.issued,1,JSON.stringify({status:reviewedBatch.status,selected:reviewedBatch.selected,
+  unverified:reviewedBatch.unverified,alreadyVerified:reviewedBatch.alreadyVerified,notDue:reviewedBatch.notDue,
+  privateWireCount:reviewedBatch.privateWires?.length}));
+ assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
  const signed=reviewedBatch.privateWires[0].wire;
  const actualApproval=authority.verifySettlement(approvalRef,signed,(await row("SELECT clock_timestamp() AS t")).t.getTime());
