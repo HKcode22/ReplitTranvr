@@ -60,7 +60,7 @@ test("PRE_REVIEW is accepted by the existing supervisor and a failing review doe
   signal:controller.signal,
   lanes:{
    PRE_REVIEW:{intervalMs:10,tick:async()=>{reviewed++;throw Error("fixture review failure")}},
-   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{retained++;controller.abort();return {status:"NO_DUE_WORK"}}}
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{retained++;controller.abort();return {status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}}}
   },
   wait:async()=>{}
  });

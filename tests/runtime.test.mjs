@@ -126,7 +126,7 @@ test("S019/S040: commissioning evidence survives later healthy ticks without blo
   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{
    checked++;
    if(checked===1)return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE"};
-   return {status:"NO_DUE_WORK",removed:0};
+   return {status:"NO_DUE_WORK",removed:0,dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
   }},
   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
  },report:(name,result)=>{
@@ -341,7 +341,7 @@ test("S019/S040: the shared supervisor preserves an unresolved final scientific 
   const {runCollectorLanes}=await import("../server/collection/worker.mjs");
   const result=await runCollectorLanes({lanes:{[name]:{intervalMs:10,tick:async()=>receipt}},signal:stop.signal,
    report:(lane,v)=>{reports.push([lane,v.status]);stop.abort()},wait:async()=>{}});
-  assert.deepEqual(reports,[[name,receipt.status]]);
+  assert.deepEqual(reports,[[name,name==="PRIMARY_RETENTION"?"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY":receipt.status]]);
   assert.equal(result[name].status,"LANE_HOLD_RECONCILIATION_REQUIRED",name);
  }
 });
