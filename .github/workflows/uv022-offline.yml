@@ -91,12 +91,12 @@ jobs:
           test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git -C .uv022-main rev-parse HEAD)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
-          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations)
+          mapfile -t source_paths < <(git ls-tree -r --name-only HEAD -- server/collection tests scripts migrations GOVERNANCE.md data-collection/CURRENT_GOVERNANCE)
           added=()
           test_paths=()
           for p in "${source_paths[@]}"; do
             case "$p" in
-              server/collection/*.mjs|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql) ;;
+              server/collection/*.mjs|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|data-collection/CURRENT_GOVERNANCE/*.md) ;;
               *) continue ;;
             esac
             test -f "$p" && test ! -L "$p"

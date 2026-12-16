@@ -38,6 +38,8 @@ The earlier **E2 research writeup** and **Nov 9 proposed E draft** remain preser
 | [Packet B derived-release boundary](PACKET_B_DERIVED_RELEASE.md) | Independently reviewed/restricted features and labels, missingness, groups, rights/expiry; original engineering document is a *candidate*. |
 | [Scientific recovery goal](SCIENTIFIC_RECOVERY_GOAL.md) | Preserve cutoff-safe original successes and censored failures; do not fabricate old records. |
 
+[Tier definitions and original tracking register map](TIERS_OVERVIEW.md) explains F/W/H/I/T/C/S and links their existing live ledgers; it is a mirror of the legacy tier index, not a second register.
+
 ## Tiers — existing identifiers only
 
 | Tier | Current reading guide | Controlling tracking source |

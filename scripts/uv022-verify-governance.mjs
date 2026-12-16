@@ -5,7 +5,7 @@ import {join,resolve} from "node:path";
 const root=resolve("data-collection/CURRENT_GOVERNANCE");
 const manifest=readFileSync(join(root,"PROVENANCE.md"),"utf8");
 const rows=[...manifest.matchAll(/^\| `([A-Za-z0-9_.-]+\.md)` \| `([a-f0-9]{40})` \| \[`([^\n]+)`\]\(([^\n]+)\) \|/gm)];
-if(rows.length!==24)throw Error("UV022_GOVERNANCE_PIN_COUNT_DRIFT");
+if(rows.length!==25)throw Error("UV022_GOVERNANCE_PIN_COUNT_DRIFT");
 const permitted=new Set(["README.md","CONFLICTS_AND_PRECEDENCE.md","PROVENANCE.md"]),sourcePaths=new Set();
 for(const [,name,sha,source] of rows){
  if(permitted.has(name)||sourcePaths.has(source)||!source.startsWith("AGENTS.md")&&!source.startsWith("data-collection/"))throw Error("UV022_GOVERNANCE_DUPLICATE_OR_SCOPE");
