@@ -12,4 +12,4 @@ Link-only navigation repairs are cumulative, not limited to the original eight a
 
 ## Top-level README clarification
 
-The former 31KB+ root engineering chronology is archived intact in [HISTORY/PRIOR_UV022_ROOT_README.md](HISTORY/PRIOR_UV022_ROOT_README.md). The new short root README contains only the active branch purpose, code/test locations, governance entrypoint and deployment boundary; historical progress does not become a present-tense statement.
+The former 31KB+ root engineering chronology is archived with only navigation changes in [HISTORY/PRIOR_UV022_ROOT_README.md](HISTORY/PRIOR_UV022_ROOT_README.md), copied exactly from the intermediate relocation commit. The [pre-relocation original root README](https://github.com/HKcode22/ReplitTranvr/blob/03e0923c38636f7b7daef1761868f7c69a89458d/README.md) remains byte-for-byte in Git; [PROVENANCE](PROVENANCE.md) identifies both exact versions. The new short root README contains only the active branch purpose, code/test locations, governance entrypoint and deployment boundary; historical progress does not become a present-tense statement.

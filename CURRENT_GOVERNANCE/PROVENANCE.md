@@ -84,7 +84,7 @@ No scientific wording, mathematical condition, signed approval or underlying sou
 
 ## Full historical root README preserved during navigation cleanup
 
-[HISTORY/PRIOR_UV022_ROOT_README.md](HISTORY/PRIOR_UV022_ROOT_README.md) holds the complete pre-cleanup root `README.md`, original Git blob SHA `9763926326da0adac66a154ad8b22af4f241f4a0`; no source text was dropped, and the new root README is an independently authored navigation guide.
+[HISTORY/PRIOR_UV022_ROOT_README.md](HISTORY/PRIOR_UV022_ROOT_README.md) is an exact copy of the [intermediate relocation root README](https://github.com/HKcode22/ReplitTranvr/blob/4c55967197bd8548dc224a75007c2a805e3eb056/README.md), blob `9763926326da0adac66a154ad8b22af4f241f4a0`. The [pre-relocation root README](https://github.com/HKcode22/ReplitTranvr/blob/03e0923c38636f7b7daef1761868f7c69a89458d/README.md), blob `a83399d99000bdd7ac9377c05ac01a224a9761e2`, remains available byte-for-byte in Git. Comparison confirms that the intermediate copy adds a navigation paragraph and adjusts Markdown href destinations only; the prior substantive text is unchanged. The short current root README is an independently authored navigation guide.
 
 ## December 16 — tier guide navigation fixes
 

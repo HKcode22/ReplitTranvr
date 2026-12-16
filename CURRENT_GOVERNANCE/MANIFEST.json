@@ -477,7 +477,8 @@
       "blobSha1": "9763926326da0adac66a154ad8b22af4f241f4a0",
       "source": "README.md",
       "role": "HISTORICAL",
-      "note": "Verbatim old root README; superseded as navigation by the short current root README"
+      "sourceCommit": "4c55967197bd8548dc224a75007c2a805e3eb056",
+      "note": "Verbatim intermediate relocation README; original pre-relocation README remains at capturedFromCommit. Superseded as navigation by the short current root README."
     },
     {
       "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIERS_OVERVIEW.md",
