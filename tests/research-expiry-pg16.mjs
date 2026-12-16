@@ -17,6 +17,19 @@ try{
  const fragments=(await db.query("SELECT row_id FROM phase7_private.pre_fragment_v39 ORDER BY row_id LIMIT 2")).rows;
  assert.equal(fragments.length,2,"existing PG16 PRE storage should provide two independent source-link hosts");
  await db.query("INSERT INTO phase7_private.pre_source_link_v39(snapshot_id,row_id,expires_at_utc) VALUES (900001,$1,clock_timestamp()-interval '1 hour'),(900002,$2,clock_timestamp()+interval '1 hour')",[fragments[0].row_id,fragments[1].row_id]);
+ // Real restricted PG16 reader: lose the terminal response only AFTER its
+ // read-only transaction is rolled back. One attempt; no retry or writer.
+ let lostAckRollbacks=0,lostAckReleases=0;
+ const lostRollbackReader={connect:async()=>{
+  const c=await reader.connect();
+  return {release:discard=>{assert.equal(discard,true);lostAckReleases++;c.release(discard)},query:async(sql,args)=>{
+   const result=await c.query(sql,args);
+   if(sql==="ROLLBACK"){lostAckRollbacks++;throw Error("fixture lost restricted read-only rollback ACK")}
+   return result;
+  }};
+ }};
+ await assert.rejects(runP7ExpiryOnce(lostRollbackReader,undefined,"VERIFY_ONLY"),/fixture lost restricted read-only rollback ACK/);
+ assert.equal(lostAckRollbacks,1);assert.equal(lostAckReleases,1);
  const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");
  assert.equal(v.after.dueBundles,2);assert.equal(v.after.dueLinks,1);assert.equal(v.after.liveLinks,1);
  assert.equal(v.deletedBundles,0);assert.equal(v.deletedLinks,0);assert.equal(v.initialHardOverdue,3);assert.equal(v.deadlineEvidenceHold,true);

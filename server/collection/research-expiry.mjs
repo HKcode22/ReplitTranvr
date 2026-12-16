@@ -25,17 +25,22 @@ async function actor(c,read){
  need(q.rowCount===4&&q.rows?.length===4&&new Set(q.rows.map(v=>v.sig)).size===4&&[...statusFns,...sweepFns].every(sig=>q.rows.some(v=>v.sig===sig&&v.ok===(read?statusFns:sweepFns).includes(sig)&&v.public_execute===false&&v.definer===true)),"FUNCTION_PRIVILEGE");
 }
 async function transaction(pool,read,work){
- const c=await pool.connect();let begun=false,commitAttempted=false,finished=false;
+ const c=await pool.connect();let begun=false,terminalAttempted=false;
  try{
   begun=true;await c.query(read?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN READ WRITE");
   await c.query("SET LOCAL statement_timeout='15000ms'; SET LOCAL lock_timeout='1500ms'");
   await actor(c,read);
   const v=await work(c);
-  if(v.commit===true){commitAttempted=true;await c.query("COMMIT")}else await c.query("ROLLBACK");
-  finished=true;return v.value;
+  // Both terminal acknowledgements are irreversible ownership boundaries
+  // for this connection. If even a read-only ROLLBACK ACK is lost, quarantine
+  // the session: no second command may be sent on an uncertain terminal.
+  terminalAttempted=true;
+  await c.query(v.commit===true?"COMMIT":"ROLLBACK");
+  return v.value;
  }finally{
-  // Never send another write or even a guessed rollback after uncertain COMMIT.
-  try{if(begun&&!finished&&!commitAttempted)await c.query("ROLLBACK")}finally{c.release(true)}
+  // Only a failed BEGIN/work operation can receive one cleanup attempt.
+  // A lost terminal ACK must destroy the connection without any retry.
+  try{if(begun&&!terminalAttempted)await c.query("ROLLBACK")}finally{c.release(true)}
  }
 }
 export async function readP7ExpiryStatus(reader){

@@ -2,8 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
-const fixture=({backlog=3,links=0,unknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false}={})=>{
- const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0;
+const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false}={})=>{
+ const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0,rollbackAttempts=0;
  const pool=read=>({connect:async()=>{
   if(!read)writerOpens++;
   return {release(){},query:async(sql,args)=>{
@@ -16,10 +16,11 @@ const fixture=({backlog=3,links=0,unknown=false,publicGrant=false,clockRegressio
    if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;const n=Math.min(dueLinks,args[0]);dueLinks-=n;return {rowCount:1,rows:[{n}]}}
    if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]}}
    if(sql==="COMMIT"){commits++;if(abortOnCommit)controller.abort();if(unknown)throw Error("unknown")}
+   if(sql==="ROLLBACK"){rollbackAttempts++;if(rollbackUnknown)throw Error("fixture lost read-only ROLLBACK ACK")}
    return {rowCount:0,rows:[]};
   }};
  }});
- return {reader:pool(true),writer:pool(false),controller,counts:()=>({commits,sweeps,reads,writerOpens})};
+ return {reader:pool(true),writer:pool(false),controller,counts:()=>({commits,sweeps,reads,writerOpens}),rollbackAttempts:()=>rollbackAttempts};
 };
 test("F015/S040: research expiry reuses due-only SQL, independent readback for each bounded commit",async()=>{
  const f=fixture();const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:2});
@@ -63,4 +64,11 @@ test("F015/S040: one-slot mixed expiry alternates peers rather than indefinitely
  assert.equal(r.deletedLinks,2);assert.equal(r.deletedBundles,2);
  assert.equal(r.after.dueLinks,0);assert.equal(r.after.dueBundles,0);
  assert.deepEqual(f.counts(),{commits:4,sweeps:2,reads:5,writerOpens:5});
+});
+
+test("F015/S040: a lost read-only ROLLBACK acknowledgement is terminal, never a second ROLLBACK",async()=>{
+ const f=fixture({rollbackUnknown:true});
+ await assert.rejects(runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY"),/fixture lost read-only ROLLBACK ACK/);
+ assert.equal(f.rollbackAttempts(),1,"uncertain ROLLBACK must not be reissued");
+ assert.deepEqual(f.counts(),{commits:0,sweeps:0,reads:1,writerOpens:0});
 });
