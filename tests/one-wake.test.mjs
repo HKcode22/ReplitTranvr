@@ -418,3 +418,17 @@ test("F015/S040: verify-only Phase7 research census with due data never reports 
  assert.equal(empty.status,"ONE_WAKE_EXECUTED_NO_GO");
  assert.equal(empty.scientificAcceptance,false);
 });
+
+test("S040: independent research cleanup preserves PRE while private deletion waits for primary census",async()=>{
+ let research=0,pre=0,privateCalls=0;
+ const result=await runOneWakeLanes({signal:signal(),lanes:{
+  PRIMARY_RETENTION:{tick:async()=>retention({status:"RETENTION_REMAINS",dueCount:2})},
+  PRIVATE_RETENTION:{tick:async()=>{privateCalls++;return retention()}},
+  RESEARCH_RETENTION:{tick:async()=>{research++;return {status:"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK",deletedBundles:2,dueCount:0,providerCalls:0}}},
+  PRE:{tick:async()=>{pre++;return {status:"PRE_TICK_COMPLETE",verified:1,providerCalls:0}}}
+ }});
+ assert.equal(research,1);assert.equal(pre,1);assert.equal(privateCalls,0);
+ assert.equal(result.lanes.RESEARCH_RETENTION.deletedBundles,2);
+ assert.equal(result.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
+ assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+});

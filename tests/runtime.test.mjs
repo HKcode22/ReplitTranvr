@@ -396,3 +396,46 @@ test("S040: independently role-commissioned research expiry is never silently an
  assert.equal((await assembleProductionRuntime({retention:{research:{...common,mode:"VERIFY_ONLY"}},signal:aborted.signal}).lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_STOPPED");
  assert.equal(opens,0);
 });
+
+test("S040: commissioned P7 research expiry runs verified census then due-only SQL with independent readback",async()=>{
+ let due=2,commits=0,readerOpens=0,writerOpens=0,readbacks=0;
+ const names=["phase7_private.pre_link_expiry_status_v39()","phase7_private.research_expiry_status_v39()",
+  "phase7_private.sweep_due_pre_links_v39(integer)","phase7_private.sweep_due_research_outputs_v39(integer)"];
+ const pool=read=>({connect:async()=>{
+  if(read)readerOpens++;else writerOpens++;
+  return {release(){},query:async(sql,args)=>{
+   if(sql.startsWith("SELECT current_user"))return {rowCount:1,rows:[{
+    actor:read?"phase7_expiry_reader_prod20261120":"phase7_expiry_writer_prod20261120",
+    login:read?"phase7_expiry_reader_prod20261120":"phase7_expiry_writer_prod20261120",
+    db:"neondb",ver:160000,ro:read?"on":"off",replica:false,rolcanlogin:true,rolinherit:false,
+    rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolbypassrls:false,rolreplication:false,
+    member:false,can_use:true,can_create:false,direct:false
+   }]};
+   if(sql.startsWith("SELECT x.sig"))return {rowCount:4,rows:names.map((sig,i)=>({sig,ok:read?i<2:i>=2,public_execute:false,definer:true}))};
+   if(sql.startsWith("SELECT phase7_private.pre_link_expiry_status")){
+    readbacks++;
+    const at=new Date(Date.UTC(2026,11,16,4,0,readbacks)).toISOString(),base={observedAtUtc:at,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
+    return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks:0,dueNextHour:0},
+     research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks:0,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
+   }
+   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links"))return {rowCount:1,rows:[{n:0}]};
+   if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]};}
+   if(sql==="COMMIT")commits++;
+   return {rowCount:0,rows:[]};
+  }};
+ }});
+ const reader=pool(true),writer=pool(false),signal=new AbortController().signal;
+ const base={intervalMs:100,limit:2,maxBatches:2,maxDurationMs:30000,reader,assertCommissioned:async()=>true};
+ const verify=assembleProductionRuntime({retention:{research:{...base,mode:"VERIFY_ONLY"}},signal});
+ const observed=await verify.lanes.RESEARCH_RETENTION.tick();
+ assert.equal(observed.status,"P7_EXPIRY_VERIFY_ONLY_NO_GO");
+ assert.equal(observed.dueCount,2);assert.equal(observed.deletedBundles,0);
+ assert.equal(writerOpens,0);assert.equal(due,2);
+ const apply=assembleProductionRuntime({retention:{research:{...base,writer,mode:"APPLY_DUE_ONLY"}},signal});
+ const removed=await apply.lanes.RESEARCH_RETENTION.tick();
+ assert.equal(removed.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");
+ assert.equal(removed.deletedBundles,2);assert.equal(removed.dueCount,0);
+ assert.equal(commits,1);assert.equal(due,0);
+ assert.ok(readerOpens>=3&&writerOpens>=2&&readbacks>=3);
+ assert.equal(summarizeRuntimeResult("RESEARCH_RETENTION",removed).deletedBundles,2);
+});
