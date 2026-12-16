@@ -99,3 +99,31 @@ test("F026/F048: non-JSON packet values cannot be independently verified as iden
  const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readReviewedPre:async()=>({...f.packet,qualityMask:NaN}),readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:{...f.packet,qualityMask:null}})},id);
  assert.equal(recovered.verified,false);assert.equal(writes,cases.length);
 });
+
+
+test("F026/F048/S014: PRE committed readback refuses JSON-aliased negative zero, accessors, hidden properties and array extras",async()=>{
+ const fixture=ports();let writes=0;
+ const writer=async()=>{writes++;return {status:"COMMITTED",packetId:id}};
+ const hidden={...fixture.packet};Object.defineProperty(hidden,"privateExtra",{value:"different",enumerable:false});
+ const getter={...fixture.packet};Object.defineProperty(getter,"qualityMask",{enumerable:true,get:()=>0});
+ const arrayExtra=[0];arrayExtra.privateExtra="different";
+ const cases=[
+  [{...fixture.packet,qualityMask:-0},{...fixture.packet,qualityMask:0}],
+  [hidden,{...fixture.packet}],
+  [getter,{...fixture.packet}],
+  [{...fixture.packet,featureValues:arrayExtra},{...fixture.packet,featureValues:[0]}],
+  [{...fixture.packet,qualityMask:0},{...fixture.packet,qualityMask:-0}]
+ ];
+ for(const [expected,observed] of cases){
+  const port={...fixture.port,commitReviewedPreOnce:writer,
+   readReviewedPre:async()=>expected,
+   readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:observed})};
+  const result=await preserveReviewedPreOnce(ref,port);
+  assert.deepEqual(result,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+  const reconciliation=await reconcileReviewedPreOnce(ref,port,id);
+  assert.equal(reconciliation.verified,false);
+ }
+ assert.equal(writes,cases.length,"read-only reconciliation never repeats an acknowledged write");
+ const valid=await preserveReviewedPreOnce(ref,fixture.port);
+ assert.equal(valid.status,"PRE_FRAGMENT_VERIFIED","ordinary reviewed packet remains verifiable");
+});

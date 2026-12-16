@@ -56,19 +56,41 @@ export function buildPrePacket(scope,evidence,profile){
 // clock. The atomic transaction fences the write; independent observation
 // of the committed row must also precede cutoff and expiry.
 function canonical(x){
- // A signed/committed PRE packet is JSON data. JSON.stringify silently
- // aliases NaN/Infinity to null and Date to {}, producing false readbacks.
- if(x===null)return "null";
- if(typeof x!=="object"){
-  if(!["string","boolean","number"].includes(typeof x)||typeof x==="number"&&!Number.isFinite(x))throw Error("INVALID_CANONICAL_PRE");
-  return JSON.stringify(x);
- }
- if(Array.isArray(x)){
-  if(Array.from({length:x.length},(_,i)=>Object.hasOwn(x,i)).includes(false))throw Error("INVALID_CANONICAL_PRE");
-  return "["+x.map(canonical).join(",")+"]";
- }
- if(![Object.prototype,null].includes(Object.getPrototypeOf(x))||Object.getOwnPropertySymbols(x).length)throw Error("INVALID_CANONICAL_PRE");
- return "{"+Object.keys(x).sort().map(k=>JSON.stringify(k)+":"+canonical(x[k])).join(",")+"}";
+ // Independent readback compares real JSON, never aliases JS-only values
+ // (negative zero, accessors, Date, holes or hidden properties).
+ const seen=new WeakSet();
+ const encode=v=>{
+  if(v===null)return "null";
+  if(typeof v==="number"){
+   if(!Number.isFinite(v)||Object.is(v,-0))throw Error("INVALID_CANONICAL_PRE");
+   return JSON.stringify(v);
+  }
+  if(typeof v==="string"||typeof v==="boolean")return JSON.stringify(v);
+  if(typeof v!=="object"||seen.has(v))throw Error("INVALID_CANONICAL_PRE");
+  const array=Array.isArray(v),proto=Object.getPrototypeOf(v);
+  if(array?proto!==Array.prototype:proto!==Object.prototype&&proto!==null)throw Error("INVALID_CANONICAL_PRE");
+  seen.add(v);
+  try{
+   const keys=Reflect.ownKeys(v);
+   if(array){
+    if(keys.length!==v.length+1||keys.some(k=>k!=="length"&&
+      (typeof k!=="string"||!/^(0|[1-9][0-9]*)$/.test(k)||Number(k)>=v.length)))
+     throw Error("INVALID_CANONICAL_PRE");
+    return "["+Array.from({length:v.length},(_,i)=>{
+     const d=Object.getOwnPropertyDescriptor(v,String(i));
+     if(!d||!Object.hasOwn(d,"value")||d.enumerable!==true)throw Error("INVALID_CANONICAL_PRE");
+     return encode(d.value);
+    }).join(",")+"]";
+   }
+   if(keys.some(k=>typeof k!=="string"))throw Error("INVALID_CANONICAL_PRE");
+   return "{"+keys.sort().map(k=>{
+    const d=Object.getOwnPropertyDescriptor(v,k);
+    if(!d||!Object.hasOwn(d,"value")||d.enumerable!==true)throw Error("INVALID_CANONICAL_PRE");
+    return JSON.stringify(k)+":"+encode(d.value);
+   }).join(",")+"}";
+  }finally{seen.delete(v)}
+ };
+ return encode(x);
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const holds=new Set(["NO_REVIEW","HOLD_NO_REPLAY","HOLD_CUTOFF_OR_CUSTODY","HOLD_REVIEW_SCOPE"]);
