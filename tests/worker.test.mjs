@@ -610,3 +610,37 @@ test("S019/S040: owner cancellation during a tick retains unresolved custody but
   report:()=>{}});
  assert.equal(clean.status,"LANE_STOPPED");
 });
+
+test("W064/W065 S019: signed PRE enrollment rejection persists across empty polls but does not block independent PRE",async()=>{
+ const stop=new AbortController(),reports=[];
+ let enrollmentTicks=0,preTicks=0;
+ const out=await runCollectorLanes({
+  signal:stop.signal,
+  wait:async()=>new Promise(resolve=>setImmediate(resolve)),
+  lanes:{
+   PREPARE:{intervalMs:100,tick:async()=>++enrollmentTicks===1?
+    {status:"ENROLLMENT_SIGNED_ROSTER_REJECTED",rejected:2,newlyRegistered:0}:
+    {status:"NO_DUE_WORK",dueCount:0}},
+   PRE:{intervalMs:100,tick:async()=>{preTicks++;return {status:"NO_DUE_WORK",dueCount:0}}}
+  },
+  report:(name,result)=>{
+   reports.push([name,result.status]);
+   if(enrollmentTicks>=2&&preTicks>=2)stop.abort();
+  }
+ });
+ assert.ok(reports.some(([name,status])=>name==="PREPARE"&&status==="ENROLLMENT_SIGNED_ROSTER_REJECTED"));
+ assert.ok(reports.some(([name,status])=>name==="PREPARE"&&status==="NO_DUE_WORK"));
+ assert.equal(out.PREPARE.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(out.PRE.status,"LANE_STOPPED");
+ assert.ok(preTicks>=2,"independent PRE must continue after rejected enrollment");
+});
+
+test("S019: signed PRE rejection zero without failed candidates is not a permanent session hold",async()=>{
+ const stop=new AbortController();let calls=0;
+ const out=await runLaneLoop({intervalMs:100,signal:stop.signal,wait:async()=>{},
+  tick:async()=>{calls++;if(calls===2)stop.abort();return calls===1?
+   {status:"ENROLLMENT_SIGNED_ROSTER_REJECTED",rejected:0}:
+   {status:"NO_DUE_WORK",dueCount:0}},
+  report:()=>{}});
+ assert.equal(out.status,"LANE_STOPPED");
+});
