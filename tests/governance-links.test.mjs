@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {markdownHrefDestinations,maskMarkdownHrefDestinations} from "../scripts/uv022-governance-markdown.mjs";
+import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages} from "../scripts/uv022-governance-markdown.mjs";
 test("UV022 governance: multiline Markdown link destinations cannot bypass integrity audit",()=>{
  const original=`The companion is [second retention / Phase 7 derived
 release packet](old-relative.md) and [policy](#section).`;
@@ -8,4 +8,9 @@ release packet](old-relative.md) and [policy](#section).`;
  assert.deepEqual(markdownHrefDestinations(original),["old-relative.md","#section"]);
  assert.equal(maskMarkdownHrefDestinations(original),maskMarkdownHrefDestinations(repaired));
  assert.notEqual(maskMarkdownHrefDestinations(original),maskMarkdownHrefDestinations(original.replace("second retention","changed scientific meaning")));
+});
+
+test("UV022 governance: all current reference and tier Markdown pages enter link audit, without rewriting historical originals",()=>{
+ const pages=governanceLinkAuditPages(["REFERENCE/PROVIDER_RIGHTS_REVIEW.md","REFERENCE/NEW_GUIDE.md","TIERS/NEW_REGISTER.md","NEW_CURRENT_PLAN.md","HISTORY/ORIGINAL_SOURCE_PLAN.md","HISTORY/README.md","MANIFEST.json","TIERS/CLOSURE_MATRIX.json"]);
+ assert.deepEqual(pages,["README.md","GOVERNANCE.md","AGENTS.md","CURRENT_GOVERNANCE/HISTORY/README.md","CURRENT_GOVERNANCE/NEW_CURRENT_PLAN.md","CURRENT_GOVERNANCE/REFERENCE/NEW_GUIDE.md","CURRENT_GOVERNANCE/REFERENCE/PROVIDER_RIGHTS_REVIEW.md","CURRENT_GOVERNANCE/TIERS/NEW_REGISTER.md"]);
 });
