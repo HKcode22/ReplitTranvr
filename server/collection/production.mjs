@@ -389,7 +389,16 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     return report(stop?"DELETION_STOP_RECORDED_NO_REPLAY":"DELETION_STOP_UNVERIFIED_NO_REPLAY");
    }
    seenRuns.add(batch.runId);removed+=batch.removed;batches++;
-   try{current=await status();}catch{held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
+   try{current=await status();}catch{
+    // Exact sweep receipt already verified. A transient read-only census
+    // outage cannot invalidate it. Resume only after fresh admission and
+    // a new database status read on the next ordinary worker wake.
+    // Never misreport the pre-sweep census as current post-sweep counts.
+    return {status:"RETENTION_STATUS_UNAVAILABLE",removed,batches,
+     initialHardOverdue:before.hard,
+     deadlineEvidenceHold:deadlineEvidenceHold||Boolean(batch.remainingHardDueAtCutoff||batch.hardDueAtSweep),
+     predeadlineUnproven:predeadlineUnproven||(lane==="primary"&&batch.originalsCleared>0&&!Object.hasOwn(batch,"earliestClearedHardDeadlineUtc"))};
+   }
    if(Date.parse(current.observedAtUtc)<Date.parse(batch.observedAtUtc)||lane==="private"&&current.claims<batch.claimsPreserved){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
    if(lane==="primary"){
     deadlineEvidenceHold||=batch.remainingHardDueAtCutoff>0||current.hard>0;
