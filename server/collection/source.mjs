@@ -45,7 +45,12 @@ export async function collectOriginalOnce(opportunityId,port){
  // The deployed roles separate SOURCE custody from PREPARE registration.
  // An exact bound original is useful evidence even if registration is not
  // yet complete. Do not fake atomic task counts or let a failed PRE erase it.
- if(typeof port.bindOriginalOnce==="function"&&typeof port.readIndependentOriginal==="function"){
+ // A partially wired split-role adapter must not silently fall back to
+ // the legacy combined writer. Reject before any custody mutation or retry.
+ const splitBind=typeof port.bindOriginalOnce==="function";
+ const splitRead=typeof port.readIndependentOriginal==="function";
+ if(splitBind!==splitRead)return {status:"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",originalVerified:false};
+ if(splitBind){
   let ack,read;
   try{ack=await port.bindOriginalOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
   if(!sameClaim(ack,claim)||!["COMMITTED","COMMIT_UNCERTAIN"].includes(ack.status)||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!safeCount(ack.memberCount)||ack.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
@@ -55,7 +60,7 @@ export async function collectOriginalOnce(opportunityId,port){
  }
  let ack;
  try{ack=await port.bindOriginalAndEnqueueOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
- if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
+ if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
  let read;
  try{read=await port.readIndependentOriginalAndEnrollment(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
