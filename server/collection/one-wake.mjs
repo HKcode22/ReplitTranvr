@@ -13,7 +13,9 @@ const receiptConcern=x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===t
  positive(x,"initialHardOverdue")||
  x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
  // A nominal lane status must not hide failed members or a missed expiry.
- ["unacknowledgedOutcomes","unverified","rejected","invalid"].some(k=>positive(x,k))||
+ ["unacknowledgedOutcomes","unverified","rejected","invalid",
+  "memberHeld","conflictingMembers","unavailableDays","heldShards",
+  "invalidPacing","verifiedWithoutQueueAck"].some(k=>positive(x,k))||
  (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x,k)))||
  (x.outcomes&&Object.entries(x.outcomes).some(([name,n])=>Number.isSafeInteger(n)&&n>0&&unresolvedWorkerStatus(name)));
 
