@@ -24,8 +24,16 @@ const summary=(status,lanes={},extra={})=>Object.freeze({status,lanes:Object.fre
 // A reporting callback is observational only, without bytes or identifiers.
 export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  need(lanes&&typeof lanes==="object"&&!Array.isArray(lanes)&&typeof signal?.aborted==="boolean"&&typeof report==="function","CONFIG");
- const names=Object.keys(lanes);
- need(names.length>0&&names.every(n=>runtimeLaneNames.includes(n)&&typeof lanes[n]?.tick==="function")&&new Set(names).size===names.length,"LANES");
+ const prototype=Object.getPrototypeOf(lanes);
+ need(prototype===Object.prototype||prototype===null,"LANES");
+ const descriptors=Object.getOwnPropertyDescriptors(lanes);
+ const names=Object.keys(descriptors);
+ // Reject inherited, accessor-backed or non-enumerable lanes. Reading an
+ // accessor during validation could execute arbitrary work before admission.
+ need(Reflect.ownKeys(descriptors).length===names.length&&names.length>0&&
+  names.every(n=>runtimeLaneNames.includes(n)&&"value" in descriptors[n]&&
+   descriptors[n].value&&typeof descriptors[n].value==="object"&&
+   Object.getOwnPropertyDescriptor(descriptors[n].value,"tick")?.value instanceof Function),"LANES");
  if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
  const actual={},safe={};
  const execute=async name=>{
