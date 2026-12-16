@@ -739,6 +739,25 @@ try{
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
  const makeSelector=(authorizeAttempt=async()=>true)=>createProductionDetachedSettlementSelector({...selectorConfig,mode:"SETTLE",writerPool:privateReader.publisherPool,authorizeAttempt});
  const args={limit:8,excludePacketIds:[],signal:routeSignal},denied=makeSelector(async()=>false);
+ // A malformed immutable signed POST review must remain visible to the
+ // existing settlement worker without suppressing the valid independent
+ // approval or claiming a durable write marker. This is disposable PG16 only.
+ const settlementPrefix="data-collection/phase5/frozen/p7review_"+
+  hash("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_SETTLEMENT:v1").slice(0,16);
+ const existingSettlementRow=await row("SELECT logical_path FROM phase6_private.frozen_native_packet_v39 WHERE kind='PHASE7_SIGNED_REVIEW' AND logical_path LIKE $1 LIMIT 1",[settlementPrefix+"%"]);
+ assert.ok(existingSettlementRow?.logical_path?.endsWith(".json"));
+ const suffix=existingSettlementRow.logical_path.slice(-6,-5);
+ const malformedSettlementArchivePath=existingSettlementRow.logical_path.slice(0,-6)+(suffix==="a"?"b":"a")+".json";
+ assert.notEqual(malformedSettlementArchivePath,existingSettlementRow.logical_path);
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[malformedSettlementArchivePath,existingSettlementRow.logical_path]);
+ const checkedSettlementPage=await createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"})(args);
+ assert.equal(checkedSettlementPage.length,1,"valid signed peer survives malformed sibling");
+ assert.equal(checkedSettlementPage.unverified,1,"unusable signed peer remains visible to the settlement lane");
+ assert.equal(checkedSettlementPage[0].approvalSha256,actualApproval.approvalSha256);
+ assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(checkedSettlementPage)),"unverified"),false);
+ await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[malformedSettlementArchivePath]);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
+ console.log("UV022_AUTHENTIC_MIXED_SIGNED_POST_APPROVAL_SELECTION_PRESERVES_UNVERIFIED_PASS");
  // A successful approval page followed by a transient fragment-reader
  // failure has not completed selection and cannot consume an attempt.
  let fragmentConnections=0;
