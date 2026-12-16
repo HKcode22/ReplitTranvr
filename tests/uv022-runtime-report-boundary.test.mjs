@@ -37,3 +37,21 @@ test("UV022 missing lane configuration never creates an implicit paid scheduler"
  assert.deepEqual(Object.keys(result.readiness),[...runtimeLaneNames]);
  assert.ok(Object.values(result.readiness).every(s=>s==="NOT_CONNECTED"));
 });
+
+test("PRE_REVIEW is accepted by the existing supervisor and a failing review does not block retention",async()=>{
+ const {runCollectorLanes}=await import("../server/collection/worker.mjs");
+ const controller=new AbortController();
+ let retained=0,reviewed=0;
+ const result=await runCollectorLanes({
+  signal:controller.signal,
+  lanes:{
+   PRE_REVIEW:{intervalMs:10,tick:async()=>{reviewed++;throw Error("fixture review failure")}},
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{retained++;controller.abort();return {status:"NO_DUE_WORK"}}}
+  },
+  wait:async()=>{}
+ });
+ assert.equal(reviewed,1);
+ assert.equal(retained,1);
+ assert.equal(result.PRE_REVIEW.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
+ assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
+});
