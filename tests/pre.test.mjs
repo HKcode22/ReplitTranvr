@@ -20,6 +20,57 @@ test("F026 S005 S014: all 16 canonical dispositions; approved observed integer, 
  assert.equal(packet.missingness.origin_metar_wind_kt,false);assert.equal(packet.missingness.scheduled_arrival_utc,true);
  assert.equal(packet.labelState,"not_due");assert.equal("labels" in packet,false);assert.equal("raw" in packet,false);
 });
+test("F026 S005 S014: separately reviewed Packet B types preserve exact approved values without weakening fail-closed rights",()=>{
+ const fieldRules=Object.fromEntries(FEATURE_NAMES.map(n=>[n,{mode:"not_released"}]));
+ Object.assign(fieldRules,{
+  origin_icao:{mode:"reference"},destination_icao:{mode:"reference"},operating_carrier:{mode:"reference"},
+  scheduled_arrival_utc:{mode:"utc"},reported_pre_departure_status:{mode:"enum",values:["scheduled","delayed"]},
+  prior_aircraft_adsb_not_ground_reported:{mode:"boolean"},origin_metar_visibility_m:{mode:"integer",min:0,max:100000}
+ });
+ const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules}));
+ const p=loadFeaturePolicy(bytes,hash(bytes));
+ const {packet,diagnostics}=buildPrePacket(scope,{
+  origin_icao:{state:"observed",value:"KSFO",availableMs:900},
+  destination_icao:{state:"observed",value:"WSSS",availableMs:900},
+  operating_carrier:{state:"observed",value:"UA",availableMs:900},
+  scheduled_arrival_utc:{state:"observed",value:"2026-12-17T04:00:00.000Z",availableMs:900},
+  reported_pre_departure_status:{state:"observed",value:"delayed",availableMs:900},
+  prior_aircraft_adsb_not_ground_reported:{state:"observed",value:false,availableMs:900},
+  origin_metar_visibility_m:{state:"observed",value:16000,availableMs:900},
+  destination_taf_flight_category:{state:"observed",value:"VFR",availableMs:900}
+ },p);
+ assert.deepEqual(packet.featureValues,{
+  origin_icao:"KSFO",destination_icao:"WSSS",operating_carrier:"UA",
+  scheduled_arrival_utc:"2026-12-17T04:00:00.000Z",reported_pre_departure_status:"delayed",
+  origin_metar_visibility_m:16000,prior_aircraft_adsb_not_ground_reported:false
+ });
+ assert.equal(packet.fieldDispositions.destination_taf_flight_category,"LONG_TERM_RIGHTS_REQUIRED");
+ assert.equal(diagnostics.destination_taf_flight_category,undefined);
+});
+test("F026 S004 S014: typed Packet B policy is exact and cannot smuggle arbitrary source strings",()=>{
+ const base=Object.fromEntries(FEATURE_NAMES.map(n=>[n,{mode:"not_released"}]));
+ const make=rules=>Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules:{...base,...rules}}));
+ for(const rules of [
+  {origin_metar_wind_kt:{mode:"reference"}},
+  {origin_icao:{mode:"reference",max:4}},
+  {scheduled_arrival_utc:{mode:"utc",format:"iso"}},
+  {reported_pre_departure_status:{mode:"enum",values:["delayed","delayed"]}},
+  {reported_pre_departure_status:{mode:"enum",values:["ok","bad\nvalue"]}}
+ ]){
+  const bytes=make(rules);assert.throws(()=>loadFeaturePolicy(bytes,hash(bytes)),/INVALID_FEATURE_RULE/);
+ }
+ const rules={...base,origin_icao:{mode:"reference"},scheduled_arrival_utc:{mode:"utc"},reported_pre_departure_status:{mode:"enum",values:["scheduled"]}};
+ const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules:rules})),p=loadFeaturePolicy(bytes,hash(bytes));
+ const {packet}=buildPrePacket(scope,{
+  origin_icao:{state:"observed",value:"not-an-icao",availableMs:900},
+  scheduled_arrival_utc:{state:"observed",value:"2026-12-17 04:00:00Z",availableMs:900},
+  reported_pre_departure_status:{state:"observed",value:"delayed",availableMs:900}
+ },p);
+ assert.deepEqual(packet.featureValues,{});
+ assert.equal(packet.fieldDispositions.origin_icao,"missing");
+ assert.equal(packet.fieldDispositions.scheduled_arrival_utc,"missing");
+ assert.equal(packet.fieldDispositions.reported_pre_departure_status,"missing");
+});
 test("F026 S005 S029: unavailable, censored, future or malformed optional evidence never fabricates a value",()=>{
  const {p}=profile();
  for(const value of [{state:"observed",value:12,availableMs:1001},{state:"observed",value:"12",availableMs:999},{state:"observed",value:101,availableMs:999},{state:"censored"},undefined]){

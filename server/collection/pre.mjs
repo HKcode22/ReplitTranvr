@@ -14,6 +14,26 @@ export const FEATURE_NAMES=Object.freeze([
 const sha=/^[a-f0-9]{64}$/;
 const integer=x=>Number.isSafeInteger(x)&&!Object.is(x,-0);
 const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===keys.slice().sort().join("|");
+const enumToken=x=>typeof x==="string"&&x.length>=1&&x.length<=64&&!/[\u0000-\u001f\u007f]/.test(x);
+const canonicalUtc=x=>{if(typeof x!=="string")return false;const t=Date.parse(x);return Number.isFinite(t)&&new Date(t).toISOString()===x;};
+const referenceValue=(name,x)=>typeof x==="string"&&(
+ ["origin_icao","destination_icao"].includes(name)?/^[A-Z0-9]{4}$/.test(x):
+ name==="operating_carrier"?/^[A-Z0-9]{2,3}$/.test(x):false);
+const validRule=(name,rule)=>{
+ if(exact(rule,["mode"])&&rule.mode==="not_released")return true;
+ if(exact(rule,["mode","min","max"])&&rule.mode==="integer")return integer(rule.min)&&integer(rule.max)&&rule.min<=rule.max;
+ if(exact(rule,["mode"])&&rule.mode==="boolean")return true;
+ if(exact(rule,["mode"])&&rule.mode==="utc")return ["scheduled_arrival_utc","provider_revised_departure_utc"].includes(name);
+ if(exact(rule,["mode"])&&rule.mode==="reference")return ["origin_icao","destination_icao","operating_carrier"].includes(name);
+ return exact(rule,["mode","values"])&&rule.mode==="enum"&&Array.isArray(rule.values)&&rule.values.length>=1&&rule.values.length<=32&&
+  rule.values.every(enumToken)&&new Set(rule.values).size===rule.values.length;
+};
+const approvedValue=(name,rule,value)=>
+ rule.mode==="integer"?integer(value)&&value>=rule.min&&value<=rule.max:
+ rule.mode==="boolean"?typeof value==="boolean":
+ rule.mode==="utc"?canonicalUtc(value):
+ rule.mode==="reference"?referenceValue(name,value):
+ rule.mode==="enum"?typeof value==="string"&&rule.values.includes(value):false;
 const profiles=new WeakSet();
 export function loadFeaturePolicy(bytes,expectedSha256){
  if(!Buffer.isBuffer(bytes)||!sha.test(expectedSha256??"")||createHash("sha256").update(bytes).digest("hex")!==expectedSha256)throw Error("FEATURE_POLICY_PIN_MISMATCH");
@@ -22,7 +42,8 @@ export function loadFeaturePolicy(bytes,expectedSha256){
  if(!exact(p,keys)||!keys.slice(0,4).every(k=>sha.test(p[k]??""))||!exact(p.fieldRules,FEATURE_NAMES))throw Error("INVALID_FEATURE_POLICY");
  for(const name of FEATURE_NAMES){
   const rule=p.fieldRules[name];
-  if(!(exact(rule,["mode"])&&rule.mode==="not_released")&&!(exact(rule,["mode","min","max"])&&rule.mode==="integer"&&integer(rule.min)&&integer(rule.max)&&rule.min<=rule.max))throw Error("INVALID_FEATURE_RULE");
+  if(!validRule(name,rule))throw Error("INVALID_FEATURE_RULE");
+  if(rule.mode==="enum")Object.freeze(rule.values);
   Object.freeze(rule);
  }
  Object.freeze(p.fieldRules);Object.freeze(p);profiles.add(p);return p;
@@ -40,7 +61,7 @@ export function buildPrePacket(scope,evidence,profile){
   else if(e?.state==="observed"){
    // No coercion, future value, raw timestamp, or unapproved bucket. An
    // unavailable/invalid optional field remains missing, not a base veto.
-   if(integer(e.value)&&e.value>=rule.min&&e.value<=rule.max&&integer(e.availableMs)&&e.availableMs>=0&&e.availableMs<=scope.asOfMs){
+   if(approvedValue(name,rule,e.value)&&integer(e.availableMs)&&e.availableMs>=0&&e.availableMs<=scope.asOfMs){
     state="observed";featureValues[name]=e.value;
    }else diagnostics[name]="INVALID_OR_NOT_AS_OF";
   }else if(["missing","censored","not_due"].includes(e?.state))state=e.state;
