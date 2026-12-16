@@ -57,3 +57,21 @@ test("P7-0 executable verifies exact input and refuses drift or provider credent
   assert.equal(paid.status,2);assert.ok(!paid.stderr.includes("do-not-echo"));
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("P7-0 structural fingerprint is reproducible across order and duplicate inputs, without opening test labels",()=>{
+ const group=randomUUID(),train=frag(20,"T-6h",group),sealed=frag(26);
+ const first=audit([train,sealed],[solo(train,0)]);
+ const reordered=audit([sealed,train,train],[solo(train,0),solo(train,0)]);
+ const changedTarget=audit([train,sealed],[solo(train,1)]);
+ const changedMembership=audit([train],[solo(train,0)]);
+ assert.match(first.structuralFingerprintSha256,/^[a-f0-9]{64}$/);
+ assert.equal(first.structuralFingerprintSha256,reordered.structuralFingerprintSha256);
+ // The structural audit binds target *presence*, never target values:
+ // changing an unapproved conditional label does not expose it via hash.
+ assert.equal(first.structuralFingerprintSha256,changedTarget.structuralFingerprintSha256);
+ assert.notEqual(first.structuralFingerprintSha256,changedMembership.structuralFingerprintSha256);
+ assert.equal(first.testTargetDistributionExposed,false);
+ assert.equal(first.datasetReleaseAuthorized,false);
+ assert.ok(!JSON.stringify(first).includes(group));
+ assert.ok(!JSON.stringify(first).includes(sealed.groupId));
+});

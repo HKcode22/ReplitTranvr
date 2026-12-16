@@ -529,9 +529,23 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
   if(targets.has(id))s.conditionalEnvelopeRows++;else s.withoutConditionalEnvelope++;
   if(row.split!=="test")for(const f of policy.contract.features)developmentFeatureMissingness[f.name][row.missingness[f.name]?"missing":"observed"]++;
  }
+ // P7-0 reproducibility without opening the held-out test target. This
+ // fingerprint binds the reviewed profile, exact group/row membership,
+ // feature/missingness bytes and whether a conditional envelope exists.
+ // It intentionally excludes the conditional outcome value and any claimed
+ // physical label. This is NOT an approved dataset/release fingerprint.
+ const structuralFingerprintSha256=researchDigest({
+  schema:"v39.uv022.p7-structural-only.v1",
+  reviewSha256:policy.reviewSha256,
+  conditionalPolicySha256,
+  rows:[...rows.entries()].map(([releaseRowId,{group,digest}])=>({
+   groupId:group,releaseRowId,rowSha256:digest,
+   conditionalEnvelopePresent:targets.has(releaseRowId)
+  })).sort((a,b)=>a.releaseRowId<b.releaseRowId?-1:a.releaseRowId>b.releaseRowId?1:0)
+ });
  const dispositionCounts={REVIEWED_DERIVED_BUCKET:0,INDEPENDENT_SOURCE_EXACT_LANE:0,PURPOSE_BOUND_REFERENCE_LANE:0,LONG_TERM_RIGHTS_REQUIRED:0};
  for(const d of policy.dispositions)dispositionCounts[d.disposition]++;
- return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,dispositionCounts,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
+ return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
 }
 
 // Exact restricted V0116 readback of a caller-selected independently
