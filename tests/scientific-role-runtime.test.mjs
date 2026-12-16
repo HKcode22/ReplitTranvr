@@ -40,6 +40,9 @@ test("F026/F048 W064/W065: PRE proof malformed or partial issuer state cannot re
  const held=await executeUv022ScientificRoleStep({mode:"PUBLISH_PRE_PROOF",port,
   issuerReceipt:proof([],"PRE_REVIEW_SWEEP_PARTIAL"),limit:2,signal:sig()});
  assert.equal(held.status,"PRE_REVIEW_ISSUER_HOLD");assert.deepEqual(counts(),{closed:1,calls:0});
+ const honestHold=proof([],"PRE_REVIEW_HOLD"),issuer=makePort(()=>honestHold);
+ const heldIssuer=await executeUv022ScientificRoleStep({mode:"ISSUE_PRE_PROOF",port:issuer.port,limit:2,signal:sig()});
+ assert.equal(heldIssuer.status,"PRE_REVIEW_HOLD");assert.deepEqual(issuer.counts(),{closed:1,calls:1});
  const bad=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0,providerCalls:0,databaseWrites:0},
   "privateProofs",{value:[],enumerable:false});
  const other=makePort(()=>bad);
@@ -119,6 +122,17 @@ test("C009/F048: scientific role step validates bounds and private handoff befor
   issuerReceipt:{status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0,providerCalls:0,databaseWrites:0},
   ownerAdmission:async()=>{opened=true;throw Error("must not open protected role")}}),
   /UV022_SCIENTIFIC_ROLE_HANDOFF_RESULT/);
+ assert.equal(opened,false);
+ const noWork=proof([],"PRE_REVIEW_HOLD");
+ const noWorkResult=await runUv022ProtectedScientificRoleStep({...params,mode:"PUBLISH_PRE_PROOF",limit:1,
+  issuerReceipt:noWork,ownerAdmission:async()=>{opened=true;throw Error("zero-work must not open protected role")}});
+ assert.equal(noWorkResult.status,"PRE_REVIEW_ISSUER_HOLD");
+ assert.equal(opened,false);
+ const postHold=Object.defineProperty({status:"DETACHED_POST_SWEEP_HOLD",selected:0,issued:0,unverified:0,alreadyVerified:0,notDue:0,providerCalls:0,databaseWrites:0},
+  "privateWires",{value:[],enumerable:false});
+ const postResult=await runUv022ProtectedScientificRoleStep({...params,mode:"PUBLISH_DETACHED_SETTLEMENT",limit:1,
+  issuerReceipt:postHold,ownerAdmission:async()=>{opened=true;throw Error("held POST must not open publisher")}});
+ assert.equal(postResult.status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");
  assert.equal(opened,false);
 });
 

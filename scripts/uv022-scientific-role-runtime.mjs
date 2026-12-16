@@ -16,20 +16,28 @@ const modes=Object.freeze({
  PUBLISH_DETACHED_SETTLEMENT:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:false})
 });
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
+const signedExpected=cfg=>cfg.kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO";
+const preProofStatuses=new Set(["PRE_REVIEW_SWEEP_COMPLETE","PRE_REVIEW_SWEEP_PARTIAL","NO_DUE_WORK",
+ "PRE_REVIEW_STOPPED","PRE_REVIEW_HOLD","PRE_REVIEW_COMMISSIONING_UNAVAILABLE","PRE_REVIEW_ROSTER_UNAVAILABLE"]);
+const signedStatuses=Object.freeze({
+ PRE_ATTESTATION:new Set(["DETACHED_PRE_ATTESTATION_BATCH_NO_GO","DETACHED_PRE_ATTESTATION_HOLD",
+  "DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE","DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE"]),
+ POST_REVIEW:new Set(["DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO","DETACHED_POST_SWEEP_HOLD",
+  "DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE"])
+});
 const validIssuer=(cfg,r,limit)=>{
  if(!r||typeof r!=="object"||Array.isArray(r)||r.providerCalls!==0||r.databaseWrites!==0)return false;
  if(cfg.family==="PRE_PROOF"){
-  if(!["PRE_REVIEW_SWEEP_COMPLETE","PRE_REVIEW_SWEEP_PARTIAL","NO_DUE_WORK"].includes(r.status)||
-   !count(r.selected,limit)||!count(r.issued,limit)||r.issued>r.selected||
-   !count(r.unverified,limit)||!count(r.rejected,limit)||r.issued+r.unverified+r.rejected>r.selected)return false;
+  if(!preProofStatuses.has(r.status)||!count(r.selected,limit)||!count(r.issued,limit)||r.issued>r.selected||
+   !count(r.unverified,limit)||!count(r.rejected,limit))return false;
+  const already=r.alreadyVerified??0;
+  if(!count(already,limit)||r.issued+r.unverified+r.rejected+already>r.selected)return false;
   const proofs=r.privateProofs;
   return Array.isArray(proofs)&&proofs.length===r.issued&&Object.getOwnPropertyDescriptor(r,"privateProofs")?.enumerable===false;
  }
- const expected=cfg.kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO";
- if(r.status!==expected||!count(r.selected,limit)||!count(r.issued,limit)||r.issued>r.selected||!count(r.unverified,limit))return false;
+ if(!signedStatuses[cfg.kind]?.has(r.status)||!count(r.selected,limit)||!count(r.issued,limit)||r.issued>r.selected||!count(r.unverified,limit))return false;
  const already=r.alreadyVerified??0,notDue=r.notDue??0;
  if(!count(already,limit)||!count(notDue,limit)||r.issued+r.unverified+already+notDue>r.selected)return false;
- if(r.issued===0)return true;
  return Array.isArray(r.privateWires)&&r.privateWires.length===r.issued&&
   Object.getOwnPropertyDescriptor(r,"privateWires")?.enumerable===false;
 };
@@ -80,7 +88,17 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
  // Validate the full private handoff before opening a reader/publisher pool.
  // Invalid bytes cannot consume a restricted DB connection or become an
  // oracle for which part of a malformed review passed database admission.
- if(!cfg.issuer)need(validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
+ if(!cfg.issuer){
+  need(validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
+  // Zero-work PRE proof receipts and any non-publishable detached HOLD are
+  // resolved without opening the independent publisher/readback roles.
+  // The existing tick logic still supplies the exact sanitized disposition.
+  const publishable=cfg.family==="PRE_PROOF"||issuerReceipt.status===signedExpected(cfg);
+  if(!publishable||issuerReceipt.issued===0){
+   const inert=Object.freeze({run:async()=>{throw Error("UV022_SCIENTIFIC_ROLE_INERT_PUBLISHER_CALLED")},close:async()=>{}});
+   return executeUv022ScientificRoleStep({mode,port:inert,issuerReceipt,limit,signal});
+  }
+ }
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
  return executeUv022ScientificRoleStep({mode,port,issuerReceipt,limit,signal});
 }
