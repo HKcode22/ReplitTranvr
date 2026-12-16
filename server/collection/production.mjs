@@ -393,7 +393,10 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    // transport failure is retryable; a malformed census still holds this
    // lane, as does a regressed clock or private claims count below.
    let statusPayload;
-   try{statusPayload=await read("status",scope)}catch{
+   try{statusPayload=await read("status",scope)}catch(e){
+    // A missing/invalid contract row or restricted-session violation is not
+    // a transient transport outage, even when it occurs during a read.
+    if(typeof e?.message==="string"&&e.message.startsWith("UV022_PRODUCTION_")){held=true;return report("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");}
     // Never misreport the pre-sweep census as the current inventory.
     return {status:"RETENTION_STATUS_UNAVAILABLE",removed,batches,
      initialHardOverdue:before.hard,
