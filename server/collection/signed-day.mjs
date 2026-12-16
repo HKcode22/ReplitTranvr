@@ -13,6 +13,7 @@ import {createProductionDetachedPreEvidenceReader} from "./pre-attestation.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 import {authenticatePreLaneReceipt,createProductionPreReviewer,issueReviewedPreProofBatch} from "./review.mjs";
+import {createP6EpochRetirementRuntime} from "./epoch-retirement-runtime.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const int=(x,min,max)=>Number.isSafeInteger(x)&&x>=min&&x<=max;
@@ -1711,3 +1712,15 @@ export async function readProductionP6AdvanceEpochRetirementMetadata({pool,trust
   finally{c.release(discard)}
  }
 }
+
+// The restricted read API above remains nonmutating. These two explicit
+// owner-only operations are separate calls: first gather a locked, rolled-back
+// review snapshot; after the existing independent reviewer signs the exact
+// final closure, apply once and confirm through another database connection.
+// Neither operation is connected to a scheduled collection or retention lane.
+const epochRetirement=createP6EpochRetirementRuntime({
+ verifyMetadata:verifyP6AdvanceEpochRetirementMetadata,
+ verifyTrust:trust=>{const t=structuredClone(trust);publicDayKey(t);return t}
+});
+export function reviewProductionP6AdvanceEpochRetirement(args){return epochRetirement.review(args)}
+export function applyProductionP6AdvanceEpochRetirement(args){return epochRetirement.apply(args)}

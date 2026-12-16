@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
 import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
@@ -124,6 +124,7 @@ try{
  const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole),prepare=await makeRole("phase5_fids_prepare_prod_20261107","phase5_p30_prepare_login_20261107");
  await installEnrollment();
  const privateReader=await installPrivateReader();
+ const retirementReadbackPool=new pg.Pool({...config,user:"neondb_owner",password,max:1});pools.push(retirementReadbackPool);
  const postReviewRole="phase5_other_rest_review_prod_20261108",postReviewLogin="phase5_p5_other_rest_review_login_20261110",postReviewPool=await makeRole(postReviewRole,postReviewLogin);
  await q("GRANT INSERT ON clean.phase5_other_rest_reviewed_call_v39 TO "+postReviewRole);
  // Inert V0130 migration, fixture-only grants. No production permissions.
@@ -316,6 +317,10 @@ try{
    fileSha256:H("7"),publishedAtUtc:iso(planNow-4000),notBeforeUtc:iso(planNow-3000),hardLatestUtc:iso(planNow+2000)};
   const planHeadSha=await putIndex(1,null,[planEntry],{runDayIndex:planDay,reviewedAtUtc:iso(planNow-2000),
    validUntilUtc:accessNotAfterUtc,retentionNotAfterUtc:planExpiry});
+  const retirementPacketPath="data-collection/phase5/frozen/source_uv022_retirement_fixture.json";
+  const retirementPacketBytes=Buffer.from(JSON.stringify({schema:"uv022.synthetic.retirement-fixture.v1",body:"x".repeat(140)}));
+  await q("INSERT INTO phase6_private.frozen_native_packet_v39(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,committed_at_utc) VALUES($1,$2,1,'SOURCE_DAY_REGISTRY',$3,$4,$5,$6,$7,$8,$9,$10,$11)",
+   [retirementPacketPath,planDay,hash(retirementPacketBytes),stable.reviewedCodeSha,manifest,rights,H("9"),iso(planNow-5000),physicalNotAfterUtc,retirementPacketBytes,iso(planNow-4000)]);
   const retirementKeys=generateKeyPairSync("ed25519"),retirementPublicKeyPem=pem(retirementKeys),retirementFingerprint=fingerprint(retirementKeys);
   const planRows=(await privateReader.pool.connect().then(async c=>{try{return (await c.query("SELECT run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc,review_wire_bytes FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1 ORDER BY revision ASC",[planDay])).rows}finally{c.release(true)}}));
   assert.equal(planRows.length,1);const planWire=JSON.parse(planRows[0].review_wire_bytes.toString("utf8"));
@@ -370,6 +375,33 @@ try{
   }finally{inventoryReader.release(true)}
   console.log("UV022_I254_T251_REAL_PG16_RESTRICTED_METADATA_SNAPSHOT_AND_EXPIRY_FENCE_NO_DELETE_PASS");
   console.log("UV022_V0097_V0098_RESTRICTED_PUBLISHER_READER_AND_V0108_LOCK_CLOCK_ROLLBACK_PG16_PASS_NO_DELETE");
+  const packetInventorySha256=(await row("SELECT encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') AS sha FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay])).sha;
+  const lockedReview=await reviewProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,trust:stable,
+   revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins});
+  assert.equal(lockedReview.status,"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE");
+  assert.equal(lockedReview.lockedDatabaseDependencyCensusVerifiedHere,true);
+  assert.equal(lockedReview.privatePacketCensus.packetCount,1);
+  assert.equal(lockedReview.databaseWrites,0);assert.equal(lockedReview.physicalDeletionAuthorizedHere,false);
+  assert.equal(lockedReview.transactionRolledBack,true);assert.equal(lockedReview.locksReleased,true);
+  const closureNow=iso((await row("SELECT clock_timestamp() AS now")).now);
+  const closureReview={schema:"v39.phase6.closed-index-final-closure.v1",manifestSha256:manifest,runDayIndex:planDay,
+   headRevision:1,headSha256:planHeadSha,dependencyClosureEvidenceSha256:H("8"),reviewedAtUtc:closureNow,
+   externalDrainEvidenceSha256:H("a"),allAffectedJobsTerminal:true,allConsumersClosed:true,
+   packetInventorySha256,packetCount:1,packetAccessNotAfterUtc:accessNotAfterUtc,packetPhysicalNotAfterUtc:physicalNotAfterUtc,
+   packetRightsReviewSha256:H("9"),packetEarlyRetirementApproved:true,
+   operationId:"P6-ADVANCE-12345678-1234-1234-1234-123456789abc"};
+  const finalClosureWire={review:closureReview,signatureBase64:sign(null,
+   Buffer.from("HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_FINAL_CLOSURE:v1\n"+JSON.stringify(closureReview)),retirementKeys.privateKey).toString("base64")};
+  const retired=await applyProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,readerPool:retirementReadbackPool,
+   trust:stable,revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins:{...retirementPins,expectedPacketRightsReviewSha256:H("9")},finalClosureWire});
+  assert.equal(retired.status,"CLOSED_INDEX_RETIREMENT_COMMITTED_PREDEADLINE_VERIFIED",JSON.stringify(retired));
+  assert.equal(retired.committedAggregateReceiptFound,true);assert.equal(retired.independentConnectionVerified,true);
+  assert.equal(retired.independentRestrictedActorVerified,false);assert.equal(retired.claimPreserved,true);
+  assert.equal(retired.indexRevisions,1);assert.equal(retired.packetDeletes,1);assert.equal(retired.providerCalls,0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1",[planDay]),1);
+  console.log("UV022_I254_T251_REAL_PG16_LOCKED_DEPENDENCY_CENSUS_ATOMIC_CLOSED_EPOCH_RETIREMENT_SEPARATE_RECEIPT_READBACK_PASS_NO_PRODUCTION_MUTATION");
  const routingIntentSha256=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",1,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
  const signedInput={pool:privateReader.pool,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:signedSha,routingIntentSha256,queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:sp.sourceCustody.sourceAccessSeconds,rightsNotAfterUtc:sp.sourceCustody.rightsNotAfterUtc}}};
  const selected=await readProductionSignedSourceChild(signedInput);
