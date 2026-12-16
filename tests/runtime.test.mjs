@@ -372,3 +372,27 @@ test("S019/S040: held SOURCE selection, deferred scientific review and remaining
  assert.equal(unresolvedWorkerStatus("SOURCE_WAITING_FOR_PACING"),false);
  assert.equal(unresolvedWorkerStatus("NO_DUE_WORK"),false);
 });
+
+test("S040: independently role-commissioned research expiry is never silently an empty/paid lane",async()=>{
+ const controller=new AbortController();let opens=0,commission=0;
+ const reader={connect:async()=>{opens++;throw Error("uncommissioned")}};
+ const writer={connect:async()=>{opens++;throw Error("uncommissioned")}};
+ const common={intervalMs:100,limit:10,maxBatches:2,maxDurationMs:5000,reader,assertCommissioned:async()=>{commission++;return false}};
+ const verify=assembleProductionRuntime({retention:{research:{...common,mode:"VERIFY_ONLY"}},signal:controller.signal});
+ assert.equal(verify.readiness.RESEARCH_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(verify.readiness.PRIMARY_RETENTION,"NOT_CONNECTED");
+ assert.equal((await verify.lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_COMMISSIONING_REQUIRED");
+ const apply=assembleProductionRuntime({retention:{research:{...common,writer,mode:"APPLY_DUE_ONLY"}},signal:controller.signal});
+ assert.equal(apply.readiness.RESEARCH_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal((await apply.lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_COMMISSIONING_REQUIRED");
+ assert.equal(opens,0);assert.equal(commission,2);
+ for(const invalid of [
+  {...common,writer,mode:"VERIFY_ONLY"},
+  {...common,writer:reader,mode:"APPLY_DUE_ONLY"},
+  {...common,mode:"APPLY_DUE_ONLY"},
+  {...common,mode:"VERIFY_ONLY",limit:1001}
+ ])assert.equal(assembleProductionRuntime({retention:{research:invalid},signal:controller.signal}).readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ const aborted=new AbortController();aborted.abort();
+ assert.equal((await assembleProductionRuntime({retention:{research:{...common,mode:"VERIFY_ONLY"}},signal:aborted.signal}).lanes.RESEARCH_RETENTION.tick()).status,"P7_EXPIRY_STOPPED");
+ assert.equal(opens,0);
+});

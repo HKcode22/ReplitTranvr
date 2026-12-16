@@ -442,3 +442,32 @@ test("F015/C009/S040: existing retention owner selects only exact main APPLY, ne
   assert.equal(protectedRetentionApplyHostApproved({...env,...changes}),false,JSON.stringify(changes));
  }
 });
+
+test("S040: separate research expiry role projections require exact reviewed mode and no primary credentials",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("offline regression must not connect")}});
+ const reader=pool(),writer=pool(),got=[],commissioned=[];
+ const ports={get:n=>{got.push(n);if(n==="RESEARCH_EXPIRY_READER")return reader;if(n==="RESEARCH_EXPIRY_WRITER")return writer;throw Error("unexpected actor")},
+  commission:async names=>{commissioned.push(names);return true}};
+ const common={intervalMs:100,limit:10,maxBatches:2,maxDurationMs:2000,assertCommissioned:async()=>true};
+ const verify=bindProtectedCollectorInputs(ports,{retention:{research:{...common,mode:"VERIFY_ONLY"}}});
+ assert.deepEqual(verify.held,[]);
+ assert.equal(verify.configuration.retention.research.reader,reader);
+ assert.equal(verify.configuration.retention.research.writer,undefined);
+ assert.deepEqual(got,["RESEARCH_EXPIRY_READER"]);
+ assert.equal(await verify.configuration.retention.research.assertCommissioned(),true);
+ assert.deepEqual(commissioned[0],["RESEARCH_EXPIRY_READER"]);
+ const apply=bindProtectedCollectorInputs(ports,{retention:{research:{...common,mode:"APPLY_DUE_ONLY"}}});
+ assert.deepEqual(apply.held,[]);
+ assert.equal(apply.configuration.retention.research.writer,writer);
+ assert.equal(await apply.configuration.retention.research.assertCommissioned(),true);
+ assert.deepEqual(commissioned[1],["RESEARCH_EXPIRY_READER","RESEARCH_EXPIRY_WRITER"]);
+ for(const bad of [{...common},{...common,mode:"APPLY_DUE_ONLY",writer},{...common,mode:"VERIFY_ONLY",reader}]){
+  assert.deepEqual(bindProtectedCollectorInputs(ports,{retention:{research:bad}}).held,["research_retention"]);
+ }
+ const missing={...ports,get:n=>n==="RESEARCH_EXPIRY_READER"?reader:(()=>{throw Error("writer missing")})()};
+ const held=bindProtectedCollectorInputs(missing,{retention:{research:{...common,mode:"APPLY_DUE_ONLY"}}});
+ assert.deepEqual(held.held,["research_retention"]);
+ const roleContract={...contract,actor:"RESEARCH_EXPIRY_READER",databaseUrlEnv:"UV022_TEST_P7_READER_URL"};
+ assert.ok(load({RESEARCH_EXPIRY_READER:roleContract}));
+ assert.throws(()=>load({RESEARCH_EXPIRY_READER:{...roleContract,actor:"RETENTION_READER"}}),/ROLE_ALIAS/);
+});
