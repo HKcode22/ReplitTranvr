@@ -80,7 +80,7 @@ const one=q=>q?.rowCount===1&&q.rows?.length===1?q.rows[0]:fail("EXPECTED_ONE_RO
 // A lost BEGIN is safe to roll back once; a lost terminal acknowledgement
 // is not permission for another command on that connection. Independent
 // committed readback, not a guessed ROLLBACK after COMMIT, resolves custody.
-async function discardedTransaction(pool,beginSql,readOnly,work){
+export async function discardedTransaction(pool,beginSql,readOnly,work){
  const c=await pool.connect();let terminalAttempted=false;
  try{
   await c.query(beginSql);

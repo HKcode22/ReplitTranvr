@@ -9,7 +9,7 @@ import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
-import {createProductionPreQueue} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
 import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
 import {draftFidsMembers} from "../server/collection/fids.mjs";
@@ -1283,5 +1283,28 @@ try{
  console.log("UV022_AUTHENTIC_V0130_SOURCE_204_POST_503_RESTRICTED_RECEIPTS_RESTART_READBACK_NO_PROVIDER_PASS");
 
 
+ // Independent existing-queue owner: synthetic fixture rows are inserted
+ // READY under the authentic V0087 trigger, then transitioned normally.
+ // Do not change any real study or installed role. Unknown writes cannot
+ // be reclaimed even when a later scheduled reaper runs.
+ const recoveryClock=(await row("SELECT clock_timestamp() AS at")).at.getTime(),recoveryCutoff=iso(recoveryClock+300000);
+ const recoveryIds=[];
+ for(const suffix of ["unstarted","unknown","active"]){
+  const x=await row("INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) VALUES($1,$2,'T-6h',$3,$4,$5,$6,$7,$8,$9) RETURNING task_id::text id",[manifest,"leg:uv022:lease:"+suffix,iso(recoveryClock+300000+21600000),recoveryCutoff,hash("lease "+suffix),proof.originalId,proof.responseHash,rights,iso(recoveryClock+3600000)]);
+  recoveryIds.push(x.id);
+  await q("UPDATE clean.phase5_cd_pre_task_v39 SET state='CLAIMED',lease_owner='fixture-recovery',lease_generation=1,lease_until_utc=$2 WHERE task_id=$1",[x.id,iso(recoveryClock+(suffix==="active"?180000:-1000))]);
+  if(suffix==="unknown")await q("UPDATE clean.phase5_cd_pre_task_v39 SET state='WRITE_STARTED_UNKNOWN',first_write_started_at_utc=clock_timestamp() WHERE task_id=$1",[x.id]);
+ }
+ const reapArgs={pool:preBase,assertAdmitted:async()=>true,signal:new AbortController().signal};
+ const recovery=await reapProductionPreLeasesOnce(reapArgs);
+ const moved=new Map(recovery.taskResults.map(x=>[x.taskId,x.state]));
+ assert.equal(moved.get(recoveryIds[0]),"READY");assert.equal(moved.get(recoveryIds[1]),"QUARANTINED");assert.equal(moved.has(recoveryIds[2]),false);
+ assert.equal(recovery.providerCalls,0);assert.equal(recovery.unknownWriteAutomaticallyRetried,false);
+ const states=await q("SELECT task_id::text id,state,lease_generation::text generation FROM clean.phase5_cd_pre_task_v39 WHERE task_id=ANY($1::bigint[])",[recoveryIds]);
+ const byRecoveryId=new Map(states.rows.map(x=>[x.id,x]));
+ assert.equal(byRecoveryId.get(recoveryIds[0]).generation,"2");assert.equal(byRecoveryId.get(recoveryIds[1]).state,"QUARANTINED");assert.equal(byRecoveryId.get(recoveryIds[2]).state,"CLAIMED");
+ const nextRecovery=await reapProductionPreLeasesOnce(reapArgs);
+ assert.equal(nextRecovery.taskResults.some(x=>recoveryIds.includes(x.taskId)),false);
+ console.log("UV022_AUTHENTIC_EXISTING_QUEUE_LEASE_REAPER_READY_QUARANTINE_NO_REPLAY_PASS");
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}

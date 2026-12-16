@@ -5,7 +5,7 @@
 // SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
-import {readProductionEnrollmentPacket,prepareProductionPreMaterial} from "./production.mjs";
+import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
@@ -30,15 +30,13 @@ const verifiedPreStatuses=new Set([
  "PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNVERIFIED_NO_REPLAY",
  "PRE_FRAGMENT_VERIFIED_T24_WITNESS_UNKNOWN_NO_REPLAY"
 ]);
-async function checkedTransaction(pool,actor,login,ro,work){
- const c=await pool.connect();let begun=false;
- try{
-  begun=true;await c.query(ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":"BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE");
+async function checkedTransaction(pool,actor,login,ro,work,leaseRecovery=false){
+ return discardedTransaction(pool,ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":leaseRecovery?"BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE":"BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE",ro,async c=>{
   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
   const a=one(await c.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() now,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolinherit,r.rolreplication,r.rolcanlogin FROM pg_roles r WHERE r.rolname=session_user"));
   need(a.db==="neondb"&&a.actor===actor&&a.login===login&&int(a.ver,160000,169999)&&a.ro===(ro?"on":"off")&&a.replica===false&&a.rolcanlogin===true&&[a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolinherit,a.rolreplication].every(x=>x===false),"RESTRICTED_ACTOR");
-  const out=await work(c,ms(a.now));await c.query(ro?"ROLLBACK":"COMMIT");begun=false;return out;
- }finally{try{if(begun)await c.query("ROLLBACK").catch(()=>{})}finally{c.release(true)}}
+  return work(c,ms(a.now));
+ });
 }
 async function verifyQueue(c,profile){
  const signatures=[CLAIM,START,ACK,GENERIC,...(profile?[PROSPECTIVE,MATCH]:[])];
@@ -46,6 +44,40 @@ async function verifyQueue(c,profile){
  need(rows.rowCount===signatures.length&&signatures.every(sig=>{const r=rows.rows.find(x=>x.sig===sig);return r&&r.owner===QOWNER&&r.prosecdef===true&&r.allowed===(sig!==GENERIC)&&r.public_allowed===false&&Array.isArray(r.proconfig)&&r.proconfig.length===1&&r.proconfig[0].replace(/ /g,"")==="search_path=pg_catalog,pg_temp"}),"FUNCTION_SCOPE");
  const x=one(await c.query("SELECT has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','INSERT') task_insert,has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') task_update,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','DELETE,TRUNCATE') task_delete,has_table_privilege(current_user,'clean.phase5_fids_physical_attempt_v39','INSERT') paid_insert"));
  need(Object.values(x).every(v=>v===false),"EXCESSIVE_QUEUE_PRIVILEGES");
+}
+// F021/I218/T215/S026: existing independent V0087 lease-only watchdog.
+// Preserve V0090 function ownership and the V0092 broad-claim revocation.
+// No signer, source reader, provider, PRE enrollment or snapshot writer.
+// The existing protected owner supplies its original release check before
+// and immediately after read-only preflight. Keep one restricted session.
+export async function reapProductionPreLeasesOnce({pool,assertAdmitted,signal,limit=64}){
+ need(typeof pool?.connect==="function"&&typeof assertAdmitted==="function"&&typeof signal?.aborted==="boolean"&&int(limit,1,256),"REAPER_SCOPE");
+ const base={schema:"v39.phase5.gh-lease-watchdog-no-autoretry.v1",providerCalls:0,paidProviderCalls:0,directSnapshotWrites:0,taskEnrollments:0,claims:0,unknownWriteAutomaticallyRetried:false,phase5ScientificFreezePassed:false,phase6PaidGo:false};
+ const admitted=async()=>!signal.aborted&&await assertAdmitted()===true&&!signal.aborted;
+ need(await admitted(),"REAPER_ADMISSION");
+ let attempted=false,rows;
+ try{
+  rows=await checkedTransaction(pool,PRE,LOGIN,false,async c=>{
+   const reaper="clean.phase5_cd_reap_once_v39(integer)";
+   const signatures=[CLAIM,GENERIC,reaper];
+   const r=await c.query("SELECT x.sig,pg_get_userbyid(p.proowner) owner,p.prosecdef,p.proconfig,has_function_privilege(current_user,p.oid,'EXECUTE') allowed,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_allowed FROM unnest($1::text[]) AS x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[signatures]);
+   need(r.rowCount===3&&signatures.every(sig=>{const v=r.rows.find(x=>x.sig===sig);return v&&v.owner===QOWNER&&v.prosecdef===true&&v.allowed===(sig!==GENERIC)&&v.public_allowed===false&&Array.isArray(v.proconfig)&&v.proconfig.length===1&&v.proconfig[0].replace(/ /g,"")==="search_path=pg_catalog,pg_temp"}),"REAPER_CONTRACT");
+   const grants=one(await c.query("SELECT has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','INSERT') task_insert,has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') task_update,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','DELETE,TRUNCATE') task_delete"));
+   need(Object.values(grants).every(x=>x===false),"REAPER_DIRECT_MUTATION");
+   need(await admitted(),"REAPER_ADMISSION");
+   attempted=true;
+   const z=await c.query("SELECT task_id::text,new_state FROM clean.phase5_cd_reap_once_v39($1)",[limit]);
+   need(Array.isArray(z.rows)&&z.rowCount===z.rows.length&&z.rows.length<=limit&&z.rows.every(v=>id(v.task_id)&&["READY","MISSED","QUARANTINED"].includes(v.new_state))&&new Set(z.rows.map(v=>v.task_id)).size===z.rows.length,"REAPER_RESULT");
+   return z.rows.map(v=>Object.freeze({taskId:v.task_id,state:v.new_state}));
+  },true);
+ }catch(e){
+  if(attempted)throw Error("UV022_PRE_QUEUE_REAPER_UNKNOWN_NO_REPLAY");
+  throw e;
+ }
+ const readyAfterUnstartedLease=rows.filter(x=>x.state==="READY").length,missedDeadlineOrExpiredSource=rows.filter(x=>x.state==="MISSED").length,quarantinedUnknownWrite=rows.filter(x=>x.state==="QUARANTINED").length;
+ const out={...base,status:quarantinedUnknownWrite?"UNKNOWN_WRITE_QUARANTINED_NO_AUTORETRY":"EMPTY_OR_SAFE_RECOVERY",inspectedAndMoved:rows.length,readyAfterUnstartedLease,missedDeadlineOrExpiredSource,quarantinedUnknownWrite};
+ // Task IDs are internal operational evidence, not necessary in owner logs.
+ Object.defineProperty(out,"taskResults",{value:Object.freeze(rows),enumerable:false});return Object.freeze(out);
 }
 function claimFromRow(r,expected,owner,now,leaseSeconds,profile){
  const a=expected.args,cutoff=iso(r.prediction_cutoff_utc),expiry=iso(r.source_expires_at_utc),until=iso(r.lease_until_utc);

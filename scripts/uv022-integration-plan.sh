@@ -124,6 +124,42 @@ UV022_CONNECT_PREPARE
   printf '%s\n' "EXISTING_LATER_PREPARE_OWNER_CONNECTED_NO_GO"
   exit 0
 fi
+# Preserve the existing independent lease-only workflow and all its gates.
+# Replace only the exact old executor call in the disposable full-main tree.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-watchdog" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=scripts/v39_phase5_cd_github_lease_watchdog_once_v39.ts
+  W=.github/workflows/phase5-cd-github-existing-queue-lease-watchdog.yml
+  test -f "$DEST/server/collection/pre-queue.mjs"
+  test "$(git -C "$DEST" hash-object "$S")" = b130824329c4433e05de3e997204bbd7aa5246b4
+  test "$(git -C "$DEST" hash-object "$W")" = cca8ba1ae0071067a62e64558ff5c4d2671e474e
+  node --input-type=module - "$DEST" "$S" <<'UV022_CONNECT_WATCHDOG'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,s]=process.argv.slice(2),path=join(root,s);
+let script=readFileSync(path,"utf8");
+const before="  // Both the live privilege readback and bounded reaper use the same";
+const after=`  // UV022 uses the original owner admission, existing PRE role and
+  // existing independent watchdog schedule. Legacy canary stays unchanged.
+  if(env.P5_CD_GH_PRE_MODE==="PHASE6_APPROVED"){
+   const {reapProductionPreLeasesOnce}=await import("../server/collection/pre-queue.mjs");
+   const controller=new AbortController(),stop=()=>controller.abort();
+   process.once("SIGINT",stop);process.once("SIGTERM",stop);
+   try{return await reapProductionPreLeasesOnce({pool:pre,assertAdmitted:async()=>{
+    verifyP5CdGithubFrozenCodeLineage(env);requireP5CdLeaseWatchdogRelease(env);return true;
+   },signal:controller.signal,limit:64});}
+   finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);}
+  }
+`+before;
+if(script.split(before).length!==2)throw Error("EXACT_WATCHDOG_INTEGRATION_DRIFT");
+script=script.replace(before,after);
+writeFileSync(path,script);
+UV022_CONNECT_WATCHDOG
+  node --check "$DEST/server/collection/pre-queue.mjs"
+  git -C "$DEST" add -- "$S"
+  printf '%s\n' "EXISTING_INDEPENDENT_LEASE_WATCHDOG_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -179,9 +215,10 @@ test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
 bash "$(realpath -- "$0")" --connect-source "$DEST"
 bash "$(realpath -- "$0")" --connect-retention "$DEST"
 bash "$(realpath -- "$0")" --connect-prepare "$DEST"
+bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
-echo "=== Exact staged additions and existing SOURCE/retention/PREPARE connections (uncommitted, no deployment) ==="
+echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="
 git -C "$DEST" diff --cached --stat
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."

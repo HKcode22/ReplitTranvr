@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -227,4 +227,36 @@ test("F026/F048/S019: cancellation cannot hide signed proof hold or rejected zer
   const result=await tick();assert.equal(result.status,"PRE_PROOF_SELECTION_HELD");assert.equal(result.rejected,2);
   assert.equal(Object.hasOwn(result,"privateClaims"),false);
  }
+});
+
+function reaperFixture({lostAck=false,invalidRows=false,badGrant=false}={}){
+ const calls=[];let releases=0,mutations=0;const one=x=>({rowCount:1,rows:[x]});
+ const pool={connect:async()=>({release:x=>{assert.equal(x,true);releases++},query:async(sql,args)=>{
+  calls.push(sql);if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one({});
+  if(sql==="COMMIT"){if(lostAck)throw Error("lost ACK");return one({})}
+  if(sql.startsWith("SELECT current_database"))return one({db:"neondb",actor:"phase5_fids_pre_writer_prod_20261107",login:"phase5_p30_pre_login_20261107",ver:160016,ro:"off",replica:false,now:new Date(),rolcanlogin:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolinherit:false,rolreplication:false});
+  if(sql.includes("FROM unnest($1::text[]) AS x(sig)"))return {rowCount:args[0].length,rows:args[0].map(sig=>({sig,owner:"phase5_cd_queue_function_owner_v39",prosecdef:true,proconfig:["search_path=pg_catalog, pg_temp"],allowed:!sig.includes("claim_due"),public_allowed:false}))};
+  if(sql.includes("AS")&&sql.includes("task_update")||sql.includes("task_update"))return one({task_insert:false,task_update:badGrant,task_delete:false});
+  if(sql.startsWith("SELECT task_id::text,new_state")){mutations++;assert.deepEqual(args,[64]);return {rowCount:2,rows:[{task_id:"1",new_state:"READY"},{task_id:invalidRows?"1":"2",new_state:"QUARANTINED"}]}}
+  throw Error("unexpected SQL");
+ }})};return {pool,calls,counts:()=>({releases,mutations})};
+}
+test("F021/I218/T215/S026: independent existing queue reaper reports exact states with no private task IDs in logs",async()=>{
+ const f=reaperFixture(),r=await reapProductionPreLeasesOnce({pool:f.pool,assertAdmitted:async()=>true,signal:new AbortController().signal});
+ assert.equal(r.readyAfterUnstartedLease,1);assert.equal(r.quarantinedUnknownWrite,1);assert.equal(r.status,"UNKNOWN_WRITE_QUARANTINED_NO_AUTORETRY");
+ assert.equal(r.unknownWriteAutomaticallyRetried,false);assert.equal(r.providerCalls,0);assert.equal(r.taskResults.length,2);assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(r)),"taskResults"),false);
+ assert.deepEqual(f.counts(),{releases:1,mutations:1});assert.equal(f.calls.filter(x=>x==="COMMIT").length,1);
+});
+test("F048/S026: reaper refuses revoked admission, wrong grants and ambiguous results without a second mutation",async()=>{
+ for(const opts of [{badGrant:true},{invalidRows:true},{lostAck:true}]){
+  const f=reaperFixture(opts);await assert.rejects(reapProductionPreLeasesOnce({pool:f.pool,assertAdmitted:async()=>true,signal:new AbortController().signal}),opts.badGrant?/REAPER_DIRECT_MUTATION/:/REAPER_UNKNOWN_NO_REPLAY/);
+  assert.deepEqual(f.counts(),{releases:1,mutations:opts.badGrant?0:1});
+  if(opts.lostAck)assert.equal(f.calls.filter(x=>x==="ROLLBACK").length,0);
+ }
+ const f=reaperFixture();let checks=0;
+ await assert.rejects(reapProductionPreLeasesOnce({pool:f.pool,assertAdmitted:async()=>++checks===1,signal:new AbortController().signal}),/REAPER_ADMISSION/);
+ assert.equal(f.counts().mutations,0);
+ const stop=new AbortController();stop.abort();
+ await assert.rejects(reapProductionPreLeasesOnce({pool:f.pool,assertAdmitted:async()=>true,signal:stop.signal}),/REAPER_ADMISSION/);
+ assert.equal(f.counts().mutations,0);
 });
