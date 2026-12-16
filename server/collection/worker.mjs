@@ -240,7 +240,14 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  }
  // A verified peer never certifies an unverified sibling or a full wake.
  // Keep successful custody usable while the unresolved peer remains local.
- return {status:signal.aborted?kind+"_STOPPED":processed!==verified?kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED":kind+"_TICK_COMPLETE",selected:rows.length,processed,verified,outcomes};
+ // Cancellation after work has begun cannot turn a partially admitted
+ // scientific batch into an ordinary unstarted STOPPED receipt. Keep
+ // independently verified PRE/POST peers and expose unfinished selection.
+ // Pre-mutation cancellation remains an intentional no-replay-safe stop.
+ const incomplete=processed!==verified||signal.aborted&&processed<rows.length;
+ return {status:signal.aborted&&processed===0?kind+"_STOPPED":
+  incomplete?kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED":kind+"_TICK_COMPLETE",
+  selected:rows.length,processed,verified,outcomes};
 }
 export function preservationTick(port,cfg,scan=newPreScan()){return scientificTick("PRE",port,cfg,scan)}
 export function settlementTick(port,cfg,scan=newPreScan()){return scientificTick("POST",port,cfg,scan)}

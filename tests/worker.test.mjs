@@ -644,3 +644,45 @@ test("S019: signed PRE rejection zero without failed candidates is not a permane
   report:()=>{}});
  assert.equal(out.status,"LANE_STOPPED");
 });
+
+test("W065/W075/S019: cancelling a partially processed PRE batch preserves verified peer and marks remaining work",async()=>{
+ const controller=new AbortController(),rows=[reviewRef(0),reviewRef(1)],writes=[];
+ const p={
+  readDueReviewedPre:async()=>rows,
+  readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async ref=>{writes.push(ref.opportunityId);return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async()=>{controller.abort();return {status:"VERIFIED_COMMIT",packetId:pid,packet}}
+ };
+ const r=await preservationTick(p,{limit:2,parallelism:1,signal:controller.signal},newPreScan());
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,1);
+ assert.equal(r.verified,1);
+ assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.deepEqual(writes,["q0"],"second selected PRE must not mutate after cancellation");
+});
+test("W075/F042/S019: cancelling a partially processed POST batch preserves first verified outcome",async()=>{
+ const controller=new AbortController(),ids=[1,2].map(i=>({studyId:"test",opportunityId:"qpost",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")})),writes=[];
+ const outcome=ref=>({packetId:ref.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
+ const p={
+  readDueReviewedPost:async()=>ids,
+  readReviewedPost:async x=>outcome(x),
+  commitReviewedPostOnce:async ref=>{writes.push(ref.packetId);return {status:"COMMITTED"}},
+  readIndependentPost:async ref=>{controller.abort();return outcome(ref)}
+ };
+ const r=await settlementTick(p,{limit:2,parallelism:1,signal:controller.signal},newPreScan());
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,1);
+ assert.equal(r.verified,1);
+ assert.equal(r.status,"POST_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.deepEqual(writes,[ids[0].packetId]);
+});
+test("W065/W075/S019: cancellation before PRE mutation is a clean scoped stop",async()=>{
+ const stop=new AbortController(),rows=[reviewRef(0)];let mutations=0;
+ const r=await preservationTick({
+  readDueReviewedPre:async()=>{stop.abort();return rows},
+  commitReviewedPreOnce:async()=>{mutations++;throw Error("must not commit")},
+  readReviewedPre:async()=>packet
+ },{limit:1,parallelism:1,signal:stop.signal},newPreScan());
+ assert.equal(r.status,"PRE_STOPPED");
+ assert.equal(mutations,0);
+});
