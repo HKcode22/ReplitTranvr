@@ -61,7 +61,12 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
      if(committed||reconciled)out.verifiedInserts++;
     }else out.unverified++;
    }
-   if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
+   // Cancellation during a publisher call can race an irreversible INSERT
+   // or COMMIT. Preserve every observed ACK and unknown write, and do not
+   // mislabel a partial committed batch as a clean stopped lane. Cancellation
+   // before any publication attempt is still a normal scoped stop.
+   if(signal.aborted)return finish(out.published||out.unverified||out.rejected||out.insertAttempts?
+    "SIGNED_REVIEW_PARTIAL_NO_REPLAY":"SIGNED_REVIEW_STOPPED");
    return finish(out.published===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
     spec.complete:"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
   }finally{running=false}

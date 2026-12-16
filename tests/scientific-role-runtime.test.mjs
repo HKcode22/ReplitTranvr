@@ -80,3 +80,18 @@ test("C009/F048: scientific role step validates bounds and private handoff befor
  await assert.rejects(runUv022ProtectedScientificRoleStep({...params,limit:1}),
   /UV022_SCIENTIFIC_ROLE_HANDOFF_SCOPE/);
 });
+
+test("F048: role-local POST publisher shutdown preserves partial immutable publication evidence",async()=>{
+ const stop=new AbortController();
+ let calls=0;
+ const {port,counts}=makePort(()=>{calls++;stop.abort();return {
+  status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",
+  verified:true,insertAttempted:true,commitAcknowledged:true
+ }});
+ const r=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_SETTLEMENT",
+  port,issuerReceipt:issued("POST_REVIEW",[wire(1),wire(2)]),limit:3,signal:stop.signal});
+ assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+ assert.equal(r.published,1);
+ assert.equal(r.insertAttempts,1);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});

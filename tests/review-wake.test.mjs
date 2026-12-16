@@ -90,3 +90,39 @@ test("F048/S039: signed review only accepts coherent insert and COMMIT/readback 
   assert.equal(out.verifiedInserts,p.accepted&&p.insertAttempted?1:0);
  }
 });
+
+test("F048/S019: cancellation during signed publication retains confirmed peer and unprocessed work",async()=>{
+ for(const kind of ["PRE_ATTESTATION","POST_REVIEW"]){
+  const stop=new AbortController(),items=[{...ref(1),...kind==="PRE_ATTESTATION"?{member:{opaque:"one"}}:{},wire:wire(1)},
+   {...ref(2),...kind==="PRE_ATTESTATION"?{member:{opaque:"two"}}:{},wire:wire(2)}];
+  let calls=0;
+  const r=await createProtectedSignedReviewTick({kind,limit:2,signal:stop.signal,
+   issue:async()=>opaque(kind,items),
+   publish:async()=>{calls++;stop.abort();return {
+    status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_COMMITTED_VERIFIED":"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",
+    verified:true,insertAttempted:true,commitAcknowledged:true
+   }}
+  })();
+  assert.equal(calls,1);
+  assert.equal(r.published,1);
+  assert.equal(r.insertAttempts,1);
+  assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+  assert.equal(r.physicalGateOutVerified,false);
+ }
+});
+test("F048: cancellation with lost publisher ACK is reconciliation, but stopping before first write is clean",async()=>{
+ const stop=new AbortController(),items=[{...ref(1),wire:wire(1)}];
+ const unknown=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:2,signal:stop.signal,
+  issue:async()=>opaque("POST_REVIEW",items),
+  publish:async()=>{stop.abort();throw Error("lost COMMIT ack")}
+ })();
+ assert.equal(unknown.unverified,1);
+ assert.equal(unknown.published,0);
+ assert.equal(unknown.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+ const early=new AbortController(),paused=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:2,signal:early.signal,
+  issue:async()=>{early.abort();return opaque("POST_REVIEW",items)},
+  publish:async()=>{throw Error("no write allowed")}
+ })();
+ assert.equal(paused.status,"SIGNED_REVIEW_STOPPED");
+ assert.equal(paused.insertAttempts,0);
+});
