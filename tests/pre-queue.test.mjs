@@ -104,6 +104,17 @@ test("F048 S019: sparse PRE selection and malformed claimed roster do not invoke
  // Different object identities do not make the same durable task distinct.
  selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[{taskId:"18",generation:"1"},{taskId:"18",generation:"2"}]};
  assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+ // The claim actor cannot turn an unidentified object or an accessor into
+ // a writer call; the real PG16 queue returns positive string task IDs.
+ for(const invalid of [{generation:"1"},{taskId:"0",generation:"1"},{taskId:"invalid",generation:"1"}]){
+  selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[{taskId:"19",generation:"1"},invalid]};
+  assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
+ }
+ let getterRuns=0;
+ const getterClaim={generation:"1"};
+ Object.defineProperty(getterClaim,"taskId",{enumerable:true,get(){getterRuns++;throw Error("claim getter must not execute")}});
+ selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[{taskId:"19",generation:"1"},getterClaim]};
+ assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);assert.equal(getterRuns,0);
 });
 
 

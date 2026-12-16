@@ -352,7 +352,17 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.
-   const taskIds=selected.privateClaims.filter(c=>c&&typeof c==="object"&&Object.hasOwn(c,"taskId")).map(c=>String(c.taskId));
+   const taskIds=[];
+   for(const claim of selected.privateClaims){
+    // Real durable claims are frozen objects with a positive task ID.
+    // Never ignore a malformed object or evaluate a supplied getter: an
+    // unidentified claim must not reach an irreversible PRE writer.
+    if(claim&&typeof claim==="object"){
+     const d=Object.getOwnPropertyDescriptor(claim,"taskId");
+     if(!d||!Object.hasOwn(d,"value")||!id(d.value))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+     taskIds.push(d.value);
+    }
+   }
    if(new Set(taskIds).size!==taskIds.length)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0;const outcomes={};
    for(const claim of selected.privateClaims){
