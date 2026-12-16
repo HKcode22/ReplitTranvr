@@ -748,7 +748,11 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
    const port={
     async readDueOriginals(bound){
      const due=await readProductionDueSourceCandidates({pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound,afterQueryDigest:scanningAfter});
-     dueCandidates=due.selected;const byDay=new Map();
+     dueCandidates=due.selected;
+     // The read-only selection may finish after shutdown. Do not fan out
+     // new archive transactions for work that can no longer dispatch.
+     if(signal.aborted)return [];
+     const byDay=new Map();
      for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
      const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
      const verified=new Map();

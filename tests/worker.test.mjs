@@ -349,7 +349,8 @@ test("F003/F048 S019/S040: cancellation at read-only selection starts no new wor
  }
 });
 test("S024/S040: oversized Node timer interval cannot silently become a one-millisecond hot loop",async()=>{
- let ticks=0;
- await assert.rejects(runLaneLoop({intervalMs:2147483648,signal:signal(),tick:async()=>{ticks++;return {status:"NO_DUE_WORK"}},wait:async()=>{}}),/INVALID_WORKER_CONFIG/);
+ let ticks=0;const c=new AbortController();
+ // Even if the interval guard regresses this test terminates after one tick.
+ await assert.rejects(runLaneLoop({intervalMs:2147483648,signal:c.signal,tick:async()=>{ticks++;c.abort();return {status:"NO_DUE_WORK"}},wait:async()=>{}}),/INVALID_WORKER_CONFIG/);
  assert.equal(ticks,0);
 });

@@ -258,6 +258,25 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_SOURCE_SELECTION_DENIED_COMMISSION_ZERO_MUTATIONS_PASS");
  {
+ const stop=new AbortController();let archiveConnections=0,sourceConnections=0;
+ const stoppingSource={connect:async()=>{
+  sourceConnections++;const c=await sourcePool.connect();
+  return {release:c.release.bind(c),query:async(...args)=>{
+   const result=await c.query(...args);
+   if(args[0]==="ROLLBACK")stop.abort();
+   return result;
+  }};
+ }};
+ const neverReadArchive={connect:async()=>{archiveConnections++;throw Error("cancelled source selection must not open archive")}};
+ const lane=createProductionSourceLane({...deniedConfig,signal:stop.signal,sourcePool:stoppingSource,readerPool:neverReadArchive});
+ const cancelled=await lane.tick();
+ assert.equal(cancelled.status,"COLLECTION_STOPPED");assert.equal(cancelled.processed,0);
+ assert.equal(sourceConnections,1);assert.equal(archiveConnections,0);assert.equal(noProviderCalls,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ console.log("UV022_AUTHENTIC_CANCELLED_SOURCE_SELECTION_NO_ARCHIVE_OR_MUTATION_PASS");
+ }
+ {
  const pagedLane=createProductionSourceLane({...deniedConfig,limit:1,parallelism:1,prearmLeadSeconds:7200});
  const firstPage=await pagedLane.tick();assert.equal(firstPage.dueCandidates,1);assert.equal(firstPage.authenticated,1);assert.equal(firstPage.outcomes.HOLD_SCOPE_OR_STOP,1);
  const secondPage=await pagedLane.tick();assert.equal(secondPage.dueCandidates,1);assert.equal(secondPage.authenticated,0);
