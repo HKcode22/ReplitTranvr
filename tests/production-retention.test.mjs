@@ -56,7 +56,7 @@ test("F015/F048 W067 S040: transient pre-mutation expiry status and commission f
  assert.equal(f.counts().attempts,0);
  const done=await run();assert.equal(done.status,"NO_DUE_WORK");assert.equal(done.removed,3);assert.equal(f.counts().reads,1);assert.equal(checks,5);
 });
-test("F015/F048 W067 S040: actual primary/private retention adapters run independently through existing supervisor",async()=>{
+test("F015/F048 W067 S040: uncertain primary custody holds private deletion without suppressing independent peers",async()=>{
  const primary=fixture("primary",{due:3,badReceipt:true}),priv=fixture("private",{due:4,hard:0}),controller=new AbortController();
  const config=f=>({writer:f.writer,reader:f.reader,limit:32,maxBatches:2,assertCommissioned:async()=>true,intervalMs:100});
  const options={primary:config(primary),private:config(priv),manifestSha256:"a".repeat(64),signal:controller.signal};
@@ -64,10 +64,12 @@ test("F015/F048 W067 S040: actual primary/private retention adapters run indepen
  const lanes=createProductionRetentionLanes(options),reports=[];
  const results=await runCollectorLanes({lanes,signal:controller.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),report:(lane,r)=>{reports.push([lane,r]);if(new Set(reports.map(x=>x[0])).size===2)controller.abort();}});
  assert.equal(results.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
- assert.equal(results.PRIVATE_RETENTION.status,"LANE_STOPPED");
- assert.equal(reports.find(x=>x[0]==="PRIVATE_RETENTION")[1].removed,4);
- assert.equal(priv.counts().remaining,0);assert.equal(priv.counts().reads,1);assert.equal(primary.counts().attempts,1);assert.equal(primary.counts().stopped,true);
- const stopped=await lanes.PRIVATE_RETENTION.tick();assert.equal(stopped.status,"RETENTION_STOPPED");assert.equal(priv.counts().attempts,1);
+ assert.equal(results.PRIVATE_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(reports.find(x=>x[0]==="PRIVATE_RETENTION")[1].status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
+ assert.equal(reports.find(x=>x[0]==="PRIVATE_RETENTION")[1].removed,0);
+ assert.equal(priv.counts().remaining,4);assert.equal(priv.counts().reads,0);assert.equal(priv.counts().attempts,0);
+ assert.equal(primary.counts().attempts,1);assert.equal(primary.counts().stopped,true);
+ const stopped=await lanes.PRIVATE_RETENTION.tick();assert.equal(stopped.status,"RETENTION_STOPPED");assert.equal(priv.counts().attempts,0);
 });
 
 test("F015/W067 S040: retention rechecks live admission after a verified batch and on every later wake",async()=>{
