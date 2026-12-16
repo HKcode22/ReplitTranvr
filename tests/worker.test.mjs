@@ -453,3 +453,20 @@ test("F048: opaque paid SOURCE callback cannot spoof safe pre-reservation failur
  assert.equal(result.processed,1);
  assert.equal(Object.hasOwn(result,"executionAdmissionHold"),false);
 });
+
+test("W065/F048: malformed PRE readback after acknowledged write reconciles exact packet without a second commit",async()=>{
+ const ref=reviewRef(55),scan=newPreScan(),cfg={limit:1,parallelism:1,signal:signal()};
+ let writes=0,reads=0;const cyclic={};cyclic.self=cyclic;
+ const p={readDueReviewedPre:async(_limit,skip)=>skip.length?[]:[ref],
+  readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:pid}},
+  readIndependentPre:async(_ref,id)=>{reads++;assert.equal(id,pid);return {status:"VERIFIED_COMMIT",packetId:id,packet:reads===1?cyclic:packet}}
+ };
+ const first=await preservationTick(p,cfg,scan);
+ assert.equal(first.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(first.outcomes.PRE_READBACK_UNVERIFIED_NO_REPLAY,1);
+ assert.equal(scan.pendingPre.get(JSON.stringify([ref.studyId,ref.opportunityId,ref.memberKey])),pid);
+ assert.equal((await preservationTick(p,cfg,scan)).status,"PRE_DEFERRED_RECONCILIATION");
+ assert.equal((await preservationTick(p,cfg,scan)).verified,1);
+ assert.equal(writes,1);assert.equal(reads,2);
+});
