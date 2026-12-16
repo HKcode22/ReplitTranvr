@@ -132,9 +132,10 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
   return Object.freeze({snapshotId:receipt.snapshotId,observedAtUtc:new Date(at).toISOString(),postPreCommitDbObservedAtUtc:new Date(stamp).toISOString()});
  });
 }
-export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch,prospectiveTiming}){
+export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch,readReviewedSupplemental,prospectiveTiming}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  need(readFieldProofBatch===undefined||typeof readFieldProofBatch==="function","FIELD_PROOF_READER");
+ need(readReviewedSupplemental===undefined||typeof readReviewedSupplemental==="function","SUPPLEMENTAL_READER");
  const trust=structuredClone(scope),issued=new WeakMap(),readTrust=structuredClone(sourceReadTrust),profile=bindProspectiveExecutionProfile(prospectiveTiming,trust);
  const authenticateProof=fieldProofTrust===undefined?null:createPreFieldProofVerifier(structuredClone(fieldProofTrust));
  const policy=authenticateProof?loadPacketBPolicy(fieldProofTrust.policy,fieldProofTrust.policySha256):null;
@@ -224,9 +225,21 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}
    const proof=state.proof,reviewUntil=Math.min(proof.validUntilMs,state.reviewNotAfterMs??Infinity);
    if(proof.validUntilMs>utc(claim.sourceExpiresAtUtc))return hold("HOLD_REVIEW_SCOPE");
+   // The existing owner-reviewed receipt reader is read-only and runs
+   // before irreversible WRITE_STARTED. The independent field proof pins
+   // every non-FIDS value permitted into the retained Packet B fragment.
+   let supplemental=[];
+   if(readReviewedSupplemental&&proof.reviewedSupplementalFields.length){
+    try{
+     const got=await readReviewedSupplemental({claim,permit:structuredClone(state.permit),fieldNames:[...proof.reviewedSupplementalFields],signal});
+     if(!Array.isArray(got)||got.length>48)return hold("PRE_SUPPLEMENTAL_RECEIPT_UNVERIFIED");
+     const allowed=new Set(proof.reviewedSupplementalFields);
+     supplemental=structuredClone(got.filter(v=>v&&allowed.has(v.field)));
+    }catch{return hold("PRE_SUPPLEMENTAL_RECEIPT_UNAVAILABLE")}
+   }
    let prepared;
    try{
-    prepared=await prepareProductionPreMaterial({pool:sourcePool,claim,permit:state.permit,sourceReadTrust:readTrust});
+    prepared=await prepareProductionPreMaterial({pool:sourcePool,claim,permit:state.permit,sourceReadTrust:readTrust,supplemental});
     if(!prepared)return hold("PRE_ORIGINAL_UNAVAILABLE");
    }catch{return hold("PRE_SOURCE_UNVERIFIED")}
    // Verify the exact source-derived selection BEFORE durable write-start.

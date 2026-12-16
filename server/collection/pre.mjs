@@ -335,9 +335,15 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
    }
    // No caller-supplied proof-name list. Recompute every independently
    // reviewed selected-value digest against the real write issue clock.
-   return Object.freeze({validFromMs:from,validUntilMs:until,bindFeatures(features,issuedAtUtc,sourceExpiryUtc){
+   return Object.freeze({validFromMs:from,validUntilMs:until,
+    reviewedSupplementalFields:Object.freeze(x.fields.map(f=>f.field).filter(f=>!fidsNames.includes(f))),
+    bindFeatures(features,issuedAtUtc,sourceExpiryUtc){
     const now=proofClock(issuedAtUtc),expiry=proofClock(sourceExpiryUtc);
     proofNeed(Array.isArray(features)&&now>=from&&now<until&&until<=expiry,"LIVE_WINDOW");
+    const proven=new Set(x.fields.map(f=>f.field));
+    // Original source fields have their own V0079 binding; any optional
+    // retained value MUST have its exact independent signed field digest.
+    proofNeed(features.every(f=>f?.source==="AERODATABOX_FIDS"||f?.value===null||proven.has(f.featureName)),"UNREVIEWED_SUPPLEMENTAL");
     for(const f of x.fields){
      const matches=features.filter(v=>v.featureName===f.field);
      proofNeed(matches.length===1&&selectedPreFeatureDigest(matches[0])===f.selectedFeatureSha256&&matches[0].informationAvailableAt.getTime()<=from,"SELECTED_VALUE_DRIFT");
