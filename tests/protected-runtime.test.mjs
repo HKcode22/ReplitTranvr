@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -380,4 +380,32 @@ test("C009/S019: detached review binding isolates missing policy and refuses pub
  assert.deepEqual(policyMismatch.held,["preAttestation"]);
  const absentPublisher=bindProtectedCollectorInputs({...ports,expectedLogin:n=>n==="REVIEW_PUBLISHER"?undefined:login[n]},{postReview:{issue,publication,intervalMs:60000}});
  assert.deepEqual(absentPublisher.held,["postReview"]);
+});
+
+test("C009/F048: protected lane selection is immutable across asynchronous admission and shared by the direct binder",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("must not connect in selection test")}}),primary=pool(),reader=pool(),opened=[];
+ const ports={get:n=>{opened.push(n);if(n==="PRIMARY_WRITER")return primary;if(n==="PRIMARY_READER")return reader;throw Error("unexpected actor")},commission:async()=>true};
+ const config={assertCommissioned:async()=>true,intervalMs:100,limit:8,maxBatches:1};
+ const caller={retention:{primary:config}};
+ const selected=snapshotProtectedCollectorInputs(caller);
+ assert.ok(Object.isFrozen(selected));assert.ok(Object.isFrozen(selected.retention));
+ await Promise.resolve().then(()=>{caller.source={};caller.retention.private={};delete caller.retention.primary});
+ const bound=bindProtectedCollectorInputs(ports,selected);
+ assert.deepEqual(bound.held,[]);assert.deepEqual(opened,["PRIMARY_WRITER","PRIMARY_READER"]);
+ assert.equal(bound.configuration.retention.primary.writer,primary);
+ assert.equal(bound.configuration.source,undefined);assert.equal(bound.configuration.retention.private,undefined);
+});
+test("C009/F048: direct protected binder denies hidden, accessor and inherited lane capabilities before opening roles",()=>{
+ let calls=0;const ports={get:()=>{calls++;throw Error("unexpected role")},commission:async()=>true};
+ const hidden={};Object.defineProperty(hidden,"source",{value:{},enumerable:false});
+ const accessor={};Object.defineProperty(accessor,"source",{get(){calls++;throw Error("getter executed")},enumerable:true});
+ const hiddenRetention={};Object.defineProperty(hiddenRetention,"private",{value:{},enumerable:false});
+ const symbolLane={};symbolLane[Symbol("source")]={};
+ for(const input of [hidden,accessor,Object.create({source:{}}),{retention:hiddenRetention},{retention:Object.create({private:{}})},symbolLane,{unknownLane:{}}]){
+  assert.equal(snapshotProtectedCollectorInputs(input),null);
+  assert.throws(()=>bindProtectedCollectorInputs(ports,input),/UV022_PROTECTED_BIND_INPUT/);
+ }
+ assert.equal(calls,0);
+ const empty=snapshotProtectedCollectorInputs(Object.create(null));
+ assert.ok(empty);assert.deepEqual(Object.keys(empty),[]);
 });

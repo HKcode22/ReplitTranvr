@@ -5,7 +5,7 @@
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort,snapshotProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
 const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 
@@ -22,23 +22,14 @@ const ownerWorkflows=Object.freeze({
  "phase6-stored-post-recovery-no-provider.yml":Object.freeze({events:["workflow_run","workflow_dispatch"],lanes:["postRecovery","postSettlement"]})
 });
 export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
- if(!env||!laneInputs||typeof laneInputs!=="object"||Array.isArray(laneInputs))return false;
- // Reject prototype-inherited lane names and accessor values before admission.
- // A handoff must contain only inert, explicitly supplied own data fields.
- const prototype=Object.getPrototypeOf(laneInputs);
- if(prototype!==Object.prototype&&prototype!==null)return false;
- const ownDescriptors=Object.getOwnPropertyDescriptors(laneInputs);
- // Object.keys() alone skips non-enumerable/symbol-backed capabilities,
- // which the downstream binder would still read (e.g. hidden SOURCE).
- // Count the actual object's own keys before admitting any work.
- if(Reflect.ownKeys(laneInputs).length!==Object.keys(laneInputs).length||
-  Object.values(ownDescriptors).some(d=>!d.enumerable||!("value" in d)))return false;
+ const selected=snapshotProtectedCollectorInputs(laneInputs);
+ if(!env||!selected)return false;
  const prefix="HKcode22/ReplitTranvr/.github/workflows/",suffix="@refs/heads/main";
  const ref=env.GITHUB_WORKFLOW_REF;
  if(typeof ref!=="string"||!ref.startsWith(prefix)||!ref.endsWith(suffix))return false;
  const workflow=ownerWorkflows[ref.slice(prefix.length,-suffix.length)];
  return !!workflow&&workflow.events.includes(env.GITHUB_EVENT_NAME)&&
- Object.keys(laneInputs).every(k=>workflow.lanes.includes(k))&&
+ Object.keys(selected).every(k=>workflow.lanes.includes(k))&&
  env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
  env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_RUN_ATTEMPT==="1"&&
  /^[1-9][0-9]{4,24}$/.test(env.GITHUB_RUN_ID??"")&&
@@ -54,16 +45,18 @@ export const uv022OneWakeExitCode=r=>
 
 export async function executeUv022ProtectedOneWake({planBase64,planSha256,actualCodeSha,env,inputs,signal,sessionDeadlineMs,report,ownerAdmission}){
  need(typeof planBase64==="string"&&planBase64.length>=136&&planBase64.length<=350000&&/^[A-Za-z0-9+/]+={0,2}$/.test(planBase64)&&/^[a-f0-9]{64}$/.test(planSha256??"")&&/^[a-f0-9]{40}$/.test(actualCodeSha??"")&&env&&typeof env==="object"&&inputs&&typeof inputs==="object"&&typeof signal?.aborted==="boolean","PINNED_INPUT");
- need(env===process.env&&protectedOneWakeHostApproved(env,actualCodeSha,inputs)&&typeof ownerAdmission==="function","PROTECTED_OWNER");
- need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim()===actualCodeSha,"EXECUTABLE_DRIFT");
+ const selected=snapshotProtectedCollectorInputs(inputs);
+ need(env===process.env&&selected&&protectedOneWakeHostApproved(env,actualCodeSha,selected)&&typeof ownerAdmission==="function","PROTECTED_OWNER");
+ if(signal.aborted)return Object.freeze({status:"ONE_WAKE_ABORTED_BEFORE_WORK",lanes:Object.freeze({}),releaseReady:false,scientificAcceptance:false});
+ need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"EXECUTABLE_DRIFT");
  const bytes=Buffer.from(planBase64,"base64");
  need(bytes.toString("base64")===planBase64&&createHash("sha256").update(bytes).digest("hex")===planSha256,"PLAN_BYTES");
  const plan=loadProtectedRolePlan(bytes,planSha256);
  need(plan.reviewedCodeSha===actualCodeSha,"EXECUTABLE_PIN");
  let admitted=false;
- try{admitted=await ownerAdmission()===true&&!signal.aborted}catch{/* no role or provider opened */}
+ try{admitted=!signal.aborted&&await ownerAdmission()===true&&!signal.aborted&&protectedOneWakeHostApproved(env,actualCodeSha,selected)}catch{/* no role or provider opened */}
  if(!admitted)return Object.freeze({status:"ONE_WAKE_OWNER_ADMISSION_HELD",lanes:Object.freeze({}),releaseReady:false,scientificAcceptance:false});
- return runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report});
+ return runRoleBoundOneWake({plan,env,actualCodeSha,inputs:selected,signal,sessionDeadlineMs,report});
 }
 
 const reviewRoleScopes=Object.freeze({

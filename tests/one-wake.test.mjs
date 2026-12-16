@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {runOneWakeLanes,runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
+import {snapshotProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
 import {executeUv022ProtectedOneWake,protectedOneWakeHostApproved,uv022OneWakeExitCode,protectedReviewEnvironmentApproved} from "../scripts/uv022-one-wake-runtime.mjs";
 const signal=()=>new AbortController().signal;
 const retention=(overrides={})=>({status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false,...overrides});
@@ -349,4 +350,18 @@ test("W064/W075/S019: bounded wake reports conflicts and exact pending readback 
   assert.equal(result.lanes[lane].conflicts??result.lanes[lane].pendingExactReadback,1);
   assert.equal(Object.hasOwn(result.lanes[lane],"privateReference"),false);
  }
+});
+
+test("C009/F048: protected native PRE host admits the captured lane selection, not a later paid capability",async()=>{
+ const sha="a".repeat(40),env={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+ GITHUB_EVENT_NAME:"schedule",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
+ GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49779244254",GITHUB_SHA:sha};
+ const caller={pre:{}},selected=snapshotProtectedCollectorInputs(caller);
+ assert.equal(protectedOneWakeHostApproved(env,sha,selected),true);
+ await Promise.resolve().then(()=>{caller.source={runtime:{credential:"forbidden"}};delete caller.pre});
+ assert.equal(protectedOneWakeHostApproved(env,sha,caller),false);
+ assert.equal(protectedOneWakeHostApproved(env,sha,selected),true);
+ assert.deepEqual(Object.keys(selected),["pre"]);
+ assert.equal(selected.source,undefined);
+ assert.equal(protectedOneWakeHostApproved({...env,GITHUB_RUN_ATTEMPT:"2"},sha,selected),false);
 });

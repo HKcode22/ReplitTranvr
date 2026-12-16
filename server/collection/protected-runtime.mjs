@@ -266,8 +266,37 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
  };
 }
 
+// Snapshot the selected capabilities, not the underlying signed policy
+// or live admission callbacks. Both the native host and direct role binder
+// use this same plain-own-data boundary. A later change to the caller's
+// top-level selection (or nested retention lane map) cannot add a lane.
+const collectorInputs=["source","prepare","pre","preReview","preAttestation","post","postRecovery","postReview","postSettlement","retention"];
+function ownLaneSelection(value,allowed){
+ if(!value||typeof value!=="object"||Array.isArray(value))return null;
+ const proto=Object.getPrototypeOf(value);
+ if(proto!==Object.prototype&&proto!==null)return null;
+ const descriptors=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(descriptors);
+ const snapshot=Object.create(null);
+ for(const key of keys){
+  const d=descriptors[key];
+  if(typeof key!=="string"||!allowed.includes(key)||!d.enumerable||!("value" in d))return null;
+  snapshot[key]=d.value;
+ }
+ return snapshot;
+}
+export function snapshotProtectedCollectorInputs(inputs){
+ const selected=ownLaneSelection(inputs,collectorInputs);
+ if(!selected)return null;
+ if(selected.retention!==undefined&&selected.retention!==null){
+  const retention=ownLaneSelection(selected.retention,["primary","private","research"]);
+  if(!retention)return null;
+  selected.retention=Object.freeze(retention);
+ }
+ return Object.freeze(selected);
+}
 export function bindProtectedCollectorInputs(ports,inputs){
- need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs&&typeof inputs==="object","BIND_INPUT");
+ inputs=snapshotProtectedCollectorInputs(inputs);
+ need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs,"BIND_INPUT");
  const out={},held=[];
  const bind=(name,make)=>{try{out[name]=make()}catch{held.push(name)}};
  if(inputs.source)bind("source",()=>{
