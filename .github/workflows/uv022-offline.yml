@@ -37,6 +37,8 @@ jobs:
           for f in server/collection/*.mjs scripts/*.mjs tests/*.mjs; do node --check "$f"; done
           bash -n scripts/uv022-integration-plan.sh
           node scripts/uv022-operator-audit.mjs --inventory
+      - name: Check current governing document mirror/source integrity (offline only)
+        run: node scripts/uv022-verify-governance.mjs
       - run: node --test tests/*.test.mjs
       - name: Verify disposable PostgreSQL 16 transaction regressions
         env:
