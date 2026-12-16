@@ -466,10 +466,10 @@ export async function reconcileCanonicalConditionalBundle({reader,policy,bundle,
 // Shared witnessed/standalone writer; no source link or second paid GET.
 // Caller must use reconcile-only if its durable attempt state is uncertain.
 // The DB INSERT and independent committed readback are the only mutations.
-export async function settleCanonicalConditionalBundle({writer,reader,policy,bundle,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal}){
+export async function settleCanonicalConditionalBundle({writer,reader,policy,bundle,approvalSha256,reviewedAtUtc,authorityExpiresAtUtc,liveAdmission,signal,claimAttempt}){
  const v=Object.freeze({...validateCanonicalConditionalBundle(policy,bundle),approvalSha256});
  const reviewed=clock(reviewedAtUtc),expires=Math.min(clock(authorityExpiresAtUtc),clock(v.researchExpiryUtc));
- need(writer!==reader&&sha(approvalSha256)&&reviewed<expires&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","BUNDLE_REVIEW_SCOPE");
+ need(writer!==reader&&sha(approvalSha256)&&reviewed<expires&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean"&&(claimAttempt===undefined||typeof claimAttempt==="function"),"BUNDLE_REVIEW_SCOPE");
  // This is the existing authenticated receiver admission, not a new
  // scientific signature or a default allow. Bind its check to the exact
  // canonical payload and approval. Expired/stopped writes are never replayed.
@@ -484,6 +484,19 @@ export async function settleCanonicalConditionalBundle({writer,reader,policy,bun
  if(prior.state==="EXACT")return finish(prior,true,false);
  need(priorAt<expires,"BUNDLE_AUTHORITY_EXPIRED");
  await admit();
+ // A positive prior read is required before consuming the existing
+ // durable one-shot marker. An already exact row needs no marker at all.
+ // If a marker already exists, only independent readback is permitted.
+ if(claimAttempt!==undefined){
+  const disposition=await claimAttempt();
+  if(disposition==="HOLD")fail("BUNDLE_LIVE_ADMISSION_HELD");
+  need(["FRESH","RECONCILE_ONLY"].includes(disposition),"SETTLEMENT_ATTEMPT_DISPOSITION");
+  if(disposition==="RECONCILE_ONLY"){
+   const read=await readExactBundle(reader,v,false);
+   need(clock(read.observedAtUtc)>=priorAt,"BUNDLE_CLOCK_REGRESSION");
+   return finish(read,true,false);
+  }
+ }
  let ack=false,error=null,c,latestClock=priorAt,rollbackKnown=false;
  try{
   c=await writer.connect();
@@ -578,15 +591,19 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
     if(signal.aborted)break;
     if(!await admitted())return finish("POST_SETTLEMENT_COMMISSIONING_HELD");
     out.processed++;
-    let readOnly=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(id);
+    const readOnly=mode==="RECONCILE_ONLY"||e.mode==="RECONCILE_ONLY"||pending.has(id);
+    // Only the protected stored selector has an external durable attempt
+    // marker. Track whether it was even invoked; before that boundary a
+    // read/authority outage is known not to have attempted any mutation.
+    let markerAttempted=false;
+    const claimAttempt=claimSelectedBundle===undefined?undefined:async()=>{
+     markerAttempted=true;
+     const disposition=await claimSelectedBundle(e,signal);
+     if(disposition==="HOLD")markerAttempted=false;
+     return disposition;
+    };
     try{
-     if(!readOnly&&claimSelectedBundle!==undefined){
-      const disposition=await claimSelectedBundle(e,signal);
-      if(disposition==="HOLD"){deferred.add(id);out.unverified++;outcome("POST_SETTLEMENT_AUTHORITY_HELD");continue}
-      need(["FRESH","RECONCILE_ONLY"].includes(disposition),"SETTLEMENT_ATTEMPT_DISPOSITION");
-      readOnly=disposition==="RECONCILE_ONLY";
-     }
-     const receipt=readOnly?await reconcileCanonicalConditionalBundle({reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256}):await settleCanonicalConditionalBundle({writer,reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256,reviewedAtUtc:e.reviewedAtUtc,authorityExpiresAtUtc:e.authorityExpiresAtUtc,signal,liveAdmission:async scope=>await admitted()&&await liveAdmission(scope)===true&&!signal.aborted});
+     const receipt=readOnly?await reconcileCanonicalConditionalBundle({reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256}):await settleCanonicalConditionalBundle({writer,reader,policy,bundle:e.bundle,approvalSha256:e.approvalSha256,reviewedAtUtc:e.reviewedAtUtc,authorityExpiresAtUtc:e.authorityExpiresAtUtc,signal,claimAttempt,liveAdmission:async scope=>await admitted()&&await liveAdmission(scope)===true&&!signal.aborted});
      need(receipt.independentlyReadBack===true&&receipt.packetId===id,"SETTLEMENT_READBACK");
      verified.set(id,key);pending.delete(id);deferred.delete(id);out.verified++;
      if(receipt.status==="CONDITIONAL_BUNDLE_EXACT_READBACK_NO_REPLAY")out.reconciled++;
@@ -595,7 +612,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
      // Only the existing explicit, known no-commit admission/expiry holds
      // can be reconsidered by the receiver. Every other failed write path
      // is readback-only locally; a missing row never grants another write.
-     const knownHold=!readOnly&&["UV022_PACKET_B_BUNDLE_LIVE_ADMISSION_HELD","UV022_PACKET_B_BUNDLE_AUTHORITY_EXPIRED"].includes(error?.message);
+     const knownHold=!readOnly&&(claimSelectedBundle!==undefined?!markerAttempted:["UV022_PACKET_B_BUNDLE_LIVE_ADMISSION_HELD","UV022_PACKET_B_BUNDLE_AUTHORITY_EXPIRED"].includes(error?.message));
      if(!knownHold)pending.set(id,key);
      deferred.add(id);out.unverified++;
      outcome(knownHold?"POST_SETTLEMENT_AUTHORITY_HELD":"POST_SETTLEMENT_READBACK_REQUIRED_NO_REPLAY");

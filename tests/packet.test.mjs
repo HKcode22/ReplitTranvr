@@ -74,7 +74,14 @@ test("W075/F048/S019: bounded settlement deferral cannot starve pending readback
  const ids=entries.map(e=>e.bundle.packet.packetId),pages=[],claims=[];
  let reads=0,writes=0,failSelection=false,sparseSelection=false;
  const lane=createProductionConditionalSettlementLane({mode:"SETTLE",policy,signal:new AbortController().signal,intervalMs:100,limit:1,
-  reader:{connect:async()=>{reads++;throw Error("fixture readback unavailable")}},writer:{connect:async()=>{writes++;throw Error("must never write")}},
+  reader:{connect:async()=>{
+   reads++;
+   if(reads>2)throw Error("fixture readback unavailable");
+   return {release(){},query:async sql=>{
+    if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
+    return {rowCount:0,rows:[]};
+   }};
+  }},writer:{connect:async()=>{writes++;throw Error("must never write")}},
   assertCommissioned:async()=>true,liveAdmission:async()=>true,
   readReviewedBundles:async({excludePacketIds})=>{pages.push(excludePacketIds);if(failSelection)throw Error("temporary selection failure");if(sparseSelection)return Array(1);return entries.filter(e=>!excludePacketIds.includes(e.bundle.packet.packetId)).slice(0,1)},
   claimSelectedBundle:async e=>{const id=e.bundle.packet.packetId;claims.push(id);if(id===ids[0])throw Error("uncertain prior attempt");return "HOLD"}
@@ -83,6 +90,6 @@ test("W075/F048/S019: bounded settlement deferral cannot starve pending readback
  failSelection=true;assert.equal((await lane.tick()).status,"POST_SETTLEMENT_SELECTION_UNAVAILABLE");failSelection=false;
  sparseSelection=true;const invalid=await lane.tick();assert.equal(invalid.status,"POST_SETTLEMENT_SELECTION_INVALID");assert.equal(invalid.pending,1);sparseSelection=false;
  const peer=await lane.tick();assert.equal(peer.pending,1);assert.equal(peer.selected,1);assert.equal(peer.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
- const recovery=await lane.tick();assert.equal(recovery.pending,1);assert.equal(reads,1);assert.equal(writes,0);
+ const recovery=await lane.tick();assert.equal(recovery.pending,1);assert.equal(reads,3);assert.equal(writes,0);
  assert.deepEqual(claims,ids);assert.deepEqual(pages,[[],[ids[0]],[ids[0]],[ids[0]],[ids[1]]]);
 });

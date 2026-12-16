@@ -673,16 +673,25 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
  const bundlePool=role=>{const p=new pg.Pool({...config,user:role,password:"uv022_bundle_fixture_only",max:1});pools.push(p);return p};
  const bw=bundlePool("phase7_bundle_writer_prod20261120"),br=bundlePool("phase7_bundle_reader_prod20261120");
- let authorizationReads=0;
- const selection=makeSelector(async()=>{if(++authorizationReads===1)throw Error("temporary pre-marker authorization outage");return true}),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ let authorizationReads=0,bundleReadConnections=0;
+ const transientBundleReader={connect:async()=>{
+  if(++bundleReadConnections===1)throw Error("temporary bundle pre-read outage");
+  return br.connect();
+ }};
+ const selection=makeSelector(async()=>{if(++authorizationReads===1)throw Error("temporary pre-marker authorization outage");return true}),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:transientBundleReader,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
  const held=await settle.tick();
- assert.equal(held.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(held.pending,0);assert.equal(held.outcomes.POST_SETTLEMENT_AUTHORITY_HELD,1);
+ assert.equal(held.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(held.pending,0);assert.equal(held.outcomes.POST_SETTLEMENT_AUTHORITY_HELD,1);assert.equal(authorizationReads,0);
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
  // The existing bounded cursor and one-wake deferral revisit the same
  // exact approval, now eligible, without fabricating a prior attempt.
  let settled;
- for(let i=0;i<5;i++){settled=await settle.tick();if(settled.verified===1)break;}
+ for(let i=0;i<8;i++){
+  settled=await settle.tick();
+  if(settled.verified===1)break;
+  assert.equal(settled.pending,0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
+ }
  assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);assert.equal(authorizationReads,2);
  console.log("UV022_AUTHENTIC_PRE_MARKER_AUTHORIZATION_OUTAGE_RECOVERS_SAME_LANE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
