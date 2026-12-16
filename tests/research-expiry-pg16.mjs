@@ -14,9 +14,22 @@ try{
  // clock is changed in production; other retained bundles stay untouched.
  const q=await db.query("UPDATE phase7_private.derived_release_bundle_v39 SET created_at_utc=clock_timestamp()-interval '2 hours',research_expiry_utc=clock_timestamp()-interval '1 hour' WHERE packet_id IN (SELECT packet_id FROM phase7_private.derived_release_bundle_v39 ORDER BY packet_id LIMIT 2)");
  assert.equal(q.rowCount,2,"two distinct committed research outputs required");
- const fragments=(await db.query("SELECT row_id FROM phase7_private.pre_fragment_v39 ORDER BY row_id LIMIT 2")).rows;
+ // Earlier authentic PRE tests share this disposable database. Preserve
+ // their existing live rows rather than treating this fixture as empty.
+ const readLinks=async()=>(await db.query("SELECT snapshot_id::text,row_id::text,expires_at_utc::text,expires_at_utc>clock_timestamp() AS live FROM phase7_private.pre_source_link_v39 ORDER BY snapshot_id")).rows;
+ const readFragments=async()=>(await db.query("SELECT row_id::text,packet_sha256,research_expiry_utc::text,research_expiry_utc>clock_timestamp() AS live FROM phase7_private.pre_fragment_v39 ORDER BY row_id")).rows;
+ const priorLinks=await readLinks(),priorFragments=await readFragments();
+ assert.ok(priorLinks.length>=1,"earlier authentic PRE contract must retain a live source link");
+ assert.ok(priorLinks.every(x=>x.live),"unexpected earlier due link in disposable fixture");
+ assert.ok(priorFragments.every(x=>x.live),"unexpected earlier due fragment in disposable fixture");
+ const fragments=priorFragments.slice(0,2);
  assert.equal(fragments.length,2,"existing PG16 PRE storage should provide two independent source-link hosts");
  await db.query("INSERT INTO phase7_private.pre_source_link_v39(snapshot_id,row_id,expires_at_utc) VALUES (900001,$1,clock_timestamp()-interval '1 hour'),(900002,$2,clock_timestamp()+interval '1 hour')",[fragments[0].row_id,fragments[1].row_id]);
+ const seededLinks=await readLinks(),expectedLiveLinks=seededLinks.filter(x=>x.live);
+ assert.equal(seededLinks.length,priorLinks.length+2);
+ assert.equal(expectedLiveLinks.length,priorLinks.length+1);
+ assert.deepEqual(seededLinks.filter(x=>!x.live).map(x=>x.snapshot_id),["900001"]);
+ assert.deepEqual(expectedLiveLinks.filter(x=>x.snapshot_id!=="900002"),priorLinks);
  // Real restricted PG16 reader: lose the terminal response only AFTER its
  // read-only transaction is rolled back. One attempt; no retry or writer.
  let lostAckRollbacks=0,lostAckReleases=0;
@@ -31,17 +44,17 @@ try{
  await assert.rejects(runP7ExpiryOnce(lostRollbackReader,undefined,"VERIFY_ONLY"),/fixture lost restricted read-only rollback ACK/);
  assert.equal(lostAckRollbacks,1);assert.equal(lostAckReleases,1);
  const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");
- assert.equal(v.after.dueBundles,2);assert.equal(v.after.dueLinks,1);assert.equal(v.after.liveLinks,1);
+ assert.equal(v.after.dueBundles,2);assert.equal(v.after.dueLinks,1);assert.equal(v.after.liveLinks,expectedLiveLinks.length);
  assert.equal(v.deletedBundles,0);assert.equal(v.deletedLinks,0);assert.equal(v.initialHardOverdue,3);assert.equal(v.deadlineEvidenceHold,true);
  // With limit=2, each restricted transaction may remove at most one
  // due link plus one research output; independent readback is required
  // before another sweep. This used to overrun the combined budget.
  const r=await runP7ExpiryOnce(reader,writer,"APPLY_DUE_ONLY",{limit:2,maxBatches:8});
  assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.equal(r.deletedLinks,1);assert.equal(r.deletedBundles,2);
- assert.equal(r.after.dueBundles,0);assert.equal(r.after.dueFragments,0);assert.equal(r.after.dueLinks,0);assert.equal(r.after.liveLinks,1);
+ assert.equal(r.after.dueBundles,0);assert.equal(r.after.dueFragments,0);assert.equal(r.after.dueLinks,0);assert.equal(r.after.liveLinks,expectedLiveLinks.length);
  assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
- assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.pre_source_link_v39")).rows[0].n,1,"unexpired source link must survive");
- assert.equal((await db.query("SELECT count(*)::int n FROM phase7_private.pre_fragment_v39")).rows[0].n,2,"unexpired derived PRE fragments must survive");
+ assert.deepEqual(await readLinks(),expectedLiveLinks,"all exact unexpired source links must survive; only the seeded due link may disappear");
+ assert.deepEqual(await readFragments(),priorFragments,"all exact unexpired derived PRE fragments must survive");
  assert.ok((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39 WHERE research_expiry_utc>clock_timestamp()")).rows[0].n>0);
  console.log("UV022_AUTHENTIC_PG16_MIXED_LINK_AND_RESEARCH_EXPIRY_BOUNDED_READBACK_PASS");
 }finally{await Promise.allSettled([db.end(),reader.end(),writer.end()])}
