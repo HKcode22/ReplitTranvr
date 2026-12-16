@@ -101,3 +101,12 @@ test("F026/F048: PREPARE report preserves bounded enrollment missingness, not pr
  });
  for(const name of ["memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan"])assert.equal(Object.hasOwn(malformed,name),false);
 });
+
+test("F026/F048/S019: signed roster failures are visible independently of successful PRE queue counts",async()=>{
+ const {workerReceiptConcern}=await import("../server/collection/worker.mjs");
+ const r=summarizeRuntimeResult("PRE",{status:"PRE_TICK_COMPLETE",verified:1,rosterRejected:2,rosterHeldShards:1,rosterConflictingMembers:1,rosterHeldDomains:1,rosterElapsedOrExpired:5,rosterDeferredShards:3,rosterDeferredMembers:9,selection:{packetSha256:"SECRET"}});
+ assert.equal(r.verified,1);assert.equal(r.rosterRejected,2);assert.equal(r.rosterHeldShards,1);assert.equal(r.rosterConflictingMembers,1);assert.equal(r.rosterHeldDomains,1);
+ assert.equal(r.rosterElapsedOrExpired,5);assert.equal(r.rosterDeferredShards,3);assert.equal(r.rosterDeferredMembers,9);
+ assert.equal(workerReceiptConcern(r),true);assert.equal(Object.hasOwn(r,"selection"),false);
+ assert.equal(workerReceiptConcern({status:"PRE_TICK_COMPLETE",rosterDeferredMembers:9,rosterElapsedOrExpired:5}),false);
+});

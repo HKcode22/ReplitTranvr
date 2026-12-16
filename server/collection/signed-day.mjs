@@ -648,15 +648,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    async readReviewedEntries(opts){
     need(!running,"PRE_DOMAIN_INPUT_OVERLAP");running=true;current=null;last=null;
     const first=next;next=(next+1)%inputs.length;const held=[];let available=0;
+    const counts={rejected:0,heldShards:0,conflictingMembers:0,elapsedOrExpired:0,deferredShards:0,deferredMembers:0};
+    const observe=reader=>{const v=reader.selectionSummary();for(const k of Object.keys(counts))if(Number.isSafeInteger(v?.[k])&&v[k]>=0)counts[k]+=v[k]};
     try{
      for(let i=0;i<inputs.length&&!opts.signal.aborted;i++){
       const [domain,reader]=inputs[(first+i)%inputs.length];
-      let entries;try{entries=await reader.readReviewedEntries(opts);available++;}catch{held.push(domain);continue;}
+      let entries;try{entries=await reader.readReviewedEntries(opts);available++;}catch{observe(reader);held.push(domain);continue;}
+      observe(reader);
       if(entries.length){
-       current=reader;last=Object.freeze({...reader.selectionSummary(),selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
+       current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
       }
      }
-     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0});
+     last=Object.freeze({status:available?"NO_REVIEWED_PRE_DOMAIN_WORK":"PRE_DOMAINS_UNAVAILABLE",selectedDomain:null,heldDomains:Object.freeze([...held]),selected:0,...counts});
      need(available>0||opts.signal.aborted,"PRE_DOMAINS_UNAVAILABLE");return [];
     }finally{running=false;}
    },
@@ -707,7 +710,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const lane=(tick,intervalMs,reader,execution=false)=>Object.freeze({intervalMs,tick:async()=>{
    const result=await tick();
    const selection=reader.selectionSummary();
-   return {...result,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
+   // The signed transport and the queue have different denominators.
+   // Keep both; a rejected/held peer must not invalidate a valid commit,
+   // but cannot disappear when the selected batch itself is clean.
+   const counts={};
+   for(const [key,name] of [["rejected","rosterRejected"],["heldShards","rosterHeldShards"],["conflictingMembers","rosterConflictingMembers"],["elapsedOrExpired","rosterElapsedOrExpired"],["deferredShards","rosterDeferredShards"],["deferredMembers","rosterDeferredMembers"]]){
+    if(Number.isSafeInteger(selection?.[key])&&selection[key]>=0)counts[name]=selection[key];
+   }
+   if(Array.isArray(selection?.heldDomains))counts.rosterHeldDomains=selection.heldDomains.length;
+   const held=counts.rosterRejected>0||counts.rosterHeldShards>0||counts.rosterConflictingMembers>0||counts.rosterHeldDomains>0;
+   const status=held&&["NO_DUE_WORK","PRE_TICK_COMPLETE","ENROLLMENT_TICK_COMPLETE","PRE_STOPPED","ENROLLMENT_STOPPED"].includes(result.status)?
+    (execution?"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED":"ENROLLMENT_ROSTER_PARTIAL_RECONCILIATION_REQUIRED"):result.status;
+   return {...result,...counts,status,t24Configuration:execution&&t24Review&&!t24Execution?"T24_WITNESS_CONFIGURATION_HELD":t24Configuration,selection:signal.aborted?null:selection};
   }});
   const lanes={};
   if(enrollment){

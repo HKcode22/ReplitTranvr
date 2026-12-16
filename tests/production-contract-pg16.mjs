@@ -383,7 +383,7 @@ try{
  assert.equal(postCalls,0);
 
  const insertRaw=(count,age)=>q("INSERT INTO clean.fids_query_response(population_query_id,source_airport_icao,query_direction,service_window_start_utc,service_window_end_utc,from_local,to_local,airport_iana_timezone,fids_retrieval_utc,raw_persisted_at_utc,available_at,response_hash,raw_payload,provider_api_version,fids_protocol_version,openapi_sha256) SELECT gen_random_uuid(),'WSSS','Departure',$1,$2,$3,$4,'Asia/Singapore',$5,$5,$5,encode(sha256(convert_to(g::text||($5::timestamptz)::text,'UTF8')),'hex'),'{\"departures\":[]}'::jsonb,'1.15.4','v39',$6 FROM generate_series(1,$7::int) g",[sp.plannedSourceFromUtc,sp.plannedSourceToUtc,sp.fromLocal,sp.toLocal,iso(now-age),provider,count]);
- await insertRaw(55,25*3600000);await insertRaw(1,1000);
+ await insertRaw(257,25*3600000);await insertRaw(1,1000);
  const post=bind(pp);
  // Only test-fixture callbacks. Actual production readiness must come
  // from the commissioned protected custody/authorization adapters.
@@ -394,10 +394,17 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_other_rest_physical_reservation_v39"),0);
  assert.equal(await n("SELECT physically_reserved_units FROM clean.phase5_fids_cycle_budget_v39"),0);
- const retention=createProductionRetentionTick({lane:"primary",writer,reader,assertCommissioned:async()=>true,limit:32,maxBatches:2});
- const cleaned=await retention();assert.equal(cleaned.status,"NO_DUE_WORK");assert.equal(cleaned.removed,55);assert.equal(cleaned.initialHardOverdue,55);assert.equal(cleaned.hardOverdue,0);assert.equal(cleaned.deadlineEvidenceHold,true);
+ const retention=createProductionRetentionTick({lane:"primary",writer,reader,assertCommissioned:async()=>true,limit:32,maxBatches:8});
+ const {privateRetentionAfterVerifiedPrimary}=await import("../server/collection/worker.mjs");
+ const backlog=await retention();
+ assert.equal(backlog.status,"RETENTION_REMAINS");assert.equal(backlog.removed,256);assert.equal(backlog.dueCount,1);
+ assert.equal(privateRetentionAfterVerifiedPrimary(backlog),true);
+ assert.equal(privateRetentionAfterVerifiedPrimary({...backlog}),false);
+ assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),2);
+ const cleaned=await retention();assert.equal(cleaned.status,"NO_DUE_WORK");assert.equal(cleaned.removed,1);assert.equal(cleaned.initialHardOverdue,1);assert.equal(cleaned.hardOverdue,0);assert.equal(cleaned.deadlineEvidenceHold,true);
  assert.equal(await n("SELECT count(*) FROM clean.fids_query_response WHERE raw_payload IS NOT NULL"),1);
- assert.equal(await n("SELECT count(*) FROM clean.retention_tombstone WHERE surface='primary' AND source_table='clean.fids_query_response'"),55);
+ assert.equal(await n("SELECT count(*) FROM clean.retention_tombstone WHERE surface='primary' AND source_table='clean.fids_query_response'"),257);
+ console.log("UV022_AUTHENTIC_V0107_BOUNDED_BACKLOG_CONSERVATION_AND_FRESH_DUE_ONLY_CONTINUATION_PASS");
  // Provider-shaped synthetic entity: actual one-use transport path but
  // no socket or provider call. Preserve all in-window rows including
  // ambiguous duplicates and independently scoped conditional appearances.
