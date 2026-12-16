@@ -793,7 +793,10 @@ try{
  const detachedSourcePool={connect:async()=>{
   const c=await sourcePool.connect();
   return {release:x=>c.release(x),query:async(sql,args)=>{
-   if(/^\s*SELECT\b/i.test(sql)&&/\bFROM\s+clean\.fids_query_response\b/i.test(sql))detachedSourceSelects.push({sql,args});
+   // Capture only the reservation-bound original query. The later member
+   // verification query contains a nested parent-clock lookup against the
+   // same response table, but it is keyed by population_query_id instead.
+   if(/^\s*SELECT\b/i.test(sql)&&/\bFROM\s+clean\.fids_query_response\b/i.test(sql)&&/raw_payload->>'phase5PostReservationSha256'\s*=\s*\$1/i.test(sql))detachedSourceSelects.push({sql,args});
    return c.query(sql,args);
   }};
  }};
