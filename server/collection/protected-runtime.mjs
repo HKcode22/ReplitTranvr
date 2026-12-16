@@ -6,6 +6,8 @@ import {isDeepStrictEqual} from "node:util";
 import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
+import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
+export {privateRetentionAfterVerifiedPrimary};
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
@@ -403,11 +405,6 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
 // backlog proof. This summary does NOT contain that full proof; refuse
 // to invent it. Historical deadline incidents alone do not erase a
 // verified clean current inventory, and remain visible in the aggregate.
-export function privateRetentionAfterVerifiedPrimary(primary){
- return primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
-  primary.invalid===0&&primary.deletionStopUnresolved===false&&
-  primary.hardOverdue===0&&primary.foreignHardOverdue===0;
-}
 export async function runAdmittedRetentionWake({admission,endpointSha256,verifyActor,signal}){
  need(admission&&typeof admission.apply==="boolean"&&typeof admission.writerUrl==="string"&&typeof admission.readerUrl==="string"&&sha(endpointSha256)&&typeof verifyActor==="function"&&typeof signal?.aborted==="boolean","RETENTION_ADMISSION");
  const ext=admission.privateExpiry;

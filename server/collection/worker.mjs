@@ -13,6 +13,14 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
  // inventory is not an empty/complete wake; other lanes can still progress.
  export const unresolvedWorkerStatus=x=>validWorkerStatus(x)&&
   /NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|HELD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED|RECONCILIATION|REMAINS/.test(x);
+// One exact primary-retention readback predicate shared by both owners.
+// An absent, contradictory or incomplete census never authorizes private
+// deletion. The private role still verifies its own STOP, rights and expiry.
+export function privateRetentionAfterVerifiedPrimary(primary){
+ return primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
+  primary.invalid===0&&primary.deletionStopUnresolved===false&&
+  primary.hardOverdue===0&&primary.foreignHardOverdue===0;
+}
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
 export async function retentionTick(port,lane,{limit,maxBatches}){
@@ -241,9 +249,26 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
  if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
  const names=Object.keys(lanes);
  if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ // Private expiry cannot race primary cleanup or start on a stale
+ // primary census. The one-wake owner uses the same exact predicate.
+ // Other lanes retain independent progress and their original cadence.
+ let latestPrimary=null,primaryInFlight=false;
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=lanes[name];
-  return runLaneLoop({tick:cfg?.tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
+  let tick=cfg?.tick;
+  if(name==="PRIMARY_RETENTION"&&typeof tick==="function"){
+   const original=tick;
+   tick=async()=>{
+    latestPrimary=null;primaryInFlight=true;
+    try{const result=await original();latestPrimary=result;return result}
+    finally{primaryInFlight=false}
+   };
+  }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
+   const original=tick;
+   tick=()=>primaryInFlight||!privateRetentionAfterVerifiedPrimary(latestPrimary)
+    ?{status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0}:original();
+  }
+  return runLaneLoop({tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
  })));
  return Object.fromEntries(names.map((name,i)=>[name,completed[i].status==="fulfilled"?completed[i].value:{status:"LANE_FAILED_RECONCILIATION_REQUIRED"}]));
 }

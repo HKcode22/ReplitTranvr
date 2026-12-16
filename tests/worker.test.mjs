@@ -518,3 +518,47 @@ test("S019: ordinary owner cancellation during a tick is a clean stop, not fabri
  assert.equal(out.status,"LANE_STOPPED");
  assert.deepEqual(reports,["POST_STOPPED"]);
 });
+
+test("S040: continuous private expiry never runs without an independently verified primary census",async()=>{
+ const full={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ const unsafe=[
+  {status:"RETENTION_REMAINS",dueCount:2,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false},
+  {...full,invalid:1},{...full,foreignHardOverdue:1},
+  {...full,deletionStopUnresolved:true},{...full,dueCount:1},
+  {status:"NO_DUE_WORK",dueCount:0}
+ ];
+ for(const primaryReceipt of [null,...unsafe]){
+  const stop=new AbortController(),observed=[];let privateCalls=0,primaryCalls=0;
+  const lanes={
+   ...(primaryReceipt?{PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryCalls++;return primaryReceipt}}}:{}),
+   PRIVATE_RETENTION:{intervalMs:10,tick:async()=>{privateCalls++;return full}}
+  };
+  const out=await runCollectorLanes({lanes,signal:stop.signal,
+   wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
+   report:(name,v)=>{observed.push([name,v.status]);if(name==="PRIVATE_RETENTION")stop.abort()}});
+  assert.equal(privateCalls,0,primaryReceipt?.status??"no primary lane");
+  assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+  assert.ok(observed.some(([n,s])=>n==="PRIVATE_RETENTION"&&s==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD"));
+  assert.ok(primaryCalls<=1);
+ }
+});
+test("S040: clean primary readback enables private expiry only after the primary tick finishes",async()=>{
+ const stop=new AbortController(),seen=[];let primaryRelease,privateCalls=0,primaryTicks=0;
+ const primaryGate=new Promise(resolve=>{primaryRelease=resolve});
+ const full={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ const out=await runCollectorLanes({signal:stop.signal,
+  wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
+  lanes:{
+   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryTicks++;if(primaryTicks===1)await primaryGate;return full}},
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;seen.push("private");return full}},
+   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
+  },
+  report:(name,v)=>{
+   if(name==="PRIVATE_RETENTION"&&v.status==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD")primaryRelease();
+   if(name==="PRIMARY_RETENTION"&&v.status==="NO_DUE_WORK")seen.push("primary");
+   if(name==="PRIVATE_RETENTION"&&v.status==="NO_DUE_WORK")stop.abort();
+  }});
+ assert.equal(privateCalls,1);
+ assert.deepEqual(seen,["primary","private"]);
+ assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+});
