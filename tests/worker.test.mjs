@@ -364,9 +364,10 @@ test("F003/F048: failed SOURCE adapter construction is not recorded as unknown r
    ...(mode==="throws"?{forOpportunity:async()=>{throw Error("read-only adapter unavailable")}}:{}),
    reserveOriginalOnce:async()=>{reservations++},requestOriginalOnce:async()=>{requests++}};
   const result=await collectionTick(port,{limit:2,parallelism:1,signal:signal()});
-  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
-  assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1});
-  assert.equal(result.processed,1);
+  assert.equal(result.status,"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD");
+  assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:2});
+  assert.equal(result.processed,2);
+  assert.equal(result.executionAdmissionHold,true);
   assert.equal(reservations,0);assert.equal(requests,0);
  }
 });
@@ -386,11 +387,12 @@ test("F003/S019: failed read-only adapter does not suppress an already-selected 
    };
   }
  },{limit:3,parallelism:2,signal:signal()});
- assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
- assert.deepEqual(called,["reserved:peer"]);
- assert.equal(result.processed,2);
- assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1,PROVIDER_NO_CONTENT:1});
- assert.deepEqual(result.non200HttpStatusCounts,{204:1});
+ assert.equal(result.status,"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD");
+ assert.deepEqual(called,["reserved:peer","reserved:later"]);
+ assert.equal(result.processed,3);
+ assert.equal(result.executionAdmissionHold,true);
+ assert.deepEqual(result.outcomes,{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1,PROVIDER_NO_CONTENT:2});
+ assert.deepEqual(result.non200HttpStatusCounts,{204:2});
 });
 
 test("S019/F048: read-only SOURCE adapter failure cannot waste later independent paid groups",async()=>{
