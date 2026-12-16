@@ -157,7 +157,9 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
   const paths=uv022PullRequestPaths();
   expect(paths.length).toBeGreaterThan(0);
   for(const path of [
+   ".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",
    ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml",
+   ".github/workflows/phase5-autonomous-clock-canary-no-provider.yml",
    ".github/workflows/phase5-primary-fids-expiry-no-provider.yml",
    "scripts/uv022-*.mjs",
    "scripts/uv022-integration-plan.sh",
