@@ -321,3 +321,39 @@ test("F026/F042/S019: supervised runtime admits both optional scientific review 
  assert.equal(r.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
  assert.equal(r.releaseReady,false);
 });
+
+test("S019/S040: the shared supervisor preserves an unresolved final scientific or retention tick",async()=>{
+ const scenarios=[
+  ["POST_REVIEW",{status:"POST_REVIEW_PUBLISHED_VERIFIED",unverified:1}],
+  ["PRE_ATTEST",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",issued:0,unverified:1}],
+  ["PRIMARY_RETENTION",{status:"NO_DUE_WORK",dueCount:3,hardOverdue:0,foreignHardOverdue:0}],
+  ["POST_SETTLE",{status:"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED",verified:1,pending:1}]
+ ];
+ for(const [name,receipt] of scenarios){
+  const stop=new AbortController(),reports=[];
+  const config={};
+  if(name==="POST_REVIEW")config.postReview={intervalMs:10,createTick:()=>async()=>receipt};
+  if(name==="PRE_ATTEST")config.preAttestation={intervalMs:10,createTick:()=>async()=>receipt};
+  if(name==="POST_SETTLE")config.postSettlement={mode:"INVALID_MODE"};
+  if(name==="PRIMARY_RETENTION")config.retention={primary:{writer:{connect:async()=>{}},reader:{connect:async()=>{}},assertCommissioned:async()=>false,intervalMs:10,limit:1,maxBatches:1}};
+  // Use the same already-exported supervisor for a synthetic runtime lane;
+  // never establish a provider, signing or database actor in this test.
+  const {runCollectorLanes}=await import("../server/collection/worker.mjs");
+  const result=await runCollectorLanes({lanes:{[name]:{intervalMs:10,tick:async()=>receipt}},signal:stop.signal,
+   report:(lane,v)=>{reports.push([lane,v.status]);stop.abort()},wait:async()=>{}});
+  assert.deepEqual(reports,[[name,receipt.status]]);
+  assert.equal(result[name].status,"LANE_HOLD_RECONCILIATION_REQUIRED",name);
+ }
+});
+test("S019: later independently clean review tick clears transient partial without suppressing a healthy sibling",async()=>{
+ const {runCollectorLanes}=await import("../server/collection/worker.mjs");
+ const stop=new AbortController();let checks=0,peer=0;
+ const result=await runCollectorLanes({signal:stop.signal,wait:async()=>{},lanes:{
+  POST_REVIEW:{intervalMs:10,tick:async()=>++checks===1?{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:1}:{status:"NO_DUE_WORK",unverified:0}},
+  PRE_ATTEST:{intervalMs:10,tick:async()=>{peer++;return {status:"NO_DUE_WORK"}}}
+ },report:(name)=>{if(name==="POST_REVIEW"&&checks===2)stop.abort()}});
+ assert.equal(checks,2);
+ assert.ok(peer>=1);
+ assert.equal(result.POST_REVIEW.status,"LANE_STOPPED");
+ assert.equal(result.PRE_ATTEST.status,"LANE_STOPPED");
+});

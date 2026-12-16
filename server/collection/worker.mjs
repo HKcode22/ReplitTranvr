@@ -43,7 +43,11 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  // Retain observed deadline evidence across this process, even if the
  // next due-only sweep clears the inventory. It never blocks cleanup.
  const evidence={};
- const finish=(status,extra={})=>({status,...extra,...evidence});
+ // Preserve an unresolved final tick when the owner ends a bounded session.
+ // A later genuinely healthy tick clears a transient hold; no new retry,
+ // queue, or permanent incident latch is created.
+ let pendingResultHold=false;
+ const finish=(status,extra={})=>({status:status==="LANE_STOPPED"&&pendingResultHold?"LANE_HOLD_RECONCILIATION_REQUIRED":status,...extra,...evidence});
  while(!signal.aborted){
   let result;
   try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
@@ -54,6 +58,15 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // that observation even if a later tick is healthy or session time ends.
   // Keep this diagnostic separate from irreversible NO_REPLAY custody holds.
   if(result?.executionAdmissionHold===true||typeof result?.status==="string"&&/_(?:COMMISSIONING_REQUIRED|COMMISSIONING_UNAVAILABLE|CONTRACT_UNVERIFIED)$/.test(result.status))evidence.executionAdmissionHold=true;
+  // A final interrupted session must not erase an unresolved scientific
+  // peer, contradictory empty census or incomplete publication. A verified
+  // clean subsequent tick may supersede a transient read-only failure.
+  pendingResultHold=validWorkerStatus(result?.status)&&(
+   /PARTIAL|_HOLD|_UNAVAILABLE|_UNVERIFIED|_INVALID|_REQUIRED/.test(result.status)||
+   ["unverified","rejected","invalid","unacknowledgedOutcomes"].some(k=>positive(result[k]))||
+   result.deletionStopUnresolved===true||
+   (result.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(result[k])))
+  );
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
   if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
