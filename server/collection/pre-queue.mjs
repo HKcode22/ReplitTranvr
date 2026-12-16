@@ -164,7 +164,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     if(profile&&one(await c.query("SELECT clean.phase5_cd_pre_timing_profile_matches_v39($1,$2,$3,$4,$5) AS ok",prospectiveExecutionProfileArgs(profile))).ok!==true)return null;
     const now=ms(one(await c.query("SELECT clock_timestamp() AS now")).now);
     const eligible=[...valid.values()].filter(x=>now>=x.proof.validFromMs&&now+2000<Math.min(x.proof.validUntilMs,x.cutoff,x.reviewNotAfterMs??Infinity)&&x.cutoff-preExecutionWindowMs(x.args[3],profile)<=now).map(x=>x.packetSha256);
-    if(!eligible.length)return [];
+    if(!eligible.length||signal.aborted)return [];
     claimAttempted=true;
     const r=profile?await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_prospective_v39($1::text[],$2::text[],$3,$4,$5,$6,$7,$8,$9,$10)",[eligible,allowedHorizons,owner,...prospectiveExecutionProfileArgs(profile),limit,leaseSeconds]):await c.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,$5)",[eligible,allowedHorizons,owner,limit,leaseSeconds]);
     need(Array.isArray(r.rows)&&r.rowCount===r.rows.length&&r.rows.length<=limit,"CLAIM_COUNT");
@@ -266,7 +266,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
  return async()=>{
   if(signal.aborted)return hold("PRE_STOPPED");need(!active,"TICK_OVERLAP");active=true;
   try{
-   let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold("PRE_SELECTION_UNAVAILABLE")}
+   let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold(signal.aborted?"PRE_STOPPED":"PRE_SELECTION_UNAVAILABLE")}
+   if(signal.aborted)return hold("PRE_STOPPED");
    if(!Array.isArray(entries)||entries.length>96||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return hold("PRE_SELECTION_INVALID");
    // A claim adapter can lose its acknowledgement after committing a lease.
    // Never treat that exception, or a malformed claim result, as an
@@ -277,7 +278,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    if(!validWorkerStatus(selected?.status)||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
     (selected.claimed>0&&selected.status!=="PRE_CLAIMS_COMMITTED")||
     (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
-   if(!selected.claimed)return {...selected,processed:0,verified:0,outcomes:{}};
+   if(!selected.claimed)return {...selected,status:signal.aborted&&!selected.status.includes("NO_REPLAY")?"PRE_STOPPED":selected.status,processed:0,verified:0,outcomes:{}};
    if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.

@@ -88,3 +88,12 @@ test("F026 F048 S019: malformed or sparse PREPARE selection cannot erase exact p
  }
  rows=[item];assert.equal((await tick()).acknowledgedInCurrentScan,1);assert.equal(d.calls.length,1);
 });
+
+
+test("F026/F048 S019: cancelled PREPARE archive read performs no authentication or checkout",async()=>{
+ for(const reject of [false,true]){
+  const c=new AbortController();let authenticated=0,connections=0;
+  const tick=createProductionEnrollmentTick({pool:{connect:async()=>{connections++;throw Error("forbidden")}},scope,limit:2,signal:c.signal,authenticatePacket:async()=>{authenticated++;return true},assertCommissioned:async()=>true,readReviewedEntries:async()=>{c.abort();if(reject)throw Error("cancelled");return [entry("1")]}});
+  assert.equal((await tick()).status,"ENROLLMENT_STOPPED");assert.equal(authenticated,0);assert.equal(connections,0);
+ }
+});

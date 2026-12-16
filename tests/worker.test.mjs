@@ -331,3 +331,26 @@ test("W075 S019: positive independent POST settlement progress drains the next p
  }});
  assert.equal(result.status,"LANE_STOPPED");assert.deepEqual(delays,[0,60000]);
 });
+
+
+test("F003/F048 S019/S040: cancellation at read-only selection starts no new work",async()=>{
+ for(const kind of ["SOURCE","PRE","POST"]){
+  for(const mode of ["before","during","rejected"]){
+   const c=new AbortController();let reads=0,writes=0;
+   if(mode==="before")c.abort();
+   const select=async()=>{reads++;c.abort();if(mode==="rejected")throw Error("cancelled read");return Array(1)};
+   const write=async()=>{writes++;throw Error("must not mutate")};
+   const p={readDueOriginals:select,readDueReviewedPre:select,readDueReviewedPost:select,runOriginalOnce:write,commitReviewedPreOnce:write,commitReviewedPostOnce:write};
+   const cfg={limit:2,parallelism:1,signal:c.signal};
+   const r=await (kind==="SOURCE"?collectionTick(p,cfg):kind==="PRE"?preservationTick(p,cfg):settlementTick(p,cfg));
+   assert.equal(r.status,kind==="SOURCE"?"COLLECTION_STOPPED":kind+"_STOPPED");
+   assert.equal(r.processed,0);assert.equal(writes,0);assert.equal(reads,mode==="before"?0:1);
+  }
+ }
+});
+test("S024/S040: oversized Node timer interval cannot silently become a one-millisecond hot loop",async()=>{
+ let ticks=0;const c=new AbortController();
+ // Even if the interval guard regresses this test terminates after one tick.
+ await assert.rejects(runLaneLoop({intervalMs:2147483648,signal:c.signal,tick:async()=>{ticks++;c.abort();return {status:"NO_DUE_WORK"}},wait:async()=>{}}),/INVALID_WORKER_CONFIG/);
+ assert.equal(ticks,0);
+});

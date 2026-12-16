@@ -583,14 +583,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       const now=await laterCalendarClock(pool,stable.trust),days=activeLaterDays(calendar,now);
       if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
       const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
-      previousDay=day;
+      // A failed restricted roster read must not consume this active
+      // calendar day. Rotate only on a completed, noncancelled scan;
+      // an authentic missing/held day still yields to independent peers.
       r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day)});
-      if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
       if(r.status===successStatus){
        const at=utc(r.observedDbClockUtc);
        need(at>=now&&activeLaterDays(calendar,at).some(x=>x.day===day),"CALENDAR_READ_CLOCK");
        calendarDeadline=calendar.validUntil;
       }
+      if(signal.aborted)return [];
+      previousDay=day;
+      if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
      lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
@@ -738,7 +742,7 @@ export const createProductionPreLanes=createProductionLaterPreLanes;
 export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds}){
  need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
  const t=structuredClone(trust),s=structuredClone(scope),config=Object.freeze({...runtime,pool:sourcePool,signal});publicDayKey(t);
- let active=false,afterQueryDigest=null;
+ let active=false,afterQueryDigest=null,unverifiedPageRetried=null;
  return Object.freeze({intervalMs,tick:async()=>{
   need(!active,"SOURCE_TICK_OVERLAP");active=true;
   const scanningAfter=afterQueryDigest;
@@ -748,7 +752,11 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
    const port={
     async readDueOriginals(bound){
      const due=await readProductionDueSourceCandidates({pool:sourcePool,manifestSha256:t.manifestSha256,rightsSha256:t.rightsSha256,releaseSha256:t.releaseSha256,providerContractSha256:s.providerContractSha256,githubRunId:s.githubRunId,prearmLeadSeconds,limit:bound,afterQueryDigest:scanningAfter});
-     dueCandidates=due.selected;const byDay=new Map();
+     dueCandidates=due.selected;
+     // The read-only selection may finish after shutdown. Do not fan out
+     // new archive transactions for work that can no longer dispatch.
+     if(signal.aborted)return [];
+     const byDay=new Map();
      for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
      const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
      const verified=new Map();
@@ -775,7 +783,19 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
     async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs,waitForDispatch:false});}
    };
    const result=await collectionTick(port,{limit,parallelism,signal});
-   if(["COLLECTION_TICK_COMPLETE","NO_DUE_WORK"].includes(result.status))afterQueryDigest=pageEnd;
+   if(["COLLECTION_TICK_COMPLETE","NO_DUE_WORK"].includes(result.status)){
+    // An unavailable signed-day archive is an unknown read, not proof
+    // that a due physical opportunity was ineligible. Give this exact
+    // full page one more ordinary wake before advancing the cursor.
+    // Bound the retry to avoid starving independent later pages if the
+    // archive remains down; no paid call or reservation is retried.
+    if(unavailableDays>0&&pageEnd!==null&&unverifiedPageRetried!==pageEnd){
+     unverifiedPageRetried=pageEnd;
+    }else{
+     afterQueryDigest=pageEnd;
+     unverifiedPageRetried=null;
+    }
+   }
    const status=result.status==="NO_DUE_WORK"?(dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):scanningAfter!==null?"SOURCE_SCAN_PAGE_EXHAUSTED":result.status):result.status;
    // A local monotonic duration adjusts only the wake hint. Never use it
    // as a scientific/dispatch clock or alter the reviewed pacing target.
@@ -1132,15 +1152,21 @@ export function createProductionDetachedPostRouteReader(config){
   need(!running&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&Array.isArray(excludeRequestSha256s)&&excludeRequestSha256s.every(sha),"POST_ROUTE_SCAN_SCOPE");
   if(signal.aborted||!list.length)return [];
   const priorClock=utc(observedAtUtc),excluded=new Set(excludeRequestSha256s),selected=new Map();
+  // A page is consumed only after its exact restricted snapshot succeeds.
+  // A transient checkout/read/rollback failure cannot skip a due route.
+  let nextCursor=cursor;
   for(let i=0;i<list.length&&selected.size<limit;i++){
-   const [key,ref]=list[cursor];cursor=(cursor+1)%list.length;
+   const [key,ref]=list[nextCursor];nextCursor=(nextCursor+1)%list.length;
    if(!excluded.has(ref.requestSha256))selected.set(key,ref);
   }
   if(!selected.size)return [];
   running=true;
   try{
    const rows=await readStoredReviewBatch(pool,compiled,detachedRouteKind,selected,signal,priorClock);
-   return rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+   if(signal.aborted)return [];
+   const live=rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+   cursor=nextCursor;
+   return live;
   }finally{running=false}
  };
 }
@@ -1265,9 +1291,12 @@ export function createProductionDetachedPostRouteReader(config){
     const id=entry?.bundle?.packet?.packetId,chosen=selected.get(id);
     need(chosen&&entry.mode==="SETTLE"&&researchDigest(entry)===researchDigest({mode:"SETTLE",...chosen.checked}),"DETACHED_SETTLEMENT_UNSELECTED_ATTEMPT");
     const {row,checked}=chosen;
-    if(!await admitted(callerSignal))return "HOLD";
     const admission={packetId:id,bundleSha256:researchDigest(checked.bundle),approvalSha256:checked.approvalSha256,reviewedAtUtc:checked.reviewedAtUtc,authorityExpiresAtUtc:checked.authorityExpiresAtUtc,researchExpiryUtc:packetPolicy.contract.researchExpiryUtc};
-    if(await authorizeAttempt(Object.freeze(admission))!==true||!await admitted(callerSignal))return "HOLD";
+    // No marker has been attempted yet. A transient read-only admission
+    // failure must not force this exact bundle into readback-only forever.
+    try{
+     if(!await admitted(callerSignal)||await authorizeAttempt(Object.freeze(admission))!==true||!await admitted(callerSignal))return "HOLD";
+    }catch{return "HOLD"}
     selected.delete(id);
     try{
      const marker=await claim({kind:attemptKind,permit:row.ref,wire:row.wire});

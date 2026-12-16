@@ -258,6 +258,25 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_SOURCE_SELECTION_DENIED_COMMISSION_ZERO_MUTATIONS_PASS");
  {
+ const stop=new AbortController();let archiveConnections=0,sourceConnections=0;
+ const stoppingSource={connect:async()=>{
+  sourceConnections++;const c=await sourcePool.connect();
+  return {release:c.release.bind(c),query:async(...args)=>{
+   const result=await c.query(...args);
+   if(args[0]==="ROLLBACK")stop.abort();
+   return result;
+  }};
+ }};
+ const neverReadArchive={connect:async()=>{archiveConnections++;throw Error("cancelled source selection must not open archive")}};
+ const lane=createProductionSourceLane({...deniedConfig,signal:stop.signal,sourcePool:stoppingSource,readerPool:neverReadArchive});
+ const cancelled=await lane.tick();
+ assert.equal(cancelled.status,"COLLECTION_STOPPED");assert.equal(cancelled.processed,0);
+ assert.equal(sourceConnections,1);assert.equal(archiveConnections,0);assert.equal(noProviderCalls,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ console.log("UV022_AUTHENTIC_CANCELLED_SOURCE_SELECTION_NO_ARCHIVE_OR_MUTATION_PASS");
+ }
+ {
  const pagedLane=createProductionSourceLane({...deniedConfig,limit:1,parallelism:1,prearmLeadSeconds:7200});
  const firstPage=await pagedLane.tick();assert.equal(firstPage.dueCandidates,1);assert.equal(firstPage.authenticated,1);assert.equal(firstPage.outcomes.HOLD_SCOPE_OR_STOP,1);
  const secondPage=await pagedLane.tick();assert.equal(secondPage.dueCandidates,1);assert.equal(secondPage.authenticated,0);
@@ -267,6 +286,28 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_github_prearm_v39"),0);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_SOURCE_KNOWN_HOLD_PAGE_PROGRESS_AND_WRAP_PASS");
+ }
+ {
+ // First restricted signed-day reader checkout fails without executing
+ // an original. The next normal wake retries the same eligible bounded
+ // page; the independent next page still advances after one success.
+ let archiveCheckouts=0;
+ const transientSignedReader={connect:async()=>{
+  if(++archiveCheckouts===1)throw Error("temporary signed SOURCE reader checkout");
+  return privateReader.pool.connect();
+ }};
+ const retryLane=createProductionSourceLane({...deniedConfig,readerPool:transientSignedReader,limit:1,parallelism:1,prearmLeadSeconds:7200});
+ const failed=await retryLane.tick();
+ assert.equal(failed.dueCandidates,1);assert.equal(failed.authenticated,0);
+ assert.equal(failed.unavailableDays,1);assert.equal(failed.processed,0);
+ const recovered=await retryLane.tick();
+ assert.equal(recovered.dueCandidates,1);assert.equal(recovered.authenticated,1);
+ assert.equal(recovered.outcomes.HOLD_SCOPE_OR_STOP,1);
+ const nextPage=await retryLane.tick();
+ assert.equal(nextPage.dueCandidates,1);assert.equal(nextPage.authenticated,0);
+ assert.equal(noProviderCalls,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ console.log("UV022_AUTHENTIC_SOURCE_SIGNED_ARCHIVE_OUTAGE_ONE_BOUND_RETRY_PEER_PROGRESS_PASS");
  }
  const prearm=()=>prearmProductionSourceOnce({binding:source,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});
  const armed=await prearm();assert.equal(armed.prearmVerified,true);assert.equal(armed.writeAttempted,true);assert.equal(armed.providerCalls,0);
@@ -306,6 +347,34 @@ try{
  const scan=async(reader)=>reader({limit:8,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal:routeSignal});
  const storedRoutes=await scan(archiveRead);assert.equal(storedRoutes.length,1);assert.deepEqual(storedRoutes[0].input,postInput);
  assert.equal((await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:"987654321"}))).length,0);
+ // Exercise the exact installed read-only route archive with a bounded
+ // two-reference cursor, not a mock return value. A failed or cancelled
+ // snapshot must not silently consume the first independently signed route.
+ const missingRouteRef={...routeRef,requestSha256:hash("fixture absent detached route")};
+ const cursorCfg={...routeArchive,references:[routeRef,missingRouteRef],mode:"RECOVER"};
+ let failRouteCheckout=true;
+ const transientRouteReader=createProductionDetachedPostRouteReader({...cursorCfg,pool:{connect:async()=>{
+  if(failRouteCheckout){failRouteCheckout=false;throw Error("fixture route checkout unavailable")}
+  return privateReader.pool.connect();
+ }}});
+ const scanOne=async(reader,signal=routeSignal)=>reader({limit:1,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal});
+ await assert.rejects(()=>scanOne(transientRouteReader),/fixture route checkout unavailable/);
+ assert.deepEqual((await scanOne(transientRouteReader)).map(x=>x.input),[postInput]);
+ assert.equal((await scanOne(transientRouteReader)).length,0);
+ const cancelledRouteScan=new AbortController();
+ let cancelRouteRead=true;
+ const cancelledRouteReader=createProductionDetachedPostRouteReader({...cursorCfg,pool:{connect:async()=>{
+  const c=await privateReader.pool.connect();
+  return {release:x=>c.release(x),query:async(sql,params)=>{
+   const result=await c.query(sql,params);
+   if(sql==="ROLLBACK"&&cancelRouteRead){cancelRouteRead=false;cancelledRouteScan.abort()}
+   return result;
+  }};
+ }}});
+ assert.deepEqual(await scanOne(cancelledRouteReader,cancelledRouteScan.signal),[]);
+ assert.deepEqual((await scanOne(cancelledRouteReader)).map(x=>x.input),[postInput]);
+ assert.equal((await scanOne(cancelledRouteReader)).length,0);
+ console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_CURSOR_RETAINS_FAILED_OR_CANCELLED_PAGE_PASS");
  console.log("UV022_AUTHENTIC_V0106_DETACHED_ROUTE_PUBLICATION_AND_DISCOVERY_NO_PROVIDER_PASS");
  const postRuntime={input:postInput,trust:postTrust,reviewPool:postReviewPool,reservePool:postPool,sourcePool,credential:"fixture-only",assertCommissioned:async()=>true,liveAdmission:async()=>true,recordOutcomeOnce:async()=>{throw Error("unexpected non-200")},signal:new AbortController().signal,requestImpl:(_url,_opts,callback)=>{const req=new EventEmitter();req.destroy=()=>{};req.end=()=>{postCalls++;const response=Readable.from([postBody]);response.statusCode=200;response.headers={};callback(response)};return req;}};
  await assert.rejects(()=>runProductionDetachedPostChild({...postRuntime,input:{...postInput,wire:{...postInput.wire,signatureBase64:Buffer.alloc(64).toString("base64")}}}),/DETACHED_REVIEW_SIGNATURE/);
@@ -654,8 +723,32 @@ try{
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
  const bundlePool=role=>{const p=new pg.Pool({...config,user:role,password:"uv022_bundle_fixture_only",max:1});pools.push(p);return p};
  const bw=bundlePool("phase7_bundle_writer_prod20261120"),br=bundlePool("phase7_bundle_reader_prod20261120");
- const selection=makeSelector(),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:bw,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
- const settled=await settle.tick();assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);
+ let writerConnections=0;
+ const transientBundleWriter={connect:async()=>{
+  if(++writerConnections===1)throw Error("temporary restricted bundle-writer checkout");
+  return bw.connect();
+ }};
+ let authorizationReads=0,bundleReadConnections=0;
+ const transientBundleReader={connect:async()=>{
+  if(++bundleReadConnections===1)throw Error("temporary bundle pre-read outage");
+  return br.connect();
+ }};
+ const selection=makeSelector(async()=>{if(++authorizationReads===1)throw Error("temporary pre-marker authorization outage");return true}),settle=createProductionConditionalSettlementLane({mode:"SETTLE",reader:transientBundleReader,writer:transientBundleWriter,policy,readReviewedBundles:selection,claimSelectedBundle:selection.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});
+ const held=await settle.tick();
+ assert.equal(held.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");assert.equal(held.pending,0);assert.equal(held.outcomes.POST_SETTLEMENT_AUTHORITY_HELD,1);assert.equal(authorizationReads,0);
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
+ assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
+ // The existing bounded cursor and one-wake deferral revisit the same
+ // exact approval, now eligible, without fabricating a prior attempt.
+ let settled;
+ for(let i=0;i<8;i++){
+  settled=await settle.tick();
+  if(settled.verified===1)break;
+  assert.equal(settled.pending,0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),0);
+ }
+ assert.equal(settled.verified,1);assert.equal(settled.databaseWrites,1);assert.equal(authorizationReads,2);assert.equal(writerConnections,3);
+ console.log("UV022_AUTHENTIC_PRE_MARKER_AUTHORIZATION_OUTAGE_RECOVERS_SAME_LANE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[markerPath]),1);
  const actualBundle=await row("SELECT bundle_sha256,approval_sha256,payload_bytes FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[ref.groupId]);assert.equal(actualBundle.approval_sha256,actualApproval.approvalSha256);assert.equal(actualBundle.bundle_sha256,hash(actualBundle.payload_bytes));assert.equal(JSON.parse(actualBundle.payload_bytes.toString()).conditional.rows[0].value,1);
  const restarted=makeSelector(),restartLane=createProductionConditionalSettlementLane({mode:"SETTLE",reader:br,writer:{connect:async()=>{throw Error("restart must not write")}},policy,readReviewedBundles:restarted,claimSelectedBundle:restarted.claimOnce,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:routeSignal,intervalMs:100,limit:8});

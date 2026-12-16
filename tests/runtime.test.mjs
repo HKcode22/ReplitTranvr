@@ -160,3 +160,17 @@ test("C009: required runtime inventory includes detached recovery and settlement
  assert.equal(x.coreExpected,8);assert.equal(x.configuredCore,0);
  assert.equal(x.readiness.POST_RECOVER,"NOT_CONNECTED");assert.equal(x.readiness.POST_SETTLE,"NOT_CONNECTED");assert.equal(x.releaseReady,false);
 });
+
+
+test("F042/F048 S019: detached POST selectors distinguish cancellation and malformed pages without mutation",async()=>{
+ for(const mode of ["POST","POST_RECOVERY"]){
+  for(const scenario of ["sparse","cancelled","cancelled-rejection"]){
+   const c=new AbortController();let routeReads=0,connections=0;
+   const sourcePool={connect:async()=>{connections++;return {release(){},query:async sql=>sql.includes("current_database()")?{rowCount:1,rows:[{db:"neondb",role:productionActors.SOURCE.group,login:productionActors.SOURCE.login,ro:"on",ver:160000,now:new Date("2026-12-15T04:00:00.000Z"),rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false}]}:{rows:[]}}}};
+   const forbidden=async()=>assert.fail("must not attempt mutation");
+   const cfg={sourcePool,signal:c.signal,intervalMs:10,limit:1,assertCommissioned:async()=>true,readReviewedRoutes:async()=>{routeReads++;if(scenario!=="sparse")c.abort();if(scenario==="cancelled-rejection")throw Error("cancelled");return Array(1)}};
+   const lane=mode==="POST"?createProductionDetachedPostLane({...cfg,reviewPool:{connect:forbidden},reservePool:{connect:forbidden},credential:"fixture",githubRunId:"123456",parallelism:1,liveAdmission:forbidden,recordOutcomeOnce:forbidden,requestImpl:forbidden}):createProductionDetachedPostRecoveryLane(cfg);
+   const r=await lane.tick();assert.equal(r.status,scenario==="sparse"?mode+"_SELECTION_INVALID":"COLLECTION_STOPPED");assert.equal(r.processed,0);assert.equal(connections,1);assert.equal(routeReads,1);
+  }
+ }
+});

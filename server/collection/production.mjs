@@ -1013,7 +1013,8 @@ export function createProductionEnrollmentTick({pool,readReviewedEntries,scope,a
   if(signal.aborted){scan.acknowledged.clear();scan.uncertain=null;return {status:"ENROLLMENT_STOPPED",providerCalls:0,scientificPreVerified:false};}
   running=true;
   try{
-   let entries;try{entries=await readReviewedEntries({limit,signal})}catch{return {status:"ENROLLMENT_SELECTION_UNAVAILABLE",providerCalls:0,scientificPreVerified:false};}
+   let entries;try{entries=await readReviewedEntries({limit,signal})}catch{return {status:signal.aborted?"ENROLLMENT_STOPPED":"ENROLLMENT_SELECTION_UNAVAILABLE",providerCalls:0,scientificPreVerified:false};}
+   if(signal.aborted)return {status:"ENROLLMENT_STOPPED",providerCalls:0,scientificPreVerified:false};
    if(!Array.isArray(entries)||entries.length>limit||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return {status:"ENROLLMENT_SELECTION_INVALID",providerCalls:0,scientificPreVerified:false};
    if(!entries.length){scan.acknowledged.clear();scan.uncertain=null;return {status:"NO_DUE_WORK",providerCalls:0,scientificPreVerified:false};}
    return await executeEnrollmentBatch({pool,entries,scope:trust,authenticatePacket,assertCommissioned,limit,signal},scan);
@@ -1329,8 +1330,9 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
    const {now}=wake;
    for(const [id,end] of handled)if(end<=now)handled.delete(id);
    let rows;
-   try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...handled.keys()],signal})}catch{return empty("POST_SELECTION_UNAVAILABLE")}
-   if(!Array.isArray(rows)||rows.length>limit)return empty("POST_SELECTION_INVALID");
+   try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...handled.keys()],signal})}catch{return empty(signal.aborted?"COLLECTION_STOPPED":"POST_SELECTION_UNAVAILABLE")}
+   if(signal.aborted)return empty("COLLECTION_STOPPED");
+   if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_SELECTION_INVALID");
    const eligible=new Map(),conflicts=new Set();
    let rejected=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
    for(const entry of rows){
@@ -1420,8 +1422,9 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    if(wake.status)return empty(wake.status);
    const {now}=wake;
    for(const [id,end] of observed)if(end<=now)observed.delete(id);
-   let rows;try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...observed.keys()],signal})}catch{return empty("POST_RECOVERY_SELECTION_UNAVAILABLE")}
-   if(!Array.isArray(rows)||rows.length>limit)return empty("POST_RECOVERY_SELECTION_INVALID");
+   let rows;try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...observed.keys()],signal})}catch{return empty(signal.aborted?"COLLECTION_STOPPED":"POST_RECOVERY_SELECTION_UNAVAILABLE")}
+   if(signal.aborted)return empty("COLLECTION_STOPPED");
+   if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_RECOVERY_SELECTION_INVALID");
    const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=rows.length;
    // Authenticate every candidate, including its original run identity,
    // before reading ledger or original bytes. Conflicting reviewed contexts
