@@ -35,3 +35,7 @@ This crosswalk does **not** establish that any original Phase6 prospective scope
 ## Change discipline
 
 Do not overwrite/delete original plans, signed bytes, checkpoints, evidence or historical F/I/T/S entries. Append dated changes **to the actual original file** or its already-authorized successor, with scope/precedence and required review. Re-pin its exact mirror in one change. Keep history at original `phase*/checkpoints`, `evidence`, `implementation` and `reports` paths. No new tracking tier, approval file or parallel controller is created here.
+
+## December 16 — explicit file-status and main-delta reconciliation
+
+To avoid treating all 25 mirrored documents as coequal release instructions, consult [DOCUMENT_STATUS_MATRIX](DOCUMENT_STATUS_MATRIX.md): only CORE and applicable exact-scoped corrections can govern implementation without a *new* signed prospective scope. The matrix classifies each document by what it can actually authorize. [SOURCE_CROSSWALK](SOURCE_CROSSWALK.md) differentiates byte-equal historical plans and branch-specific Phase5B/Phase6B/agent amendments from the pinned production main, without silently rewriting main. These are navigation checks, not new approvals or scientific amendments.

@@ -1,5 +1,7 @@
 # Travnr — current governing documents (UV022 clean restart)
 
+> **READ BEFORE TAKING ACTION (December 16, 2026):** [DOCUMENT_STATUS_MATRIX](DOCUMENT_STATUS_MATRIX.md) marks every file as CORE, scoped correction/evidence, owner direction, proposal, candidate, historical, or reference. [SOURCE_CROSSWALK](SOURCE_CROSSWALK.md) reconciles clean-branch and pinned main identities. Do **not** infer an approval from a file simply being in this flat library.
+
 **Start here.** This is the one flat, active reading library for the refreshed engineering implementation. **Reviewed source revision:** [`3113ad518c7d`](https://github.com/HKcode22/ReplitTranvr/commit/3113ad518c7d004e5b1bd03fee46b187505d13f1). **Organized:** December 16, 2026 Pacific. No production deployment, independent sign-off, protocol/rights approval, paid authority, or new study is created by these copies.
 
 **There are no checkpoint, report, log or history subfolders here.** Those remain at their original paths and are not competing instructions. The old `data-collection/governingDocuments/sourceDocuments/` nesting is **preserved as a legacy reference snapshot**, not the current place to start. No old document, signed packet, migration, original link, issue, or history was deleted.
@@ -7,6 +9,8 @@
 **How this works:** each substantive document below is a **byte-identical, read-only Git-blob alias** of its existing source, not a second independently editable policy. See [PROVENANCE.md](PROVENANCE.md) for exact original path/SHA and [CONFLICTS_AND_PRECEDENCE.md](CONFLICTS_AND_PRECEDENCE.md) for the decisions that disambiguate contradictory-looking instructions. Edit the existing controlling source under a separately authorized change and refresh this alias atomically; **never edit a mirror alone**. Markdown relative links inside preserved source text may still target their original directories; follow the original-path links in PROVENANCE when necessary.
 
 ## Reading order (one pass, no hunting)
+
+The list below is a *reading route*, not a blanket "adopted" classification. In particular, older A/C/D and Packet A/B drafts are preserved for explicit comparison, not automatic activation; consult the status matrix first.
 
 1. [AGENTS policy](AGENTS_POLICY_REFERENCE.md) — repository agent rules, **root `AGENTS.md` is executable authority**.
 2. [V3.9 f.8 full plan](V3.9_F8_FULL_PLAN.md) — original §§0–21, original plan/sampling/rights/science.
