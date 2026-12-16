@@ -82,9 +82,21 @@ async function installPrivateReader(){
  await q("GRANT CREATE ON DATABASE neondb TO neondb_owner");
  // LOCAL fixture only: the historical V0106 owner must inspect/lock the stopped authorization table.
  await q("GRANT USAGE ON SCHEMA clean TO neondb_owner");
+ // V0108 replaces the existing private expiry functions in clean. Model the
+ // historical installer privilege only for this disposable migration run;
+ // remove it before any restricted runtime contract is exercised.
+ await q("GRANT CREATE ON SCHEMA clean TO neondb_owner");
  await q("GRANT SELECT,UPDATE ON clean.adb_phase6_authorization TO neondb_owner");
  const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
- try{for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0105","V0106","V0108"])await owner.query(sql(v));}finally{await owner.end();}
+ try{
+  for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0105","V0106","V0108"]){
+   await owner.query(sql(v));
+   console.log("UV022_PG16_HISTORICAL_PRIVATE_MIGRATION_PASS",v);
+  }
+ }finally{await owner.end();}
+ await q("REVOKE CREATE ON SCHEMA clean FROM neondb_owner");
+ assert.equal(await n("SELECT has_schema_privilege('neondb_owner','clean','CREATE')::int"),0);
+ assert.equal(await n("SELECT has_schema_privilege('phase6_private_frozen_publisher_v39','clean','CREATE')::int"),0);
  const login="phase6_private_reader_login_uv022_fixture",group="phase6_private_frozen_reader_v39";
  await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
  await q("GRANT "+group+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
