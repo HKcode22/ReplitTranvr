@@ -593,16 +593,20 @@ try{
  // a fixture alignment repair, NOT a change to the scientific watermark.
  const postFirstT=postFrom+180000;
  const postBody=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFirstT+900000)}},arrival:{airport:{icao:"OMAA"}}}]}));
- // A detached route has its own signed, bounded lifetime. The original day
- // index is allowed to expire while that exact independently reviewed route
- // remains live; route lookup must not refresh or reopen the source index.
+ // A detached route keeps the same signed study-day identity as its PRE
+ // cohort. Both its day-1 index and a separate multi-digit day-30 index are
+ // allowed to expire while the independently reviewed route remains live;
+ // route lookup must not refresh or reopen either source index.
  const postIndexDay=30,postIndexNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now),postIndexValidUntil=iso(postIndexNow+5000);
  const postIndexEntry=epochEntry(postIndexDay,"detached-post-index");
  assert.match(postIndexEntry.fileSha256,/^[a-f0-9]{64}$/,"synthetic multi-digit day entry needs a SHA-256-shaped fixture digest");
  await putIndex(1,null,[postIndexEntry],{runDayIndex:postIndexDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).revision,1);
+ const postRouteDay=1,postRouteIndexValidUntil=iso(postIndexNow+5000);
+ await putIndex(3,currentSha,[route,laterRoute],{runDayIndex:postRouteDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postRouteIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
+ assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).revision,3);
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
- const routeRef={runDayIndex:postIndexDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
+ const routeRef={runDayIndex:postRouteDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
  const routeSignal=new AbortController().signal;
  const routePublisherRoles=[],routePublisherGets=[];
@@ -648,6 +652,7 @@ try{
  }
  assert.equal(postIndexExpired,true,"fixture DB clock must pass the original index review expiry");
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
+ assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
  const routeAfterIndexExpiry=await scan(archiveRead);
  assert.equal(routeAfterIndexExpiry.length,1);assert.deepEqual(routeAfterIndexExpiry[0].input,postInput);
  assert.equal((await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:"987654321"}))).length,0);
@@ -988,6 +993,7 @@ try{
  const approved=authority.issue({evidence:joined,reference:ref,preWire,postSigningKey:postKey.privateKey});
  assert.equal(approved.durableCommitVerified,false);assert.equal(approved.physicalGateOutVerified,false);
  const approvalRef=approved.privateReference;
+ assert.equal(approvalRef.runDayIndex,routeRef.runDayIndex,"detached settlement route must match the signed PRE cohort day");
  const archiveTrust={...stable,expectedPublisherSessionLogin:privateReader.publisherLogin};
  const archiveCfg={trust:archiveTrust,packetPolicy:policy,associationTrust,assertCommissioned:async()=>true,signal:routeSignal};
  const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
