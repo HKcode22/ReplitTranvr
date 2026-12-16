@@ -602,11 +602,7 @@ try{
  assert.match(postIndexEntry.fileSha256,/^[a-f0-9]{64}$/,"synthetic multi-digit day entry needs a SHA-256-shaped fixture digest");
  await putIndex(1,null,[postIndexEntry],{runDayIndex:postIndexDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).revision,1);
- const postRouteDay=1,postRouteIndexValidUntil=iso(postIndexNow+5000);
- const postRouteIndexEntry={...epochEntry(postRouteDay,"detached-post-route"),lane:"POST",sourceRegistryFilePath:route.filePath,
-  sourceRegistrySha256:route.fileSha256,publishedAtUtc:iso(postIndexNow-2000),notBeforeUtc:iso(postIndexNow-1000),hardLatestUtc:iso(postIndexNow+60000)};
- await putIndex(3,currentSha,[route,laterRoute,postRouteIndexEntry],{runDayIndex:postRouteDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postRouteIndexValidUntil,retentionNotAfterUtc:expiry});
- assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).revision,3);
+ const postRouteDay=1;
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
  const routeRef={runDayIndex:postRouteDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
@@ -654,7 +650,6 @@ try{
  }
  assert.equal(postIndexExpired,true,"fixture DB clock must pass the original index review expiry");
  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
- assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
  const routeAfterIndexExpiry=await scan(archiveRead);
  assert.equal(routeAfterIndexExpiry.length,1);assert.deepEqual(routeAfterIndexExpiry[0].input,postInput);
  assert.equal((await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:"987654321"}))).length,0);
@@ -1685,5 +1680,25 @@ try{
  const postUncertainPid=await readDirectBackend();
  assert.notEqual(postUncertainPid,reusedPid,"uncertain terminal acknowledgement destroys the prior backend");
  console.log("UV022_AUTHENTIC_PG16_DIRECT_ROLE_ACKNOWLEDGED_SESSION_REUSE_AND_UNKNOWN_ACK_DESTROY_PASS");
+ // Expire the same signed day used by the retained PRE cohort only after
+ // every existing day-1 SOURCE/T24 reader in this fixture has completed.
+ // The independent detached route remains recoverable through its existing
+ // no-provider archive reader without reopening that signed day index.
+ const dayOneExpiryNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now),dayOneReviewUntil=iso(dayOneExpiryNow+5000);
+ const dayOnePostEntry={...epochEntry(postRouteDay,"detached-post-route-expiry"),lane:"POST",sourceRegistryFilePath:route.filePath,
+  sourceRegistrySha256:route.fileSha256,publishedAtUtc:iso(dayOneExpiryNow-2000),notBeforeUtc:iso(dayOneExpiryNow-1000),hardLatestUtc:iso(dayOneExpiryNow+60000)};
+ await putIndex(3,currentSha,[route,laterRoute,dayOnePostEntry],{runDayIndex:postRouteDay,reviewedAtUtc:iso(dayOneExpiryNow-1000),validUntilUtc:dayOneReviewUntil,retentionNotAfterUtc:expiry});
+ assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).revision,3);
+ let dayOneReviewExpired=false;
+ for(let i=0;i<500;i++){
+  const at=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
+  if(at>Date.parse(dayOneReviewUntil)){dayOneReviewExpired=true;break}
+  await sleep(20);
+ }
+ assert.equal(dayOneReviewExpired,true,"fixture DB clock must pass same-day signed index review expiry");
+ assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postRouteDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
+ const routeAfterSameDayExpiry=await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}));
+ assert.equal(routeAfterSameDayExpiry.length,1);assert.deepEqual(routeAfterSameDayExpiry[0].input,postInput);
+ console.log("UV022_AUTHENTIC_SAME_DAY_SIGNED_INDEX_EXPIRY_DETACHED_ROUTE_RECOVERY_NO_REOPEN_PASS");
  console.log("UV022_AUTHENTIC_B0062_V0078_V0079_V0080_V0082_V0083_V0103_V0104_V0107_V0129_PG16_55_OVERDUE_RECOVERY_ONE_SOURCE_ONE_POST_EXACT_ORIGINAL_AND_MEMBERS_NO_PROVIDER");
 }finally{await Promise.all(pools.map(p=>p.end()));await admin.end();}
