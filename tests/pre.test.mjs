@@ -90,14 +90,14 @@ test("F026/F048: non-JSON packet values cannot be independently verified as iden
  for(const [expected,observed] of cases){
   const p={...f.port,readReviewedPre:async()=>expected,readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:observed})};
   const outcome=await preserveReviewedPreOnce(ref,p);
-  assert.equal(outcome.status,"PRE_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(outcome.status,"PRE_REVIEW_INVALID");
   assert.equal(outcome.verified,false);
-  assert.equal(outcome.packetId,id);
+  assert.equal(outcome.packetId,undefined);
  }
- assert.equal(writes,cases.length);
- // Reconciliation must be read-only even after a malformed acknowledged write.
+ assert.equal(writes,0,"malformed reviewed packets are refused before an irreversible commit");
+ // Reconciliation remains read-only for any previously acknowledged packet.
  const recovered=await reconcileReviewedPreOnce(ref,{...f.port,readReviewedPre:async()=>({...f.packet,qualityMask:NaN}),readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:{...f.packet,qualityMask:null}})},id);
- assert.equal(recovered.verified,false);assert.equal(writes,cases.length);
+ assert.equal(recovered.verified,false);assert.equal(writes,0);
 });
 
 
@@ -119,11 +119,37 @@ test("F026/F048/S014: PRE committed readback refuses JSON-aliased negative zero,
    readReviewedPre:async()=>expected,
    readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:id,packet:observed})};
   const result=await preserveReviewedPreOnce(ref,port);
-  assert.deepEqual(result,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+  const validReview=expected===cases[cases.length-1][0];
+  assert.deepEqual(result,validReview
+   ?{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id}
+   :{status:"PRE_REVIEW_INVALID",verified:false});
   const reconciliation=await reconcileReviewedPreOnce(ref,port,id);
   assert.equal(reconciliation.verified,false);
  }
- assert.equal(writes,cases.length,"read-only reconciliation never repeats an acknowledged write");
+ assert.equal(writes,1,"only a valid reviewed packet can reach the writer");
  const valid=await preserveReviewedPreOnce(ref,fixture.port);
  assert.equal(valid.status,"PRE_FRAGMENT_VERIFIED","ordinary reviewed packet remains verifiable");
+});
+
+
+test("F026/F048/S014: reviewer rejects invalid numbers before mutation and preserves a valid zero observation",async()=>{
+ const f=ports();let writes=0,reads=0;
+ const write=async()=>{writes++;return {status:"COMMITTED",packetId:id}};
+ const invalids=[null,NaN,-0,Infinity].slice(1);
+ for(const invalid of invalids){
+  const result=await preserveReviewedPreOnce(ref,{...f.port,
+   readReviewedPre:async()=>({...f.packet,qualityMask:invalid}),
+   commitReviewedPreOnce:write,
+   readIndependentPre:async()=>{reads++;return {status:"VERIFIED_COMMIT",packetId:id,packet:f.packet}}});
+  assert.equal(result.status,"PRE_REVIEW_INVALID");
+ }
+ assert.equal(writes,0);assert.equal(reads,0,"invalid reviewed data never reaches writer or readback");
+ const {p}=profile();
+ assert.throws(()=>buildPrePacket({...scope,qualityMask:-0},{},p),/INVALID_PRE_SCOPE/);
+ const missing=buildPrePacket(scope,{origin_metar_wind_kt:{state:"observed",value:-0,availableMs:999}},p);
+ assert.equal(missing.packet.fieldDispositions.origin_metar_wind_kt,"missing");
+ assert.equal(missing.diagnostics.origin_metar_wind_kt,"INVALID_OR_NOT_AS_OF");
+ const valid=buildPrePacket(scope,{origin_metar_wind_kt:{state:"observed",value:0,availableMs:999}},p);
+ assert.equal(valid.packet.featureValues.origin_metar_wind_kt,0);
+ assert.equal((await preserveReviewedPreOnce(ref,f.port)).status,"PRE_FRAGMENT_VERIFIED");
 });

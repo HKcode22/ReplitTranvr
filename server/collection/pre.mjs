@@ -12,7 +12,7 @@ export const FEATURE_NAMES=Object.freeze([
  "airport_congestion_1h"
 ]);
 const sha=/^[a-f0-9]{64}$/;
-const integer=Number.isSafeInteger;
+const integer=x=>Number.isSafeInteger(x)&&!Object.is(x,-0);
 const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===keys.slice().sort().join("|");
 const profiles=new WeakSet();
 export function loadFeaturePolicy(bytes,expectedSha256){
@@ -98,6 +98,13 @@ export async function preserveReviewedPreOnce(ref,port){
  let expected;
  try{expected=await port.readReviewedPre(ref)}catch{return {status:"PRE_REVIEW_UNAVAILABLE",verified:false}}
  if(!expected)return {status:"NO_REVIEW",verified:false};
+ // Validate the authenticated review as exact JSON before any irreversible
+ // write. Post-commit readback still independently compares actual custody.
+ // A malformed review is a known pre-write hold, not a lost COMMIT ACK.
+ try{
+  if(typeof expected!=="object"||Array.isArray(expected))throw Error("INVALID_REVIEW_PACKET");
+  canonical(expected);
+ }catch{return {status:"PRE_REVIEW_INVALID",verified:false}}
  let ack;
  try{ack=await port.commitReviewedPreOnce(ref)}catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(holds.has(ack?.status))return {status:ack.status,verified:false};
