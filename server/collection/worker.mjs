@@ -130,8 +130,13 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    }
    // Only a request skipped before execution may return null. A malformed
    // attempted result has unknown custody, not an empty or successful scan.
-   return validWorkerStatus(result?.status)
-    ? result : {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
+   if(!validWorkerStatus(result?.status))return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
+   // Only the already independent original readback may assert custody.
+   // A callback's status string alone is not a committed original; halt
+   // subsequent paid groups, but retain verified peer results.
+   if(result.status.startsWith("ORIGINAL_BOUND")&&result.originalVerified!==true)
+    return {status:"SOURCE_ORIGINAL_UNVERIFIED_NO_REPLAY"};
+   return result;
   }));
   for(const result of done){
    if(!result)continue;

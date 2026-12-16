@@ -490,3 +490,22 @@ test("W065/F048: PRE restart reconciles a durable packet ID without repeating th
  assert.equal(recovered.outcomes.PRE_FRAGMENT_VERIFIED,1);
  assert.equal(writes,1);assert.equal(reads,2);
 });
+
+test("F003/F048: a SOURCE callback cannot claim committed original custody by status text alone",async()=>{
+ for(const alleged of ["ORIGINAL_BOUND_PRE_WORK_REGISTERED","ORIGINAL_BOUND_ENROLLMENT_PENDING"]){
+  const seen=[];
+  const result=await collectionTick({
+   readDueOriginals:async()=>["unsupported","verified-peer","later"].map(opportunityId=>({opportunityId})),
+   runOriginalOnce:async row=>{
+    seen.push(row.opportunityId);
+    return row.opportunityId==="unsupported"?{status:alleged,originalVerified:false}:
+     {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:1};
+   }
+  },{limit:3,parallelism:2,signal:signal()});
+  assert.deepEqual(seen,["unsupported","verified-peer"]);
+  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+  assert.equal(result.outcomes.SOURCE_ORIGINAL_UNVERIFIED_NO_REPLAY,1);
+  assert.equal(result.outcomes.ORIGINAL_BOUND_ENROLLMENT_PENDING,1);
+  assert.equal(result.processed,2);
+ }
+});
