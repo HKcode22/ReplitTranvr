@@ -126,3 +126,11 @@ The Recovery and Why/How registers record the UV022 PRE-proof role-step and shar
 ## December 16 — UV022 S022 direct-role session reuse candidate
 
 I261/T258 reuses an existing direct-login restricted PostgreSQL session only after the shared transaction helper receives an acknowledged COMMIT or ROLLBACK. Per-checkout identity verification remains; SET ROLE sessions, default releases and uncertain transactions are destroyed. This is a scoped session-creation reduction, not a root-cause claim. Local focused regressions pass 58/58 and the complete Node suite passes 380/380. Exact disposable PG16 backend-reuse/lost-ack behavior and complete-main hosted CI remain pending. `CURRENT_GOVERNANCE/TIERS/RECOVERY_REGISTER.md` and `SIMPLIFICATION_REGISTER.md` record this additive S022 scope; no production deployment, paid execution or scientific acceptance is claimed.
+
+## December 16 — UV022 exact CI and configurable timing candidate
+
+I261/T258 is ENG_CLOSED for the direct-role pool release boundary at `e13b33fb6f8de36fd65bc32e92616c21bc815360`; exact run [49855646023](https://github.com/HKcode22/ReplitTranvr/actions/runs/49855646023) passed authentic restricted PostgreSQL 16 job 153626497370 and complete-main offline/typecheck/build job 153626496523. The earlier PG16 run 49854302398 failed only because its test referenced a block-scoped fixture pool; the successful successor uses a dedicated restricted reader pool. No production effect occurred.
+
+I262/T259 is an offline S024/F033/W076 candidate. Focused PRE/production/signed-day tests passed 44/44; the full Node suite passed 380/380 after refreshing the manifest pins for the mutable canonical registers. The current candidate's exact hosted PG16 and complete-main run remains pending; no profile was installed and no production, provider, budget or scientific effect is claimed.
+
+Current mutable canonical blobs: RECOVERY_REGISTER `39c7470dc99b0211b9985a50999f119faedaed74`; WHY_HOW_CAUSAL_REGISTER `74baef776575d59fc132a3f4d070afce123012aa`; SIMPLIFICATION_REGISTER `ff38e588489251f7cb38c0348b76b5b377a35156`. PHASE_5B remains byte-identical to its pinned source because the governance integrity verifier allows post-relocation changes only in the four canonical tier registers; the prospective proposal is appended to the canonical S024 register instead.

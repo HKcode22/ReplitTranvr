@@ -105,8 +105,10 @@ export function bindConditionalReviewTiming(input,expected){
 }
 export function conditionalReviewFloorMs(profile,{manifestSha256,rightsSha256,protocolSha256,runDayIndex,reviewedAtMs,plannedRequestMs}){
  if(!conditionalTransitions.has(profile)||profile.manifestSha256!==manifestSha256||profile.rightsSha256!==rightsSha256||profile.protocolSha256!==protocolSha256||!Number.isSafeInteger(runDayIndex)||runDayIndex<profile.firstEligibleRunDayIndex||runDayIndex>31||!Number.isSafeInteger(reviewedAtMs)||reviewedAtMs<profile.firstRequestMs||reviewedAtMs>=profile.validUntilMs)return 900000;
+ const seconds=profile.minimumReviewLeadSeconds;
+ if(!Number.isSafeInteger(seconds)||seconds<0||Object.is(seconds,-0)||!Number.isSafeInteger(seconds*1000))return 900000;
  // The registry has the authenticated review clock; the proof issuer
  // additionally checks the actual committed SOURCE plan.
  if(plannedRequestMs!==undefined&&(!Number.isSafeInteger(plannedRequestMs)||plannedRequestMs<profile.firstRequestMs||plannedRequestMs<profile.effectiveMs||plannedRequestMs>reviewedAtMs))return 900000;
- return 300000;
+ return seconds*1000;
 }

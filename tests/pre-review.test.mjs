@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {conditionalReviewTimingPreimage} from "../scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs";
+import {compareP6ConditionalReviewTiming,conditionalReviewTimingPreimage,previewP6ConditionalReviewTimingTransition} from "../scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs";
 import {bindConditionalReviewTiming,conditionalReviewFloorMs} from "../server/collection/policy.mjs";
 import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
@@ -137,30 +137,65 @@ test("W064/W065: automatic review refuses uncommissioned roster and invalid arch
  assert.equal(next.alreadyVerified,1);assert.equal(next.unverified,2);assert.equal(issued,3);
 });
 
-test("S024 W076: actual conditional proof requires exact signed prospective timing; historical floor stays 900s",()=>{
- const f=fixture({conditional:true,lead:300}),protocol=h("fixture conditional protocol"),activeDailyPolicySha256=h("fixture daily policy");
- const permit={...f.permit,reviewedProtocolAmendmentSha256:protocol},receipt={...f.receipt,permitSha256:researchDigest(permit)};
- const now=Date.parse(f.scope.cutoffUtc)-600000,planned=f.material.plannedRequestMs,effective=planned-120000,expiry=Date.parse(f.scope.sourceExpiresAtUtc);
- const material={...f.material,observedAtUtc:iso(now)};
- const signer=generateKeyPairSync("ed25519"),activePins={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,legacyFirstRunDayIndex:5,legacyEffectiveUtc:iso(effective-86400000),validUntilUtc:iso(expiry+1000)};
- const custodyBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.conditional-review-timing-future-custody.v1",manifestSha256:permit.manifestSha256,activePolicyCommitmentSha256:activeDailyPolicySha256,observedDbClockUtc:iso(effective-1000),runDayIndex:18,genesisAbsent:true,preparedQueryCount:0,preparationOpensUtc:iso(effective+1000),firstRequestUtc:iso(planned),lastServiceWindowEndUtc:iso(now+1200000)}));
- const reviewBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.prospective-conditional-review-timing.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,futureCustodySha256:h(custodyBytes),firstEligibleRunDayIndex:18,effectiveUtc:iso(effective),validUntilUtc:iso(expiry),minimumReviewLeadSeconds:300,independentTimingReviewSha256:h("fixture reviewed timing")}));
- const prospectiveConditionalReview={reviewBytes,signature:sign(null,conditionalReviewTimingPreimage(reviewBytes),signer.privateKey),reviewerPublicKey:signer.publicKey,expectedReviewerFingerprintSha256:fingerprint(signer.publicKey),activePins,custodyBytes,expectedCustodySha256:h(custodyBytes)};
- const config={...f.config,activeDailyPolicySha256,conditionalProtocolSha256:protocol},input={permit,material,authorityWire:f.wire(receipt)};
- assert.throws(()=>createPreReviewIssuer(config)(input),/TIMING_SCOPE/);
- const signedConfig={...config,prospectiveConditionalReview},issue=createPreReviewIssuer(signedConfig);
- assert.ok(issue(input).signatureBase64);
- assert.throws(()=>issue({...input,material:{...material,observedAtUtc:iso(Date.parse(f.scope.cutoffUtc)-300000)}}),/TIMING_SCOPE/);
- assert.throws(()=>issue({...input,material:{...material,plannedRequestMs:effective-1}}),/TIMING_SCOPE/);
- for(const bad of [{activeDailyPolicySha256:h("different daily policy")},{conditionalProtocolSha256:h("different protocol")},{prospectiveConditionalReview:{...prospectiveConditionalReview,signature:Buffer.alloc(64)}}]){
-  assert.throws(()=>createPreReviewIssuer({...signedConfig,...bad})(input),/CONDITIONAL_TIMING_PROFILE_INVALID/);
+test("S024 W076/F033: authenticated prospective review lead is configurable; legacy and execution timing stay distinct",()=>{
+ const protocol=h("fixture conditional protocol"),activeDailyPolicySha256=h("fixture daily policy"),leads=[0,90,300,600,900];
+ let lastReview,lastSigner,lastActivePins,lastPermit,lastPlanned,lastExpiry,lastReviewAt,lastInput,lastConfig;const cases=[];
+ for(const seconds of leads){
+  const f=fixture({conditional:true,lead:seconds}),permit={...f.permit,reviewedProtocolAmendmentSha256:protocol},receipt={...f.receipt,permitSha256:researchDigest(permit)};
+  const cutoff=Date.parse(f.scope.cutoffUtc),planned=f.material.plannedRequestMs,effective=planned-120000,expiry=Date.parse(f.scope.sourceExpiresAtUtc),reviewAt=cutoff-seconds*1000-1;
+  const material={...f.material,observedAtUtc:iso(reviewAt)},signer=generateKeyPairSync("ed25519");
+  const activePins={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,legacyFirstRunDayIndex:5,legacyEffectiveUtc:iso(effective-86400000),validUntilUtc:iso(expiry+1000)};
+  const custodyBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.conditional-review-timing-future-custody.v1",manifestSha256:permit.manifestSha256,activePolicyCommitmentSha256:activeDailyPolicySha256,observedDbClockUtc:iso(effective-1000),runDayIndex:18,genesisAbsent:true,preparedQueryCount:0,preparationOpensUtc:iso(effective+1000),firstRequestUtc:iso(planned),lastServiceWindowEndUtc:iso(reviewAt+1200000)}));
+  const reviewBytes=Buffer.from(JSON.stringify({schema:"v39.phase6b.prospective-conditional-review-timing.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,activePolicyCommitmentSha256:activeDailyPolicySha256,futureCustodySha256:h(custodyBytes),firstEligibleRunDayIndex:18,effectiveUtc:iso(effective),validUntilUtc:iso(expiry),minimumReviewLeadSeconds:seconds,independentTimingReviewSha256:h("fixture reviewed timing "+seconds)}));
+  const prospectiveConditionalReview={reviewBytes,signature:sign(null,conditionalReviewTimingPreimage(reviewBytes),signer.privateKey),reviewerPublicKey:signer.publicKey,expectedReviewerFingerprintSha256:fingerprint(signer.publicKey),activePins,custodyBytes,expectedCustodySha256:h(custodyBytes)};
+  const preview=previewP6ConditionalReviewTimingTransition(prospectiveConditionalReview);
+  assert.equal(preview.status,"CONDITIONAL_REVIEW_TIMING_PREVIEW_NOT_ACTIVE");assert.equal(preview.productionActivation,false);
+  assert.equal(preview.profile.minimumReviewLeadSeconds,seconds);
+  const profile=bindConditionalReviewTiming(prospectiveConditionalReview,activePins),scope={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:reviewAt,plannedRequestMs:planned};
+  assert.equal(conditionalReviewFloorMs(profile,scope),seconds*1000);
+  const config={...f.config,activeDailyPolicySha256,conditionalProtocolSha256:protocol,prospectiveConditionalReview},input={permit,material,authorityWire:f.wire(receipt)},issue=createPreReviewIssuer(config);
+  assert.ok(issue(input).signatureBase64,`signed ${seconds}s review admits with 1ms beyond its exact boundary`);
+  assert.throws(()=>issue({...input,material:{...material,observedAtUtc:iso(cutoff-seconds*1000)}}),/TIMING_SCOPE/,`exact ${seconds}s boundary remains exclusive`);
+  cases.push({seconds,prospectiveConditionalReview,signer,activePins,permit,planned,expiry,reviewAt,input,config,cutoff});
+  lastReview=prospectiveConditionalReview;lastSigner=signer;lastActivePins=activePins;lastPermit=permit;lastPlanned=planned;lastExpiry=expiry;lastReviewAt=reviewAt;lastInput=input;lastConfig=config;
  }
- const profile=bindConditionalReviewTiming(prospectiveConditionalReview,activePins);
- const scope={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:now,plannedRequestMs:planned};
- assert.equal(conditionalReviewFloorMs(profile,scope),300000);
+ // The proof issuer keeps the stricter of two already authenticated bounds:
+ // the per-horizon operational timing policy and the independent review.
+ for(const [profileLead,policyLead] of [[300,600],[600,300]]){
+  const c=cases.find(x=>x.seconds===profileLead),timing=JSON.parse(c.config.timingPolicyBytes.toString("utf8"));
+  timing.reviewLeadSecondsByHorizon={"T-24h":policyLead,"T-6h":policyLead,"T-90m":policyLead};
+  const timingPolicyBytes=Buffer.from(JSON.stringify(timing)),config={...c.config,timingPolicyBytes,timingPolicySha256:h(timingPolicyBytes)},issue=createPreReviewIssuer(config);
+  assert.ok(issue({...c.input,material:{...c.input.material,observedAtUtc:iso(c.cutoff-600001)}}).signatureBase64,`the 600s stricter bound admits at 600s + 1ms (${profileLead}/${policyLead})`);
+  assert.throws(()=>issue({...c.input,material:{...c.input.material,observedAtUtc:iso(c.cutoff-600000)}}),/TIMING_SCOPE/,`the 600s stricter bound remains exclusive (${profileLead}/${policyLead})`);
+ }
+ // A missing prospective signature retains the legacy 900s floor; the
+ // historical 900/900/300 PRE execution windows are not this review lead.
+ const fallback=fixture({conditional:true,lead:0}),late={...fallback.material,observedAtUtc:iso(Date.parse(fallback.scope.cutoffUtc)-600000)};
+ assert.throws(()=>createPreReviewIssuer({...fallback.config,activeDailyPolicySha256,conditionalProtocolSha256:protocol})({permit:{...fallback.permit,reviewedProtocolAmendmentSha256:protocol},material:late,authorityWire:fallback.wire({...fallback.receipt,permitSha256:researchDigest({...fallback.permit,reviewedProtocolAmendmentSha256:protocol})})}),/TIMING_SCOPE/);
+ for(const seconds of [-1,1.5,Number.MAX_SAFE_INTEGER]){
+  const reviewBytes=Buffer.from(JSON.stringify({...JSON.parse(lastReview.reviewBytes.toString("utf8")),minimumReviewLeadSeconds:seconds}));
+  const invalid={...lastReview,reviewBytes,signature:sign(null,conditionalReviewTimingPreimage(reviewBytes),lastSigner.privateKey)};
+  assert.throws(()=>previewP6ConditionalReviewTimingTransition(invalid),/HOLD_P6_CONDITIONAL_REVIEW_TIMING_REVIEW_SCOPE/);
+ }
+ const negativeZeroBytes=Buffer.from(lastReview.reviewBytes.toString("utf8").replace('"minimumReviewLeadSeconds":900','"minimumReviewLeadSeconds":-0'));
+ const negativeZero={...lastReview,reviewBytes:negativeZeroBytes,signature:sign(null,conditionalReviewTimingPreimage(negativeZeroBytes),lastSigner.privateKey)};
+ assert.throws(()=>previewP6ConditionalReviewTimingTransition(negativeZero),/HOLD_P6_CONDITIONAL_REVIEW_TIMING_REVIEW_SCOPE/);
+ for(const bad of [{activeDailyPolicySha256:h("different daily policy")},{conditionalProtocolSha256:h("different protocol")},{prospectiveConditionalReview:{...lastReview,signature:Buffer.alloc(64)}}]){
+  assert.throws(()=>createPreReviewIssuer({...lastConfig,...bad})(lastInput),/CONDITIONAL_TIMING_PROFILE_INVALID/);
+ }
+ const profile=bindConditionalReviewTiming(lastReview,lastActivePins),scope={manifestSha256:lastPermit.manifestSha256,rightsSha256:lastPermit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:lastReviewAt,plannedRequestMs:lastPlanned};
+ assert.equal(conditionalReviewFloorMs(profile,scope),900000);
  assert.equal(conditionalReviewFloorMs(profile,{...scope,runDayIndex:17}),900000);
  assert.equal(conditionalReviewFloorMs({...profile},scope),900000);
- assert.equal(conditionalReviewFloorMs(profile,{...scope,reviewedAtMs:expiry}),900000);
+ assert.equal(conditionalReviewFloorMs(profile,{...scope,reviewedAtMs:lastExpiry}),900000);
  const nativeF=fixture({lead:300});
- assert.ok(createPreReviewIssuer({...nativeF.config,prospectiveConditionalReview})({permit:nativeF.permit,material:nativeF.material,authorityWire:nativeF.wire()}).signatureBase64);
+ assert.ok(createPreReviewIssuer({...nativeF.config,prospectiveConditionalReview:lastReview})({permit:nativeF.permit,material:nativeF.material,authorityWire:nativeF.wire()}).signatureBase64);
+ const cutoff=Date.parse("2026-12-16T00:00:00.000Z"),geometry=compareP6ConditionalReviewTiming({observedUtc:iso(cutoff-60000),cutoffUtc:iso(cutoff),sourceExpiresAtUtc:iso(cutoff+3600000)});
+ assert.equal(geometry.remainingMilliseconds,60000);assert.equal(geometry.cutoffLive,true);
+ assert.deepEqual(geometry.reviewLeadGeometry,{0:true,90:false,300:false,600:false,900:false});
+ const expiryLimited=compareP6ConditionalReviewTiming({observedUtc:iso(cutoff-300000),cutoffUtc:iso(cutoff+3600000),sourceExpiresAtUtc:iso(cutoff-210000)});
+ assert.equal(expiryLimited.remainingMilliseconds,90000);assert.equal(expiryLimited.sourceLive,true);
+ assert.deepEqual(expiryLimited.reviewLeadGeometry,{0:true,90:false,300:false,600:false,900:false});
+ const expired=compareP6ConditionalReviewTiming({observedUtc:iso(cutoff),cutoffUtc:iso(cutoff+3600000),sourceExpiresAtUtc:iso(cutoff)});
+ assert.equal(expired.sourceLive,false);assert.equal(expired.cutoffLive,true);assert.ok(Object.values(expired.reviewLeadGeometry).every(x=>x===false));
 });
