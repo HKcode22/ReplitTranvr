@@ -8,10 +8,45 @@ const issued=(kind,items)=>Object.defineProperty({
  status:kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",
  selected:items.length,issued:items.length,unverified:0,providerCalls:0,databaseWrites:0
 },"privateWires",{value:items,enumerable:false});
+const proof=(items,status="PRE_REVIEW_SWEEP_COMPLETE")=>Object.defineProperty({
+ status,selected:items.length,issued:items.length,unverified:0,rejected:0,providerCalls:0,databaseWrites:0
+},"privateProofs",{value:items,enumerable:false});
 const makePort=run=>{let closed=0,calls=0;return {
  port:{run:async(...args)=>{calls++;return run(...args)},close:async()=>{closed++}},
  counts:()=>({closed,calls})
 }};
+test("F026/F048 W064/W065 C009: PRE proof issuer keeps field-proof handoff private and role-local",async()=>{
+ const item={kind:"PRE_PROOF",permit:{flightInstanceId:"opaque-flight"},wire:{payloadBase64:"proof-wire",signatureBase64:"proof-signature"}};
+ const x=proof([item]),{port,counts}=makePort(()=>x);
+ const r=await executeUv022ScientificRoleStep({mode:"ISSUE_PRE_PROOF",port,limit:2,signal:sig()});
+ assert.equal(r.issued,1);assert.deepEqual(r.privateProofs,[item]);
+ assert.equal(JSON.stringify(r).includes("proof-wire"),false);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});
+test("F026/F048 W064/W065 S019 C009: PRE proof publisher uses one bounded exact batch and emits no proof bytes",async()=>{
+ const items=[
+  {kind:"PRE_PROOF",permit:{flightInstanceId:"opaque-1"},wire:{payloadBase64:"proof-1",signatureBase64:"sig-1"}},
+  {kind:"PRE_PROOF",permit:{flightInstanceId:"opaque-2"},wire:{payloadBase64:"proof-2",signatureBase64:"sig-2"}}
+ ],seen=[];
+ const {port,counts}=makePort(entries=>{seen.push(entries);return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:2,insertAttempts:2,unverified:0,rejected:0}});
+ const r=await executeUv022ScientificRoleStep({mode:"PUBLISH_PRE_PROOF",port,issuerReceipt:proof(items),limit:3,signal:sig()});
+ assert.equal(r.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");assert.equal(r.published,2);assert.equal(r.insertAttempts,2);
+ assert.equal(JSON.stringify(r).includes("proof-1"),false);assert.equal(seen.length,1);assert.equal(seen[0].length,2);
+ assert.deepEqual(seen[0].map(x=>x.mode),["PUBLISH","PUBLISH"]);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});
+test("F026/F048 W064/W065: PRE proof malformed or partial issuer state cannot reach immutable publication",async()=>{
+ const {port,counts}=makePort(()=>{throw Error("publisher must not run")});
+ const held=await executeUv022ScientificRoleStep({mode:"PUBLISH_PRE_PROOF",port,
+  issuerReceipt:proof([],"PRE_REVIEW_SWEEP_PARTIAL"),limit:2,signal:sig()});
+ assert.equal(held.status,"PRE_REVIEW_ISSUER_HOLD");assert.deepEqual(counts(),{closed:1,calls:0});
+ const bad=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0,providerCalls:0,databaseWrites:0},
+  "privateProofs",{value:[],enumerable:false});
+ const other=makePort(()=>bad);
+ await assert.rejects(executeUv022ScientificRoleStep({mode:"ISSUE_PRE_PROOF",port:other.port,limit:2,signal:sig()}),/UV022_SCIENTIFIC_ROLE_ISSUER_RESULT/);
+ assert.deepEqual(other.counts(),{closed:1,calls:1});
+});
+
 test("W068/S039: independent issuer exposes only an opaque, non-enumerable private handoff",async()=>{
  const item=wire(1,true),x=issued("PRE_ATTESTATION",[item]),{port,counts}=makePort(()=>x);
  const r=await executeUv022ScientificRoleStep({mode:"ISSUE_DETACHED_PRE_ATTESTATION",port,limit:2,signal:sig()});

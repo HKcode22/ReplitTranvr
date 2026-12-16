@@ -166,6 +166,14 @@ test("C009/F048: detached reviewer and publisher step environments cannot share 
  assert.equal(allowed({...pub,AERODATABOX_API_KEY:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed({...issuer,POST_SCOPED_URL:""},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed(issuer,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
+ const preProofIssuer={...base,DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"fixture"};
+ const preProofPublisher={...base,DAY_READER_URL:"fixture",PUBLISHER_URL:"fixture"};
+ assert.equal(allowed(preProofIssuer,"ISSUE_PRE_PROOF"),true);
+ assert.equal(allowed(preProofPublisher,"PUBLISH_PRE_PROOF"),true);
+ assert.equal(allowed({...preProofIssuer,POST_SCOPED_URL:"fixture"},"ISSUE_PRE_PROOF"),false);
+ assert.equal(allowed({...preProofIssuer,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_PRE_PROOF"),false);
+ assert.equal(allowed({...preProofPublisher,SOURCE_READ_URL:"fixture"},"PUBLISH_PRE_PROOF"),false);
+ assert.equal(allowed({...preProofPublisher,P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"fixture"},"PUBLISH_PRE_PROOF"),false);
  const post={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
   DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",FRAGMENT_READER_URL:"fixture",P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"};
  assert.equal(allowed(post,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),true);

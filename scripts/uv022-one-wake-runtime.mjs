@@ -5,7 +5,7 @@
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort,snapshotProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort,openRoleBoundPreReviewPort,snapshotProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
 const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 
@@ -61,8 +61,11 @@ export async function executeUv022ProtectedOneWake({planBase64,planSha256,actual
  return runRoleBoundOneWake({plan,env,actualCodeSha,inputs:selected,signal,sessionDeadlineMs,report});
 }
 
+const preReviewWorkflows=Object.freeze(["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"]);
 const reviewRoleScopes=Object.freeze({
- ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"],roles:["DAY_READER","SOURCE_READ","POST_SCOPED"]}),
+ ISSUE_PRE_PROOF:Object.freeze({workflows:preReviewWorkflows,roles:["DAY_READER","SOURCE_READ"],preReviewRole:"proof"}),
+ PUBLISH_PRE_PROOF:Object.freeze({workflows:preReviewWorkflows,roles:["DAY_READER","REVIEW_PUBLISHER"],preReviewRole:"publisherBatch"}),
+ ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:preReviewWorkflows,roles:["DAY_READER","SOURCE_READ","POST_SCOPED"]}),
  PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
  ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","SOURCE_READ","FRAGMENT_READER"]}),
  PUBLISH_DETACHED_SETTLEMENT:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]})
@@ -86,7 +89,7 @@ export function protectedReviewEnvironmentApproved({env,code,mode,roles}){
  // Reuse the names of the existing protected PRE proof and POST outcome
  // signer steps. Do not invent an extra UV022 key name or expose a key to
  // the independent publisher.
- const issuerKey=mode==="ISSUE_DETACHED_PRE_ATTESTATION"?"P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64":
+ const issuerKey=["ISSUE_PRE_PROOF","ISSUE_DETACHED_PRE_ATTESTATION"].includes(mode)?"P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64":
   mode==="ISSUE_DETACHED_SETTLEMENT_SWEEP"?"P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64":null;
  if(issuerKey&&(!env[issuerKey]||privateKeyEntries.some(([k])=>k!==issuerKey)))return false;
  return true;
@@ -107,7 +110,10 @@ export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input
  openedReviewRole=true;
  // Even if commissioning fails, the role process cannot turn into a
  // different signer or writer. The existing owner must close it.
- return openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal});
+ const cfg=reviewRoleScopes[mode];
+ return cfg.preReviewRole?
+  openRoleBoundPreReviewPort({plan,env,actualCodeSha,role:cfg.preReviewRole,input,signal}):
+  openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal});
 }
 
 // No free-running CLI; this module must only be invoked from the existing
