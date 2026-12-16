@@ -8,6 +8,11 @@ import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
+ // One classification for the bounded one-wake and the continuous loop.
+ // A due peer still held, an unreconciled original or remaining retention
+ // inventory is not an empty/complete wake; other lanes can still progress.
+ export const unresolvedWorkerStatus=x=>validWorkerStatus(x)&&
+  /NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|HELD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED|RECONCILIATION|REMAINS/.test(x);
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
 export async function retentionTick(port,lane,{limit,maxBatches}){
@@ -62,7 +67,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // peer, contradictory empty census or incomplete publication. A verified
   // clean subsequent tick may supersede a transient read-only failure.
   pendingResultHold=validWorkerStatus(result?.status)&&(
-   /PARTIAL|_HOLD|_UNAVAILABLE|_UNVERIFIED|_INVALID|_REQUIRED/.test(result.status)||
+   unresolvedWorkerStatus(result.status)||
    ["unverified","rejected","invalid","unacknowledgedOutcomes"].some(k=>positive(result[k]))||
    result.deletionStopUnresolved===true||
    (result.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(result[k])))

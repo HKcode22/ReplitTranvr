@@ -357,3 +357,18 @@ test("S019: later independently clean review tick clears transient partial witho
  assert.equal(result.POST_REVIEW.status,"LANE_STOPPED");
  assert.equal(result.PRE_ATTEST.status,"LANE_STOPPED");
 });
+
+test("S019/S040: held SOURCE selection, deferred scientific review and remaining deletion are unresolved at session end",async()=>{
+ const {runCollectorLanes,unresolvedWorkerStatus}=await import("../server/collection/worker.mjs");
+ for(const status of ["SOURCE_SIGNED_SELECTION_HELD","PRE_DEFERRED_RECONCILIATION","RETENTION_REMAINS"]){
+  assert.equal(unresolvedWorkerStatus(status),true);
+  const stop=new AbortController();
+  const out=await runCollectorLanes({signal:stop.signal,wait:async()=>{},lanes:{
+   SOURCE:{intervalMs:100,tick:async()=>({status,dueCount:2})},
+   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
+  },report:(name)=>{if(name==="SOURCE")stop.abort()}});
+  assert.equal(out.SOURCE.status,"LANE_HOLD_RECONCILIATION_REQUIRED",status);
+ }
+ assert.equal(unresolvedWorkerStatus("SOURCE_WAITING_FOR_PACING"),false);
+ assert.equal(unresolvedWorkerStatus("NO_DUE_WORK"),false);
+});

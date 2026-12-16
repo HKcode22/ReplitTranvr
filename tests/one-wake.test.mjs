@@ -197,3 +197,22 @@ test("F015/S040: cleared final retention census must not erase an earlier hard d
  assert.equal(output.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
  assert.equal(output.releaseReady,false);
 });
+
+test("F003/F026/F015: held signed SOURCE selection and remaining scientific or retention work cannot become clean one-wake receipts",async()=>{
+ const cases=[
+  ["SOURCE",{status:"SOURCE_SIGNED_SELECTION_HELD",selected:0,dueCandidates:2,unverified:2}],
+  ["PRE",{status:"PRE_DEFERRED_RECONCILIATION",deferred:1}],
+  ["PRIMARY_RETENTION",{status:"RETENTION_REMAINS",dueCount:4,hardOverdue:0,foreignHardOverdue:0}]
+ ];
+ for(const [name,receipt] of cases){
+  let peers=0;
+  const r=await runOneWakeLanes({signal:signal(),lanes:{
+   PREPARE:{tick:async()=>{peers++;return {status:"ENROLLMENT_TICK_COMPLETE",newlyRegistered:1}}},
+   [name]:{tick:async()=>receipt}
+  }});
+  assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED",name);
+  assert.equal(r.lanes[name].status,receipt.status,name);
+  assert.equal(r.lanes.PREPARE.newlyRegistered,1);
+  assert.equal(peers,1);
+ }
+});
