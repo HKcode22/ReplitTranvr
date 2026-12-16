@@ -10,6 +10,8 @@ For a historical source's original relative links, open its exact [immutable loc
 
 ## Verbatim originals underlying current reading copies
 
+- [Original Packet A custody design before multiline link repair](ORIGINAL_SOURCE_PACKET_A_SOURCE_CUSTODY_DESIGN.md)
+
 These remain **exact original bytes**; their matching current versions differ only in hyperlink destinations.
 
 - [Original AMENDMENT_E_CANONICAL.md](ORIGINAL_SOURCE_AMENDMENT_E_CANONICAL.md)

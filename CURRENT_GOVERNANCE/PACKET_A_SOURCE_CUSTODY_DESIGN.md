@@ -4,7 +4,7 @@
 for the immutable Phase 5 freeze, and not a Phase 6 paid GO.**
 
 The implementation companion is [the second retention / Phase 7 derived
-release packet](2026-11-19_PHASE6_SECOND_RETENTION_PHASE7_DERIVED_RELEASE_PACKET.md)
+release packet](https://github.com/HKcode22/ReplitTranvr/blob/7c17d960b1188ae5ef48dc0cb3021007d9402016/data-collection/phase5/2026-11-19_PHASE6_SECOND_RETENTION_PHASE7_DERIVED_RELEASE_PACKET.md)
 and its strict packet validator. This draft remains the design rationale; the
 companion is the enforceable field/row/packet boundary.
 
