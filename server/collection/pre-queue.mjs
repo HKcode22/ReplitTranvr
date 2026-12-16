@@ -315,7 +315,7 @@ export function isIndependentPreflightOnlyHold(report){
  report.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY"&&
  int(report.preflightHeld,1,96)&&int(report.claimed,0,2)&&report.verified===report.claimed&&
  Array.isArray(report.results)&&report.results.length===report.claimed&&
- report.results.every(x=>x?.result==="VERIFIED_ON_TIME"&&typeof x.taskId==="string"&&/^[0-9]{1,24}$/.test(x.taskId)&&x.confirmedStage14SerializationAbort===undefined&&x.confirmedStage14IdentityLockAbort===undefined)&&
+ Array.from(report.results).every(x=>x?.result==="VERIFIED_ON_TIME"&&typeof x.taskId==="string"&&/^[0-9]{1,24}$/.test(x.taskId)&&x.confirmedStage14SerializationAbort===undefined&&x.confirmedStage14IdentityLockAbort===undefined)&&
  new Set(report.results.map(x=>x.taskId)).size===report.claimed&&
  Array.isArray(report.reaped)&&report.reaped.length===0&&report.providerCalls===0&&report.paidProviderCalls===0&&report.tasksEnqueued===0&&report.independentScientificFreezeGranted===false&&report.phase6PaidGoGrantedByTick===false;
 }

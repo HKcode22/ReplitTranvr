@@ -276,7 +276,7 @@ test("F026/F048: only a fully accounted pre-claim proof hold can leave independe
  const base={schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",preflightHeld:2,claimed:1,verified:1,results:[{taskId:"12",result:"VERIFIED_ON_TIME"}],reaped:[],providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
  assert.equal(isIndependentPreflightOnlyHold(base),true);
  assert.equal(isIndependentPreflightOnlyHold({...base,claimed:0,verified:0,results:[]}),true);
- for(const bad of [{preflightHeld:0},{preflightHeld:97},{verified:0},{reaped:[{}]},{results:[{taskId:"12",result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"}]},{results:[{...base.results[0],confirmedStage14SerializationAbort:true}]},{claimed:2,verified:2,results:[base.results[0],base.results[0]]},{providerCalls:1},{phase6PaidGoGrantedByTick:true}]){
+ for(const bad of [{results:Array(1)},{preflightHeld:0},{preflightHeld:97},{verified:0},{reaped:[{}]},{results:[{taskId:"12",result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"}]},{results:[{...base.results[0],confirmedStage14SerializationAbort:true}]},{claimed:2,verified:2,results:[base.results[0],base.results[0]]},{providerCalls:1},{phase6PaidGoGrantedByTick:true}]){
   assert.equal(isIndependentPreflightOnlyHold({...base,...bad}),false);
  }
 });
