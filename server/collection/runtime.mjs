@@ -28,7 +28,7 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,post,pos
   return {SOURCE:createProductionSourceLane({...source,runtime,signal})};
  });
  // Construction faults in either nonpaid worker must not disable its peer.
- if(prepare!==undefined||pre!==undefined)install(["PREPARE"],()=>createProductionPreLanes({...((prepare===undefined)?pre:prepare),signal},["PREPARE"]));
+ if(prepare!==undefined)install(["PREPARE"],()=>createProductionPreLanes({...prepare,signal},["PREPARE"]));
  if(pre!==undefined)install(["PRE"],()=>createProductionPreLanes({...pre,signal},["PRE"]));
  // Same supervisor; optional review cannot gate paid SOURCE or base PRE.
  if(preReview!==undefined)install(["PRE_REVIEW"],()=>({PRE_REVIEW:{intervalMs:preReview.intervalMs,tick:preReview.createTick(signal)}}));
