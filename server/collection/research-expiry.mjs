@@ -47,12 +47,18 @@ export async function readP7ExpiryStatus(reader){
   return {value:{observedAtUtc:new Date(Math.max(at,linksAt)).toISOString(),liveLinks:l.liveLinks,dueLinks:Math.max(l.dueLinks,s.dueLinks),dueNextHour:l.dueNextHour,dueBundles:s.dueBundles,dueFragments:s.dueFragments,liveLinksOnDueFragments:s.liveLinksOnDueFragments}};
  });
 }
-async function sweep(writer,limit,signal){
+async function sweep(writer,limit,signal,{linksDue,researchDue,preferLinks}){
  return transaction(writer,false,async c=>{
   need(!signal.aborted,"STOPPED_BEFORE_SWEEP");
-  const l=one(await c.query("SELECT phase7_private.sweep_due_pre_links_v39($1::integer) n",[limit])).n;
-  const out=one(await c.query("SELECT * FROM phase7_private.sweep_due_research_outputs_v39($1::integer)",[limit]));
-  need(count(l)&&l<=limit&&count(out.bundle_rows)&&count(out.fragment_rows)&&out.bundle_rows+out.fragment_rows<=limit,"BOUNDED_SWEEP_COUNTS");
+  // The two existing SQL functions share ONE total deletion budget. Giving
+  // both the full limit can exceed it and roll back every busy cleanup wake.
+  // Divide live mixed backlogs fairly; rotate the single-slot case.
+  const linkLimit=!linksDue?0:!researchDue?limit:limit===1?(preferLinks?1:0):Math.max(1,Math.floor(limit/2));
+  const researchLimit=researchDue?limit-linkLimit:0;
+  const l=linkLimit?one(await c.query("SELECT phase7_private.sweep_due_pre_links_v39($1::integer) n",[linkLimit])).n:0;
+  need(count(l)&&l<=linkLimit,"BOUNDED_LINK_SWEEP");
+  const out=researchLimit?one(await c.query("SELECT * FROM phase7_private.sweep_due_research_outputs_v39($1::integer)",[researchLimit])):{bundle_rows:0,fragment_rows:0};
+  need(count(out.bundle_rows)&&count(out.fragment_rows)&&out.bundle_rows+out.fragment_rows<=researchLimit&&l+out.bundle_rows+out.fragment_rows<=limit,"BOUNDED_SWEEP_COUNTS");
   // Once the transaction started, finish its atomic due-only operation.
   // The caller must read it back even when shutdown is requested.
   return {commit:true,value:{links:l,bundles:out.bundle_rows,fragments:out.fragment_rows}};
@@ -68,7 +74,8 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
  const started=performance.now();
  for(let i=0;i<maxBatches&&!signal.aborted&&performance.now()-started<maxDurationMs&&due(after)>0;i++){
   need(after.liveLinksOnDueFragments===0,"UNEXPECTED_LIVE_LINK");
-  const q=await sweep(writer,limit,signal);
+  const q=await sweep(writer,limit,signal,{linksDue:after.dueLinks>0,
+   researchDue:after.dueBundles+after.dueFragments>0,preferLinks:i%2===0});
   // No second sweep unless the independent aggregate reader completed.
   // An unknown commit/readback throws; the existing owner reports HOLD.
   const next=await readP7ExpiryStatus(reader);

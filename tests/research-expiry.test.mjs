@@ -2,8 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
-const fixture=({backlog=3,unknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false}={})=>{
- const controller=new AbortController();let due=backlog,commits=0,sweeps=0,reads=0,writerOpens=0;
+const fixture=({backlog=3,links=0,unknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false}={})=>{
+ const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0;
  const pool=read=>({connect:async()=>{
   if(!read)writerOpens++;
   return {release(){},query:async(sql,args)=>{
@@ -11,9 +11,9 @@ const fixture=({backlog=3,unknown=false,publicGrant=false,clockRegression=false,
    if(sql.startsWith("SELECT x.sig"))return {rowCount:4,rows:args[0].map((sig,i)=>({sig,ok:read?i<2:i>=2,public_execute:publicGrant&&i===0,definer:true}))};
    if(sql.startsWith("SELECT phase7_private.pre_link_expiry_status")){
     reads++;const at=new Date(Date.UTC(2026,11,16,0,0,clockRegression?-reads:reads)).toISOString(),base={observedAtUtc:at,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
-    return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks:0,dueNextHour:0},research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks:0,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
+    return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks,dueNextHour:0},research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
    }
-   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;return {rowCount:1,rows:[{n:0}]}}
+   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;const n=Math.min(dueLinks,args[0]);dueLinks-=n;return {rowCount:1,rows:[{n}]}}
    if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]}}
    if(sql==="COMMIT"){commits++;if(abortOnCommit)controller.abort();if(unknown)throw Error("unknown")}
    return {rowCount:0,rows:[]};
@@ -25,7 +25,7 @@ test("F015/S040: research expiry reuses due-only SQL, independent readback for e
  const f=fixture();const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:2});
  assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.equal(r.deletedBundles,3);assert.equal(r.after.dueBundles,0);
  assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
- assert.deepEqual(f.counts(),{commits:2,sweeps:2,reads:3,writerOpens:3});
+ assert.deepEqual(f.counts(),{commits:2,sweeps:0,reads:3,writerOpens:3});
 });
 test("research verify-only never opens writer; empty apply authenticates writer",async()=>{
  const f=fixture({backlog:0});const v=await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY");assert.equal(v.status,"P7_EXPIRY_VERIFY_ONLY_NO_GO");assert.equal(v.initialHardOverdue,0);assert.equal(v.hardOverdue,0);assert.equal(v.deadlineEvidenceHold,false);assert.equal(f.counts().writerOpens,0);
@@ -45,4 +45,22 @@ test("owner cancellation after commit still reads back the acknowledged batch an
 test("F015/S040: verify-only preserves the observed expiry deadline concern without deleting",async()=>{
  const f=fixture({backlog:2});const r=await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY");
  assert.equal(r.initialHardOverdue,2);assert.equal(r.hardOverdue,2);assert.equal(r.deadlineEvidenceHold,true);assert.equal(r.deletedBundles,0);assert.equal(f.counts().writerOpens,0);
+});
+
+test("F015/S040: shared Phase7 batch budget fairly advances due links and research without rollback",async()=>{
+ const f=fixture({backlog:3,links:3});
+ const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:2,maxBatches:6});
+ assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");
+ assert.equal(r.deletedLinks,3);assert.equal(r.deletedBundles,3);
+ assert.equal(r.initialHardOverdue,6);assert.equal(r.hardOverdue,0);
+ assert.equal(r.deadlineEvidenceHold,true,"late cleanup must retain its deadline incident");
+ assert.deepEqual(f.counts(),{commits:3,sweeps:3,reads:4,writerOpens:4});
+});
+test("F015/S040: one-slot mixed expiry alternates peers rather than indefinitely starving a lane",async()=>{
+ const f=fixture({backlog:2,links:2});
+ const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:1,maxBatches:6});
+ assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");
+ assert.equal(r.deletedLinks,2);assert.equal(r.deletedBundles,2);
+ assert.equal(r.after.dueLinks,0);assert.equal(r.after.dueBundles,0);
+ assert.deepEqual(f.counts(),{commits:4,sweeps:2,reads:5,writerOpens:5});
 });
