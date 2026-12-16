@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -401,4 +401,31 @@ test("W076/S024: later PRE execution discovery honors the exact prospective earl
  assert.equal((await open({prospectiveTiming}).readReviewedEntries(opts)).length,2);
  route.notBeforeUtc=iso(T+1000);
  assert.equal((await open({prospectiveTiming}).readReviewedEntries(opts)).length,0);
+});
+
+test("S019/F034: signed SOURCE page isolation preserves verified peers without first-match duplicated paid requests",()=>{
+ const first=hash("source query on independently admitted day one"),other=hash("other verified source query");
+ const selectedAt=iso(T),later=iso(T+50),earlier=iso(T-1);
+ const entry=id=>({opportunityId:id,binding:{physicalRequestSha256:id}});
+ const page=(items,at=later)=>({status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:at,
+  privateEntries:items.map(entry),heldShards:0,conflictingMembers:0}});
+ const results=[
+  {status:"rejected",reason:Error("fixture other day unavailable")},
+  page([first,other]),
+  page([first]),
+  page([hash("clock regression must stay held")],earlier)
+ ];
+ const outcome=reconcileAuthenticatedSourcePages(results,selectedAt);
+ assert.equal(outcome.unavailableDays,2);
+ assert.equal(outcome.conflicts,1);
+ assert.equal(outcome.verified.has(first),false,"duplicate original cannot be paid");
+ assert.equal(outcome.verified.has(other),true,"independent verified peer survives");
+ assert.equal(outcome.verified.size,1);
+ assert.equal(outcome.observedMs,T+50);
+ const invalid=reconcileAuthenticatedSourcePages([page([{bogus:true}].map(()=>first)).value?{
+  status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:later,
+   privateEntries:[{opportunityId:first,binding:{physicalRequestSha256:other}}],heldShards:0,conflictingMembers:0}
+ }:null],selectedAt);
+ assert.equal(invalid.unavailableDays,1);
+ assert.equal(invalid.verified.size,0);
 });

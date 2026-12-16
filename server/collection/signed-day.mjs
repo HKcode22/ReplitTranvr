@@ -759,16 +759,10 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
      const byDay=new Map();
      for(const x of due.privateCandidates){if(!byDay.has(x.runDayIndex))byDay.set(x.runDayIndex,[]);byDay.get(x.runDayIndex).push(x);}
      const all=await Promise.allSettled([...byDay].map(([runDayIndex,candidates])=>readProductionSignedSourceBatch({pool:readerPool,trust:t,runDayIndex,scope:s,candidates})));
-     const verified=new Map();
-     observedMs=utc(due.observedDbClockUtc);
-     for(const a of all){
-      if(a.status!=="fulfilled"||a.value.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue;}
-      const at=utc(a.value.observedDbClockUtc);
-      need(at>=utc(due.observedDbClockUtc),"SOURCE_WAKE_CLOCK_REGRESSION");
-      observedMs=Math.max(observedMs,at);
-      heldShards+=a.value.heldShards;conflicts+=a.value.conflictingMembers;
-      for(const x of a.value.privateEntries){need(!verified.has(x.opportunityId),"SOURCE_CROSS_DAY_DUPLICATE");verified.set(x.opportunityId,x);}
-     }
+     const pages=reconcileAuthenticatedSourcePages(all,due.observedDbClockUtc);
+     const {verified}=pages;
+     observedMs=pages.observedMs;unavailableDays=pages.unavailableDays;
+     heldShards=pages.heldShards;conflicts=pages.conflicts;
      const ordered=due.privateCandidates.flatMap(x=>{
       const child=verified.get(x.queryDigestSha256);return child?[{...child,state:x.state}]:[];
      });authenticated=ordered.length;
@@ -805,6 +799,35 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
  }});
 }
 
+
+// The signed-day batch and the due selector share the one physical request
+// digest. Keep verified days independent: a failed or clock-regressed day
+// cannot erase unrelated eligible peers, while a duplicate physical identity
+// cannot silently select a first-match original. This is read-only.
+export function reconcileAuthenticatedSourcePages(results,initialClockUtc){
+ need(Array.isArray(results)&&typeof initialClockUtc==="string","SOURCE_PAGE_SCOPE");
+ const earliest=utc(initialClockUtc),verified=new Map(),ambiguous=new Set();
+ let observedMs=earliest,unavailableDays=0,heldShards=0,conflicts=0;
+ for(const page of results){
+  const v=page?.status==="fulfilled"?page.value:null;
+  if(v?.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue}
+  let at;
+  try{at=utc(v.observedDbClockUtc)}catch{unavailableDays++;continue}
+  if(at<earliest||!Array.isArray(v.privateEntries)||v.privateEntries.some(x=>!sha(x?.opportunityId)||x?.binding?.physicalRequestSha256!==x.opportunityId)){
+   unavailableDays++;continue;
+  }
+  observedMs=Math.max(observedMs,at);
+  heldShards+=v.heldShards;
+  conflicts+=v.conflictingMembers;
+  for(const x of v.privateEntries){
+   const key=x.opportunityId;
+   if(ambiguous.has(key))continue;
+   if(verified.has(key)){verified.delete(key);ambiguous.add(key);conflicts++;continue}
+   verified.set(key,x);
+  }
+ }
+ return {verified,observedMs,unavailableDays,heldShards,conflicts};
+}
 
 // Existing V0106 immutable signed-review transport: common exact custody
 // for lane receipts and field proofs. No separate archive or storage table.
