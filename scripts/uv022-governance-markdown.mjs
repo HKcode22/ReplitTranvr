@@ -5,9 +5,9 @@ export const markdownHrefDestinations=text=>[...text.matchAll(markdownLink)].map
 export const maskMarkdownHrefDestinations=text=>text.replace(markdownLink,(_link,label)=>"["+label+"](URL)");
 
 // Audit every current Markdown page, including all scoped references and tiers.
-// Historical source bytes intentionally preserve old relative paths; their
+// Historical and exact main source bytes preserve old relative paths; their
 // navigation README is current and must still be checked.
 export const governanceLinkAuditPages=paths=>[
  "README.md","GOVERNANCE.md","AGENTS.md",
- ...paths.filter(p=>p.endsWith(".md")&&(!p.startsWith("HISTORY/")||p==="HISTORY/README.md")).sort().map(p=>"CURRENT_GOVERNANCE/"+p)
+ ...paths.filter(p=>p.endsWith(".md")&&(!p.startsWith("HISTORY/")||p==="HISTORY/README.md")&&(!p.startsWith("SOURCE_LIBRARY/")||p==="SOURCE_LIBRARY/README.md")).sort().map(p=>"CURRENT_GOVERNANCE/"+p)
 ];

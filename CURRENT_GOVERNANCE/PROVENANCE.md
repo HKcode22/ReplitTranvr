@@ -114,3 +114,7 @@ The four substantive append-only registers were **not rewritten as scientific pl
 - [TIERS/WHY_HOW_CAUSAL_REGISTER.md](TIERS/WHY_HOW_CAUSAL_REGISTER.md) — 6 link destinations; [verbatim original](HISTORY/ORIGINAL_SOURCE_TIERS_WHY_HOW_CAUSAL_REGISTER.md) `81af1f8154ca9c95e1dab7fb13e11a94e0a73bb5`; current link-repaired blob `83629d07e09f02f28806e0621b4b57c24b361a1c`.
 - [TIERS/SIMPLIFICATION_REGISTER.md](TIERS/SIMPLIFICATION_REGISTER.md) — 85 link destinations; [verbatim original](HISTORY/ORIGINAL_SOURCE_TIERS_SIMPLIFICATION_REGISTER.md) `3005f61d1b77a38b84981b0d9fa46ec6f84404a7`; current link-repaired blob `8715acb832e4853d3038e30d8ce84aa727540b7b`.
 - [TIERS/REPAIR_RELEASE_REGISTER.md](TIERS/REPAIR_RELEASE_REGISTER.md) — 10 link destinations; [verbatim original](HISTORY/ORIGINAL_SOURCE_TIERS_REPAIR_RELEASE_REGISTER.md) `1be7a515c95aa6c43c2b404a6e1d0c86f55a6d64`; current link-repaired blob `53472a0ccf2dc3d3628ff5e972d74cfc7d778bc9`.
+
+## Detailed source restoration from exact main
+
+The [source library](SOURCE_LIBRARY/README.md) lists the full original paths and exact pinned main revision for every restored detailed document, including the [Packet A/B field-preservation correction](REFERENCE/PACKET_AB_FIELD_PRESERVATION_CORRECTION.md). Each new entry in MANIFEST has its own `sourceCommit` and unchanged Git blob SHA. The original internal relative links inside SOURCE_LIBRARY are preserved rather than silently rewritten; the current library index is link-checked. No existing signed source, current governing requirement or tier ledger was replaced.

@@ -12,6 +12,7 @@
 | [Phase6B flexible continuation](PHASE6B_FLEXIBILITY_DECISION.md), [scientific recovery goal](SCIENTIFIC_RECOVERY_GOAL.md) | **OWNER_DIRECTION:** prospective collection flexibility; never rewrite elapsed signed periods. |
 | [TIERS](TIERS/README.md) | **LIVE REGISTER LOCATION:** canonical F/W/H/I/T/C/S + closure matrix and UV register. |
 | [REFERENCE](REFERENCE/README.md) | **SCOPED EVIDENCE:** prior scientific freeze, terms, owner approvals, field parity, guides. |
+| [SOURCE_LIBRARY](SOURCE_LIBRARY/README.md) | **MAIN_SOURCE_REFERENCE:** detailed original main documents, comparison baselines, dated implementation reviews and proposals; exact bytes, no automatic supersession or current activation. |
 | [HISTORY](HISTORY/README.md) | **HISTORICAL/PROPOSED:** A/B/C/D1/D2, unadopted E and old checkpoints. Not an additional controller or live authority. |
 
 **No claim made here:** current paid authorization, remaining budget, production roles, live original custody, real Packet B acceptance, real POST/physical labels or Phase 7B deployed model. Such evidence must be checked independently in the protected runtime.

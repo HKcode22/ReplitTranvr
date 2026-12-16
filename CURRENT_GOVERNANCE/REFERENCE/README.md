@@ -12,3 +12,5 @@ The previously published documents' historical relative links were written under
 **Navigation fixes:** four moved reference/authority files now use current local sources or pinned-main historical links. Their unmodified original text is in [HISTORY](../HISTORY/README.md). The original 2026 signatures, scope, rights and scientific findings were **not** changed.
 
 **Dated operator guides:** the database guides describe the runtime at their original audit dates. Their host or SQL-editor wording does not commission a new database, grant access, or establish the current deployment identity. Use the existing commissioned runtime binding and restricted read-only access, not a guessed host or a new database project. All reference Markdown pages are included in the current offline link audit; signed source bytes are preserved.
+
+**Essential Packet A/B companion:** [full field-preservation and account-evidence correction](PACKET_AB_FIELD_PRESERVATION_CORRECTION.md). For the full retention SQL review, feature/label contracts, implementation and database guides, see the [original main source library](../SOURCE_LIBRARY/README.md).

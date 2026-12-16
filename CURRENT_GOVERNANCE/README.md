@@ -4,6 +4,10 @@
 
 Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence](CONFLICTS_AND_PRECEDENCE.md) before applying any old instruction. [PROVENANCE](PROVENANCE.md) and [MANIFEST.json](MANIFEST.json) identify each copied blob and its link-only reading adjustment; no historic document content was silently truncated. Active reading copies have repaired historical relative links; verbatim originals remain under [HISTORY](HISTORY/README.md), and original pinned locations remain in [PROVENANCE](PROVENANCE.md). Historical reference-only files may still use original relative links. Navigation does **not** grant rights, independent approval, paid API admission, new study scope, or deployment.
 
+## Detailed originals and implementation companions
+
+**[Detailed original source library from main](SOURCE_LIBRARY/README.md)** — full local originals for Packet A/B field preservation, retention/SQL classification, as-of features, physical labels, C+D implementation, recovery mapping, database atlas and main phase governance baselines. Read the [Packet A/B field-preservation correction](REFERENCE/PACKET_AB_FIELD_PRESERVATION_CORRECTION.md) alongside both packet designs, not only the short design profiles. The current phase documents remain controlling in their adopted scope; original main snapshots and dated checkpoints are preserved as reference, not automatic activation authority.
+
 ## Essential current reading order
 
 1. [Original V3.9 f.8 full plan §§0–21](V3.9_F8_FULL_PLAN.md) — baseline protocol and scientific limits; apply only actually adopted scoped corrections.
