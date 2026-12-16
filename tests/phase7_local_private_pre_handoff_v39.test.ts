@@ -218,14 +218,37 @@ it("T064 separate later review socket accepts exact subset or explicit no-review
  }finally{await server.close();rmSync(dir,{recursive:true,force:true});}
 });
 
-it("T083 SOURCE local actor cleanup requires successful dependency installation, retains paid admission interlock",()=>{
+it("T083/S019/S039 SOURCE stays independently admitted before optional PRE; cleanup and 204 hold remain",()=>{
  const y=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
  const s=y.slice(y.indexOf("  exact-private-source-existing-one-get-child:"));
  expect(s).toContain("id: pre_actor_dependencies");
- const dependencies=s.indexOf("id: pre_actor_dependencies"),lane=s.indexOf("name: Preflight independent PRE lane role"),readiness=s.indexOf("name: Validate native PRE publication readiness BEFORE SOURCE"),paid=s.indexOf("name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child"),cleanup=s.indexOf("name: Stop private PRE role processes");
- expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);expect(cleanup).toBeGreaterThan(paid);
- expect(s.slice(cleanup)).toContain("always() && steps.pre_actor_dependencies.outcome == 'success'");
- expect(s.slice(paid,paid+500)).toContain("success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'");
+ const dependencies=s.indexOf("id: pre_actor_dependencies");
+ const paid=s.indexOf("name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child");
+ const lane=s.indexOf("name: Preflight independent PRE lane role");
+ const readiness=s.indexOf("name: Validate native PRE publication readiness before PRE work (NONPAID)");
+ const cleanup=s.indexOf("name: Stop private PRE role processes");
+ // Reviewed SOURCE and PRE are independent: PRE outage must not veto an
+ // otherwise admitted physical original, nor weaken its paid interlock.
+ expect(dependencies).toBeGreaterThan(0);
+ expect(paid).toBeGreaterThan(dependencies);
+ expect(lane).toBeGreaterThan(paid);
+ expect(readiness).toBeGreaterThan(lane);
+ expect(cleanup).toBeGreaterThan(readiness);
+ const paidStep=s.slice(paid,lane),preSteps=s.slice(lane,cleanup),cleanupStep=s.slice(cleanup);
+ expect(paidStep).toContain("id: original_source");
+ expect(paidStep).toContain("success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'");
+ expect(paidStep).toContain("V39_P5_SOURCE_DATABASE_URL:");
+ expect(paidStep).not.toContain("P6_PHASE7_PRE_POLICY_BASE64:");
+ expect(paidStep).not.toContain("P5_V39_PRE_DATABASE_URL:");
+ expect(paidStep).not.toContain("steps.pre_lane_started");
+ // Independent PRE only starts with its own admission and after a SOURCE
+ // success that has not been acknowledged as zero content (HTTP 204).
+ expect(preSteps).toContain("id: pre_lane_started");
+ expect(preSteps).toContain("vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1'");
+ expect(preSteps).toContain("vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1'");
+ expect(preSteps).toContain("steps.original_source.outputs.source_no_content != 'true'");
+ expect(cleanupStep).toContain("always() && steps.pre_actor_dependencies.outcome == 'success'");
+ expect(cleanupStep).toContain("steps.pre_lane_started.outcome == 'success' || steps.pre_lane_started.outcome == 'failure'");
 });
 
 it("T119 T24 review socket accepts exact ordered subset or explicit no-review, rejects foreign IDs, duplicates, omission and replay",async()=>{
