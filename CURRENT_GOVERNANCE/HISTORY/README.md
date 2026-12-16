@@ -20,3 +20,7 @@ These remain **exact original bytes**; their matching current versions differ on
 - [Original PHASE6B_FLEXIBILITY_DECISION.md](ORIGINAL_SOURCE_PHASE6B_FLEXIBILITY_DECISION.md)
 - [Original SCIENTIFIC_RECOVERY_GOAL.md](ORIGINAL_SOURCE_SCIENTIFIC_RECOVERY_GOAL.md)
 - [Original V3.9_CURRENT_EXECUTION.md](ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md)
+
+## Archived prior root README
+
+The [original full UV022 development README](PRIOR_UV022_ROOT_README.md) is preserved byte-for-byte (Git blob SHA `9763926326da0adac66a154ad8b22af4f241f4a0`). The shorter root `README.md` now explains the current entrypoint and avoids exposing dated implementation snapshots as fresh requirements.

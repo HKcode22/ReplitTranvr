@@ -441,6 +441,13 @@
       "source": "data-collection/CURRENT_GOVERNANCE/V3.9_CURRENT_EXECUTION.md",
       "role": "HISTORICAL",
       "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/PRIOR_UV022_ROOT_README.md",
+      "blobSha1": "9763926326da0adac66a154ad8b22af4f241f4a0",
+      "source": "README.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim old root README; superseded as navigation by the short current root README"
     }
   ]
 }

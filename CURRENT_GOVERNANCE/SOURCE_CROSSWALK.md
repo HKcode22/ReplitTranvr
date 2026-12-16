@@ -9,3 +9,7 @@ The pinned complete-main baseline for the existing [draft PR #1092](https://gith
 ## Link-only repaired current sources
 
 Eight active copies now link directly to verified local retained files or immutable GitHub source paths. Exactly **109 Markdown destinations** were rewritten (not the wording, calculations, headings, original scientific decisions or signatures). For each, HISTORY/ORIGINAL_SOURCE_*.md preserves the complete original and the machine manifest records both SHA-1 blob identities. No new production, provider or policy approval is created.
+
+## Top-level README clarification
+
+The former 31KB+ root engineering chronology is archived intact in [HISTORY/PRIOR_UV022_ROOT_README.md](HISTORY/PRIOR_UV022_ROOT_README.md). The new short root README contains only the active branch purpose, code/test locations, governance entrypoint and deployment boundary; historical progress does not become a present-tense statement.

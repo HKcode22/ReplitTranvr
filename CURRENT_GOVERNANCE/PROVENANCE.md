@@ -80,3 +80,7 @@ All entries are checked by `scripts/uv022-verify-governance.mjs` against [MANIFE
 - [V3.9_CURRENT_EXECUTION.md](V3.9_CURRENT_EXECUTION.md): 28 hyperlink targets corrected; current `725c33838ce1ae22a2f6648762f0b9222647696c`, [verbatim original](HISTORY/ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md) `162659cf7c0a405f19c936c3fc8bd46f35a8d04b`.
 
 No scientific wording, mathematical condition, signed approval or underlying source data was edited by the link repair.
+
+## Full historical root README preserved during navigation cleanup
+
+[HISTORY/PRIOR_UV022_ROOT_README.md](HISTORY/PRIOR_UV022_ROOT_README.md) holds the complete pre-cleanup root `README.md`, original Git blob SHA `9763926326da0adac66a154ad8b22af4f241f4a0`; no source text was dropped, and the new root README is an independently authored navigation guide.
