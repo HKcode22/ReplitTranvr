@@ -51,6 +51,10 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,li
 // before the first connection by openUv022ProtectedReviewRole.
 export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mode,input,issuerReceipt,limit,signal,ownerAdmission}){
  need(Object.hasOwn(modes,mode),"MODE");
+ need(Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
+ need(modes[mode].issuer?issuerReceipt===undefined:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ // Refuse invalid bounds and a missing owner handoff before opening any
+ // restricted signer/publisher pool. The existing owner supplies both.
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
  return executeUv022ScientificRoleStep({mode,port,issuerReceipt,limit,signal});
 }

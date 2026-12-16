@@ -70,3 +70,13 @@ test("C009: role errors close the one scoped process; direct invocation cannot l
  assert.equal(c.status,2);
  assert.match(c.stderr,/UV022_SCIENTIFIC_ROLE_PROTECTED_OWNER_REQUIRED/);
 });
+
+test("C009/F048: scientific role step validates bounds and private handoff before protected checkout",async()=>{
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ const params={env:{},actualCodeSha:"a".repeat(40),mode:"PUBLISH_DETACHED_SETTLEMENT",
+  input:{},signal:sig(),ownerAdmission:async()=>{throw Error("must not open protected role")}};
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...params,limit:97,issuerReceipt:issued("POST_REVIEW",[])}),
+  /UV022_SCIENTIFIC_ROLE_CONFIG/);
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...params,limit:1}),
+  /UV022_SCIENTIFIC_ROLE_HANDOFF_SCOPE/);
+});

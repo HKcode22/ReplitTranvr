@@ -21,6 +21,7 @@ import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../serv
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -657,11 +658,12 @@ try{
  const publishPre=createProductionDetachedPreAttestationPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
  const privatePre={reference:approvalRef,member:preProjection,wire:preWire};
  await assert.rejects(()=>publishPre({...privatePre,member:{...preProjection,flightNumber:"SQ998"}}),/PRE_BINDING/);
- const publishedPreTick=createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",
-  issue:async()=>Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0},
-   "privateWires",{value:Object.freeze([privatePre]),enumerable:false}),
-  publish:publishPre,limit:4,signal:routeSignal});
- const publishedPre=await publishedPreTick();
+ const preIssuerResult=Object.defineProperty({status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:1,issued:1,unverified:0,providerCalls:0,databaseWrites:0},
+  "privateWires",{value:Object.freeze([privatePre]),enumerable:false});
+ let prePublisherClosed=0;
+ const publishedPre=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_PRE_ATTESTATION",
+  issuerReceipt:preIssuerResult,port:{run:publishPre,close:async()=>{prePublisherClosed++}},limit:4,signal:routeSignal});
+ assert.equal(prePublisherClosed,1,"protected PRE publisher role exits after its own verified handoff");
  assert.equal(publishedPre.status,"PRE_ATTESTATION_PUBLISHED_VERIFIED");
  assert.equal(publishedPre.published,1);assert.equal(publishedPre.insertAttempts,1);
  assert.equal(publishedPre.physicalGateOutVerified,false);
@@ -690,15 +692,19 @@ try{
  const unavailablePresence=await recoverReviewSweep();
  assert.equal(unavailablePresence.status,"DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE");
  assert.equal(unavailablePresence.selected,1);assert.equal(unavailablePresence.issued,0);
- const reviewedBatch=await recoverReviewSweep();
+ let postIssuerClosed=0;
+ const reviewedBatch=await executeUv022ScientificRoleStep({mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",
+  port:{run:recoverReviewSweep,close:async()=>{postIssuerClosed++}},limit:8,signal:routeSignal});
+ assert.equal(postIssuerClosed,1,"independent POST issuer closes its own restricted role process");
  assert.equal(reviewedBatch.issued,1);assert.equal(reviewedBatch.providerCalls,0);assert.equal(reviewedBatch.databaseWrites,0);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(reviewedBatch)),"privateWires"),false);
  const signed=reviewedBatch.privateWires[0].wire;
  const actualApproval=authority.verifySettlement(approvalRef,signed,(await row("SELECT clock_timestamp() AS t")).t.getTime());
  const publishApproval=createProductionDetachedSettlementPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
- const reviewedPostTick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>reviewedBatch,
-  publish:publishApproval,limit:8,signal:routeSignal});
- const publishedReview=await reviewedPostTick();
+ let postPublisherClosed=0;
+ const publishedReview=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_SETTLEMENT",
+  issuerReceipt:reviewedBatch,port:{run:publishApproval,close:async()=>{postPublisherClosed++}},limit:8,signal:routeSignal});
+ assert.equal(postPublisherClosed,1,"independent POST publisher closes after immutable readback");
  assert.equal(publishedReview.status,"POST_REVIEW_PUBLISHED_VERIFIED");
  assert.equal(publishedReview.published,1);
  assert.equal(publishedReview.insertAttempts,1);
