@@ -586,3 +586,27 @@ test("S040: continuous primary and private expiry cannot overlap or reuse a prio
  assert.ok(events.includes("PRIMARY_RETENTION:RETENTION_HOLD"));
  assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
 });
+
+test("S019/S040: owner cancellation during a tick retains unresolved custody but not intentional STOPPED",async()=>{
+ for(const pending of [
+  {status:"RETENTION_REMAINS",removed:7,dueCount:4},
+  {status:"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED",verified:1,processed:2},
+  {status:"SOURCE_SIGNED_SELECTION_HELD",dueCandidates:3,unverified:3}
+ ]){
+  const stop=new AbortController(),seen=[];
+  const r=await runLaneLoop({
+   intervalMs:100,signal:stop.signal,
+   wait:async()=>{throw Error("cancelled work must not poll again")},
+   tick:async()=>{stop.abort();return pending},
+   report:v=>seen.push(v.status)
+  });
+  assert.deepEqual(seen,[pending.status]);
+  assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED",pending.status);
+ }
+ const stop=new AbortController();
+ const clean=await runLaneLoop({intervalMs:100,signal:stop.signal,
+  wait:async()=>{throw Error("no poll after cancellation")},
+  tick:async()=>{stop.abort();return {status:"PRE_STOPPED"}},
+  report:()=>{}});
+ assert.equal(clean.status,"LANE_STOPPED");
+});
