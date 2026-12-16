@@ -78,8 +78,11 @@ export function protectedReviewEnvironmentApproved({env,code,mode,roles}){
  if(mode.startsWith("PUBLISH_")&&privateKeyEntries.length)return false;
  // Signers have distinct existing identities. A PRE-only reviewer must not
  // inherit the POST signing key (or an unrelated private key), and vice versa.
- const issuerKey=mode==="ISSUE_DETACHED_PRE_ATTESTATION"?"P6_PHASE7_PRE_PRIVATE_KEY_BASE64":
-  mode==="ISSUE_DETACHED_SETTLEMENT_SWEEP"?"P6_PHASE7_POST_PRIVATE_KEY_BASE64":null;
+ // Reuse the names of the existing protected PRE proof and POST outcome
+ // signer steps. Do not invent an extra UV022 key name or expose a key to
+ // the independent publisher.
+ const issuerKey=mode==="ISSUE_DETACHED_PRE_ATTESTATION"?"P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64":
+  mode==="ISSUE_DETACHED_SETTLEMENT_SWEEP"?"P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64":null;
  if(issuerKey&&privateKeyEntries.some(([k])=>k!==issuerKey))return false;
  return true;
 }

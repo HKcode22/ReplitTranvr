@@ -126,23 +126,24 @@ test("C009/F048: detached reviewer and publisher step environments cannot share 
  const roles={DAY_READER:{databaseUrlEnv:"DAY_READER_URL"},SOURCE_READ:{databaseUrlEnv:"SOURCE_READ_URL"},
   POST_SCOPED:{databaseUrlEnv:"POST_SCOPED_URL"},FRAGMENT_READER:{databaseUrlEnv:"FRAGMENT_READER_URL"},
   REVIEW_PUBLISHER:{databaseUrlEnv:"PUBLISHER_URL"}};
- const issuer={...base,DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",POST_SCOPED_URL:"fixture",P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"fixture"};
+ const issuer={...base,DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",POST_SCOPED_URL:"fixture",P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"fixture"};
  const pub={...base,DAY_READER_URL:"fixture",PUBLISHER_URL:"fixture"};
  const allowed=(env,mode)=>protectedReviewEnvironmentApproved({env,code,mode,roles});
  assert.equal(allowed(issuer,"ISSUE_DETACHED_PRE_ATTESTATION"),true);
- assert.equal(allowed({...issuer,P6_PHASE7_POST_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...issuer,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed({...issuer,UNRELATED_PRIVATE_KEY:"injected"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...issuer,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64:"other signer"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed(pub,"PUBLISH_DETACHED_PRE_ATTESTATION"),true);
  assert.equal(allowed({...issuer,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
- assert.equal(allowed({...pub,P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
+ assert.equal(allowed({...pub,P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed({...pub,SOURCE_READ_URL:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed({...pub,AERODATABOX_API_KEY:"fixture"},"PUBLISH_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed({...issuer,POST_SCOPED_URL:""},"ISSUE_DETACHED_PRE_ATTESTATION"),false);
  assert.equal(allowed(issuer,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
  const post={...base,GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
-  DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",FRAGMENT_READER_URL:"fixture",P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"};
+  DAY_READER_URL:"fixture",SOURCE_READ_URL:"fixture",FRAGMENT_READER_URL:"fixture",P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"};
  assert.equal(allowed(post,"ISSUE_DETACHED_SETTLEMENT_SWEEP"),true);
- assert.equal(allowed({...post,P6_PHASE7_PRE_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
+ assert.equal(allowed({...post,P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:"wrong-role-key"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
  assert.equal(allowed({...post,PUBLISHER_URL:"fixture"},"ISSUE_DETACHED_SETTLEMENT_SWEEP"),false);
 });
 
@@ -177,11 +178,11 @@ test("F042/S019: automatic no-provider POST recovery inherits workflow_run, not 
  assert.equal(protectedOneWakeHostApproved({...root,GITHUB_EVENT_NAME:"schedule"},sha,{postRecovery:{}}),false);
  assert.equal(protectedOneWakeHostApproved(root,sha,{source:{}}),false);
  assert.equal(protectedOneWakeHostApproved({...root,GITHUB_RUN_ATTEMPT:"2"},sha,{postRecovery:{}}),false);
- const issuer={...root,DAY_URL:"fixture",SOURCE_URL:"fixture",FRAGMENT_URL:"fixture",P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"};
+ const issuer={...root,DAY_URL:"fixture",SOURCE_URL:"fixture",FRAGMENT_URL:"fixture",P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"};
  assert.equal(protectedReviewEnvironmentApproved({env:issuer,code:sha,mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",roles}),true);
  const publisher={...root,DAY_URL:"fixture",PUBLISH_URL:"fixture"};
  assert.equal(protectedReviewEnvironmentApproved({env:publisher,code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),true);
- assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),false);
+ assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),false);
 });
 
 test("F015/S040: cleared final retention census must not erase an earlier hard deadline incident",async()=>{
