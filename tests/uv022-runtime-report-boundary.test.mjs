@@ -20,6 +20,20 @@ test("UV022 reports cannot leak flight identity, HTTP bodies, or arbitrary error
  assert.equal(Object.isFrozen(result),true);
 });
 
+test("C009/S040: sanitized terminal report retains only boolean protected-admission hold evidence",()=>{
+ const held=summarizeRuntimeResult("PRIMARY_RETENTION",{
+  status:"LANE_STOPPED",executionAdmissionHold:true,secret:"private",
+  executionAdmissionReason:"provider secret",privateFlightId:"leg:SECRET"
+ });
+ assert.equal(held.executionAdmissionHold,true);
+ assert.equal(Object.hasOwn(held,"executionAdmissionReason"),false);
+ assert.equal(JSON.stringify(held).includes("SECRET"),false);
+ for(const value of ["true",1,{},null]){
+  const malformed=summarizeRuntimeResult("PRIMARY_RETENTION",{status:"LANE_STOPPED",executionAdmissionHold:value});
+  assert.equal(Object.hasOwn(malformed,"executionAdmissionHold"),false);
+ }
+});
+
 test("UV022 unknown or malformed outcome is never reported as success",()=>{
  for(const raw of [null,undefined,{}, {status:"OK\nprivate"}, {status:""}, {status:42}]){
   assert.equal(summarizeRuntimeResult("PRE",raw).status,"UNVERIFIED_RESULT");
