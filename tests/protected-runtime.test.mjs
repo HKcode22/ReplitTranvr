@@ -262,3 +262,13 @@ test("F015/S040: retention executable returns nonzero for held or historical dea
  const attempted=spawnSync(process.execPath,[new URL("../scripts/uv022-retention-runtime.mjs",import.meta.url).pathname,"--once"],{env:{PATH:process.env.PATH},encoding:"utf8"});
  assert.equal(attempted.status,2);assert.match(attempted.stderr,/UV022_PROTECTED_RETENTION_REFUSED_NO_REPLAY/);
 });
+
+test("F048/S019: sparse private proof handoff cannot reach the restricted publisher",async()=>{
+ const signal=new AbortController().signal;
+ let calls=0;
+ const issue=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:2,issued:2,unverified:0,rejected:0},"privateProofs",{value:[{kind:"PRE_PROOF",permit:{},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}},,]});
+ assert.equal(issue.privateProofs.length,2);
+ const result=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>{calls++;return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:2,insertAttempts:2}},signal,limit:4})();
+ assert.equal(result.status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+ assert.equal(calls,0);assert.equal(result.published,0);
+});

@@ -248,7 +248,7 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    if(!review.issued)return finish(review.status==="NO_DUE_WORK"&&base.selected===0&&base.unverified===0&&base.rejected===0?"NO_DUE_WORK":review.status==="PRE_REVIEW_SWEEP_COMPLETE"&&base.unverified===0&&base.rejected===0?"PRE_REVIEW_NO_NEW_PROOFS":"PRE_REVIEW_ISSUER_HOLD");
    // Non-enumerable privateProofs cannot leak through the sanitized report.
    const wires=review.privateProofs;
-   if(!Array.isArray(wires)||wires.length!==review.issued||wires.some(w=>w?.kind!=="PRE_PROOF"||!w.permit||!w.wire))return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+   if(!Array.isArray(wires)||wires.length!==review.issued||Array.from(wires).some(w=>w?.kind!=="PRE_PROOF"||!w.permit||!w.wire))return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
    let published;
    try{published=await publish(wires.map(w=>({mode:"PUBLISH",kind:"PRE_PROOF",permit:w.permit,wire:w.wire})))}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}

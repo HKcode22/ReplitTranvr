@@ -4,6 +4,12 @@ on:
     branches: [phase6b/uv022-clean-restart]
 permissions:
   contents: read
+# This workflow is offline-only and runs solely on the isolated UV022 branch.
+# Retain the running evidence; let the newest queued candidate replace stale
+# pending candidates rather than repeating the full compatibility build.
+concurrency:
+  group: uv022-offline-${{ github.ref }}
+  cancel-in-progress: false
 jobs:
   regression:
     runs-on: ubuntu-24.04
