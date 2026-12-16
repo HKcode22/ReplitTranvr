@@ -83,7 +83,7 @@ export function protectedReviewEnvironmentApproved({env,code,mode,roles}){
  // the independent publisher.
  const issuerKey=mode==="ISSUE_DETACHED_PRE_ATTESTATION"?"P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64":
   mode==="ISSUE_DETACHED_SETTLEMENT_SWEEP"?"P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64":null;
- if(issuerKey&&privateKeyEntries.some(([k])=>k!==issuerKey))return false;
+ if(issuerKey&&(!env[issuerKey]||privateKeyEntries.some(([k])=>k!==issuerKey)))return false;
  return true;
 }
 // Actual existing owner starts one dedicated role process. This adapter
