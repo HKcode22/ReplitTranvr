@@ -163,3 +163,20 @@ test("F048/S019/S040: nominal success cannot conceal rejected review, unverified
   assert.equal(healthy,1,"independent PREPARE proceeds exactly once");
  }
 });
+
+test("F042/S019: automatic no-provider POST recovery inherits workflow_run, not a fictitious schedule",()=>{
+ const sha="a".repeat(40),root={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"workflow_run",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49763710506",GITHUB_SHA:sha,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+ const roles={DAY_READER:{databaseUrlEnv:"DAY_URL"},SOURCE_READ:{databaseUrlEnv:"SOURCE_URL"},FRAGMENT_READER:{databaseUrlEnv:"FRAGMENT_URL"},REVIEW_PUBLISHER:{databaseUrlEnv:"PUBLISH_URL"}};
+ assert.equal(protectedOneWakeHostApproved(root,sha,{postRecovery:{}}),true);
+ assert.equal(protectedOneWakeHostApproved(root,sha,{postSettlement:{}}),true);
+ assert.equal(protectedOneWakeHostApproved({...root,GITHUB_EVENT_NAME:"schedule"},sha,{postRecovery:{}}),false);
+ assert.equal(protectedOneWakeHostApproved(root,sha,{source:{}}),false);
+ assert.equal(protectedOneWakeHostApproved({...root,GITHUB_RUN_ATTEMPT:"2"},sha,{postRecovery:{}}),false);
+ const issuer={...root,DAY_URL:"fixture",SOURCE_URL:"fixture",FRAGMENT_URL:"fixture",P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"};
+ assert.equal(protectedReviewEnvironmentApproved({env:issuer,code:sha,mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",roles}),true);
+ const publisher={...root,DAY_URL:"fixture",PUBLISH_URL:"fixture"};
+ assert.equal(protectedReviewEnvironmentApproved({env:publisher,code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),true);
+ assert.equal(protectedReviewEnvironmentApproved({env:{...publisher,P6_PHASE7_POST_PRIVATE_KEY_BASE64:"fixture"},code:sha,mode:"PUBLISH_DETACHED_SETTLEMENT",roles}),false);
+});
