@@ -84,7 +84,7 @@ async function installPrivateReader(){
  await q("GRANT USAGE ON SCHEMA clean TO neondb_owner");
  await q("GRANT SELECT,UPDATE ON clean.adb_phase6_authorization TO neondb_owner");
  const owner=new pg.Client({...config,user:"neondb_owner",password});await owner.connect();
- try{for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0106"])await owner.query(sql(v));}finally{await owner.end();}
+ try{for(const v of ["V0094","V0095","V0097","V0098","V0099","V0101","V0105","V0106","V0108"])await owner.query(sql(v));}finally{await owner.end();}
  const login="phase6_private_reader_login_uv022_fixture",group="phase6_private_frozen_reader_v39";
  await q("CREATE ROLE "+login+" LOGIN PASSWORD '"+password+"' NOINHERIT NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS");
  await q("GRANT "+group+" TO "+login+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
@@ -95,7 +95,8 @@ async function installPrivateReader(){
  await q("GRANT "+publisherGroup+" TO "+publisherLogin+" WITH SET TRUE, INHERIT FALSE, ADMIN FALSE");
  const publisher=new pg.Pool({...config,user:publisherLogin,password,max:1});pools.push(publisher);
  const publisherPool={connect:async()=>{const c=await publisher.connect();try{await c.query("SET ROLE "+publisherGroup);return c;}catch(e){c.release(true);throw e;}}};
- return {pool:scoped,login,publisherPool,publisherLogin};
+ const ownerPool=new pg.Pool({...config,user:"neondb_owner",password,max:1});pools.push(ownerPool);
+ return {pool:scoped,login,publisherPool,publisherLogin,ownerPool};
 }
 
 function bind(p){
@@ -189,11 +190,28 @@ try{
  await insertPacket(packetPath,"SOURCE_QUERY_PACKET",packetBytes,queryEvidence,now-240000,now-230000,wire(queryReview,queryKeys));
  await insertPacket(registryPath,"SOURCE_DAY_REGISTRY",registryBytes,registryEvidence,now-220000,now-210000,null);
  const route={lane:"SOURCE",runDayIndex:1,shardIndex:1,filePath:registryPath,fileSha256:hash(registryBytes),publishedAtUtc:iso(now-200000),notBeforeUtc:iso(start-120000),hardLatestUtc:iso(end),reviewEvidenceSha256:registryEvidence,sourceRegistryFilePath:null,sourceRegistrySha256:null};
- const putIndex=async(revision,previous,entries)=>{
-  const index={schema:"v39.phase6.run-day-scoped-append-only-index.v1",runDayIndex:1,revision,previousIndexSha256:previous,manifestSha256:manifest,calendarSha256:cal,reviewedCodeSha:stable.reviewedCodeSha,reviewedReleaseSha256:release,reviewedRightsSha256:rights,entries};
+  const publisher=await privateReader.publisherPool.connect();
+  try{
+   const scope=(await publisher.query("SELECT current_user::text AS actor,session_user::text AS login,has_table_privilege(current_user,'phase6_private.signed_run_day_index_revision_v39','SELECT') AS can_read,has_table_privilege(current_user,'phase6_private.signed_run_day_index_revision_v39','INSERT') AS can_insert,has_table_privilege(current_user,'phase6_private.signed_run_day_index_revision_v39','UPDATE') AS can_update,has_table_privilege(current_user,'phase6_private.signed_run_day_index_revision_v39','DELETE') AS can_delete,has_table_privilege(current_user,'phase6_private.signed_run_day_epoch_claim_v39','INSERT') AS can_create_claim")).rows[0];
+   assert.equal(scope.actor,"phase6_private_frozen_publisher_v39");assert.equal(scope.login,privateReader.publisherLogin);
+   assert.deepEqual([scope.can_read,scope.can_insert,scope.can_update,scope.can_delete,scope.can_create_claim],[true,true,false,false,false]);
+   await assert.rejects(publisher.query("UPDATE phase6_private.signed_run_day_index_revision_v39 SET content_sha256=content_sha256 WHERE run_day_index=1"),e=>e.code==="42501");
+   await assert.rejects(publisher.query("DELETE FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=1"),e=>e.code==="42501");
+   await assert.rejects(publisher.query("INSERT INTO phase6_private.signed_run_day_epoch_claim_v39(run_day_index) VALUES(31)"),e=>e.code==="42501");
+  }finally{publisher.release(true)}
+  const putIndex=async(revision,previous,entries,options={})=>{
+   const runDayIndex=options.runDayIndex??1;
+   const validUntilUtc=options.validUntilUtc??valid;
+   const retentionNotAfterUtc=options.retentionNotAfterUtc??expiry;
+   const reviewedAtUtc=options.reviewedAtUtc??iso(now-100000+revision*1000);
+   const index={schema:"v39.phase6.run-day-scoped-append-only-index.v1",runDayIndex,revision,previousIndexSha256:previous,manifestSha256:manifest,calendarSha256:cal,reviewedCodeSha:stable.reviewedCodeSha,reviewedReleaseSha256:release,reviewedRightsSha256:rights,entries};
   const bytes=Buffer.from(JSON.stringify(index)),sha=hash(bytes);
-  const review={schema:"v39.phase6.day-epoch-index-external-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_DAY_EPOCH_INDEX_EXTERNAL_REVIEW",runDayIndex:1,indexRevision:revision,indexSha256:sha,previousIndexSha256:previous,reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,externalReviewEvidenceSha256:H("c"),reviewedAtUtc:iso(now-100000+revision*1000),validUntilUtc:valid,retentionNotAfterUtc:expiry,reviewerPublicKeyFingerprintSha256:fingerprint(dayKeys)};
-  await q("INSERT INTO phase6_private.signed_run_day_index_revision_v39(run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES(1,$1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",[revision,previous,sha,stable.reviewedCodeSha,manifest,cal,release,rights,review.externalReviewEvidenceSha256,review.reviewedAtUtc,expiry,bytes,wire(review,dayKeys)]);
+   const review={schema:"v39.phase6.day-epoch-index-external-review-ed25519.v1",audience:"HKcode22/ReplitTranvr:PHASE6_DAY_EPOCH_INDEX_EXTERNAL_REVIEW",runDayIndex,indexRevision:revision,indexSha256:sha,previousIndexSha256:previous,reviewedCodeSha:stable.reviewedCodeSha,manifestSha256:manifest,calendarSha256:cal,releaseSha256:release,rightsSha256:rights,externalReviewEvidenceSha256:H("c"),reviewedAtUtc,validUntilUtc,retentionNotAfterUtc,reviewerPublicKeyFingerprintSha256:fingerprint(dayKeys)};
+   let reviewWire=wire(review,dayKeys);
+   if(options.signatureInvalid){const envelope=JSON.parse(reviewWire.toString("utf8"));envelope.signatureBase64=Buffer.alloc(64).toString("base64");reviewWire=Buffer.from(JSON.stringify(envelope));}
+   const client=options.client??await privateReader.publisherPool.connect();
+   try{await client.query("INSERT INTO phase6_private.signed_run_day_index_revision_v39(run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)",[runDayIndex,revision,previous,sha,stable.reviewedCodeSha,manifest,cal,release,rights,review.externalReviewEvidenceSha256,review.reviewedAtUtc,retentionNotAfterUtc,bytes,reviewWire]);}
+   finally{if(!options.client)client.release(true)}
   return sha;
  };
  const signedSha=await putIndex(1,null,[route]);
@@ -216,7 +234,14 @@ try{
  await insertPacket(laterMembers[0].entry.filePath,"LATER_PRE_PACKET",laterMembers[0].bytes,laterEvidence,now-190000,now-185000,null);
  await insertPacket(laterPath,"LATER_PRE_DAY_REGISTRY",laterBytes,laterEvidence,now-180000,now-170000,null);
  const laterRoute={lane:"LATER_PRE",runDayIndex:1,shardIndex:1,filePath:laterPath,fileSha256:hash(laterBytes),publishedAtUtc:iso(now-150000),notBeforeUtc:iso(start-100000),hardLatestUtc:iso(now+240000),reviewEvidenceSha256:laterEvidence,sourceRegistryFilePath:registryPath,sourceRegistrySha256:route.fileSha256};
- await putIndex(2,signedSha,[route,laterRoute]);
+  const currentSha=await putIndex(2,signedSha,[route,laterRoute]);
+  const privateInventory=await privateReader.pool.connect();
+  try{
+   const rows=await privateInventory.query("SELECT run_day_index,revision,previous_index_sha256,content_sha256 FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=1 ORDER BY revision");
+   assert.deepEqual(rows.rows.map(x=>[x.run_day_index,x.revision,x.previous_index_sha256,x.content_sha256]),[[1,1,null,signedSha],[1,2,signedSha,currentSha]]);
+   const claim=await privateInventory.query("SELECT run_day_index FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=1");
+   assert.equal(claim.rowCount,1);assert.equal(claim.rows[0].run_day_index,1);
+  }finally{privateInventory.release(true)}
  const laterConfig={pool:privateReader.pool,trust:stable,runDayIndex:1,shardIndex:1,scope:laterScope};
  const laterRead=await readProductionSignedLaterPreRoster(laterConfig);
  assert.equal(laterRead.status,"SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(laterRead.selected,1);assert.equal(laterRead.rejected,1);assert.equal(laterRead.databaseWrites,0);
@@ -228,6 +253,45 @@ try{
  assert.equal(await laterInput.authenticatePacket({...laterEntries[0],scope:{...laterScope,independentlyApprovedStandaloneProtocolSha256:H("0")}}),false);
  console.log("UV022_AUTHENTIC_V0094_V0097_LATER_ROSTER_TRANSPORT_ONLY_NO_PROVIDER");
  const current=await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:1});assert.equal(current.revision,2);
+  const dbNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
+  const epochEntry=(runDayIndex,stamp)=>({...route,runDayIndex,filePath:`data-collection/phase5/frozen/uv022_epoch_${runDayIndex}_${stamp}.json`,fileSha256:H(String(runDayIndex)),publishedAtUtc:iso(dbNow-2000),notBeforeUtc:iso(dbNow+1000),hardLatestUtc:iso(dbNow+60000)});
+  const closedReviewUntil=iso(dbNow-1),epochExpiry=iso(dbNow+3600000),closedDay=2;
+  await putIndex(1,null,[epochEntry(closedDay,"clock")],{runDayIndex:closedDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:closedReviewUntil,retentionNotAfterUtc:epochExpiry});
+  assert.ok(Date.parse((await row("SELECT clock_timestamp() AS now")).now)>Date.parse(closedReviewUntil));
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:closedDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
+  const invalidDay=3;
+  await putIndex(1,null,[epochEntry(invalidDay,"bad_signature")],{runDayIndex:invalidDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry,signatureInvalid:true});
+  await assert.rejects(readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:invalidDay}),/SIGNATURE/);
+  const rollbackDay=4,rollbackEntry=epochEntry(rollbackDay,"rollback");
+  const rollbackWriter=await privateReader.publisherPool.connect();
+  await rollbackWriter.query("BEGIN");
+  try{
+   await putIndex(1,null,[rollbackEntry],{runDayIndex:rollbackDay,client:rollbackWriter,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
+   assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:rollbackDay})).status,"SIGNED_DAY_NOT_PUBLISHED");
+  }finally{await rollbackWriter.query("ROLLBACK").catch(()=>{});rollbackWriter.release(true)}
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:rollbackDay})).status,"SIGNED_DAY_NOT_PUBLISHED");
+  await putIndex(1,null,[rollbackEntry],{runDayIndex:rollbackDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust,runDayIndex:rollbackDay})).revision,1);
+  const lockDay=5,lockEntry=epochEntry(lockDay,"lock");
+  const contendedPublisher=await privateReader.publisherPool.connect();await contendedPublisher.query("BEGIN");
+  try{
+   await putIndex(1,null,[lockEntry],{runDayIndex:lockDay,client:contendedPublisher,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
+   await assert.rejects(privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_sweep_v39($1,1)",[manifest]),e=>e.code==="55P03");
+  }finally{await contendedPublisher.query("ROLLBACK").catch(()=>{});contendedPublisher.release(true)}
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust,runDayIndex:lockDay})).status,"SIGNED_DAY_NOT_PUBLISHED");
+  await putIndex(1,null,[lockEntry],{runDayIndex:lockDay,reviewedAtUtc:iso(dbNow-1000),validUntilUtc:iso(dbNow+600000),retentionNotAfterUtc:epochExpiry});
+  assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust,runDayIndex:lockDay})).revision,1);
+  const expiryStatus=(await privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_status_v39($1) AS status",[manifest])).rows[0].status;
+  assert.equal(expiryStatus.schema,"v39.phase6.private-epoch-expiry-status.v2");assert.equal(expiryStatus.duePackets,0);assert.equal(expiryStatus.dueIndexes,0);assert.equal(expiryStatus.claims,5);
+  const expiryHolder=await admin.connect();await expiryHolder.query("BEGIN");
+  assert.equal((await expiryHolder.query("SELECT pg_try_advisory_xact_lock(390015,106) AS locked")).rows[0].locked,true);
+  await assert.rejects(privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_sweep_v39($1,1)",[manifest]),e=>String(e.message).includes("P6_PRIVATE_EXPIRY_ALREADY_ACTIVE"));
+  await expiryHolder.query("ROLLBACK");expiryHolder.release(true);
+  const cleanSweep=(await privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_sweep_v39($1,1) AS sweep",[manifest])).rows[0].sweep;
+  assert.equal(cleanSweep.status,"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF");assert.equal(cleanSweep.packets,0);assert.equal(cleanSweep.indexRevisions,0);assert.equal(cleanSweep.hardDueAtSweep,0);
+  const cleanReceipt=(await privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_receipt_v39($1,$2) AS receipt",[manifest,cleanSweep.runId])).rows[0].receipt;
+  assert.equal(cleanReceipt.committedAggregateReceiptFound,false,"acknowledged zero-work sweep is not a deletion receipt");
+  console.log("UV022_V0097_V0098_RESTRICTED_PUBLISHER_READER_AND_V0108_LOCK_CLOCK_ROLLBACK_PG16_PASS_NO_DELETE");
  const routingIntentSha256=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",1,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
  const signedInput={pool:privateReader.pool,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:signedSha,routingIntentSha256,queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:sp.sourceCustody.sourceAccessSeconds,rightsNotAfterUtc:sp.sourceCustody.rightsNotAfterUtc}}};
  const selected=await readProductionSignedSourceChild(signedInput);
