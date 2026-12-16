@@ -94,10 +94,10 @@ export async function runProductionCollector({configuration,signal,sessionDeadli
   if(!Object.keys(plan.lanes).length)return {status:configurationHeld?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":"NO_CONFIGURED_LANES",readiness:plan.readiness,releaseReady:false};
   const results=await runCollectorLanes({lanes:plan.lanes,signal:controller.signal,report:(n,v)=>report(summarizeRuntimeResult(n,v)),wait:wait??((ms,s)=>sleep(ms,undefined,{signal:s}))});
   const lanes=Object.fromEntries(Object.entries(results).map(([n,v])=>[n,summarizeRuntimeResult(n,v)]));
-  const terminal=Object.values(lanes),deadlineEvidenceHold=terminal.some(v=>v.deadlineEvidenceHold===true),predeadlineUnproven=terminal.some(v=>v.predeadlineUnproven===true);
+  const terminal=Object.values(lanes),deadlineEvidenceHold=terminal.some(v=>v.deadlineEvidenceHold===true),predeadlineUnproven=terminal.some(v=>v.predeadlineUnproven===true),executionAdmissionHold=terminal.some(v=>v.executionAdmissionHold===true);
   // A healthy independent lane may finish while another requested lane was
   // never assembled. Keep its verified progress, but never report the whole
   // requested runtime as a clean stop when configuration was rejected.
-  return Object.freeze({status:terminal.some(v=>v.status!=="LANE_STOPPED")?"RUNTIME_LANE_RECONCILIATION_REQUIRED":deadlineEvidenceHold||predeadlineUnproven?"RUNTIME_SESSION_STOPPED_WITH_RETENTION_INCIDENT":configurationHeld?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":"RUNTIME_SESSION_STOPPED",...(deadlineEvidenceHold?{deadlineEvidenceHold}:{}),...(predeadlineUnproven?{predeadlineUnproven}:{}),readiness:plan.readiness,lanes,releaseReady:false});
+  return Object.freeze({status:terminal.some(v=>v.status!=="LANE_STOPPED")?"RUNTIME_LANE_RECONCILIATION_REQUIRED":deadlineEvidenceHold||predeadlineUnproven?"RUNTIME_SESSION_STOPPED_WITH_RETENTION_INCIDENT":configurationHeld?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":executionAdmissionHold?"RUNTIME_SESSION_STOPPED_WITH_EXECUTION_HOLD":"RUNTIME_SESSION_STOPPED",...(deadlineEvidenceHold?{deadlineEvidenceHold}:{}),...(predeadlineUnproven?{predeadlineUnproven}:{}),...(executionAdmissionHold?{executionAdmissionHold}:{}),readiness:plan.readiness,lanes,releaseReady:false});
  }finally{clearTimeout(timeout);signal.removeEventListener("abort",stop)}
 }
