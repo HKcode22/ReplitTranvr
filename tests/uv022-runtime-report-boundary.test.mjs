@@ -68,3 +68,22 @@ test("SOURCE uncertainty stops new groups but a known no-replay refusal preserve
   assert.equal(result.status,status==="HOLD_NO_REPLAY"?"COLLECTION_TICK_COMPLETE":"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
  }
 });
+
+test("F026/F048: PREPARE report preserves bounded enrollment missingness, not private identities",()=>{
+ const result=summarizeRuntimeResult("PREPARE",{
+  status:"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",selected:4,processed:2,
+  newlyRegistered:1,alreadyRegistered:1,rejected:1,memberHeld:1,
+  conflictingMembers:1,duplicate:1,acknowledgedInCurrentScan:1,
+  deferred:0,uncertain:1,flightInstanceId:"leg:SECRET",packetSha256:"f".repeat(64),
+  originalBody:Buffer.from("sensitive"),responseHash:"a".repeat(64)
+ });
+ assert.equal(result.status,"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD");
+ for(const [name,value] of Object.entries({selected:4,processed:2,newlyRegistered:1,alreadyRegistered:1,rejected:1,memberHeld:1,conflictingMembers:1,duplicate:1,acknowledgedInCurrentScan:1,deferred:0}))assert.equal(result[name],value);
+ for(const name of ["flightInstanceId","packetSha256","originalBody","responseHash"])assert.equal(Object.hasOwn(result,name),false);
+ assert.equal(JSON.stringify(result).includes("SECRET"),false);
+ const malformed=summarizeRuntimeResult("PREPARE",{
+  status:"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",
+  memberHeld:-1,conflictingMembers:1.5,duplicate:Infinity,acknowledgedInCurrentScan:"4"
+ });
+ for(const name of ["memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan"])assert.equal(Object.hasOwn(malformed,name),false);
+});
