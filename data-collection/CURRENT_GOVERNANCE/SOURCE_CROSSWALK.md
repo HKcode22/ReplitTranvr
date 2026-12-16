@@ -37,3 +37,5 @@
 **Where history belongs:** dated checkpoints, source/legal evidence, old unadopted E/E2 discussions and original implementation logs remain in the old source paths, not this flat current reading folder. The older `data-collection/governingDocuments/sourceDocuments/` is a preserved collection of pinned snapshots; use this crosswalk and matrix instead of navigating its multiple layers.
 
 **Do not overwrite main** to align documentation. During later authorized adoption, review the semantic diff and append confirmed compatible authority to the controlling original; repin these mirrors atomically. Signatures/rights and actual runtime admission always take precedence over navigation.
+
+**December 16 clean-branch append:** The root `AGENTS.md` gained only an additional navigation paragraph pointing to this flat current folder; its refreshed pinned mirror is byte-identical. The original main comparison remains `DIFFERS_FROM_PINNED_MAIN`, and no main policy was rewritten.
