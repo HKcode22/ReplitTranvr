@@ -9,6 +9,10 @@ import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentio
 const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
 const checkedMs=x=>Number.isSafeInteger(x)&&x>=100&&x<=21600000;
 const held=x=>/NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED/.test(x);
+const receiptConcern=x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||x.deletionStopUnresolved===true||
+ (Number.isSafeInteger(x.unacknowledgedOutcomes)&&x.unacknowledgedOutcomes>0)||
+ (x.outcomes&&Object.entries(x.outcomes).some(([name,n])=>Number.isSafeInteger(n)&&n>0&&held(name)));
+
 const summary=(status,lanes={},extra={})=>Object.freeze({status,lanes:Object.freeze(lanes),releaseReady:false,scientificAcceptance:false,...extra});
 
 // Operational ticks are asynchronous and may have performed irreversible
@@ -45,7 +49,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  }
  const results=names.map(n=>safe[n]?.status);
  return summary(
-  results.some(held)?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  results.some(held)||names.some(n=>receiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":
   results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
   "ONE_WAKE_EXECUTED_NO_GO",
@@ -76,8 +80,13 @@ export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,
    readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)
   });
   const out=await runOneWakeLanes({lanes:assembly.lanes,signal:controller.signal,report});
+  // An absent protected actor is a real configured-lane hold, not an
+  // optional observation or a successful empty run.
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postReview:"POST_REVIEW",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const readiness={...assembly.readiness};
+  for(const n of bound.held)if(heldLane[n])readiness[heldLane[n]]="CONFIGURATION_HELD";
   return Object.freeze({...out,status:configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":out.status,
-   readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)});
+   readiness:Object.freeze(readiness),configurationHeld:Object.freeze(configurationHeld)});
  }finally{
   clearTimeout(timer);signal.removeEventListener("abort",abort);
   if(ports)await ports.close();

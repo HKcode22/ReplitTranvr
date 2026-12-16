@@ -77,3 +77,25 @@ test("C009/F048: owner native GitHub scope and first attempt are required before
  assert.equal(uv022OneWakeExitCode({status:"ONE_WAKE_CONFIGURATION_HELD"}),2);
  assert.equal(uv022OneWakeExitCode({status:"ONE_WAKE_EXECUTED_NO_GO",configurationHeld:["PRE"]}),2);
 });
+
+test("F017/F048: nominal SOURCE and POST batch statuses cannot hide held members or unknown HTTP receipts",async()=>{
+ const base={PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1})}};
+ const pairs=[
+  ["SOURCE",{status:"COLLECTION_TICK_COMPLETE",outcomes:{HOLD_SCOPE_OR_STOP:1,PROVIDER_NO_CONTENT:1}}],
+  ["POST_ACQUIRE",{status:"POST_ACQUISITION_TICK_COMPLETE",unacknowledgedOutcomes:1}],
+  ["PRIMARY_RETENTION",{status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false,deadlineEvidenceHold:true}],
+  ["POST_REVIEW",{status:"POST_REVIEW_PUBLISHED_VERIFIED",outcomes:{DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY:1}}]
+ ];
+ for(const [lane,output] of pairs){
+  const r=await runOneWakeLanes({signal:signal(),lanes:{...base,[lane]:{tick:async()=>output}}});
+  assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED",lane);
+  assert.equal(r.lanes.PRE.verified,1);
+ }
+});
+test("F003/F017: acknowledged HTTP 204 remains truthful missingness, not an unresolved write",async()=>{
+ const r=await runOneWakeLanes({signal:signal(),lanes:{
+  SOURCE:{tick:async()=>({status:"COLLECTION_TICK_COMPLETE",processed:1,outcomes:{PROVIDER_NO_CONTENT:1},non200HttpStatusCounts:{"204":1},unacknowledgedOutcomes:0})}
+ }});
+ assert.equal(r.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(r.lanes.SOURCE.non200HttpStatusCounts["204"],1);
+});
