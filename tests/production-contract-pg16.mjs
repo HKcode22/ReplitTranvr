@@ -706,6 +706,28 @@ try{
  assert.equal(recoveredPage.length,1);assert.equal(recoveredPage[0].approvalSha256,actualApproval.approvalSha256);
  assert.equal(recoveredPage[0].mode,"RECONCILE_ONLY");
  console.log("UV022_AUTHENTIC_SETTLEMENT_PAGE_TRANSIENT_READ_RECOVERY_NO_ATTEMPT_PASS");
+ // A temporary, legitimately empty restricted fragment read is not the
+ // same as an empty signed approval page. Do not advance the original
+ // archive cursor or report NO_DUE_WORK; retry only the read on next wake.
+ let missingFragment=true,fragmentQueries=0;
+ const emptyFragmentReader={connect:async()=>{
+  const c=await fragmentReader.connect();
+  return {query:(sql,args)=>{
+   if(sql.includes("FROM phase7_private.pre_fragment_v39 f JOIN")&&missingFragment){
+    fragmentQueries++;return Promise.resolve({rowCount:0,rows:[]});
+   }
+   return c.query(sql,args);
+  },release:(...args)=>c.release(...args)};
+ }};
+ const emptyFragmentSelector=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",fragmentReader:emptyFragmentReader});
+ await assert.rejects(()=>emptyFragmentSelector(args),/DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE/);
+ assert.equal(fragmentQueries,1);
+ missingFragment=false;
+ const recoveredFragment=await emptyFragmentSelector(args);
+ assert.equal(recoveredFragment.length,1);
+ assert.equal(recoveredFragment[0].approvalSha256,actualApproval.approvalSha256);
+ assert.equal(recoveredFragment[0].mode,"RECONCILE_ONLY");
+ console.log("UV022_AUTHENTIC_EMPTY_FRAGMENT_READ_HOLDS_APPROVAL_AND_RECOVERS_PASS");
  // A commissioning refusal during an otherwise valid selection is not
  // an empty page. Recover with the same selector; no marker is consumed.
  let admittedCalls=0,holdSelection=true;

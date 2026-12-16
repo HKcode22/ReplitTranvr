@@ -1266,7 +1266,11 @@ export function createProductionDetachedPostRouteReader(config){
     if(!rows.length){page.advance();return []}
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
-    if(!batch.privateFragments?.length){page.advance();return []}
+    // A signed settlement approval with no independently retained PRE
+    // fragment is NOT an empty due population. Leave the archive cursor
+    // unchanged so a later verified read can recover the exact approval.
+    // This does not retry a mutation, raw source read or paid POST.
+    need(batch.privateFragments?.length>0,"DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE");
     const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
     const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
     for(const row of rows){
