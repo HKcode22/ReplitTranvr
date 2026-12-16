@@ -200,7 +200,7 @@ test("F048/S019: PRE and POST deferred peers remain pending without writer repla
    readIndependentPost:async()=>{reads++;return null}
   };
   const run=()=>kind==="PRE"?preservationTick(p,cfg,scan):settlementTick(p,cfg,scan);
-  assert.equal((await run()).status,kind+"_TICK_COMPLETE");
+  assert.equal((await run()).status,kind+"_TICK_PARTIAL_RECONCILIATION_REQUIRED");
   const deferred=await run();
   assert.equal(deferred.status,kind+"_DEFERRED_RECONCILIATION");
   assert.equal(deferred.deferred,1);
@@ -288,4 +288,27 @@ test("F048 S019: cancellation before a peer starts is not an unknown attempted m
  },{limit:2,parallelism:2,signal:c.signal});
  assert.deepEqual(calls,["first"]);assert.equal(result.status,"COLLECTION_STOPPED");
  assert.equal(result.processed,1);assert.deepEqual(result.outcomes,{HOLD_NO_REPLAY:1});
+});
+
+test("F048 S019: malformed supervisor result cannot start a second tick",async()=>{
+ for(const status of ["","invalid result","__proto__", "A".repeat(97)]){
+  let calls=0,waits=0;
+  const c=new AbortController();
+  const r=await runLaneLoop({signal:c.signal,intervalMs:100,
+   tick:async()=>{calls++;if(calls===2)c.abort();return {status}},
+   wait:async()=>{waits++}});
+  assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+  assert.equal(calls,1);assert.equal(waits,0);
+ }
+});
+test("F048 S019: sparse SOURCE, PRE and POST selections are invalid, not empty or successful",async()=>{
+ const cfg={limit:2,parallelism:1,signal:signal()},rows=Array(1);
+ let writes=0;
+ const source=await collectionTick({readDueOriginals:async()=>rows,runOriginalOnce:async()=>{writes++}},cfg);
+ assert.equal(source.status,"DUE_SELECTION_INVALID_NO_REPLAY");
+ const pre=await preservationTick({readDueReviewedPre:async()=>rows,commitReviewedPreOnce:async()=>{writes++}},cfg);
+ assert.equal(pre.status,"PRE_SELECTION_INVALID");
+ const post=await settlementTick({readDueReviewedPost:async()=>rows,commitReviewedPostOnce:async()=>{writes++}},cfg);
+ assert.equal(post.status,"POST_SELECTION_INVALID");
+ assert.equal(writes,0);
 });

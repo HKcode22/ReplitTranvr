@@ -7,6 +7,7 @@ import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
+const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
 export async function retentionTick(port,lane,{limit,maxBatches}){
@@ -51,7 +52,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   if(positive(result?.initialHardOverdue))evidence.initialHardOverdue=Math.max(evidence.initialHardOverdue??0,result.initialHardOverdue);
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
-  if(!result||typeof result.status!=="string"||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
+  if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
   if(signal.aborted)break;
   // Verified progress with remaining due retention inventory must not pay a full
   // polling delay after each bounded batch. Yield to other lanes, then drain.
@@ -78,7 +79,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
  let rows;
  try{rows=await port.readDueOriginals(limit)}catch{return {status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
- if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
+ if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||!x.opportunityId)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
  const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0;
  for(let i=0;i<rows.length&&!signal.aborted&&!uncertain;i+=parallelism){
   const group=rows.slice(i,i+parallelism);
@@ -92,7 +93,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    }
    // Only a request skipped before execution may return null. A malformed
    // attempted result has unknown custody, not an empty or successful scan.
-   return typeof result?.status==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(result.status)
+   return validWorkerStatus(result?.status)
     ? result : {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
   }));
   for(const result of done){
@@ -142,7 +143,7 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  if(signal.aborted)return empty(kind+"_STOPPED");
  let rows;
  try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+"_SELECTION_UNAVAILABLE")}
- if(!Array.isArray(rows)||rows.length>limit||rows.some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
+ if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
  if(!rows.length){
   // A fairness-excluded or uncertain peer is not a genuinely empty population.
   // Release only the temporary exclusion, not the exact no-replay fence.
