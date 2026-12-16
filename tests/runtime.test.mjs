@@ -95,9 +95,9 @@ test("S040/C009: runtime assembly keeps independently configured primary retenti
  assert.equal((await plan.lanes.PRIMARY_RETENTION.tick()).status,"EXPIRY_COMMISSIONING_REQUIRED");
  const reports=[];
  const run=await runProductionCollector({configuration:{source:{},retention},signal:c.signal,sessionDeadlineMs:1000,report:x=>{reports.push(x);c.abort()}});
- assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
+ assert.equal(run.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");assert.equal(reports.length,1);assert.equal(run.releaseReady,false);
  assert.equal(run.readiness.SOURCE,"CONFIGURATION_HELD");
- assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
 test("S040/C009: rejected protected retention commissioning cannot finish as a clean runtime",async()=>{
  const c=new AbortController();let touches=0;
@@ -111,9 +111,9 @@ test("S040/C009: rejected protected retention commissioning cannot finish as a c
  assert.equal(touches,0);
  assert.deepEqual(reports.map(x=>x.status),["EXPIRY_COMMISSIONING_REQUIRED"]);
  assert.equal(run.readiness.PRIMARY_RETENTION,"ASSEMBLED_NOT_COMMISSIONED");
- assert.equal(run.status,"RUNTIME_SESSION_STOPPED_WITH_EXECUTION_HOLD");
+ assert.equal(run.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
  assert.equal(run.executionAdmissionHold,true);
- assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_STOPPED");
+ assert.equal(run.lanes.PRIMARY_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
  assert.equal(run.lanes.PRIMARY_RETENTION.executionAdmissionHold,true);
  assert.equal(run.releaseReady,false);
 });
