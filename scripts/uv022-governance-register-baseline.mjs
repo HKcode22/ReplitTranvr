@@ -1,6 +1,7 @@
 // Current tier registers are the live evidence ledgers. Their immutable
 // relocation seeds stay pinned under HISTORY; each current revision is pinned
-// separately by MANIFEST.json. No other copied governance document is mutable.
+// separately by MANIFEST.json. The Phase 6B core may carry only its separately
+// pinned append-only proposal, enforced by uv022-verify-governance.mjs.
 const canonicalBaselines=Object.freeze({
  "TIERS/RECOVERY_REGISTER.md":"HISTORY/ORIGINAL_SOURCE_TIERS_RECOVERY_REGISTER.md",
  "TIERS/WHY_HOW_CAUSAL_REGISTER.md":"HISTORY/ORIGINAL_SOURCE_TIERS_WHY_HOW_CAUSAL_REGISTER.md",

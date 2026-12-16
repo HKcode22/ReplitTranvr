@@ -3,7 +3,7 @@
 import {createHash} from "node:crypto";
 import {readFileSync,readdirSync,statSync,existsSync} from "node:fs";
 import {join,resolve,dirname} from "node:path";
-import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks} from "./uv022-governance-markdown.mjs";
+import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks,verifyAppendOnlyAmendment} from "./uv022-governance-markdown.mjs";
 import {validateCanonicalRegisterBaseline} from "./uv022-governance-register-baseline.mjs";
 const root=resolve("CURRENT_GOVERNANCE");
 const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
@@ -24,7 +24,19 @@ for(const e of manifest.files){
  const sha=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
  if(sha!==e.blobSha1)throw Error("UV022_GOVERNANCE_BLOB_DRIFT_"+e.path);
  validateCanonicalRegisterBaseline(e,manifest.files);
- if(e.linkAdjustedFrom){
+ if(e.appendOnlyAmendment!==undefined){
+  const a=e.appendOnlyAmendment;
+  if(e.path!=="PHASE_6B.md"||e.linkAdjustedFrom!=="HISTORY/ORIGINAL_SOURCE_PHASE_6B.md"||
+     !a||typeof a!=="object"||Array.isArray(a)||Object.keys(a).sort().join("|")!=="marker|sha256"||
+     typeof a.marker!=="string"||!(/^[a-f0-9]{64}$/).test(a.sha256??""))
+   throw Error("UV022_GOVERNANCE_APPEND_ONLY_AMENDMENT_SCOPE_"+e.path);
+  const source=manifest.files.find(x=>x.path===e.linkAdjustedFrom);
+  if(!source||source.role!=="HISTORICAL"||source.blobSha1!==e.originalSourceBlobSha1)
+   throw Error("UV022_GOVERNANCE_ORIGINAL_SOURCE_MISSING_"+e.path);
+  const original=readFileSync(join(root,e.linkAdjustedFrom),"utf8");
+  if(!verifyAppendOnlyAmendment({sourceText:original,currentText:bytes.toString("utf8"),marker:a.marker,sha256:a.sha256}))
+   throw Error("UV022_GOVERNANCE_APPEND_ONLY_AMENDMENT_DRIFT_"+e.path);
+ }else if(e.linkAdjustedFrom){
   const source=manifest.files.find(x=>x.path===e.linkAdjustedFrom);
   if(!source||source.role!=="HISTORICAL"||source.blobSha1!==e.originalSourceBlobSha1)
    throw Error("UV022_GOVERNANCE_ORIGINAL_SOURCE_MISSING_"+e.path);

@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks} from "../scripts/uv022-governance-markdown.mjs";
+import {createHash} from "node:crypto";
+import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks,verifyAppendOnlyAmendment} from "../scripts/uv022-governance-markdown.mjs";
 test("UV022 governance: multiline Markdown link destinations cannot bypass integrity audit",()=>{
  const original=`The companion is [second retention / Phase 7 derived
 release packet](old-relative.md) and [policy](#section).`;
@@ -8,6 +9,19 @@ release packet](old-relative.md) and [policy](#section).`;
  assert.deepEqual(markdownHrefDestinations(original),["old-relative.md","#section"]);
  assert.equal(maskMarkdownHrefDestinations(original),maskMarkdownHrefDestinations(repaired));
  assert.notEqual(maskMarkdownHrefDestinations(original),maskMarkdownHrefDestinations(original.replace("second retention","changed scientific meaning")));
+});
+
+test("UV022 governance: declared Phase 6B proposal appendix preserves its exact source and pinned added bytes",()=>{
+ const source="# Phase 6B\nOriginal [authority](old/path.md).\n";
+ const marker="### December 16 — UV022 prospective proposal (not adopted)";
+ const current=source+"\n"+marker+"\nProposed behavior [record](run.md).\n";
+ const appendix=maskMarkdownHrefDestinations(current).slice(maskMarkdownHrefDestinations(source).length);
+ const sha256=createHash("sha256").update(appendix).digest("hex");
+ assert.equal(verifyAppendOnlyAmendment({sourceText:source,currentText:current,marker,sha256}),true);
+ assert.equal(verifyAppendOnlyAmendment({sourceText:source.replace("Original","Altered"),currentText:current,marker,sha256}),false);
+ assert.equal(verifyAppendOnlyAmendment({sourceText:source,currentText:current.replace("Proposed behavior","Changed behavior"),marker,sha256}),false);
+ assert.equal(verifyAppendOnlyAmendment({sourceText:source,currentText:current+"\nextra\n",marker,sha256}),false);
+ assert.equal(verifyAppendOnlyAmendment({sourceText:source,currentText:current.replace(marker,"### Other proposal"),marker,sha256}),false);
 });
 
 test("UV022 governance: all current reference and tier Markdown pages enter link audit, without rewriting historical originals",()=>{

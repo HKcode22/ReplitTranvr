@@ -376,6 +376,22 @@ try{
   console.log("UV022_I254_T251_REAL_PG16_RESTRICTED_METADATA_SNAPSHOT_AND_EXPIRY_FENCE_NO_DELETE_PASS");
   console.log("UV022_V0097_V0098_RESTRICTED_PUBLISHER_READER_AND_V0108_LOCK_CLOCK_ROLLBACK_PG16_PASS_NO_DELETE");
   const packetInventorySha256=(await row("SELECT encode(sha256(convert_to(COALESCE(jsonb_agg(jsonb_build_array(logical_path,run_day_index,shard_index,kind,content_sha256,reviewed_code_sha,manifest_sha256,rights_sha256,external_review_sha256,to_char(externally_reviewed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US'),to_char(committed_at_utc AT TIME ZONE 'UTC','YYYY-MM-DD HH24:MI:SS.US')) ORDER BY logical_path COLLATE \"C\"),'[]'::jsonb)::text,'UTF8')),'hex') AS sha FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay])).sha;
+  const restrictedConsumerReview=await reviewProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,trust:stable,
+   revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins});
+  assert.equal(restrictedConsumerReview.status,"EPOCH_RETIREMENT_HOLD_NO_DELETE",JSON.stringify(restrictedConsumerReview));
+  assert.equal(restrictedConsumerReview.failureStage,"CONSUMER_TABLE_LOCKS");
+  assert.equal(restrictedConsumerReview.failureClass,"DATABASE_PRIVILEGE");
+  assert.equal(restrictedConsumerReview.databaseWritesPossible,false);
+  assert.equal(restrictedConsumerReview.providerCalls,0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),1);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),1);
+  // Disposable historical SQL was installed by postgres, while the existing
+  // I254 actor is the non-superuser neondb_owner. Model its exact census read
+  // contract only after proving the narrower fixture refuses safely. These
+  // six SELECT grants are local test setup, not production ACL changes.
+  await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_cd_pre_task_v39,clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 TO neondb_owner");
+  for(const table of ["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39","clean.phase5_cd_pre_task_v39","clean.phase5_other_rest_reviewed_call_v39","clean.phase5_other_rest_physical_reservation_v39"])
+   assert.equal(await n("SELECT has_table_privilege('neondb_owner',$1,'SELECT')::int",[table]),1,`local I254 census reader grant: ${table}`);
   const lockedReview=await reviewProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,trust:stable,
    revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins});
  assert.equal(lockedReview.status,"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE",JSON.stringify(lockedReview));

@@ -200,11 +200,15 @@
     },
     {
       "path": "PHASE_6B.md",
-      "blobSha1": "f8dfedb2ac0b2880fc4d8d25c0dd4c4ec1881737",
+      "blobSha1": "ca610ee90972738ed76ed4227dd97303714e8961",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
       "role": "CORE",
       "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
-      "originalSourceBlobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5"
+      "originalSourceBlobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
+      "appendOnlyAmendment": {
+        "marker": "### December 16 — UV022 I254/T251 consumer-lock role boundary (prospective proposal; not adopted)",
+        "sha256": "98b856af31625f42963ff354b572ff0bf33b3ae5e572d61f7f1deb1c3d8c4eb0"
+      }
     },
     {
       "path": "PHASE_7B.md",
@@ -324,7 +328,7 @@
     },
     {
       "path": "TIERS/RECOVERY_REGISTER.md",
-      "blobSha1": "2a8021732482eaf78a58c12df8ad31ea85ff1b1e",
+      "blobSha1": "fee7e78e075290a12853c49a329660c99ab18467",
       "source": "data-collection/phase6/RECOVERY_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -342,7 +346,7 @@
     },
     {
       "path": "TIERS/SIMPLIFICATION_REGISTER.md",
-      "blobSha1": "be6a082b6e823689205c16f5578a0451173818af",
+      "blobSha1": "03117e6b4d3e15622bbc57c7de42ee73547db9a2",
       "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -399,7 +403,7 @@
     },
     {
       "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
-      "blobSha1": "64e64c9fc8006ccf2fd3d874978815948395360c",
+      "blobSha1": "1b9ac82e7f24bf1af3666624037f9426e66c9705",
       "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
