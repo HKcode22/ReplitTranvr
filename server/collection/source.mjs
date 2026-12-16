@@ -11,6 +11,11 @@ const sameClaim=(x,c)=>x?.opportunityId===c.opportunityId&&x?.attemptId===c.atte
 const validCounts=x=>safeCount(x?.memberCount)&&safeCount(x?.eligibleCount)&&safeCount(x?.enqueuedCount)&&x.eligibleCount<=x.memberCount&&x.enqueuedCount===x.eligibleCount;
 export async function collectOriginalOnce(opportunityId,port){
  if(!validId(opportunityId))throw Error("INVALID_OPPORTUNITY");
+ // Refuse partially bound custody before a paid reservation or HTTP request.
+ // The split SOURCE/reader pair cannot silently fall back to a legacy writer.
+ const splitBind=typeof port?.bindOriginalOnce==="function";
+ const splitRead=typeof port?.readIndependentOriginal==="function";
+ if(splitBind!==splitRead)return {status:"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",originalVerified:false};
  let claim;
  try{claim=await port.reserveOriginalOnce(opportunityId)}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false}}
  if(claim?.opportunityId!==opportunityId)return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false};
@@ -45,11 +50,6 @@ export async function collectOriginalOnce(opportunityId,port){
  // The deployed roles separate SOURCE custody from PREPARE registration.
  // An exact bound original is useful evidence even if registration is not
  // yet complete. Do not fake atomic task counts or let a failed PRE erase it.
- // A partially wired split-role adapter must not silently fall back to
- // the legacy combined writer. Reject before any custody mutation or retry.
- const splitBind=typeof port.bindOriginalOnce==="function";
- const splitRead=typeof port.readIndependentOriginal==="function";
- if(splitBind!==splitRead)return {status:"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",originalVerified:false};
  if(splitBind){
   let ack,read;
   try{ack=await port.bindOriginalOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
