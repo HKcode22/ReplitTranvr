@@ -46,7 +46,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   if(!signal.aborted&&privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)){
    await execute("PRIVATE_RETENTION");
   }else{
-   actual.PRIVATE_RETENTION={status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
+   actual.PRIVATE_RETENTION={status:signal.aborted?"LANE_STOPPED":"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
    safe.PRIVATE_RETENTION=summarizeRuntimeResult("PRIVATE_RETENTION",actual.PRIVATE_RETENTION);
    try{Promise.resolve(report(safe.PRIVATE_RETENTION)).catch(()=>{})}catch{}
   }

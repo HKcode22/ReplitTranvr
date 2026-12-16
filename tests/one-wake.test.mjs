@@ -240,3 +240,16 @@ test("F048: intentional one-wake abort never hides an explicit unknown custody r
  assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
  assert.equal(r.lanes.SOURCE.status,"REQUEST_UNCERTAIN_NO_REPLAY");
 });
+
+test("S040: cancelled private retention does not invent a primary failure after verified primary",async()=>{
+ const stop=new AbortController(),seen=[],primaryDone=Promise.withResolvers();
+ const r=await runOneWakeLanes({signal:stop.signal,lanes:{
+  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");primaryDone.resolve();return retention()}},
+  PRE:{tick:async()=>{await primaryDone.promise;stop.abort();return {status:"NO_DUE_WORK"}}},
+  PRIVATE_RETENTION:{tick:async()=>{seen.push("private");throw Error("cancelled private must not run")}}
+ }});
+ assert.deepEqual(seen,["primary"]);
+ assert.equal(r.lanes.PRIMARY_RETENTION.status,"NO_DUE_WORK");
+ assert.equal(r.lanes.PRIVATE_RETENTION.status,"LANE_STOPPED");
+ assert.equal(r.status,"ONE_WAKE_STOPPED");
+});
