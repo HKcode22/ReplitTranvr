@@ -203,3 +203,19 @@ test("C009/S019: absent optional lanes do not manufacture a configuration failur
  assert.equal(result.status,"RUNTIME_SESSION_STOPPED");
  assert.equal(result.releaseReady,false);
 });
+
+// The research-retention contract is distinct from primary/private expiry.
+// Until a separately approved actor is wired, its request must be a HOLD.
+test("S040: explicitly requested research retention is never a false clean no-work runtime",async()=>{
+ const signal=new AbortController().signal;
+ const configuration={retention:{research:{intervalMs:100}}};
+ const plan=assembleProductionRuntime({...configuration,signal});
+ assert.deepEqual(Object.keys(plan.lanes),[]);
+ assert.equal(plan.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ assert.equal(plan.readiness.PRIMARY_RETENTION,"NOT_CONNECTED");
+ const run=await runProductionCollector({configuration,signal,sessionDeadlineMs:100});
+ assert.equal(run.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.equal(run.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ assert.equal(run.releaseReady,false);
+ assert.equal(assembleProductionRuntime({retention:{},signal}).readiness.RESEARCH_RETENTION,"NOT_CONNECTED");
+});

@@ -331,3 +331,22 @@ test("C009/S019: protected role-binding rejection is not a successful empty runt
  assert.equal(result.releaseReady,false);
  assert.deepEqual(Object.keys(result.readiness).filter(k=>result.readiness[k]!=="NOT_CONNECTED"),[]);
 });
+
+// No research-retention credential or function is commissioned by this plan.
+// A bad requested lane is held while an independent eligible peer survives.
+test("S040: protected collector reports research retention hold without stealing primary authority",async()=>{
+ const pool=()=>({connect:async()=>{throw Error("no live DB in offline regression")}});
+ const pools={PRIMARY_WRITER:pool(),PRIMARY_READER:pool()};
+ const ports={get:n=>{if(!pools[n])throw Error("role not available");return pools[n]},commission:async()=>true};
+ const input={retention:{primary:{assertCommissioned:async()=>true,intervalMs:100,limit:32,maxBatches:2},research:{intervalMs:100}}};
+ const bound=bindProtectedCollectorInputs(ports,input);
+ assert.deepEqual(bound.held,["research_retention"]);
+ assert.equal(bound.configuration.retention.primary.writer,pools.PRIMARY_WRITER);
+ assert.equal(bound.configuration.retention.primary.reader,pools.PRIMARY_READER);
+ const plan=load({SOURCE_WRITE:contract});
+ const result=await runRoleBoundProductionCollector({plan,env:{},actualCodeSha:code,inputs:{retention:{research:{intervalMs:100}}},signal:new AbortController().signal,sessionDeadlineMs:100});
+ assert.equal(result.status,"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES");
+ assert.deepEqual(result.configurationHeld,["research_retention"]);
+ assert.equal(result.readiness.RESEARCH_RETENTION,"CONFIGURATION_HELD");
+ assert.equal(result.releaseReady,false);
+});

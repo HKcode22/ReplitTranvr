@@ -339,6 +339,9 @@ export function bindProtectedCollectorInputs(ports,inputs){
   try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
  }
  if(Object.keys(retention).length)out.retention=retention;
+ // The existing primary/private credentials are not authorized research
+ // retention actors. Never silently discard an explicitly requested lane.
+ if(inputs.retention&&Object.hasOwn(inputs.retention,"research")&&inputs.retention.research!==undefined)held.push("research_retention");
  return Object.freeze({configuration:Object.freeze(out),held:Object.freeze(held),releaseReady:false});
 }
 export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report,wait}){
@@ -353,7 +356,12 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
    result.status==="NO_CONFIGURED_LANES"?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":
    result.status==="RUNTIME_SESSION_STOPPED"?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":
    result.status;
-  return Object.freeze({...result,status,configurationHeld:bound.held,releaseReady:false});
+  // An unavailable protected role must be visible in per-lane readiness,
+  // including an independently requested research-retention contract.
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const readiness={...result.readiness};
+  for(const name of bound.held)if(heldLane[name])readiness[heldLane[name]]="CONFIGURATION_HELD";
+  return Object.freeze({...result,status,readiness:Object.freeze(readiness),configurationHeld:bound.held,releaseReady:false});
  }finally{await ports.close()}
 }
 

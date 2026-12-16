@@ -48,6 +48,10 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,post,pos
   const c=retention?.[key];if(c===undefined)continue;
   install([name],()=>({[name]:Object.freeze({intervalMs:c.intervalMs,tick:createProductionRetentionTick({...c,lane:key,signal})})}));
  }
+ // Research expiry has a distinct, uncommissioned contract. A requested
+ // research lane must not disappear from readiness or be impersonated by
+ // primary/private deletion credentials. Unrequested peers remain optional.
+ if(retention&&Object.hasOwn(retention,"research")&&retention.research!==undefined)readiness.RESEARCH_RETENTION="CONFIGURATION_HELD";
  return Object.freeze({lanes:Object.freeze(lanes),readiness:Object.freeze(readiness),configuredCore:[...core].filter(n=>Object.hasOwn(lanes,n)).length,coreExpected:core.size,releaseReady:false});
 }
 const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
