@@ -80,7 +80,7 @@ async function readerClock(c,t,publisher=false){
 const metadata="run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc";
 const headSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(review_wire_bytes) BETWEEN 100 AND 4096 THEN review_wire_bytes END AS review_wire_bytes,CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 ORDER BY revision DESC LIMIT 1";
 const priorSql="SELECT "+metadata+",CASE WHEN retention_not_after_utc>clock_timestamp() AND octet_length(payload_bytes) BETWEEN 100 AND 1048576 THEN payload_bytes END AS payload_bytes FROM "+INDEX+" WHERE run_day_index=$1 AND revision=$2";
-const noGo=(status,day)=>Object.freeze({status,runDayIndex:day,providerCalls:0,databaseWrites:0,paidGo:false});
+const noGo=(status,day)=>Object.freeze({status,runDayIndex:day,providerCalls:0,databaseWrites:0,paidGo:false,physicalDeletionAuthorizedHere:false});
 export function readProductionSignedDay(config){return readSignedDay(config,null);}
 async function readSignedDay({pool,trust,runDayIndex},source,later=null,sourceBatch=null,t24=null){
  const t=structuredClone(trust),key=publicDayKey(t);
@@ -1553,4 +1553,165 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    return finish();
   }finally{running=false}
  };
+}
+
+// I254/T251 planning-only support for a separately reviewed closed index
+// epoch. It reuses the installed signed-day contract and Ed25519 checks.
+// It does not prove a locked dependency census or open a writer: actual expiry
+// remains with the existing independently fenced retention path.
+export const P6_EPOCH_RETIREMENT_REVIEW_SCHEMA="v39.phase6.closed-index-epoch-retirement-review.v1";
+const RETIREMENT_DOMAIN="HKcode22/ReplitTranvr:PHASE6_CLOSED_INDEX_EPOCH_RETIREMENT:v1\n";
+const retirementKeys=["schema","manifestSha256","calendarSha256","rightsSha256","releaseSha256",
+ "runDayIndex","headRevision","headSha256","epochInventorySha256","dependencyClosureEvidenceSha256",
+ "reviewerPublicKeyFingerprintSha256","reviewedAtUtc","accessNotAfterUtc","physicalNotAfterUtc",
+ "minimumCleanupMarginSeconds"];
+const retirementMetadataKeys=["run_day_index","revision","previous_index_sha256","content_sha256","reviewed_code_sha",
+ "manifest_sha256","calendar_sha256","release_sha256","rights_sha256","external_review_sha256",
+ "externally_reviewed_at_utc","retention_not_after_utc","committed_at_utc","review_wire_sha256"];
+const retirementFullRowKeys=retirementMetadataKeys.filter(k=>k!=="review_wire_sha256");
+
+export function p6AdvanceEpochRetirementPreimage(review){
+ need(exact(review,retirementKeys),"RETIREMENT_REVIEW_SHAPE");
+ return Buffer.concat([Buffer.from(RETIREMENT_DOMAIN,"utf8"),Buffer.from(JSON.stringify(review),"utf8")]);
+}
+function retirementInventory(revisions){
+ return hash(Buffer.from(JSON.stringify(revisions.map(x=>({revision:x.wire.review.indexRevision,
+  indexSha256:x.wire.review.indexSha256,validUntilUtc:x.wire.review.validUntilUtc,
+  retentionNotAfterUtc:x.wire.review.retentionNotAfterUtc}))),"utf8"));
+}
+export function p6AdvanceEpochInventorySha256(revisions){
+ need(Array.isArray(revisions)&&revisions.length>=1&&revisions.length<=1024&&
+  revisions.every(x=>x&&exact(x.wire,["review","signatureBase64"])&&exact(x.wire.review,reviewKeys)),"RETIREMENT_INVENTORY_SIZE");
+ return retirementInventory(revisions);
+}
+function verifyRetirementMetadataRow(x,review,signed,now){
+ const m=x.row;
+ need(!Object.hasOwn(x,"indexBytes")&&exact(m,retirementMetadataKeys)&&
+  m.run_day_index===review.runDayIndex&&m.revision===review.indexRevision&&
+  m.previous_index_sha256===review.previousIndexSha256&&m.content_sha256===review.indexSha256&&
+  m.reviewed_code_sha===review.reviewedCodeSha&&m.manifest_sha256===review.manifestSha256&&
+  m.calendar_sha256===review.calendarSha256&&m.release_sha256===review.releaseSha256&&
+  m.rights_sha256===review.rightsSha256&&m.external_review_sha256===review.externalReviewEvidenceSha256&&
+  db(m.externally_reviewed_at_utc)===signed.reviewed&&db(m.retention_not_after_utc)===signed.expiry&&
+  db(m.committed_at_utc)>=signed.reviewed&&db(m.committed_at_utc)<signed.valid&&
+  db(m.committed_at_utc)<=now&&m.review_wire_sha256===hash(Buffer.from(JSON.stringify(x.wire),"utf8")),
+ "RETIREMENT_EXACT_METADATA_ROW_DRIFT");
+}
+function verifyRetirementPlanCore({revisions,retirementWire,retirementPublicKeyPem,retirementPins,observedDbClockUtc}={},mode="closed-full"){
+ const preparing=mode==="prepare",metadataOnly=mode==="closed-metadata",r=retirementWire?.review;
+ need(retirementPins?.independentProspectiveRetirementReviewApproved===true&&
+  exact(retirementWire,["review","signatureBase64"])&&exact(r,retirementKeys)&&
+  r.schema===P6_EPOCH_RETIREMENT_REVIEW_SCHEMA&&int(r.runDayIndex,1,31)&&
+  r.runDayIndex===retirementPins.expectedRunDayIndex&&Array.isArray(revisions)&&revisions.length>=1&&revisions.length<=1024&&
+  r.headRevision===revisions.length&&
+  [r.manifestSha256,r.calendarSha256,r.rightsSha256,r.releaseSha256,r.headSha256,r.epochInventorySha256,
+   r.dependencyClosureEvidenceSha256,r.reviewerPublicKeyFingerprintSha256].every(sha)&&
+  r.manifestSha256===retirementPins.expectedManifestSha256&&r.calendarSha256===retirementPins.expectedCalendarSha256&&
+  r.rightsSha256===retirementPins.expectedRightsSha256&&r.releaseSha256===retirementPins.expectedReleaseSha256&&
+  r.dependencyClosureEvidenceSha256===retirementPins.expectedDependencyClosureEvidenceSha256&&
+  r.reviewerPublicKeyFingerprintSha256===retirementPins.expectedReviewerPublicKeyFingerprintSha256&&
+  r.headSha256===retirementPins.expectedHeadSha256&&r.epochInventorySha256===retirementPins.expectedEpochInventorySha256,
+ "RETIREMENT_UNAPPROVED_OR_WRONG_SCOPE");
+ const now=utc(observedDbClockUtc),reviewed=utc(r.reviewedAtUtc),access=utc(r.accessNotAfterUtc),hard=utc(r.physicalNotAfterUtc),margin=r.minimumCleanupMarginSeconds;
+ need(Number.isSafeInteger(margin)&&margin>=1&&margin<=86400&&margin===retirementPins.expectedMinimumCleanupMarginSeconds&&
+  reviewed<=now&&reviewed<access&&access<hard&&hard-access>=margin*1000&&now<hard&&
+  (preparing?now<access:now>=access),"RETIREMENT_CLOCK_OR_MARGIN");
+ let key;try{key=createPublicKey(retirementPublicKeyPem)}catch{throw Error("UV022_SIGNED_DAY_RETIREMENT_SIGNATURE")}
+ need(key.asymmetricKeyType==="ed25519"&&hash(key.export({type:"spki",format:"der"}))===r.reviewerPublicKeyFingerprintSha256&&
+  typeof retirementWire.signatureBase64==="string"&&/^[A-Za-z0-9+/]{86}==$/.test(retirementWire.signatureBase64),"RETIREMENT_SIGNATURE");
+ const signature=Buffer.from(retirementWire.signatureBase64,"base64");
+ need(signature.length===64&&signature.toString("base64")===retirementWire.signatureBase64&&
+  verify(null,p6AdvanceEpochRetirementPreimage(r),key,signature),"RETIREMENT_SIGNATURE");
+ let prior=null,priorReview=null,priorSha=null,earliest=Infinity,dayReviewerFingerprint=null;
+ for(let i=0;i<revisions.length;i++){
+  const x=revisions[i];
+  need(x&&exact(x,["wire","pins","publicKeyPem","row",...(metadataOnly?[]:["indexBytes"])])&&
+   exact(x.wire,["review","signatureBase64"])&&exact(x.row,metadataOnly?retirementMetadataKeys:retirementFullRowKeys),"RETIREMENT_REVISION_SHAPE");
+  const t=x.pins,dayKey=publicDayKey(t),v=x.wire.review;
+  need(t.manifestSha256===r.manifestSha256&&t.calendarSha256===r.calendarSha256&&t.rightsSha256===r.rightsSha256&&
+   t.releaseSha256===r.releaseSha256&&v.runDayIndex===r.runDayIndex&&v.indexRevision===i+1&&
+   v.previousIndexSha256===priorSha&&v.manifestSha256===r.manifestSha256&&v.calendarSha256===r.calendarSha256&&
+   v.rightsSha256===r.rightsSha256&&v.releaseSha256===r.releaseSha256,"RETIREMENT_CHAIN_SCOPE");
+  const fingerprint=hash(dayKey.export({type:"spki",format:"der"}));
+  if(dayReviewerFingerprint===null)dayReviewerFingerprint=fingerprint;
+  need(fingerprint===dayReviewerFingerprint,"RETIREMENT_DAY_REVIEWER_DRIFT");
+  const signedRow={...x.row,review_wire_bytes:Buffer.from(JSON.stringify(x.wire),"utf8")};
+  const meta=checkMetadata(signedRow,t,r.runDayIndex,now),verified=authenticate(signedRow,t,dayKey,r.runDayIndex,now,meta);
+  const dayEvidence={review:v,reviewed:meta.reviewed,valid:verified.valid,expiry:verified.expiry};
+  need(dayEvidence.reviewed<=reviewed&&dayEvidence.valid<=access&&dayEvidence.expiry>now&&
+   (preparing?dayEvidence.valid>now:true)&&
+   (priorReview===null||(v.reviewedCodeSha===priorReview.review.reviewedCodeSha&&dayEvidence.reviewed>=priorReview.reviewed&&dayEvidence.expiry<=priorReview.expiry)),
+   "RETIREMENT_CHAIN_OR_LIVE_REVIEW");
+  if(metadataOnly)verifyRetirementMetadataRow(x,v,dayEvidence,now);
+  else{
+   need(Buffer.isBuffer(x.indexBytes)&&hash(x.indexBytes)===v.indexSha256,"RETIREMENT_CHAIN_OR_LIVE_REVIEW");
+   const index=parseIndex({...signedRow,payload_bytes:x.indexBytes},t,r.runDayIndex);
+   validateEntries(index,dayEvidence.reviewed);
+   if(prior)need(prior.entries.length<index.entries.length&&prior.entries.every((entry,j)=>JSON.stringify(entry)===JSON.stringify(index.entries[j])),"RETIREMENT_CHAIN_APPEND_ONLY");
+   need(index.entries.every(entry=>utc(entry.hardLatestUtc)<=access),"RETIREMENT_LIVE_INDEX_ROUTE");prior=index;
+  }
+  earliest=Math.min(earliest,dayEvidence.expiry);priorReview=dayEvidence;priorSha=v.indexSha256;
+ }
+ need(priorSha===r.headSha256&&earliest===hard&&retirementInventory(revisions)===r.epochInventorySha256,"RETIREMENT_INVENTORY_OR_MAXIMUM_DRIFT");
+ const marginMissed=hard-now<margin*1000;
+ return Object.freeze({status:preparing?"PROSPECTIVE_EPOCH_RETIREMENT_PLAN_PREPARED_NO_DELETE":
+  metadataOnly?(marginMissed?"CLOSED_EPOCH_URGENT_METADATA_RECHECK_NO_DELETE":"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE"):
+  marginMissed?"CLOSED_EPOCH_URGENT_PLAN_VERIFIED_NO_DELETE":"CLOSED_EPOCH_ADVANCE_PLAN_VERIFIED_NO_DELETE",
+  accessClosureReached:!preparing,fullIndexByteChainVerifiedHere:!metadataOnly,
+  actualLockedDependencyClosureVerifiedHere:false,detachedReviewMetadataVerifiedHere:metadataOnly,
+  cleanupMarginMissedAtObservation:marginMissed,runDayIndex:r.runDayIndex,indexRevisions:revisions.length,
+  observedDbClockUtc,accessNotAfterUtc:r.accessNotAfterUtc,physicalNotAfterUtc:r.physicalNotAfterUtc,
+  minimumCleanupMarginSeconds:margin,remainingPhysicalMarginSeconds:Math.floor((hard-now)/1000),
+  independentLockedDependencyRecheckRequired:true,physicalDeletionAuthorizedHere:false,
+  databaseWrites:0,providerCalls:0,phase6PaidGo:false});
+}
+/** Verify a proposed closed-epoch plan from full signed index bytes before access closes. */
+export function prepareP6AdvanceEpochRetirementPlan(args){return verifyRetirementPlanCore(args,"prepare");}
+/** Verify the same signed plan at/after access closure using full content evidence. */
+export function verifyP6AdvanceEpochRetirementPlan(args){return verifyRetirementPlanCore(args,"closed-full");}
+/** Recheck immutable row metadata after access closure; payload bytes are refused. */
+export function verifyP6AdvanceEpochRetirementMetadata(args){return verifyRetirementPlanCore(args,"closed-metadata");}
+
+const retirementMetadataSql="SELECT "+metadata+",review_wire_bytes FROM "+INDEX+" WHERE run_day_index=$1 ORDER BY revision ASC";
+/** Read-only, transaction-fenced metadata recheck using the existing restricted
+ * signed-day reader. It shares V0108's private-expiry advisory fence and takes
+ * a NOWAIT SHARE lock against concurrent index publication. Source index
+ * payload bytes are never selected. This reports a plan only; it cannot delete. */
+export async function readProductionP6AdvanceEpochRetirementMetadata({pool,trust,runDayIndex,retirementWire,retirementPublicKeyPem,retirementPins}){
+ const t=structuredClone(trust);publicDayKey(t);
+ need(typeof pool?.connect==="function"&&int(runDayIndex,1,31)&&retirementPins?.expectedRunDayIndex===runDayIndex,"RETIREMENT_READ_SCOPE");
+ const c=await pool.connect();let begun=false,rollbackAttempted=false,discard=true,result;
+ try{
+  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");begun=true;
+  await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
+  await readerClock(c,t);
+  const fence=one(await c.query("SELECT pg_try_advisory_xact_lock_shared(390015,106) AS locked"));
+  if(fence.locked!==true)result=noGo("EPOCH_RETIREMENT_EXPIRY_LOCK_BUSY_NO_DELETE",runDayIndex);
+  else{
+   try{await c.query("LOCK TABLE "+INDEX+" IN SHARE MODE NOWAIT");}
+   catch(e){if(e?.code==="55P03")result=noGo("EPOCH_RETIREMENT_PUBLICATION_LOCK_BUSY_NO_DELETE",runDayIndex);else throw e;}
+   if(!result){
+    const observedDbClockUtc=one(await c.query("SELECT clock_timestamp() AS now")).now.toISOString();
+    const got=await c.query(retirementMetadataSql,[runDayIndex]);
+    need(got?.rowCount===got?.rows?.length&&got.rowCount>=1&&got.rowCount<=1024,"RETIREMENT_ROW_COUNT");
+    const revisions=got.rows.map(dbrow=>{
+     const wireBytes=dbrow.review_wire_bytes,wire=json(wireBytes,100,4096);
+     need(Buffer.from(JSON.stringify(wire),"utf8").equals(wireBytes),"RETIREMENT_REVIEW_WIRE_CANONICAL");
+     const {review_wire_bytes,...rowData}=dbrow;
+     return {wire,pins:t,publicKeyPem:t.dayReviewerPublicKeyPem,row:{...rowData,review_wire_sha256:hash(wireBytes)}};
+    });
+    result=verifyP6AdvanceEpochRetirementMetadata({revisions,retirementWire,retirementPublicKeyPem,retirementPins,observedDbClockUtc});
+    result=Object.freeze({...result,epochInventorySha256:retirementWire.review.epochInventorySha256,
+     publicationTableLockedHere:true,privateExpiryFenceHeldHere:true});
+   }
+  }
+  rollbackAttempted=true;await c.query("ROLLBACK");begun=false;return result;
+ }catch(e){
+  if(begun&&!rollbackAttempted){rollbackAttempted=true;try{await c.query("ROLLBACK");begun=false}catch{discard=true;return noGo("EPOCH_RETIREMENT_ROLLBACK_UNACKNOWLEDGED_NO_DELETE",runDayIndex)}}
+  if(String(e?.message??"").startsWith("UV022_SIGNED_DAY_"))return noGo("EPOCH_RETIREMENT_METADATA_RECHECK_HOLD_NO_DELETE",runDayIndex);
+  throw Error("UV022_SIGNED_DAY_RETIREMENT_READ_FAILED_NO_DELETE");
+ }finally{
+  try{if(begun&&!rollbackAttempted){rollbackAttempted=true;try{await c.query("ROLLBACK");begun=false}catch{discard=true}}}
+  finally{c.release(discard)}
+ }
 }

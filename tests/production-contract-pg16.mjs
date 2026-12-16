@@ -8,7 +8,7 @@ import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
 import {readFileSync,readdirSync} from "node:fs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
 import {runProtectedStoredSourceChild,bindProtectedPreReviewRole,bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 import {runLaneLoop} from "../server/collection/worker.mjs";
@@ -306,6 +306,75 @@ try{
   assert.equal(cleanSweep.status,"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF");assert.equal(cleanSweep.packets,0);assert.equal(cleanSweep.indexRevisions,0);assert.equal(cleanSweep.hardDueAtSweep,0);
   const cleanReceipt=(await privateReader.ownerPool.query("SELECT clean.phase6_private_epoch_expiry_receipt_v39($1,$2) AS receipt",[manifest,cleanSweep.runId])).rows[0].receipt;
   assert.equal(cleanReceipt.committedAggregateReceiptFound,false,"acknowledged zero-work sweep is not a deletion receipt");
+  // I254/T251 closed metadata recheck: real DB clock, the existing private
+  // expiry advisory fence, and a NOWAIT SHARE lock against publication. It
+  // reads review metadata only and cannot retire or delete any row.
+  const planNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now),planDay=7,
+   accessNotAfterUtc=iso(planNow+2500),physicalNotAfterUtc=iso(planNow+3600000),planExpiry=physicalNotAfterUtc;
+  const planEntry={...route,runDayIndex:planDay,filePath:"data-collection/phase5/frozen/uv022_epoch_7_retirement.json",
+   fileSha256:H("7"),publishedAtUtc:iso(planNow-4000),notBeforeUtc:iso(planNow-3000),hardLatestUtc:iso(planNow+2000)};
+  const planHeadSha=await putIndex(1,null,[planEntry],{runDayIndex:planDay,reviewedAtUtc:iso(planNow-2000),
+   validUntilUtc:accessNotAfterUtc,retentionNotAfterUtc:planExpiry});
+  const retirementKeys=generateKeyPairSync("ed25519"),retirementPublicKeyPem=pem(retirementKeys),retirementFingerprint=fingerprint(retirementKeys);
+  const planRows=(await privateReader.pool.connect().then(async c=>{try{return (await c.query("SELECT run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc,review_wire_bytes FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1 ORDER BY revision ASC",[planDay])).rows}finally{c.release(true)}}));
+  assert.equal(planRows.length,1);const planWire=JSON.parse(planRows[0].review_wire_bytes.toString("utf8"));
+  const retirementReview={schema:"v39.phase6.closed-index-epoch-retirement-review.v1",manifestSha256:manifest,calendarSha256:cal,
+   rightsSha256:rights,releaseSha256:release,runDayIndex:planDay,headRevision:1,headSha256:planHeadSha,
+   epochInventorySha256:p6AdvanceEpochInventorySha256([{wire:planWire}]),dependencyClosureEvidenceSha256:H("8"),
+   reviewerPublicKeyFingerprintSha256:retirementFingerprint,reviewedAtUtc:iso(planNow-1000),accessNotAfterUtc,
+   physicalNotAfterUtc,minimumCleanupMarginSeconds:600};
+  const retirementWire={review:retirementReview,signatureBase64:sign(null,p6AdvanceEpochRetirementPreimage(retirementReview),retirementKeys.privateKey).toString("base64")};
+  const retirementPins={independentProspectiveRetirementReviewApproved:true,expectedRunDayIndex:planDay,expectedManifestSha256:manifest,
+   expectedCalendarSha256:cal,expectedRightsSha256:rights,expectedReleaseSha256:release,expectedHeadSha256:planHeadSha,
+   expectedEpochInventorySha256:retirementReview.epochInventorySha256,expectedDependencyClosureEvidenceSha256:H("8"),
+   expectedReviewerPublicKeyFingerprintSha256:retirementFingerprint,expectedMinimumCleanupMarginSeconds:600};
+  for(;;){
+   const clock=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
+   if(clock>=Date.parse(accessNotAfterUtc))break;
+   if(clock>Date.parse(accessNotAfterUtc)+5000)throw Error("UV022_RETIREMENT_FIXTURE_ACCESS_CLOSE_TIMEOUT");
+   await sleep(25);
+  }
+  const retirementTrace=[],tracedReader={connect:async()=>{
+   const c=await privateReader.pool.connect();
+   return {query:async(sql,args)=>{retirementTrace.push(sql);return c.query(sql,args)},release:discard=>c.release(discard)};
+  }};
+  const planResult=await readProductionP6AdvanceEpochRetirementMetadata({pool:tracedReader,trust:stable,runDayIndex:planDay,
+   retirementWire,retirementPublicKeyPem,retirementPins});
+  assert.equal(planResult.status,"CLOSED_EPOCH_METADATA_RECHECK_NO_DELETE");
+  assert.equal(planResult.publicationTableLockedHere,true);assert.equal(planResult.privateExpiryFenceHeldHere,true);
+  assert.equal(planResult.fullIndexByteChainVerifiedHere,false);assert.equal(planResult.actualLockedDependencyClosureVerifiedHere,false);
+  assert.equal(planResult.physicalDeletionAuthorizedHere,false);assert.equal(planResult.databaseWrites,0);assert.equal(planResult.providerCalls,0);
+  const metadataSelect=retirementTrace.find(sql=>sql.includes("FROM phase6_private.signed_run_day_index_revision_v39"));
+  assert.ok(metadataSelect&&!metadataSelect.includes("payload_bytes"),"closed check never reads index payload bytes");
+  assert.ok(retirementTrace.includes("ROLLBACK"));assert.ok(!retirementTrace.includes("COMMIT"));
+  const badRetirement=await readProductionP6AdvanceEpochRetirementMetadata({pool:privateReader.pool,trust:stable,runDayIndex:planDay,
+   retirementWire:{...retirementWire,signatureBase64:Buffer.alloc(64).toString("base64")},retirementPublicKeyPem,retirementPins});
+  assert.equal(badRetirement.status,"EPOCH_RETIREMENT_METADATA_RECHECK_HOLD_NO_DELETE");
+  const publishing=await privateReader.publisherPool.connect();await publishing.query("BEGIN");
+  try{
+   const other=epochEntry(8,"retirement_table_lock");
+   await putIndex(1,null,[other],{runDayIndex:8,client:publishing,reviewedAtUtc:iso(planNow-1000),validUntilUtc:iso(planNow+600000),retentionNotAfterUtc:planExpiry});
+   const tableBusy=await readProductionP6AdvanceEpochRetirementMetadata({pool:privateReader.pool,trust:stable,runDayIndex:planDay,
+    retirementWire,retirementPublicKeyPem,retirementPins});
+   assert.equal(tableBusy.status,"EPOCH_RETIREMENT_PUBLICATION_LOCK_BUSY_NO_DELETE");
+  }finally{await publishing.query("ROLLBACK").catch(()=>{});publishing.release(true)}
+  const expiryLock=await admin.connect();await expiryLock.query("BEGIN");
+  try{
+   assert.equal((await expiryLock.query("SELECT pg_try_advisory_xact_lock(390015,106) AS locked")).rows[0].locked,true);
+   const expiryBusy=await readProductionP6AdvanceEpochRetirementMetadata({pool:privateReader.pool,trust:stable,runDayIndex:planDay,
+    retirementWire,retirementPublicKeyPem,retirementPins});
+   assert.equal(expiryBusy.status,"EPOCH_RETIREMENT_EXPIRY_LOCK_BUSY_NO_DELETE");
+  }finally{await expiryLock.query("ROLLBACK");expiryLock.release(true)}
+  const inventoryReader=await privateReader.pool.connect();
+  try{
+   const independentRows=(await inventoryReader.query("SELECT revision,content_sha256,review_wire_bytes FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1 ORDER BY revision ASC",[planDay])).rows;
+   assert.equal(independentRows.length,1);assert.equal(independentRows[0].content_sha256,planHeadSha);
+   const independentInventory=p6AdvanceEpochInventorySha256(independentRows.map(x=>({wire:JSON.parse(x.review_wire_bytes.toString("utf8"))})));
+   assert.equal(independentInventory,planResult.epochInventorySha256);
+   assert.equal((await inventoryReader.query("SELECT count(*)::int AS n FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay])).rows[0].n,1,
+    "planning and every contention hold preserve the exact closed epoch");
+  }finally{inventoryReader.release(true)}
+  console.log("UV022_I254_T251_REAL_PG16_LOCKED_METADATA_RECHECK_AND_CONTENTION_NO_DELETE_PASS");
   console.log("UV022_V0097_V0098_RESTRICTED_PUBLISHER_READER_AND_V0108_LOCK_CLOCK_ROLLBACK_PG16_PASS_NO_DELETE");
  const routingIntentSha256=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",1,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
  const signedInput={pool:privateReader.pool,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:signedSha,routingIntentSha256,queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:sp.sourceCustody.sourceAccessSeconds,rightsNotAfterUtc:sp.sourceCustody.rightsNotAfterUtc}}};
