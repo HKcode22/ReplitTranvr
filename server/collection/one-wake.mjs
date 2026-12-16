@@ -29,11 +29,13 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  const prototype=Object.getPrototypeOf(lanes);
  need(prototype===Object.prototype||prototype===null,"LANES");
  const descriptors=Object.getOwnPropertyDescriptors(lanes);
- const names=Object.keys(descriptors);
- // Reject inherited, accessor-backed or non-enumerable lanes. Reading an
- // accessor during validation could execute arbitrary work before admission.
- need(Reflect.ownKeys(descriptors).length===names.length&&names.length>0&&
-  names.every(n=>runtimeLaneNames.includes(n)&&"value" in descriptors[n]&&
+ const names=Object.keys(lanes);
+ // Descriptors are always enumerable *on the descriptor map*; inspect the
+ // original object's own enumerable keys instead. Reject getters, hidden
+ // properties, symbols and inherited execution capabilities before opening
+ // any actor. No accessor is evaluated during these checks.
+ need(Reflect.ownKeys(lanes).length===names.length&&names.length>0&&
+  names.every(n=>runtimeLaneNames.includes(n)&&descriptors[n].enumerable===true&&"value" in descriptors[n]&&
    descriptors[n].value&&typeof descriptors[n].value==="object"&&
    Object.getOwnPropertyDescriptor(descriptors[n].value,"tick")?.value instanceof Function),"LANES");
  if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");

@@ -284,7 +284,7 @@ test("S008/S040: clean primary retention permits private cleanup while slow SOUR
   assert.ok(seen.indexOf("primary")<seen.indexOf("private"),"primary readback first");
  }finally{releaseSource()}
  const result=await running;
- assert.equal(result.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(result.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
  assert.equal(result.lanes.PRIVATE_RETENTION.status,"NO_DUE_WORK");
  assert.equal(result.lanes.SOURCE.status,"NO_DUE_WORK");
 });
