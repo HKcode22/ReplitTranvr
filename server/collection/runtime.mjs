@@ -63,7 +63,7 @@ export function summarizeRuntimeResult(lane,result){
  for(const k of ["selected","processed","verified","issued","published","insertAttempts","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
- for(const k of ["deadlineEvidenceHold","predeadlineUnproven","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
+ for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
  // Separate newly observed HTTP responses from read-only receipt recovery.
  // Never log bodies or arbitrary keys, and never classify HTTP 200 as an
