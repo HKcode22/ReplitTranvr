@@ -3,19 +3,19 @@ import assert from "node:assert/strict";
 import {createProductionRetentionTick,createProductionRetentionLanes} from "../server/collection/production.mjs";
 import {runCollectorLanes,privateRetentionAfterVerifiedPrimary} from "../server/collection/worker.mjs";
 const stamp="2026-12-15T02:00:00.000Z",later="2026-12-15T02:00:01.000Z";
-function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null,statusMalformedAt=null,statusEmptyAt=null,statusDeniedAt=null,statusUnknownAt=null,unbound=false,inventoryDrift=false}={}){
+function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,sameClockAfterZero=false,foreignDueAfterZero=false,remainingWorkAfterZero=false,hardDueAtZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null,statusMalformedAt=null,statusEmptyAt=null,statusDeniedAt=null,statusUnknownAt=null,unbound=false,inventoryDrift=false}={}){
  let remaining=due,stopped=false,commits=0,attempts=0,reads=0,statusReads=0;const receipts=new Map(),calls=[];
  const common={observedAtUtc:stamp,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  const one=v=>({rowCount:1,rows:[{v}]});
  const status=()=>lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-status.v1",observedAtUtc:commits?later:stamp,eligibleOriginals:remaining,liveOriginals:remaining+1+(inventoryDrift&&commits?1:0),unboundLiveOriginals:unbound?1:0,completeRetentionDeploymentVerified:false,backupOrPitrVerified:false,hardDueOriginals:Math.min(remaining,hard),markedExpiredPayloadPresent:0,unlinkedUnexpiredPopulation:0,unexpiredPopulationWithoutLiveOriginal:0,deletionStopUnresolved:stopped}:
- {...common,schema:"v39.phase6.private-epoch-expiry-status.v2",observedAtUtc:commits?later:stamp,duePackets:remaining,dueOperationalMetadataPackets:remaining,dueIndexes:0,expiredHeads:0,foreignDuePackets:0,foreignDueIndexes:0,claims:claimsRegress&&commits?2:3,deletionStopUnresolved:stopped};
+ {...common,schema:"v39.phase6.private-epoch-expiry-status.v2",observedAtUtc:commits?(sameClockAfterZero?stamp:later):stamp,duePackets:remaining,dueOperationalMetadataPackets:remaining,dueIndexes:0,expiredHeads:0,foreignDuePackets:foreignDueAfterZero&&commits?1:0,foreignDueIndexes:0,claims:claimsRegress&&commits?2:3,deletionStopUnresolved:stopped};
  const pool=actor=>({connect:async()=>{let batch=null,stop=false;return {release:x=>assert.equal(x,true),query:async(sql,args=[])=>{
   calls.push({actor,sql,args});if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one(null);
   if(sql.startsWith("SELECT current_database"))return {rowCount:1,rows:[{db:"neondb",role:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",login:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",ver:160016,ro:actor==="reader"?"on":"off",rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false}]};
   if(sql.includes("status_v39")){assert.equal(actor,"reader");statusReads++;if(statusReads===statusFailureAt||statusFailures>0){if(statusFailures>0)statusFailures--;throw Object.assign(Error("temporary read failure"),{code:"08006"})}if(statusReads===statusEmptyAt)return {rowCount:0,rows:[]};if(statusReads===statusDeniedAt)throw Object.assign(Error("role denied"),{code:"42501"});if(statusReads===statusUnknownAt)throw Error("unknown read error");const v=status();return one(statusReads===statusMalformedAt?{...v,schema:"uv022.fixture.invalid-status"}:v);}
   if(sql.includes("sweep_v39")){assert.equal(actor,"writer");attempts++;const freshZero=freshDueAfterZero&&attempts===1,n=zero||freshZero?0:Math.min(remaining,args.at(-1));const runId=(lane==="primary"?"P5-PRIMARY-FIDS-SWEEP-":"P6-PRIVATE-SWEEP-")+"12345678-1234-4234-9234-"+String(repeatRun?1:attempts).padStart(12,"0");
    batch=lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",objectDeletions:0,completeRetentionDeploymentVerified:false,backupOrPitrVerified:false,runId,originalsCleared:n,populationCleared:n*2,tombstones:n*3,remainingEligibleAtCutoff:freshZero?0:remaining-n,remainingHardDueAtCutoff:freshZero?0:Math.max(0,Math.min(hard,remaining)-n),earliestClearedHardDeadlineUtc:n?"2026-12-15T03:00:00.000Z":null}:
-   {...common,schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId,packets:n,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:3,remainingDuePackets:freshZero?0:remaining-n,remainingExpiredHeads:0,hardDueAtSweep:0};batch.observedAtUtc=commits?later:stamp;return one(batch);}
+   {...common,schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId,packets:n,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:3,remainingDuePackets:freshZero?(remainingWorkAfterZero?1:0):remaining-n,remainingExpiredHeads:0,hardDueAtSweep:freshZero&&hardDueAtZero?1:0};batch.observedAtUtc=commits?later:stamp;return one(batch);}
   if(sql==="COMMIT"){if(stop)stopped=true;if(batch){remaining-=batch.originalsCleared??batch.packets;commits++;if(freshDueAfterZero&&commits===1)remaining=1;receipts.set(batch.runId,batch);if(lostAck&&commits===1)throw Error("lost acknowledgement")}return one(null);}
   if(sql.includes("receipt_v39")){assert.equal(actor,"reader");reads++;const b=receipts.get(args.at(-1));if(!b||badReceipt)return one(null);return one(lane==="primary"?{...b,schema:"v39.phase5.primary-fids-expiry-receipt.v1",nonemptyPrimaryReceiptVerified:b.tombstones>0}:{...b,schema:"v39.phase6.private-epoch-expiry-receipt.v1",committedAggregateReceiptFound:b.packets+b.indexRevisions>0});}
   if(sql.includes("stop_v39")){assert.equal(actor,"writer");stop=true;return one(true);}
@@ -94,6 +94,23 @@ test("F015/W067/S040: acknowledged empty sweep plus fresh due inventory drains w
  const uncertain=fixture("primary",{due:3,hard:0,freshDueAfterZero:true,lostAck:true});
  const r=await tick("primary",uncertain)();
  assert.match(r.status,/NO_REPLAY/);assert.equal(uncertain.counts().attempts,1);
+});
+test("F015/W067 I258/T255: empty-sweep continuation requires zero residual and foreign work plus a strictly newer clock",async()=>{
+ const sameClock=fixture("private",{due:3,hard:0,freshDueAfterZero:true,sameClockAfterZero:true});
+ const same=await tick("private",sameClock)();
+ assert.equal(same.status,"RETENTION_HOLD");assert.equal(same.removed,0);assert.equal(sameClock.counts().attempts,1);
+ const residual=fixture("private",{due:3,hard:0,freshDueAfterZero:true,remainingWorkAfterZero:true});
+ const unfinished=await tick("private",residual)();
+ assert.equal(unfinished.status,"RETENTION_HOLD");assert.equal(unfinished.removed,0);assert.equal(residual.counts().attempts,1);
+ const hard=fixture("private",{due:3,hard:0,freshDueAfterZero:true,hardDueAtZero:true});
+ const overdue=await tick("private",hard)();
+ assert.equal(overdue.status,"RETENTION_HOLD");assert.equal(overdue.deadlineEvidenceHold,true);assert.equal(hard.counts().attempts,1);
+ const foreign=fixture("private",{due:3,hard:0,freshDueAfterZero:true,foreignDueAfterZero:true});
+ const crossScope=await tick("private",foreign)();
+ assert.equal(crossScope.status,"RETENTION_HOLD");assert.equal(crossScope.foreignHardOverdue,1);assert.equal(foreign.counts().attempts,1);
+ const capped=fixture("private",{due:70,hard:0}),bounded=await tick("private",capped,2)();
+ assert.equal(bounded.status,"RETENTION_REMAINS");assert.equal(bounded.batches,2);assert.equal(bounded.removed,64);
+ assert.equal(bounded.dueCount,6);assert.equal(capped.counts().attempts,2);
 });
 test("F015/F048/S040: retained private claims cannot disappear after acknowledged deletion and a sweep ID cannot be counted twice",async()=>{
  const regressed=fixture("private",{due:55,hard:0,claimsRegress:true}),run=tick("private",regressed);

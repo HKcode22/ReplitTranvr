@@ -469,7 +469,8 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     const cleanZero=ack&&!batch.nonempty&&(lane==="primary"?
      batch.remainingEligibleAtCutoff===0&&batch.remainingHardDueAtCutoff===0:
      batch.remainingDuePackets===0&&batch.remainingExpiredHeads===0&&(!Object.hasOwn(batch,"hardDueAtSweep")||batch.hardDueAtSweep===0));
-    if(!cleanZero||current.due===0||Date.parse(current.observedAtUtc)<=Date.parse(batch.observedAtUtc))break;
+    const noForeignDue=lane!=="private"||current.foreignHard===0;
+    if(!cleanZero||!noForeignDue||current.due===0||Date.parse(current.observedAtUtc)<=Date.parse(batch.observedAtUtc))break;
    }
   }
   return report(current.due===0?"NO_DUE_WORK":removed>0?"RETENTION_REMAINS":"RETENTION_HOLD");
