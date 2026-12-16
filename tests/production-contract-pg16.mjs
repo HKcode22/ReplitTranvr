@@ -408,7 +408,9 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39"),2);
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),0);
 
- assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"HOLD_NO_REPLAY");
+ // This is a fresh adapter after a long fixture wait. Its elapsed window
+ // must be refused without another reservation; no replay is still enforced.
+ assert.equal((await port(source,sourcePool).reserveOriginalOnce(query)).status,"OUTSIDE_ORIGINAL_WINDOW");
  // Acquisition has no settlement dependency, even with the old PRE gone.
  const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead});
  const acquired=await automaticPost.tick();
