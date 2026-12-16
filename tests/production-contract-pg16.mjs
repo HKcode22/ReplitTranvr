@@ -386,12 +386,29 @@ try{
   assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),1);
   assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),1);
   // Disposable historical SQL was installed by postgres, while the existing
-  // I254 actor is the non-superuser neondb_owner. Model its exact census read
-  // contract only after proving the narrower fixture refuses safely. These
-  // six SELECT grants are local test setup, not production ACL changes.
+  // I254 actor is the non-superuser neondb_owner. First prove no privileges
+  // refuses safely, then prove SELECT alone is still insufficient for these
+  // SHARE locks under PostgreSQL's LOCK privilege rules. Grants below are
+  // confined to this disposable test database, never production ACL changes.
   await q("GRANT SELECT ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_cd_pre_task_v39,clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 TO neondb_owner");
   for(const table of ["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39","clean.phase5_cd_pre_task_v39","clean.phase5_other_rest_reviewed_call_v39","clean.phase5_other_rest_physical_reservation_v39"])
    assert.equal(await n("SELECT has_table_privilege('neondb_owner',$1,'SELECT')::int",[table]),1,`local I254 census reader grant: ${table}`);
+  const selectOnlyReview=await reviewProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,trust:stable,
+   revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins});
+  assert.equal(selectOnlyReview.status,"EPOCH_RETIREMENT_HOLD_NO_DELETE",JSON.stringify(selectOnlyReview));
+  assert.equal(selectOnlyReview.failureStage,"CONSUMER_TABLE_LOCKS");
+  assert.equal(selectOnlyReview.failureClass,"DATABASE_PRIVILEGE");
+  assert.equal(selectOnlyReview.databaseWritesPossible,false);
+  assert.equal(selectOnlyReview.providerCalls,0);
+  assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),1,
+   "SELECT-only cannot authorize SHARE locks or retire the signed index");
+  assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),1);
+  // PostgreSQL 16 requires table ownership or UPDATE/DELETE/TRUNCATE for
+  // explicit SHARE locks. Supply only UPDATE in this isolated positive-path
+  // fixture so the test exercises the unchanged atomic locked retirement.
+  await q("GRANT UPDATE ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_cd_pre_task_v39,clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 TO neondb_owner");
+  for(const table of ["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39","clean.phase5_cd_pre_task_v39","clean.phase5_other_rest_reviewed_call_v39","clean.phase5_other_rest_physical_reservation_v39"])
+   assert.equal(await n("SELECT has_table_privilege('neondb_owner',$1,'UPDATE')::int",[table]),1,`local I254 SHARE lock privilege: ${table}`);
   const lockedReview=await reviewProductionP6AdvanceEpochRetirement({writerPool:privateReader.ownerPool,trust:stable,
    revisions:[{pins:stable,publicKeyPem:pem(dayKeys),wire:planWire}],retirementWire,retirementPublicKeyPem,retirementPins});
  assert.equal(lockedReview.status,"CLOSED_EPOCH_LOCKED_RECHECK_NO_DELETE",JSON.stringify(lockedReview));
@@ -417,6 +434,9 @@ try{
   assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=$1",[planDay]),0);
   assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE run_day_index=$1",[planDay]),0);
   assert.equal(await n("SELECT count(*) FROM phase6_private.signed_run_day_epoch_claim_v39 WHERE run_day_index=$1",[planDay]),1);
+  await q("REVOKE UPDATE ON clean.phase5_fids_allowed_query_v39,clean.phase5_fids_original_binding_v39,clean.phase5_fids_physical_attempt_v39,clean.phase5_cd_pre_task_v39,clean.phase5_other_rest_reviewed_call_v39,clean.phase5_other_rest_physical_reservation_v39 FROM neondb_owner");
+  for(const table of ["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39","clean.phase5_cd_pre_task_v39","clean.phase5_other_rest_reviewed_call_v39","clean.phase5_other_rest_physical_reservation_v39"])
+   assert.equal(await n("SELECT has_table_privilege('neondb_owner',$1,'UPDATE')::int",[table]),0,`local I254 SHARE lock grant revoked: ${table}`);
   console.log("UV022_I254_T251_REAL_PG16_LOCKED_DEPENDENCY_CENSUS_ATOMIC_CLOSED_EPOCH_RETIREMENT_SEPARATE_RECEIPT_READBACK_PASS_NO_PRODUCTION_MUTATION");
  const routingIntentSha256=hash(JSON.stringify(["phase6-reviewed-shard-handoff-v39","SOURCE",1,1,route.filePath,route.fileSha256,null,null,route.notBeforeUtc,route.hardLatestUtc]));
  const signedInput={pool:privateReader.pool,trust:stable,runDayIndex:1,indexRevision:1,indexSha256:signedSha,routingIntentSha256,queryDigestSha256:query,scope:{providerContractSha256:provider,rangeEvidenceSha256:range,conditionalProtocolSha256:H("0"),githubRunId:run,maxRangeMinutes:240,limits:{timeoutMs:5000,maxBodyBytes:100000,maxRows:100,sourceAccessSeconds:sp.sourceCustody.sourceAccessSeconds,rightsNotAfterUtc:sp.sourceCustody.rightsNotAfterUtc}}};
@@ -549,8 +569,14 @@ try{
  // a fixture alignment repair, NOT a change to the scientific watermark.
  const postFirstT=postFrom+180000;
  const postBody=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFirstT+900000)}},arrival:{airport:{icao:"OMAA"}}}]}));
+ // A detached route has its own signed, bounded lifetime. The original day
+ // index is allowed to expire while that exact independently reviewed route
+ // remains live; route lookup must not refresh or reopen the source index.
+ const postIndexDay=30,postIndexNow=Date.parse((await row("SELECT clock_timestamp() AS now")).now),postIndexValidUntil=iso(postIndexNow+5000);
+ await putIndex(1,null,[epochEntry(postIndexDay,"detached-post-index")],{runDayIndex:postIndexDay,reviewedAtUtc:iso(postIndexNow-1000),validUntilUtc:postIndexValidUntil,retentionNotAfterUtc:iso(postIndexNow+3600000)});
+ assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).revision,1);
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
- const routeRef={runDayIndex:1,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
+ const routeRef={runDayIndex:postIndexDay,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
  const routeArchive={trust:{...stable,expectedPublisherSessionLogin:privateReader.publisherLogin},references:[routeRef]};
  const routeSignal=new AbortController().signal;
  const archivePub=createProductionDetachedPostRoutePublisher({...routeArchive,readerPool:privateReader.pool,writerPool:privateReader.publisherPool,assertCommissioned:async()=>true,signal:routeSignal});
@@ -558,9 +584,27 @@ try{
  assert.equal((await deniedArchive({reference:routeRef,input:postInput})).status,"POST_ROUTE_PUBLISH_HOLD");
  assert.equal((await archivePub({reference:routeRef,input:postInput})).status,"POST_ROUTE_COMMITTED_VERIFIED");
  assert.equal((await archivePub({reference:routeRef,input:postInput})).status,"POST_ROUTE_ALREADY_VERIFIED");
- const archiveRead=createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:run});
+ const postRouteReadSql=[];
+ const postRouteReaderPool={connect:async()=>{
+  const c=await privateReader.pool.connect();
+  return {release:x=>c.release(x),query:async(sql,args)=>{postRouteReadSql.push(sql);return c.query(sql,args)}};
+ }};
+ const archiveRead=createProductionDetachedPostRouteReader({...routeArchive,pool:postRouteReaderPool,githubRunId:run});
  const scan=async(reader)=>reader({limit:8,observedAtUtc:(await row("SELECT clock_timestamp() AS at")).at.toISOString(),signal:routeSignal});
  const storedRoutes=await scan(archiveRead);assert.equal(storedRoutes.length,1);assert.deepEqual(storedRoutes[0].input,postInput);
+ assert.equal(storedRoutes[0].input.wire.review.sourceAccessNotAfterUtc,postReview.sourceAccessNotAfterUtc);
+ assert.ok(Date.parse(storedRoutes[0].input.wire.review.sourceAccessNotAfterUtc)<Date.parse(storedRoutes[0].input.wire.review.validUntilUtc));
+ assert.ok(postRouteReadSql.length>0&&postRouteReadSql.every(sql=>!sql.includes("signed_run_day_index_revision_v39")));
+ let postIndexExpired=false;
+ for(let i=0;i<500;i++){
+  const at=Date.parse((await row("SELECT clock_timestamp() AS now")).now);
+  if(at>Date.parse(postIndexValidUntil)){postIndexExpired=true;break;}
+  await sleep(20);
+ }
+ assert.equal(postIndexExpired,true,"fixture DB clock must pass the original index review expiry");
+ assert.equal((await readProductionSignedDay({pool:privateReader.pool,trust:stable,runDayIndex:postIndexDay})).status,"SIGNED_DAY_REVIEW_EXPIRED_NO_REPLAY");
+ const routeAfterIndexExpiry=await scan(archiveRead);
+ assert.equal(routeAfterIndexExpiry.length,1);assert.deepEqual(routeAfterIndexExpiry[0].input,postInput);
  assert.equal((await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,githubRunId:"987654321"}))).length,0);
  // Exercise the exact installed read-only route archive with a bounded
  // two-reference cursor, not a mock return value. A failed or cancelled
@@ -714,10 +758,23 @@ try{
  // must be refused without another reservation; no replay is still enforced.
  assert.ok(["HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW"].includes((await port(source,sourcePool).reserveOriginalOnce(query)).status));
  // Acquisition has no settlement dependency, even with the old PRE gone.
- const automaticPost=createProductionDetachedPostLane({...postRuntime,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead});
+ const detachedSourceSelects=[];
+ const detachedSourcePool={connect:async()=>{
+  const c=await sourcePool.connect();
+  return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(/^\s*SELECT\b/i.test(sql)&&/\bFROM\s+clean\.fids_query_response\b/i.test(sql))detachedSourceSelects.push({sql,args});
+   return c.query(sql,args);
+  }};
+ }};
+ const automaticPost=createProductionDetachedPostLane({...postRuntime,sourcePool:detachedSourcePool,githubRunId:run,intervalMs:100,limit:8,parallelism:1,readReviewedRoutes:archiveRead});
  const acquired=await automaticPost.tick();
  assert.equal(acquired.captured,1,JSON.stringify(acquired));assert.equal(acquired.processed,1);
  assert.equal(acquired.outcomes.DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED,1);assert.equal(postCalls,1);
+ assert.ok(detachedSourceSelects.length>=2);
+ for(const observed of detachedSourceSelects){
+  assert.match(observed.sql,/raw_payload->>'phase5PostReservationSha256'=\$1/);
+  assert.equal(observed.args[0],postRoute.requestSha256);
+ }
  const captured=await reconcileProductionDetachedPostCapture({input:postInput,trust:postTrust,sourcePool});
  assert.equal(captured.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(captured.originalVerified,true);assert.equal(captured.originalPreRead,false);assert.equal(captured.memberCount,1);assert.equal(postCalls,1);
  const newOriginal=await readProductionDetachedPostCapture({sourcePool,capture:captured});

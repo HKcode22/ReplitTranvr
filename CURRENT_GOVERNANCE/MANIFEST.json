@@ -200,14 +200,14 @@
     },
     {
       "path": "PHASE_6B.md",
-      "blobSha1": "ca610ee90972738ed76ed4227dd97303714e8961",
+      "blobSha1": "f8ae5bfb7dab387deb9f7c030020d95ae4df5a95",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
       "role": "CORE",
       "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
       "originalSourceBlobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
       "appendOnlyAmendment": {
         "marker": "### December 16 — UV022 I254/T251 consumer-lock role boundary (prospective proposal; not adopted)",
-        "sha256": "98b856af31625f42963ff354b572ff0bf33b3ae5e572d61f7f1deb1c3d8c4eb0"
+        "sha256": "76e406af5f99c92b0a8e7ab8d29dac68343bc485ad82d3609e49dd2239fbd52e"
       }
     },
     {
@@ -328,7 +328,7 @@
     },
     {
       "path": "TIERS/RECOVERY_REGISTER.md",
-      "blobSha1": "fee7e78e075290a12853c49a329660c99ab18467",
+      "blobSha1": "1c3df7b49641f23a7df1aeb664127847e670a9f6",
       "source": "data-collection/phase6/RECOVERY_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -403,7 +403,7 @@
     },
     {
       "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
-      "blobSha1": "1b9ac82e7f24bf1af3666624037f9426e66c9705",
+      "blobSha1": "1262f7473e7a0a729d2c6bf8a6b170d437137e33",
       "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
