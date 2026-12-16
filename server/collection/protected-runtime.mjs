@@ -21,7 +21,8 @@ const aliases=Object.freeze({
  FRAGMENT_READER:"FRAGMENT_READER",POST_REVIEW:"POST_REVIEW",POST_RESERVE:"POST_RESERVE",
  PRIMARY_WRITER:"RETENTION_WRITER",PRIMARY_READER:"RETENTION_READER",
  PRIVATE_WRITER:"RETENTION_WRITER",PRIVATE_READER:"RETENTION_READER",
- BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER",POST_SCOPED:"POST_SCOPED"
+ BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER",POST_SCOPED:"POST_SCOPED",
+ RESEARCH_EXPIRY_READER:"RESEARCH_EXPIRY_READER",RESEARCH_EXPIRY_WRITER:"RESEARCH_EXPIRY_WRITER"
 });
 const validated=new WeakSet();
 const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))deepFreeze(v);Object.freeze(x)}return x};
@@ -399,10 +400,21 @@ export function bindProtectedCollectorInputs(ports,inputs){
  for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){
   try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
  }
+ // Research expiry does not borrow primary/private credentials: distinct
+ // exact-SQL-catalog-checked Phase 7 roles are mandatory for each mode.
+ if(inputs.retention&&Object.hasOwn(inputs.retention,"research")&&inputs.retention.research!==undefined){
+  try{
+   const x=inputs.retention.research,writing=x?.mode==="APPLY_DUE_ONLY";
+   need(only(x,["mode","intervalMs","limit","maxBatches","maxDurationMs","assertCommissioned"])&&
+    ["VERIFY_ONLY","APPLY_DUE_ONLY"].includes(x.mode)&&typeof x.assertCommissioned==="function",
+    "RESEARCH_EXPIRY_SCOPE");
+   const names=["RESEARCH_EXPIRY_READER",...(writing?["RESEARCH_EXPIRY_WRITER"]:[])];
+   retention.research={...x,reader:ports.get("RESEARCH_EXPIRY_READER"),
+    ...(writing?{writer:ports.get("RESEARCH_EXPIRY_WRITER")}:{}),
+    assertCommissioned:combined(ports,names,x.assertCommissioned)};
+  }catch{held.push("research_retention")}
+ }
  if(Object.keys(retention).length)out.retention=retention;
- // The existing primary/private credentials are not authorized research
- // retention actors. Never silently discard an explicitly requested lane.
- if(inputs.retention&&Object.hasOwn(inputs.retention,"research")&&inputs.retention.research!==undefined)held.push("research_retention");
  return Object.freeze({configuration:Object.freeze(out),held:Object.freeze(held),releaseReady:false});
 }
 export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report,wait}){
