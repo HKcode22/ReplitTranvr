@@ -312,3 +312,15 @@ test("F048 S019: sparse SOURCE, PRE and POST selections are invalid, not empty o
  assert.equal(post.status,"POST_SELECTION_INVALID");
  assert.equal(writes,0);
 });
+
+
+test("W075 S019: positive independent POST settlement progress drains the next page without a full idle delay",async()=>{
+ const c=new AbortController(),delays=[];let calls=0;
+ const result=await runLaneLoop({intervalMs:60000,signal:c.signal,wait:async ms=>{delays.push(ms)},tick:async()=>{
+  calls++;
+  if(calls===1)return {status:"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED",verified:1,pending:1};
+  if(calls===2)return {status:"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED",verified:0,pending:1};
+  c.abort();return {status:"POST_STOPPED"};
+ }});
+ assert.equal(result.status,"LANE_STOPPED");assert.deepEqual(delays,[0,60000]);
+});
