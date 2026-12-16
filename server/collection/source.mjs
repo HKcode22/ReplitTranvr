@@ -15,7 +15,7 @@ export async function collectOriginalOnce(opportunityId,port){
  // The split SOURCE/reader pair cannot silently fall back to a legacy writer.
  const splitBind=typeof port?.bindOriginalOnce==="function";
  const splitRead=typeof port?.readIndependentOriginal==="function";
- if(splitBind!==splitRead)return {status:"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",originalVerified:false};
+ if(splitBind!==splitRead||!splitBind&&(typeof port?.bindOriginalAndEnqueueOnce!=="function"||typeof port?.readIndependentOriginalAndEnrollment!=="function"))return {status:"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",originalVerified:false};
  let claim;
  try{claim=await port.reserveOriginalOnce(opportunityId)}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false}}
  if(claim?.opportunityId!==opportunityId)return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false};

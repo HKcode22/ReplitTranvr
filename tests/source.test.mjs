@@ -111,3 +111,14 @@ test("F048: split-role SOURCE never certifies contradictory independent custody 
   assert.deepEqual(f.events,["reserve","request"]);
  }
 });
+
+test("F048: absent combined SOURCE writer or independent readback never reserves or contacts provider",async()=>{
+ for(const missing of ["bindOriginalAndEnqueueOnce","readIndependentOriginalAndEnrollment"]){
+  const f=fixture();
+  delete f.port[missing];
+  const result=await collectOriginalOnce("q1",f.port);
+  assert.equal(result.status,"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",missing);
+  assert.equal(result.originalVerified,false);
+  assert.deepEqual(f.events,[]);
+ }
+});
