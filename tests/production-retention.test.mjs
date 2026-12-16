@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createProductionRetentionTick,createProductionRetentionLanes} from "../server/collection/production.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 const stamp="2026-12-15T02:00:00.000Z",later="2026-12-15T02:00:01.000Z";
-function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null,statusMalformedAt=null}={}){
+function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,freshDueAfterZero=false,claimsRegress=false,repeatRun=false,statusFailures=0,statusFailureAt=null,statusMalformedAt=null,statusEmptyAt=null}={}){
  let remaining=due,stopped=false,commits=0,attempts=0,reads=0,statusReads=0;const receipts=new Map(),calls=[];
  const common={observedAtUtc:stamp,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
  const one=v=>({rowCount:1,rows:[{v}]});
@@ -12,7 +12,7 @@ function fixture(lane,{due=55,hard=55,lostAck=false,badReceipt=false,zero=false,
  const pool=actor=>({connect:async()=>{let batch=null,stop=false;return {release:x=>assert.equal(x,true),query:async(sql,args=[])=>{
   calls.push({actor,sql,args});if(sql.startsWith("BEGIN")||sql.startsWith("SET LOCAL")||sql==="ROLLBACK")return one(null);
   if(sql.startsWith("SELECT current_database"))return {rowCount:1,rows:[{db:"neondb",role:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",login:actor==="writer"?"phase5_primary_fids_expiry_prod20261116":"phase5_retention_reader_prod20261114",ver:160016,ro:actor==="reader"?"on":"off",rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false}]};
-  if(sql.includes("status_v39")){assert.equal(actor,"reader");statusReads++;if(statusReads===statusFailureAt||statusFailures>0){if(statusFailures>0)statusFailures--;throw Error("temporary read failure")}const v=status();return one(statusReads===statusMalformedAt?{...v,schema:"uv022.fixture.invalid-status"}:v);}
+  if(sql.includes("status_v39")){assert.equal(actor,"reader");statusReads++;if(statusReads===statusFailureAt||statusFailures>0){if(statusFailures>0)statusFailures--;throw Error("temporary read failure")}if(statusReads===statusEmptyAt)return {rowCount:0,rows:[]};const v=status();return one(statusReads===statusMalformedAt?{...v,schema:"uv022.fixture.invalid-status"}:v);}
   if(sql.includes("sweep_v39")){assert.equal(actor,"writer");attempts++;const freshZero=freshDueAfterZero&&attempts===1,n=zero||freshZero?0:Math.min(remaining,args.at(-1));const runId=(lane==="primary"?"P5-PRIMARY-FIDS-SWEEP-":"P6-PRIVATE-SWEEP-")+"12345678-1234-4234-9234-"+String(repeatRun?1:attempts).padStart(12,"0");
    batch=lane==="primary"?{...common,schema:"v39.phase5.primary-fids-expiry-sweep.v1",status:"PRIMARY_FIDS_SWEEP_IN_TRANSACTION_NOT_COMMIT_PROOF",runId,originalsCleared:n,populationCleared:n*2,tombstones:n*3,remainingEligibleAtCutoff:freshZero?0:remaining-n,remainingHardDueAtCutoff:freshZero?0:Math.max(0,Math.min(hard,remaining)-n),earliestClearedHardDeadlineUtc:n?"2026-12-15T03:00:00.000Z":null}:
    {...common,schema:"v39.phase6.private-epoch-expiry-sweep.v1",status:"PRIVATE_DUE_ONLY_IN_TX_NOT_COMMIT_PROOF",runId,packets:n,indexRevisions:0,earlierIndexRevisionsRetired:0,claimsPreserved:3,remainingDuePackets:freshZero?0:remaining-n,remainingExpiredHeads:0,hardDueAtSweep:0};batch.observedAtUtc=commits?later:stamp;return one(batch);}
@@ -124,4 +124,11 @@ test("F015/F048 S040: malformed post-sweep status still fences a receipt-verifie
   assert.equal((await run()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");
   assert.equal(f.counts().attempts,1);
  }
+});
+
+test("F015/S040: missing post-sweep contract row is not a retryable transport outage",async()=>{
+ const f=fixture("primary",{due:55,hard:0,statusEmptyAt:2}),run=tick("primary",f);
+ assert.equal((await run()).status,"UNVERIFIED_RETENTION_STATUS_NO_REPLAY");
+ assert.equal((await run()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");
+ assert.equal(f.counts().attempts,1);assert.equal(f.counts().reads,1);
 });
