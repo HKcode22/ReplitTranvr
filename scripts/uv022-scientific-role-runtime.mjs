@@ -15,6 +15,24 @@ const modes=Object.freeze({
  ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:true}),
  PUBLISH_DETACHED_SETTLEMENT:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:false})
 });
+const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
+const validIssuer=(cfg,r,limit)=>{
+ if(!r||typeof r!=="object"||Array.isArray(r)||r.providerCalls!==0||r.databaseWrites!==0)return false;
+ if(cfg.family==="PRE_PROOF"){
+  if(!["PRE_REVIEW_SWEEP_COMPLETE","PRE_REVIEW_SWEEP_PARTIAL","NO_DUE_WORK"].includes(r.status)||
+   !count(r.selected,limit)||!count(r.issued,limit)||r.issued>r.selected||
+   !count(r.unverified,limit)||!count(r.rejected,limit)||r.issued+r.unverified+r.rejected>r.selected)return false;
+  const proofs=r.privateProofs;
+  return Array.isArray(proofs)&&proofs.length===r.issued&&Object.getOwnPropertyDescriptor(r,"privateProofs")?.enumerable===false;
+ }
+ const expected=cfg.kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO";
+ if(r.status!==expected||!count(r.selected,limit)||!count(r.issued,limit)||r.issued>r.selected||!count(r.unverified,limit))return false;
+ const already=r.alreadyVerified??0,notDue=r.notDue??0;
+ if(!count(already,limit)||!count(notDue,limit)||r.issued+r.unverified+already+notDue>r.selected)return false;
+ if(r.issued===0)return true;
+ return Array.isArray(r.privateWires)&&r.privateWires.length===r.issued&&
+  Object.getOwnPropertyDescriptor(r,"privateWires")?.enumerable===false;
+};
 
 // Pure step executor. The supplied port must already be opened by the
 // protected role plan; in production only openUv022ProtectedReviewRole does so.
@@ -29,27 +47,9 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,li
   if(signal.aborted)return Object.freeze({status:"SIGNED_REVIEW_STOPPED",providerCalls:0});
   if(cfg.issuer){
    const r=await port.run();
-   if(cfg.family==="PRE_PROOF"){
-    // PRE field proofs use the existing proof sweep's privateProofs handoff,
-    // not the detached attestation/settlement wire envelope.
-    need(r&&["PRE_REVIEW_SWEEP_COMPLETE","PRE_REVIEW_SWEEP_PARTIAL","NO_DUE_WORK"].includes(r.status)&&
-     Number.isSafeInteger(r.selected)&&r.selected>=0&&r.selected<=limit&&
-     Number.isSafeInteger(r.issued)&&r.issued>=0&&r.issued<=r.selected&&
-     Number.isSafeInteger(r.unverified)&&r.unverified>=0&&r.unverified<=r.selected&&
-     Number.isSafeInteger(r.rejected)&&r.rejected>=0&&r.rejected<=r.selected&&
-     r.issued+r.unverified+r.rejected<=r.selected&&
-     Array.isArray(r.privateProofs)&&r.privateProofs.length===r.issued&&
-     Object.getOwnPropertyDescriptor(r,"privateProofs")?.enumerable===false&&
-     r.providerCalls===0&&r.databaseWrites===0,"ISSUER_RESULT");
-    return r;
-   }
-   // An issuer's private wires must never be an enumerable report field,
-   // and a malformed signing response cannot reach the publishing step.
-   need(r&&typeof r.status==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(r.status)&&
-    Number.isSafeInteger(r.issued)&&r.issued>=0&&r.issued<=limit&&
-    Array.isArray(r.privateWires)&&r.privateWires.length===r.issued&&
-    Object.getOwnPropertyDescriptor(r,"privateWires")?.enumerable===false&&
-    r.providerCalls===0&&r.databaseWrites===0,"ISSUER_RESULT");
+   // The publisher preflight and issuer completion use one exact validator,
+   // so a malformed private handoff cannot be accepted on only one side.
+   need(validIssuer(cfg,r,limit),"ISSUER_RESULT");
    return r;
   }
   if(cfg.family==="PRE_PROOF"){
@@ -75,9 +75,12 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,li
 export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mode,input,issuerReceipt,limit,signal,ownerAdmission}){
  need(Object.hasOwn(modes,mode),"MODE");
  need(Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
- need(modes[mode].issuer?issuerReceipt===undefined:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
- // Refuse invalid bounds and a missing owner handoff before opening any
- // restricted signer/publisher pool. The existing owner supplies both.
+ const cfg=modes[mode];
+ need(cfg.issuer?issuerReceipt===undefined:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ // Validate the full private handoff before opening a reader/publisher pool.
+ // Invalid bytes cannot consume a restricted DB connection or become an
+ // oracle for which part of a malformed review passed database admission.
+ if(!cfg.issuer)need(validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
  return executeUv022ScientificRoleStep({mode,port,issuerReceipt,limit,signal});
 }

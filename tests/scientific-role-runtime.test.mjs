@@ -114,6 +114,12 @@ test("C009/F048: scientific role step validates bounds and private handoff befor
   /UV022_SCIENTIFIC_ROLE_CONFIG/);
  await assert.rejects(runUv022ProtectedScientificRoleStep({...params,limit:1}),
   /UV022_SCIENTIFIC_ROLE_HANDOFF_SCOPE/);
+ let opened=false;
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...params,mode:"PUBLISH_PRE_PROOF",limit:1,
+  issuerReceipt:{status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0,providerCalls:0,databaseWrites:0},
+  ownerAdmission:async()=>{opened=true;throw Error("must not open protected role")}}),
+  /UV022_SCIENTIFIC_ROLE_HANDOFF_RESULT/);
+ assert.equal(opened,false);
 });
 
 test("F048: role-local POST publisher shutdown preserves partial immutable publication evidence",async()=>{
