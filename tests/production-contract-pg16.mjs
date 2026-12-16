@@ -287,6 +287,28 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
  console.log("UV022_AUTHENTIC_AUTOMATIC_SOURCE_KNOWN_HOLD_PAGE_PROGRESS_AND_WRAP_PASS");
  }
+ {
+ // First restricted signed-day reader checkout fails without executing
+ // an original. The next normal wake retries the same eligible bounded
+ // page; the independent next page still advances after one success.
+ let archiveCheckouts=0;
+ const transientSignedReader={connect:async()=>{
+  if(++archiveCheckouts===1)throw Error("temporary signed SOURCE reader checkout");
+  return privateReader.pool.connect();
+ }};
+ const retryLane=createProductionSourceLane({...deniedConfig,readerPool:transientSignedReader,limit:1,parallelism:1,prearmLeadSeconds:7200});
+ const failed=await retryLane.tick();
+ assert.equal(failed.dueCandidates,1);assert.equal(failed.authenticated,0);
+ assert.equal(failed.unavailableDays,1);assert.equal(failed.processed,0);
+ const recovered=await retryLane.tick();
+ assert.equal(recovered.dueCandidates,1);assert.equal(recovered.authenticated,1);
+ assert.equal(recovered.outcomes.HOLD_SCOPE_OR_STOP,1);
+ const nextPage=await retryLane.tick();
+ assert.equal(nextPage.dueCandidates,1);assert.equal(nextPage.authenticated,0);
+ assert.equal(noProviderCalls,0);
+ assert.equal(await n("SELECT count(*) FROM clean.phase5_fids_physical_attempt_v39"),0);
+ console.log("UV022_AUTHENTIC_SOURCE_SIGNED_ARCHIVE_OUTAGE_ONE_BOUND_RETRY_PEER_PROGRESS_PASS");
+ }
  const prearm=()=>prearmProductionSourceOnce({binding:source,pool:sourcePool,assertCommissioned:async()=>true,liveAdmission:async()=>true});
  const armed=await prearm();assert.equal(armed.prearmVerified,true);assert.equal(armed.writeAttempted,true);assert.equal(armed.providerCalls,0);
  const prearmed=new Date(armed.prearmedAtUtc);assert.ok(prearmed.getTime()<cutoff-240000&&prearmed.getTime()<=end-10000);
