@@ -4,7 +4,7 @@
 
 | Mirror file | Git blob SHA-1 | Original source path | Navigation classification |
 | --- | --- | --- | --- |
-| `AGENTS_POLICY_REFERENCE.md` | `c42f28681d0b1470ec9bfde3c57a1f6e0222271e` | [`AGENTS.md`](https://github.com/HKcode22/ReplitTranvr/blob/3113ad518c7d004e5b1bd03fee46b187505d13f1/AGENTS.md) | Reference mirror only; root AGENTS.md governs executable behavior |
+| `AGENTS_POLICY_REFERENCE.md` | `c42f28681d0b1470ec9bfde3c57a1f6e0222271e` | [`AGENTS.md`](https://github.com/HKcode22/ReplitTranvr/blob/693ff60b990de17261c8582f56244d556700773f/AGENTS.md) | Reference mirror only; root AGENTS.md governs executable behavior |
 | `V3.9_F8_FULL_PLAN.md` | `3ef1b8730e3148b936fcf02b46d0a091e69f7480` | [`data-collection/governingDocuments/sourceDocuments/plans/V3.9_DataCollectPlan_f.8.md`](https://github.com/HKcode22/ReplitTranvr/blob/3113ad518c7d004e5b1bd03fee46b187505d13f1/data-collection/governingDocuments/sourceDocuments/plans/V3.9_DataCollectPlan_f.8.md) | Frozen original plan §§0–21; appendix nonnormative |
 | `V3.9_CURRENT_EXECUTION.md` | `162659cf7c0a405f19c936c3fc8bd46f35a8d04b` | [`data-collection/governingDocuments/sourceDocuments/plans/V3.9_DataCollectPlan_CURRENT.md`](https://github.com/HKcode22/ReplitTranvr/blob/3113ad518c7d004e5b1bd03fee46b187505d13f1/data-collection/governingDocuments/sourceDocuments/plans/V3.9_DataCollectPlan_CURRENT.md) | Operational precedence addendum; older dated status historical |
 | `AMENDMENT_LINEAGE.md` | `905bde87e1c856f77c6615a558348d35845850f6` | [`data-collection/governingDocuments/sourceDocuments/plans/AMENDMENT_LINEAGE_REGISTER_A_B_C_D1_D2_E_20261109.md`](https://github.com/HKcode22/ReplitTranvr/blob/3113ad518c7d004e5b1bd03fee46b187505d13f1/data-collection/governingDocuments/sourceDocuments/plans/AMENDMENT_LINEAGE_REGISTER_A_B_C_D1_D2_E_20261109.md) | Original A/B/C/D1/D2/E lineage; read later E decision too |
@@ -33,3 +33,7 @@
 The historical `data-collection/governingDocuments/sourceDocuments/` tree, reference PDFs, old E2/draft E, launch reports, checkpoints, release register and signed original packets **remain untouched** in their prior locations. They are deliberately **not** copied into this active flat folder. The root `AGENTS.md` controls tooling even though its pinned review copy is accessible here.
 
 When the authoritative original is amended: verify applicable approval, retain the old revision in Git history, update the mirror blob pointer and this manifest in the same commit, and rerun `node scripts/uv022-verify-governance.mjs`. Do not infer current operational approval from a mirror pin.
+
+## December 16, 2026 — verified mixed source revision
+
+The 24 other rows above resolve to exact Git blobs at the reviewed `3113ad518c7d004e5b1bd03fee46b187505d13f1` snapshot. `AGENTS_POLICY_REFERENCE.md` instead mirrors the later append-only navigation text already present at `693ff60b990de17261c8582f56244d556700773f`: the original `AGENTS.md` there has SHA-1 `c42f28681d0b1470ec9bfde3c57a1f6e0222271e`, matching the mirror and current clean source. The previous link to `3113ad51` for that row was an older source revision; its content has been preserved, not promoted or overwritten. No original policy content was changed by this provenance correction.

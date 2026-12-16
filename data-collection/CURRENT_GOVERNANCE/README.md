@@ -62,3 +62,7 @@ The earlier **E2 research writeup** and **Nov 9 proposed E draft** remain preser
 All new UV022 work stays on `phase6b/uv022-clean-restart` until expressly authorized for additive complete-main review. **Do not write production main or PR #1092's independent overlay, activate paid collection, mutate production SQL, change protected credentials, invent scientific labels or replay uncertain originals.** Preserve existing retention independently and ensure T−6h is not blocked by optional T−24h, T−90m, weather or ADS-B. The original scientifically reviewed scope always bounds prospective changes. Document navigation is not a release gate.
 
 **Automation guard:** `node scripts/uv022-verify-governance.mjs` checks byte-for-byte mirror integrity on this branch. The guard validates documentation identity, not policy adoption or deployment.
+
+## December 16 provenance pin verification
+
+A byte-for-byte source-and-link audit found 24 mirrors pinned at the original `3113ad518c7d004e5b1bd03fee46b187505d13f1` snapshot, plus the later appended agent policy mirrored from `693ff60b990de17261c8582f56244d556700773f`. Follow the **per-file immutable Git link** in [PROVENANCE](PROVENANCE.md), not the single introductory source revision, when an older file differs. This correction changes only the navigation index, not scientific scope, original documents, or history.
