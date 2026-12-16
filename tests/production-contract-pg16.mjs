@@ -287,7 +287,11 @@ try{
  // Synthetic ID-less service and +15-minute schedule comparator. Its
  // first-T+2h watermark follows the real local POST dispatch but precedes
  // the existing later recovery check. Not actual PRE association evidence.
- const postFirstT=postFrom+120000;
+ // Keep the POST observation BEFORE the fixed T+2h assessment watermark.
+ // The real V0100 enrollment fixture takes ~90s; a 2-minute watermark
+ // could elapse before the immutable POST original is captured. This is
+ // a fixture alignment repair, NOT a change to the scientific watermark.
+ const postFirstT=postFrom+180000;
  const postBody=Buffer.from(JSON.stringify({departures:[{number:"SQ999",codeshareStatus:"IsOperator",isCargo:false,isPrivate:false,isCharter:false,departure:{airport:{icao:"WSSS"},scheduledTime:{utc:iso(postFirstT+900000)}},arrival:{airport:{icao:"OMAA"}}}]}));
  // Actual V0106 temporary archive, existing separate reader/publisher roles.
  const routeRef={runDayIndex:1,requestSha256:postRoute.requestSha256,githubRunId:run,trust:postTrust};
@@ -445,7 +449,7 @@ try{
  await q("INSERT INTO phase7_private.pre_preservation_policy_v39(manifest_sha256,contract_sha256,profile_sha256,rights_sha256,policy_review_sha256,valid_from_utc,valid_until_utc,feature_dictionary_sha256,contract_version,feature_bucket_limits,label_bucket_limits,mapping_hours,research_expiry_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12,$13)",[manifest,reviewed.review.contractSha256,reviewed.review.profileSha256,rights,reviewSha256,iso(now-60000),iso(now+86400000),reviewed.contract.featureDictionarySha256,reviewed.contract.version,limits(reviewed.contract.features),limits(reviewed.contract.labels),reviewed.review.mappingHours,reviewed.review.researchExpiryUtc]);
  // Wait only until the existing real V0087 due window opens in LOCAL CI.
  // No clock modification, seeded lease, or changed database guard.
- const untilDue=Math.max(cutoff-170000,postEnd+100)-(await row("SELECT clock_timestamp() AS t")).t.getTime();
+ const untilDue=Math.max(cutoff-170000,postEnd+100,postFirstT+7200000+1000)-(await row("SELECT clock_timestamp() AS t")).t.getTime();
  if(untilDue>0){assert.ok(untilDue<=210000);await sleep(untilDue);}
  // A new worker has only the retained, independently signed route. No
  // in-memory capture token, old PRE bytes, credential or transport.
@@ -464,7 +468,9 @@ try{
  console.log("UV022_AUTHENTIC_DETACHED_RESTART_TWO_RESTRICTED_CHECKOUTS_PASS");
  assert.equal(restart.status,"DETACHED_POST_ORIGINAL_RECOVERED_READONLY");assert.equal(restart.dispatchWindowClosed,true);
  assert.equal(restart.providerCalls,0);assert.equal(restart.databaseWrites,0);assert.equal(restart.labelQualified,false);
- assert.equal((await readProductionDetachedPostCapture({sourcePool,capture:restart})).privateOriginal.originalSha256,hash(postBody));
+ const originalForDraft=await readProductionDetachedPostCapture({sourcePool,capture:restart});
+ assert.equal(originalForDraft.privateOriginal.originalSha256,hash(postBody));
+ assert.ok(Date.parse(originalForDraft.privateOriginal.availableAtUtc)<=postFirstT+7200000,"POST original must be available before fixed assessment watermark");
  // The detached capture must feed the real provider-shaped compiler, not
  // a fabricated outcome. These association candidates are synthetic and
  // deliberately never independently approved or persisted.
@@ -474,7 +480,7 @@ try{
  assert.equal((await readProductionDetachedPostDrafts({...draftConfig,assertCommissioned:async()=>false})).status,"DETACHED_POST_DRAFT_HOLD");
  await assert.rejects(()=>readProductionDetachedPostDrafts({...draftConfig,capture:{...restart}}),/DETACHED_POST_DRAFT_SCOPE/);
  const drafted=await readProductionDetachedPostDrafts(draftConfig);
- assert.equal(drafted.drafted,1);assert.equal(drafted.privateDrafts[0].privateDeltaMs,900000);assert.equal(drafted.privateDrafts[0].outcomeDraft.value,1);
+ assert.equal(drafted.drafted,1,JSON.stringify({status:drafted.status,draftStatuses:drafted.privateDrafts?.map(x=>x.status),originalAvailableAt:originalForDraft.privateOriginal.availableAtUtc,assessmentWatermarkUtc:iso(postFirstT+7200000),draftObservedAt:drafted.observedAtUtc}));assert.equal(drafted.privateDrafts[0].privateDeltaMs,900000);assert.equal(drafted.privateDrafts[0].outcomeDraft.value,1);
  assert.equal(drafted.associationVerified,false);assert.equal(drafted.labelQualified,false);assert.equal(drafted.databaseWrites,0);assert.equal(drafted.physicalGateOutVerified,false);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(drafted)),"privateDrafts"),false);
  assert.equal((await readProductionDetachedPostDrafts({...draftConfig,members:[{...draftMember,postFrameSha256:hash("foreign frame")}]})).drafted,0);
