@@ -7,11 +7,22 @@ import {isAbsolute} from "node:path";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,runProtectedStoredSourceChild} from "../server/collection/protected-runtime.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_SOURCE_RUNTIME_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+// Match the two mutually exclusive EXISTING stored-SOURCE main workflow
+// code-authority cases. Normal direct-main approval requires the optional
+// Phase5B executable override to be EMPTY; a legacy-approved policy pin
+// requires the exact reviewed successor executable SHA instead.
+// This is not a new owner approval, paid GO or self-selected code pin.
+export const protectedSourceExecutableCodeApproved=env=>{
+ const main=env?.GITHUB_SHA,approved=env?.V39_P5_APPROVED_CODE_SHA,override=env?.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA;
+ return typeof main==="string"&&/^[a-f0-9]{40}$/.test(main)&&
+  (approved===main&&(override===undefined||override==="")||
+   approved==="9c9cddb1aaeb04934d94af2937ee158e6d991f6c"&&override===main);
+};
 // A 204 is truthful missing provider content only after an acknowledged
 // immutable operational receipt. No synthetic success and no replay.
 export const isAcknowledgedSourceNoContent=x=>x?.status==="PROVIDER_NO_CONTENT"&&x.httpStatus===204&&x.outcomeAcknowledged===true&&x.originalVerified===false;
 export async function runUv022StoredSourceChild(env,gate){
- need(env===process.env&&gate?.stored===true&&env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_EVENT_NAME==="workflow_dispatch"&&env.GITHUB_RUN_ATTEMPT==="1"&&env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"&&env.P6_PHASE5B_RUNTIME_EXECUTABLE_SHA===env.GITHUB_SHA&&env.V39_P5_SOURCE_OWNER_APPROVED==="1"&&env.ADB_AUTO_COLLECT==="0"&&!env.DATABASE_URL&&!env.V39_DATABASE_RUNTIME_URL&&/^[0-9]{5,25}$/.test(env.GITHUB_RUN_ID??"")&&env.GITHUB_RUN_ID!=="00000","PROTECTED_MAIN_REQUIRED");
+ need(env===process.env&&gate?.stored===true&&env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_EVENT_NAME==="workflow_dispatch"&&env.GITHUB_RUN_ATTEMPT==="1"&&env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"&&protectedSourceExecutableCodeApproved(env)&&env.V39_P5_SOURCE_OWNER_APPROVED==="1"&&env.ADB_AUTO_COLLECT==="0"&&!env.DATABASE_URL&&!env.V39_DATABASE_RUNTIME_URL&&/^[0-9]{5,25}$/.test(env.GITHUB_RUN_ID??"")&&env.GITHUB_RUN_ID!=="00000","PROTECTED_MAIN_REQUIRED");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim()===env.GITHUB_SHA,"EXECUTABLE_DRIFT");
  // The existing GitHub SOURCE step owns this file. Verify it is real
  // BEFORE prearm/reservation so no credited 204 can silently run PRE.

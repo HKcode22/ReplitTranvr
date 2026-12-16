@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode} from "../scripts/uv022-retention-runtime.mjs";
-import {isAcknowledgedSourceNoContent} from "../scripts/uv022-source-runtime.mjs";
+import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved} from "../scripts/uv022-source-runtime.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
@@ -73,6 +73,20 @@ test("S019: foreign review policy holds only optional review, before opening rol
  assert.deepEqual(result.held,["preReview"]);assert.equal(result.configuration.preReview,undefined);
 });
 
+test("C009/S009/F003: protected stored SOURCE honors EXACT existing main executable policy, not an extra override",()=>{
+ const normal="b".repeat(40),legacy="9c9cddb1aaeb04934d94af2937ee158e6d991f6c";
+ assert.equal(protectedSourceExecutableCodeApproved({GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:normal,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:""}),true);
+ assert.equal(protectedSourceExecutableCodeApproved({GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:normal}),true);
+ assert.equal(protectedSourceExecutableCodeApproved({GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:legacy,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:normal}),true);
+ for(const bad of [
+  {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:normal,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:normal},
+  {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:legacy,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:""},
+  {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:legacy,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"c".repeat(40)},
+  {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:"c".repeat(40),P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:normal},
+  {GITHUB_SHA:"not-a-commit",V39_P5_APPROVED_CODE_SHA:"not-a-commit"},
+  {GITHUB_SHA:normal,V39_P5_APPROVED_CODE_SHA:normal,P6_PHASE5B_RUNTIME_EXECUTABLE_SHA:"not-a-commit"}
+ ])assert.equal(protectedSourceExecutableCodeApproved(bad),false);
+});
 test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress dependent PRE",()=>{
  const base={status:"PROVIDER_NO_CONTENT",httpStatus:204,outcomeAcknowledged:true,originalVerified:false};
  assert.equal(isAcknowledgedSourceNoContent(base),true);
