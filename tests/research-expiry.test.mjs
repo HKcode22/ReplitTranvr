@@ -24,10 +24,11 @@ const fixture=({backlog=3,unknown=false,publicGrant=false,clockRegression=false,
 test("F015/S040: research expiry reuses due-only SQL, independent readback for each bounded commit",async()=>{
  const f=fixture();const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:2});
  assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.equal(r.deletedBundles,3);assert.equal(r.after.dueBundles,0);
+ assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
  assert.deepEqual(f.counts(),{commits:2,sweeps:2,reads:3,writerOpens:3});
 });
 test("research verify-only never opens writer; empty apply authenticates writer",async()=>{
- const f=fixture({backlog:0});assert.equal((await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY")).status,"P7_EXPIRY_VERIFY_ONLY_NO_GO");assert.equal(f.counts().writerOpens,0);
+ const f=fixture({backlog:0});const v=await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY");assert.equal(v.status,"P7_EXPIRY_VERIFY_ONLY_NO_GO");assert.equal(v.initialHardOverdue,0);assert.equal(v.hardOverdue,0);assert.equal(v.deadlineEvidenceHold,false);assert.equal(f.counts().writerOpens,0);
  await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY");assert.equal(f.counts().writerOpens,1);assert.equal(f.counts().sweeps,0);
 });
 test("unknown commit, public grant, regressed clock and invalid bounds never retry",async()=>{
@@ -38,5 +39,10 @@ test("unknown commit, public grant, regressed clock and invalid bounds never ret
 });
 test("owner cancellation after commit still reads back the acknowledged batch and preserves backlog",async()=>{
  const f=fixture({abortOnCommit:true});const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{signal:f.controller.signal,limit:1});
- assert.equal(r.status,"P7_EXPIRY_BACKLOG_HOLD");assert.equal(r.deletedBundles,1);assert.equal(r.after.dueBundles,2);assert.deepEqual(f.counts(),{commits:1,sweeps:1,reads:2,writerOpens:2});
+ assert.equal(r.status,"P7_EXPIRY_BACKLOG_HOLD");assert.equal(r.deletedBundles,1);assert.equal(r.after.dueBundles,2);assert.equal(r.initialHardOverdue,3);assert.equal(r.hardOverdue,2);assert.equal(r.deadlineEvidenceHold,true);assert.deepEqual(f.counts(),{commits:1,sweeps:1,reads:2,writerOpens:2});
+});
+
+test("F015/S040: verify-only preserves the observed expiry deadline concern without deleting",async()=>{
+ const f=fixture({backlog:2});const r=await runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY");
+ assert.equal(r.initialHardOverdue,2);assert.equal(r.hardOverdue,2);assert.equal(r.deadlineEvidenceHold,true);assert.equal(r.deletedBundles,0);assert.equal(f.counts().writerOpens,0);
 });

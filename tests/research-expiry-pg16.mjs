@@ -12,9 +12,10 @@ try{
  // Expire one previously committed derived bundle in this local fixture.
  // This is not an operational deadline change or production command.
  const q=await db.query("UPDATE phase7_private.derived_release_bundle_v39 SET created_at_utc=clock_timestamp()-interval '2 hours',research_expiry_utc=clock_timestamp()-interval '1 hour' WHERE packet_id=(SELECT packet_id FROM phase7_private.derived_release_bundle_v39 ORDER BY packet_id LIMIT 1)");assert.equal(q.rowCount,1);
- const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");assert.ok(v.after.dueBundles>=1);assert.equal(v.deletedBundles,0);
+ const v=await runP7ExpiryOnce(reader,undefined,"VERIFY_ONLY");assert.ok(v.after.dueBundles>=1);assert.equal(v.deletedBundles,0);assert.ok(v.initialHardOverdue>=1);assert.equal(v.deadlineEvidenceHold,true);
  const r=await runP7ExpiryOnce(reader,writer,"APPLY_DUE_ONLY",{limit:1,maxBatches:8});
  assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");assert.ok(r.deletedBundles>=1);assert.equal(r.after.dueBundles,0);assert.equal(r.after.dueFragments,0);assert.equal(r.after.dueLinks,0);
+ assert.ok(r.initialHardOverdue>=1);assert.equal(r.hardOverdue,0);assert.equal(r.deadlineEvidenceHold,true);
  assert.ok((await db.query("SELECT count(*)::int n FROM phase7_private.derived_release_bundle_v39 WHERE research_expiry_utc>clock_timestamp()")).rows[0].n>0);
  console.log("UV022_AUTHENTIC_RESEARCH_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK_PASS");
 }finally{await Promise.allSettled([db.end(),reader.end(),writer.end()])}

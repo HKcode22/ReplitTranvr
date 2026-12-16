@@ -432,3 +432,14 @@ test("S040: independent research cleanup preserves PRE while private deletion wa
  assert.equal(result.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
  assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
 });
+
+test("F015/W067/H067/S040: cleared research backlog preserves deadline incident in the wake without blocking PRE",async()=>{
+ let pre=0;
+ const r=await runOneWakeLanes({signal:signal(),lanes:{
+  RESEARCH_RETENTION:{tick:async()=>({status:"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK",deletedBundles:2,dueCount:0,initialHardOverdue:2,hardOverdue:0,deadlineEvidenceHold:true,providerCalls:0})},
+  PRE:{tick:async()=>{pre++;return {status:"PRE_TICK_COMPLETE",verified:1,providerCalls:0}}}
+ }});
+ assert.equal(pre,1);assert.equal(r.lanes.PRE.verified,1);
+ assert.equal(r.lanes.RESEARCH_RETENTION.initialHardOverdue,2);assert.equal(r.lanes.RESEARCH_RETENTION.hardOverdue,0);
+ assert.equal(r.lanes.RESEARCH_RETENTION.deadlineEvidenceHold,true);assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+});

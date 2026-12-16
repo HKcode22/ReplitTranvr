@@ -8,7 +8,11 @@ const sweepFns=["phase7_private.sweep_due_pre_links_v39(integer)","phase7_privat
 const need=(v,s)=>{if(!v)throw Error("HOLD_P7_EXPIRY_"+s)};
 const count=x=>Number.isSafeInteger(x)&&x>=0;
 const one=q=>{need(q?.rowCount===1&&q.rows?.length===1,"EXACT_ROW");return q.rows[0]};
-const due=x=>x.dueLinks+x.dueBundles+x.dueFragments;
+const due=x=>{const n=x.dueLinks+x.dueBundles+x.dueFragments;need(count(n),"TOTAL_DUE_COUNT");return n};
+// Installed status functions count records at or beyond their actual expiry.
+// Preserve the pre-cleanup census in the shared worker receipt even after a
+// successful sweep. A cleared backlog is not evidence of timely deletion.
+const deadlineEvidence=(before,after)=>({initialHardOverdue:due(before),hardOverdue:due(after),deadlineEvidenceHold:due(before)>0||due(after)>0});
 const clock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(n),"CLOCK");return n};
 async function actor(c,read){
  const role=read?roles.read:roles.write;
@@ -59,7 +63,7 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
  need(!signal.aborted,"STOPPED_BEFORE_WORK");
  if(mode==="APPLY_DUE_ONLY")await transaction(writer,false,async()=>({value:undefined}));
  const before=await readP7ExpiryStatus(reader);
- if(mode==="VERIFY_ONLY")return {status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",before,after:before,deletedLinks:0,deletedBundles:0,deletedFragments:0,providerCalls:0,phase6PaidGo:false};
+ if(mode==="VERIFY_ONLY")return {status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",before,after:before,...deadlineEvidence(before,before),deletedLinks:0,deletedBundles:0,deletedFragments:0,providerCalls:0,phase6PaidGo:false};
  let after=before,deletedLinks=0,deletedBundles=0,deletedFragments=0;
  const started=performance.now();
  for(let i=0;i<maxBatches&&!signal.aborted&&performance.now()-started<maxDurationMs&&due(after)>0;i++){
@@ -72,5 +76,5 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
   deletedLinks+=q.links;deletedBundles+=q.bundles;deletedFragments+=q.fragments;after=next;
   if(q.links+q.bundles+q.fragments===0)break;
  }
- return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false};
+ return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,...deadlineEvidence(before,after),deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false};
 }

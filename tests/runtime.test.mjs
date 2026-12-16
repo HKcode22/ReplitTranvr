@@ -437,5 +437,6 @@ test("S040: commissioned P7 research expiry runs verified census then due-only S
  assert.equal(removed.deletedBundles,2);assert.equal(removed.dueCount,0);
  assert.equal(commits,1);assert.equal(due,0);
  assert.ok(readerOpens>=3&&writerOpens>=2&&readbacks>=3);
- assert.equal(summarizeRuntimeResult("RESEARCH_RETENTION",removed).deletedBundles,2);
+ const receipt=summarizeRuntimeResult("RESEARCH_RETENTION",removed);
+ assert.equal(receipt.deletedBundles,2);assert.equal(receipt.initialHardOverdue,2);assert.equal(receipt.hardOverdue,0);assert.equal(receipt.deadlineEvidenceHold,true);
 });
