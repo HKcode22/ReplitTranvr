@@ -569,7 +569,8 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   return makeLaterPreInput(rest,calendar===undefined?null:compileLaterCalendar(calendar,rest.trust));
  }
  function makeLaterPreInput(config,calendar,readRoster=readProductionSignedLaterPreRoster,successStatus="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO"){
-  const {pool,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
+  const {pool,maxActiveDays=31,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
+  need(int(maxActiveDays,1,31),"LATER_ACTIVE_DAY_BOUND");
   need(!automatic||(stable.runDayIndex===undefined&&stable.shardIndex===undefined&&["ENROLLMENT","PRE_EXECUTION"].includes(stable.selectionPurpose)),"CALENDAR_INPUT_SCOPE");
   let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map(),memberCursors=new Map();
   return Object.freeze({
@@ -578,9 +579,10 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
     allowed.clear();lastSelection=null;if(signal.aborted)return [];
     running=true;
     try{
-     let r,calendarDeadline=Infinity;
+     let r,calendarDeadline=Infinity,activeDays=0;
      if(automatic){
-      const now=await laterCalendarClock(pool,stable.trust),days=activeLaterDays(calendar,now);
+      const now=await laterCalendarClock(pool,stable.trust),allDays=activeLaterDays(calendar,now),days=allDays.slice(0,maxActiveDays);
+      activeDays=days.length;
       if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
       const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
       // A failed restricted roster read must not consume this active
@@ -597,7 +599,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       if(r.shardIndex!==null&&r.shardIndex!==undefined)previousShards.set(day,r.shardIndex);
      }else r=await readRoster({pool,...stable});
      // Never expose private paths or packet digests in worker reporting.
-     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
+     lastSelection=Object.freeze({status:r.status,runDayIndex:r.runDayIndex,shardIndex:r.shardIndex??null,activeDays,selected:r.selected??0,rejected:r.rejected??0,heldShards:r.heldShards??0,deferredShards:r.deferredShards??0,conflictingMembers:r.conflictingMembers??0,elapsedOrExpired:r.elapsedOrExpired??0});
      need(r.status===successStatus&&int(r.selected,0,96),"LATER_ROSTER_UNAVAILABLE_OR_TOO_LARGE");
      need(!automatic||r.selected>0||r.heldShards===0&&r.conflictingMembers===0,"LATER_ROSTER_HELD");
      if(signal.aborted)return [];
@@ -621,6 +623,67 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    async authenticatePacket({bytes,packetSha256,scope}){
     const until=allowed.get(packetSha256);
     return !running&&Number.isSafeInteger(until)&&isDeepStrictEqual(scope,stable.scope)&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
+   }
+  });
+ }
+
+ // Native current enrollment has the existing two-day, four-shard,
+ // 384-member bound. A short-lived scheduled process must not reset to
+ // the same first 96 members on every invocation. Each page uses the
+ // existing signed reader and stores only its exact ephemeral authority.
+ export function createStoredProductionEnrollmentInput(config){
+  const {calendar,scope,...rest}=config;
+  const stableScope=structuredClone(scope);
+  const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2},compileLaterCalendar(calendar,rest.trust));
+  let allowed=new Map(),running=false,last=null;
+  return Object.freeze({
+   async readReviewedEntries({limit,signal}){
+    need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running,"ENROLLMENT_INPUT_SCOPE");
+    allowed.clear();last=null;if(signal.aborted)return [];
+    running=true;
+    try{
+     const entries=new Map(),pages=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map();
+     let successful=0,rejected=0,elapsedOrExpired=0,lastPage=null,readFailed=false;
+     for(let i=0;i<4&&entries.size<limit&&!signal.aborted;i++){
+      let selected,failed=false;
+      try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal});}
+      catch{failed=true;selected=[];}
+      if(signal.aborted)break;
+      const page=reader.selectionSummary();
+      // A checkout failure has no observed page and must not be mistaken
+      // for a signed empty roster. Leave it for the next ordinary wake.
+      if(!page){readFailed=true;break;}
+      lastPage=page;
+      if(page.activeDays===0){if(!failed)successful++;else readFailed=true;break;}
+      const key=String(page.runDayIndex)+":"+String(page.shardIndex);
+      if(pages.has(key))break;
+      pages.add(key);days.add(page.runDayIndex);
+      if(failed)heldDays.add(page.runDayIndex);else successful++;
+      rejected+=page.rejected??0;elapsedOrExpired+=page.elapsedOrExpired??0;
+      // Whole-day registry conflict/hold counts are not additive across
+      // repeated shard reads. Keep the highest observed count per day.
+      const prior=dayCounts.get(page.runDayIndex)??{heldShards:0,conflictingMembers:0,deferredShards:0};
+      dayCounts.set(page.runDayIndex,{heldShards:Math.max(prior.heldShards,page.heldShards??0),conflictingMembers:Math.max(prior.conflictingMembers,page.conflictingMembers??0),deferredShards:page.deferredShards??0});
+      for(const e of selected){
+       const a=await reader.authenticatePacket({...e,scope:stableScope});
+       need(a?.authenticated===true&&Number.isSafeInteger(a.validUntilMs),"ENROLLMENT_PAGE_AUTHORITY");
+       const previous=allowed.get(e.packetSha256);
+       if(previous===undefined)entries.set(e.packetSha256,e);
+       allowed.set(e.packetSha256,previous===undefined?a.validUntilMs:Math.min(previous,a.validUntilMs));
+      }
+      if(page.activeDays<=1&&(page.deferredShards??0)===0)break;
+     }
+     if(signal.aborted){allowed.clear();return [];}
+     const counts=[...dayCounts.values()];
+     last=Object.freeze({...lastPage,status:successful?"BOUNDED_SIGNED_ENROLLMENT_SELECTION":"BOUNDED_SIGNED_ENROLLMENT_HELD",selected:entries.size,selectedDays:days.size,selectedShards:pages.size,rejected,elapsedOrExpired,heldShards:counts.reduce((n,v)=>n+v.heldShards,0),conflictingMembers:counts.reduce((n,v)=>n+v.conflictingMembers,0),deferredShards:counts.reduce((n,v)=>n+v.deferredShards,0),heldDomains:Object.freeze([...(heldDays.size?["LATER_DAY"]:[]),...(readFailed?["LATER_READ"]:[])])});
+     need(successful>0,"ENROLLMENT_PAGES_UNAVAILABLE");
+     return [...entries.values()];
+    }finally{running=false;}
+   },
+   selectionSummary(){return last;},
+   async authenticatePacket({bytes,packetSha256,scope}){
+    const until=allowed.get(packetSha256);
+    return !running&&Number.isSafeInteger(until)&&isDeepStrictEqual(scope,stableScope)&&Buffer.isBuffer(bytes)&&hash(bytes)===packetSha256?{authenticated:true,validUntilMs:until}:false;
    }
   });
  }
@@ -655,6 +718,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       const [domain,reader]=inputs[(first+i)%inputs.length];
       let entries;try{entries=await reader.readReviewedEntries(opts);available++;}catch{observe(reader);held.push(domain);continue;}
       observe(reader);
+      if(reader.selectionSummary()?.heldDomains?.length)held.push(domain);
       if(entries.length){
        current=reader;last=Object.freeze({...reader.selectionSummary(),...counts,selectedDomain:domain,heldDomains:Object.freeze([...held])});return entries;
       }
@@ -702,7 +766,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const input=purpose=>{
    const c={pool:readerPool,trust,scope,selectionPurpose:purpose,...(purpose==="PRE_EXECUTION"?{prospectiveTiming}: {})};
    const t24Enabled=!!t24Review&&(purpose==="ENROLLMENT"||t24Execution);
-   const later=makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
+   const later=purpose==="ENROLLMENT"?createStoredProductionEnrollmentInput({...c,calendar}):makeLaterPreInput(c,compiled),t24=t24Enabled?makeLaterPreInput(c,t24Compiled,args=>readT24WithCompiledPolicy(args,t24Review),"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO"):null;
    return combinePreInputs(later,t24);
   };
   // Separate ephemeral roster authority and selection cursors for each
@@ -726,7 +790,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   const lanes={};
   if(enrollment){
    const enroll=input("ENROLLMENT");
-   const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:96,signal});
+   const prepareTick=createProductionEnrollmentTick({pool:preparePool,readReviewedEntries:enroll.readReviewedEntries,authenticatePacket:enroll.authenticatePacket,scope,assertCommissioned:assertEnrollmentCommissioned,limit:384,signal});
    lanes.PREPARE=lane(prepareTick,prepareIntervalMs,enroll);
   }
   if(preservation){

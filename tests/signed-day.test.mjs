@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -431,4 +431,23 @@ test("S019/F034: signed SOURCE page isolation preserves verified peers without f
  }],selectedAt);
  assert.equal(invalid.unavailableDays,1);
  assert.equal(invalid.verified.size,0);
+});
+
+test("F026/F048 S019: a fresh bounded PREPARE owner reads the independent signed day after an unavailable earlier day",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),policy=JSON.parse(calendar.policyBytes);
+ const planned=JSON.parse(calendar.dayPlans[16]);
+ planned.templates=planned.templates.map(t=>({...t,scheduledRequestUtc:iso(T-60000),earliestPlannedCutoffUtc:iso(T+60000),serviceWindowEndUtc:iso(T+21600000+180000)}));
+ calendar.dayPlans[16]=Buffer.from(JSON.stringify(planned));policy.dayPlanSha256s[16].sha256=hash(calendar.dayPlans[16]);calendar.policyBytes=Buffer.from(JSON.stringify(policy));calendar.policySha256=hash(calendar.policyBytes);
+ const f=fixture(s),days=[];
+ const pool={connect:async()=>{const c=await f.pool.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.includes("ORDER BY revision DESC")){days.push(args[0]);if(args[0]===17)return {rowCount:0,rows:[]};}
+  return c.query(sql,args);
+ }}}};
+ const input=createStoredProductionEnrollmentInput({pool,trust,scope:s.scope,calendar});
+ const entries=await input.readReviewedEntries({limit:384,signal:new AbortController().signal});
+ assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
+ assert.ok(days.includes(17)&&days.includes(18)&&days.length<=4);
+ assert.equal((await input.authenticatePacket({...entries[0],scope:s.scope})).authenticated,true);
+ assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,manifestSha256:H("0")}}),false);
+ assert.equal(await input.authenticatePacket({...entries[0],bytes:Buffer.from("changed"),scope:s.scope}),false);
 });

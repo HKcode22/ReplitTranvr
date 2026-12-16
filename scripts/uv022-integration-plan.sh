@@ -78,6 +78,42 @@ UV022_CONNECT_RETENTION
   printf '%s\n' "EXISTING_RETENTION_APPLY_CONNECTED_NO_GO"
   exit 0
 fi
+# Reuse the existing scheduled later-enrollment owner, only after its
+# original code-lineage and independent nonpaid admission succeed.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-prepare" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=scripts/v39_phase6_private_later_restartable_enrollment_v39.ts
+  W=.github/workflows/phase6-private-later-enrollment.yml
+  test -f "$DEST/scripts/uv022-prepare-runtime.mjs"
+  test "$(git -C "$DEST" hash-object "$S")" = 5fece90095d368ddc576809052f923fd59942546
+  test "$(git -C "$DEST" hash-object "$W")" = 1bc1e0c22a5b11f993fb8d84a3dd770775269bd2
+  node --input-type=module - "$DEST" "$S" "$W" <<'UV022_CONNECT_PREPARE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,s,w]=process.argv.slice(2);
+const replace=(src,a,b)=>{if(src.split(a).length!==2)throw Error("EXACT_PREPARE_INTEGRATION_DRIFT");return src.replace(a,b)};
+let script=readFileSync(join(root,s),"utf8"),workflow=readFileSync(join(root,w),"utf8");
+script=replace(script,' runP6PrivateLaterEnrollment(process.env).then(x=>console.log(JSON.stringify(x))).catch(()=>{',` const execute=async()=>{
+  const env=process.env;
+  if(env.GITHUB_EVENT_NAME==="schedule"||isP6CurrentEnrollmentDispatch(env,"LATER")){
+   verifyP5CdGithubFrozenCodeLineage(env);
+   const ctx=admitP6PrivateLaterEnrollment(env);
+   const {runUv022CurrentLaterEnrollment,uv022PrepareExitCode}=await import("./uv022-prepare-runtime.mjs");
+   const r=await runUv022CurrentLaterEnrollment(env,ctx);
+   if(uv022PrepareExitCode(r)!==0)process.exitCode=2;
+   return r;
+  }
+  return runP6PrivateLaterEnrollment(env);
+ };
+ execute().then(x=>console.log(JSON.stringify(x))).catch(()=>{`);
+workflow=replace(workflow,"      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'",'      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}\n      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ vars.UV022_PROTECTED_ROLE_PLAN_SHA256 }}\n      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: \'1\'');
+writeFileSync(join(root,s),script);writeFileSync(join(root,w),workflow);
+UV022_CONNECT_PREPARE
+  node --check "$DEST/scripts/uv022-prepare-runtime.mjs"
+  git -C "$DEST" add -- "$S" "$W"
+  printf '%s\n' "EXISTING_LATER_PREPARE_OWNER_CONNECTED_NO_GO"
+  exit 0
+fi
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -132,9 +168,10 @@ done
 test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
 bash "$(realpath -- "$0")" --connect-source "$DEST"
 bash "$(realpath -- "$0")" --connect-retention "$DEST"
+bash "$(realpath -- "$0")" --connect-prepare "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
-echo "=== Exact staged additions and existing SOURCE/retention connections (uncommitted, no deployment) ==="
+echo "=== Exact staged additions and existing SOURCE/retention/PREPARE connections (uncommitted, no deployment) ==="
 git -C "$DEST" diff --cached --stat
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."
