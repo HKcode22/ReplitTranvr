@@ -6,6 +6,8 @@ import {readFileSync} from "node:fs";
 import {describe,it,expect} from "vitest";
 const yaml=readFileSync(
  ".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
+const sourceEntrypoint=readFileSync(
+ "scripts/v39_phase6_private_source_one_original_child_github_v39.mjs","utf8");
 const LEGACY="exact-reviewed-source-child";
 const PRIVATE="exact-private-source-existing-one-get-child";
 const job=(name:string)=>{
@@ -118,5 +120,29 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
   expect(yaml).toContain("group: p5-source-child-${{ inputs.query_digest }}");
   expect(yaml).toContain("cancel-in-progress: false");
   expect(yaml).toContain("default: 'false'");
+ });
+ it("stored SOURCE invokes the UV022 runtime only after existing admission; other transports keep the existing child",()=>{
+  const start=sourceEntrypoint.indexOf(
+   'if(process.env.P6_PRIVATE_SOURCE_CHILD_RUNTIME_ENTRYPOINT==="1"){');
+  expect(start).toBeGreaterThanOrEqual(0);
+  const entry=sourceEntrypoint.slice(start),stored=entry.indexOf(
+   'if(process.env.P6_PRIVATE_SOURCE_TRANSPORT_INPUT==="stored"){');
+  const admitted=entry.indexOf(
+   "const gate=admitP6PrivateSourceExistingChildRuntime(process.env);");
+  const runtime=entry.indexOf(
+   'await import("./uv022-source-runtime.mjs")');
+  const uv022=entry.indexOf(
+   "return runUv022StoredSourceChild(process.env,gate);");
+  const legacy=entry.indexOf(
+   "return runP6OnePrivateSourceOriginalGHChild(process.env,");
+  expect(stored).toBeGreaterThanOrEqual(0);
+  expect(admitted).toBeGreaterThan(stored);
+  expect(runtime).toBeGreaterThan(admitted);
+  expect(uv022).toBeGreaterThan(runtime);
+  expect(legacy).toBeGreaterThan(uv022);
+  expect(entry.slice(stored,legacy)).not.toContain(
+   "runP6OnePrivateSourceOriginalGHChild");
+  expect(entry).toContain(
+   "if(out.uv022ExecutionHold===true)process.exitCode=2;");
  });
 });
