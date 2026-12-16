@@ -20,6 +20,7 @@ import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} fr
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
+import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import pg from "pg";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -688,7 +689,17 @@ try{
  const signed=reviewedBatch.privateWires[0].wire;
  const actualApproval=authority.verifySettlement(approvalRef,signed,(await row("SELECT clock_timestamp() AS t")).t.getTime());
  const publishApproval=createProductionDetachedSettlementPublisher({...archiveCfg,writerPool:privateReader.publisherPool,readerPool:privateReader.pool});
- assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED");
+ const reviewedPostTick=createProtectedSignedReviewTick({kind:"POST_REVIEW",issue:async()=>reviewedBatch,
+  publish:publishApproval,limit:8,signal:routeSignal});
+ const publishedReview=await reviewedPostTick();
+ assert.equal(publishedReview.status,"POST_REVIEW_PUBLISHED_VERIFIED");
+ assert.equal(publishedReview.published,1);
+ assert.equal(publishedReview.insertAttempts,1);
+ assert.equal(publishedReview.providerCalls,0);
+ assert.equal(publishedReview.physicalGateOutVerified,false);
+ // The immutable publisher now reads the previously committed proof rather
+ // than issuing another INSERT, even when a later protected wake arrives.
+ assert.equal((await publishApproval({reference:approvalRef,wire:signed})).status,"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED");
  assert.equal((await createStoredProductionDetachedSettlementSweep(sweepCfg)()).issued,0);
  console.log("UV022_AUTHENTIC_TEMPORARY_PRE_ATTESTATION_TO_AUTOMATIC_POST_SIGNED_REVIEW_PASS");
  const selectorConfig={...archiveCfg,pool:privateReader.pool,fragmentReader,fragmentReaderLogin:p7Login};
