@@ -62,8 +62,13 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  await Promise.all([...independent.map(x=>x.done),
   ...(names.includes("PRIVATE_RETENTION")?[privateWork()]:[])]);
  const results=names.map(n=>safe[n]?.status);
+ // An incomplete primary-retention census is not a clean no-work receipt,
+ // even when private retention was not requested on this wake.
+ const primaryCensusUnverified=names.includes("PRIMARY_RETENTION")&&
+  safe.PRIMARY_RETENTION?.status==="NO_DUE_WORK"&&
+  !privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION);
  return summary(
-  results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  primaryCensusUnverified||results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":
   results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
   "ONE_WAKE_EXECUTED_NO_GO",

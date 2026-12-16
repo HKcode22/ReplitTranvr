@@ -92,7 +92,7 @@ test("C009/F048: owner native GitHub scope and first attempt are required before
  const symbolLane={pre:{}};symbolLane[Symbol("hidden-paid")]=Object.freeze({source:{}});
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,symbolLane),false);
  assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA,{pre:{}}),true);
- for(const change of [{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_RUN_ATTEMPT:"2"},
+ for(const change of [{NODE_TLS_REJECT_UNAUTHORIZED:"0"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_RUN_ATTEMPT:"2"},
   {GITHUB_SHA:"b".repeat(40)},{GITHUB_WORKFLOW_REF:"other/repo/.github/workflows/replay.yml@refs/heads/main"},
   {DATABASE_URL:"postgresql://admin:secret@host/neondb"},{GITHUB_EVENT_NAME:"pull_request"}]){
   assert.equal(protectedOneWakeHostApproved({...good,...change},good.GITHUB_SHA),false);
@@ -364,4 +364,32 @@ test("C009/F048: protected native PRE host admits the captured lane selection, n
  assert.deepEqual(Object.keys(selected),["pre"]);
  assert.equal(selected.source,undefined);
  assert.equal(protectedOneWakeHostApproved({...env,GITHUB_RUN_ATTEMPT:"2"},sha,selected),false);
+});
+
+test("F015/S040: primary-only one wake refuses a structurally incomplete clean retention census",async()=>{
+ const clean=retention();
+ const broken=[
+  {status:"NO_DUE_WORK",dueCount:0,hardOverdue:0},
+  ...["dueCount","hardOverdue","foreignHardOverdue","invalid","deletionStopUnresolved"].map(field=>{
+   const copy={...clean};delete copy[field];return copy;
+  }),
+  retention({invalid:1}),retention({foreignHardOverdue:1}),
+  retention({deletionStopUnresolved:true}),retention({dueCount:1})
+ ];
+ for(const receipt of broken){
+  let primary=0,peer=0;
+  const out=await runOneWakeLanes({signal:signal(),lanes:{
+   PRIMARY_RETENTION:{tick:async()=>{primary++;return receipt}},
+   PRE:{tick:async()=>{peer++;return {status:"PRE_TICK_COMPLETE",verified:1}}}
+  }});
+  assert.equal(primary,1);assert.equal(peer,1);
+  assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+  assert.equal(out.lanes.PRE.verified,1);
+  assert.equal(out.releaseReady,false);
+ }
+ const accepted=await runOneWakeLanes({signal:signal(),lanes:{
+  PRIMARY_RETENTION:{tick:async()=>clean}
+ }});
+ assert.equal(accepted.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
+ assert.equal(accepted.scientificAcceptance,false);
 });

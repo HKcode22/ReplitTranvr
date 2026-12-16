@@ -34,6 +34,8 @@ export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
  env.GITHUB_REF==="refs/heads/main"&&env.GITHUB_RUN_ATTEMPT==="1"&&
  /^[1-9][0-9]{4,24}$/.test(env.GITHUB_RUN_ID??"")&&
  /^[a-f0-9]{40}$/.test(code??"")&&env.GITHUB_SHA===code&&
+ // Refuse Node's process-wide TLS verification bypass in a protected owner.
+ env.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&
  !env.DATABASE_URL&&!env.V39_DATABASE_RUNTIME_URL;
 };
 
