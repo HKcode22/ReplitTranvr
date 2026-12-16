@@ -543,14 +543,15 @@ test("S040: continuous private expiry never runs without an independently verifi
  }
 });
 test("S040: clean primary readback enables private expiry only after the primary tick finishes",async()=>{
- const stop=new AbortController(),seen=[];let primaryRelease,privateCalls=0,primaryTicks=0;
+ const stop=new AbortController(),seen=[];let primaryRelease,markPrivateStarted,privateCalls=0,primaryTicks=0;
  const primaryGate=new Promise(resolve=>{primaryRelease=resolve});
+ const privateStarted=new Promise(resolve=>{markPrivateStarted=resolve});
  const full={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
  const out=await runCollectorLanes({signal:stop.signal,
-  wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
+  wait:ms=>ms===100?privateStarted:Promise.resolve(),
   lanes:{
    PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryTicks++;if(primaryTicks===1)await primaryGate;return full}},
-   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;seen.push("private");return full}},
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;seen.push("private");markPrivateStarted();return full}},
    PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
   },
   report:(name,v)=>{
