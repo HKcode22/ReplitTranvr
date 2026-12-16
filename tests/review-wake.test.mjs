@@ -142,7 +142,7 @@ test("F042/S019: exact repeated POST signed bytes publish once without false con
  const a={...ref(1),wire:wire(1)},b={...ref(2),wire:wire(2)},seen=[];
  const result=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:4,signal:sig(),
   issue:async()=>opaque("POST_REVIEW",[a,structuredClone(a),b]),
-  publish:async item=>{seen.push(item.reference.reference.id);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}}
+  publish:async item=>{seen.push(item.reference.id);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}}
  })();
  assert.equal(result.status,"POST_REVIEW_PUBLISHED_VERIFIED");
  assert.equal(result.issued,3);assert.equal(result.published,2);
@@ -153,7 +153,7 @@ test("F042/F048: repeated signed path with changed wire remains conflict; unknow
  const a={...ref(1),wire:wire(1)},changed={...ref(1),wire:wire(7)},b={...ref(2),wire:wire(2)},seen=[];
  const conflicted=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:5,signal:sig(),
   issue:async()=>opaque("POST_REVIEW",[a,structuredClone(a),changed,b]),
-  publish:async item=>{seen.push(item.reference.reference.id);return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false,commitAcknowledged:false}}
+  publish:async item=>{seen.push(item.reference.id);return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false,commitAcknowledged:false}}
  })();
  assert.equal(conflicted.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
  assert.equal(conflicted.rejected,3);assert.equal(conflicted.duplicate,0);
