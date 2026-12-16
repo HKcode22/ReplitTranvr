@@ -1,10 +1,10 @@
 # T tier — regression and test scenario index
 
-> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](../phase6/RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](closure-matrix.json). Historical statements inside the source entries are dated evidence, not present instructions.
+> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](CLOSURE_MATRIX.json). Historical statements inside the source entries are dated evidence, not present instructions.
 
 A T assignment is a named regression scenario: what behavior must be proved or refused after a change. A T entry can bind several I/F/C entries; it is not a request to run another paid production experiment. A test may be offline, disposable PostgreSQL 16 with real restricted roles, or an actual nonpaid protected readback where applicable.
 
-**What a pass proves:** the named scenario at an exact tested revision, with its actual test boundaries. It does not prove a paid original, provider billing, physical outcome, or month-long recurrence. Skipped protected jobs are not passes of their executing behavior. See [full regression register](../phase6/RECOVERY_REGISTER.md#regression-tests) for current status, exact test/workflow paths and run evidence. All 224 IDs appear below; no new IDs are created.
+**What a pass proves:** the named scenario at an exact tested revision, with its actual test boundaries. It does not prove a paid original, provider billing, physical outcome, or month-long recurrence. Skipped protected jobs are not passes of their executing behavior. See [full regression register](RECOVERY_REGISTER.md#regression-tests) for current status, exact test/workflow paths and run evidence. All 224 IDs appear below; no new IDs are created.
 
 | ID | Scenario / acceptance scope | F / I / C cross-reference |
 | --- | --- | --- |

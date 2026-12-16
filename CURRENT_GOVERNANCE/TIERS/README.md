@@ -11,3 +11,5 @@ These are the branch's **actual latest retained tracking sources**, relocated by
 | 6B UV adoption/history | [REPAIR_RELEASE_REGISTER.md](REPAIR_RELEASE_REGISTER.md) | CI, deployed state and science are separate. |
 
 [Original definitions and tier reading route](TIERS_OVERVIEW.md). Historical numerical counts in old sections are dated, not a current status tally. Never renumber existing identifiers to make the branch look simpler.
+
+**Navigation integrity:** the six guides now use the relocated current registers and immutable pinned-main historical checkpoint links. Their unmodified source Markdown is retained in [HISTORY](../HISTORY/README.md). No IDs or closure evidence were altered.

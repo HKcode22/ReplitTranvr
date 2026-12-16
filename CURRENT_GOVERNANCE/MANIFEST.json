@@ -2,7 +2,7 @@
   "schema": "uv022.current-governance.frozen-blob-inventory.v1",
   "capturedFromCommit": "03e0923c38636f7b7daef1761868f7c69a89458d",
   "sourceMainSnapshot": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
-  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY/ORIGINAL_SOURCE_*.md. Both source and current blob SHAs are pinned and compared by CI.",
+  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY/ORIGINAL_SOURCE_*.md. Both source and current blob SHAs are pinned and compared by CI. Six tier guides have only verified Markdown links repaired; their unchanged original SHA is retained under HISTORY/ORIGINAL_SOURCE_TIERS_*.md.",
   "files": [
     {
       "path": "AMENDMENT_E_CANONICAL.md",
@@ -332,39 +332,51 @@
     },
     {
       "path": "TIERS/TIER_C_COMPONENTS.md",
-      "blobSha1": "e28c9ce5f48b9d8ac3c06379957a4162c6947a0e",
+      "blobSha1": "c3e06169f7a2681611ea6280180c9fd1e79019ed",
       "source": "data-collection/CURRENT_GOVERNANCE/TIER_C_COMPONENTS.md",
-      "role": "REGISTER_OR_GUIDE"
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "e28c9ce5f48b9d8ac3c06379957a4162c6947a0e",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_C_COMPONENTS.md"
     },
     {
       "path": "TIERS/TIER_F_FAILURES.md",
-      "blobSha1": "c447ee930c099178578a891ce34543fcefba212c",
+      "blobSha1": "c1e675b1a224385a4aeba261f7e8fa713c78f344",
       "source": "data-collection/CURRENT_GOVERNANCE/TIER_F_FAILURES.md",
-      "role": "REGISTER_OR_GUIDE"
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "c447ee930c099178578a891ce34543fcefba212c",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_F_FAILURES.md"
     },
     {
       "path": "TIERS/TIER_I_IMPLEMENTATIONS.md",
-      "blobSha1": "fdd4cb82c235826a20e3422d423e81bac770b0b0",
+      "blobSha1": "761d9d11d218c85df19bff50066a92d46b80ee1c",
       "source": "data-collection/CURRENT_GOVERNANCE/TIER_I_IMPLEMENTATIONS.md",
-      "role": "REGISTER_OR_GUIDE"
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "fdd4cb82c235826a20e3422d423e81bac770b0b0",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_I_IMPLEMENTATIONS.md"
     },
     {
       "path": "TIERS/TIER_S_SIMPLIFICATIONS.md",
-      "blobSha1": "ff8e950dc967940158b8023d15f84bb9d8959f39",
+      "blobSha1": "3adc7d27ac753677168ea80bbc013bb3e68627bc",
       "source": "data-collection/CURRENT_GOVERNANCE/TIER_S_SIMPLIFICATIONS.md",
-      "role": "REGISTER_OR_GUIDE"
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "ff8e950dc967940158b8023d15f84bb9d8959f39",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_S_SIMPLIFICATIONS.md"
     },
     {
       "path": "TIERS/TIER_T_REGRESSIONS.md",
-      "blobSha1": "f6525f55318af3f46415e596cbbbebd0976a0c44",
+      "blobSha1": "56864f6cdc8e574297537ed8717e65c2537a2e9c",
       "source": "data-collection/CURRENT_GOVERNANCE/TIER_T_REGRESSIONS.md",
-      "role": "REGISTER_OR_GUIDE"
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "f6525f55318af3f46415e596cbbbebd0976a0c44",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_T_REGRESSIONS.md"
     },
     {
       "path": "TIERS/TIERS_OVERVIEW.md",
-      "blobSha1": "407e7ff01b86b8b5fdafd1efad0de75686d12eb1",
+      "blobSha1": "9d1143c91d58d45eb7693a04bff89d72b81d95ce",
       "source": "data-collection/CURRENT_GOVERNANCE/TIERS_OVERVIEW.md",
-      "role": "REGISTER_OR_GUIDE"
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "407e7ff01b86b8b5fdafd1efad0de75686d12eb1",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIERS_OVERVIEW.md"
     },
     {
       "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
@@ -448,6 +460,48 @@
       "source": "README.md",
       "role": "HISTORICAL",
       "note": "Verbatim old root README; superseded as navigation by the short current root README"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIERS_OVERVIEW.md",
+      "blobSha1": "407e7ff01b86b8b5fdafd1efad0de75686d12eb1",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIERS_OVERVIEW.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_C_COMPONENTS.md",
+      "blobSha1": "e28c9ce5f48b9d8ac3c06379957a4162c6947a0e",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_C_COMPONENTS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_F_FAILURES.md",
+      "blobSha1": "c447ee930c099178578a891ce34543fcefba212c",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_F_FAILURES.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_I_IMPLEMENTATIONS.md",
+      "blobSha1": "fdd4cb82c235826a20e3422d423e81bac770b0b0",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_I_IMPLEMENTATIONS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_S_SIMPLIFICATIONS.md",
+      "blobSha1": "ff8e950dc967940158b8023d15f84bb9d8959f39",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_S_SIMPLIFICATIONS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_T_REGRESSIONS.md",
+      "blobSha1": "f6525f55318af3f46415e596cbbbebd0976a0c44",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_T_REGRESSIONS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
     }
   ]
 }

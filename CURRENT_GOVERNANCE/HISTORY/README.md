@@ -24,3 +24,12 @@ These remain **exact original bytes**; their matching current versions differ on
 ## Archived prior root README
 
 The [original full UV022 development README](PRIOR_UV022_ROOT_README.md) is preserved byte-for-byte (Git blob SHA `9763926326da0adac66a154ad8b22af4f241f4a0`). The shorter root `README.md` now explains the current entrypoint and avoids exposing dated implementation snapshots as fresh requirements.
+
+## Original tier guides preserved before navigation fixes
+
+- [Original TIERS/TIERS_OVERVIEW.md](ORIGINAL_SOURCE_TIERS_TIERS_OVERVIEW.md)
+- [Original TIERS/TIER_C_COMPONENTS.md](ORIGINAL_SOURCE_TIERS_TIER_C_COMPONENTS.md)
+- [Original TIERS/TIER_F_FAILURES.md](ORIGINAL_SOURCE_TIERS_TIER_F_FAILURES.md)
+- [Original TIERS/TIER_I_IMPLEMENTATIONS.md](ORIGINAL_SOURCE_TIERS_TIER_I_IMPLEMENTATIONS.md)
+- [Original TIERS/TIER_S_SIMPLIFICATIONS.md](ORIGINAL_SOURCE_TIERS_TIER_S_SIMPLIFICATIONS.md)
+- [Original TIERS/TIER_T_REGRESSIONS.md](ORIGINAL_SOURCE_TIERS_TIER_T_REGRESSIONS.md)

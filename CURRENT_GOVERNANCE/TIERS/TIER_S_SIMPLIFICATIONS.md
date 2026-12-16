@@ -1,6 +1,6 @@
 # S tier — all 40 simplification assignments
 
-> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](../phase6/RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](closure-matrix.json). Historical statements inside the source entries are dated evidence, not present instructions.
+> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](CLOSURE_MATRIX.json). Historical statements inside the source entries are dated evidence, not present instructions.
 
 S means simplify: remove unnecessary prerequisites, consolidate equivalent paths, reduce resource usage or make a justified scientifically defensible prospective decision. It does not mean bypassing genuine scientific, identity, rights, budget, STOP or retention safeguards. The purpose is to reduce actual software and operational complexity, not to introduce another verification layer.
 
@@ -59,4 +59,4 @@ The following table lists each existing assignment, the underlying complexity an
 
 No 40/40 blanket acceptance claim. The existing closure ledger is controlling and should be reconciled only where exact later receipts supersede the same historical scope.
 
-Current engineering direction: [permanent causal simplification checkpoint](checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md). S039/S040 are new open scopes; W067/W068/W075 and the existing F/I/T families retain their identities. Earlier scoped closure evidence is not discarded.
+Current engineering direction: [permanent causal simplification checkpoint](../REFERENCE/PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md). S039/S040 are new open scopes; W067/W068/W075 and the existing F/I/T families retain their identities. Earlier scoped closure evidence is not discarded.

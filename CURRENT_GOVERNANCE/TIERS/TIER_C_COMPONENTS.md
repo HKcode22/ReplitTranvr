@@ -1,6 +1,6 @@
 # C tier — integrated completion components
 
-> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](../phase6/RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](closure-matrix.json). Historical statements inside the source entries are dated evidence, not present instructions.
+> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](CLOSURE_MATRIX.json). Historical statements inside the source entries are dated evidence, not present instructions.
 
 C means an integrated completion component (not a new scientific gate or one more isolated test). It answers whether related repairs work together in the actual scientific/operational system. All ten components have known engineering evidence; component acceptance is not equivalent to a single green job.
 
@@ -17,4 +17,4 @@ C means an integrated completion component (not a new scientific gate or one mor
 | C009 | Autonomous runtime: draw, preparation, relay, workers and custody must actually execute. | Resolve exact current route/timing, new draw-cleanup CI/adoption and concrete launch-critical issues only. | Actual active execution, not dispatch ACK or paused success. |
 | C010 | Retention and recovery: due-only expiry, managed recovery and independent readback. | Current workers pass; actual managed PITR/rotation/backups control-plane confirmation remains. | Future nonempty deletion deadlines and sustained reliability; no destructive test or new database solely for evidence. |
 
-For full cross-links and dated observations see [C001–C010](../phase6/RECOVERY_REGISTER.md#completion-components-not-gates). Prioritize C006/C007/C009/C010 before launch; do not demand a full month of future results as a precondition to starting that month.
+For full cross-links and dated observations see [C001–C010](RECOVERY_REGISTER.md#completion-components-not-gates). Prioritize C006/C007/C009/C010 before launch; do not demand a full month of future results as a precondition to starting that month.

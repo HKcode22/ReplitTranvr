@@ -1,6 +1,6 @@
 # F tier — all 60 failure families explained
 
-> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](../phase6/RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](closure-matrix.json). Historical statements inside the source entries are dated evidence, not present instructions.
+> Teammate reading aid, December 6, 2026 Pacific. This is a navigation/explanation layer, not a second authority register, a release gate, a new approval, or a declaration that all production/scientific evidence is complete. For current status and evidence use [master issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413), [the canonical recovery register](RECOVERY_REGISTER.md), [the S register](SIMPLIFICATION_REGISTER.md), and [closure matrix](CLOSURE_MATRIX.json). Historical statements inside the source entries are dated evidence, not present instructions.
 
 A failure family records a distinct observed incident, reproduced defect, or demonstrable risk. It may contain multiple implementation and regression scopes. **Not all F families are failures that actually recurred in production**: some were detected by inspection or controlled tests. A successful fix is not a proof of all future outcomes.
 
@@ -8,7 +8,7 @@ P0 is a scientific validity risk (original identity, cutoff, preservation, or ou
 
 ## Failure catalog
 
-The short explanations below summarize the actual defect and consequence. For original incident receipts, exact I links and current acceptance boundaries, see [Failures](../phase6/RECOVERY_REGISTER.md#failures) and the machine-readable closure matrix. Historical loss and unknown causality must remain visible.
+The short explanations below summarize the actual defect and consequence. For original incident receipts, exact I links and current acceptance boundaries, see [Failures](RECOVERY_REGISTER.md#failures) and the machine-readable closure matrix. Historical loss and unknown causality must remain visible.
 
 | ID | Risk / binary state | Failure and practical significance |
 | --- | --- | --- |
