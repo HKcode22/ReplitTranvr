@@ -295,7 +295,7 @@ test("F048 S019: cancellation before a peer starts is not an unknown attempted m
   readDueOriginals:async()=>["first","unstarted"].map(opportunityId=>({opportunityId})),
   runOriginalOnce:async row=>{calls.push(row.opportunityId);c.abort();return {status:"HOLD_NO_REPLAY"}}
  },{limit:2,parallelism:2,signal:c.signal});
- assert.deepEqual(calls,["first"]);assert.equal(result.status,"COLLECTION_STOPPED");
+ assert.deepEqual(calls,["first"]);assert.equal(result.status,"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED");
  assert.equal(result.processed,1);assert.deepEqual(result.outcomes,{HOLD_NO_REPLAY:1});
 });
 
@@ -685,4 +685,38 @@ test("W065/W075/S019: cancellation before PRE mutation is a clean scoped stop",a
  },{limit:1,parallelism:1,signal:stop.signal},newPreScan());
  assert.equal(r.status,"PRE_STOPPED");
  assert.equal(mutations,0);
+});
+
+test("F048/W075/S019: SOURCE cancellation preserves a verified original and does not dispatch an unstarted peer",async()=>{
+ const stop=new AbortController(),calls=[];
+ const r=await collectionTick({
+  readDueOriginals:async()=>["first","later"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async x=>{calls.push(x.opportunityId);stop.abort();return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true}}
+ },{limit:2,parallelism:1,signal:stop.signal});
+ assert.deepEqual(calls,["first"]);
+ assert.equal(r.status,"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.selected,2);assert.equal(r.processed,1);
+ assert.deepEqual(r.outcomes,{ORIGINAL_BOUND_ENROLLMENT_PENDING:1});
+});
+test("W064/W075/S019: continuous worker retains final held peers even under nominal completion or cancellation",async()=>{
+ for(const receipt of [
+  {status:"COLLECTION_TICK_COMPLETE",outcomes:{HOLD_SCOPE_OR_STOP:1,PROVIDER_NO_CONTENT:1}},
+  {status:"PRE_TICK_COMPLETE",heldShards:1},
+  {status:"POST_SETTLEMENT_TICK_COMPLETE",conflictingMembers:1},
+  {status:"SOURCE_SCAN_PAGE_EXHAUSTED",conflicts:1},
+  {status:"PRE_STOPPED",pendingExactReadback:1},
+  {status:"COLLECTION_STOPPED",outcomes:{HOLD_NO_REPLAY:1}}
+ ]){
+  const stop=new AbortController();let calls=0;
+  const result=await runLaneLoop({intervalMs:100,signal:stop.signal,
+   tick:async()=>{calls++;stop.abort();return receipt},
+   wait:async()=>{throw Error("cancelled worker must not poll")},report:()=>{}});
+  assert.equal(calls,1);
+  assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED",JSON.stringify(receipt));
+ }
+ const stop=new AbortController();
+ const clean=await runLaneLoop({intervalMs:100,signal:stop.signal,
+  tick:async()=>{stop.abort();return {status:"COLLECTION_STOPPED",outcomes:{PROVIDER_NO_CONTENT:1}}},
+  wait:async()=>{throw Error("cancelled worker must not poll")}});
+ assert.equal(clean.status,"LANE_STOPPED");
 });

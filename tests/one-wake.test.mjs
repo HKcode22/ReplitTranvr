@@ -335,3 +335,18 @@ test("S019/W064: nominal completion cannot hide held signed PRE, POST or pacing 
  }});
  assert.equal(clean.status,"ONE_WAKE_EXECUTED_NO_GO");
 });
+
+test("W064/W075/S019: bounded wake reports conflicts and exact pending readback without exposing identities",async()=>{
+ for(const [lane,receipt] of [
+  ["SOURCE",{status:"SOURCE_SCAN_PAGE_EXHAUSTED",conflicts:1}],
+  ["PRE",{status:"PRE_STOPPED",pendingExactReadback:1}]
+ ]){
+  const stop=new AbortController();
+  const result=await runOneWakeLanes({signal:stop.signal,lanes:{
+   [lane]:{tick:async()=>{stop.abort();return {...receipt,privateReference:"must not leak"}}}
+  }});
+  assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+  assert.equal(result.lanes[lane].conflicts??result.lanes[lane].pendingExactReadback,1);
+  assert.equal(Object.hasOwn(result.lanes[lane],"privateReference"),false);
+ }
+});

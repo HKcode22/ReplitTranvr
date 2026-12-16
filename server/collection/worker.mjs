@@ -13,7 +13,20 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
  // inventory is not an empty/complete wake; other lanes can still progress.
  export const unresolvedWorkerStatus=x=>validWorkerStatus(x)&&
   /NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|HELD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED|RECONCILIATION|REMAINS/.test(x);
-// One exact primary-retention readback predicate shared by both owners.
+// The same current-receipt concern is used by bounded and continuous wakes.
+ // Keep nominal completion from hiding held peers, including on cancellation.
+ export function workerReceiptConcern(x){
+  if(!x||typeof x!=="object")return false;
+  return x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||
+   positive(x.initialHardOverdue)||x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
+   ["unacknowledgedOutcomes","unverified","rejected","invalid","memberHeld",
+    "conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing",
+    "verifiedWithoutQueueAck","pendingExactReadback"].some(k=>positive(x[k]))||
+   (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x[k])))||
+   (x.outcomes&&typeof x.outcomes==="object"&&Object.entries(x.outcomes)
+    .some(([name,n])=>positive(n)&&unresolvedWorkerStatus(name)))===true;
+ }
+ // One exact primary-retention readback predicate shared by both owners.
 // An absent, contradictory or incomplete census never authorizes private
 // deletion. The private role still verifies its own STOP, rights and expiry.
 export function privateRetentionAfterVerifiedPrimary(primary){
@@ -83,13 +96,9 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   // Cancellation can arrive during an already executing tick. It
   // excuses an intentional STOPPED receipt, but must never erase a
   // returned unresolved retention, SOURCE or scientific result.
-  pendingResultHold=validWorkerStatus(result?.status)&&!(
-   signal.aborted&&result.status.endsWith("_STOPPED")
-  )&&(
-   unresolvedWorkerStatus(result.status)||
-   ["unverified","rejected","invalid","unacknowledgedOutcomes"].some(k=>positive(result[k]))||
-   result.deletionStopUnresolved===true||
-   (result.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(result[k])))
+  pendingResultHold=validWorkerStatus(result?.status)&&(
+   workerReceiptConcern(result)||
+   (!(signal.aborted&&result.status.endsWith("_STOPPED"))&&unresolvedWorkerStatus(result.status))
   );
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
@@ -168,7 +177,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    else{outcomes[key]=(outcomes[key]??0)+1;if(inProcessPreAdmissionCheck&&knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
   }
  }
- return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted&&processed>0&&processed<rows.length?"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED":signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});

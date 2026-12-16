@@ -3,21 +3,11 @@
 // production promotion. Each selected lane receives at most one tick.
 // Primary retention is verified before private cleanup can be attempted.
 import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
-import {validWorkerStatus,unresolvedWorkerStatus} from "./worker.mjs";
+import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
 
 const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
 const checkedMs=x=>Number.isSafeInteger(x)&&x>=100&&x<=21600000;
-const positive=(x,k)=>Number.isSafeInteger(x[k])&&x[k]>0;
-const receiptConcern=x=>x.deadlineEvidenceHold===true||x.predeadlineUnproven===true||
- positive(x,"initialHardOverdue")||
- x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
- // A nominal lane status must not hide failed members or a missed expiry.
- ["unacknowledgedOutcomes","unverified","rejected","invalid",
-  "memberHeld","conflictingMembers","unavailableDays","heldShards",
-  "invalidPacing","verifiedWithoutQueueAck"].some(k=>positive(x,k))||
- (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x,k)))||
- (x.outcomes&&Object.entries(x.outcomes).some(([name,n])=>Number.isSafeInteger(n)&&n>0&&unresolvedWorkerStatus(name)));
 
 const summary=(status,lanes={},extra={})=>Object.freeze({status,lanes:Object.freeze(lanes),releaseReady:false,scientificAcceptance:false,...extra});
 
@@ -73,7 +63,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   ...(names.includes("PRIVATE_RETENTION")?[privateWork()]:[])]);
  const results=names.map(n=>safe[n]?.status);
  return summary(
-  results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>receiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":
   results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
   "ONE_WAKE_EXECUTED_NO_GO",
