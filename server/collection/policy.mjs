@@ -1,6 +1,6 @@
 // UV022 clean-room offline domain policy. No provider, database, signing, or activation authority.
 import {createHash} from "node:crypto";
-import {previewP6ConditionalReviewTimingTransition} from "../../scripts/v39_phase5b_conditional_review_timing_preview_v39.mjs";
+import {previewP6ConditionalReviewTimingTransition} from "../../scripts/uv022-conditional-review-timing-preview.mjs";
 const horizons=Object.freeze(["T-24h","T-6h","T-90m"]);
 const sha=/^[a-f0-9]{64}$/;
 const exact=(x,keys)=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).sort().join("|")===keys.slice().sort().join("|");
