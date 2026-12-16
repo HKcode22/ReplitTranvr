@@ -81,19 +81,30 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
   expect(only).not.toContain("secrets.");
   for(const step of steps.filter(x=>x.startsWith("Independently read actual committed")||x.startsWith("Review and publish later PRE"))){expect(step).toContain(paid);expect(step).not.toContain(pre);}
  });
- it("stored paid SOURCE cannot bypass native PRE readiness; actor-only uses no provider",()=>{
-  const b=job(PRIVATE);
+ it("stored SOURCE retains paid approval while independent PRE has its own post-SOURCE admission",()=>{
+  const b=job(PRIVATE),paid="Authenticate real private PG16 signed index",lane="Preflight independent PRE lane role",ready="Validate native PRE publication readiness before PRE work (NONPAID)";
   const gate=b.slice(b.indexOf("Reject unfinished release BEFORE"),b.indexOf("Admission for real actor preflight ONLY"));
-  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
-  expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');
-  const ready=b.indexOf("Validate native PRE publication readiness BEFORE SOURCE");
-  expect(ready).toBeGreaterThan(b.indexOf("Preflight independent PRE publisher role"));
-  expect(ready).toBeLessThan(b.indexOf("Authenticate real private PG16 signed index"));
-  const step=b.slice(ready,b.indexOf("Authenticate real private PG16 signed index"));
-  expect(step).toContain("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER");
-  expect(step).toContain(" --preflight");
-  expect(step).not.toContain("secrets.AERODATABOX_API_KEY");
-  expect(step).toContain("P6_PHASE7_PRE_READBACK_DATABASE_URL");
+  const paidAt=b.indexOf(paid),laneAt=b.indexOf(lane),readyAt=b.indexOf(ready);
+  // Phase5B/6B independence: a PRE actor failure cannot veto an otherwise
+  // authorized SOURCE. This does not remove SOURCE rights or budget admission.
+  expect(paidAt).toBeGreaterThan(b.indexOf("Reject unfinished release BEFORE"));
+  expect(laneAt).toBeGreaterThan(paidAt);
+  expect(readyAt).toBeGreaterThan(laneAt);
+  expect(gate).toContain("P6_PRIVATE_SOURCE_TRANSPORT_APPROVED");
+  expect(gate).toContain("V39_PHASE5_SOURCE_RIGHTS_APPROVED");
+  const paidStep=b.slice(paidAt,laneAt);
+  expect(paidStep).toContain("inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'");
+  expect(paidStep).toContain("V39_P5_SOURCE_DATABASE_URL");
+  expect(paidStep).not.toContain("P6_PHASE7_PRE_READBACK_DATABASE_URL");
+  expect(paidStep).not.toContain("P6_PHASE7_PRE_POLICY_BASE64");
+  const pre=b.slice(readyAt,b.indexOf("Stop private PRE role processes"));
+  expect(pre).toContain("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER");
+  expect(pre).toContain(" --preflight");
+  expect(pre).not.toContain("secrets.AERODATABOX_API_KEY");
+  expect(pre).toContain("P6_PHASE7_PRE_READBACK_DATABASE_URL");
+  expect(pre).toContain("vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1'");
+  expect(pre).toContain("vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1'");
+  expect(pre).toContain("steps.original_source.outputs.source_no_content != 'true'");
  });
  it("private mode never falls back to old packet files and retains own PG16 review",()=>{
   const old=job(LEGACY),privateJob=job(PRIVATE);
