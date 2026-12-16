@@ -134,14 +134,14 @@ test("F042 F048 W075 S019: unknown POST without durable row never reenters mutat
  assert.deepEqual(writes,rows.map(x=>x.packetId));
 });
 
-test("F003/F017/F048 S018: actual HTTP status counts survive sink uncertainty and do not stop unrelated peers",async()=>{
+test("F003/F017/F048 S018: actual HTTP status counts survive sink uncertainty in the already-started group",async()=>{
  const responses=[401,403,429,503,204],seen=[];
  const port={readDueOriginals:async()=>responses.map(n=>({opportunityId:"q"+n})),forOpportunity:async row=>{
   const claim={opportunityId:row.opportunityId,attemptId:row.opportunityId+"a",status:"RESERVED_COMMITTED"},httpStatus=Number(row.opportunityId.slice(1));
   return {reserveOriginalOnce:async()=>claim,requestOriginalOnce:async()=>{seen.push(httpStatus);return {...claim,httpStatus}},recordOutcomeOnce:async(c,o)=>{if(httpStatus===401)throw Error("unknown receipt");return {...c,status:"COMMITTED",httpStatus:o.httpStatus,classification:o.classification}}};
  }};
- const r=await collectionTick(port,{limit:5,parallelism:1,signal:signal()});
- assert.equal(r.status,"COLLECTION_TICK_COMPLETE");assert.equal(r.processed,5);assert.equal(r.unacknowledgedOutcomes,1);assert.equal(r.outcomes.OUTCOME_ACK_UNKNOWN_NO_REPLAY,1);
+ const r=await collectionTick(port,{limit:5,parallelism:5,signal:signal()});
+ assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");assert.equal(r.processed,5);assert.equal(r.unacknowledgedOutcomes,1);assert.equal(r.outcomes.OUTCOME_ACK_UNKNOWN_NO_REPLAY,1);
  assert.deepEqual(r.non200HttpStatusCounts,{204:1,401:1,403:1,429:1,503:1});assert.deepEqual(seen,responses);
 });
 
@@ -264,4 +264,28 @@ test("W065/W075 S019: partial PRE and POST wakes retain verified peer without de
   assert.equal(r.selected,2);assert.equal(r.processed,2);assert.equal(r.verified,1);
   assert.equal(done.length,1);
  }
+});
+
+test("F048 S019: malformed attempted SOURCE result holds later groups and retains acknowledged peer",async()=>{
+ for(const bad of [null,undefined,false,{}, {status:""}, {status:"unsafe\ntext"}, {status:"__proto__"}]){
+  const calls=[];
+  const result=await collectionTick({
+   readDueOriginals:async()=>["bad","peer","later"].map(opportunityId=>({opportunityId})),
+   runOriginalOnce:async row=>{calls.push(row.opportunityId);return row.opportunityId==="bad"?bad:{status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,outcomeAcknowledged:true}}
+  },{limit:3,parallelism:2,signal:signal()});
+  assert.deepEqual(calls,["bad","peer"]);
+  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+  assert.equal(result.processed,2);
+  assert.deepEqual(result.outcomes,{SOURCE_EXECUTION_UNKNOWN_NO_REPLAY:1,PROVIDER_NO_CONTENT:1});
+  assert.deepEqual(result.non200HttpStatusCounts,{204:1});
+ }
+});
+test("F048 S019: cancellation before a peer starts is not an unknown attempted mutation",async()=>{
+ const c=new AbortController(),calls=[];
+ const result=await collectionTick({
+  readDueOriginals:async()=>["first","unstarted"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async row=>{calls.push(row.opportunityId);c.abort();return {status:"HOLD_NO_REPLAY"}}
+ },{limit:2,parallelism:2,signal:c.signal});
+ assert.deepEqual(calls,["first"]);assert.equal(result.status,"COLLECTION_STOPPED");
+ assert.equal(result.processed,1);assert.deepEqual(result.outcomes,{HOLD_NO_REPLAY:1});
 });

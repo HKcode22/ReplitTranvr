@@ -84,8 +84,16 @@ export async function collectionTick(port,{limit,parallelism,signal}){
   const group=rows.slice(i,i+parallelism);
   const done=await Promise.all(group.map(async row=>{
    if(signal.aborted)return null;
-   if(typeof port.runOriginalOnce==="function"){try{return await port.runOriginalOnce(row)}catch{return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"}}}
-   try{return await collectOriginalOnce(row.opportunityId,await port.forOpportunity(row))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
+   let result;
+   if(typeof port.runOriginalOnce==="function"){
+    try{result=await port.runOriginalOnce(row)}catch{return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"}}
+   }else{
+    try{result=await collectOriginalOnce(row.opportunityId,await port.forOpportunity(row))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY"}}
+   }
+   // Only a request skipped before execution may return null. A malformed
+   // attempted result has unknown custody, not an empty or successful scan.
+   return typeof result?.status==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(result.status)
+    ? result : {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
   }));
   for(const result of done){
    if(!result)continue;
