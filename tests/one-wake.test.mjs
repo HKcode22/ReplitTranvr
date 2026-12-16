@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {runOneWakeLanes,runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
-import {executeUv022ProtectedOneWake} from "../scripts/uv022-one-wake-runtime.mjs";
+import {executeUv022ProtectedOneWake,protectedOneWakeHostApproved,uv022OneWakeExitCode} from "../scripts/uv022-one-wake-runtime.mjs";
 const signal=()=>new AbortController().signal;
 const retention=(overrides={})=>({status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false,...overrides});
 
@@ -60,4 +60,20 @@ test("C009: pre-aborted session or invalid config cannot commission or open role
 test("C009: new script cannot start itself without a protected existing owner",()=>{
  const out=spawnSync(process.execPath,["scripts/uv022-one-wake-runtime.mjs"],{encoding:"utf8",env:{...process.env,DATABASE_URL:"",AERODATABOX_API_KEY:""}});
  assert.equal(out.status,2);assert.match(out.stderr,/UV022_ONE_WAKE_PROTECTED_OWNER_REQUIRED/);
+});
+
+test("C009/F048: owner native GitHub scope and first attempt are required before restricted runtime startup",()=>{
+ const good={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49756974726",GITHUB_SHA:"a".repeat(40)};
+ assert.equal(protectedOneWakeHostApproved(good,good.GITHUB_SHA),true);
+ for(const change of [{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},{GITHUB_RUN_ATTEMPT:"2"},
+  {GITHUB_SHA:"b".repeat(40)},{GITHUB_WORKFLOW_REF:"other/repo/.github/workflows/replay.yml@refs/heads/main"},
+  {DATABASE_URL:"postgresql://admin:secret@host/neondb"},{GITHUB_EVENT_NAME:"pull_request"}]){
+  assert.equal(protectedOneWakeHostApproved({...good,...change},good.GITHUB_SHA),false);
+ }
+ assert.equal(uv022OneWakeExitCode({status:"ONE_WAKE_EXECUTED_NO_GO"}),0);
+ assert.equal(uv022OneWakeExitCode({status:"ONE_WAKE_NO_DUE_WORK_NO_GO"}),0);
+ assert.equal(uv022OneWakeExitCode({status:"ONE_WAKE_CONFIGURATION_HELD"}),2);
+ assert.equal(uv022OneWakeExitCode({status:"ONE_WAKE_EXECUTED_NO_GO",configurationHeld:["PRE"]}),2);
 });
