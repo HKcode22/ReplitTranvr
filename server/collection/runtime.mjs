@@ -5,6 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
+import {sanitizeReviewStageCounts} from "./review-wake.mjs";
 import {runP7ExpiryOnce} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
@@ -105,7 +106,12 @@ export function summarizeRuntimeResult(lane,result){
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
- if(result?.unverifiedStages&&typeof result.unverifiedStages==="object"&&!Array.isArray(result.unverifiedStages))safe.unverifiedStages=Object.freeze(Object.fromEntries(Object.entries(result.unverifiedStages).filter(([k,v])=>/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,16)));
+ // A review diagnostic is optional, and may be accessor-backed, invalid
+ // or forged by a partial peer. Its absence never replaces the real hold.
+ const d=result&&typeof result==="object"?Object.getOwnPropertyDescriptor(result,"unverifiedStages"):null;
+ const bounded=sanitizeReviewStageCounts(d&&Object.hasOwn(d,"value")?d.value:null,
+  Number.isSafeInteger(result?.unverified)&&result.unverified>=0?result.unverified:Number.MAX_SAFE_INTEGER);
+ if(bounded)safe.unverifiedStages=bounded;
  // Separate newly observed HTTP responses from read-only receipt recovery.
  // Never log bodies or arbitrary keys, and never classify HTTP 200 as an
  // observed original without its separate verified custody result.

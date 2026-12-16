@@ -4,12 +4,24 @@
 import {researchDigest} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_SIGNED_REVIEW_"+c)};
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
-const stageKey=x=>typeof x==="string"&&/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(x);
-const safeStages=x=>{
- if(!x||typeof x!=="object"||Array.isArray(x)||![Object.prototype,null].includes(Object.getPrototypeOf(x)))return undefined;
- const entries=Object.entries(x).filter(([k,v])=>stageKey(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,16);
- return entries.length?Object.freeze(Object.fromEntries(entries)):undefined;
-};
+// Share one descriptor-only status sanitizer between issuer handoff and
+// bounded reporting. No accessor evaluation, arbitrary field names or raw
+// reviewed wires may escape into a supervisor receipt.
+export function sanitizeReviewStageCounts(x,max=Number.MAX_SAFE_INTEGER){
+ try{
+  if(!Number.isSafeInteger(max)||max<0||!x||typeof x!=="object"||Array.isArray(x)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(x)))return undefined;
+  const fields=Object.getOwnPropertyDescriptors(x),entries=[];
+  for(const [name,d] of Object.entries(fields)){
+   if(!/^[a-zA-Z][a-zA-Z0-9_]{0,63}$/.test(name)||!d.enumerable||
+    !Object.hasOwn(d,"value")||!Number.isSafeInteger(d.value)||d.value<0)continue;
+   entries.push([name,d.value]);
+   if(entries.length===16)break;
+  }
+  if(entries.reduce((sum,[,count])=>sum+count,0)>max)return undefined;
+  return entries.length?Object.freeze(Object.fromEntries(entries)):undefined;
+ }catch{return undefined}
+}
 const specs=Object.freeze({
  PRE_ATTESTATION:{issuer:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",publisher:"DETACHED_PRE_ATTESTATION",complete:"PRE_ATTESTATION_PUBLISHED_VERIFIED"},
  POST_REVIEW:{issuer:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",publisher:"DETACHED_SETTLEMENT_REVIEW",complete:"POST_REVIEW_PUBLISHED_VERIFIED"}
@@ -19,7 +31,7 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
  const spec=specs[kind];let running=false;
  return async()=>{
   need(!running,"OVERLAP");running=true;
-  const out={selected:0,issued:0,published:0,insertAttempts:0,verifiedInserts:0,unverified:0,rejected:0,alreadyVerified:0,notDue:0,providerCalls:0,scientificPreVerified:false,physicalGateOutVerified:false};
+  const out={selected:0,issued:0,published:0,duplicate:0,insertAttempts:0,verifiedInserts:0,unverified:0,rejected:0,alreadyVerified:0,notDue:0,providerCalls:0,scientificPreVerified:false,physicalGateOutVerified:false};
   let unverifiedStages;
   const finish=status=>Object.freeze({status,...out,...(unverifiedStages?{unverifiedStages}:{})});
   try{
@@ -33,7 +45,7 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
    if(!count(already,limit)||!count(notDue,limit)||issued.issued+issued.unverified+already+notDue>issued.selected)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;out.alreadyVerified=already;out.notDue=notDue;
-   unverifiedStages=safeStages(issued.unverifiedStages);
+   unverifiedStages=sanitizeReviewStageCounts(issued.unverifiedStages,issued.unverified);
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
    const wires=issued.privateWires;
    if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
@@ -46,14 +58,25 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
     }
     let key;try{key=researchDigest(item.reference)}catch{out.rejected++;continue}
     if(conflicts.has(key)){out.rejected++;continue}
-    if(entries.has(key)){entries.delete(key);conflicts.add(key);out.rejected+=2;continue}
-    entries.set(key,item);
+    const prior=entries.get(key);
+    if(prior){
+     // An identical signed artifact is one publication, not two independent
+     // writes. Different wire or member evidence for the same review path
+     // remains a hard conflict; never choose the first matching signer.
+     let exact=false;
+     try{exact=researchDigest(prior.item.wire)===researchDigest(item.wire)&&
+      (kind!=="PRE_ATTESTATION"||researchDigest(prior.item.member)===researchDigest(item.member));}
+     catch{/* Noncanonical proof is not evidence of equality. */}
+     if(exact){prior.copies++;continue}
+     entries.delete(key);conflicts.add(key);out.rejected+=prior.copies+1;continue;
+    }
+    entries.set(key,{item,copies:1});
    }
    // No second writer call after unknown INSERT/COMMIT; the existing
    // publisher and later reconciliation are authoritative.
-   for(const item of entries.values()){
+   for(const {item,copies} of entries.values()){
     if(signal.aborted)break;
-    let r;try{r=await publish(item)}catch{out.unverified++;continue}
+    let r;try{r=await publish(item)}catch{out.unverified+=copies;continue}
     if(r?.insertAttempted===true)out.insertAttempts++;
     // A readback-verified publisher has exactly three lawful outcomes:
     // acknowledged COMMIT, an already-stored exact path, or a recovered
@@ -65,9 +88,9 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
     const reconciled=r?.status===spec.publisher+"_RECONCILED_VERIFIED"&&
       r.insertAttempted===true&&r.commitAcknowledged===false;
     if(r?.verified===true&&(committed||existing||reconciled)){
-     out.published++;
+     out.published++;out.duplicate+=copies-1;
      if(committed||reconciled)out.verifiedInserts++;
-    }else out.unverified++;
+    }else out.unverified+=copies;
    }
    // Cancellation during a publisher call can race an irreversible INSERT
    // or COMMIT. Preserve every observed ACK and unknown write, and do not
@@ -75,7 +98,7 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
    // before any publication attempt is still a normal scoped stop.
    if(signal.aborted)return finish(out.published||out.unverified||out.rejected||out.insertAttempts?
     "SIGNED_REVIEW_PARTIAL_NO_REPLAY":"SIGNED_REVIEW_STOPPED");
-   return finish(out.published===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
+   return finish(out.published+out.duplicate===out.issued&&out.unverified===0&&out.rejected===0&&out.selected===out.issued+out.alreadyVerified+out.notDue?
     spec.complete:"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
   }finally{running=false}
  };

@@ -137,3 +137,43 @@ test("F042/W068: POST_REVIEW preserves sanitized unverifiedStages from detached 
  assert.equal(r.status,"SIGNED_REVIEW_ISSUER_PARTIAL");
  assert.deepEqual(r.unverifiedStages,{routeMatchUnavailable:2,associationEvidenceUnavailable:1});
 });
+
+test("F042/S019: exact repeated POST signed bytes publish once without false conflict",async()=>{
+ const a={...ref(1),wire:wire(1)},b={...ref(2),wire:wire(2)},seen=[];
+ const result=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:4,signal:sig(),
+  issue:async()=>opaque("POST_REVIEW",[a,structuredClone(a),b]),
+  publish:async item=>{seen.push(item.reference.reference.id);return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true}}
+ })();
+ assert.equal(result.status,"POST_REVIEW_PUBLISHED_VERIFIED");
+ assert.equal(result.issued,3);assert.equal(result.published,2);
+ assert.equal(result.duplicate,1);assert.equal(result.verifiedInserts,2);
+ assert.deepEqual(seen,["ref-1","ref-2"]);
+});
+test("F042/F048: repeated signed path with changed wire remains conflict; unknown ACK is never replayed",async()=>{
+ const a={...ref(1),wire:wire(1)},changed={...ref(1),wire:wire(7)},b={...ref(2),wire:wire(2)},seen=[];
+ const conflicted=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:5,signal:sig(),
+  issue:async()=>opaque("POST_REVIEW",[a,structuredClone(a),changed,b]),
+  publish:async item=>{seen.push(item.reference.reference.id);return {status:"DETACHED_SETTLEMENT_REVIEW_ALREADY_VERIFIED",verified:true,insertAttempted:false,commitAcknowledged:false}}
+ })();
+ assert.equal(conflicted.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+ assert.equal(conflicted.rejected,3);assert.equal(conflicted.duplicate,0);
+ assert.deepEqual(seen,["ref-2"]);
+ let writes=0;
+ const unknown=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:3,signal:sig(),
+  issue:async()=>opaque("POST_REVIEW",[a,structuredClone(a)]),
+  publish:async()=>{writes++;throw Error("unknown COMMIT acknowledgment")}
+ })();
+ assert.equal(writes,1);assert.equal(unknown.unverified,2);assert.equal(unknown.duplicate,0);
+ assert.equal(unknown.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+});
+test("F026/S014: identical PRE attestation wire with changed member is a conflict",async()=>{
+ const a={...ref(1),member:{flight:"one"},wire:wire(1)},
+  b={...ref(1),member:{flight:"other"},wire:wire(1)};
+ let writes=0;
+ const result=await createProtectedSignedReviewTick({kind:"PRE_ATTESTATION",limit:2,signal:sig(),
+  issue:async()=>opaque("PRE_ATTESTATION",[a,b]),
+  publish:async()=>{writes++;throw Error("must not publish conflicting member")}
+ })();
+ assert.equal(writes,0);assert.equal(result.rejected,2);
+ assert.equal(result.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+});

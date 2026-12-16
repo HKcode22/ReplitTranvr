@@ -466,3 +466,15 @@ test("S040: commissioned P7 research expiry runs verified census then due-only S
  const postReviewSummary=summarizeRuntimeResult("POST_REVIEW",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:2,unverifiedStages:{routeSetIncomplete:1,routeCustodyUnverified:1,badKey:-2,"1bad":3}});
  assert.deepEqual(postReviewSummary.unverifiedStages,{routeSetIncomplete:1,routeCustodyUnverified:1});
 });
+
+test("W068/S019: POST review diagnostics are descriptor-only and bounded by actual unverified count",()=>{
+ const data={routeSetIncomplete:1},secret={get(){throw Error("never access arbitrary stage getter")},enumerable:true};
+ Object.defineProperty(data,"privateRawFlight",{get:secret.get,enumerable:true});
+ const valid=summarizeRuntimeResult("POST_REVIEW",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:1,unverifiedStages:data});
+ assert.deepEqual(valid.unverifiedStages,{routeSetIncomplete:1});
+ assert.equal(JSON.stringify(valid).includes("privateRawFlight"),false);
+ const impossible=summarizeRuntimeResult("POST_REVIEW",{status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:1,unverifiedStages:{routeSetIncomplete:2}});
+ assert.equal(Object.hasOwn(impossible,"unverifiedStages"),false);
+ const accessor=Object.defineProperty({status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:1},"unverifiedStages",{get(){throw Error("never inspect diagnostic getter")},enumerable:true});
+ assert.equal(summarizeRuntimeResult("POST_REVIEW",accessor).status,"SIGNED_REVIEW_ISSUER_PARTIAL");
+});
