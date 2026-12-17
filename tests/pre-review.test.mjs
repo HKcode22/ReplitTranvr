@@ -6,6 +6,7 @@ import {bindConditionalReviewTiming,conditionalReviewFloorMs} from "../server/co
 import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
 import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
+import {reconstructDetachedPreFragment} from "../server/collection/pre-attestation.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {cfg,h,iso,native} from "./packet-fixture.mjs";
 const fingerprint=k=>createHash("sha256").update(k.export({type:"spki",format:"der"})).digest("hex"),pem=k=>k.export({type:"spki",format:"pem"}).toString();
@@ -230,4 +231,27 @@ test("F026/F042: standalone conditional exact packet remains base-bound until su
  assert.ok(bound.preparedFragment);
  const draft=buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},f.features,{packetId:bound.preparedFragment.packetId,rowId:bound.preparedFragment.rowId,separatelyVerifiedFields:bound.separatelyVerifiedFields});
  assert.equal(draft.packetSha256,bound.preparedFragment.packetSha256);
+});
+
+test("F026/F042: exact detached attestation reconstructs independently signed stable weather; missing or drifted proof cannot certify it",()=>{
+ const f=fixture({conditional:true}),at=Date.parse(f.scope.issuedAtUtc);
+ const wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"verified-weather-original",informationAvailableAt:new Date(at-30000)};
+ const features=f.features.map(x=>x.featureName===wind.featureName?wind:x);
+ const baseWire=createPreReviewIssuer(f.config)({permit:f.permit,material:f.material,authorityWire:f.wire()});
+ const raw=JSON.parse(Buffer.from(baseWire.payloadBase64,"base64").toString());
+ raw.fields.push({field:wind.featureName,selectedFeatureSha256:selectedPreFeatureDigest(wind),independentEvidenceSha256:h("fixture independent weather evidence")});
+ const pin=raw.preparedFragment;
+ const draft=buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},features,{packetId:pin.packetId,rowId:pin.rowId,separatelyVerifiedFields:["origin_icao"]});
+ raw.preparedFragment.packetSha256=draft.packetSha256;
+ const bytes=Buffer.from(JSON.stringify(raw)),wire={payloadBase64:bytes.toString("base64"),signatureBase64:sign(null,bytes,f.reviewer.privateKey).toString("base64")};
+ const proof=f.verify({permit:f.permit,wire,policy:f.compiled}),now=iso(at+1000);
+ const material=values=>({...f.material,observedAtUtc:now,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:values})});
+ const r=reconstructDetachedPreFragment({proof,packetPolicy:f.compiled,material:material(features)});
+ assert.equal(r.draft.packetSha256,draft.packetSha256);assert.equal(r.draft.packet.rows[0].featureBuckets.wind_band,1);
+ assert.equal(r.draft.scientificLabelQualified,false);
+ const missing=features.map(x=>x===wind?{featureName:wind.featureName,value:null,source:null,sourceVersion:null,informationAvailableAt:null}:x);
+ assert.throws(()=>reconstructDetachedPreFragment({proof,packetPolicy:f.compiled,material:material(missing)}),/SIGNED_FIELD_READBACK_MISSING/);
+ assert.throws(()=>reconstructDetachedPreFragment({proof,packetPolicy:f.compiled,material:material(features.map(x=>x===wind?{...wind,value:13}:x))}),/SELECTED_VALUE_DRIFT/);
+ // A same-bucket value drift is still rejected by the signed exact digest.
+ assert.equal(buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},features.map(x=>x===wind?{...wind,value:13}:x),{packetId:pin.packetId,rowId:pin.rowId,separatelyVerifiedFields:["origin_icao"]}).packetSha256,draft.packetSha256);
 });

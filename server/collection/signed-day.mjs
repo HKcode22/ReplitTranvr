@@ -1456,7 +1456,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
  // Independent optional attestation sweep over the existing signed current
  // later roster. It never claims a task or holds base PRE while waiting
  // for a future POST route. Existing published proofs remain exact.
- export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit}){
+ export function createStoredProductionDetachedPreAttestationSweep({readerPool,sourcePool,scopedPool,trust,scope,calendar,prospectiveTiming,archive,sourceReadTrust,packetPolicy,associationTrust,preSigningKey,assertCommissioned,signal,limit,readReviewedSupplemental,reviewedSupplementalSources}){
   need([readerPool,sourcePool,scopedPool].every(x=>typeof x?.connect==="function")&&new Set([readerPool,sourcePool,scopedPool]).size===3&&int(limit,1,96)&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256&&archive?.policySha256===packetPolicy?.reviewSha256&&associationTrust?.forbiddenSignerFingerprints?.includes(archive.proofReviewerFingerprintSha256),"DETACHED_PRE_SWEEP_SCOPE");
   // Reuse the same exact prospective execution-profile pins as PRE.
   // Otherwise a verified T6 committed under the earlier reviewed claim
@@ -1471,7 +1471,7 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
    const presence=await readStoredReviewBatch(readerPool,compiled,preAttestationKind,new Map([[path,ref]]),signal,at,true);
    return presence[0]?.state==="ABSENT";
   };
-  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,shouldIssue,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal});
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,shouldIssue,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
   let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;

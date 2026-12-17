@@ -4,6 +4,7 @@
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
+import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTESTATION_"+c)};
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -25,9 +26,21 @@ async function scopedClock(c){
  need(x.actor===role&&x.login===role&&x.db==="neondb"&&x.ro==="on"&&x.ver>=160000&&x.ver<170000&&x.can_use===true&&x.can_scope===true&&["replica","rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_create","can_direct","public_execute"].every(k=>x[k]===false),"SCOPED_ACTOR");
  return db(x.at);
 }
-export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,shouldIssue,assertCommissioned,signal}){
+// Reconstruct only an independently signed, exact prepared fragment.
+// This is a read-only byte check, not an issuance or label authority.
+export function reconstructDetachedPreFragment({proof,packetPolicy,material}){
+ const at=material.observedAtUtc,m=material.buildAt(at);
+ const fields=proof.bindCompleteFeatures(m.features,at,m.scope.sourceExpiresAtUtc),prepared=fields.preparedFragment;
+ need(prepared,"PREPARED_PACKET_REQUIRED");
+ const draft=buildCanonicalPreFragment(packetPolicy,{...m.scope,transformedAtUtc:at},m.features,{packetId:prepared.packetId,rowId:prepared.rowId,separatelyVerifiedFields:fields.separatelyVerifiedFields});
+ need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256,"PREPARED_PACKET_DRIFT");
+ return {material:m,prepared,draft};
+}
+export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,shouldIssue,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources}){
  need(typeof sourcePool?.connect==="function"&&typeof scopedPool?.connect==="function"&&sourcePool!==scopedPool&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&typeof readFieldProofBatch==="function"&&(shouldIssue===undefined||typeof shouldIssue==="function")&&scope?.manifestSha256===sourceReadTrust?.manifestSha256&&scope.rightsSha256===sourceReadTrust.rightsSha256&&scope.manifestSha256===packetPolicy?.review?.manifestSha256&&scope.rightsSha256===packetPolicy.review.rightsSha256&&fieldProofTrust?.policySha256===packetPolicy.reviewSha256,"SCOPE");
  const verifyProof=createPreFieldProofVerifier(fieldProofTrust),trust=structuredClone(scope),sourceTrust=structuredClone(sourceReadTrust);
+ let supplementalReader;
+ try{supplementalReader=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Base-only proofs remain independent. */}
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  return async entry=>{
   if(!await admitted())return null;
@@ -60,12 +73,30 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
   const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readFieldProofBatch([p],signal)).get(researchDigest(p));
   if(!wire||!await admitted())return null;
   const proof=verifyProof({permit:p,wire,policy:packetPolicy});
-  const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:sourceTrust});
+  // Only exact signed fields may be reread. The original scoped committed
+  // receipt and archive absence were checked first. No after-cutoff query,
+  // new observation, fabricated missing field or retry of a write.
+  let supplemental=[];
+  if(proof.reviewedSupplementalFields.length){
+   if(!supplementalReader)return null;
+   const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
+    manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
+    cutoffUtc:iso(checked.cutoff),sourceExpiresAtUtc:iso(db(z.source_expires_at_utc)),
+    reviewedAsOfUtc:iso(proof.validFromMs)});
+   const wanted=[...proof.reviewedSupplementalFields];
+   try{
+    const got=await supplementalReader({claim,permit:structuredClone(p),fieldNames:wanted,signal});
+    if(!Array.isArray(got)||got.length>48)return null;
+    supplemental=structuredClone(got.filter(v=>v&&wanted.includes(v.field)));
+   }catch{return null}
+   if(!await admitted())return null;
+  }
+  const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:sourceTrust,supplemental});
   if(!material||!await admitted())return null;
-  const now=clock(material.observedAtUtc),m=material.buildAt(material.observedAtUtc),source=material.privateSourceEvidence,verified=db(z.verified_at_utc);
-  const fields=proof.bindFeatures(m.features,material.observedAtUtc,m.scope.sourceExpiresAtUtc),prepared=fields.preparedFragment;
-  need(prepared&&sha(source?.bodySha256)&&clock(source.availableAtUtc)<=now&&now>=scopedAt&&now-scopedAt<=120000&&now+2000<Math.min(deadline,proof.validUntilMs,clock(m.scope.sourceExpiresAtUtc)),"ACTUAL_SOURCE_PROOF");
-  const draft=buildCanonicalPreFragment(packetPolicy,{...m.scope,transformedAtUtc:material.observedAtUtc},m.features,{packetId:prepared.packetId,rowId:prepared.rowId,separatelyVerifiedFields:fields.separatelyVerifiedFields});
+  const now=clock(material.observedAtUtc),source=material.privateSourceEvidence,verified=db(z.verified_at_utc);
+  need(sha(source?.bodySha256)&&clock(source.availableAtUtc)<=now&&now>=scopedAt&&now-scopedAt<=120000&&now+2000<Math.min(deadline,proof.validUntilMs),"ACTUAL_SOURCE_PROOF");
+  const {material:m,prepared,draft}=reconstructDetachedPreFragment({proof,packetPolicy,material});
+  need(now+2000<clock(m.scope.sourceExpiresAtUtc),"ACTUAL_SOURCE_PROOF");
   need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256&&z.row_id===prepared.rowId&&z.packet_sha256===prepared.packetSha256&&z.packet_bytes.equals(Buffer.from(draft.bytes))&&verified>=proof.validFromMs&&db(z.source_available_at_utc)===clock(source.availableAtUtc)&&db(z.source_expires_at_utc)===clock(m.scope.sourceExpiresAtUtc)&&z.source_body_sha256===source.bodySha256&&z.selected_t_version===m.scope.selectedTVersion,"PREPARED_PACKET_DRIFT");
   validateCanonicalPreFragment(packetPolicy,{groupId:z.group_id,contractSha256:z.contract_sha256,profileSha256:z.profile_sha256,packetSha256:z.packet_sha256,packet:draft.packet});
   if(!await admitted())return null;

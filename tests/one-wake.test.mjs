@@ -477,3 +477,23 @@ test("F015/W067/H067/S040: cleared research backlog preserves deadline incident 
  assert.equal(r.lanes.RESEARCH_RETENTION.initialHardOverdue,2);assert.equal(r.lanes.RESEARCH_RETENTION.hardOverdue,0);
  assert.equal(r.lanes.RESEARCH_RETENTION.deadlineEvidenceHold,true);assert.equal(r.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
 });
+
+test("F048/C009: protected role owner cannot change credentials or code scope during asynchronous admission",()=>{
+ const source=`
+ import assert from "node:assert/strict";
+ import {createHash} from "node:crypto";
+ import {execFileSync} from "node:child_process";
+ import {openUv022ProtectedReviewRole} from "./scripts/uv022-one-wake-runtime.mjs";
+ const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+ const role=(actor,key)=>({actor,databaseUrlEnv:key,endpointSha256:"a".repeat(64),functions:[],tables:[{relation:"clean.fixture",select:true}]});
+ const roles={DAY_READER:role("PRIVATE_READER","UV022_TEST_DAY_URL"),REVIEW_PUBLISHER:role("PRIVATE_PUBLISHER","UV022_TEST_PUBLISH_URL")};
+ const bytes=Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
+ Object.assign(process.env,{GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"123456",GITHUB_SHA:code,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",UV022_TEST_DAY_URL:"fixture",UV022_TEST_PUBLISH_URL:"fixture",UV022_PROTECTED_ROLE_PLAN_BASE64:bytes.toString("base64"),UV022_PROTECTED_ROLE_PLAN_SHA256:createHash("sha256").update(bytes).digest("hex")});
+ const args={env:process.env,actualCodeSha:code,mode:"PUBLISH_PRE_PROOF",input:{},signal:new AbortController().signal};
+ await assert.rejects(openUv022ProtectedReviewRole({...args,ownerAdmission:async()=>{process.env.UV022_TEST_PUBLISH_URL="changed";return true}}),/REVIEW_ROLE_ADMISSION_DRIFT/);
+ process.env.UV022_TEST_PUBLISH_URL="fixture";
+ await assert.rejects(openUv022ProtectedReviewRole({...args,ownerAdmission:async()=>{process.env.GITHUB_REF="refs/heads/other";return true}}),/REVIEW_ROLE_ADMISSION_DRIFT/);
+ `;
+ const run=spawnSync(process.execPath,["--input-type=module","-e",source],{encoding:"utf8",env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+ assert.equal(run.status,0,run.stderr);
+});

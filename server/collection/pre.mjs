@@ -377,6 +377,14 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
      d.field===name&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)));
     return {separatelyVerifiedFields,...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
    };
+   // Independent attestation of an already prepared packet cannot silently
+   // claim a signed optional exact/reference value that was not reread.
+   // Ordinary PRE selection retains its independent missingness behavior.
+   const bindCompleteFeatures=(features,issuedAtUtc,sourceExpiryUtc)=>{
+    const bound=bindFeatures(features,issuedAtUtc,sourceExpiryUtc);
+    proofNeed(x.fields.every(f=>features.some(v=>v.featureName===f.field&&v.value!==null&&v.value!==undefined)),"SIGNED_FIELD_READBACK_MISSING");
+    return bound;
+   };
    // The production selector may omit ONLY optional fields with no matching
    // independent proof. Every surviving observation is then checked by the
    // same strict verifier; signed FIDS values are never rewritten.
@@ -398,6 +406,6 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
    };
    return Object.freeze({validFromMs:from,validUntilMs:until,
     reviewedSupplementalFields:Object.freeze(x.fields.map(f=>f.field).filter(f=>!fidsNames.includes(f))),
-    bindFeatures,selectFeatures});
+    bindFeatures,bindCompleteFeatures,selectFeatures});
   };
  }

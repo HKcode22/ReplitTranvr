@@ -107,11 +107,20 @@ export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input
  const plan=loadProtectedRolePlan(bytes,env.UV022_PROTECTED_ROLE_PLAN_SHA256);
  need(plan.reviewedCodeSha===actualCodeSha&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles}),"REVIEW_ROLE_SCOPE");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
+ // Owner admission is asynchronous: another invocation or a changed
+ // role environment cannot reuse the earlier preflight. Freeze the
+ // exact role plan bytes and selected credential values in memory only.
+ const cfg=reviewRoleScopes[mode],pinNames=[...new Set([...cfg.roles.map(n=>plan.roles[n].databaseUrlEnv),
+  "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
+  "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64"])];
+ const pinned=pinNames.map(k=>env[k]);
  need(!signal.aborted&&await ownerAdmission()===true&&!signal.aborted,"REVIEW_ROLE_ADMISSION");
+ need(!openedReviewRole&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles})&&
+  pinNames.every((k,i)=>env[k]===pinned[i]),"REVIEW_ROLE_ADMISSION_DRIFT");
+ need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
  openedReviewRole=true;
  // Even if commissioning fails, the role process cannot turn into a
  // different signer or writer. The existing owner must close it.
- const cfg=reviewRoleScopes[mode];
  return cfg.preReviewRole?
   openRoleBoundPreReviewPort({plan,env,actualCodeSha,role:cfg.preReviewRole,input,signal}):
   openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal});
