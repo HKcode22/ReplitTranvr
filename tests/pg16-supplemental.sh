@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# C009/S019/F026: disposable PG16 only, already-existing fixture roles.
+# No live source, real rights approval, new role or schema migration.
+set -Eeuo pipefail
+set +x
+admin() { psql -X -h 127.0.0.1 -p 5432 -U postgres -d uv022_offline -v ON_ERROR_STOP=1 -At -c "$1"; }
+role() {
+  local who="$1" pass="$2" sql="$3"
+  PGPASSWORD="$pass" psql -X -h 127.0.0.1 -p 5432 -U "$who" -d uv022_offline -v ON_ERROR_STOP=1 -At -c "$sql"
+}
+source_call() { role uv022_source_ci uv022_source_fixture_only "$1"; }
+reader_call() { role uv022_reader_ci uv022_reader_fixture_only "$1"; }
+expiry_call() { role uv022_retention_ci uv022_retention_fixture_only "$1"; }
+expect() { local got="$1" wanted="$2"; if [[ "$got" != "$wanted" ]]; then echo UV022_PG16_SUPPLEMENTAL_ASSERTION_FAILED >&2; exit 1; fi; }
+admin "INSERT INTO uv022_test.study VALUES ('free-supp',true,false,1000,1000,64)" >/dev/null
+admin "INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) VALUES ('free-supp',repeat('a',64),'NOAA_METAR','WSSS',repeat('b',64),repeat('c',64),true,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours'),('free-supp',repeat('d',64),'ADSB_LOL','4ca87c',repeat('e',64),repeat('f',64),true,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')" >/dev/null
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('a',64))->>'status'")" ADMITTED_ONE_GET
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('d',64))->>'status'")" ADMITTED_ONE_GET
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('a',64))->>'status'")" HOLD_NO_REPLAY
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),convert_to('[{"icaoId":"WSSS"}]','UTF8'),encode(sha256(convert_to('[{"icaoId":"WSSS"}]','UTF8')),'hex'),clock_timestamp())")" COMMITTED
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('d',64),convert_to('{"ac":[],"total":0,"now":1797500000000}','UTF8'),encode(sha256(convert_to('{"ac":[],"total":0,"now":1797500000000}','UTF8')),'hex'),clock_timestamp())")" COMMITTED
+expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('a',64))")" 1
+expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('d',64))")" 1
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),decode('6162','hex'),encode(sha256(decode('6162','hex')),'hex'),clock_timestamp())")" HOLD_NO_REPLAY
+if source_call 'SELECT response_bytes FROM uv022_test.supplemental_original' >/dev/null 2>&1; then echo SOURCE_CAN_READ_RAW >&2; exit 1; fi
+if expiry_call 'SELECT response_bytes FROM uv022_test.supplemental_original' >/dev/null 2>&1; then echo RETENTION_CAN_READ_RAW >&2; exit 1; fi
+if reader_call "SELECT uv022_test.claim_supplemental_original(repeat('a',64))" >/dev/null 2>&1; then echo READER_CAN_CLAIM >&2; exit 1; fi
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_original")" 2
+admin "UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id='free-supp'" >/dev/null
+expect "$(expiry_call "SELECT removed FROM uv022_test.retire_due('free-supp','primary',32)")" 2
+expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('a',64))")" 0
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_original")" 0
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE claimed_at IS NOT NULL")" 2
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('d',64))->>'status'")" HOLD_NO_REPLAY
+echo UV022_PG16_RESTRICTED_NOAA_ADSB_CUSTODY_RETENTION_NO_REPLAY_PASS

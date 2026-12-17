@@ -130,3 +130,7 @@ echo 'UV022_PG16_REQUEST_PIN_AND_DUE_SELECTION_TEST_ONLY'
 # Fixture-only setup for real distinct login connections and loopback HTTP.
 q "insert into uv022_test.study values('http-fixture',false,false,1006,1000,64); insert into uv022_test.opportunity(study_id,id,starts_at,ends_at,units,fixture_scope_verified,fixture_rights_reviewed,retention_eligible_seconds,retention_max_seconds) values ('http-fixture','ok',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800),('http-fixture','empty',clock_timestamp()-interval '1 hour',clock_timestamp()+interval '1 hour',2,true,true,0,1800)" >/dev/null
 node tests/pg16-source.mjs
+
+# Optional free-source original custody under real disposable PG16 logins.
+"${P[@]}" -f migrations/disposable/uv022_supplemental.sql >/dev/null
+bash tests/pg16-supplemental.sh
