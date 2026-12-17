@@ -88,9 +88,15 @@ test("F026/S005/S014: optional ADS-B needs original-airport leg/ODbL evidence an
  }
 });
 test("F026/S005/S014: reviewed historical context is valid at actual PRE issue",()=>{
+ const historyInput={...input,sourceDraft:{...input.sourceDraft,temporaryFields:{
+  ...input.sourceDraft.temporaryFields,
+  destination_icao:{state:"observed",value:"YSSY",availableMs:now-10}
+ }}};
  const valid={memberKey:id,field:"prior_route_departure_delay_median_minutes",value:-11,
   source:"REVIEWED_HISTORIC_CONTEXT",sourceRecordId:"historical-median-1",
   observedAtUtc:iso(now-60000),availableAtUtc:iso(now-1000),
+  airportIcao:"WSSS",destinationIcao:"YSSY",
+  reviewedHistorySha256:input.sourceRecordId,
   rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW",
   validFromUtc:iso(now-86400000),validToUtc:iso(now+1000)};
  const cases=[
@@ -99,10 +105,14 @@ test("F026/S005/S014: reviewed historical context is valid at actual PRE issue",
   [{...valid,validToUtc:iso(now)},null,"HISTORY_NOT_VALID_AT_ISSUE"],
   [{...valid,validToUtc:null},-11,"OBSERVED_AS_OF"],
   [{...valid,validFromUtc:"invalid"},null,"HISTORY_NOT_VALID_AT_ISSUE"],
-  [{...valid,observedAtUtc:null},null,"MISSING_OR_INVALID_TIMESTAMP"]
+  [{...valid,observedAtUtc:null},null,"MISSING_OR_INVALID_TIMESTAMP"],
+  [{...valid,reviewedHistorySha256:undefined},null,"HISTORY_ROUTE_UNVERIFIED"],
+  [{...valid,airportIcao:"YSSY"},null,"HISTORY_ROUTE_UNVERIFIED"],
+  [{...valid,destinationIcao:"OMAA"},null,"HISTORY_ROUTE_UNVERIFIED"],
+  [{...valid,reviewedHistorySha256:"missing"},null,"HISTORY_ROUTE_UNVERIFIED"]
  ];
  for(const [candidate,want,diagnostic] of cases){
-  const result=selectBoundPreFeatures({...input,supplemental:[candidate]});
+  const result=selectBoundPreFeatures({...historyInput,supplemental:[candidate]});
   assert.equal(result.features.find(x=>x.featureName==="prior_route_departure_delay_median_minutes").value,want);
   assert.equal(result.diagnostics.prior_route_departure_delay_median_minutes,diagnostic);
   assert.equal(result.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
