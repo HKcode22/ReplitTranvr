@@ -3,22 +3,27 @@
 // independent restricted database/transport adapters. No extra paid request.
 import {snapshotMutationAck} from "./receipt.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-function exactOutcome(x){
- // A conditional target must be an exact ordinary JSON value. Accessor,
- // hidden, inherited or aliased fields cannot certify an irreversible
- // settlement or independent committed readback.
- if(!x||typeof x!=="object"||Array.isArray(x)||
-    ![Object.prototype,null].includes(Object.getPrototypeOf(x)))return false;
- const names=["packetId","state","targetKind","value"],keys=Reflect.ownKeys(x);
- if(keys.length!==names.length||keys.some(k=>typeof k!=="string"||!names.includes(k)))return false;
- const values={};
- for(const key of names){
-  const d=Object.getOwnPropertyDescriptor(x,key);
-  if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return false;
-  values[key]=d.value;
- }
- return uuid.test(values.packetId??"")&&values.targetKind==="provider_schedule_revision_abs_ge_15_min"&&
-  values.state==="observed"&&(values.value===1||values.value===0&&!Object.is(values.value,-0));
+// Take one immutable snapshot of reviewed conditional POST evidence. A
+// Proxy can return a safe descriptor but a different value from ordinary
+// property reads; only the descriptor values may qualify the outcome.
+function snapshotExactOutcome(x){
+ try{
+  if(!x||typeof x!=="object"||Array.isArray(x)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(x)))return null;
+  const names=["packetId","state","targetKind","value"],keys=Reflect.ownKeys(x);
+  if(keys.length!==names.length||keys.some(k=>typeof k!=="string"||!names.includes(k)))return null;
+  const values={};
+  for(const key of names){
+   const d=Object.getOwnPropertyDescriptor(x,key);
+   if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return null;
+   values[key]=d.value;
+  }
+  if(!uuid.test(values.packetId??"")||
+     values.targetKind!=="provider_schedule_revision_abs_ge_15_min"||
+     values.state!=="observed"||
+     !(values.value===1||values.value===0&&!Object.is(values.value,-0)))return null;
+  return Object.freeze(values);
+ }catch{return null}
 }
 // Capture the externally reviewed POST identity before any asynchronous
 // callback. A source reader must not be able to retarget an irreversible
@@ -48,12 +53,12 @@ async function reviewedPost(ref,port,readbackOnly){
  let expected;
  try{expected=await port.readReviewedPost(ref)}catch{return {status:"POST_REVIEW_UNAVAILABLE",verified:false}}
  if(expected==null)return {status:"NO_POST_REVIEW",verified:false};
- if(!exactOutcome(expected)||expected.packetId!==ref.packetId)return {status:"HOLD_POST_SCOPE",verified:false};
+ const reviewed=snapshotExactOutcome(expected);
+ if(!reviewed||reviewed.packetId!==ref.packetId)return {status:"HOLD_POST_SCOPE",verified:false};
  // Pin the independently reviewed target BEFORE the asynchronous write.
  // The reader/commit callback may mutate its original return object; a
  // later readback must match the frozen pre-commit values, not those edits.
- const reviewed=Object.freeze({packetId:expected.packetId,state:expected.state,
-  targetKind:expected.targetKind,value:expected.value});
+ // One frozen, descriptor-validated outcome owns this write/readback comparison.
  if(readbackOnly)return verifyConditionalPost(ref,port,reviewed);
  let ack;
  try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
@@ -68,8 +73,9 @@ async function reviewedPost(ref,port,readbackOnly){
 async function verifyConditionalPost(ref,port,expected){
  let read;
  try{read=await port.readIndependentPost(ref)}catch{return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false}}
- if(!exactOutcome(read)||Object.keys(expected).some(k=>expected[k]!==read[k]))return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
- return {status:"CONDITIONAL_OUTCOME_VERIFIED",verified:true,packetId:read.packetId,value:read.value,physicalGateOutVerified:false};
+ const committed=snapshotExactOutcome(read);
+ if(!committed||Object.keys(expected).some(k=>expected[k]!==committed[k]))return {status:"POST_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
+ return {status:"CONDITIONAL_OUTCOME_VERIFIED",verified:true,packetId:committed.packetId,value:committed.value,physicalGateOutVerified:false};
 }
 
 export function settleConditionalPostOnce(ref,port){return reviewedPost(ref,port,false)}

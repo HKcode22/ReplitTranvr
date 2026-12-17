@@ -71,3 +71,7 @@ A single descriptor-safe `snapshotMutationAck` in the existing receipt module no
 ### December 16 — F026/F048/W065 immutable PRE reference and readback
 
 The reviewed PRE path now snapshots the exact flight/member operation reference once before its independent read, write and readback callbacks. Inherited or accessor-backed identities refuse before mutation; a mutable caller cannot retarget one PRE across asynchronous boundaries. The shared fail-closed mutation receipt projector also screens post-commit PRE readback status/packetId before evaluating the packet's own data descriptor. Malformed readback remains reconciliation-required with the acknowledged packet identity and no second write. Added focused regressions. This is development-only and does not grant scientific rights, paid authority, runtime promotion or a physical outcome label.
+
+### December 16 — F042/F048/S039 conditional POST immutable descriptor snapshot
+
+The conditional POST reviewer and independent readback now use one validated, frozen snapshot of exact outcome values. No second property read from the original provider/reader object can substitute a different target after validation; Proxy-backed getter traps are not invoked. The separately retained signed conditional target, physical gate-out distinction, independent readback and no-replay behavior are unchanged. Added focused positive/negative tests; hosted CI, production commissioning and scientific acceptance remain separately pending.

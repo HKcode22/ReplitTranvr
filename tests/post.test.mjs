@@ -143,3 +143,35 @@ test("F042/F048/W075: hostile POST commit acknowledgement is unknown, never exec
  assert.equal(x.verified,false);
  assert.equal(getters,0);assert.equal(writes,1);assert.equal(readbacks,0);
 });
+
+test("F042/F048/S039: Proxy cannot substitute conditional POST values after descriptor review",async()=>{
+ let getterCalls=0,writerCalls=0;
+ const makeProxy=(record,spoof)=>new Proxy(record,{get(target,key,receiver){
+  getterCalls++;return key==="value"?spoof:Reflect.get(target,key,receiver);
+ }});
+ const spoofedReviewed=makeProxy({...original},0);
+ const refused=await settleConditionalPostOnce(ref,port({
+  readReviewedPost:async()=>spoofedReviewed,
+  commitReviewedPostOnce:async()=>{writerCalls++;return {status:"COMMITTED"}},
+  readIndependentPost:async()=>({...original})
+ }));
+ // Only the captured descriptor value (1) may be used; a malicious get trap
+ // cannot coerce the reviewed target to 0 or affect the committed comparison.
+ assert.equal(refused.status,"CONDITIONAL_OUTCOME_VERIFIED");
+ assert.equal(refused.value,1);
+ assert.equal(writerCalls,1);
+ const spoofedReadback=makeProxy({...original},0);
+ const verified=await settleConditionalPostOnce(ref,port({
+  readIndependentPost:async()=>spoofedReadback,
+  commitReviewedPostOnce:async()=>{writerCalls++;return {status:"COMMITTED"}}
+ }));
+ assert.equal(verified.status,"CONDITIONAL_OUTCOME_VERIFIED");
+ assert.equal(verified.value,1);
+ assert.equal(getterCalls,0);
+ assert.equal(writerCalls,2);
+ const changedDescriptor={...original,value:0};
+ const conflict=await reconcileConditionalPostOnce(ref,port({
+  readIndependentPost:async()=>makeProxy(changedDescriptor,1)
+ }));
+ assert.equal(conflict.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
+});
