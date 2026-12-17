@@ -141,6 +141,28 @@ export function snapshotReviewedSupplementalReceipt(raw){
   return Object.freeze(Object.fromEntries(keys.map(k=>[k,d[k].value])));
  }catch{return null}
 }
+
+const supplementalOffsets=Object.freeze({"T-24h":86400000,"T-6h":21600000,"T-90m":5400000});
+// A horizon-scoped signed PRE must consume only evidence reviewed for that
+// same horizon and immutable native-T cutoff. Optional invalid peers remain
+// missing; this comparator is not a new source-rights or signer authority.
+// Old explicitly unscoped synthetic readers keep their existing contract.
+export function reviewedSupplementalHorizonMatches(scope,receipt){
+ try{
+  const h=scope?.horizon,c=scope?.cutoffUtc;
+  if(h===undefined&&c===undefined)return true;
+  if(!Object.hasOwn(supplementalOffsets,h)||typeof c!=="string"||
+    receipt?.horizon!==h||receipt?.cutoffUtc!==c)return false;
+  const native=Date.parse(scope.selectedNativeTUtc),cutoff=Date.parse(c),
+   issued=Date.parse(receipt.predictionIssueUtc);
+  return [native,cutoff,issued].every(Number.isFinite)&&
+   new Date(native).toISOString()===scope.selectedNativeTUtc&&
+   new Date(cutoff).toISOString()===c&&
+   new Date(issued).toISOString()===receipt.predictionIssueUtc&&
+   native-cutoff===supplementalOffsets[h]&&issued<cutoff;
+ }catch{return false}
+}
+
 export function snapshotReviewedSupplementalScope(claim,permit){
  try{
   if(!supplementalPlain(claim)||!supplementalPlain(permit))return null;

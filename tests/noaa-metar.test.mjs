@@ -276,3 +276,21 @@ test("F048/S014: independently read NOAA METAR raw custody cannot execute a gett
  assert.equal(output.originalReadbackVerified,false);
  assert.deepEqual([calls,writes,reads,getters],[1,1,1,0]);
 });
+
+test("F026/I273/T270 signed T6 METAR binds exact horizon/cutoff and isolates foreign or late source",async()=>{
+ const source=receipt(),signal=new AbortController().signal;
+ const pin={horizon:"T-6h",cutoffUtc:"2026-12-17T06:00:00.000Z"};
+ const claim={flightInstanceId:source.memberKey,selectedNativeTUtc:native,manifestSha256:h("manifest"),rightsSha256:h("rights"),...pin};
+ let raw={...source,...pin,independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256},reads=0;
+ const reader=createReviewedNoaaMetarSupplementalReader({readReviewedMetar:async()=>{reads++;return raw}});
+ const args={claim,permit:{airportIcao:"WSSS"},fieldNames:["origin_metar_wind_kt"],signal};
+ assert.deepEqual((await reader(args)).map(x=>x.value),[12]);
+ raw={...raw,horizon:"T-24h"};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ raw={...raw,horizon:pin.horizon,cutoffUtc:"2026-12-17T05:59:59.000Z"};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ raw={...raw,cutoffUtc:pin.cutoffUtc,predictionIssueUtc:pin.cutoffUtc};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ await assert.rejects(reader({...args,claim:{...claim,cutoffUtc:undefined}}),/RECEIPT_BINDING/);
+ assert.equal(reads,5);
+});

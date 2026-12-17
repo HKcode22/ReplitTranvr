@@ -404,3 +404,18 @@ test("F026/S014: malicious nested PRE permit accessor cannot reach any optional 
  assert.equal(getters,0);
  assert.equal(calls,0);
 });
+
+test("F026/I273/T270 signed T6 ADS-B keeps real as-of source and rejects foreign horizon/cutoff",async()=>{
+ const src=make(),pin={horizon:"T-6h",cutoffUtc:"2026-12-20T06:00:00.000Z"};
+ const claim={flightInstanceId:src.memberKey,selectedNativeTUtc:native,manifestSha256:h("manifest"),rightsSha256:h("rights"),...pin};
+ let raw={...src,...pin,independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256};
+ const reader=createReviewedAdsbSupplementalReader({readReviewedAdsb:async()=>raw});
+ const args={claim,permit:{airportIcao:"WSSS"},fieldNames:["prior_aircraft_adsb_not_ground_reported","prior_aircraft_adsb_position_age_seconds"],signal:new AbortController().signal};
+ assert.deepEqual((await reader(args)).map(x=>x.value),[true,300]);
+ raw={...raw,horizon:"T-24h"};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ raw={...raw,horizon:"T-6h",cutoffUtc:"2026-12-20T05:59:59.000Z"};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ raw={...raw,cutoffUtc:pin.cutoffUtc,predictionIssueUtc:pin.cutoffUtc};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+});

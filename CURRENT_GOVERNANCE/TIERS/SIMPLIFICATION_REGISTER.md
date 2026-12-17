@@ -882,3 +882,6 @@ Retain the same Replit-managed PostgreSQL and existing independently signed role
 ### December 16 Pacific — S008/S019/S026 I272/T269 no extra SOURCE retry, only existing reconciliation
 
 One bounded exception-only independent readback reuses the existing protected SOURCE reader and signed claim. This eliminates needless loss of a committed original without another scheduler, worker, queue, source request, SQL mutation, materialization tier or false PRE/Packet B admission. A returned contradictory ACK remains a hold, and unaffected T−6/T−90 peers continue independently.
+
+### December 16 Pacific — S005/S012/S014 I273/T270 one optional PRE source horizon trust boundary
+Reuses `server/collection/receipt.mjs` for NOAA METAR, NOAA TAF and ADS-B native-T horizon/cutoff equality, rather than three source-specific proof or signer layers. No new scheduler, paid query, database, role, worker or blanket optional-source dependency. Valid standalone T−6 FIDS PRE remains eligible while mismatched optional peers stay missing. Offline candidate only until exact-head CI and protected reviewer adoption.

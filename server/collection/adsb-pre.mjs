@@ -5,7 +5,7 @@
 import {createHash} from "node:crypto";
 import {createReviewedNoaaWeatherSupplementalReader} from "./noaa-metar.mjs";
 import {createReviewedHistoricSupplementalReader} from "./historic-pre.mjs";
-import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope,reviewedSupplementalHorizonMatches} from "./receipt.mjs";
 import {PRE_FEATURE_SOURCES} from "./pre.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
@@ -149,7 +149,8 @@ export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
    r.selectedNativeTUtc===scope.selectedNativeTUtc&&
    r.originIcao===scope.airportIcao&&
    r.manifestSha256===scope.manifestSha256&&
-   r.rightsSha256===scope.rightsSha256,"RECEIPT_BINDING");
+   r.rightsSha256===scope.rightsSha256&&
+   reviewedSupplementalHorizonMatches(scope,r),"RECEIPT_BINDING");
   return compileReviewedAdsbPreReceipt(r).observations.filter(x=>selected.has(x.field));
  };
 }

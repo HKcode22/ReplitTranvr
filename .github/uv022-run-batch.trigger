@@ -1,1 +1,1 @@
-UV022 exact-head three-job offline verification: SOURCE split-commit lost ACK read-only salvage I272/T269, Replit pinned PG roles I271/T268, signed POST no-fallback I270/T267. No paid source, production change or deployment.
+I273/T270 F026/F048 S005/S012/S014 - signed optional NOAA/ADS-B source horizon as-of binding; exact-head offline checkpoint, no paid or production activation.

@@ -223,3 +223,18 @@ test("F026/F048 I264/T261: corrupted TAF airport remains missing while valid pee
  assert.equal(two.paidGo,false);
  assert.throws(()=>compileReviewedDurableNoaaTaf(fixture([badOrigin,badDest])),/MALFORMED_AIRPORT_NO_USABLE_PEER/);
 });
+
+test("F026/I273/T270 signed T6 TAF selects both airports but rejects foreign horizon/cutoff",async()=>{
+ const src=fixture(),pin={horizon:"T-6h",cutoffUtc:cutoff};
+ const claim={flightInstanceId:src.memberKey,selectedNativeTUtc:native,manifestSha256:H("manifest"),rightsSha256:H("rights"),...pin};
+ let raw={...src,...pin,independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256};
+ const reader=createReviewedNoaaTafSupplementalReader({readReviewedTaf:async()=>raw});
+ const args={claim,permit:{airportIcao:"WSSS"},fieldNames:["origin_taf_flight_category","destination_taf_flight_category"],signal:new AbortController().signal};
+ assert.deepEqual((await reader(args)).map(x=>x.value),["IFR","VFR"]);
+ raw={...raw,horizon:"T-24h"};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ raw={...raw,horizon:"T-6h",cutoffUtc:"2026-12-17T06:00:01.000Z"};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+ raw={...raw,cutoffUtc:cutoff,predictionIssueUtc:cutoff};
+ await assert.rejects(reader(args),/RECEIPT_BINDING/);
+});

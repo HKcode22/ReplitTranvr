@@ -6,7 +6,7 @@
 // again by selectBoundPreFeatures/createPreFieldProofVerifier.
 import {createHash} from "node:crypto";
 import {acquireReviewedNoaaOriginalOnce} from "./noaa-original.mjs";
-import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope,reviewedSupplementalHorizonMatches} from "./receipt.mjs";
 const need=(v,s)=>{if(!v)throw Error("UV022_TAF_"+s)};
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
 const scalar=x=>x&&typeof x==="object"&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
@@ -135,8 +135,8 @@ export function createReviewedNoaaTafSupplementalReader({readReviewedTaf}){
   const r=snapshotReviewedSupplementalReceipt(raw);
   need(r&&r.memberKey===scope.flightInstanceId&&r.selectedNativeTUtc===scope.selectedNativeTUtc&&
    r.originIcao===scope.airportIcao&&r.independentlyAuthenticated===true&&
-   r.manifestSha256===scope.manifestSha256&&r.rightsSha256===scope.rightsSha256,
-   "RECEIPT_BINDING");
+   r.manifestSha256===scope.manifestSha256&&r.rightsSha256===scope.rightsSha256&&
+   reviewedSupplementalHorizonMatches(scope,r),"RECEIPT_BINDING");
   const compiled=compileReviewedDurableNoaaTaf(r);
   const approved=new Set(selected);
   return compiled.observations.filter(x=>approved.has(x.field));

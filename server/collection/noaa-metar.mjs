@@ -3,7 +3,7 @@
 import {createHash} from "node:crypto";
 import {acquireReviewedNoaaOriginalOnce} from "./noaa-original.mjs";
 import {createReviewedNoaaTafSupplementalReader} from "./noaa-taf.mjs";
-import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope,reviewedSupplementalHorizonMatches} from "./receipt.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_METAR_"+why)};
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
@@ -74,7 +74,8 @@ export function createReviewedNoaaMetarSupplementalReader({readReviewedMetar}){
   const r=snapshotReviewedSupplementalReceipt(raw);
   need(r&&r.independentlyAuthenticated===true&&r.memberKey===scope.flightInstanceId&&
    r.selectedNativeTUtc===scope.selectedNativeTUtc&&r.originIcao===scope.airportIcao&&
-   r.manifestSha256===scope.manifestSha256&&r.rightsSha256===scope.rightsSha256,"RECEIPT_BINDING");
+   r.manifestSha256===scope.manifestSha256&&r.rightsSha256===scope.rightsSha256&&
+   reviewedSupplementalHorizonMatches(scope,r),"RECEIPT_BINDING");
   return compileReviewedDurableNoaaMetar(r).observations.filter(x=>selected.includes(x.field));
  };
 }
