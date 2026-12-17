@@ -15,7 +15,9 @@ const modes=Object.freeze({
  PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze({family:"SIGNED",kind:"PRE_ATTESTATION",issuer:false}),
  ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:true}),
  PUBLISH_DETACHED_SETTLEMENT:Object.freeze({family:"SIGNED",kind:"POST_REVIEW",issuer:false}),
- PUBLISH_DETACHED_POST_ROUTE:Object.freeze({family:"ROUTE",issuer:false})
+ PUBLISH_DETACHED_POST_ROUTE:Object.freeze({family:"ROUTE",issuer:false}),
+ AUDIT_RETAINED_RESEARCH:Object.freeze({family:"RESEARCH",issuer:false}),
+ PREPARE_RETAINED_CONDITIONAL_CANDIDATE:Object.freeze({family:"RESEARCH",issuer:false})
 });
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
 const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.getPrototypeOf(x)===Object.prototype;
@@ -26,6 +28,36 @@ const exact=(x,keys)=>plain(x)&&Reflect.ownKeys(x).length===keys.length&&keys.ev
 // supplied route to an asynchronous restricted publisher. The caller cannot
 // substitute a different request/run/proof after preflight or an attempted
 // irreversible COMMIT. No new route, rights or writer is authorized.
+// Frozen, owner-selected retained Packet B references only. Never scan
+// unrelated tables or allow a mutable selection to change after a role
+// has been commissioned; no original SOURCE bytes are admitted here.
+const snapshotResearchSelection=(raw,mode)=>{
+ try{
+  const x=JSON.parse(canonicalResearchBytes(raw)),audit=mode==="AUDIT_RETAINED_RESEARCH";
+  if(!plain(x)||Reflect.ownKeys(x).sort().join("|")!==(audit?"entries|references":"entries")||
+   !Array.isArray(x.entries)||x.entries.length>96||
+   (audit?(!Array.isArray(x.references)||x.references.length>96||
+     x.entries.length+x.references.length===0):x.entries.length===0))return null;
+  const freeze=v=>{if(v&&typeof v==="object"){for(const a of Object.values(v))freeze(a);Object.freeze(v)}return v};
+  return freeze(x);
+ }catch{return null}
+};
+const validResearchOutput=(r,mode)=>{
+ try{
+  if(!plain(r))return false;
+  const d=Object.getOwnPropertyDescriptors(r),get=k=>d[k]?.enumerable===true&&Object.hasOwn(d[k],"value")?d[k].value:undefined;
+  const expected=mode==="AUDIT_RETAINED_RESEARCH"?
+   ["P7_QA_SELECTED_RETAINED_READBACK_NO_GO","P7_QA_PARTIAL_RETAINED_READBACK_NO_GO"]:
+   ["P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE","P7_CONDITIONAL_CANDIDATE_NO_TRAIN_ROWS_NO_RELEASE"];
+  return expected.includes(get("status"))&&get("providerCalls")===0&&get("databaseWrites")===0&&
+   get("trainingAuthorized")===false&&get("datasetReleaseAuthorized")===false&&
+   get("independentScientificAcceptance")===false&&get("physicalGateOutLabels")===0&&
+   // Even an authorized P7 candidate must not make the test data enumerable.
+   (mode!=="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"||
+    ["privateDevelopment","privateReviewManifest"].every(k=>d[k]?.enumerable===false&&Object.hasOwn(d[k],"value")));
+ }catch{return false}
+};
+
 const snapshotRoutePublication=value=>{
  try{
   const copy=JSON.parse(canonicalResearchBytes(value));
@@ -166,16 +198,25 @@ const validIssuer=(cfg,r,limit)=>{
 // protected role plan; in production only openUv022ProtectedReviewRole does so.
 // The issuer result intentionally retains non-enumerable privateWires for
 // the owner's existing same-run private handoff, NEVER for stdout or logs.
-export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,limit,signal}){
+export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,researchSelection,limit,signal}){
  const cfg=modes[mode];
  const pinnedRoute=cfg?.family==="ROUTE"?snapshotRoutePublication(routePublication):null;
- const pinnedIssuer=cfg&&!cfg.issuer&&cfg.family!=="ROUTE"?
+ const pinnedResearch=cfg?.family==="RESEARCH"?snapshotResearchSelection(researchSelection,mode):null;
+ const pinnedIssuer=cfg&&!cfg.issuer&&!["ROUTE","RESEARCH"].includes(cfg.family)?
   snapshotPrivateHandoff(cfg,issuerReceipt):null;
  need(port&&typeof port.run==="function"&&typeof port.close==="function","CONFIG");
  try{
   need(cfg&&Number.isSafeInteger(limit)&&limit>=1&&(cfg.family==="ROUTE"?limit===1:limit<=96)&&typeof signal?.aborted==="boolean","CONFIG");
-  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?routePublicationValid(pinnedRoute):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
-  if(signal.aborted)return Object.freeze({status:cfg.family==="ROUTE"?"DETACHED_POST_ROUTE_PUBLISH_STOPPED":"SIGNED_REVIEW_STOPPED",providerCalls:0,scientificPreVerified:false});
+  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?routePublicationValid(pinnedRoute):cfg.family==="RESEARCH"?pinnedResearch!==null:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+  if(signal.aborted)return Object.freeze({status:cfg.family==="ROUTE"?"DETACHED_POST_ROUTE_PUBLISH_STOPPED":cfg.family==="RESEARCH"?"P7_RESEARCH_STOPPED_NO_RELEASE":"SIGNED_REVIEW_STOPPED",providerCalls:0,scientificPreVerified:false});
+  if(cfg.family==="RESEARCH"){
+   // The already commissioned read-only role supplies genuine retained
+   // fragment/bundle readback. No signed label or training permission is
+   // created by this bridge, including when the selected inventory is small.
+   const r=await port.run(pinnedResearch);
+   need(validResearchOutput(r,mode),"RESEARCH_ROLE_RESULT");
+   return r;
+  }
   if(cfg.family==="ROUTE"){
    let result;try{result=snapshotPublisherAck(await port.run(pinnedRoute))}catch{return Object.freeze({status:"POST_ROUTE_PUBLISH_UNKNOWN_NO_REPLAY",providerCalls:0,scientificPreVerified:false})}
    const successFlags={
@@ -236,17 +277,25 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
 // Real role-local owner adapter. Existing main GitHub workflow, code pin,
 // signer isolation, database roles and actual owner admission are enforced
 // before the first connection by openUv022ProtectedReviewRole.
-export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mode,input,issuerReceipt,routePublication,limit,signal,ownerAdmission}){
+export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mode,input,issuerReceipt,routePublication,researchSelection,limit,signal,ownerAdmission}){
  need(Object.hasOwn(modes,mode),"MODE");
  need(Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
  const cfg=modes[mode];
  const pinnedRoute=cfg.family==="ROUTE"?snapshotRoutePublication(routePublication):null;
+ const pinnedResearch=cfg.family==="RESEARCH"?snapshotResearchSelection(researchSelection,mode):null;
  let pinnedIssuer=issuerReceipt;
- need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(pinnedRoute):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(pinnedRoute):cfg.family==="RESEARCH"?pinnedResearch!==null:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ if(cfg.family==="RESEARCH"&&mode==="AUDIT_RETAINED_RESEARCH"){
+  const withFragments=pinnedResearch.references.length>0,withBundles=pinnedResearch.entries.length>0;
+  need((input?.inventoryScope==="JOINT"&&withFragments&&withBundles)||
+   (input?.inventoryScope==="FRAGMENTS_ONLY"&&withFragments&&!withBundles)||
+   (input?.inventoryScope==="BUNDLES_ONLY"&&!withFragments&&withBundles),
+   "RESEARCH_SCOPE");
+ }
  // Validate the full private handoff before opening a reader/publisher pool.
  // Invalid bytes cannot consume a restricted DB connection or become an
  // oracle for which part of a malformed review passed database admission.
- if(!cfg.issuer&&cfg.family!=="ROUTE"){
+ if(!cfg.issuer&&!["ROUTE","RESEARCH"].includes(cfg.family)){
   pinnedIssuer=snapshotPrivateHandoff(cfg,issuerReceipt);
   need(pinnedIssuer&&validPrivateHandoff(cfg,pinnedIssuer)&&validIssuer(cfg,pinnedIssuer,limit),"HANDOFF_RESULT");
   // Zero-work PRE proof receipts and any non-publishable detached HOLD are
@@ -259,7 +308,7 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
   }
  }
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
- return executeUv022ScientificRoleStep({mode,port,issuerReceipt:pinnedIssuer,routePublication:pinnedRoute,limit,signal});
+ return executeUv022ScientificRoleStep({mode,port,issuerReceipt:pinnedIssuer,routePublication:pinnedRoute,researchSelection:pinnedResearch,limit,signal});
 }
 
 // Not an executable on the isolated branch and never self-authorizes.

@@ -74,22 +74,34 @@ const reviewRoleScopes=Object.freeze({
  PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze({workflows:["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
  ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","SOURCE_READ","FRAGMENT_READER"]}),
  PUBLISH_DETACHED_SETTLEMENT:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
- PUBLISH_DETACHED_POST_ROUTE:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]})
+ PUBLISH_DETACHED_POST_ROUTE:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["DAY_READER","REVIEW_PUBLISHER"]}),
+ // P7-0 readback and P7-1 conditional candidate use the ORIGINAL retained
+ // Packet B read-only roles. No new writer, signer, scheduler or data store.
+ AUDIT_RETAINED_RESEARCH:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["FRAGMENT_READER","BUNDLE_READER"]}),
+ PREPARE_RETAINED_CONDITIONAL_CANDIDATE:Object.freeze({workflows:["phase5-one-signed-future-post-v0083-main-manual.yml","phase6-stored-post-recovery-no-provider.yml"],roles:["BUNDLE_READER"]})
 });
+const readOnlyResearchModes=new Set(["AUDIT_RETAINED_RESEARCH","PREPARE_RETAINED_CONDITIONAL_CANDIDATE"]);
+const reviewRoleNames=(cfg,mode,input)=>{
+ if(mode!=="AUDIT_RETAINED_RESEARCH")return cfg?.roles;
+ if(input?.inventoryScope==="FRAGMENTS_ONLY")return ["FRAGMENT_READER"];
+ if(input?.inventoryScope==="BUNDLES_ONLY")return ["BUNDLE_READER"];
+ if(input?.inventoryScope==="JOINT")return ["FRAGMENT_READER","BUNDLE_READER"];
+ return null;
+};
 // Check the actual existing step-scoped role environment. Role-plan bytes
 // are approved separately; neither a signer key nor a credential is sent
 // to the other process or emitted to an operator log.
-export function protectedReviewEnvironmentApproved({env,code,mode,roles}){
- const cfg=reviewRoleScopes[mode];
- if(!cfg||!protectedOneWakeHostApproved(env,code)||!roles||!cfg.workflows.some(w=>env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/"+w+"@refs/heads/main"))return false;
+export function protectedReviewEnvironmentApproved({env,code,mode,roles,input}){
+ const cfg=reviewRoleScopes[mode],required=reviewRoleNames(cfg,mode,input);
+ if(!cfg||!required?.length||!protectedOneWakeHostApproved(env,code)||!roles||!cfg.workflows.some(w=>env.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/"+w+"@refs/heads/main"))return false;
  if(env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||env.AERODATABOX_WEBHOOK_SECRET||env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0")return false;
- const allowed=new Set(cfg.roles.map(n=>roles[n]?.databaseUrlEnv));
+ const allowed=new Set(required.map(n=>roles[n]?.databaseUrlEnv));
  if(allowed.has(undefined)||[...allowed].some(n=>typeof env[n]!=="string"||!env[n]))return false;
  for(const [name,role] of Object.entries(roles)){
-  if(!cfg.roles.includes(name)&&!allowed.has(role.databaseUrlEnv)&&env[role.databaseUrlEnv])return false;
+  if(!required.includes(name)&&!allowed.has(role.databaseUrlEnv)&&env[role.databaseUrlEnv])return false;
  }
  const privateKeyEntries=Object.entries(env).filter(([k,v])=>!!v&&(k.includes("PRIVATE_KEY")||k.endsWith("_REVIEWER_KEY_BASE64")));
- if(mode.startsWith("PUBLISH_")&&privateKeyEntries.length)return false;
+ if((mode.startsWith("PUBLISH_")||readOnlyResearchModes.has(mode))&&privateKeyEntries.length)return false;
  // Signers have distinct existing identities. A PRE-only reviewer must not
  // inherit the POST signing key (or an unrelated private key), and vice versa.
  // Reuse the names of the existing protected PRE proof and POST outcome
@@ -110,17 +122,19 @@ export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input
  const bytes=Buffer.from(env.UV022_PROTECTED_ROLE_PLAN_BASE64,"base64");
  need(bytes.toString("base64")===env.UV022_PROTECTED_ROLE_PLAN_BASE64,"REVIEW_ROLE_BYTES");
  const plan=loadProtectedRolePlan(bytes,env.UV022_PROTECTED_ROLE_PLAN_SHA256);
- need(plan.reviewedCodeSha===actualCodeSha&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles}),"REVIEW_ROLE_SCOPE");
+ need(plan.reviewedCodeSha===actualCodeSha&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input}),"REVIEW_ROLE_SCOPE");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
  // Owner admission is asynchronous: another invocation or a changed
  // role environment cannot reuse the earlier preflight. Freeze the
  // exact role plan bytes and selected credential values in memory only.
- const cfg=reviewRoleScopes[mode],pinNames=[...new Set([...cfg.roles.map(n=>plan.roles[n].databaseUrlEnv),
+ const cfg=reviewRoleScopes[mode],required=reviewRoleNames(cfg,mode,input);
+ need(required?.length,"REVIEW_ROLE_SCOPE");
+ const pinNames=[...new Set([...required.map(n=>plan.roles[n].databaseUrlEnv),
   "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
   "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64"])];
  const pinned=pinNames.map(k=>env[k]);
  need(!signal.aborted&&await ownerAdmission()===true&&!signal.aborted,"REVIEW_ROLE_ADMISSION");
- need(!openedReviewRole&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles})&&
+ need(!openedReviewRole&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input})&&
   pinNames.every((k,i)=>env[k]===pinned[i]),"REVIEW_ROLE_ADMISSION_DRIFT");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
  openedReviewRole=true;

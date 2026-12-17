@@ -912,3 +912,7 @@ Concurrent reviewed source readback now retains the prior no-new-work-after-canc
 ### December 17 Pacific — S019/S039 I276/T273 single read for signed POST expired vs absent distinction
 
 Remove the redundant post-authentication dispatch-window filter in the original restricted POST archive reader; reuse the existing acquisition worker's authoritative immutable hard-latest check to classify expired opportunities before any paid call. Preserve selected-but-missing archived approvals as bounded `unverifiedRoutes`; recovery continues read-only for already committed physical originals under its signed custody clock. No second query, duplicate scheduler, new table/actor or new stop. Restore the distinct-role fixture instead of weakening production trust to make CI green.
+
+### December 17 Pacific — S009/S011/S014 I279/T276 reuse existing protected actor plan for Phase 7B QA
+
+No second P7 research DB, signers, workflow or privileged loader. Reuse the existing protected scientific step dispatch, signer-free role environment, original FRAGMENT_READER and BUNDLE_READER, original retained Packet B QA/candidate engine and immutable test-sealed manifest. Select FRAGMENTS_ONLY, BUNDLES_ONLY or JOINT without coupling an independently lawful partial PRE QA to an unavailable POST bundle reader. Report no release/training/physical label; exact code adoption is still required in an existing main owner.

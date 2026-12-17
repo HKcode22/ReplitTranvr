@@ -1,1 +1,1 @@
-UV022 corrected I276/T273 real Node + complete-main failing mock role fixture, signed POST expired-vs-missing original routing + independently bounded source/PRE POST changes. Provider disabled, main unchanged.
+UV022 exact-head test I279/T276 protected P7 fragment/bundle read-only science roles and candidate private test sealing; includes I276/T273 real CI test repair. NO paid, no main write, NO production model.

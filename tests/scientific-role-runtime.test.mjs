@@ -360,3 +360,98 @@ test("F026/F042/F048 I270/T267: detached settlement never falls back to malforme
  assert.equal(observedGetter,0);assert.equal(publishes,0);
  assert.deepEqual(counts(),{closed:1,calls:0});
 });
+
+test("F026/F029 P7-0 I279/T276: protected read-only research step keeps selected PRE and Packet B actors independent",async()=>{
+ const receipts=[];
+ const input={references:[{rowId:"reviewed-opaque-fragment",groupId:"opaque-group"}],entries:[]};
+ const result={status:"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:1,
+  readbackFragments:1,selectedBundles:0,groups:1,providerCalls:0,databaseWrites:0,
+  trainingAuthorized:false,datasetReleaseAuthorized:false,
+  independentScientificAcceptance:false,physicalGateOutLabels:0};
+ const {port,counts}=makePort(async selected=>{receipts.push(selected);return Object.freeze(result)});
+ const r=await executeUv022ScientificRoleStep({mode:"AUDIT_RETAINED_RESEARCH",port,
+  researchSelection:input,limit:2,signal:sig()});
+ assert.equal(r.status,"P7_QA_SELECTED_RETAINED_READBACK_NO_GO");
+ assert.equal(r.datasetReleaseAuthorized,false);
+ assert.equal(receipts.length,1);
+ assert.deepEqual(receipts[0].references,input.references);
+ assert.equal(Object.isFrozen(receipts[0].references[0]),true);
+ assert.notStrictEqual(receipts[0].references[0],input.references[0]);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});
+test("F026/F029 P7-1 I279/T276: candidate retains private development only as nonenumerable, never training permission",async()=>{
+ const payload={schema:"v39.uv022.p7-conditional-development-input.v1",private:"authorized-owner-only"};
+ const report={status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",selectedBundles:1,
+  providerCalls:0,databaseWrites:0,trainingAuthorized:false,
+  datasetReleaseAuthorized:false,independentScientificAcceptance:false,
+  physicalGateOutLabels:0};
+ Object.defineProperties(report,{
+  privateDevelopment:{value:payload,enumerable:false},
+  privateReviewManifest:{value:{manifestSha256:"opaque"},enumerable:false}
+ });
+ const {port,counts}=makePort(async x=>{assert.equal(x.entries.length,1);return Object.freeze(report)});
+ const r=await executeUv022ScientificRoleStep({
+  mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,
+  researchSelection:{entries:[{packetId:"opaque-approved-bundle"}]},limit:1,signal:sig()
+ });
+ assert.strictEqual(r.privateDevelopment,payload);
+ assert.equal(JSON.stringify(r).includes("authorized-owner-only"),false);
+ assert.equal(r.trainingAuthorized,false);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+ const leaked={...report,privateDevelopment:payload,privateReviewManifest:{manifestSha256:"opaque"}};
+ const bad=makePort(()=>leaked);
+ await assert.rejects(executeUv022ScientificRoleStep({
+  mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:bad.port,
+  researchSelection:{entries:[{packetId:"opaque-approved-bundle"}]},limit:1,signal:sig()
+ }),/RESEARCH_ROLE_RESULT/);
+ assert.deepEqual(bad.counts(),{closed:1,calls:1});
+});
+test("F026/F029 I279/T276: protected research selection refuses getters, empty scope and mixed roles before opening",async()=>{
+ let getterCalls=0,ownerCalls=0;
+ const hostile={entries:[]};
+ Object.defineProperty(hostile,"references",{enumerable:true,get(){
+  getterCalls++;throw Error("unreviewed inventory accessor");
+ }});
+ const invalid=makePort(()=>{throw Error("never use unreviewed research controls")});
+ await assert.rejects(executeUv022ScientificRoleStep({
+  mode:"AUDIT_RETAINED_RESEARCH",port:invalid.port,researchSelection:hostile,limit:1,signal:sig()
+ }),/HANDOFF_SCOPE/);
+ assert.equal(getterCalls,0);
+ assert.deepEqual(invalid.counts(),{closed:1,calls:0});
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ await assert.rejects(runUv022ProtectedScientificRoleStep({
+  env:{},actualCodeSha:"a".repeat(40),mode:"AUDIT_RETAINED_RESEARCH",
+  input:{inventoryScope:"JOINT"},researchSelection:{references:[{rowId:"opaque"}],entries:[]},
+  limit:1,signal:sig(),ownerAdmission:async()=>{ownerCalls++}
+ }),/RESEARCH_SCOPE/);
+ assert.equal(ownerCalls,0,"inconsistent selected inventory must hold before any protected admission");
+});
+test("F026/F029 I279/T276: research source reader and bundle reader are selected per role, never share signer or paid credentials",async()=>{
+ const {protectedReviewEnvironmentApproved}=await import("../scripts/uv022-one-wake-runtime.mjs");
+ const code="a".repeat(40),roles={
+  FRAGMENT_READER:{databaseUrlEnv:"P7_FRAGMENT_READER_ROLE"},
+  BUNDLE_READER:{databaseUrlEnv:"P7_BUNDLE_READER_ROLE"}
+ };
+ const base={
+  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+  GITHUB_REF:"refs/heads/main",GITHUB_RUN_ATTEMPT:"1",
+  GITHUB_RUN_ID:"50010194969",GITHUB_SHA:code,
+  GITHUB_EVENT_NAME:"workflow_run",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",
+  P7_FRAGMENT_READER_ROLE:"postgres://read-only-fixture"
+ };
+ const approved=(env,inventoryScope)=>protectedReviewEnvironmentApproved({
+  env,code,mode:"AUDIT_RETAINED_RESEARCH",roles,input:{inventoryScope}
+ });
+ assert.equal(approved(base,"FRAGMENTS_ONLY"),true);
+ assert.equal(approved(base,"JOINT"),false,"separate optional bundle role must be commissioned");
+ assert.equal(approved({...base,P7_BUNDLE_READER_ROLE:"postgres://other-reader"},"JOINT"),true);
+ assert.equal(approved({...base,P7_BUNDLE_READER_ROLE:"postgres://other-reader"},"FRAGMENTS_ONLY"),false,"non-selected reader credential cannot bleed into a partial scope");
+ assert.equal(approved({...base,P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64:"secret"},"FRAGMENTS_ONLY"),false);
+ assert.equal(approved({...base,AERODATABOX_API_KEY:"secret"},"FRAGMENTS_ONLY"),false);
+ assert.equal(protectedReviewEnvironmentApproved({
+  env:{...base,P7_FRAGMENT_READER_ROLE:"",P7_BUNDLE_READER_ROLE:"postgres://only-bundle"},
+  code,mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",roles
+ }),true);
+});
