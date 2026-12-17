@@ -176,3 +176,88 @@ test("F026/F048: split SOURCE freezes exact body independently of transport buff
  assert.equal(r.scientificPreVerified,false);
  assert.deepEqual([writes,reads],[1,1]);
 });
+
+test("F003/F048: SOURCE rejects capability getters and reservation Proxy substitution before one paid GET",async()=>{
+ let capabilityReads=0,attemptReads=0;
+ const f=fixture();
+ const dangerous={...f.port};
+ Object.defineProperty(dangerous,"requestOriginalOnce",{enumerable:true,
+  get(){capabilityReads++;return f.port.requestOriginalOnce}});
+ const badPort=await collectOriginalOnce("q1",dangerous);
+ assert.equal(badPort.status,"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY");
+ assert.equal(capabilityReads,0);
+ assert.deepEqual(f.events,[]);
+ const proxy=new Proxy({opportunityId:"q1",attemptId:"",status:"RESERVED_COMMITTED"},{
+  get(target,k,receiver){
+   if(k==="attemptId"){attemptReads++;return "a1"}
+   return Reflect.get(target,k,receiver);
+  }
+ });
+ f.port.reserveOriginalOnce=async()=>proxy;
+ const out=await collectOriginalOnce("q1",f.port);
+ assert.equal(out.status,"RESERVATION_UNKNOWN_NO_REPLAY");
+ assert.equal(attemptReads,0);
+ assert.deepEqual(f.events,[]);
+});
+test("F003/F017/F048: SOURCE never executes response Proxy HTTP/body getters or substitutes status after request",async()=>{
+ const f=fixture();let httpReads=0,bodyReads=0,writes=0;
+ const response=new Proxy({...f.claim,httpStatus:204,body:Buffer.from("source")},{
+  get(target,k,receiver){
+   if(k==="httpStatus"){httpReads++;return 200}
+   if(k==="body"){bodyReads++;return Buffer.from("injected source")}
+   return Reflect.get(target,k,receiver);
+  }
+ });
+ f.port.requestOriginalOnce=async()=>{f.events.push("request");return response};
+ f.port.recordOutcomeOnce=async(c,p)=>{
+  writes++;assert.equal(p.httpStatus,204);
+  return {...c,status:"COMMITTED",httpStatus:204,classification:"PROVIDER_NO_CONTENT"};
+ };
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.equal(result.status,"PROVIDER_NO_CONTENT");
+ assert.equal(result.originalVerified,false);
+ assert.equal(result.outcomeAcknowledged,true);
+ assert.equal(writes,1);
+ assert.equal(httpReads,0);assert.equal(bodyReads,0);
+ assert.deepEqual(f.events,["reserve","request"]);
+});
+test("F026/F048: SOURCE original write ACK and independent readback use own descriptors, never spoofed getters",async()=>{
+ for(const stage of ["ack","read"]){
+  const f=fixture();
+  const forged=new Proxy({...f.claim,...f.counts,
+   status:stage==="ack"?"COMMITTED":"VERIFIED_COMMIT",
+   originalSha256:"0".repeat(64)},{
+   get(target,key,receiver){
+    if(key==="originalSha256")return f.counts.originalSha256;
+    return Reflect.get(target,key,receiver);
+   }
+  });
+  let readbacks=0;
+  if(stage==="ack"){
+   f.port.bindOriginalAndEnqueueOnce=async()=>forged;
+   f.port.readIndependentOriginalAndEnrollment=async()=>{readbacks++;return {...f.claim,...f.counts,status:"VERIFIED_COMMIT"}};
+  }else{
+   f.port.bindOriginalAndEnqueueOnce=async()=>({...f.claim,...f.counts,status:"COMMITTED"});
+   f.port.readIndependentOriginalAndEnrollment=async()=>{readbacks++;return forged};
+  }
+  const result=await collectOriginalOnce("q1",f.port);
+  assert.equal(result.originalVerified,false);
+  assert.equal(result.status,stage==="ack"?"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY":
+   "ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(readbacks,stage==="ack"?0:1);
+  assert.equal(f.events.filter(x=>x==="request").length,1);
+ }
+});
+test("F026/F048/S014: hidden or accessor-based post-write SOURCE readback cannot approve custody",async()=>{
+ const f=fixture(),bad={...f.claim,...f.counts,status:"VERIFIED_COMMIT"},hidden={...bad};
+ Object.defineProperty(hidden,"memberCount",{value:12,enumerable:false});
+ let calls=0;const accessor={...bad};
+ Object.defineProperty(accessor,"originalSha256",{enumerable:true,get(){calls++;return f.counts.originalSha256}});
+ for(const evidence of [hidden,accessor]){
+  f.port.readIndependentOriginalAndEnrollment=async()=>evidence;
+  const result=await collectOriginalOnce("q1",f.port);
+  assert.equal(result.status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY");
+  assert.equal(result.originalVerified,false);
+ }
+ assert.equal(calls,0);
+});

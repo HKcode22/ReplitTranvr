@@ -5,13 +5,32 @@
 import {createHash} from "node:crypto";
 import {classifySource} from "./policy.mjs";
 const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256;
+// One descriptor-only snapshot of external SOURCE capabilities and receipts.
+// Never reread a getter, hidden field, symbol, inherited status, or mutable
+// Proxy property after the irreversible reservation, HTTP or commit boundary.
+// Keep the original opaque transport/body references until the exact bytes
+// are independently copied and SHA checked. No extra source or DB operation.
+const snapshotSourceEvidence=(value,limit=64)=>{
+ try{
+  if(!value||typeof value!=="object"||Array.isArray(value)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(value)))return null;
+  const descriptors=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(descriptors);
+  if(!keys.length||keys.length>limit||keys.some(k=>typeof k!=="string"||
+    ["__proto__","constructor","prototype"].includes(k)||
+    descriptors[k].enumerable!==true||!Object.hasOwn(descriptors[k],"value")))
+   return null;
+  return Object.freeze(Object.fromEntries(keys.map(k=>[k,descriptors[k].value])));
+ }catch{return null}
+};
 const safeCount=x=>Number.isSafeInteger(x)&&x>=0;
 const refusals=new Set(["HOLD_SCOPE_OR_STOP","HOLD_OVERDUE_RETENTION","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW","HOLD_BUDGET","HOLD_POST_SCOPE","RESERVATION_PREFLIGHT_UNAVAILABLE"]);
 const sameClaim=(x,c)=>x?.opportunityId===c.opportunityId&&x?.attemptId===c.attemptId&&(c.requestSha256===undefined||x?.requestSha256===c.requestSha256);
 const validCounts=x=>safeCount(x?.memberCount)&&safeCount(x?.eligibleCount)&&safeCount(x?.enqueuedCount)&&x.eligibleCount<=x.memberCount&&x.enqueuedCount===x.eligibleCount;
 export async function collectOriginalOnce(opportunityId,port){
  if(!validId(opportunityId))throw Error("INVALID_OPPORTUNITY");
- // Validate every required pre-paid adapter before irreversible reservation.
+ // Copy and validate the existing exact port before any paid reservation.
+ // Do not evaluate caller-supplied getters while selecting capabilities.
+ port=snapshotSourceEvidence(port,16);
  if(typeof port?.reserveOriginalOnce!=="function"||typeof port?.requestOriginalOnce!=="function"||typeof port?.recordOutcomeOnce!=="function")return {status:"SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY",originalVerified:false};
  // Refuse partially bound custody before a paid reservation or HTTP request.
  // The split SOURCE/reader pair cannot silently fall back to a legacy writer.
@@ -19,15 +38,15 @@ export async function collectOriginalOnce(opportunityId,port){
  const splitRead=typeof port?.readIndependentOriginal==="function";
  if(splitBind!==splitRead||!splitBind&&(typeof port?.bindOriginalAndEnqueueOnce!=="function"||typeof port?.readIndependentOriginalAndEnrollment!=="function"))return {status:"ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",originalVerified:false};
  let claim;
- try{claim=await port.reserveOriginalOnce(opportunityId)}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false}}
+ try{claim=snapshotSourceEvidence(await port.reserveOriginalOnce(opportunityId))}catch{return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false}}
  if(claim?.opportunityId!==opportunityId)return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false};
  if(refusals.has(claim.status))return {status:claim.status,originalVerified:false};
  if(claim.status!=="RESERVED_COMMITTED"||!validId(claim.attemptId))return {status:"RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false};
  // The transport must independently enforce the final dispatch clock and
  // original one-use claim. If it throws, there is no second request.
- claim=Object.freeze({...claim});
+ // Exact descriptor snapshot already owns the immutable reservation identity.
  let response;
- try{response=await port.requestOriginalOnce(claim)}catch{return {status:"REQUEST_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+ try{response=snapshotSourceEvidence(await port.requestOriginalOnce(claim))}catch{return {status:"REQUEST_UNCERTAIN_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(response,claim))return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
  // A known, positively acknowledged final admission refusal is not an HTTP failure.
  if(refusals.has(response.status)&&response.httpStatus===undefined)return {status:response.status,originalVerified:false};
@@ -38,7 +57,7 @@ export async function collectOriginalOnce(opportunityId,port){
   const observation={httpStatus:status,classification,providerResponseObserved:true,originalVerified:false,scientificPreVerified:false};
   const uncertain={...observation,status:"OUTCOME_ACK_UNKNOWN_NO_REPLAY",outcomeAcknowledged:false};
   try{
-   const ack=await port.recordOutcomeOnce(claim,{httpStatus:status,classification});
+   const ack=snapshotSourceEvidence(await port.recordOutcomeOnce(claim,{httpStatus:status,classification}));
    if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||ack.httpStatus!==status||ack.classification!==classification)return uncertain;
   }catch{return uncertain}
   // Acknowledged by the configured outcome sink is not independently
@@ -58,17 +77,17 @@ export async function collectOriginalOnce(opportunityId,port){
  // yet complete. Do not fake atomic task counts or let a failed PRE erase it.
  if(splitBind){
   let ack,read;
-  try{ack=await port.bindOriginalOnce(claim,originalBytes)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+  try{ack=snapshotSourceEvidence(await port.bindOriginalOnce(claim,originalBytes))}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
   if(!sameClaim(ack,claim)||!["COMMITTED","COMMIT_UNCERTAIN"].includes(ack.status)||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!safeCount(ack.memberCount)||ack.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
-  try{read=await port.readIndependentOriginal(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+  try{read=snapshotSourceEvidence(await port.readIndependentOriginal(claim))}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
   if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||read.memberCount!==ack.memberCount||read.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
   return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:read.memberCount,enrollmentPending:true,scientificPreVerified:false};
  }
  let ack;
- try{ack=await port.bindOriginalAndEnqueueOnce(claim,originalBytes)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+ try{ack=snapshotSourceEvidence(await port.bindOriginalAndEnqueueOnce(claim,originalBytes))}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
  let read;
- try{read=await port.readIndependentOriginalAndEnrollment(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+ try{read=snapshotSourceEvidence(await port.readIndependentOriginalAndEnrollment(claim))}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
   return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
  return {status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false};

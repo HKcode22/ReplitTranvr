@@ -620,3 +620,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 S014/F026/F048 local contract regression fix
 
 `tests/supplemental-runtime.test.mjs`: replace invalid historical expectation that a reader is called with `claim:{}`, `permit:{}`; assert no source read, one unavailable peer, then a legitimate reviewed claim invokes exactly one failing optional history reader, with the same peer-local unavailable count and no acquisition. Underlying `server/collection/receipt.mjs` and four supplementary source guards remain strict. Replit earlier full run showed one visible `0 !== 1` failure; exact-current-head full suite and hosted PG16/full-main integration must be reconfirmed.
+
+### December 16 Pacific — UV022 F003/F026/F048 SOURCE custody boundary repair
+
+`server/collection/source.mjs`: immutable one-time descriptor-only port, reservation, provider response, outcome ACK, original write and independent readback snapshots; keep no-replay and exact body custody semantics. `tests/source.test.mjs`: assert zero GET on accessor capabilities or false reservations, do not execute HTTP/body getters, and refuse spoofed SHA/hidden/readback fields after mutation without repeating a provider request. The paid live code still requires independent main owner authorization and actual restricted role admission. Hosted full CI/PG16/complete-main remains pending on the successor revision.
