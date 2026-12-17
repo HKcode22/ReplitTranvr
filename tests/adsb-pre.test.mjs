@@ -174,7 +174,7 @@ test("F026/F048: stale, foreign, nonproximate or incomplete live ADS-B observati
   {...row,lat:50},
   {...row,seen_pos:130},
   {...row,alt_baro:null},
-  {...row,seen_pos:30,alt_baro:9000},
+  {...row,alt_baro:0},
   {...row,lon:null}
  ]){
   const responseBytes=Buffer.from(JSON.stringify({ac:[changed],total:1,now}));
