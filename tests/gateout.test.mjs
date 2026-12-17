@@ -30,3 +30,27 @@ test("F029/S024: exact scientific cutoff is not prospective for any PRE horizon"
   assert.throws(()=>assessPhysicalGateOut(x),/PRE_NOT_AS_OF/,horizon+" source after issue");
  }
 });
+
+test("F029/F042: exact Amendment E gate-out candidate refuses hidden source contents and accessor substitution",()=>{
+ let getters=0;
+ const hidden=sample();Object.defineProperty(hidden.scheduled,"rawProviderResponse",{value:"private-source",enumerable:false});
+ const external=sample();external.outcome.unreviewedSource="forbidden";
+ const top=sample();Object.defineProperty(top,"secret",{value:"private",enumerable:false});
+ const accessor=sample();Object.defineProperty(accessor.outcome,"actualUtc",{enumerable:true,get(){getters++;return iso(t)}});
+ const inherited=sample();Object.setPrototypeOf(inherited.scheduled,{raw:"foreign"});
+ const symbols=sample();symbols.outcome[Symbol("private-source")]="leaked";
+ const tests=[hidden,external,top,accessor,inherited,symbols];
+ for(const candidate of tests)assert.throws(()=>assessPhysicalGateOut(candidate),/UV022_GATEOUT_SHAPE/);
+ assert.equal(getters,0);
+ const accepted=assessPhysicalGateOut(sample(-90000));
+ assert.equal(accepted.candidateDelayMinutes,-1.5);
+ assert.equal(accepted.physicalMilestoneIndependentlyCertifiedByThisFunction,false);
+ assert.equal(accepted.authorizedForModelTrainingOrPrimaryHeadline,false);
+});
+test("F029/F042: no fallback from source-shaped milestone or accessor to physical truth",()=>{
+ const x=sample();
+ Object.defineProperty(x.outcome,"evidenceSha256",{enumerable:true,get(){throw Error("private source read") }});
+ assert.throws(()=>assessPhysicalGateOut(x),/UV022_GATEOUT_SHAPE/);
+ const y=sample();y.scheduled.utc=undefined;
+ assert.throws(()=>assessPhysicalGateOut(y),/UV022_GATEOUT_CLOCK/);
+});

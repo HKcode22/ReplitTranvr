@@ -59,9 +59,33 @@ export function reconcileConditionalPostOnce(ref,port){return reviewedPost(ref,p
 const gateOffsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
 const gateSha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const gateClock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;if(!Number.isFinite(n)||new Date(n).toISOString()!==x)throw Error("UV022_GATEOUT_CLOCK");return n;};
-export function assessPhysicalGateOut(input){
- if(!input||input.schema!=="v39.phase5.amendment-e-gateout-first-cycle-candidate.v1"||!gateSha(input.frozenSourceOriginalSha256)||typeof input.flightInstanceId!=="string"||!/^[A-Za-z0-9_.:|-]{5,200}$/.test(input.flightInstanceId)||!Object.hasOwn(gateOffsets,input.horizon)||!input.scheduled||!input.outcome)throw Error("UV022_GATEOUT_SCOPE");
- const s=input.scheduled,o=input.outcome;
+// Snapshot exact ordinary data records before reading any milestone fields.
+// Hidden contents, getters, symbols or a changing prototype cannot supply
+// scientific evidence. These are candidate-only assertions; a protected
+// rights/identity reviewer still owns independent authenticity and tiering.
+const gateRecord=(value,keys)=>{
+ try{
+  if(!value||typeof value!=="object"||Array.isArray(value)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(value))||
+   Reflect.ownKeys(value).length!==keys.length)return null;
+  const result={};
+  for(const key of keys){
+   const d=Object.getOwnPropertyDescriptor(value,key);
+   if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return null;
+   Object.defineProperty(result,key,{value:d.value,enumerable:true});
+  }
+  return Object.keys(value).length===keys.length?Object.freeze(result):null;
+ }catch{return null}
+};
+const gateInputFields=["schema","frozenSourceOriginalSha256","flightInstanceId","horizon","selectedNativeTUtc","preIssuedAtUtc","originalSourceAvailableAtUtc","operatingLegIdentityExternallyVerified","scheduled","outcome"];
+const gateScheduledFields=["utc","milestone","externallyVerifiedGateOutMeaning","evidenceSha256"];
+const gateOutcomeFields=["operation","event","actualUtc","firstAvailableAtUtc","externallyVerifiedActualOnly","evidenceSha256","recoveryGraceElapsed"];
+export function assessPhysicalGateOut(candidate){
+ const input=gateRecord(candidate,gateInputFields);
+ if(!input)throw Error("UV022_GATEOUT_SHAPE");
+ const s=gateRecord(input.scheduled,gateScheduledFields),o=gateRecord(input.outcome,gateOutcomeFields);
+ if(!s||!o)throw Error("UV022_GATEOUT_SHAPE");
+ if(input.schema!=="v39.phase5.amendment-e-gateout-first-cycle-candidate.v1"||!gateSha(input.frozenSourceOriginalSha256)||typeof input.flightInstanceId!=="string"||!/^[A-Za-z0-9_.:|-]{5,200}$/.test(input.flightInstanceId)||!Object.hasOwn(gateOffsets,input.horizon))throw Error("UV022_GATEOUT_SCOPE");
  if(typeof input.operatingLegIdentityExternallyVerified!=="boolean"||typeof s.externallyVerifiedGateOutMeaning!=="boolean"||typeof o.externallyVerifiedActualOnly!=="boolean"||typeof o.recoveryGraceElapsed!=="boolean"||!["SCHEDULED_GATE_OUT","GENERAL_SCHEDULED_DEPARTURE","SCHEDULED_WHEELS_OFF","UNKNOWN"].includes(s.milestone)||!["OPERATED","CONFIRMED_CANCELLED","UNKNOWN"].includes(o.operation)||!["ACTUAL_GATE_OUT","ACTUAL_WHEELS_OFF","ADSBLOL_TAKEOFF_PROXY","ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE","NO_EVENT"].includes(o.event)||(s.evidenceSha256!==null&&!gateSha(s.evidenceSha256))||(o.evidenceSha256!==null&&!gateSha(o.evidenceSha256)))throw Error("UV022_GATEOUT_EVIDENCE");
  const native=gateClock(input.selectedNativeTUtc),issued=gateClock(input.preIssuedAtUtc),available=gateClock(input.originalSourceAvailableAtUtc),cutoff=native-gateOffsets[input.horizon];
  // PRE is admissible only strictly before its immutable scientific cutoff.
