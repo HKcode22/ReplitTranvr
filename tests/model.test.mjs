@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { csvFields,normalizeFlight,indexes,datePartitions,fit,evaluate,loadPublicCsv } from '../server/ml/model.mjs';
+import { calibrationAudit,thresholdAudit,subgroupAudit,dayBlockBrierInterval } from '../server/ml/audit.mjs';
 
 test('CSV quoting and predeparture schedule-only features',()=>{
  assert.deepEqual(csvFields('A,"B, C","D""E"'),['A','B, C','D"E']);
@@ -13,6 +14,9 @@ test('CSV quoting and predeparture schedule-only features',()=>{
  assert.equal(normalizeFlight({FlightDate:'2026-01-10',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'615',Cancelled:'0'}).label,null);
  assert.equal(normalizeFlight({FlightDate:'2026-01-10',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'615',Cancelled:'1'}).label,1);
  assert.ok(indexes(r.tokens).every(i=>i>=0&&i<8192));
+ assert.equal(normalizeFlight({FlightDate:'2026-01-10',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'0615',Cancelled:'',DepDel15:'0'}).label,null,
+  'missing cancellation status cannot be labeled negative');
+ assert.equal(normalizeFlight({FlightDate:'2026-01-10',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'0615',Cancelled:'0',DepDel15:'0'}).label,0);
 });
 test('chronological split never mixes same calendar day or leaks outcomes',()=>{
  const rows=[];
@@ -42,6 +46,12 @@ test('end to end trains offline and keeps test sealed unless explicitly requeste
   execFileSync(process.execPath,['scripts/train.mjs','--out',out,'--sample','1','--max-rows','2000',csv],{cwd:process.cwd(),stdio:'pipe'});
   const manifest=JSON.parse(readFileSync(join(out,'manifest.json'),'utf8'));
   assert.equal(manifest.sealedTest,true);assert.equal(manifest.metrics.test,undefined);
+  assert.equal(manifest.partitionCounts.test.positives,'SEALED',
+    'Must not publish protected test label distribution');
+  assert.ok(manifest.scientificAudit.calibration.expectedCalibrationError>=0);
+  assert.ok(manifest.scientificAudit.thresholdTradeoffs.length===4);
+  assert.equal(manifest.scientificAudit.customerReady,false);
+  assert.equal(manifest.scientificAudit.dayBlockBrier.status,'DESCRIPTIVE');
   assert.ok(Number.isFinite(manifest.metrics.naiveBaseline.brier));
   assert.ok(Number.isFinite(manifest.metrics.comparison.brierImprovement));
   assert.equal(manifest.metrics.naiveBaseline.method,'constant training-partition positive prevalence');

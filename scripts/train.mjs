@@ -3,6 +3,7 @@
 import { writeFileSync,mkdirSync } from 'node:fs';
 import { resolve,join } from 'node:path';
 import { MODEL_SCHEMA,DIMENSIONS,loadPublicCsv,datePartitions,fit,evaluate } from '../server/ml/model.mjs';
+import { validationAudit } from '../server/ml/audit.mjs';
 
 function usage(){throw new Error('Usage: node scripts/train.mjs --out DIR [--sample 0.2] [--max-rows 150000] [--unseal-test] FILE.csv [FILE2.csv ...]');}
 const args=process.argv.slice(2);let out=null,sample=.2,maxRows=150000,unseal=false;const csv=[];
@@ -23,6 +24,7 @@ if(partitions.validation.length<2||partitions.train.length<20)throw new Error('I
 const weights=fit(partitions.train);
 const train=evaluate(partitions.train,weights);
 const validation=evaluate(partitions.validation,weights);
+const scientific=validationAudit(partitions.validation,weights,partitions.train);
 const pTrain=train.prevalence, pValidation=validation.prevalence;
 const naive={
  method:'constant training-partition positive prevalence', probability:pTrain,
@@ -45,12 +47,18 @@ const manifest={
  excludedLeakyFeatures:['DepDelay','DepDel15','Cancelled','ActualDepTime','WheelsOff','DepTime','ArrDelay','postdeparture conditions'],
  asOfLimitation:'BTS published historical scheduled fields are not archived prediction-time snapshots',
  split:'Chronological dates; 20/31 train, 5/31 validation, 6/31 reserved test; all flights on a day in one split',
- boundaries,partitionCounts:Object.fromEntries(Object.entries(partitions).map(([k,v])=>[k,{rows:v.length,positives:v.reduce((s,x)=>s+x.label,0)}])),
- audit,sources,metrics:{train,validation,naiveBaseline:naive,comparison},
+ boundaries,
+ // Protected test labels MUST NOT be disclosed merely by manifest generation.
+ partitionCounts:{
+  train:{rows:partitions.train.length,positives:partitions.train.reduce((s,x)=>s+x.label,0)},
+  validation:{rows:partitions.validation.length,positives:partitions.validation.reduce((s,x)=>s+x.label,0)},
+  test:unseal?{rows:partitions.test.length,positives:partitions.test.reduce((s,x)=>s+x.label,0)}:{rows:partitions.test.length,positives:'SEALED'}
+ },
+ audit,sources,modelCodeSha:process.env.GITHUB_SHA||null, scientificAudit:scientific,metrics:{train,validation,naiveBaseline:naive,comparison},
  sealedTest:!unseal,
  ...(unseal?{test:evaluate(partitions.test,weights)}:{test:'NOT EVALUATED; reserved for declared final assessment'})
 };
 mkdirSync(out,{recursive:true});
 writeFileSync(join(out,'model.json'),JSON.stringify({schema:MODEL_SCHEMA,dimensions:DIMENSIONS,weights},null,0));
 writeFileSync(join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
-console.log(JSON.stringify({out:resolve(out),audit,counts:manifest.partitionCounts,validation,naiveBaseline:naive,comparison, sealedTest:!unseal},null,2));
+console.log(JSON.stringify({out:resolve(out),audit,counts:manifest.partitionCounts,validation,naiveBaseline:naive,comparison,calibration:scientific.calibration,dayBlockBrier:scientific.dayBlockBrier, sealedTest:!unseal},null,2));

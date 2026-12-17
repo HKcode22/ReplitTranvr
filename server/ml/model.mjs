@@ -5,7 +5,6 @@ import readline from 'node:readline';
 
 export const MODEL_SCHEMA = 'travnr-public-bts-static-v1';
 export const DIMENSIONS = 8192;
-const DAY_MS = 86400000;
 
 export function csvFields(line) {
   const out = []; let field = ''; let quoted = false;
@@ -53,9 +52,12 @@ export function normalizeFlight(raw) {
   // disruption proxy: cancelled OR gate-departure delay >= 15 minutes.
   // Missing outcomes are NEVER converted to on-time negatives.
   let label = null;
-  if (cancel === 1) label = 1;
-  else if (dep15 !== null) label = dep15;
-  else if (value(r,'DepDelay') !== '' && Number.isFinite(depDelay)) label = Number(depDelay >= 15);
+  // A negative is known only when cancellation is explicitly 0.
+  // An unknown cancellation field must NOT be interpreted as an on-time flight.
+  if (cancel === 1 || dep15 === 1) label = 1;
+  else if (cancel === 0 && dep15 === 0) label = 0;
+  else if (cancel === 0 && value(r,'DepDelay') !== '' && Number.isFinite(depDelay))
+    label = Number(depDelay >= 15);
   const day = new Date(flightDate + 'T00:00:00Z');
   const dow = day.getUTCDay();
   const month = day.getUTCMonth() + 1;
