@@ -19,6 +19,9 @@ From the repository root in an internet-enabled Replit shell with Python 3 and N
     node --test pilot/test-pilot.mjs
     node pilot/train.mjs --out pilot-artifacts --sample 0.2 pilot-data/bts_2026_07.csv pilot-data/bts_2026_08.csv pilot-data/bts_2026_09.csv pilot-data/bts_2026_10.csv
     node pilot/score.mjs pilot-artifacts/model.json pilot/example-flight.json
+    node pilot/demo-server.mjs --model pilot-artifacts/model.json
+
+Then open http://127.0.0.1:8787 for an **offline, local-only** advisor preview. To expose the demo outside localhost, set a strong `PILOT_DEMO_TOKEN` (24+ characters), then start with `--host 0.0.0.0` and enter that token in the preview. The server accepts **only anonymous schedule fields**, stores no requests and makes no airline/GDS calls.
 
 The output will write pilot-artifacts/model.json and pilot-artifacts/manifest.json locally; do **not** commit raw CSVs, traveler data or the binary/sensitive artifact to GitHub. To evaluate protected test one time, use --unseal-test with the same inputs only after acceptance criteria and model configuration are frozen. No provider or paid calls are made by these tools.
 

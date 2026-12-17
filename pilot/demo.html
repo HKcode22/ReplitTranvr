@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Travnr | Offline pilot preview</title>
+<style>
+:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#15283a;background:#f4f7fa}
+main{max-width:740px;margin:3rem auto;padding:0 1rem}
+header{border-bottom:1px solid #dce5ef;margin-bottom:1.4rem;padding-bottom:1rem}
+small,.muted{color:#64748b}
+section{background:white;border:1px solid #d9e2ec;border-radius:13px;padding:1.35rem;margin:1rem 0}
+h1{font-size:1.7rem;margin:0 0 .5rem}h2{font-size:1.05rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.9rem}
+label{display:block;font-weight:600;font-size:.85rem;margin-bottom:.25rem}
+input{box-sizing:border-box;width:100%;padding:.7rem;border:1px solid #b6c6d7;border-radius:7px;font:inherit}
+button{background:#144e83;color:white;border:0;padding:.8rem 1.2rem;border-radius:8px;font:inherit;cursor:pointer}
+.output{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f9;padding:1rem;border-radius:8px}
+strong.risk{font-size:2rem}
+</style></head><body><main><header><h1>Travnr / Flight-risk pilot</h1>
+<div class="muted">Offline historical model · Advisor-assisted · No live flight status or booking</div></header>
+<section><h2>Anonymous sample itinerary</h2>
+<form id="form"><div class="grid">
+<div><label for="date">Departure date</label><input id="date" type="date" value="2026-12-17" required></div>
+<div><label for="carrier">Airline code</label><input id="carrier" value="AA" maxlength="3" required></div>
+<div><label for="origin">Origin IATA</label><input id="origin" value="STL" maxlength="3" required></div>
+<div><label for="dest">Destination IATA</label><input id="dest" value="BOS" maxlength="3" required></div>
+<div><label for="time">Scheduled local HHMM</label><input id="time" value="0615" maxlength="4" required></div>
+<div><label for="distance">Miles</label><input id="distance" type="number" value="1031" min="0" required></div>
+<div><label for="alternative">Proposed airline, optional</label><input id="alternative" value="DL" maxlength="3"></div>
+<div><label for="secret">Preview token (only if remote)</label><input id="secret" type="password" autocomplete="off"></div>
+</div><p><label><input id="waiver" type="checkbox" style="width:auto"> Waiver independently checked (demo input only)</label></p>
+<button type="submit">Analyze (experimental)</button></form></section>
+<section id="result" hidden aria-live="polite"><h2>Advisor report</h2><div id="score"></div><div id="details" class="output"></div></section>
+<section><strong>Important:</strong> Probability is a retrospective US-domestic baseline, not a validated live prediction. Verify airline waivers, fare rules, availability and corporate policy directly. Never automatically rebook.</section>
+</main><script>
+const get=id=>document.getElementById(id);
+get('form').addEventListener('submit',async event=>{
+ event.preventDefault();
+ const body={FlightDate:get('date').value,Reporting_Airline:get('carrier').value.trim().toUpperCase(),
+ Origin:get('origin').value.trim().toUpperCase(),Dest:get('dest').value.trim().toUpperCase(),
+ CRSDepTime:get('time').value.trim(),Distance:get('distance').value,waiverVerified:get('waiver').checked,
+ proposedCarrier:get('alternative').value.trim().toUpperCase()||undefined};
+ get('result').hidden=false;get('score').textContent='Checking input...';get('details').textContent='';
+ try{
+ const response=await fetch('/score',{method:'POST',headers:{'content-type':'application/json',...(get('secret').value?{'authorization':'Bearer '+get('secret').value}:{})},body:JSON.stringify(body)});
+ const data=await response.json();
+ if(!response.ok)throw new Error(data.error||'Request failed');
+ get('score').textContent=(data.riskProbability*100).toFixed(1)+'% · '+data.riskBand+' (historical proxy)';
+ get('details').textContent='Action: '+data.alert+'\nWaiver: '+data.policy.airlineWaiver+
+ '\nTicket: '+data.policy.crossAirline+'\nChange cost: '+data.policy.changeCost+
+ '\nCorporate policy: '+data.policy.corporatePolicy+'\n'+data.limitations;
+ }catch(error){get('score').textContent='Unable to score';get('details').textContent=String(error.message);}
+});
+</script></body></html>
