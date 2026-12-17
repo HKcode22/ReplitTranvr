@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -304,4 +304,43 @@ test("F026/S005/S014: optional unavailable supplemental reader never vetoes a ve
  assert.equal(r.status,"PRE_TICK_COMPLETE");assert.equal(r.scientificPreVerified,undefined);
  assert.equal(r.verified,1);assert.equal(r.optionalSupplementalReaderUnavailable,1);
  assert.deepEqual(inspected,["55"]);
+});
+
+test("F026/S012/S014: proof-mismatched optional weather falls back to lawful missingness without second source/claim/write",()=>{
+ const claim={flightInstanceId:"leg:scientific-fixture",manifestSha256:"a".repeat(64),rightsSha256:"b".repeat(64),
+  queryDigestSha256:"c".repeat(64),sourceResponseSha256:"d".repeat(64),
+  populationQueryId:"e0000000-0000-4000-8000-000000000001",horizon:"T-6h",
+  selectedNativeTUtc:"2026-12-17T12:00:00.000Z",cutoffUtc:"2026-12-17T06:00:00.000Z",
+  sourceExpiresAtUtc:"2026-12-18T06:00:00.000Z"};
+ const stamp="2026-12-17T05:30:00.000Z",calls=[];
+ const base={featureName:"origin_icao",value:"WSSS",source:"AERODATABOX_FIDS"},
+  supplement={featureName:"origin_metar_wind_kt",value:42,source:"NOAA_METAR"},
+  missing={featureName:"origin_metar_wind_kt",value:null,source:null};
+ const prepared={buildAt(at,_claim,omit)=>{calls.push(omit);return {
+  scope:{...claim,issuedAtUtc:at},
+  features:[base,omit?missing:supplement]
+ }}};
+ const proof={bindFeatures:(features)=>{
+  if(features[1].value!==null)throw Error("UV022_PRE_FIELD_PROOF_SELECTED_VALUE_DRIFT");
+  return {separatelyVerifiedFields:["origin_icao"]};
+ }};
+ const safe=selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:stamp,optionalReceived:true});
+ assert.equal(safe.optionalOmitted,true);assert.deepEqual(calls,[false,true]);
+ assert.equal(safe.material.features[0],base);assert.equal(safe.material.features[1],missing);
+ assert.deepEqual(safe.verifiedFields,{separatelyVerifiedFields:["origin_icao"]});
+ assert.throws(()=>selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:stamp}),/SELECTED_VALUE_DRIFT/);
+ assert.deepEqual(calls,[false,true,false]);
+});
+test("F026/F048: optional fallback cannot mask base proof drift or changed member scope",()=>{
+ const claim={flightInstanceId:"leg:base",sourceExpiresAtUtc:"2026-12-18T06:00:00.000Z"},time="2026-12-17T05:30:00.000Z";
+ let attempts=0;
+ const prepared={buildAt:(at,_claim,omit)=>{attempts++;return {
+  scope:{...claim,issuedAtUtc:at},
+  features:[{featureName:"origin_icao",value:"BAD",source:"AERODATABOX_FIDS"}]
+ }}};
+ const proof={bindFeatures:()=>{throw Error("UV022_PRE_FIELD_PROOF_SELECTED_VALUE_DRIFT")}};
+ assert.throws(()=>selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:time,optionalReceived:true}),/SELECTED_VALUE_DRIFT/);
+ assert.equal(attempts,2,"base drift remains a hold after exactly one optional-only fallback");
+ const wrong={buildAt:(at,_claim,omit)=>({scope:{...claim,flightInstanceId:"foreign",issuedAtUtc:at},features:[]})};
+ assert.throws(()=>selectProofBoundPreMaterial({prepared:wrong,proof,claim,issuedAtUtc:time,optionalReceived:true}),/MATERIAL_CLAIM_BINDING/);
 });

@@ -776,10 +776,10 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
  }
  function preparedBaseMaterial(scope,draft,observed,lease,plannedRequestMs,sourceEvidence,supplemental=[]){
   const cutoff=utc(scope.cutoffUtc),expiry=utc(scope.sourceExpiresAtUtc);
-  const result={observedAtUtc:new Date(observed).toISOString(),plannedRequestMs,buildAt(issuedAtUtc){
+  const result={observedAtUtc:new Date(observed).toISOString(),plannedRequestMs,buildAt(issuedAtUtc,_claim,omitOptional=false){
    const issued=utc(issuedAtUtc);
    if(issued<observed||issued+2000>=Math.min(cutoff,expiry,lease))fail("PRE_MATERIAL_CLOCK");
-   const selection=selectBoundPreFeatures({memberKey:scope.flightInstanceId,horizon:scope.horizon,selectedNativeTUtc:scope.selectedNativeTUtc,cutoffUtc:scope.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:scope.sourceResponseSha256,supplemental});
+   const selection=selectBoundPreFeatures({memberKey:scope.flightInstanceId,horizon:scope.horizon,selectedNativeTUtc:scope.selectedNativeTUtc,cutoffUtc:scope.cutoffUtc,issuedAtUtc,sourceDraft:draft,sourceRecordId:scope.sourceResponseSha256,supplemental:omitOptional?[]:supplemental});
    return {scope:{...scope,issuedAtUtc},features:selection.features};
   }};
   Object.defineProperty(result,"privateSourceEvidence",{value:Object.freeze({...sourceEvidence}),enumerable:false});return Object.freeze(result);

@@ -248,7 +248,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // Verify the exact source-derived selection BEFORE durable write-start.
    // An independently signed but nonmatching field is a known review hold,
    // not an unknown scientific write. Rebind again at the actual issue clock.
-   try{need(utc(prepared.observedAtUtc)+2000<reviewUntil,"REVIEW_EXPIRED");const m=prepared.buildAt(prepared.observedAtUtc);matchMaterial(claim,m.scope);proof.bindFeatures(m.features,prepared.observedAtUtc,claim.sourceExpiresAtUtc);}catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
+   try{
+    need(utc(prepared.observedAtUtc)+2000<reviewUntil,"REVIEW_EXPIRED");
+    selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:prepared.observedAtUtc,optionalReceived:supplemental.length>0});
+   }catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
    try{if(!await current()||await liveAdmission(claim)!==true||signal.aborted)return hold("HOLD_REVIEW_SCOPE")}
    catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}
    // Once the start call may have run, never call it or the writer again
@@ -265,9 +268,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    try{receipt=await tx(false,async(c,now)=>{
     if(signal.aborted||now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),reviewUntil))throw Error("PRE_WINDOW_CLOSED");
     const issuedAtUtc=iso(one(await c.query("SELECT clock_timestamp() AS now")).now);
-    const material=await prepared.buildAt(issuedAtUtc,claim);
-    matchMaterial(claim,material.scope);need(material.scope.issuedAtUtc===issuedAtUtc,"ISSUE_CLOCK");
-    const verifiedFields=proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc);
+    const {material,verifiedFields}=selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,optionalReceived:supplemental.length>0});
     const receipt=await writeClaimedCanonicalPreInTransaction(c,{scope:material.scope,features:material.features,...verifiedFields,policy,claim});
     need(utc(receipt.beforeCommitAtUtc)+2000<reviewUntil,"PROOF_COMMIT_WINDOW");return receipt;
    })}catch{return hold("PRE_COMMIT_UNKNOWN_NO_REPLAY")}
@@ -338,6 +339,26 @@ export function isIndependentPreflightOnlyHold(report){
 
 // Connect to the existing independent lane supervisor: one fresh bounded
 // roster per wake, per-member isolation, no new scheduler or database queue.
+
+// Preserve an eligible base PRE when an optional, independently reviewed
+// supplement is stale/conflicting at the actual issue clock. No extra source
+// read, durable claim, provider call, or second writer. The signed proof still
+// authenticates every observed value; FIDS/base proof drift remains a hold.
+export function selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,optionalReceived=false}){
+ need(typeof prepared?.buildAt==="function"&&typeof proof?.bindFeatures==="function"&&
+  typeof issuedAtUtc==="string"&&claim&&typeof claim==="object","PROOF_MATERIAL_SCOPE");
+ const check=omitOptional=>{
+  const material=prepared.buildAt(issuedAtUtc,claim,omitOptional);
+  matchMaterial(claim,material.scope);
+  need(material.scope.issuedAtUtc===issuedAtUtc,"PROOF_MATERIAL_CLOCK");
+  const verified=proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc);
+  return {material,verifiedFields:verified,optionalOmitted:omitOptional};
+ };
+ try{return check(false)}catch(error){
+  if(!optionalReceived||!["UV022_PRE_FIELD_PROOF_SELECTED_VALUE_DRIFT","UV022_PRE_FIELD_PROOF_UNREVIEWED_SUPPLEMENTAL"].includes(error?.message))throw error;
+  return check(true);
+ }
+}
 export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal}){
  need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof signal?.aborted==="boolean","TICK_SCOPE");
  let active=false;
