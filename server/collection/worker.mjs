@@ -328,15 +328,39 @@ export function runPostWorker(config){return runScientificWorker("POST",config)}
 // authenticated adapters, timing/pacing configuration and shutdown signal.
 export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,signal)=>sleep(ms,undefined,{signal})}){
  if(!lanes||typeof lanes!=="object"||Array.isArray(lanes)||!signal||typeof signal.aborted!=="boolean"||typeof report!=="function"||typeof wait!=="function")throw Error("INVALID_COLLECTOR_CONFIG");
- const names=Object.keys(lanes);
- if(!names.length||names.some(n=>!["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"].includes(n)))throw Error("INVALID_COLLECTOR_LANES");
+ // Resolve the whole admitted run plan synchronously, before the first
+ // microtask can start a paid SOURCE, PRE, POST or deletion callback. The
+ // one-wake supervisor already pins its actors; the continuous supervisor
+ // must enforce the same immutable execution boundary. Getters, symbols,
+ // inherited/hidden lanes and post-admission retargeting are not authority.
+ const allowed=new Set(["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
+ let names,admitted;
+ try{
+  if(![Object.prototype,null].includes(Object.getPrototypeOf(lanes)))throw Error("PLAN");
+  names=Reflect.ownKeys(lanes);
+  if(!names.length||names.some(n=>typeof n!=="string"||!allowed.has(n)))throw Error("LANES");
+  admitted=Object.create(null);
+  for(const name of names){
+   const lane=Object.getOwnPropertyDescriptor(lanes,name);
+   if(!lane?.enumerable||!Object.hasOwn(lane,"value"))throw Error("LANE");
+   const config=lane.value;
+   if(!config||typeof config!=="object"||Array.isArray(config)||
+      ![Object.prototype,null].includes(Object.getPrototypeOf(config)))throw Error("CONFIG");
+   const tick=Object.getOwnPropertyDescriptor(config,"tick");
+   const cadence=Object.getOwnPropertyDescriptor(config,"intervalMs");
+   if(!tick?.enumerable||!Object.hasOwn(tick,"value")||typeof tick.value!=="function"||
+      !cadence?.enumerable||!Object.hasOwn(cadence,"value")||
+      !positive(cadence.value)||cadence.value>2147483647)throw Error("ENTRY");
+   admitted[name]=Object.freeze({tick:tick.value,intervalMs:cadence.value});
+  }
+ }catch{throw Error("INVALID_COLLECTOR_LANES")}
  // Private expiry cannot race primary cleanup or start on a stale
  // primary census. The one-wake owner uses the same exact predicate.
  // Other lanes retain independent progress and their original cadence.
  let latestPrimary=null,primaryInFlight=false,privateInFlight=false;
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
-  const cfg=lanes[name];
-  let tick=cfg?.tick;
+  const cfg=admitted[name];
+  let tick=cfg.tick;
   if(name==="PRIMARY_RETENTION"&&typeof tick==="function"){
    const original=tick;
    tick=async()=>{
@@ -373,7 +397,7 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
     finally{privateInFlight=false}
    };
   }
-  return runLaneLoop({tick,intervalMs:cfg?.intervalMs,signal,wait,report:result=>report(name,result)});
+  return runLaneLoop({tick,intervalMs:cfg.intervalMs,signal,wait,report:result=>report(name,result)});
  })));
  return Object.fromEntries(names.map((name,i)=>[name,completed[i].status==="fulfilled"?completed[i].value:{status:"LANE_FAILED_RECONCILIATION_REQUIRED"}]));
 }
