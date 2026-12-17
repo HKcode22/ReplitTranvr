@@ -168,10 +168,15 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
   need(!withFragments||typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
   const fragmentReader=withFragments?ports.get("FRAGMENT_READER"):undefined,bundleReader=withBundles?ports.get("BUNDLE_READER"):undefined,expectedLogin=withFragments?ports.expectedLogin("FRAGMENT_READER"):undefined;
   need(!withFragments||!withBundles||fragmentReader!==bundleReader,"RESEARCH_INVENTORY_ACTORS");
-  const {policy,conditionalPolicySha256,assertCommissioned}=input,admit=combined(ports,names,assertCommissioned);
+  const {policy,conditionalPolicySha256,assertCommissioned}=input;
+  // Keep common owner admission separate from each restricted reader catalog.
+  // One unavailable reader must not veto the other independently valid QA.
+  need(typeof assertCommissioned==="function","RESEARCH_INVENTORY_ADMISSION");
+  const assertFragmentCommissioned=withFragments?()=>ports.commission(["FRAGMENT_READER"]):undefined;
+  const assertBundleCommissioned=withBundles?()=>ports.commission(["BUNDLE_READER"]):undefined;
   return async x=>{
    need(only(x,["references","entries"])&&Array.isArray(x.references)&&Array.isArray(x.entries)&&(x.references.length>0)===withFragments&&(x.entries.length>0)===withBundles&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
-   return auditRetainedResearch({fragmentReader,bundleReader,expectedLogin,policy,references:x.references,entries:x.entries,conditionalPolicySha256,assertCommissioned:admit,signal});
+   return auditRetainedResearch({fragmentReader,bundleReader,expectedLogin,policy,references:x.references,entries:x.entries,conditionalPolicySha256,assertCommissioned,assertFragmentCommissioned,assertBundleCommissioned,signal});
   };
  }
  if(mode==="ISSUE_DETACHED_PRE_ATTESTATION"){

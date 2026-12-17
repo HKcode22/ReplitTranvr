@@ -677,7 +677,7 @@ export function previewOfflineConditionalResearchCandidate({policy,entries,condi
 // tables. Missing exact pins remain explicit, and verified partial rows
 // survive missing outcomes. This is not a whole-study or atomic cross-role
 // snapshot, nor an approved dataset/release or target qualification.
-export async function auditRetainedResearch({fragmentReader,expectedLogin,bundleReader,policy,references,entries,conditionalPolicySha256,assertCommissioned,signal}){
+export async function auditRetainedResearch({fragmentReader,expectedLogin,bundleReader,policy,references,entries,conditionalPolicySha256,assertCommissioned,assertFragmentCommissioned,assertBundleCommissioned,signal}){
  need(policies.has(policy)&&Array.isArray(references)&&references.length<=96&&Array.isArray(entries)&&entries.length<=96&&references.length+entries.length>0&&sha(conditionalPolicySha256)&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","RESEARCH_INVENTORY_SCOPE");
  canonicalResearchBytes({references,entries});
  const refs=structuredClone(references);
@@ -685,13 +685,16 @@ export async function auditRetainedResearch({fragmentReader,expectedLogin,bundle
  need((refs.length===0||typeof fragmentReader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120")&&(entries.length===0||typeof bundleReader?.connect==="function")&&(!refs.length||!entries.length||fragmentReader!==bundleReader),"RESEARCH_INVENTORY_ACTORS");
  const selected=entries.length?selectRetainedConditionalEntries(policy,entries,conditionalPolicySha256):[];
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
+ need([assertFragmentCommissioned,assertBundleCommissioned].every(f=>f===undefined||typeof f==="function"),"RESEARCH_INVENTORY_ROLE_SCOPE");
+ const roleAdmission=check=>async()=>await admitted()&&(check===undefined||await check()===true)&&await admitted();
+ const fragmentAdmitted=roleAdmission(assertFragmentCommissioned),bundleAdmitted=roleAdmission(assertBundleCommissioned);
  need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
  let fragments=[],bundles=[],observedAtUtc=null,missingFragments=0,rejectedFragments=0,missingBundles=0;
  let fragmentReadbackUnverified=false,bundleReadbackUnverified=false,fragmentFailure;
  if(refs.length){
   try{
-   const r=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin,policy,references:refs,assertCommissioned:admitted,signal});
-   need(r.status!=="RETAINED_FRAGMENT_HOLD"&&typeof r.observedAtUtc==="string"&&await admitted(),"RESEARCH_INVENTORY_FRAGMENT_HOLD");
+   const r=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin,policy,references:refs,assertCommissioned:fragmentAdmitted,signal});
+   need(r.status!=="RETAINED_FRAGMENT_HOLD"&&typeof r.observedAtUtc==="string"&&await fragmentAdmitted(),"RESEARCH_INVENTORY_FRAGMENT_HOLD");
    fragments=r.privateFragments;missingFragments=r.missing;rejectedFragments=r.rejected;observedAtUtc=r.observedAtUtc;
   }catch(error){
    // A failed PRE reader is not an empty study. Continue only to an
@@ -702,14 +705,14 @@ export async function auditRetainedResearch({fragmentReader,expectedLogin,bundle
  }
  if(selected.length){
   let r;
-  try{r=await readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:admitted,signal})}
+  try{r=await readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:bundleAdmitted,signal})}
   catch(error){
    // Packet B PRE was already independently committed and read back.
    // A failed POST/bundle role must not erase lawful PRE QA evidence.
    // Do NOT downgrade revoked admission, cancellation or an outcome-only
    // inventory failure to an empty-success receipt.
    if(!fragments.length||!await admitted())throw error;
-   missingBundles=selected.length;bundleReadbackUnverified=true;
+   bundleReadbackUnverified=true;
   }
   if(r){
    need(observedAtUtc===null||clock(r.observedAtUtc)>=clock(observedAtUtc)&&clock(r.observedAtUtc)-clock(observedAtUtc)<=120000,"RESEARCH_INVENTORY_CLOCK");
@@ -721,7 +724,7 @@ export async function auditRetainedResearch({fragmentReader,expectedLogin,bundle
  if(fragmentReadbackUnverified&&!bundles.length)throw fragmentFailure;
  const out=auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc});
  const partial=missingFragments+rejectedFragments+missingBundles>0||fragmentReadbackUnverified||bundleReadbackUnverified;
- return freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,unverifiedFragmentPins:fragmentReadbackUnverified?refs.length:0,fragmentReadbackUnverified,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,bundleReadbackUnverified,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});
+ return freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,unverifiedFragmentPins:fragmentReadbackUnverified?refs.length:0,fragmentReadbackUnverified,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,unverifiedBundlePins:bundleReadbackUnverified?selected.length:0,bundleReadbackUnverified,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});
 }
 
 // This is the existing protected caller's storage boundary. It receives a

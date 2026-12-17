@@ -7,6 +7,7 @@ import {join} from "node:path";
 import {spawnSync} from "node:child_process";
 import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,prepareRetainedConditionalResearchCandidate,previewOfflineConditionalResearchCandidate,validateCanonicalConditionalBundle,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
+import {bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 const target=h("qa conditional policy");
 const frag=(day,horizon="T-6h",group=randomUUID())=>{const s=scope(horizon,day);return stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),group)};
 const solo=(f,value=0,targetSha=target)=>buildStandaloneConditionalBundle(policy,f,{policySha256:targetSha,reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre"),postReceiptSha256:h("post"),preCommitReceiptSha256:h("commit"),committedPostScopeSha256:h("scope"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing"),originalPacketSha256:f.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value}).bundle;
@@ -50,12 +51,16 @@ test("P7-0 executable verifies exact input and refuses drift or provider credent
   const env={...process.env,DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",AERODATABOX_API_KEY:"",RAPIDAPI_KEY:"",AERODATABOX_WEBHOOK_SECRET:""};
   const args=["scripts/uv022-research-qa.mjs","--offline",path,h(input),researchDigest(cfg.review),target];
   const ok=spawnSync(process.execPath,args,{encoding:"utf8",env});
-  assert.equal(ok.status,0,ok.stderr);const out=JSON.parse(ok.stdout);assert.equal(out.conditionalEnvelopeRows,1);assert.equal(out.trainingAuthorized,false);
+  assert.equal(ok.status,0,ok.stderr);const out=JSON.parse(ok.stdout);assert.equal(out.conditionalEnvelopeRows,1);assert.equal(out.trainingAuthorized,false);assert.equal(out.offlineOnly,true);assert.equal(out.storageReadbackVerified,false);
   assert.ok(!ok.stdout.includes(f.groupId));
   const wrong=spawnSync(process.execPath,[...args.slice(0,3),h("wrong"),...args.slice(4)],{encoding:"utf8",env});
   assert.equal(wrong.status,2);assert.equal(wrong.stdout,"");
   const paid=spawnSync(process.execPath,args,{encoding:"utf8",env:{...env,AERODATABOX_API_KEY:"do-not-echo"}});
   assert.equal(paid.status,2);assert.ok(!paid.stderr.includes("do-not-echo"));
+  for(const key of ["UV022_PROTECTED_ROLE_PLAN_BASE64","P6_PHASE7_BUNDLE_READER_DSN","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64"]){
+   const protectedRun=spawnSync(process.execPath,args,{encoding:"utf8",env:{...env,[key]:"private-fixture"}});
+   assert.equal(protectedRun.status,2);assert.equal(protectedRun.stdout,"");assert.ok(!protectedRun.stderr.includes("private-fixture"));
+  }
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
 
@@ -177,6 +182,39 @@ test("P7-0 F042/S014: independently verified retained outcome survives PRE-reade
  assert.equal(report.fragmentReadbackUnverified,true);assert.equal(report.unverifiedFragmentPins,1);assert.equal(report.missingFragments,0);
  assert.equal(report.readbackBundles,1);assert.equal(report.conditionalEnvelopeRows,1);assert.equal(report.storageReadbackVerified,false);
  assert.equal(report.datasetReleaseAuthorized,false);assert.equal(report.trainingAuthorized,false);assert.equal(report.physicalGateOutLabels,0);
+ const commissions=[];
+ const protectedRead=bindProtectedConditionalBundleRole({
+  get:n=>n==="FRAGMENT_READER"?fragmentReader:bundleReader,
+  expectedLogin:()=>args.expectedLogin,
+  commission:async names=>{commissions.push([...names]);return names.length===1&&names[0]==="BUNDLE_READER"}
+ },"AUDIT_RETAINED_RESEARCH",{policy,conditionalPolicySha256:target,inventoryScope:"JOINT",assertCommissioned:async()=>true},args.signal);
+ const partial=await protectedRead({references:[reference],entries:[entry]});
+ assert.equal(partial.readbackBundles,1);assert.equal(partial.unverifiedFragmentPins,1);
+ assert.equal(preOpens,1);assert.equal(bundleOpens,2);
+ assert.ok(commissions.every(x=>x.length===1));assert.ok(commissions.some(x=>x[0]==="FRAGMENT_READER"));assert.ok(commissions.some(x=>x[0]==="BUNDLE_READER"));
  missing=true;
  await assert.rejects(auditRetainedResearch(args),/fixture PRE reader unavailable/);
+});
+
+test("P7-0: unavailable bundle catalog remains unverified rather than falsely missing; shared owner revocation still denies",async()=>{
+ const f=frag(20),row=f.packet.rows[0],reference={rowId:row.releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:row.horizon};
+ const entry={bundle:solo(f,1),approvalSha256:h("bundle approval")};
+ const retained={row_id:row.releaseRowId,group_id:f.groupId,horizon:row.horizon,cohort_bucket:row.cohortBucket,split:row.split,contract_sha256:f.contractSha256,profile_sha256:f.profileSha256,research_expiry_utc:new Date(cfg.contract.researchExpiryUtc),packet_sha256:f.packetSha256,packet_bytes:Buffer.from(JSON.stringify(f.packet))};
+ // The canonical bytes, not ordinary property ordering, are stored.
+ const {canonicalResearchBytes}=await import("../server/collection/packet.mjs");
+ retained.packet_bytes=Buffer.from(canonicalResearchBytes(f.packet));
+ const expectedLogin="phase7_fixture_pre_reader";
+ const fragmentReader={connect:async()=>({release:x=>assert.equal(x,true),query:async sql=>{
+  if(sql.includes("current_database() AS db"))return {rowCount:1,rows:[{db:"neondb",actor:"phase7_pre_reader_prod20261120",login:expectedLogin,ro:"on",ver:160000,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,rolinherit:false,can_read:true,can_mutate:false,at:new Date()}]};
+  if(sql.includes("JOIN unnest"))return {rowCount:1,rows:[retained]};
+  if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date()}]};
+  return {rowCount:0,rows:[]};
+ }})};
+ let bundleOpens=0,allowed=true;
+ const args={fragmentReader,expectedLogin,bundleReader:{connect:async()=>{bundleOpens++;throw Error("must not open")}},policy,references:[reference],entries:[entry],conditionalPolicySha256:target,assertCommissioned:async()=>allowed,assertBundleCommissioned:async()=>false,signal:new AbortController().signal};
+ const report=await auditRetainedResearch(args);
+ assert.equal(report.readbackFragments,1);assert.equal(report.missingBundles,0);
+ assert.equal(report.unverifiedBundlePins,1);assert.equal(report.bundleReadbackUnverified,true);
+ assert.equal(report.storageReadbackVerified,false);assert.equal(bundleOpens,0);
+ allowed=false;await assert.rejects(auditRetainedResearch(args),/RESEARCH_INVENTORY_ADMISSION/);
 });
