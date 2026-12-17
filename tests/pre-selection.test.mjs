@@ -171,4 +171,14 @@ test("F026/S014: independently signed NOAA wind can feed the existing reviewed P
  assert.equal(derived.packet.rows[0].missingness.wind_band,false);
  assert.ok(!JSON.stringify(derived).includes(wind.sourceVersion));
  assert.throws(()=>bound.bindFeatures([{...wind,value:35}],s.issuedAtUtc,s.sourceExpiresAtUtc),/SELECTED_VALUE_DRIFT/);
+ // Even with an independently signed ephemeral derived wind source, the
+ // unresolved ADB origin identity remains a rights-restricted field and
+ // cannot be promoted into the exact-value preservation lane.
+ const restricted={...proof,fields:[{...proof.fields[0],field:"origin_icao"}]};
+ const restrictedBytes=Buffer.from(JSON.stringify(restricted));
+ assert.throws(()=>verify({permit,policy,wire:{
+  payloadBase64:restrictedBytes.toString("base64"),
+  signatureBase64:sign(null,restrictedBytes,keys.privateKey).toString("base64")
+ }}),/FIELD_SCOPE/);
+
 });

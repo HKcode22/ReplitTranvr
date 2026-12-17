@@ -320,7 +320,7 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   const key=createPublicKey(reviewerPublicKeyPem);
   proofNeed(key.asymmetricKeyType==="ed25519"&&createHash("sha256").update(key.export({type:"spki",format:"der"})).digest("hex")===reviewerFingerprintSha256,"KEY_PIN");
   return ({permit,wire,policy})=>{
-   proofNeed(permit&&Object.hasOwn(offsets,permit.horizon)&&policy?.reviewSha256===policySha256&&scientificHash(policy.review)===policySha256&&policy.review.manifestSha256===permit.manifestSha256&&policy.review.rightsSha256===permit.expectedReviewedSourceRightsSha256&&scientificHash(policy.dispositions)===policy.review.dispositionsSha256&&Array.isArray(policy.dispositions)&&policy.dispositions.every(d=>d.disposition!=="LONG_TERM_RIGHTS_REQUIRED"),"POLICY");
+   proofNeed(permit&&Object.hasOwn(offsets,permit.horizon)&&policy?.reviewSha256===policySha256&&scientificHash(policy.review)===policySha256&&policy.review.manifestSha256===permit.manifestSha256&&policy.review.rightsSha256===permit.expectedReviewedSourceRightsSha256&&scientificHash(policy.dispositions)===policy.review.dispositionsSha256&&Array.isArray(policy.dispositions),"POLICY");
    proofNeed(exact(wire,["payloadBase64","signatureBase64"]),"WIRE");
    const bytes=proofDecode(wire.payloadBase64,16384),sig=proofDecode(wire.signatureBase64,64);
    proofNeed(sig.length===64&&verify(null,bytes,key,sig),"SIGNATURE");

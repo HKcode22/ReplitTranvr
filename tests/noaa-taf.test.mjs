@@ -45,7 +45,8 @@ test("F026/S014: wrong airport, ambiguous latest, TEMPO, invalid prevailing and 
   [fixture([taf("WSSS"),taf("WSSS")]),"AMBIGUOUS_LATEST_TAF"],
   [fixture([{...taf("WSSS"),fcsts:[{...taf("WSSS").fcsts[0],fcstChange:"TEMPO"}]}]),"AMBIGUOUS_FORECAST_PERIOD"],
   [fixture([taf("WSSS","?", "BKN",800)]),"NO_UNAMBIGUOUS_CEILING_VISIBILITY"],
-  [{...fixture(),durableReadAtUtc:"2026-12-17T05:45:00.000Z"}, "NOT_DURABLY_AVAILABLE_BY_ISSUE"]
+  [{...fixture(),durableReadAtUtc:"2026-12-17T05:45:00.000Z"}, "NOT_DURABLY_AVAILABLE_BY_ISSUE"],
+  [{...fixture(),predictionIssueUtc:"2026-12-17T03:00:00.000Z"}, "NOT_DURABLY_AVAILABLE_BY_ISSUE"]
  ];
  for(const [input,why] of cases){
   const v=compileReviewedDurableNoaaTaf(input);
@@ -57,8 +58,7 @@ test("F026/F048: TAF source SHA, rights, issue clock and unbounded payload canno
  for(const invalid of [
   {...fixture(),reviewedResponseSha256:H("foreign bytes")},
   {...fixture(),independentRightsReviewAccepted:false},
-  {...fixture(),predictionIssueUtc:"2026-12-17T03:00:00.000Z",fetchedAtUtc:"2026-12-17T04:00:00.000Z"},
-  {...fixture(),responseBytes:Buffer.alloc(1000001)},
+   {...fixture(),responseBytes:Buffer.alloc(1000001)},
   {...fixture(),originIcao:"WSSSX"},
   fixture([{...taf("WSSS"),issueTime:"2026-12-17 04:30:00.000Z"}])
  ]){
