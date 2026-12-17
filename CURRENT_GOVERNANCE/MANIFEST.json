@@ -328,7 +328,7 @@
     },
     {
       "path": "TIERS/RECOVERY_REGISTER.md",
-      "blobSha1": "a0c4e324921e1533784b6abcff13663cca32a8f0",
+      "blobSha1": "9ea4e8d42373db426e337202575334493046fc25",
       "source": "data-collection/phase6/RECOVERY_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -403,7 +403,7 @@
     },
     {
       "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
-      "blobSha1": "4a0d61bd99edc0d1a7a25d8c1d5e455020131f11",
+      "blobSha1": "2b2efbb19e7c9b2f407e5e4a1e36b001c3446144",
       "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
