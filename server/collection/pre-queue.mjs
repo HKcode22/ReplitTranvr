@@ -388,14 +388,13 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold(signal.aborted?"PRE_STOPPED":"PRE_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return hold("PRE_STOPPED");
    if(!Array.isArray(entries)||entries.length>96||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return hold("PRE_SELECTION_INVALID");
-   // The signed-roster selector may rotate through a shard more than once.
-   // Never reattempt the same opaque packet within this bounded wake, even
-   // if an earlier mutation ACK or later proof review was uncertain.
+   // One 96-member reviewed page can admit only two leased PRE writes.
+   // Remember only actually claimed packet digests, not every eligible row
+   // on the scanned page. Otherwise the first pair starves the other 94
+   // independently eligible T6/T90/T24 members in the next bounded page.
+   // A separately held zero-claim page is skipped only for THIS wake.
    if(seen){
-    entries=entries.filter(e=>{
-     if(seen.has(e.packetSha256))return false;
-     seen.add(e.packetSha256);return true;
-    });
+    entries=entries.filter(e=>!seen.has(e.packetSha256));
     // An identical already-selected page has no new signed task. Avoid a
     // redundant queue checkout while still letting the next reviewed
     // horizon/shard be examined once in this wake.
@@ -425,6 +424,10 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    // The original roster may have both verified claims and rejected peers.
    // Do not lose those counts or turn a scoped HOLD into an empty stop.
    if(!selected.claimed){
+    // A known zero-claim page is a read/authority hold, not an attempted
+    // lease; suppress repeated scans of those same signed bytes only until
+    // the next owner wake, when new proof/review evidence may be available.
+    if(seen)for(const e of entries)seen.add(e.packetSha256);
     const status=selected.status==="NO_DUE_WORK"?
      rejected||conflictingMembers?"PRE_PROOF_SELECTION_HELD":signal.aborted?"PRE_STOPPED":"NO_DUE_WORK":selected.status;
     return {status,selected:selected.selected,claimed:0,rejected,conflictingMembers,processed:0,verified:0,outcomes:{},providerCalls:0};
@@ -434,7 +437,9 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.
-   const taskIds=[],claimHorizons=new Map();
+   const taskIds=[],claimHorizons=new Map(),claimDigests=new Set();
+   let unpinnedSyntheticClaim=false;
+   const incomingDigests=new Set(entries.map(e=>e.packetSha256));
    for(const claim of privateClaims){
     // Real durable claims are frozen objects with a positive task ID.
     // Never ignore a malformed object or evaluate a supplied getter: an
@@ -450,10 +455,25 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      if(hd&&(!Object.hasOwn(hd,"value")||!horizons.includes(hd.value)))
       return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
      claimHorizons.set(claim,hd?.value??null);
+     const pd=Object.getOwnPropertyDescriptor(claim,"packetSha256");
+     if(pd===undefined)unpinnedSyntheticClaim=true;
+     else{
+      if(!Object.hasOwn(pd,"value")||!sha(pd.value)||
+       !incomingDigests.has(pd.value)||claimDigests.has(pd.value))
+       return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+      claimDigests.add(pd.value);
+     }
      taskIds.push(d.value);
     }
    }
    if(new Set(taskIds).size!==taskIds.length)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+   if(seen){
+    // Legacy synthetic queue adapters without a packet pin cannot
+    // narrow a durable claim to one immutable roster identity. Fail safe
+    // by suppressing the whole page this wake; real V0092 always pins it.
+    for(const digest of unpinnedSyntheticClaim?incomingDigests:claimDigests)
+     seen.add(digest);
+   }
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,optionalSupplementalReaderUnavailable=0;const outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
