@@ -11,9 +11,20 @@ concurrency:
   group: uv022-focused-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
-  p7-and-workers:
+  node-regressions:
+    name: node-${{ matrix.group }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - group: research-p7
+            tests: tests/research-qa.test.mjs
+          - group: source-pre-post-workers
+            tests: tests/worker.test.mjs
+          - group: supplemental-adapters
+            tests: tests/supplemental-runtime.test.mjs tests/supplemental-pg16-fixture.test.mjs tests/supplemental-expiry-fixture.test.mjs tests/supplemental-sql-contract.test.mjs
     env:
       DATABASE_URL: ''
       V39_DATABASE_RUNTIME_URL: ''
@@ -30,12 +41,8 @@ jobs:
         with:
           node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
-      - name: P7-0 P7-1 research QA and cutoff-safe target isolation
-        run: node --test tests/research-qa.test.mjs
-      - name: One-use SOURCE PRE POST and supervisor worker regressions
-        run: node --test tests/worker.test.mjs
-      - name: Supplemental adapters, rights isolation and static SQL contract
-        run: node --test tests/supplemental-runtime.test.mjs tests/supplemental-pg16-fixture.test.mjs tests/supplemental-expiry-fixture.test.mjs tests/supplemental-sql-contract.test.mjs
+      - name: Run exactly this isolated offline regression family
+        run: node --test ${{ matrix.tests }}
   pg16-custody:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
