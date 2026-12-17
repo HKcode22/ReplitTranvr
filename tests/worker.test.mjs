@@ -86,7 +86,7 @@ test("F042 F048 W075 S019 S039: shared POST scan defers a failed peer and reconc
  const verified=new Set(),committed=new Set(),inserted=[];let fail=true,mutationCalls=0;
  const p={readDueReviewedPost:async(limit,skip)=>rows.filter(x=>!verified.has(x.packetId)&&!skip.some(y=>y.packetId===x.packetId)).slice(0,limit),
  readReviewedPost:async x=>outcome(x),
- commitReviewedPostOnce:async x=>{mutationCalls++;if(committed.has(x.packetId))return {status:"COMMITTED_PENDING_READBACK"};committed.add(x.packetId);inserted.push(x.packetId);if(x===rows[0]&&fail){fail=false;throw Error("lost ACK")};return {status:"COMMITTED"}},
+ commitReviewedPostOnce:async x=>{mutationCalls++;if(committed.has(x.packetId))return {status:"COMMITTED_PENDING_READBACK"};committed.add(x.packetId);inserted.push(x.packetId);if(x.packetId===rows[0].packetId&&fail){fail=false;throw Error("lost ACK")};return {status:"COMMITTED"}},
  readIndependentPost:async x=>{verified.add(x.packetId);return outcome(x)}};
  const cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
  assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
@@ -132,8 +132,8 @@ test("F042 F048 W075 S019: unknown POST without durable row never reenters mutat
  const outcome=x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
  const writes=[],verified=new Set(),cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
  const p={readDueReviewedPost:async(_limit,skip)=>rows.filter(x=>!verified.has(x.packetId)&&!skip.some(y=>y.packetId===x.packetId)).slice(0,1),readReviewedPost:async x=>outcome(x),
-  commitReviewedPostOnce:async x=>{writes.push(x.packetId);if(x===rows[0])throw Error("lost before commit");return {status:"COMMITTED"}},
-  readIndependentPost:async x=>{if(x===rows[0])return null;verified.add(x.packetId);return outcome(x)}};
+  commitReviewedPostOnce:async x=>{writes.push(x.packetId);if(x.packetId===rows[0].packetId)throw Error("lost before commit");return {status:"COMMITTED"}},
+  readIndependentPost:async x=>{if(x.packetId===rows[0].packetId)return null;verified.add(x.packetId);return outcome(x)}};
  assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
  assert.equal((await settlementTick(p,cfg,scan)).verified,1);
  assert.equal((await settlementTick(p,cfg,scan)).status,"POST_DEFERRED_RECONCILIATION");
@@ -265,7 +265,7 @@ test("W065/W075 S019: partial PRE and POST wakes retain verified peer without de
   }:{
    readDueReviewedPost:async()=>refs,
    readReviewedPost:async x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1}),
-   commitReviewedPostOnce:async ref=>ref===refs[0]?{status:"HOLD_NO_REPLAY"}:{status:"COMMITTED"},
+   commitReviewedPostOnce:async ref=>ref.packetId===refs[0].packetId?{status:"HOLD_NO_REPLAY"}:{status:"COMMITTED"},
    readIndependentPost:async ref=>{done.push(ref.packetId);return {packetId:ref.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1}}
   };
   const r=kind==="PRE"?await preservationTick(p,c,scan):await settlementTick(p,c,scan);
