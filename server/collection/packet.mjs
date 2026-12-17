@@ -687,20 +687,32 @@ export async function auditRetainedResearch({fragmentReader,expectedLogin,bundle
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
  let fragments=[],bundles=[],observedAtUtc=null,missingFragments=0,rejectedFragments=0,missingBundles=0;
+ let bundleReadbackUnverified=false;
  if(refs.length){
   const r=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin,policy,references:refs,assertCommissioned:admitted,signal});
   need(r.status!=="RETAINED_FRAGMENT_HOLD"&&typeof r.observedAtUtc==="string"&&await admitted(),"RESEARCH_INVENTORY_FRAGMENT_HOLD");
   fragments=r.privateFragments;missingFragments=r.missing;rejectedFragments=r.rejected;observedAtUtc=r.observedAtUtc;
  }
  if(selected.length){
-  const r=await readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:admitted,signal});
-  need(observedAtUtc===null||clock(r.observedAtUtc)>=clock(observedAtUtc)&&clock(r.observedAtUtc)-clock(observedAtUtc)<=120000,"RESEARCH_INVENTORY_CLOCK");
-  bundles=r.bundles;missingBundles=r.missing;observedAtUtc=r.observedAtUtc;
+  let r;
+  try{r=await readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:admitted,signal})}
+  catch(error){
+   // Packet B PRE was already independently committed and read back.
+   // A failed POST/bundle role must not erase lawful PRE QA evidence.
+   // Do NOT downgrade revoked admission, cancellation or an outcome-only
+   // inventory failure to an empty-success receipt.
+   if(!fragments.length||!await admitted())throw error;
+   missingBundles=selected.length;bundleReadbackUnverified=true;
+  }
+  if(r){
+   need(observedAtUtc===null||clock(r.observedAtUtc)>=clock(observedAtUtc)&&clock(r.observedAtUtc)-clock(observedAtUtc)<=120000,"RESEARCH_INVENTORY_CLOCK");
+   bundles=r.bundles;missingBundles=r.missing;observedAtUtc=r.observedAtUtc;
+  }
  }
  need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
  const out=auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc});
- const partial=missingFragments+rejectedFragments+missingBundles>0;
- return freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});
+ const partial=missingFragments+rejectedFragments+missingBundles>0||bundleReadbackUnverified;
+ return freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,bundleReadbackUnverified,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});
 }
 
 // This is the existing protected caller's storage boundary. It receives a

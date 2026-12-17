@@ -89,6 +89,28 @@ try{
  assert.equal(joint.trainingAuthorized,false);assert.equal(joint.physicalGateOutLabels,0);assert.equal(JSON.stringify(joint).includes(group),false);
  const missingOutcome=await auditRetainedResearch({...jointArgs,entries:[{bundle:x.bundle,approvalSha256:h("unmatched approval pin")}]});
  assert.equal(missingOutcome.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");assert.equal(missingOutcome.missingBundles,1);assert.equal(missingOutcome.readbackFragments,2);assert.equal(missingOutcome.uniquePreRows,2);assert.equal(missingOutcome.conditionalEnvelopeRows,0);assert.equal(missingOutcome.storageReadbackVerified,false);
+ // Adverse independent actor outage: genuine PRE fragments remain lawful
+ // partial research QA even though no conditional target was read.
+ let failedBundleOpens=0;
+ const unavailableBundle={connect:async()=>{
+  failedBundleOpens++;throw Error("SYNTHETIC_INDEPENDENT_BUNDLE_READER_OUTAGE");
+ }};
+ const preserved=await auditRetainedResearch({...jointArgs,bundleReader:unavailableBundle});
+ assert.equal(failedBundleOpens,1);
+ assert.equal(preserved.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");
+ assert.equal(preserved.readbackFragments,2);assert.equal(preserved.missingBundles,1);
+ assert.equal(preserved.bundleReadbackUnverified,true);
+ assert.equal(preserved.conditionalEnvelopeRows,0);
+ assert.equal(preserved.uniquePreRows,2);
+ assert.equal(preserved.storageReadbackVerified,false);
+ assert.equal(preserved.trainingAuthorized,false);assert.equal(preserved.providerCalls,0);
+ assert.equal(preserved.databaseWrites,0);
+ assert.equal(JSON.stringify(preserved).includes(group),false);
+ // An outcome-only lookup with no independently observed PRE may not
+ // fabricate a "partial preserved PRE" report on connection failure.
+ await assert.rejects(auditRetainedResearch({...jointArgs,references:[],fragmentReader:undefined,expectedLogin:undefined,bundleReader:unavailableBundle}),/SYNTHETIC_INDEPENDENT_BUNDLE_READER_OUTAGE/);
+ assert.equal(failedBundleOpens,2);
+ console.log("UV022_AUTHENTIC_P7_PRE_FRAGMENT_SURVIVES_INDEPENDENT_POST_READER_OUTAGE_NO_PROVIDER_PASS");
  const missingFragment=await auditRetainedResearch({...jointArgs,references:[...refs,missingRef]});
  assert.equal(missingFragment.missingFragments,1);assert.equal(missingFragment.readbackBundles,1);assert.equal(missingFragment.uniquePreRows,2);assert.equal(missingFragment.storageReadbackVerified,false);
  const fragmentsOnly=await auditRetainedResearch({...jointArgs,entries:[],bundleReader:undefined});
