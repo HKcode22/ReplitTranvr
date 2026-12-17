@@ -19,7 +19,7 @@ import {persistCanonicalPreInTransaction,writeClaimedCanonicalPreInTransaction,r
 import {cfg as fixturePolicy,scope as packetScope,evidence as packetEvidence} from "./packet-fixture.mjs";
 import {createDetachedSettlementAuthority,detachedPreMemberDigest} from "../server/collection/association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "../server/collection/pre-attestation.mjs";
-import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
+import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createProductionDetachedPreAttestationPresenceReader,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
 import {bindRestrictedRoleClientRelease} from "../server/collection/roles.mjs";
@@ -1106,6 +1106,18 @@ try{
  assert.equal(publishedPre.published,1);assert.equal(publishedPre.insertAttempts,1);
  assert.equal(publishedPre.physicalGateOutVerified,false);
  assert.equal((await publishPre(privatePre)).status,"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED");
+ // Real immutable V0106 archive presence, with exact opaque reference
+ // binding: a same-path foreign packet is not absence or verified.
+ const prePresence=createProductionDetachedPreAttestationPresenceReader({...archiveCfg,pool:privateReader.pool});
+ const presenceAt=(await row("SELECT clock_timestamp() AS t")).t.getTime();
+ assert.equal(await prePresence(approvalRef,presenceAt),"VERIFIED");
+ assert.equal(await prePresence({...approvalRef,reference:{...approvalRef.reference,packetSha256:hash("foreign PRE packet")}},presenceAt),"UNVERIFIED");
+ assert.equal(await prePresence({...approvalRef,reference:{...approvalRef.reference,groupId:"12345678-1234-4234-9234-123456789012"}},presenceAt),"ABSENT");
+ const cancelledPresence=new AbortController();cancelledPresence.abort();
+ let cancelledPresenceReads=0;
+ const stoppedPresence=createProductionDetachedPreAttestationPresenceReader({...archiveCfg,signal:cancelledPresence.signal,pool:{connect:async()=>{cancelledPresenceReads++;throw Error("must not open")}}});
+ assert.equal(await stoppedPresence(approvalRef,presenceAt),"UNVERIFIED");assert.equal(cancelledPresenceReads,0);
+ console.log("UV022_AUTHENTIC_PRE_ATTESTATION_PRESENCE_VERIFIED_CONFLICT_ABSENT_PASS");
  const sweepCfg={...archiveCfg,readerPool:privateReader.pool,sourcePool,fragmentReader,fragmentReaderLogin:p7Login,routeReferences:[...routeArchive.references,{...routeArchive.references[0],runDayIndex:2,requestSha256:hash("unavailable other-day route")}],postSigningKey:postKey.privateKey,limit:8};
  // Read-only commissioning and archive failures cannot kill the same
  // independent protected reviewer. Retry its next ordinary wake, not a
@@ -1722,8 +1734,10 @@ try{
  v.horizon="T-6h";delete v.reviewedT24WitnessReceipt;
  v.reviewedStandaloneLaterNoT24={schema:"v39.phase5.standalone-later-asof-no-t24.v1",reviewedOriginalResponseSha256:v.expectedSourceResponseSha256,reviewedNativeTSemanticsSha256:v.independentlyReviewedNativeTEvidenceSha256,reviewedProtocolSha256:standaloneProtocol,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",independentLaterAsOfAndMissingnessReviewAttested:true};
  const pendingBytes=Buffer.from(JSON.stringify(pending));
- const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>({authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}),readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
+ let pendingPresenceReads=0;
+ const readPending=createProductionDetachedPreEvidenceReader({sourcePool:{connect:async()=>{throw Error("PENDING_MUST_NOT_OPEN_RAW")}},scopedPool:scoped,scope:{...trust,independentlyApprovedStandaloneProtocolSha256:standaloneProtocol},sourceReadTrust,packetPolicy:policy,fieldProofTrust,authenticatePacket:async()=>({authenticated:true,validUntilMs:Date.parse(v.selectedTNativeUtc)-21600000}),readArchivePresence:async()=>{pendingPresenceReads++;throw Error("PENDING_MUST_NOT_READ_ARCHIVE")},readFieldProofBatch:async()=>{throw Error("PENDING_MUST_NOT_READ_PROOF")},readReviewedSupplemental:async()=>{throw Error("PENDING_MUST_NOT_READ_SUPPLEMENTAL")},assertCommissioned:async()=>true,signal:routeSignal});
  assert.equal(await readPending({bytes:pendingBytes,packetSha256:hash(pendingBytes)}),null);
+ assert.equal(pendingPresenceReads,0);
  console.log("UV022_AUTHENTIC_V0131_SCOPED_READ_INSTALLED_NATIVE_T24_AND_UNVERIFIED_CONDITIONAL_REFUSED_PASS");
  console.log("UV022_AUTHENTIC_PENDING_T6_NO_RAW_OR_PROOF_READ_PASS");
  }

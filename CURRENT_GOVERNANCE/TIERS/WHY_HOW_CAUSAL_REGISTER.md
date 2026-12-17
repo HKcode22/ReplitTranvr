@@ -910,3 +910,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W092 / I290/T287 missing signed handoff progress accounting
 
 **WHY (code-confirmed):** held issuer receipts returned before their counts were projected; interruption left issued-but-unattempted wires indistinguishable from attempted unknown writes. **HOW:** keep bounded selected/issued counters, explicitly count unresolved selections and unstarted publications, and propagate those counters through existing runtime/worker concern. Never publish a held issuer. T287 verifies cancellation, duplicate grouping and independent settlement.
+
+
+### December 17 Pacific — W093 / I291/T288 PRE attestation prior verification misclassified
+
+**WHY:** exact verified archive presence and unavailable evidence both returned null from the old shouldIssue path. **HOW:** the existing restricted read now supplies explicit presence and the sweep counts verified prior attestations independently, preserving unresolved counts and live owner admission. T288 uses real disposable archive fixtures.

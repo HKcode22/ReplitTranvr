@@ -985,3 +985,8 @@ Reuse existing signed route/member expiry and the existing selected count. One e
 ### December 17 Pacific — S019/S039 I290/T287 shared signed handoff and supervisory accounting
 
 Reuse the existing issuer/publisher and one-wake/continuous runtime receipts. No new persistence or scheduler. Distinguish unstarted publication from attempted unknown ACK and retain independent peer progress.
+
+
+### December 17 Pacific — S019/S039 I291/T288 reuse exact PRE archive presence
+
+Distinguish verified, absent and unresolved with the existing read; no new storage, extra scheduler or replacement signature. Retain bounded sweep accounting.

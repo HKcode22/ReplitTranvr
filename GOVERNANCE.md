@@ -285,3 +285,8 @@ The existing PRE proof issuer, writer and independent attestation reuse one boun
 ### I290/T287 — signed scientific publication accounting
 
 `server/collection/review-wake.mjs` distinguishes unresolved issuer selections and unstarted signed publications from attempted unknown writes and rejected artifacts. Existing runtime and worker reporting preserve those counts, and held issuers cannot authorize publication. T287 tests cancellation, held handoff, duplicate accounting and independent settlement. Protected main adoption and scientific acceptance remain open.
+
+
+### I291/T288 — exact PRE attestation archive presence
+
+Existing detached PRE attestation read and sweep distinguish a verified prior attestation from absent or unresolved archive evidence, reconcile all selected members, and renew admission before signing. T288 adds real disposable PostgreSQL presence and pending PRE tests. Live commissioning, source-backed parity and main adoption remain open.

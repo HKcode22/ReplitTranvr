@@ -37,8 +37,8 @@ export function reconstructDetachedPreFragment({proof,packetPolicy,material}){
  need(draft.fullParityCandidate&&draft.packetSha256===prepared.packetSha256,"PREPARED_PACKET_DRIFT");
  return {material:m,prepared,draft};
 }
-export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,shouldIssue,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources}){
- need(typeof sourcePool?.connect==="function"&&typeof scopedPool?.connect==="function"&&sourcePool!==scopedPool&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&typeof readFieldProofBatch==="function"&&(shouldIssue===undefined||typeof shouldIssue==="function")&&scope?.manifestSha256===sourceReadTrust?.manifestSha256&&scope.rightsSha256===sourceReadTrust.rightsSha256&&scope.manifestSha256===packetPolicy?.review?.manifestSha256&&scope.rightsSha256===packetPolicy.review.rightsSha256&&fieldProofTrust?.policySha256===packetPolicy.reviewSha256,"SCOPE");
+export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,fieldProofTrust,authenticatePacket,readFieldProofBatch,shouldIssue,readArchivePresence,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources}){
+ need(typeof sourcePool?.connect==="function"&&typeof scopedPool?.connect==="function"&&sourcePool!==scopedPool&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&typeof readFieldProofBatch==="function"&&(shouldIssue===undefined||typeof shouldIssue==="function")&&(readArchivePresence===undefined||typeof readArchivePresence==="function"&&shouldIssue===undefined)&&scope?.manifestSha256===sourceReadTrust?.manifestSha256&&scope.rightsSha256===sourceReadTrust.rightsSha256&&scope.manifestSha256===packetPolicy?.review?.manifestSha256&&scope.rightsSha256===packetPolicy.review.rightsSha256&&fieldProofTrust?.policySha256===packetPolicy.reviewSha256,"SCOPE");
  const verifyProof=createPreFieldProofVerifier(fieldProofTrust),trust=structuredClone(scope),sourceTrust=structuredClone(sourceReadTrust);
  let supplementalReader;
  try{supplementalReader=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Base-only proofs remain independent. */}
@@ -69,7 +69,12 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
   const ref={reference:{rowId:z.row_id,groupId:z.group_id,packetSha256:z.packet_sha256,horizon:"T-6h"},runDayIndex:p.runDayIndex};
   // Verified or conflicting archived attestations are not reissued.
   // The protected signer provides a read-only exact-path presence check.
-  if(shouldIssue&&await shouldIssue(ref,scopedAt)!==true)return null;
+  if(readArchivePresence){
+   const presence=await readArchivePresence(ref,scopedAt);
+   if(!await admitted())return null;
+   if(presence==="VERIFIED")return Object.freeze({status:"DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED",providerCalls:0,databaseWrites:0,physicalGateOutVerified:false});
+   if(presence!=="ABSENT")return null;
+  }else if(shouldIssue&&await shouldIssue(ref,scopedAt)!==true)return null;
   if(!await admitted())return null;
   const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readFieldProofBatch([p],signal)).get(researchDigest(p));
   if(!wire||!await admitted())return null;

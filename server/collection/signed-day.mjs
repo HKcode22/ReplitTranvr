@@ -1435,6 +1435,17 @@ export function createProductionDetachedPostRouteReader(config){
  // The publisher is not a signer. Store only the exact independently
  // reviewed purpose-bound projection and its signature, under its signed
  // access ceiling. Never store original PRE bytes or a permanent mapping.
+ // Exact existing restricted read; absence and conflicts remain distinct.
+ export function createProductionDetachedPreAttestationPresenceReader(config){
+  const {pool,signal}=config,compiled=compileDetachedSettlementArchive(config);
+  need(typeof pool?.connect==="function"&&typeof signal?.aborted==="boolean","DETACHED_PRE_PRESENCE_SCOPE");
+  return async(ref,at)=>{
+   need(Number.isSafeInteger(at)&&at>=0,"DETACHED_PRE_PRESENCE_CLOCK");
+   const path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
+   const presence=await readStoredReviewBatch(pool,compiled,preAttestationKind,new Map([[path,ref]]),signal,at,true);
+   return presence.length===1?presence[0].state:"UNVERIFIED";
+  };
+ }
  export function createProductionDetachedPreAttestationPublisher(config){
   const compiled=compileDetachedSettlementArchive(config),publish=createStoredReviewPublisher(config,compiled,"DETACHED_PRE_ATTESTATION");
   return ({reference,member,wire})=>publish({kind:preAttestationKind,permit:reference,wire:{member,attestation:wire}});
@@ -1579,18 +1590,17 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
   const input=createStoredProductionLaterPreInput({pool:readerPool,trust,scope,calendar,selectionPurpose:"PRE_EXECUTION",...(executionProfile?{prospectiveTiming:executionProfile}:{})});
   const proofReader=createProductionPreProofBatchReader({...archive,trust,pool:readerPool}),authority=createDetachedSettlementAuthority({...associationTrust,packetPolicy});
   need(authority.scope.reviewedCodeSha===trust.reviewedCodeSha&&[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256].every(x=>associationTrust.forbiddenSignerFingerprints.includes(x)),"DETACHED_PRE_SWEEP_TRUST");
-  const compiled=compileDetachedSettlementArchive({trust,packetPolicy,associationTrust});
-  const shouldIssue=async(ref,at)=>{
-   const path=compiled.logicalPath(compiled.t,preAttestationKind,ref);
-   const presence=await readStoredReviewBatch(readerPool,compiled,preAttestationKind,new Map([[path,ref]]),signal,at,true);
-   return presence[0]?.state==="ABSENT";
-  };
-  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,shouldIssue,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
+  const readArchivePresence=createProductionDetachedPreAttestationPresenceReader({pool:readerPool,trust,packetPolicy,associationTrust,signal});
+  const read=createProductionDetachedPreEvidenceReader({sourcePool,scopedPool,scope,sourceReadTrust,packetPolicy,readArchivePresence,fieldProofTrust:{policySha256:archive.policySha256,reviewerPublicKeyPem:archive.proofReviewerPublicKeyPem,reviewerFingerprintSha256:archive.proofReviewerFingerprintSha256},authenticatePacket:input.authenticatePacket,readFieldProofBatch:proofReader,assertCommissioned,signal,readReviewedSupplemental,reviewedSupplementalSources});
   let running=false;
   return async()=>{
    need(!running,"DETACHED_PRE_SWEEP_OVERLAP");running=true;
-   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
-   const finish=()=>Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
+   const out={status:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",selected:0,issued:0,unverified:0,alreadyVerified:0,providerCalls:0,databaseWrites:0,physicalGateOutVerified:false},wires=[];
+   const finish=()=>{
+    const remaining=out.selected-out.issued-out.alreadyVerified-out.unverified;
+    need(remaining>=0,"DETACHED_PRE_SWEEP_ACCOUNTING");out.unverified+=remaining;
+    return Object.freeze(Object.defineProperty(out,"privateWires",{value:Object.freeze(wires),enumerable:false}));
+   };
    try{
     // These are read-only preflight boundaries. A transient failure must
     // not terminate the independent review lane or imply no due work.
@@ -1601,9 +1611,14 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     catch{out.status="DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE";return finish()}
     out.selected=entries.length;
     for(const entry of entries){
-     if(signal.aborted)break;
+     if(signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
+     try{
+      if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
+     }catch{out.status="DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE";break}
      try{
       const e=await read(entry);if(!e){out.unverified++;continue}
+      if(e.status==="DETACHED_PRE_ATTESTATION_ALREADY_VERIFIED"){out.alreadyVerified++;continue}
+      if(await assertCommissioned()!==true||signal.aborted){out.status="DETACHED_PRE_ATTESTATION_HOLD";break}
       const review=authority.issuePre({evidence:e,preSigningKey});
       if(review.issued!==1){out.unverified++;continue}
       const item=Object.freeze({reference:review.privateReference,member:review.privateMember,wire:review.privateWire});
