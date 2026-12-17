@@ -814,7 +814,11 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    let reviewedSupplemental;
    try{reviewedSupplemental=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Optional reader configuration must not disable base PRE. */}
    const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Execution?witnessPool:undefined,assertWitnessCommissioned:t24Execution?assertWitnessCommissioned:undefined,readFieldProofBatch,readReviewedSupplemental:reviewedSupplemental,prospectiveTiming});
-   const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
+   // One existing bounded wake now rotates through up to three authenticated
+   // signed roster pages. This gives an independent T-6h, T-90m and,
+   // when its separate witness is commissioned, T-24h a fair chance
+   // without an extra GitHub job, PRE writer, scheduler or paid SOURCE.
+   const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal,pagesPerWake:3});
    lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre,true);
   }
   return Object.freeze(lanes);
