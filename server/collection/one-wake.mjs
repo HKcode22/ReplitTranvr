@@ -5,6 +5,7 @@
 import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
 import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
+import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
 
 const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
@@ -33,13 +34,21 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  const admittedTicks=Object.fromEntries(names.map(n=>[n,Object.getOwnPropertyDescriptor(descriptors[n].value,"tick").value.bind(descriptors[n].value)]));
  if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
  const actual={},safe={};
+ let primaryVerified=false;
  const execute=async name=>{
   if(signal.aborted){
    actual[name]={status:"LANE_STOPPED"};
   }else{
    try{actual[name]=await admittedTicks[name]()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
-   if(!validWorkerStatus(snapshotWorkerReceipt(actual[name]).status))
-    actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
+   const raw=actual[name],captured=snapshotWorkerReceipt(raw);
+   actual[name]=validWorkerStatus(captured.status)?captured:{status:"LANE_RESULT_INVALID_NO_REPLAY"};
+   // Compute the custody decision before invoking any observational report
+   // callback or yielding to another lane. Preserve the production adapter's
+   // frozen WeakSet-branded bounded backlog, not a caller-supplied imitation.
+   if(name==="PRIMARY_RETENTION"&&captured.status!=="LANE_RESULT_INVALID_NO_REPLAY"){
+    primaryVerified=hasVerifiedPrimaryBoundedBacklog(raw)||
+     privateRetentionAfterVerifiedPrimary(captured)===true;
+   }
   }
   const projected=summarizeRuntimeResult(name,actual[name]);
   safe[name]=projected;
@@ -53,10 +62,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   name,done:Promise.resolve().then(()=>execute(name))
  }));
  const primary=independent.find(x=>x.name==="PRIMARY_RETENTION")?.done;
- const verifiedPrimary=()=>{
-  try{return privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)===true}
-  catch{return false}
- };
+ const verifiedPrimary=()=>primaryVerified;
  const privateWork=async()=>{
   if(primary)await primary;
   if(!signal.aborted&&verifiedPrimary()){

@@ -577,3 +577,18 @@ test("F048: shared receipt snapshot drops nested malicious histogram getters aft
  assert.equal(result.lanes.POST_RECOVER.recoveredCaptures,1);
  assert.equal(gets,0);
 });
+
+
+test("F015/F048/S040: observational report cannot rewrite primary custody admission after the tick",async()=>{
+ for(const initialDue of [0,1]){
+  const original=retention({dueCount:initialDue});let privateCalls=0,preCalls=0;
+  const out=await runOneWakeLanes({signal:signal(),lanes:{
+   PRIMARY_RETENTION:{tick:async()=>original},
+   PRIVATE_RETENTION:{tick:async()=>{privateCalls++;return retention()}},
+   PRE:{tick:async()=>{preCalls++;return {status:"PRE_TICK_COMPLETE",verified:1}}}
+  },report:result=>{if(result.lane==="PRIMARY_RETENTION"||result.status==="NO_DUE_WORK")original.dueCount=1-initialDue}});
+  assert.equal(preCalls,1);assert.equal(privateCalls,initialDue===0?1:0);
+  assert.equal(out.lanes.PRIMARY_RETENTION.dueCount,initialDue);
+  if(initialDue===1){assert.equal(out.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED")}
+ }
+});

@@ -11,7 +11,7 @@ This section is **descriptive engineering navigation only**, not a duplicate
 governing plan, scientific protocol change, account approval or production
 adoption. The byte-pinned documents in CURRENT_GOVERNANCE/ and its manifest
 remain the sole governing sources. Changes below are candidate clean-branch
-code; verify the exact head and both CI jobs, and review actual protected
+code; verify the exact head and all required automatic CI jobs, and review actual protected
 production adoption separately.
 
 | Governing responsibility | Current executable code or script | Evidence boundary and remaining work |
@@ -39,9 +39,14 @@ schema fixtures and live role commissioning are not interchangeable.
 
 ### Explicit owner-only stale UV022 Actions cleanup
 
-From an authenticated Replit Shell, run `node scripts/uv022-cancel-stale-ci.mjs --dry-run` then `node scripts/uv022-cancel-stale-ci.mjs --execute`. The utility requires the checked-out clean restart branch at the exact freshly fetched origin HEAD and an authenticated `gh` CLI with Actions write permission. It selects and rechecks only obsolete queued/pending/requsted/waiting UV022 offline regression/focused run IDs from this exact repository and branch. Never cancels current HEAD, main, in-progress jobs, live collection, or production/paid workflows. It does not reschedule jobs or change platform hosted-runner concurrency. This is owner-run housekeeping, not a new automation workflow or governance authority.
+From an authenticated Replit Shell, run `node scripts/uv022-cancel-stale-ci.mjs --dry-run` then `node scripts/uv022-cancel-stale-ci.mjs --execute`. The utility requires the checked-out clean restart branch at the exact freshly fetched origin HEAD and an authenticated `gh` CLI with Actions write permission. It selects and rechecks only obsolete queued/pending/requested/waiting UV022 offline regression/focused run IDs from this exact repository and branch. Never cancels current HEAD, main, in-progress jobs, live collection, or production/paid workflows. It does not reschedule jobs or change platform hosted-runner concurrency. This is owner-run housekeeping, not a new automation workflow or governance authority.
 
 
 ### ADS-B one-use actor and readback hardening
 
 The existing `ADS_B` supervised optional producer now snapshots externally supplied one-use admission and independent original custody readbacks using only own enumerable data descriptors. A malicious returned accessor/Proxy cannot execute after a signed claim or suppress an ambiguous original; incomplete/extra admission fields produce a local no-replay hold before network contact. This is prospective code and offline regression, not evidence of independent ODbL approval, real aircraft pairing, Packet B release or physical gate-out truth.
+
+
+### December 16 — latest-only offline CI and custody receipt isolation
+
+Automatic clean-branch push CI supersedes obsolete executing/pending offline candidates; the independent Node, disposable PG16 and complete-main jobs still run concurrently subject to GitHub runner availability. Focused diagnostics are manual and independent. Superseded results are neither PASS nor FAIL for the current SHA. No main or paid workflow cancellation is authorized by this change. F015/F048/S040: bounded one-wake now captures the primary retention census and the existing frozen, branded bounded-backlog proof before observational reporting can mutate an adapter-owned receipt. Private expiry remains gated by that captured proof; unrelated PRE/POST/research peers remain independent. Regression added; exact-head CI and protected adoption are not yet established.
