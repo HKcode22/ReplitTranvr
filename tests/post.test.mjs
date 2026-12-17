@@ -90,3 +90,43 @@ test("F042/F048: reviewed conditional target is immutable across asynchronous co
  }));
  assert.equal(recovered.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
 });
+
+test("F042/F048/S039: POST pins the exact operation reference before review, commit and readback",async()=>{
+ const candidate={...ref};let reviewerRef,writeRef,readRef,writes=0;
+ const result=await settleConditionalPostOnce(candidate,port({
+  readReviewedPost:async selected=>{
+   reviewerRef=selected;
+   candidate.packetId="22345678-1234-4234-9234-123456789abc";
+   candidate.opportunityId="retargeted-after-review";
+   assert.equal(selected.packetId,ref.packetId);
+   assert.equal(selected.opportunityId,ref.opportunityId);
+   return original;
+  },
+  commitReviewedPostOnce:async selected=>{writeRef=selected;writes++;return {status:"COMMITTED"}},
+  readIndependentPost:async selected=>{readRef=selected;return {...original}}
+ }));
+ assert.equal(result.status,"CONDITIONAL_OUTCOME_VERIFIED");
+ assert.equal(result.verified,true);
+ assert.equal(writes,1);
+ assert.equal(reviewerRef,writeRef);assert.equal(writeRef,readRef);
+ assert.notEqual(reviewerRef,candidate);
+ assert.ok(Object.isFrozen(reviewerRef));
+ assert.equal(readRef.packetId,ref.packetId);
+ assert.equal(readRef.opportunityId,ref.opportunityId);
+});
+test("F042/S039: inherited or accessor-bearing POST refs cannot initiate review or irreversible settlement",async()=>{
+ const hidden={...ref};Object.defineProperty(hidden,"sourceBytes",{value:"raw",enumerable:false});
+ const getter={...ref};Object.defineProperty(getter,"packetId",{enumerable:true,get(){throw Error("untrusted ref getter")}});
+ const inherited=Object.assign(Object.create({legacyAuthority:true}),ref);
+ const symbol={...ref,[Symbol("extra")]:"hidden"};
+ let reviews=0,writes=0;
+ for(const refCandidate of [hidden,getter,inherited,symbol]){
+  const result=await settleConditionalPostOnce(refCandidate,port({
+   readReviewedPost:async()=>{reviews++;return original},
+   commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}}
+  }));
+  assert.equal(result.status,"HOLD_POST_SCOPE");
+  assert.equal(result.verified,false);
+ }
+ assert.equal(reviews,0);assert.equal(writes,0);
+});

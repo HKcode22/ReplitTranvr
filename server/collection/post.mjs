@@ -19,8 +19,31 @@ function exactOutcome(x){
  return uuid.test(values.packetId??"")&&values.targetKind==="provider_schedule_revision_abs_ge_15_min"&&
   values.state==="observed"&&(values.value===1||values.value===0&&!Object.is(values.value,-0));
 }
+// Capture the externally reviewed POST identity before any asynchronous
+// callback. A source reader must not be able to retarget an irreversible
+// commit or its independent readback by mutating the caller's original ref.
+// Preserve ordinary extra owner fields, but never execute getters, symbols
+// or hidden source-shaped metadata as part of the operational reference.
+function snapshotReviewedPostRef(input){
+ try{
+  if(!input||typeof input!=="object"||Array.isArray(input)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(input)))return null;
+  const keys=Reflect.ownKeys(input),descriptors=Object.getOwnPropertyDescriptors(input);
+  const stable={};
+  for(const key of keys){
+   if(typeof key!=="string"||!descriptors[key].enumerable||
+      !Object.hasOwn(descriptors[key],"value"))return null;
+   Object.defineProperty(stable,key,{value:descriptors[key].value,enumerable:true});
+  }
+  if(typeof stable.studyId!=="string"||!stable.studyId||
+     typeof stable.opportunityId!=="string"||!stable.opportunityId||
+     !uuid.test(stable.packetId??""))return null;
+  return Object.freeze(stable);
+ }catch{return null}
+}
 async function reviewedPost(ref,port,readbackOnly){
- if(typeof ref?.studyId!=="string"||!ref.studyId||typeof ref?.opportunityId!=="string"||!ref.opportunityId||!uuid.test(ref?.packetId??""))return {status:"HOLD_POST_SCOPE",verified:false};
+ ref=snapshotReviewedPostRef(ref);
+ if(!ref)return {status:"HOLD_POST_SCOPE",verified:false};
  let expected;
  try{expected=await port.readReviewedPost(ref)}catch{return {status:"POST_REVIEW_UNAVAILABLE",verified:false}}
  if(expected==null)return {status:"NO_POST_REVIEW",verified:false};
