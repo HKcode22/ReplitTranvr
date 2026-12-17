@@ -895,3 +895,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W089 / I287/T284 POST member conflict and cross-horizon operation contradiction
 
 **WHY (code-confirmed):** repeated expected draft identity threw away the entire route, and the physical cohort comparator checked divergent event timestamps but not incompatible cancelled/operated dispositions. **HOW:** quarantine repeated selected groups while refusing foreign scope, and suppress numerical physical cohort candidates on an operation contradiction. Preserve independent missing comparator handling. T284 checks restricted retained readback and the actual Amendment E candidate assessor.
+
+
+### December 17 Pacific — W090 / I288/T285 inconsistent PRE supplemental projection and stale admission
+
+**WHY (code-confirmed):** PRE review/attestation used direct array filters rather than the queue's independent peer projection; queue supplemental I/O could precede a SOURCE read after admission revoked, and reviewer could sign after read without renewed admission. **HOW:** reuse the existing bounded projection and owner checks across all three actual PRE paths. Preserve signed exact feature/fragment checks and no replay. T285 includes authentic disposable PG16 revocation after SOURCE read.

@@ -270,3 +270,8 @@ The original owner-mode POST recovery binding now **constructs exactly one signe
 ### I287/T284 — isolate detached POST groups and reconcile physical outcome contradictions
 
 `server/collection/packet.mjs` quarantines repeated expected POST groups without discarding unrelated retained PRE peers; foreign route scope still holds. `server/collection/post.mjs` suppresses physical delay candidates on cancellation/operated cross-horizon contradiction, keeping missing comparators optional. T284 exercises both existing paths. Independent actual physical evidence and owner adoption remain open.
+
+
+### I288/T285 — shared PRE optional receipt projection and live admission continuity
+
+The existing PRE proof issuer, writer and independent attestation reuse one bounded receipt projection in `server/collection/receipt.mjs`. Recheck owner admission after optional I/O before SOURCE read and before signing after SOURCE read. T285 exercises shared projection and actual disposable PG16 read with revocation. Exact prepared fragment and signed field constraints unchanged; source-backed parity and production adoption remain open.

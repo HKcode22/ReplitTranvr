@@ -1438,6 +1438,16 @@ try{
  console.log("UV022_AUTHENTIC_PROTECTED_PRE_PUBLISHER_ROLE_SEPARATION_PASS");
  await assert.rejects(()=>readExactSignedLaneReceipt({...reviewPermit,flightInstanceId:"foreign-permit"}),/PRE_LANE_ARCHIVE_MISSING/);
  const issuer=createProductionPreReviewer({sourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>true,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,readExactSignedLaneReceipt});
+ // Revocation after a real original checkout/rollback cannot mint a proof.
+ let allowedForIssuer=true,revokedReadConnections=0;
+ const revokingSourcePool={connect:async()=>{revokedReadConnections++;const c=await sourcePool.connect();return {
+  query:(...args)=>c.query(...args),release:discard=>{allowedForIssuer=false;return c.release(discard)}
+ }}};
+ const revokedIssuer=createProductionPreReviewer({sourcePool:revokingSourcePool,sourceReadTrust,signal:new AbortController().signal,assertCommissioned:async()=>allowedForIssuer,policy:reviewed,policySha256:reviewSha256,timingPolicyBytes,timingPolicySha256:hash(timingPolicyBytes),authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey:fieldKeys.privateKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,readExactSignedLaneReceipt});
+ const revokedProof=await revokedIssuer(reviewPermit);
+ assert.equal(revokedReadConnections,1);assert.equal(revokedProof.status,"PRE_REVIEW_HOLD");assert.equal(revokedProof.issued,0);assert.equal(Object.hasOwn(revokedProof,"privateProof"),false);
+ assert.equal(await readProof(reviewPermit),null);
+ console.log("UV022_AUTHENTIC_PRE_REVIEW_POST_READ_OWNER_REVOCATION_PASS");
  console.log("UV022_AUTHENTIC_V0106_PRE_LANE_ARCHIVE_EXACT_READBACK_NO_PROVIDER_PASS");
  // Actual roster-authenticated proof sweep and restricted original read.
  // This fixture already uses the exact signed packet digests; only its

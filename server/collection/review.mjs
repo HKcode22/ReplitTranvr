@@ -3,6 +3,7 @@
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
 import {FEATURE_NAMES,PRE_FEATURE_SOURCES,selectedPreFeatureDigest,createPreFieldProofVerifier} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
+import {captureReviewedPreSupplementalRows} from "./receipt.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "./packet.mjs";
 import {loadTimingPolicy,timingLeadMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 const fail=x=>{throw Error("UV022_PRE_REVIEW_"+x)};
@@ -134,13 +135,15 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
      manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
      cutoffUtc:new Date(clock(p.selectedTNativeUtc)-offsets[p.horizon]).toISOString()});
     const values=await supplementalReader({claim,permit:structuredClone(p),fieldNames:FEATURE_NAMES.filter(optionalField),signal});
-    if(Array.isArray(values)&&values.length<=48)supplemental=structuredClone(values.filter(v=>v&&optionalField(v.field)));
+    supplemental=captureReviewedPreSupplementalRows(values,FEATURE_NAMES.filter(optionalField)).receipts;
    }catch{/* A read-only optional outage does not suppress base review. */}
   }
   if(signal.aborted)return Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0});
   if(await assertCommissioned()!==true||signal.aborted)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});
   const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:trust,supplemental});
   if(!material||signal.aborted)return Object.freeze({status:"PRE_REVIEW_ORIGINAL_UNAVAILABLE",issued:0});
+  // The actual original read may finish after owner revocation. No signature on stale admission.
+  if(await assertCommissioned()!==true||signal.aborted)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});
   if(reviewNotAfterMs!==null&&clock(material.observedAtUtc)>=reviewNotAfterMs)return Object.freeze({status:"PRE_REVIEW_ROSTER_EXPIRED",issued:0});
   const wire=issue({permit:p,material,authorityWire}),result={status:"PRE_FIELD_PROOF_ISSUED",issued:1,providerCalls:0,databaseWrites:0,scientificPreVerified:false};
   Object.defineProperty(result,"privateProof",{value:wire,enumerable:false});return Object.freeze(result);

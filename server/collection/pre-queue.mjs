@@ -5,7 +5,7 @@
 // SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
-import {snapshotWorkerReceipt,snapshotReviewedSupplementalReceipt} from "./receipt.mjs";
+import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
@@ -133,51 +133,8 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
   return Object.freeze({snapshotId:receipt.snapshotId,observedAtUtc:new Date(at).toISOString(),postPreCommitDbObservedAtUtc:new Date(stamp).toISOString()});
  });
 }
-// The optional read adapter is NOT an authority to cancel an authenticated
-// base FIDS PRE. Inspect only exact own array slots, never an iterator,
-// .filter override, index accessor or Proxy get. A bad optional peer stays
-// local missingness and cannot erase separately good reviewed siblings.
-// The existing independent field-proof check still decides admissibility.
-export function captureReviewedPreSupplementalRows(raw,fieldNames){
- const unavailable=()=>Object.freeze({receipts:Object.freeze([]),unavailable:1,
-  unavailableSources:1});
- try{
-  if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
-   !Array.isArray(fieldNames)||fieldNames.length>16||
-   !fieldNames.every(name=>typeof name==="string"))return unavailable();
-  const count=Object.getOwnPropertyDescriptor(raw,"length")?.value;
-  if(!int(count,0,48))return unavailable();
-  const allowed=new Set(fieldNames),receipts=[];let malformedPeer=0,sourceFailures=0;
-  const meta=Object.getOwnPropertyDescriptor(raw,"unavailableSources");
-  if(meta){
-   // The existing combined METAR + TAF + ADS-B + HISTORY reader can
-   // record four distinct unavailable optional source families. Retain
-   // its bounded count without treating this untrusted diagnostic as
-   // independent scientific approval or rejecting the healthy siblings.
-   if(!Object.hasOwn(meta,"value")||!int(meta.value,0,4))
-    sourceFailures=1;
-   else sourceFailures=meta.value;
-  }
-  for(let i=0;i<count;i++){
-   try{
-    const slot=Object.getOwnPropertyDescriptor(raw,String(i));
-    if(!slot?.enumerable||!Object.hasOwn(slot,"value")){malformedPeer=1;continue}
-    const receipt=snapshotReviewedSupplementalReceipt(slot.value);
-    if(!receipt){malformedPeer=1;continue}
-    if(!allowed.has(receipt.field))continue;
-    // Clone separately, so one malformed peer never drops the others
-    // or provides mutable nested evidence across a later SOURCE read.
-    receipts.push(Object.freeze(structuredClone(receipt)));
-   }catch{malformedPeer=1}
-  }
-  // Keep the original member-level Boolean count for historical reports,
-  // plus the separate bounded source-failure census. Never leak a source
-  // identity, raw bytes, or an arbitrary untrusted source counter.
-  const unavailableSources=Math.min(4,sourceFailures+malformedPeer);
-  return Object.freeze({receipts:Object.freeze(receipts),
-   unavailable:unavailableSources>0?1:0,unavailableSources});
- }catch{return unavailable()}
-}
+// Backward compatible test and existing caller export; all PRE actors share receipt projection.
+export {captureReviewedPreSupplementalRows} from "./receipt.mjs";
 export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch,readReviewedSupplemental,prospectiveTiming}){
  need(typeof pool?.connect==="function"&&typeof fragmentReader?.connect==="function"&&typeof fragmentReaderLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(fragmentReaderLogin)&&fragmentReaderLogin!==P7&&typeof authenticatePacket==="function"&&typeof assertCommissioned==="function"&&typeof liveAdmission==="function"&&typeof signal?.aborted==="boolean","CONFIG");
  need(readFieldProofBatch===undefined||typeof readFieldProofBatch==="function","FIELD_PROOF_READER");
@@ -289,6 +246,9 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
      state.optionalSupplementalSourceFailures=1;
     }
    }
+   // Optional I/O can outlive owner admission; never open original custody after revocation.
+   try{if(!await current()||await liveAdmission(claim)!==true||signal.aborted)return hold("HOLD_REVIEW_SCOPE")}
+   catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}
    let prepared;
    try{
     prepared=await prepareProductionPreMaterial({pool:sourcePool,claim,permit:state.permit,sourceReadTrust:readTrust,supplemental});

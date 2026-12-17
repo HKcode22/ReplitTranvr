@@ -1,1 +1,1 @@
-UV022 exact-head I287/T284: isolate duplicate POST group evidence and reject conflicting physical cohort operations. Offline Node/PG16/complete-main only.
+UV022 I288/T285 shared PRE optional projection and renewed admission. Exact-head offline Node/PG16/complete-main only.

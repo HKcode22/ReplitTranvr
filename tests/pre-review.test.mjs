@@ -255,3 +255,14 @@ test("F026/F042: exact detached attestation reconstructs independently signed st
  // A same-bucket value drift is still rejected by the signed exact digest.
  assert.equal(buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},features.map(x=>x===wind?{...wind,value:13}:x),{packetId:pin.packetId,rowId:pin.rowId,separatelyVerifiedFields:["origin_icao"]}).packetSha256,draft.packetSha256);
 });
+
+
+test("I288/T285: PRE issuer, writer and attestation use the same isolated optional receipt projection",async()=>{
+ const {captureReviewedPreSupplementalRows:shared}=await import("../server/collection/receipt.mjs");
+ const {captureReviewedPreSupplementalRows:writer}=await import("../server/collection/pre-queue.mjs");
+ assert.equal(writer,shared);
+ const good={field:"airport_congestion_1h",value:0,source:"REVIEWED_HISTORIC_CONTEXT"},rows=[null,good];let invoked=0;
+ Object.defineProperty(rows,"0",{enumerable:true,get(){invoked++;throw Error("bad optional peer")}});
+ Object.defineProperty(rows,"filter",{get(){invoked++;throw Error("no filter")}});
+ const r=shared(rows,["airport_congestion_1h"]);assert.equal(r.receipts.length,1);assert.equal(r.receipts[0].value,0);assert.equal(r.unavailable,1);assert.equal(invoked,0);
+});

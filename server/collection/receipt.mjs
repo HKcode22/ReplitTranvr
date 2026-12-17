@@ -265,3 +265,49 @@ export function snapshotReviewedPostRouteRows(raw,limit){
    unverifiedRoutes,entries:Object.freeze(entries)});
  }catch{return null}
 }
+
+// The optional read adapter is NOT an authority to cancel an authenticated
+// base FIDS PRE. Inspect only exact own array slots, never an iterator,
+// .filter override, index accessor or Proxy get. A bad optional peer stays
+// local missingness and cannot erase separately good reviewed siblings.
+// The existing independent field-proof check still decides admissibility.
+export function captureReviewedPreSupplementalRows(raw,fieldNames){
+ const unavailable=()=>Object.freeze({receipts:Object.freeze([]),unavailable:1,
+  unavailableSources:1});
+ try{
+  if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
+   !Array.isArray(fieldNames)||fieldNames.length>16||
+   !fieldNames.every(name=>typeof name==="string"))return unavailable();
+  const count=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  if(!Number.isSafeInteger(count)||count<0||count>48)return unavailable();
+  const allowed=new Set(fieldNames),receipts=[];let malformedPeer=0,sourceFailures=0;
+  const meta=Object.getOwnPropertyDescriptor(raw,"unavailableSources");
+  if(meta){
+   // The existing combined METAR + TAF + ADS-B + HISTORY reader can
+   // record four distinct unavailable optional source families. Retain
+   // its bounded count without treating this untrusted diagnostic as
+   // independent scientific approval or rejecting the healthy siblings.
+   if(!Object.hasOwn(meta,"value")||(!Number.isSafeInteger(meta.value)||meta.value<0||meta.value>4))
+    sourceFailures=1;
+   else sourceFailures=meta.value;
+  }
+  for(let i=0;i<count;i++){
+   try{
+    const slot=Object.getOwnPropertyDescriptor(raw,String(i));
+    if(!slot?.enumerable||!Object.hasOwn(slot,"value")){malformedPeer=1;continue}
+    const receipt=snapshotReviewedSupplementalReceipt(slot.value);
+    if(!receipt){malformedPeer=1;continue}
+    if(!allowed.has(receipt.field))continue;
+    // Clone separately, so one malformed peer never drops the others
+    // or provides mutable nested evidence across a later SOURCE read.
+    receipts.push(Object.freeze(structuredClone(receipt)));
+   }catch{malformedPeer=1}
+  }
+  // Keep the original member-level Boolean count for historical reports,
+  // plus the separate bounded source-failure census. Never leak a source
+  // identity, raw bytes, or an arbitrary untrusted source counter.
+  const unavailableSources=Math.min(4,sourceFailures+malformedPeer);
+  return Object.freeze({receipts:Object.freeze(receipts),
+   unavailable:unavailableSources>0?1:0,unavailableSources});
+ }catch{return unavailable()}
+}

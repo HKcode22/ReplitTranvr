@@ -970,3 +970,8 @@ Compose the existing owner and role-local admission in the existing protected sc
 ### December 17 Pacific — S019/S039 I287/T284 isolate affected POST member evidence
 
 Reuse the existing retained-fragment/actual POST route read, quarantine duplicate selected group evidence instead of losing unrelated members. Reuse the Amendment E physical cohort comparator for incompatible cancellation/operated claims. No extra query, role, scheduler or authority.
+
+
+### December 17 Pacific — S014/S019 I288/T285 shared PRE supplemental boundary
+
+Move the existing projection into the shared receipt module and reuse it in issuer, writer and attestation. No duplicate parser, new role, data store, scheduler or policy. Preserve valid peers and exact proof requirements, and use existing live admission after I/O.

@@ -5,6 +5,7 @@ import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
+import {captureReviewedPreSupplementalRows} from "./receipt.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTESTATION_"+c)};
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -85,8 +86,7 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
    const wanted=[...proof.reviewedSupplementalFields];
    try{
     const got=await supplementalReader({claim,permit:structuredClone(p),fieldNames:wanted,signal});
-    if(!Array.isArray(got)||got.length>48)return null;
-    supplemental=structuredClone(got.filter(v=>v&&wanted.includes(v.field)));
+    supplemental=captureReviewedPreSupplementalRows(got,wanted).receipts;
    }catch{return null}
    if(!await admitted())return null;
   }
