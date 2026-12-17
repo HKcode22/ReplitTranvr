@@ -157,3 +157,26 @@ test("P7-1 offline candidate executable verifies exact file and never prints sou
   assert.equal(bad.status,2);assert.equal(bad.stdout,"");
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("P7-0 F042/S014: independently verified retained outcome survives PRE-reader outage without asserting missing or full custody",async()=>{
+ const f=frag(20),row=f.packet.rows[0],reference={rowId:row.releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:row.horizon};
+ const entry={bundle:solo(f,1),approvalSha256:h("independent retained bundle approval")};
+ const v=validateCanonicalConditionalBundle(policy,entry.bundle);
+ const storedRow={packet_id:v.packetId,bundle_sha256:v.bundleSha256,approval_sha256:entry.approvalSha256,row_count:v.rowCount,research_expiry_utc:new Date(v.researchExpiryUtc),payload_bytes:Buffer.from(v.bytes)};
+ let preOpens=0,bundleOpens=0,missing=false;
+ const fragmentReader={connect:async()=>{preOpens++;throw Error("fixture PRE reader unavailable")}};
+ const bundleReader={connect:async()=>{bundleOpens++;return {release:x=>assert.equal(x,true),query:async(sql)=>{
+  if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
+  if(sql.includes("JOIN unnest"))return missing?{rowCount:0,rows:[]}:{rowCount:1,rows:[storedRow]};
+  return {rowCount:0,rows:[]};
+ }}}};
+ const args={fragmentReader,expectedLogin:"phase7_fixture_pre_reader",bundleReader,policy,references:[reference],entries:[entry],conditionalPolicySha256:target,assertCommissioned:async()=>true,signal:new AbortController().signal};
+ const report=await auditRetainedResearch(args);
+ assert.equal(preOpens,1);assert.equal(bundleOpens,1);
+ assert.equal(report.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");
+ assert.equal(report.fragmentReadbackUnverified,true);assert.equal(report.unverifiedFragmentPins,1);assert.equal(report.missingFragments,0);
+ assert.equal(report.readbackBundles,1);assert.equal(report.conditionalEnvelopeRows,1);assert.equal(report.storageReadbackVerified,false);
+ assert.equal(report.datasetReleaseAuthorized,false);assert.equal(report.trainingAuthorized,false);assert.equal(report.physicalGateOutLabels,0);
+ missing=true;
+ await assert.rejects(auditRetainedResearch(args),/fixture PRE reader unavailable/);
+});
