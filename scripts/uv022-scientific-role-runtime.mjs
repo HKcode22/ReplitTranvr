@@ -48,6 +48,54 @@ const routePublicationValid=x=>{
 // Validate an opaque private signer handoff before the restricted publisher
 // pool is even constructed. Only existing proof/settlement schemas are used;
 // signature authenticity and custody remain the publisher's responsibility.
+// Freeze one original signer-to-publisher handoff via own data descriptors.
+// No iterator, getter, mutable peer or extra retention/authority layer.
+function snapshotPrivateHandoff(cfg,raw){
+ const privateKey=cfg.family==="PRE_PROOF"?"privateProofs":"privateWires";
+ const state={nodes:0,stack:new Set()};
+ const clone=(v,depth,top=false)=>{
+  if(v===null||typeof v==="string"&&v.length<=262144||
+    typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v))return v;
+  if(!v||typeof v!=="object"||depth>12||++state.nodes>8192||state.stack.has(v))
+   throw Error("UV022_PRIVATE_HANDOFF_BOUNDS");
+  const arr=Array.isArray(v),proto=Object.getPrototypeOf(v);
+  if(!(arr?proto===Array.prototype:[Object.prototype,null].includes(proto)))
+   throw Error("UV022_PRIVATE_HANDOFF_PROTOTYPE");
+  const desc=Object.getOwnPropertyDescriptors(v),keys=Reflect.ownKeys(desc);
+  if(keys.length>256)throw Error("UV022_PRIVATE_HANDOFF_KEYS");
+  state.stack.add(v);
+  try{
+   if(arr){
+    const length=desc.length?.value;
+    if(!Number.isSafeInteger(length)||length<0||length>255||keys.length!==length+1)
+     throw Error("UV022_PRIVATE_HANDOFF_ARRAY");
+    const result=[];
+    for(let i=0;i<length;i++){
+     const d=desc[String(i)];
+     if(!d?.enumerable||!Object.hasOwn(d,"value"))throw Error("UV022_PRIVATE_HANDOFF_SLOT");
+     result.push(clone(d.value,depth+1));
+    }
+    return Object.freeze(result);
+   }
+   const copy=proto===null?Object.create(null):{};
+   for(const name of keys){
+    const d=desc[name];
+    if(typeof name!=="string"||["__proto__","constructor","prototype"].includes(name)||
+     !Object.hasOwn(d,"value")||(!d.enumerable&&!(top&&name===privateKey)))
+     throw Error("UV022_PRIVATE_HANDOFF_PROPERTY");
+    Object.defineProperty(copy,name,{value:clone(d.value,depth+1),
+     enumerable:d.enumerable,configurable:false,writable:false});
+   }
+   return Object.freeze(copy);
+  }finally{state.stack.delete(v)}
+ };
+ try{
+  if(!plain(raw))return null;
+  const d=Object.getOwnPropertyDescriptor(raw,privateKey);
+  if(!d||d.enumerable!==false||!Object.hasOwn(d,"value"))return null;
+  return clone(raw,0,true);
+ }catch{return null}
+}
 const safeHandoffValue=(value,depth=0,stack=new Set())=>{
  if(value===null||["string","number","boolean"].includes(typeof value))
   return typeof value!=="number"||Number.isFinite(value);
@@ -121,6 +169,8 @@ const validIssuer=(cfg,r,limit)=>{
 export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,limit,signal}){
  const cfg=modes[mode];
  const pinnedRoute=cfg?.family==="ROUTE"?snapshotRoutePublication(routePublication):null;
+ const pinnedIssuer=cfg&&!cfg.issuer&&cfg.family!=="ROUTE"?
+  snapshotPrivateHandoff(cfg,issuerReceipt):null;
  need(port&&typeof port.run==="function"&&typeof port.close==="function","CONFIG");
  try{
   need(cfg&&Number.isSafeInteger(limit)&&limit>=1&&(cfg.family==="ROUTE"?limit===1:limit<=96)&&typeof signal?.aborted==="boolean","CONFIG");
@@ -147,17 +197,18 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
    const r=await port.run();
    // The publisher preflight and issuer completion use one exact validator,
    // so a malformed private handoff cannot be accepted on only one side.
-   need(validPrivateHandoff(cfg,r)&&validIssuer(cfg,r,limit),"ISSUER_RESULT");
-   return r;
+   const pinned=snapshotPrivateHandoff(cfg,r);
+   need(pinned&&validPrivateHandoff(cfg,pinned)&&validIssuer(cfg,pinned,limit),"ISSUER_RESULT");
+   return pinned;
   }
   // The PRE publisher boundary repeats its issuer's exact validator. A
   // stripped proof must be refused before its publisher adapter can run.
   // Detached review sweeps retain their existing member-local hold behavior;
   // the protected production adapter validates their handoff before opening.
-  if(cfg.family==="PRE_PROOF")need(validIssuer(cfg,issuerReceipt,limit),"ISSUER_RESULT");
+  if(cfg.family==="PRE_PROOF")need(pinnedIssuer&&validPrivateHandoff(cfg,pinnedIssuer)&&validIssuer(cfg,pinnedIssuer,limit),"ISSUER_RESULT");
   if(cfg.family==="PRE_PROOF"){
    const tick=createProtectedPreReviewPublicationTick({
-    limit,signal,issue:async()=>issuerReceipt,publish:entries=>port.run(entries)
+    limit,signal,issue:async()=>pinnedIssuer,publish:entries=>port.run(entries)
    });
    return await tick();
   }
@@ -165,7 +216,7 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
   // identity, no mutation retry after an unknown write, independent peers
   // continue. A missing private handoff stays an explicit no-replay hold.
   const tick=createProtectedSignedReviewTick({
-   kind:cfg.kind,limit,signal,issue:async()=>issuerReceipt,
+   kind:cfg.kind,limit,signal,issue:async()=>pinnedIssuer??issuerReceipt,
    publish:entry=>port.run(entry)
   });
   return await tick();
@@ -180,23 +231,25 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
  need(Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
  const cfg=modes[mode];
  const pinnedRoute=cfg.family==="ROUTE"?snapshotRoutePublication(routePublication):null;
+ let pinnedIssuer=issuerReceipt;
  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(pinnedRoute):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
  // Validate the full private handoff before opening a reader/publisher pool.
  // Invalid bytes cannot consume a restricted DB connection or become an
  // oracle for which part of a malformed review passed database admission.
  if(!cfg.issuer&&cfg.family!=="ROUTE"){
-  need(validPrivateHandoff(cfg,issuerReceipt)&&validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
+  pinnedIssuer=snapshotPrivateHandoff(cfg,issuerReceipt);
+  need(pinnedIssuer&&validPrivateHandoff(cfg,pinnedIssuer)&&validIssuer(cfg,pinnedIssuer,limit),"HANDOFF_RESULT");
   // Zero-work PRE proof receipts and any non-publishable detached HOLD are
   // resolved without opening the independent publisher/readback roles.
   // The existing tick logic still supplies the exact sanitized disposition.
-  const publishable=cfg.family==="PRE_PROOF"||issuerReceipt.status===signedExpected(cfg);
-  if(!publishable||issuerReceipt.issued===0){
+  const publishable=cfg.family==="PRE_PROOF"||pinnedIssuer.status===signedExpected(cfg);
+  if(!publishable||pinnedIssuer.issued===0){
    const inert=Object.freeze({run:async()=>{throw Error("UV022_SCIENTIFIC_ROLE_INERT_PUBLISHER_CALLED")},close:async()=>{}});
-   return executeUv022ScientificRoleStep({mode,port:inert,issuerReceipt,limit,signal});
+   return executeUv022ScientificRoleStep({mode,port:inert,issuerReceipt:pinnedIssuer,limit,signal});
   }
  }
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
- return executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication:pinnedRoute,limit,signal});
+ return executeUv022ScientificRoleStep({mode,port,issuerReceipt:pinnedIssuer,routePublication:pinnedRoute,limit,signal});
 }
 
 // Not an executable on the isolated branch and never self-authorizes.

@@ -298,3 +298,50 @@ test("F042/F048/S039: detached POST route is pinned before asynchronous restrict
  assert.equal(observed.input.wire.review.manifestSha256,"b".repeat(64));
  assert.deepEqual(counts(),{closed:1,calls:1});
 });
+
+test("F026/F042/F048 I268/T265: signed POST private array getter cannot run at publisher boundary",async()=>{
+ let getterCalls=0;
+ const source=issued("POST_REVIEW",[wire(1)]);
+ Object.defineProperty(source.privateWires,"0",{enumerable:true,configurable:true,get(){
+  getterCalls++;throw Error("untrusted private iterator");
+ }});
+ const {port,counts}=makePort(()=>{throw Error("publisher must not run")});
+ const out=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_SETTLEMENT",
+  port,issuerReceipt:source,limit:2,signal:sig()});
+ assert.equal(out.status,"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
+ assert.equal(getterCalls,0);assert.deepEqual(counts(),{closed:1,calls:0});
+});
+
+test("F026/F042/F048 I268/T265: signed POST wire and scope remain pinned after asynchronous admission",async()=>{
+ const rows=[wire(1),wire(2)],source=issued("POST_REVIEW",rows),received=[];
+ const {port,counts}=makePort(async item=>{
+  received.push(item);
+  return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",
+   verified:true,insertAttempted:true,commitAcknowledged:true};
+ });
+ const pending=executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_SETTLEMENT",
+  port,issuerReceipt:source,limit:3,signal:sig()});
+ rows[1].wire.payloadBase64="tampered-wire-2";
+ rows[1].reference.runDayIndex=17;
+ const result=await pending;
+ assert.equal(result.status,"POST_REVIEW_PUBLISHED_VERIFIED");
+ assert.equal(result.published,2);
+ assert.equal(received[1].wire.payloadBase64,"wire-2");
+ assert.equal(received[1].reference.runDayIndex,14);
+ assert.deepEqual(counts(),{closed:1,calls:2});
+});
+
+test("F026/F048 I268/T265: PRE proof issuer returns frozen nonenumerable private wires",async()=>{
+ const item={kind:"PRE_PROOF",permit:{flightInstanceId:"pinned-flight"},
+  wire:{payloadBase64:"proof-wire",signatureBase64:"signed-proof"}};
+ const {port}=makePort(()=>proof([item]));
+ const out=await executeUv022ScientificRoleStep({mode:"ISSUE_PRE_PROOF",
+  port,limit:2,signal:sig()});
+ assert.equal(Object.isFrozen(out),true);
+ assert.equal(Object.isFrozen(out.privateProofs),true);
+ assert.equal(Object.isFrozen(out.privateProofs[0].wire),true);
+ assert.equal(Object.getOwnPropertyDescriptor(out,"privateProofs").enumerable,false);
+ item.wire.payloadBase64="replaced";
+ assert.equal(out.privateProofs[0].wire.payloadBase64,"proof-wire");
+ assert.equal(JSON.stringify(out).includes("proof-wire"),false);
+});

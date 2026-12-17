@@ -862,3 +862,7 @@ Reuse one existing bounded SOURCE loop and its no-replay stop when HTTP non-200 
 ### December 16 Pacific — S009/S011/S019 I267/T264 runner-safe CI and one-wake callback isolation
 
 Simplify existing CI: retain one 3-job offline workflow and the explicit marker, remove only cross-run cancellation and shared concurrency, keep the jobs without `needs`. This makes intentional separate batches eligible simultaneously without claiming control over hosted runner capacity. Reuse one protected C+D wake, reject aliasing the same function between two admitted lane names, and do not add a second timer/worker or retry mechanism. Existing rights, packet preservation and irreversible no-replay remain intact.
+
+### December 16 Pacific — S005/S014/S019/S039 I268/T265 one immutable scientific handoff
+
+Reuse the existing protected signed scientific role, PRE proof publisher and detached POST settlement adapter. One bounded frozen in-memory evidence snapshot crosses preflight and asynchronous role checkout. No new workflow, actor role, queue, duplicate review, provider request or durable source copy. Unqualified optional weather/ADS-B and absent T24 never block independently eligible T6.

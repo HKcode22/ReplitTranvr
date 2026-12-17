@@ -785,3 +785,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — W/H F048/C009 I267/T264 one-wake alias + CI workflow cancellations
 
 **WHY:** The protected one-wake previously validated each named `tick` but not that two lanes point to the SAME executable function; accidental configuration aliasing could invoke an irreversible callback twice. **HOW:** Reject duplicate function identity using already validated own descriptors before any asynchronous admission, retaining independent functions and all primary/private retention ordering. The offline CI's branch-wide `cancel-in-progress:true` was the specific cause of repeated gray cancelled runs when newer verification commits arrived while runners were queued. Remove cross-run cancellation/serialization, preserve intentional trigger-only scheduling, and distinguish runner wait from actual failed tests. No owner auth bypass or new workflow.
+
+### December 16 Pacific — W/H F026/F042/F048 I268/T265 scientific role handoff TOCTOU
+
+**WHY:** Private proof/wire array getters could execute within preflight validation and mutable wire references could change after admission. **HOW:** Snapshot only bounded own data descriptors, never array iterators on caller data; retain the nonenumerable opaque proof channel and validate the frozen copy before restricted publisher checkout. Signed authenticity, original rights, cutoff, database COMMIT/readback and no-replay remain responsibilities of existing independent roles, not the snapshot.
