@@ -386,10 +386,12 @@ test("F026/F042: signed prepared fragment drift is rejected at PRE preflight",()
  assert.throws(()=>selectProofBoundPreMaterial({prepared:drift,proof,claim,issuedAtUtc:stamp,policy}),/PREPARED_FRAGMENT_DRIFT/);
 });
 
+const fixtureSha256=bytes=>createHash("sha256").update(bytes).digest("hex");
+
 test("S012/S019/S024/F026: one signed PRE wake advances independently admitted T24, T6 and T90 roster pages",async()=>{
  const names=["T-24h","T-6h","T-90m"],entries=names.map((h,i)=>{
   const bytes=Buffer.from(JSON.stringify({horizon:h,day:18}));
-  return {bytes,packetSha256:digest(bytes),horizon:h,taskId:String(i+1)};
+  return {bytes,packetSha256:fixtureSha256(bytes),horizon:h,taskId:String(i+1)};
  });
  const seen=[],claimed=[],written=[];
  const queue={
@@ -429,7 +431,7 @@ test("S012/S019/S024/F026: one signed PRE wake advances independently admitted T
 
 test("S009/S012/S019: three-page PRE wake never reclaims identical signed packet twice",async()=>{
  const make=i=>{const bytes=Buffer.from(JSON.stringify({task:i}));
-  return {bytes,packetSha256:digest(bytes)}};
+  return {bytes,packetSha256:fixtureSha256(bytes)}};
  const a=make(1),b=make(2);let read=0,claims=0,preservation=0;
  const tick=createProductionPreTick({pagesPerWake:3,queue:{
   claim:async records=>{
@@ -455,7 +457,7 @@ test("F048/S012: uncertain durable PRE claim halts further page selection withou
  const tick=createProductionPreTick({pagesPerWake:3,
   queue:{claim:async()=>{attempts++;throw Error("lost COMMIT ACK")},
    preserve:async()=>{throw Error("no write before claim proof")}},
-  readReviewedEntries:async()=>{reads++;return [{bytes,packetSha256:digest(bytes)}]},
+  readReviewedEntries:async()=>{reads++;return [{bytes,packetSha256:fixtureSha256(bytes)}]},
   owner:"ci-owner",allowedHorizons:["T-24h","T-6h","T-90m"],
   limit:2,leaseSeconds:60,signal:new AbortController().signal});
  const out=await tick();
@@ -467,7 +469,7 @@ test("F048/S012: uncertain durable PRE claim halts further page selection withou
 
 test("F026/F048/S019: three-page PRE cancellation preserves one committed result and an unstarted lease",async()=>{
  const controller=new AbortController();
- const rows=[1,2].map(id=>{const bytes=Buffer.from("proof"+id);return {bytes,packetSha256:digest(bytes)}});
+ const rows=[1,2].map(id=>{const bytes=Buffer.from("proof"+id);return {bytes,packetSha256:fixtureSha256(bytes)}});
  let reads=0,writes=0;
  const tick=createProductionPreTick({pagesPerWake:3,queue:{
   claim:async()=>({status:"PRE_CLAIMS_COMMITTED",selected:2,claimed:2,
@@ -494,7 +496,7 @@ test("F026/F048/S012: malformed claimed horizon getter is held without a PRE wri
   queue:{claim:async()=>{claimCalls++;return {status:"PRE_CLAIMS_COMMITTED",
    selected:1,claimed:1,rejected:0,conflictingMembers:0,privateClaims:[claim]}},
   preserve:async()=>{writeCalls++;throw Error("no PRE write permitted")}},
-  readReviewedEntries:async()=>[{bytes,packetSha256:digest(bytes)}],
+  readReviewedEntries:async()=>[{bytes,packetSha256:fixtureSha256(bytes)}],
   owner:"ci-owner",allowedHorizons:["T-24h","T-6h","T-90m"],
   limit:2,leaseSeconds:90,signal:controller.signal});
  const r=await tick();
