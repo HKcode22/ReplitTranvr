@@ -1222,9 +1222,9 @@ export function createProductionPreReviewPublicationBatch(config){
       // The same canonical digest indexes duplicates and readback-only proof.
       // Canonicalization never signs or invents a proof; the separately
       // restricted reader still checks the original stored SHA/signature.
-      let observedDigest=null;
-      try{if(observed)observedDigest=researchDigest(observed)}catch{/* hold */}
-      if(observedDigest!==key){pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue}
+      if(!sameCanonicalSignedReviewValue(observed,e.wire)){
+       pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue;
+      }
       pending.delete(path);out.verified++;out.reconciled++;outcome("PRE_REVIEW_EXACT_READBACK_NO_REPLAY");continue;
      }
      const result=await publish({kind:e.kind,permit:e.permit,wire:e.wire});
@@ -1241,6 +1241,12 @@ export function createProductionPreReviewPublicationBatch(config){
    return finish(signal.aborted?"PRE_REVIEW_PUBLICATION_BATCH_HOLD":out.unverified||out.rejected?"PRE_REVIEW_PUBLICATION_BATCH_PARTIAL":entries.length?"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE":"NO_DUE_WORK");
   }finally{running=false}
  };
+}
+// Pure scoped value comparison, NOT independent publication authority.
+// The existing restricted reader authenticates stored original bytes,
+// signatures, role and expiry before this routine can certify equivalence.
+export function sameCanonicalSignedReviewValue(a,b){
+ try{return researchDigest(a)===researchDigest(b)}catch{return false}
 }
 function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,signal},compiled,prefix){
  need(typeof writerPool?.connect==="function"&&typeof readerPool?.connect==="function"&&writerPool!==readerPool&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean","REVIEW_PUBLISHER_SCOPE");
@@ -1295,9 +1301,7 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
   // *values* after authenticated independent custody readback; preserve
   // the separate original byte hash and Ed25519 checks performed there.
   // Reject non-JSON, accessor-backed or altered evidence as a hold.
-  let same=false;
-  try{same=researchDigest(observed)===researchDigest(w)}catch{/* unresolved signed wire */}
-  if(!same)
+  if(!sameCanonicalSignedReviewValue(observed,w))
    return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck});
   return Object.freeze({status:existing?prefix+"_ALREADY_VERIFIED":commitAck?prefix+"_COMMITTED_VERIFIED":prefix+"_RECONCILED_VERIFIED",verified:true,insertAttempted,commitAcknowledged:commitAck,providerCalls:0,scientificPreVerified:false});
  };
