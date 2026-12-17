@@ -749,3 +749,42 @@ test("S019/S039: verified signed review inserts drain without sleeping full inte
  await runLaneLoop({tick,intervalMs:5000,signal:stop.signal,wait:async ms=>{waits.push(ms)}});
  assert.deepEqual(waits,[0,5000]);
 });
+
+test("F048/C009: SOURCE read-only selection rejects hostile getters, nonenumerable fields, inherited rows and sparse indexes before any paid callback",async()=>{
+ let getterCalls=0,mutations=0;
+ const safe={opportunityId:"q1"};
+ const hidden={...safe};Object.defineProperty(hidden,"secret",{value:"paid-token",enumerable:false});
+ const accessor={...safe};Object.defineProperty(accessor,"opportunityId",{enumerable:true,get(){getterCalls++;throw Error("never run getter")}});
+ const symbol={...safe};symbol[Symbol("paid")]=true;
+ const inherited=Object.assign(Object.create({ownerAuthority:true}),safe);
+ const malformedList=[hidden,accessor,symbol,inherited];
+ const badArrays=malformedList.map(x=>[x]);
+ const extra=[{...safe}];extra.auditOnly={secret:true};badArrays.push(extra);
+ const indexed=[safe];Object.defineProperty(indexed,"0",{get(){getterCalls++;throw Error("array index getter")},enumerable:true});
+ badArrays.push(indexed,Array(1));
+ for(const invalid of badArrays){
+  const r=await collectionTick({readDueOriginals:async()=>invalid,
+   runOriginalOnce:async()=>{mutations++;throw Error("no paid callback")}},
+   {limit:1,parallelism:1,signal:signal()});
+  assert.equal(r.status,"DUE_SELECTION_INVALID_NO_REPLAY");
+  assert.equal(r.processed,0);
+ }
+ assert.equal(getterCalls,0);assert.equal(mutations,0);
+});
+test("F048/S019: due request identity is immutable across asynchronous paid SOURCE peer progress",async()=>{
+ const sourceRows=[{opportunityId:"q-first"},{opportunityId:"q-second"}];
+ const observed=[];
+ const r=await collectionTick({
+  readDueOriginals:async()=>sourceRows,
+  runOriginalOnce:async selected=>{
+   observed.push(selected.opportunityId);
+   assert.equal(Object.isFrozen(selected),true);
+   if(selected.opportunityId==="q-first")sourceRows[1].opportunityId="retargeted";
+   return {status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,outcomeAcknowledged:true};
+  }
+ },{limit:2,parallelism:1,signal:signal()});
+ assert.equal(r.status,"COLLECTION_TICK_COMPLETE");
+ assert.equal(r.processed,2);
+ assert.deepEqual(observed,["q-first","q-second"]);
+ assert.equal(r.non200HttpStatusCounts[204],2);
+});

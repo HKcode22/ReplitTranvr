@@ -128,6 +128,31 @@ export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal
 // Parallelism is explicit and must match the reviewed provider pacing policy.
 // Unknown reservation acknowledgement stops this paid lane; other retention
 // and scientific loops continue. Restart requires durable reconciliation.
+// Source due rows are data, never executable callback objects. Snapshot only
+// the top-level values before any parallel operation can mutate the selector.
+// Authenticated SOURCE bindings retain their original branded object identity
+// and are checked again by the production adapter's private WeakSet.
+function snapshotSourceDueRows(rows,limit){
+ if(!Array.isArray(rows)||Object.getPrototypeOf(rows)!==Array.prototype||rows.length>limit)
+  return null;
+ if(Reflect.ownKeys(rows).length!==rows.length+1)return null;
+ const out=[],ids=new Set();
+ for(let i=0;i<rows.length;i++){
+  const d=Object.getOwnPropertyDescriptor(rows,String(i));
+  if(!d||!Object.hasOwn(d,"value")||d.enumerable!==true)return null;
+  const v=d.value;
+  if(!v||typeof v!=="object"||Array.isArray(v)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(v)))return null;
+  const ds=Object.getOwnPropertyDescriptors(v),keys=Reflect.ownKeys(ds);
+  if(keys.length<1||keys.length>12||keys.some(k=>typeof k!=="string"||
+     ds[k].enumerable!==true||!Object.hasOwn(ds[k],"value")))return null;
+  const o=Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
+  if(typeof o.opportunityId!=="string"||o.opportunityId.length<1||
+     o.opportunityId.length>256||ids.has(o.opportunityId))return null;
+  ids.add(o.opportunityId);out.push(o);
+ }
+ return out;
+}
 export async function collectionTick(port,{limit,parallelism,signal}){
  if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
  const stopped=()=>({status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},non200HttpStatusCounts:{},unacknowledgedOutcomes:0});
@@ -136,7 +161,9 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  try{rows=await port.readDueOriginals(limit)}catch{return signal.aborted?stopped():{status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
  // Cancellation during read-only selection is not an attempted original.
  if(signal.aborted)return stopped();
- if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!x||typeof x.opportunityId!=="string"||x.opportunityId.length<1||x.opportunityId.length>256)||new Set(rows.map(x=>x.opportunityId)).size!==rows.length)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
+ const captured=snapshotSourceDueRows(rows,limit);
+ if(!captured)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
+ rows=captured;
  const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0,preAdmissionHolds=0;
  // Only statuses emitted before any reservation are independently retryable
  // on a later *fresh* wake; an attempted paid operation remains NO_REPLAY.
