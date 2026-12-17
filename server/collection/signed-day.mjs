@@ -818,8 +818,39 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
    // signed roster pages. This gives an independent T-6h, T-90m and,
    // when its separate witness is commissioned, T-24h a fair chance
    // without an extra GitHub job, PRE writer, scheduler or paid SOURCE.
-   const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal,pagesPerWake:3});
-   lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre,true);
+   // Preserve evidence of a held roster domain from EACH scanned page.
+   // Last-page-only reporting would hide an earlier T24/T6/T90 hold once
+   // the next independent domain successfully emitted a signed packet.
+   const summaries=[];
+   const scanned=Object.freeze({
+    readReviewedEntries:async options=>{
+     try{return await pre.readReviewedEntries(options)}
+     finally{
+      const s=pre.selectionSummary();
+      if(s)summaries.push(s);
+     }
+    },
+    selectionSummary:()=>{
+     const latest=summaries.at(-1);
+     if(!latest)return null;
+     const dimensions=["rejected","heldShards","conflictingMembers","elapsedOrExpired",
+      "deferredShards","deferredMembers","unavailableDays","deferredDays",
+      "selectedDays","selectedShards"];
+     const merged={...latest};
+     // Counts on a source shard can recur on successive pages. Report
+     // the greatest observed bound, never a fake distinct-member sum.
+     for(const k of dimensions)merged[k]=Math.max(0,...summaries.map(s=>
+      Number.isSafeInteger(s[k])&&s[k]>=0?s[k]:0));
+     merged.heldDomains=Object.freeze([...new Set(summaries.flatMap(s=>
+      Array.isArray(s.heldDomains)?s.heldDomains:[]))]);
+     return Object.freeze(merged);
+    }
+   });
+   const preTick=createProductionPreTick({queue,readReviewedEntries:scanned.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal,pagesPerWake:3});
+   lanes.PRE=lane(async()=>{
+    summaries.length=0;
+    return {...await preTick(),proofArchiveConfiguration};
+   },preIntervalMs,scanned,true);
   }
   return Object.freeze(lanes);
  }
