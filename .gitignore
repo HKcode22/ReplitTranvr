@@ -2,9 +2,8 @@ node_modules/
 .env
 .env.*
 coverage/
-
-# Pilot training data and model artifacts: local only, no passenger exports
-/pilot-data/
-/pilot-artifacts/
+pilot-data/
+pilot-artifacts/
 __pycache__/
 *.pyc
+.DS_Store

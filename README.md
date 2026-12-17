@@ -1,30 +1,40 @@
-# Travnr UV022 — clean restart engineering branch
+# Travnr Pilot — independent BTS machine-learning baseline
 
-**Read first:** [One current governing-document library](CURRENT_GOVERNANCE/README.md) · [Policy and authority status](CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md) · [Contradiction and precedence rules](CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md) · [Canonical F/W/H/I/T/C/S registers](CURRENT_GOVERNANCE/TIERS/README.md).
+**Separate from UV022 Phase 6B AeroDataBox collection.** This branch intentionally contains **no UV022 scripts/server code, migrations, paid workers, production SQL, old research freeze or duplicated source-governance library**. It is a small ML prototype.
 
-This is the owner-directed **isolated UV022 collector rebuild**, not the deployed production repository and not a whole-tree replacement for `main`. Historical Phase 1–6 records, production application code, signed study evidence and prior release commits remain on `main` and the earlier branches. The current development branch deliberately has **one root `CURRENT_GOVERNANCE/` documentation folder**, with [scoped evidence](CURRENT_GOVERNANCE/REFERENCE/README.md), [detailed original main sources](CURRENT_GOVERNANCE/SOURCE_LIBRARY/README.md) and [archived material](CURRENT_GOVERNANCE/HISTORY/README.md) kept separate. Do not recreate `data-collection/governingDocuments`, duplicate tier ledgers, or treat archival location as proof of adoption or nonadoption; the exact adopted B/C/D2 scope remains binding where applicable.
+## The first prediction
+For a **scheduled US domestic flight**, estimate the historical risk of **cancelled OR departed from gate 15+ minutes late**. This is a static preflight risk baseline, **not** a T−6h live alert, exact delay minutes, future schedule change, physically observed gate-out target or reservation recommendation. The historical model is not calibrated for a customer.
 
-## Code and verification
+**Official BTS data source**: [Reporting Carrier On-Time Performance — select fields](https://transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=b0-gvzr&gnoyr_VQ=FGJ).
+**Exact monthly download directory**: [BTS PREZIP](https://transtats.bts.gov/PREZIP/).
+First training months: June–September 2026. This is a historical monthly dataset with publication lag (not real-time flight status).
 
-- [Collection domain and restricted runtime](server/collection/) — SOURCE, PRE, Packet B, detached POST, independent retention, scoped actor/admission and truthful missingness logic.
-- [Runtime/operator scripts](scripts/) — guarded UV022 entrypoints, integration-preview/staging and [governance verification](scripts/uv022-verify-governance.mjs).
-- [Tests](tests/) — Node, disposable PostgreSQL 16 and original production-contract regressions; [offline workflow](.github/workflows/uv022-offline.yml) performs the authenticated no-paid CI path.
-- [Staged/disposable migrations](migrations/) — *not* permission to apply a schema to the actual production database.
+**Read one governing hub**: [governance/README.md](governance/README.md). [Pilot task/rights/science](governance/PILOT_CONTRACT.md) · [Original 16-feature gap analysis](governance/FEATURE_PARITY.md) · [Advisor shadow pilot](governance/DELIVERY.md). Applicable Phase 5B/Phase 7B simplicity and scientific principles are **adapted here**, not wholesale duplicated. Historical UV022 Packet A/B and the C+D production architecture do not apply to this file-only training prototype.
 
-Local no-provider command: `node --test tests/*.test.mjs`. The hosted workflow also provisions disposable PostgreSQL and checks a complete-main **review-only** overlay. No API key, paid provider call, production SQL write or deployment is authorized by these tests. Exact current-head CI must be read from [GitHub Actions](https://github.com/HKcode22/ReplitTranvr/actions/workflows/uv022-offline.yml), not an old screenshot.
+## Run locally or in Replit (Node 20+ and Python 3; no pip/npm dependencies)
 
-## Status and integration boundaries
+From the pilot branch repository root:
 
-UV022 code and scientific preservation need independent verification for each actual protected lane; green CI is not a production adoption or a qualified labeled dataset. Keep the original signed scope, source-use rights, actual budget and STOP, immutable cutoff, source/backup/research expiry, restricted actor proof, no-replay and chronological train/validation/test separation. Amendment E's actual physical departure milestone must not be relabeled from a provider schedule change. Preserve independently useful lawful partial PRE and Packet B; optional comparison feeds are not global vetoes.
+    npm test
+    python3 scripts/download_bts.py --year 2026 --months 6 7 8 9 --out pilot-data
+    npm run train -- --out pilot-artifacts --sample 0.2 --max-rows 150000 \
+      pilot-data/bts_2026_06.csv pilot-data/bts_2026_07.csv \
+      pilot-data/bts_2026_08.csv pilot-data/bts_2026_09.csv
+    npm run score -- pilot-artifacts/model.json examples/flight.json
+    npm run demo -- --model pilot-artifacts/model.json
 
-The reviewed additive complete-main work is [draft PR #1092](https://github.com/HKcode22/ReplitTranvr/pull/1092). **Do not merge this reduced development tree wholesale** into `main` or automatically promote the draft. A later compatible integration must independently reconcile the current production version, protected relay/retention, scientific authority, and this new documentation layout. The owner controls deployment and paid collection.
+Local demo: http://127.0.0.1:8787 . Data/artifacts are ignored by git. Historical training uses deterministic reservoir sampling, groups calendar days into chronological train/validation/reserved test, hashes source file contents and saves validation metrics. **Do not unseal test to tune the model.**
 
-The previous, much longer root README is preserved **unchanged** as [historical UV022 development narrative](CURRENT_GOVERNANCE/HISTORY/PRIOR_UV022_ROOT_README.md). Those dated checkpoints and old paths are useful evidence, **not** the current task list or a second active governing source. Root [AGENTS.md](AGENTS.md) remains the executable agent policy and now puts the current single hub at its beginning.
+## GitHub Actions
+- [verify.yml](.github/workflows/verify.yml): fast offline tests on pilot branch edits; no paid or external API.
+- [train-public.yml](.github/workflows/train-public.yml): optionally download official public BTS months, train and publish a short-lived model/manifest GitHub artifact, but no raw CSVs. It is *not* a production inference/monitoring workflow.
 
-## Phase 7B P7-0 research QA (candidate)
+## Layout
+- server/ml/model.mjs + assessment.mjs: pure feature selection, classifier, risk and conservative policy messages.
+- server/demo-server.mjs + server/ui/demo.html: localhost advisor preview with anonymous schedule inputs.
+- scripts/download_bts.py, train.mjs, score.mjs: data prep and local/CI ML commands.
+- tests/: offline end-to-end tests, not invented customer accuracy.
+- examples/: non-personal example flight.
+- governance/: pilot-only rules.
 
-[Packet B QA](server/collection/packet.mjs) checks grouped chronological partitions, duplicate/conflicting PRE rows, exact conditional envelopes and missingness, without exposing test feature/target distributions or claiming scientific acceptance. The [offline executable](scripts/uv022-research-qa.mjs) accepts only rights-cleared derived input (`--offline <file> <file-sha256> <review-sha256> <conditional-policy-sha256>`). Existing V0116 restricted bundle readback supports an exact selected batch; genuine protected owner integration remains separate. [Regression tests](tests/research-qa.test.mjs) and the disposable PG16 storage suite exercise the path. Phase 7B P7-0, F026/F029/F048/S012/S014/S019/S029/W075 are advanced, not declared closed. No paid collection, new role, table, scheduler, model training or data release is authorized.
-
-## Independent research expiry (S040/F015 candidate)
-
-The [research expiry adapter](server/collection/research-expiry.mjs) uses the exact existing four Phase7 due-only/status functions, separate restricted actors, bounded transaction batches, fresh independent aggregate readback and cancellation without repeating an uncertain write. The existing protected research expiry job is connected only by the exact full-main integration script; no duplicate scheduler, source access, database role or deployment is added. Actual production admission and deadline evidence remain separate from offline CI.
+The first workflow tested on 2026-12-16/17 UTC: ~2.42M BTS flight rows read, 150K reservoir rows, 97,822 training rows, validation AUC ~0.675 and AP ~0.362; test remained sealed. A successful retrospective evaluation does not demonstrate forward-looking forecast quality. See the specific [initial training run](https://github.com/HKcode22/ReplitTranvr/actions/runs/49977580692).

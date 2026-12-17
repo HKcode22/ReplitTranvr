@@ -1,0 +1,39 @@
+# Travnr pilot — current governing index (2026-12-16)
+
+This folder, **not the UV022 collector governance library**, governs this independent public-BTS ML pilot.
+
+## Authority, in order
+1. [PILOT_CONTRACT.md](PILOT_CONTRACT.md): task, outcomes, data/rights, simple implementation, acceptance, non-production scope. This is the pilot's local binding engineering document.
+2. [FEATURE_PARITY.md](FEATURE_PARITY.md): sourced audit of exact 16-field gaps vs the original scientific design; does not claim equivalent fields or labels.
+3. [DELIVERY.md](DELIVERY.md): feasible customer shadow validation and future integration roadmap; optional steps are not mandatory for the offline baseline.
+
+The original full signed 31-day AeroDataBox study and current UV022 governing documents are **not copied into this branch**. They remain preserved in the separately developed UV022 branch and its history. For interpretation, a stable snapshot is:
+- [Phase 5B — source engineering principles](https://github.com/HKcode22/ReplitTranvr/blob/efdd3313c0daed09fe985904969712dad4b70799/CURRENT_GOVERNANCE/PHASE_5B.md)
+- [Phase 7B — source ML principles](https://github.com/HKcode22/ReplitTranvr/blob/efdd3313c0daed09fe985904969712dad4b70799/CURRENT_GOVERNANCE/PHASE_7B.md)
+- [Amendment E — original traveler-first outcome framing](https://github.com/HKcode22/ReplitTranvr/blob/efdd3313c0daed09fe985904969712dad4b70799/CURRENT_GOVERNANCE/AMENDMENT_E_CANONICAL.md)
+- [C+D — original full-collector worker design](https://github.com/HKcode22/ReplitTranvr/blob/efdd3313c0daed09fe985904969712dad4b70799/CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md)
+
+## Scope matrix — apply only what actually fits
+
+| Earlier document/work | Pilot decision |
+|---|---|
+| Phase 5B simplification | **Adopt principles**: smallest working path, isolate failures, reuse no new paid collector/infra, avoid elaborate gates. |
+| Phase 7B | **Adopt general scientific ML rules**: feature provenance, leakage checks, immutable versioned data/model manifests, chronological validation, sealed test and calibration evaluation; a new independent dataset, not the original study release. |
+| Amendment E | **Reference outcome intent**, especially early actionable warning and physical vs schedule vs ETA distinctions; **not** authorization to claim a physical gate-out continuous prediction or T−6h parity from BTS. |
+| C+D bounded GitHub/Postgres workers | **Do not adopt for offline training**. A single CI job is sufficient. Review simple prospective monitoring only when justified by an authorized live feed. |
+| Packet A/B | **Do not import ADB-specific fields, custody rules or writer**. Keep generic source-rights/provenance and separate source/training/artifact handling. |
+| Phase 6B, full f.8, amendments A/B/C/D1/D2, legacy TIERS, 31-day signed study | **Do not apply**, except general scientific integrity already restated in the pilot contract. Do not mix cohorts, labels, sample authorizations or DB roles. |
+| Existing Replit PostgreSQL / earlier database phases | **No production DB change**. If needed later, request an explicit customer-scoped adapter, rights, retention, schema/role review. This pilot remains file/artifact-based. |
+
+If original and pilot requirements differ, avoid false parity: the original still controls original study; this pilot contract controls the independent public-data experiment. Any future integration requires explicit review, not automatic propagation.
+
+## Code organization
+- server/ml/: pure classifier, normalization and advisory assessment
+- server/ui/ and server/demo-server.mjs: local read-only preview of results
+- scripts/: public BTS acquisition, historical training, batch/local scoring commands
+- tests/: offline and integration tests
+- examples/: strictly anonymous examples
+- .github/workflows/: isolated short unit checks and optional public BTS training
+- governance/: this small index + contract + feature audit + delivery notes
+
+Only offline/public-data code and documents live here. No UV022 SOURCE/PRE/POST, migrations, signed calendar, backup/expiry worker, old AGENTS, or private customer record belongs on the pilot branch.

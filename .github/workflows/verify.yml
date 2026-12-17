@@ -1,0 +1,36 @@
+name: Pilot — offline tests
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'server/**'
+      - 'scripts/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'governance/**'
+      - '.github/workflows/verify.yml'
+      - 'README.md'
+      - 'AGENTS.md'
+      - 'package.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax
+        run: |
+          node --check server/ml/model.mjs
+          node --check server/ml/assessment.mjs
+          node --check server/demo-server.mjs
+          node --check scripts/train.mjs
+          node --check scripts/score.mjs
+          python3 -m py_compile scripts/download_bts.py
+      - name: Isolated model and demo regression
+        run: npm test

@@ -1,0 +1,43 @@
+# Pilot Contract — public BTS disruption classifier
+Effective 2026-12-16. Pilot-local engineering scope; not a signed new scientific study or a commercial SLA.
+
+## Product objective
+Help a travel advisor prioritize review of **scheduled US domestic flights**. At first, score historical-context risk, not a live delay. A human interprets the result alongside a separately permitted real-time provider and customer corporate/airline policy. First customer trial is 4–5 opt-in travelers in shadow mode. No ticket issuance, live alternatives, automatic booking or guaranteed prevention of stranding.
+
+## One exact supervised target
+Binary y=1 when the BTS record reports **Cancelled=1 OR DepDel15=1** (gate departure delay of >=15 minutes); otherwise y=0 when the record confirms neither event and departure label is observed. Unknown/invalid/censored labels are excluded with counts, never replaced by zero. BTS is retrospective; the target is not exact continuous gate-out delay, arrival delay, diversion, ETA or a status-change time. For cancelled services, departure-delay minutes may be unavailable and cannot be imputed. Cancellation and delay components should be reported separately when assessed.
+
+## Features and scope
+- v1 features are static attributes plausibly available before a scheduled flight: BTS reporting-carrier code, origin/destination IATA, route, flight date -> month and weekday, published scheduled local departure hour, and mileage bin.
+- Never use actual departure, outcomes, arrival, cancellations, eventual weather, final aircraft turn, delay causes, post-cutoff record revisions, or later schedule snapshots as prediction inputs.
+- Monthly BTS is not an archived T-6h snapshot. Live predictive lead-time/alert claims need true provider issued-at/observed-at timestamps at intended lead time.
+- BTS carrier/airport coverage is domestic reporting-carrier coverage, not all airlines, international flights or customer itineraries. No fabricated feature parity against UV022's 16 fields.
+- Flight identity and date groups must stay within a single partition; train/validation/test are chronological. The initial experimental 20:5:6 ratio does **not** reassign, replace or inherit the original UV022 20/5/6 calendar.
+
+## Model and evaluation
+- Simple deterministic feature-hashed logistic regression in Node 20+; no orchestration framework or dependency stack needed.
+- Source file content SHA-256, date partition, sampling/unknown label counts, schema, features, code SHA in CI, metrics and modeling limitations must remain inspectable. No train/test contamination; no tuning on protected test. Keep one reserved final assessment.
+- Validation metrics: Brier score, log loss, ROC AUC, average precision, prevalence, baseline comparison, confusion tradeoffs before live alerts, and coverage by airport/carrier/route when adequate. Assess uncertainty/calibration before presenting numbers as actionable probabilities.
+- Initially the 0.35/0.55 review categories are **illustrative only**. Not deployable thresholds unless selected on validation data with documented cost of false positive and false negative alerts.
+- Every trained model and input-data manifest must be versioned together; do not label a new artifact as an adopted 7B-UV release without a separate approval.
+- No artificial label creation. Synthetic rows may prove executable tests only and must never appear in reported customer accuracy.
+
+## Data source and latest-month policy
+- Official BTS flight-level source: https://transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=b0-gvzr&gnoyr_VQ=FGJ
+- Official direct monthly archives: https://transtats.bts.gov/PREZIP/
+- Exact file example: https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_9.zip
+- Initial successful cohort: 2026-06, 07, 08, 09. On Dec 16, 2026 the official field-selection page indicated September 2026 as latest. It is an **archived monthly dataset with publication lag**, not live status. Add newer months only after official availability verification; do not assume December flight records exist.
+- Download only from official domain; record file hash and source month. Review lawful redistribution and downstream use when sharing raw files or artifacts. No raw CSVs committed to GitHub.
+
+## Operations, safety and isolation
+- Independent pilot branch only: keep main and UV022 untouched, no paid provider calls, no SOURCE/PRE/POST workers, no production DB write or new database/role, no new migrations.
+- Local anonymous preview: strict input allowlist, no passenger name, PNR, payment, email, booking confirmation, route price or personal identifier. Localhost only unless user explicitly secures exposure with token and safe deployment policy.
+- Status, waivers, availability, fare differences, interline rules and corporate booking policies remain **unverified** until sourced and human-reviewed. Never suggest a bookable seat or a free change from a guessed waiver. Do not automate ticket modification.
+- Public model training is a self-contained offline CI job. A later prospective shadow watcher needs customer permission, documented live source rights, source clocks, consent/data minimization, bounded retry and a small audited record of alert actions.
+- Reuse existing Replit PostgreSQL only after scoped schema/privacy and retention reviews if the shadow pilot needs durable tracking. Existing Phase 6B database roles and signed study tables are not reusable by assumption.
+- Private meeting notes and customer identifying information must not be placed in this public repository.
+
+## Meaning of completion
+Stage 0 success = branch only contains pilot files; download/normalize/train/score/demo scripts exist; offline CI passes; latest official available monthly data trains; split remains sealed; validation and basic baseline comparison are inspectable.
+Stage 1 success = approved prospective shadow observations for 4–5 flights with correct timestamps and missingness. A tiny trial is **usability evaluation** not robust statistical proof.
+Stage 2 success = larger held-out and prospective validation, justified alert thresholds, licensed live feed, measured comparison with customer's existing tools, and safe human-led workflows.
