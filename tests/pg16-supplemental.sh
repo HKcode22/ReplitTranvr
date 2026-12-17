@@ -70,4 +70,16 @@ expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('2',
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('4',64))->>'status'")" HOLD_NO_REPLAY
 echo UV022_PG16_SUPPLEMENTAL_NO_RAW_204_OR_UNKNOWN_RETIREMENT_AND_NO_REPLAY_PASS
 echo UV022_PG16_SUPPLEMENTAL_DENIAL_DIGEST_STOP_AND_CONCURRENT_ONE_USE_PASS
+admin "INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) VALUES ('free-supp',repeat('5',64),'NOAA_METAR','WSSS',repeat('b',64),repeat('c',64),true,clock_timestamp()-interval '4 hours',clock_timestamp()-interval '3 hours',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour'),('free-supp',repeat('6',64),'ADSB_LOL','4ca87c',repeat('e',64),repeat('f',64),true,clock_timestamp()-interval '4 hours',clock_timestamp()-interval '3 hours',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour')" >/dev/null
+admin "UPDATE uv022_test.study SET deletion_stop=true WHERE id='free-supp'" >/dev/null
+expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 0
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE request_sha256 IN (repeat('5',64),repeat('6',64))")" 2
+admin "UPDATE uv022_test.study SET deletion_stop=false WHERE id='free-supp'" >/dev/null
+if source_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)" >/dev/null 2>&1; then echo SOURCE_CAN_PURGE_UNCLAIMED >&2; exit 1; fi
+expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 1
+expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 1
+expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 0
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE request_sha256 IN (repeat('5',64),repeat('6',64))")" 0
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_attempt")" 4
+echo UV022_PG16_UNCLAIMED_OPTIONAL_PLAN_EXPIRY_EXISTING_RETENTION_ROLE_PASS
 echo UV022_PG16_RESTRICTED_NOAA_ADSB_CUSTODY_RETENTION_NO_REPLAY_PASS

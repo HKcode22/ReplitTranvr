@@ -12,7 +12,7 @@ test("C009/F026/F048: supplemental SQL remains disposable-only with valid delimi
  assert.doesNotMatch(sql,/\bAS \$(?!\$)/);
  const delimiters=sql.match(/\$\$/g)||[];
  assert.equal(delimiters.length%2,0);
- assert.equal(delimiters.length,12);
+ assert.equal(delimiters.length,14);
  assert.doesNotMatch(sql,/\bCREATE ROLE\b/i);
  assert.doesNotMatch(sql,/\bGRANT\s+(?:ALL|SUPERUSER)\b/i);
  assert.match(sql,/ALTER FUNCTION uv022_test\.claim_supplemental_original\(text\) OWNER TO uv022_fixture_owner/);
@@ -45,4 +45,7 @@ test("F026/F029: custody reader uses independent fresh DB clock and excludes exp
  assert.match(read,/NOT t\.mutation_uncertain/);
  assert.doesNotMatch(read,/o\.committed_at,o\.response_bytes/);
  assert.match(sql,/ORDER BY p\.ends_at,p\.request_sha256 LIMIT 1/);
+ assert.match(sql,/CREATE FUNCTION uv022_test\.retire_unclaimed_supplemental_plans/);
+ assert.match(sql,/p\.claimed_at IS NULL/);
+ assert.match(sql,/GRANT EXECUTE ON FUNCTION uv022_test\.retire_unclaimed_supplemental_plans\(text,integer\) TO uv022_fixture_retention/);
 });

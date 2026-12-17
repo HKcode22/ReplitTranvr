@@ -144,16 +144,46 @@ CREATE TRIGGER uv022_purge_supplemental_plan_on_retire
 AFTER DELETE ON uv022_test.temporary_original
 FOR EACH ROW EXECUTE FUNCTION uv022_test.purge_supplemental_plan_after_expiry();
 
+-- Unclaimed source plans have no original and no one-use attempt.
+-- Reuse the existing retention login, never SOURCE, and honor deletion STOP.
+CREATE FUNCTION uv022_test.retire_unclaimed_supplemental_plans(p_study text,p_limit integer)
+RETURNS integer LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,uv022_test AS $$
+DECLARE stopped boolean; removed integer;
+BEGIN
+ IF p_limit IS NULL OR p_limit<1 OR p_limit>64 THEN RETURN 0; END IF;
+ SELECT s.deletion_stop INTO stopped FROM uv022_test.study s
+ WHERE s.id=p_study FOR SHARE;
+ IF NOT FOUND OR stopped THEN RETURN 0; END IF;
+ WITH due AS (
+  SELECT p.request_sha256 FROM uv022_test.supplemental_plan p
+  WHERE p.study_id=p_study AND p.claimed_at IS NULL
+   AND p.hard_deadline_at<=clock_timestamp()
+   AND NOT EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt a
+     WHERE a.request_sha256=p.request_sha256)
+  ORDER BY p.hard_deadline_at,p.request_sha256 LIMIT p_limit
+  FOR UPDATE OF p SKIP LOCKED
+ ), deleted AS (
+  DELETE FROM uv022_test.supplemental_plan p USING due d
+  WHERE p.request_sha256=d.request_sha256 RETURNING 1
+ )
+ SELECT count(*)::integer INTO removed FROM deleted;
+ RETURN removed;
+END $$;
+
 ALTER TABLE uv022_test.supplemental_plan OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_attempt OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_original OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.retire_unclaimed_supplemental_plans(text,integer) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.purge_supplemental_plan_after_expiry() OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_due_supplemental_original(text,text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.claim_supplemental_original(text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.store_supplemental_original(text,bytea,text,timestamptz) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_supplemental_original(text) OWNER TO uv022_fixture_owner;
 REVOKE ALL ON uv022_test.supplemental_plan,uv022_test.supplemental_attempt,uv022_test.supplemental_original FROM PUBLIC;
-REVOKE ALL ON FUNCTION uv022_test.purge_supplemental_plan_after_expiry() FROM PUBLIC;
+REVOKE ALL ON FUNCTION uv022_test.retire_unclaimed_supplemental_plans(text,integer),
+ uv022_test.purge_supplemental_plan_after_expiry() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION uv022_test.retire_unclaimed_supplemental_plans(text,integer) TO uv022_fixture_retention;
 REVOKE ALL ON FUNCTION uv022_test.read_due_supplemental_original(text,text),
  uv022_test.claim_supplemental_original(text),
  uv022_test.store_supplemental_original(text,bytea,text,timestamptz),
