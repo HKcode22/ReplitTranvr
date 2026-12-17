@@ -375,15 +375,27 @@ export function selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,op
   return check(true);
  }
 }
-export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal}){
- need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof signal?.aborted==="boolean","TICK_SCOPE");
+export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal,pagesPerWake=1}){
+ need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof signal?.aborted==="boolean"&&int(pagesPerWake,1,3),"TICK_SCOPE");
  let active=false;
- return async()=>{
-  if(signal.aborted)return hold("PRE_STOPPED");need(!active,"TICK_OVERLAP");active=true;
+ // One already-commissioned queue/reader owns all three horizons. Each page
+ // has its own signed archive selection and DB claim; no new scheduler,
+ // paid call, actor, queue, or cross-horizon approval is constructed here.
+ const onePage=async(seen)=>{
+  if(signal.aborted)return hold("PRE_STOPPED");
   try{
    let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold(signal.aborted?"PRE_STOPPED":"PRE_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return hold("PRE_STOPPED");
    if(!Array.isArray(entries)||entries.length>96||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return hold("PRE_SELECTION_INVALID");
+   // The signed-roster selector may rotate through a shard more than once.
+   // Never reattempt the same opaque packet within this bounded wake, even
+   // if an earlier mutation ACK or later proof review was uncertain.
+   if(seen){
+    entries=entries.filter(e=>{
+     if(seen.has(e.packetSha256))return false;
+     seen.add(e.packetSha256);return true;
+    });
+   }
    // A claim adapter can lose its acknowledgement after committing a lease.
    // Never treat that exception, or a malformed claim result, as an
    // authoritative empty scan or permission to start a PRE write.
@@ -418,6 +430,9 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    }
    if(new Set(taskIds).size!==taskIds.length)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,optionalSupplementalReaderUnavailable=0;const outcomes={};
+   const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
+   const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
+   for(const c of selected.privateClaims)if(Object.hasOwn(horizonCounts,c?.horizon))horizonCounts[c.horizon].claimed++;
    for(const claim of selected.privateClaims){
     if(signal.aborted)break;
     let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
@@ -427,6 +442,13 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      ((r?.queueAcknowledged===true||r?.t24WitnessVerified===true)&&r?.scientificPreVerified!==true))
      r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY");
     processed++;
+    const horizon=claim.horizon;
+    if(Object.hasOwn(horizonCounts,horizon)){
+     horizonCounts[horizon].processed++;
+     processedHorizonClaims[horizon]++;
+     if(r.scientificPreVerified===true)horizonCounts[horizon].verified++;
+     if(r.t24WitnessVerified===true)horizonCounts[horizon].t24WitnessVerified++;
+    }
     if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
     if(r.queueAcknowledged===true)queueAcknowledged++;
     if(r.scientificPreVerified===true&&r.optionalSupplementalReaderUnavailable===1)optionalSupplementalReaderUnavailable++;
@@ -437,8 +459,54 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    // shutdown occurs before its first preservation call. Leave unstarted
    // claims to the existing lease expiry/recovery; never reissue a claim.
    const unstartedClaims=selected.claimed-processed;
+   for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
-   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0};
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
+    horizonCounts};
+  }finally{/* Every queue operation owns its own DB transaction. */}
+ };
+ return async()=>{
+  if(signal.aborted)return hold("PRE_STOPPED");
+  need(!active,"TICK_OVERLAP");active=true;
+  try{
+   if(pagesPerWake===1)return await onePage(null);
+   const seen=new Set(),totals={selected:0,claimed:0,processed:0,verified:0,
+    t24WitnessVerified:0,queueAcknowledged:0,verifiedWithoutQueueAck:0,
+    optionalSupplementalReaderUnavailable:0,rejected:0,conflictingMembers:0,
+    unstartedClaims:0},outcomes={},pageStatuses={};
+   const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
+   let pagesScanned=0,firstHold=null,mutationUncertain=false;
+   for(let i=0;i<pagesPerWake&&!signal.aborted;i++){
+    const r=await onePage(seen);pagesScanned++;
+    if(!validWorkerStatus(r?.status))return hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY");
+    pageStatuses[r.status]=(pageStatuses[r.status]??0)+1;
+    for(const k of Object.keys(totals))if(Number.isSafeInteger(r[k])&&r[k]>=0)totals[k]+=r[k];
+    for(const [k,v] of Object.entries(r.outcomes??{}))
+     if(validWorkerStatus(k)&&Number.isSafeInteger(v)&&v>=0)outcomes[k]=(outcomes[k]??0)+v;
+    for(const h of horizons)for(const k of Object.keys(horizonCounts[h]))
+     if(Number.isSafeInteger(r.horizonCounts?.[h]?.[k])&&r.horizonCounts[h][k]>=0)
+      horizonCounts[h][k]+=r.horizonCounts[h][k];
+    if(r.status!=="NO_DUE_WORK"&&r.status!=="PRE_TICK_COMPLETE"&&!firstHold)firstHold=r.status;
+    // A lost one-use claim/write ACK must never be followed by a second
+    // selection of possibly identical signed packets in the same wake.
+    // Independently committed peers from this page remain accounted for.
+    if(r.status.includes("NO_REPLAY")||
+     Object.keys(r.outcomes??{}).some(s=>s.includes("NO_REPLAY"))){
+     mutationUncertain=true;break;
+    }
+    // A signed EMPTY across both currently enabled roster domains is
+    // already a complete due scan, not a reason to spin three DB reads.
+    if(i>0&&r.status==="NO_DUE_WORK"&&totals.selected===0)break;
+   }
+   const partial=mutationUncertain||totals.unstartedClaims>0||
+    totals.processed!==totals.verified||totals.verifiedWithoutQueueAck>0||
+    totals.rejected>0||totals.conflictingMembers>0||
+    firstHold!==null;
+   return Object.freeze({status:totals.claimed>0?
+    partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE":
+    firstHold??(signal.aborted?"PRE_STOPPED":"NO_DUE_WORK"),
+    ...totals,outcomes,providerCalls:0,pagesScanned,
+    horizonCounts,pageStatuses});
   }finally{active=false}
  };
 }
