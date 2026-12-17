@@ -5,6 +5,8 @@ import {readFileSync,readdirSync,statSync,existsSync} from "node:fs";
 import {join,resolve,dirname} from "node:path";
 import {markdownHrefDestinations,maskMarkdownHrefDestinations,governanceLinkAuditPages,missingRestoredSourceLinks,verifyAppendOnlyAmendment} from "./uv022-governance-markdown.mjs";
 import {validateCanonicalRegisterBaseline} from "./uv022-governance-register-baseline.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES} from "../server/collection/pre.mjs";
+import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 const root=resolve("CURRENT_GOVERNANCE");
 const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
 if(manifest.schema!=="uv022.current-governance.frozen-blob-inventory.v1"||!Array.isArray(manifest.files)||manifest.files.length<55)
@@ -94,6 +96,30 @@ const engineeringPaths=Object.freeze([
 ]);
 for(const p of engineeringPaths)if(!existsSync(resolve(p))||!statSync(resolve(p)).isFile())
  throw Error("UV022_GOVERNANCE_MISSING_ENGINEERING_PATH_"+p);
+// Structural 16-field wiring is NOT authenticated feature-parity, rights,
+// operating-leg binding or Phase 7 release certification. It does prevent a
+// seemingly green code cleanup from silently deleting an expected adapter.
+if(FEATURE_NAMES.length!==16||new Set(FEATURE_NAMES).size!==16||
+  Object.keys(PRE_FEATURE_SOURCES).length!==16||
+  FEATURE_NAMES.some(n=>!Object.hasOwn(PRE_FEATURE_SOURCES,n)))
+ throw Error("UV022_GOVERNANCE_PRE_16_SLOT_DRIFT");
+const sourceCounts=Object.fromEntries(
+ Object.values(PRE_FEATURE_SOURCES).reduce((a,s)=>a.set(s,(a.get(s)??0)+1),new Map())
+);
+const expectedSources={
+ AERODATABOX_FIDS:6,NOAA_METAR:2,NOAA_TAF:2,ADSB_LOL:2,
+ REVIEWED_HISTORIC_CONTEXT:4
+};
+if(Object.keys(sourceCounts).length!==5||
+ Object.entries(expectedSources).some(([s,n])=>sourceCounts[s]!==n))
+ throw Error("UV022_GOVERNANCE_FEATURE_SOURCE_FAMILY_DRIFT");
+const lanes=["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER",
+ "POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION",
+ "RESEARCH_RETENTION","WEATHER","ADS_B"];
+if(lanes.some(name=>!runtimeLaneNames.includes(name))||
+ new Set(runtimeLaneNames).size!==runtimeLaneNames.length)
+ throw Error("UV022_GOVERNANCE_C_D_LANE_DRIFT");
+console.log("UV022_GOVERNANCE_PRE_16_SOURCE_SLOTS_WIRED_NOT_PROVED "+FEATURE_NAMES.length);
 console.log("UV022_GOVERNANCE_ENGINEERING_CROSSWALK_PASS "+engineeringPaths.length);
 console.log("UV022_GOVERNANCE_ROOT_PINNED_PASS "+paths.size);
 console.log("UV022_GOVERNANCE_LINK_PAGES_PASS "+governanceLinkAuditPages(list(root)).length);
