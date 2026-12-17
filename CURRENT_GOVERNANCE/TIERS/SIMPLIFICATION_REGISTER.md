@@ -846,3 +846,7 @@ Reuse one `createProductionPreTick`, one existing three-page reviewed roster sel
 ### December 16 Pacific — S014/F010 single existing P7 QA computes bounded day sensitivity
 
 Reuse the same audited Packet B retained-row/conditional-envelope pass and already counted 20/5/6 cohort buckets, not an extra data table, model training job, resampler service or provider lookup. A deterministic leave-one-day-out descriptive sensitivity uses only development train/validation target values and existing counts. This reveals whether conditional observed-one balance is driven by one clustered study day while avoiding misleading row-wise independence or pretending to compute a formal CI from insufficient data. Held-out targets, prospective eligibility, physical gate-out and training approval remain separately sealed/unknown. No production or schema mutation.
+
+### December 16 Pacific — S009/S011 one existing read-only CI audit, latest run per workflow
+
+Keep the single `scripts/uv022-ci-audit.mjs` direct GitHub REST read and existing 3 parallel eligible offline CI jobs. Update only the pure summary to distinguish a newer exact-head three-job SUCCESS from an older same-head failed/cancelled attempt; preserve older records for investigations. Do not create a new monitor, workflow, CI controller, GitHub mutation, timer or repeated per-file test action. A latest red diagnostic remains red. This reduces confusing stale red X reports without hiding real failures or claiming science/paid adoption.
