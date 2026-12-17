@@ -19,10 +19,15 @@ echo "FREE_DISK_MB=$FREE_MB (not a guarantee of sufficient space)"
 python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
 OUT="pilot-artifacts/multiseason-local"
 mkdir -p "$OUT"
+# Exact 34-file manifest, not a wildcard that might include an unpublished extra month.
+mapfile -t CSV_FILES < <(python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months | \
+  awk -F- '{printf "pilot-data/bts_%s_%02d.csv\n",$1,$2}')
+if [ "${#CSV_FILES[@]}" = "0" ]; then echo "No planned months" >&2; exit 1; fi
+for f in ${CSV_FILES[@]}; do test -s "$f" || { echo "Missing source $f" >&2; exit 1; }; done
 node scripts/train.mjs --out "$OUT" \
   --sample 0.12 --max-rows 300000 \
   --train-through 2025-12-31 --validation-through 2026-06-30 \
-  pilot-data/bts_2024_*.csv pilot-data/bts_2025_*.csv pilot-data/bts_2026_*.csv
+  ${CSV_FILES[@]}
 node scripts/report.mjs "$OUT/manifest.json" > "$OUT/report.md"
 echo "SAVED_MODEL=$PWD/$OUT/model.json"
 echo "SAVED_MANIFEST=$PWD/$OUT/manifest.json"

@@ -9,6 +9,7 @@ import { calibrationAudit,thresholdAudit,subgroupAudit,dayBlockBrierInterval } f
 
 test('CSV quoting and predeparture schedule-only features',()=>{
  assert.deepEqual(csvFields('A,"B, C","D""E"'),['A','B, C','D"E']);
+ assert.equal(normalizeFlight({FlightDate:'2026-02-30',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'615'}),null);
  const r=normalizeFlight({FlightDate:'2026-01-10',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'615',Distance:'1031',Cancelled:'0',DepDel15:'1',ActualDepTime:'2300'});
  assert.equal(r.label,1);assert.equal(r.tokens.some(s=>s.includes('2300')),false);
  assert.equal(normalizeFlight({FlightDate:'2026-01-10',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'615',Cancelled:'0'}).label,null);
@@ -96,4 +97,16 @@ test('multi-year predeclared cutoffs keep whole calendar dates in one split',()=
  assert.equal(boundaries.method,'FIXED_PROSPECTIVE_CUTOFFS');
  assert.equal(boundaries.partitionDays.test,112);
  assert.throws(()=>datePartitions(rows,{trainThrough:'2026-07-01',validationThrough:'2025-01-01'}),/ordered/);
+});
+
+test('source deduplication requires real reporting flight number',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'travnr-missing-flight-'));
+ try{
+  const p=join(d,'bts.csv');
+  writeFileSync(p,'FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,Flight_Number_Reporting_Airline\n2026-01-01,AA,STL,BOS,0615,0,0,\n2026-01-01,AA,STL,BOS,0615,0,1,200\n');
+  const data=await loadPublicCsv([p],{sampleFraction:1,maxRows:1000});
+  assert.equal(data.rows.length,1);
+  assert.equal(data.audit.missingFlightNumber,1);
+  assert.equal(data.audit.excluded,1);
+ }finally{rmSync(d,{recursive:true,force:true});}
 });

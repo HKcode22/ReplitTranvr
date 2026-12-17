@@ -35,7 +35,9 @@ function binary(s) {
 export function normalizeFlight(raw) {
   const r = Object.fromEntries(Object.entries(raw).map(([k,v]) => [k.toLowerCase(),v]));
   const flightDate = value(r,'FlightDate','flight_date');
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(flightDate) || Number.isNaN(Date.parse(flightDate + 'T00:00:00Z')))
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(flightDate))return null;
+  const parsedDate=new Date(flightDate+'T00:00:00Z');
+  if(!Number.isFinite(parsedDate.getTime())||parsedDate.toISOString().slice(0,10)!==flightDate)
     return null;
   const carrier = value(r,'Reporting_Airline','UniqueCarrier','OperatingCarrier').toUpperCase();
   const origin = value(r,'Origin').toUpperCase(), dest = value(r,'Dest','Destination').toUpperCase();
@@ -158,7 +160,7 @@ export function evaluate(rows,weights) {
 }
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}) {
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
-  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0;
+  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0;
   const manifests=[];
   for(const path of paths) {
     const sha=createHash('sha256');
@@ -188,6 +190,10 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
       const row=normalizeFlight(raw);
       parsed++;
       if(!row){excluded++;continue;}
+      // Reporting flight number is required to establish a defensible source-row
+      // identity for deduplication. A blank number would collapse unrelated
+      // same-route/same-time flights into one invented identity.
+      if(!row.identity.split('|')[2]){excluded++;missingFlightNumber++;continue;}
       if(row.label===null){unlabeled++;continue;}
       // Uniform deterministic reservoir across ALL provided dates/files;
       // a cap does not silently favor the earliest month.
@@ -205,7 +211,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     else if(!dedup.has(row.identity))dedup.set(row.identity,row);
   }
   return {rows:[...dedup.values()].filter(Boolean),
-    audit:{parsed,excluded,unlabeled,eligibleWithObservedLabel:parsed-excluded-unlabeled,
+     audit:{parsed,excluded,unlabeled,missingFlightNumber,eligibleWithObservedLabel:parsed-excluded-unlabeled,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
       duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
     sources:manifests};
