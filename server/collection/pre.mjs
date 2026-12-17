@@ -74,6 +74,28 @@ export function loadFeaturePolicy(bytes,expectedSha256){
  }
  Object.freeze(p.fieldRules);Object.freeze(p);profiles.add(p);return p;
 }
+// Each Packet B candidate must be an own, enumerable data snapshot.
+// A malformed optional field is missing, not evidence against a valid peer.
+const safePacketBEvidence=(source,field)=>{
+ const invalid=()=>({state:"INVALID_EVIDENCE_SHAPE"});
+ if(source===undefined||source===null)return undefined;
+ try{
+  if(typeof source!=="object"||Array.isArray(source)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(source)))return invalid();
+  const d=Object.getOwnPropertyDescriptor(source,field);
+  if(!d)return undefined;
+  if(!d.enumerable||!Object.hasOwn(d,"value"))return invalid();
+  const e=d.value;
+  if(e===undefined||e===null)return e;
+  if(typeof e!=="object"||Array.isArray(e)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(e)))return invalid();
+  const props=Object.getOwnPropertyDescriptors(e),keys=Reflect.ownKeys(props);
+  if(keys.length>32||keys.some(k=>typeof k!=="string"||
+    !props[k].enumerable||!Object.hasOwn(props[k],"value")))return invalid();
+  return {state:props.state?.value,value:props.value?.value,
+   availableMs:props.availableMs?.value};
+ }catch{return invalid()}
+};
 export function buildPrePacket(scope,evidence,profile){
  if(!profiles.has(profile)||scope.manifestSha256!==profile.manifestSha256||
     !["T-24h","T-6h","T-90m"].includes(scope.horizon)||!["train","validation","test"].includes(scope.split)||
@@ -81,7 +103,7 @@ export function buildPrePacket(scope,evidence,profile){
     !integer(scope.qualityMask)||scope.qualityMask<0)throw Error("INVALID_PRE_SCOPE");
  const featureValues={},fieldDispositions={},missingness={},diagnostics={};
  for(const name of FEATURE_NAMES){
-  const rule=profile.fieldRules[name],e=evidence?.[name];
+  const rule=profile.fieldRules[name],e=safePacketBEvidence(evidence,name);
   let state="missing";
   if(rule.mode==="not_released")state="LONG_TERM_RIGHTS_REQUIRED";
   else if(e?.state==="observed"){
@@ -211,8 +233,29 @@ const snapshotOptionalObservation=entry=>{
   return Object.freeze(Object.fromEntries(keys.map(k=>[k,descriptors[k].value])));
  }catch{return null}
 };
+// Capture the source-derived FIDS identity and its six base feature slots
+// before joining NOAA, ADS-B or historical sources. The caller owns real
+// source/rights authentication; this snapshot prevents a changing selector or
+// accessor from introducing a false airport, route, schedule or clock.
+const snapshotPreSourceDraft=draft=>{
+ try{
+  if(!draft||typeof draft!=="object"||Array.isArray(draft)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(draft)))return null;
+  const ds=Object.getOwnPropertyDescriptors(draft);
+  const get=k=>Object.hasOwn(ds,k)&&ds[k].enumerable&&
+    Object.hasOwn(ds[k],"value")?ds[k].value:undefined;
+  const original=get("temporaryFields");
+  if(!original||typeof original!=="object"||Array.isArray(original)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(original)))return null;
+  const frozen=Object.create(null);
+  for(const field of fidsNames)frozen[field]=safePacketBEvidence(original,field);
+  return Object.freeze({memberKey:get("memberKey"),status:get("status"),
+    temporaryFields:Object.freeze(frozen)});
+ }catch{return null}
+};
 export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cutoffUtc,issuedAtUtc,sourceDraft,sourceRecordId,supplemental=[]}){
  const t=utcMs(selectedNativeTUtc),cutoff=utcMs(cutoffUtc),issued=utcMs(issuedAtUtc);
+ sourceDraft=snapshotPreSourceDraft(sourceDraft);
  if(typeof memberKey!=="string"||!memberKey||!Object.hasOwn(offsets,horizon)||t===null||cutoff===null||issued===null||t-cutoff!==offsets[horizon]||issued>=cutoff||!sourceDraft||sourceDraft.memberKey!==memberKey||!["MATCHED_TEMPORARY_FIELD_DRAFT","MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT"].includes(sourceDraft.status)||!sha.test(sourceRecordId??"")||!Array.isArray(supplemental)||supplemental.length>512)throw Error("PRE_SELECTED_SOURCE_SCOPE");
  const candidates=new Map(FEATURE_NAMES.map(name=>[name,[]])),diagnostics={};
  for(const field of fidsNames){

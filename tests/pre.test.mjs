@@ -259,3 +259,37 @@ test("F026/Amendment E: 72-hour same-tail feature requires an independently pinn
  const separatelyPinned=loadFeaturePolicy(restrictedBytes,hash(restrictedBytes));
  assert.equal(buildPrePacket(scope,{prior_aircraft_turnaround_minutes:{state:"observed",value:3000,availableMs:900}},separatelyPinned).packet.missingness.prior_aircraft_turnaround_minutes,true);
 });
+
+test("F026/F048/S014: Packet B rejects optional accessors or inherited evidence without losing a valid peer",()=>{
+ const rules=Object.fromEntries(FEATURE_NAMES.map(n=>[n,{mode:"not_released"}]));
+ rules.origin_metar_visibility_m={mode:"integer",min:0,max:100000};
+ rules.origin_metar_wind_kt={mode:"integer",min:0,max:250};
+ const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,
+  dictionarySha256:"b".repeat(64),termsSha256:"c".repeat(64),
+  derivedReviewSha256:"d".repeat(64),fieldRules:rules}));
+ const policy=loadFeaturePolicy(bytes,hash(bytes));
+ let calls=0;
+ const top={origin_metar_visibility_m:{state:"observed",value:16000,availableMs:900}};
+ Object.defineProperty(top,"origin_metar_wind_kt",{enumerable:true,
+  get(){calls++;throw Error("must not read a feature getter")}});
+ const a=buildPrePacket(scope,top,policy);
+ assert.equal(calls,0);
+ assert.deepEqual(a.packet.featureValues,{origin_metar_visibility_m:16000});
+ assert.equal(a.packet.fieldDispositions.origin_metar_wind_kt,"missing");
+ assert.equal(a.diagnostics.origin_metar_wind_kt,"UNKNOWN_FEATURE_STATE");
+ const entry={state:"observed",availableMs:900};
+ Object.defineProperty(entry,"value",{enumerable:true,get(){calls++;return 80}});
+ const b=buildPrePacket(scope,{origin_metar_visibility_m:top.origin_metar_visibility_m,
+  origin_metar_wind_kt:entry},policy);
+ assert.equal(calls,0);
+ assert.deepEqual(b.packet.featureValues,{origin_metar_visibility_m:16000});
+ assert.equal(b.packet.missingness.origin_metar_wind_kt,true);
+ const inherited=Object.create({origin_metar_wind_kt:{state:"observed",value:80,availableMs:900}});
+ inherited.origin_metar_visibility_m={state:"observed",value:16000,availableMs:900};
+ const c=buildPrePacket(scope,inherited,policy);
+ assert.deepEqual(c.packet.featureValues,{});
+ const valid=buildPrePacket(scope,{origin_metar_visibility_m:{state:"observed",value:16000,availableMs:900},
+  origin_metar_wind_kt:{state:"observed",value:0,availableMs:1000}},policy);
+ assert.deepEqual(valid.packet.featureValues,{origin_metar_visibility_m:16000,origin_metar_wind_kt:0});
+ assert.equal(valid.packet.labelState,"not_due");
+});

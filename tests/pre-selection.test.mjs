@@ -204,3 +204,22 @@ test("F026/F048/S005: malformed optional accessor peers cannot veto a valid inde
  assert.equal(allBad.features.find(f=>f.featureName==="origin_metar_wind_kt").value,null);
  assert.equal(getterCalls,0);
 });
+
+test("F026/F048/S014: untrusted FIDS getters cannot spoof airport identity or import optional weather",()=>{
+ let getters=0;
+ const fields={...input.sourceDraft.temporaryFields};
+ Object.defineProperty(fields,"origin_icao",{enumerable:true,
+  get(){getters++;return {state:"observed",value:"WSSS",availableMs:now-10}}});
+ const r=selectBoundPreFeatures({...input,sourceDraft:{...input.sourceDraft,temporaryFields:fields},
+  supplemental:[weather("origin_metar_wind_kt",12,now-1000,"independent-wind")]});
+ assert.equal(getters,0);
+ const v=Object.fromEntries(r.features.map(x=>[x.featureName,x.value]));
+ assert.equal(v.origin_icao,null);
+ assert.equal(v.origin_metar_wind_kt,null);
+ assert.equal(v.scheduled_arrival_utc,iso(now+43200000),"unrelated FIDS timestamp survives");
+ assert.equal(r.diagnostics.origin_metar_wind_kt,"METAR_STATION_UNVERIFIED");
+ const draft={...input.sourceDraft};
+ Object.defineProperty(draft,"memberKey",{enumerable:true,get(){getters++;return id}});
+ assert.throws(()=>selectBoundPreFeatures({...input,sourceDraft:draft}),/PRE_SELECTED_SOURCE_SCOPE/);
+ assert.equal(getters,0);
+});
