@@ -1517,6 +1517,8 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    if(signal.aborted)return empty("COLLECTION_STOPPED");
    if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_RECOVERY_SELECTION_INVALID");
    const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=rows.length;result.duplicate=0;
+   let nextReviewedDueAtMs=null;
+   result.pendingReadback=0;
    // Authenticate every candidate, including its original run identity,
    // before reading ledger or original bytes. Conflicting reviewed contexts
    // are never resolved by first-wins. Invalid peers do not block valid ones.
@@ -1538,7 +1540,11 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    }
    for(const e of candidates.values()){
     if(signal.aborted)break;
-    if(now<e.start){result.pending++;continue}
+    if(now<e.start){
+     result.pending++;
+     nextReviewedDueAtMs=nextReviewedDueAtMs===null?e.start:Math.min(nextReviewedDueAtMs,e.start);
+     continue;
+    }
     let commissioned;
     try{commissioned=await assertCommissioned()}catch{result.status="POST_RECOVERY_COMMISSIONING_UNAVAILABLE";break}
     if(commissioned!==true||signal.aborted){result.status="POST_RECOVERY_COMMISSIONING_REQUIRED";break}
@@ -1553,12 +1559,24 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
      }
      observed.set(e.id,e.valid);
     }
-    else if(now<e.end&&["DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY","DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY"].includes(out.status))result.pending++;
-    else result.unverified++;
+    else if(now<e.end&&["DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY","DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY"].includes(out.status)){
+     // A signed physical window still in progress is not evidence that a
+     // prior one-use reservation committed, failed, or can be retried.
+     // Continue independently authenticated readback on subsequent wakes,
+     // but record the unresolved custody rather than "tick complete".
+     result.pending++;result.pendingReadback++;result.unverified++;
+    }else result.unverified++;
    }
    if(signal.aborted)result.status="COLLECTION_STOPPED";
    else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&(result.unverified||result.rejected))result.status="POST_RECOVERY_PARTIAL_READBACK"; // read-only hold; per-route outcomes retain NO_REPLAY, never stop the whole scanner
+   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&result.pending){
+    // Future signed POST routes are normal not-due work. They need a
+    // precise wake hint, not an error/incident or false empty report.
+    result.status="POST_RECOVERY_AWAITING_DUE";
+   }
    else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&!rows.length)result.status="NO_DUE_WORK";
+   if(nextReviewedDueAtMs!==null)
+    result.nextWakeMs=Math.max(1,nextReviewedDueAtMs-now);
    return result;
   }finally{running=false}
  }});
