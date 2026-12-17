@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -669,4 +669,86 @@ test("F026/S014: signed PRE scientific success separately accounts affected memb
  assert.equal(out.optionalSupplementalReaderUnavailable,2,"two affected PRE members");
  assert.equal(out.optionalSupplementalSourceFailures,6,"six missing optional source observations");
  assert.equal(out.providerCalls,0);
+});
+
+test("F026/S012/S019: hostile signed PRE review page isolates a malformed T24 entry and preserves T6/T90",async()=>{
+ const make=h=>{const bytes=Buffer.from(JSON.stringify({horizon:h,runDayIndex:18}));
+  return {bytes,packetSha256:fixtureSha256(bytes)}};
+ const t6=make("T-6h"),t90=make("T-90m"),rows=[null,t6,t90];
+ let iterators=0,getters=0,claims=0,writes=0;
+ Object.defineProperty(rows,"0",{enumerable:true,configurable:true,
+  get(){getters++;throw Error("untrusted T24 index accessor")}});
+ Object.defineProperty(rows,Symbol.iterator,{configurable:true,
+  get(){iterators++;throw Error("untrusted signed roster iterator")}});
+ const packet=capture=>capture.packetSha256;
+ const selected=snapshotReviewedPreRosterPage(rows);
+ assert.deepEqual(selected.entries.map(packet),[t6.packetSha256,t90.packetSha256]);
+ assert.equal(selected.rejected,1);
+ assert.equal(getters,0);assert.equal(iterators,0);
+ const tick=createProductionPreTick({
+  queue:{
+   claim:async records=>{
+    claims++;
+    assert.deepEqual(records.map(packet),[t6.packetSha256,t90.packetSha256]);
+    return {status:"PRE_CLAIMS_COMMITTED",selected:records.length,claimed:2,
+     rejected:0,conflictingMembers:0,
+     privateClaims:[{taskId:"501",packetSha256:t6.packetSha256,horizon:"T-6h"},
+      {taskId:"502",packetSha256:t90.packetSha256,horizon:"T-90m"}]};
+   },
+   preserve:async()=>{writes++;return {status:"PRE_FRAGMENT_VERIFIED",
+    scientificPreVerified:true,queueAcknowledged:true}}
+  },
+  readReviewedEntries:async()=>rows,
+  owner:"fixture",allowedHorizons:["T-24h","T-6h","T-90m"],limit:2,
+  leaseSeconds:90,signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(out.rejected,1);
+ assert.equal(out.verified,2);assert.equal(out.claimed,2);
+ assert.equal(out.horizonCounts["T-6h"].verified,1);
+ assert.equal(out.horizonCounts["T-90m"].verified,1);
+ assert.equal(out.horizonCounts["T-24h"].verified,0);
+ assert.equal(claims,1);assert.equal(writes,2);
+ assert.equal(getters,0);assert.equal(iterators,0);
+ assert.equal(out.providerCalls,0);
+});
+test("F026/F048: PRE review bytes are pinned before V0092 durable lease and not retargetable",async()=>{
+ const initial=Buffer.from("immutable reviewed T6 packet");
+ const entry={bytes:initial,packetSha256:fixtureSha256(initial)};
+ let writes=0;
+ const tick=createProductionPreTick({
+  queue:{
+   claim:async([row])=>{
+    initial.fill(0);
+    assert.equal(row.packetSha256,fixtureSha256(row.bytes));
+    assert.equal(row.bytes.toString(),"immutable reviewed T6 packet");
+    return {status:"PRE_CLAIMS_COMMITTED",selected:1,claimed:1,
+     privateClaims:[{taskId:"901",packetSha256:row.packetSha256,horizon:"T-6h"}]};
+   },
+   preserve:async()=>{writes++;return {status:"PRE_FRAGMENT_VERIFIED",
+    scientificPreVerified:true,queueAcknowledged:true}}
+  },
+  readReviewedEntries:async()=>[entry],owner:"fixture",
+  allowedHorizons:["T-6h"],limit:1,leaseSeconds:60,
+  signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.verified,1);
+ assert.equal(out.status,"PRE_TICK_COMPLETE");
+ assert.equal(writes,1);
+});
+test("F026/F048/S012: invalid PRE page alone never claims a lease or returns clean NO_DUE_WORK",async()=>{
+ const bytes=Buffer.from("unreviewed packet bytes");
+ const bad={bytes,packetSha256:"a".repeat(64)};
+ let claims=0,writes=0;
+ const tick=createProductionPreTick({
+  queue:{claim:async()=>{claims++;throw Error("invalid packet must not claim")},
+   preserve:async()=>{writes++;throw Error("no write")}},
+  readReviewedEntries:async()=>[bad],owner:"fixture",
+  allowedHorizons:["T-24h","T-6h","T-90m"],limit:2,leaseSeconds:60,
+  signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.status,"PRE_SELECTION_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(out.selected,1);assert.equal(out.rejected,1);
+ assert.equal(out.verified,0);assert.equal(out.claimed,0);
+ assert.equal(claims,0);assert.equal(writes,0);
 });

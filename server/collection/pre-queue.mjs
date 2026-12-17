@@ -419,6 +419,41 @@ export function selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,op
   return check(true);
  }
 }
+// The native T24/T6/T90 reader can return independently verified siblings
+// even when one selected archive entry has malformed transport metadata.
+// Snapshot all usable review bytes and SHA pins before ANY durable V0092
+// claim. Never call the selected array's iterator/filter or a row getter.
+// A rejected row is not a signed/eligible packet; it cannot issue a lease,
+// suppress a good separate horizon, or imply a completed due scan.
+export function snapshotReviewedPreRosterPage(raw,max=96){
+ try{
+  if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
+   !int(max,1,96))return null;
+  const n=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  if(!int(n,0,max))return null;
+  const entries=[];let rejected=0;
+  for(let i=0;i<n;i++){
+   try{
+    const slot=Object.getOwnPropertyDescriptor(raw,String(i));
+    if(!slot?.enumerable||!Object.hasOwn(slot,"value"))throw Error("INDEX");
+    const e=slot.value;
+    if(!e||typeof e!=="object"||Array.isArray(e)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(e)))throw Error("ENTRY");
+    const d=Object.getOwnPropertyDescriptors(e),keys=Reflect.ownKeys(d);
+    if(keys.length<2||keys.length>12||keys.some(k=>typeof k!=="string"||
+      !d[k].enumerable||!Object.hasOwn(d[k],"value")||
+      ["__proto__","constructor","prototype"].includes(k)))throw Error("PROPERTIES");
+    const bytes=d.bytes?.value,digest=d.packetSha256?.value;
+    if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>1048576||
+     !sha(digest)||hash(bytes)!==digest)throw Error("DIGEST");
+    // No caller-owned buffer may mutate the packet contents between
+    // snapshot, independent queue claim and signed packet authentication.
+    entries.push(Object.freeze({bytes:Buffer.from(bytes),packetSha256:digest}));
+   }catch{rejected++}
+  }
+  return Object.freeze({entries:Object.freeze(entries),selected:n,rejected});
+ }catch{return null}
+}
 export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal,pagesPerWake=1}){
  need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof signal?.aborted==="boolean"&&int(pagesPerWake,1,3),"TICK_SCOPE");
  let active=false;
@@ -430,7 +465,13 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
   try{
    let entries;try{entries=await readReviewedEntries({limit:96,signal})}catch{return hold(signal.aborted?"PRE_STOPPED":"PRE_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return hold("PRE_STOPPED");
-   if(!Array.isArray(entries)||entries.length>96||Array.from(entries).some(e=>!e||!Buffer.isBuffer(e.bytes)||!sha(e.packetSha256)))return hold("PRE_SELECTION_INVALID");
+   const page=snapshotReviewedPreRosterPage(entries);
+   if(!page)return hold("PRE_SELECTION_INVALID");
+   entries=page.entries;
+   if(!entries.length&&page.rejected)
+    return {status:"PRE_SELECTION_PARTIAL_RECONCILIATION_REQUIRED",
+     selected:page.selected,claimed:0,processed:0,verified:0,
+     rejected:page.rejected,conflictingMembers:0,outcomes:{},providerCalls:0};
    // One 96-member reviewed page can admit only two leased PRE writes.
    // Remember only actually claimed packet digests, not every eligible row
    // on the scanned page. Otherwise the first pair starves the other 94
@@ -462,7 +503,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    if(!validWorkerStatus(selected?.status)||selected.status==="LANE_RESULT_INVALID_NO_REPLAY"||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
     (selected.claimed>0&&selected.status!=="PRE_CLAIMS_COMMITTED")||
     (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
-   const rejected=selected.rejected??0,conflictingMembers=selected.conflictingMembers??0;
+   const rejected=(selected.rejected??0)+page.rejected,
+    conflictingMembers=selected.conflictingMembers??0;
    if(![rejected,conflictingMembers].every(x=>Number.isSafeInteger(x)&&x>=0))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // The original roster may have both verified claims and rejected peers.
    // Do not lose those counts or turn a scoped HOLD into an empty stop.
