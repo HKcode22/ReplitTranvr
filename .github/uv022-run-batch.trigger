@@ -1,1 +1,1 @@
-UV022 I267/T264; avoid cross-run cancellations and reject duplicate protected tick aliases. Explicit offline three-job batch; no paid GO.
+UV022 one consolidated verified batch: I268/T265 private scientific handoff + I269/T266 P7 empty-day real CI repair. Three independent offline jobs, no paid/production.
