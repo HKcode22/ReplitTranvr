@@ -1,14 +1,21 @@
 name: UV022 offline regression
 on:
-  # Owner-directed UV022 bulk engineering: do not enqueue three hosted jobs
-  # on each intermediate commit. Run once after a coordinated candidate batch
-  # and retain exact-head Node, disposable PG16 and complete-main coverage.
+  # A new exact batch trigger is the ONLY branch-push path that runs hosted
+  # offline CI. This workflow is isolated to the clean branch and is not
+  # present on default main, so workflow_dispatch may not be available in
+  # the Actions UI. The explicit push-path trigger remains usable without
+  # changing main, and ordinary engineering commits queue no hosted jobs.
+  push:
+    branches: [phase6b/uv022-clean-restart]
+    paths:
+      - '.github/uv022-run-batch.trigger'
   workflow_dispatch:
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
-# Trigger manually at a reviewed exact head after a substantive batch.
-# Independent Node, disposable PG16 and complete-main jobs are unchanged.
+# Trigger one reviewed batch by adding/updating .github/uv022-run-batch.trigger
+# on the authorized development branch. Do not create/change that file as
+# part of ordinary engineering. Node, PG16 and complete-main jobs remain.
 # This workflow does not authorize deployment or a paid source call.
 jobs:
   regression:
