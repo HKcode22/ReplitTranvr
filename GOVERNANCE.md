@@ -50,3 +50,8 @@ The existing `ADS_B` supervised optional producer now snapshots externally suppl
 ### December 16 — latest-only offline CI and custody receipt isolation
 
 Automatic clean-branch push CI supersedes obsolete executing/pending offline candidates; the independent Node, disposable PG16 and complete-main jobs still run concurrently subject to GitHub runner availability. Focused diagnostics are manual and independent. Superseded results are neither PASS nor FAIL for the current SHA. No main or paid workflow cancellation is authorized by this change. F015/F048/S040: bounded one-wake now captures the primary retention census and the existing frozen, branded bounded-backlog proof before observational reporting can mutate an adapter-owned receipt. Private expiry remains gated by that captured proof; unrelated PRE/POST/research peers remain independent. Regression added; exact-head CI and protected adoption are not yet established.
+
+
+### NOAA original readback after irreversible operations
+
+The existing common METAR/TAF source collector now reads independent original-custody receipts via own enumerable data descriptors, rather than executing arbitrary getters after the one-use GET and possible COMMIT. Malformed or unreadable evidence is a local no-replay hold; it does not mark weather as scientifically missing or automatically retry. This is engineering verified by offline regression only until exact production role and provider-law commissioning.

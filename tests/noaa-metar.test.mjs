@@ -244,3 +244,35 @@ test("F026/F048: externally reviewed NOAA rights/manifest/request admission must
  }
  assert.equal(gets,0);
 });
+
+test("F048/S014: independently read NOAA METAR raw custody cannot execute a getter after one original write",async()=>{
+ const p={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
+  manifestSha256:h("guarded metar manifest"),
+  rightsSha256:h("guarded metar rights"),
+  requestSha256:h("guarded metar request")};
+ let calls=0,writes=0,reads=0,getters=0,stored;
+ const output=await acquireReviewedNoaaMetarOriginalOnce({
+  plan:p,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",
+   requestSha256:p.requestSha256,manifestSha256:p.manifestSha256,
+   rightsSha256:p.rightsSha256}),
+  requestImpl:async()=>{calls++;return new Response(
+   Buffer.from(JSON.stringify([row()])),{status:200})},
+  persistExactOriginal:async({responseSha256,fetchedAtUtc})=>{
+   writes++;stored={responseSha256,fetchedAtUtc};return {committed:true}},
+  readBackExactOriginal:async()=>{
+   reads++;
+   const v={requestSha256:p.requestSha256,
+    manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256,
+    bytes:Buffer.from(JSON.stringify([row()])).length,
+    durableReadAtUtc:new Date(Date.parse(stored.fetchedAtUtc)+1000).toISOString()};
+   Object.defineProperty(v,"responseSha256",{enumerable:true,
+    get(){getters++;throw Error("readback accessor forbidden")}});
+   return v;
+  }
+ });
+ assert.equal(output.status,"METAR_CUSTODY_UNVERIFIED_NO_REPLAY");
+ assert.equal(output.originalReadbackVerified,false);
+ assert.deepEqual([calls,writes,reads,getters],[1,1,1,0]);
+});

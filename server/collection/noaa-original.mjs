@@ -119,18 +119,32 @@ export async function acquireReviewedNoaaOriginalOnce({
   return Object.freeze({status:product+"_CUSTODY_READBACK_UNKNOWN_NO_REPLAY",
    providerCalls:1,databaseWrites:1,originalReadbackVerified:false,paidGo:false});
  }
- const durable=read?.responseSha256===responseSha256&&
-  read.requestSha256===plan.requestSha256&&read.manifestSha256===plan.manifestSha256&&
-  read.rightsSha256===plan.rightsSha256&&read.bytes===responseBytes.length&&
-  typeof read.durableReadAtUtc==="string"&&
-  Number.isFinite(Date.parse(read.durableReadAtUtc))&&
-  new Date(Date.parse(read.durableReadAtUtc)).toISOString()===read.durableReadAtUtc&&
-  Date.parse(read.durableReadAtUtc)>=Date.parse(fetchedAtUtc);
+ // External independent readback occurs AFTER the one-use network request
+ // and possible COMMIT. Never execute a returned getter or Proxy trap here:
+ // an invalid receipt is a scoped reconciliation hold, not proof of bytes.
+ let custody=null;
+ try{
+  if(scalar(read)){
+   const required=["responseSha256","requestSha256","manifestSha256",
+    "rightsSha256","bytes","durableReadAtUtc"];
+   const descriptors=Object.getOwnPropertyDescriptors(read);
+   if(required.every(k=>Object.hasOwn(descriptors,k)&&
+      descriptors[k].enumerable===true&&Object.hasOwn(descriptors[k],"value")))
+    custody=Object.freeze(Object.fromEntries(required.map(k=>[k,descriptors[k].value])));
+  }
+ }catch{/* No unsafe readback property access after a write. */}
+ const durable=custody?.responseSha256===responseSha256&&
+  custody.requestSha256===plan.requestSha256&&custody.manifestSha256===plan.manifestSha256&&
+  custody.rightsSha256===plan.rightsSha256&&custody.bytes===responseBytes.length&&
+  typeof custody.durableReadAtUtc==="string"&&
+  Number.isFinite(Date.parse(custody.durableReadAtUtc))&&
+  new Date(Date.parse(custody.durableReadAtUtc)).toISOString()===custody.durableReadAtUtc&&
+  Date.parse(custody.durableReadAtUtc)>=Date.parse(fetchedAtUtc);
  if(!durable)return Object.freeze({status:product+"_CUSTODY_UNVERIFIED_NO_REPLAY",
   providerCalls:1,databaseWrites:1,originalReadbackVerified:false,paidGo:false});
  return Object.freeze({status:product+(emptyWeatherOriginal?"_EMPTY_ORIGINAL_DURABLY_VERIFIED":"_ORIGINAL_DURABLY_VERIFIED"),httpStatus:200,
   requestSha256:plan.requestSha256,responseSha256,
-  fetchedAtUtc,durableReadAtUtc:read.durableReadAtUtc,
+  fetchedAtUtc,durableReadAtUtc:custody.durableReadAtUtc,
   bytes:responseBytes.length,commitAcknowledged:acknowledged,
   sourceRightsCertifiedHere:false,providerCalls:1,databaseWrites:1,
   originalReadbackVerified:true,paidGo:false});
