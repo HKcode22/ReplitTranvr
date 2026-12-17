@@ -76,12 +76,24 @@ test("C009: strict optional source config rejects getters, extra secrets and inh
  const symbol={...src};symbol[Symbol("secret")]=true;
  assert.throws(()=>bindUv022ReviewedSupplementalRuntime({weather:symbol}),/PORT_KEYS/);
 });
-test("S014: reviewed PRE reader is an independent port and never silently starts source acquisition",async()=>{
+test("S014/F048: an incomplete PRE claim refuses history before read; a valid claim isolates its failed peer without acquisition",async()=>{
  let reads=0;
  const b=bindUv022ReviewedSupplementalRuntime({
   reviewedSupplementalSources:{readReviewedHistory:async()=>{reads++;throw Error("offline reader")}}});
  assert.deepEqual(b.inputs,{});
- const r=await b.readReviewedSupplemental({claim:{},permit:{},
+ const invalid=await b.readReviewedSupplemental({claim:{},permit:{},
   fieldNames:["airport_congestion_1h"],signal:signal()});
- assert.deepEqual(r,[]);assert.equal(reads,1);assert.equal(r.unavailableSources,1);
+ assert.deepEqual(invalid,[]);
+ assert.equal(reads,0,"unknown flight and airport must not reach history reader");
+ assert.equal(invalid.unavailableSources,1);
+ const claim={
+  flightInstanceId:"leg:reviewed-100",selectedNativeTUtc:"2026-12-20T12:00:00.000Z",
+  manifestSha256:h("reviewed manifest"),rightsSha256:h("reviewed rights"),
+  horizon:"T-6h",cutoffUtc:"2026-12-20T06:00:00.000Z"
+ };
+ const valid=await b.readReviewedSupplemental({claim,permit:{airportIcao:"WSSS"},
+  fieldNames:["airport_congestion_1h"],signal:signal()});
+ assert.deepEqual(valid,[]);
+ assert.equal(reads,1,"exact reviewed scope invokes one reader, never a new source GET");
+ assert.equal(valid.unavailableSources,1);
 });

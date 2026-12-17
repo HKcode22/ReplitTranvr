@@ -616,3 +616,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 C009/S009 protected read-only role-plan preflight
 
 `scripts/uv022-operator-audit.mjs --verify-plan` uses the exact pinned `loadProtectedRolePlan` contract, current git SHA and `createProtectedRuntimePorts().commission` bounded sequential catalog checks, with no SQL mutation or paid source. Failures disclose only safe aliases and held SOURCE/PRE/POST/retention lanes. `tests/operational-role-inventory.test.mjs` adds refusal of uncommissioned existing logins, foreign hashes/code pins and paid-token environments, never printing secrets. Does not certify separate signed reviewer/publisher, production GO, physical target, 16-feature parity or P7 dataset release; exact-head CI remains a separate obligation.
+
+### December 16 Pacific — UV022 S014/F026/F048 local contract regression fix
+
+`tests/supplemental-runtime.test.mjs`: replace invalid historical expectation that a reader is called with `claim:{}`, `permit:{}`; assert no source read, one unavailable peer, then a legitimate reviewed claim invokes exactly one failing optional history reader, with the same peer-local unavailable count and no acquisition. Underlying `server/collection/receipt.mjs` and four supplementary source guards remain strict. Replit earlier full run showed one visible `0 !== 1` failure; exact-current-head full suite and hosted PG16/full-main integration must be reconfirmed.
