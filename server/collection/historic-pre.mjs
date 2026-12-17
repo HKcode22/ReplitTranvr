@@ -2,6 +2,7 @@
 // Owner authenticates exact retained source bytes, rights, support counts,
 // and the source policy. Use only genuinely available as-of observations.
 import {createHash} from "node:crypto";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
 const fields=Object.freeze(["prior_aircraft_turnaround_minutes","prior_route_departure_delay_median_minutes","prior_airport_departure_delay_median_minutes","airport_congestion_1h"]);
 const medians=new Set(fields.slice(1,3));
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
@@ -67,9 +68,16 @@ export function createReviewedHistoricSupplementalReader({readReviewedHistory}){
   need(plain(claim)&&plain(permit)&&Array.isArray(fieldNames)&&fieldNames.length<=16&&typeof signal?.aborted==="boolean","READER_SCOPE");
   const wanted=new Set(fieldNames.filter(f=>fields.includes(f)));
   if(!wanted.size||signal.aborted)return [];
-  const r=await readReviewedHistory({claim,permit,signal});
-  if(signal.aborted||r===null)return [];
-  need(plain(r)&&r.independentlyAuthenticated===true&&r.memberKey===claim.flightInstanceId&&r.selectedNativeTUtc===claim.selectedNativeTUtc&&r.horizon===claim.horizon&&r.cutoffUtc===claim.cutoffUtc&&r.manifestSha256===claim.manifestSha256&&r.rightsSha256===claim.rightsSha256&&r.originIcao===permit.airportIcao,"RECEIPT_BINDING");
+  const scope=snapshotReviewedSupplementalScope(claim,permit);
+  need(scope,"READER_SCOPE");
+  const raw=await readReviewedHistory({claim,permit,signal});
+  if(signal.aborted||raw===null)return [];
+  const r=snapshotReviewedSupplementalReceipt(raw);
+  need(r&&r.independentlyAuthenticated===true&&r.memberKey===scope.flightInstanceId&&
+   r.selectedNativeTUtc===scope.selectedNativeTUtc&&r.horizon===scope.horizon&&
+   r.cutoffUtc===scope.cutoffUtc&&r.manifestSha256===scope.manifestSha256&&
+   r.rightsSha256===scope.rightsSha256&&r.originIcao===scope.airportIcao,
+   "RECEIPT_BINDING");
   return compileReviewedHistoricPreReceipt(r).observations.filter(x=>wanted.has(x.field));
  };
 }

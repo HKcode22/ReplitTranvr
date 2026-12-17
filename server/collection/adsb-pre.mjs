@@ -5,6 +5,7 @@
 import {createHash} from "node:crypto";
 import {createReviewedNoaaWeatherSupplementalReader} from "./noaa-metar.mjs";
 import {createReviewedHistoricSupplementalReader} from "./historic-pre.mjs";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
 const icao=x=>typeof x==="string"&&/^[A-Z]{4}$/.test(x);
@@ -137,14 +138,17 @@ export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
    new Set(fieldNames).size===fieldNames.length&&typeof signal?.aborted==="boolean","READER_SCOPE");
   const selected=new Set(fieldNames.filter(f=>fields.includes(f)));
   if(signal.aborted||!selected.size)return [];
-  const r=await readReviewedAdsb({claim,permit,signal});
-  if(signal.aborted||r===null)return [];
-  need(plain(r)&&ownData(r,"independentlyAuthenticated")===true&&
-   ownData(r,"memberKey")===ownData(claim,"flightInstanceId")&&
-   ownData(r,"selectedNativeTUtc")===ownData(claim,"selectedNativeTUtc")&&
-   ownData(r,"originIcao")===ownData(permit,"airportIcao")&&
-   ownData(r,"manifestSha256")===ownData(claim,"manifestSha256")&&
-   ownData(r,"rightsSha256")===ownData(claim,"rightsSha256"),"RECEIPT_BINDING");
+  const scope=snapshotReviewedSupplementalScope(claim,permit);
+  need(scope,"READER_SCOPE");
+  const raw=await readReviewedAdsb({claim,permit,signal});
+  if(signal.aborted||raw===null)return [];
+  const r=snapshotReviewedSupplementalReceipt(raw);
+  need(r&&r.independentlyAuthenticated===true&&
+   r.memberKey===scope.flightInstanceId&&
+   r.selectedNativeTUtc===scope.selectedNativeTUtc&&
+   r.originIcao===scope.airportIcao&&
+   r.manifestSha256===scope.manifestSha256&&
+   r.rightsSha256===scope.rightsSha256,"RECEIPT_BINDING");
   return compileReviewedAdsbPreReceipt(r).observations.filter(x=>selected.has(x.field));
  };
 }

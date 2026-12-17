@@ -6,6 +6,7 @@
 // again by selectBoundPreFeatures/createPreFieldProofVerifier.
 import {createHash} from "node:crypto";
 import {acquireReviewedNoaaOriginalOnce} from "./noaa-original.mjs";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
 const need=(v,s)=>{if(!v)throw Error("UV022_TAF_"+s)};
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
 const scalar=x=>x&&typeof x==="object"&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
@@ -118,11 +119,14 @@ export function createReviewedNoaaTafSupplementalReader({readReviewedTaf}){
   // source-specific NOAA adapter should never veto unrelated peer fields.
   const selected=fieldNames.filter(f=>fields.includes(f));
   if(signal.aborted||!selected.length)return [];
-  const r=await readReviewedTaf({claim,permit,signal});
-  if(signal.aborted||r===null)return [];
-  need(scalar(r)&&r.memberKey===claim.flightInstanceId&&r.selectedNativeTUtc===claim.selectedNativeTUtc&&
-   r.originIcao===permit.airportIcao&&r.independentlyAuthenticated===true&&
-   r.manifestSha256===claim.manifestSha256&&r.rightsSha256===claim.rightsSha256,
+  const scope=snapshotReviewedSupplementalScope(claim,permit);
+  need(scope,"READER_SCOPE");
+  const raw=await readReviewedTaf({claim,permit,signal});
+  if(signal.aborted||raw===null)return [];
+  const r=snapshotReviewedSupplementalReceipt(raw);
+  need(r&&r.memberKey===scope.flightInstanceId&&r.selectedNativeTUtc===scope.selectedNativeTUtc&&
+   r.originIcao===scope.airportIcao&&r.independentlyAuthenticated===true&&
+   r.manifestSha256===scope.manifestSha256&&r.rightsSha256===scope.rightsSha256,
    "RECEIPT_BINDING");
   const compiled=compileReviewedDurableNoaaTaf(r);
   const approved=new Set(selected);

@@ -124,3 +124,40 @@ export function snapshotMutationAck(value){
   return Object.freeze({status,packetId});
  }catch{return null}
 }
+
+// Source-scoped optional PRE handoff. These are already independently
+// authenticated review callbacks; this code cannot grant rights or sign a
+// feature proof. Snapshot once so Proxy getters and mutable controls cannot
+// substitute a different flight or approval after an asynchronous read.
+const supplementalPlain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&
+ [Object.prototype,null].includes(Object.getPrototypeOf(x));
+export function snapshotReviewedSupplementalReceipt(raw){
+ try{
+  if(!supplementalPlain(raw))return null;
+  const d=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(d);
+  if(!keys.length||keys.length>40||keys.some(k=>typeof k!=="string"||
+    ["__proto__","constructor","prototype"].includes(k)||
+    d[k].enumerable!==true||!Object.hasOwn(d[k],"value")))return null;
+  return Object.freeze(Object.fromEntries(keys.map(k=>[k,d[k].value])));
+ }catch{return null}
+}
+export function snapshotReviewedSupplementalScope(claim,permit){
+ try{
+  if(!supplementalPlain(claim)||!supplementalPlain(permit))return null;
+  const out={};
+  for(const key of ["flightInstanceId","selectedNativeTUtc","manifestSha256","rightsSha256","horizon","cutoffUtc"]){
+   const d=Object.getOwnPropertyDescriptor(claim,key);
+   if(d===undefined&&["horizon","cutoffUtc"].includes(key))continue;
+   if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return null;
+   out[key]=d.value;
+  }
+  const station=Object.getOwnPropertyDescriptor(permit,"airportIcao");
+  if(!station||station.enumerable!==true||!Object.hasOwn(station,"value"))return null;
+  out.airportIcao=station.value;
+  if(typeof out.flightInstanceId!=="string"||!out.flightInstanceId||
+   typeof out.selectedNativeTUtc!=="string"||
+   typeof out.manifestSha256!=="string"||typeof out.rightsSha256!=="string"||
+   typeof out.airportIcao!=="string")return null;
+  return Object.freeze(out);
+ }catch{return null}
+}
