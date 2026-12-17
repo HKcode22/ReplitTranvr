@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,canonicalResearchBytes,readClaimedCanonicalSnapshot,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle,persistProtectedReviewedSettlement} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,canonicalResearchBytes,persistCanonicalPreInTransaction,readClaimedCanonicalSnapshot,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle,persistProtectedReviewedSettlement} from "../server/collection/packet.mjs";
 import {FEATURE_NAMES} from "../server/collection/pre.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
@@ -281,4 +281,48 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
    /UV022_PACKET_B_(SNAPSHOT_READBACK_MISMATCH|NON_JSON)/);
  }
  assert.equal(Object.hasOwn(ok,"features_json"),false);
+});
+
+test("F026/S014/F048: same-transaction PRE refuses false missingness before any Packet B writer",async()=>{
+ const raw=structuredClone(cfg);
+ raw.dispositions=raw.dispositions.map(d=>
+  d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?
+   {...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ raw.review.dispositionsSha256=researchDigest(raw.dispositions);
+ const fullyReviewed=loadPacketBPolicy(raw,researchDigest(raw.review));
+ const s=scope("T-6h"),now=Date.parse(s.issuedAtUtc)+1000;
+ const exactScope={...s,queryDigestSha256:h("fids query"),
+  populationQueryId:"12345678-1234-4234-9234-123456789012",
+  sourceResponseSha256:h("source response"),flightInstanceId:"leg:uv022:fixture",
+  selectedTVersion:"native-v39",frameSha256:h("frame"),
+  configSha256:h("config")};
+ let snapshotCalls=0,fragmentCalls=0;
+ const c={query:async sql=>{
+  if(sql.startsWith("SELECT clock_timestamp() AS at,transaction_timestamp()")){
+   return {rowCount:1,rows:[{at:new Date(now),tx:new Date(now-1000),
+    isolation:"serializable",ro:"off"}]};
+  }
+  if(sql.startsWith("SELECT id::text AS id,flight_instance_id")){
+   snapshotCalls++;
+   assert.match(sql,/features_json,missingness_flags/);
+   return {rowCount:1,rows:[{
+    id:"42",flight_instance_id:exactScope.flightInstanceId,horizon:s.horizon,
+    prediction_state:"PRE_DEPARTURE",population_query_id:exactScope.populationQueryId,
+    fids_response_hash:exactScope.sourceResponseSha256,
+    selected_t_milestone_utc:new Date(s.selectedNativeTUtc),
+    selected_t_version:exactScope.selectedTVersion,
+    prediction_cutoff_utc:new Date(s.cutoffUtc),
+    frame_hash:exactScope.frameSha256,config_hash:exactScope.configSha256,
+    has_member:true,features_json:[],missingness_flags:{origin_icao:"missing"}
+   }]};
+  }
+  if(sql.includes("phase7_private.persist_bound_pre_fragment_v39"))fragmentCalls++;
+  throw Error("unexpected Packet B mutation");
+ }};
+ await assert.rejects(persistCanonicalPreInTransaction(c,{
+  policy:fullyReviewed,scope:exactScope,features:[],
+  insertSnapshot:async()=> "42"
+ }),/SNAPSHOT_MISSINGNESS_DRIFT/);
+ assert.equal(snapshotCalls,1);
+ assert.equal(fragmentCalls,0,"bad operational missingness must not commit derived fragment");
 });
