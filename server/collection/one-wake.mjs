@@ -103,7 +103,7 @@ export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,
   const out=await runOneWakeLanes({lanes:assembly.lanes,signal:controller.signal,report});
   // An absent protected actor is a real configured-lane hold, not an
   // optional observation or a successful empty run.
-  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postReview:"POST_REVIEW",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
+  const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postReview:"POST_REVIEW",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION",weather:"WEATHER",adsb:"ADS_B"};
   const readiness={...assembly.readiness};
   for(const n of bound.held)if(heldLane[n])readiness[heldLane[n]]="CONFIGURATION_HELD";
   return Object.freeze({...out,status:configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":out.status,

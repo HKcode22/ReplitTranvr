@@ -264,9 +264,11 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
    // operating route; never select a foreign airport or route aggregate.
    if(x.reviewedHistorySha256!==undefined){
     const origin=sourceDraft.temporaryFields?.origin_icao,destination=sourceDraft.temporaryFields?.destination_icao;
-    if(!sha.test(x.reviewedHistorySha256)||origin?.state!=="observed"||destination?.state!=="observed"||
-       !integer(origin.availableMs)||!integer(destination.availableMs)||origin.availableMs>issued||destination.availableMs>issued||
-       origin.value!==x.airportIcao||destination.value!==x.destinationIcao){
+    const routeBound=field==="prior_route_departure_delay_median_minutes"||field==="prior_aircraft_turnaround_minutes";
+    if(!sha.test(x.reviewedHistorySha256)||origin?.state!=="observed"||
+       !integer(origin.availableMs)||origin.availableMs>issued||origin.value!==x.airportIcao||
+       routeBound&&(destination?.state!=="observed"||!integer(destination.availableMs)||
+        destination.availableMs>issued||destination.value!==x.destinationIcao)){
      diagnostics[field]="HISTORY_ROUTE_UNVERIFIED";continue;
     }
    }

@@ -417,6 +417,13 @@ test("C009/W064: protected proof actor binds only authenticated read roles and r
  assert.deepEqual(requested,["DAY_READER","SOURCE_READ"]);
  assert.equal((await tick()).status,"PRE_REVIEW_HOLD");assert.equal(f.calls.length,0);
  assert.deepEqual(commissions,[["DAY_READER","SOURCE_READ"]]);
+ // The real protected proof factory can receive named reviewed source
+ // readers without adding any paid, writer or witness role.
+ let optionalReads=0;
+ const withHistory=bindProtectedPreReviewRole(ports,"proof",{...input,review:{...review,reviewedSupplementalSources:{readReviewedHistory:async()=>{optionalReads++;return null}}}},signal);
+ assert.equal((await withHistory()).status,"PRE_REVIEW_HOLD");
+ assert.equal(optionalReads,0);assert.equal(f.calls.length,0);
+ assert.deepEqual(requested,["DAY_READER","SOURCE_READ","DAY_READER","SOURCE_READ"]);
  assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,credential:"no"},signal),/PRE_REVIEW_ROLE_CONFIG/);
  assert.throws(()=>bindProtectedPreReviewRole(ports,"publisher",{trust:sourceTrust,archive:{...archive,proofSigningKey:proof.privateKey},assertCommissioned:async()=>true},signal),/PRE_REVIEW_ROLE_CONFIG/);
  assert.throws(()=>bindProtectedPreReviewRole(ports,"proof",{...input,review:{...review,writerPool:sourcePool}},signal),/PRE_REVIEW_PROOF_CONFIG/);

@@ -10,7 +10,7 @@ const base={originIcao:"WSSS",destinationIcao:"YSSY",observedAtUtc:early,publish
 const route={...base,field:"prior_route_departure_delay_median_minutes",value:-12,supportCount:5,coverageComplete:true};
 const airport={...route,field:"prior_airport_departure_delay_median_minutes",value:8};
 const congestion={...route,field:"airport_congestion_1h",value:0,supportCount:0};
-const turn={...base,field:"prior_aircraft_turnaround_minutes",incomingLegSha256:h("inbound"),outgoingLegSha256:h("outbound"),physicalTailLinkSha256:h("reviewed physical tail"),inboundGateInUtc:early,inboundGateInAvailableAtUtc:early,outboundScheduledGateOutUtc:native,outboundScheduleAvailableAtUtc:early,inboundTailAvailableAtUtc:early,outboundTailAvailableAtUtc:early};
+const turn={...base,field:"prior_aircraft_turnaround_minutes",incomingLegSha256:h("inbound"),outgoingLegSha256:h("outbound"),physicalTailLinkSha256:h("reviewed physical tail"),inboundDestinationIcao:"WSSS",inboundGateInUtc:early,inboundGateInAvailableAtUtc:early,outboundScheduledGateOutUtc:native,outboundScheduleAvailableAtUtc:early,inboundTailAvailableAtUtc:early,outboundTailAvailableAtUtc:early};
 const make=(rows=[route,airport,congestion,turn])=>{const historyBytes=Buffer.from(JSON.stringify(rows));return {memberKey:"leg:fixture-history",originIcao:"WSSS",destinationIcao:"YSSY",predictionIssueUtc:issue,selectedNativeTUtc:native,cutoffUtc:cutoff,horizon:"T-6h",reviewedHistorySha256:h(historyBytes),reviewedRightsSha256:h("rights review"),reviewedHistoryPolicySha256:h("policy"),historyBytes,independentHistoryReviewAccepted:true,independentRightsReviewAccepted:true,independentlyAuthenticated:true,manifestSha256:h("manifest"),rightsSha256:h("rights")}};
 test("F026/S014: all four reviewed historical features reach the original as-of selector without raw history",()=>{
  const r=make(),o=compileReviewedHistoricPreReceipt(r);
@@ -23,6 +23,7 @@ test("F026/S014: all four reviewed historical features reach the original as-of 
  const foreign=selectBoundPreFeatures({...input,sourceDraft:{...sourceDraft,temporaryFields:{...sourceDraft.temporaryFields,destination_icao:{state:"observed",value:"OMAA",availableMs:Date.parse(early)}}}});
  assert.equal(foreign.features.find(x=>x.featureName===route.field).value,null);
  assert.equal(foreign.diagnostics[route.field],"HISTORY_ROUTE_UNVERIFIED");
+ assert.equal(foreign.features.find(x=>x.featureName===airport.field).value,8);
  assert.ok(!JSON.stringify(o).includes(turn.physicalTailLinkSha256));
 });
 test("F026/S005: later publication, weak support, conflicting medians and unverified tail are missing, not invented",()=>{
@@ -38,4 +39,16 @@ test("F026: history reader is bound to exact permit and uses one existing option
  assert.equal(calls,1);assert.equal(out.length,1);assert.equal(out[0].value,-12);
  const bad=await reader({claim:{...claim,flightInstanceId:"leg:foreign"},permit:{airportIcao:"WSSS"},fieldNames:[route.field],signal:new AbortController().signal});
  assert.equal(bad.length,0);assert.equal(bad.unavailableSources,1);
+});
+
+test("F026/S005: origin-only aggregates survive missing route and the wrong inbound airport cannot create a turnaround buffer",()=>{
+ const receipt=make([{...airport,destinationIcao:null},{...congestion,destinationIcao:null},{...turn,inboundDestinationIcao:"OMAA"}]);
+ assert.deepEqual(compileReviewedHistoricPreReceipt(receipt).observations.map(x=>x.field),[airport.field,congestion.field]);
+ const originOnly={...make([{...airport,destinationIcao:null},{...congestion,destinationIcao:null}]),destinationIcao:null};
+ const result=compileReviewedHistoricPreReceipt(originOnly);
+ const sourceDraft={memberKey:originOnly.memberKey,status:"MATCHED_TEMPORARY_FIELD_DRAFT",temporaryFields:{origin_icao:{state:"observed",value:"WSSS",availableMs:Date.parse(early)}}};
+ const selected=selectBoundPreFeatures({memberKey:originOnly.memberKey,horizon:originOnly.horizon,selectedNativeTUtc:native,cutoffUtc:cutoff,issuedAtUtc:issue,sourceDraft,sourceRecordId:h("fids"),supplemental:result.observations});
+ assert.equal(selected.features.find(x=>x.featureName===airport.field).value,8);
+ assert.equal(selected.features.find(x=>x.featureName===congestion.field).value,0);
+ assert.equal(selected.features.find(x=>x.featureName===route.field).value,null);
 });

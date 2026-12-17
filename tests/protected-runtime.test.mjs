@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
@@ -537,4 +538,16 @@ test("P7-1/C008: candidate preparation pins target and uses only the existing bu
   assert.throws(()=>bindProtectedConditionalBundleRole(ports,"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",bad,abort.signal),/RESEARCH_CANDIDATE_CONFIG/);
  }
  assert.deepEqual(selected,["BUNDLE_READER"]);
+});
+
+test("S019/C009: malformed optional enrichment readiness is reported without blocking a valid peer",async()=>{
+ let calls=0;
+ const result=await runRoleBoundOneWake({plan:load({SOURCE_WRITE:contract}),env:{},actualCodeSha:code,inputs:{
+  weather:{intervalMs:0,createTick:()=>{throw Error("must not start")}},
+  adsb:{intervalMs:100,createTick:()=>async()=>{calls++;return {status:"NO_DUE_WORK",providerCalls:0}}}
+ },signal:new AbortController().signal,sessionDeadlineMs:1000});
+ assert.equal(result.status,"ONE_WAKE_CONFIGURATION_HELD");
+ assert.equal(result.readiness.WEATHER,"CONFIGURATION_HELD");
+ assert.equal(result.readiness.ADS_B,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(result.lanes.ADS_B.status,"NO_DUE_WORK");assert.equal(calls,1);
 });

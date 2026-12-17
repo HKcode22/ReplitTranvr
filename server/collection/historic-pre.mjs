@@ -13,11 +13,10 @@ const exact=(x,keys)=>plain(x)&&Object.keys(x).length===keys.length&&keys.every(
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
 const finite=Number.isFinite;
-const iso=x=>new Date(x).toISOString();
 function compileEntry(row,r,issue){
  const base=["field","originIcao","destinationIcao","observedAtUtc","publishedAtUtc","availableAtUtc","validFromUtc","validToUtc","evidenceSha256"];
- const turn=row?.field===fields[0];
- if(!exact(row,[...base,...(turn?["incomingLegSha256","outgoingLegSha256","physicalTailLinkSha256","inboundGateInUtc","inboundGateInAvailableAtUtc","outboundScheduledGateOutUtc","outboundScheduleAvailableAtUtc","inboundTailAvailableAtUtc","outboundTailAvailableAtUtc"]:["value","supportCount","coverageComplete"])])||!fields.includes(row.field)||!sha(row.evidenceSha256)||!icao(row.originIcao)||row.originIcao!==r.originIcao||row.destinationIcao!==r.destinationIcao)return null;
+ const turn=row?.field===fields[0],route=row?.field===fields[1];
+ if(!exact(row,[...base,...(turn?["incomingLegSha256","outgoingLegSha256","physicalTailLinkSha256","inboundDestinationIcao","inboundGateInUtc","inboundGateInAvailableAtUtc","outboundScheduledGateOutUtc","outboundScheduleAvailableAtUtc","inboundTailAvailableAtUtc","outboundTailAvailableAtUtc"]:["value","supportCount","coverageComplete"])])||!fields.includes(row.field)||!sha(row.evidenceSha256)||!icao(row.originIcao)||row.originIcao!==r.originIcao||(turn||route?(!icao(r.destinationIcao)||row.destinationIcao!==r.destinationIcao):row.destinationIcao!==null&&row.destinationIcao!==r.destinationIcao))return null;
  const obs=clock(row.observedAtUtc),pub=clock(row.publishedAtUtc),avail=clock(row.availableAtUtc),from=clock(row.validFromUtc),to=row.validToUtc===null?Infinity:clock(row.validToUtc);
  // Information was actually published AND available before prediction.
  if(![obs,pub,avail,from].every(finite)||!(finite(to)||to===Infinity)||obs>pub||pub>avail||avail>issue||from>issue||to<=issue)return null;
@@ -27,7 +26,7 @@ function compileEntry(row,r,issue){
   const [inGate,inAvailable,outGate,outAvailable,inTail,outTail]=times;
   // Existing reviewed same-tail planned buffer, not an actual outbound gate
   // event or a label. No raw tail, flight number or source bytes in output.
-  if(![row.incomingLegSha256,row.outgoingLegSha256,row.physicalTailLinkSha256].every(sha)||row.incomingLegSha256===row.outgoingLegSha256||!times.every(finite)||inGate!==obs||inGate>inAvailable||Math.max(inAvailable,outAvailable,inTail,outTail)>avail||outGate!==clock(r.selectedNativeTUtc))return null;
+  if(![row.incomingLegSha256,row.outgoingLegSha256,row.physicalTailLinkSha256].every(sha)||row.incomingLegSha256===row.outgoingLegSha256||row.inboundDestinationIcao!==r.originIcao||!times.every(finite)||inGate!==obs||inGate>inAvailable||Math.max(inAvailable,outAvailable,inTail,outTail)>avail||outGate!==clock(r.selectedNativeTUtc))return null;
   value=(outGate-inGate)/60000;
   if(value<0||value>2880)return null;
  }else{
@@ -41,7 +40,7 @@ function compileEntry(row,r,issue){
  return Object.freeze({memberKey:r.memberKey,field:row.field,value,source:"REVIEWED_HISTORIC_CONTEXT",sourceRecordId:hash(JSON.stringify([r.reviewedHistorySha256,row.evidenceSha256,row.field])),observedAtUtc:row.observedAtUtc,availableAtUtc:row.availableAtUtc,validFromUtc:row.validFromUtc,validToUtc:row.validToUtc,airportIcao:row.originIcao,destinationIcao:row.destinationIcao,reviewedHistorySha256:r.reviewedHistorySha256,rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW"});
 }
 export function compileReviewedHistoricPreReceipt(r){
- need(plain(r)&&typeof r.memberKey==="string"&&r.memberKey.length>=5&&r.memberKey.length<=200&&icao(r.originIcao)&&icao(r.destinationIcao)&&[r.reviewedHistorySha256,r.reviewedRightsSha256,r.reviewedHistoryPolicySha256].every(sha)&&r.independentRightsReviewAccepted===true&&r.independentHistoryReviewAccepted===true&&Buffer.isBuffer(r.historyBytes)&&r.historyBytes.length>0&&r.historyBytes.length<=65536&&hash(r.historyBytes)===r.reviewedHistorySha256,"REVIEW_SCOPE");
+ need(plain(r)&&typeof r.memberKey==="string"&&r.memberKey.length>=5&&r.memberKey.length<=200&&icao(r.originIcao)&&(r.destinationIcao===null||icao(r.destinationIcao))&&[r.reviewedHistorySha256,r.reviewedRightsSha256,r.reviewedHistoryPolicySha256].every(sha)&&r.independentRightsReviewAccepted===true&&r.independentHistoryReviewAccepted===true&&Buffer.isBuffer(r.historyBytes)&&r.historyBytes.length>0&&r.historyBytes.length<=65536&&hash(r.historyBytes)===r.reviewedHistorySha256,"REVIEW_SCOPE");
  const issue=clock(r.predictionIssueUtc),native=clock(r.selectedNativeTUtc),cutoff=clock(r.cutoffUtc);
  need(Object.hasOwn(offsets,r.horizon)&&[issue,native,cutoff].every(finite)&&native-cutoff===offsets[r.horizon]&&issue<cutoff,"CLOCK");
  let rows;try{rows=JSON.parse(r.historyBytes.toString("utf8"))}catch{throw Error("UV022_HISTORIC_PRE_JSON")}
