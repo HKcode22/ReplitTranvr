@@ -601,9 +601,17 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
   if(targets.has(id))s.conditionalEnvelopeRows++;else s.withoutConditionalEnvelope++;
   if(row.split!=="test"&&row.horizon==="T-6h"){
    const days=developmentT6DayCounts[row.split],
-    day=days.get(row.cohortBucket)??{retained:0,conditional:0};
+    day=days.get(row.cohortBucket)??{retained:0,conditional:0,conditionalOnes:0};
    day.retained++;
-   if(targets.has(id))day.conditional++;
+   if(targets.has(id)){
+    day.conditional++;
+    // Development-only conditional target. Held-out test target values
+    // never enter this concentration/sensitivity computation.
+    const target=developmentTargets.get(id);
+    need(target?.split===row.split&&[0,1].includes(target.value),
+     "RESEARCH_QA_DAY_TARGET_SCOPE");
+    if(target.value===1)day.conditionalOnes++;
+   }
    days.set(row.cohortBucket,day);
    const selection=developmentT6Selection[row.split],labeled=targets.has(id);
    if(labeled)selection.withConditionalEnvelope++;else selection.withoutConditionalEnvelope++;
@@ -709,12 +717,45 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
    prospectiveMemberDenominatorKnown:false
   }];
  }));
+ // Phase 7B: quantify whether the development-only conditional target
+ // rate is carried by a single retained study day. This is a *descriptive*
+ // leave-one-day-out influence range, NOT a cluster-adjusted confidence
+ // interval, a representative eligible denominator, or a released label.
+ // No day identifiers, held-out test values or raw feature bytes escape.
+ const developmentT6LeaveOneDayOutSensitivity=Object.fromEntries(["train","validation"].map(split=>{
+  const days=[...developmentT6DayCounts[split].values()].filter(x=>x.conditional>0);
+  const observations=days.reduce((n,x)=>n+x.conditional,0);
+  const ones=days.reduce((n,x)=>n+x.conditionalOnes,0);
+  const balance=developmentConditionalTargetBalance[split];
+  need(observations===balance.observedZero+balance.observedOne&&
+   ones===balance.observedOne&&days.every(d=>d.conditionalOnes<=d.conditional),
+   "RESEARCH_QA_DAY_TARGET_ACCOUNTING");
+  const pooled=observations?ones/observations:null,
+   rates=days.length>=2?days.filter(x=>observations>x.conditional)
+    .map(x=>(ones-x.conditionalOnes)/(observations-x.conditional)):[];
+  return [split,{
+   retainedConditionalTargets:observations,
+   labeledRetainedDayClusters:days.length,
+   observedConditionalOneFraction:pooled,
+   minLeaveOneDayOutFraction:rates.length===days.length?Math.min(...rates):null,
+   maxLeaveOneDayOutFraction:rates.length===days.length?Math.max(...rates):null,
+   maxAbsoluteOneDayInfluence:rates.length===days.length?
+    Math.max(...rates.map(v=>Math.abs(v-pooled))):null,
+   allLabeledDaysIndividuallyRemovable:rates.length===days.length,
+   conditionalAvailabilitySelectionBiasUnresolved:true,
+   prospectiveEligibleDenominatorKnown:false,
+   formalClusterAdjustedConfidenceInterval:false,
+   heldOutTestTargetsUsed:false,
+   physicalGateOutLabelUsed:false,
+   trainingAuthorized:false
+  }];
+ }));
  const dispositionCounts={REVIEWED_DERIVED_BUCKET:0,INDEPENDENT_SOURCE_EXACT_LANE:0,PURPOSE_BOUND_REFERENCE_LANE:0,LONG_TERM_RIGHTS_REQUIRED:0};
  for(const d of policy.dispositions)dispositionCounts[d.disposition]++;
  return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,developmentT6FeatureAvailability,
  retainedT6ConditionalCoverage,developmentConditionalTargetBalance,
  developmentObservedTargetWilson95,developmentT6DayConcentration,
- developmentT6MissingnessByConditionalAvailability,
+ developmentT6LeaveOneDayOutSensitivity,developmentT6MissingnessByConditionalAvailability,
  wilson95IsClusterAware:false,
  prospectiveMemberDenominatorKnown:false,
  conditionallyLabeledIsNotPhysicalGateOut:true,
