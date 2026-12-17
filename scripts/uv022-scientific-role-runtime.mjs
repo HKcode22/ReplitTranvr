@@ -3,7 +3,8 @@
 // The existing owner transports private wires; this module never creates
 // a second workflow, signer, queue, IPC protocol, or paid/admission authority.
 import {pathToFileURL} from "node:url";
-import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {createProtectedSignedReviewTick,snapshotPublisherAck} from "../server/collection/review-wake.mjs";
+import {canonicalResearchBytes} from "../server/collection/packet.mjs";
 import {createProtectedPreReviewPublicationTick} from "../server/collection/protected-runtime.mjs";
 import {openUv022ProtectedReviewRole} from "./uv022-one-wake-runtime.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_SCIENTIFIC_ROLE_"+why)};
@@ -21,6 +22,17 @@ const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&Object.getProto
 const exact=(x,keys)=>plain(x)&&Reflect.ownKeys(x).length===keys.length&&keys.every(k=>{
  const d=Object.getOwnPropertyDescriptor(x,k);return !!d&&d.enumerable===true&&!d.get&&!d.set;
 });
+// One canonical value snapshot before checking or handing an externally
+// supplied route to an asynchronous restricted publisher. The caller cannot
+// substitute a different request/run/proof after preflight or an attempted
+// irreversible COMMIT. No new route, rights or writer is authorized.
+const snapshotRoutePublication=value=>{
+ try{
+  const copy=JSON.parse(canonicalResearchBytes(value));
+  const freeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))freeze(v);Object.freeze(x)}return x};
+  return freeze(copy);
+ }catch{return null}
+};
 const routePublicationValid=x=>{
  if(!exact(x,["reference","input"])||!exact(x.reference,["runDayIndex","requestSha256","githubRunId"])||
   !Number.isSafeInteger(x.reference.runDayIndex)||x.reference.runDayIndex<1||x.reference.runDayIndex>31||
@@ -108,13 +120,14 @@ const validIssuer=(cfg,r,limit)=>{
 // the owner's existing same-run private handoff, NEVER for stdout or logs.
 export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,limit,signal}){
  const cfg=modes[mode];
+ const pinnedRoute=cfg?.family==="ROUTE"?snapshotRoutePublication(routePublication):null;
  need(port&&typeof port.run==="function"&&typeof port.close==="function","CONFIG");
  try{
   need(cfg&&Number.isSafeInteger(limit)&&limit>=1&&(cfg.family==="ROUTE"?limit===1:limit<=96)&&typeof signal?.aborted==="boolean","CONFIG");
-  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?routePublicationValid(routePublication):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?routePublicationValid(pinnedRoute):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
   if(signal.aborted)return Object.freeze({status:cfg.family==="ROUTE"?"DETACHED_POST_ROUTE_PUBLISH_STOPPED":"SIGNED_REVIEW_STOPPED",providerCalls:0,scientificPreVerified:false});
   if(cfg.family==="ROUTE"){
-   let result;try{result=await port.run(routePublication)}catch{return Object.freeze({status:"POST_ROUTE_PUBLISH_UNKNOWN_NO_REPLAY",providerCalls:0,scientificPreVerified:false})}
+   let result;try{result=snapshotPublisherAck(await port.run(pinnedRoute))}catch{return Object.freeze({status:"POST_ROUTE_PUBLISH_UNKNOWN_NO_REPLAY",providerCalls:0,scientificPreVerified:false})}
    const successFlags={
     POST_ROUTE_COMMITTED_VERIFIED:[true,true],
     POST_ROUTE_ALREADY_VERIFIED:[false,false],
@@ -166,7 +179,8 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
  need(Object.hasOwn(modes,mode),"MODE");
  need(Number.isSafeInteger(limit)&&limit>=1&&limit<=96&&typeof signal?.aborted==="boolean","CONFIG");
  const cfg=modes[mode];
- need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(routePublication):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ const pinnedRoute=cfg.family==="ROUTE"?snapshotRoutePublication(routePublication):null;
+ need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(pinnedRoute):issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
  // Validate the full private handoff before opening a reader/publisher pool.
  // Invalid bytes cannot consume a restricted DB connection or become an
  // oracle for which part of a malformed review passed database admission.
@@ -182,7 +196,7 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
   }
  }
  const port=await openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission});
- return executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication,limit,signal});
+ return executeUv022ScientificRoleStep({mode,port,issuerReceipt,routePublication:pinnedRoute,limit,signal});
 }
 
 // Not an executable on the isolated branch and never self-authorizes.
