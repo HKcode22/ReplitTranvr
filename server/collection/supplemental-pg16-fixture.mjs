@@ -99,3 +99,87 @@ export function createDisposableSupplementalPg16Ports({
   }
  });
 }
+
+
+// The existing independent NOAA PRE readers need the ACTUAL fetched and
+// durable-read clocks, not an authenticated-looking string invented by this
+// adapter. Only the reviewed flight/rights owner can authorize this read.
+// Disposable fixture only: the production Packet A/B boundary is not waived.
+const own=(x,key)=>Object.getOwnPropertyDescriptor(x,key);
+const data=(x,key)=>{const d=own(x,key);return d&&d.enumerable===true&&
+ Object.hasOwn(d,"value")?d.value:undefined};
+const canonicalUtc=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&
+ new Date(Date.parse(x)).toISOString()===x;
+function reviewedFlightSnapshot(x){
+ need(x&&typeof x==="object"&&!Array.isArray(x)&&
+  [Object.prototype,null].includes(Object.getPrototypeOf(x)),"FLIGHT");
+ const keys=["memberKey","originIcao","destinationIcao","selectedNativeTUtc",
+  "predictionIssueUtc","reviewedPurposeSha256"];
+ const d=Object.getOwnPropertyDescriptors(x),ownKeys=Reflect.ownKeys(d);
+ need(ownKeys.length===keys.length&&keys.every(k=>Object.hasOwn(d,k)&&
+  d[k].enumerable===true&&Object.hasOwn(d[k],"value")),"FLIGHT_FIELDS");
+ const f=Object.freeze(Object.fromEntries(keys.map(k=>[k,d[k].value])));
+ need(typeof f.memberKey==="string"&&f.memberKey.length>=5&&
+  f.memberKey.length<=200&&/^[A-Z]{4}$/.test(f.originIcao)&&
+  (f.destinationIcao===null||/^[A-Z]{4}$/.test(f.destinationIcao))&&
+  f.originIcao!==f.destinationIcao&&
+  canonicalUtc(f.selectedNativeTUtc)&&canonicalUtc(f.predictionIssueUtc)&&
+  Date.parse(f.predictionIssueUtc)<Date.parse(f.selectedNativeTUtc)&&
+  sha(f.reviewedPurposeSha256),"FLIGHT_SCOPE");
+ return f;
+}
+export function createDisposableSupplementalPg16ReviewedNoaaReader({
+ readerPool,reviewedPlan,reviewedFlight,authenticateReviewedFlight
+}){
+ need(typeof readerPool?.query==="function"&&
+  typeof authenticateReviewedFlight==="function","REVIEW_READER_PORT");
+ const plan=planSnapshot(reviewedPlan),f=reviewedFlightSnapshot(reviewedFlight);
+ need(["NOAA_METAR","NOAA_TAF"].includes(plan.sourceKind)&&
+  (plan.airportIcao===f.originIcao||plan.airportIcao===f.destinationIcao),
+  "REVIEW_WEATHER_SCOPE");
+ return async({claim,permit,signal})=>{
+  need(typeof signal?.aborted==="boolean"&&
+   claim&&typeof claim==="object"&&permit&&typeof permit==="object"&&
+   [Object.prototype,null].includes(Object.getPrototypeOf(claim))&&
+   [Object.prototype,null].includes(Object.getPrototypeOf(permit))&&
+   data(claim,"flightInstanceId")===f.memberKey&&
+   data(claim,"selectedNativeTUtc")===f.selectedNativeTUtc&&
+   data(claim,"manifestSha256")===plan.manifestSha256&&
+   data(claim,"rightsSha256")===plan.rightsSha256&&
+   data(permit,"airportIcao")===f.originIcao,"REVIEW_BINDING");
+  if(signal.aborted)return null;
+  const allowed=await authenticateReviewedFlight(Object.freeze({
+   plan,flight:f,claim,permit,signal
+  }));
+  if(allowed!==true||signal.aborted)return null;
+  const r=await readerPool.query(Q.read,[plan.requestSha256]);
+  need(Array.isArray(r?.rows)&&r.rowCount===r.rows.length&&r.rowCount<=1,
+   "REVIEW_READ_RESULT");
+  if(r.rowCount===0)return null;
+  const v=r.rows[0],bytes=v?.response_bytes;
+  need(v.request_sha256===plan.requestSha256&&
+   v.manifest_sha256===plan.manifestSha256&&
+   v.rights_sha256===plan.rightsSha256&&
+   Buffer.isBuffer(bytes)&&bytes.length>=2&&bytes.length<=1000000&&
+   v.bytes===bytes.length&&sha(v.response_sha256)&&
+   createHash("sha256").update(bytes).digest("hex")===v.response_sha256&&
+   v.fetched_at_utc instanceof Date&&
+   v.durable_read_at_utc instanceof Date&&
+   Number.isFinite(v.fetched_at_utc.getTime())&&
+   Number.isFinite(v.durable_read_at_utc.getTime())&&
+   v.fetched_at_utc.getTime()<=v.durable_read_at_utc.getTime(),
+   "REVIEW_READ_CUSTODY");
+  // Reuse the existing METAR/TAF compiler. Neither source rights nor same
+  // operating-flight identity are proved by database bytes or this code.
+  return Object.freeze({...f,
+   fetchedAtUtc:v.fetched_at_utc.toISOString(),
+   durableReadAtUtc:v.durable_read_at_utc.toISOString(),
+   responseBytes:Buffer.from(bytes),
+   reviewedResponseSha256:v.response_sha256,
+   independentlyAuthenticated:true,
+   independentRightsReviewAccepted:true,
+   manifestSha256:plan.manifestSha256,
+   rightsSha256:plan.rightsSha256
+  });
+ };
+}
