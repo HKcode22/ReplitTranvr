@@ -886,39 +886,28 @@ export async function auditRetainedResearch({fragmentReader,expectedLogin,bundle
  const roleAdmission=check=>async()=>await admitted()&&(check===undefined||await check()===true)&&await admitted();
  const fragmentAdmitted=roleAdmission(assertFragmentCommissioned),bundleAdmitted=roleAdmission(assertBundleCommissioned);
  need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
- let fragments=[],bundles=[],observedAtUtc=null,missingFragments=0,rejectedFragments=0,missingBundles=0;
- let fragmentReadbackUnverified=false,bundleReadbackUnverified=false,fragmentFailure;
- if(refs.length){
-  try{
+ // Independent read-only roles start together, preserving each admission.
+ const [fr,br]=await Promise.allSettled([
+  refs.length?(async()=>{
    const r=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin,policy,references:refs,assertCommissioned:fragmentAdmitted,signal});
    need(r.status!=="RETAINED_FRAGMENT_HOLD"&&typeof r.observedAtUtc==="string"&&await fragmentAdmitted(),"RESEARCH_INVENTORY_FRAGMENT_HOLD");
-   fragments=r.privateFragments;missingFragments=r.missing;rejectedFragments=r.rejected;observedAtUtc=r.observedAtUtc;
-  }catch(error){
-   // A failed PRE reader is not an empty study. Continue only to an
-   // independently commissioned, selected retained bundle reader.
-   if(!selected.length||!await admitted())throw error;
-   fragmentFailure=error;fragmentReadbackUnverified=true;
-  }
- }
- if(selected.length){
-  let r;
-  try{r=await readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:bundleAdmitted,signal})}
-  catch(error){
-   // Packet B PRE was already independently committed and read back.
-   // A failed POST/bundle role must not erase lawful PRE QA evidence.
-   // Do NOT downgrade revoked admission, cancellation or an outcome-only
-   // inventory failure to an empty-success receipt.
-   if(!fragments.length||!await admitted())throw error;
-   bundleReadbackUnverified=true;
-  }
-  if(r){
-   need(observedAtUtc===null||clock(r.observedAtUtc)>=clock(observedAtUtc)&&clock(r.observedAtUtc)-clock(observedAtUtc)<=120000,"RESEARCH_INVENTORY_CLOCK");
-   bundles=r.bundles;missingBundles=r.missing;observedAtUtc=r.observedAtUtc;
-  }
- }
+   return r;
+  })():null,
+  selected.length?readRetainedConditionalBatch({reader:bundleReader,policy,selected,assertCommissioned:bundleAdmitted,signal}):null
+ ]);
  need(await admitted(),"RESEARCH_INVENTORY_ADMISSION");
- // No independently verified peer means no partial-success report.
- if(fragmentReadbackUnverified&&!bundles.length)throw fragmentFailure;
+ const f=fr.status==="fulfilled"?fr.value:null,b=br.status==="fulfilled"?br.value:null;
+ const fragments=f?.privateFragments??[],bundles=b?.bundles??[];
+ const fragmentReadbackUnverified=fr.status==="rejected",bundleReadbackUnverified=br.status==="rejected";
+ // Never turn a failed catalog into an empty success: its peer must have
+ // supplied independently verified evidence.
+ if(fragmentReadbackUnverified&&!bundles.length)throw fr.reason;
+ if(bundleReadbackUnverified&&!fragments.length)throw br.reason;
+ if(f&&b)need(Math.abs(clock(f.observedAtUtc)-clock(b.observedAtUtc))<=120000,"RESEARCH_INVENTORY_CLOCK");
+ // Independent reads may complete in either order. Use the later real DB
+ // observation for QA and expiry, preserving the original clock bound.
+ const observedAtUtc=f&&b?(clock(f.observedAtUtc)>=clock(b.observedAtUtc)?f.observedAtUtc:b.observedAtUtc):f?.observedAtUtc??b?.observedAtUtc;
+ const missingFragments=f?.missing??0,rejectedFragments=f?.rejected??0,missingBundles=b?.missing??0;
  const out=auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc});
  const partial=missingFragments+rejectedFragments+missingBundles>0||fragmentReadbackUnverified||bundleReadbackUnverified;
  return freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,unverifiedFragmentPins:fragmentReadbackUnverified?refs.length:0,fragmentReadbackUnverified,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,unverifiedBundlePins:bundleReadbackUnverified?selected.length:0,bundleReadbackUnverified,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});

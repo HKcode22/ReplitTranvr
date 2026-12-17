@@ -245,3 +245,8 @@ The existing protected owner can now supply one already reviewed signed-route re
 ### December 17 Pacific — I282/T279 exact protected POST recovery reader handoff
 
 The original owner-mode POST recovery binding now **constructs exactly one signed V0106 route reader on the protected DAY_READER role** and supplies it to the I281/T278 direct POST_RECOVER runtime adapter. It will not accept a supplied arbitrary reader callback, an archive with accessor keys, mismatched day-reader login, or alternative paid/post-settlement roles. The signed-route compiler retains the original indexed custody/readback/cursor and immutable dispatch expiry; SOURCE_READ remains a distinct restricted original-recovery clock/ledger actor. This closes a clean-branch implementation handoff, not actual main workflow adoption, production commissioning, qualified physical gate-out, a training dataset or paid GO. Tests use offline synthetic signatures and an intentionally denied role checkout.
+
+
+### I283/T280 — P7-0 independent retained catalog execution
+
+`server/collection/packet.mjs` starts selected FRAGMENT_READER and BUNDLE_READER readbacks together under the existing protected scientific step, preserving partial custody, independent actors, the original bounded DB clocks and final shared admission. `tests/research-qa.test.mjs` exercises blocked PRE, independent peer survival, clock order and skew. Candidate only; protected main owner invocation and scientific acceptance remain open.

@@ -776,3 +776,8 @@ Candidate parallel optional PRE reader fan-out initially lost the sequential loo
 #### December 17 Pacific — UV022 I282/T279 focused fixture repair
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING.** #50018414136 Node regression failed 1/727 at the new protected recovery positive test because artificial repeated-digit placeholders were not valid independent reviewed digest inputs; historical trusted V0106 rejected them correctly. Correct T279 to use deterministic digest inputs, assert placeholder rejection, and leave production signature policy untouched. The earlier #50017551833 completed successfully for its exact older head; do not misrepresent it as verification of this repaired head.
+
+
+### December 17 Pacific — F026/F029/F042 I283/T280 bounded parallel P7-0 retained inventory (S014/S019)
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / PROTECTED_OWNER_ADOPTION_OPEN / SCIENTIFIC_ACCEPTANCE_OPEN.** Existing retained PRE and conditional Packet B read-only catalogs were called serially despite independent actors. Start both selected reads with `Promise.allSettled`, retain per-role commissioning and final common owner admission, retain verified peer evidence only if the peer actually returned rows, distinguish unverified from missing. Both successful DB clocks must remain within the original 120-second bound; use the later real observation regardless of completion order. T280 extends existing QA regressions for blocked PRE, peer survival, reverse clock order, excessive skew and owner revocation. No new role, query, worker, scheduler, source rights, physical label, dataset release or training authority. Actual protected owner integration remains open.

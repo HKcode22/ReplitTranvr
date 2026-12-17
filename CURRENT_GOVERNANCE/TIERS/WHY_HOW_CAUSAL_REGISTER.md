@@ -865,3 +865,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 #### December 17 Pacific — W084/T279 deterministic authentically shaped SHA fixture correction
 
 **WHY (reproduced CI, not live provider fault):** the I282 integration's positive regression fixture used `H("6")` and `H("8")` as a signed request SHA and independent reviewer fingerprint. V0106 deliberately requires `realReviewSha` (not a repeated 64-character placeholder) for these exact identity pins. **HOW:** replace only the two fake identity digests with deterministic real SHA-256 digests and explicitly test the sentinel refusal. No V0106 verification change and no hidden role/production mutation.
+
+
+### December 17 Pacific — W085 / F026/F029/F042 I283/T280 sequential independent retained research reads
+
+**WHY (code-confirmed; no observed live incident):** one selected read-only catalog had to finish before the other could start, unnecessarily coupling independent P7-0 evidence to peer latency. **HOW:** start the existing independent restricted reads concurrently, reconcile within the original bounded DB clocks using the later actual observation, and recheck shared admission after both settle. Preserve truthful missingness and independent peer evidence; T280 tests the path without new scientific authority.

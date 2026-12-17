@@ -163,20 +163,24 @@ test("P7-1 offline candidate executable verifies exact file and never prints sou
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
 
-test("P7-0 F042/S014: independently verified retained outcome survives PRE-reader outage without asserting missing or full custody",async()=>{
+test("P7-0 F042/S014 I283/T280: independent outcome read starts during blocked PRE and survives outage",{timeout:5000},async()=>{
  const f=frag(20),row=f.packet.rows[0],reference={rowId:row.releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:row.horizon};
  const entry={bundle:solo(f,1),approvalSha256:h("independent retained bundle approval")};
  const v=validateCanonicalConditionalBundle(policy,entry.bundle);
  const storedRow={packet_id:v.packetId,bundle_sha256:v.bundleSha256,approval_sha256:entry.approvalSha256,row_count:v.rowCount,research_expiry_utc:new Date(v.researchExpiryUtc),payload_bytes:Buffer.from(v.bytes)};
  let preOpens=0,bundleOpens=0,missing=false;
- const fragmentReader={connect:async()=>{preOpens++;throw Error("fixture PRE reader unavailable")}};
- const bundleReader={connect:async()=>{bundleOpens++;return {release:x=>assert.equal(x,true),query:async(sql)=>{
+ let releasePre,notifyBundle;
+ const preGate=new Promise(resolve=>{releasePre=resolve}),bundleStarted=new Promise(resolve=>{notifyBundle=resolve});
+ const fragmentReader={connect:async()=>{preOpens++;if(preOpens===1)await preGate;throw Error("fixture PRE reader unavailable")}};
+ const bundleReader={connect:async()=>{bundleOpens++;notifyBundle();return {release:x=>assert.equal(x,true),query:async(sql)=>{
   if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
   if(sql.includes("JOIN unnest"))return missing?{rowCount:0,rows:[]}:{rowCount:1,rows:[storedRow]};
   return {rowCount:0,rows:[]};
  }}}};
  const args={fragmentReader,expectedLogin:"phase7_fixture_pre_reader",bundleReader,policy,references:[reference],entries:[entry],conditionalPolicySha256:target,assertCommissioned:async()=>true,signal:new AbortController().signal};
- const report=await auditRetainedResearch(args);
+ const pending=auditRetainedResearch(args);
+ try{await bundleStarted;assert.equal(preOpens,1);assert.equal(bundleOpens,1)}finally{releasePre()}
+ const report=await pending;
  assert.equal(preOpens,1);assert.equal(bundleOpens,1);
  assert.equal(report.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");
  assert.equal(report.fragmentReadbackUnverified,true);assert.equal(report.unverifiedFragmentPins,1);assert.equal(report.missingFragments,0);
@@ -216,6 +220,23 @@ test("P7-0: unavailable bundle catalog remains unverified rather than falsely mi
  assert.equal(report.readbackFragments,1);assert.equal(report.missingBundles,0);
  assert.equal(report.unverifiedBundlePins,1);assert.equal(report.bundleReadbackUnverified,true);
  assert.equal(report.storageReadbackVerified,false);assert.equal(bundleOpens,0);
+ // Both independent catalogs may complete in reverse timestamp order.
+ const v=validateCanonicalConditionalBundle(policy,entry.bundle);
+ const storedRow={packet_id:v.packetId,bundle_sha256:v.bundleSha256,approval_sha256:entry.approvalSha256,row_count:v.rowCount,research_expiry_utc:new Date(v.researchExpiryUtc),payload_bytes:Buffer.from(v.bytes)};
+ let earlier=new Date(Date.now()-1000);
+ const goodBundle={connect:async()=>({release:x=>assert.equal(x,true),query:async sql=>{
+  if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:earlier,actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
+  if(sql.includes("JOIN unnest"))return {rowCount:1,rows:[storedRow]};
+  return {rowCount:0,rows:[]};
+ }})};
+ const joint={...args,bundleReader:goodBundle,assertBundleCommissioned:async()=>true};
+ const both=await auditRetainedResearch(joint);
+ assert.equal(both.storageReadbackVerified,true);
+ assert.equal(both.crossRoleAtomicSnapshot,false);
+ assert.equal(both.readbackFragments,1);assert.equal(both.readbackBundles,1);
+ assert.ok(Date.parse(both.observedAtUtc)>earlier.getTime());
+ earlier=new Date(Date.now()-121000);
+ await assert.rejects(auditRetainedResearch(joint),/RESEARCH_INVENTORY_CLOCK/);
  allowed=false;await assert.rejects(auditRetainedResearch(args),/RESEARCH_INVENTORY_ADMISSION/);
 });
 

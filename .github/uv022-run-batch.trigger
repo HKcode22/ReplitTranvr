@@ -1,1 +1,1 @@
-UV022 exact-head I282/T279 protected original signed V0106 POST reader direct role handoff. T279 deterministic SHA fixtures and negative repeated-digest guard; previously failed Node 726/727, prior historical PG16 main compatibility #50017551833 passed. Run offline Node, PG16 and complete-main independently. No paid/prod/main changes.
+UV022 exact-head I283/T280: bounded parallel P7-0 retained PRE and conditional Packet B readbacks, partial evidence, shared admission and original DB clock bound. Offline Node/PG16/complete-main. No paid, main or production change.

@@ -940,3 +940,8 @@ Reuse one exact authenticated DAY_READER archive reader from the existing protec
 #### December 17 Pacific — S011 I282/T279 keep one real archive validator
 
 Fix the offline signed-route fixture to meet the existing V0106 `realReviewSha` trust contract. Do not weaken source, reviewer, signed route, or provider safety to make a synthetic test green; no second identity policy or duplicate scanner is introduced.
+
+
+### December 17 Pacific — S014/S019 I283/T280 independent retained PRE and conditional outcome reads
+
+Reuse the existing two restricted catalog readers concurrently within the same selected P7-0 step; remove the sequential dependency without new queries, roles, queues or worker processes. No relaxation of the original 120-second cross-role bound, expiry, shared owner admission or non-release semantics.
