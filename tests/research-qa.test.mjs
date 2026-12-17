@@ -48,7 +48,7 @@ test("P7-0 executable verifies exact input and refuses drift or provider credent
  try{
   const f=frag(20),input=JSON.stringify({schema:"v39.uv022.p7-offline-qa-input.v1",policy:cfg,fragments:[f],bundles:[solo(f)]}),path=join(dir,"fixture.json");
   writeFileSync(path,input,{mode:0o600});
-  const env={...process.env,DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",AERODATABOX_API_KEY:"",RAPIDAPI_KEY:"",AERODATABOX_WEBHOOK_SECRET:""};
+  const env={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",TZ:"UTC"}; // Synthetic CLI child: do not inherit Replit/protected secrets.
   const args=["scripts/uv022-research-qa.mjs","--offline",path,h(input),researchDigest(cfg.review),target];
   const ok=spawnSync(process.execPath,args,{encoding:"utf8",env});
   assert.equal(ok.status,0,ok.stderr);const out=JSON.parse(ok.stdout);assert.equal(out.conditionalEnvelopeRows,1);assert.equal(out.trainingAuthorized,false);assert.equal(out.offlineOnly,true);assert.equal(out.storageReadbackVerified,false);
@@ -149,7 +149,7 @@ test("P7-1 offline candidate executable verifies exact file and never prints sou
   const train=frag(20),testRow=frag(26),input=JSON.stringify({schema:"v39.uv022.p7-offline-candidate-input.v1",policy:cfg,
    entries:[{bundle:solo(train,0),approvalSha256:h("preview train")},{bundle:solo(testRow,1),approvalSha256:h("preview test")}]});
   const file=join(dir,"eligible.json");writeFileSync(file,input,{mode:0o600});
-  const env={...process.env,DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",AERODATABOX_API_KEY:"",RAPIDAPI_KEY:"",AERODATABOX_WEBHOOK_SECRET:""};
+  const env={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",TZ:"UTC"}; // Synthetic CLI child: do not inherit Replit/protected secrets.
   const args=["scripts/uv022-research-qa.mjs","--candidate-preview",file,h(input),researchDigest(cfg.review),target];
   const result=spawnSync(process.execPath,args,{encoding:"utf8",env});
   assert.equal(result.status,0,result.stderr);

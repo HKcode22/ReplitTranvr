@@ -260,7 +260,7 @@ test("W065/W075 S019: partial PRE and POST wakes retain verified peer without de
   const done=[];
   const p=kind==="PRE"?{
    readDueReviewedPre:async()=>refs,readReviewedPre:async()=>packet,
-   commitReviewedPreOnce:async ref=>ref===refs[0]?{status:"HOLD_NO_REPLAY"}:{status:"COMMITTED",packetId:pid},
+   commitReviewedPreOnce:async ref=>ref.memberKey===refs[0].memberKey?{status:"HOLD_NO_REPLAY"}:{status:"COMMITTED",packetId:pid},
    readIndependentPre:async ref=>{done.push(ref.opportunityId);return {status:"VERIFIED_COMMIT",packetId:pid,packet}}
   }:{
    readDueReviewedPost:async()=>refs,
