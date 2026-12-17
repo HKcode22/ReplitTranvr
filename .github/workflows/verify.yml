@@ -13,6 +13,9 @@ on:
       - 'AGENTS.md'
       - 'package.json'
   workflow_dispatch:
+concurrency:
+  group: pilot-offline-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -33,6 +36,7 @@ jobs:
           node --check scripts/score.mjs
           node --check scripts/report.mjs
           node --check scripts/inspect.mjs
+          bash -n scripts/run-multiseason-local.sh scripts/download-model.sh
           python3 -m unittest discover -s tests -p 'test_*.py' -v
           python3 -m py_compile scripts/download_bts.py
       - name: Isolated model and demo regression

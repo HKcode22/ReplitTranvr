@@ -5,6 +5,9 @@ on:
     branches: [pilot]
     paths:
       - '.github/workflows/train-multiseason.yml'
+concurrency:
+  group: pilot-multiseason-${{ github.ref }}
+  cancel-in-progress: false
 permissions:
   contents: read
 jobs:

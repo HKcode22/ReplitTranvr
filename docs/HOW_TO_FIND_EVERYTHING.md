@@ -42,3 +42,11 @@ The branch lives in the **existing Replit filesystem**. Do not automatically rep
 
 ## File visibility vs data persistence
 Code lives in Git (versioned). BTS raw CSVs are file-based and may be re-downloaded by official month/ZIP digest; on hosted CI they disappear when the runner is destroyed. A trained model is a versioned artifact, **not** a database table. PostgreSQL, if later used, should hold **small relational metadata** (source checksums, model run identities, advisory event receipts), not mirror millions of source rows. A durable owner-controlled artifact store requires explicit setup and backup/expiry decisions; a GitHub artifact is temporary.
+
+## New safe helper commands
+
+    npm run inspect
+    bash scripts/download-model.sh 50009938787
+    npm run demo -- --model pilot-artifacts/model.json --port 8799
+
+For an intentional large local three-year experiment, use `bash scripts/run-multiseason-local.sh` only when enough disk is available. The separate GitHub multi-season workflow is better for smaller Replit storage plans.

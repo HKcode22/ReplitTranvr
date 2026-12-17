@@ -52,3 +52,9 @@ node scripts/report.mjs pilot-artifacts/multiseason/manifest.json
 - [Multi-season historical training](.github/workflows/train-multiseason.yml): distinct bounded GitHub Actions workflow, separately versioned output, explicit train/validation/test cutoff; no paid calls, no Replit PostgreSQL writes. It cannot prove a real T−6h advance alert.
 
 **Storage truth:** Git contains code, small documentation and the fixed verified **reference** model card; CI artifacts have model weights and manifests temporarily; BTS CSVs are local/ephemeral; existing `DATABASE_URL` is NOT used by the pilot. The proposed `pilot_ml` schema exists only as SQL source code until a separately reviewed, explicit database change.
+
+## Safe one-command local helpers
+- `npm run inspect` shows exact local BTS/model paths and checksums without touching PostgreSQL.
+- `bash scripts/download-model.sh 50009938787` downloads a successful model into a *new* `pilot-artifacts/runs/50009938787/`, avoiding file-exists conflicts.
+- `bash scripts/run-multiseason-local.sh` runs the complete 34-month experiment only after a free-disk check; does not modify the existing database.
+- Fast GitHub tests are limited to one latest pilot head; the heavy multi-season training workflow remains independent.
