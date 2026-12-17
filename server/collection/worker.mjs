@@ -358,6 +358,12 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
  // primary census. The one-wake owner uses the same exact predicate.
  // Other lanes retain independent progress and their original cadence.
  let latestPrimary=null,primaryInFlight=false,privateInFlight=false;
+ // A private cleanup can depend on a currently executing primary readback.
+ // Await that SAME in-flight bounded census rather than polling at a matching
+ // cadence and perpetually missing the verified window. No extra primary
+ // tick/DB query, queue or scheduler is created by this in-process fence.
+ let primarySettled=Promise.resolve();
+ const hasPrimary=names.includes("PRIMARY_RETENTION");
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=admitted[name];
   let tick=cfg.tick;
@@ -368,6 +374,8 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
     // The private transaction already admitted by a clean primary receipt
     // must finish before a new primary deletion transaction begins.
     if(privateInFlight)return {status:"RETENTION_HOLD",removed:0};
+    let markPrimarySettled;
+    primarySettled=new Promise(resolve=>{markPrimarySettled=resolve});
     primaryInFlight=true;
     try{
      const result=await original(),view=snapshotWorkerReceipt(result);
@@ -383,12 +391,22 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
      }
      latestPrimary=allowed;
      return view;
-    }finally{primaryInFlight=false}
+    }finally{
+     primaryInFlight=false;
+     markPrimarySettled();
+    }
    };
   }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
    const original=tick;
    tick=async()=>{
-    if(primaryInFlight||privateInFlight||latestPrimary!==true)
+    // If PRIVATE was configured first, give the already-admitted PRIMARY
+    // microtask one turn to enter its own transaction; never start a
+    // private deletion merely from configured lane order.
+    if(hasPrimary&&!primaryInFlight&&latestPrimary!==true)
+     await Promise.resolve();
+    if(primaryInFlight)await primarySettled;
+    if(signal.aborted)return {status:"PRIVATE_EXPIRY_STOPPED",removed:0};
+    if(privateInFlight||latestPrimary!==true)
      return {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
     // Consume one current primary verification per bounded private cleanup;
     // another deletion tick needs its own fresh primary census.
