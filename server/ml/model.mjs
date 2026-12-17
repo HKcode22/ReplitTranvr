@@ -86,7 +86,7 @@ export function probability(weights,tokens) {
 export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
   const dates=[...new Set(rows.map(r=>r.flightDate))].sort();
   if(dates.length<31)throw new Error('Need at least 31 distinct flight dates');
-  const isDate=s=>typeof s==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+'T00:00:00Z'));
+  const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+'T00:00:00Z'));
   let trainEnd,validationEnd;
   let method;
   if(trainThrough!==null||validationThrough!==null){
