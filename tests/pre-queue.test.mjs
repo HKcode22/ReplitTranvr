@@ -504,3 +504,54 @@ test("F026/F048/S012: malformed claimed horizon getter is held without a PRE wri
  assert.equal(r.pagesScanned,1);assert.equal(claimCalls,1);
  assert.equal(getterCalls,0);assert.equal(writeCalls,0);
 });
+
+test("F026/F048/S019: malformed post-lease claim status cannot invoke a getter or begin PRE preservation",async()=>{
+ const bytes=Buffer.from("independently reviewed immutable source");
+ let getterCalls=0,claims=0,writes=0;
+ const claimed={claimed:1,selected:1,rejected:0,conflictingMembers:0,
+  privateClaims:[{taskId:"42",horizon:"T-6h"}]};
+ Object.defineProperty(claimed,"status",{enumerable:true,get(){
+  getterCalls++;return "PRE_CLAIMS_COMMITTED"
+ }});
+ const tick=createProductionPreTick({queue:{
+  claim:async()=>{claims++;return claimed},
+  preserve:async()=>{writes++;throw Error("a false claim status must not write")}
+ },readReviewedEntries:async()=>[{bytes,packetSha256:fixtureSha256(bytes)}],
+ owner:"ci-owner",allowedHorizons:["T-6h"],limit:2,leaseSeconds:90,
+ pagesPerWake:3,signal:new AbortController().signal});
+ const result=await tick();
+ assert.equal(result.status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");
+ assert.equal(result.pagesScanned,1);
+ assert.equal(getterCalls,0);assert.equal(claims,1);assert.equal(writes,0);
+});
+
+test("F026/F048/S019: unsafe post-write ACK is isolated from an independently verified sibling without replay",async()=>{
+ const entries=[0,1].map(i=>{
+  const bytes=Buffer.from("signed-reviewed-"+i);
+  return {bytes,packetSha256:fixtureSha256(bytes)}
+ });
+ const claims=[{taskId:"101",horizon:"T-6h"},{taskId:"102",horizon:"T-90m"}];
+ const ack={scientificPreVerified:true,queueAcknowledged:true};
+ let getterCalls=0,writes=0,claimCalls=0;
+ Object.defineProperty(ack,"status",{enumerable:true,get(){
+  getterCalls++;return "PRE_FRAGMENT_VERIFIED"
+ }});
+ const tick=createProductionPreTick({queue:{
+  claim:async()=>{claimCalls++;return {status:"PRE_CLAIMS_COMMITTED",selected:2,
+   claimed:2,rejected:0,conflictingMembers:0,privateClaims:claims}},
+  preserve:async claim=>{writes++;
+   return claim===claims[0]?ack:{status:"PRE_FRAGMENT_VERIFIED",
+    scientificPreVerified:true,queueAcknowledged:true}
+  }
+ },readReviewedEntries:async()=>entries,
+ owner:"ci-owner",allowedHorizons:["T-6h","T-90m"],limit:2,leaseSeconds:90,
+ pagesPerWake:3,signal:new AbortController().signal});
+ const r=await tick();
+ assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.pagesScanned,1);
+ assert.equal(r.verified,1);assert.equal(r.queueAcknowledged,1);
+ assert.equal(r.horizonCounts["T-6h"].verified,0);
+ assert.equal(r.horizonCounts["T-90m"].verified,1);
+ assert.equal(r.outcomes.PRE_EXECUTION_UNKNOWN_NO_REPLAY,1);
+ assert.equal(getterCalls,0);assert.equal(writes,2);assert.equal(claimCalls,1);
+});
