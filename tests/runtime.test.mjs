@@ -517,3 +517,32 @@ test("C009/F048: operator report filters bad histogram keys but worker admission
  assert.deepEqual(r.non200HttpStatusCounts,{"503":1});
  assert.equal(JSON.stringify(r).includes("private"),false);
 });
+
+test("S012/S024: operator report exposes only bounded T24/T6/T90 completion counts, never member keys",()=>{
+ const h={};
+ for(const label of ["T-24h","T-6h","T-90m"])
+  h[label]={claimed:2,processed:2,verified:1,unstartedClaims:0,t24WitnessVerified:label==="T-24h"?1:0};
+ const result=summarizeRuntimeResult("PRE",{status:"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED",
+  selected:6,claimed:6,processed:6,verified:3,pagesScanned:3,
+  horizonCounts:h,outcomes:{PRE_FRAGMENT_VERIFIED:3},
+  memberKey:"private-flight",sourceBytes:"private-payload"});
+ assert.equal(result.pagesScanned,3);
+ assert.deepEqual(result.horizonCounts["T-24h"],h["T-24h"]);
+ assert.deepEqual(Object.keys(result.horizonCounts),["T-24h","T-6h","T-90m"]);
+ assert.equal(JSON.stringify(result).includes("private-flight"),false);
+ assert.equal(JSON.stringify(result).includes("private-payload"),false);
+});
+test("S012/F048: malformed per-horizon source telemetry is omitted rather than invoking getters",()=>{
+ const h={"T-24h":{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0},
+  "T-6h":{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0},
+  "T-90m":{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}};
+ let called=0;
+ Object.defineProperty(h["T-6h"],"verified",{enumerable:true,get(){
+  called++;throw Error("no telemetry getter");
+ }});
+ const r=summarizeRuntimeResult("PRE",{status:"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED",
+  verified:1,horizonCounts:h});
+ assert.equal(called,0);assert.equal(r.horizonCounts,undefined);
+ assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.verified,1);
+});
