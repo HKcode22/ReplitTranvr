@@ -339,9 +339,7 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
    }
    // No caller-supplied proof-name list. Recompute every independently
    // reviewed selected-value digest against the real write issue clock.
-   return Object.freeze({validFromMs:from,validUntilMs:until,
-    reviewedSupplementalFields:Object.freeze(x.fields.map(f=>f.field).filter(f=>!fidsNames.includes(f))),
-    bindFeatures(features,issuedAtUtc,sourceExpiryUtc){
+   const bindFeatures=(features,issuedAtUtc,sourceExpiryUtc)=>{
     const now=proofClock(issuedAtUtc),expiry=proofClock(sourceExpiryUtc);
     proofNeed(Array.isArray(features)&&now>=from&&now<until&&until<=expiry,"LIVE_WINDOW");
     const proven=new Set(x.fields.map(f=>f.field));
@@ -366,6 +364,28 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
     const separatelyVerifiedFields=actual.filter(name=>policy.dispositions.some(d=>
      d.field===name&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)));
     return {separatelyVerifiedFields,...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
-   }});
+   };
+   // The production selector may omit ONLY optional fields with no matching
+   // independent proof. Every surviving observation is then checked by the
+   // same strict verifier; signed FIDS values are never rewritten.
+   const selectFeatures=(features,issuedAtUtc,sourceExpiryUtc)=>{
+    const now=proofClock(issuedAtUtc),expiry=proofClock(sourceExpiryUtc);
+    proofNeed(Array.isArray(features)&&features.length<=16&&features.every(f=>f&&FEATURE_NAMES.includes(f.featureName))&&new Set(features.map(f=>f.featureName)).size===features.length&&now>=from&&now<until&&until<=expiry,"LIVE_WINDOW");
+    const byField=new Map(x.fields.map(f=>[f.field,f]));
+    let omitted=0;
+    const selected=features.map(f=>{
+     if(fidsNames.includes(f.featureName)||f.value===null)return f;
+     const signed=byField.get(f.featureName);
+     try{
+      if(signed&&f.source===PRE_FEATURE_SOURCES[f.featureName]&&selectedPreFeatureDigest(f)===signed.selectedFeatureSha256&&f.informationAvailableAt.getTime()<=from)return f;
+     }catch{/* invalid optional evidence cannot enter Packet B */}
+     omitted++;
+     return {featureName:f.featureName,value:null,source:null,sourceVersion:null,informationAvailableAt:null};
+    });
+    return {features:selected,verifiedFields:bindFeatures(selected,issuedAtUtc,sourceExpiryUtc),optionalOmitted:omitted>0};
+   };
+   return Object.freeze({validFromMs:from,validUntilMs:until,
+    reviewedSupplementalFields:Object.freeze(x.fields.map(f=>f.field).filter(f=>!fidsNames.includes(f))),
+    bindFeatures,selectFeatures});
   };
  }

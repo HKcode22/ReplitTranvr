@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
-import {loadPacketBPolicy,researchDigest} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
 import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
@@ -343,4 +343,45 @@ test("F026/F048: optional fallback cannot mask base proof drift or changed membe
  assert.equal(attempts,2,"base drift remains a hold after exactly one optional-only fallback");
  const wrong={buildAt:(at,_claim,omit)=>({scope:{...claim,flightInstanceId:"foreign",issuedAtUtc:at},features:[]})};
  assert.throws(()=>selectProofBoundPreMaterial({prepared:wrong,proof,claim,issuedAtUtc:time,optionalReceived:true}),/MATERIAL_CLAIM_BINDING/);
+});
+
+test("F026/S014: signed mixed supplemental writer keeps matching wind when another field drifts, without a second source read",()=>{
+ const keys=generateKeyPairSync("ed25519"),input=structuredClone(policyFixture);
+ input.dispositions=input.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ input.review.dispositionsSha256=researchDigest(input.dispositions);
+ const policy=loadPacketBPolicy(input,researchDigest(input.review));
+ const verify=createPreFieldProofVerifier({policySha256:policy.reviewSha256,reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),reviewerFingerprintSha256:createHash("sha256").update(keys.publicKey.export({type:"spki",format:"der"})).digest("hex")});
+ const permit={manifestSha256:policy.review.manifestSha256,expectedReviewedSourceRightsSha256:policy.review.rightsSha256,horizon:"T-6h",selectedTNativeUtc:"2026-12-17T12:00:00.000Z"};
+ const claim={manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,horizon:permit.horizon,selectedNativeTUtc:permit.selectedTNativeUtc,cutoffUtc:"2026-12-17T06:00:00.000Z",sourceExpiresAtUtc:"2026-12-17T07:00:00.000Z",flightInstanceId:"leg:fixture"};
+ const stamp="2026-12-17T05:57:00.000Z",available=new Date("2026-12-17T05:40:00.000Z");
+ const base={featureName:"origin_icao",value:"WSSS",informationAvailableAt:available,source:"AERODATABOX_FIDS",sourceVersion:"fixture"};
+ const wind={...base,featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR"};
+ const taf={...base,featureName:"origin_taf_flight_category",value:"VFR",source:"NOAA_TAF"};
+ const payload={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,policySha256:policy.reviewSha256,permitSha256:researchDigest(permit),issuedAtUtc:"2026-12-17T05:45:00.000Z",validUntilUtc:claim.cutoffUtc,fields:[base,wind,taf].map(f=>({field:f.featureName,selectedFeatureSha256:selectedPreFeatureDigest(f),independentEvidenceSha256:researchDigest(f.featureName)}))};
+ const signed=p=>{const b=Buffer.from(JSON.stringify(p));return {payloadBase64:b.toString("base64"),signatureBase64:sign(null,b,keys.privateKey).toString("base64")}};
+ const proof=verify({permit,policy,wire:signed(payload)});
+ let builds=0;
+ const prepared={buildAt:at=>{builds++;return {scope:{...claim,runDayIndex:18,issuedAtUtc:at},features:[base,wind,{...taf,value:"IFR"}]}}};
+ const result=selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:stamp,optionalReceived:true,policy});
+ assert.equal(builds,1);assert.equal(result.optionalOmitted,true);
+ assert.equal(result.material.features[1].value,12);assert.equal(result.material.features[2].value,null);
+ assert.deepEqual(result.verifiedFields.separatelyVerifiedFields,["origin_icao"]);
+ assert.throws(()=>proof.bindFeatures([base,wind,{...taf,value:"IFR"}],stamp,claim.sourceExpiresAtUtc),/SELECTED_VALUE_DRIFT/);
+ assert.throws(()=>proof.selectFeatures([{...base,value:"KJFK"},wind,taf],stamp,claim.sourceExpiresAtUtc),/SELECTED_VALUE_DRIFT/);
+});
+test("F026/F042: signed prepared fragment drift is rejected at PRE preflight",()=>{
+ const input=structuredClone(policyFixture);
+ input.dispositions=input.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ input.review.dispositionsSha256=researchDigest(input.dispositions);
+ const policy=loadPacketBPolicy(input,researchDigest(input.review)),stamp="2026-12-17T05:57:00.000Z";
+ const claim={manifestSha256:policy.review.manifestSha256,rightsSha256:policy.review.rightsSha256,horizon:"T-6h",selectedNativeTUtc:"2026-12-17T12:00:00.000Z",cutoffUtc:"2026-12-17T06:00:00.000Z",sourceExpiresAtUtc:"2026-12-17T07:00:00.000Z",flightInstanceId:"leg:fixture"};
+ const scope={...claim,runDayIndex:18,issuedAtUtc:stamp,transformedAtUtc:stamp};
+ const features=[{featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"fixture",informationAvailableAt:new Date("2026-12-17T05:40:00.000Z")}];
+ const draft=buildCanonicalPreFragment(policy,scope,features);
+ const pin={packetId:draft.packet.packetId,rowId:draft.packet.rows[0].releaseRowId,packetSha256:draft.packetSha256};
+ const proof={bindFeatures:()=>({separatelyVerifiedFields:[],preparedFragment:pin})};
+ const prepared={buildAt:()=>({scope,features})};
+ assert.equal(selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:stamp,policy}).verifiedFields.preparedFragment.packetSha256,draft.packetSha256);
+ const drift={buildAt:()=>({scope,features:[{...features[0],value:null,source:null,sourceVersion:null,informationAvailableAt:null}]})};
+ assert.throws(()=>selectProofBoundPreMaterial({prepared:drift,proof,claim,issuedAtUtc:stamp,policy}),/PREPARED_FRAGMENT_DRIFT/);
 });

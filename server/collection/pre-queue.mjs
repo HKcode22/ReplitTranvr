@@ -8,7 +8,7 @@ import {validWorkerStatus} from "./worker.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
-import {loadPacketBPolicy,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
 const WITNESS="phase5_fids_t24_witness_prod_20261107",WLOGIN="phase5_p30_witness_login_20261107",WTABLE="clean.phase5_t24_postcommit_witness_v39";
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
@@ -257,7 +257,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // not an unknown scientific write. Rebind again at the actual issue clock.
    try{
     need(utc(prepared.observedAtUtc)+2000<reviewUntil,"REVIEW_EXPIRED");
-    selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:prepared.observedAtUtc,optionalReceived:supplemental.length>0});
+    selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:prepared.observedAtUtc,optionalReceived:supplemental.length>0,policy});
    }catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
    try{if(!await current()||await liveAdmission(claim)!==true||signal.aborted)return hold("HOLD_REVIEW_SCOPE")}
    catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}
@@ -275,7 +275,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    try{receipt=await tx(false,async(c,now)=>{
     if(signal.aborted||now<proof.validFromMs||now+2000>=Math.min(utc(claim.cutoffUtc),utc(claim.sourceExpiresAtUtc),utc(claim.leaseUntilUtc),reviewUntil))throw Error("PRE_WINDOW_CLOSED");
     const issuedAtUtc=iso(one(await c.query("SELECT clock_timestamp() AS now")).now);
-    const {material,verifiedFields}=selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,optionalReceived:supplemental.length>0});
+    const {material,verifiedFields}=selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,optionalReceived:supplemental.length>0,policy});
     const receipt=await writeClaimedCanonicalPreInTransaction(c,{scope:material.scope,features:material.features,...verifiedFields,policy,claim});
     need(utc(receipt.beforeCommitAtUtc)+2000<reviewUntil,"PROOF_COMMIT_WINDOW");return receipt;
    })}catch{return hold("PRE_COMMIT_UNKNOWN_NO_REPLAY")}
@@ -351,15 +351,24 @@ export function isIndependentPreflightOnlyHold(report){
 // supplement is stale/conflicting at the actual issue clock. No extra source
 // read, durable claim, provider call, or second writer. The signed proof still
 // authenticates every observed value; FIDS/base proof drift remains a hold.
-export function selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,optionalReceived=false}){
+export function selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc,optionalReceived=false,policy}){
  need(typeof prepared?.buildAt==="function"&&typeof proof?.bindFeatures==="function"&&
   typeof issuedAtUtc==="string"&&claim&&typeof claim==="object","PROOF_MATERIAL_SCOPE");
  const check=omitOptional=>{
   const material=prepared.buildAt(issuedAtUtc,claim,omitOptional);
   matchMaterial(claim,material.scope);
   need(material.scope.issuedAtUtc===issuedAtUtc,"PROOF_MATERIAL_CLOCK");
-  const verified=proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc);
-  return {material,verifiedFields:verified,optionalOmitted:omitOptional};
+  const selected=typeof proof.selectFeatures==="function"&&!omitOptional
+   ?proof.selectFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc)
+   :{features:material.features,verifiedFields:proof.bindFeatures(material.features,issuedAtUtc,claim.sourceExpiresAtUtc),optionalOmitted:omitOptional};
+  // A signed exact standalone packet cannot silently change. Verify its
+  // precomputed bytes before WRITE_STARTED and again at the issue clock.
+  const pin=selected.verifiedFields.preparedFragment;
+  if(pin&&policy){
+   const draft=buildCanonicalPreFragment(policy,{...material.scope,transformedAtUtc:issuedAtUtc},selected.features,{packetId:pin.packetId,rowId:pin.rowId,separatelyVerifiedFields:selected.verifiedFields.separatelyVerifiedFields});
+   need(draft.fullParityCandidate&&draft.packetSha256===pin.packetSha256,"PREPARED_FRAGMENT_DRIFT");
+  }
+  return {material:{...material,features:selected.features},verifiedFields:selected.verifiedFields,optionalOmitted:selected.optionalOmitted};
  };
  try{return check(false)}catch(error){
   if(!optionalReceived||!["UV022_PRE_FIELD_PROOF_SELECTED_VALUE_DRIFT","UV022_PRE_FIELD_PROOF_UNREVIEWED_SUPPLEMENTAL"].includes(error?.message))throw error;
