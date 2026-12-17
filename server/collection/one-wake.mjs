@@ -63,8 +63,21 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  // waits ONLY for the primary receipt. The old all-peer barrier delayed
  // mandatory private deletion behind unrelated slow network/science work.
  // No new scheduler, retry or expiry permission: primary is still required.
+ // POST_REVIEW already includes the existing independently signed issuer
+ // and durable publisher/readback. When POST_SETTLE is selected in the SAME
+ // bounded owner wake, do not scan for approvals before that publication
+ // finishes. It is an ordering fence, NOT a success/GO prerequisite:
+ // an unavailable reviewer must not block settlement of independently
+ // approved earlier POST evidence. Unrelated SOURCE/PRE/POST acquisition,
+ // recovery and expiry ticks remain concurrent and independently admitted.
+ const reviewDone=names.includes("POST_REVIEW")?
+  Promise.resolve().then(()=>execute("POST_REVIEW")):null;
  const independent=names.filter(n=>n!=="PRIVATE_RETENTION").map(name=>({
-  name,done:Promise.resolve().then(()=>execute(name))
+  name,done:name==="POST_REVIEW"?reviewDone:
+   Promise.resolve().then(async()=>{
+    if(name==="POST_SETTLE"&&reviewDone)await reviewDone;
+    return execute(name);
+   })
  }));
  const primary=independent.find(x=>x.name==="PRIMARY_RETENTION")?.done;
  const verifiedPrimary=()=>primaryVerified;

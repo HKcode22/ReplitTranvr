@@ -607,3 +607,73 @@ test("C009/F048 I267/T264: one wake refuses shared SOURCE/PRE tick before any ir
  assert.equal(good.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
  assert.equal(good.releaseReady,false);
 });
+
+test("F042/F048 I274/T271: bounded owner settles only after current independent signed POST publisher readback",async()=>{
+ let beginReview,finishReview;
+ const reviewStarted=new Promise(resolve=>{beginReview=resolve});
+ const reviewBarrier=new Promise(resolve=>{finishReview=resolve});
+ const order=[];let published=false,settlementScans=0;
+ // Deliberately list the settlement lane before POST_REVIEW. An array order
+ // or independent Promise.all must never substitute for committed readback.
+ const pending=runOneWakeLanes({signal:signal(),lanes:{
+  POST_SETTLE:{tick:async()=>{
+   settlementScans++;assert.equal(published,true,"review publication finished before settlement selector");
+   order.push("settle");return {status:"POST_TICK_COMPLETE",verified:1,reconciled:1};
+  }},
+  POST_REVIEW:{tick:async()=>{
+   order.push("review-start");beginReview();await reviewBarrier;
+   published=true;order.push("review-committed");
+   return {status:"POST_REVIEW_PUBLISHED_VERIFIED",selected:1,published:1,verifiedInserts:1};
+  }},
+  POST_RECOVER:{tick:async()=>{order.push("recover");return {status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1}}},
+  PRE:{tick:async()=>{order.push("pre");return {status:"PRE_TICK_COMPLETE",verified:1}}}
+ }});
+ await reviewStarted;
+ await Promise.resolve();
+ assert.equal(settlementScans,0,"no early scan while reviewer is publishing");
+ assert.ok(order.includes("recover"),"already committed POST recovery not blocked by pending review");
+ assert.ok(order.includes("pre"),"cutoff-safe PRE not blocked by pending review");
+ finishReview();
+ const completed=await pending;
+ assert.equal(completed.lanes.POST_SETTLE.verified,1);
+ assert.equal(completed.lanes.POST_REVIEW.verifiedInserts,1);
+ assert.equal(settlementScans,1,"one receiver scan, no retry");
+ assert.ok(order.indexOf("review-committed")<order.indexOf("settle"));
+ assert.equal(completed.status,"ONE_WAKE_EXECUTED_NO_GO");
+});
+test("F042/F048 I274/T271: failed signed reviewer never vetoes older independently verified POST settlement",async()=>{
+ const order=[];let attempts=0;
+ const out=await runOneWakeLanes({signal:signal(),lanes:{
+  POST_SETTLE:{tick:async()=>{
+   attempts++;order.push("settle-existing");
+   return {status:"POST_TICK_COMPLETE",verified:1,reconciled:1};
+  }},
+  POST_REVIEW:{tick:async()=>{order.push("review-unavailable");throw Error("independent reviewed archive unavailable")}},
+  PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1})}
+ }});
+ assert.deepEqual(order,["review-unavailable","settle-existing"]);
+ assert.equal(attempts,1);
+ assert.equal(out.lanes.POST_REVIEW.status,"LANE_EXECUTION_UNKNOWN_NO_REPLAY");
+ assert.equal(out.lanes.POST_SETTLE.verified,1);
+ assert.equal(out.lanes.PRE.verified,1);
+ assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ const solo=await runOneWakeLanes({signal:signal(),lanes:{
+  POST_SETTLE:{tick:async()=>{attempts++;return {status:"POST_TICK_COMPLETE",verified:1}}}
+ }});
+ assert.equal(attempts,2,"standalone settlement does not require a reviewer lane");
+ assert.equal(solo.status,"ONE_WAKE_EXECUTED_NO_GO");
+});
+test("F042/F048 I274/T271: cancellation while current POST review is pending does not start settlement",async()=>{
+ const ctl=new AbortController(),order=[];
+ let beginReview,finishReview;
+ const started=new Promise(resolve=>{beginReview=resolve}),barrier=new Promise(resolve=>{finishReview=resolve});
+ const pending=runOneWakeLanes({signal:ctl.signal,lanes:{
+  POST_SETTLE:{tick:async()=>{order.push("settlement-must-not-run");throw Error("cancelled");}},
+  POST_REVIEW:{tick:async()=>{beginReview();await barrier;return {status:"POST_REVIEW_PUBLISHED_VERIFIED",verifiedInserts:0}}}
+ }});
+ await started;ctl.abort();finishReview();
+ const out=await pending;
+ assert.deepEqual(order,[]);
+ assert.equal(out.lanes.POST_SETTLE.status,"LANE_STOPPED");
+ assert.equal(out.status,"ONE_WAKE_STOPPED");
+});

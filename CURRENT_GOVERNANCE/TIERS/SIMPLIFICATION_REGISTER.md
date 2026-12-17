@@ -885,3 +885,7 @@ One bounded exception-only independent readback reuses the existing protected SO
 
 ### December 16 Pacific — S005/S012/S014 I273/T270 one optional PRE source horizon trust boundary
 Reuses `server/collection/receipt.mjs` for NOAA METAR, NOAA TAF and ADS-B native-T horizon/cutoff equality, rather than three source-specific proof or signer layers. No new scheduler, paid query, database, role, worker or blanket optional-source dependency. Valid standalone T−6 FIDS PRE remains eligible while mismatched optional peers stay missing. Offline candidate only until exact-head CI and protected reviewer adoption.
+
+### December 16 Pacific — S009/S019/S039 I274/T271 reuse single bounded owner for POST review and Packet B settlement
+
+Same `server/collection/one-wake.mjs` supervisor now orders the already-implemented signed review publication before the already-implemented settlement selector in a joint owner wake, instead of relying on another scheduler, manual replay, second queue or repeated polling to discover the newly published approval. No review success dependency, no new role, paid collector or blanket pause. Other source, PRE, detached acquisition/recovery and mandatory retention lanes remain independently runnable; this does not merge scientific evidence from different rights/clock scopes.
