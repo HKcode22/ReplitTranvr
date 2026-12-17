@@ -58,9 +58,25 @@ $$;
 CREATE FUNCTION uv022_test.claim_supplemental_original(p_sha text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,uv022_test AS $$
-DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean; at_clock timestamptz;
+DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean;
+ at_clock timestamptz; scoped_study text;
 BEGIN
- SELECT * INTO p FROM uv022_test.supplemental_plan WHERE request_sha256=p_sha FOR UPDATE;
+ -- The existing primary retention function locks study FIRST. Resolve only
+ -- the untrusted scope key without a row lock, then take compatible study
+ -- share lock, then lock the exact plan. This avoids plan/study inversion
+ -- with retirement and its plan-deletion trigger.
+ SELECT study_id INTO scoped_study FROM uv022_test.supplemental_plan
+  WHERE request_sha256=p_sha;
+ IF NOT FOUND THEN
+  IF EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt WHERE request_sha256=p_sha)
+  THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
+  RETURN jsonb_build_object('status','NO_DUE_WORK');
+ END IF;
+ SELECT deletion_stop INTO stop FROM uv022_test.study
+  WHERE id=scoped_study FOR SHARE;
+ IF NOT FOUND THEN RETURN jsonb_build_object('status','HOLD_SCOPE_OR_STOP'); END IF;
+ SELECT * INTO p FROM uv022_test.supplemental_plan
+  WHERE request_sha256=p_sha AND study_id=scoped_study FOR UPDATE;
  IF NOT FOUND THEN
   IF EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt WHERE request_sha256=p_sha)
   THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
@@ -68,7 +84,6 @@ BEGIN
  END IF;
  IF EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt WHERE request_sha256=p_sha)
  THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
- SELECT deletion_stop INTO STRICT stop FROM uv022_test.study WHERE id=p.study_id FOR SHARE;
  at_clock:=clock_timestamp();
  IF p.claimed_at IS NOT NULL THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
  IF stop OR NOT p.fixture_reviewed OR at_clock<p.starts_at OR at_clock>=p.ends_at
@@ -89,11 +104,20 @@ CREATE FUNCTION uv022_test.store_supplemental_original(
  p_sha text,p_body bytea,p_hash text,p_fetched timestamptz)
 RETURNS text LANGUAGE plpgsql SECURITY DEFINER
 SET search_path=pg_catalog,uv022_test AS $$
-DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean; at_clock timestamptz;
+DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean;
+ at_clock timestamptz; scoped_study text;
 BEGIN
- SELECT * INTO p FROM uv022_test.supplemental_plan WHERE request_sha256=p_sha FOR UPDATE;
+ -- Same study -> plan -> temporary original lock order as retirement.
+ -- A disappeared/reassigned plan is never rebuilt after an unknown GET.
+ SELECT study_id INTO scoped_study FROM uv022_test.supplemental_plan
+  WHERE request_sha256=p_sha;
+ IF NOT FOUND THEN RETURN 'NO_CLAIM'; END IF;
+ SELECT deletion_stop INTO stop FROM uv022_test.study
+  WHERE id=scoped_study FOR SHARE;
+ IF NOT FOUND THEN RETURN 'HOLD_CUSTODY'; END IF;
+ SELECT * INTO p FROM uv022_test.supplemental_plan
+  WHERE request_sha256=p_sha AND study_id=scoped_study FOR UPDATE;
  IF NOT FOUND OR p.claimed_at IS NULL THEN RETURN 'NO_CLAIM'; END IF;
- SELECT deletion_stop INTO STRICT stop FROM uv022_test.study WHERE id=p.study_id FOR SHARE;
  at_clock:=clock_timestamp();
  IF EXISTS(SELECT 1 FROM uv022_test.supplemental_original WHERE request_sha256=p_sha)
  THEN RETURN 'HOLD_NO_REPLAY'; END IF;

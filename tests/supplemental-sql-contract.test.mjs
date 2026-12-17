@@ -56,3 +56,20 @@ test("C009: original disposable PostgreSQL 16 shell entrypoint retains executabl
  const m=statSync(new URL("./pg16.sh",import.meta.url)).mode;
  assert.notEqual(m&0o111,0,"PG16 runner executable bit lost during a GitHub tree update");
 });
+
+test("S008/S040/F048: SOURCE claim and exact original write use study-before-plan locks, matching due-only retention",()=>{
+ const claim=sql.slice(sql.indexOf("CREATE FUNCTION uv022_test.claim_supplemental_original"),
+  sql.indexOf("CREATE FUNCTION uv022_test.store_supplemental_original"));
+ const store=sql.slice(sql.indexOf("CREATE FUNCTION uv022_test.store_supplemental_original"),
+  sql.indexOf("CREATE FUNCTION uv022_test.read_supplemental_original"));
+ for(const fn of [claim,store]){
+  const study=fn.indexOf("WHERE id=scoped_study FOR SHARE");
+  const plan=fn.indexOf("WHERE request_sha256=p_sha AND study_id=scoped_study FOR UPDATE");
+  assert.ok(study>=0&&plan>study,"Lock study before scoped plan, never the reverse");
+  assert.match(fn,/SELECT study_id INTO scoped_study FROM uv022_test\.supplemental_plan/);
+  assert.doesNotMatch(fn,/WHERE request_sha256=p_sha FOR UPDATE/);
+ }
+ const retire=sql.slice(sql.indexOf("CREATE FUNCTION uv022_test.retire_unclaimed_supplemental_plans"),
+  sql.indexOf("CREATE FUNCTION uv022_test.read_unclaimed_supplemental_expiry_status"));
+ assert.ok(retire.indexOf("WHERE s.id=p_study FOR SHARE")<retire.indexOf("FOR UPDATE OF p SKIP LOCKED"));
+});
