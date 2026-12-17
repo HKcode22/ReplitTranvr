@@ -849,3 +849,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### W082 — F026/F029 P7 science-result accounting gap
 
 **WHY:** Read-only protected scientific dispatch checked non-release flags without reconciling emitted counts and immutable selected inventory; a contradictory reader response could wrongly report completeness or development/test split. **HOW:** I280 reuses exact Packet B readback and sealed split counts, holds mismatches and preserves independent partial success. T277 tests contradictions. No observed live incident or new authority is asserted.
+
+### December 17 Pacific — I276/T273 original PG16 test expected obsolete signed POST route drop
+
+**WHY:** Authentic historical SQL contract continued asserting an empty archival SELECT after the dispatch hard latest. The newer lawful distinction requires a still-retained independently authenticated signed route to remain visible to the nonpaid recovery worker and to the acquisition worker's expired counter, without reopening its immutable paid window. **HOW:** Reassert the true one-row archive visibility and zero unverified archive entries, and retain the later expired-window/no-paid-replay checks. #50012843666 showed this test mismatch; no observed production failure is inferred.

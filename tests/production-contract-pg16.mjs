@@ -957,7 +957,13 @@ try{
  // in-memory capture token, old PRE bytes, credential or transport.
  const recoveryRoutes=await scan(createProductionDetachedPostRouteReader({...routeArchive,pool:privateReader.pool,mode:"RECOVER"}));
  assert.equal(recoveryRoutes.length,1);assert.deepEqual(recoveryRoutes[0].input,postInput);
- assert.equal((await scan(archiveRead)).length,0);
+ // I276/T273: the signed archive remains independently readable after the
+ // dispatch hard latest. Its acquisition worker, not its reader, counts
+ // expired opportunities and refuses a second paid reservation.
+ const expiredSignedRoute=await scan(archiveRead);
+ assert.equal(expiredSignedRoute.length,1);
+ assert.deepEqual(expiredSignedRoute[0].input,postInput);
+ assert.equal(expiredSignedRoute.unverifiedRoutes,0);
  // A route can expire between selection and a child's fresh DB clock.
  // This is a known no-write hold, not uncertain mutation or a replay.
  const elapsedPost=await runProductionDetachedPostChild(postRuntime);

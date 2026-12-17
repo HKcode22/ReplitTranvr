@@ -760,3 +760,7 @@ Candidate parallel optional PRE reader fan-out initially lost the sequential loo
 ### December 17 Pacific: I280/T277 (F026/F029) now reconciles protected P7-0 selected PRE/POST readback counts, missing/rejected/unverified buckets and genuine partial vs complete custody; P7-1 verifies selected bundles against original chronological grouped train/validation/test and sealed held-out totals. Existing restricted Packet B roles only; no new source use, database, scheduler, paid GET, source parity, physical label, research release or production adoption. Positive and negative offline regressions T277; exact-head CI pending.
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / VALIDATION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.**
+
+### December 17 Pacific — UV022 I276/T273 historical-SQL regression repair after CI #50012843666
+
+**OBSERVED CI:** Node and complete-main passed; disposable fixture PG16 passed, but authentic historical SQL step failed at `tests/production-contract-pg16.mjs:960` (expected 0 authenticated expired routes, received 1). **REPAIR CANDIDATE / EXACT_HEAD_CI_PENDING:** update only the obsolete readback assertion to preserve the authenticated route through its immutable hard-latest and retain subsequent zero-paid-call checks. No role, paid provider, main/production or scientific acceptance changes.

@@ -924,3 +924,7 @@ Reuse the existing 96-item protected review budget for P7-0 joint fragments plus
 ### S009/S014/S019 I280/T277: retain one bounded scientific evidence ledger
 
 Existing selected Packet B references and their original readback counts suffice for P7-0/P7-1 accountability. No second query, extra signer, role, workflow, store, gate, duplicate approval or scheduler. Honest partial evidence survives independent failure.
+
+### December 17 Pacific — S019/S039 I276/T273 one authentic POST expiry reader
+
+Use one existing immutable signed route reader before/after the *dispatch* deadline; prohibit paid work solely in the existing acquisition worker using its fresh database clock. Preserve private archive retention deadlines and distinguish real expired opportunities from missing signed packets. Authentic PG16 contract checks this behavior instead of adding a second expiry filter, query or scheduler.
