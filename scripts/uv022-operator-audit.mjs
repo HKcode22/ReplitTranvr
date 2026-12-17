@@ -2,12 +2,13 @@
 // No production mutation, secret echo, provider, scheduler or DDL.
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
-import {protectedLaneRoleAliases,protectedRoleActorAliases} from "../server/collection/protected-runtime.mjs";
+import {protectedLaneRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 async function main(){
- const [mode,path]=process.argv.slice(2);
+ const [mode,path,rolePlanSha]=process.argv.slice(2);
  if(mode==="--inventory"&&path===undefined){
   // This is the actual binder's immutable role mapping, not a second
   // operator-maintained inventory or grant template. No URLs, role secrets,
@@ -23,6 +24,52 @@ async function main(){
    protectedRoleCount:Object.keys(productionActors).length,roleGrantCreated:false,
    contractCommissioningVerified:false,liveStartupEnabled:false,
    providerCalls:0,databaseWrites:0}));
+  return;
+ }
+ if(mode==="--verify-plan"){
+  if(process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
+  // This mode probes only the SQL catalog/role/TLS read-only contracts of
+  // the ALREADY EXISTING actor map. It is neither a native owner nor a GO.
+  const env=process.env;
+  if(env.DATABASE_URL||env.V39_DATABASE_RUNTIME_URL||
+   env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||
+   env.AERODATABOX_WEBHOOK_SECRET||env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
+   env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0")
+   throw Error("ROLE_PLAN_UNARMED_ONLY");
+  const actualCodeSha=execFileSync("git",["rev-parse","HEAD"],{
+   encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000
+  }).trim();
+  const plan=loadProtectedRolePlan(readFileSync(path),rolePlanSha);
+  if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
+  const ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
+  const verified=new Set(),held=[];
+  try{
+   // A sequential, bounded read-only catalog probe avoids flooding the
+   // existing PostgreSQL backend with parallel role sessions. The restricted
+   // pool enforces exact TLS, endpoint and SQL ACL on every checkout.
+   for(const alias of Object.keys(plan.roles).sort()){
+    let approved=false;
+    try{approved=await ports.commission([alias])===true}catch{/* no secret output */}
+    if(approved)verified.add(alias);else held.push(alias);
+   }
+  }finally{await ports.close()}
+  const laneRoleReadiness=Object.fromEntries(Object.entries(protectedLaneRoleAliases).map(
+   ([lane,aliases])=>[lane,aliases.every(alias=>verified.has(alias))?
+    "EXISTING_CATALOG_READONLY_MATCH_NO_GO":"ACTOR_NOT_CONFIGURED_OR_HELD"]
+  ));
+  const allCore=Object.values(laneRoleReadiness).every(v=>v==="EXISTING_CATALOG_READONLY_MATCH_NO_GO");
+  const allConfigured=held.length===0;
+  console.log(JSON.stringify({
+   status:allCore&&allConfigured?"CORE_ACTOR_CATALOG_READONLY_MATCH_NO_GO":"ROLE_CATALOG_PARTIAL_HOLD_NO_GO",
+   reviewedCodeSha:actualCodeSha,configuredAliases:Object.keys(plan.roles).length,
+   verifiedAliases:[...verified].sort(),heldAliases:held,
+   laneRoleReadiness,allCoreRoleCatalogsVerified:allCore&&allConfigured,
+   optionalReviewerPublisherModesNotProven:true,
+   separateOwnerAdmissionRequired:true,productionCommissioned:false,
+   releaseReady:false,scientificAcceptance:false,
+   roleGrantCreated:false,providerCalls:0,databaseWrites:0
+  }));
+  if(!allCore||!allConfigured)process.exitCode=2;
   return;
  }
  if(mode!=="--verify-role"||!path||process.argv.length!==4)throw Error("USAGE");

@@ -46,3 +46,53 @@ test("C009/S009: offline operator inventory lists actual actor bindings without 
  assert.ok(!/postgresql:\/\//i.test(cmd.stdout));
  assert.ok(!/password|dsn|secret/i.test(cmd.stdout));
 });
+
+import {createHash} from "node:crypto";
+import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
+
+test("C009/S009/F048: pinned read-only plan audit never opens an unreviewed role or reports activation",()=>{
+ const actual=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});
+ assert.equal(actual.status,0,actual.stderr);
+ const sha=s=>createHash("sha256").update(s).digest("hex");
+ const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",
+  endpointSha256:sha("reviewed endpoint pin"),functions:[],
+  tables:[{relation:"clean.flight_population",select:true,insert:false,
+   update:false,delete:false,truncate:false}]};
+ const plan={schema:"v39.uv022.protected-role-plan.v1",
+  reviewedCodeSha:actual.stdout.trim(),roles:{SOURCE_WRITE:contract}};
+ const raw=JSON.stringify(plan),dir=mkdtempSync(join(tmpdir(),"uv022-role-plan-"));
+ const file=join(dir,"approved-plan.json");writeFileSync(file,raw,{mode:0o600});
+ try{
+  const env={PATH:process.env.PATH??"",HOME:process.env.HOME??"",
+   ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",LANG:"C"};
+  const args=["scripts/uv022-operator-audit.mjs","--verify-plan",file,sha(raw)];
+  const held=spawnSync(process.execPath,args,{encoding:"utf8",env});
+  assert.equal(held.status,2,held.stderr);
+  const out=JSON.parse(held.stdout);
+  assert.equal(out.status,"ROLE_CATALOG_PARTIAL_HOLD_NO_GO");
+  assert.deepEqual(out.heldAliases,["SOURCE_WRITE"]);
+  assert.equal(out.laneRoleReadiness.SOURCE,"ACTOR_NOT_CONFIGURED_OR_HELD");
+  assert.equal(out.allCoreRoleCatalogsVerified,false);
+  assert.equal(out.roleGrantCreated,false);
+  assert.equal(out.providerCalls,0);assert.equal(out.databaseWrites,0);
+  assert.equal(out.productionCommissioned,false);
+  assert.equal(out.releaseReady,false);
+  assert.ok(!held.stdout.includes("postgresql://"));
+  const paid=spawnSync(process.execPath,args,{encoding:"utf8",
+   env:{...env,AERODATABOX_API_KEY:"never-echo-this-value"}});
+  assert.equal(paid.status,2);assert.equal(paid.stdout,"");
+  assert.ok(!paid.stderr.includes("never-echo-this-value"));
+  const wrong=spawnSync(process.execPath,[...args.slice(0,3),sha("foreign")],{
+   encoding:"utf8",env
+  });
+  assert.equal(wrong.status,2);assert.equal(wrong.stdout,"");
+  const codeDrift={...plan,reviewedCodeSha:"0".repeat(40)};
+  const stale=JSON.stringify(codeDrift);writeFileSync(file,stale,{mode:0o600});
+  const staleResult=spawnSync(process.execPath,[...args.slice(0,3),sha(stale)],{
+   encoding:"utf8",env
+  });
+  assert.equal(staleResult.status,2);assert.equal(staleResult.stdout,"");
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
