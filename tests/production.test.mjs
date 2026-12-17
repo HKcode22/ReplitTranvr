@@ -360,6 +360,42 @@ test("F042/F048/S039: absent durable POST reservation remains readback hold insi
  assert.deepEqual(result.outcomes,{DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY:1});
 });
 
+test("F042/F048 I284/T281: protected POST recovery carries owner admission through original readback",async()=>{
+ const {input,trust}=detachedFixture();
+ for(const mode of ["abort","revoke","throw"]){
+  const c=new AbortController(),d=db(fixture("SOURCE"));let allowed=true,proofReads=0,checkouts=0;
+  const sourcePool={connect:async()=>{
+   checkouts++;
+   const q=await d.pool.connect();
+   return {release:x=>q.release(x),query:async(sql,args)=>{
+    if(sql.includes("clean.read_phase5_detached_reservation_proof_v39")){
+     proofReads++;allowed=false;
+     if(mode==="abort")c.abort();
+     return one({reserved_at:new Date(T+1000)});
+    }
+    if(sql==="SELECT clock_timestamp() AS now")return one({now:new Date(T+1000)});
+    return q.query(sql,args);
+   }};
+  }};
+  const lane=createProductionDetachedPostRecoveryLane({sourcePool,signal:c.signal,
+   intervalMs:100,limit:2,readReviewedRoutes:async()=>[{input,trust}],
+   assertCommissioned:async()=>{if(!allowed&&mode==="throw")throw Error("owner unavailable");return allowed}});
+  const r=await lane.tick();
+  assert.equal(proofReads,1);assert.equal(checkouts,2,"no new original or HTTP receipt read after revocation");
+  assert.equal(r.recoveredCaptures,0);assert.equal(r.verifiedHttpReceipts,0);
+  assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
+  assert.equal(r.unverified,1);assert.equal(r.outcomes.DETACHED_RESTART_ADMISSION_HELD_NO_REPLAY,1);
+  assert.equal(r.status,mode==="abort"?"COLLECTION_STOPPED":"POST_RECOVERY_PARTIAL_READBACK");
+ }
+ const stopped=new AbortController();stopped.abort();let opens=0;
+ const sourcePool={connect:async()=>{opens++;throw Error("unexpected checkout")}};
+ const r=await reconcileProductionDetachedPostCapture({input,trust,sourcePool,signal:stopped.signal,assertCommissioned:async()=>true});
+ assert.equal(r.status,"DETACHED_RESTART_ADMISSION_HELD_NO_REPLAY");
+ assert.equal(opens,0);assert.equal(r.originalVerified,false);
+ await assert.rejects(reconcileProductionDetachedPostCapture({input,trust,sourcePool,signal:stopped.signal}),/DETACHED_RESTART_ADMISSION_SCOPE/);
+ assert.equal(opens,0);
+});
+
 test("F042/F048/S019: POST acquisition isolates a malformed archive slot without issuing a provider GET",async()=>{
  const {input,trust}=detachedFixture(),clock=db(fixture());
  let arrayGetters=0,iterators=0,childCheckouts=0,mutation=0;

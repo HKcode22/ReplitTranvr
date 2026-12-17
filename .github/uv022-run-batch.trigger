@@ -1,1 +1,1 @@
-UV022 exact-head I283/T280: bounded parallel P7-0 retained PRE and conditional Packet B readbacks, partial evidence, shared admission and original DB clock bound. Offline Node/PG16/complete-main. No paid, main or production change.
+UV022 exact-head I284/T281: protected POST recovery admission handoff through existing reservation and original read-only custody; stop/revoke/no-replay regression. Offline Node/PG16/complete-main. No main, production or paid changes.

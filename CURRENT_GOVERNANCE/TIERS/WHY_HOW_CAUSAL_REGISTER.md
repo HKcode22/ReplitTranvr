@@ -870,3 +870,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W085 / F026/F029/F042 I283/T280 sequential independent retained research reads
 
 **WHY (code-confirmed; no observed live incident):** one selected read-only catalog had to finish before the other could start, unnecessarily coupling independent P7-0 evidence to peer latency. **HOW:** start the existing independent restricted reads concurrently, reconcile within the original bounded DB clocks using the later actual observation, and recheck shared admission after both settle. Preserve truthful missingness and independent peer evidence; T280 tests the path without new scientific authority.
+
+
+### December 17 Pacific — W086 / F042/F048 I284/T281 protected recovery lost live admission
+
+**WHY (code-confirmed, not an observed live incident):** POST acquisition fallback and the independent POST_RECOVER lane invoked reservation/original reconciliation without the existing owner callback and cancellation signal. **HOW:** propagate that guard through the existing read-only custody chain, checking between transactions and before returning verified evidence; stopped/revoked custody remains explicitly unverified and NO_REPLAY. T281 tests stop and revoked/unavailable admission during reservation proof without subsequent DB checkout.

@@ -945,3 +945,8 @@ Fix the offline signed-route fixture to meet the existing V0106 `realReviewSha` 
 ### December 17 Pacific — S014/S019 I283/T280 independent retained PRE and conditional outcome reads
 
 Reuse the existing two restricted catalog readers concurrently within the same selected P7-0 step; remove the sequential dependency without new queries, roles, queues or worker processes. No relaxation of the original 120-second cross-role bound, expiry, shared owner admission or non-release semantics.
+
+
+### December 17 Pacific — S019/S039 I284/T281 reuse original protected recovery admission
+
+Forward the existing owner admission and signal into the shared read-only POST recovery function instead of inventing a second authority, workflow, queue or recovery actor. Complete the current read-only transaction and suppress later custody reads when admission is revoked. No replay, paid call, original clock or retention change.

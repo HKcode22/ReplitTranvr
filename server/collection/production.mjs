@@ -1336,14 +1336,20 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
  // Optional read-only draft mode: verify the same exact reservation and
  // actual original once, rather than reopening the original after recovery.
  // Candidate members are not independent association authority.
- const drafting=draftMembers!==null;
+ const drafting=draftMembers!==null,guarded=assertCommissioned!==undefined||signal!==undefined;
  if(drafting&&(!Array.isArray(draftMembers)||draftMembers.length<1||draftMembers.length>96||typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"))fail("DETACHED_POST_DRAFT_SCOPE");
+ if(guarded&&(typeof assertCommissioned!=="function"||typeof signal?.aborted!=="boolean"))fail("DETACHED_RESTART_ADMISSION_SCOPE");
+ // Protected recovery and acquisition reuse the same scoped readback.
+ // Legacy exact read-only callers without an owner callback retain their
+ // existing contract; guarded callers never continue after owner revocation.
+ const admitted=()=>!guarded||optionalPostDraftCommissioned(assertCommissioned,signal);
+ const held=()=>drafting?postDraftHold("DETACHED_POST_DRAFT_HOLD"):Object.freeze({status:"DETACHED_RESTART_ADMISSION_HELD_NO_REPLAY",originalVerified:false,physicalGateOutVerified:false,labelQualified:false,providerCalls:0,databaseWrites:0});
  const stableMembers=drafting?structuredClone(draftMembers):null;
  // Authenticate the signed route using the same actual restricted clock
  // and snapshot as the existing reservation proof. No separate clock
  // checkout is needed; original readback still uses its own connection.
  const stableInput=structuredClone(input),stableTrust=structuredClone(trust);
- if(drafting&&!await optionalPostDraftCommissioned(assertCommissioned,signal))return postDraftHold("DETACHED_POST_DRAFT_HOLD");
+ if(!await admitted())return held();
  const {scope,now,reserved,observedAt}=await transaction(sourcePool,{kind:"SOURCE"},true,async(c,at)=>{
   const scope=detachedBinding(stableInput,stableTrust,at,true),p=scope.p;
   if(at>=Math.min(scope.valid,scope.retention,scope.rightsEnd))fail("DETACHED_RESTART_CLOCK");
@@ -1358,17 +1364,16 @@ export async function reconcileProductionDetachedPostCapture({input,trust,source
  const p=scope.p;
  const bounded=Object.freeze({...scope,retention:Math.min(scope.retention,scope.valid)});
  const result=(status,extra={})=>Object.freeze({status,originalVerified:false,physicalGateOutVerified:false,labelQualified:false,providerCalls:0,databaseWrites:0,dispatchWindowClosed:now>=p.end,...extra});
+ if(!await admitted())return held();
  if(!reserved)return result("DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY");
- if(drafting&&!await optionalPostDraftCommissioned(assertCommissioned,signal))return postDraftHold("DETACHED_POST_DRAFT_HOLD");
  const read=await readDetachedPost(sourcePool,p,bounded,null,stableMembers,observedAt);
+ if(!await admitted())return held();
  if(!read){
   const receipt=await readProductionHttpOutcome({kind:"POST",readerPool:sourcePool,reservationSha256:p.token,requestSha256:p.physicalRequestSha256});
+  if(!await admitted())return held();
   return receipt?result("DETACHED_RESTART_HTTP_RECEIPT_VERIFIED_NO_REPLAY",{httpStatus:receipt.httpStatus,classification:receipt.classification,outcomeAcknowledged:true}):result("DETACHED_RESTART_CAPTURE_UNAVAILABLE_NO_REPLAY");
  }
- if(drafting){
-  if(!await optionalPostDraftCommissioned(assertCommissioned,signal))return postDraftHold("DETACHED_POST_DRAFT_HOLD");
-  return detachedPostDraftResult(read,p,scope);
- }
+ if(drafting)return detachedPostDraftResult(read,p,scope);
  // A simultaneous contradictory non-200 receipt can never qualify a
  // recovered original. The restricted proof function excludes conflicts.
  const recovered=result("DETACHED_POST_ORIGINAL_RECOVERED_READONLY",{originalVerified:true,memberCount:read.memberCount,originalPreRead:false,recoveredCapture:true});
@@ -1463,7 +1468,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(out.status==="HOLD_NO_REPLAY"){
       // Reuse the exact original capture/receipt if the immutable ledger
       // and still-valid signed route permit. No paid retry on this path.
-      try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}
+      try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool,assertCommissioned,signal})}
       catch{return {status:"DETACHED_RESTART_READBACK_UNAVAILABLE_NO_REPLAY"}}
      }
      if(out.originalVerified===true&&consumeVerifiedCapture!==undefined){
@@ -1554,7 +1559,7 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
     let commissioned;
     try{commissioned=await assertCommissioned()}catch{result.status="POST_RECOVERY_COMMISSIONING_UNAVAILABLE";break}
     if(commissioned!==true||signal.aborted){result.status="POST_RECOVERY_COMMISSIONING_REQUIRED";break}
-    let out;try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool})}catch{out={status:"POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY"}}
+    let out;try{out=await reconcileProductionDetachedPostCapture({input:e.input,trust:e.trust,sourcePool,assertCommissioned,signal})}catch{out={status:"POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY"}}
     result.processed++;result.outcomes[out.status]=(result.outcomes[out.status]??0)+1;
     if(out.originalVerified===true){result.recoveredCaptures++;observed.set(e.id,e.valid)}
     else if(out.outcomeAcknowledged===true){

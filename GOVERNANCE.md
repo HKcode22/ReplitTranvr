@@ -250,3 +250,8 @@ The original owner-mode POST recovery binding now **constructs exactly one signe
 ### I283/T280 — P7-0 independent retained catalog execution
 
 `server/collection/packet.mjs` starts selected FRAGMENT_READER and BUNDLE_READER readbacks together under the existing protected scientific step, preserving partial custody, independent actors, the original bounded DB clocks and final shared admission. `tests/research-qa.test.mjs` exercises blocked PRE, independent peer survival, clock order and skew. Candidate only; protected main owner invocation and scientific acceptance remain open.
+
+
+### I284/T281 — protected POST custody recovery
+
+`server/collection/production.mjs` now forwards the existing protected owner admission and abort signal from POST_RECOVER and POST_ACQUIRE's no-replay fallback through the shared reservation/original/HTTP-receipt readback. `tests/production.test.mjs` exercises revocation and cancellation after reservation proof without further custody access. Candidate; actual main-based owner commissioning and source-backed qualified labels remain open.
