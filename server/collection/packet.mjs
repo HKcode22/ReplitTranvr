@@ -494,6 +494,17 @@ async function readExactBundle(pool,v,allowAbsent,notBefore=-Infinity){
 // Phase 7B P7-0 structural audit, not scientific acceptance or a release.
 // No source data, persistent identity mapping, model training or test-label
 // distribution is exposed. A conditional target is not physical gate-out.
+// Observational Wilson 95% bounds apply only to the *retained* and
+// independently verified development T6 conditional envelopes. They do not
+// correct cluster dependence or measure prospective member opportunity yield.
+const descriptiveWilson95=(ones,n)=>{
+ need(Number.isSafeInteger(ones)&&Number.isSafeInteger(n)&&ones>=0&&n>=ones,"RESEARCH_QA_WILSON");
+ if(n===0)return {observations:0,observedFraction:null,lower:null,upper:null};
+ const z=1.959963984540054,q=z*z,p=ones/n,d=1+q/n;
+ const center=(p+q/(2*n))/d;
+ const spread=z*Math.sqrt(p*(1-p)/n+q/(4*n*n))/d;
+ return {observations:n,observedFraction:p,lower:Math.max(0,center-spread),upper:Math.min(1,center+spread)};
+};
 export function auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc}){
  need(policies.has(policy)&&Array.isArray(fragments)&&Array.isArray(bundles)&&fragments.length+bundles.length<=4096&&sha(conditionalPolicySha256),"RESEARCH_QA_SCOPE");
  need(clock(observedAtUtc)<clock(policy.contract.researchExpiryUtc),"RESEARCH_QA_EXPIRED");
@@ -535,6 +546,10 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  }
  const splits=Object.fromEntries(["train","validation","test"].map(s=>[s,{groups:0,rows:0,conditionalEnvelopeRows:0,withoutConditionalEnvelope:0,horizons:{"T-24h":0,"T-6h":0,"T-90m":0}}]));
  const developmentFeatureMissingness=Object.fromEntries(policy.contract.features.map(f=>[f.name,{observed:0,missing:0}]));
+ // The leading T6 target and its field availability must not be inflated
+ // by a valid T24 comparator or optional T90 sibling from the same flight.
+ const developmentT6FeatureAvailability=Object.fromEntries(policy.contract.features.map(f=>
+  [f.name,{observed:0,missing:0,observedFractionOfRetainedT6:null}]));
  // These are observed retained day buckets, not an eligible denominator
  // or proof that each signed day produced a usable scientific observation.
  // Preserve the original 20/5/6 chronological split in one bounded audit.
@@ -551,7 +566,11 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  for(const [id,{row}] of rows){
   const s=splits[row.split];s.rows++;s.horizons[row.horizon]++;
   if(targets.has(id))s.conditionalEnvelopeRows++;else s.withoutConditionalEnvelope++;
-  if(row.split!=="test")for(const f of policy.contract.features)developmentFeatureMissingness[f.name][row.missingness[f.name]?"missing":"observed"]++;
+  if(row.split!=="test")for(const f of policy.contract.features){
+   const condition=row.missingness[f.name]?"missing":"observed";
+   developmentFeatureMissingness[f.name][condition]++;
+   if(row.horizon==="T-6h")developmentT6FeatureAvailability[f.name][condition]++;
+  }
  }
  // P7-0 reproducibility without opening the held-out test target. This
  // fingerprint binds the reviewed profile, exact group/row membership,
@@ -571,9 +590,36 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
   validation:{observedZero:0,observedOne:0}};
  for(const {split,value} of developmentTargets.values())
   developmentConditionalTargetBalance[split][value===0?"observedZero":"observedOne"]++;
+ // Retained row coverage is measurable even when the prospective eligible
+ // member or planned-window denominators have not been authenticated.
+ const retainedT6ConditionalCoverage=Object.fromEntries(["train","validation","test"].map(split=>{
+  const x=splits[split],n=x.horizons["T-6h"],settled=x.conditionalEnvelopeRows;
+  need(settled<=n,"RESEARCH_QA_T6_LABEL_ACCOUNTING");
+  return [split,{retainedT6Rows:n,settledConditionalEnvelopes:settled,
+   retainedT6WithoutEnvelope:n-settled,
+   fractionOfRetainedT6:n?settled/n:null,prospectiveMemberDenominatorKnown:false}];
+ }));
+ const developmentT6Count=retainedT6ConditionalCoverage.train.retainedT6Rows+
+  retainedT6ConditionalCoverage.validation.retainedT6Rows;
+ for(const row of Object.values(developmentT6FeatureAvailability)){
+  const n=row.observed+row.missing;
+  need(n===developmentT6Count,"RESEARCH_QA_T6_FEATURE_ACCOUNTING");
+  row.observedFractionOfRetainedT6=n?row.observed/n:null;
+ }
+ const developmentObservedTargetWilson95=Object.fromEntries(["train","validation"].map(split=>{
+  const y=developmentConditionalTargetBalance[split],observed=y.observedZero+y.observedOne;
+  need(observed===retainedT6ConditionalCoverage[split].settledConditionalEnvelopes,
+   "RESEARCH_QA_T6_TARGET_ACCOUNTING");
+  return [split,descriptiveWilson95(y.observedOne,observed)];
+ }));
  const dispositionCounts={REVIEWED_DERIVED_BUCKET:0,INDEPENDENT_SOURCE_EXACT_LANE:0,PURPOSE_BOUND_REFERENCE_LANE:0,LONG_TERM_RIGHTS_REQUIRED:0};
  for(const d of policy.dispositions)dispositionCounts[d.disposition]++;
- return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,developmentConditionalTargetBalance,dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
+ return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,developmentT6FeatureAvailability,
+ retainedT6ConditionalCoverage,developmentConditionalTargetBalance,
+ developmentObservedTargetWilson95,wilson95IsClusterAware:false,
+ prospectiveMemberDenominatorKnown:false,
+ conditionallyLabeledIsNotPhysicalGateOut:true,
+ dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
 }
 
 // Exact restricted V0116 readback of a caller-selected independently

@@ -600,3 +600,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 - `server/collection/adsb-pre.mjs`, `tests/adsb-pre.test.mjs`: copy each optional peer receipt from own data descriptors before field selection and test one valid weather peer plus independent historical context surviving malformed ADS-B; no new fetch, reviewer, worker or SQL grant.
 - `tests/post.test.mjs`: constrain the Proxy regression to sensitive `value` access, not benign async `then` probing; retain both positive readbacks and conflicting descriptor readback.
 - No production, paid source, historical original deletion, scientific Packet B acceptance, physical gate-out label, release, or main-branch promotion authorized. Exact-head regression, complete-main and PG16 tests remain pending until run outputs.
+
+### December 16 Pacific — UV022 F010/F026/F029 P7-0 retained T6 coverage implementation
+
+`server/collection/packet.mjs`: calculate exact retained T6 conditional envelope coverage per split and T6-only development feature availability, plus descriptive train/validation Wilson bounds. `tests/research-qa.test.mjs`: prevent paired T24/T6 double counting, verify conditional target zero, unknown denominators and sealed held-out test labels. `scripts/uv022-research-qa.mjs` exposes these attributes through its unchanged existing QA entrypoint. No extra actor, database, scheduler or scientific authority. Exact-head Node, PG16 and complete-main validation required; do not reuse previous CI success for this candidate.

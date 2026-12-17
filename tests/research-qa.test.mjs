@@ -238,3 +238,34 @@ test("P7-0/F029: conditional development balance counts only approved train/vali
  assert.equal(developmentChanged.developmentConditionalTargetBalance.train.observedOne,1);
  assert.equal(out.structuralFingerprintSha256,developmentChanged.structuralFingerprintSha256);
 });
+
+
+test("F010/F026/F029 P7-0: T6 retained feature and conditional target denominators are explicit, held-out labels stay sealed",()=>{
+ const group=randomUUID(),train=frag(20,"T-6h",group),t24=frag(20,"T-24h",group),val=frag(21),held=frag(26);
+ const witnessed=buildWitnessedConditionalBundle(policy,[t24,train],{policySha256:target,associationReviewSha256:h("coverage witness"),value:1}).bundle;
+ const q=audit([t24,train,val,held],[witnessed,solo(val,0)]);
+ const expected={retainedT6Rows:1,settledConditionalEnvelopes:1,retainedT6WithoutEnvelope:0,
+  fractionOfRetainedT6:1,prospectiveMemberDenominatorKnown:false};
+ assert.deepEqual(q.retainedT6ConditionalCoverage.train,expected);
+ assert.deepEqual(q.retainedT6ConditionalCoverage.validation,expected);
+ assert.equal(q.retainedT6ConditionalCoverage.test.retainedT6Rows,1);
+ assert.equal(q.retainedT6ConditionalCoverage.test.settledConditionalEnvelopes,0);
+ assert.equal(q.developmentT6FeatureAvailability.wind_band.missing,2);
+ assert.equal(q.developmentT6FeatureAvailability.wind_band.observedFractionOfRetainedT6,0);
+ assert.equal(q.developmentObservedTargetWilson95.train.observedFraction,1);
+ assert.ok(q.developmentObservedTargetWilson95.train.lower>0.2);
+ assert.equal(q.developmentObservedTargetWilson95.train.upper,1);
+ assert.equal(q.developmentObservedTargetWilson95.validation.observedFraction,0);
+ assert.equal(q.developmentObservedTargetWilson95.validation.lower,0);
+ assert.ok(q.developmentObservedTargetWilson95.validation.upper<0.8);
+ assert.equal(q.wilson95IsClusterAware,false);
+ assert.equal(q.prospectiveMemberDenominatorKnown,false);
+ assert.equal(q.conditionallyLabeledIsNotPhysicalGateOut,true);
+ assert.equal(q.physicalGateOutLabels,0);
+ assert.equal(q.testTargetDistributionExposed,false);
+ assert.ok(!JSON.stringify(q).includes(held.groupId));
+ const empty=audit();
+ assert.equal(empty.retainedT6ConditionalCoverage.train.fractionOfRetainedT6,null);
+ assert.equal(empty.developmentObservedTargetWilson95.train.observedFraction,null);
+ assert.equal(empty.developmentT6FeatureAvailability.wind_band.observedFractionOfRetainedT6,null);
+});
