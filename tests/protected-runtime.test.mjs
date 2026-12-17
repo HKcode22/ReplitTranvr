@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode,protectedRetentionApplyHostApproved} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved,protectedStoredSourceHostApproved} from "../scripts/uv022-source-runtime.mjs";
-import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
+import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,matchesProtectedDetachedPostReviewSettlement,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
 const raw=roles=>Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
@@ -550,4 +550,42 @@ test("S019/C009: malformed optional enrichment readiness is reported without blo
  assert.equal(result.readiness.WEATHER,"CONFIGURATION_HELD");
  assert.equal(result.readiness.ADS_B,"ASSEMBLED_NOT_COMMISSIONED");
  assert.equal(result.lanes.ADS_B.status,"NO_DUE_WORK");assert.equal(calls,1);
+});
+
+test("F042/F048 I275/T272: joint detached POST review/settlement uses one exact signed authority and archive",()=>{
+ const baseTrust={reviewedCodeSha:"a".repeat(40),manifestSha256:H("1"),
+  rightsSha256:H("2"),expectedReaderSessionLogin:"phase6_private_reader_login_fixture"};
+ const associationTrust={policyBytes:Buffer.from("fixture reviewed detached association"),
+  associationRightsReviewSha256:H("3"),forbiddenSignerFingerprints:[H("4"),H("5")]};
+ const policy={contract:{schema:"test",researchExpiryUtc:"2027-01-01T00:00:00.000Z"},
+  review:{manifestSha256:H("1"),rightsSha256:H("2")}};
+ const review={issue:{policy,trust:baseTrust,associationTrust}};
+ const settlement={mode:"SETTLE",policy,
+  settlementArchive:{trust:{...baseTrust},associationTrust:{...associationTrust}}};
+ assert.equal(matchesProtectedDetachedPostReviewSettlement(review,settlement),true);
+ assert.equal(matchesProtectedDetachedPostReviewSettlement(review,{...settlement,mode:"RECONCILE_ONLY"}),true);
+ for(const bad of [
+  {...settlement,settlementArchive:undefined,readReviewedBundles:async()=>[]},
+  {...settlement,policy:{...policy,review:{...policy.review,rightsSha256:H("6")}}},
+  {...settlement,settlementArchive:{...settlement.settlementArchive,
+   trust:{...baseTrust,manifestSha256:H("6")}}},
+  {...settlement,settlementArchive:{...settlement.settlementArchive,
+   trust:{...baseTrust,expectedReaderSessionLogin:"unreviewed-other-login"}}},
+  {...settlement,settlementArchive:{...settlement.settlementArchive,
+   associationTrust:{...associationTrust,associationRightsReviewSha256:H("6")}}},
+  {...settlement,mode:"INVALID"}
+ ])assert.equal(matchesProtectedDetachedPostReviewSettlement(review,bad),false);
+ // This is an admission/connection test, not a mock POST scientific proof:
+ // no archive signer, paid SOURCE, writer or application role is opened.
+ let opened=0;
+ const ports={get(){opened++;throw Error("NO_PROTECTED_ROLE_MAY_OPEN")},
+  commission:async()=>{throw Error("NO_COMMISSION")},expectedLogin:()=>baseTrust.expectedReaderSessionLogin};
+ const legacy={mode:"SETTLE",policy,readReviewedBundles:async()=>[],
+  assertCommissioned:async()=>true,liveAdmission:async()=>true,intervalMs:100,limit:8};
+ const bound=bindProtectedCollectorInputs(ports,{postReview:review,postSettlement:legacy});
+ assert.ok(bound.held.includes("postSettlement"));
+ assert.equal(opened,0);
+ // Independent witnessed owner input without a co-selected detached
+ // reviewer still retains the pre-existing legal bundle selector contract.
+ assert.equal(matchesProtectedDetachedPostReviewSettlement(null,legacy),false);
 });

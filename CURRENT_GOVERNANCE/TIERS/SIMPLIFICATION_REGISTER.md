@@ -889,3 +889,7 @@ Reuses `server/collection/receipt.mjs` for NOAA METAR, NOAA TAF and ADS-B native
 ### December 16 Pacific — S009/S019/S039 I274/T271 reuse single bounded owner for POST review and Packet B settlement
 
 Same `server/collection/one-wake.mjs` supervisor now orders the already-implemented signed review publication before the already-implemented settlement selector in a joint owner wake, instead of relying on another scheduler, manual replay, second queue or repeated polling to discover the newly published approval. No review success dependency, no new role, paid collector or blanket pause. Other source, PRE, detached acquisition/recovery and mandatory retention lanes remain independently runnable; this does not merge scientific evidence from different rights/clock scopes.
+
+### December 16 Pacific — S009/S019/S039 I275/T272 one authoritative signed detached POST handoff in a joint wake
+
+The original restricted Packet B selector, signed archive and one-use attempt marker are the only approved receiver for a co-selected `POST_REVIEW` + `POST_SETTLE` wake. Matching policy, rights, code, day reader and association trust is verified once at the existing protected role-binding boundary, not through extra workers, new approval formats or databases. Standalone witnessed and reconciliation-only settlement continue independently in their own authorized scope. This prevents an ambiguous duplicate callback from appearing to consume a just-published review; deployment and scientific acceptance still separate.

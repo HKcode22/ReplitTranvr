@@ -349,6 +349,28 @@ export function snapshotProtectedCollectorInputs(inputs){
  }
  return Object.freeze(selected);
 }
+// Scoped POST producer-to-consumer contract: no second issuer, reader or
+// database is created. This is used only when both detached review and
+// settlement have explicitly been selected for one protected owner wake.
+// Standalone witnessed settlement is independent and retains its legacy
+// owner-supplied signed-bundle path.
+export function matchesProtectedDetachedPostReviewSettlement(review,settlement){
+ try{
+  const issue=review?.issue,archive=settlement?.settlementArchive;
+  if(!issue||!archive||!["SETTLE","RECONCILE_ONLY"].includes(settlement.mode)||
+   !issue.policy||!settlement.policy||!issue.associationTrust||
+   !archive.associationTrust||!issue.trust||!archive.trust)return false;
+  // Exact scope equality, not independently chosen matching-looking strings.
+  for(const key of ["reviewedCodeSha","manifestSha256","rightsSha256",
+   "expectedReaderSessionLogin"]){
+   if(typeof issue.trust[key]!=="string"||!issue.trust[key]||
+      issue.trust[key]!==archive.trust[key])return false;
+  }
+  return isDeepStrictEqual(issue.policy,settlement.policy)&&
+   isDeepStrictEqual(issue.associationTrust,archive.associationTrust);
+ }catch{return false}
+}
+
 export function bindProtectedCollectorInputs(ports,inputs){
  inputs=snapshotProtectedCollectorInputs(inputs);
  need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&inputs,"BIND_INPUT");
@@ -441,8 +463,17 @@ export function bindProtectedCollectorInputs(ports,inputs){
   need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
   return {intervalMs:x.intervalMs,limit:x.limit,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
  });
+
  if(inputs.postSettlement)bind("postSettlement",()=>{
   const x=inputs.postSettlement;
+  // Signed POST review publication and the receiving Packet B settlement
+  // share the original detached archive. An unreviewed callback cannot
+  // silently bypass the signed publisher/reader/one-use marker when these
+  // two roles are coordinated in one wake. A solo witnessed settlement
+  // remains independently eligible under its existing exact owner.
+  if(inputs.postReview!==undefined)
+   need(matchesProtectedDetachedPostReviewSettlement(inputs.postReview,x),
+    "DETACHED_POST_REVIEW_SETTLEMENT_SCOPE");
   if(x.settlementArchive!==undefined){
    need(["SETTLE","RECONCILE_ONLY"].includes(x.mode)&&only(x,x.mode==="SETTLE"?["mode","policy","settlementArchive","assertCommissioned","liveAdmission","intervalMs","limit"]:["mode","policy","settlementArchive","assertCommissioned","intervalMs","limit"])&&only(x.settlementArchive,["trust","associationTrust"])&&x.settlementArchive.trust?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER"),"DETACHED_SETTLEMENT_RECEIVER_CONFIG");
    const writing=x.mode==="SETTLE",names=[...bundleRoleAliases[x.mode],"DAY_READER","FRAGMENT_READER",...(writing?["REVIEW_PUBLISHER"]:[])],assertCommissioned=combined(ports,names,x.assertCommissioned);
