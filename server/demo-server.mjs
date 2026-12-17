@@ -37,7 +37,7 @@ const server=createServer(async(req,res)=>{
    let body='';for await(const part of req){body+=part;if(body.length>4096)throw new Error('Input too large');}
    const raw=JSON.parse(body);
    // Strict allowlist: never accept names, PNRs, emails, payment fields or booking data.
-   const allowed=['FlightDate','Reporting_Airline','Origin','Dest','CRSDepTime','Distance','waiverVerified','proposedCarrier'];
+   const allowed=['FlightDate','Reporting_Airline','Origin','Dest','CRSDepTime','Distance','proposedCarrier'];
    if(Object.keys(raw).some(k=>!allowed.includes(k)))throw new Error('Only anonymous schedule fields are accepted');
    const report=assessFlight(model,raw);
    res.writeHead(200,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});

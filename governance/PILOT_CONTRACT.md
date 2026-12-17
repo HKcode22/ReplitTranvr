@@ -50,3 +50,6 @@ The existing Replit PostgreSQL instance and public.monitored_flights/public.risk
 Stage 0 success = branch only contains pilot files; download/normalize/train/score/demo scripts exist; offline CI passes; latest official available monthly data trains; split remains sealed; validation and basic baseline comparison are inspectable.
 Stage 1 success = approved prospective shadow observations for 4–5 flights with correct timestamps and missingness. A tiny trial is **usability evaluation** not robust statistical proof.
 Stage 2 success = larger held-out and prospective validation, justified alert thresholds, licensed live feed, measured comparison with customer's existing tools, and safe human-led workflows.
+
+## Safe preview behavior
+The model score and threshold bands are **research labels**, not live risk judgments. The preview always reports `EXPERIMENT_ONLY_NO_LIVE_ALERTS`; it never emits an automated customer-alert GO signal, and it cannot mark a waiver as verified from a checkbox or asserted boolean. The agency must verify a real waiver externally against exact carrier, date, route and ticket conditions. No fare-policy approval or live seat availability is implied.

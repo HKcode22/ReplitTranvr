@@ -12,6 +12,11 @@ test('single policy implementation fails closed on unverified waiver, pricing an
  const a=assessFlight(mock,flight);
  assert.equal(a.riskProbability,0.5);
  assert.equal(a.policy.corporatePolicy,'CHECK_REQUIRED');
+ assert.equal(a.readiness,'EXPERIMENT_ONLY_NO_LIVE_ALERTS');
+ assert.equal(a.advisorReviewSuggested,false);
+ assert.equal(a.researchReviewCandidate,true);
+ assert.equal(assessFlight(mock,{...flight,waiverVerified:true}).policy.airlineWaiver,'UNKNOWN_CHECK_AIRLINE',
+   'A claimed waiver must never bypass external evidence review');
  assert.equal(a.policy.airlineWaiver,'UNKNOWN_CHECK_AIRLINE');
  assert.equal(a.policy.crossAirline,'SEPARATE_TICKET_AND_POLICY_APPROVAL_REQUIRED');
  assert.equal(a.policy.bookingAction,'NO_AUTOMATIC_PURCHASE_OR_REISSUE');
@@ -45,5 +50,7 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   assert.equal((await accepted.json()).policy.bookingAction,'NO_AUTOMATIC_PURCHASE_OR_REISSUE');
   const rejected=await post({...flight,passengerName:'private'});
   assert.equal(rejected.status,400);
+  const waiverRejected=await post({...flight,waiverVerified:true});
+  assert.equal(waiverRejected.status,400);
  }finally{clearTimeout(timeout);proc.kill();rmSync(dir,{recursive:true,force:true});}
 });

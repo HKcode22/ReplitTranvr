@@ -26,7 +26,7 @@ strong.risk{font-size:2rem}
 <div><label for="distance">Miles</label><input id="distance" type="number" value="1031" min="0" required></div>
 <div><label for="alternative">Proposed airline, optional</label><input id="alternative" value="DL" maxlength="3"></div>
 <div><label for="secret">Preview token (only if remote)</label><input id="secret" type="password" autocomplete="off"></div>
-</div><p><label><input id="waiver" type="checkbox" style="width:auto"> Waiver independently checked (demo input only)</label></p>
+</div>
 <button type="submit">Analyze (experimental)</button></form></section>
 <section id="result" hidden aria-live="polite"><h2>Advisor report</h2><div id="score"></div><div id="details" class="output"></div></section>
 <section><strong>Important:</strong> Probability is a retrospective US-domestic baseline, not a validated live prediction. Verify airline waivers, fare rules, availability and corporate policy directly. Never automatically rebook.</section>
@@ -36,7 +36,7 @@ get('form').addEventListener('submit',async event=>{
  event.preventDefault();
  const body={FlightDate:get('date').value,Reporting_Airline:get('carrier').value.trim().toUpperCase(),
  Origin:get('origin').value.trim().toUpperCase(),Dest:get('dest').value.trim().toUpperCase(),
- CRSDepTime:get('time').value.trim(),Distance:get('distance').value,waiverVerified:get('waiver').checked,
+ CRSDepTime:get('time').value.trim(),Distance:get('distance').value,
  proposedCarrier:get('alternative').value.trim().toUpperCase()||undefined};
  get('result').hidden=false;get('score').textContent='Checking input...';get('details').textContent='';
  try{
@@ -44,7 +44,7 @@ get('form').addEventListener('submit',async event=>{
  const data=await response.json();
  if(!response.ok)throw new Error(data.error||'Request failed');
  get('score').textContent=(data.riskProbability*100).toFixed(1)+'% · '+data.riskBand+' (historical proxy)';
- get('details').textContent='Action: '+data.alert+'\nWaiver: '+data.policy.airlineWaiver+
+ get('details').textContent='Readiness: '+data.readiness+'\nAction: '+data.alert+'\nWaiver: '+data.policy.airlineWaiver+
  '\nTicket: '+data.policy.crossAirline+'\nChange cost: '+data.policy.changeCost+
  '\nCorporate policy: '+data.policy.corporatePolicy+'\n'+data.limitations;
  }catch(error){get('score').textContent='Unable to score';get('details').textContent=String(error.message);}
