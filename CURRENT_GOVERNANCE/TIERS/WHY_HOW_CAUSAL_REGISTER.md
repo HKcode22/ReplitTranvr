@@ -875,3 +875,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W086 / F042/F048 I284/T281 protected recovery lost live admission
 
 **WHY (code-confirmed, not an observed live incident):** POST acquisition fallback and the independent POST_RECOVER lane invoked reservation/original reconciliation without the existing owner callback and cancellation signal. **HOW:** propagate that guard through the existing read-only custody chain, checking between transactions and before returning verified evidence; stopped/revoked custody remains explicitly unverified and NO_REPLAY. T281 tests stop and revoked/unavailable admission during reservation proof without subsequent DB checkout.
+
+
+#### December 17 Pacific — I283/T280 authentic PG16 concurrency regression correction
+
+**OBSERVED:** run #50020641430 passed Node and complete-main, but failed the authentic Packet B storage test at line 128: the former sequential cancellation assertion expected `RESEARCH_INVENTORY_FRAGMENT_HOLD` and zero bundle checkouts; the new parallel implementation correctly rejects final shared admission after both independently started reads. **REPAIR CANDIDATE:** synchronize the two real reader fixtures, assert one checkout and release per role and exact aggregate admission refusal; pre-aborted invocation must open neither reader. For simultaneous independent catalog refusal, assert the deterministic fragment-first failure (no successful aggregate). Preserve restricted roles, original SQL, no-release and actual expiry/clock checks. Exact-head hosted PG16 rerun required.
