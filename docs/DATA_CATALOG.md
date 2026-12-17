@@ -11,7 +11,7 @@
 | 2026 Jul–Oct | 4 | Time-separated **sealed** exploratory holdout | Official archives; earlier Sep/Oct analytics already exposed elsewhere |
 | **Total** | **34** | 24-month training, 6-month validation, 4-month held-out dates | No 2026 November assumption |
 
-**Exact file URL template:** \`https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_<year>_<month>.zip\`. Example October: [2026_10 ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_10.zip). Year and month are integers in the URL (no leading-zero requirement for the ZIP name). The downloader writes \`bts_YYYY_MM.csv\` local files.
+**Exact file URL template:** `https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_<year>_<month>.zip`. Example October: [2026_10 ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_10.zip). Year and month are integers in the URL (no leading-zero requirement for the ZIP name). The downloader writes `bts_YYYY_MM.csv` local files.
 
 ## How to reproduce and inspect source hashes
 
@@ -20,14 +20,14 @@
     python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
     npm run inspect
 
-The downloader validates ZIP size/CRC, extracts only one CSV, writes an atomic local \`pilot-data/download-manifest.json\` with original ZIP/CSV SHA-256 and source URL, and resumes only SHA-verified cached files. If source returns unexpected or absent month data it fails rather than substituting a fabricated record. Do not commit CSVs or raw provider responses. Compute and inspect exact source SHA per run; the catalog is a plan, **not** proof all 34 files downloaded yet.
+The downloader validates ZIP size/CRC, extracts only one CSV, writes an atomic local `pilot-data/download-manifest.json` with original ZIP/CSV SHA-256 and source URL, and resumes only SHA-verified cached files. If source returns unexpected or absent month data it fails rather than substituting a fabricated record. Do not commit CSVs or raw provider responses. Compute and inspect exact source SHA per run; the catalog is a plan, **not** proof all 34 files downloaded yet.
 
 ### Model data contract
-Input feature families currently used: \`FlightDate\`, \`Reporting_Airline\`, \`Origin\`, \`Dest\`, \`CRSDepTime\`, \`Distance\`. \`Cancelled\`, \`DepDel15\` and optionally \`DepDelay\` are POST-outcome **labels only**. Flight number is used for identity/dedup only, never prediction input. Source columns can vary between years; the parser fails closed on absent mandatory columns. Never use actual departure, cause-of-delay, prior-tail outcome or revised schedule that only became available after prediction time.
+Input feature families currently used: `FlightDate`, `Reporting_Airline`, `Origin`, `Dest`, `CRSDepTime`, `Distance`. `Cancelled`, `DepDel15` and optionally `DepDelay` are POST-outcome **labels only**. Flight number is used for identity/dedup only, never prediction input. Source columns can vary between years; the parser fails closed on absent mandatory columns. Never use actual departure, cause-of-delay, prior-tail outcome or revised schedule that only became available after prediction time.
 
 **Representation limitation:** BTS collected retrospective domestic reporting-carrier outcomes; individual traveler PNRs, tail-chain position receipts, source-issued T−6h schedules, waiver eligibility, connection risk and live ETA are NOT provided. No amount of downloading historical BTS months fills those fields.
 
 ## Storage and costs
-- Existing GitHub Actions: transient runner \`pilot-data/*.csv\` → sampled in-memory training → \`pilot-artifacts/model.json/manifest.json/report.md\`; actions/upload-artifact retains model/metrics temporarily. Git commits hold code and compact model cards, not raw CSV.
-- Replit checkout: \`~/travnr-pilot/pilot-data/\` and \`~/travnr-pilot/pilot-artifacts/\` when manually downloaded/trained; local persistence subject to Replit workspace lifetime/storage, **not PostgreSQL**.
-- Proposed DB schema: \`schema/001_pilot_ml_metadata.sql\` stores tiny metadata/lineage only; no production DB changes have been made. Prefer backing up model artifacts separately before customer use.
+- Existing GitHub Actions: transient runner `pilot-data/*.csv` → sampled in-memory training → `pilot-artifacts/model.json/manifest.json/report.md`; actions/upload-artifact retains model/metrics temporarily. Git commits hold code and compact model cards, not raw CSV.
+- Replit checkout: `~/travnr-pilot/pilot-data/` and `~/travnr-pilot/pilot-artifacts/` when manually downloaded/trained; local persistence subject to Replit workspace lifetime/storage, **not PostgreSQL**.
+- Proposed DB schema: `schema/001_pilot_ml_metadata.sql` stores tiny metadata/lineage only; no production DB changes have been made. Prefer backing up model artifacts separately before customer use.

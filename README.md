@@ -12,43 +12,43 @@
 - **[Pilot governing index](governance/README.md)** — compact relevant Phase 5B, Phase 7B, Amendment E/Stage14 principles; no duplicated old UV022 docs.
 
 ## Model question and limitations
-For an eligible U.S. domestic reporting-carrier flight: estimate historical \`P(cancelled OR gate-departure delayed >=15 minutes)\` using static schedule, airline and route properties. BTS **does not** provide archived T−24h/T−6h/T−90m provider snapshots, independently verified tail-chain, aviation weather issue receipts, true commercial waiver or aircraft-specific arrival ETA. Do not confuse this label with the original Amendment E continuous physical gate-out target.
+For an eligible U.S. domestic reporting-carrier flight: estimate historical `P(cancelled OR gate-departure delayed >=15 minutes)` using static schedule, airline and route properties. BTS **does not** provide archived T−24h/T−6h/T−90m provider snapshots, independently verified tail-chain, aviation weather issue receipts, true commercial waiver or aircraft-specific arrival ETA. Do not confuse this label with the original Amendment E continuous physical gate-out target.
 
 The current code is JavaScript feature-hashed logistic regression on CPU: no TensorFlow, PyTorch or GPU. Code: [server/ml/](server/ml/). Commands: [scripts/](scripts/). Offline tests: [tests/](tests/). Local advisor demo (not live status): [server/demo-server.mjs](server/demo-server.mjs).
 
 ## Replit quick start (separate checkout)
-\`\`\`bash
+```bash
 cd "$HOME/travnr-pilot"
 git fetch origin pilot
 git pull --ff-only origin pilot
 npm test
 npm run inspect
 npm run demo -- --model pilot-artifacts/model.json --port 8799
-\`\`\`
-Use another **free** local port if needed. The default 8787 collision means another app already owns it, not a training or DB failure. No server is started by \`npm test\` except a temporary test-only loopback server that the tests shut down.
+```
+Use another **free** local port if needed. The default 8787 collision means another app already owns it, not a training or DB failure. No server is started by `npm test` except a temporary test-only loopback server that the tests shut down.
 
 ## Reproducible official BTS source data
-The historical 34-month extension is January 2024 through October 2026. \`pilot-data\` holds CSVs only if fetched in **this** checkout; an Actions runner downloads its own temporary files and deletes them at job end.
+The historical 34-month extension is January 2024 through October 2026. `pilot-data` holds CSVs only if fetched in **this** checkout; an Actions runner downloads its own temporary files and deletes them at job end.
 
-\`\`\`bash
+```bash
 python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months
 # Download only when local storage/network budget is acceptable:
 python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
-\`\`\`
+```
 
 Train locally with fixed historical cutoffs:
-\`\`\`bash
+```bash
 node scripts/train.mjs --out pilot-artifacts/multiseason \
   --sample 0.1 --max-rows 300000 \
   --train-through 2025-12-31 --validation-through 2026-06-30 \
   pilot-data/bts_2024_*.csv pilot-data/bts_2025_*.csv pilot-data/bts_2026_*.csv
 node scripts/report.mjs pilot-artifacts/multiseason/manifest.json
-\`\`\`
-**Note:** shell globs include only files present. For a complete study, verify that \`pilot-data/download-manifest.json\` shows all 34 SHA-confirmed months and the GitHub workflow enforces the full month list.
+```
+**Note:** shell globs include only files present. For a complete study, verify that `pilot-data/download-manifest.json` shows all 34 SHA-confirmed months and the GitHub workflow enforces the full month list.
 
 ## CI
 - [Fast offline tests](.github/workflows/verify.yml): every relevant pilot code push.
 - [Original June–October on-demand training](.github/workflows/train-public.yml): manual GitHub Actions; 30-day artifact.
 - [Multi-season historical training](.github/workflows/train-multiseason.yml): distinct bounded GitHub Actions workflow, separately versioned output, explicit train/validation/test cutoff; no paid calls, no Replit PostgreSQL writes. It cannot prove a real T−6h advance alert.
 
-**Storage truth:** Git contains code, small documentation and the fixed verified **reference** model card; CI artifacts have model weights and manifests temporarily; BTS CSVs are local/ephemeral; existing \`DATABASE_URL\` is NOT used by the pilot. The proposed \`pilot_ml\` schema exists only as SQL source code until a separately reviewed, explicit database change.
+**Storage truth:** Git contains code, small documentation and the fixed verified **reference** model card; CI artifacts have model weights and manifests temporarily; BTS CSVs are local/ephemeral; existing `DATABASE_URL` is NOT used by the pilot. The proposed `pilot_ml` schema exists only as SQL source code until a separately reviewed, explicit database change.
