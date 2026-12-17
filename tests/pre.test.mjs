@@ -242,3 +242,20 @@ test("F026/F048/S014: independent PRE readback is compared with a precommit immu
  const healthy=await reconcileReviewedPreOnce(ref,f.port,id);
  assert.equal(healthy.status,"PRE_FRAGMENT_VERIFIED");
 });
+
+test("F026/Amendment E: 72-hour same-tail feature requires an independently pinned approved policy",()=>{
+ const rules=Object.fromEntries(FEATURE_NAMES.map(n=>[n,{mode:"not_released"}]));
+ rules.prior_aircraft_turnaround_minutes={mode:"integer",min:0,max:4320};
+ const bytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),
+  termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules:rules}));
+ const approved=loadFeaturePolicy(bytes,hash(bytes));
+ const legitimate=buildPrePacket(scope,{prior_aircraft_turnaround_minutes:{state:"observed",value:3000,availableMs:900}},approved).packet;
+ assert.equal(legitimate.featureValues.prior_aircraft_turnaround_minutes,3000);
+ const outside=buildPrePacket(scope,{prior_aircraft_turnaround_minutes:{state:"observed",value:4380,availableMs:900}},approved).packet;
+ assert.equal(outside.featureValues.prior_aircraft_turnaround_minutes,undefined);
+ const restricted={...rules,prior_aircraft_turnaround_minutes:{mode:"integer",min:0,max:2880}};
+ const restrictedBytes=Buffer.from(JSON.stringify({manifestSha256:manifest,dictionarySha256:"b".repeat(64),
+  termsSha256:"c".repeat(64),derivedReviewSha256:"d".repeat(64),fieldRules:restricted}));
+ const separatelyPinned=loadFeaturePolicy(restrictedBytes,hash(restrictedBytes));
+ assert.equal(buildPrePacket(scope,{prior_aircraft_turnaround_minutes:{state:"observed",value:3000,availableMs:900}},separatelyPinned).packet.missingness.prior_aircraft_turnaround_minutes,true);
+});

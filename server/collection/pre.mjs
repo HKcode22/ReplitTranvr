@@ -24,7 +24,9 @@ const booleanFields=new Set(["prior_aircraft_adsb_not_ground_reported"]);
 const numericBounds=Object.freeze({
  origin_metar_visibility_m:Object.freeze([0,100000]),
  origin_metar_wind_kt:Object.freeze([0,250]),
- prior_aircraft_turnaround_minutes:Object.freeze([0,2880]),
+ // The reviewer may prospectively approve the documented 72h same-tail
+ // context. Individual signed field rules can always retain a lower ceiling.
+ prior_aircraft_turnaround_minutes:Object.freeze([0,4320]),
  prior_aircraft_adsb_position_age_seconds:Object.freeze([0,900]),
  prior_route_departure_delay_median_minutes:Object.freeze([-1440,2880]),
  prior_airport_departure_delay_median_minutes:Object.freeze([-1440,2880]),
