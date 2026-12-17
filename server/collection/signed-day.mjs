@@ -948,7 +948,10 @@ const sourcePageChild=x=>{
   if(!sha(id)||!b||typeof b!=="object"||Array.isArray(b))return null;
   const pin=Object.getOwnPropertyDescriptor(b,"physicalRequestSha256");
   if(!pin||!Object.hasOwn(pin,"value")||pin.value!==id)return null;
-  if(!int(d.maxResponseAndPersistSeconds.value,1,600)||
+  // The exact authenticated SOURCE packet and production pacing contract
+  // both permit 1–3600 seconds. A local reconciliation-only 600-second cap
+  // discarded otherwise lawful signed originals without checking them.
+  if(!int(d.maxResponseAndPersistSeconds.value,1,3600)||
    !Number.isSafeInteger(d.reviewNotAfterMs.value))return null;
   return Object.freeze(Object.fromEntries(names.map(k=>[k,d[k].value])));
  }catch{return null}
