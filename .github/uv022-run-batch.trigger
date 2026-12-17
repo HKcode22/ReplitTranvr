@@ -1,3 +1,3 @@
-UV022 exact-head offline verification batch
-Scope: F048/S019 continuous actor pinning; S009 CI audit truthfulness; historic PG16 signed POST route readback fix
-Triggers: three independent offline jobs, no provider/paid credentials, no deployment.
+UV022 consolidated exact-head CI checkpoint 2026-12-16 Pacific
+F048/S019 actor pinning + S009/S011 CI audit + canonical F/W/H/S register/manifest atomic pin
+Run all three independent no-provider jobs; no paid operations or deployment.
