@@ -22,5 +22,7 @@ jobs:
           node --check pilot/model.mjs
           node --check pilot/train.mjs
           node --check pilot/score.mjs
+          node --check pilot/assessment.mjs
+          node --check pilot/demo-server.mjs
           python3 -m py_compile pilot/fetch_bts.py
-          node --test pilot/test-pilot.mjs
+          node --test pilot/test-pilot.mjs pilot/test-demo.mjs
