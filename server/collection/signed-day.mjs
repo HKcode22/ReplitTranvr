@@ -7,6 +7,7 @@ import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody,reconcileProductionDetachedPostCapture} from "./production.mjs";
 import {collectionTick} from "./worker.mjs";
 import {createProductionPreQueue,createProductionPreTick,verifyT24WitnessReview} from "./pre-queue.mjs";
+import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {researchDigest,loadPacketBPolicy,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence} from "./packet.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionDetachedPreEvidenceReader} from "./pre-attestation.mjs";
@@ -745,7 +746,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // packets, no duplicate worker loop and no paid/provider credential.
  // Protected startup must still supply the genuine restricted pools,
  // reviewed trust, signed calendar, field policy and current admission.
- export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive,readReviewedSupplemental,prospectiveTiming,prospectiveConditionalReview},selected=["PREPARE","PRE"]){
+ export function createProductionLaterPreLanes({readerPool,preparePool,prePool,sourcePool,fragmentReader,fragmentReaderLogin,trust,scope,calendar,fieldProofTrust,sourceReadTrust,assertEnrollmentCommissioned,assertPreCommissioned,livePreAdmission,signal,prepareIntervalMs,preIntervalMs,owner,claimLimit,leaseSeconds,t24ReviewerPublicKeyPem,witnessPool,assertWitnessCommissioned,fieldProofArchive,readReviewedSupplemental,reviewedSupplementalSources,prospectiveTiming,prospectiveConditionalReview},selected=["PREPARE","PRE"]){
   need(Array.isArray(selected)&&selected.length>0&&selected.length<=2&&new Set(selected).size===selected.length&&selected.every(x=>["PREPARE","PRE"].includes(x)),"LATER_LANE_SELECTION");
   const enrollment=selected.includes("PREPARE"),preservation=selected.includes("PRE");
   const pools=[readerPool,...(enrollment?[preparePool]:[]),...(preservation?[prePool,sourcePool,fragmentReader]:[])];
@@ -810,7 +811,8 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
      proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURED";
     }catch{proofArchiveConfiguration="PRE_PROOF_ARCHIVE_CONFIGURATION_HELD";}
    }
-   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Execution?witnessPool:undefined,assertWitnessCommissioned:t24Execution?assertWitnessCommissioned:undefined,readFieldProofBatch,readReviewedSupplemental,prospectiveTiming});
+   const reviewedSupplemental=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources});
+   const queue=createProductionPreQueue({pool:prePool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket:pre.authenticatePacket,assertCommissioned:assertPreCommissioned,liveAdmission:livePreAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool:t24Execution?witnessPool:undefined,assertWitnessCommissioned:t24Execution?assertWitnessCommissioned:undefined,readFieldProofBatch,readReviewedSupplemental:reviewedSupplemental,prospectiveTiming});
    const preTick=createProductionPreTick({queue,readReviewedEntries:pre.readReviewedEntries,owner,allowedHorizons:t24Execution?["T-24h","T-6h","T-90m"]:["T-6h","T-90m"],limit:claimLimit,leaseSeconds,signal});
    lanes.PRE=lane(async()=>({...await preTick(),proofArchiveConfiguration}),preIntervalMs,pre,true);
   }

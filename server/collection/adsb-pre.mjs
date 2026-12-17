@@ -3,6 +3,7 @@
 // new worker, scheduler, database, raw Packet B fields or physical labels.
 // Independent source/leg/rights authentication belongs to the protected owner.
 import {createHash} from "node:crypto";
+import {createReviewedNoaaWeatherSupplementalReader} from "./noaa-metar.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
 const icao=x=>typeof x==="string"&&/^[A-Z]{4}$/.test(x);
@@ -115,4 +116,25 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb}){
   Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,2),enumerable:false});
   return out;
  };
+}
+
+// Owner-side PRE adapter connection for the EXISTING PRE lane factory.
+// Either use its established readReviewedSupplemental callback unchanged,
+// or a named set of independently authenticated temporary NOAA/ADSB readers.
+// Never silently add two conflicting sources for the same feature.
+export function bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources}={}){
+ need(readReviewedSupplemental===undefined||typeof readReviewedSupplemental==="function","CONNECTION_CALLBACK");
+ if(reviewedSupplementalSources===undefined)return readReviewedSupplemental;
+ need(readReviewedSupplemental===undefined&&plain(reviewedSupplementalSources),"CONNECTION_SCOPE");
+ const descriptors=Object.getOwnPropertyDescriptors(reviewedSupplementalSources);
+ const keys=Reflect.ownKeys(descriptors),allowed=["readReviewedMetar","readReviewedTaf","readReviewedAdsb"];
+ need(keys.length>0&&keys.length<=3&&keys.every(k=>typeof k==="string"&&
+  allowed.includes(k)&&descriptors[k].enumerable===true&&
+  Object.hasOwn(descriptors[k],"value")&&typeof descriptors[k].value==="function"),"CONNECTION_READERS");
+ const get=k=>Object.hasOwn(descriptors,k)?descriptors[k].value:undefined;
+ const weather=get("readReviewedMetar")||get("readReviewedTaf")?
+  createReviewedNoaaWeatherSupplementalReader({readReviewedMetar:get("readReviewedMetar"),readReviewedTaf:get("readReviewedTaf")}):undefined;
+ const adsb=get("readReviewedAdsb")?
+  createReviewedAdsbSupplementalReader({readReviewedAdsb:get("readReviewedAdsb")}):undefined;
+ return composeReviewedPreSupplementalReaders({readWeather:weather,readAdsb:adsb});
 }

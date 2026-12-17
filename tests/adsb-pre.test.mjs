@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {compileReviewedAdsbPreReceipt,createReviewedAdsbSupplementalReader,composeReviewedPreSupplementalReaders} from "../server/collection/adsb-pre.mjs";
+import {compileReviewedAdsbPreReceipt,createReviewedAdsbSupplementalReader,composeReviewedPreSupplementalReaders,bindReviewedPreSupplementalConnection} from "../server/collection/adsb-pre.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const native="2026-12-20T12:00:00.000Z",issued="2026-12-20T05:55:00.000Z";
@@ -77,4 +77,27 @@ test("mixed NOAA+ADSB rejects duplicate fields without dropping independent sour
  });
  const out=await reader({fieldNames:["origin_metar_wind_kt"],signal:new AbortController().signal});
  assert.equal(out.length,1);assert.equal(out[0].value,12);assert.equal(out.unavailableSources,1);
+});
+
+test("PRE lane connection uses existing callback or one reviewed NOAA+ADSB callback without extra scheduler",async()=>{
+ const legacy=async()=>[];assert.equal(bindReviewedPreSupplementalConnection({readReviewedSupplemental:legacy}),legacy);
+ assert.equal(bindReviewedPreSupplementalConnection(),undefined);
+ const r=make(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,manifestSha256:h("manifest"),rightsSha256:h("rights")};
+ let adsbReads=0,weatherReads=0;
+ const callback=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{
+  readReviewedMetar:async()=>{weatherReads++;return null},
+  readReviewedAdsb:async()=>{adsbReads++;return {...r,independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}}
+ }});
+ const out=await callback({claim,permit:{airportIcao:"WSSS"},fieldNames:["origin_metar_wind_kt","prior_aircraft_adsb_not_ground_reported"],signal:new AbortController().signal});
+ assert.deepEqual(out.map(x=>[x.field,x.value]),[["prior_aircraft_adsb_not_ground_reported",true]]);
+ assert.equal(adsbReads,1);assert.equal(weatherReads,1);assert.equal(out.unavailableSources,0);
+});
+test("PRE lane connection rejects hidden reader controls, accessors and competing adapters",()=>{
+ const bad={readReviewedAdsb:async()=>null};
+ Object.defineProperty(bad,"hiddenReader",{value:async()=>null,enumerable:false});
+ assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:bad}),/CONNECTION_READERS/);
+ const getter={};Object.defineProperty(getter,"readReviewedAdsb",{enumerable:true,get(){throw Error("should not invoke getter")}});
+ assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:getter}),/CONNECTION_READERS/);
+ assert.throws(()=>bindReviewedPreSupplementalConnection({readReviewedSupplemental:async()=>[],reviewedSupplementalSources:{readReviewedAdsb:async()=>null}}),/CONNECTION_SCOPE/);
+ assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedFlight:async()=>null}}),/CONNECTION_READERS/);
 });
