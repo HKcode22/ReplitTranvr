@@ -1549,13 +1549,19 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
      candidates.set(id,{id,input,trust,start:z.p.start,end:z.p.end,valid:Math.min(z.valid,z.retention,z.rightsEnd),context:z.p.contextSha256,copies:1});
     }catch{result.rejected++}
    }
+   // Prioritize the earliest authenticated custody deadline among the
+   // selected due routes, not archive order or an estimated wall clock.
+   // Future routes remain not-due; a stopped due route is unresolved.
+   const due=[];
    for(const e of candidates.values()){
-    if(signal.aborted)break;
     if(now<e.start){
      result.pending++;
      nextReviewedDueAtMs=nextReviewedDueAtMs===null?e.start:Math.min(nextReviewedDueAtMs,e.start);
-     continue;
-    }
+    }else due.push(e);
+   }
+   due.sort((a,b)=>a.valid-b.valid||a.end-b.end||a.id.localeCompare(b.id));
+   for(const e of due){
+    if(signal.aborted)break;
     let commissioned;
     try{commissioned=await assertCommissioned()}catch{result.status="POST_RECOVERY_COMMISSIONING_UNAVAILABLE";break}
     if(commissioned!==true||signal.aborted){result.status="POST_RECOVERY_COMMISSIONING_REQUIRED";break}
@@ -1578,6 +1584,11 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
      result.pending++;result.pendingReadback++;result.unverified++;
     }else result.unverified++;
    }
+   // Preserve selected due routes which never reached the custody reader.
+   // They are not failed physical requests, absent originals or new paid
+   // attempts. Existing read-only recovery may inspect them on a later wake.
+   const unread=due.length-result.processed;
+   result.pending+=unread;result.pendingReadback+=unread;result.unverified+=unread;
    if(signal.aborted)result.status="COLLECTION_STOPPED";
    else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&(result.unverified||result.rejected))result.status="POST_RECOVERY_PARTIAL_READBACK"; // read-only hold; per-route outcomes retain NO_REPLAY, never stop the whole scanner
    else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&result.pending){

@@ -880,3 +880,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 #### December 17 Pacific — I283/T280 authentic PG16 concurrency regression correction
 
 **OBSERVED:** run #50020641430 passed Node and complete-main, but failed the authentic Packet B storage test at line 128: the former sequential cancellation assertion expected `RESEARCH_INVENTORY_FRAGMENT_HOLD` and zero bundle checkouts; the new parallel implementation correctly rejects final shared admission after both independently started reads. **REPAIR CANDIDATE:** synchronize the two real reader fixtures, assert one checkout and release per role and exact aggregate admission refusal; pre-aborted invocation must open neither reader. For simultaneous independent catalog refusal, assert the deterministic fragment-first failure (no successful aggregate). Preserve restricted roles, original SQL, no-release and actual expiry/clock checks. Exact-head hosted PG16 rerun required.
+
+
+### December 17 Pacific — W087 / F042/F048 I285/T282 POST recovery order and stopped-peer accounting
+
+**WHY (code-confirmed, no live incident asserted):** selected signed POST routes were read in archive order and an owner stop could leave due peers outside the reported pending/unverified readback counts. **HOW:** use authenticated custody deadlines to order only selected due routes; count untouched due peers as unresolved, retain future wake hints, and keep original no-replay and read-only restrictions. T282 exercises the actual worker selection and recovery boundary.

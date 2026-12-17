@@ -955,3 +955,8 @@ Forward the existing owner admission and signal into the shared read-only POST r
 #### December 17 Pacific — I283/T280 authentic PG16 concurrency regression correction
 
 **OBSERVED:** run #50020641430 passed Node and complete-main, but failed the authentic Packet B storage test at line 128: the former sequential cancellation assertion expected `RESEARCH_INVENTORY_FRAGMENT_HOLD` and zero bundle checkouts; the new parallel implementation correctly rejects final shared admission after both independently started reads. **REPAIR CANDIDATE:** synchronize the two real reader fixtures, assert one checkout and release per role and exact aggregate admission refusal; pre-aborted invocation must open neither reader. For simultaneous independent catalog refusal, assert the deterministic fragment-first failure (no successful aggregate). Preserve restricted roles, original SQL, no-release and actual expiry/clock checks. Exact-head hosted PG16 rerun required.
+
+
+### December 17 Pacific — S019/S039 I285/T282 deadline-ordered existing POST recovery
+
+Reuse the existing signed route page and fresh restricted custody clock; prioritize due originals by their signed custody deadlines and report unstarted due readbacks without another scheduler, query, actor, retry or authority. Future routes remain not-due.

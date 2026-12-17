@@ -255,3 +255,8 @@ The original owner-mode POST recovery binding now **constructs exactly one signe
 ### I284/T281 — protected POST custody recovery
 
 `server/collection/production.mjs` now forwards the existing protected owner admission and abort signal from POST_RECOVER and POST_ACQUIRE's no-replay fallback through the shared reservation/original/HTTP-receipt readback. `tests/production.test.mjs` exercises revocation and cancellation after reservation proof without further custody access. Candidate; actual main-based owner commissioning and source-backed qualified labels remain open.
+
+
+### I285/T282 — deadline-ordered protected POST recovery
+
+`server/collection/production.mjs` prioritizes authenticated due routes within the selected bounded page by signed custody deadline and preserves pending/unverified readback counts for untouched due routes after STOP. `tests/production.test.mjs` exercises ordering and cancellation. No new scheduler, paid request, role, source authority or commissioning claim.

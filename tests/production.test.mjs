@@ -396,6 +396,36 @@ test("F042/F048 I284/T281: protected POST recovery carries owner admission throu
  assert.equal(opens,0);
 });
 
+test("F042/F048 I285/T282: POST recovery prioritizes signed custody deadline and accounts for stopped due peers",async()=>{
+ const later=detachedFixture(),urgent=detachedFixture({dispatchStartUtc:iso(T-1000)});
+ urgent.input.wire=urgent.wireFor({...urgent.review,validUntilUtc:iso(T+70000)});
+ const future=detachedFixture({dispatchStartUtc:iso(T+5000)});
+ const rows=[later,urgent,future].map(({input,trust})=>({input,trust}));
+ for(const stopEarly of [false,true]){
+  const d=db(fixture("SOURCE")),stop=new AbortController(),seen=[];
+  const sourcePool={connect:async()=>{
+   const c=await d.pool.connect();
+   return {release:x=>c.release(x),query:async(sql,args)=>{
+    if(sql.includes("clean.read_phase5_detached_reservation_proof_v39")){
+     seen.push(args[1]);if(stopEarly)stop.abort();
+     return one({reserved_at:null});
+    }
+    if(sql==="SELECT clock_timestamp() AS now")return one({now:new Date(T+1000)});
+    return c.query(sql,args);
+   }};
+  }};
+  const lane=createProductionDetachedPostRecoveryLane({sourcePool,signal:stop.signal,
+   intervalMs:60000,limit:3,assertCommissioned:async()=>true,readReviewedRoutes:async()=>rows});
+  const r=await lane.tick();
+  assert.deepEqual(seen,stopEarly?[urgent.input.route.requestSha256]:[urgent.input.route.requestSha256,later.input.route.requestSha256]);
+  assert.equal(r.selected,3);assert.equal(r.processed,stopEarly?1:2);
+  assert.equal(r.unverified,2);assert.equal(r.pendingReadback,stopEarly?1:2);
+  assert.equal(r.pending,stopEarly?2:3);assert.equal(r.nextWakeMs,4000);
+  assert.equal(r.status,stopEarly?"COLLECTION_STOPPED":"POST_RECOVERY_PARTIAL_READBACK");
+  assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
+ }
+});
+
 test("F042/F048/S019: POST acquisition isolates a malformed archive slot without issuing a provider GET",async()=>{
  const {input,trust}=detachedFixture(),clock=db(fixture());
  let arrayGetters=0,iterators=0,childCheckouts=0,mutation=0;

@@ -1,1 +1,1 @@
-UV022 exact-head T280 PG16 parallel read-only cancellation contract correction plus I284/T281 protected POST readback. Offline Node/PG16/complete-main. No provider or production changes.
+UV022 exact-head I285/T282: signed deadline-ordered POST recovery and stopped-peer accounting; retains earlier PG16 cancellation correction. Offline Node/PG16/complete-main. No production or paid activation.
