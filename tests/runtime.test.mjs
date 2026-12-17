@@ -265,7 +265,14 @@ test("F042/F048 S019: detached POST selectors distinguish cancellation and malfo
    const forbidden=async()=>assert.fail("must not attempt mutation");
    const cfg={sourcePool,signal:c.signal,intervalMs:10,limit:1,assertCommissioned:async()=>true,readReviewedRoutes:async()=>{routeReads++;if(scenario!=="sparse")c.abort();if(scenario==="cancelled-rejection")throw Error("cancelled");return Array(1)}};
    const lane=mode==="POST"?createProductionDetachedPostLane({...cfg,reviewPool:{connect:forbidden},reservePool:{connect:forbidden},credential:"fixture",githubRunId:"123456",parallelism:1,liveAdmission:forbidden,recordOutcomeOnce:forbidden,requestImpl:forbidden}):createProductionDetachedPostRecoveryLane(cfg);
-   const r=await lane.tick();assert.equal(r.status,scenario==="sparse"?mode+"_SELECTION_INVALID":"COLLECTION_STOPPED");assert.equal(r.processed,0);assert.equal(connections,1);assert.equal(routeReads,1);
+   const r=await lane.tick();
+   // A sparse index is an independently rejected selected member, not
+   // authority to drop a healthy signed peer on the same page. Cancellation
+   // remains an intentional STOP without any mutation or route readback.
+   const sparseStatus=mode==="POST"?"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":"POST_RECOVERY_PARTIAL_READBACK";
+   assert.equal(r.status,scenario==="sparse"?sparseStatus:"COLLECTION_STOPPED");
+   if(scenario==="sparse"){assert.equal(r.selected,1);assert.equal(r.rejected,1);}
+   assert.equal(r.processed,0);assert.equal(connections,1);assert.equal(routeReads,1);
   }
  }
 });
