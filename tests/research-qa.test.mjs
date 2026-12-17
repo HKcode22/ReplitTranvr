@@ -339,3 +339,57 @@ test("F010/F026/F029 P7-0: feature missingness differs for retained labeled vers
  assert.equal(empty.developmentT6MissingnessByConditionalAvailability.train.
   features.dep_delta.observedFractionWithoutEnvelope,null);
 });
+
+test("F010/F026/F029 Phase 7B: conditional T6 leave-one-day-out sensitivity is development-only",()=>{
+ const trainHigh=frag(19),trainLow=frag(20),validation=frag(21),heldOut=frag(26);
+ const fragments=[trainHigh,trainLow,validation,heldOut];
+ const bundles=[solo(trainHigh,1),solo(trainLow,0),solo(validation,1),solo(heldOut,1)];
+ const q=audit(fragments,bundles);
+ assert.deepEqual(q.developmentT6LeaveOneDayOutSensitivity.train,{
+  retainedConditionalTargets:2,labeledRetainedDayClusters:2,
+  observedConditionalOneFraction:0.5,
+  minLeaveOneDayOutFraction:0,maxLeaveOneDayOutFraction:1,
+  maxAbsoluteOneDayInfluence:0.5,
+  allLabeledDaysIndividuallyRemovable:true,
+  conditionalAvailabilitySelectionBiasUnresolved:true,
+  prospectiveEligibleDenominatorKnown:false,
+  formalClusterAdjustedConfidenceInterval:false,
+  heldOutTestTargetsUsed:false,
+  physicalGateOutLabelUsed:false,
+  trainingAuthorized:false
+ });
+ const oneDay=q.developmentT6LeaveOneDayOutSensitivity.validation;
+ assert.equal(oneDay.retainedConditionalTargets,1);
+ assert.equal(oneDay.labeledRetainedDayClusters,1);
+ assert.equal(oneDay.minLeaveOneDayOutFraction,null);
+ assert.equal(oneDay.maxLeaveOneDayOutFraction,null);
+ assert.equal(oneDay.allLabeledDaysIndividuallyRemovable,false);
+ assert.equal(q.wilson95IsClusterAware,false);
+ assert.equal(q.physicalGateOutLabels,0);
+ assert.equal(q.datasetReleaseAuthorized,false);
+ const reordered=audit([...fragments].reverse(),[...bundles].reverse());
+ assert.deepEqual(reordered.developmentT6LeaveOneDayOutSensitivity,
+  q.developmentT6LeaveOneDayOutSensitivity);
+ const differentHeld=audit(fragments,[...bundles.slice(0,3),solo(heldOut,0)]);
+ assert.deepEqual(differentHeld.developmentT6LeaveOneDayOutSensitivity,
+  q.developmentT6LeaveOneDayOutSensitivity);
+ assert.equal(differentHeld.testTargetDistributionExposed,false);
+ assert.ok(!JSON.stringify(q).includes(heldOut.groupId));
+ const empty=audit();
+ assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.observedConditionalOneFraction,null);
+ assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.maxAbsoluteOneDayInfluence,null);
+});
+
+test("F010/F029 Phase 7B: one dominating retained day is visible without treating repeated T6 as independent days",()=>{
+ const a=frag(20),b=frag(20),c=frag(19),held=frag(26);
+ const q=audit([a,b,c,held],[solo(a,1),solo(b,1),solo(c,0),solo(held,0)]);
+ const x=q.developmentT6LeaveOneDayOutSensitivity.train;
+ assert.equal(x.labeledRetainedDayClusters,2);
+ assert.equal(x.retainedConditionalTargets,3);
+ assert.equal(x.observedConditionalOneFraction,2/3);
+ assert.equal(x.minLeaveOneDayOutFraction,0);
+ assert.equal(x.maxLeaveOneDayOutFraction,1);
+ assert.ok(Math.abs(x.maxAbsoluteOneDayInfluence-2/3)<1e-10);
+ assert.equal(x.formalClusterAdjustedConfidenceInterval,false);
+ assert.equal(x.trainingAuthorized,false);
+});
