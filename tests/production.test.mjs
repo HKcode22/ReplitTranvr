@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,detachedPostOutcomeNeedsReconciliation,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
+import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,detachedPostOutcomeNeedsReconciliation,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
 function fixture(kind="SOURCE",changes={}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
@@ -284,4 +284,33 @@ test("F048: reservation transaction discards sessions without repeating an uncer
  assert.equal(f.calls.filter(x=>x.sql==="ROLLBACK").length,1);
  assert.equal(f.commits(),1);
  assert.equal((await a.reserveOriginalOnce(p.frame.opportunityId)).status,"HOLD_NO_REPLAY");
+});
+
+test("F042/S006/S019/S039: identical signed physical POST routes coalesce before child or source GET",async()=>{
+ const {input,trust}=detachedFixture(),clock=db(fixture());
+ let reads=0,mutations=0;
+ const sourcePool={connect:async()=>{reads++;if(reads===2)throw Error("read-only child unavailable");return clock.pool.connect()}};
+ const noWrite=()=>({connect:async()=>{mutations++;throw Error("no provider reservation")}});
+ const lane=createProductionDetachedPostLane({sourcePool,reviewPool:noWrite(),reservePool:noWrite(),
+  credential:"fixture-no-provider",assertCommissioned:async()=>true,liveAdmission:async()=>true,
+  recordOutcomeOnce:async()=>{mutations++;throw Error("must not write")},
+  signal:new AbortController().signal,intervalMs:100,limit:3,parallelism:2,githubRunId:input.githubRunId,
+  readReviewedRoutes:async()=>[{input,trust},{input:structuredClone(input),trust:structuredClone(trust)}]});
+ const r=await lane.tick();
+ assert.equal(r.selected,2);assert.equal(r.processed,1);assert.equal(r.duplicate,1);
+ assert.equal(r.rejected,0);assert.equal(r.conflicts,0);
+ assert.deepEqual(r.outcomes,{POST_CHILD_PREFLIGHT_UNAVAILABLE:1});
+ assert.equal(reads,2);assert.equal(mutations,0);
+});
+test("F042/S006/S019/S039: read-only POST recovery deduplicates exact signed approval",async()=>{
+ const {input,trust}=detachedFixture(),clock=db(fixture());
+ let reads=0;
+ const sourcePool={connect:async()=>{reads++;if(reads===2)throw Error("no readback");return clock.pool.connect()}};
+ const lane=createProductionDetachedPostRecoveryLane({sourcePool,signal:new AbortController().signal,
+  intervalMs:100,limit:3,assertCommissioned:async()=>true,
+  readReviewedRoutes:async()=>[{input,trust},{input:structuredClone(input),trust:structuredClone(trust)}]});
+ const r=await lane.tick();
+ assert.equal(r.selected,2);assert.equal(r.processed,1);assert.equal(r.duplicate,1);
+ assert.equal(r.rejected,0);assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
+ assert.equal(reads,2);
 });

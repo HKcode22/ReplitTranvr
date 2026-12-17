@@ -4,6 +4,7 @@
 // bytes and a real custody adapter before a live reservation is permissible.
 import {createHash,randomUUID,createPublicKey,verify} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
+import {isDeepStrictEqual} from "node:util";
 import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
@@ -1420,7 +1421,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
    if(signal.aborted)return empty("COLLECTION_STOPPED");
    if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_SELECTION_INVALID");
    const eligible=new Map(),conflicts=new Set();
-   let rejected=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
+   let rejected=0,duplicate=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
    for(const entry of rows){
     let input,trust,z;
     try{
@@ -1435,12 +1436,16 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
     const id=z.p.physicalRequestSha256;
     if(conflicts.has(id)){rejected++;continue}
     if(eligible.has(id)){
-     // Exact duplicate route/review harmless; competing signed context for
-     // same physical identity is never resolved by first-wins.
-     if(eligible.get(id).context!==z.p.contextSha256){eligible.delete(id);conflicts.add(id);rejected+=2;}else rejected++;
+     // An exact duplicate signed route consumes one physical original, not
+     // a second GET and not a false scientific rejection. Different review
+     // bytes, trust pins or reviewed context remain an all-copy conflict.
+     const earlier=eligible.get(id);
+     if(earlier.context!==z.p.contextSha256||!isDeepStrictEqual(earlier.input,input)||!isDeepStrictEqual(earlier.trust,trust)){
+      eligible.delete(id);conflicts.add(id);rejected+=earlier.copies+1;duplicate-=earlier.copies-1;
+     }else{earlier.copies++;duplicate++;}
      continue;
     }
-    eligible.set(id,{id,input,trust,context:z.p.contextSha256,end:z.p.end});
+    eligible.set(id,{id,input,trust,context:z.p.contextSha256,end:z.p.end,copies:1});
    }
    const due=[...eligible.values()].sort((a,b)=>a.end-b.end||a.id.localeCompare(b.id));
    let processed=0,captured=0,recoveredCaptures=0,uncertain=false,unacknowledgedOutcomes=0;const outcomes={},non200HttpStatusCounts={},recoveredNon200HttpStatusCounts={};
@@ -1486,7 +1491,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(detachedPostOutcomeNeedsReconciliation(key))uncertain=true;
     }
    }
-   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
   }finally{running=false}
  }});
 }
@@ -1511,7 +1516,7 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    let rows;try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...observed.keys()],signal})}catch{return empty(signal.aborted?"COLLECTION_STOPPED":"POST_RECOVERY_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return empty("COLLECTION_STOPPED");
    if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_RECOVERY_SELECTION_INVALID");
-   const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=rows.length;
+   const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=rows.length;result.duplicate=0;
    // Authenticate every candidate, including its original run identity,
    // before reading ledger or original bytes. Conflicting reviewed contexts
    // are never resolved by first-wins. Invalid peers do not block valid ones.
@@ -1522,10 +1527,13 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
      if(observed.has(id)){continue}
      if(conflicts.has(id)){result.rejected++;continue}
      if(candidates.has(id)){
-      if(candidates.get(id).context!==z.p.contextSha256){candidates.delete(id);conflicts.add(id);result.rejected+=2}else result.rejected++;
+      const earlier=candidates.get(id);
+      if(earlier.context!==z.p.contextSha256||!isDeepStrictEqual(earlier.input,input)||!isDeepStrictEqual(earlier.trust,trust)){
+       candidates.delete(id);conflicts.add(id);result.rejected+=earlier.copies+1;result.duplicate-=earlier.copies-1;
+      }else{earlier.copies++;result.duplicate++;}
       continue;
      }
-     candidates.set(id,{id,input,trust,start:z.p.start,end:z.p.end,valid:Math.min(z.valid,z.retention,z.rightsEnd),context:z.p.contextSha256});
+     candidates.set(id,{id,input,trust,start:z.p.start,end:z.p.end,valid:Math.min(z.valid,z.retention,z.rightsEnd),context:z.p.contextSha256,copies:1});
     }catch{result.rejected++}
    }
    for(const e of candidates.values()){

@@ -5,7 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
-import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,prepareRetainedConditionalResearchCandidate,validateCanonicalConditionalBundle,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,prepareRetainedConditionalResearchCandidate,previewOfflineConditionalResearchCandidate,validateCanonicalConditionalBundle,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
 const target=h("qa conditional policy");
 const frag=(day,horizon="T-6h",group=randomUUID())=>{const s=scope(horizon,day);return stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),group)};
@@ -118,4 +118,42 @@ test("P7-1 candidate: exact pinned retained inputs, independent conditional targ
  const before=opens;await assert.rejects(prepareRetainedConditionalResearchCandidate({...args,assertCommissioned:async()=>false}),/RESEARCH_READBACK_ADMISSION/);
  await assert.rejects(prepareRetainedConditionalResearchCandidate({...args,conditionalPolicySha256:h("different")}),/RESEARCH_QA_TARGET_POLICY/);
  assert.equal(opens,before);
+});
+
+test("P7-1 offline candidate preview preserves split, deterministic pins and sealed test payload without release",()=>{
+ const f=frag(20),v=frag(21),held=frag(26);
+ const entries=[f,v,held].map((row,i)=>({bundle:solo(row,i%2),approvalSha256:h("offline candidate approval "+i)}));
+ const input={policy,entries,conditionalPolicySha256:target,observedAtUtc:iso(native)};
+ const a=previewOfflineConditionalResearchCandidate(input);
+ const b=previewOfflineConditionalResearchCandidate({...input,entries:[...entries].reverse()});
+ assert.equal(a.status,"P7_CONDITIONAL_OFFLINE_PREVIEW_NO_RELEASE");
+ assert.equal(a.offlineOnly,true);assert.equal(a.storageReadbackVerified,false);
+ assert.deepEqual(a.splitCounts,{train:1,validation:1,test:1});
+ assert.equal(a.trainingAuthorized,false);assert.equal(a.datasetReleaseAuthorized,false);
+ assert.equal(a.privateReviewManifest.manifestSha256,b.privateReviewManifest.manifestSha256);
+ assert.equal(a.privateDevelopment.train.length,1);assert.equal(a.privateDevelopment.validation.length,1);
+ assert.equal(Object.hasOwn(a.privateDevelopment,"test"),false);
+ assert.equal(Object.hasOwn(a,"privateDevelopment"),true);
+ assert.equal(JSON.stringify(a).includes(f.groupId),false);
+ assert.equal(JSON.stringify(a).includes(held.groupId),false);
+ assert.throws(()=>previewOfflineConditionalResearchCandidate({...input,entries:[entries[0],entries[0]]}),/RESEARCH_READBACK_DUPLICATE_PACKET/);
+});
+test("P7-1 offline candidate executable verifies exact file and never prints source or held-out features",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"uv022-preview-"));
+ try{
+  const train=frag(20),testRow=frag(26),input=JSON.stringify({schema:"v39.uv022.p7-offline-candidate-input.v1",policy:cfg,
+   entries:[{bundle:solo(train,0),approvalSha256:h("preview train")},{bundle:solo(testRow,1),approvalSha256:h("preview test")}]});
+  const file=join(dir,"eligible.json");writeFileSync(file,input,{mode:0o600});
+  const env={...process.env,DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",AERODATABOX_API_KEY:"",RAPIDAPI_KEY:"",AERODATABOX_WEBHOOK_SECRET:""};
+  const args=["scripts/uv022-research-qa.mjs","--candidate-preview",file,h(input),researchDigest(cfg.review),target];
+  const result=spawnSync(process.execPath,args,{encoding:"utf8",env});
+  assert.equal(result.status,0,result.stderr);
+  const report=JSON.parse(result.stdout);
+  assert.equal(report.status,"P7_CONDITIONAL_OFFLINE_PREVIEW_NO_RELEASE");assert.equal(report.storageReadbackVerified,false);
+  assert.equal(report.heldOutTestRows,1);assert.equal(report.testPayloadReturned,false);
+  assert.equal(result.stdout.includes(testRow.groupId),false);
+  assert.equal(result.stdout.includes(train.packet.rows[0].releaseRowId),false);
+  const bad=spawnSync(process.execPath,[...args.slice(0,3),h("altered"),...args.slice(4)],{encoding:"utf8",env});
+  assert.equal(bad.status,2);assert.equal(bad.stdout,"");
+ }finally{rmSync(dir,{recursive:true,force:true})}
 });

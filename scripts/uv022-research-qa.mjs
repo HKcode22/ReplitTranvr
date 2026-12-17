@@ -2,12 +2,12 @@
 // No database, provider, release, raw-data export or model fitting.
 import {openSync,closeSync,fstatSync,readSync,constants} from "node:fs";
 import {createHash} from "node:crypto";
-import {loadPacketBPolicy,auditCanonicalResearch} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,auditCanonicalResearch,previewOfflineConditionalResearchCandidate} from "../server/collection/packet.mjs";
 const need=x=>{if(!x)throw Error("UV022_RESEARCH_QA_REFUSED")};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 try{
  const [mode,path,fileSha,reviewSha,targetSha]=process.argv.slice(2);
- need(process.argv.length===7&&mode==="--offline"&&path&&[fileSha,reviewSha,targetSha].every(sha));
+ need(process.argv.length===7&&["--offline","--candidate-preview"].includes(mode)&&path&&[fileSha,reviewSha,targetSha].every(sha));
  need(!["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY","RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET"].some(k=>process.env[k]));
  const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
  let bytes;
@@ -19,7 +19,9 @@ try{
  }finally{closeSync(fd)}
  need(createHash("sha256").update(bytes).digest("hex")===fileSha);
  const x=JSON.parse(bytes);
- need(x&&Object.keys(x).sort().join("|")==="bundles|fragments|policy|schema"&&x.schema==="v39.uv022.p7-offline-qa-input.v1");
- const policy=loadPacketBPolicy(x.policy,reviewSha);
- console.log(JSON.stringify(auditCanonicalResearch({policy,fragments:x.fragments,bundles:x.bundles,conditionalPolicySha256:targetSha,observedAtUtc:new Date().toISOString()})));
+ const normal=mode==="--offline";
+ need(x&&Object.keys(x).sort().join("|")===(normal?"bundles|fragments|policy|schema":"entries|policy|schema")&&x.schema===(normal?"v39.uv022.p7-offline-qa-input.v1":"v39.uv022.p7-offline-candidate-input.v1"));
+ const policy=loadPacketBPolicy(x.policy,reviewSha),observedAtUtc=new Date().toISOString();
+ const result=normal?auditCanonicalResearch({policy,fragments:x.fragments,bundles:x.bundles,conditionalPolicySha256:targetSha,observedAtUtc}):previewOfflineConditionalResearchCandidate({policy,entries:x.entries,conditionalPolicySha256:targetSha,observedAtUtc});
+ console.log(JSON.stringify(result));
 }catch{console.error("UV022_RESEARCH_QA_REFUSED_NO_RELEASE");process.exitCode=2}

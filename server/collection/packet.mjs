@@ -658,6 +658,20 @@ export async function prepareRetainedConditionalResearchCandidate({reader,policy
  return out;
 }
 
+// Offline-only P7-1 candidate exercise. Uses the same candidate compiler as
+// the restricted retained-readback path, but explicitly cannot certify DB
+// custody, field parity, rights, training or release. The held-out test
+// payload and manifest remain private/non-enumerable in the returned object.
+export function previewOfflineConditionalResearchCandidate({policy,entries,conditionalPolicySha256,observedAtUtc}){
+ const selected=selectRetainedConditionalEntries(policy,entries,conditionalPolicySha256);
+ const candidate=prepareConditionalCandidate(policy,selected,conditionalPolicySha256,observedAtUtc);
+ const out={...candidate,status:"P7_CONDITIONAL_OFFLINE_PREVIEW_NO_RELEASE",storageReadbackVerified:false,
+  independentScientificAcceptance:false,datasetReleaseAuthorized:false,trainingAuthorized:false,offlineOnly:true};
+ Object.defineProperties(out,{privateDevelopment:{value:candidate.privateDevelopment,enumerable:false},
+  privateReviewManifest:{value:candidate.privateReviewManifest,enumerable:false}});
+ return Object.freeze(out);
+}
+
 // P7-0 selected-scope inventory. Read independent retained PRE and outcome
 // bytes using only their existing readers, never operational source/link
 // tables. Missing exact pins remain explicit, and verified partial rows
