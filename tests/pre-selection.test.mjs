@@ -182,3 +182,25 @@ test("F026/S014: independently signed NOAA wind can feed the existing reviewed P
  }}),/FIELD_SCOPE/);
 
 });
+
+test("F026/F048/S005: malformed optional accessor peers cannot veto a valid independent T-6 FIDS or NOAA observation",()=>{
+ let getterCalls=0;
+ const hostile={};
+ Object.defineProperty(hostile,"field",{enumerable:true,get(){getterCalls++;throw Error("untrusted optional getter")}});
+ const poisoned=weather("origin_metar_wind_kt",99,now-5000,"poisoned");
+ Object.defineProperty(poisoned,"value",{enumerable:true,get(){getterCalls++;throw Error("untrusted value getter")}});
+ const hidden=weather("origin_metar_wind_kt",99,now-5000,"hidden");
+ Object.defineProperty(hidden,"sourceBytes",{value:"raw",enumerable:false});
+ const symbol={...weather("origin_metar_wind_kt",99,now-5000,"symbol"),[Symbol("source")]:"raw"};
+ const inherited=Object.assign(Object.create({rawProvider:true}),weather("origin_metar_wind_kt",99,now-5000,"foreign-prototype"));
+ const healthy=weather("origin_metar_wind_kt",12,now-10000,"independent-good");
+ const r=selectBoundPreFeatures({...input,supplemental:[hostile,poisoned,hidden,symbol,inherited,healthy]});
+ assert.equal(getterCalls,0);
+ assert.equal(r.features.find(f=>f.featureName==="origin_icao").value,"WSSS");
+ assert.equal(r.features.find(f=>f.featureName==="origin_metar_wind_kt").value,12);
+ assert.equal(r.diagnostics.origin_metar_wind_kt,"OBSERVED_AS_OF");
+ const allBad=selectBoundPreFeatures({...input,supplemental:[hostile,poisoned,hidden,symbol,inherited]});
+ assert.equal(allBad.features.find(f=>f.featureName==="origin_icao").value,"WSSS");
+ assert.equal(allBad.features.find(f=>f.featureName==="origin_metar_wind_kt").value,null);
+ assert.equal(getterCalls,0);
+});

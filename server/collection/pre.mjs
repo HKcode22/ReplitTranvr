@@ -198,6 +198,19 @@ const timestampFields=new Set(["scheduled_arrival_utc","provider_revised_departu
 const fidsNames=FEATURE_NAMES.slice(0,6);
 const utcMs=x=>{const t=typeof x==="string"?Date.parse(x):NaN;return Number.isFinite(t)&&new Date(t).toISOString()===x?t:null;};
 const scalar=x=>x===null||typeof x==="string"||typeof x==="boolean"||typeof x==="number"&&Number.isFinite(x);
+ // Optional sources are not allowed to inject execution capabilities through
+ // getters, hidden fields, symbols, inherited rows or mutable handoff objects.
+ // Refuse the local optional observation, never an independent FIDS PRE.
+const snapshotOptionalObservation=entry=>{
+ try{
+  if(!entry||typeof entry!=="object"||Array.isArray(entry)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(entry)))return null;
+  const keys=Reflect.ownKeys(entry),descriptors=Object.getOwnPropertyDescriptors(entry);
+  if(keys.length>32||keys.some(k=>typeof k!=="string"||
+     descriptors[k]?.enumerable!==true||!Object.hasOwn(descriptors[k],"value")))return null;
+  return Object.freeze(Object.fromEntries(keys.map(k=>[k,descriptors[k].value])));
+ }catch{return null}
+};
 export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cutoffUtc,issuedAtUtc,sourceDraft,sourceRecordId,supplemental=[]}){
  const t=utcMs(selectedNativeTUtc),cutoff=utcMs(cutoffUtc),issued=utcMs(issuedAtUtc);
  if(typeof memberKey!=="string"||!memberKey||!Object.hasOwn(offsets,horizon)||t===null||cutoff===null||issued===null||t-cutoff!==offsets[horizon]||issued>=cutoff||!sourceDraft||sourceDraft.memberKey!==memberKey||!["MATCHED_TEMPORARY_FIELD_DRAFT","MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT"].includes(sourceDraft.status)||!sha.test(sourceRecordId??"")||!Array.isArray(supplemental)||supplemental.length>512)throw Error("PRE_SELECTED_SOURCE_SCOPE");
@@ -216,8 +229,10 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   if(!scalar(value)||value===null){diagnostics[field]="SOURCE_VALUE_MISSING";continue;}
   candidates.get(field).push({value,source:"AERODATABOX_FIDS",sourceVersion:sourceRecordId,at:e.availableMs});
  }
- for(const x of supplemental){
-  const field=x?.field;
+ for(const candidate of supplemental){
+  const x=snapshotOptionalObservation(candidate);
+  if(!x)continue;
+  const field=x.field;
   if(!FEATURE_NAMES.includes(field)||fidsNames.includes(field))continue;
   if(x.memberKey!==memberKey||x.source!==PRE_FEATURE_SOURCES[field]||typeof x.sourceRecordId!=="string"||x.sourceRecordId.length<5||x.sourceRecordId.length>200||!scalar(x.value)){diagnostics[field]="SOURCE_SCOPE_INVALID";continue;}
   const at=utcMs(x.availableAtUtc),observed=x.observedAtUtc===null?null:utcMs(x.observedAtUtc);
