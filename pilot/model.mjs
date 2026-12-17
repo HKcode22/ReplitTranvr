@@ -1,0 +1,171 @@
+// Public-BTS pilot model. This is NOT Phase-6B T-6h model parity.
+import { createReadStream } from 'node:fs';
+import { createHash } from 'node:crypto';
+import readline from 'node:readline';
+
+export const MODEL_SCHEMA = 'travnr-public-bts-static-v1';
+export const DIMENSIONS = 8192;
+const DAY_MS = 86400000;
+
+export function csvFields(line) {
+  const out = []; let field = ''; let quoted = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (quoted && line[i + 1] === '"') { field += '"'; i++; }
+      else quoted = !quoted;
+    } else if (ch === ',' && !quoted) { out.push(field); field = ''; }
+    else field += ch;
+  }
+  if (quoted) throw new Error('Malformed CSV: unclosed quoted field');
+  out.push(field);
+  return out;
+}
+function value(r, ...aliases) {
+  for (const alias of aliases) {
+    const s = r[alias.toLowerCase()];
+    if (s !== undefined && s !== null && String(s).trim() !== '') return String(s).trim();
+  }
+  return '';
+}
+function binary(s) {
+  if (s === '1' || s === '1.0') return 1;
+  if (s === '0' || s === '0.0') return 0;
+  return null;
+}
+export function normalizeFlight(raw) {
+  const r = Object.fromEntries(Object.entries(raw).map(([k,v]) => [k.toLowerCase(),v]));
+  const flightDate = value(r,'FlightDate','flight_date');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(flightDate) || Number.isNaN(Date.parse(flightDate + 'T00:00:00Z')))
+    return null;
+  const carrier = value(r,'Reporting_Airline','UniqueCarrier','OperatingCarrier').toUpperCase();
+  const origin = value(r,'Origin').toUpperCase(), dest = value(r,'Dest','Destination').toUpperCase();
+  if (!carrier || !origin || !dest) return null;
+  const t = value(r,'CRSDepTime','scheduled_departure_local_hhmm').padStart(4,'0');
+  const hh = Number(t.slice(0,-2)), mm = Number(t.slice(-2));
+  if (!/^\d{4}$/.test(t) || hh > 23 || mm > 59) return null;
+  const distance = Number(value(r,'Distance'));
+  const cancel = binary(value(r,'Cancelled'));
+  const dep15 = binary(value(r,'DepDel15'));
+  const depDelay = Number(value(r,'DepDelay'));
+  // Cancellation is a distinct outcome. The *pilot* target is a composite
+  // disruption proxy: cancelled OR gate-departure delay >= 15 minutes.
+  // Missing outcomes are NEVER converted to on-time negatives.
+  let label = null;
+  if (cancel === 1) label = 1;
+  else if (dep15 !== null) label = dep15;
+  else if (value(r,'DepDelay') !== '' && Number.isFinite(depDelay)) label = Number(depDelay >= 15);
+  const day = new Date(flightDate + 'T00:00:00Z');
+  const dow = day.getUTCDay();
+  const month = day.getUTCMonth() + 1;
+  const tokens = [
+    'carrier:' + carrier, 'origin:' + origin, 'dest:' + dest,
+    'route:' + origin + '-' + dest, 'month:' + month,
+    'dow:' + dow, 'hour:' + hh, 'hourbin:' + Math.floor(hh/4),
+    'distancebin:' + (Number.isFinite(distance) && distance >= 0 ? Math.floor(distance/250) : 'missing'),
+  ];
+  const identity = [flightDate,carrier,value(r,'Flight_Number_Reporting_Airline','FlightNum','Flight_Number'),origin,dest,t].join('|');
+  return { flightDate, identity, tokens, label, cancelled:cancel, delay15:dep15 };
+}
+export function fnv32(str) {
+  let h=2166136261;
+  for(let i=0;i<str.length;i++) {h^=str.charCodeAt(i);h=Math.imul(h,16777619);}
+  return h>>>0;
+}
+export function indexes(tokens) {
+  return [0, ...tokens.map(t => 1 + fnv32(t) % (DIMENSIONS-1))];
+}
+export function probability(weights,tokens) {
+  const ix=indexes(tokens);
+  let z=0; for(const i of ix) z+=weights[i]||0;
+  return 1/(1+Math.exp(-Math.max(-30,Math.min(30,z))));
+}
+export function datePartitions(rows) {
+  const dates=[...new Set(rows.map(r=>r.flightDate))].sort();
+  if (dates.length < 31) throw new Error('Need >=31 distinct flight dates for the 20/5/6-like chronological pilot split');
+  const first=Math.floor(dates.length*20/31), second=Math.floor(dates.length*25/31);
+  const assignment=new Map(dates.map((d,i)=>[d,i<first?'train':i<second?'validation':'test']));
+  return { assignment, boundaries:{trainEnd:dates[first-1],validationStart:dates[first],validationEnd:dates[second-1],testStart:dates[second],days:dates.length} };
+}
+function seeded(seed=123456789) {
+  let x=seed>>>0; return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;};
+}
+export function fit(rows,{epochs=5}={}) {
+  const weights=new Float64Array(DIMENSIONS), rng=seeded();
+  const order=rows.map((_,i)=>i);
+  if(!rows.some(r=>r.label===0)||!rows.some(r=>r.label===1))
+    throw new Error('Training partition needs both observed outcome classes');
+  for(let ep=0;ep<epochs;ep++) {
+    for(let i=order.length-1;i>0;i--) {const j=Math.floor(rng()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
+    const rate=0.09/Math.sqrt(ep+1);
+    for(const k of order) {
+      const row=rows[k], ix=indexes(row.tokens), p=probability(weights,row.tokens), delta=row.label-p;
+      for(const feature of ix) weights[feature]+=rate*(delta-0.0001*weights[feature]);
+    }
+  }
+  return Array.from(weights);
+}
+export function evaluate(rows,weights) {
+  let loss=0, brier=0, correct=0, positives=0;
+  const pairs=[];
+  for(const r of rows) {
+    const p=probability(weights,r.tokens);
+    loss-=r.label*Math.log(Math.max(p,1e-12))+(1-r.label)*Math.log(Math.max(1-p,1e-12));
+    brier+=(p-r.label)**2;correct+=Number((p>=0.5)===Boolean(r.label));
+    positives+=r.label; pairs.push({p,y:r.label});
+  }
+  if(!rows.length) throw new Error('Evaluation partition empty');
+  pairs.sort((a,b)=>b.p-a.p);
+  let tp=0, fp=0, ap=0, aucWins=0;
+  for(const p of pairs) {if(p.y){tp++;ap+=tp/(tp+fp);}else fp++;}
+  // Mann-Whitney AUC, grouping tied predictions.
+  let negBelow=0, wins=0;
+  for(let i=pairs.length-1;i>=0;) {
+    let j=i, pos=0,neg=0;
+    while(j>=0&&pairs[j].p===pairs[i].p) {if(pairs[j].y)pos++;else neg++;j--;}
+    wins+=pos*(negBelow+neg/2);negBelow+=neg;i=j;
+  }
+  const n=rows.length;
+  return { rows:n, positives, prevalence:positives/n, brier:brier/n, logLoss:loss/n, accuracy05:correct/n,
+    rocAuc:positives&&positives<n?wins/(positives*(n-positives)):null,
+    averagePrecision:positives?ap/positives:null };
+}
+export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}) {
+  if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
+  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0;
+  const manifests=[];
+  for(const path of paths) {
+    const sha=createHash('sha256');
+    for await (const chunk of createReadStream(path)) sha.update(chunk);
+    const input=createReadStream(path);
+    const lines=readline.createInterface({input,crlfDelay:Infinity});
+    let headers=null, fileLines=0;
+    for await (const line of lines) {
+      if(!headers) {headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());continue;}
+      if(!line.trim())continue;
+      fileLines++;
+      const fields=csvFields(line);
+      const raw=Object.fromEntries(headers.map((h,i)=>[h,fields[i]||'']));
+      const row=normalizeFlight(raw);
+      parsed++;
+      if(!row){excluded++;continue;}
+      if(row.label===null){unlabeled++;continue;}
+      // Uniform deterministic reservoir across ALL provided dates/files;
+      // a cap does not silently favor the earliest month.
+      if(rng()>sampleFraction)continue;
+      seen++;
+      if(rows.length<maxRows) rows.push(row);
+      else {const ix=Math.floor(rng()*seen);if(ix<maxRows) rows[ix]=row;}
+    }
+    manifests.push({filename:path,sha256:sha.digest('hex'),rawRows:fileLines});
+  }
+  const dedup=new Map();let conflictingIdentities=0;
+  for(const row of rows) {
+    const prior=dedup.get(row.identity);
+    if(prior&&prior.label!==row.label) {dedup.set(row.identity,null);conflictingIdentities++;}
+    else if(!dedup.has(row.identity))dedup.set(row.identity,row);
+  }
+  return {rows:[...dedup.values()].filter(Boolean),
+    audit:{parsed,excluded,unlabeled,sampledBeforeDedup:rows.length,conflictingIdentities},
+    sources:manifests};
+}

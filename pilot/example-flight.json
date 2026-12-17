@@ -1,0 +1,10 @@
+{
+  "FlightDate": "2026-12-17",
+  "Reporting_Airline": "AA",
+  "Origin": "STL",
+  "Dest": "BOS",
+  "CRSDepTime": "0615",
+  "Distance": "1031",
+  "waiverVerified": false,
+  "proposedCarrier": "DL"
+}
