@@ -32,7 +32,7 @@ test("F026/S019: existing WEATHER lane verifies one reviewed METAR original, wit
  const signal=config.signal,weather={intervalMs:60000,
   createTick:()=>createReviewedNoaaWeatherTick(config)};
  const runtime=assembleProductionRuntime({weather,signal});
- assert.equal(runtime.readiness.WEATHER,"READY");
+ assert.equal(runtime.readiness.WEATHER,"ASSEMBLED_NOT_COMMISSIONED");
  const result=await runOneWakeLanes({lanes:runtime.lanes,signal});
  assert.equal(result.lanes.WEATHER.status,"WEATHER_ORIGINAL_VERIFIED");
  assert.equal(result.lanes.WEATHER.verified,1);assert.equal(result.lanes.WEATHER.providerCalls,1);
