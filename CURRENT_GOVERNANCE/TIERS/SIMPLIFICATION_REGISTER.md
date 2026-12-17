@@ -834,3 +834,7 @@ Keep the single existing primary-completion in-memory fence and primary-authoriz
 ### December 16 Pacific — S005/S014/S019 source census and shared POST route projection
 
 Use a single bounded optional-source counting path, not a second missingness table, monitoring job, scraper, signer or data collection loop. Existing PRE member-level counters remain unchanged while a separate zero-to-four source-failure aggregate makes NOAA/ADS-B/history missingness visible and honest. The existing independently signed Packet B writer still decides field rights and as-of eligibility. Reuse one `snapshotReviewedPostRouteRows` for both present POST acquisition and separate read-only recovery, eliminating duplicated unsafe `Array.from` all-peer rejection behavior. Keep SOURCE/PRE/POST, retention, C+D owner and Amendment E's physical-versus-conditional outcome distinctions separate; neither improvement adds a provider request, database role, migration or automatic release.
+
+### December 16 Pacific — S019/F042 one shared source-safe route projection, no all-page veto
+
+The previous all-page sparse POST test fixture is now aligned with the single shared bounded `snapshotReviewedPostRouteRows` used by acquisition and recovery. Malformed selected peers are locally rejected; only a globally unparseable/oversized page remains `POST_SELECTION_INVALID`. No duplicate route scanner, retry path, fallback, additional POST DB reader or paid GET was introduced. One consolidated CI batch will rerun the exact-head test and three independent offline jobs.
