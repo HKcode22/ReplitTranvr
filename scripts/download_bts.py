@@ -1,44 +1,148 @@
 #!/usr/bin/env python3
-"""Download official monthly BTS Reporting Carrier performance ZIPs.
-No paid API, no credentials, and no external Python packages.
-Data stays outside the git repo; verify rights and redistribution before sharing.
+"""Reproducible, bounded downloader for official BTS monthly flight-level CSV archives.
+
+The files are kept LOCAL in pilot-data, NOT stored in PostgreSQL, committed to Git,
+or uploaded as GitHub Actions artifacts. Standard-library only, no provider key.
 """
+from __future__ import annotations
 import argparse
+import hashlib
 import io
+import json
 import pathlib
 import shutil
+import time
+import urllib.error
 import urllib.request
 import zipfile
+from datetime import date, datetime, timezone
 
 BASE = "https://transtats.bts.gov/PREZIP/"
 PREFIX = "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_"
 MAX_ZIP = 120 * 1024 * 1024
 MAX_CSV = 800 * 1024 * 1024
 
-def fetch(year: int, month: int, out: pathlib.Path) -> pathlib.Path:
+
+def months_inclusive(start: str, end: str):
+    """Produce calendar months, not implicit forecasts of unpublished BTS data."""
+    def decode(text):
+        year, month = map(int, text.split("-"))
+        date(year, month, 1)
+        return year, month
+    a = decode(start)
+    b = decode(end)
+    if a > b:
+        raise ValueError("start must be <= end")
+    if (b[0] - a[0]) * 12 + (b[1] - a[1]) >= 48:
+        raise ValueError("At most 48 monthly archives per bounded run")
+    year, month = a
+    while (year, month) <= b:
+        yield (year, month)
+        if month == 12:
+            year, month = year + 1, 1
+        else:
+            month += 1
+
+
+def sha_file(path: pathlib.Path):
+    digest = hashlib.sha256()
+    with path.open("rb") as source:
+        for chunk in iter(lambda: source.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def fetch(year: int, month: int, out: pathlib.Path):
     if not (1987 <= year <= 2100 and 1 <= month <= 12):
-        raise ValueError("Invalid year/month")
-    name = f"{PREFIX}{year}_{month}.zip"
-    request = urllib.request.Request(BASE + name, headers={"User-Agent": "TravnrPilot/0.1 public-data research"})
-    with urllib.request.urlopen(request, timeout=80) as response:
-        blob = response.read(MAX_ZIP + 1)
-    if len(blob) > MAX_ZIP:
-        raise ValueError("ZIP larger than allowed safety limit")
-    with zipfile.ZipFile(io.BytesIO(blob)) as archive:
-        candidates = [i for i in archive.infolist() if i.filename.lower().endswith(".csv") and not i.is_dir()]
-        if len(candidates) != 1 or candidates[0].file_size > MAX_CSV:
-            raise ValueError("Unexpected CSV layout or uncompressed size")
-        out.mkdir(parents=True, exist_ok=True)
+        raise ValueError("Invalid month")
+    filename = f"{PREFIX}{year}_{month}.zip"
+    url = BASE + filename
+    request = urllib.request.Request(url, headers={"User-Agent": "TravnrPilot/0.2 BTS research"})
+    error = None
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=90) as response:
+                data = response.read(MAX_ZIP + 1)
+            if len(data) > MAX_ZIP:
+                raise ValueError("BTS ZIP exceeded bounded download size")
+            with zipfile.ZipFile(io.BytesIO(data)) as archive:
+                csvs = [x for x in archive.infolist()
+                        if x.filename.lower().endswith(".csv") and not x.is_dir()]
+                if len(csvs) != 1 or csvs[0].file_size > MAX_CSV:
+                    raise ValueError("BTS ZIP missing unique valid-sized CSV")
+                if not archive.testzip() is None:
+                    raise ValueError("Invalid ZIP checksum")
+                out.mkdir(parents=True, exist_ok=True)
+                target = out / f"bts_{year}_{month:02d}.csv"
+                tmp = target.with_suffix(".csv.part")
+                try:
+                    with archive.open(csvs[0]) as original, tmp.open("wb") as output:
+                        shutil.copyfileobj(original, output, length=1024 * 1024)
+                    tmp.replace(target)
+                finally:
+                    tmp.unlink(missing_ok=True)
+            return {
+                "month": f"{year}-{month:02d}", "source_url": url,
+                "zip_sha256": hashlib.sha256(data).hexdigest(),
+                "csv_file": target.name, "csv_sha256": sha_file(target),
+                "csv_size_bytes": target.stat().st_size,
+            }
+        except (OSError, urllib.error.HTTPError, urllib.error.URLError, zipfile.BadZipFile, TimeoutError) as exc:
+            error = exc
+            if attempt < 2:
+                time.sleep(2 * (attempt + 1))
+    raise RuntimeError(f"Download failed for {year}-{month:02d}: {error}") from error
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--start", help="First month YYYY-MM, inclusive")
+    parser.add_argument("--end", help="Last already-published month YYYY-MM, inclusive")
+    parser.add_argument("--year", type=int, default=2026, help="Legacy single-year mode")
+    parser.add_argument("--months", type=int, nargs="+", default=[6, 7, 8, 9, 10],
+                        help="Legacy single-year mode")
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("pilot-data"))
+    parser.add_argument("--list-months", action="store_true", help="Print planned months without downloading")
+    args = parser.parse_args()
+    if bool(args.start) != bool(args.end):
+        parser.error("--start and --end must be supplied together")
+    selected = list(months_inclusive(args.start, args.end)) if args.start else [
+        (args.year, month) for month in args.months
+    ]
+    if args.list_months:
+        print("\n".join(f"{year}-{month:02d}" for year, month in selected))
+        return
+    out = args.out
+    out.mkdir(parents=True, exist_ok=True)
+    manifest_path = out / "download-manifest.json"
+    old = {}
+    if manifest_path.is_file():
+        old = {x["month"]: x for x in json.loads(manifest_path.read_text()).get("sources", [])}
+    sources = []
+    for year, month in selected:
+        key = f"{year}-{month:02d}"
         target = out / f"bts_{year}_{month:02d}.csv"
-        with archive.open(candidates[0]) as source, target.open("wb") as dest:
-            shutil.copyfileobj(source, dest)
-    print(target)
-    return target
+        entry = old.get(key)
+        if entry and target.is_file() and entry.get("csv_size_bytes") == target.stat().st_size \
+                and entry.get("csv_sha256") == sha_file(target):
+            print(f"VERIFIED_CACHE {key}: {target}", flush=True)
+            sources.append(entry)
+        else:
+            result = fetch(year, month, out)
+            print(f"DOWNLOADED {key}: {target}", flush=True)
+            sources.append(result)
+        # Write metadata atomically after every confirmed month, allowing verified resume.
+        tmp = manifest_path.with_suffix(".json.part")
+        tmp.write_text(json.dumps({
+            "schema": "travnr-bts-official-source-manifest-v1",
+            "updated_at_utc": datetime.now(timezone.utc).isoformat(),
+            "source": BASE, "sources": sorted(sources + [
+                x for k, x in old.items() if k not in {s["month"] for s in sources}
+            ], key=lambda x: x["month"])
+        }, indent=2) + "\n")
+        tmp.replace(manifest_path)
+    print(f"BTS_SOURCE_MANIFEST={manifest_path} VERIFIED_MONTHS={len(selected)}")
+
 
 if __name__ == "__main__":
-    p = argparse.ArgumentParser()
-    p.add_argument("--year",type=int,default=2026)
-    p.add_argument("--months",type=int,nargs="+",default=[7,8,9,10])
-    p.add_argument("--out",type=pathlib.Path,default=pathlib.Path("pilot-data"))
-    a = p.parse_args()
-    for m in a.months: fetch(a.year,m,a.out)
+    main()
