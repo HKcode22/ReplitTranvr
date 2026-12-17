@@ -130,3 +130,16 @@ test("F042/S039: inherited or accessor-bearing POST refs cannot initiate review 
  }
  assert.equal(reviews,0);assert.equal(writes,0);
 });
+
+test("F042/F048/W075: hostile POST commit acknowledgement is unknown, never executed or replayed",async()=>{
+ let getters=0,writes=0,readbacks=0;
+ const ack={};
+ Object.defineProperty(ack,"status",{enumerable:true,get(){getters++;return "COMMITTED"}});
+ const x=await settleConditionalPostOnce(ref,port({
+  commitReviewedPostOnce:async()=>{writes++;return ack},
+  readIndependentPost:async()=>{readbacks++;return original}
+ }));
+ assert.equal(x.status,"POST_COMMIT_UNKNOWN_NO_REPLAY");
+ assert.equal(x.verified,false);
+ assert.equal(getters,0);assert.equal(writes,1);assert.equal(readbacks,0);
+});

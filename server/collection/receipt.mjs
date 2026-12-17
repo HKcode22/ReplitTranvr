@@ -106,3 +106,21 @@ export function snapshotReportTelemetry(value){
   return result;
  }catch{return invalid()}
 }
+
+// Restricted mutation acknowledgements are post-attempt evidence. Never
+// execute accessor/proxy status or packet-id properties after a database
+// command may have committed. Malformed is UNKNOWN_NO_REPLAY; do not retry.
+export function snapshotMutationAck(value){
+ try{
+  if(!value||typeof value!=="object"||Array.isArray(value)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(value)))return null;
+  const ds=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(ds);
+  if(keys.length>64||keys.some(k=>typeof k!=="string"||
+    !ds[k].enumerable||!Object.hasOwn(ds[k],"value")))return null;
+  const status=ds.status?.value;
+  if(typeof status!=="string"||!/^[A-Z][A-Z0-9_]{0,95}$/.test(status))return null;
+  const packetId=ds.packetId?.value;
+  if(packetId!==undefined&&packetId!==null&&typeof packetId!=="string")return null;
+  return Object.freeze({status,packetId});
+ }catch{return null}
+}

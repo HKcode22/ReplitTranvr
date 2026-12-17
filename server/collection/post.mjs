@@ -1,6 +1,7 @@
 // Detached conditional schedule-revision settlement, not physical gate-out.
 // Actual authorization, raw parsing and rights/clock fences belong to the
 // independent restricted database/transport adapters. No extra paid request.
+import {snapshotMutationAck} from "./receipt.mjs";
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 function exactOutcome(x){
  // A conditional target must be an exact ordinary JSON value. Accessor,
@@ -56,11 +57,12 @@ async function reviewedPost(ref,port,readbackOnly){
  if(readbackOnly)return verifyConditionalPost(ref,port,reviewed);
  let ack;
  try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
- if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ack?.status))return {status:ack.status,verified:false};
+ const ackView=snapshotMutationAck(ack);
+ if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ackView?.status))return {status:ackView.status,verified:false};
  // A durable exact pending outcome may survive a lost commit acknowledgement.
  // The database returns this status without issuing a second write. A new
  // process can independently verify it while its reviewed custody is live.
- if(!["COMMITTED","COMMITTED_PENDING_READBACK"].includes(ack?.status))return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ if(!["COMMITTED","COMMITTED_PENDING_READBACK"].includes(ackView?.status))return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
  return verifyConditionalPost(ref,port,reviewed);
 }
 async function verifyConditionalPost(ref,port,expected){

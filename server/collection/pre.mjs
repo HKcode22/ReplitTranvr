@@ -2,6 +2,7 @@
 // production permission or invented label. The independent reviewer supplies
 // authenticated field evidence and a pinned, prospectively approved dictionary.
 import {createHash,createPublicKey,verify} from "node:crypto";
+import {snapshotMutationAck} from "./receipt.mjs";
 export const FEATURE_NAMES=Object.freeze([
  "origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc",
  "provider_revised_departure_utc","reported_pre_departure_status",
@@ -178,9 +179,10 @@ export async function preserveReviewedPreOnce(ref,port){
  }catch{return {status:"PRE_REVIEW_INVALID",verified:false}}
  let ack;
  try{ack=await port.commitReviewedPreOnce(ref)}catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
- if(holds.has(ack?.status))return {status:ack.status,verified:false};
- if(ack?.status!=="COMMITTED"||!uuid.test(ack.packetId??""))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
- return verifyCommittedPre(ref,port,ack.packetId,expectedCanonical);
+ const ackView=snapshotMutationAck(ack);
+ if(holds.has(ackView?.status))return {status:ackView.status,verified:false};
+ if(ackView?.status!=="COMMITTED"||!uuid.test(ackView.packetId??""))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ return verifyCommittedPre(ref,port,ackView.packetId,expectedCanonical);
 }
 async function verifyCommittedPre(ref,port,packetId,expectedCanonical){
  let read;

@@ -293,3 +293,19 @@ test("F026/F048/S014: Packet B rejects optional accessors or inherited evidence 
  assert.deepEqual(valid.packet.featureValues,{origin_metar_visibility_m:16000,origin_metar_wind_kt:0});
  assert.equal(valid.packet.labelState,"not_due");
 });
+
+test("F026/F048/W065: unsafe PRE acknowledgement never invokes getters or repeats an attempted write",async()=>{
+ let getters=0,writes=0,readbacks=0;
+ for(const key of ["status","packetId"]){
+  const ack={status:"COMMITTED",packetId:id};
+  Object.defineProperty(ack,key,{enumerable:true,get(){getters++;throw Error("unsafe postcommit getter")}});
+  const {port}=ports({
+   commitReviewedPreOnce:async()=>{writes++;return ack},
+   readIndependentPre:async()=>{readbacks++;throw Error("must not run")}
+  });
+  const result=await preserveReviewedPreOnce(ref,port);
+  assert.equal(result.status,"PRE_COMMIT_UNKNOWN_NO_REPLAY");
+  assert.equal(result.verified,false);
+ }
+ assert.equal(getters,0);assert.equal(writes,2);assert.equal(readbacks,0);
+});
