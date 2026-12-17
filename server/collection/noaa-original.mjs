@@ -13,7 +13,10 @@ export async function acquireReviewedNoaaOriginalOnce({
  const need=(v,s)=>{if(!v)throw Error('UV022_'+product+'_'+s)};
  need((product==='TAF'||product==='METAR')&&plan&&scalar(plan)&&icao.test(plan.airportIcao??"")&&
   sha.test(plan.manifestSha256??"")&&sha.test(plan.rightsSha256??"")&&
-  sha.test(plan.requestSha256??"")&&(product!=="METAR"||plan.sourceKind==="NOAA_METAR")&&typeof authenticateReviewedPlan==="function"&&
+  sha.test(plan.requestSha256??"")&&
+  (product==="METAR"?plan.sourceKind==="NOAA_METAR":
+   plan.sourceKind===undefined||plan.sourceKind==="NOAA_TAF")&&
+  typeof authenticateReviewedPlan==="function"&&
   typeof admitOriginalOnce==="function"&&typeof persistExactOriginal==="function"&&
   typeof readBackExactOriginal==="function"&&typeof requestImpl==="function"&&
   typeof signal?.aborted==="boolean"&&Number.isSafeInteger(maxBytes)&&maxBytes>=128&&maxBytes<=1000000&&

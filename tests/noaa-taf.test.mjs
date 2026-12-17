@@ -168,3 +168,18 @@ test("F048/S040: NOAA TAF 503 is failed source, not normal empty weather",async(
  assert.equal(out.status,"TAF_HTTP_FAILURE_NO_REPLAY");
  assert.equal(out.httpStatus,503);assert.equal(out.databaseWrites,0);assert.equal(requests,1);
 });
+
+test("F048/S005: a METAR-signed source plan cannot be used to issue a TAF original",async()=>{
+ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",manifestSha256:H("manifest"),
+  rightsSha256:H("rights"),requestSha256:H("wrong NOAA product")};
+ let attempts=0;
+ await assert.rejects(acquireReviewedNoaaTafOriginalOnce({plan,
+  signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>{attempts++;return true},
+  admitOriginalOnce:async()=>{attempts++;return {status:"ADMITTED_ONE_GET"}},
+  persistExactOriginal:async()=>{attempts++},
+  readBackExactOriginal:async()=>{attempts++},
+  requestImpl:async()=>{attempts++;return new Response(null,{status:204})}
+ }),/UV022_TAF_ACQUISITION_SCOPE/);
+ assert.equal(attempts,0);
+});
