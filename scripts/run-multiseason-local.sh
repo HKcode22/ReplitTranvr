@@ -23,11 +23,11 @@ mkdir -p "$OUT"
 mapfile -t CSV_FILES < <(python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months | \
   awk -F- '{printf "pilot-data/bts_%s_%02d.csv\n",$1,$2}')
 if [ "${#CSV_FILES[@]}" = "0" ]; then echo "No planned months" >&2; exit 1; fi
-for f in ${CSV_FILES[@]}; do test -s "$f" || { echo "Missing source $f" >&2; exit 1; }; done
+for f in "${CSV_FILES[@]}"; do test -s "$f" || { echo "Missing source $f" >&2; exit 1; }; done
 node scripts/train.mjs --out "$OUT" \
   --sample 0.12 --max-rows 300000 \
   --train-through 2025-12-31 --validation-through 2026-06-30 \
-  ${CSV_FILES[@]}
+  "${CSV_FILES[@]}"
 node scripts/report.mjs "$OUT/manifest.json" > "$OUT/report.md"
 echo "SAVED_MODEL=$PWD/$OUT/model.json"
 echo "SAVED_MANIFEST=$PWD/$OUT/manifest.json"
