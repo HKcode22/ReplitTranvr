@@ -83,12 +83,35 @@ export function probability(weights,tokens) {
   let z=0; for(const i of ix) z+=weights[i]||0;
   return 1/(1+Math.exp(-Math.max(-30,Math.min(30,z))));
 }
-export function datePartitions(rows) {
+export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
   const dates=[...new Set(rows.map(r=>r.flightDate))].sort();
-  if (dates.length < 31) throw new Error('Need >=31 distinct flight dates for the 20/5/6-like chronological pilot split');
-  const first=Math.floor(dates.length*20/31), second=Math.floor(dates.length*25/31);
-  const assignment=new Map(dates.map((d,i)=>[d,i<first?'train':i<second?'validation':'test']));
-  return { assignment, boundaries:{trainEnd:dates[first-1],validationStart:dates[first],validationEnd:dates[second-1],testStart:dates[second],days:dates.length} };
+  if(dates.length<31)throw new Error('Need at least 31 distinct flight dates');
+  const isDate=s=>typeof s==='string'&&/^\\d{4}-\\d{2}-\\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+'T00:00:00Z'));
+  let trainEnd,validationEnd;
+  let method;
+  if(trainThrough!==null||validationThrough!==null){
+    if(!isDate(trainThrough)||!isDate(validationThrough)||trainThrough>=validationThrough)
+      throw new Error('Fixed chronological cutoffs require valid ordered trainThrough and validationThrough YYYY-MM-DD');
+    trainEnd=trainThrough;validationEnd=validationThrough;
+    method='FIXED_PROSPECTIVE_CUTOFFS';
+  }else{
+    const first=Math.floor(dates.length*20/31),second=Math.floor(dates.length*25/31);
+    trainEnd=dates[first-1];validationEnd=dates[second-1];
+    method='LEGACY_DATE_FRACTION';
+  }
+  const assignment=new Map(dates.map(d=>[d,d<=trainEnd?'train':d<=validationEnd?'validation':'test']));
+  const train=dates.filter(d=>assignment.get(d)==='train');
+  const val=dates.filter(d=>assignment.get(d)==='validation');
+  const tst=dates.filter(d=>assignment.get(d)==='test');
+  if(train.length<21||val.length<7||tst.length<7)
+    throw new Error('Too few dates in one chronological partition; check complete months and cutoffs');
+  return {assignment,boundaries:{
+    method,trainThrough:trainEnd,validationThrough:validationEnd,
+    trainStart:train[0],trainEnd:train[train.length-1],
+    validationStart:val[0],validationEnd:val[val.length-1],
+    testStart:tst[0],testEnd:tst[tst.length-1],days:dates.length,
+    partitionDays:{train:train.length,validation:val.length,test:tst.length}
+  }};
 }
 function seeded(seed=123456789) {
   let x=seed>>>0; return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;};

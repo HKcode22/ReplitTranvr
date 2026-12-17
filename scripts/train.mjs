@@ -5,19 +5,21 @@ import { resolve,join } from 'node:path';
 import { MODEL_SCHEMA,DIMENSIONS,loadPublicCsv,datePartitions,fit,evaluate } from '../server/ml/model.mjs';
 import { validationAudit } from '../server/ml/audit.mjs';
 
-function usage(){throw new Error('Usage: node scripts/train.mjs --out DIR [--sample 0.2] [--max-rows 150000] [--unseal-test] FILE.csv [FILE2.csv ...]');}
-const args=process.argv.slice(2);let out=null,sample=.2,maxRows=150000,unseal=false;const csv=[];
+function usage(){throw new Error('Usage: node scripts/train.mjs --out DIR [--sample 0.2] [--max-rows 150000] [--train-through YYYY-MM-DD --validation-through YYYY-MM-DD] [--unseal-test] FILE.csv [FILE2.csv ...]');}
+const args=process.argv.slice(2);let out=null,sample=.2,maxRows=150000,unseal=false;let trainThrough=null,validationThrough=null;const csv=[];
 for(let i=0;i<args.length;i++){
  const a=args[i];
  if(a==='--out')out=args[++i];
  else if(a==='--sample')sample=Number(args[++i]);
  else if(a==='--max-rows')maxRows=Number(args[++i]);
  else if(a==='--unseal-test')unseal=true;
+ else if(a==='--train-through')trainThrough=args[++i];
+ else if(a==='--validation-through')validationThrough=args[++i];
  else if(a.startsWith('-'))usage();else csv.push(a);
 }
 if(!out||csv.length===0||!Number.isSafeInteger(maxRows)||maxRows<100)usage();
 const {rows,audit,sources}=await loadPublicCsv(csv,{sampleFraction:sample,maxRows});
-const {assignment,boundaries}=datePartitions(rows);
+const {assignment,boundaries}=datePartitions(rows,{trainThrough,validationThrough});
 const partitions={train:[],validation:[],test:[]};
 for(const row of rows)partitions[assignment.get(row.flightDate)].push(row);
 if(partitions.validation.length<2||partitions.train.length<20)throw new Error('Insufficient sampled rows: use more input months or higher --sample');
@@ -46,7 +48,7 @@ const manifest={
  features:['carrier','origin','destination','route','month','day of week','scheduled local departure hour','published distance bin'],
  excludedLeakyFeatures:['DepDelay','DepDel15','Cancelled','ActualDepTime','WheelsOff','DepTime','ArrDelay','postdeparture conditions'],
  asOfLimitation:'BTS published historical scheduled fields are not archived prediction-time snapshots',
- split:'Chronological dates; 20/31 train, 5/31 validation, 6/31 reserved test; all flights on a day in one split',
+ split:boundaries.method==='FIXED_PROSPECTIVE_CUTOFFS'?'Predeclared fixed UTC flight-date cutoffs (training/validation/sealed test)':'Legacy fractional 20:5:6 chronological dates; same-day groups never split',
  boundaries,
  // Protected test labels MUST NOT be disclosed merely by manifest generation.
  partitionCounts:{

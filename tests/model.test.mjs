@@ -77,3 +77,23 @@ test('ingestion rejects missing source columns before silently training',async()
   await assert.rejects(()=>loadPublicCsv([file],{sampleFraction:1}),/Duplicate BTS CSV columns/);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
+
+test('multi-year predeclared cutoffs keep whole calendar dates in one split',()=>{
+ const rows=[];
+ for(let year=2024;year<=2026;year++){
+  const last=year===2026?10:12;
+  for(let month=1;month<=last;month++){
+   for(let d=1;d<=28;d++) rows.push({flightDate:new Date(Date.UTC(year,month-1,d)).toISOString().slice(0,10)});
+  }
+ }
+ const {assignment,boundaries}=datePartitions(rows,{trainThrough:'2025-12-31',validationThrough:'2026-06-30'});
+ assert.equal(assignment.get('2024-01-01'),'train');
+ assert.equal(assignment.get('2025-12-28'),'train');
+ assert.equal(assignment.get('2026-01-01'),'validation');
+ assert.equal(assignment.get('2026-06-28'),'validation');
+ assert.equal(assignment.get('2026-07-01'),'test');
+ assert.equal(assignment.get('2026-10-28'),'test');
+ assert.equal(boundaries.method,'FIXED_PROSPECTIVE_CUTOFFS');
+ assert.equal(boundaries.partitionDays.test,112);
+ assert.throws(()=>datePartitions(rows,{trainThrough:'2026-07-01',validationThrough:'2025-01-01'}),/ordered/);
+});
