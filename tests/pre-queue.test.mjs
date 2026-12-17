@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -586,4 +586,45 @@ test("S008/S012/S019/F026: two leased PRE members cannot starve the remaining si
  assert.equal(r.horizonCounts["T-90m"].verified,2);
  assert.equal(r.status,"PRE_TICK_COMPLETE");
  assert.equal(r.providerCalls,0);
+});
+
+test("F026/F048/S014: optional PRE queue preserves valid METAR and TAF peers around a hostile array index",()=>{
+ let reads=0,iterators=0,filters=0;
+ const metar={field:"origin_metar_wind_kt",value:14,source:"NOAA_METAR",memberKey:"leg:reviewed"};
+ const taf={field:"origin_taf_flight_category",value:"IFR",source:"NOAA_TAF",memberKey:"leg:reviewed"};
+ const rows=[metar,null,taf];
+ Object.defineProperty(rows,"1",{configurable:true,enumerable:true,
+  get(){reads++;throw Error("optional row getter")}});
+ Object.defineProperty(rows,Symbol.iterator,{configurable:true,
+  get(){iterators++;throw Error("optional iterator getter")}});
+ Object.defineProperty(rows,"filter",{configurable:true,
+  get(){filters++;throw Error("optional array filter getter")}});
+ Object.defineProperty(rows,"unavailableSources",{configurable:true,
+  get(){reads++;throw Error("optional receipt count getter")}});
+ const got=captureReviewedPreSupplementalRows(rows,["origin_metar_wind_kt","origin_taf_flight_category"]);
+ assert.deepEqual(got.receipts.map(x=>x.field),["origin_metar_wind_kt","origin_taf_flight_category"]);
+ assert.equal(got.receipts[0].value,14);
+ assert.equal(got.receipts[1].value,"IFR");
+ assert.equal(got.unavailable,1);
+ assert.equal(reads+iterators+filters,0,"no getter may execute after optional source read");
+ assert.equal(Object.isFrozen(got.receipts),true);
+});
+
+test("F026/F048/S019: broken optional peer or oversized list never erases an independently reviewed sibling",()=>{
+ const okay={field:"origin_metar_visibility_m",value:1600,source:"NOAA_METAR"};
+ const invalid=new Proxy({field:"origin_metar_wind_kt"},{
+  ownKeys(){throw Error("malformed optional row")}
+ });
+ const good=captureReviewedPreSupplementalRows([invalid,okay],
+  ["origin_metar_wind_kt","origin_metar_visibility_m"]);
+ assert.equal(good.unavailable,1);
+ assert.equal(good.receipts.length,1);
+ assert.equal(good.receipts[0].field,"origin_metar_visibility_m");
+ assert.equal(captureReviewedPreSupplementalRows([okay],["origin_metar_visibility_m"]).unavailable,0);
+ assert.equal(captureReviewedPreSupplementalRows(new Array(49),["origin_metar_visibility_m"]).unavailable,1);
+ assert.equal(captureReviewedPreSupplementalRows(null,["origin_metar_visibility_m"]).receipts.length,0);
+ const getterTrap=new Proxy([okay],{get(){throw Error("array get forbidden")}});
+ const selection=captureReviewedPreSupplementalRows(getterTrap,["origin_metar_visibility_m"]);
+ assert.equal(selection.unavailable,0);
+ assert.equal(selection.receipts.length,1);
 });
