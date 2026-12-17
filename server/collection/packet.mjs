@@ -733,15 +733,17 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
   const pooled=observations?ones/observations:null,
    rates=days.length>=2?days.filter(x=>observations>x.conditional)
     .map(x=>(ones-x.conditionalOnes)/(observations-x.conditional)):[];
+  // An empty or single-day conditional cohort has no removable-day estimate.
+  const allRemovable=days.length>=2&&rates.length===days.length;
   return [split,{
    retainedConditionalTargets:observations,
    labeledRetainedDayClusters:days.length,
    observedConditionalOneFraction:pooled,
-   minLeaveOneDayOutFraction:rates.length===days.length?Math.min(...rates):null,
-   maxLeaveOneDayOutFraction:rates.length===days.length?Math.max(...rates):null,
-   maxAbsoluteOneDayInfluence:rates.length===days.length?
+   minLeaveOneDayOutFraction:allRemovable?Math.min(...rates):null,
+   maxLeaveOneDayOutFraction:allRemovable?Math.max(...rates):null,
+   maxAbsoluteOneDayInfluence:allRemovable?
     Math.max(...rates.map(v=>Math.abs(v-pooled))):null,
-   allLabeledDaysIndividuallyRemovable:rates.length===days.length,
+   allLabeledDaysIndividuallyRemovable:allRemovable,
    conditionalAvailabilitySelectionBiasUnresolved:true,
    prospectiveEligibleDenominatorKnown:false,
    formalClusterAdjustedConfidenceInterval:false,

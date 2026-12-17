@@ -789,3 +789,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — W/H F026/F042/F048 I268/T265 scientific role handoff TOCTOU
 
 **WHY:** Private proof/wire array getters could execute within preflight validation and mutable wire references could change after admission. **HOW:** Snapshot only bounded own data descriptors, never array iterators on caller data; retain the nonenumerable opaque proof channel and validate the frozen copy before restricted publisher checkout. Signed authenticity, original rights, cutoff, database COMMIT/readback and no-replay remain responsibilities of existing independent roles, not the snapshot.
+
+### December 16 Pacific — W/H F010/F026/F029 I269/T266 day-cluster zero-observation bug
+
+**WHY:** `rates.length===days.length` returned true for zero days. The empty `Math.max` returned `-Infinity`, incorrectly presenting a numeric scientific influence where no conditional observations exist. **HOW:** Require at least two independently labeled days before numerical leave-one-day-out extrema are computed; suppress all empty-data minima, maxima and influences, preserving actual two-day/unequal-day descriptive results and sealed held-out outcomes. No test weakening.

@@ -377,7 +377,11 @@ test("F010/F026/F029 Phase 7B: conditional T6 leave-one-day-out sensitivity is d
  assert.ok(!JSON.stringify(q).includes(heldOut.groupId));
  const empty=audit();
  assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.observedConditionalOneFraction,null);
+ assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.minLeaveOneDayOutFraction,null);
+ assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.maxLeaveOneDayOutFraction,null);
  assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.maxAbsoluteOneDayInfluence,null);
+ assert.equal(empty.developmentT6LeaveOneDayOutSensitivity.train.allLabeledDaysIndividuallyRemovable,false);
+ assert.equal(oneDay.maxAbsoluteOneDayInfluence,null);
 });
 
 test("F010/F029 Phase 7B: one dominating retained day is visible without treating repeated T6 as independent days",()=>{

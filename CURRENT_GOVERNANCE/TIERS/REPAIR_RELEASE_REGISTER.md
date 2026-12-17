@@ -702,3 +702,7 @@ Scoped follow-up to the preceding signed-route PG16 incident: #578–586 are com
 ### December 16 Pacific — UV022 I268/T265 PRE issuer and POST publisher identity recovery
 
 **CODE_COMPLETE_TEST_PENDING / VALIDATION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** `scripts/uv022-scientific-role-runtime.mjs` now freezes descriptor-projected private signed handoffs before the existing asynchronous protected publisher and upon issuer return. `tests/scientific-role-runtime.test.mjs` adds accessor-safe no-write, signed POST mutation-isolation and private PRE proof frozen-output regressions. Phase 5B/6B, Packet A/B, Amendment E and C+D existing scopes remain unchanged. This commit deliberately does not alter the CI marker: already queued exact-head runs continue without a fresh cancellation or hosted-runner request; this new head still requires later validation.
+
+### December 16 Pacific — UV022 I269/T266 CI-proven scientific QA correction
+
+**CODE_COMPLETE_TEST_PENDING / VALIDATION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** Both existing older exact-head CI runs 49989568336 and 49990202804 observed Node regressions and complete-main failure from one shared `-Infinity`/null test in Phase 7B QA. Updated `server/collection/packet.mjs` and `tests/research-qa.test.mjs`. I268/T265 protected role-handoff changes remain unverified by these earlier runs. No production deployment, paid original, main/pilot mutation, source-use rights approval or scientific release.

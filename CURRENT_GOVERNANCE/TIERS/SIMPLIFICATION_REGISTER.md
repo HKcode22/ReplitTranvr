@@ -866,3 +866,7 @@ Simplify existing CI: retain one 3-job offline workflow and the explicit marker,
 ### December 16 Pacific — S005/S014/S019/S039 I268/T265 one immutable scientific handoff
 
 Reuse the existing protected signed scientific role, PRE proof publisher and detached POST settlement adapter. One bounded frozen in-memory evidence snapshot crosses preflight and asynchronous role checkout. No new workflow, actor role, queue, duplicate review, provider request or durable source copy. Unqualified optional weather/ADS-B and absent T24 never block independently eligible T6.
+
+### December 16 Pacific — S005/S011/S014 I269/T266 honest empty research results
+
+Modify the one existing Phase 7B QA computation, not another runner/clock/review layer. Return null for leave-one-day-out numerical estimates on zero or one labeled study day; keep a false removable-day indicator and original 20/5/6 separation. Do not infer prospective eligibility or actual gate-out labels from an empty statistical group.
