@@ -454,6 +454,28 @@ export function snapshotReviewedPreRosterPage(raw,max=96){
   return Object.freeze({entries:Object.freeze(entries),selected:n,rejected});
  }catch{return null}
 }
+// The durable V0092 lease actor has already mutated its own database when
+// privateClaims arrives. Never execute an array iterator, getter, inherited
+// method or Proxy trap that could lose the result and accidentally authorize
+// a second queue claim. A malformed *claim collection* is one whole-page
+// NO_REPLAY hold; unlike a pre-claim signed roster, it is NOT safe to drop an
+// unidentified leased member and attempt unrelated writes.
+export function snapshotClaimedPreLeases(raw,expected){
+ try{
+  if(!int(expected,0,2)||!Array.isArray(raw)||
+    Object.getPrototypeOf(raw)!==Array.prototype)return null;
+  const n=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  if(n!==expected)return null;
+  const claims=[],seen=new Set();
+  for(let i=0;i<n;i++){
+   const d=Object.getOwnPropertyDescriptor(raw,String(i));
+   if(!d?.enumerable||!Object.hasOwn(d,"value")||!d.value||
+    seen.has(d.value))return null;
+   seen.add(d.value);claims.push(d.value);
+  }
+  return claims;
+ }catch{return null}
+}
 export function createProductionPreTick({queue,readReviewedEntries,owner,allowedHorizons,limit,leaseSeconds,signal,pagesPerWake=1}){
  need(typeof queue?.claim==="function"&&typeof queue?.preserve==="function"&&typeof readReviewedEntries==="function"&&typeof signal?.aborted==="boolean"&&int(pagesPerWake,1,3),"TICK_SCOPE");
  let active=false;
@@ -482,8 +504,10 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     // An identical already-selected page has no new signed task. Avoid a
     // redundant queue checkout while still letting the next reviewed
     // horizon/shard be examined once in this wake.
-    if(!entries.length)return {status:"NO_DUE_WORK",selected:0,claimed:0,
-     processed:0,verified:0,providerCalls:0};
+    if(!entries.length)return {status:page.rejected?
+      "PRE_SELECTION_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK",
+     selected:page.rejected,claimed:0,processed:0,verified:0,
+     rejected:page.rejected,conflictingMembers:0,outcomes:{},providerCalls:0};
    }
    // A claim adapter can lose its acknowledgement after committing a lease.
    // Never treat that exception, or a malformed claim result, as an
@@ -517,9 +541,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      rejected||conflictingMembers?"PRE_PROOF_SELECTION_HELD":signal.aborted?"PRE_STOPPED":"NO_DUE_WORK":selected.status;
     return {status,selected:selected.selected,claimed:0,rejected,conflictingMembers,processed:0,verified:0,outcomes:{},providerCalls:0};
    }
-   if(!Array.isArray(privateClaims)||privateClaims.length!==selected.claimed||
-    Array.from(privateClaims).some(c=>!c)||new Set(privateClaims).size!==selected.claimed)
-    return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+   privateClaims=snapshotClaimedPreLeases(privateClaims,selected.claimed);
+   if(privateClaims===null)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.
    const taskIds=[],claimHorizons=new Map(),claimDigests=new Set();
