@@ -348,20 +348,18 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
     diagnostics[field]="ADSB_POSITION_AGE_MISMATCH";continue;
    }
   }
-  // A historical aggregate is eligible only in its genuine reviewed
-  // valid-time interval. Late and expired windows remain local missingness.
+  // Historical aggregate provenance must be independently bound to the
+  // exact reviewed original bytes and the frozen operating station/route.
+  // An old optional row with no authenticated history receipt must remain
+  // missing; a rightsDispostion string alone is not history authority.
   if(x.source==="REVIEWED_HISTORIC_CONTEXT"){
-   // New authenticated history receipts must also match the original
-   // operating route; never select a foreign airport or route aggregate.
-   if(x.reviewedHistorySha256!==undefined){
-    const origin=sourceDraft.temporaryFields?.origin_icao,destination=sourceDraft.temporaryFields?.destination_icao;
-    const routeBound=field==="prior_route_departure_delay_median_minutes"||field==="prior_aircraft_turnaround_minutes";
-    if(!sha.test(x.reviewedHistorySha256)||origin?.state!=="observed"||
-       !integer(origin.availableMs)||origin.availableMs>issued||origin.value!==x.airportIcao||
-       routeBound&&(destination?.state!=="observed"||!integer(destination.availableMs)||
-        destination.availableMs>issued||destination.value!==x.destinationIcao)){
-     diagnostics[field]="HISTORY_ROUTE_UNVERIFIED";continue;
-    }
+   const origin=sourceDraft.temporaryFields?.origin_icao,destination=sourceDraft.temporaryFields?.destination_icao;
+   const routeBound=field==="prior_route_departure_delay_median_minutes"||field==="prior_aircraft_turnaround_minutes";
+   if(!sha.test(x.reviewedHistorySha256)||origin?.state!=="observed"||
+      !integer(origin.availableMs)||origin.availableMs>issued||origin.value!==x.airportIcao||
+      routeBound&&(destination?.state!=="observed"||!integer(destination.availableMs)||
+       destination.availableMs>issued||destination.value!==x.destinationIcao)){
+    diagnostics[field]="HISTORY_ROUTE_UNVERIFIED";continue;
    }
    const from=utcMs(x.validFromUtc),to=x.validToUtc==null?null:utcMs(x.validToUtc);
    if(from===null||from>issued||x.validToUtc!=null&&(to===null||to<=issued)){
