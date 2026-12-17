@@ -147,7 +147,7 @@ test("F026/F048/S040: NOAA acquisition no-replay on denied authority, HTTP 204, 
  assert.equal(uncertain.status,"TAF_CUSTODY_READBACK_UNKNOWN_NO_REPLAY");
  assert.equal(writes,1);assert.equal(reads,1);assert.equal(called,2);
  const signal=new AbortController();signal.abort();
- assert.equal((await acquireReviewedNoaaTafOriginalOnce({...standard,signal})).status,"TAF_STOPPED");
+ assert.equal((await acquireReviewedNoaaTafOriginalOnce({...standard,signal:signal.signal})).status,"TAF_STOPPED");
  assert.equal(called,2);
  const noAdmission=await acquireReviewedNoaaTafOriginalOnce({...standard,
   admitOriginalOnce:async()=>({status:"UNKNOWN_COMMIT"})});
