@@ -608,3 +608,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 C009/S009 executable role-boundary consolidation
 
 `server/collection/protected-runtime.mjs` exports actual frozen SOURCE, PREPARE, PRE, POST_ACQUIRE, POST_RECOVER, primary/private retention role dependencies and reuses them in its protected binder. `scripts/uv022-operator-audit.mjs --inventory` reports the same role bindings and existing actor groups without opening credentials/DB. `tests/operational-role-inventory.test.mjs` checks scope, identity and output redaction. No alternative scheduler, new writer, role grant, provider, new owner authority or signed study modification. Verify on the exact successor candidate before any adoption.
+
+### December 16 Pacific — UV022 F026/F048/S014 source-safe supplemental handoff
+
+`server/collection/receipt.mjs` adds shared bounded reviewed supplemental receipt and original flight-scope snapshots. `noaa-metar.mjs`, `noaa-taf.mjs`, `adsb-pre.mjs`, `historic-pre.mjs` use them before feature compilation; `tests/supplemental-review-boundary.test.mjs` tests all four approval/identity threat paths. No new provider, SQL grant, worker, scheduler, paid authority, trained model or Packet B data release. Regressions and full integration remain subject to exact current-head verification.

@@ -651,3 +651,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — C009/S009 worker-to-role mapping drift prevention
 
 **Why:** repeated literal database-role dependency arrays across SOURCE, PREPARE, PRE, POST and retention can diverge from operator inventory and obscure the existing protected role boundary, while an inventory that lists only actors does not show which worker depends on them. **How:** derive both immutable runtime alias arrays and the safe offline role crosswalk from one module, test existing role identities and ensure no secret, URL, new actor or commissioning claim is emitted. Historical role incidents remain attributed only by their own preserved receipts; static mapping is not a catalog ACL readback or actual deployment.
+
+### December 16 Pacific — F026/F048 prospective root-cause boundary
+
+**Reproduced mechanism:** optional PRE callbacks can return Proxy accessors or mutate caller claim identity during asynchronous review, so multiple ordinary property reads risk evaluating different member/approval values. **Fix:** one immutable pre-await scope and bounded descriptor-only receipt across all four optional source families; reject hidden/inherited review controls before feature compilation while keeping independent FIDS/NOAA/ADS-B/history peers isolated. This is a proven code-boundary vulnerability class, not evidence that a particular historical production incident followed it.
