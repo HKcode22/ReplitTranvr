@@ -432,12 +432,16 @@ test("F042/F048 I276/T273: signed POST route archive missingness cannot become e
   assert.equal(snapshot.rejected,0);
   let archiveReads=0,paidOrWriterCalls=0;
   const clock=db(fixture("SOURCE"));
-  const forbidden={connect:async()=>{paidOrWriterCalls++;throw Error("missing archive is no provider admission")}};
+  // The protected acquisition lane requires independently scoped review
+  // and reserve role pools even if the test expects zero role operations.
+  const forbidden=()=>({connect:async()=>{
+   paidOrWriterCalls++;throw Error("missing archive is no provider admission")
+  }});
   const config={sourcePool:clock.pool,signal:new AbortController().signal,
    assertCommissioned:async()=>true,intervalMs:100,limit:2,
    readReviewedRoutes:async()=>{archiveReads++;return rows}};
   const lane=mode==="POST"?createProductionDetachedPostLane({...config,
-   reviewPool:forbidden,reservePool:forbidden,credential:"offline-no-provider",
+   reviewPool:forbidden(),reservePool:forbidden(),credential:"offline-no-provider",
    githubRunId:"123456",parallelism:1,liveAdmission:async()=>false,
    recordOutcomeOnce:async()=>{paidOrWriterCalls++;throw Error("no receipt write")},
    requestImpl:async()=>{paidOrWriterCalls++;throw Error("no GET")}
@@ -451,4 +455,31 @@ test("F042/F048 I276/T273: signed POST route archive missingness cannot become e
   assert.equal(archiveReads,1);
   assert.equal(paidOrWriterCalls,0);
  }
+});
+
+test("F042/F048 I276/T273: authenticated signed POST whose dispatch window closed remains expired without a paid call",async()=>{
+ const {input,trust}=detachedFixture();
+ const clock=db(fixture("SOURCE"));clock.setNow(T+60000);
+ let archiveReads=0,paid=0;
+ const role=()=>({connect:async()=>{paid++;throw Error("closed dispatch is no mutation")}});
+ const lane=createProductionDetachedPostLane({
+  sourcePool:clock.pool,reviewPool:role(),reservePool:role(),
+  credential:"offline-no-provider",assertCommissioned:async()=>true,
+  liveAdmission:async()=>{paid++;throw Error("expired route cannot admit paid GET")},
+  recordOutcomeOnce:async()=>{paid++;throw Error("expired route cannot write outcome")},
+  requestImpl:async()=>{paid++;throw Error("expired route cannot request provider")},
+  signal:new AbortController().signal,intervalMs:100,limit:2,parallelism:1,
+  githubRunId:input.githubRunId,
+  readReviewedRoutes:async()=>{archiveReads++;return [{input,trust}]}
+ });
+ const r=await lane.tick();
+ assert.equal(r.selected,1);
+ assert.equal(r.expired,1);
+ assert.equal(r.processed,0);
+ assert.equal(r.captured,0);
+ assert.equal(r.unverified,0);
+ assert.equal(r.status,"POST_ACQUISITION_TICK_COMPLETE");
+ assert.equal(archiveReads,1);
+ assert.equal(paid,0);
+ assert.equal(clock.commits(),0);
 });

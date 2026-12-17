@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,projectAuthenticatedDetachedPostRouteRows,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -692,4 +692,17 @@ test("F042/F048/S039: fast exact signed PRE/POST readback equality is invariant 
  const hidden={...reordered};Object.defineProperty(hidden,"sourceBody",{value:"private",enumerable:false});
  assert.equal(sameCanonicalSignedReviewValue(original,hidden),false);
  assert.equal(sameCanonicalSignedReviewValue(original,{...reordered,sourceTime:new Date()}),false);
+});
+
+test("F042/F048 I276/T273: signed POST route projection preserves expired custody and counts only absent archive rows",()=>{
+ const signed={githubRunId:"123456",route:{postDispatchHardLatestUtc:"2026-12-15T06:01:00.000Z",requestSha256:hash("signed route")},wire:{review:{schema:"fixture"}}};
+ const rows=[{wire:signed,ref:{trust:{scope:"pinned-review"}},observedAtMs:Date.parse("2026-12-15T06:02:00.000Z")}];
+ const out=projectAuthenticatedDetachedPostRouteRows(rows,2);
+ assert.equal(out.length,1,"an archived signed route is kept after its dispatch window");
+ assert.equal(out[0].input.route.postDispatchHardLatestUtc,signed.route.postDispatchHardLatestUtc);
+ assert.deepEqual(out[0].trust,{scope:"pinned-review"});
+ assert.equal(out.unverifiedRoutes,1,"only the other missing signed archive reference is unverified");
+ assert.equal(Object.keys(out).includes("unverifiedRoutes"),false);
+ assert.equal(JSON.stringify(out).includes("unverifiedRoutes"),false);
+ assert.throws(()=>projectAuthenticatedDetachedPostRouteRows(rows,0),/POST_ROUTE_SELECTED_READBACK_COUNT/);
 });

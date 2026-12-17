@@ -225,3 +225,7 @@ The original continuous `runCollectorLanes` in `server/collection/worker.mjs` no
 
 #### I277/T274 PRE source concurrency pre-abort regression correction
 Concurrent optional reader callbacks retain the original signal-aborted no-work contract; strengthened T274 verifies no external source callback starts. No additional authority or scheduler. Read exact latest SHA and CI rather than using the earlier I277-only candidate evidence.
+
+### December 17 Pacific — I276/T273 archived POST missed-window classification and real CI repair
+
+On signed archived POST routes, `server/collection/signed-day.mjs` now forwards still-lawful independently authenticated route reviews even when their physical dispatch window is closed, rather than filtering before the acquisition worker can count `expired` and before read-only POST recovery can inspect existing reservations. Distinguishes dispatch expiry from absent/expired archive custody; never extends the original hard latest or authorizes another provider GET. `tests/signed-day.test.mjs` and `tests/production.test.mjs` add expiration, read-only inventory and zero-provider proof. The prior exact I276/T273 run #50005549775 failed one of 712 tests because its fake reviewPool and reservePool were the same JS object; the fixture is corrected without weakening role separation. PG16 passed prior run; new exact-head verification and protected roles are pending.

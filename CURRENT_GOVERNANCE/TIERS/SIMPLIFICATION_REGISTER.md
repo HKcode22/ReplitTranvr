@@ -908,3 +908,7 @@ Instead of another scheduled POST receiver, second queue, polling service or man
 
 #### I277/T274 parallel optional readers retain zero-work-on-stop
 Concurrent reviewed source readback now retains the prior no-new-work-after-cancelled-owner invariant with one existing AbortSignal check. No new timer, scheduler, admission or persistent state; S005/S008/S019 independent source operations remain selected, and previously valid FIDS evidence remains unaffected.
+
+### December 17 Pacific — S019/S039 I276/T273 single read for signed POST expired vs absent distinction
+
+Remove the redundant post-authentication dispatch-window filter in the original restricted POST archive reader; reuse the existing acquisition worker's authoritative immutable hard-latest check to classify expired opportunities before any paid call. Preserve selected-but-missing archived approvals as bounded `unverifiedRoutes`; recovery continues read-only for already committed physical originals under its signed custody clock. No second query, duplicate scheduler, new table/actor or new stop. Restore the distinct-role fixture instead of weakening production trust to make CI green.

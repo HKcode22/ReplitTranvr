@@ -1352,6 +1352,20 @@ export function createProductionDetachedPostRoutePublisher(config){
 // Bounded round-robin of exact reviewed reference keys, one SQL snapshot
 // per wake. Missing, invalid or expired individual route is local. The
 // private reader never opens expired payloads or enumerates other lanes.
+// Pure projection of the already authenticated, restricted route batch.
+// Preserve reviewed dispatch-expired routes for the acquisition worker's
+// exact expired denominator and read-only recovery; never treat expiry
+// as a new paid opportunity. Missing archive wires are counted separately.
+export function projectAuthenticatedDetachedPostRouteRows(rows,selectedSize){
+ need(Array.isArray(rows)&&int(selectedSize,0,96)&&rows.length<=selectedSize,
+  "POST_ROUTE_SELECTED_READBACK_COUNT");
+ const out=rows.map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+ Object.defineProperty(out,"unverifiedRoutes",{
+  value:selectedSize-rows.length,enumerable:false
+ });
+ return out;
+}
+
 export function createProductionDetachedPostRouteReader(config){
  const {pool,githubRunId,mode="ACQUIRE"}=config;
  need(typeof pool?.connect==="function"&&["ACQUIRE","RECOVER"].includes(mode)&&(mode==="RECOVER"||postRun(githubRunId)),"POST_ROUTE_READER_SCOPE");
@@ -1375,16 +1389,14 @@ export function createProductionDetachedPostRouteReader(config){
    const rows=await readStoredReviewBatch(pool,compiled,detachedRouteKind,selected,signal,priorClock);
    if(signal.aborted)return [];
    need(rows.length<=selected.size,"POST_ROUTE_SELECTED_READBACK_COUNT");
-   const live=rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
-   // The selected exact signed route keys are already known. A missing or
-   // invalid/expired archived approval must not become a false NO_DUE_WORK
-   // after the valid-only reader drops it. This is metadata on the existing
-   // page, not another query, route, custody extension or provider attempt.
-   Object.defineProperty(live,"unverifiedRoutes",{
-    value:selected.size-rows.length,enumerable:false
-   });
+   // Do not discard an authenticated archived route merely because its
+   // original dispatch hard latest has elapsed. The SOURCE/POST worker is
+   // responsible for counting it as expired with ZERO paid dispatch; the
+   // read-only recovery worker can still inspect its prior reservation.
+   // Earlier filtering here hid expired signed routes from both counters.
+   const projected=projectAuthenticatedDetachedPostRouteRows(rows,selected.size);
    cursor=nextCursor;
-   return live;
+   return projected;
   }finally{running=false}
  };
 }

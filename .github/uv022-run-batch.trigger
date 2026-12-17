@@ -1,1 +1,1 @@
-UV022 corrected exact-head checkpoint I277/T274 optional source concurrent read and pre-abort, I278/T275 continuous signed POST-review settlement sequencing; no paid/prod write.
+UV022 corrected I276/T273 real Node + complete-main failing mock role fixture, signed POST expired-vs-missing original routing + independently bounded source/PRE POST changes. Provider disabled, main unchanged.

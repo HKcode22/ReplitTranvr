@@ -831,3 +831,9 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 
 #### I277/T274 same-batch concurrency shutdown refinement
 **WHY:** The original sequential optional source loop checked the abort signal before each read, while the new concurrent batch initially lacked an equivalent pre-aborted preflight. **HOW:** Check the existing owner signal before starting any selected optional read; return the same empty source-report contract. T274 explicitly proves zero callbacks after cancellation. This fixes the candidate implementation before claiming CI completion; no evidence of deployed impact or new signed policy.
+
+### December 17 Pacific — F042/F048 I276/T273 observed CI fixture failure + route expiry classification
+
+**OBSERVED CI:** #50005549775, 711/712 Node tests passed; `tests/production.test.mjs` supplied one mock `forbidden` pool object for both `reviewPool` and `reservePool`, inducing `DETACHED_LANE_SCOPE` before the intended selected-missing evidence assertion. Production's separate-role check is correct. **FIX:** correct the regression fixture to use two separately allocated denied pools; do not relax enforcement.
+
+**REPRODUCED ROUTE PATH:** The protected read-only signed archive authenticated a still-lawful route but then filtered it when `postDispatchHardLatestUtc` had passed, before the existing acquisition worker could classify the missed original as `expired`. The reader's `unverifiedRoutes` counted `selected.size-rows.length` before the filter, so the route disappeared as if no due population. **FIX:** preserve authenticated expired routes through one unchanged restricted read; downstream existing original window logic denies all paid operations and counts expired. Expired *archive custody* remains separate honest unverified missingness. No evidence supports historical paid outcomes or a physical gate-out from this diagnostic.
