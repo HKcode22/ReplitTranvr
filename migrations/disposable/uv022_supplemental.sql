@@ -1,0 +1,102 @@
+-- UV022 supplemental PG16 DISPOSABLE fixture. NOT production SQL.
+DO $$ BEGIN
+ IF current_database()<>'uv022_offline' OR current_setting('server_version_num')::int NOT BETWEEN 160000 AND 169999 THEN RAISE EXCEPTION 'UV022_OFFLINE_ONLY'; END IF;
+END $$;
+CREATE TABLE uv022_test.supplemental_plan (
+ study_id text NOT NULL REFERENCES uv022_test.study(id),
+ request_sha256 text PRIMARY KEY CHECK(request_sha256~'^[a-f0-9]{64}$'),
+ source_kind text NOT NULL CHECK(source_kind IN ('NOAA_METAR','NOAA_TAF','ADSB_LOL')),
+ source_ref text NOT NULL CHECK(source_ref~'^([A-Z]{4}|[a-f0-9]{6})$'),
+ manifest_sha256 text NOT NULL CHECK(manifest_sha256~'^[a-f0-9]{64}$'),
+ rights_sha256 text NOT NULL CHECK(rights_sha256~'^[a-f0-9]{64}$'),
+ fixture_reviewed boolean NOT NULL DEFAULT false,
+ starts_at timestamptz NOT NULL,
+ ends_at timestamptz NOT NULL,
+ earliest_delete_at timestamptz NOT NULL,
+ hard_deadline_at timestamptz NOT NULL,
+ claimed_at timestamptz,
+ CHECK(starts_at<ends_at AND ends_at<=hard_deadline_at AND earliest_delete_at<=hard_deadline_at),
+ CHECK((source_kind='ADSB_LOL' AND source_ref~'^[a-f0-9]{6}$') OR
+       (source_kind<>'ADSB_LOL' AND source_ref~'^[A-Z]{4}$'))
+);
+CREATE TABLE uv022_test.supplemental_original (
+ study_id text NOT NULL,
+ request_sha256 text PRIMARY KEY REFERENCES uv022_test.supplemental_plan(request_sha256),
+ custody_lane text NOT NULL DEFAULT 'primary' CHECK(custody_lane='primary'),
+ original_id text NOT NULL,
+ response_bytes bytea NOT NULL CHECK(octet_length(response_bytes) BETWEEN 2 AND 1000000),
+ response_sha256 bytea GENERATED ALWAYS AS (sha256(response_bytes)) STORED,
+ fetched_at timestamptz NOT NULL,
+ committed_at timestamptz NOT NULL,
+ FOREIGN KEY(study_id,custody_lane,original_id)
+ REFERENCES uv022_test.temporary_original(study_id,lane,id) ON DELETE CASCADE
+);
+-- One-use claim survives an uncertain HTTP call; never re-issue.
+CREATE FUNCTION uv022_test.claim_supplemental_original(p_sha text)
+RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,uv022_test AS $$
+DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean; at_clock timestamptz;
+BEGIN
+ SELECT * INTO p FROM uv022_test.supplemental_plan WHERE request_sha256=p_sha FOR UPDATE;
+ IF NOT FOUND THEN RETURN jsonb_build_object('status','NO_DUE_WORK'); END IF;
+ SELECT deletion_stop INTO STRICT stop FROM uv022_test.study WHERE id=p.study_id FOR SHARE;
+ at_clock:=clock_timestamp();
+ IF p.claimed_at IS NOT NULL THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
+ IF stop OR NOT p.fixture_reviewed OR at_clock<p.starts_at OR at_clock>=p.ends_at
+    OR at_clock>=p.hard_deadline_at THEN RETURN jsonb_build_object('status','HOLD_SCOPE_OR_STOP'); END IF;
+ UPDATE uv022_test.supplemental_plan SET claimed_at=at_clock WHERE request_sha256=p_sha;
+ RETURN jsonb_build_object('status','ADMITTED_ONE_GET','requestSha256',p.request_sha256,
+    'manifestSha256',p.manifest_sha256,'rightsSha256',p.rights_sha256);
+END $$;
+-- One atomic temporary original plus existing primary-retention registration.
+CREATE FUNCTION uv022_test.store_supplemental_original(
+ p_sha text,p_body bytea,p_hash text,p_fetched timestamptz)
+RETURNS text LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,uv022_test AS $$
+DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean; at_clock timestamptz;
+BEGIN
+ SELECT * INTO p FROM uv022_test.supplemental_plan WHERE request_sha256=p_sha FOR UPDATE;
+ IF NOT FOUND OR p.claimed_at IS NULL THEN RETURN 'NO_CLAIM'; END IF;
+ SELECT deletion_stop INTO STRICT stop FROM uv022_test.study WHERE id=p.study_id FOR SHARE;
+ at_clock:=clock_timestamp();
+ IF EXISTS(SELECT 1 FROM uv022_test.supplemental_original WHERE request_sha256=p_sha)
+ THEN RETURN 'HOLD_NO_REPLAY'; END IF;
+ IF stop OR NOT p.fixture_reviewed OR at_clock>=p.hard_deadline_at OR
+    p_fetched<p.claimed_at OR p_fetched>at_clock OR p_body IS NULL OR
+    octet_length(p_body) NOT BETWEEN 2 AND 1000000 OR p_hash IS NULL OR
+    p_hash !~ '^[a-f0-9]{64}$' OR encode(sha256(p_body),'hex')<>p_hash
+ THEN RETURN 'HOLD_CUSTODY'; END IF;
+ INSERT INTO uv022_test.temporary_original
+ (study_id,lane,id,earliest_delete_at,hard_deadline_at,deletion_authorized,dependency_closure_verified,mutation_uncertain)
+ VALUES(p.study_id,'primary','supp-'||p_sha,p.earliest_delete_at,p.hard_deadline_at,true,true,false);
+ INSERT INTO uv022_test.supplemental_original
+ (study_id,request_sha256,custody_lane,original_id,response_bytes,fetched_at,committed_at)
+ VALUES(p.study_id,p_sha,'primary','supp-'||p_sha,p_body,p_fetched,clock_timestamp());
+ RETURN 'COMMITTED';
+END $$;
+-- Independent reader only before the actual custody expiry.
+CREATE FUNCTION uv022_test.read_supplemental_original(p_sha text)
+RETURNS TABLE(request_sha256 text,manifest_sha256 text,rights_sha256 text,
+ response_sha256 text,bytes integer,durable_read_at_utc timestamptz,response_bytes bytea)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
+ SELECT p.request_sha256,p.manifest_sha256,p.rights_sha256,
+ encode(o.response_sha256,'hex'),octet_length(o.response_bytes),o.committed_at,o.response_bytes
+ FROM uv022_test.supplemental_original o
+ JOIN uv022_test.supplemental_plan p USING(request_sha256)
+ JOIN uv022_test.temporary_original t
+  ON (t.study_id,t.lane,t.id)=(o.study_id,o.custody_lane,o.original_id)
+ WHERE o.request_sha256=p_sha AND t.hard_deadline_at>clock_timestamp()
+   AND NOT t.mutation_uncertain
+$$;
+ALTER TABLE uv022_test.supplemental_plan OWNER TO uv022_fixture_owner;
+ALTER TABLE uv022_test.supplemental_original OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.claim_supplemental_original(text) OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.store_supplemental_original(text,bytea,text,timestamptz) OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.read_supplemental_original(text) OWNER TO uv022_fixture_owner;
+REVOKE ALL ON uv022_test.supplemental_plan,uv022_test.supplemental_original FROM PUBLIC;
+REVOKE ALL ON FUNCTION uv022_test.claim_supplemental_original(text),
+ uv022_test.store_supplemental_original(text,bytea,text,timestamptz),
+ uv022_test.read_supplemental_original(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION uv022_test.claim_supplemental_original(text),
+ uv022_test.store_supplemental_original(text,bytea,text,timestamptz) TO uv022_fixture_source;
+GRANT EXECUTE ON FUNCTION uv022_test.read_supplemental_original(text) TO uv022_fixture_reader;
