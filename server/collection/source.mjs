@@ -76,11 +76,24 @@ export async function collectOriginalOnce(opportunityId,port){
  // An exact bound original is useful evidence even if registration is not
  // yet complete. Do not fake atomic task counts or let a failed PRE erase it.
  if(splitBind){
-  let ack,read;
-  try{ack=snapshotSourceEvidence(await port.bindOriginalOnce(claim,originalBytes))}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
-  if(!sameClaim(ack,claim)||!["COMMITTED","COMMIT_UNCERTAIN"].includes(ack.status)||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!safeCount(ack.memberCount)||ack.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
-  try{read=snapshotSourceEvidence(await port.readIndependentOriginal(claim))}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
-  if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||read.memberCount!==ack.memberCount||read.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
+  let ack,read,ackLost=false;
+  try{ack=snapshotSourceEvidence(await port.bindOriginalOnce(claim,originalBytes))}
+  catch{ackLost=true}
+  // An exception can follow a durable COMMIT. The exact existing restricted
+  // reader may authenticate it without issuing a second GET or SQL mutation.
+  // A malformed but returned ACK is contradictory evidence and stays held.
+  if(!ackLost&&(!sameClaim(ack,claim)||
+     !["COMMITTED","COMMIT_UNCERTAIN"].includes(ack.status)||
+     !validId(ack.originalId)||ack.originalSha256!==originalSha256||
+     !safeCount(ack.memberCount)||ack.enrollmentPending!==true))
+   return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
+  try{read=snapshotSourceEvidence(await port.readIndependentOriginal(claim))}
+  catch{return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+  if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||
+     !validId(read.originalId)||read.originalSha256!==originalSha256||
+     !safeCount(read.memberCount)||read.enrollmentPending!==true||
+     (!ackLost&&(read.originalId!==ack.originalId||read.memberCount!==ack.memberCount)))
+   return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
   return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:read.memberCount,enrollmentPending:true,scientificPreVerified:false};
  }
  let ack;

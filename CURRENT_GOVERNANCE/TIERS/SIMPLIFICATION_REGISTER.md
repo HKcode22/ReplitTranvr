@@ -878,3 +878,7 @@ Delete the legacy mutable signed-issuer fallback from one existing review publis
 ### December 16 Pacific — S008/S009/S019 I271/T268 remove hardcoded database-provider coupling without new infrastructure
 
 Retain the same Replit-managed PostgreSQL and existing independently signed role-plan endpoint pin. Replace two hardcoded hosting-name checks with exact pinned host+database URL verification, plus real `current_database()` identity at checkout. No Neon project, SQL migration, new actor, generic application DATABASE_URL access, polling service, queue, or deployment. Keep Phase 5B simplification and Phase 6B C+D role boundaries.
+
+### December 16 Pacific — S008/S019/S026 I272/T269 no extra SOURCE retry, only existing reconciliation
+
+One bounded exception-only independent readback reuses the existing protected SOURCE reader and signed claim. This eliminates needless loss of a committed original without another scheduler, worker, queue, source request, SQL mutation, materialization tier or false PRE/Packet B admission. A returned contradictory ACK remains a hold, and unaffected T−6/T−90 peers continue independently.

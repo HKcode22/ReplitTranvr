@@ -261,3 +261,43 @@ test("F026/F048/S014: hidden or accessor-based post-write SOURCE readback cannot
  }
  assert.equal(calls,0);
 });
+
+test("F003/F026/F048 I272/T269: thrown split SOURCE COMMIT ACK recovers only by independently proven readback",async()=>{
+ const f=fixture(),events=[],bytes=Buffer.from("synthetic exact original");
+ let binds=0,reads=0,gets=0;
+ f.port.requestOriginalOnce=async claim=>{gets++;return {...claim,httpStatus:200,body:bytes}};
+ f.port.bindOriginalOnce=async(claim,body)=>{
+  binds++;events.push("one original write attempted");
+  assert.notStrictEqual(body,bytes);
+  assert.equal(createHash("sha256").update(body).digest("hex"),f.counts.originalSha256);
+  throw Error("lost commit acknowledgement");
+ };
+ f.port.readIndependentOriginal=async claim=>{
+  reads++;events.push("independent verified read");
+  return {...claim,...f.counts,status:"VERIFIED_COMMIT",enrollmentPending:true};
+ };
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.deepEqual(result,{status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",
+  originalVerified:true,memberCount:12,enrollmentPending:true,scientificPreVerified:false});
+ assert.deepEqual(events,["one original write attempted","independent verified read"]);
+ assert.deepEqual([gets,binds,reads],[1,1,1]);
+});
+
+test("F003/F026/F048 I272/T269: unverified split SOURCE commit remains held after one read, never replayed",async()=>{
+ for(const broken of ["missing","foreign-sha","foreign-claim","unavailable"]){
+  const f=fixture();let attempts=0,reads=0,gets=0;
+  f.port.requestOriginalOnce=async claim=>{gets++;return {...claim,httpStatus:200,body:Buffer.from("synthetic exact original")}};
+  f.port.bindOriginalOnce=async()=>{attempts++;throw Error("commit ambiguous")};
+  f.port.readIndependentOriginal=async claim=>{
+   reads++;
+   if(broken==="unavailable")throw Error("readback temporarily unavailable");
+   if(broken==="missing")return {status:"NO_ORIGINAL"};
+   return {...claim,...f.counts,status:"VERIFIED_COMMIT",enrollmentPending:true,
+    ...(broken==="foreign-sha"?{originalSha256:"f".repeat(64)}:{attemptId:"foreign"})};
+  };
+  const result=await collectOriginalOnce("q1",f.port);
+  assert.equal(result.status,"PERSISTENCE_UNCERTAIN_NO_REPLAY",broken);
+  assert.equal(result.originalVerified,false,broken);
+  assert.deepEqual([gets,attempts,reads],[1,1,1],broken);
+ }
+});
