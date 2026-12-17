@@ -235,11 +235,11 @@ test("W068/W075 I282/T279: original protected POST route reader reaches existing
   releaseSha256:H("3"),rightsSha256:H("4"),
   dayReviewerFingerprintSha256:sha(publicKey.export({type:"spki",format:"der"})),
   dayReviewerPublicKeyPem:keyPem,queryReviewerFingerprintSha256:H("5")};
- const reference={runDayIndex:14,requestSha256:H("6"),githubRunId:"123456",
+ const reference={runDayIndex:14,requestSha256:sha("uv022 signed POST request fixture"),githubRunId:"123456",
   trust:{pins:{expectedManifestSha256:trust.manifestSha256,
    expectedReviewedCodeSha:trust.reviewedCodeSha,
    expectedSourceRightsSha256:trust.rightsSha256,
-   expectedReviewerFingerprintSha256:H("8"),
+   expectedReviewerFingerprintSha256:sha("uv022 independent POST reviewer fingerprint fixture"),
    independentDetachedGeometryReviewApproved:true}}};
  const archive={trust,references:[reference]},signal=new AbortController().signal;
  let archiveConnects=0,sourceConnects=0;
@@ -279,6 +279,7 @@ test("W068/W075 I282/T279: original protected POST route reader reaches existing
  for(const bad of [
   {...config,readReviewedRoutes:forbiddenCallback},
   {...config,routeArchive:{trust}},
+  {...config,routeArchive:{trust,references:[{...reference,requestSha256:H("6")}]}},
   {...config,routeArchive:{trust:{...trust,expectedReaderSessionLogin:"foreign_login"},references:[reference]}},
   {...config,routeArchive:malicious},
   {...config,routeArchive:undefined}

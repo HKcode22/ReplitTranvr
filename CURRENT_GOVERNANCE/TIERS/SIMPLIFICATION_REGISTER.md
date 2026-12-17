@@ -936,3 +936,7 @@ One authoritative already-reviewed signed route adapter in POST_RECOVER avoids a
 ### December 17 Pacific — S009/S011/S039 I282/T279 one original V0106 signed-route scanner
 
 Reuse one exact authenticated DAY_READER archive reader from the existing protected owner for POST_RECOVER instead of assembling two alternative reader paths. Retain the existing SOURCE_READ readback, original scanner's bounded cursor and signed expiry, without a new workflow, scheduler, queue, pool, signer, receipt or database role. The direct runtime callback from I281 is now actually supplied by the protected binder, and an unreviewed callback cannot replace signed archive custody. The owner deployment and scientific acceptance statuses remain independent.
+
+#### December 17 Pacific — S011 I282/T279 keep one real archive validator
+
+Fix the offline signed-route fixture to meet the existing V0106 `realReviewSha` trust contract. Do not weaken source, reviewer, signed route, or provider safety to make a synthetic test green; no second identity policy or duplicate scanner is introduced.

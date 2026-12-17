@@ -772,3 +772,7 @@ Candidate parallel optional PRE reader fan-out initially lost the sequential loo
 ### December 17 Pacific — UV022 I282/T279 exact protected signed POST reader handoff
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** Implemented `server/collection/protected-runtime.mjs` binding from the original authenticated V0106 DAY_READER archive scanner into the existing I281 POST_RECOVER callback execution. No additional worker, paid API request, signed policy, arbitrary callback, PostgreSQL grants or role permissions. T279 checks the bound reader's exact restricted checkout, no-source/no-signer/no-settlement capability and local refusal of missing, malformed, mismatched-login or injected route inputs. Current main owner role commissioning and actual READBACK/POST/label outcomes are not claimed.
+
+#### December 17 Pacific — UV022 I282/T279 focused fixture repair
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING.** #50018414136 Node regression failed 1/727 at the new protected recovery positive test because artificial repeated-digit placeholders were not valid independent reviewed digest inputs; historical trusted V0106 rejected them correctly. Correct T279 to use deterministic digest inputs, assert placeholder rejection, and leave production signature policy untouched. The earlier #50017551833 completed successfully for its exact older head; do not misrepresent it as verification of this repaired head.
