@@ -1,1 +1,1 @@
-UV022 exact-head I286/T283: original live owner admission bound to protected scientific roles; offline Node/PG16/complete-main. No paid activation or production changes.
+UV022 exact-head I287/T284: isolate duplicate POST group evidence and reject conflicting physical cohort operations. Offline Node/PG16/complete-main only.

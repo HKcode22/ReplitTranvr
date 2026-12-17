@@ -265,3 +265,8 @@ The original owner-mode POST recovery binding now **constructs exactly one signe
 ### I286/T283 — live protected scientific owner admission
 
 `scripts/uv022-one-wake-runtime.mjs` binds the original owner's live admission and pinned environment to the existing role-local commissioning boundary for PRE proof/attestation, POST issuer/publisher and retained research steps. `tests/scientific-role-runtime.test.mjs` exercises refusal, outage, pin drift and cancellation. Existing main owner receipt formats still require reviewed integration; no production commissioning or scientific acceptance claimed.
+
+
+### I287/T284 — isolate detached POST groups and reconcile physical outcome contradictions
+
+`server/collection/packet.mjs` quarantines repeated expected POST groups without discarding unrelated retained PRE peers; foreign route scope still holds. `server/collection/post.mjs` suppresses physical delay candidates on cancellation/operated cross-horizon contradiction, keeping missing comparators optional. T284 exercises both existing paths. Independent actual physical evidence and owner adoption remain open.

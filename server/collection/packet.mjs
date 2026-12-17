@@ -335,8 +335,9 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
   if(refs.has(id)){if(researchDigest(refs.get(id))!==researchDigest(e)){refs.delete(id);conflicts.add(id);rejected+=2}else rejected++;continue}
   refs.set(id,e);
  }
+ const postConflicts=new Set();
  const finish=(status,items=[],observedAtUtc=null,missing=0)=>{
-  const out={status,selected:entries.length,evidenceReady:items.length,rejected,missing,conflicts:conflicts.size,observedAtUtc,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false,providerCalls:0,databaseWrites:0};
+  const out={status,selected:entries.length,evidenceReady:items.length,rejected,missing,conflicts:conflicts.size+postConflicts.size,observedAtUtc,associationVerified:false,labelQualified:false,physicalGateOutVerified:false,originalPreRead:false,providerCalls:0,databaseWrites:0};
   Object.defineProperty(out,"privateEvidence",{value:Object.freeze(items),enumerable:false});const stable=Object.freeze(out);detachedEvidenceReadbacks.add(stable);return stable;
  };
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
@@ -354,14 +355,22 @@ export async function readDetachedAssociationEvidence({reader,expectedLogin,poli
  if(post?.status!=="DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO"||!post.privateOriginal||!Array.isArray(post.privateDrafts)||!await admitted())return finish("ASSOCIATION_EVIDENCE_POST_UNAVAILABLE",[],null,refs.size);
  const observed=clock(post.observedAtUtc),prior=clock(fragmentRead.observedAtUtc);
  need(observed>=prior&&observed<clock(policy.contract.researchExpiryUtc)&&observed<clock(post.privateOriginal.sourceExpiresAtUtc),"ASSOCIATION_EVIDENCE_CLOCK");
- const items=[],seen=new Set();
+ const byGroup=new Map(),seen=new Set();
+ // An unexpected group is still a broken route/scope contract. Repeated
+ // drafts for an expected group invalidate that group alone; never select
+ // a first/last winner or discard independently exact retained peers.
+ need(post.privateDrafts.length<=192,"ASSOCIATION_EVIDENCE_POST_SCOPE");
  for(const draft of post.privateDrafts){
-  const x=eligible.get(draft.packetId);
-  if(!x||seen.has(draft.packetId))fail("ASSOCIATION_EVIDENCE_POST_SCOPE");
+  const x=eligible.get(draft?.packetId);
+  if(!x)fail("ASSOCIATION_EVIDENCE_POST_SCOPE");
+  if(seen.has(draft.packetId)){
+   byGroup.delete(draft.packetId);postConflicts.add(draft.packetId);continue;
+  }
   seen.add(draft.packetId);
   if(draft.status!=="OBSERVED_CONDITIONAL_TARGET_DRAFT"||draft.outcomeDraft?.packetId!==draft.packetId||draft.physicalGateOutVerified!==false||![0,1].includes(draft.outcomeDraft.value)||x.e.member.postFrameSha256!==post.privateOriginal.frameSha256||x.e.member.manifestSha256!==post.privateOriginal.manifestSha256)continue;
-  items.push(freeze({reference:x.e.reference,fragment:x.fragment,member:x.e.member,postOriginal:post.privateOriginal,draft}));
+  byGroup.set(draft.packetId,freeze({reference:x.e.reference,fragment:x.fragment,member:x.e.member,postOriginal:post.privateOriginal,draft}));
  }
+ const items=[...byGroup.values()];
  return finish(items.length===refs.size&&!rejected?"ASSOCIATION_EVIDENCE_PRIVATE_NO_GO":"ASSOCIATION_EVIDENCE_PARTIAL_NO_GO",items,post.observedAtUtc,refs.size-items.length);
 }
 // The original single-reference API shares the exact same reader and

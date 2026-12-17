@@ -890,3 +890,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W088 / I286/T283 protected scientific role lost original owner admission
 
 **WHY (code-confirmed):** the protected scientific host checked the original owner once before opening the role, then subsequent signing/publication/readback admission used only the caller's local role callback. **HOW:** compose both existing checks with cancellation and pinned environment scope; preserve distinct role boundaries and hold if either fails. T283 exercises the binding used by the actual role opener; not evidence of live commissioning.
+
+
+### December 17 Pacific — W089 / I287/T284 POST member conflict and cross-horizon operation contradiction
+
+**WHY (code-confirmed):** repeated expected draft identity threw away the entire route, and the physical cohort comparator checked divergent event timestamps but not incompatible cancelled/operated dispositions. **HOW:** quarantine repeated selected groups while refusing foreign scope, and suppress numerical physical cohort candidates on an operation contradiction. Preserve independent missing comparator handling. T284 checks restricted retained readback and the actual Amendment E candidate assessor.

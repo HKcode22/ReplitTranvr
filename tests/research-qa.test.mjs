@@ -418,3 +418,25 @@ test("F010/F029 Phase 7B: one dominating retained day is visible without treatin
  assert.equal(x.formalClusterAdjustedConfidenceInterval,false);
  assert.equal(x.trainingAuthorized,false);
 });
+
+
+test("F042/F029 I287/T284: conflicting POST drafts quarantine one group and preserve independent retained PRE peers",async()=>{
+ const {canonicalResearchBytes,readDetachedAssociationEvidence}=await import("../server/collection/packet.mjs");
+ const fragments=[frag(20),frag(20)],frame=h("POST route"),manifest=cfg.review.manifestSha256;
+ const entries=fragments.map(f=>({reference:{rowId:f.packet.rows[0].releaseRowId,groupId:f.groupId,packetSha256:f.packetSha256,horizon:"T-6h"},member:{packetId:f.groupId,horizon:"T-6h",postFrameSha256:frame,manifestSha256:manifest}}));
+ const retained=fragments.map(f=>{const r=f.packet.rows[0];return {row_id:r.releaseRowId,group_id:f.groupId,horizon:r.horizon,cohort_bucket:r.cohortBucket,split:r.split,contract_sha256:f.contractSha256,profile_sha256:f.profileSha256,research_expiry_utc:new Date(cfg.contract.researchExpiryUtc),packet_sha256:f.packetSha256,packet_bytes:Buffer.from(canonicalResearchBytes(f.packet))}});
+ const expectedLogin="phase7_fixture_pre_reader",now=Date.now(),reader={connect:async()=>({release:x=>assert.equal(x,true),query:async sql=>{
+  if(sql.includes("current_database() AS db"))return {rowCount:1,rows:[{db:"neondb",actor:"phase7_pre_reader_prod20261120",login:expectedLogin,ro:"on",ver:160000,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,rolinherit:false,can_read:true,can_mutate:false,at:new Date(now)}]};
+  if(sql.includes("JOIN unnest"))return {rowCount:retained.length,rows:retained};
+  if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(now)}]};
+  return {rowCount:0,rows:[]};
+ }})};
+ const draft=(packetId,value)=>({packetId,status:"OBSERVED_CONDITIONAL_TARGET_DRAFT",physicalGateOutVerified:false,outcomeDraft:{packetId,value}});
+ const a=fragments[0].groupId,b=fragments[1].groupId;
+ const run=privateDrafts=>readDetachedAssociationEvidence({reader,expectedLogin,policy,entries,assertCommissioned:async()=>true,signal:new AbortController().signal,readPostDrafts:async()=>({status:"DETACHED_POST_PRIVATE_COMPARISON_DRAFTS_NO_GO",observedAtUtc:iso(now),privateOriginal:{frameSha256:frame,manifestSha256:manifest,sourceExpiresAtUtc:iso(now+60000)},privateDrafts})});
+ const clean=await run([draft(a,0),draft(b,1)]);assert.equal(clean.evidenceReady,2);assert.equal(clean.conflicts,0);
+ for(const drafts of [[draft(a,0),draft(b,1),draft(a,1)],[draft(a,1),draft(a,1),draft(b,1)]]){
+  const report=await run(drafts);assert.equal(report.status,"ASSOCIATION_EVIDENCE_PARTIAL_NO_GO");assert.equal(report.evidenceReady,1);assert.equal(report.missing,1);assert.equal(report.conflicts,1);assert.equal(report.privateEvidence[0].reference.groupId,b);assert.equal(report.labelQualified,false);assert.equal(report.providerCalls,0);
+ }
+ await assert.rejects(run([draft(a,0),draft(randomUUID(),1)]),/ASSOCIATION_EVIDENCE_POST_SCOPE/);
+});

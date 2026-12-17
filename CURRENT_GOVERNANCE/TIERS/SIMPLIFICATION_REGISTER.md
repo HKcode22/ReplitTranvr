@@ -965,3 +965,8 @@ Reuse the existing signed route page and fresh restricted custody clock; priorit
 ### December 17 Pacific — S019/S039 I286/T283 live owner admission reuse
 
 Compose the existing owner and role-local admission in the existing protected scientific role opener, with no separate authorization protocol, new scheduler, role, policy or signer. Keep source-backed evidence, exact rights and immutable custody restrictions.
+
+
+### December 17 Pacific — S019/S039 I287/T284 isolate affected POST member evidence
+
+Reuse the existing retained-fragment/actual POST route read, quarantine duplicate selected group evidence instead of losing unrelated members. Reuse the Amendment E physical cohort comparator for incompatible cancellation/operated claims. No extra query, role, scheduler or authority.

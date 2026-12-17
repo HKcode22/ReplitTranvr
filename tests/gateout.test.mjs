@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {assessPhysicalGateOut} from "../server/collection/post.mjs";
+import {assessPhysicalGateOut,reconcileGateOutHorizonCandidates} from "../server/collection/post.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex"),t=Date.parse("2026-12-15T20:00:00.000Z"),iso=n=>new Date(n).toISOString();
 function sample(delta=0){return {schema:"v39.phase5.amendment-e-gateout-first-cycle-candidate.v1",frozenSourceOriginalSha256:h("original"),flightInstanceId:"leg:synthetic",horizon:"T-6h",selectedNativeTUtc:iso(t),preIssuedAtUtc:iso(t-21600000-60000),originalSourceAvailableAtUtc:iso(t-21600000-120000),operatingLegIdentityExternallyVerified:true,scheduled:{utc:iso(t),milestone:"SCHEDULED_GATE_OUT",externallyVerifiedGateOutMeaning:true,evidenceSha256:h("schedule")},outcome:{operation:"OPERATED",event:"ACTUAL_GATE_OUT",actualUtc:iso(t+delta),firstAvailableAtUtc:iso(t+delta+1000),externallyVerifiedActualOnly:true,evidenceSha256:h("actual"),recoveryGraceElapsed:false}};}
 test("Amendment E exact signed fractional physical gate-out delay",()=>{
@@ -53,4 +53,15 @@ test("F029/F042: no fallback from source-shaped milestone or accessor to physica
  assert.throws(()=>assessPhysicalGateOut(x),/UV022_GATEOUT_SHAPE/);
  const y=sample();y.scheduled.utc=undefined;
  assert.throws(()=>assessPhysicalGateOut(y),/UV022_GATEOUT_CLOCK/);
+});
+
+
+test("F029 I287/T284: cross-horizon cancellation contradicts a matched actual event, but missing comparators do not veto T6",()=>{
+ const t6=sample(600000),t90=sample(600000);
+ t90.horizon="T-90m";t90.preIssuedAtUtc=iso(t-5400000-60000);t90.originalSourceAvailableAtUtc=iso(t-5400000-120000);
+ const matched=reconcileGateOutHorizonCandidates([t6,t90]);assert.equal(matched.primary.candidateDelayMinutes,10);assert.equal(matched.update.candidateDelayMinutes,10);assert.equal(matched.operationConflict,false);assert.equal(matched.comparator.status,"NOT_OBSERVED");
+ const cancelled=structuredClone(t90);Object.assign(cancelled.outcome,{operation:"CONFIRMED_CANCELLED",event:"NO_EVENT",actualUtc:null,firstAvailableAtUtc:iso(t+600000),evidenceSha256:h("cancelled")});
+ const conflict=reconcileGateOutHorizonCandidates([t6,cancelled]);assert.equal(conflict.status,"PHYSICAL_OPERATION_CROSS_HORIZON_CONFLICT");assert.equal(conflict.operationConflict,true);assert.equal(conflict.primary.candidateDelayMinutes,null);assert.equal(conflict.update.status,"CANCELLATION_SEPARATE_OUTCOME");assert.equal(conflict.authorizedTrainingLabels,0);
+ const pending=structuredClone(t90);Object.assign(pending.outcome,{operation:"UNKNOWN",event:"NO_EVENT",actualUtc:null,firstAvailableAtUtc:null,evidenceSha256:null});
+ const independent=reconcileGateOutHorizonCandidates([t6,pending]);assert.equal(independent.primary.candidateDelayMinutes,10);assert.equal(independent.operationConflict,false);
 });
