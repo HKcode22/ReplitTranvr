@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {compileReviewedDurableNoaaTaf,createReviewedNoaaTafSupplementalReader} from "../server/collection/noaa-taf.mjs";
+import {compileReviewedDurableNoaaTaf,createReviewedNoaaTafSupplementalReader,acquireReviewedNoaaTafOriginalOnce} from "../server/collection/noaa-taf.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 const H=s=>createHash("sha256").update(s).digest("hex");
 const iso=x=>new Date(x).toISOString(),issue="2026-12-17T05:30:00.000Z",
@@ -92,4 +92,58 @@ test("F026/S014: existing reviewed NOAA reader hands exact flight-bound receipts
  assert.deepEqual(await reader({claim,permit,fieldNames:["origin_taf_flight_category"],signal:c.signal}),[]);
  assert.equal(reads,1);
  await assert.rejects(reader({claim:{...claim,flightInstanceId:"foreign"},permit,fieldNames:["origin_taf_flight_category"],signal:new AbortController().signal}),/RECEIPT_BINDING/);
+});
+
+test("F026/S005/S008: one reviewed NOAA GET stores exact temporary bytes and independently reads back before feature use",async()=>{
+ const payload=raw([taf("WSSS")]),plan={airportIcao:"WSSS",manifestSha256:H("manifest"),
+  rightsSha256:H("rights"),requestSha256:H("reviewed free TAF request")};
+ let admissions=0,calls=0,writes=0,reads=0,stored=null,used=false;
+ const run=()=>acquireReviewedNoaaTafOriginalOnce({plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async()=>{admissions++;if(used)return {status:"ALREADY_RESERVED"};
+   used=true;return {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}},
+  requestImpl:async(url,options)=>{calls++;assert.equal(options.method,"GET");
+   assert.equal(options.redirect,"error");assert.equal(url,"https://aviationweather.gov/api/data/taf?ids=WSSS&format=json");
+   return new Response(payload,{status:200,headers:{"content-type":"application/json"}})},
+  persistExactOriginal:async({plan:p,responseBytes,responseSha256,fetchedAtUtc})=>{
+   writes++;assert.deepEqual(responseBytes,payload);stored={p,responseSha256,fetchedAtUtc,bytes:responseBytes.length};
+   return {committed:true}},
+  readBackExactOriginal:async()=>{reads++;return {responseSha256:stored.responseSha256,
+   requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,
+   rightsSha256:plan.rightsSha256,bytes:stored.bytes,
+   durableReadAtUtc:new Date(Date.parse(stored.fetchedAtUtc)+1000).toISOString()}}
+ });
+ const result=await run();
+ assert.equal(result.status,"TAF_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(result.originalReadbackVerified,true);assert.equal(result.providerCalls,1);
+ assert.equal(result.databaseWrites,1);assert.equal(result.paidGo,false);
+ assert.equal(JSON.stringify(result).includes("fcsts"),false);
+ const again=await run();assert.equal(again.status,"TAF_ADMISSION_HELD_NO_REPLAY");
+ assert.equal(calls,1);assert.equal(writes,1);assert.equal(reads,1);assert.equal(admissions,2);
+});
+test("F026/F048/S040: NOAA acquisition no-replay on denied authority, HTTP 204, unknown COMMIT and readback mismatch",async()=>{
+ const plan={airportIcao:"OMAA",manifestSha256:H("manifest"),
+  rightsSha256:H("rights"),requestSha256:H("original TAF request")};
+ let called=0,writes=0,reads=0;
+ const standard={plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  requestImpl:async()=>{called++;return new Response(raw([taf("OMAA")]),{status:200})},
+  persistExactOriginal:async()=>{writes++;throw Error("lost COMMIT ack")},
+  readBackExactOriginal:async()=>{reads++;throw Error("readback unavailable")}
+ };
+ const held=await acquireReviewedNoaaTafOriginalOnce({...standard,authenticateReviewedPlan:async()=>false});
+ assert.equal(held.status,"TAF_REVIEW_HELD");assert.equal(called,0);
+ const noContent=await acquireReviewedNoaaTafOriginalOnce({...standard,requestImpl:async()=>{called++;return new Response(null,{status:204})}});
+ assert.equal(noContent.status,"TAF_HTTP_MISSING_NO_REPLAY");assert.equal(writes,0);
+ const uncertain=await acquireReviewedNoaaTafOriginalOnce(standard);
+ assert.equal(uncertain.status,"TAF_CUSTODY_READBACK_UNKNOWN_NO_REPLAY");
+ assert.equal(writes,1);assert.equal(reads,1);assert.equal(called,2);
+ const signal=new AbortController();signal.abort();
+ assert.equal((await acquireReviewedNoaaTafOriginalOnce({...standard,signal})).status,"TAF_STOPPED");
+ assert.equal(called,2);
+ const noAdmission=await acquireReviewedNoaaTafOriginalOnce({...standard,
+  admitOriginalOnce:async()=>({status:"UNKNOWN_COMMIT"})});
+ assert.equal(noAdmission.status,"TAF_ADMISSION_HELD_NO_REPLAY");
+ assert.equal(called,2);
 });
