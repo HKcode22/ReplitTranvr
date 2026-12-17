@@ -25,6 +25,8 @@ jobs:
             tests: tests/worker.test.mjs
           - group: supplemental-adapters
             tests: tests/supplemental-runtime.test.mjs tests/supplemental-pg16-fixture.test.mjs tests/supplemental-expiry-fixture.test.mjs tests/supplemental-sql-contract.test.mjs
+          - group: noaa-adsb-feature-selection
+            tests: tests/noaa-metar.test.mjs tests/noaa-taf.test.mjs tests/adsb-original.test.mjs tests/adsb-pre.test.mjs tests/pre-selection.test.mjs
     env:
       DATABASE_URL: ''
       V39_DATABASE_RUNTIME_URL: ''

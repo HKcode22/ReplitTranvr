@@ -124,9 +124,6 @@ try{
  });
  const readReviewedMetar=makeWeatherReader(weather),
   readReviewedTaf=makeWeatherReader(taf);
- const weatherEvidence=createReviewedNoaaWeatherSupplementalReader({
-  readReviewedMetar,readReviewedTaf
- });
  const nativeClaim={flightInstanceId:flight.memberKey,
   selectedNativeTUtc:flight.selectedNativeTUtc};
  const claimMetar={...nativeClaim,manifestSha256:weather.manifestSha256,
