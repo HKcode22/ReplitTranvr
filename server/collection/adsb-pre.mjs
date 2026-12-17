@@ -189,14 +189,21 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
    try{
     const values=await reader(readArgs);
     need(Array.isArray(values)&&values.length<=16,"COMPOSE_RESULT");
-    const captured=values.map(snapshotPeer),local=new Set();
-    for(const x of captured){
-     const field=x.field;
-     need(typeof field==="string"&&allowed.has(field)&&
-      !seen.has(field)&&!local.has(field),"COMPOSE_FIELD");
-     local.add(field);
+    // One bad optional field must not erase an independently sound
+    // sibling. However two conflicting values for the SAME field invalidate
+    // that field, not merely the later row.
+    const local=new Map(),conflicted=new Set();let partial=false;
+    for(const candidate of values){
+     try{
+      const x=snapshotPeer(candidate),field=x.field;
+      need(typeof field==="string"&&allowed.has(field)&&
+       !seen.has(field)&&!conflicted.has(field),"COMPOSE_FIELD");
+      if(local.has(field)){local.delete(field);conflicted.add(field);partial=true;}
+      else local.set(field,x);
+     }catch{partial=true}
     }
-    for(const x of captured){out.push(x);seen.add(x.field)}
+    for(const x of local.values()){out.push(x);seen.add(x.field)}
+    if(partial)unavailableSources++;
     const meta=Object.getOwnPropertyDescriptor(values,"unavailableSources");
     // NOAA combines two independent sources. Do not undercount when both
     // METAR and TAF fail and ADS-B/history independently remain available.
