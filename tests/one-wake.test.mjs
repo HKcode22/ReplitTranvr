@@ -571,7 +571,9 @@ test("F048: shared receipt snapshot drops nested malicious histogram getters aft
   PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1,outcomes:hist})},
   POST_RECOVER:{tick:async()=>({status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1})}
  }});
- assert.equal(result.lanes.PRE.verified,1);
+ assert.equal(result.lanes.PRE.status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(result.lanes.PRE.verified,undefined);
+ assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
  assert.equal(result.lanes.POST_RECOVER.recoveredCaptures,1);
  assert.equal(gets,0);
 });

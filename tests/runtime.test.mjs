@@ -485,12 +485,21 @@ test("F048/S019: telemetry projection never invokes untrusted status, histogram,
  Object.defineProperty(report,"outcomes",{enumerable:true,get(){gets++;throw Error("histogram getter")}});
  Object.defineProperty(report,"unverifiedStages",{enumerable:true,get(){gets++;throw Error("stage getter")}});
  const x=summarizeRuntimeResult("PRE",report);
- assert.equal(x.status,"PRE_TICK_COMPLETE");assert.equal(x.verified,1);
- assert.equal(x.outcomes,undefined);assert.equal(gets,0);
+ assert.equal(x.status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(x.verified,undefined);assert.equal(x.outcomes,undefined);assert.equal(gets,0);
  const malformed={};
  Object.defineProperty(malformed,"status",{enumerable:true,get(){gets++;throw Error("status getter")}});
- assert.equal(summarizeRuntimeResult("PRE",malformed).status,"UNVERIFIED_RESULT");
+ assert.equal(summarizeRuntimeResult("PRE",malformed).status,"LANE_RESULT_INVALID_NO_REPLAY");
  const proxy=new Proxy({}, {ownKeys(){throw Error("introspection trap")}});
- assert.equal(summarizeRuntimeResult("PRE",proxy).status,"UNVERIFIED_RESULT");
+ assert.equal(summarizeRuntimeResult("PRE",proxy).status,"LANE_RESULT_INVALID_NO_REPLAY");
  assert.equal(gets,0);
+});
+
+test("S019/F048: optional reviewer stage getter is ignored but valid peer evidence survives",()=>{
+ let invoked=0;const valid={status:"PRE_TICK_COMPLETE",verified:1};
+ Object.defineProperty(valid,"unverifiedStages",{enumerable:true,get(){
+  invoked++;throw Error("untrusted optional diagnostic")}});
+ const r=summarizeRuntimeResult("PRE",valid);
+ assert.equal(r.status,"PRE_TICK_COMPLETE");assert.equal(r.verified,1);
+ assert.equal(invoked,0);
 });

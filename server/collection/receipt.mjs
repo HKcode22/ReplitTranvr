@@ -1,29 +1,55 @@
-// Shared read-only receipt projection AFTER an irreversible lane tick.
-// Accessors, hidden fields, prototypes, symbols or hostile proxy traps do not
-// execute and cannot turn independent peer work into a thrown failure.
+// Shared post-mutation receipt projection: do not evaluate getters/Proxy.
+// Malformed CRITICAL evidence, including outcomes, is a scoped no-replay
+// hold, not silently dropped from an otherwise completed receipt.
+// Only unverifiedStages is optional reviewer telemetry.
 export function snapshotWorkerReceipt(value){
- const blank=()=>Object.create(null),out=blank();
+ const blank=()=>Object.create(null),invalid=()=>Object.assign(blank(),{
+  status:"LANE_RESULT_INVALID_NO_REPLAY"});
+ const out=blank();
  try{
   if(!value||typeof value!=="object"||Array.isArray(value)||
-     ![Object.prototype,null].includes(Object.getPrototypeOf(value)))return out;
-  const desc=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(desc);
-  if(keys.length>128||keys.some(k=>typeof k!=="string"))return out;
+   ![Object.prototype,null].includes(Object.getPrototypeOf(value)))return invalid();
+  const ds=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(ds);
+  if(keys.length>128||keys.some(k=>typeof k!=="string"))return invalid();
   for(const key of keys){
-   const d=desc[key];if(!d?.enumerable||!Object.hasOwn(d,"value")||
-    ["__proto__","constructor","prototype"].includes(key))continue;
+   const d=ds[key];if(!d?.enumerable)continue;
+   if(["__proto__","constructor","prototype"].includes(key))return invalid();
+   if(!Object.hasOwn(d,"value")){
+    if(key!=="unverifiedStages")return invalid();
+    continue;
+   }
    if(["outcomes","unverifiedStages","non200HttpStatusCounts","recoveredNon200HttpStatusCounts"].includes(key)){
+    const optional=key==="unverifiedStages",source=d.value;
     try{
-     const x=d.value;if(!x||typeof x!=="object"||Array.isArray(x)||
-      ![Object.prototype,null].includes(Object.getPrototypeOf(x)))continue;
-     const sub=Object.getOwnPropertyDescriptors(x),names=Reflect.ownKeys(sub);
-     if(names.length>128||names.some(n=>typeof n!=="string"))continue;
-     const clean=blank();
-     for(const n of names){const v=sub[n];if(v?.enumerable&&Object.hasOwn(v,"value")&&
-      !["__proto__","constructor","prototype"].includes(n))clean[n]=v.value}
-     out[key]=clean;
-    }catch{/* A diagnostic cannot defeat a committed peer. */}
+     if(!source||typeof source!=="object"||Array.isArray(source)||
+      ![Object.prototype,null].includes(Object.getPrototypeOf(source))){
+      if(!optional)return invalid();continue;
+     }
+     const members=Object.getOwnPropertyDescriptors(source),names=Reflect.ownKeys(members);
+     if(names.length>(optional?32:64)||names.some(n=>typeof n!=="string")){
+      if(!optional)return invalid();continue;
+     }
+     let bad=false;const copied=blank();
+     for(const name of names){
+      const v=members[name];
+      if(!v?.enumerable)continue;
+      if(!Object.hasOwn(v,"value")||
+       ["__proto__","constructor","prototype"].includes(name)){
+       if(!optional)bad=true;
+       continue;
+      }
+      if(!optional&&(!Number.isSafeInteger(v.value)||v.value<0||
+       (key==="outcomes"?!/^[A-Z][A-Z0-9_]{0,95}$/.test(name):
+        !/^[1-5][0-9]{2}$/.test(name)||name==="200"))){
+       bad=true;continue;
+      }
+      copied[name]=v.value;
+     }
+     if(bad){if(!optional)return invalid();continue;}
+     out[key]=copied;
+    }catch{if(!optional)return invalid()}
    }else out[key]=d.value;
   }
- }catch{/* No arbitrary code execution during receipt inspection. */}
- return out;
+  return out;
+ }catch{return invalid()}
 }
