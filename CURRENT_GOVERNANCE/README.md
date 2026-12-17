@@ -32,6 +32,10 @@ The original signed 31-day 20/5/6 study and actual rights/STOP/budget/retention 
 
 **Integration:** only this clean development branch was reorganized. Do not wholesale-merge its reduced worktree over `main`; draft PR #1092 remains an independent complete-main candidate and needs a reviewed docs crosswalk. Preserve root app code and production/source identity; follow [current status](SOURCE_CROSSWALK.md) for exact boundaries.
 
+## Live engineering crosswalk (not another governing document)
+
+The current implementation-to-requirement map lives in [root GOVERNANCE.md](../GOVERNANCE.md). It links the actual SOURCE, PREPARE, PRE, POST, retained research, worker/supervisor, restricted PostgreSQL role, NOAA/ADS-B and automated retention files to the applicable current Phase 5B/6B/7B engineering requirements. It is **navigation and candidate implementation status**, not a replacement for signed study/rights/STOP approval. The supplemental SQL in `migrations/disposable/` is for isolated PostgreSQL 16 tests only: an empty/failed acquired source creates an expiring attempt plan and a non-replay hash, not a licensed production storage route.
+
 ## Checking governance CI
 
 Use the [clean-branch Actions runs](https://github.com/HKcode22/ReplitTranvr/actions?query=branch%3Aphase6b%2Fuv022-clean-restart) and verify the run for the **current head SHA**. A red X next to an individual file can be the status of its last modifying historical commit, not an independent file-level check or the current head status. The offline verifier checks every manifest-pinned blob, checks link-only reading copies against their preserved originals, and audits local Markdown links in every current root, TIERS and REFERENCE page and the HISTORY and SOURCE_LIBRARY navigation READMEs. The detailed source index must identify each exact restored main source locally and at its pinned original path. Historical originals are byte-checked rather than rewritten to make old links local. Both regression and complete-main-offline must pass at the reviewed head; this is not deployment, paid GO or scientific acceptance.

@@ -84,7 +84,8 @@ const engineeringPaths=Object.freeze([
  "migrations/disposable/uv022_schema.sql",
  "migrations/disposable/uv022_supplemental.sql",
  "tests/pg16.sh","tests/pg16-supplemental.sh",
- "tests/pg16-supplemental.mjs","tests/production-contract-pg16.sh"
+ "tests/pg16-supplemental.mjs","tests/supplemental-sql-contract.test.mjs",
+ "tests/production-contract-pg16.sh"
 ]);
 for(const p of engineeringPaths)if(!existsSync(resolve(p))||!statSync(resolve(p)).isFile())
  throw Error("UV022_GOVERNANCE_MISSING_ENGINEERING_PATH_"+p);
