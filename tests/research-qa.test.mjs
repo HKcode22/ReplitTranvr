@@ -218,3 +218,23 @@ test("P7-0: unavailable bundle catalog remains unverified rather than falsely mi
  assert.equal(report.storageReadbackVerified,false);assert.equal(bundleOpens,0);
  allowed=false;await assert.rejects(auditRetainedResearch(args),/RESEARCH_INVENTORY_ADMISSION/);
 });
+
+test("P7-0/F029: conditional development balance counts only approved train/validation envelopes, never physical or held-out test outcomes",()=>{
+ const train=frag(20),val=frag(21),heldOut=frag(26);
+ const input=[solo(train,0),solo(val,1),solo(heldOut,0)];
+ const out=audit([train,val,heldOut],input);
+ assert.deepEqual(out.developmentConditionalTargetBalance,{
+  train:{observedZero:1,observedOne:0},
+  validation:{observedZero:0,observedOne:1}
+ });
+ assert.equal(out.physicalGateOutLabels,0);
+ assert.equal(out.trainingAuthorized,false);
+ assert.equal(out.testTargetDistributionExposed,false);
+ assert.equal(out.testFeatureDistributionExposed,false);
+ const testLabelChanged=audit([train,val,heldOut],[solo(train,0),solo(val,1),solo(heldOut,1)]);
+ assert.deepEqual(out.developmentConditionalTargetBalance,testLabelChanged.developmentConditionalTargetBalance);
+ assert.equal(out.structuralFingerprintSha256,testLabelChanged.structuralFingerprintSha256);
+ const developmentChanged=audit([train,val,heldOut],[solo(train,1),solo(val,1),solo(heldOut,0)]);
+ assert.equal(developmentChanged.developmentConditionalTargetBalance.train.observedOne,1);
+ assert.equal(out.structuralFingerprintSha256,developmentChanged.structuralFingerprintSha256);
+});

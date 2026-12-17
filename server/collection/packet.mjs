@@ -498,7 +498,7 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  need(policies.has(policy)&&Array.isArray(fragments)&&Array.isArray(bundles)&&fragments.length+bundles.length<=4096&&sha(conditionalPolicySha256),"RESEARCH_QA_SCOPE");
  need(clock(observedAtUtc)<clock(policy.contract.researchExpiryUtc),"RESEARCH_QA_EXPIRED");
  canonicalResearchBytes({fragments,bundles});
- const rows=new Map(),groups=new Map(),fragmentPackets=new Map(),bundlePackets=new Map(),targets=new Set();
+ const rows=new Map(),groups=new Map(),fragmentPackets=new Map(),bundlePackets=new Map(),targets=new Set(),developmentTargets=new Map();
  let duplicateFragments=0,duplicateBundles=0;
  const remember=(map,key,digest,why)=>{
   if(map.has(key)){need(map.get(key)===digest,why);return false}
@@ -527,6 +527,11 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
   for(const row of b.packet.rows)add(v.packetId,row,true);
   const id=b.conditional.rows[0].releaseRowId;
   need(!targets.has(id),"RESEARCH_QA_DUPLICATE_TARGET");targets.add(id);
+  // Development-only target balance for P7-0 QA; the test set's outcomes
+  // are deliberately never returned or used to tune a model.
+  const targetRow=b.packet.rows.find(row=>row.releaseRowId===id);
+  need(targetRow&&targetRow.horizon==="T-6h","RESEARCH_QA_TARGET_ROW");
+  if(targetRow.split!=="test")developmentTargets.set(id,{split:targetRow.split,value:b.conditional.rows[0].value});
  }
  const splits=Object.fromEntries(["train","validation","test"].map(s=>[s,{groups:0,rows:0,conditionalEnvelopeRows:0,withoutConditionalEnvelope:0,horizons:{"T-24h":0,"T-6h":0,"T-90m":0}}]));
  const developmentFeatureMissingness=Object.fromEntries(policy.contract.features.map(f=>[f.name,{observed:0,missing:0}]));
@@ -562,9 +567,13 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
    conditionalEnvelopePresent:targets.has(releaseRowId)
   })).sort((a,b)=>a.releaseRowId<b.releaseRowId?-1:a.releaseRowId>b.releaseRowId?1:0)
  });
+ const developmentConditionalTargetBalance={train:{observedZero:0,observedOne:0},
+  validation:{observedZero:0,observedOne:0}};
+ for(const {split,value} of developmentTargets.values())
+  developmentConditionalTargetBalance[split][value===0?"observedZero":"observedOne"]++;
  const dispositionCounts={REVIEWED_DERIVED_BUCKET:0,INDEPENDENT_SOURCE_EXACT_LANE:0,PURPOSE_BOUND_REFERENCE_LANE:0,LONG_TERM_RIGHTS_REQUIRED:0};
  for(const d of policy.dispositions)dispositionCounts[d.disposition]++;
- return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
+ return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,developmentConditionalTargetBalance,dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});
 }
 
 // Exact restricted V0116 readback of a caller-selected independently
