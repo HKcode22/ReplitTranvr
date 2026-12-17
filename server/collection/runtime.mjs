@@ -58,7 +58,12 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,preAttes
   return {POST_ACQUIRE:createProductionDetachedPostLane({...post,recordOutcomeOnce,readReviewedRoutes,signal})};
  });
  if(postRecovery!==undefined)install(["POST_RECOVER"],()=>{
-  const readReviewedRoutes=createProductionDetachedPostRouteReader({...postRecovery.routeArchive,mode:"RECOVER"});
+  // One original protected owner reader or one existing archive constructor.
+  // Never silently shadow a second claimed source of signed POST authority.
+  need((postRecovery.routeArchive===undefined)!==(postRecovery.readReviewedRoutes===undefined),
+   "POST_RECOVERY_ROUTE_SOURCE");
+  const readReviewedRoutes=postRecovery.routeArchive===undefined?
+   postRecovery.readReviewedRoutes:createProductionDetachedPostRouteReader({...postRecovery.routeArchive,mode:"RECOVER"});
   return {POST_RECOVER:createProductionDetachedPostRecoveryLane({...postRecovery,readReviewedRoutes,signal})};
  });
  if(postSettlement!==undefined)install(["POST_SETTLE"],()=>({POST_SETTLE:createProductionConditionalSettlementLane({...postSettlement,signal})}));

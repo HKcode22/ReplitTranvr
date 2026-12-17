@@ -764,3 +764,7 @@ Candidate parallel optional PRE reader fan-out initially lost the sequential loo
 ### December 17 Pacific — UV022 I276/T273 historical-SQL regression repair after CI #50012843666
 
 **OBSERVED CI:** Node and complete-main passed; disposable fixture PG16 passed, but authentic historical SQL step failed at `tests/production-contract-pg16.mjs:960` (expected 0 authenticated expired routes, received 1). **REPAIR CANDIDATE / EXACT_HEAD_CI_PENDING:** update only the obsolete readback assertion to preserve the authenticated route through its immutable hard-latest and retain subsequent zero-paid-call checks. No role, paid provider, main/production or scientific acceptance changes.
+
+### December 17 Pacific — I281/T278 protected recovery runtime reader source completion
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING.** The production-candidate runtime accepts either a single owner-reviewed signed-route callback or the original signed route archive config; refuses none/both before PostgreSQL. T278 checks zero paid paths, one read-only clock and unaffected PRE_REVIEW. Actual protected main integration and scientific acceptance remain open.

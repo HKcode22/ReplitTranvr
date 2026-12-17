@@ -853,3 +853,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — I276/T273 original PG16 test expected obsolete signed POST route drop
 
 **WHY:** Authentic historical SQL contract continued asserting an empty archival SELECT after the dispatch hard latest. The newer lawful distinction requires a still-retained independently authenticated signed route to remain visible to the nonpaid recovery worker and to the acquisition worker's expired counter, without reopening its immutable paid window. **HOW:** Reassert the true one-row archive visibility and zero unverified archive entries, and retain the later expired-window/no-paid-replay checks. #50012843666 showed this test mismatch; no observed production failure is inferred.
+
+### December 17 Pacific — W083 / I281/T278 POST recovery lacked owner-provided archive path
+
+**WHY:** Unlike POST_ACQUIRE, the runtime always built its own POST_RECOVER archive reader and ignored an existing protected owner's authorized read-only route adapter. A configured owner without duplicate archive config became a configuration hold. **HOW:** consume exactly one already-scoped reader or original archive config; preserve independent source-clock/commissioning checks and reject ambiguous competing sources. No observed live outage is asserted.

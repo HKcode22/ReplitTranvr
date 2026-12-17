@@ -928,3 +928,7 @@ Existing selected Packet B references and their original readback counts suffice
 ### December 17 Pacific — S019/S039 I276/T273 one authentic POST expiry reader
 
 Use one existing immutable signed route reader before/after the *dispatch* deadline; prohibit paid work solely in the existing acquisition worker using its fresh database clock. Preserve private archive retention deadlines and distinguish real expired opportunities from missing signed packets. Authentic PG16 contract checks this behavior instead of adding a second expiry filter, query or scheduler.
+
+### December 17 Pacific — S009/S019/S039 I281/T278 reuse the protected POST read-only reader
+
+One authoritative already-reviewed signed route adapter in POST_RECOVER avoids another archive wrapper. Keep the same bounded recovery, independent POST acquisition, original physical reservation ledger and no-replay. No additional workflow, table, role, scheduler, policy or scientific permission.

@@ -584,3 +584,41 @@ test("F042/F048/S019: POST recovery reports next due without hiding an unresolve
  assert.equal(unknown.pendingReadback,1);
  assert.equal(unknown.unverified,1);
 });
+
+test("I281/T278 protected owner-scoped route reader connects to POST recovery only",async()=>{
+ const signal=new AbortController().signal,clock=new Date("2026-12-16T04:00:00.000Z");
+ let connections=0,reads=0;
+ const sourcePool={connect:async()=>{
+  connections++;
+  return {release(){},query:async sql=>{
+   assert.ok(/^(BEGIN|SET LOCAL|SELECT|ROLLBACK)/.test(sql));
+   return sql.includes("current_database()")?{rowCount:1,rows:[{
+    db:"neondb",role:productionActors.SOURCE.group,login:productionActors.SOURCE.login,
+    ro:"on",ver:160000,now:clock,rolsuper:false,rolcreaterole:false,rolbypassrls:false,rolcreatedb:false
+   }]}:{rowCount:0,rows:[]};
+  }};
+ }};
+ const ownerReader=async({limit,signal:passed,observedAtUtc})=>{
+  reads++;assert.equal(limit,2);assert.equal(passed,signal);
+  assert.equal(observedAtUtc,clock.toISOString());return [];
+ };
+ const postRecovery={sourcePool,readReviewedRoutes:ownerReader,
+  assertCommissioned:async()=>true,intervalMs:100,limit:2};
+ const preReview={intervalMs:100,createTick:()=>async()=>({status:"NO_DUE_WORK"})};
+ const connected=assembleProductionRuntime({postRecovery,preReview,signal});
+ assert.equal(connected.readiness.POST_RECOVER,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(connected.readiness.POST_ACQUIRE,"NOT_CONNECTED");
+ assert.equal((await connected.lanes.POST_RECOVER.tick()).status,"NO_DUE_WORK");
+ assert.equal(reads,1);assert.equal(connections,1);
+ for(const invalid of [
+  {...postRecovery,routeArchive:{}},
+  {...postRecovery,readReviewedRoutes:undefined},
+  {...postRecovery,routeArchive:{},readReviewedRoutes:undefined}
+ ]){
+  const held=assembleProductionRuntime({postRecovery:invalid,preReview,signal});
+  assert.equal(held.readiness.POST_RECOVER,"CONFIGURATION_HELD");
+  assert.equal(held.readiness.PRE_REVIEW,"ASSEMBLED_NOT_COMMISSIONED");
+  assert.equal(held.lanes.POST_RECOVER,undefined);
+ }
+ assert.equal(connections,1);
+});

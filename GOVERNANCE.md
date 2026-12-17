@@ -237,3 +237,7 @@ On signed archived POST routes, `server/collection/signed-day.mjs` now forwards 
 #### December 17 Pacific — I279/T276 P7 actor selection bound correction
 
 Both direct read-only research entrypoints enforce one total selected-reference limit (maximum 96, including mixed PRE fragments and POST conditional bundles), bounded immutable owner input bytes, and getter-free FRAGMENTS_ONLY/BUNDLES_ONLY/JOINT role admission. A malformed research selection cannot start a protected reader; actual retained source/Packet B clocks, independent authentication, sealed test and training-release NO-GO remain unchanged. Current exact-head CI and main owner adoption require separate evidence.
+
+### December 17, 2026 — I281/T278 protected POST recovery role-reader connection
+
+The existing protected owner can now supply one already reviewed signed-route readReviewedRoutes adapter directly to the POST_RECOVER assembly in server/collection/runtime.mjs; alternatively the existing authenticated routeArchive config remains supported. Exactly one source is required. Invalid mixed or missing source configuration holds recovery alone; PRE_REVIEW and paid POST_ACQUIRE stay independent. Offline development connection only; no protected owner activation, new role, source-use right or qualified physical label.
