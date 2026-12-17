@@ -261,6 +261,13 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
   // mutable response exposed while waiting for another source. The existing
   // owner signal/timeout still bounds the wake; no new scheduler, deadline,
   // API request, database role or source authorization is created here.
+  // Cancellation before starting optional work is not an admission
+  // to query any source, even though the sources are read-only.
+  if(args.signal.aborted){
+   const empty=[];
+   Object.defineProperty(empty,"unavailableSources",{value:0,enumerable:false});
+   return empty;
+  }
   const selectedPeers=peers.filter(([name])=>
    requested.some(f=>reviewedFamilies[name].has(f)));
   const results=await Promise.allSettled(selectedPeers.map(async([,read])=>

@@ -1,1 +1,1 @@
-UV022 exact-head comprehensive batch I277/T274 concurrent reviewed METAR-TAF-ADSB-history PRE and I278/T275 continuous signed POST-review-to-settlement synchronization. No paid GET, main deployment, DB or schema changes.
+UV022 corrected exact-head checkpoint I277/T274 optional source concurrent read and pre-abort, I278/T275 continuous signed POST-review settlement sequencing; no paid/prod write.

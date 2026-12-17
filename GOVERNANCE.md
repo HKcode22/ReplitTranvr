@@ -222,3 +222,6 @@ The existing `server/collection/adsb-pre.mjs` mixed NOAA, ADS-B and history read
 ### December 16 Pacific — F042/F048 I278/T275 continuous POST review-to-settlement order, no new control plane
 
 The original continuous `runCollectorLanes` in `server/collection/worker.mjs` now awaits completion of the **current already-started** signed POST review/publication tick before a co-selected POST_SETTLE selection, including when settlement is listed first. It never requires a successful new review for settlement of previously approved evidence, and it never holds SOURCE, PRE, POST_RECOVER or retention for a review. `tests/worker.test.mjs` checks concurrent independent progress, failed reviewer continuation, standalone settlement and abort-before-settlement. Complements bounded one-wake I274/T271 and shared protected archive I275/T272. This is candidate integration under C+D/Phase 6B/Packet B without a new scheduler, queue, role, signed authority, physical label or deployment.
+
+#### I277/T274 PRE source concurrency pre-abort regression correction
+Concurrent optional reader callbacks retain the original signal-aborted no-work contract; strengthened T274 verifies no external source callback starts. No additional authority or scheduler. Read exact latest SHA and CI rather than using the earlier I277-only candidate evidence.

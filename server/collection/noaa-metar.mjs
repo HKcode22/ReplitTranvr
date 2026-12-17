@@ -97,6 +97,13 @@ export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,r
   // NOAA's independently reviewed METAR and TAF sources must not wait for
   // each other near a signed PRE cutoff. Run only the already requested
   // families under the existing owner signal, not another worker/GET.
+  if(args.signal.aborted){
+   const empty=[];
+   Object.defineProperty(empty,"unavailableSources",{
+    value:0,enumerable:false,writable:false,configurable:false
+   });
+   return empty;
+  }
   const results=await Promise.allSettled(readers.map(async read=>{
    const got=await read(args);
    need(Array.isArray(got)&&got.length<=16,"COMBINED_READER_RESULT");

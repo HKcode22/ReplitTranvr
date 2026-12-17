@@ -452,4 +452,15 @@ test("F026/S008/S019 I277/T274: approved weather, ADS-B and history source reads
  const partial=await failure({claim:{},permit:{},fieldNames:requested,signal});
  assert.deepEqual(partial.map(x=>x.field),["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"]);
  assert.equal(partial.unavailableSources,1,"failed optional reader is one bounded source loss");
+ const cancelled=new AbortController();cancelled.abort();
+ let attempted=0;
+ const noCancelledReads=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{attempted++;throw Error("no optional read after abort")},
+  readAdsb:async()=>{attempted++;throw Error("no optional read after abort")},
+  readHistory:async()=>{attempted++;throw Error("no optional read after abort")}
+ });
+ const stopped=await noCancelledReads({claim:{},permit:{},fieldNames:requested,signal:cancelled.signal});
+ assert.deepEqual(stopped,[]);
+ assert.equal(stopped.unavailableSources,0);
+ assert.equal(attempted,0);
 });

@@ -905,3 +905,6 @@ Reuse the existing one authorized PRE source-reader connection. Start only the s
 ### December 16 Pacific — S009/S019/S039 I278/T275 coordinate the actual continuous POST scientific handoff with one promise
 
 Instead of another scheduled POST receiver, second queue, polling service or manual retry, reuse the existing continuous collector supervisor and only await the currently executing independently signed reviewer/publisher readback before the co-selected settlement selector. No reviewer-success prerequisite, no shared SOURCE/PRE/retention gate, no new role, new transaction or modified paid admission. Standalone settlement continues independently. Protected owner adoption and source-backed labels remain open.
+
+#### I277/T274 parallel optional readers retain zero-work-on-stop
+Concurrent reviewed source readback now retains the prior no-new-work-after-cancelled-owner invariant with one existing AbortSignal check. No new timer, scheduler, admission or persistent state; S005/S008/S019 independent source operations remain selected, and previously valid FIDS evidence remains unaffected.
