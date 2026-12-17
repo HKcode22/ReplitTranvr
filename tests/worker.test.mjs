@@ -817,3 +817,27 @@ test("F026/F048: source selection snapshot preserves authenticated branded bindi
  assert.strictEqual(observed.binding,brand);
  assert.equal(Object.isFrozen(observed),true);
 });
+
+test("F026/F042/F048: scientific PRE/POST selection rejects hostile metadata before any review or write",async()=>{
+ const signalNow=signal(),cfg={limit:1,parallelism:1,signal:signalNow};
+ const pre={studyId:"study",opportunityId:"q",memberKey:"m1",packetId:null};
+ const post={studyId:"study",opportunityId:"post",packetId:"12345678-1234-4234-9234-123456789abc"};
+ for(const kind of ["PRE","POST"]){
+  let reads=0,commits=0,getters=0;
+  const good=kind==="PRE"?pre:post;
+  const hidden={...good};Object.defineProperty(hidden,"sourceSecret",{value:"private",enumerable:false});
+  const accessor={...good};Object.defineProperty(accessor,"packetId",{get(){getters++;throw Error("foreign getter")},enumerable:true});
+  const inherited=Object.assign(Object.create({admin:true}),good);
+  const symbol={...good};symbol[Symbol("foreign")]=true;
+  const proxy=new Proxy(good,{getPrototypeOf(){throw Error("bad prototype")}});
+  for(const bad of [hidden,accessor,inherited,symbol,proxy]){
+   const port=kind==="PRE"?
+    {readDueReviewedPre:async()=>{reads++;return [bad]},readReviewedPre:async()=>{commits++},commitReviewedPreOnce:async()=>{commits++}}:
+    {readDueReviewedPost:async()=>{reads++;return [bad]},readReviewedPost:async()=>{commits++},commitReviewedPostOnce:async()=>{commits++}};
+   const got=kind==="PRE"?await preservationTick(port,cfg):await settlementTick(port,cfg);
+   assert.equal(got.status,kind+"_SELECTION_INVALID");
+   assert.equal(got.processed,0);
+  }
+  assert.equal(getters,0);assert.equal(commits,0);assert.equal(reads,5);
+ }
+});

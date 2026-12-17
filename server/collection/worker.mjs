@@ -132,11 +132,11 @@ export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal
 // the top-level values before any parallel operation can mutate the selector.
 // Authenticated SOURCE bindings retain their original branded object identity
 // and are checked again by the production adapter's private WeakSet.
-function snapshotSourceDueRows(rows,limit){
+function snapshotDueRows(rows,limit){
  if(!Array.isArray(rows)||Object.getPrototypeOf(rows)!==Array.prototype||rows.length>limit)
   return null;
  if(Reflect.ownKeys(rows).length!==rows.length+1)return null;
- const out=[],ids=new Set();
+ const out=[];
  for(let i=0;i<rows.length;i++){
   const d=Object.getOwnPropertyDescriptor(rows,String(i));
   if(!d||!Object.hasOwn(d,"value")||d.enumerable!==true)return null;
@@ -146,12 +146,25 @@ function snapshotSourceDueRows(rows,limit){
   const ds=Object.getOwnPropertyDescriptors(v),keys=Reflect.ownKeys(ds);
   if(keys.length<1||keys.length>12||keys.some(k=>typeof k!=="string"||
      ds[k].enumerable!==true||!Object.hasOwn(ds[k],"value")))return null;
-  const o=Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
-  if(typeof o.opportunityId!=="string"||o.opportunityId.length<1||
-     o.opportunityId.length>256||ids.has(o.opportunityId))return null;
-  ids.add(o.opportunityId);out.push(o);
+  out.push(Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value]))));
  }
  return out;
+}
+function snapshotSourceDueRows(rows,limit){
+ const out=snapshotDueRows(rows,limit),ids=new Set();
+ if(!out)return null;
+ for(const o of out){
+  if(typeof o.opportunityId!=="string"||o.opportunityId.length<1||
+     o.opportunityId.length>256||ids.has(o.opportunityId))return null;
+  ids.add(o.opportunityId);
+ }
+ return out;
+}
+function snapshotScientificDueRows(rows,limit,spec){
+ const out=snapshotDueRows(rows,limit);
+ if(!out||out.some(x=>!spec.valid(x)))return null;
+ const ids=out.map(spec.key);
+ return new Set(ids).size===ids.length?out:null;
 }
 export async function collectionTick(port,{limit,parallelism,signal}){
  if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
@@ -245,7 +258,9 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
  let rows;
  try{rows=await spec.read(port,limit,[...scan.deferred.values()])}catch{return empty(kind+(signal.aborted?"_STOPPED":"_SELECTION_UNAVAILABLE"))}
  if(signal.aborted)return empty(kind+"_STOPPED");
- if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(x=>!spec.valid(x))||new Set(rows.map(spec.key)).size!==rows.length)return empty(kind+"_SELECTION_INVALID");
+ let captured;try{captured=snapshotScientificDueRows(rows,limit,spec)}catch{captured=null}
+ if(!captured)return empty(kind+"_SELECTION_INVALID");
+ rows=captured;
  if(!rows.length){
   // A fairness-excluded or uncertain peer is not a genuinely empty population.
   // Release only the temporary exclusion, not the exact no-replay fence.
