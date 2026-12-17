@@ -5,19 +5,25 @@ on:
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
-# Keep one active and one newest pending branch build. Older PENDING
-# candidates are superseded, while an executing exact SHA is never killed;
-# cancellation of an unstarted old SHA is NOT a failing scientific result.
-# Use the separate manual focused matrix for independently debuggable jobs.
+# Latest clean-branch SHA wins: supersede stale offline work rather than
+# holding the newest candidate behind an obsolete build. The three jobs below
+# have no dependencies and can start in parallel when hosted runners permit.
+# Cancellation is not a scientific or engineering PASS/FAIL. Manual focused
+# diagnostics keep their own exact-SHA concurrency group.
 concurrency:
   group: uv022-offline-${{ github.ref }}
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   regression:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
       - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Check executable and operator scripts
         run: |
