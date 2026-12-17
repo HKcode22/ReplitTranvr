@@ -422,7 +422,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.
-   const taskIds=[];
+   const taskIds=[],claimHorizons=new Map();
    for(const claim of selected.privateClaims){
     // Real durable claims are frozen objects with a positive task ID.
     // Never ignore a malformed object or evaluate a supplied getter: an
@@ -430,6 +430,14 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     if(claim&&typeof claim==="object"){
      const d=Object.getOwnPropertyDescriptor(claim,"taskId");
      if(!d||!Object.hasOwn(d,"value")||!id(d.value))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+     // The durable queue creates a plain frozen claim. A hostile or
+     // accidental accessor must never run when building reporting counters
+     // after that irreversible lease. A missing horizon is legacy
+     // test-bridge telemetry only and cannot fabricate a horizon count.
+     const hd=Object.getOwnPropertyDescriptor(claim,"horizon");
+     if(hd&&(!Object.hasOwn(hd,"value")||!horizons.includes(hd.value)))
+      return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+     claimHorizons.set(claim,hd?.value??null);
      taskIds.push(d.value);
     }
    }
@@ -437,7 +445,10 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,optionalSupplementalReaderUnavailable=0;const outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
-   for(const c of selected.privateClaims)if(Object.hasOwn(horizonCounts,c?.horizon))horizonCounts[c.horizon].claimed++;
+   for(const claim of selected.privateClaims){
+    const horizon=claimHorizons.get(claim);
+    if(horizon!==undefined&&horizon!==null)horizonCounts[horizon].claimed++;
+   }
    for(const claim of selected.privateClaims){
     if(signal.aborted)break;
     let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
@@ -447,7 +458,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      ((r?.queueAcknowledged===true||r?.t24WitnessVerified===true)&&r?.scientificPreVerified!==true))
      r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY");
     processed++;
-    const horizon=claim.horizon;
+    const horizon=claimHorizons.get(claim);
     if(Object.hasOwn(horizonCounts,horizon)){
      horizonCounts[horizon].processed++;
      processedHorizonClaims[horizon]++;
