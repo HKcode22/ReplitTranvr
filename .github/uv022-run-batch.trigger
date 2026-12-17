@@ -1,2 +1,2 @@
-UV022 exact-head offline three-job CI after S040 real PRIMARY readback fixture repair; no report-order authority.
-No paid provider calls, DB migration, prod deployment or new scheduler.
+UV022 exact-head CI: F026 source failures accurately counted, F042 POST acquisition/recovery malformed route locally held.
+One offline Node + PG16 + complete-main batch. No paid GET, DB DDL, role, deployment or release.
