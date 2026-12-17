@@ -90,3 +90,52 @@ test("S019/S040: known NOAA HTTP 204 does not mark independent POST as unresolve
  assert.equal(result.lanes.POST_ACQUIRE.status,"NO_DUE_WORK");
  assert.equal(result.status,"ONE_WAKE_EXECUTED_NO_GO");
 });
+
+test("F026/F048/S014: empty NOAA 200 is retained with exact custody but is scientifically missing for METAR and TAF",async()=>{
+ for(const sourceKind of ["NOAA_METAR","NOAA_TAF"]){
+  const chosen={...plan,sourceKind},bytes=Buffer.from("[]");
+  let calls=0,writes=0,reads=0,stored;
+  const tick=createReviewedNoaaWeatherTick({...base,
+   readReviewedPlan:async()=>chosen,authenticateReviewedPlan:async()=>true,
+   requestImpl:async(url,options)=>{
+    calls++;assert.match(url,/^https:\/\/aviationweather\.gov\/api\/data\/(metar|taf)\?ids=WSSS&format=json$/);
+    assert.equal(options.redirect,"error");
+    return new Response(bytes,{status:200});
+   },
+   persistExactOriginal:async({plan:admitted,responseBytes,responseSha256,fetchedAtUtc})=>{
+    writes++;assert.equal(admitted,chosen);assert.deepEqual(responseBytes,bytes);
+    stored={responseSha256,fetchedAtUtc};
+    if(sourceKind==="NOAA_TAF")throw Error("lost commit acknowledgement");
+    return {committed:true};
+   },
+   readBackExactOriginal:async()=>{
+    reads++;return {responseSha256:stored.responseSha256,
+     requestSha256:chosen.requestSha256,manifestSha256:chosen.manifestSha256,
+     rightsSha256:chosen.rightsSha256,bytes:bytes.length,
+     durableReadAtUtc:new Date(Date.parse(stored.fetchedAtUtc)+1).toISOString()};
+   }
+  });
+  const r=await tick();
+  assert.equal(r.status,"WEATHER_HTTP_MISSING");
+  assert.equal(r.missing,1);assert.equal(r.verified,1);
+  assert.equal(r.originalReadbackVerified,true);
+  assert.equal(r.providerCalls,1);assert.equal(r.databaseWrites,1);
+  assert.equal(r.httpStatus,200);
+  assert.equal(r.paidGo,false);
+  assert.deepEqual([calls,writes,reads],[1,1,1]);
+ }
+});
+test("F026/S014: empty NOAA 200 without committed readback is unknown, never declared missing",async()=>{
+ let calls=0;
+ const tick=createReviewedNoaaWeatherTick({...base,
+  readReviewedPlan:async()=>plan,
+  requestImpl:async()=>{calls++;return new Response("[]",{status:200})},
+  persistExactOriginal:async()=>{throw Error("commit outcome unknown")},
+  readBackExactOriginal:async()=>{throw Error("readback unavailable")}
+ });
+ const r=await tick();
+ assert.equal(r.status,"WEATHER_ORIGINAL_UNVERIFIED_NO_REPLAY");
+ assert.equal(r.missing,0);assert.equal(r.verified,0);
+ assert.equal(r.providerCalls,1);assert.equal(r.databaseWrites,1);
+ assert.equal(calls,1);
+});

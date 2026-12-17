@@ -36,7 +36,7 @@ export async function acquireReviewedNoaaOriginalOnce({
  const controller=new AbortController(),stop=()=>controller.abort();
  if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true});
  const timeout=setTimeout(stop,timeoutMs);
- let called=false,responseBytes=null,httpStatus=null,fetchedAtUtc=null;
+ let called=false,responseBytes=null,httpStatus=null,fetchedAtUtc=null,emptyWeatherOriginal=false;
  try{
   // No redirect: a signed airport cannot redirect to an arbitrary host.
   called=true;
@@ -63,6 +63,10 @@ export async function acquireReviewedNoaaOriginalOnce({
   // it must use the true independently observed durable-read timestamp.
   let parsed;try{parsed=JSON.parse(responseBytes.toString("utf8"))}catch{throw Error("UV022_"+product+"_SOURCE_JSON")}
   need(Array.isArray(parsed)&&parsed.length<=40&&parsed.every(scalar),"HTTP_TAF_ROWS");
+  // A valid 200 [] is a real response to retain, but contains no weather
+  // observations. Keep its exact temporary custody and distinguish its
+  // scientific missingness only AFTER an independent committed readback.
+  emptyWeatherOriginal=parsed.length===0;
   fetchedAtUtc=new Date(Date.now()).toISOString();
  }catch{
   return Object.freeze({status:product+"_HTTP_UNKNOWN_NO_REPLAY",providerCalls:called?1:0,
@@ -91,7 +95,7 @@ export async function acquireReviewedNoaaOriginalOnce({
   Date.parse(read.durableReadAtUtc)>=Date.parse(fetchedAtUtc);
  if(!durable)return Object.freeze({status:product+"_CUSTODY_UNVERIFIED_NO_REPLAY",
   providerCalls:1,databaseWrites:1,originalReadbackVerified:false,paidGo:false});
- return Object.freeze({status:product+"_ORIGINAL_DURABLY_VERIFIED",httpStatus:200,
+ return Object.freeze({status:product+(emptyWeatherOriginal?"_EMPTY_ORIGINAL_DURABLY_VERIFIED":"_ORIGINAL_DURABLY_VERIFIED"),httpStatus:200,
   requestSha256:plan.requestSha256,responseSha256,
   fetchedAtUtc,durableReadAtUtc:read.durableReadAtUtc,
   bytes:responseBytes.length,commitAcknowledged:acknowledged,

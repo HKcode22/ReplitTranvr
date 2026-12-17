@@ -51,6 +51,11 @@ export function createReviewedNoaaWeatherTick({
    if(disposition===type+"_ORIGINAL_DURABLY_VERIFIED"&&
       result.originalReadbackVerified===true)
     return receipt("WEATHER_ORIGINAL_VERIFIED",{...counters,verified:1});
+   if(disposition===type+"_EMPTY_ORIGINAL_DURABLY_VERIFIED"&&
+      result.originalReadbackVerified===true)
+    // Preserve the authenticated empty 200 body in temporary custody, but
+    // do not count it as usable weather observations for PRE/Packet B.
+    return receipt("WEATHER_HTTP_MISSING",{...counters,verified:1,missing:1});
    if(disposition===type+"_HTTP_MISSING_NO_REPLAY")
     // HTTP 204 has a known absent response and is not an unresolved lane.
     // The underlying exact one-use admission still forbids replay.
