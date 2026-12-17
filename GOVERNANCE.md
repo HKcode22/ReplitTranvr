@@ -55,3 +55,5 @@ Automatic clean-branch push CI supersedes obsolete executing/pending offline can
 ### NOAA original readback after irreversible operations
 
 The existing common METAR/TAF source collector now reads independent original-custody receipts via own enumerable data descriptors, rather than executing arbitrary getters after the one-use GET and possible COMMIT. Malformed or unreadable evidence is a local no-replay hold; it does not mark weather as scientifically missing or automatically retry. This is engineering verified by offline regression only until exact production role and provider-law commissioning.
+
+F048/S019 and F015/S040 companion: SOURCE and scientific worker groups now capture individual result receipts before group aggregation, so malformed attempted results cannot lose acknowledged independent peers. Continuous retention uses one captured admission boolean per fresh primary tick, not a mutable adapter receipt; tests exercise unknown SOURCE and a mutated primary receipt. No extra retries, provider calls, role grants or scheduler. Candidate code and regressions only until exact-head verification.

@@ -206,7 +206,11 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    }
    // Only a request skipped before execution may return null. A malformed
    // attempted result has unknown custody, not an empty or successful scan.
-   if(!validWorkerStatus(result?.status))return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
+   // Snapshot once before other group members finish. A malformed getter
+   // cannot reject Promise.all and erase an independently completed peer.
+   result=snapshotWorkerReceipt(result);
+   if(!validWorkerStatus(result.status)||result.status==="LANE_RESULT_INVALID_NO_REPLAY")
+    return {status:"SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"};
    // Only the already independent original readback may assert custody.
    // A callback's status string alone is not a committed original; halt
    // subsequent paid groups, but retain verified peer results.
@@ -281,8 +285,8 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
   const results=await Promise.all(group.map(async ref=>{
    if(signal.aborted)return null;
    try{
-    const result=await spec.run(ref,port,scan,spec.key(ref));
-    if(validWorkerStatus(result?.status))return result;
+    const result=snapshotWorkerReceipt(await spec.run(ref,port,scan,spec.key(ref)));
+    if(validWorkerStatus(result.status)&&result.status!=="LANE_RESULT_INVALID_NO_REPLAY")return result;
    }catch{/* An attempted operation with no valid result is not an unstarted peer. */}
    return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
   }));
@@ -347,21 +351,20 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
      // deletion or leave the primary-only worker reporting a clean idle run.
      // Hold this lane; never repeat a possibly completed deletion sweep.
      let allowed=false;
-     try{allowed=privateRetentionAfterVerifiedPrimary(result)===true}catch{/* no authority */}
+     allowed=view.status!=="LANE_RESULT_INVALID_NO_REPLAY"&&
+      (hasVerifiedPrimaryBoundedBacklog(result)||privateRetentionAfterVerifiedPrimary(view)===true);
      if(view.status==="NO_DUE_WORK"&&!allowed){
       latestPrimary=null;
       return {...view,status:"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"};
      }
-     latestPrimary=validWorkerStatus(view.status)?result:null;
-     return result;
+     latestPrimary=allowed;
+     return view;
     }finally{primaryInFlight=false}
    };
   }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
    const original=tick;
    tick=async()=>{
-    let allowed=false;
-    try{allowed=privateRetentionAfterVerifiedPrimary(latestPrimary)===true}catch{/* no authority */}
-    if(primaryInFlight||privateInFlight||!allowed)
+    if(primaryInFlight||privateInFlight||latestPrimary!==true)
      return {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
     // Consume one current primary verification per bounded private cleanup;
     // another deletion tick needs its own fresh primary census.

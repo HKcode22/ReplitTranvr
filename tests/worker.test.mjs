@@ -901,3 +901,32 @@ test("F015/S040: continuous primary forged status cannot authorize private clean
  assert.equal(pre>=1,true);assert.equal(deletes,0);
  assert.notEqual(results.PRE.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
 });
+
+
+test("F048/S019: malformed SOURCE receipt cannot discard a completed 204 peer or trigger another paid group",async()=>{
+ let gets=0;const calls=[],bad={};
+ Object.defineProperty(bad,"status",{enumerable:true,get(){gets++;throw Error("unsafe receipt")}});
+ const out=await collectionTick({
+  readDueOriginals:async()=>["bad","peer","later"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async row=>{calls.push(row.opportunityId);return row.opportunityId==="bad"?bad:
+   {status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,outcomeAcknowledged:true}}
+ },{limit:3,parallelism:2,signal:signal()});
+ assert.deepEqual(calls,["bad","peer"]);assert.equal(gets,0);
+ assert.equal(out.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ assert.deepEqual(out.outcomes,{SOURCE_EXECUTION_UNKNOWN_NO_REPLAY:1,PROVIDER_NO_CONTENT:1});
+ assert.deepEqual(out.non200HttpStatusCounts,{204:1});assert.equal(out.processed,2);
+});
+test("F015/F048/S040: continuous supervisor cannot use a mutated prior primary receipt as deletion authority",async()=>{
+ const c=new AbortController();let releasePrimaryReport,finishPrivate,privateReports=0,privateCalls=0;
+ const primaryReported=new Promise(r=>{releasePrimaryReport=r}),privateDone=new Promise(r=>{finishPrivate=r});
+ const clean={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+ const raw={...clean,status:"RETENTION_REMAINS",dueCount:2};
+ const result=await runCollectorLanes({signal:c.signal,wait:ms=>ms===1?primaryReported:privateDone,
+  lanes:{PRIMARY_RETENTION:{intervalMs:100,tick:async()=>raw},
+   PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;return clean}}},
+  report:(name,value)=>{
+   if(name==="PRIMARY_RETENTION"){Object.assign(raw,clean);releasePrimaryReport()}
+   if(name==="PRIVATE_RETENTION"&&(++privateReports>=2||value.status==="NO_DUE_WORK")){c.abort();finishPrivate()}
+  }});
+ assert.equal(privateCalls,0);assert.equal(result.PRIVATE_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+});
