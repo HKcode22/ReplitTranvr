@@ -874,3 +874,7 @@ Modify the one existing Phase 7B QA computation, not another runner/clock/review
 ### December 16 Pacific — S014/S019/S039 I270/T267 remove redundant unsafe fallback
 
 Delete the legacy mutable signed-issuer fallback from one existing review publisher. No second validation pipeline or extra retries; preserve one immutable in-memory proof handoff or explicit no-replay hold. Protected PRE/POST publishers still operate once under the same original scoped roles. Packet A source custody, Packet B derived eligibility and independent T−6/T−90 are unchanged.
+
+### December 16 Pacific — S008/S009/S019 I271/T268 remove hardcoded database-provider coupling without new infrastructure
+
+Retain the same Replit-managed PostgreSQL and existing independently signed role-plan endpoint pin. Replace two hardcoded hosting-name checks with exact pinned host+database URL verification, plus real `current_database()` identity at checkout. No Neon project, SQL migration, new actor, generic application DATABASE_URL access, polling service, queue, or deployment. Keep Phase 5B simplification and Phase 6B C+D role boundaries.

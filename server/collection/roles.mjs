@@ -43,10 +43,23 @@ export function parseRestrictedDatabaseUrl({actor,expectedLogin,raw,endpointSha2
  try{
   need(typeof raw==="string"&&raw.length<=8192&&sha(endpointSha256)&&Number.isInteger(maxConnections)&&maxConnections>=1&&maxConnections<=4,"CONNECTION_SCOPE");
   const u=new URL(raw),keys=[...u.searchParams.keys()],port=u.port?Number(u.port):5432;
-  need(["postgres:","postgresql:"].includes(u.protocol)&&decodeURIComponent(u.username)===login&&u.password&&u.pathname==="/neondb"&&/^[a-z0-9.-]+\.neon\.tech$/.test(u.hostname)&&!u.hash&&port===5432&&new Set(keys).size===keys.length&&keys.every(k=>["sslmode","channel_binding"].includes(k))&&["require","verify-full"].includes(u.searchParams.get("sslmode"))&&(!u.searchParams.has("channel_binding")||u.searchParams.get("channel_binding")==="require"),"TLS_URL");
+  // Use the independently approved exact endpoint (host AND database), not
+  // a hardcoded hosting vendor or database name. A Replit-managed PostgreSQL
+  // deployment may not use Neon DNS; no generic DATABASE_URL fallback exists.
+  const db=decodeURIComponent(u.pathname.slice(1)),hostname=u.hostname.toLowerCase();
+  need(["postgres:","postgresql:"].includes(u.protocol)&&decodeURIComponent(u.username)===login&&u.password&&
+   /^[a-z_][a-z0-9_-]{0,62}$/i.test(db)&&u.pathname==="/"+db&&
+   /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(hostname)&&
+   !hostname.includes("..")&&hostname!=="localhost"&&
+   !/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(hostname)&&
+   !u.hash&&port===5432&&new Set(keys).size===keys.length&&
+   keys.every(k=>["sslmode","channel_binding"].includes(k))&&
+   ["require","verify-full"].includes(u.searchParams.get("sslmode"))&&
+   (!u.searchParams.has("channel_binding")||u.searchParams.get("channel_binding")==="require"),"TLS_URL");
+  // The reviewed SHA must cover the full hostname, port and exact DB path.
   need(hash(u.host.toLowerCase()+u.pathname)===endpointSha256,"ENDPOINT_PIN");
   need(process.env.NODE_TLS_REJECT_UNAUTHORIZED!=="0","TLS_DISABLED");
-  return {group,login,config:{host:u.hostname,port,database:"neondb",user:login,password:decodeURIComponent(u.password),ssl:{rejectUnauthorized:true,servername:u.hostname},enableChannelBinding:u.searchParams.get("channel_binding")==="require",max:maxConnections,connectionTimeoutMillis:5000,idleTimeoutMillis:10000,application_name:"uv022-collector"}};
+  return {group,login,config:{host:hostname,port,database:db,user:login,password:decodeURIComponent(u.password),ssl:{rejectUnauthorized:true,servername:hostname},enableChannelBinding:u.searchParams.get("channel_binding")==="require",max:maxConnections,connectionTimeoutMillis:5000,idleTimeoutMillis:10000,application_name:"uv022-collector"}};
  }catch{throw Error("UV022_ROLE_CONNECTION_REFUSED")}
 }
 const identitySql="SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int ver,pg_is_in_recovery() replica,a.rolcanlogin can_login,a.rolsuper superuser,a.rolcreaterole create_role,a.rolcreatedb create_db,a.rolbypassrls bypass,a.rolreplication replication,a.rolinherit inherits, EXISTS(SELECT 1 FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl) tls FROM pg_catalog.pg_roles a WHERE a.rolname=session_user";
@@ -57,9 +70,10 @@ const one=r=>{need(r?.rowCount===1&&r.rows?.length===1,"EXACT_ROW");return r.row
 const groups=[...new Set(Object.values(productionActors).map(x=>x.group))];
 // The production and fixture paths share catalog checks. The public
 // checkout cannot disable TLS, role membership or identity enforcement.
-export async function verifyRestrictedSession(client,{actor,expectedLogin}){
+export async function verifyRestrictedSession(client,{actor,expectedLogin,expectedDatabase="neondb"}){
+ need(typeof expectedDatabase==="string"&&/^[a-z_][a-z0-9_-]{0,62}$/i.test(expectedDatabase),"EXPECTED_DATABASE");
  const {group,login}=actorScope(actor,expectedLogin),a=one(await client.query(identitySql));
- need(a.db==="neondb"&&a.actor===login&&a.login===login&&a.ver>=160000&&a.ver<170000&&a.replica===false&&a.can_login===true&&a.tls===true&&["superuser","create_role","create_db","bypass","replication","inherits"].every(k=>a[k]===false),"SESSION_IDENTITY");
+ need(a.db===expectedDatabase&&a.actor===login&&a.login===login&&a.ver>=160000&&a.ver<170000&&a.replica===false&&a.can_login===true&&a.tls===true&&["superuser","create_role","create_db","bypass","replication","inherits"].every(k=>a[k]===false),"SESSION_IDENTITY");
  const m=await client.query(memberSql),direct=group===login;
  need(m?.rowCount===(direct?0:1)&&m.rows.length===m.rowCount&&(direct||m.rows[0].target===group&&m.rows[0].set_option===true&&m.rows[0].inherit_option===false&&m.rows[0].admin_option===false),"MEMBERSHIP");
  if(!direct){
@@ -70,7 +84,7 @@ export async function verifyRestrictedSession(client,{actor,expectedLogin}){
  need(reachable.rows.some(x=>x.rolname===group)&&reachable.rows.every(x=>groups.includes(x.rolname)&&x.can_set===(x.rolname===group)&&x.inherits===(direct&&x.rolname===group)),"CROSS_ROLE_ACCESS");
  if(!direct)await client.query("SET ROLE "+group);
  const after=one(await client.query(identitySql));
- need(after.actor===group&&after.login===login&&after.tls===true&&after.replica===false,"ROLE_SWITCH");
+ need(after.db===expectedDatabase&&after.actor===group&&after.login===login&&after.tls===true&&after.replica===false,"ROLE_SWITCH");
  return freeze({actor,role:group,login,tlsVerified:true,pgMajor:16});
 }
 export function createRestrictedRolePool(config){
@@ -85,7 +99,7 @@ export function createRestrictedRolePool(config){
     // Reset the release guard on every pool checkout. Direct-role sessions
     // remain destroy-by-default unless a caller confirms a clean transaction.
     bindRestrictedRoleClientRelease(c,directRole);
-    await verifyRestrictedSession(c,stable);
+    await verifyRestrictedSession(c,{...stable,expectedDatabase:scope.config.database});
     // A session switched with SET ROLE must always be destroyed. A direct
     // login already has the exact restricted role, so it may return to this
     // role-specific pool only after its caller confirms transaction outcome.

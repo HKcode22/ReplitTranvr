@@ -797,3 +797,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — W/H F026/F042/F048 I270/T267 immutable source-only role handoff
 
 **WHY:** The new snapshot helper correctly rejected an accessor-backed signed POST private wire, but the pure direct-publisher path still used `pinnedIssuer??issuerReceipt`, supplying mutable original bytes to a lower layer after snapshot failure. This defeated the intended one-evidence handoff boundary and could create extra materialization risk. **HOW:** Return one no-replay scoped hold immediately on missing snapshot, without ever using the original wire for publication, keeping approved signed issuer and conditional POST readback unchanged.
+
+### December 16 Pacific — W/H C009/F048 I271/T268 fixed-vendor DB address was incompatible with Replit-managed PostgreSQL
+
+**WHY:** An otherwise signed protected runtime connector could only connect if the literal address ended in `.neon.tech` and the database was named `neondb`, even though legitimate Replit-managed PostgreSQL configuration may use a different host and database path. **HOW:** Continue to require the exact pre-reviewed SHA256 of host:port plus database path, the exact restricted login, verifiable TLS and restricted PG16 session `current_database()`; derive the expected DB name from the pinned URL, never an unreviewed environment fallback. Real endpoint identity and actor grants still require independent commissioning.
