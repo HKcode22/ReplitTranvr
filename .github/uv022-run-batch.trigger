@@ -1,2 +1,2 @@
-UV022 exact-head CI: due-only NOAA ADS-B historic PRE readers, frozen claim permit and descriptor-safe source receipts.
-One consolidated three-job offline batch, no paid source, no production DB or deployment.
+UV022 exact-head CI after correcting due-only optional ADSB negative fixture; Node, PG16, complete-main offline.
+F026/F048 scoped regression; no paid, no role changes, no deployment.
