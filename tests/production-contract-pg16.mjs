@@ -625,6 +625,27 @@ try{
  const alreadyArchivedRoute=await publishRoute();
  assert.equal(alreadyArchivedRoute.status,"POST_ROUTE_ALREADY_VERIFIED");assert.equal(alreadyArchivedRoute.verified,true);
  assert.equal(routePublisherClosed,2,"detached route publisher role closes after each independently verified handoff");
+ // PostgreSQL stores the exact signed review bytes. Two equivalent
+ // JavaScript objects with different insertion order are the same signed
+ // request, not different physical routes. Independently read existing
+ // custody without a second INSERT or provider call.
+ const reversed=x=>Object.fromEntries(Object.entries(x).reverse());
+ const reorderedRoutePublication={
+  reference:reversed(routeHandoff.reference),
+  input:reversed({...postInput,
+   route:reversed(postInput.route),
+   wire:reversed({...postInput.wire,review:reversed(postInput.wire.review)})})
+ };
+ const reorderedRouteResult=await executeUv022ScientificRoleStep({
+  mode:"PUBLISH_DETACHED_POST_ROUTE",
+  port:{run:routePublisher,close:async()=>{routePublisherClosed++}},
+  routePublication:reorderedRoutePublication,limit:1,signal:routeSignal
+ });
+ assert.equal(reorderedRouteResult.status,"POST_ROUTE_ALREADY_VERIFIED");
+ assert.equal(reorderedRouteResult.verified,true);
+ assert.equal(reorderedRouteResult.insertAttempted,false);
+ assert.equal(routePublisherClosed,3);
+ console.log("UV022_AUTHENTIC_POST_ROUTE_ORDER_INVARIANT_EXISTING_SIGNED_WIRE_NO_REPLAY_PASS");
  // Real signed V0106 custody: lose ROLLBACK ACK when the route already exists.
  // Reconcile only via the separate reader; one terminal, no second INSERT.
  let existingRouteRollbackCalls=0,existingRouteInsertCalls=0,existingRouteDiscards=0;
