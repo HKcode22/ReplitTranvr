@@ -1,0 +1,80 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {compileReviewedAdsbPreReceipt,createReviewedAdsbSupplementalReader,composeReviewedPreSupplementalReaders} from "../server/collection/adsb-pre.mjs";
+import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
+const h=x=>createHash("sha256").update(x).digest("hex");
+const native="2026-12-20T12:00:00.000Z",issued="2026-12-20T05:55:00.000Z";
+const make=()=>{
+ const p={airportIcao:"WSSS",observedAtUtc:"2026-12-20T05:50:00.000Z",receivedAtUtc:"2026-12-20T05:50:10.000Z",onGround:false};
+ const positionBytes=Buffer.from(JSON.stringify(p));
+ return {memberKey:"flight-instance-123",originIcao:"WSSS",selectedNativeTUtc:native,predictionIssueUtc:issued,
+  positionBytes,reviewedPositionSha256:h(positionBytes),reviewedPhysicalAircraftLinkSha256:h("physical link"),
+  reviewedODbLUseReviewSha256:h("odbl review"),reviewedIncomingLegSha256:h("inbound"),
+  reviewedOutgoingLegSha256:h("outbound"),
+  inboundTailAssignmentAvailableAtUtc:"2026-12-20T05:30:00.000Z",
+  outboundTailAssignmentAvailableAtUtc:"2026-12-20T05:40:00.000Z",
+  durableReadAtUtc:"2026-12-20T05:50:11.000Z",
+  independentPhysicalLinkAccepted:true,independentRightsReviewAccepted:true};
+};
+test("ADSB temporary reviewed evidence binds as-of PRE fields but never a physical label",()=>{
+ const r=compileReviewedAdsbPreReceipt(make());
+ assert.equal(r.status,"ADSB_OPTIONAL_RECEIPTS_READY");
+ assert.deepEqual(r.observations.map(x=>x.value),[true,300]);
+ assert.equal(r.physicalGateOutCertifiedHere,false);
+ assert.equal(r.providerCalls,0);
+ const sourceDraft={memberKey:"flight-instance-123",status:"MATCHED_TEMPORARY_FIELD_DRAFT",
+  temporaryFields:{origin_icao:{state:"observed",value:"WSSS",availableMs:Date.parse("2026-12-20T05:00:00.000Z")}}};
+ const out=selectBoundPreFeatures({memberKey:"flight-instance-123",horizon:"T-6h",
+  selectedNativeTUtc:native,cutoffUtc:"2026-12-20T06:00:00.000Z",issuedAtUtc:issued,
+  sourceDraft,sourceRecordId:h("original FIDS"),supplemental:r.observations});
+ const by=new Map(out.features.map(x=>[x.featureName,x.value]));
+ assert.equal(by.get("prior_aircraft_adsb_not_ground_reported"),true);
+ assert.equal(by.get("prior_aircraft_adsb_position_age_seconds"),300);
+ assert.equal(by.get("prior_aircraft_turnaround_minutes"),null);
+});
+test("ADSB never backfills late custody, stale positions or signed field drift",()=>{
+ const late=compileReviewedAdsbPreReceipt({...make(),durableReadAtUtc:"2026-12-20T05:56:00.000Z"});
+ assert.equal(late.status,"ADSB_OPTIONAL_MISSING_AS_OF");
+ assert.equal(late.observations.length,0);
+ const stale=make(),p=JSON.parse(stale.positionBytes);p.observedAtUtc="2026-12-20T05:20:00.000Z";
+ stale.positionBytes=Buffer.from(JSON.stringify(p));stale.reviewedPositionSha256=h(stale.positionBytes);
+ assert.equal(compileReviewedAdsbPreReceipt(stale).observations.length,0);
+ assert.throws(()=>compileReviewedAdsbPreReceipt({...make(),reviewedPositionSha256:h("wrong bytes")}),/POSITION_BYTES/);
+ assert.throws(()=>compileReviewedAdsbPreReceipt({...make(),reviewedOutgoingLegSha256:h("inbound")}),/INDEPENDENT_SCOPE/);
+ assert.throws(()=>compileReviewedAdsbPreReceipt({...make(),outboundTailAssignmentAvailableAtUtc:"2026-12-20T06:01:00.000Z"}),/ASSIGNMENT_NOT_AS_OF/);
+});
+test("ADSB authenticated reader binds original member, rights and selected fields",async()=>{
+ const data=make(),claim={flightInstanceId:data.memberKey,selectedNativeTUtc:native,manifestSha256:h("manifest"),rightsSha256:h("rights")},
+  permit={airportIcao:"WSSS"},signal=new AbortController().signal;
+ let calls=0;
+ const read=createReviewedAdsbSupplementalReader({readReviewedAdsb:async()=>{calls++;return {...data,independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}}});
+ const r=await read({claim,permit,fieldNames:["prior_aircraft_adsb_not_ground_reported"],signal});
+ assert.equal(r.length,1);assert.equal(r[0].value,true);
+ assert.deepEqual(await read({claim,permit,fieldNames:["origin_metar_wind_kt"],signal}),[]);
+ assert.equal(calls,1);
+ const wrong=createReviewedAdsbSupplementalReader({readReviewedAdsb:async()=>({...data,independentlyAuthenticated:true,manifestSha256:h("wrong"),rightsSha256:claim.rightsSha256})});
+ await assert.rejects(wrong({claim,permit,fieldNames:["prior_aircraft_adsb_not_ground_reported"],signal}),/RECEIPT_BINDING/);
+});
+test("one PRE callback preserves successful NOAA peer when ADSB fails, without replay",async()=>{
+ const signal=new AbortController().signal,args={claim:{},permit:{},fieldNames:["origin_metar_wind_kt","prior_aircraft_adsb_not_ground_reported"],signal};
+ let weather=0,adsb=0;
+ const reader=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{weather++;return [{field:"origin_metar_wind_kt",value:12}]},
+  readAdsb:async()=>{adsb++;throw Error("optional source outage")}
+ });
+ const out=await reader(args);
+ assert.deepEqual([...out],[{field:"origin_metar_wind_kt",value:12}]);
+ assert.equal(out.unavailableSources,1);assert.equal(weather,1);assert.equal(adsb,1);
+ const cancelled=new AbortController();cancelled.abort();
+ assert.deepEqual(await reader({...args,signal:cancelled.signal}),[]);
+ assert.equal(weather,1);
+});
+test("mixed NOAA+ADSB rejects duplicate fields without dropping independent source",async()=>{
+ const reader=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],
+  readAdsb:async()=>[{field:"origin_metar_wind_kt",value:15}]
+ });
+ const out=await reader({fieldNames:["origin_metar_wind_kt"],signal:new AbortController().signal});
+ assert.equal(out.length,1);assert.equal(out[0].value,12);assert.equal(out.unavailableSources,1);
+});

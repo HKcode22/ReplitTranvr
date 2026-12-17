@@ -1,0 +1,118 @@
+// F026/F029/S005/S014: reviewed, temporary ADSB.lol PRE evidence adapter.
+// Uses the existing PRE readReviewedSupplemental callback; no API requests,
+// new worker, scheduler, database, raw Packet B fields or physical labels.
+// Independent source/leg/rights authentication belongs to the protected owner.
+import {createHash} from "node:crypto";
+const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+const icao=x=>typeof x==="string"&&/^[A-Z]{4}$/.test(x);
+const clock=x=>{
+ need(typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(Date.parse(x)).toISOString()===x,"CLOCK");
+ return Date.parse(x);
+};
+const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
+const ownData=(x,k)=>{const d=Object.getOwnPropertyDescriptor(x,k);return d&&d.enumerable===true&&Object.hasOwn(d,"value")?d.value:undefined};
+const fields=Object.freeze(["prior_aircraft_adsb_not_ground_reported","prior_aircraft_adsb_position_age_seconds"]);
+const digest=x=>createHash("sha256").update(x).digest("hex");
+
+// A retained-source readback is necessary but not self-authenticating.
+// The protected reader must already have independently checked original leg
+// binding, same aircraft, signed policy, source rights, and source custody.
+export function compileReviewedAdsbPreReceipt(r){
+ need(plain(r)&&typeof ownData(r,"memberKey")==="string"&&r.memberKey.length>=5&&r.memberKey.length<=200&&
+  icao(ownData(r,"originIcao"))&&Buffer.isBuffer(ownData(r,"positionBytes"))&&
+  r.positionBytes.length>0&&r.positionBytes.length<=8192&&
+  [r.reviewedPositionSha256,r.reviewedPhysicalAircraftLinkSha256,
+   r.reviewedODbLUseReviewSha256,r.reviewedIncomingLegSha256,
+   r.reviewedOutgoingLegSha256].every(sha)&&
+  r.reviewedIncomingLegSha256!==r.reviewedOutgoingLegSha256&&
+  r.independentPhysicalLinkAccepted===true&&r.independentRightsReviewAccepted===true,
+  "INDEPENDENT_SCOPE");
+ const issue=clock(r.predictionIssueUtc),native=clock(r.selectedNativeTUtc);
+ const inAssigned=clock(r.inboundTailAssignmentAvailableAtUtc),
+       outAssigned=clock(r.outboundTailAssignmentAvailableAtUtc);
+ need(issue<native&&inAssigned<=issue&&outAssigned<=issue,"ASSIGNMENT_NOT_AS_OF");
+ need(digest(r.positionBytes)===r.reviewedPositionSha256,"POSITION_BYTES");
+ let p;try{p=JSON.parse(r.positionBytes.toString("utf8"))}catch{throw Error("UV022_ADSB_PRE_POSITION_JSON")}
+ need(plain(p)&&Reflect.ownKeys(p).length===4&&
+  ["airportIcao","observedAtUtc","receivedAtUtc","onGround"].every(k=>ownData(p,k)!==undefined)&&
+  icao(p.airportIcao)&&p.airportIcao===r.originIcao&&typeof p.onGround==="boolean",
+  "POSITION_SCOPE");
+ const observed=clock(p.observedAtUtc),received=clock(p.receivedAtUtc),durable=clock(r.durableReadAtUtc);
+ // The position was *received and durably readable* at issue, not
+ // retroactively reconstructed from a later query. An ADS-B ground flag
+ // is never gate-in/gate-out, wheels-off or a departure delay label.
+ if(observed>received||received>durable||durable>issue||
+    issue-observed>900000||durable-observed>120000)
+  return Object.freeze({status:"ADSB_OPTIONAL_MISSING_AS_OF",observations:Object.freeze([]),
+   missingFields:fields,sourceRightsCertifiedHere:false,physicalGateOutCertifiedHere:false,
+   providerCalls:0,databaseWrites:0,paidGo:false});
+ const common={memberKey:r.memberKey,source:"ADSB_LOL",sourceRecordId:r.reviewedPositionSha256,
+  observedAtUtc:p.observedAtUtc,availableAtUtc:r.durableReadAtUtc,
+  airportIcao:r.originIcao,reviewedPhysicalAircraftLinkSha256:r.reviewedPhysicalAircraftLinkSha256,
+  reviewedODbLUseReviewSha256:r.reviewedODbLUseReviewSha256,
+  rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW"};
+ const observations=Object.freeze([
+  Object.freeze({...common,field:fields[0],value:!p.onGround}),
+  Object.freeze({...common,field:fields[1],value:(issue-observed)/1000})
+ ]);
+ return Object.freeze({status:"ADSB_OPTIONAL_RECEIPTS_READY",observations,
+  missingFields:Object.freeze([]),sourceRightsCertifiedHere:false,
+  physicalGateOutCertifiedHere:false,providerCalls:0,databaseWrites:0,paidGo:false});
+}
+
+// Read-only existing PRE extension. A failed ADS-B read must never veto
+// independently eligible FIDS PRE, POST, NOAA, or expiry work.
+export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
+ need(typeof readReviewedAdsb==="function","READER_CONFIG");
+ return async({claim,permit,fieldNames,signal})=>{
+  need(plain(claim)&&plain(permit)&&Array.isArray(fieldNames)&&fieldNames.length<=16&&
+   fieldNames.every(f=>typeof f==="string"&&/^[a-z][a-z0-9_]{2,80}$/.test(f))&&
+   new Set(fieldNames).size===fieldNames.length&&typeof signal?.aborted==="boolean","READER_SCOPE");
+  const selected=new Set(fieldNames.filter(f=>fields.includes(f)));
+  if(signal.aborted||!selected.size)return [];
+  const r=await readReviewedAdsb({claim,permit,signal});
+  if(signal.aborted||r===null)return [];
+  need(plain(r)&&ownData(r,"independentlyAuthenticated")===true&&
+   ownData(r,"memberKey")===ownData(claim,"flightInstanceId")&&
+   ownData(r,"selectedNativeTUtc")===ownData(claim,"selectedNativeTUtc")&&
+   ownData(r,"originIcao")===ownData(permit,"airportIcao")&&
+   ownData(r,"manifestSha256")===ownData(claim,"manifestSha256")&&
+   ownData(r,"rightsSha256")===ownData(claim,"rightsSha256"),"RECEIPT_BINDING");
+  return compileReviewedAdsbPreReceipt(r).observations.filter(x=>selected.has(x.field));
+ };
+}
+
+// Combine two *existing* receipt readers into ONE PRE callback. Return
+// optional peer failures in the existing non-enumerable bounded diagnostic.
+// No new original acquisition, retries, authorization or second scheduler.
+export function composeReviewedPreSupplementalReaders({readWeather,readAdsb}){
+ need((readWeather===undefined||typeof readWeather==="function")&&
+  (readAdsb===undefined||typeof readAdsb==="function")&&
+  (readWeather!==undefined||readAdsb!==undefined),"COMPOSE_CONFIG");
+ const peers=[readWeather,readAdsb].filter(Boolean);
+ return async args=>{
+  need(Array.isArray(args?.fieldNames)&&typeof args?.signal?.aborted==="boolean","COMPOSE_SCOPE");
+  const out=[],seen=new Set();let unavailableSources=0;
+  for(const reader of peers){
+   if(args.signal.aborted)break;
+   try{
+    const values=await reader(args);
+    need(Array.isArray(values)&&values.length<=16,"COMPOSE_RESULT");
+    const local=new Set();
+    for(const x of values){
+     need(plain(x)&&typeof ownData(x,"field")==="string"&&
+      args.fieldNames.includes(x.field)&&!seen.has(x.field)&&!local.has(x.field),"COMPOSE_FIELD");
+     local.add(x.field);
+    }
+    for(const x of values){out.push(x);seen.add(x.field)}
+    const meta=Object.getOwnPropertyDescriptor(values,"unavailableSources");
+    if(meta&&(!Object.hasOwn(meta,"value")||!Number.isSafeInteger(meta.value)||meta.value<0||meta.value>2))
+     unavailableSources++;
+    else if(meta&&meta.value>0)unavailableSources++;
+   }catch{unavailableSources++}
+  }
+  Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,2),enumerable:false});
+  return out;
+ };
+}
