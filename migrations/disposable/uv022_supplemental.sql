@@ -19,9 +19,15 @@ CREATE TABLE uv022_test.supplemental_plan (
  CHECK((source_kind='ADSB_LOL' AND source_ref~'^[a-f0-9]{6}$') OR
        (source_kind<>'ADSB_LOL' AND source_ref~'^[A-Z]{4}$'))
 );
+-- Durable one-use hash without airport, tail, source bytes or rights
+-- review details. This is not a provider-original retention extension.
+CREATE TABLE uv022_test.supplemental_attempt (
+ request_sha256 text PRIMARY KEY CHECK(request_sha256~'^[a-f0-9]{64}$'),
+ claimed_at timestamptz NOT NULL
+);
 CREATE TABLE uv022_test.supplemental_original (
  study_id text NOT NULL,
- request_sha256 text PRIMARY KEY REFERENCES uv022_test.supplemental_plan(request_sha256),
+ request_sha256 text PRIMARY KEY REFERENCES uv022_test.supplemental_plan(request_sha256) ON DELETE CASCADE,
  custody_lane text NOT NULL DEFAULT 'primary' CHECK(custody_lane='primary'),
  original_id text NOT NULL,
  response_bytes bytea NOT NULL CHECK(octet_length(response_bytes) BETWEEN 2 AND 1000000),
@@ -37,7 +43,7 @@ CREATE TABLE uv022_test.supplemental_original (
 CREATE FUNCTION uv022_test.read_due_supplemental_original(p_study text,p_kind text)
 RETURNS TABLE(request_sha256 text,source_kind text,source_ref text,
  manifest_sha256 text,rights_sha256 text)
-LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
  SELECT p.request_sha256,p.source_kind,p.source_ref,p.manifest_sha256,p.rights_sha256
  FROM uv022_test.supplemental_plan p
  JOIN uv022_test.study s ON s.id=p.study_id
@@ -47,7 +53,7 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $
   AND p.starts_at<=clock_timestamp() AND clock_timestamp()<p.ends_at
   AND clock_timestamp()<p.hard_deadline_at
  ORDER BY p.ends_at,p.request_sha256 LIMIT 1
-$;
+$$;
 -- One-use claim survives an uncertain HTTP call; never re-issue.
 CREATE FUNCTION uv022_test.claim_supplemental_original(p_sha text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -55,12 +61,25 @@ SET search_path=pg_catalog,uv022_test AS $$
 DECLARE p uv022_test.supplemental_plan%ROWTYPE; stop boolean; at_clock timestamptz;
 BEGIN
  SELECT * INTO p FROM uv022_test.supplemental_plan WHERE request_sha256=p_sha FOR UPDATE;
- IF NOT FOUND THEN RETURN jsonb_build_object('status','NO_DUE_WORK'); END IF;
+ IF NOT FOUND THEN
+  IF EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt WHERE request_sha256=p_sha)
+  THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
+  RETURN jsonb_build_object('status','NO_DUE_WORK');
+ END IF;
+ IF EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt WHERE request_sha256=p_sha)
+ THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
  SELECT deletion_stop INTO STRICT stop FROM uv022_test.study WHERE id=p.study_id FOR SHARE;
  at_clock:=clock_timestamp();
  IF p.claimed_at IS NOT NULL THEN RETURN jsonb_build_object('status','HOLD_NO_REPLAY'); END IF;
  IF stop OR NOT p.fixture_reviewed OR at_clock<p.starts_at OR at_clock>=p.ends_at
     OR at_clock>=p.hard_deadline_at THEN RETURN jsonb_build_object('status','HOLD_SCOPE_OR_STOP'); END IF;
+ -- The irrevocable one-use tombstone and temporary expiry commit before
+ -- the HTTP request. Known 204 and uncertain source outcomes still retire.
+ INSERT INTO uv022_test.supplemental_attempt(request_sha256,claimed_at)
+ VALUES(p_sha,at_clock);
+ INSERT INTO uv022_test.temporary_original
+ (study_id,lane,id,earliest_delete_at,hard_deadline_at,deletion_authorized,dependency_closure_verified,mutation_uncertain)
+ VALUES(p.study_id,'primary','supp-'||p_sha,p.earliest_delete_at,p.hard_deadline_at,true,true,false);
  UPDATE uv022_test.supplemental_plan SET claimed_at=at_clock WHERE request_sha256=p_sha;
  RETURN jsonb_build_object('status','ADMITTED_ONE_GET','requestSha256',p.request_sha256,
     'manifestSha256',p.manifest_sha256,'rightsSha256',p.rights_sha256);
@@ -83,9 +102,11 @@ BEGIN
     octet_length(p_body) NOT BETWEEN 2 AND 1000000 OR p_hash IS NULL OR
     p_hash !~ '^[a-f0-9]{64}$' OR encode(sha256(p_body),'hex')<>p_hash
  THEN RETURN 'HOLD_CUSTODY'; END IF;
- INSERT INTO uv022_test.temporary_original
- (study_id,lane,id,earliest_delete_at,hard_deadline_at,deletion_authorized,dependency_closure_verified,mutation_uncertain)
- VALUES(p.study_id,'primary','supp-'||p_sha,p.earliest_delete_at,p.hard_deadline_at,true,true,false);
+ -- Reuse the one exact custody deadline created by the one-use claim.
+ IF NOT EXISTS(SELECT 1 FROM uv022_test.temporary_original t
+  WHERE t.study_id=p.study_id AND t.lane='primary' AND t.id='supp-'||p_sha
+   AND t.hard_deadline_at=p.hard_deadline_at AND NOT t.mutation_uncertain)
+ THEN RETURN 'HOLD_CUSTODY'; END IF;
  INSERT INTO uv022_test.supplemental_original
  (study_id,request_sha256,custody_lane,original_id,response_bytes,fetched_at,committed_at)
  VALUES(p.study_id,p_sha,'primary','supp-'||p_sha,p_body,p_fetched,clock_timestamp());
@@ -107,13 +128,32 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
  WHERE o.request_sha256=p_sha AND t.hard_deadline_at>clock_timestamp()
    AND NOT t.mutation_uncertain
 $$;
+-- Existing independent primary-retention transaction purges source
+-- identifiers and any raw bytes together; immutable attempt hash remains.
+CREATE FUNCTION uv022_test.purge_supplemental_plan_after_expiry()
+RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER
+SET search_path=pg_catalog,uv022_test AS $$
+BEGIN
+ IF OLD.lane='primary' AND OLD.id~'^supp-[a-f0-9]{64}$' THEN
+  DELETE FROM uv022_test.supplemental_plan
+   WHERE study_id=OLD.study_id AND request_sha256=substring(OLD.id FROM 6);
+ END IF;
+ RETURN OLD;
+END $$;
+CREATE TRIGGER uv022_purge_supplemental_plan_on_retire
+AFTER DELETE ON uv022_test.temporary_original
+FOR EACH ROW EXECUTE FUNCTION uv022_test.purge_supplemental_plan_after_expiry();
+
 ALTER TABLE uv022_test.supplemental_plan OWNER TO uv022_fixture_owner;
+ALTER TABLE uv022_test.supplemental_attempt OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_original OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.purge_supplemental_plan_after_expiry() OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_due_supplemental_original(text,text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.claim_supplemental_original(text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.store_supplemental_original(text,bytea,text,timestamptz) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_supplemental_original(text) OWNER TO uv022_fixture_owner;
-REVOKE ALL ON uv022_test.supplemental_plan,uv022_test.supplemental_original FROM PUBLIC;
+REVOKE ALL ON uv022_test.supplemental_plan,uv022_test.supplemental_attempt,uv022_test.supplemental_original FROM PUBLIC;
+REVOKE ALL ON FUNCTION uv022_test.purge_supplemental_plan_after_expiry() FROM PUBLIC;
 REVOKE ALL ON FUNCTION uv022_test.read_due_supplemental_original(text,text),
  uv022_test.claim_supplemental_original(text),
  uv022_test.store_supplemental_original(text,bytea,text,timestamptz),
