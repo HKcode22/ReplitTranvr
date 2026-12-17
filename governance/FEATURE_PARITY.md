@@ -1,6 +1,6 @@
 # Feature comparison — public BTS pilot versus UV022 scientific targets
 
-The controlling 16-field dictionary is CURRENT_GOVERNANCE/REFERENCE/FIELD_PARITY_AUDIT_NO_GO.md and its pinned Phase 5/Amd E origins. This document is a **source substitution assessment only**; it does not rename a provider field, authorize a new scientific study or assert the original v3.9 protocol's model parity.
+The 16-field scientific comparison comes from the [original UV022 field-parity audit (preserved at the pre-cleanup commit)](https://github.com/HKcode22/ReplitTranvr/blob/efdd3313c0daed09fe985904969712dad4b70799/CURRENT_GOVERNANCE/REFERENCE/FIELD_PARITY_AUDIT_NO_GO.md) and its frozen Phase 5/Amendment E source references. That document is deliberately **not present locally** in this pilot-only tree. This document is a **source substitution assessment only**; it does not rename a provider field, authorize a new scientific study or assert the original v3.9 protocol's model parity.
 
 | Original as-of predictor | BTS pilot availability | Requirement for genuine Phase 6B equivalence |
 |---|---|---|
