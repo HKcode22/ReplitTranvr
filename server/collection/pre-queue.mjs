@@ -229,13 +229,16 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // before irreversible WRITE_STARTED. The independent field proof pins
    // every non-FIDS value permitted into the retained Packet B fragment.
    let supplemental=[];
+   state.optionalSupplementalReaderUnavailable=proof.reviewedSupplementalFields.length&&!readReviewedSupplemental?1:0;
    if(readReviewedSupplemental&&proof.reviewedSupplementalFields.length){
     try{
      const got=await readReviewedSupplemental({claim,permit:structuredClone(state.permit),fieldNames:[...proof.reviewedSupplementalFields],signal});
-     if(!Array.isArray(got)||got.length>48)return hold("PRE_SUPPLEMENTAL_RECEIPT_UNVERIFIED");
-     const allowed=new Set(proof.reviewedSupplementalFields);
-     supplemental=structuredClone(got.filter(v=>v&&allowed.has(v.field)));
-    }catch{return hold("PRE_SUPPLEMENTAL_RECEIPT_UNAVAILABLE")}
+     if(!Array.isArray(got)||got.length>48){state.optionalSupplementalReaderUnavailable=1;}
+     else{
+      const allowed=new Set(proof.reviewedSupplementalFields);
+      supplemental=structuredClone(got.filter(v=>v&&allowed.has(v.field)));
+     }
+    }catch{state.optionalSupplementalReaderUnavailable=1}
    }
    let prepared;
    try{
@@ -295,7 +298,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // or authorize a second preservation write. Report both states.
    const finish=(status,queueAcknowledged)=>{
     state.finished=true;
-    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0};
+    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0,optionalSupplementalReaderUnavailable:state.optionalSupplementalReaderUnavailable??0};
     Object.defineProperty(result,"privateReceipt",{value:receipt,enumerable:false});
     if(witness)Object.defineProperty(result,"privateWitness",{value:witness,enumerable:false});
     return Object.freeze(result);
@@ -377,7 +380,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     }
    }
    if(new Set(taskIds).size!==taskIds.length)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
-   let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0;const outcomes={};
+   let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,optionalSupplementalReaderUnavailable=0;const outcomes={};
    for(const claim of selected.privateClaims){
     if(signal.aborted)break;
     let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
@@ -389,6 +392,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     processed++;
     if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
     if(r.queueAcknowledged===true)queueAcknowledged++;
+    if(r.scientificPreVerified===true&&r.optionalSupplementalReaderUnavailable===1)optionalSupplementalReaderUnavailable++;
     if(r.t24WitnessVerified===true)t24WitnessVerified++;
     outcomes[r.status]=(outcomes[r.status]??0)+1;
    }
@@ -397,7 +401,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    // claims to the existing lease expiry/recovery; never reissue a claim.
    const unstartedClaims=selected.claimed-processed;
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
-   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0};
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0};
   }finally{active=false}
  };
 }

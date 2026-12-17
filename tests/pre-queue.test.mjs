@@ -291,3 +291,17 @@ test("F026/F048: only a fully accounted pre-claim proof hold can leave independe
   assert.equal(isIndependentPreflightOnlyHold({...base,...bad}),false);
  }
 });
+
+test("F026/S005/S014: optional unavailable supplemental reader never vetoes a verified base PRE result",async()=>{
+ const inspected=[];
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:1,selected:1,
+  privateClaims:[{taskId:"55"}]}),preserve:async claim=>{inspected.push(claim.taskId);
+  return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,
+   optionalSupplementalReaderUnavailable:1};
+ }};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"fixture",allowedHorizons:["T-6h"],limit:1,leaseSeconds:60,signal:new AbortController().signal});
+ const r=await tick();
+ assert.equal(r.status,"PRE_TICK_COMPLETE");assert.equal(r.scientificPreVerified,undefined);
+ assert.equal(r.verified,1);assert.equal(r.optionalSupplementalReaderUnavailable,1);
+ assert.deepEqual(inspected,["55"]);
+});

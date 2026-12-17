@@ -344,11 +344,19 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
     // Original source fields have their own V0079 binding; any optional
     // retained value MUST have its exact independent signed field digest.
     proofNeed(features.every(f=>f?.source==="AERODATABOX_FIDS"||f?.value===null||proven.has(f.featureName)),"UNREVIEWED_SUPPLEMENTAL");
+    const actual=[];
     for(const f of x.fields){
      const matches=features.filter(v=>v.featureName===f.field);
+     // A reviewed optional source becoming unavailable must remain an
+     // explicit null, not a fabricated value or reason to lose genuine
+     // independently eligible FIDS PRE. Unused proof fields cannot claim
+     // separate scientific verification or durable field coverage.
+     if(!fidsNames.includes(f.field)&&matches.length===1&&matches[0].value===null&&
+       matches[0].source===null&&matches[0].informationAvailableAt===null)continue;
      proofNeed(matches.length===1&&selectedPreFeatureDigest(matches[0])===f.selectedFeatureSha256&&matches[0].informationAvailableAt.getTime()<=from,"SELECTED_VALUE_DRIFT");
+     actual.push(f.field);
     }
-    return {separatelyVerifiedFields:x.fields.map(f=>f.field),...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
+    return {separatelyVerifiedFields:actual,...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
    }});
   };
  }

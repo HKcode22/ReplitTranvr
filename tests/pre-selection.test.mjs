@@ -117,16 +117,21 @@ test("F026/S014: signed supplemental proof restricts optional PRE values before 
  const {cfg}=await import("./packet-fixture.mjs");
  const {generateKeyPairSync,sign}=await import("node:crypto");
  const keys=generateKeyPairSync("ed25519"),p=structuredClone(cfg);
- p.dispositions=p.dispositions.map(d=>d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
+ p.dispositions=p.dispositions.map(d=>d.field==="origin_metar_visibility_m"?{...d,disposition:"INDEPENDENT_SOURCE_EXACT_LANE"}:d.disposition==="LONG_TERM_RIGHTS_REQUIRED"?{...d,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:d);
  p.review.dispositionsSha256=researchDigest(p.dispositions);
  const policy=loadPacketBPolicy(p,researchDigest(p.review)),der=keys.publicKey.export({type:"spki",format:"der"});
  const verify=createPreFieldProofVerifier({policySha256:policy.reviewSha256,reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),reviewerFingerprintSha256:createHash("sha256").update(der).digest("hex")});
  const permit={manifestSha256:policy.review.manifestSha256,expectedReviewedSourceRightsSha256:policy.review.rightsSha256,horizon:"T-6h",selectedTNativeUtc:iso(now+21600000+1000)};
- const value={featureName:"origin_metar_wind_kt",value:12,informationAvailableAt:new Date(now-2000),source:"NOAA_METAR",sourceVersion:"synthetic-verified-receipt"};
+ const value={featureName:"origin_metar_visibility_m",value:1200,informationAvailableAt:new Date(now-2000),source:"NOAA_METAR",sourceVersion:"synthetic-verified-receipt"};
  const proof={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:permit.manifestSha256,rightsSha256:permit.expectedReviewedSourceRightsSha256,policySha256:policy.reviewSha256,permitSha256:researchDigest(permit),issuedAtUtc:iso(now-1000),validUntilUtc:iso(now+1000),fields:[{field:value.featureName,selectedFeatureSha256:selectedPreFeatureDigest(value),independentEvidenceSha256:researchDigest("independent source evidence")}]};
  const bytes=Buffer.from(JSON.stringify(proof)),verified=verify({permit,policy,wire:{payloadBase64:bytes.toString("base64"),signatureBase64:sign(null,bytes,keys.privateKey).toString("base64")}});
- assert.deepEqual(verified.reviewedSupplementalFields,["origin_metar_wind_kt"]);
- assert.deepEqual(verified.bindFeatures([value],iso(now),iso(now+3600000)).separatelyVerifiedFields,["origin_metar_wind_kt"]);
- assert.throws(()=>verified.bindFeatures([value,{...value,featureName:"origin_metar_visibility_m",value:1000}],iso(now),iso(now+3600000)),/UNREVIEWED_SUPPLEMENTAL/);
+ assert.deepEqual(verified.reviewedSupplementalFields,["origin_metar_visibility_m"]);
+ assert.deepEqual(verified.bindFeatures([value],iso(now),iso(now+3600000)).separatelyVerifiedFields,["origin_metar_visibility_m"]);
+ assert.throws(()=>verified.bindFeatures([value,{...value,featureName:"origin_metar_wind_kt",value:12}],iso(now),iso(now+3600000)),/UNREVIEWED_SUPPLEMENTAL/);
  assert.throws(()=>verified.bindFeatures([{...value,value:99}],iso(now),iso(now+3600000)),/SELECTED_VALUE_DRIFT/);
+ // Failed optional receipt discovery is visible missingness: no signed
+ // approval to retain a value, but still a valid base FIDS horizon.
+ const missing={featureName:value.featureName,value:null,informationAvailableAt:null,source:null,sourceVersion:null};
+ assert.deepEqual(verified.bindFeatures([missing],iso(now),iso(now+3600000)).separatelyVerifiedFields,[]);
+ assert.throws(()=>verified.bindFeatures([{...value,sourceVersion:"altered"}],iso(now),iso(now+3600000)),/SELECTED_VALUE_DRIFT/);
 });
