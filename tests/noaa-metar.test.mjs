@@ -1,0 +1,70 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {compileReviewedDurableNoaaMetar,createReviewedNoaaMetarSupplementalReader} from "../server/collection/noaa-metar.mjs";
+import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
+const h=x=>createHash("sha256").update(x).digest("hex");
+const issue="2026-12-17T05:30:00.000Z",native="2026-12-17T12:00:00.000Z";
+const observed="2026-12-17T05:00:00.000Z";
+const row=(p={})=>({icaoId:"WSSS",metarType:"METAR",obsTime:Date.parse(observed)/1000,visib:"2",wspd:12,...p});
+const receipt=(records=[row()])=>{const responseBytes=Buffer.from(JSON.stringify(records));return {
+ memberKey:"leg:metar:test",originIcao:"WSSS",selectedNativeTUtc:native,predictionIssueUtc:issue,
+ fetchedAtUtc:"2026-12-17T05:10:00.000Z",durableReadAtUtc:"2026-12-17T05:20:00.000Z",
+ responseBytes,reviewedResponseSha256:h(responseBytes),reviewedPurposeSha256:h("NOAA reviewed purpose"),
+ independentRightsReviewAccepted:true};};
+test("F026/S005: exact authenticated origin METAR feeds existing as-of PRE without source operations",()=>{
+ const r=compileReviewedDurableNoaaMetar(receipt());
+ assert.deepEqual(r.observations.map(x=>[x.field,x.value]),
+  [["origin_metar_visibility_m",3219],["origin_metar_wind_kt",12]]);
+ assert.equal(r.observations[0].observedAtUtc,observed);
+ assert.equal(r.observations[0].stationDistanceKm,0);
+ assert.equal(r.sourceRightsCertifiedHere,false);
+ assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);assert.equal(r.paidGo,false);
+ const x=selectBoundPreFeatures({memberKey:"leg:metar:test",horizon:"T-6h",selectedNativeTUtc:native,
+  cutoffUtc:"2026-12-17T06:00:00.000Z",issuedAtUtc:issue,sourceRecordId:h("ADB original"),
+  sourceDraft:{memberKey:"leg:metar:test",status:"MATCHED_TEMPORARY_FIELD_DRAFT",
+   temporaryFields:{origin_icao:{state:"observed",value:"WSSS",availableMs:Date.parse("2026-12-17T04:45:00.000Z")}}},
+  supplemental:r.observations});
+ assert.equal(x.features.find(f=>f.featureName==="origin_metar_visibility_m").value,3219);
+ assert.equal(x.features.find(f=>f.featureName==="origin_metar_wind_kt").value,12);
+ assert.equal(x.features.find(f=>f.featureName==="origin_icao").value,"WSSS");
+});
+test("F026/S014: ambiguous, stale, foreign and late observations remain missing",()=>{
+ for(const [r,why] of [
+  [receipt([row({icaoId:"OMAA"})]),"NO_VALID_PREISSUE_METAR"],
+  [receipt([row(),row()]),"AMBIGUOUS_LATEST_METAR"],
+  [receipt([row({obsTime:Date.parse("2026-12-16T23:00:00.000Z")/1000})]),"NO_VALID_PREISSUE_METAR"],
+  [{...receipt(),durableReadAtUtc:"2026-12-17T05:31:00.000Z"},"NOT_DURABLY_AVAILABLE_BY_ISSUE"]]){
+  const out=compileReviewedDurableNoaaMetar(r);
+  assert.deepEqual(out.observations,[]);
+  assert.equal(out.missingReasons.origin_metar_visibility_m,why);
+ }
+});
+test("F026/S014: 10+ is a bound not an exact visibility; independently valid wind survives",()=>{
+ const x=compileReviewedDurableNoaaMetar(receipt([row({visib:"10+",wspd:11})]));
+ assert.deepEqual(x.observations.map(y=>[y.field,y.value]),[["origin_metar_wind_kt",11]]);
+ assert.equal(x.missingReasons.origin_metar_visibility_m,"NO_EXACT_VALID_METAR_VALUE");
+});
+test("F026/F048: reviewed bytes, rights and airport are mandatory",()=>{
+ for(const bad of [
+  {...receipt(),reviewedResponseSha256:h("different")},
+  {...receipt(),independentRightsReviewAccepted:false},
+  {...receipt(),originIcao:"WSSSX"},
+  {...receipt(),responseBytes:Buffer.alloc(1000001)}
+ ])assert.throws(()=>compileReviewedDurableNoaaMetar(bad),/UV022_METAR_/);
+});
+test("F026/S014: scoped reader never fetches unrelated optional peers or accepts foreign flight",async()=>{
+ const r=receipt(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,
+  manifestSha256:h("manifest"),rightsSha256:h("rights")},permit={airportIcao:"WSSS"};
+ let reads=0;const reader=createReviewedNoaaMetarSupplementalReader({readReviewedMetar:async()=>{reads++;return {...r,
+  independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}}});
+ const signal=new AbortController().signal;
+ assert.deepEqual(await reader({claim,permit,fieldNames:["origin_taf_flight_category"],signal}),[]);
+ assert.equal(reads,0);
+ assert.deepEqual((await reader({claim,permit,fieldNames:["origin_metar_wind_kt","origin_taf_flight_category"],signal})).map(x=>x.field),["origin_metar_wind_kt"]);
+ await assert.rejects(reader({claim:{...claim,flightInstanceId:"foreign"},permit,fieldNames:["origin_metar_wind_kt"],signal}),/RECEIPT_BINDING/);
+ const c=new AbortController();c.abort();
+ assert.deepEqual(await reader({claim,permit,fieldNames:["origin_metar_wind_kt"],signal:c.signal}),[]);
+ assert.equal(reads,2);
+ await assert.rejects(reader({claim,permit,fieldNames:["origin_metar_wind_kt","origin_metar_wind_kt"],signal}),/READER_SCOPE/);
+});
