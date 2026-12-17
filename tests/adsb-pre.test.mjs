@@ -154,7 +154,7 @@ test("F026/S005/S014: exact retained ADSB.lol V2 bytes can produce a temporary a
  assert.equal(candidate.physicalGateOutCertifiedHere,false);
  assert.deepEqual(JSON.parse(candidate.positionBytes),{
   airportIcao:"WSSS",observedAtUtc:"2026-12-20T05:50:00.000Z",
-  receivedAtUtc:"2026-12-20T05:50:10.000Z",onGround:false});
+  receivedAtUtc:"2026-12-20T05:50:12.000Z",onGround:false});
  const reviewed=compileReviewedAdsbPreReceipt({...make(),
   positionBytes:candidate.positionBytes,
   reviewedPositionSha256:candidate.positionSha256,
@@ -192,4 +192,20 @@ test("F026/F048: stale, foreign, nonproximate or incomplete live ADS-B observati
   responseBytes:valid,responseSha256:h("wrong source")}),/V2_SOURCE_SCOPE/);
  assert.equal(compileReviewedAdsbV2PositionCandidate({...base,
   responseBytes:valid,responseSha256:h(valid),durableReadAtUtc:"2026-12-20T05:56:00.000Z"}).positionBytes,null);
+});
+
+test("F026/S014: provider generation and local original reception retain distinct as-of clocks",()=>{
+ const serverNow=Date.parse("2026-12-20T05:49:55.000Z");
+ const bytes=Buffer.from(JSON.stringify({ac:[{hex:"4ca87c",lat:1.365,
+  lon:103.992,seen_pos:5,alt_baro:"ground"}],total:1,now:serverNow}));
+ const x=compileReviewedAdsbV2PositionCandidate({responseBytes:bytes,
+  responseSha256:h(bytes),aircraftIcaoHex:"4ca87c",originIcao:"WSSS",
+  originLatitude:1.3644,originLongitude:103.9915,maxDistanceKm:10,
+  fetchedAtUtc:"2026-12-20T05:50:12.000Z",
+  durableReadAtUtc:"2026-12-20T05:50:15.000Z",
+  predictionIssueUtc:issued});
+ assert.equal(x.status,"ADSB_V2_TEMPORARY_POSITION_CANDIDATE");
+ assert.equal(JSON.parse(x.positionBytes).receivedAtUtc,"2026-12-20T05:50:12.000Z");
+ assert.equal(JSON.parse(x.positionBytes).observedAtUtc,"2026-12-20T05:49:50.000Z");
+ assert.equal(x.eligibleForPacketB,false);
 });

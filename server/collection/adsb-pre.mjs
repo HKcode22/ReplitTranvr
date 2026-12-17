@@ -71,7 +71,8 @@ export function compileReviewedAdsbV2PositionCandidate(input){
   return missing("ADSB_V2_OPTIONAL_MISSING_AS_OF");
  const positionBytes=Buffer.from(JSON.stringify({
   airportIcao:r.originIcao,observedAtUtc:new Date(observed).toISOString(),
-  receivedAtUtc:new Date(now).toISOString(),onGround:a.alt_baro==="ground"
+  // Provider generation time is not the actual local receipt clock.
+  receivedAtUtc:r.fetchedAtUtc,onGround:a.alt_baro==="ground"
  }));
  return Object.freeze({status:"ADSB_V2_TEMPORARY_POSITION_CANDIDATE",
   positionBytes,positionSha256:digest(positionBytes),
