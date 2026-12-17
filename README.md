@@ -6,6 +6,7 @@
 - **[Where every file and dataset lives](docs/HOW_TO_FIND_EVERYTHING.md)** — GitHub vs Replit vs GitHub Actions vs PostgreSQL; local diagnostics and port collision.
 - **[Official BTS 2024–2026 dataset catalog](docs/DATA_CATALOG.md)** — exact 34 monthly archives, CSV names, SHA reproducibility and predeclared splits.
 - **[Pilot scientific protocol](governance/PILOT_RESEARCH_PLAN.md)** — three-year seasonal cohort, train/validation/sealed test, labels, as-of leakage, tail/flight identity, bias and outcome standards.
+- **[Trained model SHA registry](models/README.md)** — exact verified model/manifest weights checksums and GitHub artifact link.
 - **[Already verified model card and metrics](reports/BTS_2026_JUN_OCT_REFERENCE.md)** — *historical* run with actual SHA-256 and error performance, not the prospective multi-season experiment.
 - **[Customer product and competitive hypothesis](docs/PRODUCT_HYPOTHESIS.md)** — why a flight-status predictor alone does not differentiate Travnr.
 - **[PostgreSQL schema blueprint](schema/README.md)** — optional isolated metadata tables, **not installed**.

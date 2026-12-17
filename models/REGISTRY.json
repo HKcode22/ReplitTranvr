@@ -1,0 +1,35 @@
+{
+  "schema": "travnr-pilot-model-registry-v1",
+  "purpose": "Repository-visible reproducibility/provenance only, no production certification or permanent raw data storage",
+  "releases": [
+    {
+      "id": "bts-static-2026-06-to-10-run-50009938787",
+      "status": "RESEARCH_ONLY_NOT_CUSTOMER_READY",
+      "modelSchema": "travnr-public-bts-static-v1",
+      "modelCodeSha": "71b107a9ecadd45fb45534d7c10323981c82c637",
+      "githubRunId": 50009938787,
+      "workflow": "train-public.yml",
+      "trainedAtUtc": "2026-12-17T08:32:54.943Z",
+      "officialSourceMonths": [
+        "2026-06",
+        "2026-07",
+        "2026-08",
+        "2026-09",
+        "2026-10"
+      ],
+      "sourceUrlTemplate": "https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_{year}_{month}.zip",
+      "modelSha256": "6a24fa0320ae2a65a31adaead795d6561e15a50a479d0177a64dbc5b9809e7af",
+      "manifestSha256": "092801fe0bad8fef6a77f12fe9770f0acb751dafa3fbad366dd843966a7f8e27",
+      "reportSha256": "8d77ec7d6091b6288a1a4e533268f914ea2e3bd72dc41b88b6f0a807564f6c30",
+      "artifactUrl": "https://github.com/HKcode22/ReplitTranvr/actions/runs/50009938787",
+      "artifactRetentionDays": 30,
+      "fixedPilotCutoffs": false,
+      "testSealed": true,
+      "validationRows": 23579,
+      "validationAuc": 0.6853566937382455,
+      "validationBrier": 0.16948162208268647,
+      "baselineBrier": 0.18325892872454766,
+      "caveat": "5-month historical baseline; September–October metrics previously seen, not a pristine project-wide holdout; not dynamic T-6h inference"
+    }
+  ]
+}

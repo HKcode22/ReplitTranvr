@@ -12,6 +12,7 @@
     "score": "node scripts/score.mjs",
     "demo": "node server/demo-server.mjs",
     "inspect": "node scripts/inspect.mjs",
-    "bts:months": "python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months"
+    "bts:months": "python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months",
+    "verify:model": "node scripts/verify-model.mjs"
   }
 }

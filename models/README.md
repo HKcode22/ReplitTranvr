@@ -1,0 +1,16 @@
+# Pilot model registry: where trained weights REALLY are
+
+**This directory tracks model identity and SHA-256 references, not raw BTS source CSVs or mutable GitHub Actions download caches.** The registry is [REGISTRY.json](REGISTRY.json).
+
+The current verified June–October retrospective training was run [#50009938787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50009938787), model code SHA `71b107a9...`. We verified SHA-256 for its model.json, manifest.json and report.md and recorded them in REGISTRY.json. Those actual model weights are stored in a **temporary GitHub Actions artifact**, not a `models/` file in the Git repository. This file is a source-control index, not a permanent model store.
+
+**To download and verify using Replit's terminal:**
+
+    cd "$HOME/travnr-pilot"
+    git pull --ff-only origin pilot
+    bash scripts/download-model.sh 50009938787
+    node scripts/verify-model.mjs 50009938787 \
+      pilot-artifacts/runs/50009938787/model.json \
+      pilot-artifacts/runs/50009938787/manifest.json
+
+Your previous artifact at `pilot-artifacts/model.json` remains untouched. If you already used the helper for the same run, skip re-downloading and verify the existing files. This is a research baseline, not calibrated or certified for agency alerts. A newly trained 34-month artifact should be separately entered into this registry *after* actual SHA readback and evaluation; it must not inherit the old model's status.
