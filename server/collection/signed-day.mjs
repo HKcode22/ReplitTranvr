@@ -870,7 +870,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
  return Object.freeze({intervalMs,tick:async()=>{
   need(!active,"SOURCE_TICK_OVERLAP");active=true;
   const scanningAfter=afterQueryDigest;
-  let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,authenticated=0,waitingForPacing=0,invalidPacing=0,readyToDispatch=0,nextTargetMs=null,observedMs=null,observedMono=null,pageEnd=null;
+  let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,rejectedMembers=0,authenticated=0,waitingForPacing=0,invalidPacing=0,readyToDispatch=0,nextTargetMs=null,observedMs=null,observedMono=null,pageEnd=null;
   try{
    if(signal.aborted)return {status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},dueCandidates:0};
    const port={
@@ -886,7 +886,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
      const pages=reconcileAuthenticatedSourcePages(all,due.observedDbClockUtc);
      const {verified}=pages;
      observedMs=pages.observedMs;unavailableDays=pages.unavailableDays;
-     heldShards=pages.heldShards;conflicts=pages.conflicts;
+     heldShards=pages.heldShards;conflicts=pages.conflicts;rejectedMembers=pages.rejectedMembers;
      const ordered=due.privateCandidates.flatMap(x=>{
       const child=verified.get(x.queryDigestSha256);return child?[{...child,state:x.state}]:[];
      });authenticated=ordered.length;
@@ -914,11 +914,16 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
      unverifiedPageRetried=null;
     }
    }
-   const status=result.status==="NO_DUE_WORK"?(dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):scanningAfter!==null?"SOURCE_SCAN_PAGE_EXHAUSTED":result.status):result.status;
+   let status=result.status==="NO_DUE_WORK"?(dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):scanningAfter!==null?"SOURCE_SCAN_PAGE_EXHAUSTED":result.status):result.status;
+   // Independently good originals can still be dispatched, but a malformed
+   // or withheld signed peer cannot be hidden behind a clean paid wake.
+   if(status==="COLLECTION_TICK_COMPLETE"&&
+     (unavailableDays||heldShards||conflicts||rejectedMembers))
+    status="SOURCE_SIGNED_SELECTION_PARTIAL_RECONCILIATION_REQUIRED";
    // A local monotonic duration adjusts only the wake hint. Never use it
    // as a scientific/dispatch clock or alter the reviewed pacing target.
    const nextWakeMs=nextTargetMs===null?null:Math.max(1,Math.ceil(nextTargetMs-observedMs-(performance.now()-observedMono)));
-   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts,readyToDispatch,waitingForPacing,invalidPacing,...(nextWakeMs===null?{}:{nextWakeMs})};
+   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts,rejectedMembers,readyToDispatch,waitingForPacing,invalidPacing,...(nextWakeMs===null?{}:{nextWakeMs})};
   }finally{active=false}
  }});
 }
