@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 import {bindUv022ReviewedSupplementalRuntime} from "../scripts/uv022-supplemental-runtime.mjs";
 import {createDisposableSupplementalPg16Ports} from "../server/collection/supplemental-pg16-fixture.mjs";
 import {createDisposableSupplementalPg16ReviewedNoaaReader} from "../server/collection/supplemental-pg16-fixture.mjs";
-import {createReviewedNoaaWeatherSupplementalReader} from "../server/collection/noaa-metar.mjs";
+
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {createDisposableSupplementalExpiryTick} from "../server/collection/supplemental-expiry-fixture.mjs";
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
@@ -134,13 +134,17 @@ try{
   foundTaf=await readReviewedTaf({claim:claimTaf,permit,signal});
  assert.equal(foundMetar.fetchedAtUtc<=foundMetar.durableReadAtUtc,true);
  assert.equal(foundTaf.fetchedAtUtc<=foundTaf.durableReadAtUtc,true);
- const obsMetar=await createReviewedNoaaWeatherSupplementalReader({
-  readReviewedMetar:async()=>foundMetar
- })({claim:claimMetar,permit,
+ // The protected PRE supervisor's existing binding is the only
+ // handoff path. No direct feature-release shortcut or second scheduler.
+ const metarPrePort=bindUv022ReviewedSupplementalRuntime({
+  reviewedSupplementalSources:{readReviewedMetar}
+ }).readReviewedSupplemental;
+ const tafPrePort=bindUv022ReviewedSupplementalRuntime({
+  reviewedSupplementalSources:{readReviewedTaf}
+ }).readReviewedSupplemental;
+ const obsMetar=await metarPrePort({claim:claimMetar,permit,
   fieldNames:["origin_metar_visibility_m","origin_metar_wind_kt"],signal});
- const obsTaf=await createReviewedNoaaWeatherSupplementalReader({
-  readReviewedTaf:async()=>foundTaf
- })({claim:claimTaf,permit,
+ const obsTaf=await tafPrePort({claim:claimTaf,permit,
   fieldNames:["origin_taf_flight_category"],signal});
  assert.deepEqual(obsMetar.map(x=>[x.field,x.value]),
   [["origin_metar_visibility_m",3219],["origin_metar_wind_kt",8]]);
@@ -167,6 +171,10 @@ try{
  assert.equal(values.origin_taf_flight_category,"IFR");
  assert.equal(values.origin_icao,"WSSS");
  assert.equal(assembled.sourceRightsIndependentlyVerifiedHere,false);
+ assert.equal(obsMetar.unavailableSources,0);
+ assert.equal(obsTaf.unavailableSources,0);
+ assert.equal(foundMetar.independentlyAuthenticated,true);
+ assert.equal(foundTaf.independentlyAuthenticated,true);
  assert.equal(calls,3,"PRE evidence readers must not make a new provider request");
  console.log("UV022_PG16_NOAA_SOURCE_TO_CUTOFF_SAFE_PRE_FEATURE_HANDBACK_PASS");
  const noContent={...weather,requestSha256:digest("node 204 weather")};
