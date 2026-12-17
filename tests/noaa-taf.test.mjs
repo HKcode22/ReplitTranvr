@@ -91,6 +91,13 @@ test("F026/S014: existing reviewed NOAA reader hands exact flight-bound receipts
  c.abort();
  assert.deepEqual(await reader({claim,permit,fieldNames:["origin_taf_flight_category"],signal:c.signal}),[]);
  assert.equal(reads,1);
+ // A mixed signed PRE field roster can also contain METAR and historic
+ // fields. A TAF adapter returns only its own verified observations.
+ const mixed=await reader({claim,permit,fieldNames:["origin_metar_wind_kt","origin_taf_flight_category","prior_route_departure_delay_median_minutes"],signal:new AbortController().signal});
+ assert.equal(reads,2);assert.deepEqual(mixed.map(x=>x.field),["origin_taf_flight_category"]);
+ assert.deepEqual(await reader({claim,permit,fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal:new AbortController().signal}),[]);
+ assert.equal(reads,2,"non-TAF proof fields must not fetch another NOAA receipt");
+ await assert.rejects(reader({claim,permit,fieldNames:["origin_taf_flight_category","origin_taf_flight_category"],signal:new AbortController().signal}),/READER_SCOPE/);
  await assert.rejects(reader({claim:{...claim,flightInstanceId:"foreign"},permit,fieldNames:["origin_taf_flight_category"],signal:new AbortController().signal}),/RECEIPT_BINDING/);
 });
 

@@ -111,8 +111,12 @@ export function createReviewedNoaaTafSupplementalReader({readReviewedTaf}){
  need(typeof readReviewedTaf==="function","READER_CONFIG");
  return async({claim,permit,fieldNames,signal})=>{
   need(claim&&permit&&Array.isArray(fieldNames)&&fieldNames.length<=16&&
-   fieldNames.every(f=>fields.includes(f))&&typeof signal?.aborted==="boolean","READER_SCOPE");
-  if(signal.aborted||!fieldNames.length)return [];
+   fieldNames.every(f=>typeof f==="string"&&/^[a-z][a-z0-9_]{2,80}$/.test(f))&&
+   new Set(fieldNames).size===fieldNames.length&&typeof signal?.aborted==="boolean","READER_SCOPE");
+  // The existing signed PRE proof covers a mixed 16-field roster. One
+  // source-specific NOAA adapter should never veto unrelated peer fields.
+  const selected=fieldNames.filter(f=>fields.includes(f));
+  if(signal.aborted||!selected.length)return [];
   const r=await readReviewedTaf({claim,permit,signal});
   if(signal.aborted||r===null)return [];
   need(scalar(r)&&r.memberKey===claim.flightInstanceId&&r.selectedNativeTUtc===claim.selectedNativeTUtc&&
@@ -120,7 +124,7 @@ export function createReviewedNoaaTafSupplementalReader({readReviewedTaf}){
    r.manifestSha256===claim.manifestSha256&&r.rightsSha256===claim.rightsSha256,
    "RECEIPT_BINDING");
   const compiled=compileReviewedDurableNoaaTaf(r);
-  const approved=new Set(fieldNames);
+  const approved=new Set(selected);
   return compiled.observations.filter(x=>approved.has(x.field));
  };
 }
