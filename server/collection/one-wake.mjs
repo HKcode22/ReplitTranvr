@@ -37,7 +37,17 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
    actual[name]={status:"LANE_STOPPED"};
   }else{
    try{actual[name]=await admittedTicks[name]()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
-   if(!validWorkerStatus(actual[name]?.status))actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
+   // A completed worker receipt may contain an accessor or hostile Proxy.
+   // Never execute it while classifying an irreversible one-wake outcome.
+   let reportedStatus;
+   try{
+    const value=actual[name];
+    const d=value&&typeof value==="object"?
+     Object.getOwnPropertyDescriptor(value,"status"):null;
+    if(d?.enumerable&&Object.hasOwn(d,"value"))reportedStatus=d.value;
+   }catch{/* malformed receipt is a scoped no-replay hold */}
+   if(!validWorkerStatus(reportedStatus))
+    actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
   }
   const projected=summarizeRuntimeResult(name,actual[name]);
   safe[name]=projected;
@@ -51,9 +61,13 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   name,done:Promise.resolve().then(()=>execute(name))
  }));
  const primary=independent.find(x=>x.name==="PRIMARY_RETENTION")?.done;
+ const verifiedPrimary=()=>{
+  try{return privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)===true}
+  catch{return false}
+ };
  const privateWork=async()=>{
   if(primary)await primary;
-  if(!signal.aborted&&privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION)){
+  if(!signal.aborted&&verifiedPrimary()){
    await execute("PRIVATE_RETENTION");
   }else{
    actual.PRIVATE_RETENTION={status:signal.aborted?"LANE_STOPPED":"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
@@ -68,7 +82,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  // even when private retention was not requested on this wake.
  const primaryCensusUnverified=names.includes("PRIMARY_RETENTION")&&
   safe.PRIMARY_RETENTION?.status==="NO_DUE_WORK"&&
-  !privateRetentionAfterVerifiedPrimary(actual.PRIMARY_RETENTION);
+  !verifiedPrimary();
  return summary(
   primaryCensusUnverified||results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":

@@ -478,3 +478,19 @@ test("W068/S019: POST review diagnostics are descriptor-only and bounded by actu
  const accessor=Object.defineProperty({status:"SIGNED_REVIEW_ISSUER_PARTIAL",unverified:1},"unverifiedStages",{get(){throw Error("never inspect diagnostic getter")},enumerable:true});
  assert.equal(summarizeRuntimeResult("POST_REVIEW",accessor).status,"SIGNED_REVIEW_ISSUER_PARTIAL");
 });
+
+test("F048/S019: telemetry projection never invokes untrusted status, histogram, or stage getters",()=>{
+ let gets=0;
+ const report={status:"PRE_TICK_COMPLETE",verified:1};
+ Object.defineProperty(report,"outcomes",{enumerable:true,get(){gets++;throw Error("histogram getter")}});
+ Object.defineProperty(report,"unverifiedStages",{enumerable:true,get(){gets++;throw Error("stage getter")}});
+ const x=summarizeRuntimeResult("PRE",report);
+ assert.equal(x.status,"PRE_TICK_COMPLETE");assert.equal(x.verified,1);
+ assert.equal(x.outcomes,undefined);assert.equal(gets,0);
+ const malformed={};
+ Object.defineProperty(malformed,"status",{enumerable:true,get(){gets++;throw Error("status getter")}});
+ assert.equal(summarizeRuntimeResult("PRE",malformed).status,"UNVERIFIED_RESULT");
+ const proxy=new Proxy({}, {ownKeys(){throw Error("introspection trap")}});
+ assert.equal(summarizeRuntimeResult("PRE",proxy).status,"UNVERIFIED_RESULT");
+ assert.equal(gets,0);
+});

@@ -530,3 +530,35 @@ test("C009/F048: optional NOAA/ADSB worker admission is disarmed from any paid p
    assert.equal(protectedOneWakeHostApproved({...base,...bad},sha,{[name]:{}}),false);
  }
 });
+
+test("F048/S019: hostile worker result accessors cannot throw after independent SOURCE/PRE/POST ticks",async()=>{
+ let peerRuns=0,gets=0;
+ const hostile={};
+ Object.defineProperty(hostile,"status",{enumerable:true,
+  get(){gets++;throw Error("must not execute status getter")}});
+ const output=await runOneWakeLanes({signal:signal(),lanes:{
+  SOURCE:{tick:async()=>hostile},
+  PRE:{tick:async()=>{peerRuns++;return {status:"PRE_TICK_COMPLETE",verified:1}}},
+  POST_RECOVER:{tick:async()=>{peerRuns++;return {status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1}}}
+ }});
+ assert.equal(gets,0);
+ assert.equal(peerRuns,2);
+ assert.equal(output.lanes.SOURCE.status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(output.lanes.PRE.verified,1);
+ assert.equal(output.lanes.POST_RECOVER.recoveredCaptures,1);
+ assert.equal(output.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+});
+test("S040/F048: an unreadable PRIMARY receipt cannot authorize private expiry or lose independent PRE",async()=>{
+ let privateCalls=0;
+ const hostile={status:"NO_DUE_WORK"};
+ Object.defineProperty(hostile,"dueCount",{get(){throw Error("untrusted primary getter")}});
+ const out=await runOneWakeLanes({signal:signal(),lanes:{
+  PRIMARY_RETENTION:{tick:async()=>hostile},
+  PRIVATE_RETENTION:{tick:async()=>{privateCalls++;return {status:"NO_DUE_WORK"}}},
+  PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1})}
+ }});
+ assert.equal(privateCalls,0);
+ assert.equal(out.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");
+ assert.equal(out.lanes.PRE.verified,1);
+ assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+});
