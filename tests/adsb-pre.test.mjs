@@ -70,6 +70,33 @@ test("one PRE callback preserves successful NOAA peer when ADSB fails, without r
  assert.deepEqual(await reader({...args,signal:cancelled.signal}),[]);
  assert.equal(weather,1);
 });
+test("F026/S005/S014: an optional reader cannot expand authorized PRE field selection during an async handoff",async()=>{
+ const requested=["origin_metar_wind_kt"],signal=new AbortController().signal;
+ let historyRequested=null,weatherCalls=0;
+ const read=composeReviewedPreSupplementalReaders({
+  readWeather:async ({fieldNames})=>{
+   weatherCalls++;
+   assert.deepEqual(fieldNames,["origin_metar_wind_kt"]);
+   requested.push("airport_congestion_1h");
+   return [{field:"origin_metar_wind_kt",value:12}];
+  },
+  readHistory:async ({fieldNames})=>{
+   historyRequested=[...fieldNames];
+   return [{field:"airport_congestion_1h",value:0}];
+  }
+ });
+ const result=await read({fieldNames:requested,signal});
+ assert.deepEqual(result.map(x=>x.field),["origin_metar_wind_kt"]);
+ assert.deepEqual(historyRequested,["origin_metar_wind_kt"]);
+ assert.equal(result.unavailableSources,1);
+ assert.equal(weatherCalls,1);
+ assert.equal(Object.isFrozen(result[0]),true);
+ let called=0;
+ const only=composeReviewedPreSupplementalReaders({readHistory:async()=>{called++;return []}});
+ await assert.rejects(only({fieldNames:["airport_congestion_1h","airport_congestion_1h"],signal}),/COMPOSE_SCOPE/);
+ assert.equal(called,0,"malformed feature selection fails before calling a reader");
+});
+
 test("mixed NOAA+ADSB rejects duplicate fields without dropping independent source",async()=>{
  const reader=composeReviewedPreSupplementalReaders({
   readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],
