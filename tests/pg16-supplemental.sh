@@ -76,10 +76,12 @@ expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('fr
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE request_sha256 IN (repeat('5',64),repeat('6',64))")" 2
 admin "UPDATE uv022_test.study SET deletion_stop=false WHERE id='free-supp'" >/dev/null
 if source_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)" >/dev/null 2>&1; then echo SOURCE_CAN_PURGE_UNCLAIMED >&2; exit 1; fi
+expect "$(reader_call "SELECT due_count FROM uv022_test.read_unclaimed_supplemental_expiry_status('free-supp')")" 2
 expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 1
 expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 1
 expect "$(expiry_call "SELECT uv022_test.retire_unclaimed_supplemental_plans('free-supp',1)")" 0
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE request_sha256 IN (repeat('5',64),repeat('6',64))")" 0
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_attempt")" 4
+expect "$(reader_call "SELECT due_count FROM uv022_test.read_unclaimed_supplemental_expiry_status('free-supp')")" 0
 echo UV022_PG16_UNCLAIMED_OPTIONAL_PLAN_EXPIRY_EXISTING_RETENTION_ROLE_PASS
 echo UV022_PG16_RESTRICTED_NOAA_ADSB_CUSTODY_RETENTION_NO_REPLAY_PASS

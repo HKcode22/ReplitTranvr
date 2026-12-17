@@ -6,6 +6,7 @@ import pg from "pg";
 import {createHash} from "node:crypto";
 import {bindUv022ReviewedSupplementalRuntime} from "../scripts/uv022-supplemental-runtime.mjs";
 import {createDisposableSupplementalPg16Ports} from "../server/collection/supplemental-pg16-fixture.mjs";
+import {createDisposableSupplementalExpiryTick} from "../server/collection/supplemental-expiry-fixture.mjs";
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
 import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
@@ -115,6 +116,22 @@ try{
  }
  const emptyRaw=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_original WHERE study_id=$1",[study]);
  assert.equal(emptyRaw.rows[0].n,0);
+ const unclaimed={...weather,requestSha256:digest("node-expired-unclaimed-only")};
+ await admin.query("INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) VALUES($1,$2,'NOAA_METAR','WSSS',$3,$4,true,clock_timestamp()-interval '4 hours',clock_timestamp()-interval '3 hours',clock_timestamp()-interval '2 hours',clock_timestamp()-interval '1 hour')",
+ [study,unclaimed.requestSha256,unclaimed.manifestSha256,unclaimed.rightsSha256]);
+ const expiryTick=createDisposableSupplementalExpiryTick({
+  readerPool:reader,retentionPool:expiry,studyId:study,limit:1,signal});
+ const ev=await expiryTick();
+ assert.equal(ev.status,"SUPPLEMENTAL_EXPIRY_VERIFIED");
+ assert.equal(ev.removed,1);assert.equal(ev.providerCalls,0);
+ assert.equal(ev.initialHardOverdue,1);
+ assert.equal(ev.deadlineEvidenceHold,true);
+ assert.equal((await expiryTick()).status,"NO_DUE_WORK");
+ await assert.rejects(source.query("SELECT * FROM uv022_test.read_unclaimed_supplemental_expiry_status($1)",[study]));
+ await assert.rejects(reader.query("SELECT uv022_test.retire_unclaimed_supplemental_plans($1,1)",[study]));
+ const afterExpiry=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1",[study]);
+ assert.equal(afterExpiry.rows[0].n,0);
+ console.log("UV022_PG16_BOUNDED_UNCLAIMED_EXPIRY_INDEPENDENT_ROLE_READBACK_PASS");
  console.log("UV022_PG16_NODE_NOAA_ADSB_WORKER_ROLE_CUSTODY_RETENTION_NO_REPLAY_PASS");
 }finally{
  await Promise.allSettled([admin.end(),source.end(),reader.end(),expiry.end()]);
