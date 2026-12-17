@@ -1,1 +1,1 @@
-UV022 I270/T267 no mutable signed POST fallback; I271/T268 Replit PostgreSQL exact endpoint pin; exact three-job offline regression batch, no paid or production.
+UV022 exact-head three-job offline verification: SOURCE split-commit lost ACK read-only salvage I272/T269, Replit pinned PG roles I271/T268, signed POST no-fallback I270/T267. No paid source, production change or deployment.
