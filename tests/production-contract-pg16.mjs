@@ -1414,6 +1414,13 @@ try{
  assert.equal((await createProductionPreReviewPublisher({...publisherConfig,assertCommissioned:async()=>false})(laneInput)).status,"PRE_REVIEW_PUBLISH_HOLD");
  const publishedLane=await publish(laneInput);assert.equal(publishedLane.status,"PRE_REVIEW_COMMITTED_VERIFIED");assert.equal(publishedLane.insertAttempted,true);
  const priorLane=await publish(laneInput);assert.equal(priorLane.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(priorLane.insertAttempted,false);
+ // Canonical signed PRE wire identity must survive equivalent property
+ // insertion order on an already committed immutable V0106 path.
+ const reorderedLane={...laneInput,wire:{signatureBase64:laneWire.signatureBase64,payloadBase64:laneWire.payloadBase64}};
+ const sameLane=await publish(reorderedLane);
+ assert.equal(sameLane.status,"PRE_REVIEW_ALREADY_VERIFIED");
+ assert.equal(sameLane.insertAttempted,false);
+ assert.equal(sameLane.verified,true);
  assert.deepEqual(await readExactSignedLaneReceipt(reviewPermit),laneWire);
  const laneReadsBefore=proofBatchConnections,foreignLane={...reviewPermit,flightInstanceId:"foreign-lane"};
  const laneBatch=await readLaneBatch([foreignLane,reviewPermit],new AbortController().signal);
@@ -1458,6 +1465,13 @@ try{
  assert.equal(presence.get(researchDigest(missingPeer)),"ABSENT");assert.equal(presence.get(researchDigest(reviewPermit)),"VERIFIED");
  console.log("UV022_AUTHENTIC_V0106_SHARED_BATCH_PROOF_READ_ONE_CONNECTION_PEER_ISOLATED_PASS");
  const restarted=await publish(proofInput);assert.equal(restarted.status,"PRE_REVIEW_ALREADY_VERIFIED");assert.equal(restarted.insertAttempted,false);
+ const reorderedProof=await publish({...proofInput,wire:{
+  signatureBase64:proofInput.wire.signatureBase64,
+  payloadBase64:proofInput.wire.payloadBase64
+ }});
+ assert.equal(reorderedProof.status,"PRE_REVIEW_ALREADY_VERIFIED");
+ assert.equal(reorderedProof.insertAttempted,false);
+ console.log("UV022_AUTHENTIC_V0106_SIGNED_PRE_REVIEW_KEY_ORDER_SEMANTIC_NO_REPLAY_PASS");
  // The real protected role-step executor hands the actual previously signed
  // Ed25519 proof to the exact restricted V0106 publisher/readback actors.
  // A new publisher role verifies the committed row without a second INSERT.
