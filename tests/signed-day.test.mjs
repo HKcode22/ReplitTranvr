@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -667,4 +667,29 @@ test("F003/F010/S024: signed SOURCE original retains its actual 3600s review bou
  assert.equal(x.verified.has(ok),true);
  assert.equal(x.verified.has(bad),false);
  assert.equal(x.verified.get(ok).maxResponseAndPersistSeconds,3600);
+});
+
+test("F042/F048/S039: fast exact signed PRE/POST readback equality is invariant to JSON key order but rejects changed evidence",()=>{
+ const original={schema:"v39.review.fixture",
+  route:{requestSha256:hash("original reviewed physical request"),runDayIndex:18},
+  wire:{payloadBase64:"test-original-base64",signatureBase64:"test-signature"},
+  members:[{horizon:"T-6h",value:1},{horizon:"T-90m",value:null}]};
+ const reordered={members:[{value:1,horizon:"T-6h"},{value:null,horizon:"T-90m"}],
+  wire:{signatureBase64:"test-signature",payloadBase64:"test-original-base64"},
+  route:{runDayIndex:18,requestSha256:hash("original reviewed physical request")},
+  schema:"v39.review.fixture"};
+ assert.equal(sameCanonicalSignedReviewValue(original,reordered),true);
+ assert.equal(sameCanonicalSignedReviewValue(original,{
+  ...reordered,wire:{...reordered.wire,signatureBase64:"altered"}
+ }),false,"changed signature is a conflict, not idempotence");
+ assert.equal(sameCanonicalSignedReviewValue(original,{
+  ...reordered,members:[{value:0,horizon:"T-6h"},{value:null,horizon:"T-90m"}]
+ }),false,"changed scientific source is a conflict");
+ let calls=0;const getter={...reordered};
+ Object.defineProperty(getter,"wire",{enumerable:true,get(){calls++;return original.wire}});
+ assert.equal(sameCanonicalSignedReviewValue(original,getter),false);
+ assert.equal(calls,0,"untrusted getter cannot synthesize signed review evidence");
+ const hidden={...reordered};Object.defineProperty(hidden,"sourceBody",{value:"private",enumerable:false});
+ assert.equal(sameCanonicalSignedReviewValue(original,hidden),false);
+ assert.equal(sameCanonicalSignedReviewValue(original,{...reordered,sourceTime:new Date()}),false);
 });
