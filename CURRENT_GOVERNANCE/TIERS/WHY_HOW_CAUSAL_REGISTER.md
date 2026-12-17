@@ -793,3 +793,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — W/H F010/F026/F029 I269/T266 day-cluster zero-observation bug
 
 **WHY:** `rates.length===days.length` returned true for zero days. The empty `Math.max` returned `-Infinity`, incorrectly presenting a numeric scientific influence where no conditional observations exist. **HOW:** Require at least two independently labeled days before numerical leave-one-day-out extrema are computed; suppress all empty-data minima, maxima and influences, preserving actual two-day/unequal-day descriptive results and sealed held-out outcomes. No test weakening.
+
+### December 16 Pacific — W/H F026/F042/F048 I270/T267 immutable source-only role handoff
+
+**WHY:** The new snapshot helper correctly rejected an accessor-backed signed POST private wire, but the pure direct-publisher path still used `pinnedIssuer??issuerReceipt`, supplying mutable original bytes to a lower layer after snapshot failure. This defeated the intended one-evidence handoff boundary and could create extra materialization risk. **HOW:** Return one no-replay scoped hold immediately on missing snapshot, without ever using the original wire for publication, keeping approved signed issuer and conditional POST readback unchanged.

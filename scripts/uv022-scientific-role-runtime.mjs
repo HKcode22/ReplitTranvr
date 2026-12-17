@@ -212,11 +212,21 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
    });
    return await tick();
   }
+  // A malformed original may contain accessor slots or mutable private
+  // evidence. After snapshot rejection NEVER return to caller-owned bytes.
+  // No restricted publisher or mutation may run; no synthetic receipt,
+  // readback success or source rights are created by this scoped hold.
+  if(!pinnedIssuer)return Object.freeze({
+   status:"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY",
+   selected:0,issued:0,published:0,insertAttempts:0,unverified:0,
+   rejected:0,providerCalls:0,scientificPreVerified:false,
+   physicalGateOutVerified:false
+  });
   // Reuse the existing publisher's exact readback/ACK logic: once per
   // identity, no mutation retry after an unknown write, independent peers
-  // continue. A missing private handoff stays an explicit no-replay hold.
+  // continue. Only an immutable fully captured issuer enters that logic.
   const tick=createProtectedSignedReviewTick({
-   kind:cfg.kind,limit,signal,issue:async()=>pinnedIssuer??issuerReceipt,
+   kind:cfg.kind,limit,signal,issue:async()=>pinnedIssuer,
    publish:entry=>port.run(entry)
   });
   return await tick();

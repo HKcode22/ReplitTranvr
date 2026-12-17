@@ -345,3 +345,18 @@ test("F026/F048 I268/T265: PRE proof issuer returns frozen nonenumerable private
  assert.equal(out.privateProofs[0].wire.payloadBase64,"proof-wire");
  assert.equal(JSON.stringify(out).includes("proof-wire"),false);
 });
+test("F026/F042/F048 I270/T267: detached settlement never falls back to malformed original wire",async()=>{
+ let observedGetter=0,publishes=0;
+ const source=issued("POST_REVIEW",[wire(1)]);
+ Object.defineProperty(source.privateWires,"0",{enumerable:true,get(){
+  observedGetter++;return wire(2);
+ }});
+ const {port,counts}=makePort(()=>{publishes++;throw Error("no write on missing snapshot")});
+ const result=await executeUv022ScientificRoleStep({mode:"PUBLISH_DETACHED_SETTLEMENT",
+  port,issuerReceipt:source,limit:2,signal:sig()});
+ assert.equal(result.status,"SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
+ assert.equal(result.providerCalls,0);
+ assert.equal(result.physicalGateOutVerified,false);
+ assert.equal(observedGetter,0);assert.equal(publishes,0);
+ assert.deepEqual(counts(),{closed:1,calls:0});
+});

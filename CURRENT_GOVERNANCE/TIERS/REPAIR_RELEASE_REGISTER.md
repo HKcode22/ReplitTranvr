@@ -706,3 +706,7 @@ Scoped follow-up to the preceding signed-route PG16 incident: #578–586 are com
 ### December 16 Pacific — UV022 I269/T266 CI-proven scientific QA correction
 
 **CODE_COMPLETE_TEST_PENDING / VALIDATION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** Both existing older exact-head CI runs 49989568336 and 49990202804 observed Node regressions and complete-main failure from one shared `-Infinity`/null test in Phase 7B QA. Updated `server/collection/packet.mjs` and `tests/research-qa.test.mjs`. I268/T265 protected role-handoff changes remain unverified by these earlier runs. No production deployment, paid original, main/pilot mutation, source-use rights approval or scientific release.
+
+### December 16 Pacific — UV022 I270/T267 no mutable private POST publication fallback
+
+**CODE_COMPLETE_TEST_PENDING / VALIDATION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** `scripts/uv022-scientific-role-runtime.mjs` now rejects a failed private handoff snapshot as a scoped non-replay hold without passing original mutable evidence to the signed reviewer. `tests/scientific-role-runtime.test.mjs` checks accessor nonexecution, zero publication, explicit safety status and port close. Predecessor exact-head #49991090984 completed complete-main offline successfully; a green predecessor is not this patch's exact-head result. Engineering-only, no CI marker change, no main/pilot/production/paid activity.

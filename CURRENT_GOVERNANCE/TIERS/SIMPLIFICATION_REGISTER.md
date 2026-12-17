@@ -870,3 +870,7 @@ Reuse the existing protected signed scientific role, PRE proof publisher and det
 ### December 16 Pacific — S005/S011/S014 I269/T266 honest empty research results
 
 Modify the one existing Phase 7B QA computation, not another runner/clock/review layer. Return null for leave-one-day-out numerical estimates on zero or one labeled study day; keep a false removable-day indicator and original 20/5/6 separation. Do not infer prospective eligibility or actual gate-out labels from an empty statistical group.
+
+### December 16 Pacific — S014/S019/S039 I270/T267 remove redundant unsafe fallback
+
+Delete the legacy mutable signed-issuer fallback from one existing review publisher. No second validation pipeline or extra retries; preserve one immutable in-memory proof handoff or explicit no-replay hold. Protected PRE/POST publishers still operate once under the same original scoped roles. Packet A source custody, Packet B derived eligibility and independent T−6/T−90 are unchanged.
