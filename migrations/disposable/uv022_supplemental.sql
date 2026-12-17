@@ -74,13 +74,15 @@ BEGIN
  VALUES(p.study_id,p_sha,'primary','supp-'||p_sha,p_body,p_fetched,clock_timestamp());
  RETURN 'COMMITTED';
 END $$;
+-- The independent reader's fresh DB clock, NOT the in-transaction writer
+-- timestamp, is the earliest evidence of durable as-of availability.
 -- Independent reader only before the actual custody expiry.
 CREATE FUNCTION uv022_test.read_supplemental_original(p_sha text)
 RETURNS TABLE(request_sha256 text,manifest_sha256 text,rights_sha256 text,
  response_sha256 text,bytes integer,durable_read_at_utc timestamptz,response_bytes bytea)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
  SELECT p.request_sha256,p.manifest_sha256,p.rights_sha256,
- encode(o.response_sha256,'hex'),octet_length(o.response_bytes),o.committed_at,o.response_bytes
+ encode(o.response_sha256,'hex'),octet_length(o.response_bytes),clock_timestamp(),o.response_bytes
  FROM uv022_test.supplemental_original o
  JOIN uv022_test.supplemental_plan p USING(request_sha256)
  JOIN uv022_test.temporary_original t
