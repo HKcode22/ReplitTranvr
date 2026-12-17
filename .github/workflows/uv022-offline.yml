@@ -1,13 +1,15 @@
 name: UV022 offline regression
 on:
-  push:
-    branches: [phase6b/uv022-clean-restart]
+  # Owner-directed UV022 bulk engineering: do not enqueue three hosted jobs
+  # on each intermediate commit. Run once after a coordinated candidate batch
+  # and retain exact-head Node, disposable PG16 and complete-main coverage.
+  workflow_dispatch:
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
-# Every pushed SHA retains its own offline run. No UV022 workflow-level
-# cancellation and no serialization of its independent Node, disposable PG16
-# or complete-main jobs. GitHub-hosted runner availability controls queueing.
+# Trigger manually at a reviewed exact head after a substantive batch.
+# Independent Node, disposable PG16 and complete-main jobs are unchanged.
+# This workflow does not authorize deployment or a paid source call.
 jobs:
   regression:
     runs-on: ubuntu-24.04
