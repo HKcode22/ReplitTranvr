@@ -40,3 +40,16 @@ Local demo: http://127.0.0.1:8787 . Data/artifacts are ignored by git. Historica
 The first workflow tested on 2026-12-16/17 UTC: ~2.42M BTS flight rows read, 150K reservoir rows, 97,822 training rows, validation AUC ~0.675 and AP ~0.362; test remained sealed. A successful retrospective evaluation does not demonstrate forward-looking forecast quality. See the specific [initial training run](https://github.com/HKcode22/ReplitTranvr/actions/runs/49977580692).
 
 **Latest verified month:** October 2026 — [BTS official release history](https://transtats.bts.gov/releaseinfo.asp) and [exact October ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_10.zip). New runs use a different chronological cohort than the first June–September benchmark. Report their results separately; never compare numbers without split/source context.
+
+## Where training happened — and where it did NOT happen
+The JavaScript code under server/ml uses native Node only: a hashed logistic-regression implementation with 8192 weight positions. It does **not** require TensorFlow, PyTorch, scikit-learn or a GPU. GitHub Actions ran it on a hosted CPU after downloading public BTS ZIPs to its **ephemeral** workspace. The outputs are a trained model JSON, manifest JSON and readable audit report in a **GitHub Actions artifact**; the production Replit DATABASE_URL was never read or written.
+
+To view the trained model from an authenticated Replit shell, run:
+
+    mkdir -p pilot-artifacts
+    gh run download 49980566621 --repo HKcode22/ReplitTranvr --name travnr-pilot-public-bts-model --dir pilot-artifacts
+    node scripts/score.mjs pilot-artifacts/model.json examples/flight.json
+
+This older verified model artifact has a short retention; use the latest successful workflow-run artifact after its science-audit update. Downloading it creates **files under the local checkout**, not PostgreSQL tables. The existing Replit UV022 database atlas describes application and research tables but does not demonstrate current compatibility with this independent pilot. See governance/DELIVERY.md.
+
+**Differentiation:** flight status and alert services already exist; this repository currently provides only a modest historical ranker and an advisor-only preview. The proposed edge is an earlier demonstrably useful, policy-aware, human-approved travel-agency workflow with measured false alerts and time saved; none of those commercial improvements should be claimed before a prospective customer pilot.

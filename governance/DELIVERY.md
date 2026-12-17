@@ -29,3 +29,15 @@
 
 ## Review dependencies
 A customer-backed 4–5 traveler shadow pilot requires permission to use itinerary details and a live status feed; neither is established by BTS training or this repository. Customer-facing staff must avoid stating a pending forecast or rebooking recommendation as verified.
+
+## What could differentiate the product (hypotheses, not achieved capabilities)
+Flight-status, alerts, predictive ETA and some disruption workflow software already exist commercially. The historical BTS classifier by itself is **not proprietary differentiation**. The customer-facing hypothesis is that one human-in-the-loop agency workflow could:
+1. Surface bounded, actionable risk **before** the agency's existing FlightAware/Power Automate notice, with exact side-by-side timestamps;
+2. Respect client corporate-travel policies and exact ticket/waiver constraints before any alternative is suggested;
+3. Display tradeoffs, human approvals, provenance, fallback and traveler contact context with minimal agent overhead;
+4. Quantify false alarms, missed disruptions, advisor time, change costs and avoided stranded-traveler incidents rather than reporting AUC alone.
+
+**Not implemented:** verified live source, automatic agency itinerary intake, fare/ticket quote/waiver verification, GDS/Concur integration, and prospective comparative outcome study. Never claim these as existing. A customer shadow pilot tests feasibility; a small sample cannot establish a statistically robust reduction in disruptions.
+
+## Existing Replit PostgreSQL compatibility boundary
+The UV022 historical database atlas on the *separate* branch describes existing application tables such as public.monitored_flights and public.risk_score_history, and research tables such as clean.flight_population, clean.flight_snapshots and clean.flight_outcomes. Those paths are not proof of currently deployed schema, grants, actual rows or customer permissions. **The BTS pilot does not write to any of them.** Avoid mixing retrospective US BTS row identities with the 31-day exact approved AeroDataBox identity/clock/receipt system. If agency shadow flights need durable observations, prefer reviewing existing public application interfaces and the actual live database schema under a scoped read-only audit before designing any additive adapter. No production schema migration, new database, or role is authorized by the pilot.

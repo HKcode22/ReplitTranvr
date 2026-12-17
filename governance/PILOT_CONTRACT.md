@@ -25,6 +25,12 @@ Binary y=1 when the BTS record reports **Cancelled=1 OR DepDel15=1** (gate depar
 ## Scientific-risk register
 [SCIENTIFIC_RISKS.md](SCIENTIFIC_RISKS.md) maps the pilot's leakage, calibration, representation/selection bias, drift, false-alert, retention and scope risks to executable checks without importing the large UV022 TIERS machinery.
 
+## Business outcome and measurable differentiation
+A static BTS predictor is not different from the public flight-delay baselines many teams could train. The future value hypothesis is an *agency workflow*: a demonstrably earlier useful signal than a permitted existing status feed, policy-aware manually verified options, documented waiver/ticket/fare constraints, agent approval and transparent false alarms/misses. These are customer success hypotheses, **not features currently delivered**. Pilot success is defined by measured timestamps, eligibility, workflow savings and cost of mistakes, not a headline AUC or an assumed reduction in missed flights.
+
+## Database compatibility
+The existing Replit PostgreSQL instance and public.monitored_flights/public.risk_score_history application tables may be reuse candidates, but no compatibility is proven without actual schema/role/rights/retention readback. Neither public BTS source rows nor unlicensed live status, nor any pilot traveler PII, should be inserted into the protected clean.flight_snapshots/flight_outcomes 31-day signed AeroDataBox study. Current pilot uses only ephemeral runner CSV and model/manifest artifacts. A deployment requires an explicit bounded storage design, not a guessed DATABASE_URL write.
+
 ## Data source and latest-month policy
 - Official BTS flight-level source: https://transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=b0-gvzr&gnoyr_VQ=FGJ
 - Official direct monthly archives: https://transtats.bts.gov/PREZIP/

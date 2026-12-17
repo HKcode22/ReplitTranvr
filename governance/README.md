@@ -6,6 +6,7 @@ This folder, **not the UV022 collector governance library**, governs this indepe
 1. [PILOT_CONTRACT.md](PILOT_CONTRACT.md): task, outcomes, data/rights, simple implementation, acceptance, non-production scope. This is the pilot's local binding engineering document.
 2. [FEATURE_PARITY.md](FEATURE_PARITY.md): sourced audit of exact 16-field gaps vs the original scientific design; does not claim equivalent fields or labels.
 3. [DELIVERY.md](DELIVERY.md): feasible customer shadow validation and future integration roadmap; optional steps are not mandatory for the offline baseline.
+4. [SCIENTIFIC_RISKS.md](SCIENTIFIC_RISKS.md): compact current failure, bias, model calibration, coverage and rights checklist; not a replica of legacy TIERS.
 
 The original full signed 31-day AeroDataBox study and current UV022 governing documents are **not copied into this branch**. They remain preserved in the separately developed UV022 branch and its history. For interpretation, a stable snapshot is:
 - [Phase 5B — source engineering principles](https://github.com/HKcode22/ReplitTranvr/blob/efdd3313c0daed09fe985904969712dad4b70799/CURRENT_GOVERNANCE/PHASE_5B.md)
