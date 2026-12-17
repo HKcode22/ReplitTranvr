@@ -78,6 +78,24 @@ try{
  // Actual zero-byte 204 is durable scientific missingness only as a
  // non-content receipt; 503 is an outage/unknown original, never missing.
  // Both leave a one-use claim plus an expiring temporary plan, no raw body.
+ // NOAA TAF is a separate forecast source, not METAR inferred weather.
+ // Its original is held in the same restricted custody/readback path,
+ // while forecast issue/validity and Packet B rights remain later reviews.
+ const taf={sourceKind:"NOAA_TAF",airportIcao:"WSSS",
+  manifestSha256:digest("node TAF manifest"),rightsSha256:digest("node TAF terms"),
+  requestSha256:digest("node TAF one-use")};
+ await enroll(taf,"NOAA_TAF","WSSS");
+ const tafBody=JSON.stringify([{icaoId:"WSSS",issueTime:"2026-12-17 03:00:00.000Z",
+  validTimeFrom:1797447600,validTimeTo:1797577200,fcsts:[]}]);
+ const tafRuntime=assembleProductionRuntime({
+  ...bindUv022ReviewedSupplementalRuntime({weather:port(taf,tafBody)}).inputs,signal});
+ const t=await runOneWakeLanes({lanes:tafRuntime.lanes,signal});
+ assert.equal(t.lanes.WEATHER.status,"WEATHER_ORIGINAL_VERIFIED");
+ assert.equal(t.lanes.WEATHER.verified,1);
+ assert.equal(t.lanes.WEATHER.missing,0);
+ assert.equal(t.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal((await runOneWakeLanes({lanes:tafRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
+ assert.deepEqual([calls,stores,readbacks],[3,3,3]);
  const noContent={...weather,requestSha256:digest("node 204 weather")};
  const outage={...weather,requestSha256:digest("node 503 weather")};
  await enroll(noContent,"NOAA_METAR","WSSS");
@@ -98,19 +116,19 @@ try{
  assert.equal(failureResult.lanes.WEATHER.missing,0);
  assert.equal(failureResult.lanes.WEATHER.databaseWrites,0);
  assert.equal((await runOneWakeLanes({lanes:failureRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
- assert.deepEqual([stores,readbacks],[2,2]);
+ assert.deepEqual([stores,readbacks],[3,3]);
  const original=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_original WHERE study_id=$1",[study]);
- assert.equal(original.rows[0].n,2);
+ assert.equal(original.rows[0].n,3);
  await admin.query("UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id=$1",[study]);
  const retired=await expiry.query("SELECT * FROM uv022_test.retire_due($1,'primary',32)",[study]);
- assert.equal(retired.rows[0].removed,4);
+ assert.equal(retired.rows[0].removed,5);
  const empty=await reader.query("SELECT * FROM uv022_test.read_supplemental_original($1)",[weather.requestSha256]);
  assert.equal(empty.rowCount,0);
- const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256,noContent.requestSha256,outage.requestSha256]]);
- assert.equal(records.rows[0].n,4);
+ const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256,taf.requestSha256,noContent.requestSha256,outage.requestSha256]]);
+ assert.equal(records.rows[0].n,5);
  const released=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1",[study]);
  assert.equal(released.rows[0].n,0);
- for(const sha of [weather.requestSha256,adsb.requestSha256,noContent.requestSha256,outage.requestSha256]){
+ for(const sha of [weather.requestSha256,adsb.requestSha256,taf.requestSha256,noContent.requestSha256,outage.requestSha256]){
   const blocked=await source.query("SELECT uv022_test.claim_supplemental_original($1) AS x",[sha]);
   assert.equal(blocked.rows[0].x.status,"HOLD_NO_REPLAY");
  }
