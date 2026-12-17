@@ -44,3 +44,34 @@ test("C009: one direct read-only GitHub GET, token never appears in result",asyn
  assert.equal(calls,1);
  assert.equal(summarizeUv022CiRuns(x,{headSha:a}).current.length,1);
 });
+
+test("S009/S011: same-SHA older failed and cancelled runs remain history but cannot veto a newer all-three-job success",()=>{
+ const x=summarizeUv022CiRuns([
+  run(10,a,"completed","failure"),
+  run(11,a,"completed","cancelled"),
+  run(12,a,"completed","success"),
+  run(13,a,"completed","success","UV022 focused offline CI")
+ ],{headSha:a});
+ assert.equal(x.status,"EXACT_HEAD_ALL_OBSERVED_SUCCESS");
+ assert.equal(x.supersededCurrentRunCount,2);
+ assert.deepEqual(x.newestCurrent.map(y=>[y.runId,y.conclusion]),[
+  [12,"success"],[13,"success"]]);
+ assert.equal(x.current.length,4,"failed histories are still inspectable");
+ assert.equal(x.scientificAcceptance,false);
+ assert.equal(x.paidGo,false);
+});
+test("S011: later exact-head regression failure overrides previous green for that same workflow",()=>{
+ const failed=summarizeUv022CiRuns([run(20,a,"completed","success"),
+  run(21,a,"completed","failure")],{headSha:a});
+ assert.equal(failed.status,"EXACT_HEAD_FAILED");
+ assert.deepEqual(failed.newestCurrent.map(x=>x.runId),[21]);
+ assert.equal(failed.supersededCurrentRunCount,1);
+ const pending=summarizeUv022CiRuns([run(22,a,"completed","success"),
+  run(23,a,"in_progress",null)],{headSha:a});
+ assert.equal(pending.status,"EXACT_HEAD_PENDING_OR_PARTIAL");
+ assert.equal(pending.newestCurrent[0].runId,23);
+ const diagnostic=summarizeUv022CiRuns([run(30,a,"completed","success"),
+  run(31,a,"completed","failure","UV022 focused offline CI")],{headSha:a});
+ assert.equal(diagnostic.status,"EXACT_HEAD_FAILED",
+  "a latest diagnostic failure remains visible, not hidden behind primary green");
+});
