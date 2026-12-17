@@ -667,3 +667,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — F003/F026/F048 SOURCE irreversible-result getter substitution
 
 **Risk:** after one-use reservation, paid HTTP or an uncertain original write, a mutable adapter/Proxy could return a different value through ordinary property access than the one originally inspected. Subsequent access could falsely qualify a different source identity/body, hide an unknown commit or change an acknowledged HTTP status. **Correction:** single own-data-descriptor source receipt snapshots before reads across each irreversible boundary, with explicit NO_REPLAY/UNVERIFIED outcomes for contradictory evidence, leaving separate PREPARE and other workers intact. This is defensive reproducible engineering, not a claim that historical AeroDataBox charges were caused by Proxy substitution.
+
+### December 16 Pacific — F010/F026/F029 day-cluster independence risk
+
+**Mechanism:** high retained T−6h row count can be dominated by one original parent study day; row-based Wilson uncertainty does not establish independent day-cluster replication, and optional T−24/T−90 rows would inflate the leading T−6 sample if counted indiscriminately. **Correction:** compute and validate T6-only development cohort-day concentration in the existing Packet B research QA, without using the sealed test partition or exposing identities. This is observational QA, not a new hard admission restriction, physical gate-out qualification or claim about the past study's actual counts.

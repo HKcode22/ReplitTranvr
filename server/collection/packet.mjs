@@ -550,6 +550,10 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  // by a valid T24 comparator or optional T90 sibling from the same flight.
  const developmentT6FeatureAvailability=Object.fromEntries(policy.contract.features.map(f=>
   [f.name,{observed:0,missing:0,observedFractionOfRetainedT6:null}]));
+ // A T6 row is not an independent study-day observation. Track flight-row
+ // concentration only in development splits, keeping exact day identity
+ // private and the six held-out test-day feature/label counts sealed.
+ const developmentT6DayCounts={train:new Map(),validation:new Map()};
  // These are observed retained day buckets, not an eligible denominator
  // or proof that each signed day produced a usable scientific observation.
  // Preserve the original 20/5/6 chronological split in one bounded audit.
@@ -566,6 +570,13 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  for(const [id,{row}] of rows){
   const s=splits[row.split];s.rows++;s.horizons[row.horizon]++;
   if(targets.has(id))s.conditionalEnvelopeRows++;else s.withoutConditionalEnvelope++;
+  if(row.split!=="test"&&row.horizon==="T-6h"){
+   const days=developmentT6DayCounts[row.split],
+    day=days.get(row.cohortBucket)??{retained:0,conditional:0};
+   day.retained++;
+   if(targets.has(id))day.conditional++;
+   days.set(row.cohortBucket,day);
+  }
   if(row.split!=="test")for(const f of policy.contract.features){
    const condition=row.missingness[f.name]?"missing":"observed";
    developmentFeatureMissingness[f.name][condition]++;
@@ -612,11 +623,39 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
    "RESEARCH_QA_T6_TARGET_ACCOUNTING");
   return [split,descriptiveWilson95(y.observedOne,observed)];
  }));
+ // The per-row Wilson interval is descriptive and assumes independence.
+ // A large number of T6 rows in one parent day is NOT strong day-cluster
+ // replication. Measure that imbalance, without a new scientific gate.
+ const developmentT6DayConcentration=Object.fromEntries(["train","validation"].map(split=>{
+  const days=[...developmentT6DayCounts[split].values()];
+  const retained=days.reduce((a,d)=>a+d.retained,0),
+   conditional=days.reduce((a,d)=>a+d.conditional,0),
+   withTarget=days.filter(d=>d.conditional>0).length,
+   counts=days.map(d=>d.retained).sort((a,b)=>a-b),
+   n=counts.length;
+  need(retained===retainedT6ConditionalCoverage[split].retainedT6Rows&&
+   conditional===retainedT6ConditionalCoverage[split].settledConditionalEnvelopes&&
+   n<=splits[split].distinctRetainedDayBuckets,
+   "RESEARCH_QA_T6_DAY_ACCOUNTING");
+  return [split,{
+   expectedStudyDayBuckets:splits[split].expectedStudyDayBuckets,
+   retainedStudyDayBuckets:splits[split].distinctRetainedDayBuckets,
+   daysWithRetainedT6:n,
+   daysWithConditionalT6:withTarget,
+   daysWithT6ButNoConditionalEnvelope:n-withTarget,
+   maxSingleDayFractionOfRetainedT6:retained?counts[n-1]/retained:null,
+   medianT6RowsPerRepresentedT6Day:n?
+    (counts[Math.floor((n-1)/2)]+counts[Math.floor(n/2)])/2:null,
+   clusterAdjustedIntervalComputed:false,
+   prospectiveMemberDenominatorKnown:false
+  }];
+ }));
  const dispositionCounts={REVIEWED_DERIVED_BUCKET:0,INDEPENDENT_SOURCE_EXACT_LANE:0,PURPOSE_BOUND_REFERENCE_LANE:0,LONG_TERM_RIGHTS_REQUIRED:0};
  for(const d of policy.dispositions)dispositionCounts[d.disposition]++;
  return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,developmentT6FeatureAvailability,
  retainedT6ConditionalCoverage,developmentConditionalTargetBalance,
- developmentObservedTargetWilson95,wilson95IsClusterAware:false,
+ developmentObservedTargetWilson95,developmentT6DayConcentration,
+ wilson95IsClusterAware:false,
  prospectiveMemberDenominatorKnown:false,
  conditionallyLabeledIsNotPhysicalGateOut:true,
  dispositionCounts,structuralFingerprintSha256,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,scopeComplete:false,independentScientificAcceptance:false,fullFeatureParityVerified:false,trainingAuthorized:false,datasetReleaseAuthorized:false,storageReadbackVerified:false,providerCalls:0,databaseWrites:0});

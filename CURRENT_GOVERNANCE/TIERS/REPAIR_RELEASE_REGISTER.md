@@ -624,3 +624,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 F003/F026/F048 SOURCE custody boundary repair
 
 `server/collection/source.mjs`: immutable one-time descriptor-only port, reservation, provider response, outcome ACK, original write and independent readback snapshots; keep no-replay and exact body custody semantics. `tests/source.test.mjs`: assert zero GET on accessor capabilities or false reservations, do not execute HTTP/body getters, and refuse spoofed SHA/hidden/readback fields after mutation without repeating a provider request. The paid live code still requires independent main owner authorization and actual restricted role admission. Hosted full CI/PG16/complete-main remains pending on the successor revision.
+
+### December 16 Pacific — UV022 F010/F026/F029 retained T6 scientific coverage batch
+
+`server/collection/packet.mjs`: add development-only T−6h cohort-day coverage and largest-day concentration, median retained T6 rows per represented day, and day-level conditional-envelope coverage; enforce internal row/day accounting without changing source rights, Packet B schema or categorical targets. `tests/research-qa.test.mjs`: prove two T6 members in one training day plus one on another day, associated witnessed T24 (not double counted), unchanged development counts when a held-out test bundle target is changed and zero-data null denominators. Training eligibility, prospective yield, physical label and cluster-adjusted interval remain unverified.

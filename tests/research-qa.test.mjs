@@ -269,3 +269,40 @@ test("F010/F026/F029 P7-0: T6 retained feature and conditional target denominato
  assert.equal(empty.developmentObservedTargetWilson95.train.observedFraction,null);
  assert.equal(empty.developmentT6FeatureAvailability.wind_band.observedFractionOfRetainedT6,null);
 });
+
+test("F010/F026/F029 P7-0: T6 day concentration exposes cluster imbalance without test labels or prospective denominators",()=>{
+ const g=randomUUID(),trainA=frag(20,"T-6h",g),trainB=frag(20),
+  trainOther=frag(19),trainT24=frag(20,"T-24h",g),
+  val=frag(21),held=frag(26);
+ const paired=buildWitnessedConditionalBundle(policy,[trainT24,trainA],{
+  policySha256:target,associationReviewSha256:h("development paired"),value:1
+ }).bundle;
+ const fragments=[trainA,trainB,trainOther,trainT24,val,held];
+ const development=[paired,solo(trainOther,0),solo(val,1)];
+ const out=audit(fragments,development);
+ assert.deepEqual(out.developmentT6DayConcentration.train,{
+  expectedStudyDayBuckets:20,retainedStudyDayBuckets:2,
+  daysWithRetainedT6:2,daysWithConditionalT6:2,
+  daysWithT6ButNoConditionalEnvelope:0,
+  maxSingleDayFractionOfRetainedT6:2/3,
+  medianT6RowsPerRepresentedT6Day:1.5,
+  clusterAdjustedIntervalComputed:false,prospectiveMemberDenominatorKnown:false
+ });
+ assert.equal(out.developmentT6DayConcentration.validation.daysWithRetainedT6,1);
+ assert.equal(out.developmentT6DayConcentration.validation.daysWithConditionalT6,1);
+ assert.equal(out.developmentT6DayConcentration.validation.maxSingleDayFractionOfRetainedT6,1);
+ assert.equal(out.retainedT6ConditionalCoverage.train.retainedT6Rows,3);
+ assert.equal(out.retainedT6ConditionalCoverage.train.settledConditionalEnvelopes,2);
+ assert.equal(out.developmentObservedTargetWilson95.train.observations,2);
+ assert.equal(out.wilson95IsClusterAware,false);
+ const other=audit(fragments,[...development,solo(held,0)]);
+ assert.deepEqual(out.developmentT6DayConcentration,other.developmentT6DayConcentration);
+ assert.deepEqual(out.developmentObservedTargetWilson95,other.developmentObservedTargetWilson95);
+ assert.equal(out.testTargetDistributionExposed,false);
+ assert.equal(out.testFeatureDistributionExposed,false);
+ assert.ok(!JSON.stringify(out).includes(held.groupId));
+ const noData=audit();
+ assert.equal(noData.developmentT6DayConcentration.train.daysWithRetainedT6,0);
+ assert.equal(noData.developmentT6DayConcentration.train.maxSingleDayFractionOfRetainedT6,null);
+ assert.equal(noData.developmentT6DayConcentration.train.medianT6RowsPerRepresentedT6Day,null);
+});
