@@ -87,8 +87,8 @@ test("F026/S005/S014: an optional reader cannot expand authorized PRE field sele
  });
  const result=await read({fieldNames:requested,signal});
  assert.deepEqual(result.map(x=>x.field),["origin_metar_wind_kt"]);
- assert.deepEqual(historyRequested,["origin_metar_wind_kt"]);
- assert.equal(result.unavailableSources,1);
+ assert.equal(historyRequested,null,"irrelevant history adapter must not perform a source read");
+ assert.equal(result.unavailableSources,0);
  assert.equal(weatherCalls,1);
  assert.equal(Object.isFrozen(result[0]),true);
  let called=0;
@@ -126,13 +126,22 @@ test("F026/S005/S014: preserve sound optional PRE fields while refusing malforme
  assert.equal(conflicting.unavailableSources,1);
 });
 
-test("mixed NOAA+ADSB rejects duplicate fields without dropping independent source",async()=>{
+test("mixed NOAA+ADSB rejects wrong-family fields without unnecessary source reads",async()=>{
+ let adsbCalls=0;
  const reader=composeReviewedPreSupplementalReaders({
   readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],
-  readAdsb:async()=>[{field:"origin_metar_wind_kt",value:15}]
+  readAdsb:async()=>{adsbCalls++;return [{field:"origin_metar_wind_kt",value:15}]}
  });
- const out=await reader({fieldNames:["origin_metar_wind_kt"],signal:new AbortController().signal});
- assert.equal(out.length,1);assert.equal(out[0].value,12);assert.equal(out.unavailableSources,1);
+ const signal=new AbortController().signal;
+ const out=await reader({fieldNames:["origin_metar_wind_kt"],signal});
+ assert.equal(out.length,1);assert.equal(out[0].value,12);
+ assert.equal(out.unavailableSources,0);
+ assert.equal(adsbCalls,0,"do not read ADSB when no ADSB feature was signed");
+ const mixed=await reader({fieldNames:["origin_metar_wind_kt",
+  "prior_aircraft_adsb_not_ground_reported"],signal});
+ assert.equal(mixed.length,1);assert.equal(mixed[0].value,12);
+ assert.equal(mixed.unavailableSources,1,"wrong-family ADSB receipt is held");
+ assert.equal(adsbCalls,1);
 });
 
 test("PRE lane connection uses existing callback or one reviewed NOAA+ADSB callback without extra scheduler",async()=>{
@@ -158,11 +167,23 @@ test("PRE lane connection rejects hidden reader controls, accessors and competin
  assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedFlight:async()=>null}}),/CONNECTION_READERS/);
 });
 
-test("one existing PRE callback includes history and isolates its unavailable reader",async()=>{
- let history=0;
- const reader=composeReviewedPreSupplementalReaders({readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],readAdsb:async()=>{throw Error("ADSB outage")},readHistory:async()=>{history++;return [{field:"airport_congestion_1h",value:0}]}});
- const out=await reader({fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal:new AbortController().signal});
- assert.equal(history,1);assert.equal(out.unavailableSources,1);assert.deepEqual(out.map(x=>x.value),[12,0]);
+test("one existing PRE callback skips unrequested ADSB and still isolates its true failures",async()=>{
+ let history=0,adsbCalls=0;
+ const reader=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],
+  readAdsb:async()=>{adsbCalls++;throw Error("ADSB outage")},
+  readHistory:async()=>{history++;return [{field:"airport_congestion_1h",value:0}]}
+ });
+ const signal=new AbortController().signal;
+ const out=await reader({fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal});
+ assert.equal(history,1);assert.equal(adsbCalls,0);
+ assert.equal(out.unavailableSources,0);
+ assert.deepEqual(out.map(x=>x.value),[12,0]);
+ const requested=await reader({fieldNames:["origin_metar_wind_kt","airport_congestion_1h",
+  "prior_aircraft_adsb_not_ground_reported"],signal});
+ assert.equal(adsbCalls,1);assert.equal(history,2);
+ assert.equal(requested.unavailableSources,1);
+ assert.deepEqual(requested.map(x=>x.value),[12,0]);
 });
 
 test("F026/S005/S014: combined PRE telemetry retains both unavailable NOAA peers and independent ADS-B/history failures",async()=>{
@@ -174,14 +195,16 @@ test("F026/S005/S014: combined PRE telemetry retains both unavailable NOAA peers
   readWeather:weather,readAdsb:async()=>{throw Error("ADSB optional outage")},
   readHistory:async()=>{throw Error("history optional outage")}
  });
- const got=await all({fieldNames:["origin_metar_wind_kt"],signal:new AbortController().signal});
+ const got=await all({fieldNames:["origin_metar_wind_kt",
+  "prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"],signal:new AbortController().signal});
  assert.deepEqual(got,[]);assert.equal(got.unavailableSources,4);
  assert.equal(JSON.stringify(got),"[]");
  const partial=composeReviewedPreSupplementalReaders({
   readWeather:weather,readAdsb:async()=>[{field:"prior_aircraft_adsb_not_ground_reported",value:true}],
   readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
  });
- const rest=await partial({fieldNames:["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"],signal:new AbortController().signal});
+ const rest=await partial({fieldNames:["origin_metar_wind_kt",
+  "prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"],signal:new AbortController().signal});
  assert.equal(rest.unavailableSources,2);
  assert.deepEqual(rest.map(x=>x.field),["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"]);
 });
@@ -190,7 +213,8 @@ test("F048/S014: a malformed peer failure counter is one bounded unavailable pee
   readWeather:async()=>{const a=[];Object.defineProperty(a,"unavailableSources",{value:999,enumerable:false});return a;},
   readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
  });
- const r=await reader({fieldNames:["airport_congestion_1h"],signal:new AbortController().signal});
+ const r=await reader({fieldNames:["origin_metar_wind_kt",
+  "airport_congestion_1h"],signal:new AbortController().signal});
  assert.equal(r.unavailableSources,1);
  assert.equal(r.length,1);
 });
@@ -289,4 +313,40 @@ test("F026/F048/S014: optional PRE peers use one descriptor snapshot; a bad sibl
  assert.equal(fieldGetterCalls,0);
  assert.equal(historyCalls,1);
  assert.ok(out.every(Object.isFrozen));
+});
+
+test("F026/F048/S019: optional source result array accessors cannot discard independently valid siblings",async()=>{
+ let indexCalls=0,iterCalls=0;
+ const valid={field:"origin_metar_wind_kt",value:12};
+ const hostile=[null,valid];
+ Object.defineProperty(hostile,"0",{enumerable:true,configurable:true,
+  get(){indexCalls++;throw Error("index getter must never execute")}});
+ Object.defineProperty(hostile,Symbol.iterator,{configurable:true,
+  get(){iterCalls++;throw Error("optional iterator must never execute")}});
+ const reader=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>hostile,
+  readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
+ });
+ const output=await reader({fieldNames:["origin_metar_wind_kt",
+  "airport_congestion_1h"],signal:new AbortController().signal});
+ assert.deepEqual(output.map(x=>[x.field,x.value]),[
+  ["origin_metar_wind_kt",12],["airport_congestion_1h",0]
+ ]);
+ assert.equal(output.unavailableSources,1);
+ assert.equal(indexCalls,0);assert.equal(iterCalls,0);
+});
+test("F026/S019: optional family source reads are selected exclusively by the signed feature list",async()=>{
+ const calls={weather:0,adsb:0,history:0};
+ const reader=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{calls.weather++;return []},
+  readAdsb:async()=>{calls.adsb++;return []},
+  readHistory:async()=>{calls.history++;return [{field:"airport_congestion_1h",value:0}]}
+ });
+ const signal=new AbortController().signal;
+ const out=await reader({fieldNames:["airport_congestion_1h"],signal});
+ assert.deepEqual(out.map(x=>x.field),["airport_congestion_1h"]);
+ assert.deepEqual(calls,{weather:0,adsb:0,history:1});
+ const none=await reader({fieldNames:[],signal});
+ assert.deepEqual(none,[]);
+ assert.deepEqual(calls,{weather:0,adsb:0,history:1});
 });
