@@ -350,3 +350,52 @@ test("F026/S019: optional family source reads are selected exclusively by the si
  assert.deepEqual(none,[]);
  assert.deepEqual(calls,{weather:0,adsb:0,history:1});
 });
+
+test("F026/S014: a completed optional peer cannot retarget the next source's reviewed flight and airport",async()=>{
+ const claim={flightInstanceId:"leg:reviewed-100",selectedNativeTUtc:native,
+  manifestSha256:h("manifest"),rightsSha256:h("rights"),
+  horizon:"T-6h",cutoffUtc:"2026-12-20T06:00:00.000Z"};
+ const permit={airportIcao:"WSSS",review:{scope:"WSSS",versions:[1,2]}};
+ let historyScope=null,weatherScope=null;
+ const combined=composeReviewedPreSupplementalReaders({
+  readWeather:async args=>{
+   weatherScope=args;
+   claim.flightInstanceId="leg:foreign-200";
+   permit.airportIcao="OMAA";
+   permit.review.scope="OMAA";permit.review.versions[0]=999;
+   return [{field:"origin_metar_wind_kt",value:12}];
+  },
+  readHistory:async args=>{
+   historyScope=args;
+   return [{field:"airport_congestion_1h",value:0}];
+  }
+ });
+ const got=await combined({claim,permit,fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],
+  signal:new AbortController().signal});
+ assert.deepEqual(got.map(x=>x.field),["origin_metar_wind_kt","airport_congestion_1h"]);
+ assert.equal(historyScope.claim.flightInstanceId,"leg:reviewed-100");
+ assert.equal(historyScope.permit.airportIcao,"WSSS");
+ assert.equal(historyScope.permit.review.scope,"WSSS");
+ assert.equal(historyScope.permit.review.versions[0],1);
+ assert.strictEqual(weatherScope.claim,historyScope.claim);
+ assert.strictEqual(weatherScope.permit,historyScope.permit);
+ assert.equal(Object.isFrozen(historyScope.permit.review.versions),true);
+ assert.notStrictEqual(historyScope.claim,claim);
+ assert.notStrictEqual(historyScope.permit,permit);
+});
+
+test("F026/S014: malicious nested PRE permit accessor cannot reach any optional reader",async()=>{
+ let calls=0,getters=0;
+ const permit={airportIcao:"WSSS",review:{}};
+ Object.defineProperty(permit.review,"secret",{enumerable:true,
+  get(){getters++;return "must not execute"}});
+ const read=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{calls++;return []},
+  readAdsb:async()=>{calls++;return []}
+ });
+ await assert.rejects(read({claim:{flightInstanceId:"leg:reviewed-100"},permit,
+  fieldNames:["origin_metar_wind_kt","prior_aircraft_adsb_not_ground_reported"],
+  signal:new AbortController().signal}),/COMPOSE_SELECTION_SCOPE/);
+ assert.equal(getters,0);
+ assert.equal(calls,0);
+});
