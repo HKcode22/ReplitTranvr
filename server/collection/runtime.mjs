@@ -5,7 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
-import {snapshotWorkerReceipt} from "./receipt.mjs";
+import {snapshotReportTelemetry} from "./receipt.mjs";
 import {sanitizeReviewStageCounts} from "./review-wake.mjs";
 import {runP7ExpiryOnce} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
@@ -101,7 +101,7 @@ const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 // categories. No untrusted error text, bytes, request IDs or flight identity.
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
- result=snapshotWorkerReceipt(result);
+ result=snapshotReportTelemetry(result);
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
  for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];

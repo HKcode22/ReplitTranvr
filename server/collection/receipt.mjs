@@ -53,3 +53,56 @@ export function snapshotWorkerReceipt(value){
   return out;
  }catch{return invalid()}
 }
+
+
+// This is ONLY the final redacted operator report, never a scientific,
+// rights, reservation, deletion or private-retention admission receipt.
+// Ordinary untrusted extra histogram keys are filtered by summarizeRuntimeResult;
+// getters, proxies, and malformed status descriptors cannot execute here.
+export function snapshotReportTelemetry(value){
+ const blank=()=>Object.create(null),invalid=()=>Object.assign(blank(),{
+  status:"LANE_RESULT_INVALID_NO_REPLAY"});
+ if(value===null||value===undefined)return blank();
+ try{
+  if(typeof value!=="object"||Array.isArray(value)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(value)))return invalid();
+  const desc=Object.getOwnPropertyDescriptors(value),names=Reflect.ownKeys(desc);
+  if(names.length>128||names.some(n=>typeof n!=="string"))return invalid();
+  const result=blank();
+  for(const key of names){
+   const d=desc[key];
+   if(!d?.enumerable||["__proto__","constructor","prototype"].includes(key))continue;
+   if(!Object.hasOwn(d,"value")){
+    if(key!=="unverifiedStages")return invalid();
+    continue;
+   }
+   if(["outcomes","non200HttpStatusCounts","recoveredNon200HttpStatusCounts","unverifiedStages"].includes(key)){
+    const optional=key==="unverifiedStages";
+    try{
+     const x=d.value;
+     if(!x||typeof x!=="object"||Array.isArray(x)||
+      ![Object.prototype,null].includes(Object.getPrototypeOf(x))){
+      if(!optional)return invalid();continue;
+     }
+     const sub=Object.getOwnPropertyDescriptors(x),fields=Reflect.ownKeys(sub);
+     if(fields.length>128||fields.some(n=>typeof n!=="string")){
+      if(!optional)return invalid();continue;
+     }
+     const copy=blank();let malformed=false;
+     for(const name of fields){
+      const v=sub[name];if(!v?.enumerable)continue;
+      if(!Object.hasOwn(v,"value")){
+       if(!optional)malformed=true;
+       continue;
+      }
+      if(["__proto__","constructor","prototype"].includes(name))continue;
+      copy[name]=v.value;
+     }
+     if(malformed){if(!optional)return invalid();continue;}
+     result[key]=copy;
+    }catch{if(!optional)return invalid();}
+   }else result[key]=d.value;
+  }
+  return result;
+ }catch{return invalid()}
+}

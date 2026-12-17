@@ -503,3 +503,17 @@ test("S019/F048: optional reviewer stage getter is ignored but valid peer eviden
  assert.equal(r.status,"PRE_TICK_COMPLETE");assert.equal(r.verified,1);
  assert.equal(invoked,0);
 });
+
+test("C009/F048: operator report filters bad histogram keys but worker admission keeps strict original evidence",async()=>{
+ const {snapshotWorkerReceipt,snapshotReportTelemetry}=await import("../server/collection/receipt.mjs");
+ const value={status:"SOURCE_RECEIPT_VERIFIED",providerCalls:1,
+  outcomes:{PROVIDER_NO_CONTENT:2,"unsafe\nprivate":4},
+  non200HttpStatusCounts:{"503":1,"200":1,"secret":9}};
+ assert.equal(snapshotWorkerReceipt(value).status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(snapshotReportTelemetry(value).status,"SOURCE_RECEIPT_VERIFIED");
+ const r=summarizeRuntimeResult("SOURCE",value);
+ assert.equal(r.status,"SOURCE_RECEIPT_VERIFIED");
+ assert.deepEqual(r.outcomes,{PROVIDER_NO_CONTENT:2});
+ assert.deepEqual(r.non200HttpStatusCounts,{"503":1});
+ assert.equal(JSON.stringify(r).includes("private"),false);
+});
