@@ -48,20 +48,24 @@ export async function collectOriginalOnce(opportunityId,port){
  if(!Buffer.isBuffer(response.body)||!response.body.length)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
  // One atomic commit of the exact original and its eligible PRE candidate
  // work. A queue descriptor is not a verified PRE or a scientific fragment.
- const originalSha256=createHash("sha256").update(response.body).digest("hex");
+ // The transport may retain its original Buffer and mutate it after the
+ // request resolves. Freeze custody bytes by value BEFORE any awaited writer.
+ // A subsequent owner-side write/readback still authenticates that exact SHA.
+ const originalBytes=Buffer.from(response.body);
+ const originalSha256=createHash("sha256").update(originalBytes).digest("hex");
  // The deployed roles separate SOURCE custody from PREPARE registration.
  // An exact bound original is useful evidence even if registration is not
  // yet complete. Do not fake atomic task counts or let a failed PRE erase it.
  if(splitBind){
   let ack,read;
-  try{ack=await port.bindOriginalOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+  try{ack=await port.bindOriginalOnce(claim,originalBytes)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
   if(!sameClaim(ack,claim)||!["COMMITTED","COMMIT_UNCERTAIN"].includes(ack.status)||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!safeCount(ack.memberCount)||ack.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
   try{read=await port.readIndependentOriginal(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
   if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||read.memberCount!==ack.memberCount||read.enrollmentPending!==true)return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
   return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:read.memberCount,enrollmentPending:true,scientificPreVerified:false};
  }
  let ack;
- try{ack=await port.bindOriginalAndEnqueueOnce(claim,response.body)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
+ try{ack=await port.bindOriginalAndEnqueueOnce(claim,originalBytes)}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
  let read;
  try{read=await port.readIndependentOriginalAndEnrollment(claim)}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}

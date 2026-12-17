@@ -142,3 +142,37 @@ test("F026/F048: contradictory commit acknowledgement digest never qualifies an 
  assert.equal(readbacks,0);
  assert.deepEqual(f.events,["reserve","request"]);
 });
+
+test("F026/F048/S014: combined SOURCE freezes exact provider body against later transport buffer mutation",async()=>{
+ const f=fixture(),shared=Buffer.from("synthetic exact original");
+ f.port.requestOriginalOnce=async()=>{f.events.push("request");return {...f.claim,httpStatus:200,body:shared}};
+ let exactWrites=0;
+ f.port.bindOriginalAndEnqueueOnce=async(_claim,body)=>{
+  exactWrites++;assert.notEqual(body,shared);
+  shared.fill(88);
+  assert.equal(body.toString("utf8"),"synthetic exact original");
+  return {...f.claim,...f.counts,status:"COMMITTED"};
+ };
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.equal(result.status,"ORIGINAL_BOUND_PRE_WORK_REGISTERED");
+ assert.equal(result.originalVerified,true);
+ assert.equal(exactWrites,1);
+ assert.equal(f.events.filter(x=>x==="request").length,1);
+});
+test("F026/F048: split SOURCE freezes exact body independently of transport buffer and cannot replay",async()=>{
+ const f=fixture(),shared=Buffer.from("synthetic exact original");
+ f.port.requestOriginalOnce=async()=>{f.events.push("request");return {...f.claim,httpStatus:200,body:shared}};
+ let writes=0,reads=0;
+ f.port.bindOriginalOnce=async(_claim,body)=>{
+  writes++;assert.notEqual(body,shared);
+  shared.fill(88);
+  assert.equal(body.toString("utf8"),"synthetic exact original");
+  return {...f.claim,...f.counts,status:"COMMIT_UNCERTAIN",enrollmentPending:true};
+ };
+ f.port.readIndependentOriginal=async()=>{reads++;return {...f.claim,...f.counts,status:"VERIFIED_COMMIT",enrollmentPending:true}};
+ const r=await collectOriginalOnce("q1",f.port);
+ assert.equal(r.status,"ORIGINAL_BOUND_ENROLLMENT_PENDING");
+ assert.equal(r.originalVerified,true);
+ assert.equal(r.scientificPreVerified,false);
+ assert.deepEqual([writes,reads],[1,1]);
+});
