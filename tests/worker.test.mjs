@@ -841,3 +841,40 @@ test("F026/F042/F048: scientific PRE/POST selection rejects hostile metadata bef
   assert.equal(getters,0);assert.equal(commits,0);assert.equal(reads,5);
  }
 });
+
+test("F026/F042/S019: PRE and POST preserve future peer identity against mutation during earlier asynchronous review",async()=>{
+ const preRows=[{studyId:"study",opportunityId:"q",memberKey:"first",packetId:null},
+  {studyId:"study",opportunityId:"q",memberKey:"second",packetId:null}];
+ const beforePre=[];
+ const pre=await preservationTick({
+  readDueReviewedPre:async()=>preRows,
+  readReviewedPre:async ref=>{
+   beforePre.push(ref.memberKey);
+   if(ref.memberKey==="first")preRows[1].memberKey="retargeted";
+   return packet;
+  },
+  commitReviewedPreOnce:async()=>({status:"COMMITTED",packetId:pid}),
+  readIndependentPre:async()=>({status:"VERIFIED_COMMIT",packetId:pid,packet})
+ },{limit:2,parallelism:1,signal:signal()});
+ assert.equal(pre.status,"PRE_TICK_COMPLETE");
+ assert.equal(pre.verified,2);
+ assert.deepEqual(beforePre,["first","second"]);
+ const ids=[1,2].map(i=>"12345678-1234-4234-9234-"+String(i).padStart(12,"0"));
+ const postRows=ids.map(packetId=>({studyId:"study",opportunityId:"post",packetId}));
+ const beforePost=[];
+ const post=await settlementTick({
+  readDueReviewedPost:async()=>postRows,
+  readReviewedPost:async ref=>{
+   beforePost.push(ref.packetId);
+   if(ref.packetId===ids[0])postRows[1].packetId="12345678-1234-4234-9234-999999999999";
+   return {packetId:ref.packetId,state:"observed",
+    targetKind:"provider_schedule_revision_abs_ge_15_min",value:0};
+  },
+  commitReviewedPostOnce:async()=>({status:"COMMITTED"}),
+  readIndependentPost:async ref=>({packetId:ref.packetId,state:"observed",
+   targetKind:"provider_schedule_revision_abs_ge_15_min",value:0})
+ },{limit:2,parallelism:1,signal:signal()});
+ assert.equal(post.status,"POST_TICK_COMPLETE");
+ assert.equal(post.verified,2);
+ assert.deepEqual(beforePost,ids);
+});
