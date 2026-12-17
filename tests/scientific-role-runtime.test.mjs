@@ -246,3 +246,55 @@ test("F048/C009: symbol-keyed scientific handoff cannot reach a publisher role",
   ownerAdmission:async()=>{opened++;throw Error("publisher must not open")}}),/HANDOFF_RESULT/);
  assert.equal(opened,0);
 });
+
+test("F042/F048/S039: detached POST route publisher rejects accessor ACK without a second write",async()=>{
+ let attempts=0,getters=0;
+ const route={runDayIndex:14,requestSha256:"a".repeat(64),githubRunId:"49763710520"};
+ const input={githubRunId:route.githubRunId,route:{requestSha256:route.requestSha256},
+  wire:{review:{schema:"v39.phase6.detached-physical-post-review.v1"},
+   signatureBase64:"s".repeat(88)}};
+ const {port,counts}=makePort(()=>{
+  attempts++;
+  const ack={verified:true,insertAttempted:true,commitAcknowledged:true};
+  Object.defineProperty(ack,"status",{enumerable:true,get(){
+   getters++;throw Error("unsafe status getter after possible COMMIT");
+  }});
+  return ack;
+ });
+ const result=await executeUv022ScientificRoleStep({
+  mode:"PUBLISH_DETACHED_POST_ROUTE",port,routePublication:{reference:route,input},
+  limit:1,signal:sig()
+ });
+ assert.equal(result.status,"POST_ROUTE_PUBLISH_UNVERIFIED_NO_REPLAY");
+ assert.equal(attempts,1);assert.equal(getters,0);
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});
+
+test("F042/F048/S039: detached POST route is pinned before asynchronous restricted publication",async()=>{
+ const reference={runDayIndex:14,requestSha256:"a".repeat(64),githubRunId:"49763710521"};
+ const input={githubRunId:reference.githubRunId,
+  route:{requestSha256:reference.requestSha256,airportIcao:"WSSS"},
+  wire:{review:{schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:"b".repeat(64)},
+   signatureBase64:"s".repeat(88)}};
+ const candidate={reference,input};let observed;
+ const {port,counts}=makePort(async value=>{
+  observed=value;
+  candidate.reference.githubRunId="99999999999";
+  candidate.input.route.airportIcao="YSSY";
+  candidate.input.wire.review.manifestSha256="c".repeat(64);
+  assert.equal(Object.isFrozen(value),true);
+  assert.equal(Object.isFrozen(value.reference),true);
+  assert.equal(Object.isFrozen(value.input.route),true);
+  return {status:"POST_ROUTE_COMMITTED_VERIFIED",verified:true,
+   insertAttempted:true,commitAcknowledged:true};
+ });
+ const result=await executeUv022ScientificRoleStep({
+  mode:"PUBLISH_DETACHED_POST_ROUTE",port,routePublication:candidate,
+  limit:1,signal:sig()
+ });
+ assert.equal(result.status,"POST_ROUTE_COMMITTED_VERIFIED");
+ assert.equal(observed.reference.githubRunId,"49763710521");
+ assert.equal(observed.input.route.airportIcao,"WSSS");
+ assert.equal(observed.input.wire.review.manifestSha256,"b".repeat(64));
+ assert.deepEqual(counts(),{closed:1,calls:1});
+});
