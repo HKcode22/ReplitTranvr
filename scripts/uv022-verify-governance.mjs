@@ -63,6 +63,32 @@ for(const page of governanceLinkAuditPages(list(root))){
   if(!existsSync(full))throw Error("UV022_GOVERNANCE_BROKEN_LINK_"+page+"_"+raw);
  }
 }
+// Assert the current engineering navigation names real checked-in executable
+// components, not aspirational scripts. Current signed governing file contents
+// and their preserved source pins remain unchanged by this crosswalk check.
+const engineeringPaths=Object.freeze([
+ "server/collection/source.mjs","server/collection/signed-day.mjs",
+ "server/collection/production.mjs","server/collection/pre-queue.mjs",
+ "server/collection/pre.mjs","server/collection/post.mjs",
+ "server/collection/packet.mjs","server/collection/association.mjs",
+ "server/collection/research-expiry.mjs","server/collection/roles.mjs",
+ "server/collection/protected-runtime.mjs","server/collection/one-wake.mjs",
+ "server/collection/worker.mjs","server/collection/noaa-original.mjs",
+ "server/collection/noaa-weather-tick.mjs","server/collection/adsb-original.mjs",
+ "server/collection/adsb-pre.mjs","server/collection/historic-pre.mjs",
+ "scripts/uv022-integration-plan.sh","scripts/uv022-source-runtime.mjs",
+ "scripts/uv022-prepare-runtime.mjs","scripts/uv022-retention-runtime.mjs",
+ "scripts/uv022-scientific-role-runtime.mjs","scripts/uv022-one-wake-runtime.mjs",
+ "scripts/uv022-supplemental-runtime.mjs","scripts/uv022-research-qa.mjs",
+ "scripts/uv022-operator-audit.mjs",".github/workflows/uv022-offline.yml",
+ "migrations/disposable/uv022_schema.sql",
+ "migrations/disposable/uv022_supplemental.sql",
+ "tests/pg16.sh","tests/pg16-supplemental.sh",
+ "tests/pg16-supplemental.mjs","tests/production-contract-pg16.sh"
+]);
+for(const p of engineeringPaths)if(!existsSync(resolve(p))||!statSync(resolve(p)).isFile())
+ throw Error("UV022_GOVERNANCE_MISSING_ENGINEERING_PATH_"+p);
+console.log("UV022_GOVERNANCE_ENGINEERING_CROSSWALK_PASS "+engineeringPaths.length);
 console.log("UV022_GOVERNANCE_ROOT_PINNED_PASS "+paths.size);
 console.log("UV022_GOVERNANCE_LINK_PAGES_PASS "+governanceLinkAuditPages(list(root)).length);
 console.log("UV022_GOVERNANCE_RESTORED_SOURCE_INDEX_PASS "+manifest.files.filter(e=>e.role==="MAIN_SOURCE_REFERENCE"||e.path==="REFERENCE/PACKET_AB_FIELD_PRESERVATION_CORRECTION.md").length);
