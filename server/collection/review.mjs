@@ -1,7 +1,8 @@
 // Independent, non-paid PRE proof issuer. No publication, reservation,
 // credential, queue claim, or scientific authority is created here.
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
-import {FEATURE_NAMES,selectedPreFeatureDigest,createPreFieldProofVerifier} from "./pre.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES,selectedPreFeatureDigest,createPreFieldProofVerifier} from "./pre.mjs";
+import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "./packet.mjs";
 import {loadTimingPolicy,timingLeadMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 const fail=x=>{throw Error("UV022_PRE_REVIEW_"+x)};
@@ -12,6 +13,12 @@ const exact=(x,k)=>x&&typeof x==="object"&&!Array.isArray(x)&&Object.keys(x).len
 const clock=x=>{const t=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(t)&&new Date(t).toISOString()===x,"CLOCK");return t};
 const fingerprint=k=>hash(k.export({type:"spki",format:"der"}));
 const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+const optionalField=f=>FEATURE_NAMES.includes(f)&&PRE_FEATURE_SOURCES[f]!=="AERODATABOX_FIDS";
+const fixedStandalone=p=>p.horizon==="T-6h"&&p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&p.reviewedStandaloneLaterNoT24&&!p.reviewedT24WitnessReceipt;
+const missingFeature=f=>({featureName:f.featureName,value:null,informationAvailableAt:null,source:null,sourceVersion:null});
+const evidencePurpose=e=>(e.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"&&e.purpose==="independent_research")||
+ (e.disposition==="PURPOSE_BOUND_REFERENCE_LANE"&&["identify","link","retrieve"].includes(e.purpose))||
+ (optionalField(e.field)&&e.disposition==="REVIEWED_DERIVED_BUCKET"&&e.purpose==="independent_research");
 function decode(s,max){
  need(typeof s==="string"&&s.length>=4&&s.length<=Math.ceil(max/3)*4&&/^[A-Za-z0-9+/]+={0,2}$/.test(s),"WIRE");
  const b=Buffer.from(s,"base64");need(b.length<=max&&b.toString("base64")===s,"WIRE");return b;
@@ -30,7 +37,7 @@ export function authenticatePreLaneReceipt({permit,policySha256,authorityWire,au
  need(exact(r,receiptKeys)&&r.schema==="v39.phase7.independent-pre-lane-readback.v1"&&[r.manifestSha256,r.rightsSha256,r.policySha256,r.permitSha256].every(sha)&&r.manifestSha256===p.manifestSha256&&r.rightsSha256===p.expectedReviewedSourceRightsSha256&&r.policySha256===policySha256&&r.permitSha256===researchDigest(p)&&Array.isArray(r.fields)&&r.fields.length<=16&&new Set(r.fields.map(f=>f?.field)).size===r.fields.length,"RECEIPT_BINDING");
  const reviewed=clock(r.reviewedAtUtc),valid=clock(r.validUntilUtc),expiry=clock(r.sourceExpiresAtUtc);
  need(Number.isSafeInteger(now)&&reviewed<=now&&now<valid&&valid<=expiry&&valid-reviewed<=86400000,"RECEIPT_CLOCK");
- for(const e of r.fields)need(exact(e,fieldKeys)&&FEATURE_NAMES.includes(e.field)&&[e.fieldReviewSha256,e.selectedFeatureSha256,e.durableEvidenceSha256].every(sha)&&((e.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"&&e.purpose==="independent_research")||(e.disposition==="PURPOSE_BOUND_REFERENCE_LANE"&&["identify","link","retrieve"].includes(e.purpose)))&&clock(e.durableReadAtUtc)<=reviewed,"FIELD_EVIDENCE");
+ for(const e of r.fields)need(exact(e,fieldKeys)&&FEATURE_NAMES.includes(e.field)&&[e.fieldReviewSha256,e.selectedFeatureSha256,e.durableEvidenceSha256].every(sha)&&evidencePurpose(e)&&clock(e.durableReadAtUtc)<=reviewed,"FIELD_EVIDENCE");
  return {receipt:r,bytes,signature,reviewed,valid,expiry};
 }
 // The two independent signing identities must also be distinct from the
@@ -50,7 +57,7 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
   const p=structuredClone(permit),permitSha256=researchDigest(p);
   need(p&&Object.hasOwn(offsets,p.horizon)&&p.manifestSha256===policy.review.manifestSha256&&p.expectedReviewedSourceRightsSha256===policy.review.rightsSha256&&typeof material?.buildAt==="function"&&Number.isSafeInteger(material.plannedRequestMs),"PERMIT_SCOPE");
   const at=material.observedAtUtc,now=clock(at),cutoff=clock(p.selectedTNativeUtc)-offsets[p.horizon];
-  const selected=material.buildAt(at),s=selected?.scope,features=selected?.features;
+  const selected=material.buildAt(at),s=selected?.scope;let features=selected?.features;
   need(s&&s.manifestSha256===p.manifestSha256&&s.rightsSha256===p.expectedReviewedSourceRightsSha256&&s.queryDigestSha256===p.queryDigestSha256&&s.populationQueryId===p.expectedSourcePopulationQueryId&&s.sourceResponseSha256===p.expectedSourceResponseSha256&&s.flightInstanceId===p.flightInstanceId&&s.horizon===p.horizon&&s.runDayIndex===p.runDayIndex&&s.selectedNativeTUtc===p.selectedTNativeUtc&&clock(s.cutoffUtc)===cutoff&&s.issuedAtUtc===at,"MATERIAL_BINDING");
   const expiry=clock(s.sourceExpiresAtUtc),configuredLead=timingLeadMs({manifestSha256:p.manifestSha256,timingPolicySha256,plannedRequestMs:material.plannedRequestMs,horizon:p.horizon},timing,now);
   const conditional=p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE";
@@ -63,17 +70,37 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
   // Retain the installed receipt lifetime semantics. Earlier-expiry
   // alternatives require compatible prospective publication/SQL adoption.
   need(reviewed<=now&&now<valid&&cutoff<=valid&&valid<=expiry&&valid-reviewed<=86400000&&cutoff-now<=86400000,"RECEIPT_CLOCK");
-  const present=features.filter(f=>f.value!==null&&f.value!==undefined&&dispositions.get(f.featureName).disposition!=="REVIEWED_DERIVED_BUCKET");
-  need(present.length===r.fields.length&&present.every(f=>r.fields.some(e=>e.field===f.featureName)),"COMPLETE_SEPARATE_EVIDENCE");
-  for(const e of r.fields){
-   const f=present.find(x=>x.featureName===e?.field),d=dispositions.get(e?.field);
-   need(exact(e,fieldKeys)&&f&&d&&e.disposition===d.disposition&&e.fieldReviewSha256===d.reviewSha256&&sha(e.durableEvidenceSha256)&&e.selectedFeatureSha256===selectedPreFeatureDigest(f)&&((e.disposition==="INDEPENDENT_SOURCE_EXACT_LANE"&&e.purpose==="independent_research")||(e.disposition==="PURPOSE_BOUND_REFERENCE_LANE"&&["identify","link","retrieve"].includes(e.purpose)))&&clock(e.durableReadAtUtc)<=reviewed&&f.informationAvailableAt.getTime()<=clock(e.durableReadAtUtc),"FIELD_EVIDENCE");
-  }
+  // Base reference/exact evidence is mandatory. Optional observations
+  // survive individually only when the signed receipt matches their bytes.
+  // Keep standalone T6 base-bound until its detached attestation can
+  // reconstruct the same supplemental evidence independently.
+  const base=features.filter(f=>!optionalField(f.featureName)&&f.value!==null&&f.value!==undefined&&dispositions.get(f.featureName).disposition!=="REVIEWED_DERIVED_BUCKET");
+  const baseEvidence=r.fields.filter(e=>!optionalField(e.field));
+  need(base.length===baseEvidence.length&&base.every(f=>baseEvidence.some(e=>e.field===f.featureName)),"COMPLETE_SEPARATE_EVIDENCE");
+  const matches=(e,f)=>{
+   const d=dispositions.get(e?.field);
+   return !!(exact(e,fieldKeys)&&f&&d&&e.disposition===d.disposition&&e.fieldReviewSha256===d.reviewSha256&&
+    sha(e.durableEvidenceSha256)&&evidencePurpose(e)&&e.selectedFeatureSha256===selectedPreFeatureDigest(f)&&
+    clock(e.durableReadAtUtc)<=reviewed&&f.informationAvailableAt.getTime()<=clock(e.durableReadAtUtc));
+  };
+  for(const e of baseEvidence)need(matches(e,base.find(f=>f.featureName===e.field)),"FIELD_EVIDENCE");
+  const selectedEvidence=[...baseEvidence];
+  features=features.map(f=>{
+   if(!optionalField(f.featureName)||f.value===null||f.value===undefined)return f;
+   if(fixedStandalone(p))return missingFeature(f);
+   const e=r.fields.find(x=>x.field===f.featureName);
+   try{
+    if(e&&f.source===PRE_FEATURE_SOURCES[f.featureName]&&matches(e,f)){
+     selectedEvidence.push(e);return f;
+    }
+   }catch{/* Optional malformed evidence is local missingness. */}
+   return missingFeature(f);
+  });
   // Use the actual Packet B representation, not a second dictionary or
   // inferred complete feature set. Missing optional fields stay missing.
-  const draft=buildCanonicalPreFragment(policy,{...s,transformedAtUtc:at},features,{separatelyVerifiedFields:r.fields.map(e=>e.field)});
+  const draft=buildCanonicalPreFragment(policy,{...s,transformedAtUtc:at},features,{separatelyVerifiedFields:selectedEvidence.filter(e=>e.disposition!=="REVIEWED_DERIVED_BUCKET").map(e=>e.field)});
   need(draft.fullParityCandidate,"FIELD_PARITY");
-  const proof={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256,permitSha256,issuedAtUtc:at,validUntilUtc:new Date(cutoff).toISOString(),fields:r.fields.map(e=>({field:e.field,selectedFeatureSha256:e.selectedFeatureSha256,independentEvidenceSha256:researchDigest({receiptSha256:hash(bytes),signatureSha256:hash(signature),field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
+  const proof={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,policySha256,permitSha256,issuedAtUtc:at,validUntilUtc:new Date(cutoff).toISOString(),fields:selectedEvidence.map(e=>({field:e.field,selectedFeatureSha256:e.selectedFeatureSha256,independentEvidenceSha256:researchDigest({receiptSha256:hash(bytes),signatureSha256:hash(signature),field:e.field,evidenceSha256:e.durableEvidenceSha256})}))};
   if(p.horizon==="T-6h"&&p.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&p.reviewedStandaloneLaterNoT24&&!p.reviewedT24WitnessReceipt){
    proof.preparedFragment={packetId:draft.packet.packetId,rowId:draft.packet.rows[0].releaseRowId,packetSha256:draft.packetSha256};
   }
@@ -88,9 +115,10 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
 // signed lane receipt, then read the current original and DB clock. The
 // caller still must commission the protected reviewer/archive; no writer
 // or paid role, no caller-supplied scientific material, no publication.
-export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,assertCommissioned,readExactSignedLaneReceipt,...config}){
+export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,assertCommissioned,readExactSignedLaneReceipt,readReviewedSupplemental,reviewedSupplementalSources,...config}){
  need(typeof sourcePool?.connect==="function"&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&typeof readExactSignedLaneReceipt==="function"&&sourceReadTrust?.manifestSha256===config.policy?.review?.manifestSha256&&sourceReadTrust?.rightsSha256===config.policy?.review?.rightsSha256,"PRODUCTION_SCOPE");
  const trust=structuredClone(sourceReadTrust),issue=createPreReviewIssuer({...config,conditionalProtocolSha256:trust.conditionalProtocolSha256});
+ let supplementalReader;try{supplementalReader=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Optional configuration cannot veto base review. */}
  return async (permit,reviewNotAfterMs=null)=>{
   need(reviewNotAfterMs===null||Number.isSafeInteger(reviewNotAfterMs)&&reviewNotAfterMs>0,"PRODUCTION_ROSTER_FENCE");
   const p=structuredClone(permit);
@@ -99,7 +127,19 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   if(signal.aborted)return Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0});
   if(await assertCommissioned()!==true||signal.aborted)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});
   const {readProductionPreReviewMaterial}=await import("./production.mjs");
-  const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:trust});
+  let supplemental=[];
+  if(supplementalReader&&!fixedStandalone(p)){
+   try{
+    const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
+     manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
+     cutoffUtc:new Date(clock(p.selectedTNativeUtc)-offsets[p.horizon]).toISOString()});
+    const values=await supplementalReader({claim,permit:structuredClone(p),fieldNames:FEATURE_NAMES.filter(optionalField),signal});
+    if(Array.isArray(values)&&values.length<=48)supplemental=structuredClone(values.filter(v=>v&&optionalField(v.field)));
+   }catch{/* A read-only optional outage does not suppress base review. */}
+  }
+  if(signal.aborted)return Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0});
+  if(await assertCommissioned()!==true||signal.aborted)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});
+  const material=await readProductionPreReviewMaterial({pool:sourcePool,permit:p,sourceReadTrust:trust,supplemental});
   if(!material||signal.aborted)return Object.freeze({status:"PRE_REVIEW_ORIGINAL_UNAVAILABLE",issued:0});
   if(reviewNotAfterMs!==null&&clock(material.observedAtUtc)>=reviewNotAfterMs)return Object.freeze({status:"PRE_REVIEW_ROSTER_EXPIRED",issued:0});
   const wire=issue({permit:p,material,authorityWire}),result={status:"PRE_FIELD_PROOF_ISSUED",issued:1,providerCalls:0,databaseWrites:0,scientificPreVerified:false};

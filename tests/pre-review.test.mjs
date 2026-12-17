@@ -199,3 +199,35 @@ test("S024 W076/F033: authenticated prospective review lead is configurable; leg
  const expired=compareP6ConditionalReviewTiming({observedUtc:iso(cutoff),cutoffUtc:iso(cutoff+3600000),sourceExpiresAtUtc:iso(cutoff)});
  assert.equal(expired.sourceLive,false);assert.equal(expired.cutoffLive,true);assert.ok(Object.values(expired.reviewLeadGeometry).every(x=>x===false));
 });
+
+test("F026/S014: actual independent proof issuer preserves reviewed derived wind, isolates unsigned or changed optional peers",()=>{
+ const f=fixture(),at=Date.parse(f.scope.issuedAtUtc);
+ const wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"verified-weather-original",informationAvailableAt:new Date(at-30000)};
+ const other={featureName:"origin_taf_flight_category",value:"IFR",source:"NOAA_TAF",sourceVersion:"optional-unsigned-taf",informationAvailableAt:new Date(at-30000)};
+ const receipt={...f.receipt,fields:[...f.receipt.fields,{field:wind.featureName,disposition:"REVIEWED_DERIVED_BUCKET",purpose:"independent_research",fieldReviewSha256:f.config.policy.dispositions.find(x=>x.field===wind.featureName).reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(wind),durableEvidenceSha256:h("independent NOAA custody"),durableReadAtUtc:iso(at-20000)}]};
+ const input=[...f.features.filter(x=>x.featureName!==wind.featureName),wind,other];
+ const issue=createPreReviewIssuer(f.config),material={...f.material,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:input})};
+ const wire=issue({permit:f.permit,material,authorityWire:f.wire(receipt)});
+ const proof=f.verify({permit:f.permit,wire,policy:f.compiled});
+ assert.deepEqual(proof.reviewedSupplementalFields,[wind.featureName]);
+ const selected=input.map(x=>x===other?{featureName:x.featureName,value:null,source:null,sourceVersion:null,informationAvailableAt:null}:x);
+ const bound=proof.bindFeatures(selected,f.scope.issuedAtUtc,f.scope.sourceExpiresAtUtc);
+ assert.deepEqual(bound.separatelyVerifiedFields,["origin_icao"]);
+ const draft=buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},selected,bound);
+ assert.equal(draft.packet.rows[0].featureBuckets.wind_band,1);
+ assert.equal(draft.fullParityCandidate,true);
+ const changed={...material,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:input.map(x=>x===wind?{...wind,value:35}:x)})};
+ const rejected=f.verify({permit:f.permit,wire:issue({permit:f.permit,material:changed,authorityWire:f.wire(receipt)}),policy:f.compiled});
+ assert.deepEqual(rejected.reviewedSupplementalFields,[]);
+});
+test("F026/F042: standalone conditional exact packet remains base-bound until supplemental attestation is connected",()=>{
+ const f=fixture({conditional:true}),at=Date.parse(f.scope.issuedAtUtc),wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"verified-weather-original",informationAvailableAt:new Date(at-30000)};
+ const receipt={...f.receipt,fields:[...f.receipt.fields,{field:wind.featureName,disposition:"REVIEWED_DERIVED_BUCKET",purpose:"independent_research",fieldReviewSha256:f.config.policy.dispositions.find(x=>x.field===wind.featureName).reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(wind),durableEvidenceSha256:h("independent NOAA custody"),durableReadAtUtc:iso(at-20000)}]};
+ const material={...f.material,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:f.features.map(x=>x.featureName===wind.featureName?wind:x)})};
+ const wire=createPreReviewIssuer(f.config)({permit:f.permit,material,authorityWire:f.wire(receipt)});
+ const proof=f.verify({permit:f.permit,wire,policy:f.compiled}),bound=proof.bindFeatures(f.features,f.scope.issuedAtUtc,f.scope.sourceExpiresAtUtc);
+ assert.deepEqual(proof.reviewedSupplementalFields,[]);
+ assert.ok(bound.preparedFragment);
+ const draft=buildCanonicalPreFragment(f.compiled,{...f.scope,transformedAtUtc:f.scope.issuedAtUtc},f.features,{packetId:bound.preparedFragment.packetId,rowId:bound.preparedFragment.rowId,separatelyVerifiedFields:bound.separatelyVerifiedFields});
+ assert.equal(draft.packetSha256,bound.preparedFragment.packetSha256);
+});

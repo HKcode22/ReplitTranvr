@@ -685,11 +685,11 @@ function selectPermitReviewCandidates(p,{limit,afterFlightInstanceId},a,rows,at)
  // PRE queue can claim a signed packet. Reuse the same restricted source
  // readback, with the actual source expiry and immutable forecast cutoff.
  // This function creates no permit, signature, lease, or write authority.
- export function readProductionPreReviewMaterial({pool,permit,sourceReadTrust}){
-  return readPreMaterial({pool,permit,sourceReadTrust},true);
+ export function readProductionPreReviewMaterial({pool,permit,sourceReadTrust,supplemental=[]}){
+  return readPreMaterial({pool,permit,sourceReadTrust,supplemental},true);
  }
  function readPreMaterial({pool,permit,claim,sourceReadTrust,supplemental=[]},reviewOnly){
-  if(!permit||typeof pool?.connect!=="function"||!Array.isArray(supplemental)||supplemental.length>48||reviewOnly&&supplemental.length)fail("PRE_MATERIAL_SCOPE");
+  if(!permit||typeof pool?.connect!=="function"||!Array.isArray(supplemental)||supplemental.length>48)fail("PRE_MATERIAL_SCOPE");
   supplemental=structuredClone(supplemental);
   const v=structuredClone(permit),trust=structuredClone(sourceReadTrust),lim=trust?.limits;
   if(reviewOnly&&(!Object.hasOwn(horizonOffset,v.horizon)||!sha(v.expectedSourceResponseSha256)))fail("PRE_REVIEW_MATERIAL_SCOPE");
