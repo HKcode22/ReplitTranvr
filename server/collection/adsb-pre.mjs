@@ -157,6 +157,37 @@ export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
 // Combine two *existing* receipt readers into ONE PRE callback. Return
 // optional peer failures in the existing non-enumerable bounded diagnostic.
 // No new original acquisition, retries, authorization or second scheduler.
+// The PRE claim and permit are the immutable reviewed selector for all
+// independent optional readers. A fast peer may await network/DB I/O while
+// another actor mutates the caller's original; every sibling must continue
+// against the same exact pre-I/O evidence. This captures ordinary JSON-style
+// data without evaluating getters, iterators or inherited capabilities.
+const snapshotSupplementalSelection=(value,depth=0,budget={count:0})=>{
+ need(++budget.count<=512&&depth<=12,"COMPOSE_SELECTION_SCOPE");
+ if(value===null||typeof value==="string"||typeof value==="boolean"||
+  typeof value==="number"&&Number.isFinite(value)||value===undefined)return value;
+ need(typeof value==="object","COMPOSE_SELECTION_SCOPE");
+ const array=Array.isArray(value);
+ need(array?Object.getPrototypeOf(value)===Array.prototype:plain(value),"COMPOSE_SELECTION_SCOPE");
+ const d=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(d);
+ need(keys.length<=256&&keys.every(k=>typeof k==="string"&&
+  (array&&k==="length"||d[k].enumerable===true&&Object.hasOwn(d[k],"value")&&
+   !["__proto__","constructor","prototype"].includes(k))),"COMPOSE_SELECTION_SCOPE");
+ if(array){
+  const n=d.length?.value;
+  need(Number.isSafeInteger(n)&&n>=0&&n<=256&&keys.length===n+1,
+   "COMPOSE_SELECTION_SCOPE");
+  const result=[];
+  for(let i=0;i<n;i++){
+   need(Object.hasOwn(d,String(i)),"COMPOSE_SELECTION_SCOPE");
+   result.push(snapshotSupplementalSelection(d[String(i)].value,depth+1,budget));
+  }
+  return Object.freeze(result);
+ }
+ const result=Object.create(null);
+ for(const k of keys)result[k]=snapshotSupplementalSelection(d[k].value,depth+1,budget);
+ return Object.freeze(result);
+};
 // Source families are the actual signed Packet B 16-feature dictionary.
 // A reader returning a sibling family's field must never take first-wins
 // precedence over the correct rights-reviewed optional source.
@@ -216,8 +247,13 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
    /^[a-z][a-z0-9_]{2,80}$/.test(f))&&
    new Set(requested).size===requested.length,"COMPOSE_SCOPE");
   const allowed=new Set(requested);
-  const readArgs=Object.freeze({claim:args.claim,permit:args.permit,
-   fieldNames:requested,signal:args.signal});
+  // Scope is copied and frozen before any source callback starts; the
+  // AbortSignal remains live so shutdown is never hidden by the snapshot.
+  const readArgs=Object.freeze({
+   claim:snapshotSupplementalSelection(args.claim),
+   permit:snapshotSupplementalSelection(args.permit),
+   fieldNames:requested,signal:args.signal
+  });
   const out=[],seen=new Set();let unavailableSources=0;
   for(const [name,reader] of peers){
    if(args.signal.aborted)break;
