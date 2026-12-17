@@ -555,3 +555,35 @@ test("F026/F048/S019: unsafe post-write ACK is isolated from an independently ve
  assert.equal(r.outcomes.PRE_EXECUTION_UNKNOWN_NO_REPLAY,1);
  assert.equal(getterCalls,0);assert.equal(writes,2);assert.equal(claimCalls,1);
 });
+
+test("S008/S012/S019/F026: two leased PRE members cannot starve the remaining signed shard within one wake",async()=>{
+ const members=[1,2,3,4,5].map(n=>{
+  const bytes=Buffer.from(JSON.stringify({signedFlight:n,originalDay:18}));
+  return {bytes,packetSha256:fixtureSha256(bytes)};
+ });
+ let scans=0,claims=0,writes=0;const selected=[];
+ const tick=createProductionPreTick({queue:{
+  claim:async entries=>{
+   claims++;selected.push(entries.map(x=>x.packetSha256));
+   const leased=entries.slice(0,2);
+   return {status:leased.length?"PRE_CLAIMS_COMMITTED":"NO_DUE_WORK",
+    selected:entries.length,claimed:leased.length,rejected:0,conflictingMembers:0,
+    privateClaims:leased.map((x,i)=>({taskId:String(claims*10+i+1),
+     packetSha256:x.packetSha256,horizon:i%2?"T-90m":"T-6h"}))}
+  },
+  preserve:async()=>{writes++;return {status:"PRE_FRAGMENT_VERIFIED",
+   scientificPreVerified:true,queueAcknowledged:true}}
+ },readReviewedEntries:async()=>{scans++;return members},
+ owner:"ci-owner",allowedHorizons:["T-6h","T-90m"],
+ limit:2,leaseSeconds:90,pagesPerWake:3,signal:new AbortController().signal});
+ const r=await tick();
+ assert.equal(scans,3);assert.equal(claims,3);
+ assert.deepEqual(selected.map(x=>x.length),[5,3,1],
+  "reclaim only as-yet-unclaimed signed packet identities");
+ assert.equal(writes,5);assert.equal(r.verified,5);
+ assert.equal(r.claimed,5);assert.equal(r.pagesScanned,3);
+ assert.equal(r.horizonCounts["T-6h"].verified,3);
+ assert.equal(r.horizonCounts["T-90m"].verified,2);
+ assert.equal(r.status,"PRE_TICK_COMPLETE");
+ assert.equal(r.providerCalls,0);
+});
