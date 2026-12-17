@@ -484,3 +484,21 @@ test("F026/F048/S019: three-page PRE cancellation preserves one committed result
  assert.equal(r.horizonCounts["T-90m"].unstartedClaims,1);
  assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
 });
+
+test("F026/F048/S012: malformed claimed horizon getter is held without a PRE writer or invocation",async()=>{
+ const controller=new AbortController();let getterCalls=0,writeCalls=0,claimCalls=0;
+ const claim={taskId:"72"};
+ Object.defineProperty(claim,"horizon",{enumerable:true,get(){getterCalls++;throw Error("post-claim getter unsafe")}});
+ const bytes=Buffer.from("exact reviewed packet");
+ const tick=createProductionPreTick({pagesPerWake:3,
+  queue:{claim:async()=>{claimCalls++;return {status:"PRE_CLAIMS_COMMITTED",
+   selected:1,claimed:1,rejected:0,conflictingMembers:0,privateClaims:[claim]}},
+  preserve:async()=>{writeCalls++;throw Error("no PRE write permitted")}},
+  readReviewedEntries:async()=>[{bytes,packetSha256:digest(bytes)}],
+  owner:"ci-owner",allowedHorizons:["T-24h","T-6h","T-90m"],
+  limit:2,leaseSeconds:90,signal:controller.signal});
+ const r=await tick();
+ assert.equal(r.status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");
+ assert.equal(r.pagesScanned,1);assert.equal(claimCalls,1);
+ assert.equal(getterCalls,0);assert.equal(writeCalls,0);
+});
