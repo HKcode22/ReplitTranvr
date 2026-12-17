@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
-import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -787,4 +787,47 @@ test("F026/F048/S012: invalid PRE page alone never claims a lease or returns cle
  assert.equal(out.selected,1);assert.equal(out.rejected,1);
  assert.equal(out.verified,0);assert.equal(out.claimed,0);
  assert.equal(claims,0);assert.equal(writes,0);
+});
+
+test("F026/F048/S019: committed PRE claim list cannot execute iterator or getters after durable lease",async()=>{
+ const bytes=Buffer.from("signed pre group after exact claim");
+ let iterators=0,getters=0,claims=0,writes=0;
+ const lease={taskId:"111",horizon:"T-6h",packetSha256:fixtureSha256(bytes)};
+ const privateClaims=[lease];
+ Object.defineProperty(privateClaims,Symbol.iterator,{configurable:true,get(){
+  iterators++;throw Error("post-lease iterator forbidden");
+ }});
+ const tick=createProductionPreTick({
+  queue:{
+   claim:async()=>{claims++;return {status:"PRE_CLAIMS_COMMITTED",
+    selected:1,claimed:1,privateClaims}},
+   preserve:async c=>{writes++;assert.strictEqual(c,lease);
+    return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}
+  },readReviewedEntries:async()=>[{bytes,packetSha256:fixtureSha256(bytes)}],
+  owner:"fixture",allowedHorizons:["T-6h"],limit:1,leaseSeconds:60,
+  signal:new AbortController().signal});
+ const result=await tick();
+ assert.equal(result.status,"PRE_TICK_COMPLETE");
+ assert.equal(result.verified,1);assert.equal(claims,1);assert.equal(writes,1);
+ assert.equal(iterators,0);assert.equal(getters,0);
+});
+test("F026/F048/S019: invalid private claim slot is a NO_REPLAY hold without another lease or PRE writer",async()=>{
+ const bytes=Buffer.from("signed pre group with unsafe post-lease accessor");
+ let getterCalls=0,claimCalls=0,writes=0;
+ const leases=[null];
+ Object.defineProperty(leases,"0",{enumerable:true,configurable:true,get(){
+  getterCalls++;throw Error("post-claim getter forbidden");
+ }});
+ const tick=createProductionPreTick({
+  queue:{
+   claim:async()=>{claimCalls++;return {status:"PRE_CLAIMS_COMMITTED",
+    selected:1,claimed:1,privateClaims:leases}},
+   preserve:async()=>{writes++;throw Error("unsafe PRE write")}
+  },readReviewedEntries:async()=>[{bytes,packetSha256:fixtureSha256(bytes)}],
+  owner:"fixture",allowedHorizons:["T-6h"],limit:1,leaseSeconds:60,
+  signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");
+ assert.equal(claimCalls,1);assert.equal(writes,0);assert.equal(getterCalls,0);
+ assert.equal(snapshotClaimedPreLeases(leases,1),null);
 });
