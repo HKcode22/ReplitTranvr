@@ -171,9 +171,25 @@ BEGIN
  RETURN removed;
 END $$;
 
+-- Read-only, non-identifying due census used for independent disposal
+-- reconciliation. A separate role reads only counts; no raw/plan access.
+CREATE FUNCTION uv022_test.read_unclaimed_supplemental_expiry_status(p_study text)
+RETURNS TABLE(due_count integer,deletion_stop boolean,observed_at timestamptz)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $
+ SELECT (
+  SELECT count(*)::integer FROM uv022_test.supplemental_plan p
+  WHERE p.study_id=s.id AND p.claimed_at IS NULL
+   AND p.hard_deadline_at<=clock_timestamp()
+   AND NOT EXISTS(SELECT 1 FROM uv022_test.supplemental_attempt a
+     WHERE a.request_sha256=p.request_sha256)
+ ),s.deletion_stop,clock_timestamp()
+ FROM uv022_test.study s WHERE s.id=p_study
+$;
+
 ALTER TABLE uv022_test.supplemental_plan OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_attempt OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_original OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.read_unclaimed_supplemental_expiry_status(text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.retire_unclaimed_supplemental_plans(text,integer) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.purge_supplemental_plan_after_expiry() OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_due_supplemental_original(text,text) OWNER TO uv022_fixture_owner;
@@ -181,9 +197,11 @@ ALTER FUNCTION uv022_test.claim_supplemental_original(text) OWNER TO uv022_fixtu
 ALTER FUNCTION uv022_test.store_supplemental_original(text,bytea,text,timestamptz) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_supplemental_original(text) OWNER TO uv022_fixture_owner;
 REVOKE ALL ON uv022_test.supplemental_plan,uv022_test.supplemental_attempt,uv022_test.supplemental_original FROM PUBLIC;
-REVOKE ALL ON FUNCTION uv022_test.retire_unclaimed_supplemental_plans(text,integer),
+REVOKE ALL ON FUNCTION uv022_test.read_unclaimed_supplemental_expiry_status(text),
+ uv022_test.retire_unclaimed_supplemental_plans(text,integer),
  uv022_test.purge_supplemental_plan_after_expiry() FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION uv022_test.retire_unclaimed_supplemental_plans(text,integer) TO uv022_fixture_retention;
+GRANT EXECUTE ON FUNCTION uv022_test.read_unclaimed_supplemental_expiry_status(text) TO uv022_fixture_reader;
 REVOKE ALL ON FUNCTION uv022_test.read_due_supplemental_original(text,text),
  uv022_test.claim_supplemental_original(text),
  uv022_test.store_supplemental_original(text,bytea,text,timestamptz),
