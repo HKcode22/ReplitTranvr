@@ -75,3 +75,7 @@ The reviewed PRE path now snapshots the exact flight/member operation reference 
 ### December 16 — F042/F048/S039 conditional POST immutable descriptor snapshot
 
 The conditional POST reviewer and independent readback now use one validated, frozen snapshot of exact outcome values. No second property read from the original provider/reader object can substitute a different target after validation; Proxy-backed getter traps are not invoked. The separately retained signed conditional target, physical gate-out distinction, independent readback and no-replay behavior are unchanged. Added focused positive/negative tests; hosted CI, production commissioning and scientific acceptance remain separately pending.
+
+### December 16 — F026/F048/S019 optional WEATHER selector admission
+
+The NOAA WEATHER lane now reads the plan's own enumerable `sourceKind` data descriptor before choosing its existing METAR/TAF original acquisition path. A rejected accessor/inherited selector returns a bounded lane-local hold with zero admission, zero provider calls and no writes. The original reviewed NOAA one-use source admission, custody, rights and independent readback remain authoritative; this is a candidate, not an extra weather scheduler or a source-rights approval. Added negative regression.

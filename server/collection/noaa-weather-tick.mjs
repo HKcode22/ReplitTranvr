@@ -5,9 +5,17 @@
 // extra paid source, implicit signature, duplicate GET, or unsafe replay.
 import {acquireReviewedNoaaOriginalOnce} from "./noaa-original.mjs";
 const need=(v,s)=>{if(!v)throw Error("UV022_WEATHER_"+s)};
-const validPlan=p=>p&&typeof p==="object"&&!Array.isArray(p)&&
- [Object.prototype,null].includes(Object.getPrototypeOf(p))&&
- ["NOAA_TAF","NOAA_METAR"].includes(p.sourceKind);
+// The selector may be externally backed. Resolve only its own, enumerable
+// data descriptor, never a getter that could throw before per-lane isolation.
+const reviewedPlanKind=p=>{
+ try{
+  if(!p||typeof p!=="object"||Array.isArray(p)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(p)))return null;
+  const d=Object.getOwnPropertyDescriptor(p,"sourceKind");
+  return d?.enumerable===true&&Object.hasOwn(d,"value")&&
+   ["NOAA_TAF","NOAA_METAR"].includes(d.value)?d.value:null;
+ }catch{return null}
+};
 const receipt=(status,{selected=0,processed=0,verified=0,missing=0,
  providerCalls=0,databaseWrites=0,httpStatus}={})=>Object.freeze({
  status,selected,processed,verified,missing,providerCalls,databaseWrites,
@@ -34,8 +42,9 @@ export function createReviewedNoaaWeatherTick({
    catch{return receipt("WEATHER_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return receipt("WEATHER_STOPPED");
    if(plan===null)return receipt("NO_DUE_WORK");
-   if(!validPlan(plan))return receipt("WEATHER_PLAN_SCOPE_HELD");
-   const type=plan.sourceKind==="NOAA_TAF"?"TAF":"METAR";
+   const kind=reviewedPlanKind(plan);
+   if(!kind)return receipt("WEATHER_PLAN_SCOPE_HELD");
+   const type=kind==="NOAA_TAF"?"TAF":"METAR";
    let result;
    try{
     result=await acquireReviewedNoaaOriginalOnce({

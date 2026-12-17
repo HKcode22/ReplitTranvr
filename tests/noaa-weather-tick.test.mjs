@@ -139,3 +139,25 @@ test("F026/S014: empty NOAA 200 without committed readback is unknown, never dec
  assert.equal(r.providerCalls,1);assert.equal(r.databaseWrites,1);
  assert.equal(calls,1);
 });
+
+test("F026/F048/S019: NOAA plan accessor refuses locally before admission or provider GET",async()=>{
+ let accessorCalls=0,admissions=0,requests=0;
+ const hostile={...plan};
+ Object.defineProperty(hostile,"sourceKind",{enumerable:true,get(){
+  accessorCalls++;throw Error("unsafe weather plan getter");
+ }});
+ const tick=createReviewedNoaaWeatherTick({...base,
+  readReviewedPlan:async()=>hostile,
+  authenticateReviewedPlan:async()=>{admissions++;return true},
+  admitOriginalOnce:async()=>{admissions++;return null},
+  persistExactOriginal:async()=>{throw Error("unexpected weather write")},
+  readBackExactOriginal:async()=>{throw Error("unexpected readback")},
+  requestImpl:async()=>{requests++;throw Error("unexpected weather GET")}
+ });
+ const result=await tick();
+ assert.equal(result.status,"WEATHER_PLAN_SCOPE_HELD");
+ assert.equal(accessorCalls,0);
+ assert.equal(admissions,0);
+ assert.equal(requests,0);
+ assert.equal(result.providerCalls,0);
+});
