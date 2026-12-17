@@ -177,3 +177,86 @@ test("F026/S014: identical PRE attestation wire with changed member is a conflic
  assert.equal(writes,0);assert.equal(result.rejected,2);
  assert.equal(result.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
 });
+
+test("F026/F042/F048: signed issuer accessor cannot execute or create a false empty review page",async()=>{
+ for(const kind of ["PRE_ATTESTATION","POST_REVIEW"]){
+  let getterCalls=0,publisherCalls=0;
+  const issued=opaque(kind,[]);
+  Object.defineProperty(issued,"status",{enumerable:true,configurable:true,
+   get(){getterCalls++;throw Error("malicious issuer status getter")}});
+  const result=await createProtectedSignedReviewTick({kind,limit:2,signal:sig(),
+   issue:async()=>issued,publish:async()=>{publisherCalls++;throw Error("unexpected publication")}
+  })();
+  assert.equal(result.status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");
+  assert.equal(getterCalls,0);assert.equal(publisherCalls,0);
+ }
+});
+
+test("F026/F042/F048: an unsafe publisher COMMIT acknowledgement is unknown without replaying or blocking good peer",async()=>{
+ for(const kind of ["PRE_ATTESTATION","POST_REVIEW"]){
+  const rows=[{...ref(1),wire:wire(1),...(kind==="PRE_ATTESTATION"?{member:{opaque:"a"}}:{})},
+   {...ref(2),wire:wire(2),...(kind==="PRE_ATTESTATION"?{member:{opaque:"b"}}:{})}];
+  let calls=0,getters=0;
+  const result=await createProtectedSignedReviewTick({kind,limit:3,signal:sig(),
+   issue:async()=>opaque(kind,rows),
+   publish:async()=>{
+    calls++;
+    if(calls===1){
+     const ack={verified:true,insertAttempted:true,commitAcknowledged:true};
+     Object.defineProperty(ack,"status",{enumerable:true,get(){
+      getters++;throw Error("post-write getter must never execute");
+     }});
+     return ack;
+    }
+    return {status:(kind==="PRE_ATTESTATION"?
+     "DETACHED_PRE_ATTESTATION":"DETACHED_SETTLEMENT_REVIEW")+"_COMMITTED_VERIFIED",
+     verified:true,insertAttempted:true,commitAcknowledged:true};
+   }
+  })();
+  assert.equal(calls,2);assert.equal(getters,0);
+  assert.equal(result.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+  assert.equal(result.published,1);assert.equal(result.unverified,1);
+  assert.equal(result.insertAttempts,1,"only known-good ack counted; unknown write is not replayed");
+ }
+});
+
+test("F026/F042/F048: signed private evidence is frozen before the first asynchronous publisher can retarget a peer",async()=>{
+ const original=[{...ref(1),wire:wire(1)},{...ref(2),wire:wire(2)}],published=[];
+ const result=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:3,signal:sig(),
+  issue:async()=>opaque("POST_REVIEW",original),
+  publish:async item=>{
+   published.push(item.reference.id);
+   if(published.length===1){
+    original[1].reference.id="retargeted-after-issuer";
+    original[1].wire.payloadBase64="other-proof";
+   }
+   assert.equal(Object.isFrozen(item.reference),true);
+   assert.equal(Object.isFrozen(item.wire),true);
+   return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,
+    insertAttempted:true,commitAcknowledged:true};
+  }
+ })();
+ assert.deepEqual(published,["ref-1","ref-2"]);
+ assert.equal(result.status,"POST_REVIEW_PUBLISHED_VERIFIED");
+ assert.equal(result.published,2);
+});
+
+test("F026/F042/F048: malformed one signed private proof does not lose independent verified peer",async()=>{
+ const bad={...ref(1),wire:wire(1)};
+ let accessorCalls=0;
+ Object.defineProperty(bad.wire,"signatureBase64",{enumerable:true,get(){
+  accessorCalls++;throw Error("malicious wire getter");
+ }});
+ const good={...ref(2),wire:wire(2)},published=[];
+ const result=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:2,signal:sig(),
+  issue:async()=>opaque("POST_REVIEW",[bad,good]),
+  publish:async item=>{
+   published.push(item.reference.id);
+   return {status:"DETACHED_SETTLEMENT_REVIEW_COMMITTED_VERIFIED",verified:true,
+    insertAttempted:true,commitAcknowledged:true};
+  }
+ })();
+ assert.equal(accessorCalls,0);assert.deepEqual(published,["ref-2"]);
+ assert.equal(result.rejected,1);assert.equal(result.published,1);
+ assert.equal(result.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+});
