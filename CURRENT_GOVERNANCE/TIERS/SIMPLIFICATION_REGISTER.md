@@ -975,3 +975,8 @@ Reuse the existing retained-fragment/actual POST route read, quarantine duplicat
 ### December 17 Pacific — S014/S019 I288/T285 shared PRE supplemental boundary
 
 Move the existing projection into the shared receipt module and reuse it in issuer, writer and attestation. No duplicate parser, new role, data store, scheduler or policy. Preserve valid peers and exact proof requirements, and use existing live admission after I/O.
+
+
+### December 17 Pacific — S019/S039 I289/T286 bounded settlement sweep accounting
+
+Reuse existing signed route/member expiry and the existing selected count. One evidence read per route, no added database query or scheduler. Unread members remain unresolved after owner STOP or archive outage.

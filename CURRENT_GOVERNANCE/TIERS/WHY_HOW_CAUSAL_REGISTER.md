@@ -900,3 +900,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W090 / I288/T285 inconsistent PRE supplemental projection and stale admission
 
 **WHY (code-confirmed):** PRE review/attestation used direct array filters rather than the queue's independent peer projection; queue supplemental I/O could precede a SOURCE read after admission revoked, and reviewer could sign after read without renewed admission. **HOW:** reuse the existing bounded projection and owner checks across all three actual PRE paths. Preserve signed exact feature/fragment checks and no replay. T285 includes authentic disposable PG16 revocation after SOURCE read.
+
+
+### December 17 Pacific — W091 / I289/T286 POST settlement selected-member gaps
+
+**WHY (code-confirmed):** shared archive failure or STOP after selection left due members outside the issuer's outcome counts; route groups were processed by archive order. **HOW:** reconcile the existing selected count at every return and retain an unresolved stage; sort selected due groups by signed custody deadlines, not archive order. Preserve the exact original role and no replay. T286 exercises actual disposable PG16 page failure and revocation.

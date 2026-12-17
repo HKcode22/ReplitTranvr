@@ -275,3 +275,8 @@ The original owner-mode POST recovery binding now **constructs exactly one signe
 ### I288/T285 — shared PRE optional receipt projection and live admission continuity
 
 The existing PRE proof issuer, writer and independent attestation reuse one bounded receipt projection in `server/collection/receipt.mjs`. Recheck owner admission after optional I/O before SOURCE read and before signing after SOURCE read. T285 exercises shared projection and actual disposable PG16 read with revocation. Exact prepared fragment and signed field constraints unchanged; source-backed parity and production adoption remain open.
+
+
+### I289/T286 — signed POST settlement deadline and selected-member accounting
+
+`server/collection/signed-day.mjs` prioritizes existing selected route groups by authenticated custody/association expiry and reconciles selected members on every issuer return. T286 adds actual disposable PostgreSQL archive-presence failure and owner-revocation readback tests. Protected main adoption and independently attested physical labels remain open.

@@ -1634,12 +1634,20 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
   // distinguishes a missing route/evidence peer from signer rejection after
   // a hold, without exposing a flight, path, wire, SQL detail or exception.
   const unverifiedStages={invalidStoredReview:0,expiredStoredReview:0,presenceConflict:0,routeSetIncomplete:0,routeMatchUnavailable:0,
-   routeCustodyUnverified:0,associationEvidenceUnavailable:0,settlementSignatureUnavailable:0};
+   routeCustodyUnverified:0,associationEvidenceUnavailable:0,settlementSignatureUnavailable:0,notEvaluated:0};
   const markUnverified=stage=>{out.unverified++;unverifiedStages[stage]++};
-  const finish=()=>Object.freeze(Object.defineProperties(out,{
-   privateWires:{value:Object.freeze(wires),enumerable:false},
-   unverifiedStages:{value:Object.freeze({...unverifiedStages}),enumerable:true}
-  }));
+  const finish=()=>{
+   // A selected row which never reached its next read/sign boundary is
+   // unresolved, not absent or verified. Preserve exact accounting even
+   // when the archive fails or STOP arrives after the first page.
+   const remaining=out.selected-out.issued-out.alreadyVerified-out.notDue-out.unverified;
+   need(remaining>=0,"DETACHED_POST_SWEEP_ACCOUNTING");
+   out.unverified+=remaining;unverifiedStages.notEvaluated+=remaining;
+   return Object.freeze(Object.defineProperties(out,{
+    privateWires:{value:Object.freeze(wires),enumerable:false},
+    unverifiedStages:{value:Object.freeze({...unverifiedStages}),enumerable:true}
+   }));
+  };
   try{
    if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
    let page;
@@ -1649,10 +1657,10 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
    if(page.invalidRows)unverifiedStages.invalidStoredReview=page.invalidRows;
    if(page.expiredRows)unverifiedStages.expiredStoredReview=page.expiredRows;
    out.unverified=page.invalidRows+page.expiredRows;
-   if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
-   if(!page.rows.length){page.advance();return finish()}
    const due=page.rows.filter(x=>x.wire.member.firstScheduledDepartureMs+7200000<=page.observedAtMs);
    out.notDue=page.rows.length-due.length;
+   if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";return finish()}
+   if(!page.rows.length){page.advance();return finish()}
    if(!due.length){page.advance();return finish()}
    const selected=new Map(due.map(x=>[compiled.logicalPath(compiled.t,settlementKind,x.ref),x.ref]));
    let presence,routes;
@@ -1685,20 +1693,27 @@ export function createStoredProductionDetachedSettlementSweep({readerPool,source
     if(dayRoutes.length!==expectedDayRoutes){markUnverified("routeSetIncomplete");continue}
     if(candidates.length!==1){markUnverified("routeMatchUnavailable");continue}
     const r=candidates[0];
-    let frame;try{frame=inspectDetachedPostReviewForCustody(r.input,r.trust,new Date(page.observedAtMs).toISOString()).privateFrameSha256}catch{markUnverified("routeCustodyUnverified");continue}
-    const k=r.input.route.requestSha256;
-    if(!groups.has(k))groups.set(k,{route:r,entries:[]});
-    groups.get(k).entries.push({row,member:{...m,postFrameSha256:frame}});
+    let custody;try{custody=inspectDetachedPostReviewForCustody(r.input,r.trust,new Date(page.observedAtMs).toISOString())}catch{markUnverified("routeCustodyUnverified");continue}
+    const k=r.input.route.requestSha256,deadline=Math.min(utc(custody.validUntilUtc),m.associationExpiryMs);
+    if(!groups.has(k))groups.set(k,{route:r,deadline,entries:[]});
+    const group=groups.get(k);group.deadline=Math.min(group.deadline,deadline);
+    group.entries.push({row,deadline,member:{...m,postFrameSha256:custody.privateFrameSha256}});
    }
-   for(const {route,entries} of groups.values()){
+   // One read per existing route group; prioritize its earliest signed
+   // route/member expiry. Never enlarge selection or extend source rights.
+   const ordered=[...groups.values()].sort((a,b)=>a.deadline-b.deadline||a.route.input.route.requestSha256.localeCompare(b.route.input.route.requestSha256));
+   for(const {route,entries} of ordered){
     if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";break}
+    entries.sort((a,b)=>a.deadline-b.deadline||a.row.ref.reference.groupId.localeCompare(b.row.ref.reference.groupId));
+    let evidence;
     try{
-     const evidence=await readDetachedAssociationEvidence({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,entries:entries.map(x=>({reference:x.row.ref.reference,member:x.member})),assertCommissioned,signal,readPostDrafts:members=>reconcileProductionDetachedPostCapture({...route,sourcePool,draftMembers:members,assertCommissioned,signal})});
-     for(const x of entries){
-      if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";break}
-      try{const review=authority.issue({evidence,reference:x.row.ref.reference,preWire:x.row.wire.attestation,postSigningKey});wires.push({reference:review.privateReference,wire:review.privateWire});out.issued++}catch{markUnverified("settlementSignatureUnavailable")}
-     }
-    }catch{out.unverified+=entries.length;unverifiedStages.associationEvidenceUnavailable+=entries.length}
+     evidence=await readDetachedAssociationEvidence({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,entries:entries.map(x=>({reference:x.row.ref.reference,member:x.member})),assertCommissioned,signal,readPostDrafts:members=>reconcileProductionDetachedPostCapture({...route,sourcePool,draftMembers:members,assertCommissioned,signal})});
+    }catch{out.unverified+=entries.length;unverifiedStages.associationEvidenceUnavailable+=entries.length;continue}
+    for(const x of entries){
+     if(!await admitted()){out.status="DETACHED_POST_SWEEP_HOLD";break}
+     try{const review=authority.issue({evidence,reference:x.row.ref.reference,preWire:x.row.wire.attestation,postSigningKey});wires.push({reference:review.privateReference,wire:review.privateWire});out.issued++}catch{markUnverified("settlementSignatureUnavailable")}
+    }
+    if(out.status==="DETACHED_POST_SWEEP_HOLD")break;
    }
    if(out.status!=="DETACHED_POST_SWEEP_HOLD")page.advance();
    return finish();

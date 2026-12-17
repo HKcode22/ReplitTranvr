@@ -1130,6 +1130,23 @@ try{
  const unavailablePresence=await recoverReviewSweep();
  assert.equal(unavailablePresence.status,"DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE");
  assert.equal(unavailablePresence.selected,1);assert.equal(unavailablePresence.issued,0);
+ assert.equal(unavailablePresence.unverified,1,"a selected member survives archive presence failure");
+ assert.equal(unavailablePresence.unverifiedStages.notEvaluated,1);
+ // Actual restricted page read followed by revoked owner admission: no
+ // subsequent route, fragment or original read and no signed handoff.
+ let selectionConnections=0,sourceReadConnections=0,fragmentReadConnections=0,allowAfterPage=true;
+ const stopAfterPagePool={connect:async()=>{selectionConnections++;const c=await privateReader.pool.connect();return {
+  query:(...args)=>c.query(...args),release:discard=>{allowAfterPage=false;return c.release(discard)}
+ }}};
+ const heldAfterPage=await createStoredProductionDetachedSettlementSweep({...sweepCfg,readerPool:stopAfterPagePool,
+  sourcePool:{connect:async()=>{sourceReadConnections++;throw Error("unexpected original access")}},
+  fragmentReader:{connect:async()=>{fragmentReadConnections++;throw Error("unexpected fragment access")}},
+  assertCommissioned:async()=>allowAfterPage})();
+ assert.equal(heldAfterPage.status,"DETACHED_POST_SWEEP_HOLD");
+ assert.equal(heldAfterPage.selected,1);assert.equal(heldAfterPage.issued,0);assert.equal(heldAfterPage.unverified,1);
+ assert.equal(heldAfterPage.unverifiedStages.notEvaluated,1);assert.equal(heldAfterPage.privateWires.length,0);
+ assert.equal(selectionConnections,1);assert.equal(sourceReadConnections+fragmentReadConnections,0);
+ console.log("UV022_AUTHENTIC_POST_SWEEP_SELECTION_REVOKED_ACCOUNTING_PASS");
  let postIssuerClosed=0;
  const reviewedBatch=await executeUv022ScientificRoleStep({mode:"ISSUE_DETACHED_SETTLEMENT_SWEEP",
   port:{run:recoverReviewSweep,close:async()=>{postIssuerClosed++}},limit:8,signal:routeSignal});
