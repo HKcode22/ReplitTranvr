@@ -628,3 +628,45 @@ test("F026/F048/S019: broken optional peer or oversized list never erases an ind
  assert.equal(selection.unavailable,0);
  assert.equal(selection.receipts.length,1);
 });
+
+test("F026/S014/S019: four optional source failures retain independently valid PRE observations and bounded telemetry",()=>{
+ const metar={field:"origin_metar_wind_kt",value:13,source:"NOAA_METAR"};
+ const history={field:"airport_congestion_1h",value:0,source:"REVIEWED_HISTORIC_CONTEXT"};
+ const values=[metar,history];
+ Object.defineProperty(values,"unavailableSources",{value:4,enumerable:false});
+ const out=captureReviewedPreSupplementalRows(values,["origin_metar_wind_kt","airport_congestion_1h"]);
+ assert.deepEqual(out.receipts.map(x=>x.value),[13,0]);
+ assert.equal(out.unavailable,1,"historical affected-member counter remains Boolean");
+ assert.equal(out.unavailableSources,4,"retain all four independently missing optional source families");
+ assert.equal(Object.isFrozen(out.receipts),true);
+ const invalid=[history];Object.defineProperty(invalid,"unavailableSources",{value:5000,enumerable:false});
+ const held=captureReviewedPreSupplementalRows(invalid,["airport_congestion_1h"]);
+ assert.equal(held.unavailableSources,1,"reject untrusted failure count without losing history receipt");
+ assert.equal(held.receipts[0].value,0);
+ let metaGetter=0;const accessor=[metar];
+ Object.defineProperty(accessor,"unavailableSources",{get(){metaGetter++;throw Error("no getter")},configurable:true});
+ const badMeta=captureReviewedPreSupplementalRows(accessor,["origin_metar_wind_kt"]);
+ assert.equal(badMeta.unavailableSources,1);
+ assert.equal(badMeta.receipts[0].value,13);
+ assert.equal(metaGetter,0);
+});
+test("F026/S014: signed PRE scientific success separately accounts affected members and failed optional source families",async()=>{
+ const successes=[
+  {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,
+   optionalSupplementalReaderUnavailable:1,optionalSupplementalSourceFailures:4},
+  {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,
+   optionalSupplementalReaderUnavailable:1,optionalSupplementalSourceFailures:2}
+ ];
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,
+  privateClaims:[{taskId:"901"},{taskId:"902"}]}),
+  preserve:async()=>successes.shift()};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],
+  owner:"fixture",allowedHorizons:["T-6h"],limit:2,leaseSeconds:60,
+  signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.status,"PRE_TICK_COMPLETE");
+ assert.equal(out.verified,2,"independently verified PRE remains valid");
+ assert.equal(out.optionalSupplementalReaderUnavailable,2,"two affected PRE members");
+ assert.equal(out.optionalSupplementalSourceFailures,6,"six missing optional source observations");
+ assert.equal(out.providerCalls,0);
+});

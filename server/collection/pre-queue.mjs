@@ -139,31 +139,43 @@ async function writeT24Witness({pool,claim,receipt,snapshot,w,reviewUntil,signal
 // local missingness and cannot erase separately good reviewed siblings.
 // The existing independent field-proof check still decides admissibility.
 export function captureReviewedPreSupplementalRows(raw,fieldNames){
- const unavailable=()=>Object.freeze({receipts:Object.freeze([]),unavailable:1});
+ const unavailable=()=>Object.freeze({receipts:Object.freeze([]),unavailable:1,
+  unavailableSources:1});
  try{
   if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
    !Array.isArray(fieldNames)||fieldNames.length>16||
    !fieldNames.every(name=>typeof name==="string"))return unavailable();
   const count=Object.getOwnPropertyDescriptor(raw,"length")?.value;
   if(!int(count,0,48))return unavailable();
-  const allowed=new Set(fieldNames),receipts=[];let bad=0;
+  const allowed=new Set(fieldNames),receipts=[];let malformedPeer=0,sourceFailures=0;
   const meta=Object.getOwnPropertyDescriptor(raw,"unavailableSources");
   if(meta){
-   if(!Object.hasOwn(meta,"value")||!int(meta.value,0,3)||meta.value>0)bad=1;
+   // The existing combined METAR + TAF + ADS-B + HISTORY reader can
+   // record four distinct unavailable optional source families. Retain
+   // its bounded count without treating this untrusted diagnostic as
+   // independent scientific approval or rejecting the healthy siblings.
+   if(!Object.hasOwn(meta,"value")||!int(meta.value,0,4))
+    sourceFailures=1;
+   else sourceFailures=meta.value;
   }
   for(let i=0;i<count;i++){
    try{
     const slot=Object.getOwnPropertyDescriptor(raw,String(i));
-    if(!slot?.enumerable||!Object.hasOwn(slot,"value")){bad=1;continue}
+    if(!slot?.enumerable||!Object.hasOwn(slot,"value")){malformedPeer=1;continue}
     const receipt=snapshotReviewedSupplementalReceipt(slot.value);
-    if(!receipt){bad=1;continue}
+    if(!receipt){malformedPeer=1;continue}
     if(!allowed.has(receipt.field))continue;
     // Clone separately, so one malformed peer never drops the others
     // or provides mutable nested evidence across a later SOURCE read.
     receipts.push(Object.freeze(structuredClone(receipt)));
-   }catch{bad=1}
+   }catch{malformedPeer=1}
   }
-  return Object.freeze({receipts:Object.freeze(receipts),unavailable:bad});
+  // Keep the original member-level Boolean count for historical reports,
+  // plus the separate bounded source-failure census. Never leak a source
+  // identity, raw bytes, or an arbitrary untrusted source counter.
+  const unavailableSources=Math.min(4,sourceFailures+malformedPeer);
+  return Object.freeze({receipts:Object.freeze(receipts),
+   unavailable:unavailableSources>0?1:0,unavailableSources});
  }catch{return unavailable()}
 }
 export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogin,scope,authenticatePacket,assertCommissioned,liveAdmission,signal,fieldProofTrust,sourcePool,sourceReadTrust,witnessPool,assertWitnessCommissioned,readFieldProofBatch,readReviewedSupplemental,prospectiveTiming}){
@@ -264,13 +276,18 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // every non-FIDS value permitted into the retained Packet B fragment.
    let supplemental=[];
    state.optionalSupplementalReaderUnavailable=proof.reviewedSupplementalFields.length&&!readReviewedSupplemental?1:0;
+   state.optionalSupplementalSourceFailures=state.optionalSupplementalReaderUnavailable;
    if(readReviewedSupplemental&&proof.reviewedSupplementalFields.length){
     try{
      const got=await readReviewedSupplemental({claim,permit:structuredClone(state.permit),fieldNames:[...proof.reviewedSupplementalFields],signal});
      const projected=captureReviewedPreSupplementalRows(got,proof.reviewedSupplementalFields);
      supplemental=projected.receipts;
      state.optionalSupplementalReaderUnavailable=projected.unavailable;
-    }catch{state.optionalSupplementalReaderUnavailable=1}
+     state.optionalSupplementalSourceFailures=projected.unavailableSources;
+    }catch{
+     state.optionalSupplementalReaderUnavailable=1;
+     state.optionalSupplementalSourceFailures=1;
+    }
    }
    let prepared;
    try{
@@ -331,7 +348,9 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // or authorize a second preservation write. Report both states.
    const finish=(status,queueAcknowledged)=>{
     state.finished=true;
-    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0,optionalSupplementalReaderUnavailable:state.optionalSupplementalReaderUnavailable??0};
+    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0,
+     optionalSupplementalReaderUnavailable:state.optionalSupplementalReaderUnavailable??0,
+     optionalSupplementalSourceFailures:state.optionalSupplementalSourceFailures??0};
     Object.defineProperty(result,"privateReceipt",{value:receipt,enumerable:false});
     if(witness)Object.defineProperty(result,"privateWitness",{value:witness,enumerable:false});
     return Object.freeze(result);
@@ -498,7 +517,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     for(const digest of unpinnedSyntheticClaim?incomingDigests:claimDigests)
      seen.add(digest);
    }
-   let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,optionalSupplementalReaderUnavailable=0;const outcomes={};
+   let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,
+    optionalSupplementalReaderUnavailable=0,optionalSupplementalSourceFailures=0;const outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
    for(const claim of privateClaims){
@@ -525,7 +545,14 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     }
     if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
     if(r.queueAcknowledged===true)queueAcknowledged++;
-    if(r.scientificPreVerified===true&&r.optionalSupplementalReaderUnavailable===1)optionalSupplementalReaderUnavailable++;
+    if(r.scientificPreVerified===true){
+     if(r.optionalSupplementalReaderUnavailable===1)optionalSupplementalReaderUnavailable++;
+     // A source count is diagnostic, not a new authorization or a reason
+     // to mark an already verified base PRE as partial. Reject forged
+     // or out-of-bound counts instead of copying untrusted numerics.
+     if(int(r.optionalSupplementalSourceFailures,0,4))
+      optionalSupplementalSourceFailures+=r.optionalSupplementalSourceFailures;
+    }
     if(r.t24WitnessVerified===true)t24WitnessVerified++;
     outcomes[r.status]=(outcomes[r.status]??0)+1;
    }
@@ -535,7 +562,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    const unstartedClaims=selected.claimed-processed;
    for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
-   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
     horizonCounts};
   }finally{/* Every queue operation owns its own DB transaction. */}
  };
@@ -546,7 +573,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    if(pagesPerWake===1)return await onePage(null);
    const seen=new Set(),totals={selected:0,claimed:0,processed:0,verified:0,
     t24WitnessVerified:0,queueAcknowledged:0,verifiedWithoutQueueAck:0,
-    optionalSupplementalReaderUnavailable:0,rejected:0,conflictingMembers:0,
+    optionalSupplementalReaderUnavailable:0,optionalSupplementalSourceFailures:0,
+    rejected:0,conflictingMembers:0,
     unstartedClaims:0},outcomes={},pageStatuses={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    let pagesScanned=0,firstHold=null,mutationUncertain=false;
