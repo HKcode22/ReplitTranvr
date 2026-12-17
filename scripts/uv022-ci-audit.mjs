@@ -24,17 +24,34 @@ export function summarizeUv022CiRuns(input,{headSha}={}){
  }
  const curr=runs.filter(x=>x.headSha===headSha),older=runs.filter(x=>x.headSha!==headSha);
  const failed=x=>["failure","timed_out","action_required"].includes(x.conclusion);
+ // GitHub can rerun a failed or cancelled workflow at the SAME exact
+ // commit. Such older run history must remain visible but must not veto
+ // a newer complete successful run. Run IDs are increasing and never
+ // derived from an arbitrary array order supplied by the REST response.
+ const newest=new Map();
+ for(const x of curr){
+  const old=newest.get(x.name);
+  if(!old||x.id>old.id)newest.set(x.name,x);
+ }
+ const currentHead=[...newest.values()].sort((a,b)=>a.id-b.id);
  // A focused diagnostic success is NOT proof that all three primary
- // offline jobs passed. Only the complete offline workflow can establish
- // the exact-head regression, PG16 contract and complete-main result.
- const allPass=curr.some(x=>x.name==="UV022 offline regression")&&
-  curr.every(x=>x.status==="completed"&&x.conclusion==="success");
+ // offline jobs passed. Only the most recent complete primary workflow
+ // certifies Node, authentic PG16 and full-main on this exact head.
+ const primary=newest.get("UV022 offline regression");
+ const allPass=primary?.status==="completed"&&primary.conclusion==="success"&&
+  currentHead.every(x=>x.status==="completed"&&x.conclusion==="success");
  return Object.freeze({
   schema:"v39.uv022.readonly-ci-audit.v1",headSha,branch,
-  status:curr.some(failed)?"EXACT_HEAD_FAILED":allPass?"EXACT_HEAD_ALL_OBSERVED_SUCCESS":
+  status:currentHead.some(failed)?"EXACT_HEAD_FAILED":allPass?"EXACT_HEAD_ALL_OBSERVED_SUCCESS":
    curr.length?"EXACT_HEAD_PENDING_OR_PARTIAL":"EXACT_HEAD_RUN_UNOBSERVED",
+  // Preserve every returned exact-head run for diagnostics; show the
+  // authoritative newest result per workflow separately and count older
+  // same-SHA runs instead of silently dropping them from the evidence.
   current:Object.freeze(curr.map(x=>Object.freeze({runId:x.id,name:x.name,
    status:x.status,conclusion:x.conclusion}))),
+  newestCurrent:Object.freeze(currentHead.map(x=>Object.freeze({runId:x.id,name:x.name,
+   status:x.status,conclusion:x.conclusion}))),
+  supersededCurrentRunCount:curr.length-currentHead.length,
   stale:Object.freeze({
    pending:older.filter(x=>x.status!=="completed").length,
    cancelled:older.filter(x=>x.conclusion==="cancelled").length,
