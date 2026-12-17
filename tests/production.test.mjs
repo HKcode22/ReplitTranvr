@@ -357,3 +357,57 @@ test("F042/F048/S039: absent durable POST reservation remains readback hold insi
  assert.equal(proofReads,1);assert.equal(providerWrites,0);
  assert.deepEqual(result.outcomes,{DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY:1});
 });
+
+test("F042/F048/S019: POST acquisition isolates a malformed archive slot without issuing a provider GET",async()=>{
+ const {input,trust}=detachedFixture(),clock=db(fixture());
+ let arrayGetters=0,iterators=0,childCheckouts=0,mutation=0;
+ const rows=[null,{input,trust}];
+ Object.defineProperty(rows,"0",{enumerable:true,configurable:true,
+  get(){arrayGetters++;throw Error("forbidden array accessor")}});
+ Object.defineProperty(rows,Symbol.iterator,{configurable:true,
+  get(){iterators++;throw Error("forbidden iterator")}});
+ const sourcePool={connect:async()=>{
+  childCheckouts++;
+  if(childCheckouts===2)throw Error("read-only child clock unavailable");
+  return clock.pool.connect();
+ }};
+ const noWrite={connect:async()=>{mutation++;throw Error("no write authorized")}};
+ const lane=createProductionDetachedPostLane({sourcePool,reviewPool:noWrite,
+  reservePool:{connect:async()=>{mutation++;throw Error("no reservation authorized")}},
+  credential:"offline-only",assertCommissioned:async()=>true,
+  liveAdmission:async()=>true,recordOutcomeOnce:async()=>{mutation++;throw Error("no outcome")},
+  signal:new AbortController().signal,intervalMs:100,limit:3,parallelism:1,
+  githubRunId:input.githubRunId,readReviewedRoutes:async()=>rows});
+ const out=await lane.tick();
+ assert.equal(out.selected,2);
+ assert.equal(out.rejected,1);
+ assert.equal(out.processed,1,"valid signed peer still reaches one bounded child preflight");
+ assert.equal(out.status,"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(arrayGetters,0);assert.equal(iterators,0);
+ assert.equal(mutation,0);assert.equal(childCheckouts,2);
+});
+test("F042/F048/S039: read-only POST recovery preserves healthy signed peers despite a hostile nested route",async()=>{
+ const {input,trust}=detachedFixture(),clock=db(fixture("SOURCE"));
+ let forbiddenGetter=0,reads=0,mutations=0;
+ const hostile={input:{route:{},wire:{}},trust:{}};
+ Object.defineProperty(hostile.input.route,"postDispatchEarliestUtc",{
+  enumerable:true,get(){forbiddenGetter++;throw Error("no GET")}});
+ const rows=[hostile,{input,trust}];
+ const sourcePool={connect:async()=>{
+  reads++;
+  if(reads===2)throw Error("scoped readback unavailable");
+  return clock.pool.connect();
+ }};
+ const lane=createProductionDetachedPostRecoveryLane({sourcePool,
+  readReviewedRoutes:async()=>rows,assertCommissioned:async()=>true,
+  signal:new AbortController().signal,intervalMs:100,limit:3});
+ const out=await lane.tick();
+ assert.equal(out.selected,2);
+ assert.equal(out.rejected,1,"invalid nested route is one scoped rejected peer");
+ assert.equal(out.processed,1,"healthy signed route still receives one readback");
+ assert.equal(out.status,"POST_RECOVERY_PARTIAL_READBACK");
+ assert.equal(forbiddenGetter,0);
+ assert.equal(reads,2);
+ assert.equal(out.providerCalls,0);assert.equal(out.databaseWrites,0);
+ assert.equal(mutations,0);
+});

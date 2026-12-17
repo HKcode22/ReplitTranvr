@@ -161,3 +161,73 @@ export function snapshotReviewedSupplementalScope(claim,permit){
   return Object.freeze(out);
  }catch{return null}
 }
+
+// A protected route archive can contain independently signed good POST
+// routes alongside a malformed/missing peer. Snapshot the *entire selected
+// page* before any asynchronous reservation, producer or recovery I/O.
+// Never invoke array iterators, getters, hidden metadata or Proxy reads.
+// Source identity and signed approval still belong to detachedBinding;
+// this merely freezes the review page and locally counts invalid entries.
+export function snapshotReviewedPostRouteRows(raw,limit){
+ try{
+  if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
+   !Number.isSafeInteger(limit)||limit<1||limit>96)return null;
+  const length=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  if(!Number.isSafeInteger(length)||length<0||length>limit)return null;
+  const snapshot=(x,depth,state)=>{
+   if(++state.nodes>2048||depth>16)throw Error("POST_ROUTE_SNAPSHOT_LIMIT");
+   if(x===null||x===undefined||typeof x==="string"&&x.length<=262144||
+    typeof x==="boolean"||typeof x==="number"&&Number.isFinite(x))return x;
+   if(!x||typeof x!=="object")throw Error("POST_ROUTE_SNAPSHOT_TYPE");
+   const array=Array.isArray(x),proto=Object.getPrototypeOf(x);
+   if(!(array?proto===Array.prototype:[Object.prototype,null].includes(proto))||
+    state.stack.has(x))throw Error("POST_ROUTE_SNAPSHOT_OBJECT");
+   const d=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(d);
+   if(keys.length>256)throw Error("POST_ROUTE_SNAPSHOT_KEYS");
+   state.stack.add(x);
+   try{
+    if(array){
+     const n=d.length?.value;
+     if(!Number.isSafeInteger(n)||n<0||n>255||keys.length!==n+1)
+      throw Error("POST_ROUTE_SNAPSHOT_ARRAY");
+     const a=[];
+     for(let i=0;i<n;i++){
+      const item=d[String(i)];
+      if(!item?.enumerable||!Object.hasOwn(item,"value"))
+       throw Error("POST_ROUTE_SNAPSHOT_ARRAY");
+      a.push(snapshot(item.value,depth+1,state));
+     }
+     return Object.freeze(a);
+    }
+    const out=Object.create(null);
+    for(const key of keys){
+     const v=d[key];
+     if(typeof key!=="string"||["__proto__","constructor","prototype"].includes(key)||
+      !v?.enumerable||!Object.hasOwn(v,"value"))
+      throw Error("POST_ROUTE_SNAPSHOT_OBJECT");
+     out[key]=snapshot(v.value,depth+1,state);
+    }
+    return Object.freeze(out);
+   }finally{state.stack.delete(x)}
+  };
+  const entries=[];let rejected=0;
+  for(let i=0;i<length;i++){
+   try{
+    const slot=Object.getOwnPropertyDescriptor(raw,String(i));
+    if(!slot?.enumerable||!Object.hasOwn(slot,"value"))throw Error("POST_ROUTE_SLOT");
+    const entry=slot.value;
+    if(!entry||typeof entry!=="object"||Array.isArray(entry)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(entry)))
+     throw Error("POST_ROUTE_ENTRY");
+    const d=Object.getOwnPropertyDescriptors(entry),names=Reflect.ownKeys(d);
+    if(names.length!==2||!["input","trust"].every(k=>
+     d[k]?.enumerable===true&&Object.hasOwn(d[k],"value")))
+     throw Error("POST_ROUTE_ENTRY_SCOPE");
+    const state={nodes:0,stack:new Set()};
+    entries.push(Object.freeze({input:snapshot(d.input.value,0,state),
+     trust:snapshot(d.trust.value,0,state)}));
+   }catch{rejected++}
+  }
+  return Object.freeze({selected:length,rejected,entries:Object.freeze(entries)});
+ }catch{return null}
+}

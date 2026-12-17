@@ -9,6 +9,7 @@ import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
+import {snapshotReviewedPostRouteRows} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient} from "./roles.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
@@ -1419,13 +1420,14 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
    let rows;
    try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...handled.keys()],signal})}catch{return empty(signal.aborted?"COLLECTION_STOPPED":"POST_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return empty("COLLECTION_STOPPED");
-   if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_SELECTION_INVALID");
+   const page=snapshotReviewedPostRouteRows(rows,limit);
+   if(!page)return empty("POST_SELECTION_INVALID");
    const eligible=new Map(),conflicts=new Set();
-   let rejected=0,duplicate=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
-   for(const entry of rows){
+   let rejected=page.rejected,duplicate=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
+   for(const entry of page.entries){
     let input,trust,z;
     try{
-     input=structuredClone(entry.input);trust=structuredClone(entry.trust);
+     input=entry.input;trust=entry.trust;
      if(input.githubRunId!==githubRunId)fail("DETACHED_RUN_ID");
      const end=utc(input.route.postDispatchHardLatestUtc),start=utc(input.route.postDispatchEarliestUtc);
      if(end<=now){expired++;continue}
@@ -1491,7 +1493,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(detachedPostOutcomeNeedsReconciliation(key))uncertain=true;
     }
    }
-   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rows.length?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,captured,recoveredCaptures,rejected,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rejected||conflicts.size?"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":page.selected?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:page.selected,processed,captured,recoveredCaptures,rejected,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
   }finally{running=false}
  }});
 }
@@ -1515,17 +1517,19 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    for(const [id,end] of observed)if(end<=now)observed.delete(id);
    let rows;try{rows=await readReviewedRoutes({limit,observedAtUtc:new Date(now).toISOString(),excludeRequestSha256s:[...observed.keys()],signal})}catch{return empty(signal.aborted?"COLLECTION_STOPPED":"POST_RECOVERY_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return empty("COLLECTION_STOPPED");
-   if(!Array.isArray(rows)||rows.length>limit||Array.from(rows).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return empty("POST_RECOVERY_SELECTION_INVALID");
-   const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=rows.length;result.duplicate=0;
+   const page=snapshotReviewedPostRouteRows(rows,limit);
+   if(!page)return empty("POST_RECOVERY_SELECTION_INVALID");
+   const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=page.selected;
+   result.rejected=page.rejected;result.duplicate=0;
    let nextReviewedDueAtMs=null;
    result.pendingReadback=0;
    // Authenticate every candidate, including its original run identity,
    // before reading ledger or original bytes. Conflicting reviewed contexts
    // are never resolved by first-wins. Invalid peers do not block valid ones.
    const candidates=new Map(),conflicts=new Set();
-   for(const entry of rows){
+   for(const entry of page.entries){
     try{
-     const input=structuredClone(entry.input),trust=structuredClone(entry.trust),z=detachedBinding(input,trust,now,true),id=z.p.physicalRequestSha256;
+     const input=entry.input,trust=entry.trust,z=detachedBinding(input,trust,now,true),id=z.p.physicalRequestSha256;
      if(observed.has(id)){continue}
      if(conflicts.has(id)){result.rejected++;continue}
      if(candidates.has(id)){
@@ -1574,7 +1578,7 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
     // precise wake hint, not an error/incident or false empty report.
     result.status="POST_RECOVERY_AWAITING_DUE";
    }
-   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&!rows.length)result.status="NO_DUE_WORK";
+   else if(result.status==="POST_RECOVERY_TICK_COMPLETE"&&!page.selected)result.status="NO_DUE_WORK";
    if(nextReviewedDueAtMs!==null)
     result.nextWakeMs=Math.max(1,nextReviewedDueAtMs-now);
    return result;
