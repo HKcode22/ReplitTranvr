@@ -284,10 +284,31 @@ const snapshotPreSourceDraft=draft=>{
     temporaryFields:Object.freeze(frozen)});
  }catch{return null}
 };
+// An optional producer cannot override the iterable protocol or supply an
+// accessor-backed array slot that vetoes authenticated base FIDS PRE. Copy
+// only own data-index descriptors; an unsafe optional peer is locally absent.
+// No independent rights/cutoff approval is minted by this defensive snapshot.
+const snapshotOptionalSelection=raw=>{
+ try{
+  if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype)return [];
+  const len=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  if(!Number.isSafeInteger(len)||len<0||len>512)return [];
+  const selected=[];
+  for(let i=0;i<len;i++){
+   try{
+    const d=Object.getOwnPropertyDescriptor(raw,String(i));
+    if(!d?.enumerable||!Object.hasOwn(d,"value"))continue;
+    const row=snapshotOptionalObservation(d.value);
+    if(row)selected.push(row);
+   }catch{/* One optional peer is not authority over independent FIDS. */}
+  }
+  return selected;
+ }catch{return []}
+};
 export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cutoffUtc,issuedAtUtc,sourceDraft,sourceRecordId,supplemental=[]}){
  const t=utcMs(selectedNativeTUtc),cutoff=utcMs(cutoffUtc),issued=utcMs(issuedAtUtc);
  sourceDraft=snapshotPreSourceDraft(sourceDraft);
- if(typeof memberKey!=="string"||!memberKey||!Object.hasOwn(offsets,horizon)||t===null||cutoff===null||issued===null||t-cutoff!==offsets[horizon]||issued>=cutoff||!sourceDraft||sourceDraft.memberKey!==memberKey||!["MATCHED_TEMPORARY_FIELD_DRAFT","MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT"].includes(sourceDraft.status)||!sha.test(sourceRecordId??"")||!Array.isArray(supplemental)||supplemental.length>512)throw Error("PRE_SELECTED_SOURCE_SCOPE");
+ if(typeof memberKey!=="string"||!memberKey||!Object.hasOwn(offsets,horizon)||t===null||cutoff===null||issued===null||t-cutoff!==offsets[horizon]||issued>=cutoff||!sourceDraft||sourceDraft.memberKey!==memberKey||!["MATCHED_TEMPORARY_FIELD_DRAFT","MATCHED_CONDITIONAL_TEMPORARY_FIELD_DRAFT"].includes(sourceDraft.status)||!sha.test(sourceRecordId??""))throw Error("PRE_SELECTED_SOURCE_SCOPE");
  const candidates=new Map(FEATURE_NAMES.map(name=>[name,[]])),diagnostics={};
  for(const field of fidsNames){
   const e=sourceDraft.temporaryFields?.[field];
@@ -303,9 +324,7 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   if(!scalar(value)||value===null){diagnostics[field]="SOURCE_VALUE_MISSING";continue;}
   candidates.get(field).push({value,source:"AERODATABOX_FIDS",sourceVersion:sourceRecordId,at:e.availableMs});
  }
- for(const candidate of supplemental){
-  const x=snapshotOptionalObservation(candidate);
-  if(!x)continue;
+ for(const x of snapshotOptionalSelection(supplemental)){
   const field=x.field;
   if(!FEATURE_NAMES.includes(field)||fidsNames.includes(field))continue;
   if(x.memberKey!==memberKey||x.source!==PRE_FEATURE_SOURCES[field]||typeof x.sourceRecordId!=="string"||x.sourceRecordId.length<5||x.sourceRecordId.length>200||!scalar(x.value)){diagnostics[field]="SOURCE_SCOPE_INVALID";continue;}
