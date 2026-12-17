@@ -41,3 +41,6 @@ Customer decision question: can an agency advisor use bounded *verified* warning
 - Canonical original tier/S register stays in UV022. Pilot [SCIENTIFIC_RISKS.md](SCIENTIFIC_RISKS.md) is the small current risk map; do not import 40 engineering failure ledgers just to run a basic model.
 
 **Status:** historical research experiments only; no independently accepted predictive/serving or customer-authorized booking integration.
+
+## Coverage abstention
+Newly trained model artifacts record **training-only** support counts for carrier, origin, destination and route. If a requested flight is unseen or below the configured evidence threshold, the preview returns `NO_ESTIMATE_OUT_OF_DOMAIN`, not a misleading low risk. Earlier downloaded weights may lack support metadata: they are marked `LEGACY_MODEL_SUPPORT_NOT_RECORDED`, never customer-approved. This does not replace an independent geography, airline/codeshare or booking-eligibility check.

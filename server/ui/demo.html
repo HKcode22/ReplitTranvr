@@ -43,10 +43,10 @@ get('form').addEventListener('submit',async event=>{
  const response=await fetch('/score',{method:'POST',headers:{'content-type':'application/json',...(get('secret').value?{'authorization':'Bearer '+get('secret').value}:{})},body:JSON.stringify(body)});
  const data=await response.json();
  if(!response.ok)throw new Error(data.error||'Request failed');
- get('score').textContent=(data.riskProbability*100).toFixed(1)+'% · '+data.riskBand+' (historical proxy)';
+ get('score').textContent=data.riskProbability===null?'No estimate: insufficient historical coverage':(data.riskProbability*100).toFixed(1)+'% · '+data.riskBand+' (historical proxy)';
  get('details').textContent='Readiness: '+data.readiness+'\nAction: '+data.alert+'\nWaiver: '+data.policy.airlineWaiver+
  '\nTicket: '+data.policy.crossAirline+'\nChange cost: '+data.policy.changeCost+
- '\nCorporate policy: '+data.policy.corporatePolicy+'\n'+data.limitations;
+ '\nCorporate policy: '+data.policy.corporatePolicy+'\nData coverage: '+data.applicability.status+'\n'+data.limitations;
  }catch(error){get('score').textContent='Unable to score';get('details').textContent=String(error.message);}
 });
 </script></body></html>

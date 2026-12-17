@@ -23,6 +23,19 @@ const {assignment,boundaries}=datePartitions(rows,{trainThrough,validationThroug
 const partitions={train:[],validation:[],test:[]};
 for(const row of rows)partitions[assignment.get(row.flightDate)].push(row);
 if(partitions.validation.length<2||partitions.train.length<20)throw new Error('Insufficient sampled rows: use more input months or higher --sample');
+// Training-only support counts for OOD abstention; never read validation/test
+// to decide feature-domain acceptance or silently classify unseen routes as low risk.
+const support={carrier:{},origin:{},dest:{},route:{}};
+for(const row of partitions.train){
+ for(const token of row.tokens){
+  const cut=token.indexOf(':');if(cut<0)continue;
+  const k=token.slice(0,cut),v=token.slice(cut+1);
+  if(Object.prototype.hasOwnProperty.call(support,k)){
+   support[k][v]=(support[k][v]||0)+1;
+  }
+ }
+}
+const minimumSupport={carrier:50,origin:25,dest:25,route:10};
 const weights=fit(partitions.train);
 const train=evaluate(partitions.train,weights);
 const validation=evaluate(partitions.validation,weights);
@@ -56,11 +69,11 @@ const manifest={
   validation:{rows:partitions.validation.length,positives:partitions.validation.reduce((s,x)=>s+x.label,0)},
   test:unseal?{rows:partitions.test.length,positives:partitions.test.reduce((s,x)=>s+x.label,0)}:{rows:partitions.test.length,positives:'SEALED'}
  },
- audit,sources,modelCodeSha:process.env.GITHUB_SHA||null, scientificAudit:scientific,metrics:{train,validation,naiveBaseline:naive,comparison},
+ audit,sources,trainingSupportPolicy:minimumSupport,trainingSupportCounts:Object.fromEntries(Object.entries(support).map(([k,v])=>[k,Object.keys(v).length])),modelCodeSha:process.env.GITHUB_SHA||null, scientificAudit:scientific,metrics:{train,validation,naiveBaseline:naive,comparison},
  sealedTest:!unseal,
  ...(unseal?{test:evaluate(partitions.test,weights)}:{test:'NOT EVALUATED; reserved for declared final assessment'})
 };
 mkdirSync(out,{recursive:true});
-writeFileSync(join(out,'model.json'),JSON.stringify({schema:MODEL_SCHEMA,dimensions:DIMENSIONS,weights},null,0));
+writeFileSync(join(out,'model.json'),JSON.stringify({schema:MODEL_SCHEMA,dimensions:DIMENSIONS,weights,support,minimumSupport},null,0));
 writeFileSync(join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
 console.log(JSON.stringify({out:resolve(out),audit,counts:manifest.partitionCounts,validation,naiveBaseline:naive,comparison,calibration:scientific.calibration,dayBlockBrier:scientific.dayBlockBrier, sealedTest:!unseal},null,2));

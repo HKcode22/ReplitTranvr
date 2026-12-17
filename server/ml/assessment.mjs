@@ -6,18 +6,33 @@ export function assessFlight(model,flight) {
     throw new Error('Incompatible pilot model');
   const r=normalizeFlight(flight);
   if(!r)throw new Error('Missing or invalid predeparture scheduled flight fields');
-  const p=probability(model.weights,r.tokens);
+  const applicability=[];
+  if(model.support&&model.minimumSupport){
+    for(const key of ['carrier','origin','dest','route']){
+      const tok=r.tokens.find(t=>t.startsWith(key+':'));
+      const item=tok?tok.slice(key.length+1):'';
+      const count=model.support?.[key]?.[item]??0;
+      if(count<(model.minimumSupport[key]??1))
+        applicability.push({dimension:key,support:count,required:model.minimumSupport[key]});
+    }
+  }
+  const inDomain=applicability.length===0;
+  const p=inDomain?probability(model.weights,r.tokens):null;
   // Waiver eligibility is never established by a local checkbox or a client assertion.
   const original=String(flight.Reporting_Airline || flight.OperatingCarrier || '').toUpperCase();
   const replacement=String(flight.proposedCarrier || original).toUpperCase();
   const crossAirline=original!==replacement;
   return {
     schema:MODEL_SCHEMA,flightDate:r.flightDate,
-    riskProbability:Math.round(p*10000)/10000,
-    riskBand:p>=0.55?'RESEARCH_HIGH':p>=0.35?'RESEARCH_ELEVATED':'RESEARCH_LOWER',
+    riskProbability:p===null?null:Math.round(p*10000)/10000,
+    riskBand:p===null?'NO_ESTIMATE_OUT_OF_DOMAIN':p>=0.55?'RESEARCH_HIGH':p>=0.35?'RESEARCH_ELEVATED':'RESEARCH_LOWER',
+    applicability:model.support?{
+      status:inDomain?'TRAINING_DOMAIN_SUPPORTED':'INSUFFICIENT_TRAINING_SUPPORT',
+      unsupported:applicability
+    }:{status:'LEGACY_MODEL_SUPPORT_NOT_RECORDED',unsupported:[]},
     // An exploratory threshold is not customer alert authorization.
     advisorReviewSuggested:false,
-    researchReviewCandidate:p>=0.35,
+    researchReviewCandidate:p!==null&&p>=0.35,
     readiness:'EXPERIMENT_ONLY_NO_LIVE_ALERTS',
     alert:'Human advisor review only; no autonomous rebooking',
     limitations:'Historical US domestic static-schedule proxy; NOT live flight status, T-6h forecast or customer-calibrated risk',

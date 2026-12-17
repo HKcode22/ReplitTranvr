@@ -54,3 +54,18 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   assert.equal(waiverRejected.status,400);
  }finally{clearTimeout(timeout);proc.kill();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('newly trained coverage metadata abstains on unsupported carrier and route rather than false low risk',()=>{
+ const supported={...mock,support:{
+  carrier:{AA:700},origin:{STL:350},dest:{BOS:550},route:{'STL-BOS':180}
+ },minimumSupport:{carrier:50,origin:25,dest:25,route:10}};
+ const known=assessFlight(supported,flight);
+ assert.equal(known.applicability.status,'TRAINING_DOMAIN_SUPPORTED');
+ assert.equal(known.riskProbability,0.5);
+ const unknown=assessFlight(supported,{...flight,Reporting_Airline:'XX',Origin:'ZZZ',Dest:'YYY'});
+ assert.equal(unknown.riskProbability,null);
+ assert.equal(unknown.riskBand,'NO_ESTIMATE_OUT_OF_DOMAIN');
+ assert.equal(unknown.advisorReviewSuggested,false);
+ assert.equal(unknown.applicability.status,'INSUFFICIENT_TRAINING_SUPPORT');
+ assert.ok(unknown.applicability.unsupported.length>=3);
+});
