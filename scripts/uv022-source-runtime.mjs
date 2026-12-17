@@ -24,7 +24,21 @@ export const protectedStoredSourceHostApproved=env=>!!env&&env.GITHUB_ACTIONS===
 
 // A 204 is truthful missing provider content only after an acknowledged
 // immutable operational receipt. No synthetic success and no replay.
-export const isAcknowledgedSourceNoContent=x=>x?.status==="PROVIDER_NO_CONTENT"&&x.httpStatus===204&&x.outcomeAcknowledged===true&&x.originalVerified===false;
+export const isAcknowledgedSourceNoContent=x=>{
+ // A missing original must be an acknowledged, exact, own-data receipt.
+ // Inherited fields, hidden aliases and getters cannot set the existing
+ // GitHub source_no_content output and therefore bypass PRE verification.
+ if(!x||typeof x!=="object"||Array.isArray(x)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(x)))return false;
+ const fields=["status","httpStatus","outcomeAcknowledged","originalVerified"],v={};
+ for(const key of fields){
+  const d=Object.getOwnPropertyDescriptor(x,key);
+  if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return false;
+  v[key]=d.value;
+ }
+ return v.status==="PROVIDER_NO_CONTENT"&&v.httpStatus===204&&
+  v.outcomeAcknowledged===true&&v.originalVerified===false;
+};
 export async function runUv022StoredSourceChild(env,gate){
  need(env===process.env&&gate?.stored===true&&protectedStoredSourceHostApproved(env),"PROTECTED_MAIN_REQUIRED");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim()===env.GITHUB_SHA,"EXECUTABLE_DRIFT");
