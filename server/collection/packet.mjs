@@ -212,13 +212,21 @@ export async function persistCanonicalPreInTransaction(c,{policy,scope,features,
  if(preparedFragment)need(draft.packetSha256===preparedFragment.packetSha256,"PREPARED_FRAGMENT_DRIFT");
  const id=await insertSnapshot(c);
  need(snapshotId(id),"SNAPSHOT_INSERT");
- const s=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,features_json,population_member_id IS NOT NULL AS has_member FROM clean.flight_snapshots WHERE id=$1::bigint",[id]));
+ const s=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,features_json,missingness_flags,population_member_id IS NOT NULL AS has_member FROM clean.flight_snapshots WHERE id=$1::bigint",[id]));
  need(s.id===id&&s.flight_instance_id===scope.flightInstanceId&&s.horizon===scope.horizon&&s.prediction_state==="PRE_DEPARTURE"&&s.population_query_id===scope.populationQueryId&&s.fids_response_hash===scope.sourceResponseSha256&&dbIso(s.selected_t_milestone_utc)===scope.selectedNativeTUtc&&s.selected_t_version===scope.selectedTVersion&&dbIso(s.prediction_cutoff_utc)===scope.cutoffUtc&&s.frame_hash===scope.frameSha256&&s.config_hash===scope.configSha256&&s.has_member===true,"SNAPSHOT_BINDING");
  // The PRE snapshot and derived fragment must represent the same selected
  // as-of fields. Compare the existing snapshot representation, not another
  // feature dictionary or copy of the raw provider response.
  const sortFields=xs=>xs.slice().sort((a,b)=>a.name.localeCompare(b.name));
  need(Array.isArray(s.features_json)&&s.features_json.every(x=>exact(x,["name","value"]))&&canonicalResearchBytes(sortFields(s.features_json))===canonicalResearchBytes(sortFields(features.map(x=>({name:x.featureName,value:x.value??null})))),"SNAPSHOT_FEATURE_DRIFT");
+ // Do not persist even a lawful Packet B candidate if its associated
+ // operational snapshot already misstates a selected field as present or
+ // missing. Compare on the SAME existing V0088 transaction before calling
+ // the Phase7 fragment writer, not only after the irreversible COMMIT.
+ const expectedMissingness=Object.fromEntries(features.map(f=>
+  [f.featureName,f.value===null||f.value===undefined?"missing":null]));
+ need(researchDigest(s.missingness_flags)===researchDigest(expectedMissingness),
+  "SNAPSHOT_MISSINGNESS_DRIFT");
  const row=draft.packet.rows[0],r=policy.review;
  const z=one(await c.query("SELECT group_id::text AS group_id,expires_at_utc FROM phase7_private.persist_bound_pre_fragment_v39($1,$2,$3::bigint,$4::uuid,$5::uuid,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13::timestamptz,$14,$15::timestamptz)",[r.manifestSha256,scope.queryDigestSha256,id,randomUUID(),row.releaseRowId,r.contractSha256,r.profileSha256,r.rightsSha256,policy.reviewSha256,Buffer.from(draft.bytes),draft.packetSha256,scope.issuedAtUtc,scope.sourceExpiresAtUtc,r.mappingHours,r.researchExpiryUtc]));
  const end=dbClock(z.expires_at_utc);
