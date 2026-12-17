@@ -788,3 +788,32 @@ test("F048/S019: due request identity is immutable across asynchronous paid SOUR
  assert.deepEqual(observed,["q-first","q-second"]);
  assert.equal(r.non200HttpStatusCounts[204],2);
 });
+
+test("F048/C009: hostile proxy selection cannot turn pre-reservation validation into a paid execution",async()=>{
+ let writes=0;
+ const bad=new Proxy({opportunityId:"q1"},{
+  getPrototypeOf(){throw Error("revoked db row")},
+  ownKeys(){throw Error("never enumerate")}
+ });
+ const r=await collectionTick({
+  readDueOriginals:async()=>[bad],
+  runOriginalOnce:async()=>{writes++;return {status:"PROVIDER_NO_CONTENT"}}
+ },{limit:1,parallelism:1,signal:signal()});
+ assert.equal(r.status,"DUE_SELECTION_INVALID_NO_REPLAY");
+ assert.equal(r.processed,0);
+ assert.equal(writes,0);
+});
+test("F026/F048: source selection snapshot preserves authenticated branded binding references, not copied objects",async()=>{
+ const brand={opaqueAuthenticatedBinding:true},rows=[
+  {opportunityId:"q1",binding:brand,maxResponseAndPersistSeconds:30,reviewNotAfterMs:1800000000}
+ ];
+ let observed;
+ const r=await collectionTick({
+  readDueOriginals:async()=>rows,
+  runOriginalOnce:async row=>{observed=row;return {status:"PROVIDER_NO_CONTENT",httpStatus:204,providerResponseObserved:true,outcomeAcknowledged:true}}
+ },{limit:1,parallelism:1,signal:signal()});
+ assert.equal(r.status,"COLLECTION_TICK_COMPLETE");
+ assert.notStrictEqual(observed,rows[0]);
+ assert.strictEqual(observed.binding,brand);
+ assert.equal(Object.isFrozen(observed),true);
+});

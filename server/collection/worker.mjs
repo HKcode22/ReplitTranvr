@@ -161,7 +161,8 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  try{rows=await port.readDueOriginals(limit)}catch{return signal.aborted?stopped():{status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
  // Cancellation during read-only selection is not an attempted original.
  if(signal.aborted)return stopped();
- const captured=snapshotSourceDueRows(rows,limit);
+ // A revoked/hostile Proxy is not a valid due set; no paid operation starts.
+ let captured;try{captured=snapshotSourceDueRows(rows,limit)}catch{captured=null}
  if(!captured)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
  rows=captured;
  const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0,preAdmissionHolds=0;
