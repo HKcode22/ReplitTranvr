@@ -545,6 +545,10 @@ test("S040: continuous private expiry never runs without an independently verifi
 test("S040: clean primary readback enables private expiry only after the primary tick finishes",async()=>{
  const stop=new AbortController(),seen=[];let primaryRelease,markPrivateStarted,privateCalls=0,primaryTicks=0;
  const primaryGate=new Promise(resolve=>{primaryRelease=resolve});
+ // PRIVATE now awaits the very same in-flight PRIMARY receipt instead of
+ // polling a false hold. Release the controlled PRIMARY actor independently:
+ // a private "skipped" callback would be a deadlock after that repair.
+ setImmediate(()=>primaryRelease());
  const privateStarted=new Promise(resolve=>{markPrivateStarted=resolve});
  const full={status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
  const out=await runCollectorLanes({signal:stop.signal,
@@ -555,13 +559,65 @@ test("S040: clean primary readback enables private expiry only after the primary
    PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
   },
   report:(name,v)=>{
-   if(name==="PRIVATE_RETENTION"&&v.status==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD")primaryRelease();
    if(name==="PRIMARY_RETENTION"&&v.status==="NO_DUE_WORK")seen.push("primary");
    if(name==="PRIVATE_RETENTION"&&v.status==="NO_DUE_WORK")stop.abort();
   }});
  assert.equal(privateCalls,1);
  assert.deepEqual(seen,["primary","private"]);
  assert.equal(out.PRIVATE_RETENTION.status,"LANE_STOPPED");
+});
+
+test("S040/C009: equal-cadence private expiry waits for one independently verified PRIMARY, even when configured first",async()=>{
+ const stop=new AbortController(),events=[],clean={
+  status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,
+  invalid:0,deletionStopUnresolved:false
+ };
+ let primary=0,privateWrites=0,primaryFinished=false,overlap=false;
+ const result=await runCollectorLanes({
+  signal:stop.signal,
+  // The previous independent polling loops could continually miss this
+  // proof window and never perform PRIVATE deletion.
+  lanes:{
+   PRIVATE_RETENTION:{intervalMs:10,tick:async()=>{
+    privateWrites++;if(!primaryFinished)overlap=true;
+    stop.abort();return clean;
+   }},
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{
+    primary++;await new Promise(resolve=>setImmediate(resolve));
+    primaryFinished=true;return clean;
+   }}
+  },
+  wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
+  report:(name,r)=>events.push([name,r.status])
+ });
+ assert.equal(primary,1,"the same verified bounded PRIMARY census is reused, never re-queried");
+ assert.equal(privateWrites,1,"private makes bounded progress without racing repeated cadence misses");
+ assert.equal(overlap,false,"private cannot run before independent primary readback");
+ assert.ok(events.some(([name,status])=>name==="PRIMARY_RETENTION"&&status==="NO_DUE_WORK"));
+ assert.ok(events.some(([name,status])=>name==="PRIVATE_RETENTION"&&status==="NO_DUE_WORK"));
+ assert.equal(result.PRIVATE_RETENTION.status,"LANE_STOPPED");
+});
+
+test("S040/C009: a failed primary census releases a waiting private actor without unauthorized deletion",async()=>{
+ const stop=new AbortController(),events=[];let privateWrites=0;
+ const result=await runCollectorLanes({
+  signal:stop.signal,
+  lanes:{
+   PRIVATE_RETENTION:{intervalMs:5,tick:async()=>{privateWrites++;return {status:"NO_DUE_WORK"}}},
+   PRIMARY_RETENTION:{intervalMs:5,tick:async()=>{
+    await new Promise(resolve=>setImmediate(resolve));
+    return {status:"NO_DUE_WORK",dueCount:0}; // Missing required bounded proof
+   }}
+  },
+  wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
+  report:(name,r)=>{events.push([name,r.status]);
+   if(name==="PRIVATE_RETENTION")stop.abort();
+  }
+ });
+ assert.equal(privateWrites,0);
+ assert.ok(events.some(([n,s])=>n==="PRIVATE_RETENTION"&&s==="PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD"));
+ assert.ok(events.some(([n,s])=>n==="PRIMARY_RETENTION"&&s==="PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"));
+ assert.equal(result.PRIVATE_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
 
 test("S040: continuous primary and private expiry cannot overlap or reuse a prior clean primary readback",async()=>{
