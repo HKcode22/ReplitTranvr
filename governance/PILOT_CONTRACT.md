@@ -22,6 +22,9 @@ Binary y=1 when the BTS record reports **Cancelled=1 OR DepDel15=1** (gate depar
 - Every trained model and input-data manifest must be versioned together; do not label a new artifact as an adopted 7B-UV release without a separate approval.
 - No artificial label creation. Synthetic rows may prove executable tests only and must never appear in reported customer accuracy.
 
+## Scientific-risk register
+[SCIENTIFIC_RISKS.md](SCIENTIFIC_RISKS.md) maps the pilot's leakage, calibration, representation/selection bias, drift, false-alert, retention and scope risks to executable checks without importing the large UV022 TIERS machinery.
+
 ## Data source and latest-month policy
 - Official BTS flight-level source: https://transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=b0-gvzr&gnoyr_VQ=FGJ
 - Official direct monthly archives: https://transtats.bts.gov/PREZIP/

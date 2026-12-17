@@ -1,0 +1,18 @@
+# Pilot scientific risks — small, inspectable crosswalk
+
+This is a focused pilot extension of Phase 5B's simplicity philosophy and Phase 7B's science; it is NOT a copy of the UV022 F/I/T/C/S ledgers, Packet A/B, the 31-day signed plan, or C+D orchestration. The pilot has one [contract](PILOT_CONTRACT.md), this risk inventory, one [source-parity audit](FEATURE_PARITY.md) and one [delivery plan](DELIVERY.md).
+
+| Risk | Actual engineering safeguard | Evidence still needed |
+|---|---|---|
+| Hindsight and leakage | Frozen static input allowlist, date-group chronological partitions, no outcome fields as predictors | True as-of snapshots and issue clocks before any six-hour claim |
+| False labels and censoring | Unknown cancellation never becomes known negative; count rejected and missing rows; distinguish cancellations from departure delay | Independently validated live outcome and cutoff |
+| Unreliable probability | Validation Brier/log loss vs naive prevalence baseline and calibration bins | Independent later-cohort calibration before customer risk statements |
+| Poor alert precision and recall | Threshold tradeoff tables with false alarms and misses; thresholds labelled hypothetical | Cost of missed alerts vs advisor interruptions and fixed customer policy |
+| Time and cohort selection bias | Monthly drift, date-block Brier uncertainty, chronological protected test | Further seasons, rare carriers and prospective distribution shift |
+| Reporting/coverage bias | Carrier, origin, destination and route subgroup error audits (minimum support) | Evaluate exclusion of small airlines, international, corporate-travel population |
+| Wrong scientific outcome | Exact BTS composite target plus documented UV022 16-feature mismatch | No pooling with original study or physical gate-out claims |
+| Incorrect storage and rights | Official file hashes, code SHA, 7-day CI model artifact, no customer data or DB writes | Owner-managed persistent registry and customer-specific source rights |
+| Failure cascades and CI overload | Small standalone JS classifier, no paid workers/DB, isolated CI checks | Keep tests scoped and do not add a new queue/system until live requirements justify |
+| Unprovable customer benefit | Advisor-only preview; waiver, fare, GDS and booking states always unverified | Timestamped approved real feed, 4–5 opt-in shadow flights and workflow comparison |
+
+Status: **HISTORICAL RESEARCH BASELINE, NOT VALIDATED CUSTOMER ALERT SYSTEM**. Regression pass, AUC or sample count alone must never promote this status. Maintain existing pilot risk register instead of creating new tier families; consult original Phase 5B S008/S009/S011/S012/S014/S024/S026 ideas as design references only.

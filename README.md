@@ -9,7 +9,7 @@ For a **scheduled US domestic flight**, estimate the historical risk of **cancel
 **Exact monthly download directory**: [BTS PREZIP](https://transtats.bts.gov/PREZIP/).
 First successful baseline trained on June–September 2026. **October 2026 was released by BTS on December 15, 2026**, so the current training workflow now also downloads October. This is historical monthly data, not real-time flight status.
 
-**Read one governing hub**: [governance/README.md](governance/README.md). [Pilot task/rights/science](governance/PILOT_CONTRACT.md) · [Original 16-feature gap analysis](governance/FEATURE_PARITY.md) · [Advisor shadow pilot](governance/DELIVERY.md). Applicable Phase 5B/Phase 7B simplicity and scientific principles are **adapted here**, not wholesale duplicated. Historical UV022 Packet A/B and the C+D production architecture do not apply to this file-only training prototype.
+**Read one governing hub**: [governance/README.md](governance/README.md). [Pilot task/rights/science](governance/PILOT_CONTRACT.md) · [Original 16-feature gap analysis](governance/FEATURE_PARITY.md) · [Advisor shadow pilot](governance/DELIVERY.md) · [Scientific risks](governance/SCIENTIFIC_RISKS.md). Applicable Phase 5B/Phase 7B simplicity and scientific principles are **adapted here**, not wholesale duplicated. Historical UV022 Packet A/B and the C+D production architecture do not apply to this file-only training prototype.
 
 ## Run locally or in Replit (Node 20+ and Python 3; no pip/npm dependencies)
 
@@ -23,11 +23,11 @@ From the pilot branch repository root:
     npm run score -- pilot-artifacts/model.json examples/flight.json
     npm run demo -- --model pilot-artifacts/model.json
 
-Local demo: http://127.0.0.1:8787 . Data/artifacts are ignored by git. Historical training uses deterministic reservoir sampling, groups calendar days into chronological train/validation/reserved test, hashes source file contents and saves validation metrics. **Do not unseal test to tune the model.**
+Local demo: http://127.0.0.1:8787 . Data/artifacts are ignored by git. Historical training uses deterministic reservoir sampling, groups calendar days into chronological train/validation/reserved test, hashes source file contents and saves validation metrics, subgroup/calibration audits and a readable model report. **Do not unseal test to tune the model.**
 
 ## GitHub Actions
 - [verify.yml](.github/workflows/verify.yml): fast offline tests on pilot branch edits; no paid or external API.
-- [train-public.yml](.github/workflows/train-public.yml): optionally download official public BTS months, train and publish a short-lived model/manifest GitHub artifact, but no raw CSVs. It is *not* a production inference/monitoring workflow.
+- [train-public.yml](.github/workflows/train-public.yml): optionally download official public BTS months, train and publish a seven-day model/manifest/report artifact and human-readable GitHub job summary, but no raw CSVs. It is *not* a production inference/monitoring workflow.
 
 ## Layout
 - server/ml/model.mjs + assessment.mjs: pure feature selection, classifier, risk and conservative policy messages.

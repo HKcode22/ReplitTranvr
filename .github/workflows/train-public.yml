@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/train-public.yml'
       - 'scripts/train.mjs'
+      - 'scripts/report.mjs'
+      - 'server/ml/audit.mjs'
       - 'server/ml/model.mjs'
 permissions:
   contents: read
@@ -27,6 +29,8 @@ jobs:
             pilot-data/bts_2026_08.csv pilot-data/bts_2026_09.csv \
             pilot-data/bts_2026_10.csv
           node scripts/score.mjs pilot-artifacts/model.json examples/flight.json
+      - name: Publish readable validation diagnostics
+        run: node scripts/report.mjs pilot-artifacts/manifest.json | tee pilot-artifacts/report.md >> "$GITHUB_STEP_SUMMARY"
       - name: Export model and provenance only (no source CSV or traveler data)
         if: success()
         uses: actions/upload-artifact@v4
@@ -35,4 +39,5 @@ jobs:
           path: |
             pilot-artifacts/model.json
             pilot-artifacts/manifest.json
+            pilot-artifacts/report.md
           retention-days: 7
