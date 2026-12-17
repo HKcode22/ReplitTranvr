@@ -1,1 +1,1 @@
-UV022 exact-head I285/T282: signed deadline-ordered POST recovery and stopped-peer accounting; retains earlier PG16 cancellation correction. Offline Node/PG16/complete-main. No production or paid activation.
+UV022 exact-head I286/T283: original live owner admission bound to protected scientific roles; offline Node/PG16/complete-main. No paid activation or production changes.

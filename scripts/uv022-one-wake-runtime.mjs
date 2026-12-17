@@ -123,6 +123,27 @@ export function protectedReviewEnvironmentApproved({env,code,mode,roles,input}){
 // does not spawn, publish a wire from a log, or create another IPC protocol.
 // The protected caller retains its current private same-run handoff.
 let openedReviewRole=false;
+// Bind the original owner to every existing live scientific admission.
+// Startup authorization alone cannot authorize later signing/publication.
+// Preserve branded policy/key objects and the exact selected role input;
+// do not evaluate getters or substitute a permissive local callback.
+export function bindUv022ScientificOwnerAdmission(input,{ownerAdmission,scopeStillPinned,signal}){
+ need(input&&[Object.prototype,null].includes(Object.getPrototypeOf(input))&&
+  typeof ownerAdmission==="function"&&typeof scopeStillPinned==="function"&&
+  typeof signal?.aborted==="boolean","REVIEW_LIVE_ADMISSION_SCOPE");
+ const d=Object.getOwnPropertyDescriptors(input),keys=Reflect.ownKeys(d);
+ need(keys.every(k=>typeof k==="string"&&d[k].enumerable===true&&Object.hasOwn(d[k],"value"))&&
+  typeof d.assertCommissioned?.value==="function","REVIEW_LIVE_ADMISSION_SCOPE");
+ const original=d.assertCommissioned.value;
+ const pinned=()=>!signal.aborted&&scopeStillPinned()===true;
+ const guard=async(...args)=>{
+  try{
+   if(!pinned()||await ownerAdmission()!==true||!pinned())return false;
+   return await original(...args)===true&&pinned();
+  }catch{return false}
+ };
+ return Object.freeze({...Object.fromEntries(keys.map(k=>[k,d[k].value])),assertCommissioned:guard});
+}
 export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input,signal,ownerAdmission}){
  need(env===process.env&&typeof ownerAdmission==="function"&&typeof signal?.aborted==="boolean"&&!openedReviewRole,"REVIEW_ROLE_OWNER");
  need(typeof env.UV022_PROTECTED_ROLE_PLAN_BASE64==="string"&&env.UV022_PROTECTED_ROLE_PLAN_BASE64.length<=350000&&/^[a-f0-9]{64}$/.test(env.UV022_PROTECTED_ROLE_PLAN_SHA256??""),"REVIEW_ROLE_PLAN");
@@ -144,12 +165,15 @@ export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input
  need(!openedReviewRole&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input})&&
   pinNames.every((k,i)=>env[k]===pinned[i]),"REVIEW_ROLE_ADMISSION_DRIFT");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
+ const boundInput=bindUv022ScientificOwnerAdmission(input,{ownerAdmission,signal,
+  scopeStillPinned:()=>pinNames.every((k,i)=>env[k]===pinned[i])&&
+   protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input})});
  openedReviewRole=true;
  // Even if commissioning fails, the role process cannot turn into a
  // different signer or writer. The existing owner must close it.
  return cfg.preReviewRole?
-  openRoleBoundPreReviewPort({plan,env,actualCodeSha,role:cfg.preReviewRole,input,signal}):
-  openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal});
+  openRoleBoundPreReviewPort({plan,env,actualCodeSha,role:cfg.preReviewRole,input:boundInput,signal}):
+  openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input:boundInput,signal});
 }
 
 // No free-running CLI; this module must only be invoked from the existing

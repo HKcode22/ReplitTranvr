@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
+import {bindUv022ScientificOwnerAdmission} from "../scripts/uv022-one-wake-runtime.mjs";
 const sig=()=>new AbortController().signal;
 const wire=(n,pre=false)=>({reference:{runDayIndex:14,reference:{id:"opaque-"+n}},wire:{payloadBase64:"wire-"+n,signatureBase64:"signed-"+n},...(pre?{member:{id:"opaque-member-"+n}}:{})});
 const issued=(kind,items)=>Object.defineProperty({
@@ -540,4 +541,29 @@ test("I280/T277 P7 development/test counts must agree with original Packet B spl
    port:bad.port,researchSelection:selection,limit:2,signal:sig()}),/RESEARCH_ROLE_RESULT/);
   assert.deepEqual(bad.counts(),{closed:1,calls:1});
  }
+});
+
+
+test("F026/F042/F048 I286/T283: live scientific role retains original owner admission and exact scope",async()=>{
+ const stop=new AbortController();let allowed=true,pinned=true,local=true,ownerCalls=0,localCalls=0;
+ const policy=Object.freeze({identity:"existing branded policy"});
+ const input={policy,assertCommissioned:async arg=>{localCalls++;assert.equal(arg,"scope");return local}};
+ const bound=bindUv022ScientificOwnerAdmission(input,{signal:stop.signal,scopeStillPinned:()=>pinned,ownerAdmission:async()=>{ownerCalls++;return allowed}});
+ assert.equal(bound.policy,policy);assert.equal(Object.isFrozen(bound),true);
+ assert.equal(await bound.assertCommissioned("scope"),true);
+ allowed=false;assert.equal(await bound.assertCommissioned("scope"),false);assert.equal(localCalls,1);
+ allowed=true;local=false;assert.equal(await bound.assertCommissioned("scope"),false);
+ pinned=false;assert.equal(await bound.assertCommissioned("scope"),false);assert.equal(ownerCalls,3);
+ pinned=true;local=true;stop.abort();assert.equal(await bound.assertCommissioned("scope"),false);assert.equal(ownerCalls,3);
+});
+test("F048 I286/T283: live scientific scope drift and admission outage cannot commission a signer or publisher",async()=>{
+ const signal=sig();let pinned=true,reads=0,getters=0;
+ const input={assertCommissioned:async()=>{reads++;pinned=false;return true}};
+ const bound=bindUv022ScientificOwnerAdmission(input,{signal,scopeStillPinned:()=>pinned,ownerAdmission:async()=>true});
+ assert.equal(await bound.assertCommissioned(),false);assert.equal(reads,1);
+ const down=bindUv022ScientificOwnerAdmission(input,{signal,scopeStillPinned:()=>true,ownerAdmission:async()=>{throw Error("owner offline")}});
+ assert.equal(await down.assertCommissioned(),false);assert.equal(reads,1);
+ const hostile={get assertCommissioned(){getters++;throw Error("unexpected getter")}};
+ assert.throws(()=>bindUv022ScientificOwnerAdmission(hostile,{signal,scopeStillPinned:()=>true,ownerAdmission:async()=>true}),/REVIEW_LIVE_ADMISSION_SCOPE/);
+ assert.equal(getters,0);
 });

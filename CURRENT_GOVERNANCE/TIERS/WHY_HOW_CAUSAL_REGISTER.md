@@ -885,3 +885,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W087 / F042/F048 I285/T282 POST recovery order and stopped-peer accounting
 
 **WHY (code-confirmed, no live incident asserted):** selected signed POST routes were read in archive order and an owner stop could leave due peers outside the reported pending/unverified readback counts. **HOW:** use authenticated custody deadlines to order only selected due routes; count untouched due peers as unresolved, retain future wake hints, and keep original no-replay and read-only restrictions. T282 exercises the actual worker selection and recovery boundary.
+
+
+### December 17 Pacific — W088 / I286/T283 protected scientific role lost original owner admission
+
+**WHY (code-confirmed):** the protected scientific host checked the original owner once before opening the role, then subsequent signing/publication/readback admission used only the caller's local role callback. **HOW:** compose both existing checks with cancellation and pinned environment scope; preserve distinct role boundaries and hold if either fails. T283 exercises the binding used by the actual role opener; not evidence of live commissioning.

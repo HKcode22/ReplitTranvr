@@ -960,3 +960,8 @@ Forward the existing owner admission and signal into the shared read-only POST r
 ### December 17 Pacific — S019/S039 I285/T282 deadline-ordered existing POST recovery
 
 Reuse the existing signed route page and fresh restricted custody clock; prioritize due originals by their signed custody deadlines and report unstarted due readbacks without another scheduler, query, actor, retry or authority. Future routes remain not-due.
+
+
+### December 17 Pacific — S019/S039 I286/T283 live owner admission reuse
+
+Compose the existing owner and role-local admission in the existing protected scientific role opener, with no separate authorization protocol, new scheduler, role, policy or signer. Keep source-backed evidence, exact rights and immutable custody restrictions.

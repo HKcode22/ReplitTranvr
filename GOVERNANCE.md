@@ -260,3 +260,8 @@ The original owner-mode POST recovery binding now **constructs exactly one signe
 ### I285/T282 — deadline-ordered protected POST recovery
 
 `server/collection/production.mjs` prioritizes authenticated due routes within the selected bounded page by signed custody deadline and preserves pending/unverified readback counts for untouched due routes after STOP. `tests/production.test.mjs` exercises ordering and cancellation. No new scheduler, paid request, role, source authority or commissioning claim.
+
+
+### I286/T283 — live protected scientific owner admission
+
+`scripts/uv022-one-wake-runtime.mjs` binds the original owner's live admission and pinned environment to the existing role-local commissioning boundary for PRE proof/attestation, POST issuer/publisher and retained research steps. `tests/scientific-role-runtime.test.mjs` exercises refusal, outage, pin drift and cancellation. Existing main owner receipt formats still require reviewed integration; no production commissioning or scientific acceptance claimed.
