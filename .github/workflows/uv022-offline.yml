@@ -10,6 +10,13 @@ on:
     paths:
       - '.github/uv022-run-batch.trigger'
   workflow_dispatch:
+# One meaningful exact-head batch at a time. If another explicitly
+# authorized batch arrives, cancel obsolete running/pending work instead
+# of stacking three costly runners behind stale commits. Jobs within the
+# newest batch have no needs and remain eligible for parallel scheduling.
+concurrency:
+  group: uv022-offline-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
