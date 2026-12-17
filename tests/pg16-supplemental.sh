@@ -14,7 +14,10 @@ expiry_call() { role uv022_retention_ci uv022_retention_fixture_only "$1"; }
 expect() { local got="$1" wanted="$2"; if [[ "$got" != "$wanted" ]]; then echo UV022_PG16_SUPPLEMENTAL_ASSERTION_FAILED >&2; exit 1; fi; }
 admin "INSERT INTO uv022_test.study VALUES ('free-supp',true,false,1000,1000,64)" >/dev/null
 admin "INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) VALUES ('free-supp',repeat('a',64),'NOAA_METAR','WSSS',repeat('b',64),repeat('c',64),true,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours'),('free-supp',repeat('d',64),'ADSB_LOL','4ca87c',repeat('e',64),repeat('f',64),true,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')" >/dev/null
+expect "$(source_call "SELECT count(*) FROM uv022_test.read_due_supplemental_original('free-supp','NOAA_METAR')")" 1
+expect "$(source_call "SELECT count(*) FROM uv022_test.read_due_supplemental_original('free-supp','ADSB_LOL')")" 1
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('a',64))->>'status'")" ADMITTED_ONE_GET
+expect "$(source_call "SELECT count(*) FROM uv022_test.read_due_supplemental_original('free-supp','NOAA_METAR')")" 0
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('d',64))->>'status'")" ADMITTED_ONE_GET
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('a',64))->>'status'")" HOLD_NO_REPLAY
 expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),convert_to('[{"icaoId":"WSSS"}]','UTF8'),encode(sha256(convert_to('[{"icaoId":"WSSS"}]','UTF8')),'hex'),clock_timestamp())")" COMMITTED

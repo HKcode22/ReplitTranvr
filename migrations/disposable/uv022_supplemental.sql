@@ -31,6 +31,23 @@ CREATE TABLE uv022_test.supplemental_original (
  FOREIGN KEY(study_id,custody_lane,original_id)
  REFERENCES uv022_test.temporary_original(study_id,lane,id) ON DELETE CASCADE
 );
+-- Deadline-ordered, one-source-kind selector for the existing supervisor.
+-- This is advisory only: the one-use claim rechecks every stop/clock/rights
+-- bit while holding the exact request row lock.
+CREATE FUNCTION uv022_test.read_due_supplemental_original(p_study text,p_kind text)
+RETURNS TABLE(request_sha256 text,source_kind text,source_ref text,
+ manifest_sha256 text,rights_sha256 text)
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $
+ SELECT p.request_sha256,p.source_kind,p.source_ref,p.manifest_sha256,p.rights_sha256
+ FROM uv022_test.supplemental_plan p
+ JOIN uv022_test.study s ON s.id=p.study_id
+ WHERE p.study_id=p_study AND p.source_kind=p_kind
+  AND p_kind IN ('NOAA_METAR','NOAA_TAF','ADSB_LOL')
+  AND p.fixture_reviewed AND NOT s.deletion_stop AND p.claimed_at IS NULL
+  AND p.starts_at<=clock_timestamp() AND clock_timestamp()<p.ends_at
+  AND clock_timestamp()<p.hard_deadline_at
+ ORDER BY p.ends_at,p.request_sha256 LIMIT 1
+$;
 -- One-use claim survives an uncertain HTTP call; never re-issue.
 CREATE FUNCTION uv022_test.claim_supplemental_original(p_sha text)
 RETURNS jsonb LANGUAGE plpgsql SECURITY DEFINER
@@ -92,13 +109,16 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
 $$;
 ALTER TABLE uv022_test.supplemental_plan OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_original OWNER TO uv022_fixture_owner;
+ALTER FUNCTION uv022_test.read_due_supplemental_original(text,text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.claim_supplemental_original(text) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.store_supplemental_original(text,bytea,text,timestamptz) OWNER TO uv022_fixture_owner;
 ALTER FUNCTION uv022_test.read_supplemental_original(text) OWNER TO uv022_fixture_owner;
 REVOKE ALL ON uv022_test.supplemental_plan,uv022_test.supplemental_original FROM PUBLIC;
-REVOKE ALL ON FUNCTION uv022_test.claim_supplemental_original(text),
+REVOKE ALL ON FUNCTION uv022_test.read_due_supplemental_original(text,text),
+ uv022_test.claim_supplemental_original(text),
  uv022_test.store_supplemental_original(text,bytea,text,timestamptz),
  uv022_test.read_supplemental_original(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION uv022_test.claim_supplemental_original(text),
+GRANT EXECUTE ON FUNCTION uv022_test.read_due_supplemental_original(text,text),
+ uv022_test.claim_supplemental_original(text),
  uv022_test.store_supplemental_original(text,bytea,text,timestamptz) TO uv022_fixture_source;
 GRANT EXECUTE ON FUNCTION uv022_test.read_supplemental_original(text) TO uv022_fixture_reader;

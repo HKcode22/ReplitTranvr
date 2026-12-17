@@ -29,7 +29,19 @@ async function enroll(p,kind,selector){
 }
 let calls=0,stores=0,readbacks=0;
 function port(plan,body){
- return {intervalMs:1000,readReviewedPlan:async()=>plan,
+ return {intervalMs:1000,readReviewedPlan:async()=>{
+   const due=await source.query("SELECT * FROM uv022_test.read_due_supplemental_original($1,$2)",
+    [study,plan.sourceKind]);
+   if(due.rowCount===0)return null;
+   assert.equal(due.rowCount,1);
+   const q=due.rows[0],expected=plan.airportIcao??plan.aircraftIcaoHex;
+   assert.equal(q.source_kind,plan.sourceKind);
+   assert.equal(q.source_ref,expected);
+   assert.equal(q.request_sha256,plan.requestSha256);
+   assert.equal(q.manifest_sha256,plan.manifestSha256);
+   assert.equal(q.rights_sha256,plan.rightsSha256);
+   return plan;
+  },
   authenticateReviewedPlan:async()=>true,
   admitOriginalOnce:async p=>(await source.query(
    "SELECT uv022_test.claim_supplemental_original($1) AS v",[p.requestSha256])).rows[0].v,
