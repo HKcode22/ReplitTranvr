@@ -563,3 +563,17 @@ test("S009/S012/C009: offline operator inventory maps actual independent T24 wit
  assert.equal(o.contractCommissioningVerified,false);
  assert.equal(o.providerCalls,0);assert.equal(o.databaseWrites,0);
 });
+
+test("F042/F048/S019: POST recovery reports next due without hiding an unresolved original",()=>{
+ const waiting=summarizeRuntimeResult("POST_RECOVER",{
+  status:"POST_RECOVERY_AWAITING_DUE",pending:1,processed:0,nextWakeMs:4000,
+  providerCalls:0,databaseWrites:0,rawResponseBytes:"never emit"});
+ assert.equal(waiting.status,"POST_RECOVERY_AWAITING_DUE");
+ assert.equal(waiting.pending,1);assert.equal(waiting.nextWakeMs,4000);
+ assert.equal(JSON.stringify(waiting).includes("never emit"),false);
+ const unknown=summarizeRuntimeResult("POST_RECOVER",{
+  status:"POST_RECOVERY_PARTIAL_READBACK",pendingReadback:1,
+  unverified:1,pending:1,providerCalls:0,databaseWrites:0});
+ assert.equal(unknown.pendingReadback,1);
+ assert.equal(unknown.unverified,1);
+});
