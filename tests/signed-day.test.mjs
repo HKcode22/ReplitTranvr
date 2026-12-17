@@ -650,3 +650,21 @@ test("F042/W068/S039: final restricted POST readback counts expired signed revie
  assert.deepEqual(partitionDetachedReviewPageByReadbackClock([],at),{rows:[],expiredRows:0});
  assert.throws(()=>partitionDetachedReviewPageByReadbackClock(signed,NaN),/DETACHED_REVIEW_FINAL_CLOCK/);
 });
+
+test("F003/F010/S024: signed SOURCE original retains its actual 3600s review bound without silent 600s local exclusion",()=>{
+ const at=iso(T+100),ok=hash("signed original 3600s"),bad=hash("foreign excessive pacing");
+ const entry=(id,seconds)=>Object.freeze({opportunityId:id,
+  binding:Object.freeze({physicalRequestSha256:id}),
+  maxResponseAndPersistSeconds:seconds,reviewNotAfterMs:T+60000});
+ const x=reconcileAuthenticatedSourcePages([{status:"fulfilled",value:{
+  status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:at,
+  privateEntries:Object.freeze([entry(ok,3600),entry(bad,3601)]),
+  selected:2,rejected:0,heldShards:0,conflictingMembers:0
+ }}],iso(T));
+ assert.equal(x.unavailableDays,0);
+ assert.equal(x.rejectedMembers,1);
+ assert.equal(x.verified.size,1);
+ assert.equal(x.verified.has(ok),true);
+ assert.equal(x.verified.has(bad),false);
+ assert.equal(x.verified.get(ok).maxResponseAndPersistSeconds,3600);
+});
