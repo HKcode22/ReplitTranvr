@@ -67,3 +67,26 @@ test("F029/F042/F048/S039: conditional POST rejects hidden fields, getter aliase
  const healthy=await reconcileConditionalPostOnce(ref,port());
  assert.equal(healthy.status,"CONDITIONAL_OUTCOME_VERIFIED");
 });
+
+test("F042/F048: reviewed conditional target is immutable across asynchronous commit and readback",async()=>{
+ // A live owner adapter must not be able to rewrite the reviewed target
+ // after the original validated read, then pass a matching forged readback.
+ const mutable={...original};
+ let writes=0;
+ const out=await settleConditionalPostOnce(ref,port({
+  readReviewedPost:async()=>mutable,
+  commitReviewedPostOnce:async()=>{writes++;mutable.value=0;return {status:"COMMITTED"}},
+  readIndependentPost:async()=>({...original,value:0})
+ }));
+ assert.equal(writes,1);
+ assert.equal(out.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
+ assert.equal(out.verified,false);
+ // Read-only reconciliation must also snapshot its review before readback.
+ const again={...original};
+ const recovered=await reconcileConditionalPostOnce(ref,port({
+  readReviewedPost:async()=>again,
+  readIndependentPost:async()=>{again.value=0;return {...again,value:0}},
+  commitReviewedPostOnce:async()=>{throw Error("replay forbidden")}
+ }));
+ assert.equal(recovered.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
+});

@@ -25,7 +25,12 @@ async function reviewedPost(ref,port,readbackOnly){
  try{expected=await port.readReviewedPost(ref)}catch{return {status:"POST_REVIEW_UNAVAILABLE",verified:false}}
  if(expected==null)return {status:"NO_POST_REVIEW",verified:false};
  if(!exactOutcome(expected)||expected.packetId!==ref.packetId)return {status:"HOLD_POST_SCOPE",verified:false};
- if(readbackOnly)return verifyConditionalPost(ref,port,expected);
+ // Pin the independently reviewed target BEFORE the asynchronous write.
+ // The reader/commit callback may mutate its original return object; a
+ // later readback must match the frozen pre-commit values, not those edits.
+ const reviewed=Object.freeze({packetId:expected.packetId,state:expected.state,
+  targetKind:expected.targetKind,value:expected.value});
+ if(readbackOnly)return verifyConditionalPost(ref,port,reviewed);
  let ack;
  try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
  if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ack?.status))return {status:ack.status,verified:false};
@@ -33,7 +38,7 @@ async function reviewedPost(ref,port,readbackOnly){
  // The database returns this status without issuing a second write. A new
  // process can independently verify it while its reviewed custody is live.
  if(!["COMMITTED","COMMITTED_PENDING_READBACK"].includes(ack?.status))return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
- return verifyConditionalPost(ref,port,expected);
+ return verifyConditionalPost(ref,port,reviewed);
 }
 async function verifyConditionalPost(ref,port,expected){
  let read;
