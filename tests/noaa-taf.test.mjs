@@ -183,3 +183,27 @@ test("F048/S005: a METAR-signed source plan cannot be used to issue a TAF origin
  }),/UV022_TAF_ACQUISITION_SCOPE/);
  assert.equal(attempts,0);
 });
+
+test("F026/F048: TAF original also freezes reviewed airport/hash controls before any asynchronous signed admission",async()=>{
+ const plan={sourceKind:"NOAA_TAF",airportIcao:"WSSS",manifestSha256:H("manifest"),
+  rightsSha256:H("rights"),requestSha256:H("WSSS TAF")};
+ const original=plan.requestSha256,body=Buffer.from(JSON.stringify([taf("WSSS")]));
+ let get=0,read;
+ const out=await acquireReviewedNoaaTafOriginalOnce({plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async p=>{
+   plan.airportIcao="OMAA";plan.requestSha256=H("wrong");
+   assert.equal(p.airportIcao,"WSSS");return {status:"ADMITTED_ONE_GET",requestSha256:original}},
+  requestImpl:async url=>{
+   get++;assert.equal(url,"https://aviationweather.gov/api/data/taf?ids=WSSS&format=json");
+   return new Response(body,{status:200})},
+  persistExactOriginal:async x=>{
+   read={responseSha256:x.responseSha256,requestSha256:original,
+    manifestSha256:x.plan.manifestSha256,rightsSha256:x.plan.rightsSha256,
+    bytes:body.length,durableReadAtUtc:x.fetchedAtUtc};
+   return {committed:true}},
+  readBackExactOriginal:async()=>read
+ });
+ assert.equal(out.status,"TAF_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(get,1);assert.equal(out.responseSha256,H(body));
+});

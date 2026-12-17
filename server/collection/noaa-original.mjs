@@ -6,12 +6,24 @@ import {createHash} from "node:crypto";
 const scalar=x=>x&&typeof x==="object"&&!Array.isArray(x)&&
  [Object.prototype,null].includes(Object.getPrototypeOf(x));
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
+// Snapshot the exact reviewed top-level source controls before any await.
+// Mutating a due selector while rights/admission run must not redirect the GET
+// or retarget the original custody proof. No accessor is executed here.
+const reviewedPlan=x=>{
+ if(!scalar(x))return null;
+ const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
+ if(keys.length<4||keys.length>16||keys.some(k=>typeof k!=="string"||
+    ds[k].enumerable!==true||!Object.hasOwn(ds[k],"value")||
+    !["string","number","boolean"].includes(typeof ds[k].value)))return null;
+ return Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
+};
 export async function acquireReviewedNoaaOriginalOnce({
  plan,authenticateReviewedPlan,admitOriginalOnce,persistExactOriginal,
  readBackExactOriginal,signal,requestImpl=fetch,maxBytes=1000000,timeoutMs=12000
 },product){
  const need=(v,s)=>{if(!v)throw Error('UV022_'+product+'_'+s)};
- need((product==='TAF'||product==='METAR')&&plan&&scalar(plan)&&icao.test(plan.airportIcao??"")&&
+ plan=reviewedPlan(plan);
+ need((product==='TAF'||product==='METAR')&&plan&&icao.test(plan.airportIcao??"")&&
   sha.test(plan.manifestSha256??"")&&sha.test(plan.rightsSha256??"")&&
   sha.test(plan.requestSha256??"")&&
   (product==="METAR"?plan.sourceKind==="NOAA_METAR":
@@ -79,7 +91,9 @@ export async function acquireReviewedNoaaOriginalOnce({
  // ACK is resolved only by the separately restricted readback owner.
  let acknowledged=false;
  try{
-  const v=await persistExactOriginal({plan,responseBytes,responseSha256,fetchedAtUtc},signal);
+  // Pass a distinct copy to the storage port. A delayed/mutating writer
+  // cannot change the captured source bytes used for the original digest.
+  const v=await persistExactOriginal({plan,responseBytes:Buffer.from(responseBytes),responseSha256,fetchedAtUtc},signal);
   acknowledged=v?.committed===true;
  }catch{/* Outcome unknown; readback alone determines preservation. */}
  let read;
@@ -92,6 +106,7 @@ export async function acquireReviewedNoaaOriginalOnce({
   read.rightsSha256===plan.rightsSha256&&read.bytes===responseBytes.length&&
   typeof read.durableReadAtUtc==="string"&&
   Number.isFinite(Date.parse(read.durableReadAtUtc))&&
+  new Date(Date.parse(read.durableReadAtUtc)).toISOString()===read.durableReadAtUtc&&
   Date.parse(read.durableReadAtUtc)>=Date.parse(fetchedAtUtc);
  if(!durable)return Object.freeze({status:product+"_CUSTODY_UNVERIFIED_NO_REPLAY",
   providerCalls:1,databaseWrites:1,originalReadbackVerified:false,paidGo:false});

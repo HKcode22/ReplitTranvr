@@ -164,3 +164,55 @@ test("F048/S040: HTTP 503 is source failure, not missing METAR, and cannot write
  assert.equal(out.providerCalls,1);assert.equal(out.databaseWrites,0);
  assert.equal(requests,1);assert.equal(writes,0);
 });
+
+test("F026/F048: a mutable NOAA reviewed selector cannot retarget its admitted GET or original custody after an await",async()=>{
+ const mutable={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
+  manifestSha256:h("manifest"),rightsSha256:h("rights"),
+  requestSha256:h("original WSSS METAR")};
+ const wanted=mutable.requestSha256,body=Buffer.from(JSON.stringify([row()]));
+ let called=0,write=null;
+ const result=await acquireReviewedNoaaMetarOriginalOnce({
+  plan:mutable,signal:new AbortController().signal,
+  authenticateReviewedPlan:async p=>{assert.notStrictEqual(p,mutable);return true},
+  admitOriginalOnce:async p=>{
+   assert.equal(p.airportIcao,"WSSS");assert.equal(p.requestSha256,wanted);
+   mutable.airportIcao="OMAA";mutable.requestSha256=h("retarget");
+   assert.equal(p.airportIcao,"WSSS");
+   return {status:"ADMITTED_ONE_GET",requestSha256:wanted}},
+  requestImpl:async(url)=>{
+   called++;assert.equal(url,"https://aviationweather.gov/api/data/metar?ids=WSSS&format=json");
+   return new Response(body,{status:200})},
+  persistExactOriginal:async x=>{
+   write=x;assert.equal(x.plan.airportIcao,"WSSS");
+   assert.equal(x.responseSha256,h(body));
+   x.responseBytes.fill(0);
+   return {committed:true}},
+  readBackExactOriginal:async ({plan:p,responseSha256})=>{
+   assert.equal(p.airportIcao,"WSSS");assert.equal(p.requestSha256,wanted);
+   assert.equal(responseSha256,h(body));
+   return {responseSha256,requestSha256:wanted,
+    manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256,
+    bytes:body.length,durableReadAtUtc:new Date().toISOString()}}
+ });
+ assert.equal(result.status,"METAR_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(result.responseSha256,h(body));assert.equal(result.bytes,body.length);
+ assert.equal(called,1);assert.notStrictEqual(write.responseBytes,body);
+});
+test("F048: NOAA hidden, getter and inherited signed-plan controls fail closed before any provider or storage operation",async()=>{
+ const raw={sourceKind:"NOAA_METAR",airportIcao:"WSSS",manifestSha256:h("manifest"),
+  rightsSha256:h("rights"),requestSha256:h("request")};
+ let calls=0;
+ const options={signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>{calls++;return true},
+  admitOriginalOnce:async()=>{calls++;return {status:"ADMITTED_ONE_GET"}},
+  requestImpl:async()=>{calls++;return new Response(null,{status:204})},
+  persistExactOriginal:async()=>{calls++},
+  readBackExactOriginal:async()=>{calls++}};
+ const hidden={...raw};Object.defineProperty(hidden,"secret",{value:"x",enumerable:false});
+ const accessor={...raw};Object.defineProperty(accessor,"airportIcao",{enumerable:true,get(){throw Error("getter must not run")}});
+ const inherited=Object.assign(Object.create({authority:true}),raw);
+ for(const p of [hidden,accessor,inherited]){
+  await assert.rejects(acquireReviewedNoaaMetarOriginalOnce({...options,plan:p}),/UV022_METAR_ACQUISITION_SCOPE/);
+ }
+ assert.equal(calls,0);
+});
