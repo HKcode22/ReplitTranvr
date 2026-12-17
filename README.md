@@ -27,7 +27,7 @@ Local demo: http://127.0.0.1:8787 . Data/artifacts are ignored by git. Historica
 
 ## GitHub Actions
 - [verify.yml](.github/workflows/verify.yml): fast offline tests on pilot branch edits; no paid or external API.
-- [train-public.yml](.github/workflows/train-public.yml): optionally download official public BTS months, train and publish a seven-day model/manifest/report artifact and human-readable GitHub job summary, but no raw CSVs. It is *not* a production inference/monitoring workflow.
+- [train-public.yml](.github/workflows/train-public.yml): on demand download official public BTS months, train and publish a 30-day model/manifest/report artifact and human-readable GitHub job summary, but no raw CSVs. It is *not* a production inference/monitoring workflow.
 
 ## Layout
 - server/ml/model.mjs + assessment.mjs: pure feature selection, classifier, risk and conservative policy messages.
@@ -53,3 +53,5 @@ To view the trained model from an authenticated Replit shell, run:
 This older verified model artifact has a short retention; use the latest successful workflow-run artifact after its science-audit update. Downloading it creates **files under the local checkout**, not PostgreSQL tables. The existing Replit UV022 database atlas describes application and research tables but does not demonstrate current compatibility with this independent pilot. See governance/DELIVERY.md.
 
 **Differentiation:** flight status and alert services already exist; this repository currently provides only a modest historical ranker and an advisor-only preview. The proposed edge is an earlier demonstrably useful, policy-aware, human-approved travel-agency workflow with measured false alerts and time saved; none of those commercial improvements should be claimed before a prospective customer pilot.
+
+**CI efficiency:** push events run only the fast offline tests. The expensive public BTS download/retraining job is manual (`gh workflow run train-public.yml --repo HKcode22/ReplitTranvr --ref pilot`) to avoid repeated multi-minute runs for every code/docs change. Model artifacts have 30-day retention, not a durable model registry.

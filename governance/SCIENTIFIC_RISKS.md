@@ -11,7 +11,7 @@ This is a focused pilot extension of Phase 5B's simplicity philosophy and Phase 
 | Time and cohort selection bias | Monthly drift, date-block Brier uncertainty, chronological protected test | Further seasons, rare carriers and prospective distribution shift |
 | Reporting/coverage bias | Carrier, origin, destination and route subgroup error audits (minimum support) | Evaluate exclusion of small airlines, international, corporate-travel population |
 | Wrong scientific outcome | Exact BTS composite target plus documented UV022 16-feature mismatch | No pooling with original study or physical gate-out claims |
-| Incorrect storage and rights | Official file hashes, code SHA, 7-day CI model artifact, no customer data or DB writes | Owner-managed persistent registry and customer-specific source rights |
+| Incorrect storage and rights | Official file hashes, code SHA, 30-day CI model artifact, no customer data or DB writes | Owner-managed persistent registry and customer-specific source rights |
 | Failure cascades and CI overload | Small standalone JS classifier, no paid workers/DB, isolated CI checks | Keep tests scoped and do not add a new queue/system until live requirements justify |
 | Unprovable customer benefit | Advisor-only preview; waiver, fare, GDS and booking states always unverified | Timestamped approved real feed, 4–5 opt-in shadow flights and workflow comparison |
 

@@ -1,14 +1,6 @@
 name: Pilot — public BTS historical training
 on:
   workflow_dispatch:
-  push:
-    branches: [pilot]
-    paths:
-      - '.github/workflows/train-public.yml'
-      - 'scripts/train.mjs'
-      - 'scripts/report.mjs'
-      - 'server/ml/audit.mjs'
-      - 'server/ml/model.mjs'
 permissions:
   contents: read
 jobs:
@@ -40,4 +32,4 @@ jobs:
             pilot-artifacts/model.json
             pilot-artifacts/manifest.json
             pilot-artifacts/report.md
-          retention-days: 7
+          retention-days: 30
