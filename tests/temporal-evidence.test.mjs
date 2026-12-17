@@ -25,12 +25,15 @@ test('issued TAF must be valid for exact selected departure and correct ICAO sta
  assert.equal(check({...e,validUntilUtc:'2026-12-17T17:59:59Z'},ctx).reason,'FORECAST_NOT_VALID_AT_DEPARTURE');
 });
 test('tail-chain needs explicit same aircraft, different verified previous leg and preissue arrival',()=>{
- const e={...clock,kind:'tail_previous_leg',priorOperatingLegId:'AA:122:2026-12-17:DFW:STL',
+ const e={...clock,sourceIssuedUtc:'2026-12-17T11:59:10Z',
+ receivedUtc:'2026-12-17T11:59:20Z',durableAvailableUtc:'2026-12-17T11:59:25Z',kind:'tail_previous_leg',priorOperatingLegId:'AA:122:2026-12-17:DFW:STL',
  aircraftIcao24:'abc123',linkVerified:true,linkEvidenceSha256:sha,
  priorLegArrivalKnownUtc:'2026-12-17T11:59:00Z'};
  assert.equal(check(e,ctx).eligible,true);
  assert.equal(check({...e,aircraftIcao24:'other'},ctx).reason,'TAIL_CHAIN_LINK_NOT_VERIFIED');
  assert.equal(check({...e,linkVerified:false},ctx).reason,'TAIL_CHAIN_LINK_NOT_VERIFIED');
+ assert.equal(check({...e,sourceIssuedUtc:'2026-12-17T11:58:00Z'},ctx).reason,
+ 'PRIOR_AIRCRAFT_ARRIVAL_NOT_KNOWN_AS_OF_ISSUE');
  assert.equal(check({...e,priorLegArrivalKnownUtc:'2026-12-17T12:01:00Z'},ctx).reason,
  'PRIOR_AIRCRAFT_ARRIVAL_NOT_KNOWN_AS_OF_ISSUE');
 });

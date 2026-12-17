@@ -34,7 +34,7 @@ export function qualifyPreIssueEvidence(e,ctx) {
    e.linkVerified!==true||! /^[a-f0-9]{64}$/.test(e.linkEvidenceSha256||''))
     return {eligible:false,reason:'TAIL_CHAIN_LINK_NOT_VERIFIED'};
   const priorArrived=time(e.priorLegArrivalKnownUtc);
-  if(priorArrived===null||priorArrived>issue)
+  if(priorArrived===null||priorArrived>issued||priorArrived>received||priorArrived>available||priorArrived>issue)
    return {eligible:false,reason:'PRIOR_AIRCRAFT_ARRIVAL_NOT_KNOWN_AS_OF_ISSUE'};
  }else{
   return {eligible:false,reason:'UNSUPPORTED_SOURCE_KIND'};
