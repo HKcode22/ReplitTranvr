@@ -144,7 +144,20 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     const lines=readline.createInterface({input,crlfDelay:Infinity});
     let headers=null, fileLines=0;
     for await (const line of lines) {
-      if(!headers) {headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());continue;}
+      if(!headers) {
+        headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());
+        const observed=headers.map(x=>x.toLowerCase());
+        const columns=new Set(observed);
+        if(columns.size!==observed.length)throw new Error('Duplicate BTS CSV columns in '+path);
+        for(const required of ['flightdate','origin','dest','crsdeptime','cancelled']) {
+          if(!columns.has(required))throw new Error('Missing required BTS column '+required+' in '+path);
+        }
+        if(!['reporting_airline','uniquecarrier','operatingcarrier'].some(c=>columns.has(c)))
+          throw new Error('Missing reporting carrier identity in '+path);
+        if(!['depdel15','depdelay'].some(c=>columns.has(c)))
+          throw new Error('Missing departure outcome labels in '+path);
+        continue;
+      }
       if(!line.trim())continue;
       fileLines++;
       const fields=csvFields(line);
@@ -169,6 +182,8 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     else if(!dedup.has(row.identity))dedup.set(row.identity,row);
   }
   return {rows:[...dedup.values()].filter(Boolean),
-    audit:{parsed,excluded,unlabeled,sampledBeforeDedup:rows.length,conflictingIdentities},
+    audit:{parsed,excluded,unlabeled,eligibleWithObservedLabel:parsed-excluded-unlabeled,
+      selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
+      duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
     sources:manifests};
 }

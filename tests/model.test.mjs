@@ -43,6 +43,9 @@ test('end to end trains offline and keeps test sealed unless explicitly requeste
   writeFileSync(csv,lines.join('\n')+'\n');
   const loaded=await loadPublicCsv([csv],{sampleFraction:1,maxRows:2000});
   assert.equal(loaded.rows.length,620);
+  assert.equal(loaded.audit.eligibleWithObservedLabel,620);
+  assert.equal(loaded.audit.selectedBeforeReservoir,620);
+  assert.equal(loaded.audit.duplicatedSampledIdentities,0);
   execFileSync(process.execPath,['scripts/train.mjs','--out',out,'--sample','1','--max-rows','2000',csv],{cwd:process.cwd(),stdio:'pipe'});
   const manifest=JSON.parse(readFileSync(join(out,'manifest.json'),'utf8'));
   assert.equal(manifest.sealedTest,true);assert.equal(manifest.metrics.test,undefined);
@@ -62,4 +65,15 @@ test('end to end trains offline and keeps test sealed unless explicitly requeste
   assert.equal(result.policy.airlineWaiver,'UNKNOWN_CHECK_AIRLINE');
   assert.ok(result.riskProbability>=0&&result.riskProbability<=1);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('ingestion rejects missing source columns before silently training',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'travnr-bad-bts-'));
+ try{
+  const file=join(d,'bad.csv');
+  writeFileSync(file,'FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled\n2026-01-01,AA,STL,BOS,0615,0\n');
+  await assert.rejects(()=>loadPublicCsv([file],{sampleFraction:1}),/Missing departure outcome labels/);
+  writeFileSync(file,'FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDel15\n2026-01-01,AA,STL,BOS,0615,0,0,1\n');
+  await assert.rejects(()=>loadPublicCsv([file],{sampleFraction:1}),/Duplicate BTS CSV columns/);
+ }finally{rmSync(d,{recursive:true,force:true});}
 });
