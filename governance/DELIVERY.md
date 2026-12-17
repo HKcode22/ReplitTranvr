@@ -3,7 +3,7 @@
 **Purpose:** show an agency advisor whether a bounded historical risk signal can help prioritize disruption review, and gather feedback without changing any bookings or disrupting the separately running Phase 6B. This is a simple experiment, not a promise to prevent stranding.
 
 ## Stage 0: experimental offline model
-- Public U.S. BTS historical training (the repository includes downloader, estimator, evaluation, source SHA manifest and synthetic CI). No AeroDataBox quota or credits.
+- Public U.S. BTS historical training, currently June–October 2026 (the repository includes downloader, estimator, evaluation, source SHA manifest and synthetic CI). No AeroDataBox quota or credits.
 - Model output is a retrospective, static risk proxy; it does not receive a live flight status. The 0.35/0.55 review bands are illustrative, not calibrated operational thresholds.
 - Keep the chronological test set sealed and do not tune on it. Establish validation performance and a naive historical prevalence baseline. Exclude any post-outcome input fields.
 - Front end: local preview shared with advisor by screen share, not publicly deployed; no itinerary PII or PNR.

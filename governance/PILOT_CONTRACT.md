@@ -25,8 +25,8 @@ Binary y=1 when the BTS record reports **Cancelled=1 OR DepDel15=1** (gate depar
 ## Data source and latest-month policy
 - Official BTS flight-level source: https://transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=b0-gvzr&gnoyr_VQ=FGJ
 - Official direct monthly archives: https://transtats.bts.gov/PREZIP/
-- Exact file example: https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_9.zip
-- Initial successful cohort: 2026-06, 07, 08, 09. On Dec 16, 2026 the official field-selection page indicated September 2026 as latest. It is an **archived monthly dataset with publication lag**, not live status. Add newer months only after official availability verification; do not assume December flight records exist.
+- Latest verified official file: https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_10.zip ; release history: https://transtats.bts.gov/releaseinfo.asp
+- First successful cohort was 2026-06 through 2026-09. BTS's official release history and PREZIP directory show that **2026-10 was released December 15–16, 2026** (the older field-selection view temporarily lagged). Current workflow downloads 2026-06 through 2026-10. Do not assume November/December flight-level records exist. The dataset is **historical and published with a lag**, not live status.
 - Download only from official domain; record file hash and source month. Review lawful redistribution and downstream use when sharing raw files or artifacts. No raw CSVs committed to GitHub.
 
 ## Operations, safety and isolation

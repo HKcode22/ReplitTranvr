@@ -19,12 +19,13 @@ jobs:
         with:
           node-version: '22'
       - name: Download official monthly BTS records (historical, not live)
-        run: python3 scripts/download_bts.py --year 2026 --months 6 7 8 9 --out pilot-data
+        run: python3 scripts/download_bts.py --year 2026 --months 6 7 8 9 10 --out pilot-data
       - name: Train historical risk classifier (holdout sealed)
         run: |
           node scripts/train.mjs --out pilot-artifacts --sample 0.2 --max-rows 150000 \
             pilot-data/bts_2026_06.csv pilot-data/bts_2026_07.csv \
-            pilot-data/bts_2026_08.csv pilot-data/bts_2026_09.csv
+            pilot-data/bts_2026_08.csv pilot-data/bts_2026_09.csv \
+            pilot-data/bts_2026_10.csv
           node scripts/score.mjs pilot-artifacts/model.json examples/flight.json
       - name: Export model and provenance only (no source CSV or traveler data)
         if: success()
