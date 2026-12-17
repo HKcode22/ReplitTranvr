@@ -76,6 +76,7 @@ const engineeringPaths=Object.freeze([
  "server/collection/worker.mjs","server/collection/noaa-original.mjs",
  "server/collection/noaa-weather-tick.mjs","server/collection/adsb-original.mjs",
  "server/collection/adsb-pre.mjs","server/collection/historic-pre.mjs",
+ "server/collection/supplemental-pg16-fixture.mjs",
  "scripts/uv022-integration-plan.sh","scripts/uv022-source-runtime.mjs",
  "scripts/uv022-prepare-runtime.mjs","scripts/uv022-retention-runtime.mjs",
  "scripts/uv022-scientific-role-runtime.mjs","scripts/uv022-one-wake-runtime.mjs",
@@ -85,6 +86,7 @@ const engineeringPaths=Object.freeze([
  "migrations/disposable/uv022_supplemental.sql",
  "tests/pg16.sh","tests/pg16-supplemental.sh",
  "tests/pg16-supplemental.mjs","tests/supplemental-sql-contract.test.mjs",
+ "tests/supplemental-pg16-fixture.test.mjs",
  "tests/production-contract-pg16.sh"
 ]);
 for(const p of engineeringPaths)if(!existsSync(resolve(p))||!statSync(resolve(p)).isFile())
