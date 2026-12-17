@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {spawnSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {productionActors,parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
@@ -545,4 +546,20 @@ test("S012/F048: malformed per-horizon source telemetry is omitted rather than i
  assert.equal(called,0);assert.equal(r.horizonCounts,undefined);
  assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
  assert.equal(r.verified,1);
+});
+
+test("S009/S012/C009: offline operator inventory maps actual independent T24 witness and later PRE roles without a provider or SQL login",()=>{
+ const r=spawnSync(process.execPath,["scripts/uv022-operator-audit.mjs","--inventory"],
+  {encoding:"utf8",timeout:15000,env:{...process.env,ADB_AUTO_COLLECT:"0",
+   V39_PHASE6_PROCESS_ARMED:"0",V39_PHASE6_OWNER_APPROVED:"0"}});
+ assert.equal(r.status,0,r.stderr);
+ const o=JSON.parse(r.stdout);
+ const base=o.coreLaneRoleBindings.PRE.map(x=>x.alias);
+ assert.deepEqual(o.preHorizonActorRequirements["T-6h"],base);
+ assert.deepEqual(o.preHorizonActorRequirements["T-90m"],base);
+ assert.deepEqual(o.preHorizonActorRequirements["T-24h"],[...base,"WITNESS"]);
+ assert.equal(o.signedPolicyAndFieldProofStillRequired,true);
+ assert.equal(o.roleGrantCreated,false);
+ assert.equal(o.contractCommissioningVerified,false);
+ assert.equal(o.providerCalls,0);assert.equal(o.databaseWrites,0);
 });
