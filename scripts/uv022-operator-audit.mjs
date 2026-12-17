@@ -7,6 +7,15 @@ import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 import {protectedLaneRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
+// Derive this from the existing admitted PRE alias binding, not a new
+// execution/role registry. T24 has one extra separately commissioned
+// witness role; missing it must not become a T6/T90 admission veto.
+const preBaseAliases=Object.freeze([...protectedLaneRoleAliases.PRE]);
+const preHorizonAliases=Object.freeze({
+ "T-24h":Object.freeze([...preBaseAliases,"WITNESS"]),
+ "T-6h":preBaseAliases,
+ "T-90m":preBaseAliases
+});
 async function main(){
  const [mode,path,rolePlanSha]=process.argv.slice(2);
  if(mode==="--inventory"&&path===undefined){
@@ -21,7 +30,9 @@ async function main(){
   const modeDependentLanes=runtimeLaneNames.filter(lane=>!Object.hasOwn(protectedLaneRoleAliases,lane));
   console.log(JSON.stringify({status:"UV022_OFFLINE_RUNTIME_INVENTORY",lanes:runtimeLaneNames,
    actors:Object.keys(productionActors),coreLaneRoleBindings,modeDependentLanes,
-   protectedRoleCount:Object.keys(productionActors).length,roleGrantCreated:false,
+   protectedRoleCount:Object.keys(productionActors).length,
+   preHorizonActorRequirements:preHorizonAliases,
+   signedPolicyAndFieldProofStillRequired:true,roleGrantCreated:false,
    contractCommissioningVerified:false,liveStartupEnabled:false,
    providerCalls:0,databaseWrites:0}));
   return;
@@ -59,11 +70,17 @@ async function main(){
   ));
   const allCore=Object.values(laneRoleReadiness).every(v=>v==="EXISTING_CATALOG_READONLY_MATCH_NO_GO");
   const allConfigured=held.length===0;
+  const preHorizonRoleReadiness=Object.fromEntries(Object.entries(preHorizonAliases).map(
+   ([h,aliases])=>[h,aliases.every(alias=>verified.has(alias))?
+    "EXISTING_CATALOG_READONLY_MATCH_NOT_SCIENCE_GO":"MISSING_OR_HELD_RESTRICTED_ROLE"]
+  ));
   console.log(JSON.stringify({
    status:allCore&&allConfigured?"CORE_ACTOR_CATALOG_READONLY_MATCH_NO_GO":"ROLE_CATALOG_PARTIAL_HOLD_NO_GO",
    reviewedCodeSha:actualCodeSha,configuredAliases:Object.keys(plan.roles).length,
    verifiedAliases:[...verified].sort(),heldAliases:held,
-   laneRoleReadiness,allCoreRoleCatalogsVerified:allCore&&allConfigured,
+   laneRoleReadiness,preHorizonRoleReadiness,
+   allCoreRoleCatalogsVerified:allCore&&allConfigured,
+   signedPolicyAndFieldProofStillRequired:true,
    optionalReviewerPublisherModesNotProven:true,
    separateOwnerAdmissionRequired:true,productionCommissioned:false,
    releaseReady:false,scientificAcceptance:false,
