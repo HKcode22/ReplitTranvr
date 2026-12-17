@@ -216,7 +216,8 @@ test("F029/E/S012: real three-horizon POST candidate accounting leaves missing T
 });
 test("F029/F042: same flight with conflicting actual gate-out times cannot emit primary or update candidate",()=>{
  const a=gateFixture("T-6h"),b=gateFixture("T-90m",{outcome:{
-  ...a.outcome,actualUtc:gateIso(gT+25*60000)}});
+  ...a.outcome,actualUtc:gateIso(gT+25*60000),
+  firstAvailableAtUtc:gateIso(gT+30*60000)}});
  const result=reconcileGateOutHorizonCandidates([a,b]);
  assert.equal(result.status,"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT");
  assert.equal(result.primary.candidateDelayMinutes,null);
