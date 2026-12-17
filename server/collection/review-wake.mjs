@@ -1,9 +1,73 @@
 // Bounded signed scientific review handoff; existing protected actor
 // is responsible for source proof, review signatures, and immutable publisher.
 // No new authority, paid GET, scheduler, queue or storage contract.
-import {researchDigest} from "./packet.mjs";
+import {canonicalResearchBytes,researchDigest} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_SIGNED_REVIEW_"+c)};
 const count=(x,limit)=>Number.isSafeInteger(x)&&x>=0&&x<=limit;
+// Signed issuer and publisher callbacks cross independent role/transaction
+// boundaries. Read each receipt exactly once through OWN data descriptors;
+// a getter or mutated return object cannot change the status after an await.
+const plain=x=>x!==null&&typeof x==="object"&&!Array.isArray(x)&&
+ [Object.prototype,null].includes(Object.getPrototypeOf(x));
+function ownFields(raw,limit=32){
+ try{
+  if(!plain(raw))return null;
+  const descriptors=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(descriptors);
+  if(keys.length>limit||keys.some(k=>typeof k!=="string"||
+   ["__proto__","prototype","constructor"].includes(k)||
+   !Object.hasOwn(descriptors[k],"value")||
+   (k!=="privateWires"&&descriptors[k].enumerable!==true)))return null;
+  return descriptors;
+ }catch{return null}
+}
+function snapshotSignedIssuer(raw){
+ const fields=ownFields(raw);
+ if(!fields)return null;
+ const receipt=Object.fromEntries(Object.entries(fields)
+  .filter(([name])=>name!=="privateWires").map(([name,d])=>[name,d.value]));
+ const privateField=fields.privateWires;
+ if(privateField?.enumerable===false){
+  try{
+   const a=privateField.value;
+   if(Array.isArray(a)&&a.length<=96){
+    const ds=Object.getOwnPropertyDescriptors(a),ks=Reflect.ownKeys(ds);
+    if(ks.length===a.length+1&&ks.every(k=>k==="length"||
+     typeof k==="string"&&/^(0|[1-9][0-9]*)$/.test(k)&&
+     Number(k)<a.length&&ds[k].enumerable===true&&Object.hasOwn(ds[k],"value"))){
+     Object.defineProperty(receipt,"privateWires",{
+      value:Object.freeze(Array.from({length:a.length},(_,i)=>ds[String(i)].value)),
+      enumerable:false
+     });
+    }
+   }
+  }catch{/* Invalid private handoff is not an empty issuer page. */}
+ }
+ return Object.freeze(receipt);
+}
+function snapshotPublisherAck(raw){
+ const d=ownFields(raw);
+ if(!d||typeof d.status?.value!=="string"||
+  !/^[A-Z][A-Z0-9_]{0,95}$/.test(d.status.value)||
+  !["verified","insertAttempted","commitAcknowledged"].every(k=>
+   typeof d[k]?.value==="boolean"))return null;
+ return Object.freeze({status:d.status.value,verified:d.verified.value,
+  insertAttempted:d.insertAttempted.value,
+  commitAcknowledged:d.commitAcknowledged.value});
+}
+// The handoff carries only already signed, bounded JSON objects. Clone and
+// freeze the actual evidence BEFORE first publication, so a peer cannot
+// retarget an independent later publication or turn a duplicate into a
+// false mismatch while the first async INSERT/COMMIT is executing.
+function snapshotPrivateWire(candidate){
+ try{
+  const value=JSON.parse(canonicalResearchBytes(candidate));
+  const freeze=x=>{
+   if(x&&typeof x==="object"){for(const v of Object.values(x))freeze(v);Object.freeze(x)}
+   return x;
+  };
+  return freeze(value);
+ }catch{return null}
+}
 // Share one descriptor-only status sanitizer between issuer handoff and
 // bounded reporting. No accessor evaluation, arbitrary field names or raw
 // reviewed wires may escape into a supervisor receipt.
@@ -37,7 +101,7 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
   try{
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
    let issued;
-   try{issued=await issue()}catch{return finish("SIGNED_REVIEW_ISSUER_UNAVAILABLE")}
+   try{issued=snapshotSignedIssuer(await issue())}catch{return finish("SIGNED_REVIEW_ISSUER_UNAVAILABLE")}
    if(!issued||issued.status!==spec.issuer||!count(issued.selected,limit)||!count(issued.issued,limit)||issued.issued>issued.selected||
     !count(issued.unverified,limit)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
@@ -51,7 +115,8 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
    if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
    if(!issued.issued)return finish(out.unverified===0&&out.selected===out.alreadyVerified+out.notDue?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
    const entries=new Map(),conflicts=new Set();
-   for(const item of wires){
+   for(const rawItem of wires){
+    const item=snapshotPrivateWire(rawItem);
     if(!item||typeof item!=="object"||Array.isArray(item)||!item.reference||typeof item.reference!=="object"||
      !item.wire||typeof item.wire!=="object"||(kind==="PRE_ATTESTATION"&&(!item.member||typeof item.member!=="object"))){
      out.rejected++;continue;
@@ -76,7 +141,8 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
    // publisher and later reconciliation are authoritative.
    for(const {item,copies} of entries.values()){
     if(signal.aborted)break;
-    let r;try{r=await publish(item)}catch{out.unverified+=copies;continue}
+    let r;try{r=snapshotPublisherAck(await publish(item))}
+    catch{out.unverified+=copies;continue}
     if(r?.insertAttempted===true)out.insertAttempts++;
     // A readback-verified publisher has exactly three lawful outcomes:
     // acknowledged COMMIT, an already-stored exact path, or a recovered
