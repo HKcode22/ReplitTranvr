@@ -1,1 +1,1 @@
-UV022 I280/T277 exact-head P7-0/P7-1 selected retained readback and chronological split reconciliation with four pinned governing registers. Verify Node, disposable PG16 and complete-main; no production/paid action.
+UV022 exact-head batch: authentic PG16 signed POST route expiry readback regression I276/T273 plus single owner-scoped recovery route source I281/T278. Verify Node, actual PG16 production SQL, complete-main and governance, offline only. No main/paid/production changes.
