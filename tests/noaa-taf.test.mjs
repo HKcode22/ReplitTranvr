@@ -1,0 +1,95 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {compileReviewedDurableNoaaTaf,createReviewedNoaaTafSupplementalReader} from "../server/collection/noaa-taf.mjs";
+import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
+const H=s=>createHash("sha256").update(s).digest("hex");
+const iso=x=>new Date(x).toISOString(),issue="2026-12-17T05:30:00.000Z",
+ native="2026-12-17T12:00:00.000Z",cutoff="2026-12-17T06:00:00.000Z";
+const target=Math.floor(Date.parse(native)/1000),from=target-86400,to=target+86400;
+const taf=(airport,visibility="2",cover="BKN",base=800)=>({
+ icaoId:airport,issueTime:"2026-12-17 03:00:00.000Z",
+ validTimeFrom:from,validTimeTo:to,
+ fcsts:[{timeFrom:from,timeTo:to,fcstChange:null,visib:visibility,clouds:[{cover,base}]}]
+});
+const raw=(rows)=>Buffer.from(JSON.stringify(rows));
+const fixture=(rows=[taf("WSSS"),taf("OMAA","6+","SCT",5000)])=>{
+ const responseBytes=raw(rows);
+ return {
+  memberKey:"leg:uv022:test",originIcao:"WSSS",destinationIcao:"OMAA",
+  selectedNativeTUtc:native,predictionIssueUtc:issue,
+  fetchedAtUtc:"2026-12-17T04:00:00.000Z",
+  durableReadAtUtc:"2026-12-17T05:00:00.000Z",responseBytes,
+  reviewedResponseSha256:H(responseBytes),reviewedPurposeSha256:H("separately reviewed NOAA TAF purpose"),
+  independentRightsReviewAccepted:true
+ };
+};
+test("F026/S005/S014: exact retained TAF bytes compile two native-T as-of categories without source IO",()=>{
+ const v=compileReviewedDurableNoaaTaf(fixture());
+ assert.equal(v.status,"TAF_OPTIONAL_RECEIPTS_READY");
+ assert.deepEqual(v.observations.map(x=>[x.field,x.value]),
+  [["origin_taf_flight_category","IFR"],["destination_taf_flight_category","VFR"]]);
+ assert.deepEqual(v.missingFields,[]);
+ assert.equal(v.providerCalls,0);assert.equal(v.databaseWrites,0);assert.equal(v.paidGo,false);
+ assert.equal(v.sourceRightsCertifiedHere,false);
+ assert.equal(v.observations[0].observedAtUtc,"2026-12-17T03:00:00.000Z");
+ assert.equal(v.observations[0].availableAtUtc,"2026-12-17T05:00:00.000Z");
+ const x=v.observations[0];
+ assert.equal(x.memberKey,"leg:uv022:test");
+ assert.equal(x.airportIcao,"WSSS");assert.equal(x.stationIcao,"WSSS");
+ assert.equal(x.sourceRecordId.length,64);
+});
+test("F026/S014: wrong airport, ambiguous latest, TEMPO, invalid prevailing and late durable read are honest optional missingness",()=>{
+ const cases=[
+  [fixture([taf("OMAA")]),"NO_AIRPORT_TAF"],
+  [fixture([taf("WSSS"),taf("WSSS")]),"AMBIGUOUS_LATEST_TAF"],
+  [fixture([{...taf("WSSS"),fcsts:[{...taf("WSSS").fcsts[0],fcstChange:"TEMPO"}]}]),"AMBIGUOUS_FORECAST_PERIOD"],
+  [fixture([taf("WSSS","?", "BKN",800)]),"NO_UNAMBIGUOUS_CEILING_VISIBILITY"],
+  [{...fixture(),durableReadAtUtc:"2026-12-17T05:45:00.000Z"}, "NOT_DURABLY_AVAILABLE_BY_ISSUE"]
+ ];
+ for(const [input,why] of cases){
+  const v=compileReviewedDurableNoaaTaf(input);
+  assert.equal(v.observations.some(x=>x.field==="origin_taf_flight_category"),false);
+  assert.equal(v.missingReasons.origin_taf_flight_category,why);
+ }
+});
+test("F026/F048: TAF source SHA, rights, issue clock and unbounded payload cannot enter PRE",()=>{
+ for(const invalid of [
+  {...fixture(),reviewedResponseSha256:H("foreign bytes")},
+  {...fixture(),independentRightsReviewAccepted:false},
+  {...fixture(),predictionIssueUtc:"2026-12-17T03:00:00.000Z",fetchedAtUtc:"2026-12-17T04:00:00.000Z"},
+  {...fixture(),responseBytes:Buffer.alloc(1000001)},
+  {...fixture(),originIcao:"WSSSX"},
+  fixture([{...taf("WSSS"),issueTime:"2026-12-17 04:30:00.000Z"}])
+ ]){
+  assert.throws(()=>compileReviewedDurableNoaaTaf(invalid),/UV022_TAF_/);
+ }
+});
+test("F026/S014: existing reviewed NOAA reader hands exact flight-bound receipts to original 16-field PRE selector",async()=>{
+ const src=fixture(),permit={airportIcao:"WSSS"},claim={
+  flightInstanceId:src.memberKey,selectedNativeTUtc:native,manifestSha256:H("manifest"),rightsSha256:H("rights")
+ };
+ let reads=0;
+ const readReviewedTaf=async()=>{reads++;return {...src,independentlyAuthenticated:true,
+  manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}};
+ const reader=createReviewedNoaaTafSupplementalReader({readReviewedTaf});
+ const c=new AbortController(),rows=await reader({claim,permit,fieldNames:[
+  "origin_taf_flight_category","destination_taf_flight_category"],signal:c.signal});
+ assert.equal(reads,1);assert.equal(rows.length,2);
+ const available=Date.parse("2026-12-17T04:30:00.000Z");
+ const sourceDraft={memberKey:claim.flightInstanceId,status:"MATCHED_TEMPORARY_FIELD_DRAFT",temporaryFields:{
+  origin_icao:{state:"observed",value:"WSSS",availableMs:available},
+  destination_icao:{state:"observed",value:"OMAA",availableMs:available}
+ }};
+ const pre=selectBoundPreFeatures({memberKey:claim.flightInstanceId,horizon:"T-6h",
+  selectedNativeTUtc:native,cutoffUtc:cutoff,issuedAtUtc:issue,
+  sourceDraft,sourceRecordId:H("bound AeroDataBox original"),supplemental:rows});
+ assert.equal(pre.features.find(x=>x.featureName==="origin_taf_flight_category").value,"IFR");
+ assert.equal(pre.features.find(x=>x.featureName==="destination_taf_flight_category").value,"VFR");
+ assert.equal(pre.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
+ assert.equal(pre.sourceRightsIndependentlyVerifiedHere,false);
+ c.abort();
+ assert.deepEqual(await reader({claim,permit,fieldNames:["origin_taf_flight_category"],signal:c.signal}),[]);
+ assert.equal(reads,1);
+ await assert.rejects(reader({claim:{...claim,flightInstanceId:"foreign"},permit,fieldNames:["origin_taf_flight_category"],signal:new AbortController().signal}),/RECEIPT_BINDING/);
+});
