@@ -53,3 +53,6 @@ Stage 2 success = larger held-out and prospective validation, justified alert th
 
 ## Safe preview behavior
 The model score and threshold bands are **research labels**, not live risk judgments. The preview always reports `EXPERIMENT_ONLY_NO_LIVE_ALERTS`; it never emits an automated customer-alert GO signal, and it cannot mark a waiver as verified from a checkbox or asserted boolean. The agency must verify a real waiver externally against exact carrier, date, route and ticket conditions. No fare-policy approval or live seat availability is implied.
+
+## Extended seasonal baseline
+The independent 34-month January 2024–October 2026 research, fixed train cutoff 2025-12-31, validation cutoff 2026-06-30, historical holdout and prior-result contamination caveat are governed by [PILOT_RESEARCH_PLAN.md](PILOT_RESEARCH_PLAN.md). The original 20/5/6 signed study does not determine these experimental fixed dates. Do not claim a pristine project-wide held-out October assessment after prior September/October validation exposure.

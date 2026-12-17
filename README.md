@@ -1,57 +1,54 @@
-# Travnr Pilot — independent BTS machine-learning baseline
+# Travnr Pilot — visible research, code and model evidence
 
-**Separate from UV022 Phase 6B AeroDataBox collection.** This branch intentionally contains **no UV022 scripts/server code, migrations, paid workers, production SQL, old research freeze or duplicated source-governance library**. It is a small ML prototype.
+**Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
-## The first prediction
-For a **scheduled US domestic flight**, estimate the historical risk of **cancelled OR departed from gate 15+ minutes late**. This is a static preflight risk baseline, **not** a T−6h live alert, exact delay minutes, future schedule change, physically observed gate-out target or reservation recommendation. The historical model is not calibrated for a customer.
+## START HERE — open these GitHub pages
+- **[Where every file and dataset lives](docs/HOW_TO_FIND_EVERYTHING.md)** — GitHub vs Replit vs GitHub Actions vs PostgreSQL; local diagnostics and port collision.
+- **[Official BTS 2024–2026 dataset catalog](docs/DATA_CATALOG.md)** — exact 34 monthly archives, CSV names, SHA reproducibility and predeclared splits.
+- **[Pilot scientific protocol](governance/PILOT_RESEARCH_PLAN.md)** — three-year seasonal cohort, train/validation/sealed test, labels, as-of leakage, tail/flight identity, bias and outcome standards.
+- **[Already verified model card and metrics](reports/BTS_2026_JUN_OCT_REFERENCE.md)** — *historical* run with actual SHA-256 and error performance, not the prospective multi-season experiment.
+- **[Customer product and competitive hypothesis](docs/PRODUCT_HYPOTHESIS.md)** — why a flight-status predictor alone does not differentiate Travnr.
+- **[PostgreSQL schema blueprint](schema/README.md)** — optional isolated metadata tables, **not installed**.
+- **[Pilot governing index](governance/README.md)** — compact relevant Phase 5B, Phase 7B, Amendment E/Stage14 principles; no duplicated old UV022 docs.
 
-**Official BTS data source**: [Reporting Carrier On-Time Performance — select fields](https://transtats.bts.gov/DL_SelectFields.aspx?QO_fu146_anzr=b0-gvzr&gnoyr_VQ=FGJ).
-**Exact monthly download directory**: [BTS PREZIP](https://transtats.bts.gov/PREZIP/).
-First successful baseline trained on June–September 2026. **October 2026 was released by BTS on December 15, 2026**, so the current training workflow now also downloads October. This is historical monthly data, not real-time flight status.
+## Model question and limitations
+For an eligible U.S. domestic reporting-carrier flight: estimate historical \`P(cancelled OR gate-departure delayed >=15 minutes)\` using static schedule, airline and route properties. BTS **does not** provide archived T−24h/T−6h/T−90m provider snapshots, independently verified tail-chain, aviation weather issue receipts, true commercial waiver or aircraft-specific arrival ETA. Do not confuse this label with the original Amendment E continuous physical gate-out target.
 
-**Read one governing hub**: [governance/README.md](governance/README.md). [Pilot task/rights/science](governance/PILOT_CONTRACT.md) · [Original 16-feature gap analysis](governance/FEATURE_PARITY.md) · [Advisor shadow pilot](governance/DELIVERY.md) · [Scientific risks](governance/SCIENTIFIC_RISKS.md). Applicable Phase 5B/Phase 7B simplicity and scientific principles are **adapted here**, not wholesale duplicated. Historical UV022 Packet A/B and the C+D production architecture do not apply to this file-only training prototype.
+The current code is JavaScript feature-hashed logistic regression on CPU: no TensorFlow, PyTorch or GPU. Code: [server/ml/](server/ml/). Commands: [scripts/](scripts/). Offline tests: [tests/](tests/). Local advisor demo (not live status): [server/demo-server.mjs](server/demo-server.mjs).
 
-## Run locally or in Replit (Node 20+ and Python 3; no pip/npm dependencies)
+## Replit quick start (separate checkout)
+\`\`\`bash
+cd "$HOME/travnr-pilot"
+git fetch origin pilot
+git pull --ff-only origin pilot
+npm test
+npm run inspect
+npm run demo -- --model pilot-artifacts/model.json --port 8799
+\`\`\`
+Use another **free** local port if needed. The default 8787 collision means another app already owns it, not a training or DB failure. No server is started by \`npm test\` except a temporary test-only loopback server that the tests shut down.
 
-From the pilot branch repository root:
+## Reproducible official BTS source data
+The historical 34-month extension is January 2024 through October 2026. \`pilot-data\` holds CSVs only if fetched in **this** checkout; an Actions runner downloads its own temporary files and deletes them at job end.
 
-    npm test
-    python3 scripts/download_bts.py --year 2026 --months 6 7 8 9 10 --out pilot-data
-    npm run train -- --out pilot-artifacts --sample 0.2 --max-rows 150000 \
-      pilot-data/bts_2026_06.csv pilot-data/bts_2026_07.csv \
-      pilot-data/bts_2026_08.csv pilot-data/bts_2026_09.csv pilot-data/bts_2026_10.csv
-    npm run score -- pilot-artifacts/model.json examples/flight.json
-    npm run demo -- --model pilot-artifacts/model.json
+\`\`\`bash
+python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months
+# Download only when local storage/network budget is acceptable:
+python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
+\`\`\`
 
-Local demo: http://127.0.0.1:8787 . Data/artifacts are ignored by git. Historical training uses deterministic reservoir sampling, groups calendar days into chronological train/validation/reserved test, hashes source file contents and saves validation metrics, subgroup/calibration audits and a readable model report. **Do not unseal test to tune the model.**
+Train locally with fixed historical cutoffs:
+\`\`\`bash
+node scripts/train.mjs --out pilot-artifacts/multiseason \
+  --sample 0.1 --max-rows 300000 \
+  --train-through 2025-12-31 --validation-through 2026-06-30 \
+  pilot-data/bts_2024_*.csv pilot-data/bts_2025_*.csv pilot-data/bts_2026_*.csv
+node scripts/report.mjs pilot-artifacts/multiseason/manifest.json
+\`\`\`
+**Note:** shell globs include only files present. For a complete study, verify that \`pilot-data/download-manifest.json\` shows all 34 SHA-confirmed months and the GitHub workflow enforces the full month list.
 
-## GitHub Actions
-- [verify.yml](.github/workflows/verify.yml): fast offline tests on pilot branch edits; no paid or external API.
-- [train-public.yml](.github/workflows/train-public.yml): on demand download official public BTS months, train and publish a 30-day model/manifest/report artifact and human-readable GitHub job summary, but no raw CSVs. It is *not* a production inference/monitoring workflow.
+## CI
+- [Fast offline tests](.github/workflows/verify.yml): every relevant pilot code push.
+- [Original June–October on-demand training](.github/workflows/train-public.yml): manual GitHub Actions; 30-day artifact.
+- [Multi-season historical training](.github/workflows/train-multiseason.yml): distinct bounded GitHub Actions workflow, separately versioned output, explicit train/validation/test cutoff; no paid calls, no Replit PostgreSQL writes. It cannot prove a real T−6h advance alert.
 
-## Layout
-- server/ml/model.mjs + assessment.mjs: pure feature selection, classifier, risk and conservative policy messages.
-- server/demo-server.mjs + server/ui/demo.html: localhost advisor preview with anonymous schedule inputs.
-- scripts/download_bts.py, train.mjs, score.mjs: data prep and local/CI ML commands.
-- tests/: offline end-to-end tests, not invented customer accuracy.
-- examples/: non-personal example flight.
-- governance/: pilot-only rules.
-
-The first workflow tested on 2026-12-16/17 UTC: ~2.42M BTS flight rows read, 150K reservoir rows, 97,822 training rows, validation AUC ~0.675 and AP ~0.362; test remained sealed. A successful retrospective evaluation does not demonstrate forward-looking forecast quality. See the specific [initial training run](https://github.com/HKcode22/ReplitTranvr/actions/runs/49977580692).
-
-**Latest verified month:** October 2026 — [BTS official release history](https://transtats.bts.gov/releaseinfo.asp) and [exact October ZIP](https://transtats.bts.gov/PREZIP/On_Time_Reporting_Carrier_On_Time_Performance_1987_present_2026_10.zip). New runs use a different chronological cohort than the first June–September benchmark. Report their results separately; never compare numbers without split/source context.
-
-## Where training happened — and where it did NOT happen
-The JavaScript code under server/ml uses native Node only: a hashed logistic-regression implementation with 8192 weight positions. It does **not** require TensorFlow, PyTorch, scikit-learn or a GPU. GitHub Actions ran it on a hosted CPU after downloading public BTS ZIPs to its **ephemeral** workspace. The outputs are a trained model JSON, manifest JSON and readable audit report in a **GitHub Actions artifact**; the production Replit DATABASE_URL was never read or written.
-
-To view the trained model from an authenticated Replit shell, run:
-
-    mkdir -p pilot-artifacts
-    gh run download 49980566621 --repo HKcode22/ReplitTranvr --name travnr-pilot-public-bts-model --dir pilot-artifacts
-    node scripts/score.mjs pilot-artifacts/model.json examples/flight.json
-
-This older verified model artifact has a short retention; use the latest successful workflow-run artifact after its science-audit update. Downloading it creates **files under the local checkout**, not PostgreSQL tables. The existing Replit UV022 database atlas describes application and research tables but does not demonstrate current compatibility with this independent pilot. See governance/DELIVERY.md.
-
-**Differentiation:** flight status and alert services already exist; this repository currently provides only a modest historical ranker and an advisor-only preview. The proposed edge is an earlier demonstrably useful, policy-aware, human-approved travel-agency workflow with measured false alerts and time saved; none of those commercial improvements should be claimed before a prospective customer pilot.
-
-**CI efficiency:** push events run only the fast offline tests. The expensive public BTS download/retraining job is manual (`gh workflow run train-public.yml --repo HKcode22/ReplitTranvr --ref pilot`) to avoid repeated multi-minute runs for every code/docs change. Model artifacts have 30-day retention, not a durable model registry.
+**Storage truth:** Git contains code, small documentation and the fixed verified **reference** model card; CI artifacts have model weights and manifests temporarily; BTS CSVs are local/ephemeral; existing \`DATABASE_URL\` is NOT used by the pilot. The proposed \`pilot_ml\` schema exists only as SQL source code until a separately reviewed, explicit database change.
