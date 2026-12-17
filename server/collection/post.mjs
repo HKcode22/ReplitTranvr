@@ -152,7 +152,10 @@ export function reconcileGateOutHorizonCandidates(candidates){
    s=p&&gateRecord(p.scheduled,gateScheduledFields);
    o=p&&gateRecord(p.outcome,gateOutcomeFields);
    if(!p||!s||!o)throw Error("UV022_GATEOUT_COHORT_EVIDENCE");
-   assessed=assessPhysicalGateOut(raw);
+   // Both the standalone assessor and cohort comparison must see the SAME
+   // descriptor-projected evidence. A mutating Proxy cannot supply one
+   // actual event for the individual assessment and another for grouping.
+   assessed=assessPhysicalGateOut(Object.freeze({...p,scheduled:s,outcome:o}));
    wire=JSON.stringify([p.schema,p.frozenSourceOriginalSha256,
     p.flightInstanceId,p.horizon,p.selectedNativeTUtc,p.preIssuedAtUtc,
     p.originalSourceAvailableAtUtc,p.operatingLegIdentityExternallyVerified,s,o]);
