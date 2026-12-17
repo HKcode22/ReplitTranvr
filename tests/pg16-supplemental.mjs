@@ -28,7 +28,7 @@ async function enroll(p,kind,selector){
  [study,p.requestSha256,kind,selector,p.manifestSha256,p.rightsSha256]);
 }
 let calls=0,stores=0,readbacks=0;
-function port(plan,body){
+function port(plan,body,status=200){
  return {intervalMs:1000,readReviewedPlan:async()=>{
    const due=await source.query("SELECT * FROM uv022_test.read_due_supplemental_original($1,$2)",
     [study,plan.sourceKind]);
@@ -49,7 +49,7 @@ function port(plan,body){
    calls++;assert.equal(options.method,"GET");assert.equal(options.redirect,"error");
    assert.ok(url.startsWith("https://api.adsb.lol/")||
     url.startsWith("https://aviationweather.gov/"));
-   return new Response(body,{status:200});
+   return new Response(status===204?null:body,{status});
   },
   persistExactOriginal:async ({plan:p,responseBytes,responseSha256,fetchedAtUtc})=>{
    stores++;const r=await source.query(
@@ -96,19 +96,47 @@ try{
   await assert.rejects(pool.query("SELECT response_bytes FROM uv022_test.supplemental_original"));
  }
  await assert.rejects(reader.query("SELECT uv022_test.claim_supplemental_original($1)",[weather.requestSha256]));
+ // Actual zero-byte 204 is durable scientific missingness only as a
+ // non-content receipt; 503 is an outage/unknown original, never missing.
+ // Both leave a one-use claim plus an expiring temporary plan, no raw body.
+ const noContent={...weather,requestSha256:digest("node 204 weather")};
+ const outage={...weather,requestSha256:digest("node 503 weather")};
+ await enroll(noContent,"NOAA_METAR","WSSS");
+ const missingRuntime=assembleProductionRuntime({
+  ...bindUv022ReviewedSupplementalRuntime({
+   weather:port(noContent,null,204)}).inputs,signal});
+ const noContentResult=await runOneWakeLanes({lanes:missingRuntime.lanes,signal});
+ assert.equal(noContentResult.lanes.WEATHER.status,"WEATHER_HTTP_MISSING");
+ assert.equal(noContentResult.lanes.WEATHER.missing,1);
+ assert.equal(noContentResult.lanes.WEATHER.databaseWrites,0);
+ assert.equal((await runOneWakeLanes({lanes:missingRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
+ await enroll(outage,"NOAA_METAR","WSSS");
+ const failureRuntime=assembleProductionRuntime({
+  ...bindUv022ReviewedSupplementalRuntime({
+   weather:port(outage,"provider outage",503)}).inputs,signal});
+ const failureResult=await runOneWakeLanes({lanes:failureRuntime.lanes,signal});
+ assert.equal(failureResult.lanes.WEATHER.status,"WEATHER_ORIGINAL_UNVERIFIED_NO_REPLAY");
+ assert.equal(failureResult.lanes.WEATHER.missing,0);
+ assert.equal(failureResult.lanes.WEATHER.databaseWrites,0);
+ assert.equal((await runOneWakeLanes({lanes:failureRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
+ assert.deepEqual([stores,readbacks],[2,2]);
  const original=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_original WHERE study_id=$1",[study]);
  assert.equal(original.rows[0].n,2);
  await admin.query("UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id=$1",[study]);
  const retired=await expiry.query("SELECT * FROM uv022_test.retire_due($1,'primary',32)",[study]);
- assert.equal(retired.rows[0].removed,2);
+ assert.equal(retired.rows[0].removed,4);
  const empty=await reader.query("SELECT * FROM uv022_test.read_supplemental_original($1)",[weather.requestSha256]);
  assert.equal(empty.rowCount,0);
- const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256]]);
- assert.equal(records.rows[0].n,2);
+ const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256,noContent.requestSha256,outage.requestSha256]]);
+ assert.equal(records.rows[0].n,4);
  const released=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1",[study]);
  assert.equal(released.rows[0].n,0);
- const blocked=await source.query("SELECT uv022_test.claim_supplemental_original($1) AS x",[weather.requestSha256]);
- assert.equal(blocked.rows[0].x.status,"HOLD_NO_REPLAY");
+ for(const sha of [weather.requestSha256,adsb.requestSha256,noContent.requestSha256,outage.requestSha256]){
+  const blocked=await source.query("SELECT uv022_test.claim_supplemental_original($1) AS x",[sha]);
+  assert.equal(blocked.rows[0].x.status,"HOLD_NO_REPLAY");
+ }
+ const emptyRaw=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_original WHERE study_id=$1",[study]);
+ assert.equal(emptyRaw.rows[0].n,0);
  console.log("UV022_PG16_NODE_NOAA_ADSB_WORKER_ROLE_CUSTODY_RETENTION_NO_REPLAY_PASS");
 }finally{
  await Promise.allSettled([admin.end(),source.end(),reader.end(),expiry.end()]);
