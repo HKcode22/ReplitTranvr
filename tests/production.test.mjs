@@ -156,8 +156,8 @@ test("F003/F010 S019: signed SOURCE wake tie-break never depends on optional IDs
  assert.equal(waiting.invalidPacing,1);assert.equal(waiting.entries.length,1);
 });
 
-function detachedFixture(){
- const p=fixture("POST"),keys=generateKeyPairSync("ed25519");
+function detachedFixture(changes={}){
+ const p=fixture("POST",changes),keys=generateKeyPairSync("ed25519");
  const route={schema:"v39.phase6.conditional-physical-post-route-projection.v1",manifestSha256:p.manifestSha256,reviewedProviderContractSha256:p.providerContractSha256,requestSha256:p.physicalRequestSha256,airportIcao:p.airportIcao,plannedSourceFromUtc:p.plannedSourceFromUtc,plannedSourceToUtc:p.plannedSourceToUtc,fromLocal:p.fromLocal,toLocal:p.toLocal,airportIanaTimezone:p.airportIanaTimezone,postDispatchEarliestUtc:p.dispatchStartUtc,postDispatchHardLatestUtc:p.dispatchEndUtc};
  const review={schema:"v39.phase6.detached-physical-post-review.v1",manifestSha256:p.manifestSha256,reviewedCodeSha:"a".repeat(40),requestSha256:p.physicalRequestSha256,conditionalPolicySha256:H("4"),reviewedSourceRightsSha256:p.rightsSha256,reviewedProviderPriceSha256:p.priceSha256,reviewedCategoryBudgetSha256:p.categoryBudgetSha256,detachedGeometryRightsReviewSha256:H("5"),independentEligibilityReviewSha256:H("6"),reviewerFingerprintSha256:sha(keys.publicKey.export({type:"spki",format:"der"})),reviewedAtUtc:iso(T-120000),sourceAccessNotAfterUtc:iso(T-60000),validUntilUtc:iso(T+120000),routeRetentionNotAfterUtc:iso(T+3600000)};
  const wireFor=r=>({review:r,signatureBase64:sign(null,detachedPostReviewPreimage(r),keys.privateKey).toString("base64")});
@@ -313,4 +313,47 @@ test("F042/S006/S019/S039: read-only POST recovery deduplicates exact signed app
  assert.equal(r.selected,2);assert.equal(r.processed,1);assert.equal(r.duplicate,1);
  assert.equal(r.rejected,0);assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
  assert.equal(reads,2);
+});
+
+test("F042/W068/S019: future signed POST recovery is not fake completion and receives a precise next-wake hint",async()=>{
+ const {input,trust}=detachedFixture({dispatchStartUtc:iso(T+5000)});
+ const clock=db(fixture("SOURCE"));
+ let reads=0,mutations=0;
+ const lane=createProductionDetachedPostRecoveryLane({
+  sourcePool:{connect:async()=>{reads++;return clock.pool.connect()}},
+  readReviewedRoutes:async()=>[{input,trust}],
+  assertCommissioned:async()=>true,signal:new AbortController().signal,
+  intervalMs:60000,limit:2
+ });
+ const r=await lane.tick();
+ assert.equal(r.status,"POST_RECOVERY_AWAITING_DUE");
+ assert.equal(r.pending,1);assert.equal(r.processed,0);
+ assert.equal(r.nextWakeMs,4000);assert.equal(reads,1);
+ assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
+ assert.equal(mutations,0);
+});
+
+test("F042/F048/S039: absent durable POST reservation remains readback hold inside its original window",async()=>{
+ const {input,trust}=detachedFixture(),d=db(fixture("SOURCE"));
+ let proofReads=0,providerWrites=0;
+ const sourcePool={connect:async()=>{
+  const c=await d.pool.connect();
+  return {release:x=>c.release(x),query:async(sql,args)=>{
+   if(sql.includes("clean.read_phase5_detached_reservation_proof_v39")){
+    proofReads++;return one({reserved_at:null});
+   }
+   if(sql==="SELECT clock_timestamp() AS now")return one({now:new Date(T+1000)});
+   return c.query(sql,args);
+  }};
+ }};
+ const lane=createProductionDetachedPostRecoveryLane({sourcePool,
+  readReviewedRoutes:async()=>[{input,trust}],
+  assertCommissioned:async()=>true,signal:new AbortController().signal,
+  intervalMs:60000,limit:2});
+ const result=await lane.tick();
+ assert.equal(result.status,"POST_RECOVERY_PARTIAL_READBACK");
+ assert.equal(result.pendingReadback,1);assert.equal(result.unverified,1);
+ assert.equal(result.providerCalls,0);assert.equal(result.databaseWrites,0);
+ assert.equal(proofReads,1);assert.equal(providerWrites,0);
+ assert.deepEqual(result.outcomes,{DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY:1});
 });
