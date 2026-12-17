@@ -1,0 +1,76 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {createReviewedNoaaWeatherTick} from "../server/collection/noaa-weather-tick.mjs";
+import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
+import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
+const h=x=>createHash("sha256").update(x).digest("hex");
+const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
+ manifestSha256:h("manifest"),rightsSha256:h("rights"),
+ requestSha256:h("signed due METAR source original")};
+const base={authenticateReviewedPlan:async p=>p.sourceKind==="NOAA_METAR",
+ admitOriginalOnce:async p=>({status:"ADMITTED_ONE_GET",requestSha256:p.requestSha256}),
+ signal:new AbortController().signal};
+test("F026/S019: existing WEATHER lane verifies one reviewed METAR original, without payload in operator report",async()=>{
+ const bytes=Buffer.from(JSON.stringify([{icaoId:"WSSS",metarType:"METAR",
+  obsTime:1797474000,visib:"2",wspd:12}]));
+ let selected=0,calls=0,writes=0,reads=0,stored=null;
+ const config={...base,readReviewedPlan:async()=>{selected++;return plan},
+  requestImpl:async(url,options)=>{
+   calls++;assert.equal(url,"https://aviationweather.gov/api/data/metar?ids=WSSS&format=json");
+   assert.equal(options.redirect,"error");return new Response(bytes,{status:200});
+  },
+  persistExactOriginal:async({responseBytes,responseSha256,fetchedAtUtc})=>{
+   writes++;assert.deepEqual(responseBytes,bytes);
+   stored={responseSha256,fetchedAtUtc};return {committed:true};
+  },
+  readBackExactOriginal:async()=>{reads++;return {
+   responseSha256:stored.responseSha256,requestSha256:plan.requestSha256,
+   manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256,
+   bytes:bytes.length,durableReadAtUtc:new Date(Date.parse(stored.fetchedAtUtc)+1000).toISOString()};
+  }};
+ const signal=config.signal,weather={intervalMs:60000,
+  createTick:()=>createReviewedNoaaWeatherTick(config)};
+ const runtime=assembleProductionRuntime({weather,signal});
+ assert.equal(runtime.readiness.WEATHER,"READY");
+ const result=await runOneWakeLanes({lanes:runtime.lanes,signal});
+ assert.equal(result.lanes.WEATHER.status,"WEATHER_ORIGINAL_VERIFIED");
+ assert.equal(result.lanes.WEATHER.verified,1);assert.equal(result.lanes.WEATHER.providerCalls,1);
+ assert.equal(result.lanes.WEATHER.databaseWrites,1);
+ assert.equal(JSON.stringify(result).includes("obsTime"),false);
+ assert.equal(selected,1);assert.equal(calls,1);assert.equal(writes,1);assert.equal(reads,1);
+});
+test("F048/S019: no due plan, denied scope and stopped wake never issue a GET",async()=>{
+ let fetched=0;const requestImpl=async()=>{fetched++;throw Error("GET forbidden")};
+ const defaults={...base,requestImpl,persistExactOriginal:async()=>{throw Error("write forbidden")},
+  readBackExactOriginal:async()=>{throw Error("read forbidden")}};
+ for(const [value,want] of [[null,"NO_DUE_WORK"],[{...plan,sourceKind:"UNKNOWN"},"WEATHER_PLAN_SCOPE_HELD"]]){
+  const tick=createReviewedNoaaWeatherTick({...defaults,readReviewedPlan:async()=>value});
+  assert.equal((await tick()).status,want);
+ }
+ const controller=new AbortController();controller.abort();
+ const stopped=createReviewedNoaaWeatherTick({...defaults,signal:controller.signal,
+  readReviewedPlan:async()=>{throw Error("selection forbidden")}});
+ assert.equal((await stopped()).status,"WEATHER_STOPPED");assert.equal(fetched,0);
+});
+test("F048/S040: weather source outage remains a failed original, not missingness",async()=>{
+ let calls=0;
+ const tick=createReviewedNoaaWeatherTick({...base,
+  readReviewedPlan:async()=>plan,
+  requestImpl:async()=>{calls++;return new Response("unavailable",{status:503})},
+  persistExactOriginal:async()=>{throw Error("no write")},
+  readBackExactOriginal:async()=>{throw Error("no read")}});
+ const result=await tick();
+ assert.equal(result.status,"WEATHER_ORIGINAL_UNVERIFIED_NO_REPLAY");
+ assert.equal(result.missing,0);assert.equal(result.providerCalls,1);
+ assert.equal(result.httpStatus,503);assert.equal(calls,1);
+});
+test("F048/S040: a missing NOAA 204 remains a known local optional absence",async()=>{
+ const tick=createReviewedNoaaWeatherTick({...base,
+  readReviewedPlan:async()=>plan,
+  requestImpl:async()=>new Response(null,{status:204}),
+  persistExactOriginal:async()=>{throw Error("no write")},
+  readBackExactOriginal:async()=>{throw Error("no read")}});
+ const out=await tick();assert.equal(out.status,"WEATHER_HTTP_MISSING_NO_REPLAY");
+ assert.equal(out.missing,1);assert.equal(out.providerCalls,1);assert.equal(out.databaseWrites,0);
+});
