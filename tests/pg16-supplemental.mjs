@@ -6,6 +6,9 @@ import pg from "pg";
 import {createHash} from "node:crypto";
 import {bindUv022ReviewedSupplementalRuntime} from "../scripts/uv022-supplemental-runtime.mjs";
 import {createDisposableSupplementalPg16Ports} from "../server/collection/supplemental-pg16-fixture.mjs";
+import {createDisposableSupplementalPg16ReviewedNoaaReader} from "../server/collection/supplemental-pg16-fixture.mjs";
+import {createReviewedNoaaWeatherSupplementalReader} from "../server/collection/noaa-metar.mjs";
+import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 import {createDisposableSupplementalExpiryTick} from "../server/collection/supplemental-expiry-fixture.mjs";
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
 import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
@@ -53,8 +56,13 @@ try{
  await admin.query("INSERT INTO uv022_test.study VALUES ($1,true,false,1000,1000,64)",[study]);
  await enroll(weather,"NOAA_METAR","WSSS");
  await enroll(adsb,"ADSB_LOL","4ca87c");
- const bind=bindUv022ReviewedSupplementalRuntime({
-  weather:port(weather,JSON.stringify([{icaoId:"WSSS",wspd:8}])),
+ const scienceNow=Date.now(),issueAt=scienceNow+300000,
+  nativeAt=issueAt+21600000+1000,
+  iso=at=>new Date(at).toISOString();
+ const metarOriginal=JSON.stringify([{icaoId:"WSSS",metarType:"METAR",
+  obsTime:Math.floor((scienceNow-90000)/1000),visib:"2",wspd:8}]);
+  const bind=bindUv022ReviewedSupplementalRuntime({
+  weather:port(weather,metarOriginal),
   adsb:port(adsb,JSON.stringify({ac:[],total:0,now:Date.now()}))});
  const signal=new AbortController().signal;
  const runtime=assembleProductionRuntime({...bind.inputs,signal});
@@ -85,8 +93,13 @@ try{
   manifestSha256:digest("node TAF manifest"),rightsSha256:digest("node TAF terms"),
   requestSha256:digest("node TAF one-use")};
  await enroll(taf,"NOAA_TAF","WSSS");
- const tafBody=JSON.stringify([{icaoId:"WSSS",issueTime:"2026-12-17 03:00:00.000Z",
-  validTimeFrom:1797447600,validTimeTo:1797577200,fcsts:[]}]);
+ const startSec=Math.floor((scienceNow-3600000)/1000),
+  endSec=Math.floor((scienceNow+86400000)/1000);
+ const tafBody=JSON.stringify([{icaoId:"WSSS",
+  issueTime:iso(scienceNow-90000).replace("T"," "),
+  validTimeFrom:startSec,validTimeTo:endSec,
+  fcsts:[{timeFrom:startSec,timeTo:endSec,fcstChange:null,
+   visib:"2",clouds:[{cover:"BKN",base:800}]}]}]);
  const tafRuntime=assembleProductionRuntime({
   ...bindUv022ReviewedSupplementalRuntime({weather:port(taf,tafBody)}).inputs,signal});
  const t=await runOneWakeLanes({lanes:tafRuntime.lanes,signal});
@@ -96,6 +109,69 @@ try{
  assert.equal(t.status,"ONE_WAKE_EXECUTED_NO_GO");
  assert.equal((await runOneWakeLanes({lanes:tafRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
  assert.deepEqual([calls,stores,readbacks],[3,3,3]);
+ // Actual role-separated PostgreSQL custody -> reviewed temporary weather
+ // evidence -> existing 16-field PRE selector. The simulated independent
+ // reviewer supplies the external flight/purpose proof; the SQL adapter
+ // NEVER grants source rights or flight identity by itself.
+ const flight={memberKey:"leg:pg16:combined-noaa",originIcao:"WSSS",
+  destinationIcao:"OMAA",selectedNativeTUtc:iso(nativeAt),
+  predictionIssueUtc:iso(issueAt),
+  reviewedPurposeSha256:digest("external fixture NOAA purpose approval")};
+ const permit={airportIcao:"WSSS"};
+ const makeWeatherReader=plan=>createDisposableSupplementalPg16ReviewedNoaaReader({
+  readerPool:reader,reviewedPlan:plan,reviewedFlight:flight,
+  authenticateReviewedFlight:async()=>true
+ });
+ const readReviewedMetar=makeWeatherReader(weather),
+  readReviewedTaf=makeWeatherReader(taf);
+ const weatherEvidence=createReviewedNoaaWeatherSupplementalReader({
+  readReviewedMetar,readReviewedTaf
+ });
+ const nativeClaim={flightInstanceId:flight.memberKey,
+  selectedNativeTUtc:flight.selectedNativeTUtc};
+ const claimMetar={...nativeClaim,manifestSha256:weather.manifestSha256,
+  rightsSha256:weather.rightsSha256};
+ const claimTaf={...nativeClaim,manifestSha256:taf.manifestSha256,
+  rightsSha256:taf.rightsSha256};
+ const foundMetar=await readReviewedMetar({claim:claimMetar,permit,signal}),
+  foundTaf=await readReviewedTaf({claim:claimTaf,permit,signal});
+ assert.equal(foundMetar.fetchedAtUtc<=foundMetar.durableReadAtUtc,true);
+ assert.equal(foundTaf.fetchedAtUtc<=foundTaf.durableReadAtUtc,true);
+ const obsMetar=await createReviewedNoaaWeatherSupplementalReader({
+  readReviewedMetar:async()=>foundMetar
+ })({claim:claimMetar,permit,
+  fieldNames:["origin_metar_visibility_m","origin_metar_wind_kt"],signal});
+ const obsTaf=await createReviewedNoaaWeatherSupplementalReader({
+  readReviewedTaf:async()=>foundTaf
+ })({claim:claimTaf,permit,
+  fieldNames:["origin_taf_flight_category"],signal});
+ assert.deepEqual(obsMetar.map(x=>[x.field,x.value]),
+  [["origin_metar_visibility_m",3219],["origin_metar_wind_kt",8]]);
+ assert.deepEqual(obsTaf.map(x=>[x.field,x.value]),
+  [["origin_taf_flight_category","IFR"]]);
+ const fidsDraft={memberKey:flight.memberKey,
+  status:"MATCHED_TEMPORARY_FIELD_DRAFT",
+  temporaryFields:{
+   origin_icao:{state:"observed",value:"WSSS",availableMs:scienceNow-10000},
+   destination_icao:{state:"observed",value:"OMAA",availableMs:scienceNow-10000}
+  }};
+ const assembled=selectBoundPreFeatures({
+  memberKey:flight.memberKey,horizon:"T-6h",
+  selectedNativeTUtc:flight.selectedNativeTUtc,
+  cutoffUtc:iso(nativeAt-21600000),
+  issuedAtUtc:flight.predictionIssueUtc,
+  sourceDraft:fidsDraft,sourceRecordId:digest("separate signed ADB original"),
+  supplemental:[...obsMetar,...obsTaf]
+ });
+ const values=Object.fromEntries(assembled.features.map(x=>[x.featureName,x.value]));
+ assert.equal(assembled.features.length,16);
+ assert.equal(values.origin_metar_visibility_m,3219);
+ assert.equal(values.origin_metar_wind_kt,8);
+ assert.equal(values.origin_taf_flight_category,"IFR");
+ assert.equal(values.origin_icao,"WSSS");
+ assert.equal(assembled.sourceRightsIndependentlyVerifiedHere,false);
+ assert.equal(calls,3,"PRE evidence readers must not make a new provider request");
+ console.log("UV022_PG16_NOAA_SOURCE_TO_CUTOFF_SAFE_PRE_FEATURE_HANDBACK_PASS");
  const noContent={...weather,requestSha256:digest("node 204 weather")};
  const outage={...weather,requestSha256:digest("node 503 weather")};
  await enroll(noContent,"NOAA_METAR","WSSS");
@@ -122,6 +198,8 @@ try{
  await admin.query("UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id=$1",[study]);
  const retired=await expiry.query("SELECT * FROM uv022_test.retire_due($1,'primary',32)",[study]);
  assert.equal(retired.rows[0].removed,5);
+ assert.equal(await readReviewedMetar({claim:claimMetar,permit,signal}),null,
+  "expired temporary NOAA original must not remain readable to PRE");
  const empty=await reader.query("SELECT * FROM uv022_test.read_supplemental_original($1)",[weather.requestSha256]);
  assert.equal(empty.rowCount,0);
  const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256,taf.requestSha256,noContent.requestSha256,outage.requestSha256]]);
