@@ -768,3 +768,7 @@ Candidate parallel optional PRE reader fan-out initially lost the sequential loo
 ### December 17 Pacific — I281/T278 protected recovery runtime reader source completion
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING.** The production-candidate runtime accepts either a single owner-reviewed signed-route callback or the original signed route archive config; refuses none/both before PostgreSQL. T278 checks zero paid paths, one read-only clock and unaffected PRE_REVIEW. Actual protected main integration and scientific acceptance remain open.
+
+### December 17 Pacific — UV022 I282/T279 exact protected signed POST reader handoff
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** Implemented `server/collection/protected-runtime.mjs` binding from the original authenticated V0106 DAY_READER archive scanner into the existing I281 POST_RECOVER callback execution. No additional worker, paid API request, signed policy, arbitrary callback, PostgreSQL grants or role permissions. T279 checks the bound reader's exact restricted checkout, no-source/no-signer/no-settlement capability and local refusal of missing, malformed, mismatched-login or injected route inputs. Current main owner role commissioning and actual READBACK/POST/label outcomes are not claimed.

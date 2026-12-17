@@ -932,3 +932,7 @@ Use one existing immutable signed route reader before/after the *dispatch* deadl
 ### December 17 Pacific — S009/S019/S039 I281/T278 reuse the protected POST read-only reader
 
 One authoritative already-reviewed signed route adapter in POST_RECOVER avoids another archive wrapper. Keep the same bounded recovery, independent POST acquisition, original physical reservation ledger and no-replay. No additional workflow, table, role, scheduler, policy or scientific permission.
+
+### December 17 Pacific — S009/S011/S039 I282/T279 one original V0106 signed-route scanner
+
+Reuse one exact authenticated DAY_READER archive reader from the existing protected owner for POST_RECOVER instead of assembling two alternative reader paths. Retain the existing SOURCE_READ readback, original scanner's bounded cursor and signed expiry, without a new workflow, scheduler, queue, pool, signer, receipt or database role. The direct runtime callback from I281 is now actually supplied by the protected binder, and an unreviewed callback cannot replace signed archive custody. The owner deployment and scientific acceptance statuses remain independent.

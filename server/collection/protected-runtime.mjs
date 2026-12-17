@@ -8,7 +8,7 @@ import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
 export {privateRetentionAfterVerifiedPrimary};
-import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createProductionDetachedPostRoutePublisher,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
+import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
 import {createDetachedSettlementAuthority} from "./association.mjs";
 import {createProductionRetentionTick,readProductionRetentionStatus,reconcileProductionDetachedPostCapture,readProductionPrePermitCandidates,createProductionPrePermitCandidateSweep,readProductionSourceAdmission,createProductionHttpOutcomeSink} from "./production.mjs";
 import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,readRetainedCanonicalPreBatch,readDetachedAssociationEvidence,auditRetainedResearch,prepareRetainedConditionalResearchCandidate} from "./packet.mjs";
@@ -460,8 +460,28 @@ export function bindProtectedCollectorInputs(ports,inputs){
  // writer is required. Caller must explicitly supply independent read scope.
  if(inputs.postRecovery)bind("postRecovery",()=>{
   const x=inputs.postRecovery,names=protectedLaneRoleAliases.POST_RECOVER;
-  need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
-  return {intervalMs:x.intervalMs,limit:x.limit,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
+  // I282/T279: the original protected owner alone supplies the reviewed
+  // V0106 trust and exact reference pins. Do not allow a second reader
+  // callback to shadow that archive or share paid/signer capabilities.
+  const d=Object.getOwnPropertyDescriptor(x,"routeArchive"),archive=
+   d?.enumerable&&Object.hasOwn(d,"value")?d.value:null;
+  need(archive&&typeof archive==="object"&&!Array.isArray(archive)&&
+   Object.getPrototypeOf(archive)===Object.prototype&&
+   !Object.hasOwn(x,"readReviewedRoutes"),"POST_ROUTE_ARCHIVE_REQUIRED");
+  const v=Object.getOwnPropertyDescriptors(archive);
+  need(Reflect.ownKeys(v).length===2&&
+   ["trust","references"].every(k=>v[k]?.enumerable&&Object.hasOwn(v[k],"value"))&&
+   typeof ports.expectedLogin==="function"&&
+   v.trust.value?.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER"),
+   "POST_ROUTE_ARCHIVE_SCOPE");
+  // Compile once, retaining the original bounded cursor and authentic
+  // signed-wire checks; pass the same reader to the I281 runtime adapter.
+  const readReviewedRoutes=createProductionDetachedPostRouteReader({
+   trust:v.trust.value,references:v.references.value,
+   pool:ports.get("DAY_READER"),mode:"RECOVER"
+  });
+  return {intervalMs:x.intervalMs,limit:x.limit,readReviewedRoutes,
+   sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
  });
 
  if(inputs.postSettlement)bind("postSettlement",()=>{

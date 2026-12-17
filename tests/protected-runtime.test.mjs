@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
+import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
 import assert from "node:assert/strict";
-import {createHash} from "node:crypto";
+import {createHash,generateKeyPairSync} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode,protectedRetentionApplyHostApproved} from "../scripts/uv022-retention-runtime.mjs";
 import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved,protectedStoredSourceHostApproved} from "../scripts/uv022-source-runtime.mjs";
@@ -225,13 +226,70 @@ test("S019/W064: protected enrollment and preservation require explicit independ
  assert.ok(both.configuration.prepare);assert.ok(both.configuration.pre);
 });
 
-test("W068/W075 S039: protected read-only recovery binds without paid or settlement credentials",async()=>{
- const pool=()=>({connect:async()=>{throw Error("fixture must not connect")}}),pools={DAY_READER:pool(),SOURCE_READ:pool()};
- const calls=[];const ports={get:n=>{if(!pools[n])throw Error("missing role");return pools[n]},commission:async n=>{calls.push(n);return true},has:n=>Boolean(pools[n]),expectedLogin:()=>undefined};
- const b=bindProtectedCollectorInputs(ports,{post:{},postRecovery:{routeArchive:{trust:{}},intervalMs:100,limit:8,assertCommissioned:async()=>true,credential:"not forwarded",consumeVerifiedCapture:()=>{throw Error("not forwarded")}}});
- assert.deepEqual(b.held,["post"]);assert.equal(b.configuration.post,undefined);assert.equal(b.configuration.postRecovery.sourcePool,pools.SOURCE_READ);
- assert.equal(b.configuration.postRecovery.routeArchive.pool,pools.DAY_READER);assert.equal(b.configuration.postRecovery.credential,undefined);assert.equal(b.configuration.postRecovery.consumeVerifiedCapture,undefined);
- assert.equal(await b.configuration.postRecovery.assertCommissioned(),true);assert.deepEqual(calls,[["DAY_READER","SOURCE_READ"]]);
+test("W068/W075 I282/T279: original protected POST route reader reaches existing recovery lane with no paid actors",async()=>{
+ const {publicKey}=generateKeyPairSync("ed25519");
+ const keyPem=publicKey.export({type:"spki",format:"pem"});
+ const login="phase6_private_reader_login_fixture01";
+ const trust={independentStudyTrustPinsApproved:true,reviewedCodeSha:code,
+  expectedReaderSessionLogin:login,manifestSha256:H("1"),calendarSha256:H("2"),
+  releaseSha256:H("3"),rightsSha256:H("4"),
+  dayReviewerFingerprintSha256:sha(publicKey.export({type:"spki",format:"der"})),
+  dayReviewerPublicKeyPem:keyPem,queryReviewerFingerprintSha256:H("5")};
+ const reference={runDayIndex:14,requestSha256:H("6"),githubRunId:"123456",
+  trust:{pins:{expectedManifestSha256:trust.manifestSha256,
+   expectedReviewedCodeSha:trust.reviewedCodeSha,
+   expectedSourceRightsSha256:trust.rightsSha256,
+   expectedReviewerFingerprintSha256:H("8"),
+   independentDetachedGeometryReviewApproved:true}}};
+ const archive={trust,references:[reference]},signal=new AbortController().signal;
+ let archiveConnects=0,sourceConnects=0;
+ const day={connect:async()=>{archiveConnects++;throw Error("restricted signed-route fixture checkout")}};
+ const source={connect:async()=>{sourceConnects++;throw Error("source clock must be independently commissioned")}};
+ const pools={DAY_READER:day,SOURCE_READ:source},calls=[],gets=[];
+ const ports={get:n=>{gets.push(n);if(!pools[n])throw Error("unauthorized role "+n);return pools[n]},
+  commission:async n=>{calls.push(n);return true},
+  has:n=>Boolean(pools[n]),expectedLogin:n=>n==="DAY_READER"?login:undefined};
+ const config={routeArchive:archive,intervalMs:100,limit:8,
+  assertCommissioned:async()=>true,credential:"must not cross boundary",
+  consumeVerifiedCapture:()=>{throw Error("not a recovery capability")}};
+ const bound=bindProtectedCollectorInputs(ports,{post:{},postRecovery:config});
+ assert.deepEqual(bound.held,["post"]);assert.equal(bound.configuration.post,undefined);
+ const recovery=bound.configuration.postRecovery;
+ assert.equal(recovery.sourcePool,source);assert.equal(recovery.routeArchive,undefined);
+ assert.equal(typeof recovery.readReviewedRoutes,"function");
+ assert.equal(recovery.credential,undefined);assert.equal(recovery.consumeVerifiedCapture,undefined);
+ assert.deepEqual(gets,["DAY_READER","SOURCE_READ"]);
+ assert.equal(await recovery.assertCommissioned(),true);
+ assert.deepEqual(calls,[["DAY_READER","SOURCE_READ"]]);
+ const runtime=assembleProductionRuntime({...bound.configuration,signal});
+ assert.equal(runtime.readiness.POST_RECOVER,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(runtime.readiness.POST_ACQUIRE,"NOT_CONNECTED");
+ assert.equal(runtime.readiness.POST_SETTLE,"NOT_CONNECTED");
+ assert.equal(archiveConnects,0);assert.equal(sourceConnects,0);
+ // A real scan must use the original restricted DAY_READER, not an
+ // arbitrary caller callback, paid reserve role or second review archive.
+ await assert.rejects(recovery.readReviewedRoutes({
+  limit:1,observedAtUtc:"2026-12-17T09:00:00.000Z",signal
+ }),/restricted signed-route fixture checkout/);
+ assert.equal(archiveConnects,1);assert.equal(sourceConnects,0);
+ const malicious={references:[reference]};
+ let getterInvocations=0;
+ Object.defineProperty(malicious,"trust",{enumerable:true,get(){getterInvocations++;return trust}});
+ const forbiddenCallback=async()=>{throw Error("unreviewed custom source");};
+ for(const bad of [
+  {...config,readReviewedRoutes:forbiddenCallback},
+  {...config,routeArchive:{trust}},
+  {...config,routeArchive:{trust:{...trust,expectedReaderSessionLogin:"foreign_login"},references:[reference]}},
+  {...config,routeArchive:malicious},
+  {...config,routeArchive:undefined}
+ ]){
+  const stopped=bindProtectedCollectorInputs(ports,{postRecovery:bad});
+  assert.deepEqual(stopped.held,["postRecovery"]);
+  assert.equal(stopped.configuration.postRecovery,undefined);
+ }
+ assert.equal(getterInvocations,0);
+ assert.equal(archiveConnects,1);assert.equal(sourceConnects,0);
+ assert.ok(gets.every(n=>n==="DAY_READER"||n==="SOURCE_READ"));
 });
 
 test("W075/S039/C009: conditional settlement and reconcile-only use separate role scopes and no default authorization",async()=>{
