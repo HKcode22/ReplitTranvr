@@ -30,3 +30,8 @@ f.8/Amendments C/D/E and Packet A/B are interpreted using
 not by a later filename alone. Status axes remain ENG_OPEN vs CI verified vs
 deployed vs real science; planned source authorization, worker implementation,
 schema fixtures and live role commissioning are not interchangeable.
+
+
+### Read-only Actions queue triage
+
+`scripts/uv022-ci-audit.mjs --live` performs one GitHub Actions GET using existing optional `GH_TOKEN`/`GITHUB_TOKEN` read access; `--input path.json` classifies a saved GitHub API run-list response offline. It distinguishes exact current HEAD failures, partial/pending results, older cancelled and older failed SHA runs. This does not schedule, dispatch, cancel, or accelerate CI, nor certify science, source rights or real producer adoption. GitHub-hosted runner limits are not inferred from a queued result.
