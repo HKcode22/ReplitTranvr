@@ -24,7 +24,11 @@ export function summarizeUv022CiRuns(input,{headSha}={}){
  }
  const curr=runs.filter(x=>x.headSha===headSha),older=runs.filter(x=>x.headSha!==headSha);
  const failed=x=>["failure","timed_out","action_required"].includes(x.conclusion);
- const allPass=curr.length>0&&curr.every(x=>x.status==="completed"&&x.conclusion==="success");
+ // A focused diagnostic success is NOT proof that all three primary
+ // offline jobs passed. Only the complete offline workflow can establish
+ // the exact-head regression, PG16 contract and complete-main result.
+ const allPass=curr.some(x=>x.name==="UV022 offline regression")&&
+  curr.every(x=>x.status==="completed"&&x.conclusion==="success");
  return Object.freeze({
   schema:"v39.uv022.readonly-ci-audit.v1",headSha,branch,
   status:curr.some(failed)?"EXACT_HEAD_FAILED":allPass?"EXACT_HEAD_ALL_OBSERVED_SUCCESS":
