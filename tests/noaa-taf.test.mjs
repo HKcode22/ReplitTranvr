@@ -154,3 +154,17 @@ test("F026/F048/S040: NOAA acquisition no-replay on denied authority, HTTP 204, 
  assert.equal(noAdmission.status,"TAF_ADMISSION_HELD_NO_REPLAY");
  assert.equal(called,2);
 });
+
+test("F048/S040: NOAA TAF 503 is failed source, not normal empty weather",async()=>{
+ const plan={airportIcao:"WSSS",manifestSha256:H("manifest"),
+  rightsSha256:H("rights"),requestSha256:H("503 taf request")};
+ let requests=0;
+ const out=await acquireReviewedNoaaTafOriginalOnce({plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  requestImpl:async()=>{requests++;return new Response("temporary failure",{status:503})},
+  persistExactOriginal:async()=>{throw Error("should not write")},
+  readBackExactOriginal:async()=>{throw Error("should not read")}});
+ assert.equal(out.status,"TAF_HTTP_FAILURE_NO_REPLAY");
+ assert.equal(out.httpStatus,503);assert.equal(out.databaseWrites,0);assert.equal(requests,1);
+});

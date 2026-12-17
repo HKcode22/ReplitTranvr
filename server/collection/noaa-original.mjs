@@ -41,7 +41,7 @@ export async function acquireReviewedNoaaOriginalOnce({
    headers:{accept:"application/json"}});
   httpStatus=response?.status;
   need(Number.isSafeInteger(httpStatus)&&httpStatus>=100&&httpStatus<=599,"HTTP_STATUS");
-  if(httpStatus!==200)return Object.freeze({status:product+"_HTTP_MISSING_NO_REPLAY",httpStatus,
+  if(httpStatus!==200)return Object.freeze({status:product+(httpStatus===204?"_HTTP_MISSING_NO_REPLAY":"_HTTP_FAILURE_NO_REPLAY"),httpStatus,
    providerCalls:1,databaseWrites:0,originalReadbackVerified:false,paidGo:false});
   need(response.body&&typeof response.body.getReader==="function","HTTP_BODY");
   const chunks=[],reader=response.body.getReader();let length=0;

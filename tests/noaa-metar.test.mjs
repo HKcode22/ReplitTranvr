@@ -149,3 +149,18 @@ test("F048: wrong NOAA METAR product and unknown COMMIT fail without a replay",a
  const noContent=await acquireReviewedNoaaMetarOriginalOnce({...args,requestImpl:async()=>{gets++;return new Response(null,{status:204})}});
  assert.equal(noContent.status,"METAR_HTTP_MISSING_NO_REPLAY");assert.equal(writes,1);
 });
+
+test("F048/S040: HTTP 503 is source failure, not missing METAR, and cannot write custody",async()=>{
+ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",manifestSha256:h("manifest"),
+  rightsSha256:h("rights"),requestSha256:h("503 metar request")};
+ let requests=0,writes=0;
+ const out=await acquireReviewedNoaaMetarOriginalOnce({plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  requestImpl:async()=>{requests++;return new Response("temporary service failure",{status:503})},
+  persistExactOriginal:async()=>{writes++;throw Error("forbidden")},
+  readBackExactOriginal:async()=>{throw Error("forbidden")}});
+ assert.equal(out.status,"METAR_HTTP_FAILURE_NO_REPLAY");assert.equal(out.httpStatus,503);
+ assert.equal(out.providerCalls,1);assert.equal(out.databaseWrites,0);
+ assert.equal(requests,1);assert.equal(writes,0);
+});
