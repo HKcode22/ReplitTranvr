@@ -1,0 +1,6 @@
+# Pilot-only generated data, model artifacts, and local secrets
+/pilot-data/
+/pilot-artifacts/
+__pycache__/
+*.pyc
+.env

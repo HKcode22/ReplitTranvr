@@ -29,8 +29,8 @@ function value(r, ...aliases) {
   return '';
 }
 function binary(s) {
-  if (s === '1' || s === '1.0') return 1;
-  if (s === '0' || s === '0.0') return 0;
+  if (/^1(?:\.0+)?$/.test(s)) return 1;
+  if (/^0(?:\.0+)?$/.test(s)) return 0;
   return null;
 }
 export function normalizeFlight(raw) {
@@ -44,7 +44,8 @@ export function normalizeFlight(raw) {
   const t = value(r,'CRSDepTime','scheduled_departure_local_hhmm').padStart(4,'0');
   const hh = Number(t.slice(0,-2)), mm = Number(t.slice(-2));
   if (!/^\d{4}$/.test(t) || hh > 23 || mm > 59) return null;
-  const distance = Number(value(r,'Distance'));
+  const publishedDistance = value(r,'Distance');
+  const distance = publishedDistance === '' ? NaN : Number(publishedDistance);
   const cancel = binary(value(r,'Cancelled'));
   const dep15 = binary(value(r,'DepDel15'));
   const depDelay = Number(value(r,'DepDelay'));
