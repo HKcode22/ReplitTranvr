@@ -32,4 +32,26 @@ expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_origina
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_original")" 0
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE claimed_at IS NOT NULL")" 2
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('d',64))->>'status'")" HOLD_NO_REPLAY
+# Adverse source authority is held locally; none issues HTTP or opens a
+# broader database actor. An unknown request still returns no due work.
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('0',64))->>'status'")" NO_DUE_WORK
+admin "INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) VALUES('free-supp',repeat('1',64),'NOAA_METAR','WSSS',repeat('b',64),repeat('c',64),false,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')" >/dev/null
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('1',64))->>'status'")" HOLD_SCOPE_OR_STOP
+expect "$(admin "SELECT claimed_at IS NULL FROM uv022_test.supplemental_plan WHERE request_sha256=repeat('1',64)")" t
+admin "INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) SELECT 'free-supp',repeat(v,64),'NOAA_METAR','WSSS',repeat('b',64),repeat('c',64),true,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours' FROM unnest(ARRAY['2','3','4']) v" >/dev/null
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('2',64))->>'status'")" ADMITTED_ONE_GET
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('2',64),decode('6162','hex'),repeat('f',64),clock_timestamp())")" HOLD_CUSTODY
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('2',64))->>'status'")" HOLD_NO_REPLAY
+expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('2',64))")" 0
+admin "UPDATE uv022_test.study SET deletion_stop=true WHERE id='free-supp'" >/dev/null
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('3',64))->>'status'")" HOLD_SCOPE_OR_STOP
+admin "UPDATE uv022_test.study SET deletion_stop=false WHERE id='free-supp'" >/dev/null
+D="$(mktemp -d)"
+trap 'rm -rf -- "$D"' EXIT
+source_call "SELECT uv022_test.claim_supplemental_original(repeat('4',64))->>'status'" >"$D/a" & A=$!
+source_call "SELECT uv022_test.claim_supplemental_original(repeat('4',64))->>'status'" >"$D/b" & B=$!
+wait "$A"; wait "$B"
+expect "$(sort "$D/a" "$D/b" | paste -sd, -)" ADMITTED_ONE_GET,HOLD_NO_REPLAY
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_original")" 0
+echo UV022_PG16_SUPPLEMENTAL_DENIAL_DIGEST_STOP_AND_CONCURRENT_ONE_USE_PASS
 echo UV022_PG16_RESTRICTED_NOAA_ADSB_CUSTODY_RETENTION_NO_REPLAY_PASS
