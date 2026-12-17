@@ -365,7 +365,7 @@ test("F026/F029 P7-0 I279/T276: protected read-only research step keeps selected
  const receipts=[];
  const input={references:[{rowId:"reviewed-opaque-fragment",groupId:"opaque-group"}],entries:[]};
  const result={status:"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:1,
-  readbackFragments:1,selectedBundles:0,groups:1,providerCalls:0,databaseWrites:0,
+  readbackFragments:1,missingFragments:0,rejectedFragments:0,unverifiedFragmentPins:0,fragmentReadbackUnverified:false,selectedBundles:0,readbackBundles:0,missingBundles:0,unverifiedBundlePins:0,bundleReadbackUnverified:false,storageReadbackVerified:true,crossRoleAtomicSnapshot:false,groups:1,providerCalls:0,databaseWrites:0,
   trainingAuthorized:false,datasetReleaseAuthorized:false,
   independentScientificAcceptance:false,physicalGateOutLabels:0};
  const {port,counts}=makePort(async selected=>{receipts.push(selected);return Object.freeze(result)});
@@ -381,8 +381,11 @@ test("F026/F029 P7-0 I279/T276: protected read-only research step keeps selected
 });
 test("F026/F029 P7-1 I279/T276: candidate retains private development only as nonenumerable, never training permission",async()=>{
  const payload={schema:"v39.uv022.p7-conditional-development-input.v1",private:"authorized-owner-only"};
- const report={status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",selectedBundles:1,
-  providerCalls:0,databaseWrites:0,trainingAuthorized:false,
+ const report={status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",selectedBundles:1,conditionalCandidateRows:1,
+ splitCounts:{train:1,validation:0,test:0},developmentRows:1,heldOutTestRows:0,storageReadbackVerified:true,
+ testPayloadReturned:false,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,
+ scopeComplete:false,adequacyVerified:false,fullFeatureParityVerified:false,
+ providerCalls:0,databaseWrites:0,trainingAuthorized:false,
   datasetReleaseAuthorized:false,independentScientificAcceptance:false,
   physicalGateOutLabels:0};
  Object.defineProperties(report,{
@@ -495,4 +498,46 @@ test("I279/T276: joint P7 QA cannot exceed the selected bounded review limit or 
   researchSelection:{entries:[{digest:"x".repeat(262150)}]},limit:1,signal:sig()
  }),/HANDOFF_SCOPE/);
  assert.deepEqual(huge.counts(),{closed:1,calls:0});
+});
+
+test("I280/T277 P7 selected/readback count mismatch cannot impersonate complete QA",async()=>{
+ const selection={references:[{rowId:"a"},{rowId:"b"}],entries:[{packetId:"c"}]};
+ const r={status:"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO",selectedFragments:2,readbackFragments:1,
+ missingFragments:1,rejectedFragments:0,unverifiedFragmentPins:0,fragmentReadbackUnverified:false,
+ selectedBundles:1,readbackBundles:1,missingBundles:0,unverifiedBundlePins:0,bundleReadbackUnverified:false,
+ storageReadbackVerified:false,crossRoleAtomicSnapshot:false,providerCalls:0,databaseWrites:0,
+ trainingAuthorized:false,datasetReleaseAuthorized:false,independentScientificAcceptance:false,physicalGateOutLabels:0};
+ const good=makePort(()=>r);
+ assert.equal((await executeUv022ScientificRoleStep({mode:"AUDIT_RETAINED_RESEARCH",port:good.port,
+ researchSelection:selection,limit:3,signal:sig()})).status,r.status);
+ for(const defect of [{status:"P7_QA_SELECTED_RETAINED_READBACK_NO_GO"},{storageReadbackVerified:true},
+ {readbackFragments:2},{selectedBundles:0},{unverifiedFragmentPins:2},{missingBundles:1}]){
+  const bad=makePort(()=>({...r,...defect}));
+  await assert.rejects(executeUv022ScientificRoleStep({mode:"AUDIT_RETAINED_RESEARCH",
+   port:bad.port,researchSelection:selection,limit:3,signal:sig()}),/RESEARCH_ROLE_RESULT/);
+  assert.deepEqual(bad.counts(),{closed:1,calls:1});
+ }
+});
+test("I280/T277 P7 development/test counts must agree with original Packet B split",async()=>{
+ const selection={entries:[{packetId:"d"},{packetId:"e"}]};
+ const base={status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",selectedBundles:2,conditionalCandidateRows:2,
+ splitCounts:{train:1,validation:0,test:1},developmentRows:1,heldOutTestRows:1,
+ storageReadbackVerified:true,testPayloadReturned:false,testTargetDistributionExposed:false,
+ testFeatureDistributionExposed:false,scopeComplete:false,adequacyVerified:false,fullFeatureParityVerified:false,
+ providerCalls:0,databaseWrites:0,trainingAuthorized:false,datasetReleaseAuthorized:false,
+ independentScientificAcceptance:false,physicalGateOutLabels:0};
+ const report=change=>Object.defineProperties({...base,...change},{
+  privateDevelopment:{value:{train:[],validation:[]},enumerable:false},
+  privateReviewManifest:{value:{manifestSha256:"sealed"},enumerable:false}});
+ const good=makePort(()=>report({}));
+ assert.equal((await executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",
+ port:good.port,researchSelection:selection,limit:2,signal:sig()})).heldOutTestRows,1);
+ for(const badFields of [{developmentRows:2},{heldOutTestRows:0},{testPayloadReturned:true},
+ {storageReadbackVerified:false},{conditionalCandidateRows:1},{scopeComplete:true},
+ {splitCounts:{train:2,validation:0,test:1}}]){
+  const bad=makePort(()=>report(badFields));
+  await assert.rejects(executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",
+   port:bad.port,researchSelection:selection,limit:2,signal:sig()}),/RESEARCH_ROLE_RESULT/);
+  assert.deepEqual(bad.counts(),{closed:1,calls:1});
+ }
 });

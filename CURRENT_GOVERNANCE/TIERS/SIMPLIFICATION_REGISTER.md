@@ -920,3 +920,7 @@ No second P7 research DB, signers, workflow or privileged loader. Reuse the exis
 #### December 17 Pacific — S009/S011/S014 I279/T276 one bounded research step with no extra policy layer
 
 Reuse the existing 96-item protected review budget for P7-0 joint fragments plus bundles; don't silently add two separate 96-item budgets. Make the existing selected-scope descriptor authoritative, rather than a second validator, getter-enabled object or a new database. Preserve independently admitted fragment-only and bundle-only research QA, and original sealed P7-1 private candidate handling.
+
+### S009/S014/S019 I280/T277: retain one bounded scientific evidence ledger
+
+Existing selected Packet B references and their original readback counts suffice for P7-0/P7-1 accountability. No second query, extra signer, role, workflow, store, gate, duplicate approval or scheduler. Honest partial evidence survives independent failure.

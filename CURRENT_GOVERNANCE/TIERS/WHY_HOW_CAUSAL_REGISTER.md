@@ -845,3 +845,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 #### December 17 Pacific — I279/T276 P7 owner inventory selection bypass of bounded step and descriptor trust
 
 **Reproduced candidate gap:** The first research bridge bounded the two joint retained reference arrays separately at 96 while its caller advertises one 1–96 bounded review step; dynamic inventoryScope was also read as a normal property in actor selection. **Mechanism repaired:** validate the total selected reference count against the actual configured owner step limit, cap canonical selection bytes, and use own data descriptors at both role preflight and protected step scope checks. Refuse malformed/mutable inventory before actor checkout without adding a new authority, source query or workflow. Does not assert an observed production incident.
+
+### W082 — F026/F029 P7 science-result accounting gap
+
+**WHY:** Read-only protected scientific dispatch checked non-release flags without reconciling emitted counts and immutable selected inventory; a contradictory reader response could wrongly report completeness or development/test split. **HOW:** I280 reuses exact Packet B readback and sealed split counts, holds mismatches and preserves independent partial success. T277 tests contradictions. No observed live incident or new authority is asserted.

@@ -756,3 +756,7 @@ Candidate parallel optional PRE reader fan-out initially lost the sequential loo
 #### December 17 Pacific — I279/T276 candidate correction to P7 read-only role admission
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / ADOPTION_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.** New `AUDIT_RETAINED_RESEARCH` and `PREPARE_RETAINED_CONDITIONAL_CANDIDATE` role bridge now enforces the shared selected reference count against the actual caller `limit`, caps canonical research selector size and reads inventoryScope as an own data property instead of invoking arbitrary accessors. `tests/scientific-role-runtime.test.mjs` verifies refusal before database port/owner admission and no cross-role credential/secret exposure. This is a follow-up to I279/T276, not activation of existing main POST/P7 protected workflow or approval of real data/training.
+
+### December 17 Pacific: I280/T277 (F026/F029) now reconciles protected P7-0 selected PRE/POST readback counts, missing/rejected/unverified buckets and genuine partial vs complete custody; P7-1 verifies selected bundles against original chronological grouped train/validation/test and sealed held-out totals. Existing restricted Packet B roles only; no new source use, database, scheduler, paid GET, source parity, physical label, research release or production adoption. Positive and negative offline regressions T277; exact-head CI pending.
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / VALIDATION_PENDING / DEPLOY_PENDING / SCIENTIFIC_ACCEPTANCE_OPEN.**

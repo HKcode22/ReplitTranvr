@@ -44,22 +44,46 @@ const snapshotResearchSelection=(raw,mode)=>{
   return freeze(x);
  }catch{return null}
 };
-const validResearchOutput=(r,mode)=>{
+// A protected NO_RELEASE disposition also needs truthful retained readback.
+const validResearchOutput=(r,mode,selected)=>{
  try{
-  if(!plain(r))return false;
-  const d=Object.getOwnPropertyDescriptors(r),get=k=>d[k]?.enumerable===true&&Object.hasOwn(d[k],"value")?d[k].value:undefined;
-  const expected=mode==="AUDIT_RETAINED_RESEARCH"?
-   ["P7_QA_SELECTED_RETAINED_READBACK_NO_GO","P7_QA_PARTIAL_RETAINED_READBACK_NO_GO"]:
-   ["P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE","P7_CONDITIONAL_CANDIDATE_NO_TRAIN_ROWS_NO_RELEASE"];
-  return expected.includes(get("status"))&&get("providerCalls")===0&&get("databaseWrites")===0&&
-   get("trainingAuthorized")===false&&get("datasetReleaseAuthorized")===false&&
-   get("independentScientificAcceptance")===false&&get("physicalGateOutLabels")===0&&
-   // Even an authorized P7 candidate must not make the test data enumerable.
-   (mode!=="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"||
-    ["privateDevelopment","privateReviewManifest"].every(k=>d[k]?.enumerable===false&&Object.hasOwn(d[k],"value")));
+  if(!plain(r)||!plain(selected))return false;
+  const ds=Object.getOwnPropertyDescriptors(r),v=k=>ds[k]?.enumerable===true&&Object.hasOwn(ds[k],"value")?ds[k].value:undefined;
+  if(Reflect.ownKeys(ds).some(k=>typeof k!=="string"||!Object.hasOwn(ds[k],"value"))||
+   v("providerCalls")!==0||v("databaseWrites")!==0||v("trainingAuthorized")!==false||
+   v("datasetReleaseAuthorized")!==false||v("independentScientificAcceptance")!==false||
+   v("physicalGateOutLabels")!==0)return false;
+  const c=k=>count(v(k),96);
+  if(mode==="AUDIT_RETAINED_RESEARCH"){
+   if(!["selectedFragments","readbackFragments","missingFragments","rejectedFragments",
+    "unverifiedFragmentPins","selectedBundles","readbackBundles","missingBundles","unverifiedBundlePins"].every(c)||
+    v("selectedFragments")!==selected.references.length||v("selectedBundles")!==selected.entries.length)return false;
+   const fu=v("fragmentReadbackUnverified"),bu=v("bundleReadbackUnverified");
+   if(typeof fu!=="boolean"||typeof bu!=="boolean"||
+    v("unverifiedFragmentPins")!==(fu?v("selectedFragments"):0)||
+    v("unverifiedBundlePins")!==(bu?v("selectedBundles"):0)||
+    v("readbackFragments")+v("missingFragments")+v("rejectedFragments")+v("unverifiedFragmentPins")!==v("selectedFragments")||
+    v("readbackBundles")+v("missingBundles")+v("unverifiedBundlePins")!==v("selectedBundles"))return false;
+   const partial=fu||bu||v("missingFragments")+v("rejectedFragments")+v("missingBundles")>0;
+   return v("status")===(partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO")&&
+    v("storageReadbackVerified")===!partial&&v("crossRoleAtomicSnapshot")===false;
+  }
+  if(mode!=="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"||
+   !["privateDevelopment","privateReviewManifest"].every(k=>ds[k]?.enumerable===false&&Object.hasOwn(ds[k],"value"))||
+   !["selectedBundles","conditionalCandidateRows","developmentRows","heldOutTestRows"].every(c)||
+   v("selectedBundles")!==selected.entries.length||v("conditionalCandidateRows")!==selected.entries.length||
+   v("storageReadbackVerified")!==true||v("testPayloadReturned")!==false||
+   v("testTargetDistributionExposed")!==false||v("testFeatureDistributionExposed")!==false||
+   v("scopeComplete")!==false||v("adequacyVerified")!==false||v("fullFeatureParityVerified")!==false)return false;
+  const s=v("splitCounts");if(!plain(s))return false;
+  const d=Object.getOwnPropertyDescriptors(s);
+  if(Reflect.ownKeys(d).length!==3||!["train","validation","test"].every(k=>d[k]?.enumerable===true&&
+   Object.hasOwn(d[k],"value")&&count(d[k].value,96)))return false;
+  const a=d.train.value,b=d.validation.value,t=d.test.value;
+  return a+b+t===v("selectedBundles")&&v("developmentRows")===a+b&&v("heldOutTestRows")===t&&
+   v("status")===(a>0?"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE":"P7_CONDITIONAL_CANDIDATE_NO_TRAIN_ROWS_NO_RELEASE");
  }catch{return false}
 };
-
 const snapshotRoutePublication=value=>{
  try{
   const copy=JSON.parse(canonicalResearchBytes(value));
@@ -217,7 +241,7 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
    // fragment/bundle readback. No signed label or training permission is
    // created by this bridge, including when the selected inventory is small.
    const r=await port.run(pinnedResearch);
-   need(validResearchOutput(r,mode),"RESEARCH_ROLE_RESULT");
+   need(validResearchOutput(r,mode,pinnedResearch),"RESEARCH_ROLE_RESULT");
    return r;
   }
   if(cfg.family==="ROUTE"){
