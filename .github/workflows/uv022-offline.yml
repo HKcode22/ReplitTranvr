@@ -10,13 +10,12 @@ on:
     paths:
       - '.github/uv022-run-batch.trigger'
   workflow_dispatch:
-# One meaningful exact-head batch at a time. If another explicitly
-# authorized batch arrives, cancel obsolete running/pending work instead
-# of stacking three costly runners behind stale commits. Jobs within the
-# newest batch have no needs and remain eligible for parallel scheduling.
-concurrency:
-  group: uv022-offline-${{ github.ref }}
-  cancel-in-progress: true
+# Distinct explicit verification batches must not cancel or serialize
+# each other. A cancelled historical workflow is NOT evidence of a red
+# regression, and queued runners are capacity delays, not code failures.
+# Engineers trigger a new batch only by changing the dedicated marker;
+# all three jobs have no 'needs' and can run concurrently. This cannot
+# override hosted-runner capacity and never grants paid/production GO.
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.

@@ -30,8 +30,13 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   names.every(n=>runtimeLaneNames.includes(n)&&descriptors[n].enumerable===true&&"value" in descriptors[n]&&
    descriptors[n].value&&typeof descriptors[n].value==="object"&&
    Object.getOwnPropertyDescriptor(descriptors[n].value,"tick")?.value instanceof Function),"LANES");
- // Capture the exact admitted functions before any asynchronous peer can replace them.
- const admittedTicks=Object.fromEntries(names.map(n=>[n,Object.getOwnPropertyDescriptor(descriptors[n].value,"tick").value.bind(descriptors[n].value)]));
+ // One protected executable callback must not be aliasable as two lanes:
+ // that would execute the same paid or irreversible work twice in one wake.
+ // Inspect only the own data descriptor, before opening any actor or await.
+ const rawTicks=names.map(n=>Object.getOwnPropertyDescriptor(descriptors[n].value,"tick").value);
+ need(new Set(rawTicks).size===rawTicks.length,"DUPLICATE_LANE_TICK");
+ // Capture the admitted functions before an asynchronous peer can replace them.
+ const admittedTicks=Object.fromEntries(names.map((n,i)=>[n,rawTicks[i].bind(descriptors[n].value)]));
  if(signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
  const actual={},safe={};
  let primaryVerified=false;

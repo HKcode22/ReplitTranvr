@@ -592,3 +592,18 @@ test("F015/F048/S040: observational report cannot rewrite primary custody admiss
   if(initialDue===1){assert.equal(out.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED")}
  }
 });
+
+test("C009/F048 I267/T264: one wake refuses shared SOURCE/PRE tick before any irreversible attempt",async()=>{
+ let attempts=0;
+ const same=async()=>{attempts++;return {status:"NO_DUE_WORK"}};
+ const bad={SOURCE:{tick:same},PRE:{tick:same}};
+ await assert.rejects(runOneWakeLanes({lanes:bad,signal:signal()}),/UV022_WAKE_DUPLICATE_LANE_TICK/);
+ assert.equal(attempts,0);
+ // Separately admitted lane callbacks retain existing independent progress.
+ const good=await runOneWakeLanes({lanes:{
+  SOURCE:{tick:async()=>({status:"NO_DUE_WORK"})},
+  PRE:{tick:async()=>({status:"NO_DUE_WORK"})}
+ },signal:signal()});
+ assert.equal(good.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
+ assert.equal(good.releaseReady,false);
+});

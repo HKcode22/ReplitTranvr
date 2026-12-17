@@ -858,3 +858,7 @@ Reuse the existing NOAA TAF temporary original, compiler, PRE reader and Packet 
 ### December 16 Pacific — S018/S019/S012/S014 I265/T262 I266/T263 existing-path simplification
 
 Reuse one existing bounded SOURCE loop and its no-replay stop when HTTP non-200 lacks durable outcome acknowledgement; never start another charged group to investigate uncertain custody. Already admitted peers remain independent. Reuse the existing Amendment E physical candidate cohort with original schedule consistency; retain standalone T6, optional comparison horizons and distinct provider schedule-revision target. No new role, scheduler, source call, table, signer or Packet A/B duplication.
+
+### December 16 Pacific — S009/S011/S019 I267/T264 runner-safe CI and one-wake callback isolation
+
+Simplify existing CI: retain one 3-job offline workflow and the explicit marker, remove only cross-run cancellation and shared concurrency, keep the jobs without `needs`. This makes intentional separate batches eligible simultaneously without claiming control over hosted runner capacity. Reuse one protected C+D wake, reject aliasing the same function between two admitted lane names, and do not add a second timer/worker or retry mechanism. Existing rights, packet preservation and irreversible no-replay remain intact.
