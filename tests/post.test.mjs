@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "../server/collection/post.mjs";
+import {settleConditionalPostOnce,reconcileConditionalPostOnce,assessPhysicalGateOut,reconcileGateOutHorizonCandidates} from "../server/collection/post.mjs";
 const ref={studyId:"fixture",opportunityId:"post",packetId:"12345678-1234-4234-9234-123456789abc"};
 const original={packetId:"12345678-1234-4234-9234-123456789abc",targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1};
 function port(extra={}){return {readReviewedPost:async()=>original,commitReviewedPostOnce:async()=>({status:"COMMITTED"}),readIndependentPost:async()=>({...original}),...extra}}
@@ -177,4 +177,75 @@ test("F042/F048/S039: Proxy cannot substitute conditional POST values after desc
   readIndependentPost:async()=>makeProxy(changedDescriptor,1)
  }));
  assert.equal(conflict.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");
+});
+
+const gT=Date.parse("2026-12-18T12:00:00.000Z"),gateIso=x=>new Date(x).toISOString();
+const gateFixture=(horizon="T-6h",changes={})=>{
+ const offset={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000}[horizon];
+ return {schema:"v39.phase5.amendment-e-gateout-first-cycle-candidate.v1",
+  frozenSourceOriginalSha256:"a".repeat(64),flightInstanceId:"leg:p5v1:gateoutfixture",
+  horizon,selectedNativeTUtc:gateIso(gT),
+  preIssuedAtUtc:gateIso(gT-offset-120000),
+  originalSourceAvailableAtUtc:gateIso(gT-offset-300000),
+  operatingLegIdentityExternallyVerified:true,
+  scheduled:{utc:gateIso(gT),milestone:"SCHEDULED_GATE_OUT",
+   externallyVerifiedGateOutMeaning:true,evidenceSha256:"b".repeat(64)},
+  outcome:{operation:"OPERATED",event:"ACTUAL_GATE_OUT",
+   actualUtc:gateIso(gT+15*60000),firstAvailableAtUtc:gateIso(gT+20*60000),
+   externallyVerifiedActualOnly:true,evidenceSha256:"c".repeat(64),
+   recoveryGraceElapsed:false},...changes};
+};
+test("F029/E/S012: real three-horizon POST candidate accounting leaves missing T24 optional and preserves continuous early/late minutes",()=>{
+ const primary=gateFixture("T-6h"),secondary=gateFixture("T-90m"),
+  early=gateFixture("T-24h");
+ const paired=reconcileGateOutHorizonCandidates([primary,secondary,early]);
+ assert.equal(paired.status,"PHYSICAL_COHORT_CANDIDATES_ONLY");
+ assert.equal(paired.primary.candidateDelayMinutes,15);
+ assert.equal(paired.update.candidateDelayMinutes,15);
+ assert.equal(paired.comparator.candidateDelayMinutes,15);
+ assert.equal(paired.authorizedTrainingLabels,0);
+ assert.equal(paired.physicalGateOutIndependentlyCertified,false);
+ const standalone=reconcileGateOutHorizonCandidates([primary,secondary]);
+ assert.equal(standalone.comparator.status,"NOT_OBSERVED");
+ assert.equal(standalone.primary.candidateDelayMinutes,15);
+ assert.equal(standalone.update.candidateDelayMinutes,15);
+ const earlyGate=gateFixture("T-6h",{outcome:{...primary.outcome,
+  actualUtc:gateIso(gT-300000),firstAvailableAtUtc:gateIso(gT+1800000)}});
+ assert.equal(assessPhysicalGateOut(earlyGate).candidateDelayMinutes,-5);
+ assert.equal(reconcileGateOutHorizonCandidates([earlyGate]).primary.candidateDelayMinutes,-5);
+});
+test("F029/F042: same flight with conflicting actual gate-out times cannot emit primary or update candidate",()=>{
+ const a=gateFixture("T-6h"),b=gateFixture("T-90m",{outcome:{
+  ...a.outcome,actualUtc:gateIso(gT+25*60000)}});
+ const result=reconcileGateOutHorizonCandidates([a,b]);
+ assert.equal(result.status,"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT");
+ assert.equal(result.primary.candidateDelayMinutes,null);
+ assert.equal(result.update.candidateDelayMinutes,null);
+ assert.equal(result.authorizedTrainingLabels,0);
+ const foreign=reconcileGateOutHorizonCandidates([a,{
+  ...gateFixture("T-24h"),flightInstanceId:"leg:p5v1:foreignfixture"}]);
+ assert.equal(foreign.status,"OPERATING_LEG_IDENTITY_CONFLICT");
+ assert.equal(foreign.primary.candidateDelayMinutes,null);
+});
+test("F029/S019: duplicate horizon conflicts are local, valid T6 survives bad T24",()=>{
+ const a=gateFixture("T-6h"),b=gateFixture("T-24h"),
+  c=gateFixture("T-24h",{scheduled:{...b.scheduled,evidenceSha256:"f".repeat(64)}});
+ const result=reconcileGateOutHorizonCandidates([a,b,c,a]);
+ assert.equal(result.status,"PHYSICAL_COHORT_PARTIAL_CANDIDATES_ONLY");
+ assert.equal(result.duplicates,1);assert.equal(result.conflicts,1);
+ assert.equal(result.primary.candidateDelayMinutes,15);
+ assert.equal(result.comparator.status,"HORIZON_CONFLICT");
+ assert.equal(result.comparator.candidateDelayMinutes,null);
+});
+test("F029/S005: ADS-B wheels-off proxy and accessor evidence never become actual gate-out labels",()=>{
+ const a=gateFixture("T-6h");
+ const proxy=gateFixture("T-90m",{outcome:{...a.outcome,event:"ACTUAL_WHEELS_OFF"}});
+ const bad=gateFixture("T-24h"),malformed={...bad.outcome};let getterCalls=0;
+ Object.defineProperty(malformed,"event",{enumerable:true,get(){getterCalls++;return "ACTUAL_GATE_OUT"}});
+ const result=reconcileGateOutHorizonCandidates([a,proxy,{...bad,outcome:malformed}]);
+ assert.equal(result.primary.candidateDelayMinutes,15);
+ assert.equal(result.update.status,"OUTCOME_NOT_ACTUAL_GATE_OUT");
+ assert.equal(result.update.candidateDelayMinutes,null);
+ assert.equal(result.rejected,1);assert.equal(getterCalls,0);
+ assert.equal(result.authorizedTrainingLabels,0);
 });
