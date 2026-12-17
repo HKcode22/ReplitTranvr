@@ -141,10 +141,12 @@ END $$;
 -- Independent reader only before the actual custody expiry.
 CREATE FUNCTION uv022_test.read_supplemental_original(p_sha text)
 RETURNS TABLE(request_sha256 text,manifest_sha256 text,rights_sha256 text,
- response_sha256 text,bytes integer,durable_read_at_utc timestamptz,response_bytes bytea)
+ response_sha256 text,bytes integer,fetched_at_utc timestamptz,
+ durable_read_at_utc timestamptz,response_bytes bytea)
 LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
  SELECT p.request_sha256,p.manifest_sha256,p.rights_sha256,
- encode(o.response_sha256,'hex'),octet_length(o.response_bytes),clock_timestamp(),o.response_bytes
+ encode(o.response_sha256,'hex'),octet_length(o.response_bytes),o.fetched_at,
+ clock_timestamp(),o.response_bytes
  FROM uv022_test.supplemental_original o
  JOIN uv022_test.supplemental_plan p USING(request_sha256)
  JOIN uv022_test.temporary_original t

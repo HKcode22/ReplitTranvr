@@ -41,6 +41,7 @@ test("F026/F029: custody reader uses independent fresh DB clock and excludes exp
  const read=sql.slice(sql.indexOf("CREATE FUNCTION uv022_test.read_supplemental_original"),
   sql.indexOf("CREATE FUNCTION uv022_test.purge_supplemental_plan_after_expiry"));
  assert.match(read,/clock_timestamp\(\),o\.response_bytes/);
+ assert.match(read,/o\.fetched_at,\s*clock_timestamp\(\),o\.response_bytes/);
  assert.match(read,/t\.hard_deadline_at>clock_timestamp\(\)/);
  assert.match(read,/NOT t\.mutation_uncertain/);
  assert.doesNotMatch(read,/o\.committed_at,o\.response_bytes/);
