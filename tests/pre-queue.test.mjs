@@ -385,3 +385,102 @@ test("F026/F042: signed prepared fragment drift is rejected at PRE preflight",()
  const drift={buildAt:()=>({scope,features:[{...features[0],value:null,source:null,sourceVersion:null,informationAvailableAt:null}]})};
  assert.throws(()=>selectProofBoundPreMaterial({prepared:drift,proof,claim,issuedAtUtc:stamp,policy}),/PREPARED_FRAGMENT_DRIFT/);
 });
+
+test("S012/S019/S024/F026: one signed PRE wake advances independently admitted T24, T6 and T90 roster pages",async()=>{
+ const names=["T-24h","T-6h","T-90m"],entries=names.map((h,i)=>{
+  const bytes=Buffer.from(JSON.stringify({horizon:h,day:18}));
+  return {bytes,packetSha256:digest(bytes),horizon:h,taskId:String(i+1)};
+ });
+ const seen=[],claimed=[],written=[];
+ const queue={
+  claim:async records=>{
+   const item=entries.find(e=>e.packetSha256===records[0]?.packetSha256);
+   if(!item)return {status:"NO_DUE_WORK",selected:0,claimed:0,rejected:0,conflictingMembers:0};
+   claimed.push(item.horizon);
+   if(item.horizon==="T-24h")return {status:"PRE_PROOF_SELECTION_HELD",selected:1,
+    claimed:0,rejected:1,conflictingMembers:0};
+   return {status:"PRE_CLAIMS_COMMITTED",selected:1,claimed:1,rejected:0,conflictingMembers:0,
+    privateClaims:[Object.freeze({taskId:item.taskId,horizon:item.horizon})]};
+  },
+  preserve:async claim=>{
+   written.push(claim.horizon);
+   return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,
+    queueAcknowledged:true,t24WitnessVerified:false};
+  }
+ };
+ const tick=createProductionPreTick({queue,pagesPerWake:3,
+  readReviewedEntries:async()=>{const item=entries[seen.length];seen.push(item?.horizon);
+   return item?[item]:[]},
+  owner:"ci-owner",allowedHorizons:names,limit:2,leaseSeconds:90,
+  signal:new AbortController().signal});
+ const out=await tick();
+ assert.deepEqual(claimed,names);
+ assert.deepEqual(written,["T-6h","T-90m"]);
+ assert.equal(out.pagesScanned,3);
+ assert.equal(out.selected,3);assert.equal(out.claimed,2);
+ assert.equal(out.verified,2);assert.equal(out.queueAcknowledged,2);
+ assert.equal(out.horizonCounts["T-6h"].verified,1);
+ assert.equal(out.horizonCounts["T-90m"].verified,1);
+ assert.equal(out.horizonCounts["T-24h"].verified,0);
+ assert.equal(out.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED",
+  "missing T24 signed proof remains a truthful local hold, not a veto on T6/T90");
+ assert.equal(out.providerCalls,0);
+});
+
+test("S009/S012/S019: three-page PRE wake never reclaims identical signed packet twice",async()=>{
+ const make=i=>{const bytes=Buffer.from(JSON.stringify({task:i}));
+  return {bytes,packetSha256:digest(bytes)}};
+ const a=make(1),b=make(2);let read=0,claims=0,preservation=0;
+ const tick=createProductionPreTick({pagesPerWake:3,queue:{
+  claim:async records=>{
+   claims++;
+   return {status:"PRE_CLAIMS_COMMITTED",selected:records.length,claimed:records.length,
+    rejected:0,conflictingMembers:0,
+    privateClaims:records.map((_,i)=>Object.freeze({taskId:String(claims+i)}))};
+  },
+  preserve:async()=>{preservation++;return {status:"PRE_FRAGMENT_VERIFIED",
+   scientificPreVerified:true,queueAcknowledged:true}}
+ },readReviewedEntries:async()=>[[a],[a],[b]][read++]??[],
+  owner:"ci-owner",allowedHorizons:["T-6h","T-90m"],limit:2,
+  leaseSeconds:60,signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(read,3);assert.equal(claims,2);assert.equal(preservation,2);
+ assert.equal(out.selected,2);assert.equal(out.verified,2);
+ assert.equal(out.status,"PRE_TICK_COMPLETE");
+});
+
+test("F048/S012: uncertain durable PRE claim halts further page selection without a second lease",async()=>{
+ const bytes=Buffer.from("first-signed-page");
+ let reads=0,attempts=0;
+ const tick=createProductionPreTick({pagesPerWake:3,
+  queue:{claim:async()=>{attempts++;throw Error("lost COMMIT ACK")},
+   preserve:async()=>{throw Error("no write before claim proof")}},
+  readReviewedEntries:async()=>{reads++;return [{bytes,packetSha256:digest(bytes)}]},
+  owner:"ci-owner",allowedHorizons:["T-24h","T-6h","T-90m"],
+  limit:2,leaseSeconds:60,signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(reads,1);assert.equal(attempts,1);
+ assert.equal(out.pagesScanned,1);
+ assert.equal(out.status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");
+ assert.equal(out.providerCalls,0);
+});
+
+test("F026/F048/S019: three-page PRE cancellation preserves one committed result and an unstarted lease",async()=>{
+ const controller=new AbortController();
+ const rows=[1,2].map(id=>{const bytes=Buffer.from("proof"+id);return {bytes,packetSha256:digest(bytes)}});
+ let reads=0,writes=0;
+ const tick=createProductionPreTick({pagesPerWake:3,queue:{
+  claim:async()=>({status:"PRE_CLAIMS_COMMITTED",selected:2,claimed:2,
+   rejected:0,conflictingMembers:0,
+   privateClaims:[{taskId:"1",horizon:"T-6h"},{taskId:"2",horizon:"T-90m"}]}),
+  preserve:async()=>{writes++;controller.abort();return {status:"PRE_FRAGMENT_VERIFIED",
+   scientificPreVerified:true,queueAcknowledged:true}}
+ },readReviewedEntries:async()=>{reads++;return rows},
+  owner:"ci-owner",allowedHorizons:["T-6h","T-90m"],
+  limit:2,leaseSeconds:60,signal:controller.signal});
+ const r=await tick();
+ assert.equal(reads,1);assert.equal(writes,1);assert.equal(r.verified,1);
+ assert.equal(r.unstartedClaims,1);
+ assert.equal(r.horizonCounts["T-90m"].unstartedClaims,1);
+ assert.equal(r.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+});
