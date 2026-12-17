@@ -1,1 +1,1 @@
-UV022 I264/T261 NOAA TAF per-airport source isolation; predecessor 6c56121375c2fd479ab1cb6b4158e780cb0cbc19; branch only; no paid GO or release.
+UV022 exact-head SOURCE/Amendment-E batch I265/T262 I266/T263; previous head 5edecfe1098706e9d133e616f3bde5a419e0ba50; no production/paid release.

@@ -777,3 +777,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — W/H F026/F048 I264/T261 NOAA TAF optional source isolation
 
 **WHY:** Throwing format checks inside the shared two-airport forecast traversal vetoed an independently valid airport's PRE evidence when its sibling was malformed. **HOW:** Reuse one authenticated original SHA/rights/custody check, validate forecast rows per airport, hold a malformed airport entirely rather than fall back to older records, and preserve the other independently valid airport. A no-survivor case remains a fail-closed error. T261 tests both directions; no new scheduler or second NOAA read.
+
+### December 16 Pacific — W/H F048 I265/T262 and F029/F042 I266/T263
+
+**WHY SOURCE:** Non-200 responses without acknowledged outcome custody were counted but might not set the existing no-replay stop when a callback supplied an optimistic status. **HOW:** The existing bounded SOURCE worker now marks such cases as SOURCE uncertain after allowing already executing peers to finish. **WHY Amendment E:** Cohort comparison could use two different originally scheduled gate-out times for one physical event and claim incompatible continuous-minute delay candidates. **HOW:** Compare original scheduled clocks only among valid numerical physical candidates, withhold contradictory numbers, keep standalone T6 when a peer is unqualified. Actual physical certification remains independent and unproved.

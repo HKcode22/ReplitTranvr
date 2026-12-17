@@ -250,3 +250,27 @@ test("F029/S005: ADS-B wheels-off proxy and accessor evidence never become actua
  assert.equal(result.rejected,1);assert.equal(getterCalls,0);
  assert.equal(result.authorizedTrainingLabels,0);
 });
+
+test("F029/F042 I266/T263: original gate-out scheduled clock must match across qualified horizons",()=>{
+ const primary=gateFixture("T-6h"),shifted=gateFixture("T-90m",{
+  selectedNativeTUtc:gateIso(gT+600000),
+  scheduled:{...primary.scheduled,utc:gateIso(gT+600000)},
+  preIssuedAtUtc:gateIso(gT+600000-5400000-120000),
+  originalSourceAvailableAtUtc:gateIso(gT+600000-5400000-300000)
+ });
+ const conflict=reconcileGateOutHorizonCandidates([primary,shifted]);
+ assert.equal(conflict.status,"ORIGINAL_GATE_OUT_SCHEDULE_CROSS_HORIZON_CONFLICT");
+ assert.equal(conflict.originalScheduleConflict,true);
+ assert.equal(conflict.primary.status,"MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
+ assert.equal(conflict.primary.candidateDelayMinutes,null);
+ assert.equal(conflict.update.candidateDelayMinutes,null);
+ assert.equal(conflict.authorizedTrainingLabels,0);
+ const alone=reconcileGateOutHorizonCandidates([primary]);
+ assert.equal(alone.originalScheduleConflict,false);
+ assert.equal(alone.primary.candidateDelayMinutes,15);
+ const proxy={...shifted,outcome:{...shifted.outcome,event:"ACTUAL_WHEELS_OFF"}};
+ const optional=reconcileGateOutHorizonCandidates([primary,proxy]);
+ assert.equal(optional.originalScheduleConflict,false);
+ assert.equal(optional.primary.candidateDelayMinutes,15);
+ assert.equal(optional.update.candidateDelayMinutes,null);
+});

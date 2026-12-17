@@ -223,7 +223,12 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    processed++;const key=result.status;
    if(result.providerResponseObserved===true&&Number.isInteger(result.httpStatus)&&result.httpStatus>=100&&result.httpStatus<=599&&result.httpStatus!==200){
     non200HttpStatusCounts[result.httpStatus]=(non200HttpStatusCounts[result.httpStatus]??0)+1;
-    if(result.outcomeAcknowledged!==true)unacknowledgedOutcomes++;
+    if(result.outcomeAcknowledged!==true){
+     // Observed provider reply without acknowledged durable disposition
+     // is uncertain custody regardless of the returned benign status.
+     // Already-started peers finish; later paid groups do not start.
+     unacknowledgedOutcomes++;uncertain=true;sourceUncertain=true;
+    }
    }
    if(typeof key!=="string")uncertain=true;
    else{outcomes[key]=(outcomes[key]??0)+1;if(inProcessPreAdmissionCheck&&knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}

@@ -854,3 +854,7 @@ Keep the single `scripts/uv022-ci-audit.mjs` direct GitHub REST read and existin
 ### December 16 Pacific — S005/S014/S019 I264/T261 optional peer salvage without new layers
 
 Reuse the existing NOAA TAF temporary original, compiler, PRE reader and Packet B as-of selection. Malformed airport forecasts are local missingness only when another genuinely valid airport record survives; no older forecast is substituted for the malformed airport. Do not add provider GETs, roles, tables, workers, signing, retries or persistence of disallowed source bytes. The scoped change is not production authorization, scientific acceptance or general source-rights certification.
+
+### December 16 Pacific — S018/S019/S012/S014 I265/T262 I266/T263 existing-path simplification
+
+Reuse one existing bounded SOURCE loop and its no-replay stop when HTTP non-200 lacks durable outcome acknowledgement; never start another charged group to investigate uncertain custody. Already admitted peers remain independent. Reuse the existing Amendment E physical candidate cohort with original schedule consistency; retain standalone T6, optional comparison horizons and distinct provider schedule-revision target. No new role, scheduler, source call, table, signer or Packet A/B duplication.

@@ -167,25 +167,30 @@ export function reconcileGateOutHorizonCandidates(candidates){
   if(prior){
    if(prior.wire===wire)duplicates++;
    else{verified.delete(h);conflicted.add(h);conflicts++;rejected+=2;}
-  }else verified.set(h,{wire,assessed,actualUtc:o.actualUtc});
+  }else verified.set(h,{wire,assessed,actualUtc:o.actualUtc,scheduledUtc:s.utc});
  }
  const matched=[...verified.values()].filter(x=>x.assessed.status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
  const actuals=new Set(matched.map(x=>x.actualUtc));
  const identityConflict=identities.size>1,physicalConflict=actuals.size>1;
+ // A qualified physical outcome must share the SAME originally scheduled
+ // gate-out time across horizons; do not manufacture incomparable delays.
+ // Unqualified proxy-only and absent comparator peers remain optional.
+ const originalScheduleConflict=new Set(matched.map(x=>x.scheduledUtc)).size>1;
  const results=Object.fromEntries(expected.map(h=>{
   const v=verified.get(h),status=conflicted.has(h)?"HORIZON_CONFLICT":
    v?v.assessed.status:"NOT_OBSERVED";
   return [h,Object.freeze({status,candidateDelayMinutes:
-   !identityConflict&&!physicalConflict&&!conflicted.has(h)&&
+   !identityConflict&&!physicalConflict&&!originalScheduleConflict&&!conflicted.has(h)&&
     status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE"?v.assessed.candidateDelayMinutes:null})];
  }));
  return Object.freeze({
   status:identityConflict?"OPERATING_LEG_IDENTITY_CONFLICT":
    physicalConflict?"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT":
+   originalScheduleConflict?"ORIGINAL_GATE_OUT_SCHEDULE_CROSS_HORIZON_CONFLICT":
    rejected||conflicts?"PHYSICAL_COHORT_PARTIAL_CANDIDATES_ONLY":
    matched.length?"PHYSICAL_COHORT_CANDIDATES_ONLY":"PHYSICAL_COHORT_UNQUALIFIED",
   observed:candidates.length,reviewed:verified.size,
-  rejected,duplicates,conflicts,identityConflict,physicalConflict,
+  rejected,duplicates,conflicts,identityConflict,physicalConflict,originalScheduleConflict,
   primary:results["T-6h"],update:results["T-90m"],
   comparator:results["T-24h"],horizonResults:Object.freeze(results),
   physicalGateOutIndependentlyCertified:false,

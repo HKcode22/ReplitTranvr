@@ -1030,3 +1030,20 @@ test("F048/S019: continuous supervisor uses a frozen actor snapshot despite an a
  assert.equal(replacement,0,"post-admission callback retargeting is not permitted");
  assert.notEqual(result.PRE.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
 });
+
+test("F048 I265/T262: unacknowledged HTTP 204 stops later paid group but preserves peer",async()=>{
+ const calls=[],r=await collectionTick({
+  readDueOriginals:async()=>["unacknowledged","peer","later"].map(opportunityId=>({opportunityId})),
+  runOriginalOnce:async ({opportunityId})=>{
+   calls.push(opportunityId);
+   return {status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,
+    outcomeAcknowledged:opportunityId!=="unacknowledged"};
+  }
+ },{limit:3,parallelism:2,signal:signal()});
+ assert.deepEqual(calls,["unacknowledged","peer"]);
+ assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ assert.equal(r.selected,3);assert.equal(r.processed,2);
+ assert.equal(r.unacknowledgedOutcomes,1);
+ assert.deepEqual(r.non200HttpStatusCounts,{204:2});
+ assert.deepEqual(r.outcomes,{PROVIDER_NO_CONTENT:2});
+});
