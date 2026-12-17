@@ -1,0 +1,41 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {compileReviewedHistoricPreReceipt} from "../server/collection/historic-pre.mjs";
+import {bindReviewedPreSupplementalConnection} from "../server/collection/adsb-pre.mjs";
+import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
+const h=x=>createHash("sha256").update(x).digest("hex");
+const iso=x=>new Date(x).toISOString(),native="2026-12-20T12:00:00.000Z",cutoff="2026-12-20T06:00:00.000Z",issue="2026-12-20T05:55:00.000Z",early="2026-12-20T05:00:00.000Z";
+const base={originIcao:"WSSS",destinationIcao:"YSSY",observedAtUtc:early,publishedAtUtc:early,availableAtUtc:early,validFromUtc:early,validToUtc:null,evidenceSha256:h("reviewed source")};
+const route={...base,field:"prior_route_departure_delay_median_minutes",value:-12,supportCount:5,coverageComplete:true};
+const airport={...route,field:"prior_airport_departure_delay_median_minutes",value:8};
+const congestion={...route,field:"airport_congestion_1h",value:0,supportCount:0};
+const turn={...base,field:"prior_aircraft_turnaround_minutes",incomingLegSha256:h("inbound"),outgoingLegSha256:h("outbound"),physicalTailLinkSha256:h("reviewed physical tail"),inboundGateInUtc:early,inboundGateInAvailableAtUtc:early,outboundScheduledGateOutUtc:native,outboundScheduleAvailableAtUtc:early,inboundTailAvailableAtUtc:early,outboundTailAvailableAtUtc:early};
+const make=(rows=[route,airport,congestion,turn])=>{const historyBytes=Buffer.from(JSON.stringify(rows));return {memberKey:"leg:fixture-history",originIcao:"WSSS",destinationIcao:"YSSY",predictionIssueUtc:issue,selectedNativeTUtc:native,cutoffUtc:cutoff,horizon:"T-6h",reviewedHistorySha256:h(historyBytes),reviewedRightsSha256:h("rights review"),reviewedHistoryPolicySha256:h("policy"),historyBytes,independentHistoryReviewAccepted:true,independentRightsReviewAccepted:true,independentlyAuthenticated:true,manifestSha256:h("manifest"),rightsSha256:h("rights")}};
+test("F026/S014: all four reviewed historical features reach the original as-of selector without raw history",()=>{
+ const r=make(),o=compileReviewedHistoricPreReceipt(r);
+ assert.deepEqual(o.observations.map(x=>x.value),[-12,8,0,420]);assert.equal(o.physicalLabelQualified,false);
+ const sourceDraft={memberKey:r.memberKey,status:"MATCHED_TEMPORARY_FIELD_DRAFT",temporaryFields:{origin_icao:{state:"observed",value:"WSSS",availableMs:Date.parse(early)},destination_icao:{state:"observed",value:"YSSY",availableMs:Date.parse(early)}}};
+ const input={memberKey:r.memberKey,horizon:r.horizon,selectedNativeTUtc:native,cutoffUtc:cutoff,issuedAtUtc:issue,sourceDraft,sourceRecordId:h("fids"),supplemental:o.observations};
+ const selected=selectBoundPreFeatures(input);
+ assert.equal(selected.features.find(x=>x.featureName===route.field).value,-12);
+ assert.equal(selected.features.find(x=>x.featureName===turn.field).value,420);
+ const foreign=selectBoundPreFeatures({...input,sourceDraft:{...sourceDraft,temporaryFields:{...sourceDraft.temporaryFields,destination_icao:{state:"observed",value:"OMAA",availableMs:Date.parse(early)}}}});
+ assert.equal(foreign.features.find(x=>x.featureName===route.field).value,null);
+ assert.equal(foreign.diagnostics[route.field],"HISTORY_ROUTE_UNVERIFIED");
+ assert.ok(!JSON.stringify(o).includes(turn.physicalTailLinkSha256));
+});
+test("F026/S005: later publication, weak support, conflicting medians and unverified tail are missing, not invented",()=>{
+ const r=make([{...route,supportCount:4},{...airport,publishedAtUtc:cutoff,availableAtUtc:cutoff},congestion,{...turn,outgoingLegSha256:turn.incomingLegSha256}]);
+ assert.deepEqual(compileReviewedHistoricPreReceipt(r).observations.map(x=>x.field),[congestion.field]);
+ assert.deepEqual(compileReviewedHistoricPreReceipt(make([route,{...route,value:19},airport])).observations.map(x=>x.field),[airport.field]);
+ assert.throws(()=>compileReviewedHistoricPreReceipt({...make(),reviewedHistorySha256:h("foreign bytes")}),/REVIEW_SCOPE/);
+});
+test("F026: history reader is bound to exact permit and uses one existing optional callback",async()=>{
+ const r=make(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,horizon:r.horizon,cutoffUtc:cutoff,manifestSha256:r.manifestSha256,rightsSha256:r.rightsSha256};
+ let calls=0;const reader=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedHistory:async()=>{calls++;return r}}});
+ const out=await reader({claim,permit:{airportIcao:"WSSS"},fieldNames:[route.field],signal:new AbortController().signal});
+ assert.equal(calls,1);assert.equal(out.length,1);assert.equal(out[0].value,-12);
+ const bad=await reader({claim:{...claim,flightInstanceId:"leg:foreign"},permit:{airportIcao:"WSSS"},fieldNames:[route.field],signal:new AbortController().signal});
+ assert.equal(bad.length,0);assert.equal(bad.unavailableSources,1);
+});

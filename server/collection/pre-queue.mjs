@@ -240,7 +240,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
       // count in the existing PRE tick; no raw supplemental bytes in logs.
       const unavailable=Object.getOwnPropertyDescriptor(got,"unavailableSources");
       if(unavailable&&(!Object.hasOwn(unavailable,"value")||
-         !Number.isSafeInteger(unavailable.value)||unavailable.value<0||unavailable.value>2||
+         !Number.isSafeInteger(unavailable.value)||unavailable.value<0||unavailable.value>3||
          unavailable.value>0))state.optionalSupplementalReaderUnavailable=1;
       const allowed=new Set(proof.reviewedSupplementalFields);
       supplemental=structuredClone(got.filter(v=>v&&allowed.has(v.field)));

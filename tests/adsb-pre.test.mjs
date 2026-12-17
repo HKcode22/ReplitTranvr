@@ -101,3 +101,10 @@ test("PRE lane connection rejects hidden reader controls, accessors and competin
  assert.throws(()=>bindReviewedPreSupplementalConnection({readReviewedSupplemental:async()=>[],reviewedSupplementalSources:{readReviewedAdsb:async()=>null}}),/CONNECTION_SCOPE/);
  assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedFlight:async()=>null}}),/CONNECTION_READERS/);
 });
+
+test("one existing PRE callback includes history and isolates its unavailable reader",async()=>{
+ let history=0;
+ const reader=composeReviewedPreSupplementalReaders({readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],readAdsb:async()=>{throw Error("ADSB outage")},readHistory:async()=>{history++;return [{field:"airport_congestion_1h",value:0}]}});
+ const out=await reader({fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal:new AbortController().signal});
+ assert.equal(history,1);assert.equal(out.unavailableSources,1);assert.deepEqual(out.map(x=>x.value),[12,0]);
+});

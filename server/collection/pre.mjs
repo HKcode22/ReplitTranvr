@@ -260,6 +260,16 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // A historical aggregate is eligible only in its genuine reviewed
   // valid-time interval. Late and expired windows remain local missingness.
   if(x.source==="REVIEWED_HISTORIC_CONTEXT"){
+   // New authenticated history receipts must also match the original
+   // operating route; never select a foreign airport or route aggregate.
+   if(x.reviewedHistorySha256!==undefined){
+    const origin=sourceDraft.temporaryFields?.origin_icao,destination=sourceDraft.temporaryFields?.destination_icao;
+    if(!sha.test(x.reviewedHistorySha256)||origin?.state!=="observed"||destination?.state!=="observed"||
+       !integer(origin.availableMs)||!integer(destination.availableMs)||origin.availableMs>issued||destination.availableMs>issued||
+       origin.value!==x.airportIcao||destination.value!==x.destinationIcao){
+     diagnostics[field]="HISTORY_ROUTE_UNVERIFIED";continue;
+    }
+   }
    const from=utcMs(x.validFromUtc),to=x.validToUtc==null?null:utcMs(x.validToUtc);
    if(from===null||from>issued||x.validToUtc!=null&&(to===null||to<=issued)){
     diagnostics[field]="HISTORY_NOT_VALID_AT_ISSUE";continue;

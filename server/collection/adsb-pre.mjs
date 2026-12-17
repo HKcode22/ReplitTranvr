@@ -4,6 +4,7 @@
 // Independent source/leg/rights authentication belongs to the protected owner.
 import {createHash} from "node:crypto";
 import {createReviewedNoaaWeatherSupplementalReader} from "./noaa-metar.mjs";
+import {createReviewedHistoricSupplementalReader} from "./historic-pre.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
 const icao=x=>typeof x==="string"&&/^[A-Z]{4}$/.test(x);
@@ -87,11 +88,12 @@ export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
 // Combine two *existing* receipt readers into ONE PRE callback. Return
 // optional peer failures in the existing non-enumerable bounded diagnostic.
 // No new original acquisition, retries, authorization or second scheduler.
-export function composeReviewedPreSupplementalReaders({readWeather,readAdsb}){
+export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,readHistory}){
  need((readWeather===undefined||typeof readWeather==="function")&&
   (readAdsb===undefined||typeof readAdsb==="function")&&
-  (readWeather!==undefined||readAdsb!==undefined),"COMPOSE_CONFIG");
- const peers=[readWeather,readAdsb].filter(Boolean);
+  (readHistory===undefined||typeof readHistory==="function")&&
+  (readWeather!==undefined||readAdsb!==undefined||readHistory!==undefined),"COMPOSE_CONFIG");
+ const peers=[readWeather,readAdsb,readHistory].filter(Boolean);
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args?.signal?.aborted==="boolean","COMPOSE_SCOPE");
   const out=[],seen=new Set();let unavailableSources=0;
@@ -113,7 +115,7 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb}){
     else if(meta&&meta.value>0)unavailableSources++;
    }catch{unavailableSources++}
   }
-  Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,2),enumerable:false});
+  Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,3),enumerable:false});
   return out;
  };
 }
@@ -127,8 +129,8 @@ export function bindReviewedPreSupplementalConnection({readReviewedSupplemental,
  if(reviewedSupplementalSources===undefined)return readReviewedSupplemental;
  need(readReviewedSupplemental===undefined&&plain(reviewedSupplementalSources),"CONNECTION_SCOPE");
  const descriptors=Object.getOwnPropertyDescriptors(reviewedSupplementalSources);
- const keys=Reflect.ownKeys(descriptors),allowed=["readReviewedMetar","readReviewedTaf","readReviewedAdsb"];
- need(keys.length>0&&keys.length<=3&&keys.every(k=>typeof k==="string"&&
+ const keys=Reflect.ownKeys(descriptors),allowed=["readReviewedMetar","readReviewedTaf","readReviewedAdsb","readReviewedHistory"];
+ need(keys.length>0&&keys.length<=4&&keys.every(k=>typeof k==="string"&&
   allowed.includes(k)&&descriptors[k].enumerable===true&&
   Object.hasOwn(descriptors[k],"value")&&typeof descriptors[k].value==="function"),"CONNECTION_READERS");
  const get=k=>Object.hasOwn(descriptors,k)?descriptors[k].value:undefined;
@@ -136,5 +138,6 @@ export function bindReviewedPreSupplementalConnection({readReviewedSupplemental,
   createReviewedNoaaWeatherSupplementalReader({readReviewedMetar:get("readReviewedMetar"),readReviewedTaf:get("readReviewedTaf")}):undefined;
  const adsb=get("readReviewedAdsb")?
   createReviewedAdsbSupplementalReader({readReviewedAdsb:get("readReviewedAdsb")}):undefined;
- return composeReviewedPreSupplementalReaders({readWeather:weather,readAdsb:adsb});
+ const history=get("readReviewedHistory")?createReviewedHistoricSupplementalReader({readReviewedHistory:get("readReviewedHistory")}):undefined;
+ return composeReviewedPreSupplementalReaders({readWeather:weather,readAdsb:adsb,readHistory:history});
 }
