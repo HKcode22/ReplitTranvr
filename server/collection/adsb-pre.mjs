@@ -6,6 +6,7 @@ import {createHash} from "node:crypto";
 import {createReviewedNoaaWeatherSupplementalReader} from "./noaa-metar.mjs";
 import {createReviewedHistoricSupplementalReader} from "./historic-pre.mjs";
 import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope} from "./receipt.mjs";
+import {PRE_FEATURE_SOURCES} from "./pre.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
 const icao=x=>typeof x==="string"&&/^[A-Z]{4}$/.test(x);
@@ -156,15 +157,26 @@ export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
 // Combine two *existing* receipt readers into ONE PRE callback. Return
 // optional peer failures in the existing non-enumerable bounded diagnostic.
 // No new original acquisition, retries, authorization or second scheduler.
+// Source families are the actual signed Packet B 16-feature dictionary.
+// A reader returning a sibling family's field must never take first-wins
+// precedence over the correct rights-reviewed optional source.
+const reviewedFamilies=Object.freeze({
+ weather:new Set(Object.keys(PRE_FEATURE_SOURCES).filter(k=>
+  ["NOAA_METAR","NOAA_TAF"].includes(PRE_FEATURE_SOURCES[k]))),
+ adsb:new Set(Object.keys(PRE_FEATURE_SOURCES).filter(k=>
+  PRE_FEATURE_SOURCES[k]==="ADSB_LOL")),
+ history:new Set(Object.keys(PRE_FEATURE_SOURCES).filter(k=>
+  PRE_FEATURE_SOURCES[k]==="REVIEWED_HISTORIC_CONTEXT"))
+});
 export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,readHistory}){
  need((readWeather===undefined||typeof readWeather==="function")&&
   (readAdsb===undefined||typeof readAdsb==="function")&&
   (readHistory===undefined||typeof readHistory==="function")&&
   (readWeather!==undefined||readAdsb!==undefined||readHistory!==undefined),"COMPOSE_CONFIG");
- const peers=[readWeather,readAdsb,readHistory].filter(Boolean);
- // Copy only own enumerable data descriptors. A second read of x.field after
- // validation could invoke a malicious getter and discard an otherwise valid
- // independent NOAA, ADS-B or historical peer.
+ const peers=[["weather",readWeather],["adsb",readAdsb],["history",readHistory]]
+  .filter(([,read])=>typeof read==="function");
+ // Snapshot one observation; never invoke a reviewed receipt's getter,
+ // inherited transport method, hidden key or symbol.
  const snapshotPeer=x=>{
   need(plain(x),"COMPOSE_FIELD");
   const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
@@ -172,10 +184,33 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
    ds[k].enumerable===true&&Object.hasOwn(ds[k],"value")),"COMPOSE_FIELD");
   return Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
  };
+ // The optional reader owns only an array of independently reviewed data.
+ // Never use its iterator, .filter, index getter or array-wide structuredClone.
+ // A malicious/missing index is local optional missingness, not lost peers.
+ const snapshotRows=raw=>{
+  need(Array.isArray(raw)&&Object.getPrototypeOf(raw)===Array.prototype,"COMPOSE_RESULT");
+  const len=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  need(Number.isSafeInteger(len)&&len>=0&&len<=16,"COMPOSE_RESULT");
+  const rows=[];let partial=false;
+  for(let i=0;i<len;i++){
+   try{
+    const d=Object.getOwnPropertyDescriptor(raw,String(i));
+    need(d?.enumerable===true&&Object.hasOwn(d,"value"),"COMPOSE_ROW");
+    rows.push(snapshotPeer(d.value));
+   }catch{partial=true;}
+  }
+  const meta=Object.getOwnPropertyDescriptor(raw,"unavailableSources");
+  let failures=partial?1:0;
+  if(meta){
+   if(!Object.hasOwn(meta,"value")||!Number.isSafeInteger(meta.value)||
+    meta.value<0||meta.value>2)failures++;
+   else failures+=meta.value;
+  }
+  return {rows,failures};
+ };
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args?.signal?.aborted==="boolean","COMPOSE_SCOPE");
-  // An asynchronous optional peer must not expand the requested scientific
-  // field set for later peers. Capture one immutable selection before I/O.
+  // Copy one pre-approved field selection BEFORE any optional I/O.
   const requested=Object.freeze(Array.from(args.fieldNames));
   need(requested.length<=16&&requested.every(f=>typeof f==="string"&&
    /^[a-z][a-z0-9_]{2,80}$/.test(f))&&
@@ -184,34 +219,28 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
   const readArgs=Object.freeze({claim:args.claim,permit:args.permit,
    fieldNames:requested,signal:args.signal});
   const out=[],seen=new Set();let unavailableSources=0;
-  for(const reader of peers){
+  for(const [name,reader] of peers){
    if(args.signal.aborted)break;
+   const permitted=reviewedFamilies[name];
+   // Do not touch a source reader when its feature family is absent from
+   // this signed claim. The reader may be backed by a restricted DB read.
+   if(!requested.some(f=>permitted.has(f)))continue;
    try{
-    const values=await reader(readArgs);
-    need(Array.isArray(values)&&values.length<=16,"COMPOSE_RESULT");
-    // One bad optional field must not erase an independently sound
-    // sibling. However two conflicting values for the SAME field invalidate
-    // that field, not merely the later row.
-    const local=new Map(),conflicted=new Set();let partial=false;
-    for(const candidate of values){
-     try{
-      const x=snapshotPeer(candidate),field=x.field;
-      need(typeof field==="string"&&allowed.has(field)&&
-       !seen.has(field)&&!conflicted.has(field),"COMPOSE_FIELD");
-      if(local.has(field)){local.delete(field);conflicted.add(field);partial=true;}
-      else local.set(field,x);
-     }catch{partial=true}
+    const {rows,failures}=snapshotRows(await reader(readArgs));
+    const local=new Map(),conflicted=new Set();
+    let partial=failures>0;
+    for(const x of rows){
+     const field=x.field;
+     if(typeof field!=="string"||!allowed.has(field)||!permitted.has(field)||
+       seen.has(field)||conflicted.has(field)){partial=true;continue}
+     if(local.has(field)){
+      // Two claimed observations for one independently reviewed field
+      // are ambiguous, never first-wins or a repaired feature value.
+      local.delete(field);conflicted.add(field);partial=true;
+     }else local.set(field,x);
     }
     for(const x of local.values()){out.push(x);seen.add(x.field)}
-    if(partial)unavailableSources++;
-    const meta=Object.getOwnPropertyDescriptor(values,"unavailableSources");
-    // NOAA combines two independent sources. Do not undercount when both
-    // METAR and TAF fail and ADS-B/history independently remain available.
-    if(meta){
-     if(!Object.hasOwn(meta,"value")||!Number.isSafeInteger(meta.value)||meta.value<0||meta.value>2)
-      unavailableSources++;
-     else unavailableSources+=meta.value;
-    }
+    unavailableSources+=failures+(partial&&failures===0?1:0);
    }catch{unavailableSources++}
   }
   Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,4),enumerable:false});
