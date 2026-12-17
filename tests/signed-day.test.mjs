@@ -451,7 +451,8 @@ test("W076/S024: later PRE execution discovery honors the exact prospective earl
 test("S019/F034: signed SOURCE page isolation preserves verified peers without first-match duplicated paid requests",()=>{
  const first=hash("source query on independently admitted day one"),other=hash("other verified source query");
  const selectedAt=iso(T),later=iso(T+50),earlier=iso(T-1);
- const entry=id=>({opportunityId:id,binding:{physicalRequestSha256:id}});
+ const entry=id=>({opportunityId:id,binding:{physicalRequestSha256:id},
+  maxResponseAndPersistSeconds:120,reviewNotAfterMs:T+90000});
  const page=(items,at=later)=>({status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:at,
   privateEntries:items.map(entry),heldShards:0,conflictingMembers:0}});
  const results=[
@@ -469,10 +470,41 @@ test("S019/F034: signed SOURCE page isolation preserves verified peers without f
  assert.equal(outcome.observedMs,T+50);
  const invalid=reconcileAuthenticatedSourcePages([{
   status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:later,
-   privateEntries:[{opportunityId:first,binding:{physicalRequestSha256:other}}],heldShards:0,conflictingMembers:0}
+   privateEntries:[{...entry(first),binding:{physicalRequestSha256:other}}],heldShards:0,conflictingMembers:0}
  }],selectedAt);
- assert.equal(invalid.unavailableDays,1);
+ assert.equal(invalid.unavailableDays,0);
+ assert.equal(invalid.rejectedMembers,1,"bad member is not a full-day outage");
  assert.equal(invalid.verified.size,0);
+});
+
+
+test("F003/F048/S019: hostile SOURCE child does not execute getters or discard independently lawful original",()=>{
+ const first=hash("bad accessor original"),other=hash("valid original");
+ const good=id=>Object.freeze({opportunityId:id,binding:Object.freeze({physicalRequestSha256:id}),
+  maxResponseAndPersistSeconds:120,reviewNotAfterMs:T+80000});
+ let calls=0;
+ const hostile={...good(first)};
+ Object.defineProperty(hostile,"opportunityId",{enumerable:true,get(){calls++;throw Error("untrusted signed source getter")}});
+ const page={status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",
+  observedDbClockUtc:iso(T+100),privateEntries:[hostile,good(other)],heldShards:0,
+  conflictingMembers:0,rejected:0}};
+ const x=reconcileAuthenticatedSourcePages([page],iso(T));
+ assert.equal(calls,0);assert.equal(x.unavailableDays,0);
+ assert.equal(x.rejectedMembers,1);assert.equal(x.verified.size,1);
+ assert.equal(x.verified.has(other),true);
+ assert.equal(x.verified.has(first),false);
+ assert.equal(x.observedMs,T+100);
+});
+test("F003/F048/S019: signed SOURCE page conflicts remain all-copy held without double billing",()=>{
+ const id=hash("one exact immutable original"),other=hash("healthy independent original");
+ const item=x=>({opportunityId:x,binding:{physicalRequestSha256:x},
+  maxResponseAndPersistSeconds:120,reviewNotAfterMs:T+80000});
+ const page=entries=>({status:"fulfilled",value:{status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",
+  observedDbClockUtc:iso(T+10),privateEntries:entries,heldShards:0,conflictingMembers:0}});
+ const x=reconcileAuthenticatedSourcePages([page([item(id),item(other)]),page([item(id)])],iso(T));
+ assert.equal(x.conflicts,1);assert.equal(x.verified.has(id),false);
+ assert.equal(x.verified.has(other),true);
+ assert.equal(x.rejectedMembers,0);
 });
 
 test("F026/F048 S019: a fresh bounded PREPARE owner reads the independent signed day after an unavailable earlier day",async()=>{
