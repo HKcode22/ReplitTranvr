@@ -1,1 +1,1 @@
-UV022 exact-head test I279/T276 protected P7 fragment/bundle read-only science roles and candidate private test sealing; includes I276/T273 real CI test repair. NO paid, no main write, NO production model.
+UV022 I279/T276 exact-head protected P7 retained fragment and conditional candidate research step, joint reference-limit/own-descriptor correction, with I276/T273 recovered POST regression. Offline-only, no main/paid/prod.

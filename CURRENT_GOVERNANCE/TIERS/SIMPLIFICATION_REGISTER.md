@@ -916,3 +916,7 @@ Remove the redundant post-authentication dispatch-window filter in the original 
 ### December 17 Pacific — S009/S011/S014 I279/T276 reuse existing protected actor plan for Phase 7B QA
 
 No second P7 research DB, signers, workflow or privileged loader. Reuse the existing protected scientific step dispatch, signer-free role environment, original FRAGMENT_READER and BUNDLE_READER, original retained Packet B QA/candidate engine and immutable test-sealed manifest. Select FRAGMENTS_ONLY, BUNDLES_ONLY or JOINT without coupling an independently lawful partial PRE QA to an unavailable POST bundle reader. Report no release/training/physical label; exact code adoption is still required in an existing main owner.
+
+#### December 17 Pacific — S009/S011/S014 I279/T276 one bounded research step with no extra policy layer
+
+Reuse the existing 96-item protected review budget for P7-0 joint fragments plus bundles; don't silently add two separate 96-item budgets. Make the existing selected-scope descriptor authoritative, rather than a second validator, getter-enabled object or a new database. Preserve independently admitted fragment-only and bundle-only research QA, and original sealed P7-1 private candidate handling.

@@ -33,7 +33,9 @@ const exact=(x,keys)=>plain(x)&&Reflect.ownKeys(x).length===keys.length&&keys.ev
 // has been commissioned; no original SOURCE bytes are admitted here.
 const snapshotResearchSelection=(raw,mode)=>{
  try{
-  const x=JSON.parse(canonicalResearchBytes(raw)),audit=mode==="AUDIT_RETAINED_RESEARCH";
+  const bytes=canonicalResearchBytes(raw);
+  if(bytes.length>262144)return null;
+  const x=JSON.parse(bytes),audit=mode==="AUDIT_RETAINED_RESEARCH";
   if(!plain(x)||Reflect.ownKeys(x).sort().join("|")!==(audit?"entries|references":"entries")||
    !Array.isArray(x.entries)||x.entries.length>96||
    (audit?(!Array.isArray(x.references)||x.references.length>96||
@@ -208,6 +210,7 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
  try{
   need(cfg&&Number.isSafeInteger(limit)&&limit>=1&&(cfg.family==="ROUTE"?limit===1:limit<=96)&&typeof signal?.aborted==="boolean","CONFIG");
   need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?routePublicationValid(pinnedRoute):cfg.family==="RESEARCH"?pinnedResearch!==null:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+  if(cfg.family==="RESEARCH")need((pinnedResearch.references?.length??0)+pinnedResearch.entries.length<=limit,"RESEARCH_LIMIT");
   if(signal.aborted)return Object.freeze({status:cfg.family==="ROUTE"?"DETACHED_POST_ROUTE_PUBLISH_STOPPED":cfg.family==="RESEARCH"?"P7_RESEARCH_STOPPED_NO_RELEASE":"SIGNED_REVIEW_STOPPED",providerCalls:0,scientificPreVerified:false});
   if(cfg.family==="RESEARCH"){
    // The already commissioned read-only role supplies genuine retained
@@ -285,11 +288,17 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
  const pinnedResearch=cfg.family==="RESEARCH"?snapshotResearchSelection(researchSelection,mode):null;
  let pinnedIssuer=issuerReceipt;
  need(cfg.issuer?issuerReceipt===undefined:cfg.family==="ROUTE"?limit===1&&routePublicationValid(pinnedRoute):cfg.family==="RESEARCH"?pinnedResearch!==null:issuerReceipt&&typeof issuerReceipt==="object","HANDOFF_SCOPE");
+ if(cfg.family==="RESEARCH")need((pinnedResearch.references?.length??0)+pinnedResearch.entries.length<=limit,"RESEARCH_LIMIT");
  if(cfg.family==="RESEARCH"&&mode==="AUDIT_RETAINED_RESEARCH"){
   const withFragments=pinnedResearch.references.length>0,withBundles=pinnedResearch.entries.length>0;
-  need((input?.inventoryScope==="JOINT"&&withFragments&&withBundles)||
-   (input?.inventoryScope==="FRAGMENTS_ONLY"&&withFragments&&!withBundles)||
-   (input?.inventoryScope==="BUNDLES_ONLY"&&!withFragments&&withBundles),
+  // Do not evaluate a caller's scope getter while deciding which restricted
+  // actors may open. The role opener repeats the same descriptor boundary.
+  const d=input&&typeof input==="object"&&!Array.isArray(input)?
+   Object.getOwnPropertyDescriptor(input,"inventoryScope"):null;
+  const scope=d?.enumerable&&Object.hasOwn(d,"value")?d.value:null;
+  need((scope==="JOINT"&&withFragments&&withBundles)||
+   (scope==="FRAGMENTS_ONLY"&&withFragments&&!withBundles)||
+   (scope==="BUNDLES_ONLY"&&!withFragments&&withBundles),
    "RESEARCH_SCOPE");
  }
  // Validate the full private handoff before opening a reader/publisher pool.

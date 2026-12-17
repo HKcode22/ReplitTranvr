@@ -83,9 +83,16 @@ const reviewRoleScopes=Object.freeze({
 const readOnlyResearchModes=new Set(["AUDIT_RETAINED_RESEARCH","PREPARE_RETAINED_CONDITIONAL_CANDIDATE"]);
 const reviewRoleNames=(cfg,mode,input)=>{
  if(mode!=="AUDIT_RETAINED_RESEARCH")return cfg?.roles;
- if(input?.inventoryScope==="FRAGMENTS_ONLY")return ["FRAGMENT_READER"];
- if(input?.inventoryScope==="BUNDLES_ONLY")return ["BUNDLE_READER"];
- if(input?.inventoryScope==="JOINT")return ["FRAGMENT_READER","BUNDLE_READER"];
+ // Dynamic research scope comes from the already authorized owner. Its
+ // descriptor must be an own data value: invoking a getter before a role
+ // preflight could execute an unreviewed operation or change the actor set.
+ const d=input&&typeof input==="object"&&!Array.isArray(input)?
+  Object.getOwnPropertyDescriptor(input,"inventoryScope"):null;
+ if(!d?.enumerable||!Object.hasOwn(d,"value"))return null;
+ const scope=d.value;
+ if(scope==="FRAGMENTS_ONLY")return ["FRAGMENT_READER"];
+ if(scope==="BUNDLES_ONLY")return ["BUNDLE_READER"];
+ if(scope==="JOINT")return ["FRAGMENT_READER","BUNDLE_READER"];
  return null;
 };
 // Check the actual existing step-scoped role environment. Role-plan bytes

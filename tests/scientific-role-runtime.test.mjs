@@ -455,3 +455,44 @@ test("F026/F029 I279/T276: research source reader and bundle reader are selected
   code,mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",roles
  }),true);
 });
+
+test("I279/T276: joint P7 QA cannot exceed the selected bounded review limit or execute an accessor-backed role selector",async()=>{
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ const {protectedReviewEnvironmentApproved}=await import("../scripts/uv022-one-wake-runtime.mjs");
+ let opened=0,called=0,getter=0;
+ const {port,counts}=makePort(()=>{called++;throw Error("oversize inventory must not touch retained database")});
+ await assert.rejects(executeUv022ScientificRoleStep({
+  mode:"AUDIT_RETAINED_RESEARCH",port,limit:1,signal:sig(),
+  researchSelection:{references:[{rowId:"pinned-a"}],entries:[{packetId:"pinned-b"}]}
+ }),/RESEARCH_LIMIT/);
+ assert.equal(called,0);
+ assert.deepEqual(counts(),{closed:1,calls:0});
+ await assert.rejects(runUv022ProtectedScientificRoleStep({
+  env:{},actualCodeSha:"a".repeat(40),mode:"AUDIT_RETAINED_RESEARCH",
+  input:{inventoryScope:"JOINT"},
+  researchSelection:{references:[{rowId:"pinned-a"}],entries:[{packetId:"pinned-b"}]},
+  limit:1,signal:sig(),ownerAdmission:async()=>{opened++}
+ }),/RESEARCH_LIMIT/);
+ assert.equal(opened,0);
+ const scope={};Object.defineProperty(scope,"inventoryScope",{enumerable:true,get(){
+  getter++;throw Error("no dynamic research role accessors");
+ }});
+ assert.equal(protectedReviewEnvironmentApproved({
+  env:{},code:"a".repeat(40),mode:"AUDIT_RETAINED_RESEARCH",
+  roles:{FRAGMENT_READER:{databaseUrlEnv:"F"},BUNDLE_READER:{databaseUrlEnv:"B"}},input:scope
+ }),false);
+ assert.equal(getter,0);
+ await assert.rejects(runUv022ProtectedScientificRoleStep({
+  env:{},actualCodeSha:"a".repeat(40),mode:"AUDIT_RETAINED_RESEARCH",
+  input:scope,researchSelection:{references:[{rowId:"pinned-a"}],entries:[]},
+  limit:1,signal:sig(),ownerAdmission:async()=>{opened++}
+ }),/RESEARCH_SCOPE/);
+ assert.equal(getter,0);
+ assert.equal(opened,0);
+ const huge=makePort(()=>{called++;throw Error("oversized unreviewed selector")});
+ await assert.rejects(executeUv022ScientificRoleStep({
+  mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:huge.port,
+  researchSelection:{entries:[{digest:"x".repeat(262150)}]},limit:1,signal:sig()
+ }),/HANDOFF_SCOPE/);
+ assert.deepEqual(huge.counts(),{closed:1,calls:0});
+});
