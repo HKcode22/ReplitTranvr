@@ -1,6 +1,7 @@
 // F026/S005/S014: authenticated temporary NOAA METAR receipt to existing PRE.
 // No source GET, paid operation, persistent store, scheduler or reviewer minted.
 import {createHash} from "node:crypto";
+import {acquireReviewedNoaaOriginalOnce} from "./noaa-original.mjs";
 import {createReviewedNoaaTafSupplementalReader} from "./noaa-taf.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_METAR_"+why)};
 const digest=x=>createHash("sha256").update(x).digest("hex");
@@ -108,4 +109,10 @@ export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,r
    enumerable:false,writable:false,configurable:false});
   return values;
  };
+}
+
+// One optional free NOAA METAR GET, only with an independently authenticated
+// exact product-scoped plan and durable one-use admission/custody/readback.
+export async function acquireReviewedNoaaMetarOriginalOnce(args){
+ return acquireReviewedNoaaOriginalOnce(args,"METAR");
 }

@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {compileReviewedDurableNoaaMetar,createReviewedNoaaMetarSupplementalReader,createReviewedNoaaWeatherSupplementalReader} from "../server/collection/noaa-metar.mjs";
+import {compileReviewedDurableNoaaMetar,createReviewedNoaaMetarSupplementalReader,createReviewedNoaaWeatherSupplementalReader,acquireReviewedNoaaMetarOriginalOnce} from "../server/collection/noaa-metar.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const issue="2026-12-17T05:30:00.000Z",native="2026-12-17T12:00:00.000Z";
@@ -101,4 +101,51 @@ test("F026/S014: no optional peer is fetched unless its original feature fields 
  const signal=new AbortController();signal.abort();
  const stop=await reader({claim,permit,fieldNames:["origin_metar_wind_kt"],signal:signal.signal});
  assert.deepEqual(stop,[]);assert.equal(stop.unavailableSources,0);assert.equal(calls,0);
+});
+
+test("F026/F048/S005: reviewed free METAR GET is one-shot with exact temporary SHA and independent readback",async()=>{
+ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",manifestSha256:h("manifest"),
+  rightsSha256:h("rights"),requestSha256:h("reviewed METAR GET")};
+ const payload=Buffer.from(JSON.stringify([row()]));let admissions=0,calls=0,writes=0,reads=0,stored=null;
+ const run=()=>acquireReviewedNoaaMetarOriginalOnce({plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async p=>p.sourceKind==="NOAA_METAR",
+  admitOriginalOnce:async()=>{admissions++;return admissions===1?
+   {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}:{status:"ALREADY_RESERVED"}},
+  requestImpl:async(url,opts)=>{
+   calls++;assert.equal(url,"https://aviationweather.gov/api/data/metar?ids=WSSS&format=json");
+   assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");
+   return new Response(payload,{status:200});
+  },
+  persistExactOriginal:async({responseBytes,responseSha256,fetchedAtUtc})=>{
+   writes++;assert.deepEqual(responseBytes,payload);
+   stored={responseSha256,fetchedAtUtc};return {committed:true};
+  },
+  readBackExactOriginal:async()=>{reads++;return {
+   responseSha256:stored.responseSha256,requestSha256:plan.requestSha256,
+   manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256,
+   bytes:payload.length,durableReadAtUtc:new Date(Date.parse(stored.fetchedAtUtc)+1000).toISOString()};
+  }
+ });
+ const ok=await run();assert.equal(ok.status,"METAR_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(ok.originalReadbackVerified,true);assert.equal(ok.paidGo,false);
+ const again=await run();assert.equal(again.status,"METAR_ADMISSION_HELD_NO_REPLAY");
+ assert.equal(calls,1);assert.equal(writes,1);assert.equal(reads,1);
+});
+test("F048: wrong NOAA METAR product and unknown COMMIT fail without a replay",async()=>{
+ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",manifestSha256:h("manifest"),
+  rightsSha256:h("rights"),requestSha256:h("approved METAR request")};
+ const signal=new AbortController().signal;
+ let gets=0,writes=0,reads=0;
+ const args={plan,signal,authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  requestImpl:async()=>{gets++;return new Response(JSON.stringify([row()]),{status:200})},
+  persistExactOriginal:async()=>{writes++;throw Error("unknown commit ACK")},
+  readBackExactOriginal:async()=>{reads++;throw Error("readback unavailable")}};
+ await assert.rejects(acquireReviewedNoaaMetarOriginalOnce({...args,plan:{...plan,sourceKind:"NOAA_TAF"}}),/UV022_METAR_ACQUISITION_SCOPE/);
+ assert.equal(gets,0);
+ const unknown=await acquireReviewedNoaaMetarOriginalOnce(args);
+ assert.equal(unknown.status,"METAR_CUSTODY_READBACK_UNKNOWN_NO_REPLAY");
+ assert.equal(gets,1);assert.equal(writes,1);assert.equal(reads,1);
+ const noContent=await acquireReviewedNoaaMetarOriginalOnce({...args,requestImpl:async()=>{gets++;return new Response(null,{status:204})}});
+ assert.equal(noContent.status,"METAR_HTTP_MISSING_NO_REPLAY");assert.equal(writes,1);
 });

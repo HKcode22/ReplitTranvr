@@ -5,6 +5,7 @@
 // the existing independent reviewer. Actual PRE issue-time proof is checked
 // again by selectBoundPreFeatures/createPreFieldProofVerifier.
 import {createHash} from "node:crypto";
+import {acquireReviewedNoaaOriginalOnce} from "./noaa-original.mjs";
 const need=(v,s)=>{if(!v)throw Error("UV022_TAF_"+s)};
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
 const scalar=x=>x&&typeof x==="object"&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
@@ -129,96 +130,8 @@ export function createReviewedNoaaTafSupplementalReader({readReviewedTaf}){
  };
 }
 
-// A single real, *free* NOAA TAF GET for the existing optional WEATHER lane.
-// The protected owner supplies an already reviewed request, a durable one-use
-// admission fence, the existing temporary source-custody writer, and an
-// independent readback. The module does not provision a ledger, run a cron,
-// manufacture signatures or access AeroDataBox. UNKNOWN never triggers retry.
-export async function acquireReviewedNoaaTafOriginalOnce({
- plan,authenticateReviewedPlan,admitOriginalOnce,persistExactOriginal,
- readBackExactOriginal,signal,requestImpl=fetch,maxBytes=1000000,timeoutMs=12000
-}){
- need(plan&&scalar(plan)&&icao.test(plan.airportIcao??"")&&
-  sha.test(plan.manifestSha256??"")&&sha.test(plan.rightsSha256??"")&&
-  sha.test(plan.requestSha256??"")&&typeof authenticateReviewedPlan==="function"&&
-  typeof admitOriginalOnce==="function"&&typeof persistExactOriginal==="function"&&
-  typeof readBackExactOriginal==="function"&&typeof requestImpl==="function"&&
-  typeof signal?.aborted==="boolean"&&Number.isSafeInteger(maxBytes)&&maxBytes>=128&&maxBytes<=1000000&&
-  Number.isSafeInteger(timeoutMs)&&timeoutMs>=1000&&timeoutMs<=15000,"ACQUISITION_SCOPE");
- const empty=status=>Object.freeze({status,providerCalls:0,databaseWrites:0,originalReadbackVerified:false,paidGo:false});
- if(signal.aborted)return empty("TAF_STOPPED");
- // Protected owner must authenticate exact signed request and rights before
- // the one-use fence. Hash-only "reviews" never grant authority here.
- try{if(await authenticateReviewedPlan(plan,signal)!==true||signal.aborted)return empty("TAF_REVIEW_HELD")}
- catch{return empty("TAF_REVIEW_UNAVAILABLE")}
- let admitted;
- try{admitted=await admitOriginalOnce(plan,signal)}catch{return empty("TAF_ADMISSION_UNKNOWN_NO_REPLAY")}
- if(!admitted||admitted.status!=="ADMITTED_ONE_GET"||
-  admitted.requestSha256!==plan.requestSha256||signal.aborted)
-  return empty("TAF_ADMISSION_HELD_NO_REPLAY");
- const url="https://aviationweather.gov/api/data/taf?ids="+plan.airportIcao+"&format=json";
- const controller=new AbortController(),stop=()=>controller.abort();
- if(signal.aborted)stop();else signal.addEventListener("abort",stop,{once:true});
- const timeout=setTimeout(stop,timeoutMs);
- let called=false,responseBytes=null,httpStatus=null,fetchedAtUtc=null;
- try{
-  // No redirect: a signed airport cannot redirect to an arbitrary host.
-  called=true;
-  const response=await requestImpl(url,{method:"GET",redirect:"error",signal:controller.signal,
-   headers:{accept:"application/json"}});
-  httpStatus=response?.status;
-  need(Number.isSafeInteger(httpStatus)&&httpStatus>=100&&httpStatus<=599,"HTTP_STATUS");
-  if(httpStatus!==200)return Object.freeze({status:"TAF_HTTP_MISSING_NO_REPLAY",httpStatus,
-   providerCalls:1,databaseWrites:0,originalReadbackVerified:false,paidGo:false});
-  need(response.body&&typeof response.body.getReader==="function","HTTP_BODY");
-  const chunks=[],reader=response.body.getReader();let length=0;
-  try{
-   while(true){
-    const {done,value}=await reader.read();
-    if(done)break;
-    need(value instanceof Uint8Array,"BODY_CHUNK");
-    length+=value.length;need(length<=maxBytes,"BODY_TOO_LARGE");
-    chunks.push(Buffer.from(value));
-   }
-  }finally{reader.releaseLock()}
-  need(length>0,"BODY_EMPTY");
-  responseBytes=Buffer.concat(chunks,length);
-  // Bound shape before any custody write. No TAF forecast decoding here:
-  // it must use the true independently observed durable-read timestamp.
-  let parsed;try{parsed=JSON.parse(responseBytes.toString("utf8"))}catch{throw Error("UV022_TAF_SOURCE_JSON")}
-  need(Array.isArray(parsed)&&parsed.length<=40&&parsed.every(scalar),"HTTP_TAF_ROWS");
-  fetchedAtUtc=new Date(Date.now()).toISOString();
- }catch{
-  return Object.freeze({status:"TAF_HTTP_UNKNOWN_NO_REPLAY",providerCalls:called?1:0,
-   databaseWrites:0,originalReadbackVerified:false,paidGo:false});
- }finally{
-  clearTimeout(timeout);signal.removeEventListener("abort",stop);
- }
- const responseSha256=createHash("sha256").update(responseBytes).digest("hex");
- // Once a storage transaction may have begun, never repeat it. Lost COMMIT
- // ACK is resolved only by the separately restricted readback owner.
- let acknowledged=false;
- try{
-  const v=await persistExactOriginal({plan,responseBytes,responseSha256,fetchedAtUtc},signal);
-  acknowledged=v?.committed===true;
- }catch{/* Outcome unknown; readback alone determines preservation. */}
- let read;
- try{read=await readBackExactOriginal({plan,responseSha256},signal)}catch{
-  return Object.freeze({status:"TAF_CUSTODY_READBACK_UNKNOWN_NO_REPLAY",
-   providerCalls:1,databaseWrites:1,originalReadbackVerified:false,paidGo:false});
- }
- const durable=read?.responseSha256===responseSha256&&
-  read.requestSha256===plan.requestSha256&&read.manifestSha256===plan.manifestSha256&&
-  read.rightsSha256===plan.rightsSha256&&read.bytes===responseBytes.length&&
-  typeof read.durableReadAtUtc==="string"&&
-  Number.isFinite(Date.parse(read.durableReadAtUtc))&&
-  Date.parse(read.durableReadAtUtc)>=Date.parse(fetchedAtUtc);
- if(!durable)return Object.freeze({status:"TAF_CUSTODY_UNVERIFIED_NO_REPLAY",
-  providerCalls:1,databaseWrites:1,originalReadbackVerified:false,paidGo:false});
- return Object.freeze({status:"TAF_ORIGINAL_DURABLY_VERIFIED",httpStatus:200,
-  requestSha256:plan.requestSha256,responseSha256,
-  fetchedAtUtc,durableReadAtUtc:read.durableReadAtUtc,
-  bytes:responseBytes.length,commitAcknowledged:acknowledged,
-  sourceRightsCertifiedHere:false,providerCalls:1,databaseWrites:1,
-  originalReadbackVerified:true,paidGo:false});
+// Preserve the original TAF API. Both source types now reuse one bounded
+// admission, HTTP, temporary custody and independent readback implementation.
+export async function acquireReviewedNoaaTafOriginalOnce(args){
+ return acquireReviewedNoaaOriginalOnce(args,"TAF");
 }
