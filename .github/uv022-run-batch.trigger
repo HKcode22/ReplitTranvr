@@ -1,3 +1,2 @@
-UV022 consolidated exact-head CI checkpoint 2026-12-16 Pacific
-F048/S019 actor pinning + S009/S011 CI audit + canonical F/W/H/S register/manifest atomic pin
-Run all three independent no-provider jobs; no paid operations or deployment.
+UV022 exact-head offline CI after F026/F048 optional PRE list/receipt isolation
+One consolidated three-job batch. No provider, no production mutation, no deployment.
