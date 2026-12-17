@@ -175,7 +175,7 @@ END $$;
 -- reconciliation. A separate role reads only counts; no raw/plan access.
 CREATE FUNCTION uv022_test.read_unclaimed_supplemental_expiry_status(p_study text)
 RETURNS TABLE(due_count integer,deletion_stop boolean,observed_at timestamptz)
-LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $
+LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $$
  SELECT (
   SELECT count(*)::integer FROM uv022_test.supplemental_plan p
   WHERE p.study_id=s.id AND p.claimed_at IS NULL
@@ -184,7 +184,7 @@ LANGUAGE sql SECURITY DEFINER SET search_path=pg_catalog,uv022_test AS $
      WHERE a.request_sha256=p.request_sha256)
  ),s.deletion_stop,clock_timestamp()
  FROM uv022_test.study s WHERE s.id=p_study
-$;
+$$;
 
 ALTER TABLE uv022_test.supplemental_plan OWNER TO uv022_fixture_owner;
 ALTER TABLE uv022_test.supplemental_attempt OWNER TO uv022_fixture_owner;
