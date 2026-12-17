@@ -41,8 +41,26 @@ export async function acquireReviewedNoaaOriginalOnce({
  catch{return empty(product+"_REVIEW_UNAVAILABLE")}
  let admitted;
  try{admitted=await admitOriginalOnce(plan,signal)}catch{return empty(product+"_ADMISSION_UNKNOWN_NO_REPLAY")}
- if(!admitted||admitted.status!=="ADMITTED_ONE_GET"||
-  admitted.requestSha256!==plan.requestSha256||signal.aborted)
+ // The one-use DB receipt must scope the SAME reviewed source request,
+ // manifest and rights, not merely repeat the opaque request hash. The
+ // restricted admission port returns data, never executable getters.
+ let approved=false;
+ try{
+  if(admitted&&typeof admitted==="object"&&!Array.isArray(admitted)&&
+     [Object.prototype,null].includes(Object.getPrototypeOf(admitted))){
+   const ds=Object.getOwnPropertyDescriptors(admitted);
+   const keys=Reflect.ownKeys(ds);
+   approved=keys.length===4&&
+    ["status","requestSha256","manifestSha256","rightsSha256"].every(k=>
+     Object.hasOwn(ds,k)&&ds[k].enumerable===true&&
+     Object.hasOwn(ds[k],"value"))&&
+    ds.status.value==="ADMITTED_ONE_GET"&&
+    ds.requestSha256.value===plan.requestSha256&&
+    ds.manifestSha256.value===plan.manifestSha256&&
+    ds.rightsSha256.value===plan.rightsSha256;
+  }
+ }catch{/* malformed admission cannot issue a GET */}
+ if(!approved||signal.aborted)
   return empty(product+"_ADMISSION_HELD_NO_REPLAY");
  const url="https://aviationweather.gov/api/data/"+(product==="TAF"?"taf":"metar")+"?ids="+plan.airportIcao+"&format=json";
  const controller=new AbortController(),stop=()=>controller.abort();

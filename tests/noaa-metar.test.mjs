@@ -110,7 +110,7 @@ test("F026/F048/S005: reviewed free METAR GET is one-shot with exact temporary S
  const run=()=>acquireReviewedNoaaMetarOriginalOnce({plan,signal:new AbortController().signal,
   authenticateReviewedPlan:async p=>p.sourceKind==="NOAA_METAR",
   admitOriginalOnce:async()=>{admissions++;return admissions===1?
-   {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}:{status:"ALREADY_RESERVED"}},
+   {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256}:{status:"ALREADY_RESERVED"}},
   requestImpl:async(url,opts)=>{
    calls++;assert.equal(url,"https://aviationweather.gov/api/data/metar?ids=WSSS&format=json");
    assert.equal(opts.method,"GET");assert.equal(opts.redirect,"error");
@@ -137,7 +137,7 @@ test("F048: wrong NOAA METAR product and unknown COMMIT fail without a replay",a
  const signal=new AbortController().signal;
  let gets=0,writes=0,reads=0;
  const args={plan,signal,authenticateReviewedPlan:async()=>true,
-  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256}),
   requestImpl:async()=>{gets++;return new Response(JSON.stringify([row()]),{status:200})},
   persistExactOriginal:async()=>{writes++;throw Error("unknown commit ACK")},
   readBackExactOriginal:async()=>{reads++;throw Error("readback unavailable")}};
@@ -156,7 +156,7 @@ test("F048/S040: HTTP 503 is source failure, not missing METAR, and cannot write
  let requests=0,writes=0;
  const out=await acquireReviewedNoaaMetarOriginalOnce({plan,signal:new AbortController().signal,
   authenticateReviewedPlan:async()=>true,
-  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256}),
   requestImpl:async()=>{requests++;return new Response("temporary service failure",{status:503})},
   persistExactOriginal:async()=>{writes++;throw Error("forbidden")},
   readBackExactOriginal:async()=>{throw Error("forbidden")}});
@@ -178,7 +178,7 @@ test("F026/F048: a mutable NOAA reviewed selector cannot retarget its admitted G
    assert.equal(p.airportIcao,"WSSS");assert.equal(p.requestSha256,wanted);
    mutable.airportIcao="OMAA";mutable.requestSha256=h("retarget");
    assert.equal(p.airportIcao,"WSSS");
-   return {status:"ADMITTED_ONE_GET",requestSha256:wanted}},
+   return {status:"ADMITTED_ONE_GET",requestSha256:wanted,manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256}},
   requestImpl:async(url)=>{
    called++;assert.equal(url,"https://aviationweather.gov/api/data/metar?ids=WSSS&format=json");
    return new Response(body,{status:200})},
@@ -215,4 +215,32 @@ test("F048: NOAA hidden, getter and inherited signed-plan controls fail closed b
   await assert.rejects(acquireReviewedNoaaMetarOriginalOnce({...options,plan:p}),/UV022_METAR_ACQUISITION_SCOPE/);
  }
  assert.equal(calls,0);
+});
+
+test("F026/F048: externally reviewed NOAA rights/manifest/request admission must match every frozen control before a GET",async()=>{
+ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",manifestSha256:h("manifest"),
+  rightsSha256:h("rights"),requestSha256:h("admitted request")};
+ let gets=0;
+ const base={plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  requestImpl:async()=>{gets++;return new Response("[]",{status:200})},
+  persistExactOriginal:async()=>{throw Error("not admitted")},
+  readBackExactOriginal:async()=>{throw Error("not admitted")}};
+ for(const receipt of [
+  {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,
+   manifestSha256:h("different manifest"),rightsSha256:plan.rightsSha256},
+  {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,
+   manifestSha256:plan.manifestSha256,rightsSha256:h("different rights")},
+  {status:"ADMITTED_ONE_GET",requestSha256:h("wrong original"),
+   manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256},
+  {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256},
+  Object.assign(Object.create({owner:true}),{status:"ADMITTED_ONE_GET",
+   requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,
+   rightsSha256:plan.rightsSha256})
+ ]){
+  const result=await acquireReviewedNoaaMetarOriginalOnce({
+   ...base,admitOriginalOnce:async()=>receipt});
+  assert.equal(result.status,"METAR_ADMISSION_HELD_NO_REPLAY");
+ }
+ assert.equal(gets,0);
 });

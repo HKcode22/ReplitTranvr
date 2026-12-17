@@ -108,7 +108,7 @@ test("F026/S005/S008: one reviewed NOAA GET stores exact temporary bytes and ind
  const run=()=>acquireReviewedNoaaTafOriginalOnce({plan,signal:new AbortController().signal,
   authenticateReviewedPlan:async()=>true,
   admitOriginalOnce:async()=>{admissions++;if(used)return {status:"ALREADY_RESERVED"};
-   used=true;return {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}},
+   used=true;return {status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256}},
   requestImpl:async(url,options)=>{calls++;assert.equal(options.method,"GET");
    assert.equal(options.redirect,"error");assert.equal(url,"https://aviationweather.gov/api/data/taf?ids=WSSS&format=json");
    return new Response(payload,{status:200,headers:{"content-type":"application/json"}})},
@@ -134,7 +134,7 @@ test("F026/F048/S040: NOAA acquisition no-replay on denied authority, HTTP 204, 
  let called=0,writes=0,reads=0;
  const standard={plan,signal:new AbortController().signal,
   authenticateReviewedPlan:async()=>true,
-  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256}),
   requestImpl:async()=>{called++;return new Response(raw([taf("OMAA")]),{status:200})},
   persistExactOriginal:async()=>{writes++;throw Error("lost COMMIT ack")},
   readBackExactOriginal:async()=>{reads++;throw Error("readback unavailable")}
@@ -161,7 +161,7 @@ test("F048/S040: NOAA TAF 503 is failed source, not normal empty weather",async(
  let requests=0;
  const out=await acquireReviewedNoaaTafOriginalOnce({plan,signal:new AbortController().signal,
   authenticateReviewedPlan:async()=>true,
-  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256}),
+  admitOriginalOnce:async()=>({status:"ADMITTED_ONE_GET",requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256}),
   requestImpl:async()=>{requests++;return new Response("temporary failure",{status:503})},
   persistExactOriginal:async()=>{throw Error("should not write")},
   readBackExactOriginal:async()=>{throw Error("should not read")}});
@@ -193,7 +193,7 @@ test("F026/F048: TAF original also freezes reviewed airport/hash controls before
   authenticateReviewedPlan:async()=>true,
   admitOriginalOnce:async p=>{
    plan.airportIcao="OMAA";plan.requestSha256=H("wrong");
-   assert.equal(p.airportIcao,"WSSS");return {status:"ADMITTED_ONE_GET",requestSha256:original}},
+   assert.equal(p.airportIcao,"WSSS");return {status:"ADMITTED_ONE_GET",requestSha256:original,manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256}},
   requestImpl:async url=>{
    get++;assert.equal(url,"https://aviationweather.gov/api/data/taf?ids=WSSS&format=json");
    return new Response(body,{status:200})},
