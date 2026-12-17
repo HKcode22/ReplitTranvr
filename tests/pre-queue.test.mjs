@@ -98,7 +98,10 @@ test("F048 S019: sparse PRE selection and malformed claimed roster do not invoke
  let claims=0,writes=0,entries=Array(1),selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[1]};
  const queue={claim:async()=>{claims++;return selected},preserve:async()=>{writes++;throw Error("forbidden")}};
  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>entries,owner:"ci-owner",allowedHorizons:["T-24h"],limit:2,leaseSeconds:120,signal:new AbortController().signal});
- assert.equal((await tick()).status,"PRE_SELECTION_INVALID");assert.equal(claims,0);
+ const sparse=await tick();
+ assert.equal(sparse.status,"PRE_SELECTION_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(sparse.selected,1);assert.equal(sparse.rejected,1);
+ assert.equal(sparse.claimed,0);assert.equal(claims,0);
  entries=[];assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(claims,1);
  selected={status:"PRE_CLAIMS_COMMITTED",claimed:2,privateClaims:[1,1]};assert.equal((await tick()).status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");assert.equal(writes,0);
  // Different object identities do not make the same durable task distinct.
@@ -710,6 +713,39 @@ test("F026/S012/S019: hostile signed PRE review page isolates a malformed T24 en
  assert.equal(out.horizonCounts["T-24h"].verified,0);
  assert.equal(claims,1);assert.equal(writes,2);
  assert.equal(getters,0);assert.equal(iterators,0);
+ assert.equal(out.providerCalls,0);
+});
+
+test("S012/F026: malformed T24 page cannot veto independent signed T6 and T90 in the same bounded wake",async()=>{
+ const make=h=>{const bytes=Buffer.from("reviewed-"+h);
+  return {bytes,packetSha256:fixtureSha256(bytes)}};
+ const valid=[make("T-6h"),make("T-90m")];let scans=0,claims=0,writes=0;
+ const tick=createProductionPreTick({
+  readReviewedEntries:async()=>[Array(1),[valid[0]],[valid[1]]][scans++]??[],
+  queue:{
+   claim:async entries=>{
+    claims++;
+    assert.equal(entries.length,1);
+    const index=valid.findIndex(e=>e.packetSha256===entries[0].packetSha256);
+    assert.ok(index>=0);
+    return {status:"PRE_CLAIMS_COMMITTED",selected:1,claimed:1,
+     privateClaims:[{taskId:String(index+9),packetSha256:entries[0].packetSha256,
+      horizon:index===0?"T-6h":"T-90m"}]};
+   },
+   preserve:async()=>{writes++;return {status:"PRE_FRAGMENT_VERIFIED",
+    scientificPreVerified:true,queueAcknowledged:true}}
+  },
+  owner:"fixture",allowedHorizons:["T-24h","T-6h","T-90m"],
+  limit:2,leaseSeconds:60,signal:new AbortController().signal,pagesPerWake:3
+ });
+ const out=await tick();
+ assert.equal(scans,3);assert.equal(out.pagesScanned,3);
+ assert.equal(claims,2);assert.equal(writes,2);
+ assert.equal(out.horizonCounts["T-24h"].verified,0);
+ assert.equal(out.horizonCounts["T-6h"].verified,1);
+ assert.equal(out.horizonCounts["T-90m"].verified,1);
+ assert.equal(out.rejected,1);assert.equal(out.verified,2);
+ assert.equal(out.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
  assert.equal(out.providerCalls,0);
 });
 test("F026/F048: PRE review bytes are pinned before V0092 durable lease and not retargetable",async()=>{
