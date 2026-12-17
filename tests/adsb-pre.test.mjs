@@ -419,3 +419,37 @@ test("F026/I273/T270 signed T6 ADS-B keeps real as-of source and rejects foreign
  raw={...raw,cutoffUtc:pin.cutoffUtc,predictionIssueUtc:pin.cutoffUtc};
  await assert.rejects(reader(args),/RECEIPT_BINDING/);
 });
+
+test("F026/S008/S019 I277/T274: approved weather, ADS-B and history source reads start concurrently but settle in stable dictionary order",async()=>{
+ const signal=new AbortController().signal;
+ const requested=["origin_metar_wind_kt","prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"];
+ let openWeather,openAdsb,openHistory;
+ const weatherGate=new Promise(resolve=>{openWeather=resolve});
+ const adsbGate=new Promise(resolve=>{openAdsb=resolve});
+ const historyGate=new Promise(resolve=>{openHistory=resolve});
+ const started=new Set(),clock=[];
+ const read=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{started.add("weather");clock.push("weather-start");await weatherGate;return [{field:"origin_metar_wind_kt",value:12}]},
+  readAdsb:async()=>{started.add("adsb");clock.push("adsb-start");await adsbGate;return [{field:"prior_aircraft_adsb_not_ground_reported",value:true}]},
+  readHistory:async()=>{started.add("history");clock.push("history-start");await historyGate;return [{field:"airport_congestion_1h",value:0}]}
+ });
+ const running=read({claim:{flightInstanceId:"leg:observed-100"},permit:{airportIcao:"WSSS"},fieldNames:requested,signal});
+ assert.deepEqual([...started].sort(),["adsb","history","weather"],"all selected independent source callbacks started before a slow peer resolves");
+ openHistory();openAdsb();
+ await Promise.resolve();
+ assert.ok(!clock.includes("weather-done"));
+ openWeather();clock.push("weather-done");
+ const out=await running;
+ assert.deepEqual(out.map(x=>[x.field,x.value]),[
+  ["origin_metar_wind_kt",12],["prior_aircraft_adsb_not_ground_reported",true],["airport_congestion_1h",0]
+ ]);
+ assert.equal(out.unavailableSources,0);
+ const failure=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{throw Error("NOAA source unavailable")},
+  readAdsb:async()=>[{field:"prior_aircraft_adsb_not_ground_reported",value:true}],
+  readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
+ });
+ const partial=await failure({claim:{},permit:{},fieldNames:requested,signal});
+ assert.deepEqual(partial.map(x=>x.field),["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"]);
+ assert.equal(partial.unavailableSources,1,"failed optional reader is one bounded source loss");
+});

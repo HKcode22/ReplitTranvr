@@ -94,21 +94,29 @@ export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,r
  ];
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args.signal?.aborted==="boolean","COMBINED_READER_SCOPE");
+  // NOAA's independently reviewed METAR and TAF sources must not wait for
+  // each other near a signed PRE cutoff. Run only the already requested
+  // families under the existing owner signal, not another worker/GET.
+  const results=await Promise.allSettled(readers.map(async read=>{
+   const got=await read(args);
+   need(Array.isArray(got)&&got.length<=16,"COMBINED_READER_RESULT");
+   // Authored NOAA adapters return exact compiled observations. Copy their
+   // ordinary array at resolution time, before slower sibling completion.
+   const local=new Set(),copied=[];
+   for(const v of got){
+    need(v&&typeof v.field==="string"&&!local.has(v.field),
+     "COMBINED_READER_DUPLICATE");
+    local.add(v.field);copied.push(v);
+   }
+   return copied;
+  }));
   const values=[],selected=new Set();
   let unavailableSources=0;
-  for(const read of readers){
-   if(args.signal.aborted)break;
-   try{
-    const got=await read(args);
-    need(Array.isArray(got)&&got.length<=16,"COMBINED_READER_RESULT");
-    const local=new Set();
-    for(const v of got){
-     need(v&&typeof v.field==="string"&&!selected.has(v.field)&&!local.has(v.field),
-      "COMBINED_READER_DUPLICATE");
-     local.add(v.field);
-    }
-    for(const v of got){values.push(v);selected.add(v.field)}
-   }catch{unavailableSources++}
+  for(const result of results){
+   if(result.status!=="fulfilled"){unavailableSources++;continue}
+   const got=result.value;
+   if(got.some(v=>selected.has(v.field))){unavailableSources++;continue}
+   for(const v of got){values.push(v);selected.add(v.field)}
   }
   Object.defineProperty(values,"unavailableSources",{value:unavailableSources,
    enumerable:false,writable:false,configurable:false});

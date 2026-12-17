@@ -897,3 +897,11 @@ The original restricted Packet B selector, signed archive and one-use attempt ma
 ### December 16 Pacific — S019/S039 I276/T273 preserve missing signed POST route inventory without extra reads
 
 An existing PostgreSQL signed-route archive read already knows both the selected references and authenticated rows. Carry their difference as bounded redacted missingness into the existing POST acquisition and read-only recovery ticks, instead of a second query, duplicate ledger, scheduler or blanket stop. Valid siblings still run; a selected missing/expired/invalid signed archive cannot be mislabeled empty work. No license, provider or scientific authority change.
+
+### December 16 Pacific — S005/S008/S019 I277/T274 reduce optional PRE feature I/O serial latency without new orchestration
+
+Reuse the existing one authorized PRE source-reader connection. Start only the source families requested by the signed 16-field selection in parallel, including independent METAR and TAF reads; keep deterministic source family order, as-of timestamps, rights, independent proof and bounded redacted unavailability counts. This removes avoidable serial waiting without duplicating a workflow, API request, actor, database, scheduler or arbitrary cutoff threshold. Valid FIDS PRE remains eligible with incomplete optional evidence.
+
+### December 16 Pacific — S009/S019/S039 I278/T275 coordinate the actual continuous POST scientific handoff with one promise
+
+Instead of another scheduled POST receiver, second queue, polling service or manual retry, reuse the existing continuous collector supervisor and only await the currently executing independently signed reviewer/publisher readback before the co-selected settlement selector. No reviewer-success prerequisite, no shared SOURCE/PRE/retention gate, no new role, new transaction or modified paid admission. Standalone settlement continues independently. Protected owner adoption and source-backed labels remain open.

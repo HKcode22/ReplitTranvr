@@ -369,9 +369,41 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
  // tick/DB query, queue or scheduler is created by this in-process fence.
  let primarySettled=Promise.resolve();
  const hasPrimary=names.includes("PRIMARY_RETENTION");
+ // The continuous supervisor shares the bounded one's signed POST
+ // producer-to-conditional receiver order. When a reviewer tick is already
+ // publishing, its own verified readback must finish before a co-selected
+ // settlement scan starts. This is NOT a reviewer-success prerequisite:
+ // older independently signed approvals can still settle if a current
+ // review failed. Never block SOURCE, PRE, POST recovery or retention.
+ let postReviewSettled=Promise.resolve(),postReviewInFlight=false;
+ const hasPostReview=names.includes("POST_REVIEW");
  const completed=await Promise.allSettled(names.map(name=>Promise.resolve().then(()=>{
   const cfg=admitted[name];
   let tick=cfg.tick;
+  if(name==="POST_REVIEW"&&typeof tick==="function"){
+   const original=tick;
+   tick=async()=>{
+    let markSettled;
+    postReviewSettled=new Promise(resolve=>{markSettled=resolve});
+    postReviewInFlight=true;
+    try{return await original()}
+    finally{postReviewInFlight=false;markSettled()}
+   };
+  }else if(name==="POST_SETTLE"&&typeof tick==="function"&&hasPostReview){
+   const original=tick;
+   tick=async()=>{
+    // A selector listed before the reviewer in the immutable plan must
+    // still give that review its initial microtask to start.
+    if(!postReviewInFlight)await Promise.resolve();
+    // Capture one concrete in-flight review, not the next cadence or an
+    // unbounded request for a successful review. The worker's own signed
+    // archive/marker still decides actual settlement admissibility.
+    const pending=postReviewInFlight?postReviewSettled:null;
+    if(pending)await pending;
+    if(signal.aborted)return {status:"POST_STOPPED"};
+    return original();
+   };
+  }
   if(name==="PRIMARY_RETENTION"&&typeof tick==="function"){
    const original=tick;
    tick=async()=>{

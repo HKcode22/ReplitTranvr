@@ -255,30 +255,36 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
    permit:snapshotSupplementalSelection(args.permit),
    fieldNames:requested,signal:args.signal
   });
+  // Start independent, requested families together: a slow NOAA read must
+  // not postpone ADS-B/history acquisition until the end of its latency.
+  // Snapshot each family's rows AS ITS promise resolves; do not leave a fast
+  // mutable response exposed while waiting for another source. The existing
+  // owner signal/timeout still bounds the wake; no new scheduler, deadline,
+  // API request, database role or source authorization is created here.
+  const selectedPeers=peers.filter(([name])=>
+   requested.some(f=>reviewedFamilies[name].has(f)));
+  const results=await Promise.allSettled(selectedPeers.map(async([,read])=>
+   snapshotRows(await read(readArgs))));
   const out=[],seen=new Set();let unavailableSources=0;
-  for(const [name,reader] of peers){
-   if(args.signal.aborted)break;
-   const permitted=reviewedFamilies[name];
-   // Do not touch a source reader when its feature family is absent from
-   // this signed claim. The reader may be backed by a restricted DB read.
-   if(!requested.some(f=>permitted.has(f)))continue;
-   try{
-    const {rows,failures}=snapshotRows(await reader(readArgs));
-    const local=new Map(),conflicted=new Set();
-    let partial=failures>0;
-    for(const x of rows){
-     const field=x.field;
-     if(typeof field!=="string"||!allowed.has(field)||!permitted.has(field)||
-       seen.has(field)||conflicted.has(field)){partial=true;continue}
-     if(local.has(field)){
-      // Two claimed observations for one independently reviewed field
-      // are ambiguous, never first-wins or a repaired feature value.
-      local.delete(field);conflicted.add(field);partial=true;
-     }else local.set(field,x);
-    }
-    for(const x of local.values()){out.push(x);seen.add(x.field)}
-    unavailableSources+=failures+(partial&&failures===0?1:0);
-   }catch{unavailableSources++}
+  // Stable source-family selection is independent of network/DB completion
+  // order. A failed optional peer counts once and never erases healthy fields.
+  for(let i=0;i<selectedPeers.length;i++){
+   if(results[i].status!=="fulfilled"){unavailableSources++;continue}
+   const [name]=selectedPeers[i],permitted=reviewedFamilies[name];
+   const {rows,failures}=results[i].value;
+   const local=new Map(),conflicted=new Set();
+   let partial=failures>0;
+   for(const x of rows){
+    const field=x.field;
+    if(typeof field!=="string"||!allowed.has(field)||!permitted.has(field)||
+      seen.has(field)||conflicted.has(field)){partial=true;continue}
+    if(local.has(field)){
+     // Two conflicting same-source observations remain missing.
+     local.delete(field);conflicted.add(field);partial=true;
+    }else local.set(field,x);
+   }
+   for(const x of local.values()){out.push(x);seen.add(x.field)}
+   unavailableSources+=failures+(partial&&failures===0?1:0);
   }
   Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,4),enumerable:false});
   return out;

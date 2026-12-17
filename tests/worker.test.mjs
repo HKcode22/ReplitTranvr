@@ -1047,3 +1047,63 @@ test("F048 I265/T262: unacknowledged HTTP 204 stops later paid group but preserv
  assert.deepEqual(r.non200HttpStatusCounts,{204:2});
  assert.deepEqual(r.outcomes,{PROVIDER_NO_CONTENT:2});
 });
+
+test("F042/F048 I278/T275: continuous POST settlement waits only for the current independently signed review tick",async()=>{
+ const c=new AbortController(),events=[];
+ let started,release;
+ const reviewStarted=new Promise(resolve=>{started=resolve});
+ const reviewerBarrier=new Promise(resolve=>{release=resolve});
+ let settlementReads=0,preReads=0,recoveryReads=0;
+ const run=runCollectorLanes({signal:c.signal,
+  wait:()=>new Promise(resolve=>{if(c.signal.aborted)resolve();else c.signal.addEventListener("abort",resolve,{once:true})}),
+  report:(name)=>{if(name==="POST_SETTLE")c.abort()},
+  lanes:{
+   POST_SETTLE:{intervalMs:300000,tick:async()=>{settlementReads++;events.push("settle");return {status:"POST_TICK_COMPLETE",verified:1}}},
+   POST_RECOVER:{intervalMs:300000,tick:async()=>{recoveryReads++;events.push("recover");return {status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1}}},
+   PRE:{intervalMs:300000,tick:async()=>{preReads++;events.push("pre");return {status:"PRE_TICK_COMPLETE",verified:1}}},
+   POST_REVIEW:{intervalMs:300000,tick:async()=>{events.push("review-start");started();await reviewerBarrier;events.push("review-readback");return {status:"POST_REVIEW_PUBLISHED_VERIFIED",verifiedInserts:1}}}
+  }});
+ await reviewStarted;
+ assert.equal(settlementReads,0);
+ assert.equal(preReads,1,"independent PRE does not wait for publication");
+ assert.equal(recoveryReads,1,"read-only POST recovery does not wait for publication");
+ release();
+ const done=await run;
+ assert.equal(settlementReads,1);
+ assert.ok(events.indexOf("review-readback")<events.indexOf("settle"));
+ assert.equal(done.POST_SETTLE.status,"LANE_STOPPED");
+});
+test("F042/F048 I278/T275: continuous POST review failure does not veto older signed approvals; standalone settles",async()=>{
+ const c=new AbortController(),events=[];
+ const run=runCollectorLanes({signal:c.signal,
+  report:name=>{if(name==="POST_SETTLE")c.abort()},
+  wait:async()=>{},
+  lanes:{
+   POST_SETTLE:{intervalMs:1000,tick:async()=>{events.push("settle-old");return {status:"POST_TICK_COMPLETE",verified:1}}},
+   POST_REVIEW:{intervalMs:1000,tick:async()=>{events.push("review-unavailable");throw Error("no current signed reviewer")}}
+  }});
+ const out=await run;
+ assert.deepEqual(events,["review-unavailable","settle-old"]);
+ assert.equal(out.POST_REVIEW.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
+ assert.equal(out.POST_SETTLE.status,"LANE_STOPPED");
+ const soloAbort=new AbortController();
+ let soloCalls=0;
+ const solo=await runCollectorLanes({signal:soloAbort.signal,lanes:{
+  POST_SETTLE:{intervalMs:1000,tick:async()=>{soloCalls++;soloAbort.abort();return {status:"POST_TICK_COMPLETE",verified:1}}}
+ },wait:async()=>{}});
+ assert.equal(soloCalls,1);
+ assert.equal(solo.POST_SETTLE.status,"LANE_STOPPED");
+});
+test("F042/F048 I278/T275: cancellation before reviewed POST publisher finishes never starts a settlement",async()=>{
+ const c=new AbortController();
+ let started,release,settled=0;
+ const barrier=new Promise(resolve=>{release=resolve}),ready=new Promise(resolve=>{started=resolve});
+ const pending=runCollectorLanes({signal:c.signal,wait:async()=>{},lanes:{
+  POST_SETTLE:{intervalMs:1000,tick:async()=>{settled++;return {status:"POST_TICK_COMPLETE"}}},
+  POST_REVIEW:{intervalMs:1000,tick:async()=>{started();await barrier;return {status:"POST_REVIEW_PUBLISHED_VERIFIED",verifiedInserts:0}}}
+ }});
+ await ready;c.abort();release();
+ const result=await pending;
+ assert.equal(settled,0);
+ assert.equal(result.POST_SETTLE.status,"LANE_STOPPED");
+});

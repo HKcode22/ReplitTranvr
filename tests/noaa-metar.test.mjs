@@ -294,3 +294,26 @@ test("F026/I273/T270 signed T6 METAR binds exact horizon/cutoff and isolates for
  await assert.rejects(reader({...args,claim:{...claim,cutoffUtc:undefined}}),/RECEIPT_BINDING/);
  assert.equal(reads,5);
 });
+
+test("F026/S008/S019 I277/T274: NOAA METAR and TAF reviewed readers start concurrently and one failure preserves real METAR",async()=>{
+ const base=receipt(),claim={flightInstanceId:base.memberKey,selectedNativeTUtc:native,
+  manifestSha256:h("manifest"),rightsSha256:h("rights")},permit={airportIcao:"WSSS"};
+ let releaseMetar,startedMetar=0,startedTaf=0;
+ const waitMetar=new Promise(resolve=>{releaseMetar=resolve});
+ const reader=createReviewedNoaaWeatherSupplementalReader({
+  readReviewedMetar:async()=>{startedMetar++;await waitMetar;return {...base,independentlyAuthenticated:true,
+   manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}},
+  readReviewedTaf:async()=>{startedTaf++;throw Error("TAF independent source offline")}
+ });
+ const running=reader({claim,permit,
+  fieldNames:["origin_metar_wind_kt","origin_taf_flight_category"],
+  signal:new AbortController().signal});
+ assert.equal(startedMetar,1);
+ assert.equal(startedTaf,1,"TAF attempts its own reviewed read while METAR waits");
+ releaseMetar();
+ const out=await running;
+ assert.deepEqual(out.map(x=>x.field),["origin_metar_wind_kt"]);
+ assert.equal(out[0].value,12);
+ assert.equal(out.unavailableSources,1);
+ assert.equal(out.length,1);
+});
