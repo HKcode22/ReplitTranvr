@@ -307,7 +307,12 @@ test("F026/F048/S014: optional PRE peers use one descriptor snapshot; a bad sibl
   readAdsb:async()=>[rejected],
   readHistory:async()=>{historyCalls++;return [{field:"airport_congestion_1h",value:0,source:"REVIEWED_HISTORIC_CONTEXT"}]}
  });
- const out=await read({fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal:new AbortController().signal});
+ // Explicitly request the ADSB field: an unrequested source is now
+ // skipped entirely, so a malformed ADSB peer must be exercised only when
+ // its signed optional field was actually selected.
+ const out=await read({fieldNames:["origin_metar_wind_kt",
+  "prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"],
+  signal:new AbortController().signal});
  assert.deepEqual(out.map(x=>[x.field,x.value]),[["origin_metar_wind_kt",9],["airport_congestion_1h",0]]);
  assert.equal(out.unavailableSources,1);
  assert.equal(fieldGetterCalls,0);
