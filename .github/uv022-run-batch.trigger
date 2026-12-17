@@ -1,2 +1,2 @@
-UV022 CI exact head: F015/S026/S040 continuous PRIMARY PRIVATE retention same-census liveness, due-only NOAA ADSB history PRE.
-Offline Node PG16 complete-main. No provider/payment/database/deploy actions.
+UV022 exact-head offline three-job CI after S040 real PRIMARY readback fixture repair; no report-order authority.
+No paid provider calls, DB migration, prod deployment or new scheduler.
