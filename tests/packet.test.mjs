@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
-import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,canonicalResearchBytes,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle,persistProtectedReviewedSettlement} from "../server/collection/packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,canonicalResearchBytes,readClaimedCanonicalSnapshot,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle,persistProtectedReviewedSettlement} from "../server/collection/packet.mjs";
+import {FEATURE_NAMES} from "../server/collection/pre.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -231,4 +232,53 @@ test("W075/F048: consumed settlement marker cannot authorize another terminal co
   }}),mode==="rollback"?/BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY/:mode==="cancel"?/BUNDLE_LIVE_ADMISSION_HELD/:mode==="expired"?/BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY/:/BUNDLE_CLOCK_REGRESSION/);
   assert.equal(marker,1);assert.equal(writes,mode==="clock"?1:0);assert.equal(trace.filter(x=>x==="ROLLBACK").length,1);assert.equal(trace.includes("COMMIT"),false);
  }
+});
+
+test("F026/F029/S014: independent PRE snapshot readback compares actual committed 16 feature and missingness values",async()=>{
+ const native="2026-12-18T12:00:00.000Z",cutoff="2026-12-18T06:00:00.000Z";
+ const fields=FEATURE_NAMES.map((name,i)=>({name,value:i===0?"WSSS":null}));
+ const missingness=Object.fromEntries(fields.map(x=>[x.name,x.value===null?"missing":null]));
+ assert.equal(fields.length,16);
+ const receipt={snapshotId:"42",flightInstanceId:"leg:p5v1:readbackfixture",horizon:"T-6h",
+  populationQueryId:"12345678-1234-4234-9234-123456789012",sourceResponseSha256:h("source"),
+  selectedNativeTUtc:native,selectedTVersion:"fixture-native-v1",cutoffUtc:cutoff,
+  frameSha256:h("frame"),configSha256:h("config"),
+  beforeCommitAtUtc:"2026-12-18T05:30:00.000Z",
+  sourceExpiresAtUtc:"2026-12-18T07:00:00.000Z",
+  snapshotFeatureSha256:researchDigest(fields),
+  snapshotMissingnessSha256:researchDigest(missingness)};
+ const row={id:"42",flight_instance_id:receipt.flightInstanceId,horizon:"T-6h",
+  prediction_state:"PRE_DEPARTURE",population_query_id:receipt.populationQueryId,
+  fids_response_hash:receipt.sourceResponseSha256,
+  selected_t_milestone_utc:new Date(native),selected_t_version:receipt.selectedTVersion,
+  prediction_cutoff_utc:new Date(cutoff),frame_hash:receipt.frameSha256,
+  config_hash:receipt.configSha256,has_member:true,
+  features_json:fields,missingness_flags:missingness,
+  created_at:new Date("2026-12-18T05:29:59.000Z"),
+  at:new Date("2026-12-18T05:31:00.000Z")};
+ let calls=0;
+ const reader=x=>({query:async sql=>{
+  calls++;
+  if(sql.startsWith("SELECT current_setting('transaction_read_only')"))
+   return {rowCount:1,rows:[{ro:"on"}]};
+  assert.match(sql,/features_json,missingness_flags/);
+  return {rowCount:1,rows:[x]};
+ }});
+ const ok=await readClaimedCanonicalSnapshot(reader(row),receipt);
+ assert.equal(ok.status,"COMMITTED_SNAPSHOT_READBACK");
+ assert.equal(ok.snapshotVerified,true);assert.equal(ok.onTimeReadback,true);
+ assert.equal(calls,2,"same existing query: no new database round trip");
+ const reordered={...row,features_json:fields.map(x=>({value:x.value,name:x.name})),
+  missingness_flags:Object.fromEntries([...Object.entries(missingness)].reverse())};
+ assert.equal((await readClaimedCanonicalSnapshot(reader(reordered),receipt)).snapshotVerified,true);
+ for(const bad of [
+  {...row,features_json:fields.map((x,i)=>i===0?{...x,value:"KJFK"}:x)},
+  {...row,missingness_flags:{...missingness,origin_icao:"missing"}},
+  {...row,features_json:fields.slice(1)},
+  {...row,features_json:null}
+ ]){
+  await assert.rejects(readClaimedCanonicalSnapshot(reader(bad),receipt),
+   /UV022_PACKET_B_(SNAPSHOT_READBACK_MISMATCH|NON_JSON)/);
+ }
+ assert.equal(Object.hasOwn(ok,"features_json"),false);
 });
