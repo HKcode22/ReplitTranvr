@@ -5,10 +5,11 @@ on:
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
-# Retain the running evidence; let the newest queued candidate replace stale
-# pending candidates rather than repeating the full compatibility build.
+# Keep evidence for every exact SHA: branch-level concurrency cancels old
+# pending runs whenever another engineering commit arrives. A separate SHA
+# group prevents misleading cancelled results while leaving each run read-only.
 concurrency:
-  group: uv022-offline-${{ github.ref }}
+  group: uv022-offline-${{ github.ref }}-${{ github.sha }}
   cancel-in-progress: false
 jobs:
   regression:

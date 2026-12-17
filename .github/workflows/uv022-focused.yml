@@ -1,0 +1,80 @@
+name: UV022 focused offline CI
+on:
+  push:
+    branches: [phase6b/uv022-clean-restart]
+  workflow_dispatch:
+permissions:
+  contents: read
+# Independent, named fault domains. No paid credentials, live DB, deployment,
+# additional collection runner, release authorization or provider HTTP call.
+concurrency:
+  group: uv022-focused-${{ github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
+jobs:
+  p7-and-workers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      RAPIDAPI_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: P7-0 P7-1 research QA and cutoff-safe target isolation
+        run: node --test tests/research-qa.test.mjs
+      - name: One-use SOURCE PRE POST and supervisor worker regressions
+        run: node --test tests/worker.test.mjs
+      - name: Supplemental adapters, rights isolation and static SQL contract
+        run: node --test tests/supplemental-runtime.test.mjs tests/supplemental-pg16-fixture.test.mjs tests/supplemental-sql-contract.test.mjs
+  pg16-custody:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_DB: uv022_offline
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: uv022_disposable_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d uv022_offline"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    env:
+      PGPASSWORD: uv022_disposable_fixture_only
+      PGSSLMODE: disable
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: PostgreSQL 16 baseline plus NOAA ADS-B custody role and retention contracts
+        run: bash tests/pg16.sh
+  governing-integrity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - name: Pinned current governance source, navigation and executable crosswalk
+        run: node scripts/uv022-verify-governance.mjs
