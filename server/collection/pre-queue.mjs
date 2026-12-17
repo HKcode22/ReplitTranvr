@@ -514,7 +514,11 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     // already a complete due scan, not a reason to spin three DB reads.
     if(i>0&&r.status==="NO_DUE_WORK"&&totals.selected===0)break;
    }
-   const partial=mutationUncertain||totals.unstartedClaims>0||
+   // A stop after one otherwise successful page does not prove all
+   // independently selected horizons were scanned in this wake. Preserve
+   // finished PRE evidence, but do not claim complete three-page coverage.
+   const interrupted=signal.aborted&&pagesScanned<pagesPerWake;
+   const partial=mutationUncertain||interrupted||totals.unstartedClaims>0||
     totals.processed!==totals.verified||totals.verifiedWithoutQueueAck>0||
     totals.rejected>0||totals.conflictingMembers>0||
     firstHold!==null;
