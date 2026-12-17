@@ -17,6 +17,69 @@ const ownData=(x,k)=>{const d=Object.getOwnPropertyDescriptor(x,k);return d&&d.e
 const fields=Object.freeze(["prior_aircraft_adsb_not_ground_reported","prior_aircraft_adsb_position_age_seconds"]);
 const digest=x=>createHash("sha256").update(x).digest("hex");
 
+// Mechanical, no-I/O adapter from exact retained ADSB.lol V2 original to
+// a TEMPORARY 4-field position candidate. Source timestamp, reported ground
+// status and airport proximity are checked; actual same-tail authenticity,
+// independently reviewed ODbL use, physical milestones and PRE field-proof
+// signing remain external and are NEVER granted by this conversion.
+export function compileReviewedAdsbV2PositionCandidate(input){
+ const fields=["responseBytes","responseSha256","aircraftIcaoHex","originIcao",
+  "originLatitude","originLongitude","maxDistanceKm","fetchedAtUtc",
+  "durableReadAtUtc","predictionIssueUtc"];
+ need(plain(input)&&Reflect.ownKeys(input).length===fields.length&&fields.every(k=>
+  Object.getOwnPropertyDescriptor(input,k)?.enumerable===true&&
+  Object.hasOwn(Object.getOwnPropertyDescriptor(input,k),"value")),"V2_INPUT_SHAPE");
+ const r=Object.fromEntries(fields.map(k=>[k,ownData(input,k)]));
+ need(Buffer.isBuffer(r.responseBytes)&&r.responseBytes.length>=2&&r.responseBytes.length<=131072&&
+  sha(r.responseSha256)&&digest(r.responseBytes)===r.responseSha256&&
+  typeof r.aircraftIcaoHex==="string"&&/^[0-9a-f]{6}$/.test(r.aircraftIcaoHex)&&
+  icao(r.originIcao)&&Number.isFinite(r.originLatitude)&&Math.abs(r.originLatitude)<=90&&
+  Number.isFinite(r.originLongitude)&&Math.abs(r.originLongitude)<=180&&
+  Number.isFinite(r.maxDistanceKm)&&r.maxDistanceKm>0&&r.maxDistanceKm<=30,"V2_SOURCE_SCOPE");
+ const fetched=clock(r.fetchedAtUtc),durable=clock(r.durableReadAtUtc),
+  issue=clock(r.predictionIssueUtc);
+ need(fetched<=durable,"V2_CUSTODY_CLOCK");
+ let body;try{body=JSON.parse(r.responseBytes.toString("utf8"))}
+ catch{throw Error("UV022_ADSB_PRE_V2_JSON")}
+ need(plain(body)&&Array.isArray(body.ac)&&body.ac.length<=1&&
+  Number.isSafeInteger(body.total)&&body.total===body.ac.length&&
+  Number.isSafeInteger(body.now)&&body.now>=0&&
+  body.ac.every(plain),"V2_RESPONSE");
+ const missing=status=>Object.freeze({status,positionBytes:null,positionSha256:null,
+  sourceRightsCertifiedHere:false,physicalGateOutCertifiedHere:false,
+  independentlyAuthenticated:false,eligibleForPacketB:false,
+  providerCalls:0,databaseWrites:0,paidGo:false});
+ if(body.ac.length===0)return missing("ADSB_V2_OPTIONAL_MISSING_AS_OF");
+ const a=body.ac[0],now=body.now;
+ if(a.hex!==r.aircraftIcaoHex||typeof a.lat!=="number"||!Number.isFinite(a.lat)||
+    Math.abs(a.lat)>90||typeof a.lon!=="number"||!Number.isFinite(a.lon)||
+    Math.abs(a.lon)>180||typeof a.seen_pos!=="number"||!Number.isFinite(a.seen_pos)||
+    a.seen_pos<0||a.seen_pos>120||
+    !(a.alt_baro==="ground"||typeof a.alt_baro==="number"&&
+      Number.isFinite(a.alt_baro)&&a.alt_baro>0&&a.alt_baro<=65000))
+  return missing("ADSB_V2_OPTIONAL_MISSING_AS_OF");
+ // The aircraft is physically near the independently pinned airport, but
+ // that alone never proves the exact inbound/outbound flight-leg link.
+ const rad=Math.PI/180,dlat=(a.lat-r.originLatitude)*rad,
+  dlon=(a.lon-r.originLongitude)*rad;
+ const sinLat=Math.sin(dlat/2),sinLon=Math.sin(dlon/2);
+ const arc=sinLat*sinLat+Math.cos(r.originLatitude*rad)*Math.cos(a.lat*rad)*sinLon*sinLon;
+ const km=6371.0088*2*Math.asin(Math.min(1,Math.sqrt(Math.max(0,arc))));
+ const observed=now-Math.round(a.seen_pos*1000);
+ if(km>r.maxDistanceKm||issue<fetched||issue<durable||now>fetched||
+    observed<0||observed>now||issue-observed>900000||durable-observed>120000)
+  return missing("ADSB_V2_OPTIONAL_MISSING_AS_OF");
+ const positionBytes=Buffer.from(JSON.stringify({
+  airportIcao:r.originIcao,observedAtUtc:new Date(observed).toISOString(),
+  receivedAtUtc:new Date(now).toISOString(),onGround:a.alt_baro==="ground"
+ }));
+ return Object.freeze({status:"ADSB_V2_TEMPORARY_POSITION_CANDIDATE",
+  positionBytes,positionSha256:digest(positionBytes),
+  sourceRightsCertifiedHere:false,physicalGateOutCertifiedHere:false,
+  independentlyAuthenticated:false,eligibleForPacketB:false,
+  providerCalls:0,databaseWrites:0,paidGo:false});
+}
+
 // A retained-source readback is necessary but not self-authenticating.
 // The protected reader must already have independently checked original leg
 // binding, same aircraft, signed policy, source rights, and source custody.

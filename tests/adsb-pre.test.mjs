@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {compileReviewedAdsbPreReceipt,createReviewedAdsbSupplementalReader,composeReviewedPreSupplementalReaders,bindReviewedPreSupplementalConnection} from "../server/collection/adsb-pre.mjs";
+import {compileReviewedAdsbV2PositionCandidate,compileReviewedAdsbPreReceipt,createReviewedAdsbSupplementalReader,composeReviewedPreSupplementalReaders,bindReviewedPreSupplementalConnection} from "../server/collection/adsb-pre.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const native="2026-12-20T12:00:00.000Z",issued="2026-12-20T05:55:00.000Z";
@@ -137,4 +137,59 @@ test("F048/S014: a malformed peer failure counter is one bounded unavailable pee
  const r=await reader({fieldNames:["airport_congestion_1h"],signal:new AbortController().signal});
  assert.equal(r.unavailableSources,1);
  assert.equal(r.length,1);
+});
+
+test("F026/S005/S014: exact retained ADSB.lol V2 bytes can produce a temporary as-of position and feed independently reviewed PRE",()=>{
+ const now=Date.parse("2026-12-20T05:50:10.000Z");
+ const api=Buffer.from(JSON.stringify({ac:[{hex:"4ca87c",lat:1.3650,lon:103.9920,
+  seen_pos:10,alt_baro:9000}],total:1,now}));
+ const r={responseBytes:api,responseSha256:h(api),aircraftIcaoHex:"4ca87c",
+  originIcao:"WSSS",originLatitude:1.3644,originLongitude:103.9915,
+  maxDistanceKm:10,fetchedAtUtc:"2026-12-20T05:50:12.000Z",
+  durableReadAtUtc:"2026-12-20T05:50:15.000Z",predictionIssueUtc:issued};
+ const candidate=compileReviewedAdsbV2PositionCandidate(r);
+ assert.equal(candidate.status,"ADSB_V2_TEMPORARY_POSITION_CANDIDATE");
+ assert.equal(candidate.eligibleForPacketB,false);
+ assert.equal(candidate.independentlyAuthenticated,false);
+ assert.equal(candidate.physicalGateOutCertifiedHere,false);
+ assert.deepEqual(JSON.parse(candidate.positionBytes),{
+  airportIcao:"WSSS",observedAtUtc:"2026-12-20T05:50:00.000Z",
+  receivedAtUtc:"2026-12-20T05:50:10.000Z",onGround:false});
+ const reviewed=compileReviewedAdsbPreReceipt({...make(),
+  positionBytes:candidate.positionBytes,
+  reviewedPositionSha256:candidate.positionSha256,
+  durableReadAtUtc:r.durableReadAtUtc});
+ assert.deepEqual(reviewed.observations.map(v=>v.value),[true,300]);
+ assert.equal(reviewed.physicalGateOutCertifiedHere,false);
+});
+test("F026/F048: stale, foreign, nonproximate or incomplete live ADS-B observations stay missing",()=>{
+ const now=Date.parse("2026-12-20T05:50:10.000Z");
+ const base={aircraftIcaoHex:"4ca87c",originIcao:"WSSS",
+  originLatitude:1.3644,originLongitude:103.9915,maxDistanceKm:10,
+  fetchedAtUtc:"2026-12-20T05:50:12.000Z",durableReadAtUtc:"2026-12-20T05:50:15.000Z",
+  predictionIssueUtc:issued};
+ const row={hex:"4ca87c",lat:1.365,lon:103.992,seen_pos:10,alt_baro:"ground"};
+ for(const changed of [
+  {...row,hex:"abcdef"},
+  {...row,lat:50},
+  {...row,seen_pos:130},
+  {...row,alt_baro:null},
+  {...row,seen_pos:30,alt_baro:9000},
+  {...row,lon:null}
+ ]){
+  const responseBytes=Buffer.from(JSON.stringify({ac:[changed],total:1,now}));
+  const p=compileReviewedAdsbV2PositionCandidate({...base,
+   responseBytes,responseSha256:h(responseBytes)});
+  assert.equal(p.status,"ADSB_V2_OPTIONAL_MISSING_AS_OF");
+  assert.equal(p.positionBytes,null);
+  assert.equal(p.eligibleForPacketB,false);
+ }
+ const empty=Buffer.from(JSON.stringify({ac:[],total:0,now}));
+ assert.equal(compileReviewedAdsbV2PositionCandidate({...base,responseBytes:empty,
+  responseSha256:h(empty)}).status,"ADSB_V2_OPTIONAL_MISSING_AS_OF");
+ const valid=Buffer.from(JSON.stringify({ac:[row],total:1,now}));
+ assert.throws(()=>compileReviewedAdsbV2PositionCandidate({...base,
+  responseBytes:valid,responseSha256:h("wrong source")}),/V2_SOURCE_SCOPE/);
+ assert.equal(compileReviewedAdsbV2PositionCandidate({...base,
+  responseBytes:valid,responseSha256:h(valid),durableReadAtUtc:"2026-12-20T05:56:00.000Z"}).positionBytes,null);
 });
