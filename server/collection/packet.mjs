@@ -408,26 +408,37 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  need(before>=initialAt&&before+2000<Math.min(cutoff,expiry),"CLAIM_DEADLINE");
  const exists=await c.query("SELECT id FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[scope.flightInstanceId,scope.horizon]);
  need(exists.rowCount===0,"EXISTING_PRE_NO_OVERWRITE");
+ // The original 16-slot values and missingness are compared to actual
+ // committed JSONB on the existing independent PRE readback connection.
+ // Canonical digests compare JSON keys independent of PostgreSQL ordering;
+ // no raw source value is exposed in an operator receipt or separate table.
+ const snapshotFeatures=features.map(x=>({name:x.featureName,value:x.value??null}));
+ const missingness=Object.fromEntries(features.map(x=>[x.featureName,
+  x.value===null||x.value===undefined?"missing":null]));
+ const snapshotFeatureSha256=researchDigest(snapshotFeatures),
+  snapshotMissingnessSha256=researchDigest(missingness);
  const receipt=await persistCanonicalPreInTransaction(c,{policy,scope,features,separatelyVerifiedFields,preparedFragment,insertSnapshot:async client=>{
-  const missingness=Object.fromEntries(features.map(x=>[x.featureName,x.value===null||x.value===undefined?"missing":null]));
   const provenance={builderVersion:"uv022-bound-pre-v1",populationQueryId:scope.populationQueryId,fidsResponseHash:scope.sourceResponseSha256,scheduleVersion:null,frameHash:scope.frameSha256,configHash:scope.configSha256,missingnessFlags:missingness};
-  const r=one(await client.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,schedule_version,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,NULL,$8,$9,$10::jsonb,$11::jsonb,$12,$13::jsonb) ON CONFLICT(flight_instance_id,horizon,prediction_cutoff_utc) DO NOTHING RETURNING id::text AS id",[scope.flightInstanceId,scope.horizon,scope.cutoffUtc,scope.selectedNativeTUtc,scope.selectedTVersion,scope.populationQueryId,scope.sourceResponseSha256,scope.frameSha256,scope.configSha256,JSON.stringify(features.map(x=>({name:x.featureName,value:x.value??null}))),JSON.stringify(missingness),provenance.builderVersion,JSON.stringify(provenance)]));
+  const r=one(await client.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,schedule_version,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,NULL,$8,$9,$10::jsonb,$11::jsonb,$12,$13::jsonb) ON CONFLICT(flight_instance_id,horizon,prediction_cutoff_utc) DO NOTHING RETURNING id::text AS id",[scope.flightInstanceId,scope.horizon,scope.cutoffUtc,scope.selectedNativeTUtc,scope.selectedTVersion,scope.populationQueryId,scope.sourceResponseSha256,scope.frameSha256,scope.configSha256,JSON.stringify(snapshotFeatures),JSON.stringify(missingness),provenance.builderVersion,JSON.stringify(provenance)]));
   return r.id;
  }});
  const after=await fence();
  need(after>=before&&after+2000<Math.min(cutoff,expiry),"FINAL_COMMIT_MARGIN");
- return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,beforeCommitAtUtc:new Date(after).toISOString()});
+ return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,snapshotFeatureSha256,snapshotMissingnessSha256,beforeCommitAtUtc:new Date(after).toISOString()});
 }
 
 // Use the existing snapshot readback actor separately from the restricted
 // Phase7 fragment reader. Neither actor needs expanded table grants.
 export async function readClaimedCanonicalSnapshot(c,receipt){
- need(obj(receipt)&&snapshotId(receipt.snapshotId)&&typeof receipt.flightInstanceId==="string"&&Object.hasOwn(horizons,receipt.horizon),"SNAPSHOT_READBACK_SCOPE");
+ need(obj(receipt)&&snapshotId(receipt.snapshotId)&&typeof receipt.flightInstanceId==="string"&&Object.hasOwn(horizons,receipt.horizon)&&sha(receipt.snapshotFeatureSha256)&&sha(receipt.snapshotMissingnessSha256),"SNAPSHOT_READBACK_SCOPE");
  const ro=one(await c.query("SELECT current_setting('transaction_read_only') AS ro"));
  need(ro.ro==="on","READBACK_READ_ONLY");
- const r=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,population_member_id IS NOT NULL AS has_member,created_at,clock_timestamp() AS at FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[receipt.flightInstanceId,receipt.horizon]));
+ const r=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,features_json,missingness_flags,population_member_id IS NOT NULL AS has_member,created_at,clock_timestamp() AS at FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[receipt.flightInstanceId,receipt.horizon]));
  const at=dbClock(r.at),created=dbClock(r.created_at);
- need(r.id===receipt.snapshotId&&r.flight_instance_id===receipt.flightInstanceId&&r.horizon===receipt.horizon&&r.prediction_state==="PRE_DEPARTURE"&&r.population_query_id===receipt.populationQueryId&&r.fids_response_hash===receipt.sourceResponseSha256&&dbIso(r.selected_t_milestone_utc)===receipt.selectedNativeTUtc&&r.selected_t_version===receipt.selectedTVersion&&dbIso(r.prediction_cutoff_utc)===receipt.cutoffUtc&&r.frame_hash===receipt.frameSha256&&r.config_hash===receipt.configSha256&&r.has_member===true&&created<=at&&at>=clock(receipt.beforeCommitAtUtc),"SNAPSHOT_READBACK_MISMATCH");
+ need(r.id===receipt.snapshotId&&r.flight_instance_id===receipt.flightInstanceId&&r.horizon===receipt.horizon&&r.prediction_state==="PRE_DEPARTURE"&&r.population_query_id===receipt.populationQueryId&&r.fids_response_hash===receipt.sourceResponseSha256&&dbIso(r.selected_t_milestone_utc)===receipt.selectedNativeTUtc&&r.selected_t_version===receipt.selectedTVersion&&dbIso(r.prediction_cutoff_utc)===receipt.cutoffUtc&&r.frame_hash===receipt.frameSha256&&r.config_hash===receipt.configSha256&&r.has_member===true&&created<=at&&at>=clock(receipt.beforeCommitAtUtc)&&
+  researchDigest(r.features_json)===receipt.snapshotFeatureSha256&&
+  researchDigest(r.missingness_flags)===receipt.snapshotMissingnessSha256,
+  "SNAPSHOT_READBACK_MISMATCH");
  return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,onTimeReadback:at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
 }
 
