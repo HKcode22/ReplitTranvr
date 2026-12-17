@@ -1,1 +1,1 @@
-UV022 I279/T276 exact-head protected P7 retained fragment and conditional candidate research step, joint reference-limit/own-descriptor correction, with I276/T273 recovered POST regression. Offline-only, no main/paid/prod.
+UV022 I280/T277 exact-head P7-0/P7-1 selected retained readback and chronological split reconciliation with four pinned governing registers. Verify Node, disposable PG16 and complete-main; no production/paid action.
