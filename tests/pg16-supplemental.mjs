@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import pg from "pg";
 import {createHash} from "node:crypto";
 import {bindUv022ReviewedSupplementalRuntime} from "../scripts/uv022-supplemental-runtime.mjs";
+import {createDisposableSupplementalPg16Ports} from "../server/collection/supplemental-pg16-fixture.mjs";
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
 import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
@@ -29,46 +30,23 @@ async function enroll(p,kind,selector){
 }
 let calls=0,stores=0,readbacks=0;
 function port(plan,body,status=200){
- return {intervalMs:1000,readReviewedPlan:async()=>{
-   const due=await source.query("SELECT * FROM uv022_test.read_due_supplemental_original($1,$2)",
-    [study,plan.sourceKind]);
-   if(due.rowCount===0)return null;
-   assert.equal(due.rowCount,1);
-   const q=due.rows[0],expected=plan.airportIcao??plan.aircraftIcaoHex;
-   assert.equal(q.source_kind,plan.sourceKind);
-   assert.equal(q.source_ref,expected);
-   assert.equal(q.request_sha256,plan.requestSha256);
-   assert.equal(q.manifest_sha256,plan.manifestSha256);
-   assert.equal(q.rights_sha256,plan.rightsSha256);
-   return plan;
-  },
-  authenticateReviewedPlan:async()=>true,
-  admitOriginalOnce:async p=>(await source.query(
-   "SELECT uv022_test.claim_supplemental_original($1) AS v",[p.requestSha256])).rows[0].v,
-  requestImpl:async (url,options)=>{
+ const countedSource={query:async(sql,params)=>{
+  if(sql.includes("store_supplemental_original"))stores++;
+  return source.query(sql,params);
+ }};
+ const countedReader={query:async(sql,params)=>{
+  readbacks++;return reader.query(sql,params);
+ }};
+ return createDisposableSupplementalPg16Ports({
+  sourcePool:countedSource,readerPool:countedReader,studyId:study,
+  reviewedPlan:plan,authenticateReviewedPlan:async()=>true,
+  requestImpl:async(url,options)=>{
    calls++;assert.equal(options.method,"GET");assert.equal(options.redirect,"error");
    assert.ok(url.startsWith("https://api.adsb.lol/")||
     url.startsWith("https://aviationweather.gov/"));
    return new Response(status===204?null:body,{status});
-  },
-  persistExactOriginal:async ({plan:p,responseBytes,responseSha256,fetchedAtUtc})=>{
-   stores++;const r=await source.query(
-    "SELECT uv022_test.store_supplemental_original($1,$2,$3,$4) AS v",
-    [p.requestSha256,responseBytes,responseSha256,fetchedAtUtc]);
-   return {committed:r.rows[0].v==="COMMITTED"};
-  },
-  readBackExactOriginal:async ({plan:p,responseSha256})=>{
-   readbacks++;const x=await reader.query(
-    "SELECT * FROM uv022_test.read_supplemental_original($1)",[p.requestSha256]);
-   if(x.rowCount!==1)return null;
-   const v=x.rows[0];
-   assert.equal(v.response_sha256,responseSha256);
-   assert.equal(digest(v.response_bytes),responseSha256);
-   return {requestSha256:v.request_sha256,manifestSha256:v.manifest_sha256,
-    rightsSha256:v.rights_sha256,responseSha256:v.response_sha256,
-    bytes:v.bytes,durableReadAtUtc:v.durable_read_at_utc.toISOString()};
   }
- };
+ });
 }
 try{
  await admin.query("INSERT INTO uv022_test.study VALUES ($1,true,false,1000,1000,64)",[study]);
