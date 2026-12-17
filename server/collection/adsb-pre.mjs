@@ -174,16 +174,25 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
  };
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args?.signal?.aborted==="boolean","COMPOSE_SCOPE");
+  // An asynchronous optional peer must not expand the requested scientific
+  // field set for later peers. Capture one immutable selection before I/O.
+  const requested=Object.freeze(Array.from(args.fieldNames));
+  need(requested.length<=16&&requested.every(f=>typeof f==="string"&&
+   /^[a-z][a-z0-9_]{2,80}$/.test(f))&&
+   new Set(requested).size===requested.length,"COMPOSE_SCOPE");
+  const allowed=new Set(requested);
+  const readArgs=Object.freeze({claim:args.claim,permit:args.permit,
+   fieldNames:requested,signal:args.signal});
   const out=[],seen=new Set();let unavailableSources=0;
   for(const reader of peers){
    if(args.signal.aborted)break;
    try{
-    const values=await reader(args);
+    const values=await reader(readArgs);
     need(Array.isArray(values)&&values.length<=16,"COMPOSE_RESULT");
     const captured=values.map(snapshotPeer),local=new Set();
     for(const x of captured){
      const field=x.field;
-     need(typeof field==="string"&&args.fieldNames.includes(field)&&
+     need(typeof field==="string"&&allowed.has(field)&&
       !seen.has(field)&&!local.has(field),"COMPOSE_FIELD");
      local.add(field);
     }
