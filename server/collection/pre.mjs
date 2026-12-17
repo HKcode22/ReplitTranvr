@@ -328,7 +328,11 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
    proofNeed(exact(x,["schema","manifestSha256","rightsSha256","policySha256","permitSha256","issuedAtUtc","validUntilUtc","fields",...(prepared?["preparedFragment"]:[])])&&x.schema==="v39.phase7.separate-pre-field-proof.v1"&&[x.manifestSha256,x.rightsSha256,x.policySha256,x.permitSha256].every(evidenceHash)&&x.manifestSha256===permit.manifestSha256&&x.rightsSha256===permit.expectedReviewedSourceRightsSha256&&x.policySha256===policySha256&&x.permitSha256===scientificHash(permit)&&Array.isArray(x.fields)&&x.fields.length<=16&&new Set(x.fields.map(f=>f.field)).size===x.fields.length,"PERMIT");
    const from=proofClock(x.issuedAtUtc),until=proofClock(x.validUntilUtc),cutoff=proofClock(permit.selectedTNativeUtc)-offsets[permit.horizon];
    proofNeed(from<until&&until<=cutoff&&until-from<=86400000,"WINDOW");
-   for(const f of x.fields)proofNeed(exact(f,["field","selectedFeatureSha256","independentEvidenceSha256"])&&FEATURE_NAMES.includes(f.field)&&evidenceHash(f.selectedFeatureSha256)&&evidenceHash(f.independentEvidenceSha256)&&policy.dispositions.some(d=>d.field===f.field&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)),"FIELD_SCOPE");
+   for(const f of x.fields)proofNeed(exact(f,["field","selectedFeatureSha256","independentEvidenceSha256"])&&FEATURE_NAMES.includes(f.field)&&evidenceHash(f.selectedFeatureSha256)&&evidenceHash(f.independentEvidenceSha256)&&policy.dispositions.some(d=>d.field===f.field&&(["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)||
+     // An independently signed observation may feed the already-reviewed
+     // ephemeral transformation into a derived Packet B bucket. The raw
+     // observed source value is never granted long-term rights by signing.
+     d.disposition==="REVIEWED_DERIVED_BUCKET"&&policy.profile.fields.some(t=>t.role==="feature"&&t.sourceField===f.field&&t.outputField===d.outputField&&t.transformEvidenceSha256===d.reviewSha256))),"FIELD_SCOPE");
    if(prepared){
     const f=x.preparedFragment;
     proofNeed(permit.horizon==="T-6h"&&permit.identityEvidenceTier==="CONDITIONAL_QUERY_FILTERED_SERVICE"&&permit.reviewedStandaloneLaterNoT24&&!permit.reviewedT24WitnessReceipt&&exact(f,["packetId","rowId","packetSha256"])&&uuid.test(f.packetId)&&uuid.test(f.rowId)&&f.packetId!==f.rowId&&evidenceHash(f.packetSha256),"PREPARED_FRAGMENT");
@@ -356,7 +360,12 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
      proofNeed(matches.length===1&&selectedPreFeatureDigest(matches[0])===f.selectedFeatureSha256&&matches[0].informationAvailableAt.getTime()<=from,"SELECTED_VALUE_DRIFT");
      actual.push(f.field);
     }
-    return {separatelyVerifiedFields:actual,...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
+    // Preserve the Packet B rights classification: a signed ephemeral NOAA
+    // observation may be transformed into a reviewed derived bucket, but
+    // it is NOT itself a separately licensed long-lived exact-value field.
+    const separatelyVerifiedFields=actual.filter(name=>policy.dispositions.some(d=>
+     d.field===name&&["INDEPENDENT_SOURCE_EXACT_LANE","PURPOSE_BOUND_REFERENCE_LANE"].includes(d.disposition)));
+    return {separatelyVerifiedFields,...(prepared?{preparedFragment:{...x.preparedFragment}}:{})};
    }});
   };
  }

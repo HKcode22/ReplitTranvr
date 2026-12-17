@@ -135,3 +135,40 @@ test("F026/S014: signed supplemental proof restricts optional PRE values before 
  assert.deepEqual(verified.bindFeatures([missing],iso(now),iso(now+3600000)).separatelyVerifiedFields,[]);
  assert.throws(()=>verified.bindFeatures([{...value,sourceVersion:"altered"}],iso(now),iso(now+3600000)),/SELECTED_VALUE_DRIFT/);
 });
+
+test("F026/S014: independently signed NOAA wind can feed the existing reviewed Packet B wind bucket",async()=>{
+ const {createPreFieldProofVerifier,selectedPreFeatureDigest}=await import("../server/collection/pre.mjs");
+ const {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment}=await import("../server/collection/packet.mjs");
+ const {cfg,scope}=await import("./packet-fixture.mjs");
+ const {generateKeyPairSync,sign}=await import("node:crypto");
+ const keys=generateKeyPairSync("ed25519"),policy=loadPacketBPolicy(cfg,researchDigest(cfg.review));
+ const der=keys.publicKey.export({type:"spki",format:"der"});
+ const verify=createPreFieldProofVerifier({policySha256:policy.reviewSha256,
+  reviewerPublicKeyPem:keys.publicKey.export({type:"spki",format:"pem"}).toString(),
+  reviewerFingerprintSha256:createHash("sha256").update(der).digest("hex")});
+ const s=scope("T-6h"),issued=Date.parse(s.issuedAtUtc),permit={
+  manifestSha256:policy.review.manifestSha256,expectedReviewedSourceRightsSha256:policy.review.rightsSha256,
+  horizon:"T-6h",selectedTNativeUtc:s.selectedNativeTUtc};
+ const wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",
+  sourceVersion:"verified-noaa-receipt-1",informationAvailableAt:new Date(issued-20000)};
+ const proof={schema:"v39.phase7.separate-pre-field-proof.v1",manifestSha256:permit.manifestSha256,
+  rightsSha256:permit.expectedReviewedSourceRightsSha256,policySha256:policy.reviewSha256,
+  permitSha256:researchDigest(permit),issuedAtUtc:iso(issued-10000),validUntilUtc:iso(issued+20000),
+  fields:[{field:wind.featureName,selectedFeatureSha256:selectedPreFeatureDigest(wind),
+   independentEvidenceSha256:researchDigest("actual NOAA receipt independently reviewed")}]};
+ const bytes=Buffer.from(JSON.stringify(proof)),bound=verify({permit,policy,wire:{
+  payloadBase64:bytes.toString("base64"),signatureBase64:sign(null,bytes,keys.privateKey).toString("base64")}});
+ assert.deepEqual(bound.reviewedSupplementalFields,["origin_metar_wind_kt"]);
+ const signedSource=bound.bindFeatures([wind],s.issuedAtUtc,s.sourceExpiresAtUtc);
+ // Genuine NOAA input was checked against its own signed evidence digest,
+ // but Packet B receives only a transformed derived bucket, not an exact
+ // licensed raw wind observation or a false independently retained field.
+ assert.deepEqual(signedSource.separatelyVerifiedFields,[]);
+ const derived=buildCanonicalPreFragment(policy,s,[wind],signedSource);
+ assert.equal(derived.observedDerivedFields,1);
+ assert.equal(derived.separatelyVerifiedFields,0);
+ assert.equal(derived.packet.rows[0].featureBuckets.wind_band!==null,true);
+ assert.equal(derived.packet.rows[0].missingness.wind_band,false);
+ assert.ok(!JSON.stringify(derived).includes(wind.sourceVersion));
+ assert.throws(()=>bound.bindFeatures([{...wind,value:35}],s.issuedAtUtc,s.sourceExpiresAtUtc),/SELECTED_VALUE_DRIFT/);
+});
