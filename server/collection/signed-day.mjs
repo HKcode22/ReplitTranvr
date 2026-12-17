@@ -1277,7 +1277,13 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
   }finally{c.release(discard)}
   let observed;
   try{observed=await readStoredPreWire(readerPool,compiled,kind,p)}catch{return hold(prefix+"_PUBLISH_READBACK_UNKNOWN_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck})}
-  if(JSON.stringify(observed)!==JSON.stringify(w))return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck});
+  // The independent reader already verified the exact retained bytes,
+  // expiry, signed review and SHA. JSON object key insertion order is not
+  // signed semantic identity: a canonicalized handoff may reorder keys
+  // compared to the original valid wire. Compare parsed values, preserving
+  // real conflicting fields, timestamps, digests and signatures as holds.
+  if(!isDeepStrictEqual(observed,w))
+   return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck});
   return Object.freeze({status:existing?prefix+"_ALREADY_VERIFIED":commitAck?prefix+"_COMMITTED_VERIFIED":prefix+"_RECONCILED_VERIFIED",verified:true,insertAttempted,commitAcknowledged:commitAck,providerCalls:0,scientificPreVerified:false});
  };
 }
