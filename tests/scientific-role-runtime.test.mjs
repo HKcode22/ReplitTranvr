@@ -567,3 +567,13 @@ test("F048 I286/T283: live scientific scope drift and admission outage cannot co
  assert.throws(()=>bindUv022ScientificOwnerAdmission(hostile,{signal,scopeStillPinned:()=>true,ownerAdmission:async()=>true}),/REVIEW_LIVE_ADMISSION_SCOPE/);
  assert.equal(getters,0);
 });
+
+
+test("I290/T287: protected held POST issuer preserves outstanding private work with no publisher checkout",async()=>{
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ const items=[wire(1)];const receipt=Object.defineProperty({...issued("POST_REVIEW",items),status:"DETACHED_POST_SWEEP_HOLD",selected:3,unverified:1,alreadyVerified:1},"privateWires",{value:items,enumerable:false});
+ let opened=0;
+ const out=await runUv022ProtectedScientificRoleStep({env:{},actualCodeSha:"a".repeat(40),mode:"PUBLISH_DETACHED_SETTLEMENT",input:{},signal:sig(),limit:3,issuerReceipt:receipt,ownerAdmission:async()=>{opened++;throw Error("held issuer must not commission")}});
+ assert.equal(out.status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");assert.equal(out.selected,3);assert.equal(out.unstartedPublications,1);assert.equal(out.unverified,1);assert.equal(out.alreadyVerified,1);assert.equal(opened,0);
+ assert.equal(Object.hasOwn(out,"privateWires"),false);
+});

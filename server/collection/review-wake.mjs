@@ -86,6 +86,11 @@ export function sanitizeReviewStageCounts(x,max=Number.MAX_SAFE_INTEGER){
   return entries.length?Object.freeze(Object.fromEntries(entries)):undefined;
  }catch{return undefined}
 }
+// Recognized issuer holds contain useful bounded selection evidence, but never authorize publication.
+const heldIssuerStatuses=Object.freeze({
+ PRE_ATTESTATION:new Set(["DETACHED_PRE_ATTESTATION_HOLD","DETACHED_PRE_ATTESTATION_COMMISSIONING_UNAVAILABLE","DETACHED_PRE_ATTESTATION_SELECTION_UNAVAILABLE"]),
+ POST_REVIEW:new Set(["DETACHED_POST_SWEEP_HOLD","DETACHED_POST_SWEEP_SELECTION_UNAVAILABLE"])
+});
 const specs=Object.freeze({
  PRE_ATTESTATION:{issuer:"DETACHED_PRE_ATTESTATION_BATCH_NO_GO",publisher:"DETACHED_PRE_ATTESTATION",complete:"PRE_ATTESTATION_PUBLISHED_VERIFIED"},
  POST_REVIEW:{issuer:"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO",publisher:"DETACHED_SETTLEMENT_REVIEW",complete:"POST_REVIEW_PUBLISHED_VERIFIED"}
@@ -95,22 +100,25 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
  const spec=specs[kind];let running=false;
  return async()=>{
   need(!running,"OVERLAP");running=true;
-  const out={selected:0,issued:0,published:0,duplicate:0,insertAttempts:0,verifiedInserts:0,unverified:0,rejected:0,alreadyVerified:0,notDue:0,providerCalls:0,scientificPreVerified:false,physicalGateOutVerified:false};
+  const out={selected:0,issued:0,published:0,duplicate:0,insertAttempts:0,verifiedInserts:0,unverified:0,rejected:0,alreadyVerified:0,notDue:0,unresolvedSelections:0,unstartedPublications:0,providerCalls:0,scientificPreVerified:false,physicalGateOutVerified:false};
   let unverifiedStages;
   const finish=status=>Object.freeze({status,...out,...(unverifiedStages?{unverifiedStages}:{})});
   try{
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
    let issued;
    try{issued=snapshotSignedIssuer(await issue())}catch{return finish("SIGNED_REVIEW_ISSUER_UNAVAILABLE")}
-   if(!issued||issued.status!==spec.issuer||!count(issued.selected,limit)||!count(issued.issued,limit)||issued.issued>issued.selected||
+   if(!issued||!(issued.status===spec.issuer||heldIssuerStatuses[kind].has(issued.status))||!count(issued.selected,limit)||!count(issued.issued,limit)||issued.issued>issued.selected||
     !count(issued.unverified,limit)||issued.issued+issued.unverified>issued.selected||issued.providerCalls!==0||issued.databaseWrites!==0)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    const already=issued.alreadyVerified??0,notDue=issued.notDue??0;
    if(!count(already,limit)||!count(notDue,limit)||issued.issued+issued.unverified+already+notDue>issued.selected)
     return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    out.selected=issued.selected;out.issued=issued.issued;out.unverified=issued.unverified;out.alreadyVerified=already;out.notDue=notDue;
+   out.unresolvedSelections=out.selected-out.issued-out.unverified-out.alreadyVerified-out.notDue;
+   out.unstartedPublications=out.issued;
    unverifiedStages=sanitizeReviewStageCounts(issued.unverifiedStages,issued.unverified);
    if(signal.aborted)return finish("SIGNED_REVIEW_STOPPED");
+   if(issued.status!==spec.issuer)return finish("SIGNED_REVIEW_ISSUER_UNVERIFIED");
    const wires=issued.privateWires;
    if(!Array.isArray(wires)||wires.length!==issued.issued)return finish("SIGNED_REVIEW_PRIVATE_WIRES_UNVERIFIED_NO_REPLAY");
    if(!issued.issued)return finish(out.unverified===0&&out.selected===out.alreadyVerified+out.notDue?"NO_DUE_WORK":"SIGNED_REVIEW_ISSUER_PARTIAL");
@@ -137,10 +145,15 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
     }
     entries.set(key,{item,copies:1});
    }
+   // Rejected/conflicting signed entries are accounted for separately.
+   out.unstartedPublications-=out.rejected;
    // No second writer call after unknown INSERT/COMMIT; the existing
    // publisher and later reconciliation are authoritative.
    for(const {item,copies} of entries.values()){
     if(signal.aborted)break;
+    // Once the callback starts, this is attempted work even if its ACK is
+    // lost. Do not classify it as an unstarted publication or replay it.
+    out.unstartedPublications-=copies;
     let r;try{r=snapshotPublisherAck(await publish(item))}
     catch{out.unverified+=copies;continue}
     if(r?.insertAttempted===true)out.insertAttempts++;

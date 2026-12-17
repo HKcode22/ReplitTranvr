@@ -980,3 +980,8 @@ Move the existing projection into the shared receipt module and reuse it in issu
 ### December 17 Pacific — S019/S039 I289/T286 bounded settlement sweep accounting
 
 Reuse existing signed route/member expiry and the existing selected count. One evidence read per route, no added database query or scheduler. Unread members remain unresolved after owner STOP or archive outage.
+
+
+### December 17 Pacific — S019/S039 I290/T287 shared signed handoff and supervisory accounting
+
+Reuse the existing issuer/publisher and one-wake/continuous runtime receipts. No new persistence or scheduler. Distinguish unstarted publication from attempted unknown ACK and retain independent peer progress.

@@ -905,3 +905,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W091 / I289/T286 POST settlement selected-member gaps
 
 **WHY (code-confirmed):** shared archive failure or STOP after selection left due members outside the issuer's outcome counts; route groups were processed by archive order. **HOW:** reconcile the existing selected count at every return and retain an unresolved stage; sort selected due groups by signed custody deadlines, not archive order. Preserve the exact original role and no replay. T286 exercises actual disposable PG16 page failure and revocation.
+
+
+### December 17 Pacific — W092 / I290/T287 missing signed handoff progress accounting
+
+**WHY (code-confirmed):** held issuer receipts returned before their counts were projected; interruption left issued-but-unattempted wires indistinguishable from attempted unknown writes. **HOW:** keep bounded selected/issued counters, explicitly count unresolved selections and unstarted publications, and propagate those counters through existing runtime/worker concern. Never publish a held issuer. T287 verifies cancellation, duplicate grouping and independent settlement.

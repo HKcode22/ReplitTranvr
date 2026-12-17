@@ -23,7 +23,7 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
    positive(x.initialHardOverdue)||x.deletionStopUnresolved===true||x.executionAdmissionHold===true||
    ["unacknowledgedOutcomes","unverified","rejected","invalid","memberHeld",
     "conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing",
-    "verifiedWithoutQueueAck","pendingExactReadback","pendingReadback","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays"].some(k=>positive(x[k]))||
+    "verifiedWithoutQueueAck","pendingExactReadback","pendingReadback","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays"].some(k=>positive(x[k]))||
    (x.status==="NO_DUE_WORK"&&["dueCount","hardOverdue","foreignHardOverdue"].some(k=>positive(x[k])))||
    (x.status==="P7_EXPIRY_VERIFY_ONLY_NO_GO"&&positive(x.dueCount))||
    (x.outcomes&&typeof x.outcomes==="object"&&Object.entries(x.outcomes)

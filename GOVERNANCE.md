@@ -280,3 +280,8 @@ The existing PRE proof issuer, writer and independent attestation reuse one boun
 ### I289/T286 — signed POST settlement deadline and selected-member accounting
 
 `server/collection/signed-day.mjs` prioritizes existing selected route groups by authenticated custody/association expiry and reconciles selected members on every issuer return. T286 adds actual disposable PostgreSQL archive-presence failure and owner-revocation readback tests. Protected main adoption and independently attested physical labels remain open.
+
+
+### I290/T287 — signed scientific publication accounting
+
+`server/collection/review-wake.mjs` distinguishes unresolved issuer selections and unstarted signed publications from attempted unknown writes and rejected artifacts. Existing runtime and worker reporting preserve those counts, and held issuers cannot authorize publication. T287 tests cancellation, held handoff, duplicate accounting and independent settlement. Protected main adoption and scientific acceptance remain open.

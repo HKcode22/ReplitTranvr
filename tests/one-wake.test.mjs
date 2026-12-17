@@ -677,3 +677,15 @@ test("F042/F048 I274/T271: cancellation while current POST review is pending doe
  assert.equal(out.lanes.POST_SETTLE.status,"LANE_STOPPED");
  assert.equal(out.status,"ONE_WAKE_STOPPED");
 });
+
+
+test("I290/T287: bounded supervisor preserves unpublished scientific work and continues independent settlement",async()=>{
+ const stop=new AbortController();let settled=0;
+ const out=await runOneWakeLanes({signal:stop.signal,lanes:{
+  POST_REVIEW:{tick:async()=>({status:"POST_REVIEW_PUBLISHED_VERIFIED",selected:3,issued:2,published:1,unresolvedSelections:1,unstartedPublications:1})},
+  POST_SETTLE:{tick:async()=>{settled++;return {status:"NO_DUE_WORK"}}}
+ }});
+ assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(out.lanes.POST_REVIEW.unresolvedSelections,1);assert.equal(out.lanes.POST_REVIEW.unstartedPublications,1);
+ assert.equal(settled,1);
+});

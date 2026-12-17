@@ -106,6 +106,8 @@ test("F048/S019: cancellation during signed publication retains confirmed peer a
   assert.equal(calls,1);
   assert.equal(r.published,1);
   assert.equal(r.insertAttempts,1);
+  assert.equal(r.unstartedPublications,1);
+  assert.equal(r.unresolvedSelections,0);
   assert.equal(r.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
   assert.equal(r.physicalGateOutVerified,false);
  }
@@ -118,6 +120,7 @@ test("F048: cancellation with lost publisher ACK is reconciliation, but stopping
  })();
  assert.equal(unknown.unverified,1);
  assert.equal(unknown.published,0);
+ assert.equal(unknown.unstartedPublications,0);
  assert.equal(unknown.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
  const early=new AbortController(),paused=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:2,signal:early.signal,
   issue:async()=>{early.abort();return opaque("POST_REVIEW",items)},
@@ -125,6 +128,7 @@ test("F048: cancellation with lost publisher ACK is reconciliation, but stopping
  })();
  assert.equal(paused.status,"SIGNED_REVIEW_STOPPED");
  assert.equal(paused.insertAttempts,0);
+ assert.equal(paused.unstartedPublications,1);
 });
 test("F042/W068: POST_REVIEW preserves sanitized unverifiedStages from detached settlement sweep",async()=>{
  const r=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:4,signal:sig(),
@@ -259,4 +263,22 @@ test("F026/F042/F048: malformed one signed private proof does not lose independe
  assert.equal(accessorCalls,0);assert.deepEqual(published,["ref-2"]);
  assert.equal(result.rejected,1);assert.equal(result.published,1);
  assert.equal(result.status,"SIGNED_REVIEW_PARTIAL_NO_REPLAY");
+});
+
+
+test("I290/T287: held issuer counts survive protected publication refusal without opening a publisher",async()=>{
+ const items=[{...ref(1),wire:wire(1)}];let writes=0;
+ const tick=createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:8,signal:sig(),
+  issue:async()=>Object.defineProperty({...opaque("POST_REVIEW",items),status:"DETACHED_POST_SWEEP_HOLD",selected:4,unverified:1,alreadyVerified:1,notDue:0,unverifiedStages:{notEvaluated:1}},"privateWires",{value:items,enumerable:false}),
+  publish:async()=>{writes++;throw Error("held issuer cannot publish")}});
+ const r=await tick();assert.equal(r.status,"SIGNED_REVIEW_ISSUER_UNVERIFIED");assert.equal(r.selected,4);assert.equal(r.issued,1);
+ assert.equal(r.unstartedPublications,1);assert.equal(r.unresolvedSelections,1);assert.equal(r.unverified,1);assert.equal(r.alreadyVerified,1);
+ assert.deepEqual(r.unverifiedStages,{notEvaluated:1});assert.equal(writes,0);
+});
+test("I290/T287: duplicate and rejected wire accounting reconciles before and after cancellation",async()=>{
+ const a={...ref(1),wire:wire(1)},b={...ref(2),wire:wire(2)},bad={...ref(3),wire:null};
+ const stop=new AbortController(),items=[a,structuredClone(a),b,bad];
+ const result=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:5,signal:stop.signal,issue:async()=>opaque("POST_REVIEW",items),publish:async()=>{stop.abort();throw Error("attempted ACK unknown")}})();
+ assert.equal(result.unverified,2);assert.equal(result.rejected,1);assert.equal(result.unstartedPublications,1);
+ assert.equal(result.issued,result.published+result.duplicate+result.rejected+result.unverified+result.unstartedPublications);
 });
