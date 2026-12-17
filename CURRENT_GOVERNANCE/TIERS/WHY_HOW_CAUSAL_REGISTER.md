@@ -773,3 +773,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — W/H S011 old failed workflow run overshadowed newer same-head success
 
 **WHY:** GitHub Actions preserves workflow history, including canceled and failed attempts at the same commit SHA; comparing every current-SHA record as coequal evidence makes a superseded red attempt a permanent status veto even after a later authentic successful rerun. Conversely, a previous green must not mask a newer genuine failure. **HOW:** Select latest numeric run ID for each UV022 workflow, use those to classify primary three-job CI and independent focused diagnostic state, retain full historical same-head evidence separately and never infer runner capacity/paid/scientific acceptance. No replacement scheduler or duplicate CI job. Unit tests assert both orderings and leave incomplete primary state pending.
+
+### December 16 Pacific — W/H F026/F048 I264/T261 NOAA TAF optional source isolation
+
+**WHY:** Throwing format checks inside the shared two-airport forecast traversal vetoed an independently valid airport's PRE evidence when its sibling was malformed. **HOW:** Reuse one authenticated original SHA/rights/custody check, validate forecast rows per airport, hold a malformed airport entirely rather than fall back to older records, and preserve the other independently valid airport. A no-survivor case remains a fail-closed error. T261 tests both directions; no new scheduler or second NOAA read.

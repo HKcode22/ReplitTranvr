@@ -850,3 +850,7 @@ Reuse the same audited Packet B retained-row/conditional-envelope pass and alrea
 ### December 16 Pacific — S009/S011 one existing read-only CI audit, latest run per workflow
 
 Keep the single `scripts/uv022-ci-audit.mjs` direct GitHub REST read and existing 3 parallel eligible offline CI jobs. Update only the pure summary to distinguish a newer exact-head three-job SUCCESS from an older same-head failed/cancelled attempt; preserve older records for investigations. Do not create a new monitor, workflow, CI controller, GitHub mutation, timer or repeated per-file test action. A latest red diagnostic remains red. This reduces confusing stale red X reports without hiding real failures or claiming science/paid adoption.
+
+### December 16 Pacific — S005/S014/S019 I264/T261 optional peer salvage without new layers
+
+Reuse the existing NOAA TAF temporary original, compiler, PRE reader and Packet B as-of selection. Malformed airport forecasts are local missingness only when another genuinely valid airport record survives; no older forecast is substituted for the malformed airport. Do not add provider GETs, roles, tables, workers, signing, retries or persistence of disallowed source bytes. The scoped change is not production authorization, scientific acceptance or general source-rights certification.

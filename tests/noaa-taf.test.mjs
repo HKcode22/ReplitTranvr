@@ -207,3 +207,19 @@ test("F026/F048: TAF original also freezes reviewed airport/hash controls before
  assert.equal(out.status,"TAF_ORIGINAL_DURABLY_VERIFIED");
  assert.equal(get,1);assert.equal(out.responseSha256,H(body));
 });
+
+test("F026/F048 I264/T261: corrupted TAF airport remains missing while valid peer is preserved",()=>{
+ const badOrigin={...taf("WSSS"),issueTime:"2026-12-17 04:30:00.000Z"};
+ const goodDest=taf("OMAA","6+","SCT",5000);
+ const one=compileReviewedDurableNoaaTaf(fixture([taf("WSSS"),badOrigin,goodDest]));
+ assert.deepEqual(one.observations.map(x=>[x.field,x.value]),[["destination_taf_flight_category","VFR"]]);
+ assert.equal(one.missingReasons.origin_taf_flight_category,"MALFORMED_TAF_AIRPORT");
+ assert.equal(one.missingFields.includes("origin_taf_flight_category"),true);
+ assert.equal(one.providerCalls,0);assert.equal(one.databaseWrites,0);
+ const badDest={...taf("OMAA"),fcsts:[{...taf("OMAA").fcsts[0],timeTo:from-1}]};
+ const two=compileReviewedDurableNoaaTaf(fixture([taf("WSSS"),badDest]));
+ assert.deepEqual(two.observations.map(x=>[x.field,x.value]),[["origin_taf_flight_category","IFR"]]);
+ assert.equal(two.missingReasons.destination_taf_flight_category,"MALFORMED_TAF_AIRPORT");
+ assert.equal(two.paidGo,false);
+ assert.throws(()=>compileReviewedDurableNoaaTaf(fixture([badOrigin,badDest])),/MALFORMED_AIRPORT_NO_USABLE_PEER/);
+});

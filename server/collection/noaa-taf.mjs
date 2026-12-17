@@ -54,12 +54,15 @@ export function compileReviewedDurableNoaaTaf({
   "REVIEWED_BYTES_MISMATCH");
  let payload;try{payload=JSON.parse(responseBytes.toString("utf8"))}catch{throw Error("UV022_TAF_SOURCE_JSON")}
  need(Array.isArray(payload)&&payload.length<=40&&payload.every(scalar),"SOURCE_ROWS");
- const observations=[],missingReasons={};
+ const observations=[],missingReasons={};let malformedAirports=0;
  for(const [field,airport] of [[fields[0],originIcao],[fields[1],destinationIcao]]){
   if(!airport){missingReasons[field]="NO_DESTINATION_AIRPORT";continue}
   const rows=payload.filter(x=>x.icaoId===airport);
   if(!rows.length){missingReasons[field]="NO_AIRPORT_TAF";continue}
   if(stored===null||stored>at){missingReasons[field]="NOT_DURABLY_AVAILABLE_BY_ISSUE";continue}
+  // Hold malformed forecasts within their own airport: no older fallback.
+  // A sound independent airport still supplies its legitimate PRE field.
+  try{
   const eligible=[];
   for(const row of rows){
    need(typeof row.issueTime==="string","ISSUE_TIME");
@@ -93,7 +96,13 @@ export function compileReviewedDurableNoaaTaf({
    validToUtc:new Date(periods[0].to).toISOString(),
    airportIcao:airport,stationIcao:airport,rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW"
   }));
+  }catch{
+   malformedAirports++;
+   missingReasons[field]="MALFORMED_TAF_AIRPORT";
+  }
  }
+ if(malformedAirports>0&&observations.length===0)
+  throw Error("UV022_TAF_MALFORMED_AIRPORT_NO_USABLE_PEER");
  return Object.freeze({
   status:observations.length?"TAF_OPTIONAL_RECEIPTS_READY":"TAF_OPTIONAL_MISSING",
   observations:Object.freeze(observations),

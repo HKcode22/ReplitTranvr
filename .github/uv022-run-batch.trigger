@@ -1,2 +1,1 @@
-UV022 last exact-head consolidated CI: signed T24/T6/T90 PRE peer/no-replay; Phase7B day sensitivity; newest-run audit script.
-Three independent offline jobs Node, PG16, complete-main; no production/provider/deployment/DDL.
+UV022 I264/T261 NOAA TAF per-airport source isolation; predecessor 6c56121375c2fd479ab1cb6b4158e780cb0cbc19; branch only; no paid GO or release.
