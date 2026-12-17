@@ -5,6 +5,8 @@ on:
     branches: [pilot]
     paths:
       - '.github/workflows/train-public.yml'
+      - 'scripts/train.mjs'
+      - 'server/ml/model.mjs'
 permissions:
   contents: read
 jobs:

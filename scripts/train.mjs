@@ -23,6 +23,19 @@ if(partitions.validation.length<2||partitions.train.length<20)throw new Error('I
 const weights=fit(partitions.train);
 const train=evaluate(partitions.train,weights);
 const validation=evaluate(partitions.validation,weights);
+const pTrain=train.prevalence, pValidation=validation.prevalence;
+const naive={
+ method:'constant training-partition positive prevalence', probability:pTrain,
+ brier:pValidation*(1-pTrain)**2+(1-pValidation)*pTrain**2,
+ logLoss:-pValidation*Math.log(pTrain)-(1-pValidation)*Math.log(1-pTrain),
+ rocAuc:0.5,averagePrecision:pValidation
+};
+const comparison={
+ // Positive means the model is better. Negative means worse: do not suppress.
+ brierImprovement:naive.brier-validation.brier,
+ logLossImprovement:naive.logLoss-validation.logLoss,
+ averagePrecisionLift:validation.averagePrecision-naive.averagePrecision
+};
 const manifest={
  schema:MODEL_SCHEMA,createdAtUtc:new Date().toISOString(),
  task:'US domestic flight cancellation OR gate-departure delay >=15 min (historical proxy)',
@@ -33,11 +46,11 @@ const manifest={
  asOfLimitation:'BTS published historical scheduled fields are not archived prediction-time snapshots',
  split:'Chronological dates; 20/31 train, 5/31 validation, 6/31 reserved test; all flights on a day in one split',
  boundaries,partitionCounts:Object.fromEntries(Object.entries(partitions).map(([k,v])=>[k,{rows:v.length,positives:v.reduce((s,x)=>s+x.label,0)}])),
- audit,sources,metrics:{train,validation},
+ audit,sources,metrics:{train,validation,naiveBaseline:naive,comparison},
  sealedTest:!unseal,
  ...(unseal?{test:evaluate(partitions.test,weights)}:{test:'NOT EVALUATED; reserved for declared final assessment'})
 };
 mkdirSync(out,{recursive:true});
 writeFileSync(join(out,'model.json'),JSON.stringify({schema:MODEL_SCHEMA,dimensions:DIMENSIONS,weights},null,0));
 writeFileSync(join(out,'manifest.json'),JSON.stringify(manifest,null,2)+'\n');
-console.log(JSON.stringify({out:resolve(out),audit,counts:manifest.partitionCounts,validation, sealedTest:!unseal},null,2));
+console.log(JSON.stringify({out:resolve(out),audit,counts:manifest.partitionCounts,validation,naiveBaseline:naive,comparison, sealedTest:!unseal},null,2));

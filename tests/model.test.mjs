@@ -42,6 +42,9 @@ test('end to end trains offline and keeps test sealed unless explicitly requeste
   execFileSync(process.execPath,['scripts/train.mjs','--out',out,'--sample','1','--max-rows','2000',csv],{cwd:process.cwd(),stdio:'pipe'});
   const manifest=JSON.parse(readFileSync(join(out,'manifest.json'),'utf8'));
   assert.equal(manifest.sealedTest,true);assert.equal(manifest.metrics.test,undefined);
+  assert.ok(Number.isFinite(manifest.metrics.naiveBaseline.brier));
+  assert.ok(Number.isFinite(manifest.metrics.comparison.brierImprovement));
+  assert.equal(manifest.metrics.naiveBaseline.method,'constant training-partition positive prevalence');
   const flight=join(dir,'flight.json');
   writeFileSync(flight,JSON.stringify({FlightDate:'2026-12-16',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'0615',Distance:'1031'}));
   const result=JSON.parse(execFileSync(process.execPath,['scripts/score.mjs',join(out,'model.json'),flight],{cwd:process.cwd(),encoding:'utf8'}));

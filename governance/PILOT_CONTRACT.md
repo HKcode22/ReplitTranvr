@@ -17,7 +17,7 @@ Binary y=1 when the BTS record reports **Cancelled=1 OR DepDel15=1** (gate depar
 ## Model and evaluation
 - Simple deterministic feature-hashed logistic regression in Node 20+; no orchestration framework or dependency stack needed.
 - Source file content SHA-256, date partition, sampling/unknown label counts, schema, features, code SHA in CI, metrics and modeling limitations must remain inspectable. No train/test contamination; no tuning on protected test. Keep one reserved final assessment.
-- Validation metrics: Brier score, log loss, ROC AUC, average precision, prevalence, baseline comparison, confusion tradeoffs before live alerts, and coverage by airport/carrier/route when adequate. Assess uncertainty/calibration before presenting numbers as actionable probabilities.
+- Validation metrics: Brier score, log loss, ROC AUC, average precision, prevalence, **training-prevalence constant baseline comparison (negative improvement must remain visible)**, confusion tradeoffs before live alerts, and coverage by airport/carrier/route when adequate. Assess uncertainty/calibration before presenting numbers as actionable probabilities.
 - Initially the 0.35/0.55 review categories are **illustrative only**. Not deployable thresholds unless selected on validation data with documented cost of false positive and false negative alerts.
 - Every trained model and input-data manifest must be versioned together; do not label a new artifact as an adopted 7B-UV release without a separate approval.
 - No artificial label creation. Synthetic rows may prove executable tests only and must never appear in reported customer accuracy.
