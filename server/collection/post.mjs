@@ -135,3 +135,57 @@ export function assessPhysicalGateOut(candidate){
  else{status="MATCHED_ACTUAL_GATE_OUT_CANDIDATE";delay=(actual-scheduled)/60000;}
  return Object.freeze({status,metric:"actual_gate_out_minus_originally_scheduled_gate_out_minutes",horizon:input.horizon,cutoffUtc:new Date(cutoff).toISOString(),candidateDelayMinutes:delay,hasNumericalCandidate:delay!==null,isLeadingT6Candidate:input.horizon==="T-6h",physicalMilestoneIndependentlyCertifiedByThisFunction:false,authorizedForModelTrainingOrPrimaryHeadline:false});
 }
+
+// Phase 7B collection-side quality accounting for the existing Amendment E
+// candidate assessor. It does not create a new physical POST label, storage
+// table, model release, reviewer, or independent certification. Each horizon
+// remains its own immutable PRE clock; T24 absence never vetoes a lawful T6.
+// A conflicting physical outcome for one leg is not resolved first-wins.
+export function reconcileGateOutHorizonCandidates(candidates){
+ if(!Array.isArray(candidates)||candidates.length>9)throw Error("UV022_GATEOUT_COHORT_SCOPE");
+ const expected=["T-24h","T-6h","T-90m"],verified=new Map(),conflicted=new Set(),identities=new Set();
+ let rejected=0,duplicates=0,conflicts=0;
+ for(const raw of candidates){
+  let p,s,o,assessed,wire;
+  try{
+   p=gateRecord(raw,gateInputFields);
+   s=p&&gateRecord(p.scheduled,gateScheduledFields);
+   o=p&&gateRecord(p.outcome,gateOutcomeFields);
+   if(!p||!s||!o)throw Error("UV022_GATEOUT_COHORT_EVIDENCE");
+   assessed=assessPhysicalGateOut(raw);
+   wire=JSON.stringify([p.schema,p.frozenSourceOriginalSha256,
+    p.flightInstanceId,p.horizon,p.selectedNativeTUtc,p.preIssuedAtUtc,
+    p.originalSourceAvailableAtUtc,p.operatingLegIdentityExternallyVerified,s,o]);
+  }catch{rejected++;continue}
+  identities.add(p.flightInstanceId);
+  const h=p.horizon;
+  if(conflicted.has(h)){rejected++;continue}
+  const prior=verified.get(h);
+  if(prior){
+   if(prior.wire===wire)duplicates++;
+   else{verified.delete(h);conflicted.add(h);conflicts++;rejected+=2;}
+  }else verified.set(h,{wire,assessed,actualUtc:o.actualUtc});
+ }
+ const matched=[...verified.values()].filter(x=>x.assessed.status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
+ const actuals=new Set(matched.map(x=>x.actualUtc));
+ const identityConflict=identities.size>1,physicalConflict=actuals.size>1;
+ const results=Object.fromEntries(expected.map(h=>{
+  const v=verified.get(h),status=conflicted.has(h)?"HORIZON_CONFLICT":
+   v?v.assessed.status:"NOT_OBSERVED";
+  return [h,Object.freeze({status,candidateDelayMinutes:
+   !identityConflict&&!physicalConflict&&!conflicted.has(h)&&
+    status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE"?v.assessed.candidateDelayMinutes:null})];
+ }));
+ return Object.freeze({
+  status:identityConflict?"OPERATING_LEG_IDENTITY_CONFLICT":
+   physicalConflict?"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT":
+   rejected||conflicts?"PHYSICAL_COHORT_PARTIAL_CANDIDATES_ONLY":
+   matched.length?"PHYSICAL_COHORT_CANDIDATES_ONLY":"PHYSICAL_COHORT_UNQUALIFIED",
+  observed:candidates.length,reviewed:verified.size,
+  rejected,duplicates,conflicts,identityConflict,physicalConflict,
+  primary:results["T-6h"],update:results["T-90m"],
+  comparator:results["T-24h"],horizonResults:Object.freeze(results),
+  physicalGateOutIndependentlyCertified:false,
+  authorizedTrainingLabels:0,providerCalls:0,databaseWrites:0
+ });
+}
