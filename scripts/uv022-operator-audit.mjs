@@ -3,12 +3,26 @@
 import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
+import {protectedLaneRoleAliases,protectedRoleActorAliases} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 async function main(){
  const [mode,path]=process.argv.slice(2);
  if(mode==="--inventory"&&path===undefined){
-  console.log(JSON.stringify({status:"UV022_OFFLINE_RUNTIME_INVENTORY",lanes:runtimeLaneNames,actors:Object.keys(productionActors),liveStartupEnabled:false,providerCalls:0,databaseWrites:0}));
+  // This is the actual binder's immutable role mapping, not a second
+  // operator-maintained inventory or grant template. No URLs, role secrets,
+  // database connections, scoped policy bytes, or owner admission are read.
+  const coreLaneRoleBindings=Object.fromEntries(
+   Object.entries(protectedLaneRoleAliases).map(([lane,aliases])=>[
+    lane,aliases.map(alias=>({alias,actor:protectedRoleActorAliases[alias],
+     existingDatabaseGroup:productionActors[protectedRoleActorAliases[alias]].group}))
+   ]));
+  const modeDependentLanes=runtimeLaneNames.filter(lane=>!Object.hasOwn(protectedLaneRoleAliases,lane));
+  console.log(JSON.stringify({status:"UV022_OFFLINE_RUNTIME_INVENTORY",lanes:runtimeLaneNames,
+   actors:Object.keys(productionActors),coreLaneRoleBindings,modeDependentLanes,
+   protectedRoleCount:Object.keys(productionActors).length,roleGrantCreated:false,
+   contractCommissioningVerified:false,liveStartupEnabled:false,
+   providerCalls:0,databaseWrites:0}));
   return;
  }
  if(mode!=="--verify-role"||!path||process.argv.length!==4)throw Error("USAGE");

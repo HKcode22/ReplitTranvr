@@ -15,7 +15,7 @@ import {settleCanonicalConditionalBundle,reconcileCanonicalConditionalBundle,rea
 const need=(x,c)=>{if(!x)throw Error("UV022_PROTECTED_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const hash=x=>createHash("sha256").update(x).digest("hex");
-const aliases=Object.freeze({
+export const protectedRoleActorAliases=Object.freeze({
  SOURCE_WRITE:"SOURCE",SOURCE_READ:"SOURCE",HTTP_RECEIPT_READER:"SOURCE",
  DAY_READER:"PRIVATE_READER",PREPARE:"PREPARE",PRE_WRITER:"PRE",WITNESS:"WITNESS",
  FRAGMENT_READER:"FRAGMENT_READER",POST_REVIEW:"POST_REVIEW",POST_RESERVE:"POST_RESERVE",
@@ -23,6 +23,19 @@ const aliases=Object.freeze({
  PRIVATE_WRITER:"RETENTION_WRITER",PRIVATE_READER:"RETENTION_READER",
  BUNDLE_WRITER:"BUNDLE_WRITER",BUNDLE_READER:"BUNDLE_READER",REVIEW_PUBLISHER:"PRIVATE_PUBLISHER",POST_SCOPED:"POST_SCOPED",
  RESEARCH_EXPIRY_READER:"RESEARCH_EXPIRY_READER",RESEARCH_EXPIRY_WRITER:"RESEARCH_EXPIRY_WRITER"
+});
+const aliases=protectedRoleActorAliases;
+// One exact code-owned map for the stable owner roles shared by SOURCE,
+// PREPARE, PRE, POST and retention. Optional signer, bundle settlement and
+// source-specific supplemental roles remain separately mode-scoped.
+export const protectedLaneRoleAliases=Object.freeze({
+ SOURCE:Object.freeze(["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"]),
+ PREPARE:Object.freeze(["DAY_READER","PREPARE"]),
+ PRE:Object.freeze(["DAY_READER","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"]),
+ POST_ACQUIRE:Object.freeze(["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER","DAY_READER"]),
+ POST_RECOVER:Object.freeze(["DAY_READER","SOURCE_READ"]),
+ PRIMARY_RETENTION:Object.freeze(["PRIMARY_WRITER","PRIMARY_READER"]),
+ PRIVATE_RETENTION:Object.freeze(["PRIVATE_WRITER","PRIVATE_READER"])
 });
 const validated=new WeakSet();
 const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))deepFreeze(v);Object.freeze(x)}return x};
@@ -342,7 +355,7 @@ export function bindProtectedCollectorInputs(ports,inputs){
  const out={},held=[];
  const bind=(name,make)=>{try{out[name]=make()}catch{held.push(name)}};
  if(inputs.source)bind("source",()=>{
-  const x=inputs.source,names=["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"];
+  const x=inputs.source,names=protectedLaneRoleAliases.SOURCE;
   return {...x,readerPool:ports.get("DAY_READER"),sourcePool:ports.get("SOURCE_WRITE"),runtime:{...x.runtime,assertCommissioned:combined(ports,names,x.runtime.assertCommissioned)},outcomeSink:{writerPool:ports.get("SOURCE_WRITE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.runtime.assertCommissioned)}};
  });
  // Optional witness configuration is independently scoped for each lane.
@@ -354,10 +367,10 @@ export function bindProtectedCollectorInputs(ports,inputs){
  };
  if(inputs.prepare)bind("prepare",()=>{
   const x=inputs.prepare;
-  return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:undefined,sourcePool:undefined,fragmentReader:undefined,assertEnrollmentCommissioned:combined(ports,["DAY_READER","PREPARE"],x.assertEnrollmentCommissioned)};
+  return {...x,...witnessFor(x),readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),prePool:undefined,sourcePool:undefined,fragmentReader:undefined,assertEnrollmentCommissioned:combined(ports,protectedLaneRoleAliases.PREPARE,x.assertEnrollmentCommissioned)};
  });
  if(inputs.pre)bind("pre",()=>{
-  const x=inputs.pre,names=["DAY_READER","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"];
+  const x=inputs.pre,names=protectedLaneRoleAliases.PRE;
   // The protected runtime uses the existing actual proof archive. Inline
   // signed proofs still work without it; unconfigured detached proof is
   // a member-local hold, never a reason to disable unrelated PRE.
@@ -414,17 +427,17 @@ export function bindProtectedCollectorInputs(ports,inputs){
   });
  }
  if(inputs.post)bind("post",()=>{
-  const x=inputs.post,names=["SOURCE_WRITE","POST_REVIEW","POST_RESERVE","HTTP_RECEIPT_READER"];
+  const x=inputs.post,names=protectedLaneRoleAliases.POST_ACQUIRE;
   // Protected production must use actual stored review transport. Do not
   // accept an arbitrary fallback route-reader callback if archive is absent.
   need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
-  names.push("DAY_READER");
+  // DAY_READER is already part of the frozen, reviewed POST role set.
   return {...x,readReviewedRoutes:undefined,consumeVerifiedCapture:undefined,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_WRITE"),reviewPool:ports.get("POST_REVIEW"),reservePool:ports.get("POST_RESERVE"),assertCommissioned:combined(ports,names,x.assertCommissioned),outcomeSink:{writerPool:ports.get("POST_RESERVE"),readerPool:ports.get("HTTP_RECEIPT_READER"),assertCommissioned:combined(ports,names,x.assertCommissioned)}};
  });
  // Existing read-only actor and archive; no paid credential or settlement
  // writer is required. Caller must explicitly supply independent read scope.
  if(inputs.postRecovery)bind("postRecovery",()=>{
-  const x=inputs.postRecovery,names=["DAY_READER","SOURCE_READ"];
+  const x=inputs.postRecovery,names=protectedLaneRoleAliases.POST_RECOVER;
   need(x.routeArchive&&typeof x.routeArchive==="object","POST_ROUTE_ARCHIVE_REQUIRED");
   return {intervalMs:x.intervalMs,limit:x.limit,routeArchive:{...x.routeArchive,pool:ports.get("DAY_READER")},sourcePool:ports.get("SOURCE_READ"),assertCommissioned:combined(ports,names,x.assertCommissioned)};
  });
@@ -447,7 +460,7 @@ export function bindProtectedCollectorInputs(ports,inputs){
  });
  const retention={};
  for(const [key,prefix] of [["primary","PRIMARY"],["private","PRIVATE"]])if(inputs.retention?.[key]){
-  try{const x=inputs.retention[key],names=[prefix+"_WRITER",prefix+"_READER"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
+  try{const x=inputs.retention[key],names=protectedLaneRoleAliases[key==="primary"?"PRIMARY_RETENTION":"PRIVATE_RETENTION"];retention[key]={...x,writer:ports.get(names[0]),reader:ports.get(names[1]),assertCommissioned:combined(ports,names,x.assertCommissioned)}}catch{held.push(key+"_retention")}
  }
  // Research expiry does not borrow primary/private credentials: distinct
  // exact-SQL-catalog-checked Phase 7 roles are mandatory for each mode.

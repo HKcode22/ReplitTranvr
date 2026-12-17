@@ -647,3 +647,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — F010/F029 denominator ambiguity in preserved research
 
 **Why:** counting different horizon rows from one flight as independent labeled samples would overstate effective training yield and blur missing conditional labels. **How:** use the actual preserved T6 row denominator, distinct conditional envelope target counts, development-only T6 feature missingness, and descriptive conditional Wilson interval with cluster limitation declared. Nil denominator remains unknown rather than fabricated zero. This is prospective scientific measurement repair, not an established historical W/H root cause or evidence that real source rows exist.
+
+### December 16 Pacific — C009/S009 worker-to-role mapping drift prevention
+
+**Why:** repeated literal database-role dependency arrays across SOURCE, PREPARE, PRE, POST and retention can diverge from operator inventory and obscure the existing protected role boundary, while an inventory that lists only actors does not show which worker depends on them. **How:** derive both immutable runtime alias arrays and the safe offline role crosswalk from one module, test existing role identities and ensure no secret, URL, new actor or commissioning claim is emitted. Historical role incidents remain attributed only by their own preserved receipts; static mapping is not a catalog ACL readback or actual deployment.

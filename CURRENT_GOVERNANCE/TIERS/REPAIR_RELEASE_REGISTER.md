@@ -604,3 +604,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 F010/F026/F029 P7-0 retained T6 coverage implementation
 
 `server/collection/packet.mjs`: calculate exact retained T6 conditional envelope coverage per split and T6-only development feature availability, plus descriptive train/validation Wilson bounds. `tests/research-qa.test.mjs`: prevent paired T24/T6 double counting, verify conditional target zero, unknown denominators and sealed held-out test labels. `scripts/uv022-research-qa.mjs` exposes these attributes through its unchanged existing QA entrypoint. No extra actor, database, scheduler or scientific authority. Exact-head Node, PG16 and complete-main validation required; do not reuse previous CI success for this candidate.
+
+### December 16 Pacific — UV022 C009/S009 executable role-boundary consolidation
+
+`server/collection/protected-runtime.mjs` exports actual frozen SOURCE, PREPARE, PRE, POST_ACQUIRE, POST_RECOVER, primary/private retention role dependencies and reuses them in its protected binder. `scripts/uv022-operator-audit.mjs --inventory` reports the same role bindings and existing actor groups without opening credentials/DB. `tests/operational-role-inventory.test.mjs` checks scope, identity and output redaction. No alternative scheduler, new writer, role grant, provider, new owner authority or signed study modification. Verify on the exact successor candidate before any adoption.
