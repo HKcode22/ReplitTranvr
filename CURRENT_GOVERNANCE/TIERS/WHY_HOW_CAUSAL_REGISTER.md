@@ -655,3 +655,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — F026/F048 prospective root-cause boundary
 
 **Reproduced mechanism:** optional PRE callbacks can return Proxy accessors or mutate caller claim identity during asynchronous review, so multiple ordinary property reads risk evaluating different member/approval values. **Fix:** one immutable pre-await scope and bounded descriptor-only receipt across all four optional source families; reject hidden/inherited review controls before feature compilation while keeping independent FIDS/NOAA/ADS-B/history peers isolated. This is a proven code-boundary vulnerability class, not evidence that a particular historical production incident followed it.
+
+### December 16 Pacific — C009/S009 operational role visibility versus actual catalog proof
+
+**Cause/risk:** a static worker-to-role list can appear complete while actual restricted logins, endpoint/TLS, SQL function bodies, table grants or existing app permissions have drifted. **Correction:** reuse the real protected role-plan loader and restricted per-role catalog verifier in one bounded operator-mode preflight, under disarmed provider/process controls, with a per-worker role-readiness report and nonzero failure status. This checks only the existing configured actors and read-only contracts; separate signer isolation, protected schedule, rights and paid owner admissions remain independently governed. Historical outages are not attributed to this possible cause without their receipts.

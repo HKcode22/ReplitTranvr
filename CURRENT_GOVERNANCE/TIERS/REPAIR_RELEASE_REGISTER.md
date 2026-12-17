@@ -612,3 +612,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 F026/F048/S014 source-safe supplemental handoff
 
 `server/collection/receipt.mjs` adds shared bounded reviewed supplemental receipt and original flight-scope snapshots. `noaa-metar.mjs`, `noaa-taf.mjs`, `adsb-pre.mjs`, `historic-pre.mjs` use them before feature compilation; `tests/supplemental-review-boundary.test.mjs` tests all four approval/identity threat paths. No new provider, SQL grant, worker, scheduler, paid authority, trained model or Packet B data release. Regressions and full integration remain subject to exact current-head verification.
+
+### December 16 Pacific — UV022 C009/S009 protected read-only role-plan preflight
+
+`scripts/uv022-operator-audit.mjs --verify-plan` uses the exact pinned `loadProtectedRolePlan` contract, current git SHA and `createProtectedRuntimePorts().commission` bounded sequential catalog checks, with no SQL mutation or paid source. Failures disclose only safe aliases and held SOURCE/PRE/POST/retention lanes. `tests/operational-role-inventory.test.mjs` adds refusal of uncommissioned existing logins, foreign hashes/code pins and paid-token environments, never printing secrets. Does not certify separate signed reviewer/publisher, production GO, physical target, 16-feature parity or P7 dataset release; exact-head CI remains a separate obligation.
