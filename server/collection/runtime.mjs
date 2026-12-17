@@ -103,10 +103,37 @@ export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
  result=snapshotReportTelemetry(result);
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
- for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","evidenceReady","eligible","excluded","elapsed","missing"]){
+ for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","pagesScanned","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
+ // Three independently reviewed PRE horizons are ordinary bounded
+ // *aggregate counters*, not member identities or authority. Emit only
+ // these literal keys and values after own-data-descriptor validation.
+ // A forged nested getter/Proxy cannot inject source bytes into reporting.
+ try{
+  const x=result?.horizonCounts,h=["T-24h","T-6h","T-90m"],
+   fields=["claimed","processed","verified","unstartedClaims","t24WitnessVerified"];
+  if(x&&typeof x==="object"&&!Array.isArray(x)&&
+   [Object.prototype,null].includes(Object.getPrototypeOf(x))){
+   const d=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(d),out={};
+   if(keys.length===h.length&&h.every(k=>keys.includes(k)&&
+      d[k].enumerable&&Object.hasOwn(d[k],"value"))){
+    for(const key of h){
+     const v=d[key].value;
+     if(!v||typeof v!=="object"||Array.isArray(v)||
+      ![Object.prototype,null].includes(Object.getPrototypeOf(v)))throw Error("HORIZON_REPORT_SHAPE");
+     const t=Object.getOwnPropertyDescriptors(v),names=Reflect.ownKeys(t);
+     if(names.length!==fields.length||!fields.every(k=>names.includes(k)&&
+      t[k].enumerable&&Object.hasOwn(t[k],"value")&&
+      Number.isSafeInteger(t[k].value)&&t[k].value>=0&&t[k].value<=288))
+      throw Error("HORIZON_REPORT_COUNTS");
+     out[key]=Object.freeze(Object.fromEntries(fields.map(k=>[k,t[k].value])));
+    }
+    safe.horizonCounts=Object.freeze(out);
+   }
+  }
+ }catch{/* optional telemetry never alters a scientific result */}
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
  // A review diagnostic is optional, and may be accessor-backed, invalid
  // or forged by a partial peer. Its absence never replaces the real hold.
