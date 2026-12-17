@@ -86,6 +86,7 @@ const engineeringPaths=Object.freeze([
  "migrations/disposable/uv022_schema.sql",
  "migrations/disposable/uv022_supplemental.sql",
  "tests/pg16.sh","tests/pg16-supplemental.sh",
+ ".github/workflows/uv022-focused.yml",
  "tests/pg16-supplemental.mjs","tests/supplemental-sql-contract.test.mjs",
  "tests/supplemental-pg16-fixture.test.mjs",
  "tests/supplemental-expiry-fixture.test.mjs",

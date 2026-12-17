@@ -3,7 +3,7 @@
 // by tests/pg16-supplemental.sh and tests/pg16-supplemental.mjs.
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
+import {readFileSync,statSync} from "node:fs";
 const sql=readFileSync(new URL("../migrations/disposable/uv022_supplemental.sql",
  import.meta.url),"utf8");
 test("C009/F026/F048: supplemental SQL remains disposable-only with valid delimiter pairs",()=>{
@@ -50,4 +50,9 @@ test("F026/F029: custody reader uses independent fresh DB clock and excludes exp
  assert.match(sql,/GRANT EXECUTE ON FUNCTION uv022_test\.read_unclaimed_supplemental_expiry_status\(text\) TO uv022_fixture_reader/);
  assert.match(sql,/p\.claimed_at IS NULL/);
  assert.match(sql,/GRANT EXECUTE ON FUNCTION uv022_test\.retire_unclaimed_supplemental_plans\(text,integer\) TO uv022_fixture_retention/);
+});
+
+test("C009: original disposable PostgreSQL 16 shell entrypoint retains executable permission",()=>{
+ const m=statSync(new URL("./pg16.sh",import.meta.url)).mode;
+ assert.notEqual(m&0o111,0,"PG16 runner executable bit lost during a GitHub tree update");
 });
