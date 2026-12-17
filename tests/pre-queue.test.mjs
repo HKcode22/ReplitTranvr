@@ -316,7 +316,7 @@ test("F026/S012/S014: proof-mismatched optional weather falls back to lawful mis
  const base={featureName:"origin_icao",value:"WSSS",source:"AERODATABOX_FIDS"},
   supplement={featureName:"origin_metar_wind_kt",value:42,source:"NOAA_METAR"},
   missing={featureName:"origin_metar_wind_kt",value:null,source:null};
- const prepared={buildAt(at,_claim,omit)=>{calls.push(omit);return {
+ const prepared={buildAt:(at,_claim,omit)=>{calls.push(omit);return {
   scope:{...claim,issuedAtUtc:at},
   features:[base,omit?missing:supplement]
  }}};
