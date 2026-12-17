@@ -1219,7 +1219,12 @@ export function createProductionPreReviewPublicationBatch(config){
      if(reconcile){
       const observed=await readStoredPreWire(readerPool,compiled,e.kind,e.permit,true);
       if(!await admitted())return finish("PRE_REVIEW_PUBLICATION_BATCH_HOLD");
-      if(!observed||!isDeepStrictEqual(observed,e.wire)){pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue}
+      // The same canonical digest indexes duplicates and readback-only proof.
+      // Canonicalization never signs or invents a proof; the separately
+      // restricted reader still checks the original stored SHA/signature.
+      let observedDigest=null;
+      try{if(observed)observedDigest=researchDigest(observed)}catch{/* hold */}
+      if(observedDigest!==key){pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue}
       pending.delete(path);out.verified++;out.reconciled++;outcome("PRE_REVIEW_EXACT_READBACK_NO_REPLAY");continue;
      }
      const result=await publish({kind:e.kind,permit:e.permit,wire:e.wire});
@@ -1286,7 +1291,13 @@ function createStoredReviewPublisher({writerPool,readerPool,assertCommissioned,s
   // signed semantic identity: a canonicalized handoff may reorder keys
   // compared to the original valid wire. Compare parsed values, preserving
   // real conflicting fields, timestamps, digests and signatures as holds.
-  if(!isDeepStrictEqual(observed,w))
+  // Signed payloads are pure JSON. Compare the exact canonical JSON
+  // *values* after authenticated independent custody readback; preserve
+  // the separate original byte hash and Ed25519 checks performed there.
+  // Reject non-JSON, accessor-backed or altered evidence as a hold.
+  let same=false;
+  try{same=researchDigest(observed)===researchDigest(w)}catch{/* unresolved signed wire */}
+  if(!same)
    return hold(prefix+"_PUBLISH_CONFLICT_NO_REPLAY",{insertAttempted,commitAcknowledged:commitAck});
   return Object.freeze({status:existing?prefix+"_ALREADY_VERIFIED":commitAck?prefix+"_COMMITTED_VERIFIED":prefix+"_RECONCILED_VERIFIED",verified:true,insertAttempted,commitAcknowledged:commitAck,providerCalls:0,scientificPreVerified:false});
  };
