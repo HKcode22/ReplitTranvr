@@ -5,6 +5,7 @@
 // SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
+import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
@@ -404,10 +405,19 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    // A claim adapter can lose its acknowledgement after committing a lease.
    // Never treat that exception, or a malformed claim result, as an
    // authoritative empty scan or permission to start a PRE write.
-   let selected;
-   try{selected=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds})}
-   catch{return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
-   if(!validWorkerStatus(selected?.status)||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
+   let selected,privateClaims;
+   try{
+    const raw=await queue.claim(entries,{owner,allowedHorizons,limit,leaseSeconds});
+    // A claim already attempted a durable lease. Inspect all public evidence
+    // exactly once without executing a returned accessor. Its protected
+    // non-enumerable claim list remains private and is never placed in
+    // telemetry, nor converted to a different identity for preservation.
+    selected=snapshotWorkerReceipt(raw);
+    const claimDescriptor=Object.getOwnPropertyDescriptor(raw,"privateClaims");
+    privateClaims=claimDescriptor&&Object.hasOwn(claimDescriptor,"value")?
+     claimDescriptor.value:undefined;
+   }catch{return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
+   if(!validWorkerStatus(selected?.status)||selected.status==="LANE_RESULT_INVALID_NO_REPLAY"||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
     (selected.claimed>0&&selected.status!=="PRE_CLAIMS_COMMITTED")||
     (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    const rejected=selected.rejected??0,conflictingMembers=selected.conflictingMembers??0;
@@ -419,11 +429,13 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      rejected||conflictingMembers?"PRE_PROOF_SELECTION_HELD":signal.aborted?"PRE_STOPPED":"NO_DUE_WORK":selected.status;
     return {status,selected:selected.selected,claimed:0,rejected,conflictingMembers,processed:0,verified:0,outcomes:{},providerCalls:0};
    }
-   if(!Array.isArray(selected.privateClaims)||selected.privateClaims.length!==selected.claimed||Array.from(selected.privateClaims).some(c=>!c)||new Set(selected.privateClaims).size!==selected.claimed)return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
+   if(!Array.isArray(privateClaims)||privateClaims.length!==selected.claimed||
+    Array.from(privateClaims).some(c=>!c)||new Set(privateClaims).size!==selected.claimed)
+    return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    // Two separate JS objects can represent the same durable task. A
    // reference-only Set would issue two preservation calls for that lease.
    const taskIds=[],claimHorizons=new Map();
-   for(const claim of selected.privateClaims){
+   for(const claim of privateClaims){
     // Real durable claims are frozen objects with a positive task ID.
     // Never ignore a malformed object or evaluate a supplied getter: an
     // unidentified claim must not reach an irreversible PRE writer.
@@ -445,14 +457,16 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,optionalSupplementalReaderUnavailable=0;const outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
-   for(const claim of selected.privateClaims){
+   for(const claim of privateClaims){
     const horizon=claimHorizons.get(claim);
     if(horizon!==undefined&&horizon!==null)horizonCounts[horizon].claimed++;
    }
-   for(const claim of selected.privateClaims){
+   for(const claim of privateClaims){
     if(signal.aborted)break;
-    let r;try{r=await queue.preserve(claim)}catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
-    if(!validWorkerStatus(r?.status)||
+    let r;
+    try{r=snapshotWorkerReceipt(await queue.preserve(claim))}
+    catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
+    if(!validWorkerStatus(r?.status)||r.status==="LANE_RESULT_INVALID_NO_REPLAY"||
      (r?.scientificPreVerified===true)!==verifiedPreStatuses.has(r?.status)||
      (r?.queueAcknowledged===true&&r?.status!=="PRE_FRAGMENT_VERIFIED")||
      ((r?.queueAcknowledged===true||r?.t24WitnessVerified===true)&&r?.scientificPreVerified!==true))
