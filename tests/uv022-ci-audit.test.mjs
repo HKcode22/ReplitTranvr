@@ -20,6 +20,13 @@ test("C009: a genuine exact-head failure is not hidden by a queued peer",()=>{
  assert.equal(summarizeUv022CiRuns([run(3,a,"completed","success")],
   {headSha:a}).status,"EXACT_HEAD_ALL_OBSERVED_SUCCESS");
  assert.equal(summarizeUv022CiRuns([],{headSha:a}).status,"EXACT_HEAD_RUN_UNOBSERVED");
+ // Focused tests do not run complete-main or the authentic PG16 contract.
+ assert.equal(summarizeUv022CiRuns([run(4,a,"completed","success",
+  "UV022 focused offline CI")],{headSha:a}).status,
+  "EXACT_HEAD_PENDING_OR_PARTIAL");
+ assert.equal(summarizeUv022CiRuns([run(5,a,"completed","success"),
+  run(6,a,"completed","success","UV022 focused offline CI")],{headSha:a}).status,
+  "EXACT_HEAD_ALL_OBSERVED_SUCCESS");
 });
 test("C009: invalid statuses, run IDs and incomplete receipts are rejected",()=>{
  for(const r of [run(-1,a,"completed","success"),run(2,a,"queued","failure"),
