@@ -33,6 +33,48 @@ const routePublicationValid=x=>{
  }
  return true;
 };
+// Validate an opaque private signer handoff before the restricted publisher
+// pool is even constructed. Only existing proof/settlement schemas are used;
+// signature authenticity and custody remain the publisher's responsibility.
+const safeHandoffValue=(value,depth=0,stack=new Set())=>{
+ if(value===null||["string","number","boolean"].includes(typeof value))
+  return typeof value!=="number"||Number.isFinite(value);
+ if(depth>10||stack.has(value)||!Array.isArray(value)&&!plain(value))return false;
+ const keys=Reflect.ownKeys(value);
+ if(keys.length>256)return false;
+ stack.add(value);
+ for(const key of keys){
+  if(typeof key!=="string"||Array.isArray(value)&&key==="length")continue;
+  const d=Object.getOwnPropertyDescriptor(value,key);
+  if(!d||!d.enumerable||!Object.hasOwn(d,"value")||
+    !safeHandoffValue(d.value,depth+1,stack)){stack.delete(value);return false}
+ }
+ stack.delete(value);
+ return true;
+};
+const exactPrivate=(obj,keys)=>plain(obj)&&Reflect.ownKeys(obj).length===keys.length&&
+ keys.every(k=>Object.getOwnPropertyDescriptor(obj,k)?.enumerable===true)&&safeHandoffValue(obj);
+const validPrivateHandoff=(cfg,r)=>{
+ if(!plain(r))return false;
+ const key=cfg.family==="PRE_PROOF"?"privateProofs":"privateWires";
+ const descriptors=Object.getOwnPropertyDescriptors(r),own=Reflect.ownKeys(r);
+ if(own.some(k=>typeof k!=="string"||!Object.hasOwn(descriptors[k],"value")||
+   (k===key?descriptors[k].enumerable!==false:descriptors[k].enumerable!==true)))return false;
+ const itemCount=descriptors.issued?.value,secret=descriptors[key]?.value;
+ if(!Number.isSafeInteger(itemCount)||itemCount<0||itemCount>96||
+  !Array.isArray(secret)||secret.length!==itemCount||Reflect.ownKeys(secret).length!==itemCount+1)return false;
+ return secret.every((item,i)=>{
+  if(!Object.getOwnPropertyDescriptor(secret,String(i))?.enumerable)return false;
+  const keys=cfg.family==="PRE_PROOF"?["kind","permit","wire"]:
+   cfg.kind==="PRE_ATTESTATION"?["reference","member","wire"]:["reference","wire"];
+  if(!exactPrivate(item,keys)||!exactPrivate(item.wire,["payloadBase64","signatureBase64"])||
+   typeof item.wire.payloadBase64!=="string"||item.wire.payloadBase64.length<1||
+   item.wire.payloadBase64.length>22000||typeof item.wire.signatureBase64!=="string"||
+   item.wire.signatureBase64.length<1||item.wire.signatureBase64.length>256)return false;
+  return cfg.family==="PRE_PROOF"?item.kind==="PRE_PROOF"&&plain(item.permit):
+   plain(item.reference)&&(cfg.kind!=="PRE_ATTESTATION"||plain(item.member));
+ });
+};
 const signedExpected=cfg=>cfg.kind==="PRE_ATTESTATION"?"DETACHED_PRE_ATTESTATION_BATCH_NO_GO":"DETACHED_POST_SETTLEMENT_REVIEW_BATCH_NO_GO";
 const preProofStatuses=new Set(["PRE_REVIEW_SWEEP_COMPLETE","PRE_REVIEW_SWEEP_PARTIAL","NO_DUE_WORK",
  "PRE_REVIEW_STOPPED","PRE_REVIEW_HOLD","PRE_REVIEW_COMMISSIONING_UNAVAILABLE","PRE_REVIEW_ROSTER_UNAVAILABLE"]);
@@ -91,7 +133,7 @@ export async function executeUv022ScientificRoleStep({mode,port,issuerReceipt,ro
    const r=await port.run();
    // The publisher preflight and issuer completion use one exact validator,
    // so a malformed private handoff cannot be accepted on only one side.
-   need(validIssuer(cfg,r,limit),"ISSUER_RESULT");
+   need(validPrivateHandoff(cfg,r)&&validIssuer(cfg,r,limit),"ISSUER_RESULT");
    return r;
   }
   // The PRE publisher boundary repeats its issuer's exact validator. A
@@ -128,7 +170,7 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
  // Invalid bytes cannot consume a restricted DB connection or become an
  // oracle for which part of a malformed review passed database admission.
  if(!cfg.issuer&&cfg.family!=="ROUTE"){
-  need(validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
+  need(validPrivateHandoff(cfg,issuerReceipt)&&validIssuer(cfg,issuerReceipt,limit),"HANDOFF_RESULT");
   // Zero-work PRE proof receipts and any non-publishable detached HOLD are
   // resolved without opening the independent publisher/readback roles.
   // The existing tick logic still supplies the exact sanitized disposition.

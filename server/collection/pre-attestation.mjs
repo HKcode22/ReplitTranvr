@@ -81,8 +81,7 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
    if(!supplementalReader)return null;
    const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
     manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
-    cutoffUtc:iso(checked.cutoff),sourceExpiresAtUtc:iso(db(z.source_expires_at_utc)),
-    reviewedAsOfUtc:iso(proof.validFromMs)});
+    cutoffUtc:iso(checked.cutoff)});
    const wanted=[...proof.reviewedSupplementalFields];
    try{
     const got=await supplementalReader({claim,permit:structuredClone(p),fieldNames:wanted,signal});

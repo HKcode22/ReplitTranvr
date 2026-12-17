@@ -202,3 +202,36 @@ test("F048: role-local POST publisher shutdown preserves partial immutable publi
  assert.equal(r.insertAttempts,1);
  assert.deepEqual(counts(),{closed:1,calls:1});
 });
+
+test("F048/S019: malformed signed POST handoff is refused before any publisher role opens",async()=>{
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ let opened=0,accessors=0;
+ const base={env:{},actualCodeSha:"a".repeat(40),mode:"PUBLISH_DETACHED_SETTLEMENT",input:{},
+  limit:3,signal:sig(),ownerAdmission:async()=>{opened++;throw Error("forbidden protected checkout")}};
+ const badWire={reference:{runDayIndex:14,reference:{id:"opaque"}},wire:{}};
+ Object.defineProperty(badWire.wire,"payloadBase64",{enumerable:true,get(){accessors++;return "malicious"}});
+ badWire.wire.signatureBase64="sig";
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...base,issuerReceipt:issued("POST_REVIEW",[badWire])}),/HANDOFF_RESULT/);
+ assert.equal(accessors,0);assert.equal(opened,0);
+ const nested={reference:{runDayIndex:14,reference:{}},wire:{payloadBase64:"w",signatureBase64:"sig"}};
+ Object.defineProperty(nested.reference.reference,"rowId",{enumerable:true,get(){accessors++;return "leaked"}});
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...base,issuerReceipt:issued("POST_REVIEW",[nested])}),/HANDOFF_RESULT/);
+ assert.equal(accessors,0);assert.equal(opened,0);
+ const valid=issued("POST_REVIEW",[wire(1)]);
+ const edited=Object.defineProperty({...valid},"privateWires",{enumerable:false,get(){accessors++;return [wire(1)]}});
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...base,issuerReceipt:edited}),/HANDOFF_RESULT/);
+ assert.equal(accessors,0);assert.equal(opened,0);
+ const extra={...wire(1),internalCredentials:"must-not-leak"};
+ await assert.rejects(runUv022ProtectedScientificRoleStep({...base,issuerReceipt:issued("POST_REVIEW",[extra])}),/HANDOFF_RESULT/);
+ assert.equal(opened,0);
+});
+test("F026/F048: malformed PRE proof handoff cannot open a restricted publisher",async()=>{
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ let opened=0;const fake={kind:"PRE_PROOF",permit:{flightInstanceId:"opaque"},wire:{payloadBase64:"test",signatureBase64:"test"}};
+ const altered={...fake,wire:{...fake.wire,extra:"foreign"}};
+ const receipts=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,
+  unverified:0,rejected:0,providerCalls:0,databaseWrites:0},"privateProofs",{value:[altered]});
+ await assert.rejects(runUv022ProtectedScientificRoleStep({env:{},actualCodeSha:"a".repeat(40),mode:"PUBLISH_PRE_PROOF",
+  input:{},issuerReceipt:receipts,limit:2,signal:sig(),ownerAdmission:async()=>{opened++;throw Error("must not open")}}),/HANDOFF_RESULT/);
+ assert.equal(opened,0);
+});
