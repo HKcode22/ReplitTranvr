@@ -241,7 +241,7 @@ mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- serve
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then
