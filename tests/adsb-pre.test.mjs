@@ -97,6 +97,35 @@ test("F026/S005/S014: an optional reader cannot expand authorized PRE field sele
  assert.equal(called,0,"malformed feature selection fails before calling a reader");
 });
 
+test("F026/S005/S014: preserve sound optional PRE fields while refusing malformed or conflicting sibling fields",async()=>{
+ let getterCalls=0;
+ const corrupted={field:"prior_airport_departure_delay_median_minutes"};
+ Object.defineProperty(corrupted,"value",{enumerable:true,get(){getterCalls++;throw Error("forbidden getter")}});
+ const read=composeReviewedPreSupplementalReaders({readHistory:async()=>[
+  {field:"prior_route_departure_delay_median_minutes",value:3},
+  corrupted,
+  {field:"airport_congestion_1h",value:0}
+ ]});
+ const signal=new AbortController().signal;
+ const wanted=["prior_route_departure_delay_median_minutes",
+  "prior_airport_departure_delay_median_minutes","airport_congestion_1h"];
+ const result=await read({fieldNames:wanted,signal});
+ assert.deepEqual(result.map(x=>[x.field,x.value]),[
+  ["prior_route_departure_delay_median_minutes",3],["airport_congestion_1h",0]
+ ]);
+ assert.equal(result.unavailableSources,1);
+ assert.equal(getterCalls,0);
+ assert.ok(result.every(Object.isFrozen));
+ const duplicate=composeReviewedPreSupplementalReaders({readHistory:async()=>[
+  {field:"prior_route_departure_delay_median_minutes",value:3},
+  {field:"airport_congestion_1h",value:0},
+  {field:"prior_route_departure_delay_median_minutes",value:5}
+ ]});
+ const conflicting=await duplicate({fieldNames:wanted,signal});
+ assert.deepEqual(conflicting.map(x=>x.field),["airport_congestion_1h"]);
+ assert.equal(conflicting.unavailableSources,1);
+});
+
 test("mixed NOAA+ADSB rejects duplicate fields without dropping independent source",async()=>{
  const reader=composeReviewedPreSupplementalReaders({
   readWeather:async()=>[{field:"origin_metar_wind_kt",value:12}],
