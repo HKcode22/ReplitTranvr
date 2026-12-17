@@ -554,12 +554,16 @@ test("S040: clean primary readback enables private expiry only after the primary
  const out=await runCollectorLanes({signal:stop.signal,
   wait:ms=>ms===100?privateStarted:Promise.resolve(),
   lanes:{
-   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryTicks++;if(primaryTicks===1)await primaryGate;return full}},
+   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryTicks++;
+    if(primaryTicks===1){await primaryGate;seen.push("primary");}
+    return full
+   }},
    PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;seen.push("private");markPrivateStarted();return full}},
    PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
   },
   report:(name,v)=>{
-   if(name==="PRIMARY_RETENTION"&&v.status==="NO_DUE_WORK")seen.push("primary");
+   // Primary's actual completed source-backed readback, not async report
+   // delivery, determines whether PRIVATE may enter its bounded mutation.
    if(name==="PRIVATE_RETENTION"&&v.status==="NO_DUE_WORK")stop.abort();
   }});
  assert.equal(privateCalls,1);
