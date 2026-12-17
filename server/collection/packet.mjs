@@ -554,6 +554,16 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  // concentration only in development splits, keeping exact day identity
  // private and the six held-out test-day feature/label counts sealed.
  const developmentT6DayCounts={train:new Map(),validation:new Map()};
+ // A labeled retained T6 member is not a random sample of the prospective
+ // eligible population. Compare feature presence in T6 rows with and without
+ // an independently verified conditional envelope, for development only.
+ const developmentT6Selection=Object.fromEntries(["train","validation"].map(split=>
+  [split,{withConditionalEnvelope:0,withoutConditionalEnvelope:0,
+   features:Object.fromEntries(policy.contract.features.map(f=>[f.name,{
+    observedWithEnvelope:0,missingWithEnvelope:0,
+    observedWithoutEnvelope:0,missingWithoutEnvelope:0
+   }]))}]));
+
  // These are observed retained day buckets, not an eligible denominator
  // or proof that each signed day produced a usable scientific observation.
  // Preserve the original 20/5/6 chronological split in one bounded audit.
@@ -576,6 +586,13 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
    day.retained++;
    if(targets.has(id))day.conditional++;
    days.set(row.cohortBucket,day);
+   const selection=developmentT6Selection[row.split],labeled=targets.has(id);
+   if(labeled)selection.withConditionalEnvelope++;else selection.withoutConditionalEnvelope++;
+   for(const f of policy.contract.features){
+    const key=(row.missingness[f.name]?"missing":"observed")+
+     (labeled?"WithEnvelope":"WithoutEnvelope");
+    selection.features[f.name][key]++;
+   }
   }
   if(row.split!=="test")for(const f of policy.contract.features){
    const condition=row.missingness[f.name]?"missing":"observed";
@@ -617,6 +634,29 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
   need(n===developmentT6Count,"RESEARCH_QA_T6_FEATURE_ACCOUNTING");
   row.observedFractionOfRetainedT6=n?row.observed/n:null;
  }
+ const developmentT6MissingnessByConditionalAvailability=Object.fromEntries(["train","validation"].map(split=>{
+  const v=developmentT6Selection[split],
+   retained=retainedT6ConditionalCoverage[split];
+  need(v.withConditionalEnvelope===retained.settledConditionalEnvelopes&&
+   v.withoutConditionalEnvelope===retained.retainedT6WithoutEnvelope,
+   "RESEARCH_QA_T6_SELECTION_COUNT");
+  const features=Object.fromEntries(Object.entries(v.features).map(([name,counts])=>{
+   need(counts.observedWithEnvelope+counts.missingWithEnvelope===v.withConditionalEnvelope&&
+    counts.observedWithoutEnvelope+counts.missingWithoutEnvelope===v.withoutConditionalEnvelope,
+    "RESEARCH_QA_T6_SELECTION_FEATURE_COUNT");
+   return [name,{...counts,
+    observedFractionWithEnvelope:v.withConditionalEnvelope?
+     counts.observedWithEnvelope/v.withConditionalEnvelope:null,
+    observedFractionWithoutEnvelope:v.withoutConditionalEnvelope?
+     counts.observedWithoutEnvelope/v.withoutConditionalEnvelope:null}];
+  }));
+  return [split,{withConditionalEnvelope:v.withConditionalEnvelope,
+   withoutConditionalEnvelope:v.withoutConditionalEnvelope,features,
+   prospectiveMemberDenominatorKnown:false,
+   conditionalEnvelopeIsNotPhysicalGateOut:true,
+   selectionBiasCausalityEstablished:false,
+   dayClusterAdjusted:false}];
+ }));
  const developmentObservedTargetWilson95=Object.fromEntries(["train","validation"].map(split=>{
   const y=developmentConditionalTargetBalance[split],observed=y.observedZero+y.observedOne;
   need(observed===retainedT6ConditionalCoverage[split].settledConditionalEnvelopes,
@@ -655,6 +695,7 @@ export function auditCanonicalResearch({policy,fragments,bundles,conditionalPoli
  return freeze({status:rows.size?"P7_QA_STRUCTURAL_ONLY_NO_GO":"P7_QA_EMPTY_NO_GO",groups:groups.size,uniquePreRows:rows.size,uniqueConditionalBundles:bundlePackets.size,conditionalEnvelopeRows:targets.size,withoutConditionalEnvelope:rows.size-targets.size,physicalGateOutLabels:0,duplicateFragments,duplicateBundles,splits,developmentFeatureMissingness,developmentT6FeatureAvailability,
  retainedT6ConditionalCoverage,developmentConditionalTargetBalance,
  developmentObservedTargetWilson95,developmentT6DayConcentration,
+ developmentT6MissingnessByConditionalAvailability,
  wilson95IsClusterAware:false,
  prospectiveMemberDenominatorKnown:false,
  conditionallyLabeledIsNotPhysicalGateOut:true,

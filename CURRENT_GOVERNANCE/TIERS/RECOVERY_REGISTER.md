@@ -1827,3 +1827,7 @@ UV022 SOURCE now snapshots owner-supplied external capabilities and their reserv
 ### December 16 Pacific — F010/F026/F029 P7-0 day-cluster concentration audit
 
 The existing `auditCanonicalResearch` now aggregates original 20/5 chronological development-day buckets for T−6h rows and conditional target presence without returning dates, group IDs or any held-out test-day distribution. It distinguishes retained row counts from distinct study-day representation and exposes per-split maximum one-day T6 share/median per-day rows as descriptive imbalance indicators. The retained-row Wilson95 remains explicitly non-cluster-adjusted; no model acceptance or prospective coverage is claimed. P7-1 immutable eligible dataset still requires actual authenticated identity, retention, rights and target evidence.
+
+### December 16 Pacific — F010/F026/F029 train/validation T6 label-selection missingness
+
+P7-0 now exposes development-only per-field observed/missing counts and fractions stratified by conditional envelope availability, with exact retained T−6h row denominator reconciliation. This quantifies how the existing label-available subset differs from retained T−6h observations without a target, without exposing sealed test features/labels or assuming that selection is random. P7-1 real independently eligible training remains ENG_OPEN until authentic source, rights, PRE, POST, physical label where applicable, storage and immutable release proof are demonstrated.

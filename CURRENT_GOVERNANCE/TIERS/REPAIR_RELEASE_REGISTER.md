@@ -628,3 +628,7 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 ### December 16 Pacific — UV022 F010/F026/F029 retained T6 scientific coverage batch
 
 `server/collection/packet.mjs`: add development-only T−6h cohort-day coverage and largest-day concentration, median retained T6 rows per represented day, and day-level conditional-envelope coverage; enforce internal row/day accounting without changing source rights, Packet B schema or categorical targets. `tests/research-qa.test.mjs`: prove two T6 members in one training day plus one on another day, associated witnessed T24 (not double counted), unchanged development counts when a held-out test bundle target is changed and zero-data null denominators. Training eligibility, prospective yield, physical label and cluster-adjusted interval remain unverified.
+
+### December 16 Pacific — UV022 F010/F026/F029 conditional-label selection QA
+
+`server/collection/packet.mjs`: development-only retained T−6h feature-missingness by conditional-envelope presence; internal accounting proves labeled/unlabeled partitions and all field denominators without inspecting outcome values or held-out test distribution. `tests/research-qa.test.mjs`: synthetic observed/degraded peer rows with intentionally unequal label availability, no-data null fractions and changed sealed test label invariant. Status remains offline structural QA, not production scientific acceptance, physical label or training release. Exact-head full CI/PG16 verification required.

@@ -671,3 +671,7 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 16 Pacific — F010/F026/F029 day-cluster independence risk
 
 **Mechanism:** high retained T−6h row count can be dominated by one original parent study day; row-based Wilson uncertainty does not establish independent day-cluster replication, and optional T−24/T−90 rows would inflate the leading T−6 sample if counted indiscriminately. **Correction:** compute and validate T6-only development cohort-day concentration in the existing Packet B research QA, without using the sealed test partition or exposing identities. This is observational QA, not a new hard admission restriction, physical gate-out qualification or claim about the past study's actual counts.
+
+### December 16 Pacific — F010/F026/F029 conditional-label selection and missing-not-at-random concern
+
+**Mechanism:** training only on retained T−6h rows with a settled conditional target may overrepresent flights whose optional features, source paths or operator processes were more likely to complete. Day count and row-level feature coverage alone can hide that difference. **Implemented check:** within train/validation only, count feature availability separately with versus without authenticated conditional envelopes and compute nondivergent bounded fractions. No claim of causality, population denominator, physical gate-out evidence, cluster independence or test-set calibration follows from this descriptive comparison.

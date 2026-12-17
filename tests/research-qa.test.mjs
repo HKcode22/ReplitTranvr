@@ -306,3 +306,36 @@ test("F010/F026/F029 P7-0: T6 day concentration exposes cluster imbalance withou
  assert.equal(noData.developmentT6DayConcentration.train.maxSingleDayFractionOfRetainedT6,null);
  assert.equal(noData.developmentT6DayConcentration.train.medianT6RowsPerRepresentedT6Day,null);
 });
+
+test("F010/F026/F029 P7-0: feature missingness differs for retained labeled versus unlabeled T6 without leaking test",()=>{
+ const observed=frag(20),unlabeled=stored(buildCanonicalPreFragment(
+  policy,scope("T-6h",19),[]),randomUUID());
+ const validation=frag(21),sealed=frag(26);
+ const fragments=[observed,unlabeled,validation,sealed];
+ const q=audit(fragments,[solo(observed,1),solo(validation,0)]);
+ const train=q.developmentT6MissingnessByConditionalAvailability.train;
+ assert.equal(train.withConditionalEnvelope,1);
+ assert.equal(train.withoutConditionalEnvelope,1);
+ assert.deepEqual(train.features.dep_delta,{
+  observedWithEnvelope:1,missingWithEnvelope:0,
+  observedWithoutEnvelope:0,missingWithoutEnvelope:1,
+  observedFractionWithEnvelope:1,observedFractionWithoutEnvelope:0
+ });
+ assert.equal(train.features.wind_band.observedFractionWithEnvelope,0);
+ assert.equal(train.features.wind_band.observedFractionWithoutEnvelope,0);
+ assert.equal(train.selectionBiasCausalityEstablished,false);
+ assert.equal(train.prospectiveMemberDenominatorKnown,false);
+ assert.equal(train.conditionalEnvelopeIsNotPhysicalGateOut,true);
+ assert.equal(train.dayClusterAdjusted,false);
+ const alteredHeldOut=audit(fragments,[solo(observed,1),solo(validation,0),solo(sealed,1)]);
+ assert.deepEqual(q.developmentT6MissingnessByConditionalAvailability,
+  alteredHeldOut.developmentT6MissingnessByConditionalAvailability);
+ assert.equal(q.testTargetDistributionExposed,false);
+ assert.equal(q.testFeatureDistributionExposed,false);
+ assert.ok(!JSON.stringify(q).includes(sealed.groupId));
+ const empty=audit();
+ assert.equal(empty.developmentT6MissingnessByConditionalAvailability.train.
+  features.dep_delta.observedFractionWithEnvelope,null);
+ assert.equal(empty.developmentT6MissingnessByConditionalAvailability.train.
+  features.dep_delta.observedFractionWithoutEnvelope,null);
+});
