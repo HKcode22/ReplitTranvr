@@ -395,6 +395,11 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      if(seen.has(e.packetSha256))return false;
      seen.add(e.packetSha256);return true;
     });
+    // An identical already-selected page has no new signed task. Avoid a
+    // redundant queue checkout while still letting the next reviewed
+    // horizon/shard be examined once in this wake.
+    if(!entries.length)return {status:"NO_DUE_WORK",selected:0,claimed:0,
+     processed:0,verified:0,providerCalls:0};
    }
    // A claim adapter can lose its acknowledgement after committing a lease.
    // Never treat that exception, or a malformed claim result, as an
