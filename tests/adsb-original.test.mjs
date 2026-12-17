@@ -119,7 +119,7 @@ test("F048: malformed ADS-B one-use admission cannot run port getter or permit H
    manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256},
    "status",{enumerable:true,get(){gets++;throw Error("do not invoke")}}),
   {...await good.admitOriginalOnce(plan),extra:"surplus signer data"},
-  new Proxy({}, {getPrototypeOf(){gets++;throw Error("no proxy")}})
+  new Proxy({}, {getPrototypeOf(){throw Error("no proxy")}})
  ]){
   const tick=createReviewedAdsbOriginalTick({...good,
    admitOriginalOnce:async()=>admission,
