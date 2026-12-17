@@ -9,7 +9,7 @@ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
  manifestSha256:h("manifest"),rightsSha256:h("rights"),
  requestSha256:h("signed due METAR source original")};
 const base={authenticateReviewedPlan:async p=>p.sourceKind==="NOAA_METAR",
- admitOriginalOnce:async p=>({status:"ADMITTED_ONE_GET",requestSha256:p.requestSha256}),
+ admitOriginalOnce:async p=>({status:"ADMITTED_ONE_GET",requestSha256:p.requestSha256,manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256}),
  signal:new AbortController().signal};
 test("F026/S019: existing WEATHER lane verifies one reviewed METAR original, without payload in operator report",async()=>{
  const bytes=Buffer.from(JSON.stringify([{icaoId:"WSSS",metarType:"METAR",
@@ -103,7 +103,7 @@ test("F026/F048/S014: empty NOAA 200 is retained with exact custody but is scien
     return new Response(bytes,{status:200});
    },
    persistExactOriginal:async({plan:admitted,responseBytes,responseSha256,fetchedAtUtc})=>{
-    writes++;assert.equal(admitted,chosen);assert.deepEqual(responseBytes,bytes);
+    writes++;assert.notStrictEqual(admitted,chosen);assert.equal(admitted.requestSha256,chosen.requestSha256);assert.equal(admitted.manifestSha256,chosen.manifestSha256);assert.equal(admitted.rightsSha256,chosen.rightsSha256);assert.deepEqual(responseBytes,bytes);
     stored={responseSha256,fetchedAtUtc};
     if(sourceKind==="NOAA_TAF")throw Error("lost commit acknowledgement");
     return {committed:true};
