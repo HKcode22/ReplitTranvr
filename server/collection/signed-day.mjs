@@ -928,29 +928,55 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
 // digest. Keep verified days independent: a failed or clock-regressed day
 // cannot erase unrelated eligible peers, while a duplicate physical identity
 // cannot silently select a first-match original. This is read-only.
+// A malformed peer does not undo another authenticated original from the
+// same signed day. Copy *own descriptor values*; an accessor cannot execute
+// or retarget a paid one-use source binding after the independent day read.
+const sourcePageChild=x=>{
+ try{
+  if(!x||typeof x!=="object"||Array.isArray(x)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(x)))return null;
+  const names=["opportunityId","binding","maxResponseAndPersistSeconds","reviewNotAfterMs"];
+  const d=Object.getOwnPropertyDescriptors(x);
+  if(Reflect.ownKeys(d).length!==names.length||!names.every(k=>
+   d[k]?.enumerable===true&&Object.hasOwn(d[k],"value")))return null;
+  const id=d.opportunityId.value,b=d.binding.value;
+  if(!sha(id)||!b||typeof b!=="object"||Array.isArray(b))return null;
+  const pin=Object.getOwnPropertyDescriptor(b,"physicalRequestSha256");
+  if(!pin||!Object.hasOwn(pin,"value")||pin.value!==id)return null;
+  if(!int(d.maxResponseAndPersistSeconds.value,1,600)||
+   !Number.isSafeInteger(d.reviewNotAfterMs.value))return null;
+  return Object.freeze(Object.fromEntries(names.map(k=>[k,d[k].value])));
+ }catch{return null}
+};
 export function reconcileAuthenticatedSourcePages(results,initialClockUtc){
- need(Array.isArray(results)&&typeof initialClockUtc==="string","SOURCE_PAGE_SCOPE");
+ need(Array.isArray(results)&&results.length<=96&&typeof initialClockUtc==="string","SOURCE_PAGE_SCOPE");
  const earliest=utc(initialClockUtc),verified=new Map(),ambiguous=new Set();
- let observedMs=earliest,unavailableDays=0,heldShards=0,conflicts=0;
+ let observedMs=earliest,unavailableDays=0,heldShards=0,conflicts=0,rejectedMembers=0;
  for(const page of results){
-  const v=page?.status==="fulfilled"?page.value:null;
-  if(v?.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"){unavailableDays++;continue}
-  let at;
-  try{at=utc(v.observedDbClockUtc)}catch{unavailableDays++;continue}
-  if(at<earliest||!Array.isArray(v.privateEntries)||v.privateEntries.some(x=>!sha(x?.opportunityId)||x?.binding?.physicalRequestSha256!==x.opportunityId)){
-   unavailableDays++;continue;
-  }
+  let v,at,entries;
+  try{
+   v=page?.status==="fulfilled"?page.value:null;
+   if(v?.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"||
+    !Array.isArray(v.privateEntries)||v.privateEntries.length>96||
+    !int(v.heldShards,0,96)||!int(v.conflictingMembers,0,96)||
+    !int(v.rejected??0,0,96))throw Error("SOURCE_PAGE_SHAPE");
+   at=utc(v.observedDbClockUtc);
+   if(at<earliest)throw Error("SOURCE_PAGE_CLOCK");
+   entries=Array.from(v.privateEntries,sourcePageChild);
+  }catch{unavailableDays++;continue}
   observedMs=Math.max(observedMs,at);
   heldShards+=v.heldShards;
   conflicts+=v.conflictingMembers;
-  for(const x of v.privateEntries){
+  rejectedMembers+=v.rejected??0;
+  for(const x of entries){
+   if(!x){rejectedMembers++;continue}
    const key=x.opportunityId;
    if(ambiguous.has(key))continue;
    if(verified.has(key)){verified.delete(key);ambiguous.add(key);conflicts++;continue}
    verified.set(key,x);
   }
  }
- return {verified,observedMs,unavailableDays,heldShards,conflicts};
+ return {verified,observedMs,unavailableDays,heldShards,conflicts,rejectedMembers};
 }
 
 // Existing V0106 immutable signed-review transport: common exact custody
