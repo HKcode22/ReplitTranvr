@@ -497,3 +497,21 @@ test("F048/C009: protected role owner cannot change credentials or code scope du
  const run=spawnSync(process.execPath,["--input-type=module","-e",source],{encoding:"utf8",env:{PATH:process.env.PATH,HOME:process.env.HOME}});
  assert.equal(run.status,0,run.stderr);
 });
+
+test("S019/F026/C009: existing scheduled PRE owner allows optional NOAA/ADSB but not paid SOURCE/POST",()=>{
+ const sha="a".repeat(40),base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+  GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"schedule",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49900123456",GITHUB_SHA:sha,
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+ assert.equal(protectedOneWakeHostApproved(base,sha,{weather:{},adsb:{},pre:{}}),true);
+ for(const denied of [{source:{}},{post:{}},{postRecovery:{}},{postSettlement:{}},{retention:{primary:{}}},{preAttestation:{}}])
+  assert.equal(protectedOneWakeHostApproved(base,sha,{adsb:{},...denied}),false);
+ const paid={...base,GITHUB_EVENT_NAME:"workflow_dispatch",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main"};
+ assert.equal(protectedOneWakeHostApproved(paid,sha,{adsb:{}}),false);
+ assert.equal(protectedOneWakeHostApproved(paid,sha,{weather:{}}),false);
+ for(const invalid of [{GITHUB_RUN_ATTEMPT:"2"},{GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart"},
+   {GITHUB_EVENT_NAME:"pull_request"},{DATABASE_URL:"postgres://admin@forbidden/neondb"}])
+  assert.equal(protectedOneWakeHostApproved({...base,...invalid},sha,{weather:{}}),false);
+});

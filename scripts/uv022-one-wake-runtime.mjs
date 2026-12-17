@@ -17,7 +17,7 @@ const ownerWorkflows=Object.freeze({
  // give them a broader due-query scanner merely because the host matches.
  // Signers/publishers use separate projected role processes below.
  "phase5-one-signed-day-source-child-dispatch.yml":Object.freeze({events:["workflow_dispatch"],lanes:["prepare","pre"]}),
- "phase5-cd-github-bounded-pre-tick.yml":Object.freeze({events:["schedule","workflow_dispatch"],lanes:["prepare","pre"]}),
+ "phase5-cd-github-bounded-pre-tick.yml":Object.freeze({events:["schedule","workflow_dispatch"],lanes:["prepare","pre","weather","adsb"]}),
  "phase5-one-signed-future-post-v0083-main-manual.yml":Object.freeze({events:["workflow_dispatch"],lanes:["postReview","postRecovery","postSettlement"]}),
  "phase6-stored-post-recovery-no-provider.yml":Object.freeze({events:["workflow_run","workflow_dispatch"],lanes:["postReview","postRecovery","postSettlement"]})
 });
