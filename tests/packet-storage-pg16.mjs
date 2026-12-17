@@ -98,8 +98,8 @@ try{
  const preserved=await auditRetainedResearch({...jointArgs,bundleReader:unavailableBundle});
  assert.equal(failedBundleOpens,1);
  assert.equal(preserved.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");
- assert.equal(preserved.readbackFragments,2);assert.equal(preserved.missingBundles,1);
- assert.equal(preserved.bundleReadbackUnverified,true);
+ assert.equal(preserved.readbackFragments,2);assert.equal(preserved.missingBundles,0);
+ assert.equal(preserved.unverifiedBundlePins,1);assert.equal(preserved.bundleReadbackUnverified,true);
  assert.equal(preserved.conditionalEnvelopeRows,0);
  assert.equal(preserved.uniquePreRows,2);
  assert.equal(preserved.storageReadbackVerified,false);
@@ -127,6 +127,16 @@ try{
  }};
  await assert.rejects(auditRetainedResearch({...jointArgs,fragmentReader:cancellingFragments,bundleReader:{connect:async()=>{cancelledBundleOpens++;return reader.connect()}},signal:auditStop.signal}),/RESEARCH_INVENTORY_FRAGMENT_HOLD/);
  assert.equal(cancelledBundleOpens,0);
+ // Real restricted readback with the other role's catalog unavailable.
+ const onlyBundles=await auditRetainedResearch({...jointArgs,assertFragmentCommissioned:async()=>false});
+ assert.equal(onlyBundles.readbackFragments,0);assert.equal(onlyBundles.unverifiedFragmentPins,2);
+ assert.equal(onlyBundles.missingFragments,0);assert.equal(onlyBundles.readbackBundles,1);
+ assert.equal(onlyBundles.storageReadbackVerified,false);
+ const onlyFragments=await auditRetainedResearch({...jointArgs,assertBundleCommissioned:async()=>false});
+ assert.equal(onlyFragments.readbackFragments,2);assert.equal(onlyFragments.unverifiedBundlePins,1);
+ assert.equal(onlyFragments.missingBundles,0);assert.equal(onlyFragments.storageReadbackVerified,false);
+ await assert.rejects(auditRetainedResearch({...jointArgs,assertFragmentCommissioned:async()=>false,assertBundleCommissioned:async()=>false}),/RESEARCH_READBACK_ADMISSION/);
+ console.log("UV022_AUTHENTIC_P7_INDEPENDENT_READ_ROLE_COMMISSIONING_NO_PROVIDER_PASS");
  console.log("UV022_AUTHENTIC_P7_JOINT_RETAINED_INVENTORY_PARTIAL_NO_SOURCE_NO_PROVIDER_PASS");
  const read=(await db.query("SELECT bundle_sha256,payload_bytes,row_count FROM phase7_private.derived_release_bundle_v39 WHERE packet_id=$1",[group])).rows[0];assert.equal(read.bundle_sha256,h(read.payload_bytes));assert.equal(read.payload_bytes.toString(),x.bytes);assert.equal(read.row_count,2);
  const bad=structuredClone(x.bundle);bad.packet.packetId=randomUUID();bad.conditional.rows[0].value=2;const bytes=Buffer.from(JSON.stringify(bad));
