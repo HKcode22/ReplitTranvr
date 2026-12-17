@@ -44,7 +44,8 @@ const safeHandoffValue=(value,depth=0,stack=new Set())=>{
  if(keys.length>256)return false;
  stack.add(value);
  for(const key of keys){
-  if(typeof key!=="string"||Array.isArray(value)&&key==="length")continue;
+  if(typeof key!=="string"){stack.delete(value);return false}
+  if(Array.isArray(value)&&key==="length")continue;
   const d=Object.getOwnPropertyDescriptor(value,key);
   if(!d||!d.enumerable||!Object.hasOwn(d,"value")||
     !safeHandoffValue(d.value,depth+1,stack)){stack.delete(value);return false}

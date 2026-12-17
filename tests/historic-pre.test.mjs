@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {compileReviewedHistoricPreReceipt} from "../server/collection/historic-pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "../server/collection/adsb-pre.mjs";
-import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
+import {selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const iso=x=>new Date(x).toISOString(),native="2026-12-20T12:00:00.000Z",cutoff="2026-12-20T06:00:00.000Z",issue="2026-12-20T05:55:00.000Z",early="2026-12-20T05:00:00.000Z";
 const base={originIcao:"WSSS",destinationIcao:"YSSY",observedAtUtc:early,publishedAtUtc:early,availableAtUtc:early,validFromUtc:early,validToUtc:null,evidenceSha256:h("reviewed source")};
@@ -51,4 +51,28 @@ test("F026/S005: origin-only aggregates survive missing route and the wrong inbo
  assert.equal(selected.features.find(x=>x.featureName===airport.field).value,8);
  assert.equal(selected.features.find(x=>x.featureName===congestion.field).value,0);
  assert.equal(selected.features.find(x=>x.featureName===route.field).value,null);
+});
+
+test("F026/S014: a changed sibling historical receipt cannot invalidate an independent unchanged signed field",()=>{
+ const a=compileReviewedHistoricPreReceipt(make([route,airport])).observations.find(x=>x.field===route.field);
+ const b=compileReviewedHistoricPreReceipt(make([route,airport,congestion])).observations.find(x=>x.field===route.field);
+ assert.notEqual(make([route,airport]).reviewedHistorySha256,make([route,airport,congestion]).reviewedHistorySha256);
+ assert.equal(a.sourceRecordId,b.sourceRecordId);
+ const c=compileReviewedHistoricPreReceipt({...make([route,airport]),reviewedHistoryPolicySha256:h("successor policy")}).observations.find(x=>x.field===route.field);
+ assert.notEqual(c.sourceRecordId,a.sourceRecordId);
+ const changed=compileReviewedHistoricPreReceipt(make([{...route,value:20},airport])).observations.find(x=>x.field===route.field);
+ assert.equal(a.sourceRecordId,changed.sourceRecordId);
+ const feature=x=>({featureName:x.field,value:x.value,source:x.source,sourceVersion:x.sourceRecordId,informationAvailableAt:new Date(x.availableAtUtc)});
+ assert.notEqual(selectedPreFeatureDigest(feature(a)),selectedPreFeatureDigest(feature(changed)));
+});
+test("F026/Amendment E: reviewed same-tail planned buffer permits the approved 72-hour horizon, not an actual gate-out target",()=>{
+ const prior=hours=>iso(Date.parse(native)-hours*3600000);
+ const candidate=hours=>({...turn,observedAtUtc:prior(hours),inboundGateInUtc:prior(hours),
+  inboundGateInAvailableAtUtc:prior(hours)});
+ const fifty=compileReviewedHistoricPreReceipt(make([candidate(50)]));
+ assert.equal(fifty.observations[0].value,3000);assert.equal(fifty.physicalLabelQualified,false);
+ const seventyTwo=compileReviewedHistoricPreReceipt(make([candidate(72)]));
+ assert.equal(seventyTwo.observations[0].value,4320);
+ const tooOld=compileReviewedHistoricPreReceipt(make([candidate(73)]));
+ assert.deepEqual(tooOld.observations,[]);
 });

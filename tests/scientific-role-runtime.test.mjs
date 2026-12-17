@@ -235,3 +235,14 @@ test("F026/F048: malformed PRE proof handoff cannot open a restricted publisher"
   input:{},issuerReceipt:receipts,limit:2,signal:sig(),ownerAdmission:async()=>{opened++;throw Error("must not open")}}),/HANDOFF_RESULT/);
  assert.equal(opened,0);
 });
+
+test("F048/C009: symbol-keyed scientific handoff cannot reach a publisher role",async()=>{
+ const {runUv022ProtectedScientificRoleStep}=await import("../scripts/uv022-scientific-role-runtime.mjs");
+ const item=wire(9),symbol=Symbol("hidden credentials");
+ item.reference[symbol]="forbidden";
+ let opened=0;
+ await assert.rejects(runUv022ProtectedScientificRoleStep({env:{},actualCodeSha:"a".repeat(40),mode:"PUBLISH_DETACHED_SETTLEMENT",
+  input:{},issuerReceipt:issued("POST_REVIEW",[item]),limit:2,signal:sig(),
+  ownerAdmission:async()=>{opened++;throw Error("publisher must not open")}}),/HANDOFF_RESULT/);
+ assert.equal(opened,0);
+});

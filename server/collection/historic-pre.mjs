@@ -28,7 +28,9 @@ function compileEntry(row,r,issue){
   // event or a label. No raw tail, flight number or source bytes in output.
   if(![row.incomingLegSha256,row.outgoingLegSha256,row.physicalTailLinkSha256].every(sha)||row.incomingLegSha256===row.outgoingLegSha256||row.inboundDestinationIcao!==r.originIcao||!times.every(finite)||inGate!==obs||inGate>inAvailable||Math.max(inAvailable,outAvailable,inTail,outTail)>avail||outGate!==clock(r.selectedNativeTUtc))return null;
   value=(outGate-inGate)/60000;
-  if(value<0||value>2880)return null;
+  // The approved same-tail candidate horizon is 72 hours; older actual
+  // inbound events remain missing rather than an invented turnaround.
+  if(value<0||value>4320)return null;
  }else{
   value=row.value;
   if(!finite(value)||!Number.isSafeInteger(row.supportCount)||row.supportCount<0||row.coverageComplete!==true)return null;
@@ -37,7 +39,11 @@ function compileEntry(row,r,issue){
   if(medians.has(row.field)?row.supportCount<5||value< -1440||value>2880:
    !Number.isSafeInteger(value)||value<0||value>100000||row.supportCount<value)return null;
  }
- return Object.freeze({memberKey:r.memberKey,field:row.field,value,source:"REVIEWED_HISTORIC_CONTEXT",sourceRecordId:hash(JSON.stringify([r.reviewedHistorySha256,row.evidenceSha256,row.field])),observedAtUtc:row.observedAtUtc,availableAtUtc:row.availableAtUtc,validFromUtc:row.validFromUtc,validToUtc:row.validToUtc,airportIcao:row.originIcao,destinationIcao:row.destinationIcao,reviewedHistorySha256:r.reviewedHistorySha256,rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW"});
+ return Object.freeze({memberKey:r.memberKey,field:row.field,value,source:"REVIEWED_HISTORIC_CONTEXT",// A new independently reviewed sibling row must not change the digest
+ // of an unchanged field. The exact outer history bytes are still hash-
+ // authenticated at every read; the signed field proof binds the value.
+ sourceRecordId:hash(JSON.stringify(["v39.reviewed-historic-field.v1",r.memberKey,r.horizon,r.selectedNativeTUtc,
+  r.reviewedRightsSha256,r.reviewedHistoryPolicySha256,row.field,row.evidenceSha256])),observedAtUtc:row.observedAtUtc,availableAtUtc:row.availableAtUtc,validFromUtc:row.validFromUtc,validToUtc:row.validToUtc,airportIcao:row.originIcao,destinationIcao:row.destinationIcao,reviewedHistorySha256:r.reviewedHistorySha256,rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW"});
 }
 export function compileReviewedHistoricPreReceipt(r){
  need(plain(r)&&typeof r.memberKey==="string"&&r.memberKey.length>=5&&r.memberKey.length<=200&&icao(r.originIcao)&&(r.destinationIcao===null||icao(r.destinationIcao))&&[r.reviewedHistorySha256,r.reviewedRightsSha256,r.reviewedHistoryPolicySha256].every(sha)&&r.independentRightsReviewAccepted===true&&r.independentHistoryReviewAccepted===true&&Buffer.isBuffer(r.historyBytes)&&r.historyBytes.length>0&&r.historyBytes.length<=65536&&hash(r.historyBytes)===r.reviewedHistorySha256,"REVIEW_SCOPE");
