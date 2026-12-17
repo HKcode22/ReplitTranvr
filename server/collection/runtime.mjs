@@ -5,6 +5,7 @@ import {setTimeout as sleep} from "node:timers/promises";
 import {createProductionSourceLane,createProductionPreLanes,createProductionDetachedPostRouteReader} from "./signed-day.mjs";
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
+import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {sanitizeReviewStageCounts} from "./review-wake.mjs";
 import {runP7ExpiryOnce} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
@@ -98,34 +99,9 @@ export function assembleProductionRuntime({source,prepare,pre,preReview,preAttes
 const statusSafe=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
 // Reports contain only status, whitelisted counters and bounded outcome
 // categories. No untrusted error text, bytes, request IDs or flight identity.
-// Reporter receipts are untrusted observational data after the write boundary.
-// Inspect OWN DATA descriptors only; neither an accessor nor an exotic Proxy
-// may throw after a paid/source/PRE/retention peer has already committed.
-function telemetrySnapshot(value){
- const out=Object.create(null);
- try{
-  if(!value||typeof value!=="object")return out;
-  const ds=Object.getOwnPropertyDescriptors(value);
-  for(const [key,desc] of Object.entries(ds)){
-   if(!desc?.enumerable||!Object.hasOwn(desc,"value"))continue;
-   if(["outcomes","non200HttpStatusCounts","recoveredNon200HttpStatusCounts"].includes(key)){
-    const source=desc.value;
-    if(!source||typeof source!=="object"||Array.isArray(source))continue;
-    try{
-     const sub=Object.getOwnPropertyDescriptors(source),safe=Object.create(null);
-     for(const [name,d] of Object.entries(sub)){
-      if(d?.enumerable&&Object.hasOwn(d,"value"))safe[name]=d.value;
-     }
-     out[key]=safe;
-    }catch{/* Optional histogram is not a custody fact. */}
-   }else out[key]=desc.value;
-  }
- }catch{/* A hostile proxy cannot veto already-completed peer work. */}
- return out;
-}
 export function summarizeRuntimeResult(lane,result){
  need(runtimeLaneNames.includes(lane),"REPORT_LANE");
- result=telemetrySnapshot(result);
+ result=snapshotWorkerReceipt(result);
  const safe={lane,status:statusSafe(result?.status)?result.status:"UNVERIFIED_RESULT"};
  for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];

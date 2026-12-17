@@ -3,6 +3,7 @@
 // Operational bounds are explicit configuration; no hidden fallback.
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce} from "./source.mjs";
+import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
 import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
@@ -84,6 +85,9 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  while(!signal.aborted){
   let result;
   try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
+  result=snapshotWorkerReceipt(result);
+  if(!validWorkerStatus(result.status))
+   return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:{status:"LANE_RESULT_INVALID_NO_REPLAY"}});
   if(result?.deadlineEvidenceHold===true)evidence.deadlineEvidenceHold=true;
   if(result?.predeadlineUnproven===true)evidence.predeadlineUnproven=true;
   if(positive(result?.initialHardOverdue))evidence.initialHardOverdue=Math.max(evidence.initialHardOverdue??0,result.initialHardOverdue);
@@ -338,21 +342,26 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
     if(privateInFlight)return {status:"RETENTION_HOLD",removed:0};
     primaryInFlight=true;
     try{
-     const result=await original();
+     const result=await original(),view=snapshotWorkerReceipt(result);
      // A fabricated/partial NO_DUE_WORK census cannot authorize private
      // deletion or leave the primary-only worker reporting a clean idle run.
      // Hold this lane; never repeat a possibly completed deletion sweep.
-     if(result?.status==="NO_DUE_WORK"&&!privateRetentionAfterVerifiedPrimary(result)){
+     let allowed=false;
+     try{allowed=privateRetentionAfterVerifiedPrimary(result)===true}catch{/* no authority */}
+     if(view.status==="NO_DUE_WORK"&&!allowed){
       latestPrimary=null;
-      return {...result,status:"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"};
+      return {...view,status:"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"};
      }
-     latestPrimary=result;return result;
+     latestPrimary=validWorkerStatus(view.status)?result:null;
+     return result;
     }finally{primaryInFlight=false}
    };
   }else if(name==="PRIVATE_RETENTION"&&typeof tick==="function"){
    const original=tick;
    tick=async()=>{
-    if(primaryInFlight||privateInFlight||!privateRetentionAfterVerifiedPrimary(latestPrimary))
+    let allowed=false;
+    try{allowed=privateRetentionAfterVerifiedPrimary(latestPrimary)===true}catch{/* no authority */}
+    if(primaryInFlight||privateInFlight||!allowed)
      return {status:"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD",removed:0};
     // Consume one current primary verification per bounded private cleanup;
     // another deletion tick needs its own fresh primary census.

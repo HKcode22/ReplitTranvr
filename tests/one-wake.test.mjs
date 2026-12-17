@@ -562,3 +562,16 @@ test("S040/F048: an unreadable PRIMARY receipt cannot authorize private expiry o
  assert.equal(out.lanes.PRE.verified,1);
  assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
 });
+
+test("F048: shared receipt snapshot drops nested malicious histogram getters after a committed peer",async()=>{
+ let gets=0;
+ const hist={};Object.defineProperty(hist,"HOLD_NO_REPLAY",{enumerable:true,
+  get(){gets++;throw Error("getter")}});
+ const result=await runOneWakeLanes({signal:signal(),lanes:{
+  PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1,outcomes:hist})},
+  POST_RECOVER:{tick:async()=>({status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1})}
+ }});
+ assert.equal(result.lanes.PRE.verified,1);
+ assert.equal(result.lanes.POST_RECOVER.recoveredCaptures,1);
+ assert.equal(gets,0);
+});

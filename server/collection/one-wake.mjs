@@ -4,6 +4,7 @@
 // Primary retention is verified before private cleanup can be attempted.
 import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
 import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
+import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
 
 const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
@@ -37,16 +38,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
    actual[name]={status:"LANE_STOPPED"};
   }else{
    try{actual[name]=await admittedTicks[name]()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
-   // A completed worker receipt may contain an accessor or hostile Proxy.
-   // Never execute it while classifying an irreversible one-wake outcome.
-   let reportedStatus;
-   try{
-    const value=actual[name];
-    const d=value&&typeof value==="object"?
-     Object.getOwnPropertyDescriptor(value,"status"):null;
-    if(d?.enumerable&&Object.hasOwn(d,"value"))reportedStatus=d.value;
-   }catch{/* malformed receipt is a scoped no-replay hold */}
-   if(!validWorkerStatus(reportedStatus))
+   if(!validWorkerStatus(snapshotWorkerReceipt(actual[name]).status))
     actual[name]={status:"LANE_RESULT_INVALID_NO_REPLAY"};
   }
   const projected=summarizeRuntimeResult(name,actual[name]);

@@ -878,3 +878,26 @@ test("F026/F042/S019: PRE and POST preserve future peer identity against mutatio
  assert.equal(post.verified,2);
  assert.deepEqual(beforePost,ids);
 });
+
+test("F048/S019: continuous worker holds malformed post-mutation receipt and never executes status accessor or retries",async()=>{
+ let gets=0,calls=0;
+ const bad={};Object.defineProperty(bad,"status",{enumerable:true,get(){gets++;throw Error("getter")}});
+ const r=await runLaneLoop({tick:async()=>{calls++;return bad},intervalMs:1000,
+  signal:signal(),wait:async()=>{throw Error("should not wait")}});
+ assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(r.lastResult.status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(calls,1);assert.equal(gets,0);
+});
+test("F015/S040: continuous primary forged status cannot authorize private cleanup; PRE remains independent",async()=>{
+ const c=new AbortController();let deletes=0,pre=0;
+ const primary={status:"NO_DUE_WORK"};
+ Object.defineProperty(primary,"dueCount",{enumerable:true,get(){throw Error("forged census")}});
+ const results=await runCollectorLanes({signal:c.signal,
+  wait:async()=>{c.abort()},lanes:{
+   PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>primary},
+   PRIVATE_RETENTION:{intervalMs:1000,tick:async()=>{deletes++;return {status:"NO_DUE_WORK"}}},
+   PRE:{intervalMs:1000,tick:async()=>{pre++;return {status:"PRE_TICK_COMPLETE",verified:1}}}
+  }});
+ assert.equal(pre>=1,true);assert.equal(deletes,0);
+ assert.notEqual(results.PRE.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
+});
