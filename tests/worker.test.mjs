@@ -930,3 +930,43 @@ test("F015/F048/S040: continuous supervisor cannot use a mutated prior primary r
   }});
  assert.equal(privateCalls,0);assert.equal(result.PRIVATE_RETENTION.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
+
+test("F048/S019: continuous supervisor refuses accessor and hidden lane configuration before starting any actor",async()=>{
+ const signal=new AbortController().signal;
+ let getters=0,executed=0;
+ const accessor={intervalMs:100};
+ Object.defineProperty(accessor,"tick",{enumerable:true,get(){getters++;throw Error("untrusted actor getter")}});
+ await assert.rejects(runCollectorLanes({signal,lanes:{
+  SOURCE:accessor,PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{executed++}}
+ }}),/INVALID_COLLECTOR_LANES/);
+ const hidden={PRE:{intervalMs:100,tick:async()=>{executed++}}};
+ Object.defineProperty(hidden,"PRIVATE_RETENTION",{enumerable:false,
+  value:{intervalMs:100,tick:async()=>{executed++}}});
+ await assert.rejects(runCollectorLanes({signal,lanes:hidden}),/INVALID_COLLECTOR_LANES/);
+ const symbol={PRE:{intervalMs:100,tick:async()=>{executed++}}};
+ symbol[Symbol("surprise")]=accessor;
+ await assert.rejects(runCollectorLanes({signal,lanes:symbol}),/INVALID_COLLECTOR_LANES/);
+ const inherited=Object.create({SOURCE:{intervalMs:100,tick:async()=>{executed++}}});
+ inherited.PRE={intervalMs:100,tick:async()=>{executed++}};
+ await assert.rejects(runCollectorLanes({signal,lanes:inherited}),/INVALID_COLLECTOR_LANES/);
+ assert.equal(getters,0,"admission must never invoke caller-owned tick accessors");
+ assert.equal(executed,0,"a rejected lane cannot start other irreversible actors");
+});
+
+test("F048/S019: continuous supervisor uses a frozen actor snapshot despite an asynchronous retarget",async()=>{
+ const stop=new AbortController();
+ let original=0,replacement=0;
+ const pre={intervalMs:100,tick:async()=>{
+  original++;stop.abort();return {status:"PRE_TICK_COMPLETE",verified:1};
+ }};
+ const lanes={PRE:pre};
+ // This is queued *before* the supervisor schedules its worker microtask.
+ // The old implementation read lanes.PRE.tick inside that later microtask.
+ queueMicrotask(()=>{pre.tick=async()=>{
+  replacement++;stop.abort();return {status:"PRE_TICK_COMPLETE",verified:1};
+ }});
+ const result=await runCollectorLanes({lanes,signal:stop.signal,wait:async()=>{}});
+ assert.equal(original,1,"the admitted function, not a substituted PRE writer, executed");
+ assert.equal(replacement,0,"post-admission callback retargeting is not permitted");
+ assert.notEqual(result.PRE.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
+});
