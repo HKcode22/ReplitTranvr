@@ -3,3 +3,30 @@
 **Active navigation:** [CURRENT_GOVERNANCE/README.md](CURRENT_GOVERNANCE/README.md). Current-scoped governing text is organized under one root folder; [historical amendments](CURRENT_GOVERNANCE/HISTORY/README.md), [canonical tier registers](CURRENT_GOVERNANCE/TIERS/README.md), [signed-scope evidence](CURRENT_GOVERNANCE/REFERENCE/README.md), and [detailed original main sources](CURRENT_GOVERNANCE/SOURCE_LIBRARY/README.md) are separated inside it.
 
 Read [document status](CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md) and [precedence](CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md) before acting. Root [AGENTS.md](AGENTS.md) remains the agent execution policy. Engineering code and CI stay outside this folder. Main and other branches have not been changed; historical original paths remain available at the immutable [pre-reorganization UV022 commit](https://github.com/HKcode22/ReplitTranvr/tree/03e0923c38636f7b7daef1761868f7c69a89458d/data-collection). Do not infer scientific approval, rights, paid GO, deployment, or release readiness from navigation.
+
+
+## December 16, 2026 — UV022 implementation-to-governance crosswalk (engineering candidate)
+
+This section is **descriptive engineering navigation only**, not a duplicate
+governing plan, scientific protocol change, account approval or production
+adoption. The byte-pinned documents in CURRENT_GOVERNANCE/ and its manifest
+remain the sole governing sources. Changes below are candidate clean-branch
+code; verify the exact head and both CI jobs, and review actual protected
+production adoption separately.
+
+| Governing responsibility | Current executable code or script | Evidence boundary and remaining work |
+| --- | --- | --- |
+| Phase 5B S008/S019/S020, C+D one scheduler, durable one-use SOURCE | server/collection/source.mjs, signed-day.mjs, production.mjs; scripts/uv022-source-runtime.mjs, scripts/uv022-integration-plan.sh | Existing signed main owner, exact admission, budget and no replay. Disposable PostgreSQL transaction tests; real protected operation not proved by these tests. |
+| PREPARE, T−6 independently of T−24/T−90, cutoff-safe PRE, signed field proofs | server/collection/pre-queue.mjs, pre.mjs, pre-attestation.mjs, review-wake.mjs; scripts/uv022-prepare-runtime.mjs, uv022-scientific-role-runtime.mjs | Existing C+D queue/roles and PRE/Packet B atomic storage; genuine authorized member readback and as-of field parity remain required. |
+| Optional weather/ADS-B/historic feature evidence | server/collection/noaa-original.mjs, noaa-weather-tick.mjs, adsb-original.mjs, adsb-pre.mjs, historic-pre.mjs; scripts/uv022-supplemental-runtime.mjs, uv022-one-wake-runtime.mjs | Existing nonpaid scheduled PRE owner can accept the reviewed producer lanes; one-use callbacks, original custody and independent reader still need genuine commissioning. Optional peers never veto base FIDS. Source rights, same-tail truth and 16-field actual parity are unproved. |
+| Conditional POST, no invented physical gate-out | server/collection/post.mjs, association.mjs, packet.mjs, review-wake.mjs; scripts/uv022-scientific-role-runtime.mjs | Distinct conditional settlement vs actual physical gate-out; POST source acquisition/review and research approval still require real protected evidence. |
+| Packet A temporary custody, Packet B derived research and Phase 7B | server/collection/packet.mjs, pre.mjs, research-expiry.mjs; scripts/uv022-research-qa.mjs | Independently reviewed rights and field dispositions, immutable approved research outputs and 20/5/6 grouped chronology. Green CI does not certify a released eligible dataset. |
+| C+D least-privilege actors and automatic due-only retention | server/collection/roles.mjs, protected-runtime.mjs, one-wake.mjs, worker.mjs, research-expiry.mjs; scripts/uv022-retention-runtime.mjs, uv022-operator-audit.mjs | Genuine installed PostgreSQL roles, independent status/readback, primary-before-private ordering and due-only deletion. No new broad grants; real production actor parity and exact cutoff remain separate. |
+| Offline CI and complete-main compatibility | .github/workflows/uv022-offline.yml, tests/pg16.sh, tests/production-contract-pg16.sh and tests/*.test.mjs | These are offline/disposable checks only. No duplicate paid scheduler, production SQL migration, automatic main merge or approved launch is created. |
+
+The clean development branch is phase6b/uv022-clean-restart. Historical v3.9
+f.8/Amendments C/D/E and Packet A/B are interpreted using
+[CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md](CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md),
+not by a later filename alone. Status axes remain ENG_OPEN vs CI verified vs
+deployed vs real science; planned source authorization, worker implementation,
+schema fixtures and live role commissioning are not interchangeable.

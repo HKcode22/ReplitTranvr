@@ -515,3 +515,18 @@ test("S019/F026/C009: existing scheduled PRE owner allows optional NOAA/ADSB but
    {GITHUB_EVENT_NAME:"pull_request"},{DATABASE_URL:"postgres://admin@forbidden/neondb"}])
   assert.equal(protectedOneWakeHostApproved({...base,...invalid},sha,{weather:{}}),false);
 });
+
+test("C009/F048: optional NOAA/ADSB worker admission is disarmed from any paid provider credential or process arm",()=>{
+ const sha="a".repeat(40),base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+  GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"schedule",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-cd-github-bounded-pre-tick.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49900123457",GITHUB_SHA:sha,
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+ for(const name of ["weather","adsb"]){
+  assert.equal(protectedOneWakeHostApproved(base,sha,{[name]:{}}),true);
+  for(const bad of [{ADB_AUTO_COLLECT:"1"},{V39_PHASE6_PROCESS_ARMED:"1"},
+   {AERODATABOX_API_KEY:"secret"},{RAPIDAPI_KEY:"secret"},
+   {AERODATABOX_WEBHOOK_SECRET:"secret"}])
+   assert.equal(protectedOneWakeHostApproved({...base,...bad},sha,{[name]:{}}),false);
+ }
+});

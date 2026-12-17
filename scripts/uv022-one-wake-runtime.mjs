@@ -28,6 +28,11 @@ export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
  const ref=env.GITHUB_WORKFLOW_REF;
  if(typeof ref!=="string"||!ref.startsWith(prefix)||!ref.endsWith(suffix))return false;
  const workflow=ownerWorkflows[ref.slice(prefix.length,-suffix.length)];
+ // A nonpaid optional producer must not inherit the paid API credentials,
+ // process arm or webhook secret from an unrelated protected owner step.
+ const hasOptional=Object.hasOwn(selected,"weather")||Object.hasOwn(selected,"adsb");
+ if(hasOptional&&([env.ADB_AUTO_COLLECT,env.V39_PHASE6_PROCESS_ARMED].some(v=>v!==undefined&&v!=="0")||
+  [env.AERODATABOX_API_KEY,env.RAPIDAPI_KEY,env.AERODATABOX_WEBHOOK_SECRET].some(Boolean)))return false;
  return !!workflow&&workflow.events.includes(env.GITHUB_EVENT_NAME)&&
  Object.keys(selected).every(k=>workflow.lanes.includes(k))&&
  env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
