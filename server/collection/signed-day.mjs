@@ -1193,7 +1193,11 @@ export function createProductionPreReviewPublicationBatch(config){
     try{
      const e=structuredClone(raw);
      need(exact(e,["mode","kind","permit","wire"])&&["PUBLISH","RECONCILE_ONLY"].includes(e.mode)&&(mode==="PUBLISH"||e.mode==="RECONCILE_ONLY")&&exact(e.wire,["payloadBase64","signatureBase64"])&&typeof e.wire.payloadBase64==="string"&&typeof e.wire.signatureBase64==="string"&&e.wire.payloadBase64.length<=65500&&e.wire.signatureBase64.length<=512,"PRE_REVIEW_PUBLICATION_ENTRY");
-     const path=preReviewPath(compiled.t,e.kind,e.permit),key=hash(JSON.stringify(e.wire)),known=pending.get(path);
+     // Signed wire identity is the two fields' JSON *values*, not the
+     // insertion order of its object keys. A readback-only restart must
+     // not misclassify a reordered but exact signed proof as a conflict.
+     const path=preReviewPath(compiled.t,e.kind,e.permit),
+      key=researchDigest(e.wire),known=pending.get(path);
      if(conflicts.has(path)){out.rejected++;continue}
      if(known!==undefined&&known!==key){conflicts.add(path);candidates.delete(path);out.rejected++;continue}
      const prior=candidates.get(path);
@@ -1215,7 +1219,7 @@ export function createProductionPreReviewPublicationBatch(config){
      if(reconcile){
       const observed=await readStoredPreWire(readerPool,compiled,e.kind,e.permit,true);
       if(!await admitted())return finish("PRE_REVIEW_PUBLICATION_BATCH_HOLD");
-      if(!observed||JSON.stringify(observed)!==JSON.stringify(e.wire)){pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue}
+      if(!observed||!isDeepStrictEqual(observed,e.wire)){pending.set(path,key);out.unverified++;outcome("PRE_REVIEW_EXACT_READBACK_UNVERIFIED_NO_REPLAY");continue}
       pending.delete(path);out.verified++;out.reconciled++;outcome("PRE_REVIEW_EXACT_READBACK_NO_REPLAY");continue;
      }
      const result=await publish({kind:e.kind,permit:e.permit,wire:e.wire});
