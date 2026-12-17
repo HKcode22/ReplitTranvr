@@ -134,3 +134,4 @@ node tests/pg16-source.mjs
 # Optional free-source original custody under real disposable PG16 logins.
 "${P[@]}" -f migrations/disposable/uv022_supplemental.sql >/dev/null
 bash tests/pg16-supplemental.sh
+node tests/pg16-supplemental.mjs

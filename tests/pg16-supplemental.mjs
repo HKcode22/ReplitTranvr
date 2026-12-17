@@ -1,0 +1,99 @@
+// PG16 integration only: actual NOAA/ADSB one-wake source adapters use
+// separate already-created restricted PostgreSQL fixture logins.
+// Never call providers, install production grants, or assert real ODbL rights.
+import assert from "node:assert/strict";
+import pg from "pg";
+import {createHash} from "node:crypto";
+import {bindUv022ReviewedSupplementalRuntime} from "../scripts/uv022-supplemental-runtime.mjs";
+import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
+import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
+const digest=x=>createHash("sha256").update(x).digest("hex");
+const cfg=(user,password)=>({host:"127.0.0.1",port:5432,database:"uv022_offline",
+ user,password,ssl:false,max:1});
+const admin=new pg.Pool(cfg("postgres","uv022_disposable_fixture_only"));
+const source=new pg.Pool(cfg("uv022_source_ci","uv022_source_fixture_only"));
+const reader=new pg.Pool(cfg("uv022_reader_ci","uv022_reader_fixture_only"));
+const expiry=new pg.Pool(cfg("uv022_retention_ci","uv022_retention_fixture_only"));
+const study="free-supp-node";
+const weather={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
+ manifestSha256:digest("node weather manifest"),rightsSha256:digest("node weather rights"),
+ requestSha256:digest("node weather one-use request")};
+const adsb={sourceKind:"ADSB_LOL",aircraftIcaoHex:"4ca87c",
+ manifestSha256:digest("node adsb manifest"),rightsSha256:digest("node adsb rights"),
+ requestSha256:digest("node adsb one-use request"),
+ reviewedODbLUseReviewSha256:digest("separate odbl fixture"),
+ reviewedPhysicalAircraftLinkSha256:digest("separate same-tail fixture")};
+async function enroll(p,kind,selector){
+ await admin.query("INSERT INTO uv022_test.supplemental_plan(study_id,request_sha256,source_kind,source_ref,manifest_sha256,rights_sha256,fixture_reviewed,starts_at,ends_at,earliest_delete_at,hard_deadline_at) VALUES($1,$2,$3,$4,$5,$6,true,clock_timestamp()-interval '1 minute',clock_timestamp()+interval '10 minutes',clock_timestamp()+interval '1 hour',clock_timestamp()+interval '2 hours')",
+ [study,p.requestSha256,kind,selector,p.manifestSha256,p.rightsSha256]);
+}
+let calls=0,stores=0,readbacks=0;
+function port(plan,body){
+ return {intervalMs:1000,readReviewedPlan:async()=>plan,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async p=>(await source.query(
+   "SELECT uv022_test.claim_supplemental_original($1) AS v",[p.requestSha256])).rows[0].v,
+  requestImpl:async (url,options)=>{
+   calls++;assert.equal(options.method,"GET");assert.equal(options.redirect,"error");
+   assert.ok(url.startsWith("https://api.adsb.lol/")||
+    url.startsWith("https://aviationweather.gov/"));
+   return new Response(body,{status:200});
+  },
+  persistExactOriginal:async ({plan:p,responseBytes,responseSha256,fetchedAtUtc})=>{
+   stores++;const r=await source.query(
+    "SELECT uv022_test.store_supplemental_original($1,$2,$3,$4) AS v",
+    [p.requestSha256,responseBytes,responseSha256,fetchedAtUtc]);
+   return {committed:r.rows[0].v==="COMMITTED"};
+  },
+  readBackExactOriginal:async ({plan:p,responseSha256})=>{
+   readbacks++;const x=await reader.query(
+    "SELECT * FROM uv022_test.read_supplemental_original($1)",[p.requestSha256]);
+   if(x.rowCount!==1)return null;
+   const v=x.rows[0];
+   assert.equal(v.response_sha256,responseSha256);
+   assert.equal(digest(v.response_bytes),responseSha256);
+   return {requestSha256:v.request_sha256,manifestSha256:v.manifest_sha256,
+    rightsSha256:v.rights_sha256,responseSha256:v.response_sha256,
+    bytes:v.bytes,durableReadAtUtc:v.durable_read_at_utc.toISOString()};
+  }
+ };
+}
+try{
+ await admin.query("INSERT INTO uv022_test.study VALUES ($1,true,false,1000,1000,64)",[study]);
+ await enroll(weather,"NOAA_METAR","WSSS");
+ await enroll(adsb,"ADSB_LOL","4ca87c");
+ const bind=bindUv022ReviewedSupplementalRuntime({
+  weather:port(weather,JSON.stringify([{icaoId:"WSSS",wspd:8}])),
+  adsb:port(adsb,JSON.stringify({ac:[],total:0,now:Date.now()}))});
+ const signal=new AbortController().signal;
+ const runtime=assembleProductionRuntime({...bind.inputs,signal});
+ assert.equal(runtime.readiness.WEATHER,"ASSEMBLED_NOT_COMMISSIONED");
+ assert.equal(runtime.readiness.ADS_B,"ASSEMBLED_NOT_COMMISSIONED");
+ const output=await runOneWakeLanes({lanes:runtime.lanes,signal});
+ assert.equal(output.lanes.WEATHER.status,"WEATHER_ORIGINAL_VERIFIED");
+ assert.equal(output.lanes.ADS_B.status,"ADSB_EMPTY_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(output.lanes.WEATHER.verified,1);
+ assert.equal(output.lanes.ADS_B.missing,1);
+ assert.equal(output.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.deepEqual([calls,stores,readbacks],[2,2,2]);
+ const repeated=await runOneWakeLanes({lanes:runtime.lanes,signal});
+ assert.equal(repeated.lanes.WEATHER.providerCalls,0);
+ assert.equal(repeated.lanes.ADS_B.providerCalls,0);
+ assert.deepEqual([calls,stores,readbacks],[2,2,2]);
+ for(const pool of [source,expiry]){
+  await assert.rejects(pool.query("SELECT response_bytes FROM uv022_test.supplemental_original"));
+ }
+ await assert.rejects(reader.query("SELECT uv022_test.claim_supplemental_original($1)",[weather.requestSha256]));
+ const original=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_original WHERE study_id=$1",[study]);
+ assert.equal(original.rows[0].n,2);
+ await admin.query("UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id=$1",[study]);
+ const retired=await expiry.query("SELECT * FROM uv022_test.retire_due($1,'primary',32)",[study]);
+ assert.equal(retired.rows[0].removed,2);
+ const empty=await reader.query("SELECT * FROM uv022_test.read_supplemental_original($1)",[weather.requestSha256]);
+ assert.equal(empty.rowCount,0);
+ const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1 AND claimed_at IS NOT NULL",[study]);
+ assert.equal(records.rows[0].n,2);
+ console.log("UV022_PG16_NODE_NOAA_ADSB_WORKER_ROLE_CUSTODY_RETENTION_NO_REPLAY_PASS");
+}finally{
+ await Promise.allSettled([admin.end(),source.end(),reader.end(),expiry.end()]);
+}
