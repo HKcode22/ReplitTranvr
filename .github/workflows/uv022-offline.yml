@@ -5,14 +5,9 @@ on:
 permissions:
   contents: read
 # This workflow is offline-only and runs solely on the isolated UV022 branch.
-# Latest clean-branch SHA wins: supersede stale offline work rather than
-# holding the newest candidate behind an obsolete build. The three jobs below
-# have no dependencies and can start in parallel when hosted runners permit.
-# Cancellation is not a scientific or engineering PASS/FAIL. Manual focused
-# diagnostics keep their own exact-SHA concurrency group.
-concurrency:
-  group: uv022-offline-${{ github.ref }}
-  cancel-in-progress: true
+# Every pushed SHA retains its own offline run. No UV022 workflow-level
+# cancellation and no serialization of its independent Node, disposable PG16
+# or complete-main jobs. GitHub-hosted runner availability controls queueing.
 jobs:
   regression:
     runs-on: ubuntu-24.04

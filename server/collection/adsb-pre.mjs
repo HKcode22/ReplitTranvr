@@ -158,6 +158,16 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
   (readHistory===undefined||typeof readHistory==="function")&&
   (readWeather!==undefined||readAdsb!==undefined||readHistory!==undefined),"COMPOSE_CONFIG");
  const peers=[readWeather,readAdsb,readHistory].filter(Boolean);
+ // Copy only own enumerable data descriptors. A second read of x.field after
+ // validation could invoke a malicious getter and discard an otherwise valid
+ // independent NOAA, ADS-B or historical peer.
+ const snapshotPeer=x=>{
+  need(plain(x),"COMPOSE_FIELD");
+  const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
+  need(keys.length>0&&keys.length<=32&&keys.every(k=>typeof k==="string"&&
+   ds[k].enumerable===true&&Object.hasOwn(ds[k],"value")),"COMPOSE_FIELD");
+  return Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
+ };
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args?.signal?.aborted==="boolean","COMPOSE_SCOPE");
   const out=[],seen=new Set();let unavailableSources=0;
@@ -166,13 +176,14 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
    try{
     const values=await reader(args);
     need(Array.isArray(values)&&values.length<=16,"COMPOSE_RESULT");
-    const local=new Set();
-    for(const x of values){
-     need(plain(x)&&typeof ownData(x,"field")==="string"&&
-      args.fieldNames.includes(x.field)&&!seen.has(x.field)&&!local.has(x.field),"COMPOSE_FIELD");
-     local.add(x.field);
+    const captured=values.map(snapshotPeer),local=new Set();
+    for(const x of captured){
+     const field=x.field;
+     need(typeof field==="string"&&args.fieldNames.includes(field)&&
+      !seen.has(field)&&!local.has(field),"COMPOSE_FIELD");
+     local.add(field);
     }
-    for(const x of values){out.push(x);seen.add(x.field)}
+    for(const x of captured){out.push(x);seen.add(x.field)}
     const meta=Object.getOwnPropertyDescriptor(values,"unavailableSources");
     // NOAA combines two independent sources. Do not undercount when both
     // METAR and TAF fail and ADS-B/history independently remain available.

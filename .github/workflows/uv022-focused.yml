@@ -8,9 +8,8 @@ permissions:
   contents: read
 # Independent, named fault domains. No paid credentials, live DB, deployment,
 # additional collection runner, release authorization or provider HTTP call.
-concurrency:
-  group: uv022-focused-${{ github.ref }}-${{ github.sha }}
-  cancel-in-progress: false
+# Explicit diagnostics may execute independently; never cancel a prior run.
+# Availability of GitHub-hosted runners is external to this repository.
 jobs:
   node-regressions:
     name: node-${{ matrix.group }}

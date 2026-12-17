@@ -593,3 +593,10 @@ A local T255 regression failed against `d6d9a362`: after an acknowledged empty p
 - POST `server/collection/post.mjs`: captured descriptor-validated conditional evidence shared by review/readback, never conflated with independently qualified physical gate-out; commit `5fdf5c557849483cd15fd73e4c77e7b841238833`, focused regression added.
 - WEATHER `server/collection/noaa-weather-tick.mjs`: optional NOAA plan selector safely isolates accessor-backed admission before one-use GET; candidate with this register amendment. Does not add an actor, role, scheduler or source rights.
 - Prior exact `c12f80805eb4aaa46a79484c3f365123b6d32823` passed owner-run 614/614 local Node, 96/96 focused and governance integrity. Do not transfer PASS to successor commits: current-head CI, authentic PG16 production-SQL compatibility, original SOURCE/PRE/POST scientific yield and protected runtime adoption remain unverified. Original signed rights, cutoff, retention, no-replay, STOP, C+D, Amendment E and Packet A/B remain unchanged.
+
+### December 16 Pacific — UV022 actioned batch: no CI auto cancellation; optional feature snapshot and POST regression correction
+
+- `.github/workflows/uv022-offline.yml`, `uv022-focused.yml`: remove workflow-level concurrency to stop automatic cancellation/serialization of UV022 CI; actual hosted capacity is GitHub-controlled, no guarantee of immediate execution.
+- `server/collection/adsb-pre.mjs`, `tests/adsb-pre.test.mjs`: copy each optional peer receipt from own data descriptors before field selection and test one valid weather peer plus independent historical context surviving malformed ADS-B; no new fetch, reviewer, worker or SQL grant.
+- `tests/post.test.mjs`: constrain the Proxy regression to sensitive `value` access, not benign async `then` probing; retain both positive readbacks and conflicting descriptor readback.
+- No production, paid source, historical original deletion, scientific Packet B acceptance, physical gate-out label, release, or main-branch promotion authorized. Exact-head regression, complete-main and PG16 tests remain pending until run outputs.

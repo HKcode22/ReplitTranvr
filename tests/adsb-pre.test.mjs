@@ -209,3 +209,28 @@ test("F026/S014: provider generation and local original reception retain distinc
  assert.equal(JSON.parse(x.positionBytes).observedAtUtc,"2026-12-20T05:49:50.000Z");
  assert.equal(x.eligibleForPacketB,false);
 });
+
+
+test("F026/F048/S014: optional PRE peers use one descriptor snapshot; a bad sibling cannot erase healthy features",async()=>{
+ let fieldGetterCalls=0,historyCalls=0;
+ const weather={field:"origin_metar_wind_kt",value:9,source:"NOAA_METAR"};
+ const wrapped=new Proxy(weather,{get(target,key,receiver){
+  if(key==="field"){fieldGetterCalls++;return "unapproved_spoof"}
+  return Reflect.get(target,key,receiver);
+ }});
+ const rejected={value:9};
+ Object.defineProperty(rejected,"field",{enumerable:true,get(){
+  fieldGetterCalls++;throw Error("unsafe optional receipt getter");
+ }});
+ const read=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>[wrapped],
+  readAdsb:async()=>[rejected],
+  readHistory:async()=>{historyCalls++;return [{field:"airport_congestion_1h",value:0,source:"REVIEWED_HISTORIC_CONTEXT"}]}
+ });
+ const out=await read({fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal:new AbortController().signal});
+ assert.deepEqual(out.map(x=>[x.field,x.value]),[["origin_metar_wind_kt",9],["airport_congestion_1h",0]]);
+ assert.equal(out.unavailableSources,1);
+ assert.equal(fieldGetterCalls,0);
+ assert.equal(historyCalls,1);
+ assert.ok(out.every(Object.isFrozen));
+});

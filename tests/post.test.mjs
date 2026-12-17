@@ -145,9 +145,12 @@ test("F042/F048/W075: hostile POST commit acknowledgement is unknown, never exec
 });
 
 test("F042/F048/S039: Proxy cannot substitute conditional POST values after descriptor review",async()=>{
- let getterCalls=0,writerCalls=0;
+ let valueGetterCalls=0,writerCalls=0;
  const makeProxy=(record,spoof)=>new Proxy(record,{get(target,key,receiver){
-  getterCalls++;return key==="value"?spoof:Reflect.get(target,key,receiver);
+  // Promise resolution legitimately tests Proxy.then; only the scientific
+  // evidence property must never be read through a caller-controlled getter.
+  if(key==="value"){valueGetterCalls++;return spoof}
+  return Reflect.get(target,key,receiver);
  }});
  const spoofedReviewed=makeProxy({...original},0);
  const refused=await settleConditionalPostOnce(ref,port({
@@ -167,7 +170,7 @@ test("F042/F048/S039: Proxy cannot substitute conditional POST values after desc
  }));
  assert.equal(verified.status,"CONDITIONAL_OUTCOME_VERIFIED");
  assert.equal(verified.value,1);
- assert.equal(getterCalls,0);
+ assert.equal(valueGetterCalls,0);
  assert.equal(writerCalls,2);
  const changedDescriptor={...original,value:0};
  const conflict=await reconcileConditionalPostOnce(ref,port({
