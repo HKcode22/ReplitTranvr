@@ -87,6 +87,7 @@ const engineeringPaths=Object.freeze([
  "scripts/uv022-scientific-role-runtime.mjs","scripts/uv022-one-wake-runtime.mjs",
  "scripts/uv022-supplemental-runtime.mjs","scripts/uv022-research-qa.mjs",
  "scripts/uv022-operator-audit.mjs","scripts/uv022-ci-audit.mjs",
+ "scripts/uv022-cancel-stale-ci.mjs","tests/uv022-cancel-stale-ci.test.mjs",
  "tests/uv022-ci-audit.test.mjs",".github/workflows/uv022-offline.yml",
  "migrations/disposable/uv022_schema.sql",
  "migrations/disposable/uv022_supplemental.sql",

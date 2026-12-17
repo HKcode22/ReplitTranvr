@@ -35,3 +35,8 @@ schema fixtures and live role commissioning are not interchangeable.
 ### Read-only Actions queue triage
 
 `scripts/uv022-ci-audit.mjs --live` performs one GitHub Actions GET using existing optional `GH_TOKEN`/`GITHUB_TOKEN` read access; `--input path.json` classifies a saved GitHub API run-list response offline. It distinguishes exact current HEAD failures, partial/pending results, older cancelled and older failed SHA runs. This does not schedule, dispatch, cancel, or accelerate CI, nor certify science, source rights or real producer adoption. GitHub-hosted runner limits are not inferred from a queued result.
+
+
+### Explicit owner-only stale UV022 Actions cleanup
+
+From an authenticated Replit Shell, run `node scripts/uv022-cancel-stale-ci.mjs --dry-run` then `node scripts/uv022-cancel-stale-ci.mjs --execute`. The utility requires the checked-out clean restart branch at the exact freshly fetched origin HEAD and an authenticated `gh` CLI with Actions write permission. It selects and rechecks only obsolete queued/pending/requsted/waiting UV022 offline regression/focused run IDs from this exact repository and branch. Never cancels current HEAD, main, in-progress jobs, live collection, or production/paid workflows. It does not reschedule jobs or change platform hosted-runner concurrency. This is owner-run housekeeping, not a new automation workflow or governance authority.
