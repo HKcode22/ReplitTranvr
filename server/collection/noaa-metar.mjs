@@ -1,6 +1,7 @@
 // F026/S005/S014: authenticated temporary NOAA METAR receipt to existing PRE.
 // No source GET, paid operation, persistent store, scheduler or reviewer minted.
 import {createHash} from "node:crypto";
+import {createReviewedNoaaTafSupplementalReader} from "./noaa-taf.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_METAR_"+why)};
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
@@ -70,5 +71,41 @@ export function createReviewedNoaaMetarSupplementalReader({readReviewedMetar}){
    r.selectedNativeTUtc===claim.selectedNativeTUtc&&r.originIcao===permit.airportIcao&&
    r.manifestSha256===claim.manifestSha256&&r.rightsSha256===claim.rightsSha256,"RECEIPT_BINDING");
   return compileReviewedDurableNoaaMetar(r).observations.filter(x=>selected.includes(x.field));
+ };
+}
+
+// Reuse the existing single PRE readReviewedSupplemental callback for both
+// independently authenticated NOAA sources. One optional peer failure must
+// not lose a valid counterpart. Only a bounded count, never source material,
+// is returned as diagnostic metadata for the existing PRE worker receipt.
+export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,readReviewedTaf}={}){
+ need((readReviewedMetar===undefined||typeof readReviewedMetar==="function")&&
+  (readReviewedTaf===undefined||typeof readReviewedTaf==="function")&&
+  (readReviewedMetar!==undefined||readReviewedTaf!==undefined),"COMBINED_READER_CONFIG");
+ const readers=[
+  ...(readReviewedMetar?[createReviewedNoaaMetarSupplementalReader({readReviewedMetar})]:[]),
+  ...(readReviewedTaf?[createReviewedNoaaTafSupplementalReader({readReviewedTaf})]:[])
+ ];
+ return async args=>{
+  need(Array.isArray(args?.fieldNames)&&typeof args.signal?.aborted==="boolean","COMBINED_READER_SCOPE");
+  const values=[],selected=new Set();
+  let unavailableSources=0;
+  for(const read of readers){
+   if(args.signal.aborted)break;
+   try{
+    const got=await read(args);
+    need(Array.isArray(got)&&got.length<=16,"COMBINED_READER_RESULT");
+    const local=new Set();
+    for(const v of got){
+     need(v&&typeof v.field==="string"&&!selected.has(v.field)&&!local.has(v.field),
+      "COMBINED_READER_DUPLICATE");
+     local.add(v.field);
+    }
+    for(const v of got){values.push(v);selected.add(v.field)}
+   }catch{unavailableSources++}
+  }
+  Object.defineProperty(values,"unavailableSources",{value:unavailableSources,
+   enumerable:false,writable:false,configurable:false});
+  return values;
  };
 }

@@ -235,6 +235,13 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
      const got=await readReviewedSupplemental({claim,permit:structuredClone(state.permit),fieldNames:[...proof.reviewedSupplementalFields],signal});
      if(!Array.isArray(got)||got.length>48){state.optionalSupplementalReaderUnavailable=1;}
      else{
+      // An optional source may fail while another reviewed source succeeds.
+      // Preserve the successful receipts and expose only a bounded failure
+      // count in the existing PRE tick; no raw supplemental bytes in logs.
+      const unavailable=Object.getOwnPropertyDescriptor(got,"unavailableSources");
+      if(unavailable&&(!Object.hasOwn(unavailable,"value")||
+         !Number.isSafeInteger(unavailable.value)||unavailable.value<0||unavailable.value>2||
+         unavailable.value>0))state.optionalSupplementalReaderUnavailable=1;
       const allowed=new Set(proof.reviewedSupplementalFields);
       supplemental=structuredClone(got.filter(v=>v&&allowed.has(v.field)));
      }

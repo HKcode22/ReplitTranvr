@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {compileReviewedDurableNoaaMetar,createReviewedNoaaMetarSupplementalReader} from "../server/collection/noaa-metar.mjs";
+import {compileReviewedDurableNoaaMetar,createReviewedNoaaMetarSupplementalReader,createReviewedNoaaWeatherSupplementalReader} from "../server/collection/noaa-metar.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const issue="2026-12-17T05:30:00.000Z",native="2026-12-17T12:00:00.000Z";
@@ -67,4 +67,38 @@ test("F026/S014: scoped reader never fetches unrelated optional peers or accepts
  assert.deepEqual(await reader({claim,permit,fieldNames:["origin_metar_wind_kt"],signal:c.signal}),[]);
  assert.equal(reads,2);
  await assert.rejects(reader({claim,permit,fieldNames:["origin_metar_wind_kt","origin_metar_wind_kt"],signal}),/READER_SCOPE/);
+});
+
+test("F026/S014/S019: one PRE callback isolates failing TAF, preserving actual METAR and bounded failure telemetry",async()=>{
+ const base=receipt(),claim={flightInstanceId:base.memberKey,selectedNativeTUtc:native,
+  manifestSha256:h("manifest"),rightsSha256:h("rights")},permit={airportIcao:"WSSS"};
+ let metarReads=0,tafReads=0;
+ const reader=createReviewedNoaaWeatherSupplementalReader({
+  readReviewedMetar:async()=>{metarReads++;return {...base,independentlyAuthenticated:true,
+   manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}},
+  readReviewedTaf:async()=>{tafReads++;throw Error("temporary optional TAF archive unavailable")}
+ });
+ const got=await reader({claim,permit,fieldNames:[
+  "origin_metar_wind_kt","origin_taf_flight_category"],signal:new AbortController().signal});
+ assert.deepEqual(got.map(x=>x.field),["origin_metar_wind_kt"]);
+ assert.equal(got[0].value,12);assert.equal(got.unavailableSources,1);
+ assert.equal(metarReads,1);assert.equal(tafReads,1);
+ assert.equal(Object.keys(got).includes("unavailableSources"),false);
+ assert.equal(JSON.stringify(got).includes("unavailableSources"),false);
+});
+
+test("F026/S014: no optional peer is fetched unless its original feature fields are selected",async()=>{
+ const r=receipt(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,
+  manifestSha256:h("manifest"),rightsSha256:h("rights")},permit={airportIcao:"WSSS"};
+ let calls=0;
+ const reader=createReviewedNoaaWeatherSupplementalReader({
+  readReviewedMetar:async()=>{calls++;return {...r,independentlyAuthenticated:true,
+   manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}}
+ });
+ const result=await reader({claim,permit,fieldNames:["origin_taf_flight_category"],
+  signal:new AbortController().signal});
+ assert.deepEqual(result,[]);assert.equal(result.unavailableSources,0);assert.equal(calls,0);
+ const signal=new AbortController();signal.abort();
+ const stop=await reader({claim,permit,fieldNames:["origin_metar_wind_kt"],signal:signal.signal});
+ assert.deepEqual(stop,[]);assert.equal(stop.unavailableSources,0);assert.equal(calls,0);
 });
