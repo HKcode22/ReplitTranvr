@@ -1374,7 +1374,15 @@ export function createProductionDetachedPostRouteReader(config){
   try{
    const rows=await readStoredReviewBatch(pool,compiled,detachedRouteKind,selected,signal,priorClock);
    if(signal.aborted)return [];
+   need(rows.length<=selected.size,"POST_ROUTE_SELECTED_READBACK_COUNT");
    const live=rows.filter(x=>mode==="RECOVER"||x.observedAtMs<utc(x.wire.route.postDispatchHardLatestUtc)).map(x=>({input:x.wire,trust:structuredClone(x.ref.trust)}));
+   // The selected exact signed route keys are already known. A missing or
+   // invalid/expired archived approval must not become a false NO_DUE_WORK
+   // after the valid-only reader drops it. This is metadata on the existing
+   // page, not another query, route, custody extension or provider attempt.
+   Object.defineProperty(live,"unverifiedRoutes",{
+    value:selected.size-rows.length,enumerable:false
+   });
    cursor=nextCursor;
    return live;
   }finally{running=false}

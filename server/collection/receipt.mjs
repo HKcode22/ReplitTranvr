@@ -196,6 +196,17 @@ export function snapshotReviewedPostRouteRows(raw,limit){
    !Number.isSafeInteger(limit)||limit<1||limit>96)return null;
   const length=Object.getOwnPropertyDescriptor(raw,"length")?.value;
   if(!Number.isSafeInteger(length)||length<0||length>limit)return null;
+  // A valid restricted archive may return fewer signed routes than the
+  // reviewed selector chose. Preserve the missing/expired/invalid count as
+  // bounded non-enumerable read-only evidence, never a replacement route.
+  // A caller-provided accessor cannot forge empty work or run code.
+  const missingDescriptor=Object.getOwnPropertyDescriptor(raw,"unverifiedRoutes");
+  if(missingDescriptor!==undefined&&(
+    missingDescriptor.enumerable!==false||
+    !Object.hasOwn(missingDescriptor,"value")||
+    !Number.isSafeInteger(missingDescriptor.value)||
+    missingDescriptor.value<0||missingDescriptor.value>limit-length))return null;
+  const unverifiedRoutes=missingDescriptor?.value??0;
   const snapshot=(x,depth,state)=>{
    if(++state.nodes>2048||depth>16)throw Error("POST_ROUTE_SNAPSHOT_LIMIT");
    if(x===null||x===undefined||typeof x==="string"&&x.length<=262144||
@@ -250,6 +261,7 @@ export function snapshotReviewedPostRouteRows(raw,limit){
      trust:snapshot(d.trust.value,0,state)}));
    }catch{rejected++}
   }
-  return Object.freeze({selected:length,rejected,entries:Object.freeze(entries)});
+  return Object.freeze({selected:length+unverifiedRoutes,rejected,
+   unverifiedRoutes,entries:Object.freeze(entries)});
  }catch{return null}
 }

@@ -1,4 +1,6 @@
 import {test} from "node:test";
+
+import {snapshotReviewedPostRouteRows} from "../server/collection/receipt.mjs";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,detachedPostOutcomeNeedsReconciliation,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
@@ -410,4 +412,43 @@ test("F042/F048/S039: read-only POST recovery preserves healthy signed peers des
  assert.equal(reads,2);
  assert.equal(out.providerCalls,0);assert.equal(out.databaseWrites,0);
  assert.equal(mutations,0);
+});
+
+test("F042/F048 I276/T273: signed POST route archive missingness cannot become empty acquisition/recovery",async()=>{
+ let getterReads=0;
+ const bad=[];
+ Object.defineProperty(bad,"unverifiedRoutes",{enumerable:false,get(){
+  getterReads++;throw Error("untrusted route telemetry accessor");
+ }});
+ assert.equal(snapshotReviewedPostRouteRows(bad,2),null);
+ assert.equal(getterReads,0,"never invoke an untrusted metadata accessor");
+ const excessive=[];Object.defineProperty(excessive,"unverifiedRoutes",{value:3});
+ assert.equal(snapshotReviewedPostRouteRows(excessive,2),null);
+ for(const mode of ["POST","POST_RECOVERY"]){
+  const rows=[];Object.defineProperty(rows,"unverifiedRoutes",{value:1,enumerable:false});
+  const snapshot=snapshotReviewedPostRouteRows(rows,2);
+  assert.equal(snapshot.selected,1);
+  assert.equal(snapshot.unverifiedRoutes,1);
+  assert.equal(snapshot.rejected,0);
+  let archiveReads=0,paidOrWriterCalls=0;
+  const clock=db(fixture("SOURCE"));
+  const forbidden={connect:async()=>{paidOrWriterCalls++;throw Error("missing archive is no provider admission")}};
+  const config={sourcePool:clock.pool,signal:new AbortController().signal,
+   assertCommissioned:async()=>true,intervalMs:100,limit:2,
+   readReviewedRoutes:async()=>{archiveReads++;return rows}};
+  const lane=mode==="POST"?createProductionDetachedPostLane({...config,
+   reviewPool:forbidden,reservePool:forbidden,credential:"offline-no-provider",
+   githubRunId:"123456",parallelism:1,liveAdmission:async()=>false,
+   recordOutcomeOnce:async()=>{paidOrWriterCalls++;throw Error("no receipt write")},
+   requestImpl:async()=>{paidOrWriterCalls++;throw Error("no GET")}
+  }):createProductionDetachedPostRecoveryLane(config);
+  const result=await lane.tick();
+  assert.equal(result.status,mode==="POST"?
+   "POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":"POST_RECOVERY_PARTIAL_READBACK");
+  assert.equal(result.selected,1);
+  assert.equal(result.unverified,1);
+  assert.equal(result.processed,0);
+  assert.equal(archiveReads,1);
+  assert.equal(paidOrWriterCalls,0);
+ }
 });

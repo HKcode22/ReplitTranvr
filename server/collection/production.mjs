@@ -1424,6 +1424,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
    if(!page)return empty("POST_SELECTION_INVALID");
    const eligible=new Map(),conflicts=new Set();
    let rejected=page.rejected,duplicate=0,expired=0,locallyHeld=0,pending=0,nextTarget=null;
+   const unverified=page.unverifiedRoutes;
    for(const entry of page.entries){
     let input,trust,z;
     try{
@@ -1493,7 +1494,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(detachedPostOutcomeNeedsReconciliation(key))uncertain=true;
     }
    }
-   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rejected||conflicts.size?"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":page.selected?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:page.selected,processed,captured,recoveredCaptures,rejected,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rejected||conflicts.size||unverified?"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":page.selected?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:page.selected,processed,captured,recoveredCaptures,rejected,unverified,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
   }finally{running=false}
  }});
 }
@@ -1520,7 +1521,8 @@ export function createProductionDetachedPostRecoveryLane({readReviewedRoutes,sou
    const page=snapshotReviewedPostRouteRows(rows,limit);
    if(!page)return empty("POST_RECOVERY_SELECTION_INVALID");
    const result=empty("POST_RECOVERY_TICK_COMPLETE");result.selected=page.selected;
-   result.rejected=page.rejected;result.duplicate=0;
+   result.rejected=page.rejected;result.unverified=page.unverifiedRoutes;
+   result.duplicate=0;
    let nextReviewedDueAtMs=null;
    result.pendingReadback=0;
    // Authenticate every candidate, including its original run identity,

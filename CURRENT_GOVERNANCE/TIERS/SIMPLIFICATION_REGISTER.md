@@ -893,3 +893,7 @@ Same `server/collection/one-wake.mjs` supervisor now orders the already-implemen
 ### December 16 Pacific — S009/S019/S039 I275/T272 one authoritative signed detached POST handoff in a joint wake
 
 The original restricted Packet B selector, signed archive and one-use attempt marker are the only approved receiver for a co-selected `POST_REVIEW` + `POST_SETTLE` wake. Matching policy, rights, code, day reader and association trust is verified once at the existing protected role-binding boundary, not through extra workers, new approval formats or databases. Standalone witnessed and reconciliation-only settlement continue independently in their own authorized scope. This prevents an ambiguous duplicate callback from appearing to consume a just-published review; deployment and scientific acceptance still separate.
+
+### December 16 Pacific — S019/S039 I276/T273 preserve missing signed POST route inventory without extra reads
+
+An existing PostgreSQL signed-route archive read already knows both the selected references and authenticated rows. Carry their difference as bounded redacted missingness into the existing POST acquisition and read-only recovery ticks, instead of a second query, duplicate ledger, scheduler or blanket stop. Valid siblings still run; a selected missing/expired/invalid signed archive cannot be mislabeled empty work. No license, provider or scientific authority change.
