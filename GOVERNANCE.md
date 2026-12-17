@@ -67,3 +67,7 @@ F026/F048/S014 companion: `selectBoundPreFeatures` now freezes the six source-de
 ### December 16 — F026/F042/F048 PRE and POST mutation-ack isolation
 
 A single descriptor-safe `snapshotMutationAck` in the existing receipt module now freezes only the status and optional packet ID returned by irreversible PRE and conditional POST database callbacks. Accessors, non-data descriptors and malformed acknowledgements become scoped unknown/no-replay states without executing a getter or initiating a second write. Existing independent committed readback remains authoritative for valid acknowledgements. Focused regressions cover hostile acknowledgement fields; all code is clean-branch candidate only until exact-head CI and protected adoption are verified.
+
+### December 16 — F026/F048/W065 immutable PRE reference and readback
+
+The reviewed PRE path now snapshots the exact flight/member operation reference once before its independent read, write and readback callbacks. Inherited or accessor-backed identities refuse before mutation; a mutable caller cannot retarget one PRE across asynchronous boundaries. The shared fail-closed mutation receipt projector also screens post-commit PRE readback status/packetId before evaluating the packet's own data descriptor. Malformed readback remains reconciliation-required with the acknowledged packet identity and no second write. Added focused regressions. This is development-only and does not grant scientific rights, paid authority, runtime promotion or a physical outcome label.

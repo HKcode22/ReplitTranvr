@@ -309,3 +309,42 @@ test("F026/F048/W065: unsafe PRE acknowledgement never invokes getters or repeat
  }
  assert.equal(getters,0);assert.equal(writes,2);assert.equal(readbacks,0);
 });
+
+test("F026/F048/W065: immutable PRE member reference survives an asynchronous review and readback",async()=>{
+ const f=ports(),mutable={...ref,packetId:null};
+ const seen=[];
+ const port={
+  readReviewedPre:async frozen=>{seen.push(frozen);mutable.memberKey="changed-after-review";return f.packet},
+  commitReviewedPreOnce:async frozen=>{seen.push(frozen);return {status:"COMMITTED",packetId:id}},
+  readIndependentPre:async frozen=>{seen.push(frozen);return {status:"VERIFIED_COMMIT",packetId:id,packet:f.packet}}
+ };
+ const result=await preserveReviewedPreOnce(mutable,port);
+ assert.equal(result.status,"PRE_FRAGMENT_VERIFIED");
+ assert.equal(seen.length,3);
+ assert.ok(seen.every(x=>Object.isFrozen(x)&&x.memberKey===ref.memberKey));
+ assert.equal(seen[0],seen[1]);assert.equal(seen[1],seen[2]);
+ let calls=0;
+ const inherited=Object.assign(Object.create({studyId:ref.studyId}),{
+  opportunityId:ref.opportunityId,memberKey:ref.memberKey
+ });
+ const invalid=await preserveReviewedPreOnce(inherited,{
+  readReviewedPre:async()=>{calls++;return f.packet},
+  commitReviewedPreOnce:async()=>{calls++;return {status:"COMMITTED",packetId:id}}
+ });
+ assert.equal(invalid.status,"HOLD_REVIEW_SCOPE");assert.equal(calls,0);
+});
+
+test("F026/F048/W065: unsafe independent PRE readback cannot invoke a getter after a committed write",async()=>{
+ const f=ports();let writes=0,getters=0,reads=0;
+ for(const field of ["status","packetId","packet"]){
+  const reply={status:"VERIFIED_COMMIT",packetId:id,packet:f.packet};
+  Object.defineProperty(reply,field,{enumerable:true,get(){getters++;throw Error("unsafe readback getter")}});
+  const result=await preserveReviewedPreOnce(ref,{
+   ...f.port,
+   commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:id}},
+   readIndependentPre:async()=>{reads++;return reply}
+  });
+  assert.deepEqual(result,{status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId:id});
+ }
+ assert.equal(getters,0);assert.equal(reads,3);assert.equal(writes,3);
+});

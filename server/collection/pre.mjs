@@ -164,7 +164,29 @@ function canonical(x){
 }
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const holds=new Set(["NO_REVIEW","HOLD_NO_REPLAY","HOLD_CUTOFF_OR_CUSTODY","HOLD_REVIEW_SCOPE"]);
+// Freeze the identity passed to independent PRE review, the one-use writer
+// and the post-commit reader. Never resolve an inherited or accessor-backed
+// member key after an asynchronous acknowledgement.
+const snapshotReviewedPreRef=input=>{
+ try{
+  if(!input||typeof input!=="object"||Array.isArray(input)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(input)))return null;
+  const keys=Reflect.ownKeys(input),d=Object.getOwnPropertyDescriptors(input);
+  if(keys.length>32||keys.some(k=>typeof k!=="string"||
+    !d[k].enumerable||!Object.hasOwn(d[k],"value")||
+    ["__proto__","constructor","prototype"].includes(k)))return null;
+  const result=Object.fromEntries(keys.map(k=>[k,d[k].value]));
+  if(["studyId","opportunityId","memberKey"].some(k=>
+    typeof result[k]!=="string"||!result[k]||result[k].length>256)||
+    result.packetId!==undefined&&result.packetId!==null&&
+    !uuid.test(result.packetId))return null;
+  return Object.freeze(result);
+ }catch{return null}
+};
+
 export async function preserveReviewedPreOnce(ref,port){
+ ref=snapshotReviewedPreRef(ref);
+ if(!ref)return {status:"HOLD_REVIEW_SCOPE",verified:false};
  let expected;
  try{expected=await port.readReviewedPre(ref)}catch{return {status:"PRE_REVIEW_UNAVAILABLE",verified:false}}
  if(!expected)return {status:"NO_REVIEW",verified:false};
@@ -187,16 +209,23 @@ export async function preserveReviewedPreOnce(ref,port){
 async function verifyCommittedPre(ref,port,packetId,expectedCanonical){
  let read;
  try{read=await port.readIndependentPre(ref,packetId)}catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId}}
- if(read?.status!=="VERIFIED_COMMIT"||read.packetId!==packetId)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
+ const ackView=snapshotMutationAck(read);
+ if(ackView?.status!=="VERIFIED_COMMIT"||ackView.packetId!==packetId)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
  // An unreadable/malformed independent packet must not erase an acknowledged
  // commit identity. Keep the exact packet ID for read-only reconciliation.
- try{if(canonical(read.packet)!==expectedCanonical)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
+ try{
+  const packet=Object.getOwnPropertyDescriptor(read,"packet");
+  if(!packet?.enumerable||!Object.hasOwn(packet,"value")||canonical(packet.value)!==expectedCanonical)
+   return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};
+ }
  catch{return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false,packetId};}
  return {status:"PRE_FRAGMENT_VERIFIED",verified:true,packetId,labelQualified:false};
 }
 // Only for an existing exact pending packet returned by authoritative due
 // selection. No provider call, new review or second preservation write.
 export async function reconcileReviewedPreOnce(ref,port,packetId){
+ ref=snapshotReviewedPreRef(ref);
+ if(!ref)return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
  if(!uuid.test(packetId??""))return {status:"PRE_READBACK_UNVERIFIED_NO_REPLAY",verified:false};
  let expected;
  try{expected=await port.readReviewedPre(ref)}catch{return {status:"PRE_REVIEW_UNAVAILABLE",verified:false}}
