@@ -33,7 +33,9 @@ admin "UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timesta
 expect "$(expiry_call "SELECT removed FROM uv022_test.retire_due('free-supp','primary',32)")" 2
 expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('a',64))")" 0
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_original")" 0
-expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE claimed_at IS NOT NULL")" 2
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_attempt")" 2
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan")" 0
+if source_call 'SELECT request_sha256 FROM uv022_test.supplemental_attempt' >/dev/null 2>&1; then echo SOURCE_CAN_READ_TOMBSTONES >&2; exit 1; fi
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('d',64))->>'status'")" HOLD_NO_REPLAY
 # Adverse source authority is held locally; none issues HTTP or opens a
 # broader database actor. An unknown request still returns no due work.
@@ -56,5 +58,16 @@ source_call "SELECT uv022_test.claim_supplemental_original(repeat('4',64))->>'st
 wait "$A"; wait "$B"
 expect "$(sort "$D/a" "$D/b" | paste -sd, -)" ADMITTED_ONE_GET,HOLD_NO_REPLAY
 expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_original")" 0
+# Every admitted but missing/failed source has an expiry record even though
+# no response body was ever stored. Use the existing retention role to purge
+# only their temporary plans; immutable request hashes remain unreplayable.
+expect "$(admin "SELECT count(*) FROM uv022_test.temporary_original WHERE study_id='free-supp' AND id IN ('supp-'||repeat('2',64),'supp-'||repeat('4',64))")" 2
+admin "UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id='free-supp' AND id IN ('supp-'||repeat('2',64),'supp-'||repeat('4',64))" >/dev/null
+expect "$(expiry_call "SELECT removed FROM uv022_test.retire_due('free-supp','primary',32)")" 2
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_plan WHERE request_sha256 IN (repeat('2',64),repeat('4',64))")" 0
+expect "$(admin "SELECT count(*) FROM uv022_test.supplemental_attempt WHERE request_sha256 IN (repeat('2',64),repeat('4',64))")" 2
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('2',64))->>'status'")" HOLD_NO_REPLAY
+expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('4',64))->>'status'")" HOLD_NO_REPLAY
+echo UV022_PG16_SUPPLEMENTAL_NO_RAW_204_OR_UNKNOWN_RETIREMENT_AND_NO_REPLAY_PASS
 echo UV022_PG16_SUPPLEMENTAL_DENIAL_DIGEST_STOP_AND_CONCURRENT_ONE_USE_PASS
 echo UV022_PG16_RESTRICTED_NOAA_ADSB_CUSTODY_RETENTION_NO_REPLAY_PASS

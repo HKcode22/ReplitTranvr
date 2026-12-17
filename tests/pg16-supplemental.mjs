@@ -103,8 +103,12 @@ try{
  assert.equal(retired.rows[0].removed,2);
  const empty=await reader.query("SELECT * FROM uv022_test.read_supplemental_original($1)",[weather.requestSha256]);
  assert.equal(empty.rowCount,0);
- const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1 AND claimed_at IS NOT NULL",[study]);
+ const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256]]);
  assert.equal(records.rows[0].n,2);
+ const released=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1",[study]);
+ assert.equal(released.rows[0].n,0);
+ const blocked=await source.query("SELECT uv022_test.claim_supplemental_original($1) AS x",[weather.requestSha256]);
+ assert.equal(blocked.rows[0].x.status,"HOLD_NO_REPLAY");
  console.log("UV022_PG16_NODE_NOAA_ADSB_WORKER_ROLE_CUSTODY_RETENTION_NO_REPLAY_PASS");
 }finally{
  await Promise.allSettled([admin.end(),source.end(),reader.end(),expiry.end()]);
