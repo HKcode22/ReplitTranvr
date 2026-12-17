@@ -71,6 +71,22 @@ test("F048/S040: a missing NOAA 204 remains a known local optional absence",asyn
   requestImpl:async()=>new Response(null,{status:204}),
   persistExactOriginal:async()=>{throw Error("no write")},
   readBackExactOriginal:async()=>{throw Error("no read")}});
- const out=await tick();assert.equal(out.status,"WEATHER_HTTP_MISSING_NO_REPLAY");
+ const out=await tick();assert.equal(out.status,"WEATHER_HTTP_MISSING");
  assert.equal(out.missing,1);assert.equal(out.providerCalls,1);assert.equal(out.databaseWrites,0);
+});
+
+test("S019/S040: known NOAA HTTP 204 does not mark independent POST as unresolved",async()=>{
+ const tick=createReviewedNoaaWeatherTick({...base,
+  readReviewedPlan:async()=>plan,
+  requestImpl:async()=>new Response(null,{status:204}),
+  persistExactOriginal:async()=>{throw Error("no original")},
+  readBackExactOriginal:async()=>{throw Error("no custody")}});
+ const result=await runOneWakeLanes({lanes:{
+  WEATHER:{tick},
+  POST_ACQUIRE:{tick:async()=>({status:"NO_DUE_WORK",providerCalls:0})}
+ },signal:new AbortController().signal});
+ assert.equal(result.lanes.WEATHER.status,"WEATHER_HTTP_MISSING");
+ assert.equal(result.lanes.WEATHER.missing,1);
+ assert.equal(result.lanes.POST_ACQUIRE.status,"NO_DUE_WORK");
+ assert.equal(result.status,"ONE_WAKE_EXECUTED_NO_GO");
 });

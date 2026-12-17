@@ -52,7 +52,9 @@ export function createReviewedNoaaWeatherTick({
       result.originalReadbackVerified===true)
     return receipt("WEATHER_ORIGINAL_VERIFIED",{...counters,verified:1});
    if(disposition===type+"_HTTP_MISSING_NO_REPLAY")
-    return receipt("WEATHER_HTTP_MISSING_NO_REPLAY",{...counters,missing:1});
+    // HTTP 204 has a known absent response and is not an unresolved lane.
+    // The underlying exact one-use admission still forbids replay.
+    return receipt("WEATHER_HTTP_MISSING",{...counters,missing:1});
    if(disposition===type+"_STOPPED")
     return receipt("WEATHER_STOPPED",{...counters});
    if(disposition===type+"_REVIEW_HELD"||disposition===type+"_REVIEW_UNAVAILABLE"||
