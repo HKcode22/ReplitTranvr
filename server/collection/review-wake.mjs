@@ -44,7 +44,7 @@ function snapshotSignedIssuer(raw){
  }
  return Object.freeze(receipt);
 }
-function snapshotPublisherAck(raw){
+export function snapshotPublisherAck(raw){
  const d=ownFields(raw);
  if(!d||typeof d.status?.value!=="string"||
   !/^[A-Z][A-Z0-9_]{0,95}$/.test(d.status.value)||
