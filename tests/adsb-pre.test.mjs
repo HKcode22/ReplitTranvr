@@ -108,3 +108,33 @@ test("one existing PRE callback includes history and isolates its unavailable re
  const out=await reader({fieldNames:["origin_metar_wind_kt","airport_congestion_1h"],signal:new AbortController().signal});
  assert.equal(history,1);assert.equal(out.unavailableSources,1);assert.deepEqual(out.map(x=>x.value),[12,0]);
 });
+
+test("F026/S005/S014: combined PRE telemetry retains both unavailable NOAA peers and independent ADS-B/history failures",async()=>{
+ const weather=async()=>{
+  const out=[];Object.defineProperty(out,"unavailableSources",{value:2,enumerable:false});
+  return out;
+ };
+ const all=composeReviewedPreSupplementalReaders({
+  readWeather:weather,readAdsb:async()=>{throw Error("ADSB optional outage")},
+  readHistory:async()=>{throw Error("history optional outage")}
+ });
+ const got=await all({fieldNames:["origin_metar_wind_kt"],signal:new AbortController().signal});
+ assert.deepEqual(got,[]);assert.equal(got.unavailableSources,4);
+ assert.equal(JSON.stringify(got),"[]");
+ const partial=composeReviewedPreSupplementalReaders({
+  readWeather:weather,readAdsb:async()=>[{field:"prior_aircraft_adsb_not_ground_reported",value:true}],
+  readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
+ });
+ const rest=await partial({fieldNames:["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"],signal:new AbortController().signal});
+ assert.equal(rest.unavailableSources,2);
+ assert.deepEqual(rest.map(x=>x.field),["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"]);
+});
+test("F048/S014: a malformed peer failure counter is one bounded unavailable peer, never an untrusted count",async()=>{
+ const reader=composeReviewedPreSupplementalReaders({
+  readWeather:async()=>{const a=[];Object.defineProperty(a,"unavailableSources",{value:999,enumerable:false});return a;},
+  readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
+ });
+ const r=await reader({fieldNames:["airport_congestion_1h"],signal:new AbortController().signal});
+ assert.equal(r.unavailableSources,1);
+ assert.equal(r.length,1);
+});

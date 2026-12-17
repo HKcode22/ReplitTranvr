@@ -110,12 +110,16 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
     }
     for(const x of values){out.push(x);seen.add(x.field)}
     const meta=Object.getOwnPropertyDescriptor(values,"unavailableSources");
-    if(meta&&(!Object.hasOwn(meta,"value")||!Number.isSafeInteger(meta.value)||meta.value<0||meta.value>2))
-     unavailableSources++;
-    else if(meta&&meta.value>0)unavailableSources++;
+    // NOAA combines two independent sources. Do not undercount when both
+    // METAR and TAF fail and ADS-B/history independently remain available.
+    if(meta){
+     if(!Object.hasOwn(meta,"value")||!Number.isSafeInteger(meta.value)||meta.value<0||meta.value>2)
+      unavailableSources++;
+     else unavailableSources+=meta.value;
+    }
    }catch{unavailableSources++}
   }
-  Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,3),enumerable:false});
+  Object.defineProperty(out,"unavailableSources",{value:Math.min(unavailableSources,4),enumerable:false});
   return out;
  };
 }
