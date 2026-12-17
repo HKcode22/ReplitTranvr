@@ -47,4 +47,13 @@ const server=createServer(async(req,res)=>{
    res.end(JSON.stringify({error:String(e.message||e)}));
  }
 });
+server.on('error',error=>{
+  if(error?.code==='EADDRINUSE'){
+    console.error('Port '+port+' already has a listener. This is not a model failure.');
+    console.error('Use --port 8799 (or another free local port); do not terminate unknown processes.');
+  } else {
+    console.error('Pilot local server could not start:',error?.message||error);
+  }
+  process.exitCode=1;
+});
 server.listen(port,host,()=>console.log('Pilot advisor preview listening on http://'+host+':'+server.address().port));

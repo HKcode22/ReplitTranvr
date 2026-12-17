@@ -32,6 +32,8 @@ jobs:
           node --check scripts/train.mjs
           node --check scripts/score.mjs
           node --check scripts/report.mjs
+          node --check scripts/inspect.mjs
+          python3 -m unittest discover -s tests -p 'test_*.py' -v
           python3 -m py_compile scripts/download_bts.py
       - name: Isolated model and demo regression
         run: npm test
