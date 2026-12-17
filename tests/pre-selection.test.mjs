@@ -233,3 +233,39 @@ test("F026/F048/S014: untrusted FIDS getters cannot spoof airport identity or im
  assert.throws(()=>selectBoundPreFeatures({...input,sourceDraft:draft}),/PRE_SELECTED_SOURCE_SCOPE/);
  assert.equal(getters,0);
 });
+
+test("F026/F048/S019: optional array iterator/getter cannot veto independent base PRE",()=>{
+ const valid=weather("origin_metar_wind_kt",21,now-1000,"metar-reviewed-21");
+ let getterCalls=0,iteratorCalls=0;
+ const rows=[null,valid];
+ Object.defineProperty(rows,"0",{enumerable:true,configurable:true,
+  get(){getterCalls++;throw Error("untrusted optional index getter")}});
+ Object.defineProperty(rows,Symbol.iterator,{configurable:true,
+  get(){iteratorCalls++;throw Error("untrusted optional iterator")}});
+ const selected=selectBoundPreFeatures({...input,supplemental:rows});
+ assert.equal(selected.features.find(x=>x.featureName==="origin_metar_wind_kt").value,21);
+ assert.equal(selected.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
+ assert.equal(getterCalls,0);
+ assert.equal(iteratorCalls,0);
+});
+
+test("F026/F048/S014: malformed optional list is missingness, not loss of FIDS or valid independent peers",()=>{
+ const good=weather("origin_metar_visibility_m",1600,now-1000,"metar-reviewed-visibility");
+ const sparse=new Array(4);sparse[2]=good;
+ const local=selectBoundPreFeatures({...input,supplemental:sparse});
+ assert.equal(local.features.find(x=>x.featureName==="origin_metar_visibility_m").value,1600);
+ const oversized=new Array(513);oversized[0]=good;
+ const inaccessible=new Proxy([good],{getPrototypeOf(){throw Error("untrusted optional list")}});
+ for(const list of [oversized,inaccessible,null,{0:good,length:1}]){
+  const x=selectBoundPreFeatures({...input,supplemental:list});
+  assert.equal(x.features.find(v=>v.featureName==="origin_metar_visibility_m").value,null);
+  assert.equal(x.features.find(v=>v.featureName==="origin_icao").value,"WSSS");
+  assert.equal(x.features.find(v=>v.featureName==="scheduled_arrival_utc").value,
+   iso(now+43200000));
+ }
+ let indexedGetterCalls=0;
+ const getTrapped=new Proxy([good],{get(_target,_key){indexedGetterCalls++;throw Error("untrusted optional get")}});
+ const x=selectBoundPreFeatures({...input,supplemental:getTrapped});
+ assert.equal(x.features.find(v=>v.featureName==="origin_metar_visibility_m").value,1600);
+ assert.equal(indexedGetterCalls,0,"read only own data descriptors, never a Proxy get");
+});
