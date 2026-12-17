@@ -110,3 +110,55 @@ test("F048: an inherited or getter-backed reviewed plan never calls admission or
  }
  assert.equal(invoked,0);assert.equal(called,0);
 });
+
+test("F048: malformed ADS-B one-use admission cannot run port getter or permit HTTP",async()=>{
+ let gets=0,called=0;
+ const good=base();
+ for(const admission of [
+  Object.defineProperty({requestSha256:plan.requestSha256,
+   manifestSha256:plan.manifestSha256,rightsSha256:plan.rightsSha256},
+   "status",{enumerable:true,get(){gets++;throw Error("do not invoke")}}),
+  {...await good.admitOriginalOnce(plan),extra:"surplus signer data"},
+  new Proxy({}, {getPrototypeOf(){gets++;throw Error("no proxy")}})
+ ]){
+  const tick=createReviewedAdsbOriginalTick({...good,
+   admitOriginalOnce:async()=>admission,
+   requestImpl:async()=>{called++;throw Error("never GET")},
+   persistExactOriginal:async()=>{throw Error("never write")},
+   readBackExactOriginal:async()=>{throw Error("never read")}
+  });
+  const r=await tick();
+  assert.equal(r.status,"ADSB_ADMISSION_HELD_NO_REPLAY");
+  assert.equal(r.providerCalls,0);
+ }
+ assert.equal(gets,0);assert.equal(called,0);
+});
+test("F048: unreadable independent ADS-B custody receipt preserves one GET, one write, no replay",async()=>{
+ const {opts,calls}=custody(packet);
+ let getters=0;
+ const original=opts.readBackExactOriginal;
+ opts.readBackExactOriginal=async()=>{
+  const actual=await original();
+  Object.defineProperty(actual,"responseSha256",{enumerable:true,
+   get(){getters++;throw Error("untrusted readback getter")}});
+  return actual;
+ };
+ const out=await createReviewedAdsbOriginalTick(opts)();
+ assert.equal(out.status,"ADSB_CUSTODY_UNVERIFIED_NO_REPLAY");
+ assert.equal(out.verified,0);assert.equal(out.missing,0);
+ assert.deepEqual(calls,{get:1,write:1,read:1});
+ assert.equal(getters,0);
+});
+test("F048: hostile ADS-B due plan Proxy is held before authentication or provider access",async()=>{
+ let trust=0,provider=0;
+ const malicious=new Proxy({}, {getPrototypeOf(){throw Error("invalid plan")}});
+ const out=await createReviewedAdsbOriginalTick({...base(),
+  readReviewedPlan:async()=>malicious,
+  authenticateReviewedPlan:async()=>{trust++;return true},
+  requestImpl:async()=>{provider++;throw Error("unreachable")},
+  persistExactOriginal:async()=>{throw Error("unreachable")},
+  readBackExactOriginal:async()=>{throw Error("unreachable")}
+ })();
+ assert.equal(out.status,"ADSB_PLAN_SCOPE_HELD");
+ assert.equal(trust,0);assert.equal(provider,0);
+});

@@ -22,6 +22,20 @@ const immutablePlan=x=>{
     keys.slice(2).some(k=>!sha.test(p[k])))return null;
  return Object.freeze(p);
 };
+// Signed admission and independent readback ports are external trust
+// boundaries. No accessor/proxy returned by a port may execute after a claim
+// or change the meaning of a one-use GET and its separately checked custody.
+function dataReceipt(x,required,exact=false){
+ try{
+  if(!plain(x))return null;
+  const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
+  if(exact&&keys.length!==required.length)return null;
+  if(keys.some(k=>typeof k!=="string"||ds[k]?.enumerable!==true||
+   !Object.hasOwn(ds[k],"value")))return null;
+  if(required.some(k=>!Object.hasOwn(ds,k)))return null;
+  return Object.freeze(Object.fromEntries(required.map(k=>[k,ds[k].value])));
+ }catch{return null}
+}
 const report=(status,{selected=0,processed=0,verified=0,missing=0,
  providerCalls=0,databaseWrites=0,httpStatus}={})=>Object.freeze({
  status,selected,processed,verified,missing,providerCalls,databaseWrites,
@@ -55,7 +69,8 @@ export function createReviewedAdsbOriginalTick({
    catch{return report("ADSB_SELECTION_UNAVAILABLE")}
    if(signal.aborted)return report("ADSB_STOPPED");
    if(originalPlan===null)return report("NO_DUE_WORK");
-   const plan=immutablePlan(originalPlan);
+   let plan;
+   try{plan=immutablePlan(originalPlan)}catch{/* Invalid proxy is not a SOURCE attempt. */}
    if(!plan)return report("ADSB_PLAN_SCOPE_HELD");
    // Rights and request signatures are verified by an OUTSIDE trust owner,
    // not by the fact these hash strings are well formed.
@@ -67,10 +82,12 @@ export function createReviewedAdsbOriginalTick({
    let admitted;
    try{admitted=await admitOriginalOnce(plan,signal)}
    catch{return report("ADSB_ADMISSION_UNKNOWN_NO_REPLAY",{selected:1})}
-   if(signal.aborted||!plain(admitted)||admitted.status!=="ADMITTED_ONE_GET"||
-      admitted.requestSha256!==plan.requestSha256||
-      admitted.manifestSha256!==plan.manifestSha256||
-      admitted.rightsSha256!==plan.rightsSha256)
+   const admission=dataReceipt(admitted,
+    ["status","requestSha256","manifestSha256","rightsSha256"],true);
+   if(signal.aborted||admission?.status!=="ADMITTED_ONE_GET"||
+      admission.requestSha256!==plan.requestSha256||
+      admission.manifestSha256!==plan.manifestSha256||
+      admission.rightsSha256!==plan.rightsSha256)
     return report("ADSB_ADMISSION_HELD_NO_REPLAY",{selected:1});
    const controller=new AbortController(),abort=()=>controller.abort();
    signal.addEventListener("abort",abort,{once:true});
@@ -125,14 +142,16 @@ export function createReviewedAdsbOriginalTick({
    try{read=await readBackExactOriginal({plan,responseSha256},signal)}
    catch{return report("ADSB_CUSTODY_UNKNOWN_NO_REPLAY",
     {selected:1,processed:1,providerCalls:1,databaseWrites:1,httpStatus:200})}
-   if(!plain(read)||read.responseSha256!==responseSha256||
-      read.requestSha256!==plan.requestSha256||
-      read.manifestSha256!==plan.manifestSha256||
-      read.rightsSha256!==plan.rightsSha256||read.bytes!==bytes.length||
-      typeof read.durableReadAtUtc!=="string"||
-      !Number.isFinite(Date.parse(read.durableReadAtUtc))||
-      new Date(Date.parse(read.durableReadAtUtc)).toISOString()!==read.durableReadAtUtc||
-      Date.parse(read.durableReadAtUtc)<Date.parse(fetchedAtUtc))
+   const custody=dataReceipt(read,["responseSha256","requestSha256",
+    "manifestSha256","rightsSha256","bytes","durableReadAtUtc"]);
+   if(!custody||custody.responseSha256!==responseSha256||
+      custody.requestSha256!==plan.requestSha256||
+      custody.manifestSha256!==plan.manifestSha256||
+      custody.rightsSha256!==plan.rightsSha256||custody.bytes!==bytes.length||
+      typeof custody.durableReadAtUtc!=="string"||
+      !Number.isFinite(Date.parse(custody.durableReadAtUtc))||
+      new Date(Date.parse(custody.durableReadAtUtc)).toISOString()!==custody.durableReadAtUtc||
+      Date.parse(custody.durableReadAtUtc)<Date.parse(fetchedAtUtc))
     return report("ADSB_CUSTODY_UNVERIFIED_NO_REPLAY",
      {selected:1,processed:1,providerCalls:1,databaseWrites:1,httpStatus:200});
    // Only source custody is verified. The as-of issue clock, same physical

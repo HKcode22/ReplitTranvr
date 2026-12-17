@@ -40,3 +40,8 @@ schema fixtures and live role commissioning are not interchangeable.
 ### Explicit owner-only stale UV022 Actions cleanup
 
 From an authenticated Replit Shell, run `node scripts/uv022-cancel-stale-ci.mjs --dry-run` then `node scripts/uv022-cancel-stale-ci.mjs --execute`. The utility requires the checked-out clean restart branch at the exact freshly fetched origin HEAD and an authenticated `gh` CLI with Actions write permission. It selects and rechecks only obsolete queued/pending/requsted/waiting UV022 offline regression/focused run IDs from this exact repository and branch. Never cancels current HEAD, main, in-progress jobs, live collection, or production/paid workflows. It does not reschedule jobs or change platform hosted-runner concurrency. This is owner-run housekeeping, not a new automation workflow or governance authority.
+
+
+### ADS-B one-use actor and readback hardening
+
+The existing `ADS_B` supervised optional producer now snapshots externally supplied one-use admission and independent original custody readbacks using only own enumerable data descriptors. A malicious returned accessor/Proxy cannot execute after a signed claim or suppress an ambiguous original; incomplete/extra admission fields produce a local no-replay hold before network contact. This is prospective code and offline regression, not evidence of independent ODbL approval, real aircraft pairing, Packet B release or physical gate-out truth.
