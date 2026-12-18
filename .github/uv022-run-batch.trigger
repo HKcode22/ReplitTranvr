@@ -1,1 +1,1 @@
-UV022 I313/T310 full original PRE source-field provenance commit and independent readback, exact-head offline PG16 and Node batch.
+UV022 I313/T310: PG16 transaction-start created_at versus PRE clock_timestamp issuance. Verify readback bounded by transaction start and precommit fence, negative forged times, original SQL, Node and complete-main offline.
