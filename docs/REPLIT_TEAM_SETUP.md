@@ -45,7 +45,7 @@ In the newly cloned pilot directory:
     node scripts/score.mjs "$OUT/model.json" examples/flight.json
     )
 
-Requires authenticated gh CLI (or download the artifact from Actions and extract into the exact run folder). If an incomplete preexisting run directory blocks the helper, preserve it and move it aside under a distinct name before retrying; do not overwrite a model silently. The downloaded model predates training-domain support metadata, so current scoring marks it LEGACY_MODEL_SUPPORT_NOT_RECORDED, research-only.
+Requires authenticated gh CLI (or download the artifact from Actions and extract into the exact run folder). The helper downloads a registered artifact into temporary storage and verifies its model/manifest SHA before installation; rerunning verifies an existing complete copy without overwriting it. An existing incomplete directory is preserved. If necessary, move it aside under a distinct name before retrying. The downloaded model predates training-domain support metadata, so current scoring marks it LEGACY_MODEL_SUPPORT_NOT_RECORDED, research-only.
 
 ## Preview
 Set a strong PILOT_DEMO_TOKEN (at least 24 characters) in Replit Secrets and restrict the preview to teammates. Do not expose or publish this experimental app publicly. Do not use a passenger name, PNR or customer record.

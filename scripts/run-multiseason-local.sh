@@ -10,8 +10,8 @@ FREE_MB="$(df -Pm . | awk 'NR==2 {print $4}')"
 if ! [[ "$FREE_MB" =~ ^[0-9]+$ ]]; then
   echo "Cannot determine free disk space. Use GitHub Actions instead." >&2; exit 1
 fi
-if [ "$FREE_MB" -lt 5000 ]; then
-  echo "Only $FREE_MB MB free. Avoid dozens of large CSVs on this Replit checkout." >&2
+if [ "$FREE_MB" -lt 11000 ]; then
+  echo "Only $FREE_MB MiB free. The observed raw CSV total is 8.43 GiB; require at least 11,000 MiB free for a full acquisition and temporary files." >&2
   echo "Use the GitHub Actions multi-season workflow or a large enough data volume." >&2
   exit 1
 fi
@@ -22,7 +22,7 @@ mkdir -p "$OUT"
 # Exact 34-file manifest, not a wildcard that might include an unpublished extra month.
 mapfile -t CSV_FILES < <(python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months | \
   awk -F- '{printf "pilot-data/bts_%s_%02d.csv\n",$1,$2}')
-if [ "${#CSV_FILES[@]}" = "0" ]; then echo "No planned months" >&2; exit 1; fi
+if [ "${#CSV_FILES[@]}" != "34" ]; then echo "Expected exactly 34 planned months" >&2; exit 1; fi
 for f in "${CSV_FILES[@]}"; do test -s "$f" || { echo "Missing source $f" >&2; exit 1; }; done
 node scripts/train.mjs --out "$OUT" \
   --sample 0.12 --max-rows 300000 \

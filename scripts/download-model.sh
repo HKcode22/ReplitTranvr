@@ -16,16 +16,25 @@ if [ "$STATE" != "success" ]; then
   exit 1
 fi
 OUT="pilot-artifacts/runs/$RUN_ID"
+# Only install a known, registered research artifact. Verify actual bytes before moving.
 if [ -e "$OUT" ]; then
-  echo "Directory exists: $OUT. Refusing to overwrite; inspect the existing model." >&2
-  exit 1
+  test -s "$OUT/model.json" && test -s "$OUT/manifest.json" || {
+    echo "Existing incomplete directory preserved: $OUT" >&2; exit 1;
+  }
+  node scripts/verify-model.mjs "$RUN_ID" "$OUT/model.json" "$OUT/manifest.json"
+else
+  mkdir -p pilot-artifacts/runs
+  TMP="$(mktemp -d "pilot-artifacts/runs/.download-$RUN_ID.XXXXXX")"
+  trap 'rm -rf -- "$TMP"' EXIT
+  gh run download "$RUN_ID" --repo HKcode22/ReplitTranvr --name "$ARTIFACT" --dir "$TMP"
+  test -s "$TMP/model.json" && test -s "$TMP/manifest.json" || {
+    echo "Downloaded archive did not include model.json and manifest.json" >&2; exit 1;
+  }
+  node scripts/verify-model.mjs "$RUN_ID" "$TMP/model.json" "$TMP/manifest.json"
+  # Never overwrite a concurrent install. -T prevents nesting under an existing directory.
+  mv -T -n "$TMP" "$OUT"
+  node scripts/verify-model.mjs "$RUN_ID" "$OUT/model.json" "$OUT/manifest.json"
 fi
-mkdir -p "$OUT"
-gh run download "$RUN_ID" --repo HKcode22/ReplitTranvr --name "$ARTIFACT" --dir "$OUT"
-test -s "$OUT/model.json" && test -s "$OUT/manifest.json" || {
-  echo "Downloaded archive did not include model.json and manifest.json" >&2
-  exit 1
-}
 echo "MODEL=$PWD/$OUT/model.json"
 echo "MANIFEST=$PWD/$OUT/manifest.json"
 echo "TO_SCORE=node scripts/score.mjs $OUT/model.json examples/flight.json"
