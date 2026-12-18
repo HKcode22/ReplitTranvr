@@ -132,6 +132,39 @@ test("F042/S039: inherited or accessor-bearing POST refs cannot initiate review 
  assert.equal(reviews,0);assert.equal(writes,0);
 });
 
+test("F042/F048/S039: bounded POST reference denies reserved owner fields and oversized admission before any callback",async()=>{
+ const candidates=[];
+ for(const reserved of ["__proto__","constructor","prototype"]){
+  const candidate={...ref};
+  Object.defineProperty(candidate,reserved,{value:"retargeted-authority",enumerable:true});
+  candidates.push(candidate);
+ }
+ const oversized={...ref};
+ for(let i=0;i<10;i++)oversized["extra"+i]="not-approved";
+ candidates.push(oversized);
+ let reviews=0,writes=0,readbacks=0;
+ for(const candidate of candidates){
+  const result=await settleConditionalPostOnce(candidate,port({
+   readReviewedPost:async()=>{reviews++;return original},
+   commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}},
+   readIndependentPost:async()=>{readbacks++;return original}
+  }));
+  assert.equal(result.status,"HOLD_POST_SCOPE");
+  assert.equal(result.verified,false);
+ }
+ assert.equal(reviews,0);assert.equal(writes,0);assert.equal(readbacks,0);
+ // Existing ordinary review metadata can still accompany a valid reference.
+ const withMetadata={...ref,reviewId:"approved-review"};
+ const healthy=await settleConditionalPostOnce(withMetadata,port({
+  readReviewedPost:async selected=>{
+   assert.equal(selected.reviewId,"approved-review");
+   assert.equal(Object.getPrototypeOf(selected),null);
+   return original;
+  }
+ }));
+ assert.equal(healthy.status,"CONDITIONAL_OUTCOME_VERIFIED");
+});
+
 test("F042/F048/W075: hostile POST commit acknowledgement is unknown, never executed or replayed",async()=>{
  let getters=0,writes=0,readbacks=0;
  const ack={};
