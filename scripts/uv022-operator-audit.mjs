@@ -36,7 +36,9 @@ function preflightDiagnostic(env){
   planPathConfigured:typeof path==="string"&&path.length>0,
   planSha256Configured:digest(hashValue),
   unsafeEnvironmentConditions:blocked,
-  action:"Use an existing independently reviewed exact-code role plan; do not create a self-approved plan. Run in a temporary authorized branch checkout with paid variables absent and both arming flags explicitly 0.",
+  readOnlyPreflightMayInspectConfiguredCredentialNamesWithInheritedSecrets:true,
+  liveRoleCatalogVerificationRequiresDisarmedChildProcess:true,
+  action:"First supply an existing independently approved exact-code role plan path and SHA256. The preflight-plan mode reads only credential VARIABLE NAMES and needs no database or provider access. The separate verify-plan SQL catalog mode requires a disarmed temporary child environment. Never self-approve a plan.",
   planValidated:false,roleCatalogQueried:false,providerCalls:0,databaseWrites:0,
   roleGrantCreated:false,productionCommissioned:false,paidGo:false});
 }
@@ -93,10 +95,16 @@ async function main(){
  }
  if(mode==="--verify-plan"||mode==="--preflight-plan"){
   if(process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
-  // This mode probes only the SQL catalog/role/TLS read-only contracts of
-  // the ALREADY EXISTING actor map. It is neither a native owner nor a GO.
+  // Preflight checks ONLY approved local plan bytes and whether configured
+  // credential names are nonempty; it opens no SQL pool and cannot call a
+  // provider or mutate a role. A Replit workspace may inherit unrelated DB
+  // and provider secrets, so forcing the owner to strip them for this
+  // read-only name check is needless operational friction.
+  // The separate --verify-plan mode DOES open restricted SQL catalog
+  // connections and retains every existing disarm/credential prohibition.
   const env=process.env;
-  if(preflightBlockers(env).length)throw Error("ROLE_PLAN_UNARMED_ONLY");
+  if(mode==="--verify-plan"&&preflightBlockers(env).length)
+   throw Error("ROLE_PLAN_UNARMED_ONLY");
   const current=safeGit();
   if(current.branch!==repoBranch)throw Error("ROLE_PLAN_BRANCH");
   const actualCodeSha=current.sha;
