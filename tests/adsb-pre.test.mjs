@@ -44,6 +44,18 @@ test("ADSB never backfills late custody, stale positions or signed field drift",
  assert.throws(()=>compileReviewedAdsbPreReceipt({...make(),reviewedOutgoingLegSha256:h("inbound")}),/INDEPENDENT_SCOPE/);
  assert.throws(()=>compileReviewedAdsbPreReceipt({...make(),outboundTailAssignmentAvailableAtUtc:"2026-12-20T06:01:00.000Z"}),/ASSIGNMENT_NOT_AS_OF/);
 });
+test("F026/S014: reviewed ADSB PRE rejects accessor retargeting without executing getter",()=>{
+ for(const field of ["memberKey","positionBytes","reviewedPositionSha256",
+  "independentRightsReviewAccepted","durableReadAtUtc"]){
+  const receipt=make();let reads=0;
+  Object.defineProperty(receipt,field,{enumerable:true,configurable:true,
+   get(){reads++;throw Error("unsafe getter executed")}});
+  assert.throws(()=>compileReviewedAdsbPreReceipt(receipt),/INDEPENDENT_SCOPE/);
+  assert.equal(reads,0,field+" getter must not execute");
+ }
+ const hidden=make();Object.defineProperty(hidden,"rawOriginal",{value:"private",enumerable:false});
+ assert.throws(()=>compileReviewedAdsbPreReceipt(hidden),/INDEPENDENT_SCOPE/);
+});
 test("ADSB authenticated reader binds original member, rights and selected fields",async()=>{
  const data=make(),claim={flightInstanceId:data.memberKey,selectedNativeTUtc:native,manifestSha256:h("manifest"),rightsSha256:h("rights")},
   permit={airportIcao:"WSSS"},signal=new AbortController().signal;
