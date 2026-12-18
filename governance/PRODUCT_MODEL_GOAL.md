@@ -28,3 +28,6 @@ P3: prove useful earlier alert lead time, actionable alert precision, recall, ad
 
 ## Governance and architecture
 Adapt Phase 5B simplicity (no pointless queues, workflows or duplicated checks); Phase 7B provenance, grouped chronology, missingness, immutable datasets and model versions; Amendment E traveler-first timing and exact outcome distinctions. Refer to original Stage14 and C+D only for genuinely needed future clocked evidence and simple independent workers; original Packet A/B rights/retention and signed calendar stay with UV022. No paid calls, production DB writes, credentials, traveler records or private customer information in this public branch. One science protocol and risk register, no duplicated tiers. See [scientific protocol](PILOT_RESEARCH_PLAN.md), [risk register](SCIENTIFIC_RISKS.md), [feature parity](FEATURE_PARITY.md), [delivery](DELIVERY.md).
+
+## Current sprint
+See [SEVEN_DAY_PILOT.md](SEVEN_DAY_PILOT.md). Narrow first product to predeparture disruption decisions; airborne ETA and itinerary connection prediction are distinct later outputs. Demo anonymous mode remains research-only. No AeroDataBox acquisition is needed for this sprint.

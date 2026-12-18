@@ -65,3 +65,6 @@ node scripts/report.mjs pilot-artifacts/multiseason/manifest.json
 - `bash scripts/download-model.sh 50009938787` downloads a successful model into a *new* `pilot-artifacts/runs/50009938787/`, avoiding file-exists conflicts.
 - `bash scripts/run-multiseason-local.sh` runs the complete 34-month experiment only after a free-disk check; does not modify the existing database.
 - Fast GitHub tests are limited to one latest pilot head; the heavy multi-season training workflow remains independent.
+
+### New research comparison
+[research-challengers.yml](.github/workflows/research-challengers.yml) runs a bounded up-to-one-million-row cleaned cohort and compares scikit-learn logistic and gradient-boosted classifiers with a same-cohort JS baseline and simple historical route rates. Separate Jan–Mar calibration and Apr–Jun comparison; no July–Oct holdout export. See [beginner code walkthrough](docs/LEARN_THE_PIPELINE.md). The current demo still uses the verified reference artifact until a separately evaluated candidate is adopted.

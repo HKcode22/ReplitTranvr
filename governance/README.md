@@ -3,6 +3,7 @@
 This folder, **not the UV022 collector governance library**, governs this independent public-BTS ML pilot.
 
 ## Authority, in order
+- [SEVEN_DAY_PILOT.md](SEVEN_DAY_PILOT.md): sprint scope, dated engineering deliverables, alternate data sources and scientific acceptance boundaries.
 - [PRODUCT_MODEL_GOAL.md](PRODUCT_MODEL_GOAL.md): binding pilot product/model direction, target stages and measurable differentiated decision support under the contract.
 1. [PILOT_CONTRACT.md](PILOT_CONTRACT.md): task, outcomes, data/rights, simple implementation, acceptance, non-production scope. This is the pilot's local binding engineering document.
 2. [FEATURE_PARITY.md](FEATURE_PARITY.md): sourced audit of exact 16-field gaps vs the original scientific design; does not claim equivalent fields or labels.

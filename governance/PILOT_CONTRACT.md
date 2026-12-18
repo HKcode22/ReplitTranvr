@@ -59,3 +59,6 @@ The independent 34-month January 2024–October 2026 research, fixed train cutof
 
 ## Product and model direction
 [PRODUCT_MODEL_GOAL.md](PRODUCT_MODEL_GOAL.md) governs the staged product/ML objective and acceptance evidence. The composite historical classifier is only the first research benchmark; cancellation, conditional departure severity, actual as-of horizon forecasting and policy-aware advisor decision support are separate future goals, not current capabilities.
+
+## Seven-day sprint
+Follow [SEVEN_DAY_PILOT.md](SEVEN_DAY_PILOT.md). Anonymous no-token demo mode is authorized only for schedule-only inputs, no customer information, no API or DB actions. Seven days is a target for research and demonstrable workflow, not automatic customer readiness. AeroDataBox is not a pilot dependency.

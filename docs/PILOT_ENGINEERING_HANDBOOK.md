@@ -58,3 +58,6 @@ Sources: [BTS field definitions](https://transtats.bts.gov/Fields.asp?gnoyr_VQ=F
 
 ## 7. What to build next
 Read the binding [PRODUCT_MODEL_GOAL.md](../governance/PRODUCT_MODEL_GOAL.md). Compare simple train-only historical baselines and better ML challengers on identical fixed splits; separate cancellation from conditional delay severity/distribution; qualify fresh live features with UV022 leakage/identity principles; measure actual advisor decision value vs current tools. No commercial alert, customer PII, live paid source or new DB deployment is activated by this document.
+
+## Beginner walkthrough and sprint
+For an explanation of CSV extraction line by line, actual model math and scikit-learn code, the source quality limits, and how the new demo works, read [LEARN_THE_PIPELINE.md](LEARN_THE_PIPELINE.md). For the owner-directed seven-day sprint and alternative weather/aircraft sources, read [SEVEN_DAY_PILOT.md](../governance/SEVEN_DAY_PILOT.md). This handbook's earlier metrics describe the old reference artifact; later cleaning and AP corrections need a separate evaluation.
