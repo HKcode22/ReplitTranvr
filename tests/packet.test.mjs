@@ -300,7 +300,7 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
   /SNAPSHOT_PRIVATE_SOURCE_VERSION_MISMATCH/);
  assert.equal(Object.hasOwn(ok,"provenance_json"),false);
  assert.equal(Object.hasOwn(ok,"selectedFieldProvenance"),false);
- assert.equal(calls,2,"same existing query: no new database round trip");
+ assert.equal(calls,6,"three separate readbacks each reuse exactly the same two existing queries");
  const reordered={...row,features_json:fields.map(x=>({value:x.value,name:x.name})),
   missingness_flags:Object.fromEntries([...Object.entries(missingness)].reverse())};
  assert.equal((await readClaimedCanonicalSnapshot(reader(reordered),receipt)).snapshotVerified,true);
