@@ -213,6 +213,21 @@ const physicalMappingFields=["releaseRowId","derivedPacketSha256","flightInstanc
  "mappingCreatedAtUtc","mappingExpiresAtUtc","sourceExpiresAtUtc","outcomeExpiresAtUtc",
  "scheduleObservedAtUtc","sourceObservationCount"];
 const realPhysicalSha=x=>gateSha(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+// The native target owner authenticates this exact descriptor-projected
+// tuple, never JSON-normalized provider objects or accessor-derived values.
+export function snapshotReviewedPhysicalEvidence(raw){
+ const envelope=gateRecord(raw,["candidate","mapping"]);
+ const p=envelope&&gateRecord(envelope.candidate,gateInputFields);
+ const m=envelope&&gateRecord(envelope.mapping,physicalMappingFields);
+ const s=p&&gateRecord(p.scheduled,gateScheduledFields),o=p&&gateRecord(p.outcome,gateOutcomeFields);
+ const primitive=v=>v===null||typeof v==="string"||typeof v==="boolean"||
+  typeof v==="number"&&Number.isFinite(v)&&!Object.is(v,-0);
+ if(!p||!m||!s||!o||
+  !Object.entries(p).every(([k,v])=>k==="scheduled"||k==="outcome"||primitive(v))||
+  ![m,s,o].every(r=>Object.values(r).every(primitive)))
+  throw Error("P7_PHYSICAL_TARGET_READBACK_REQUIRED");
+ return Object.freeze({candidate:Object.freeze({...p,scheduled:s,outcome:o}),mapping:m});
+}
 export function prepareReviewedPhysicalTargetObservation({candidate,mapping,derivedPacketSha256,observedAtUtc,censoring}){
  const p=gateRecord(candidate,gateInputFields),m=gateRecord(mapping,physicalMappingFields);
  const s=p&&gateRecord(p.scheduled,gateScheduledFields),o=p&&gateRecord(p.outcome,gateOutcomeFields);

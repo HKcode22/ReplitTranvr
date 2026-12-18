@@ -990,3 +990,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W107 / I305/T302 pre-write material validation
 
 **WHY (code-confirmed):** canonical vector checks previously occurred in the writer after the queue's irreversible write-start marker. **HOW:** reuse the exact immutable handoff validator before that marker and revalidate at issue; no additional source read. Actual source parity remains open.
+
+
+### December 17 Pacific — W108 / I306/T303 physical evidence normalization and duplicate leg
+
+**WHY (code-confirmed):** JSON serialization could silently erase hidden input or coerce malformed evidence before authentication, and distinct release rows could refer to the same leg within a T6 target packet. **HOW:** authenticate a strict descriptor-projected frozen tuple and reject repeated exact operating identities. These are candidate-integrity safeguards, not independent source certification.

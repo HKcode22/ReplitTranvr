@@ -18,6 +18,20 @@ test("I299/T296: existing continuous target receives only reviewed physical cand
  assert.ok(!JSON.stringify(result.packet).includes(candidate.flightInstanceId));
  assert.ok(!JSON.stringify(result.packet).includes(candidate.outcome.actualUtc));
  await assert.rejects(buildP7ReviewedPhysicalTargetCandidate({...args,authenticateReviewedEvidence:async()=>false}),/AUTHORITY_REQUIRED/);
+ // I306/T303: accessors, hidden fields and non-JSON aliases must never
+ // reach independent authentication or silently normalize to a candidate.
+ let getterCalls=0,authCalls=0;
+ const getter={...candidate.outcome};Object.defineProperty(getter,"actualUtc",{enumerable:true,get(){getterCalls++;return candidate.outcome.actualUtc}});
+ const hidden={...mapping};Object.defineProperty(hidden,"sourceBytes",{value:"not retained",enumerable:false});
+ for(const raw of [{candidate:{...candidate,outcome:getter},mapping},{candidate,mapping:hidden},{candidate,mapping:{...mapping,sourceObservationCount:NaN}}]){
+  await assert.rejects(buildP7ReviewedPhysicalTargetCandidate({...args,readReviewedEvidence:async()=>raw,authenticateReviewedEvidence:async()=>{authCalls++;return true}}),/READBACK_REQUIRED/);
+ }
+ assert.equal(getterCalls,0);assert.equal(authCalls,0);
+ const secondId="33333333-3333-4333-8333-333333333333";
+ const repeatedLegPacket={...derivedPacket,rows:[...derivedPacket.rows,{...derivedPacket.rows[0],releaseRowId:secondId}]};
+ const repeatedPin=hashPhase7DerivedReleasePacket(repeatedLegPacket);
+ await assert.rejects(buildP7ReviewedPhysicalTargetCandidate({...args,derivedPacket:repeatedLegPacket,
+  readReviewedEvidence:async id=>({candidate,mapping:{...mapping,releaseRowId:id,derivedPacketSha256:repeatedPin}})}),/DUPLICATE_OPERATING_LEG/);
  // A conditional observed row is not a physical label; keep the source
  // packet immutable and produce missing physical target, not a proxy delay.
  const proxy=await buildP7ReviewedPhysicalTargetCandidate({...args,readReviewedEvidence:async()=>({candidate:{...candidate,outcome:{...candidate.outcome,event:"ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE"}},mapping})});

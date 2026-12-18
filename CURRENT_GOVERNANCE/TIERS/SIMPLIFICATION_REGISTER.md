@@ -1065,3 +1065,8 @@ Reuse the existing canonical PRE writer; capture one immutable selected feature 
 ### December 17 Pacific — F026/F042/F048 I305/T302 shared canonical PRE queue preflight (S005/S014)
 
 Reuse one existing validator rather than introduce a second PRE schema or transaction. Keep no-replay behavior and actual issue-time validation.
+
+
+### December 17 Pacific — F029/F042/F048 I306/T303 exact physical evidence handoff and operating-leg uniqueness (S005/S014)
+
+Reuse the current physical candidate mapping and existing native builder; one descriptor-based snapshot before authentication, no new source read, signature system or dataset store.

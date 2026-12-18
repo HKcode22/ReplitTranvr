@@ -3,3 +3,5 @@ export function prepareReviewedPhysicalTargetObservation(input:{candidate:unknow
  scheduleObservationEvidenceSha256:string;actualObservationEvidenceSha256:string|null;sourceObservationCount:number;
  mappingCreatedAtUtc:string;mappingExpiresAtUtc:string;derivedAtUtc:string;censoring:"observed"|"censored"|"missing"|"not_due"
 };
+
+export function snapshotReviewedPhysicalEvidence(raw:unknown):Readonly<{candidate:Readonly<Record<string,unknown>>;mapping:Readonly<Record<string,unknown>>}>;

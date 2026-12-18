@@ -1,1 +1,1 @@
-UV022 I305/T302 shared canonical PRE queue preflight. Exact-head offline only.
+UV022 I306/T303 exact physical evidence handoff and operating-leg uniqueness. Exact-head offline only.
