@@ -1205,7 +1205,7 @@ export function snapshotReviewedSettlementPage(raw,limit){
    const slot=d[String(i)];
    if(!slot?.enumerable||!Object.hasOwn(slot,"value")||
       !obj(slot.value))return null;
-   try{entries.push(JSON.parse(canonicalResearchBytes(slot.value)));}
+   try{entries.push(freeze(JSON.parse(canonicalResearchBytes(slot.value))));}
    catch{rejected++;}
   }
   return Object.freeze({selected:size,unverified,rejected,

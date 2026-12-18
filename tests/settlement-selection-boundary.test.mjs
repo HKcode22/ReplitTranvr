@@ -74,4 +74,5 @@ test("F048: authenticated reviewed bundle entries are frozen at selection, not r
  assert.equal(snapshot.rejected,0);
  v.bundle.rows[0].value=2;
  assert.equal(snapshot.entries[0].bundle.rows[0].value,1);
+ assert.equal(Object.isFrozen(snapshot.entries[0].bundle.rows[0]),true);
 });
