@@ -82,9 +82,8 @@ test("F026/S014: an unreviewed ADS-B source is absent without erasing lawful FID
  const s=validateSelectedPreVector({issuedAtUtc:issued,sourceResponseSha256:sourceRecordId},selected.features);
  assert.equal(s.missingness[denied.field],"missing");
  assert.equal(s.missingness.origin_icao,null);
- const late=selectBoundPreFeatures({
+ assert.throws(()=>selectBoundPreFeatures({
   memberKey,horizon:"T-6h",selectedNativeTUtc:native,cutoffUtc:cutoff,
   issuedAtUtc:"2026-12-20T06:00:00.000Z",sourceDraft:sourceDraft(),
-  sourceRecordId,supplemental:supplements});
- assert.equal(late.features.length,16);
+  sourceRecordId,supplemental:supplements}),/PRE_SELECTED_SOURCE_SCOPE/);
 });
