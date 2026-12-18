@@ -16,9 +16,12 @@ const vis=x=>{
 };
 const wind=x=>Number.isSafeInteger(x)&&x>=0&&x<=250?x:null;
 const fields=Object.freeze(["origin_metar_visibility_m","origin_metar_wind_kt"]);
-export function compileReviewedDurableNoaaMetar({memberKey,originIcao,selectedNativeTUtc,predictionIssueUtc,
+export function compileReviewedDurableNoaaMetar(raw){
+ const receipt=snapshotReviewedSupplementalReceipt(raw);
+ need(receipt,"REVIEWED_SOURCE_SCOPE");
+ const {memberKey,originIcao,selectedNativeTUtc,predictionIssueUtc,
  fetchedAtUtc,durableReadAtUtc,responseBytes,reviewedResponseSha256,reviewedPurposeSha256,
- independentRightsReviewAccepted}){
+ independentRightsReviewAccepted}=receipt;
  need(typeof memberKey==="string"&&memberKey.length>=5&&memberKey.length<=200&&icao.test(originIcao??"")&&
   sha.test(reviewedResponseSha256??"")&&sha.test(reviewedPurposeSha256??"")&&
   independentRightsReviewAccepted===true&&Buffer.isBuffer(responseBytes)&&

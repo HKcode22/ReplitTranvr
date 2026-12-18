@@ -53,6 +53,15 @@ test("F026/F048: reviewed bytes, rights and airport are mandatory",()=>{
   {...receipt(),responseBytes:Buffer.alloc(1000001)}
  ])assert.throws(()=>compileReviewedDurableNoaaMetar(bad),/UV022_METAR_/);
 });
+test("F026/S014: METAR direct compile refuses accession of unreviewed getter fields",()=>{
+ for(const field of ["memberKey","responseBytes","predictionIssueUtc","independentRightsReviewAccepted"]){
+  const input=receipt();let calls=0;
+  Object.defineProperty(input,field,{enumerable:true,configurable:true,
+   get(){calls++;throw Error("unexpected METAR getter")}});
+  assert.throws(()=>compileReviewedDurableNoaaMetar(input),/REVIEWED_SOURCE_SCOPE/);
+  assert.equal(calls,0);
+ }
+});
 test("F026/S014: scoped reader never fetches unrelated optional peers or accepts foreign flight",async()=>{
  const r=receipt(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,
   manifestSha256:h("manifest"),rightsSha256:h("rights")},permit={airportIcao:"WSSS"};

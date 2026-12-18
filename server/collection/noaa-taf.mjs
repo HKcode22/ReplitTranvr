@@ -36,11 +36,12 @@ function category(row){
  return "VFR";
 }
 const fields=Object.freeze(["origin_taf_flight_category","destination_taf_flight_category"]);
-export function compileReviewedDurableNoaaTaf({
- memberKey,originIcao,destinationIcao,selectedNativeTUtc,predictionIssueUtc,
+export function compileReviewedDurableNoaaTaf(raw){
+ const receipt=snapshotReviewedSupplementalReceipt(raw);
+ need(receipt,"REVIEWED_SOURCE_SCOPE");
+ const {memberKey,originIcao,destinationIcao,selectedNativeTUtc,predictionIssueUtc,
  fetchedAtUtc,durableReadAtUtc,responseBytes,reviewedResponseSha256,
- reviewedPurposeSha256,independentRightsReviewAccepted
-}){
+ reviewedPurposeSha256,independentRightsReviewAccepted}=receipt;
  need(typeof memberKey==="string"&&memberKey.length>=5&&memberKey.length<=200&&
   icao.test(originIcao??"")&&(destinationIcao===null||icao.test(destinationIcao??""))&&
   destinationIcao!==originIcao&&sha.test(reviewedResponseSha256??"")&&

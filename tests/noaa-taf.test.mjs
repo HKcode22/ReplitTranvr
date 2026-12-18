@@ -65,6 +65,15 @@ test("F026/F048: TAF source SHA, rights, issue clock and unbounded payload canno
   assert.throws(()=>compileReviewedDurableNoaaTaf(invalid),/UV022_TAF_/);
  }
 });
+test("F026/S014: TAF direct compile refuses accession of unreviewed getter fields",()=>{
+ for(const field of ["memberKey","responseBytes","predictionIssueUtc","independentRightsReviewAccepted"]){
+  const input=fixture();let calls=0;
+  Object.defineProperty(input,field,{enumerable:true,configurable:true,
+   get(){calls++;throw Error("unexpected TAF getter")}});
+  assert.throws(()=>compileReviewedDurableNoaaTaf(input),/REVIEWED_SOURCE_SCOPE/);
+  assert.equal(calls,0);
+ }
+});
 test("F026/S014: existing reviewed NOAA reader hands exact flight-bound receipts to original 16-field PRE selector",async()=>{
  const src=fixture(),permit={airportIcao:"WSSS"},claim={
   flightInstanceId:src.memberKey,selectedNativeTUtc:native,manifestSha256:H("manifest"),rightsSha256:H("rights")
