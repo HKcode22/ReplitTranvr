@@ -92,3 +92,38 @@ test("F042/F048: all invalid reviewed Packet B entries are a partial settlement 
  assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
  assert.equal(attempts,0);
 });
+
+test("F042/F048/S019: explicitly malformed scalar peer is isolated from a valid signed Packet B bundle",async()=>{
+ const {policy,scope,native,iso,h,evidence,stored}=await import("./packet-fixture.mjs");
+ const s=scope("T-6h");
+ const pre=buildCanonicalPreFragment(policy,s,[
+  evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")
+ ]);
+ const association={
+  policySha256:h("policy"),reviewEvidenceSha256:h("review"),
+  preReceiptSha256:h("pre receipt"),postReceiptSha256:h("post receipt"),
+  preCommitReceiptSha256:h("pre commit"),committedPostScopeSha256:h("post custody"),
+  sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing T24"),
+  originalPacketSha256:pre.packetSha256,
+  missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:1
+ };
+ const good={mode:"RECONCILE_ONLY",
+  bundle:buildStandaloneConditionalBundle(policy,stored(pre,randomUUID()),association).bundle,
+  approvalSha256:h("approved")};
+ const rows=[null,good,42];
+ const preview=snapshotReviewedSettlementPage(rows,3);
+ assert.equal(preview.selected,3);
+ assert.equal(preview.rejected,2);
+ assert.equal(preview.unverified,0);
+ assert.equal(preview.entries.length,1);
+ let reads=0;
+ const lane=createProductionConditionalSettlementLane({mode:"RECONCILE_ONLY",policy,
+  reader:{connect:async()=>{reads++;throw Error("independent reader unavailable")}},
+  signal:new AbortController().signal,intervalMs:100,limit:3,
+  assertCommissioned:async()=>true,readReviewedBundles:async()=>rows});
+ const result=await lane.tick();
+ assert.equal(result.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(result.rejected,2);assert.equal(result.selected,3);
+ assert.equal(result.processed,1);assert.equal(result.providerCalls,0);
+ assert.equal(reads,1);
+});

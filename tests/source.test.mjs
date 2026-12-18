@@ -314,3 +314,37 @@ test("F003/F026/F048 I272/T269: unverified split SOURCE commit remains held afte
   assert.deepEqual([gets,attempts,reads],[1,1,1],broken);
  }
 });
+
+test("F003/F017/F048: contradictory transport status or HTTP body does not reach persistence or outcome sink",async()=>{
+ for(const status of ["DISPATCH_COMMITTED","HTTP_SUCCESS","UNKNOWN_NO_REPLAY"]){
+  for(const code of [200,204]){
+   const f=fixture();let outcomes=0,writes=0;
+   f.port.requestOriginalOnce=async claim=>({...claim,status,httpStatus:code,
+    ...(code===200?{body:Buffer.from("test original")}:{})});
+   f.port.recordOutcomeOnce=async()=>{outcomes++;throw Error("outcome must not write")};
+   f.port.bindOriginalAndEnqueueOnce=async()=>{writes++;throw Error("source must not write")};
+   const x=await collectOriginalOnce("q1",f.port);
+   assert.equal(x.status,"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY");
+   assert.equal(x.originalVerified,false);
+   assert.equal(outcomes,0);assert.equal(writes,0);
+  }
+ }
+ for(const data of [
+  {httpStatus:204,body:Buffer.from("contradictory body")},
+  {httpStatus:429,body:Buffer.alloc(0)},
+  {httpStatus:503,bodyFailure:"AMBIGUOUS_HTTP_BYTES"}
+ ]){
+  const f=fixture();let recorded=0;
+  f.port.requestOriginalOnce=async claim=>({...claim,...data});
+  f.port.recordOutcomeOnce=async()=>{recorded++;throw Error("cannot record")};
+  assert.equal((await collectOriginalOnce("q1",f.port)).status,
+   "RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY");
+  assert.equal(recorded,0);
+ }
+ const f=fixture();let persisted=0;
+ f.port.requestOriginalOnce=async claim=>({...claim,httpStatus:200,
+  body:Buffer.from("payload"),bodyFailure:"SOURCE_TRUNCATED"});
+ f.port.bindOriginalAndEnqueueOnce=async()=>{persisted++;throw Error("cannot bind")};
+ assert.equal((await collectOriginalOnce("q1",f.port)).status,"MALFORMED_ORIGINAL_NO_REPLAY");
+ assert.equal(persisted,0);
+});

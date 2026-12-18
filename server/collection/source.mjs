@@ -56,8 +56,17 @@ export async function collectOriginalOnce(opportunityId,port){
   if(response.httpStatus!==undefined)return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
   return {status:response.status,originalVerified:false};
  }
+ // Actual transport returns the immutable reserved claim plus the observed
+ // HTTP status. A different status is contradictory, not evidence that an
+ // HTTP response was successfully admitted. Do not write its outcome or raw
+ // bytes under the old reservation identity.
+ if(response.status!==undefined&&response.status!=="RESERVED_COMMITTED")
+  return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
  const status=response.httpStatus;
  if(status!==200){
+  if(response.body!==undefined&&response.body!==null||
+     response.bodyFailure!==undefined)
+   return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
   const classification=classifySource({reserved:true,httpStatus:status});
   if(!Number.isInteger(status)||status<100||status>599)return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
   const observation={httpStatus:status,classification,providerResponseObserved:true,originalVerified:false,scientificPreVerified:false};
@@ -70,7 +79,8 @@ export async function collectOriginalOnce(opportunityId,port){
   // verified durable database evidence, provider billing or a PRE.
   return {...observation,status:classification,outcomeAcknowledged:true};
  }
- if(!Buffer.isBuffer(response.body)||!response.body.length)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
+ if(response.bodyFailure!==undefined||!Buffer.isBuffer(response.body)||!response.body.length)
+  return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
  // One atomic commit of the exact original and its eligible PRE candidate
  // work. A queue descriptor is not a verified PRE or a scientific fragment.
  // The transport may retain its original Buffer and mutate it after the

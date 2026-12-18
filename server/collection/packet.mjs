@@ -1203,8 +1203,10 @@ export function snapshotReviewedSettlementPage(raw,limit){
   const entries=[];let rejected=0;
   for(let i=0;i<size;i++){
    const slot=d[String(i)];
-   if(!slot?.enumerable||!Object.hasOwn(slot,"value")||
-      !obj(slot.value))return null;
+   if(!slot?.enumerable||!Object.hasOwn(slot,"value"))return null;
+   // One explicitly returned malformed peer is incomplete signed
+   // coverage, not a reason to lose other independently approved rows.
+   if(!obj(slot.value)){rejected++;continue;}
    try{entries.push(freeze(JSON.parse(canonicalResearchBytes(slot.value))));}
    catch{rejected++;}
   }
