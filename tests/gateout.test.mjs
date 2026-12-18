@@ -108,3 +108,24 @@ test("F029/Amendment E I312/T309: cross-horizon frozen native-T drift quarantine
  assert.equal(optional.update.candidateDelayMinutes,null);
  assert.equal(reconcileGateOutHorizonCandidates([primary]).primary.candidateDelayMinutes,10);
 });
+
+test("F029 I312/T309: foreign unqualified physical proxy cannot veto lawful T6",()=>{
+ const primary=sample(600000),proxy=sample(600000);
+ proxy.horizon="T-90m";
+ proxy.preIssuedAtUtc=iso(t-5400000-60000);
+ proxy.originalSourceAvailableAtUtc=iso(t-5400000-120000);
+ proxy.flightInstanceId="leg:unrelated-proxy-only";
+ proxy.outcome.event="ADSBLOL_TAKEOFF_PROXY";
+ const result=reconcileGateOutHorizonCandidates([primary,proxy]);
+ assert.equal(result.identityConflict,false);
+ assert.equal(result.primary.candidateDelayMinutes,10);
+ assert.equal(result.update.status,"OUTCOME_NOT_ACTUAL_GATE_OUT");
+ assert.equal(result.update.candidateDelayMinutes,null);
+ // A different physical cancellation identity IS a substantive contradiction.
+ proxy.outcome={...proxy.outcome,operation:"CONFIRMED_CANCELLED",event:"NO_EVENT",
+  actualUtc:null,firstAvailableAtUtc:iso(t+600000),evidenceSha256:h("cancelled")};
+ const meaningful=reconcileGateOutHorizonCandidates([primary,proxy]);
+ assert.equal(meaningful.identityConflict,true);
+ assert.equal(meaningful.primary.candidateDelayMinutes,null);
+ assert.equal(meaningful.status,"OPERATING_LEG_IDENTITY_CONFLICT");
+});

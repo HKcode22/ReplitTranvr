@@ -144,6 +144,13 @@ export function assessPhysicalGateOut(candidate){
 export function reconcileGateOutHorizonCandidates(candidates){
  if(!Array.isArray(candidates)||candidates.length>9)throw Error("UV022_GATEOUT_COHORT_SCOPE");
  const expected=["T-24h","T-6h","T-90m"],verified=new Map(),conflicted=new Set(),identities=new Set();
+ // Only peers with actual gate-out evidence, a pending/censored physical
+ // outcome or a genuine cancellation can contradict physical leg identity.
+ // An unrelated optional wheels-off/ADS-B/schedule proxy cannot veto T-6.
+ const scopedGateOutStatuses=new Set([
+  "MATCHED_ACTUAL_GATE_OUT_CANDIDATE","PENDING_GATE_OUT_EVIDENCE",
+  "CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"
+ ]);
  let rejected=0,duplicates=0,conflicts=0;
  for(const raw of candidates){
   let p,s,o,assessed,wire;
@@ -160,7 +167,7 @@ export function reconcileGateOutHorizonCandidates(candidates){
     p.flightInstanceId,p.horizon,p.selectedNativeTUtc,p.preIssuedAtUtc,
     p.originalSourceAvailableAtUtc,p.operatingLegIdentityExternallyVerified,s,o]);
   }catch{rejected++;continue}
-  identities.add(p.flightInstanceId);
+  if(scopedGateOutStatuses.has(assessed.status))identities.add(p.flightInstanceId);
   const h=p.horizon;
   if(conflicted.has(h)){rejected++;continue}
   const prior=verified.get(h);
@@ -177,10 +184,7 @@ export function reconcileGateOutHorizonCandidates(candidates){
  // A proxy (wheels-off/ADS-B/revised schedule) is explicitly NOT a physical
  // gate-out candidate: it remains optional and cannot veto a lawful T-6.
  // Standalone PRE evidence is never retroactively invalidated.
- const scopedGateOutStatuses=new Set([
-  "MATCHED_ACTUAL_GATE_OUT_CANDIDATE","PENDING_GATE_OUT_EVIDENCE",
-  "CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"
- ]);
+
  const nativeClockConflict=new Set([...verified.values()]
   .filter(x=>scopedGateOutStatuses.has(x.assessed.status))
   .map(x=>x.nativeUtc)).size>1;
