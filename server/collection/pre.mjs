@@ -246,6 +246,27 @@ export const PRE_FEATURE_SOURCES=Object.freeze({
 // Amendment E as-of selection. The actual authenticated source/rights
 // caller supplies the matched original draft and reviewed supplements.
 // This is a single feature-selection path, not independent authorization.
+
+ // One physical value-domain and latest-eligible tie rule for clean PRE and
+ // the exact staged legacy Stage14 selector/independent issuer. Context,
+ // signed policy, rights and horizon admission remain with each caller.
+ export function validOptionalPreValue(field,value){
+  if(!Object.hasOwn(PRE_FEATURE_SOURCES,field)||PRE_FEATURE_SOURCES[field]==="AERODATABOX_FIDS")return false;
+  if(value===null)return true;
+  if(tafFields.has(field))return tafCategories.has(value);
+  if(booleanFields.has(field))return typeof value==="boolean";
+  const bounds=numericBounds[field];
+  return !!bounds&&finite(value)&&value>=bounds[0]&&value<=bounds[1];
+ }
+ export function selectLatestPreObservation(candidates){
+  if(!candidates.length)return {selected:null,reason:"NO_RECORD"};
+  const at=Math.max(...candidates.map(x=>x.at)),peers=candidates.filter(x=>x.at===at);
+  const keys=new Set(peers.map(x=>JSON.stringify([x.value,x.source,x.sourceVersion])));
+  if(keys.size!==1)return {selected:null,reason:"AMBIGUOUS_LATEST_SOURCE"};
+  if(peers[0].value===null)return {selected:null,reason:"SOURCE_VALUE_MISSING"};
+  return {selected:peers[0],reason:null};
+ }
+
 const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
 const timestampFields=new Set(["scheduled_arrival_utc","provider_revised_departure_utc"]);
 const fidsNames=FEATURE_NAMES.slice(0,6);
@@ -332,6 +353,7 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   if(x.rightsDisposition!=="EXTERNALLY_REVIEWED_ALLOW"){diagnostics[field]="RIGHTS_UNVERIFIED";continue;}
   if(at===null||observed===null||observed>at){diagnostics[field]="MISSING_OR_INVALID_TIMESTAMP";continue;}
   if(at>issued){diagnostics[field]="NOT_AVAILABLE_BY_ISSUE";continue;}
+  if(!validOptionalPreValue(field,x.value)){diagnostics[field]="SOURCE_VALUE_INVALID";continue;}
   // The original Stage14 signed supplemental contract requires station
   // identity, observation age and distance for METAR; an as-of receipt
   // alone is insufficient proof of weather at the flight's origin.
@@ -406,11 +428,9 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   candidates.get(field).push({value:x.value,source:x.source,sourceVersion:x.sourceRecordId,at});
  }
  const features=FEATURE_NAMES.map(featureName=>{
-  const all=candidates.get(featureName),newest=all.length?Math.max(...all.map(x=>x.at)):null;
-  const peers=all.filter(x=>x.at===newest),keys=new Set(peers.map(x=>JSON.stringify([x.value,x.source,x.sourceVersion])));
-  const selected=keys.size===1?peers[0]:null;
-  if(!selected||selected.value===null){
-   diagnostics[featureName]=keys.size>1?"AMBIGUOUS_LATEST_SOURCE":selected?"SOURCE_VALUE_MISSING":diagnostics[featureName]??"NO_RECORD";
+  const {selected,reason}=selectLatestPreObservation(candidates.get(featureName));
+  if(!selected){
+   diagnostics[featureName]=reason==="NO_RECORD"?diagnostics[featureName]??reason:reason;
    return {featureName,value:null,informationAvailableAt:null,source:null,sourceVersion:null};
   }
   diagnostics[featureName]="OBSERVED_AS_OF";

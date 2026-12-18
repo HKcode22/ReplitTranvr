@@ -269,3 +269,16 @@ test("F026/F048/S014: malformed optional list is missingness, not loss of FIDS o
  assert.equal(x.features.find(v=>v.featureName==="origin_metar_visibility_m").value,1600);
  assert.equal(indexedGetterCalls,0,"read only own data descriptors, never a Proxy get");
 });
+
+test("F026/I294: invalid optional field domains cannot enter the PRE writer",()=>{
+ const valid=weather("origin_metar_wind_kt",0,now-2000,"valid-zero-wind");
+ for(const [field,value] of [["origin_metar_wind_kt",-1],["origin_metar_wind_kt","12"],["origin_metar_visibility_m",100001],["origin_taf_flight_category","unknown"]]){
+  const bad=weather(field,value,now-1000,"malformed-receipt");
+  const r=selectBoundPreFeatures({...input,supplemental:[bad]});
+  assert.equal(r.features.find(x=>x.featureName===field).value,null);
+  assert.equal(r.diagnostics[field],"SOURCE_VALUE_INVALID");
+  assert.equal(r.features.find(x=>x.featureName==="origin_icao").value,"WSSS");
+ }
+ const r=selectBoundPreFeatures({...input,supplemental:[valid]});
+ assert.equal(r.features.find(x=>x.featureName==="origin_metar_wind_kt").value,0);
+});

@@ -1000,3 +1000,8 @@ Reuse the existing shared V0116 transaction for native and conditional settlemen
 ### December 17 Pacific — F026/F042/F048 I293/T290 legacy signed archive publication integration (S014/S039)
 
 Reuse one exact signed-publication completion boundary for both existing main publishers; no extra scheduler, storage, signature, actor or write attempt. Retain independent readback and distinguish lost acknowledgement from verified archive presence.
+
+
+### December 17 Pacific — F026/F048 I294/T291 shared Stage14 as-of feature selection (S005/S014)
+
+Reuse one value-domain and latest-eligible selection rule; keep separate signed-context admission, rights and cutoff checks. No new role, table, provider or scheduler.

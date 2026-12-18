@@ -271,6 +271,34 @@ UV022_SIGNED_ARCHIVE
   exit 0
 fi
 
+
+# Stage14 and the independent main source-proof producer already call
+# these exact selectors. Share the deterministic selection/value boundary,
+# not their independent signed-context or authority verification.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-pre-feature-selection" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  A=server/lib/disruption/phase5AmendmentEAsOfFeatureSelectionOffline_v39.ts
+  B=server/lib/disruption/phase5AmendmentESignedSupplementalFeatures_v39.ts
+  test -f "$DEST/server/collection/pre.d.mts"
+  test "$(git -C "$DEST" hash-object "$A")" = b3312938ef4bf6454286d5d9735f7812ac7eb162
+  test "$(git -C "$DEST" hash-object "$B")" = 2d4d3a1481d6f06b720327fa34078b72d12349b1
+  node --input-type=module - "$DEST" "$A" "$B" <<'UV022_PRE_FEATURE_SELECTION'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,a,b]=process.argv.slice(2);
+const replace=(s,x,y)=>{if(s.split(x).length!==2)throw Error("EXACT_PRE_FEATURE_SELECTION_DRIFT");return s.replace(x,y)};
+let native=readFileSync(join(root,a),"utf8"),supplement=readFileSync(join(root,b),"utf8");
+native=replace(native,"import type {PreFeatureInput}\n from \"./preSnapshotBuilder_v3\";","import {selectLatestPreObservation} from \"../../collection/pre.mjs\";\nimport type {PreFeatureInput}\n from \"./preSnapshotBuilder_v3\";");
+native=replace(native,"  const newestAt=eligible[0].availableAtUtc;\n  const newest=eligible.filter(x=>x.availableAtUtc===newestAt);\n  // Never resolve two equal-time contradictory originals by array order.\n  const keys=new Set(newest.map(x=>\n   JSON.stringify([x.value,x.source,x.sourceRecordId])));\n  if(keys.size!==1){\n   decisions.push(no(field,\"AMBIGUOUS_LATEST_SOURCE\"));\n   continue;\n  }\n  const selected=newest[0];\n  if(selected.value===null){\n   decisions.push(no(field,\"SOURCE_VALUE_MISSING\"));\n   continue;\n  }\n","  const picked=selectLatestPreObservation(eligible.map(row=>({\n   ...row,sourceVersion:row.sourceRecordId,at:stamp(row.availableAtUtc!)\n  })));\n  if(!picked.selected){decisions.push(no(field,picked.reason!));continue;}\n  const selected=picked.selected;\n");
+supplement=replace(supplement,"const SHA=/^[0-9a-f]{64}$/;","import {validOptionalPreValue} from \"../../collection/pre.mjs\";\nconst SHA=/^[0-9a-f]{64}$/;");
+supplement=replace(supplement," if(METAR.has(o.field)){\n  if(typeof v!==\"number\"||!Number.isFinite(v))return false;\n  return o.field===\"origin_metar_visibility_m\"?\n   v>=0&&v<=100000:v>=0&&v<=250;\n }\n if(TAF.has(o.field))\n  return typeof v===\"string\"&&\n   [\"VFR\",\"MVFR\",\"IFR\",\"LIFR\"].includes(v);\n if(ADSB.has(o.field))\n  return o.field===\"prior_aircraft_adsb_not_ground_reported\"?\n   typeof v===\"boolean\":\n   typeof v===\"number\"&&Number.isFinite(v)&&v>=0&&v<=900;\n return typeof v===\"number\"&&Number.isFinite(v)&&\n  (o.field===\"airport_congestion_1h\"?v>=0&&v<=100000:\n   o.field===\"prior_aircraft_turnaround_minutes\"?v>=0&&v<=2880:\n   v>=-1440&&v<=2880);"," // Preserve the native signed packet's reviewed 48h turnaround ceiling;\n // the clean branch may use a separately approved prospective 72h rule.\n return validOptionalPreValue(o.field,v)&&\n  (o.field!==\"prior_aircraft_turnaround_minutes\"||typeof v===\"number\"&&v<=2880);");
+writeFileSync(join(root,a),native);writeFileSync(join(root,b),supplement);
+UV022_PRE_FEATURE_SELECTION
+  git -C "$DEST" add -- "$A" "$B"
+  printf '%s\n' "EXISTING_STAGE14_FEATURE_SELECTION_CONNECTED_NO_GO"
+  exit 0
+fi
+
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -303,7 +331,7 @@ mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- serve
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then
@@ -331,6 +359,7 @@ bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
 bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-signed-archive-publication "$DEST"
+bash "$(realpath -- "$0")" --connect-pre-feature-selection "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

@@ -925,3 +925,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W095 / I293/T290 signed archive readback gap
 
 **WHY (code-confirmed):** legacy single and batch publication exited before independent archive readback when COMMIT acknowledgement was lost, even though the restricted reader could establish the exact durable wire. **HOW:** both existing paths call one bounded completion helper with unchanged signed verifier, transaction and recovery fence. Preserve the original unknown state when the independent read is incomplete; never replay an INSERT. T290 covers both positive and negative dispositions.
+
+
+### December 17 Pacific — W096 / I294/T291 divergent Stage14 field selection
+
+**WHY (code-confirmed):** the clean selector accepted generic scalar optional values even where the native signed supplemental selector enforced numerical/category/boolean domains; the latest-observation conflict rule was duplicated. **HOW:** share the deterministic value-domain and tie selector with both native Stage14 callers via exact staged integration while preserving their independently authenticated context, signed policy and narrower native turnaround limit. T291 tests malformed optional values without losing FIDS and 16-field synthetic parity across all horizons.
