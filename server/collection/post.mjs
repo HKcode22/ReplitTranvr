@@ -35,10 +35,14 @@ function snapshotReviewedPostRef(input){
   if(!input||typeof input!=="object"||Array.isArray(input)||
      ![Object.prototype,null].includes(Object.getPrototypeOf(input)))return null;
   const keys=Reflect.ownKeys(input),descriptors=Object.getOwnPropertyDescriptors(input);
-  const stable={};
+  // Only a bounded ordinary signed-reference envelope may cross into the
+  // reviewer and irreversible POST writer. Prototype-sensitive extra names
+  // must not be forwarded to adapters as apparent owner-supplied authority.
+  if(keys.length<3||keys.length>12)return null;
+  const stable=Object.create(null);
   for(const key of keys){
-   if(typeof key!=="string"||!descriptors[key].enumerable||
-      !Object.hasOwn(descriptors[key],"value"))return null;
+   if(typeof key!=="string"||["__proto__","constructor","prototype"].includes(key)||
+      !descriptors[key].enumerable||!Object.hasOwn(descriptors[key],"value"))return null;
    Object.defineProperty(stable,key,{value:descriptors[key].value,enumerable:true});
   }
   if(typeof stable.studyId!=="string"||!stable.studyId||
