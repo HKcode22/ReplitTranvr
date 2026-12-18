@@ -14,7 +14,7 @@ on:
 # each other. A cancelled historical workflow is NOT evidence of a red
 # regression, and queued runners are capacity delays, not code failures.
 # Engineers trigger a new batch only by changing the dedicated marker;
-# all three jobs have no 'needs' and can run concurrently. This cannot
+# all four jobs have no 'needs' and can run concurrently. This cannot
 # override hosted-runner capacity and never grants paid/production GO.
 permissions:
   contents: read
@@ -44,7 +44,9 @@ jobs:
       - name: Check current governing document mirror/source integrity (offline only)
         run: node scripts/uv022-verify-governance.mjs
       - run: node --test tests/*.test.mjs
-  pg16-disposable-and-production-contracts:
+  pg16-disposable:
+    # Run fixture-native transaction and actor regressions without waiting
+    # for authentic-main SQL setup. All state is local to this PG16 service.
     # Run independently of Node failures; only a disposable PostgreSQL 16
     # service is ever created. No live schema, secret, provider or payment.
     runs-on: ubuntu-24.04
@@ -76,6 +78,37 @@ jobs:
         env:
           PGPASSWORD: uv022_disposable_fixture_only
         run: bash tests/pg16.sh
+
+  pg16-authentic-sql-contracts:
+    # Independent local PG16 service and the exact pinned prior-main SQL.
+    # A failure here cannot suppress or delay fixture-native regressions.
+    # Run independently of Node failures; only a disposable PostgreSQL 16
+    # service is ever created. No live schema, secret, provider or payment.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        # Docker Official Images mirror; avoids the observed hosted-runner Docker Hub pull throttle.
+        image: public.ecr.aws/docker/library/postgres:16
+        env:
+          POSTGRES_DB: uv022_offline
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: uv022_disposable_fixture_only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d uv022_offline"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Retrieve exact prior production SQL contracts (fixtures only)
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
