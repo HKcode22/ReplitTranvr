@@ -4,7 +4,11 @@
 // No automatic retry, provider credentials, scheduler or independent signer.
 import {createHash} from "node:crypto";
 import {classifySource} from "./policy.mjs";
-const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256;
+// A caller-controlled identifier must not cross a one-use reservation or
+// original custody boundary with SQL NUL/control bytes or whitespace aliases.
+// Do not normalize it: a changed identity would be a different attempt.
+const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256&&
+ x.trim()===x&&!/[\x00-\x1f\x7f]/.test(x);
 // One descriptor-only snapshot of external SOURCE capabilities and receipts.
 // Never reread a getter, hidden field, symbol, inherited status, or mutable
 // Proxy property after the irreversible reservation, HTTP or commit boundary.

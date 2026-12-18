@@ -1029,3 +1029,18 @@ test("I328/T325: missing T6 NOAA/ADS-B remains missing despite complete T90 supp
  assert.equal(publicReport.featureCoverageByHorizon["T-90m"].missingSlots,0);
  assert.equal(publicReport.sourceRightsIndependentlyVerifiedHere,undefined);
 });
+
+
+test("F026/F048: contradictory PRE signed queue selection counts HOLD after a lease instead of starting the writer",async()=>{
+ for(const selected of [-1,0,0.5,Infinity,Number.MAX_SAFE_INTEGER+1]){
+  let claims=0,preserves=0;
+  const queue={
+   claim:async()=>{claims++;return {status:"PRE_CLAIMS_COMMITTED",claimed:1,selected,privateClaims:[{taskId:"37"}]}},
+   preserve:async()=>{preserves++;throw Error("must not write under contradictory lease ACK")}
+  };
+  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"fixture",allowedHorizons:["T-6h"],limit:1,leaseSeconds:60,signal:new AbortController().signal});
+  const out=await tick();
+  assert.equal(out.status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");
+  assert.equal(claims,1);assert.equal(preserves,0);
+ }
+});

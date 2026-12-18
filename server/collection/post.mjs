@@ -43,7 +43,16 @@ function snapshotReviewedPostRef(input){
   for(const key of keys){
    if(typeof key!=="string"||["__proto__","constructor","prototype"].includes(key)||
       !descriptors[key].enumerable||!Object.hasOwn(descriptors[key],"value"))return null;
-   Object.defineProperty(stable,key,{value:descriptors[key].value,enumerable:true});
+   const value=descriptors[key].value;
+   // Frozen outer references are insufficient if an extra metadata value
+   // is a mutable object: an async reviewer could retarget a subsequent
+   // one-use POST commit through that nested reference. Keep ordinary
+   // bounded primitive owner metadata; never forward callbacks, source
+   // bodies, nested objects, symbols or non-finite numbers.
+   if(!(typeof value==="string"&&value.length<=1024||
+    value===null||typeof value==="boolean"||
+    Number.isSafeInteger(value)&&!Object.is(value,-0)))return null;
+   Object.defineProperty(stable,key,{value,enumerable:true});
   }
   if(typeof stable.studyId!=="string"||!stable.studyId||
      typeof stable.opportunityId!=="string"||!stable.opportunityId||

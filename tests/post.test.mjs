@@ -362,3 +362,24 @@ test("F029/Amendment E P7-0: source-backed gateout candidate accounting preserve
  assert.equal(duplicateConflict.observedHorizonAccounting.conflictedHorizonSlots,1);
  assert.equal(conflicting.observedHorizonAccounting.actualPhysicalLabelsIndependentlyCertified,0);
 });
+
+
+test("F042/F048: POST denies nested mutable review metadata before any irreversible callback",async()=>{
+ let reviews=0,writes=0,readbacks=0;
+ const blocked=[{},[],{packetId:ref.packetId},new Date(),Buffer.from("source"),()=>{},Symbol("capability"),NaN,Infinity,-0,1.5,"x".repeat(1025)];
+ for(const value of blocked){
+  const candidate={...ref,extraReviewMetadata:value};
+  const out=await settleConditionalPostOnce(candidate,port({
+   readReviewedPost:async()=>{reviews++;return original},
+   commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}},
+   readIndependentPost:async()=>{readbacks++;return original}
+  }));
+  assert.deepEqual(out,{status:"HOLD_POST_SCOPE",verified:false});
+ }
+ assert.equal(reviews,0);assert.equal(writes,0);assert.equal(readbacks,0);
+ const good=await settleConditionalPostOnce({...ref,reviewId:"review-1",revision:2,approved:true,optional:null},port({
+  readReviewedPost:async selected=>{assert.equal(Object.getPrototypeOf(selected),null);
+   assert.ok(Object.isFrozen(selected));assert.equal(selected.revision,2);return original}
+ }));
+ assert.equal(good.status,"CONDITIONAL_OUTCOME_VERIFIED");
+});

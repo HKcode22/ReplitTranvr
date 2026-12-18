@@ -525,6 +525,12 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      claimDescriptor.value:undefined;
    }catch{return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY")}
    if(!validWorkerStatus(selected?.status)||selected.status==="LANE_RESULT_INVALID_NO_REPLAY"||!Number.isSafeInteger(selected?.claimed)||selected.claimed<0||selected.claimed>limit||
+    // A signed queue lease can have committed before this ACK. Forged or
+    // contradictory selected counts must HOLD without starting a writer.
+    // The field is optional only for older synthetic test queue adapters;
+    // the protected production queue reports it in the physical receipt.
+    (selected.selected!==undefined&&(!Number.isSafeInteger(selected.selected)||
+      selected.selected<selected.claimed||selected.selected>96))||
     (selected.claimed>0&&selected.status!=="PRE_CLAIMS_COMMITTED")||
     (selected.claimed===0&&selected.status==="PRE_CLAIMS_COMMITTED"))return hold("PRE_CLAIM_UNKNOWN_NO_REPLAY");
    const rejected=(selected.rejected??0)+page.rejected,

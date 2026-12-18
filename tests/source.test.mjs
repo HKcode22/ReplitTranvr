@@ -352,3 +352,15 @@ test("F003/F017/F048: contradictory transport status or HTTP body does not reach
  assert.equal((await collectOriginalOnce("q1",f.port)).status,"MALFORMED_ORIGINAL_NO_REPLAY");
  assert.equal(persisted,0);
 });
+
+
+test("F003/F048: SOURCE rejects control-byte and aliased opportunity identities before a one-use reservation",async()=>{
+ for(const id of [""," "," q1","q1 ","q1\n","q1\u0000","q1\u007f","x".repeat(257)]){
+  const f=fixture();await assert.rejects(collectOriginalOnce(id,f.port),/INVALID_OPPORTUNITY/);
+  assert.deepEqual(f.events,[],"invalid input must not reserve an attempt");
+ }
+ const f=fixture({reserveOriginalOnce:async()=>({...fixture().claim,attemptId:"a1\u0000"})});
+ const r=await collectOriginalOnce("q1",f.port);
+ assert.equal(r.status,"RESERVATION_UNKNOWN_NO_REPLAY");
+ assert.deepEqual(f.events,[],"unknown attempt identity must not dispatch provider HTTP");
+});
