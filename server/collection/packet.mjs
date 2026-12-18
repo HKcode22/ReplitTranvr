@@ -1253,7 +1253,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
     // reconciled, or that an authority-held candidate ceased to exist.
     const pendingReadback=pending.size>0,authorityDeferred=excludedDeferred.size>0;
     return finish(pendingReadback?"POST_SETTLEMENT_PENDING_RECONCILIATION":authorityDeferred?"POST_SETTLEMENT_AUTHORITY_DEFERRED":
-     out.unverified?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK");
+     out.unverified||out.rejected?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK");
    }
    const candidates=new Map(),conflicts=new Set();
    for(const e of page.entries){

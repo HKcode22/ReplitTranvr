@@ -76,3 +76,19 @@ test("F048: authenticated reviewed bundle entries are frozen at selection, not r
  assert.equal(snapshot.entries[0].bundle.rows[0].value,1);
  assert.equal(Object.isFrozen(snapshot.entries[0].bundle.rows[0]),true);
 });
+
+test("F042/F048: all invalid reviewed Packet B entries are a partial settlement hold, not NO_DUE_WORK",async()=>{
+ let attempts=0;
+ const malformed={mode:"RECONCILE_ONLY",approvalSha256:"bad"};
+ Object.defineProperty(malformed,"bundle",{enumerable:true,get(){throw Error("must not evaluate")}});
+ const lane=createProductionConditionalSettlementLane({
+  mode:"RECONCILE_ONLY",policy,reader:{connect:async()=>{attempts++;throw Error("must not open")}},
+  signal:new AbortController().signal,intervalMs:100,limit:2,
+  assertCommissioned:async()=>true,readReviewedBundles:async()=>[malformed]
+ });
+ const r=await lane.tick();
+ assert.equal(r.selected,1);assert.equal(r.rejected,1);
+ assert.equal(r.status,"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);
+ assert.equal(attempts,0);
+});
