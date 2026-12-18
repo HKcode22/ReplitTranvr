@@ -75,7 +75,10 @@ export function normalizeFlight(raw) {
     'distancebin:' + (Number.isFinite(distance) && distance >= 0 ? Math.floor(distance/250) : 'missing'),
   ];
   const identity = [flightDate,carrier,value(r,'Flight_Number_Reporting_Airline','FlightNum','Flight_Number'),origin,dest,t].join('|');
-  return { flightDate, identity, tokens, label, labelConflict:conflict, cancelled:cancel, delay15:dep15 };
+  // Retrospective outcomes are isolated from feature tokens. Delay severity is
+  // observed only for known non-cancelled flights with consistent finite minutes.
+  const operatedDelayMinutes=cancel===0&&!conflict&&Number.isFinite(depDelay)?depDelay:null;
+  return { flightDate, identity, tokens, label, labelConflict:conflict, cancelled:cancel, delay15:dep15, operatedDelayMinutes };
 }
 export function fnv32(str) {
   let h=2166136261;

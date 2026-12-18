@@ -151,3 +151,12 @@ test('changing postflight outcome or final aircraft never alters input features'
  assert.equal(a.label,0);assert.equal(b.label,1);
  assert.deepEqual(a.tokens,b.tokens);
 });
+
+test('separate historical targets never impute a canceled flight or missing delay as zero',()=>{
+ const s={FlightDate:'2026-01-01',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'0615'};
+ const a=normalizeFlight({...s,Cancelled:'1',DepDelay:'0'});
+ assert.equal(a.cancelled,1);assert.equal(a.operatedDelayMinutes,null);
+ assert.equal(normalizeFlight({...s,Cancelled:'0',DepDel15:'0',DepDelay:''}).operatedDelayMinutes,null);
+ assert.equal(normalizeFlight({...s,Cancelled:'0',DepDel15:'0',DepDelay:'25'}).operatedDelayMinutes,null);
+ assert.equal(normalizeFlight({...s,Cancelled:'0',DepDel15:'0',DepDelay:'-4'}).operatedDelayMinutes,-4);
+});
