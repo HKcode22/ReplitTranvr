@@ -4,7 +4,7 @@
 // a second workflow, signer, queue, IPC protocol, or paid/admission authority.
 import {pathToFileURL} from "node:url";
 import {createProtectedSignedReviewTick,snapshotPublisherAck} from "../server/collection/review-wake.mjs";
-import {canonicalResearchBytes} from "../server/collection/packet.mjs";
+import {canonicalResearchBytes,researchDigest} from "../server/collection/packet.mjs";
 import {createProtectedPreReviewPublicationTick} from "../server/collection/protected-runtime.mjs";
 import {openUv022ProtectedReviewRole} from "./uv022-one-wake-runtime.mjs";
 const need=(ok,why)=>{if(!ok)throw Error("UV022_SCIENTIFIC_ROLE_"+why)};
@@ -44,6 +44,64 @@ const snapshotResearchSelection=(raw,mode)=>{
   const freeze=v=>{if(v&&typeof v==="object"){for(const a of Object.values(v))freeze(a);Object.freeze(v)}return v};
   return freeze(x);
  }catch{return null}
+};
+// Reconcile the private candidate with the exact owner-selected retained
+// bytes, not merely the public counts. Held-out payloads never enter
+// development, and no new read, signature or training authority is created.
+const candidatePrivateMatches=(ds,selected,counts)=>{
+ const rawDevelopment=ds.privateDevelopment.value,rawManifest=ds.privateReviewManifest.value;
+ const developmentBytes=canonicalResearchBytes(rawDevelopment),manifestBytes=canonicalResearchBytes(rawManifest);
+ if(developmentBytes.length>262144||manifestBytes.length>262144)return false;
+ const d=JSON.parse(developmentBytes),wrapper=JSON.parse(manifestBytes),m=wrapper.manifest;
+ const eq=(a,b)=>canonicalResearchBytes(a)===canonicalResearchBytes(b);
+ const splits=["train","validation","test"];
+ if(!exact(d,["schema","contractSha256","profileSha256","conditionalPolicySha256","targetName","primaryHorizon","assessment","researchExpiryUtc","features","train","validation"])||
+  d.schema!=="v39.uv022.p7-conditional-development-input.v1"||
+  d.targetName!=="provider_schedule_revision_abs_ge_15_min"||d.primaryHorizon!=="T-6h"||d.assessment!=="FIRST_T_PLUS_2H"||
+  !exact(wrapper,["manifest","manifestSha256"])||!plain(m)||wrapper.manifestSha256!==researchDigest(m)||
+  m.schema!=="v39.uv022.p7-conditional-candidate-manifest.v1"||m.developmentSha256!==researchDigest(d)||
+  m.partition!=="ORIGINAL_20_5_6_GROUPED_CHRONOLOGICAL"||m.fullStudyScopeVerified!==false||m.independentScientificAcceptance!==false||
+  !["contractSha256","profileSha256","conditionalPolicySha256","targetName","primaryHorizon","assessment","researchExpiryUtc"].every(k=>m[k]===d[k])||
+  !eq(m.counts,counts)||!exact(m.selectedPins,splits)||
+  !Array.isArray(d.features)||!d.features.length||d.features.length>16||
+  !d.features.every(f=>exact(f,["name","bucketCount"])&&typeof f.name==="string"&&Number.isSafeInteger(f.bucketCount)&&f.bucketCount>=1)||
+  new Set(d.features.map(f=>f.name)).size!==d.features.length)return false;
+ const pins={train:[],validation:[],test:[]},parts={train:[],validation:[]};
+ const names=d.features.map(f=>f.name),groups=new Set();
+ for(const entry of selected.entries){
+  const b=entry.bundle,y=b?.conditional?.rows?.[0],row=b?.packet?.rows?.find(r=>r.releaseRowId===y?.releaseRowId);
+  const groupId=b?.packet?.packetId,split=row?.split;
+  if(typeof groupId!=="string"||groups.has(groupId)||!splits.includes(split)||row.horizon!=="T-6h"||
+   b.conditional.policySha256!==d.conditionalPolicySha256||b.packet.featureDictionarySha256!==m.featureDictionarySha256||
+   !Number.isSafeInteger(row.cohortBucket)||row.cohortBucket<0||row.cohortBucket>30||
+   split!==(row.cohortBucket<20?"train":row.cohortBucket<25?"validation":"test"))return false;
+  groups.add(groupId);
+  pins[split].push({groupId,bundleSha256:researchDigest(b),approvalSha256:entry.approvalSha256});
+  if(split!=="test"){
+   if(!exact(row.featureBuckets,names)||y.censoring!=="observed"||!(y.value===0||y.value===1))return false;
+   parts[split].push({groupId,releaseRowId:row.releaseRowId,cohortBucket:row.cohortBucket,featureBuckets:row.featureBuckets,
+    missingness:Object.fromEntries(names.map(name=>[name,row.missingness[name]])),qualityFlags:row.qualityFlags&~0x10000000,target:y.value});
+  }
+ }
+ const order=(a,b)=>a.groupId<b.groupId?-1:a.groupId>b.groupId?1:0;
+ for(const split of splits){
+  pins[split].sort(order);
+  if(pins[split].length!==counts[split]||!eq(m.selectedPins[split],pins[split]))return false;
+  if(split!=="test"&&!eq(d[split],parts[split].sort(order)))return false;
+ }
+ if(selected.references){
+  if(!eq(m.selectedPrePins,selected.references.slice().sort((a,b)=>a.rowId.localeCompare(b.rowId)))||
+   m.prospectiveMemberDenominatorKnown!==false||!exact(m.selectedInventoryCoverage,splits))return false;
+  let total=0,missing=0;
+  for(const split of splits){
+   const c=m.selectedInventoryCoverage[split];
+   if(!plain(c)||!count(c.retainedT6Rows,96)||!count(c.retainedT6WithoutEnvelope,96)||
+    c.retainedT6Rows!==counts[split]+c.retainedT6WithoutEnvelope)return false;
+   total+=c.retainedT6Rows;missing+=c.retainedT6WithoutEnvelope;
+  }
+  if(total!==ds.retainedT6Rows.value||missing!==ds.retainedT6WithoutConditionalEnvelope.value)return false;
+ }else if(["selectedPrePins","selectedInventoryCoverage","prospectiveMemberDenominatorKnown"].some(k=>Object.hasOwn(m,k)))return false;
+ return true;
 };
 // A protected NO_RELEASE disposition also needs truthful retained readback.
 const validResearchOutput=(r,mode,selected)=>{
@@ -88,7 +146,8 @@ const validResearchOutput=(r,mode,selected)=>{
    Object.hasOwn(d[k],"value")&&count(d[k].value,96)))return false;
   const a=d.train.value,b=d.validation.value,t=d.test.value;
   return a+b+t===v("selectedBundles")&&v("developmentRows")===a+b&&v("heldOutTestRows")===t&&
-   v("status")===(a>0?"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE":"P7_CONDITIONAL_CANDIDATE_NO_TRAIN_ROWS_NO_RELEASE");
+   v("status")===(a>0?"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE":"P7_CONDITIONAL_CANDIDATE_NO_TRAIN_ROWS_NO_RELEASE")&&
+   candidatePrivateMatches(ds,selected,{train:a,validation:b,test:t});
  }catch{return false}
 };
 const snapshotRoutePublication=value=>{

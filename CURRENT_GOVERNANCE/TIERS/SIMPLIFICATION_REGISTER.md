@@ -1070,3 +1070,8 @@ Reuse one existing validator rather than introduce a second PRE schema or transa
 ### December 17 Pacific — F029/F042/F048 I306/T303 exact physical evidence handoff and operating-leg uniqueness (S005/S014)
 
 Reuse the current physical candidate mapping and existing native builder; one descriptor-based snapshot before authentication, no new source read, signature system or dataset store.
+
+
+### December 17 Pacific — F029/F042/F048 I307/T304 protected P7-1 private candidate reconciliation (S005/S014)
+
+Reuse the existing candidate compiler's representation and exact selected Packet B pins at the protected handoff. No extra database query or alternate dataset store.

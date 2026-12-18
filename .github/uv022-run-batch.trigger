@@ -1,1 +1,1 @@
-UV022 I306/T303 exact physical evidence handoff and operating-leg uniqueness. Exact-head offline only.
+UV022 I307/T304 protected P7-1 private candidate reconciliation. Exact-head offline only.

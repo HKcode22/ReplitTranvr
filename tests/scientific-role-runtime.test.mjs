@@ -1,8 +1,26 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {randomUUID} from "node:crypto";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
 import {bindUv022ScientificOwnerAdmission} from "../scripts/uv022-one-wake-runtime.mjs";
+import {buildCanonicalPreFragment,buildStandaloneConditionalBundle,previewOfflineConditionalResearchCandidate,researchDigest} from "../server/collection/packet.mjs";
+import {policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
+const candidateTarget=h("protected candidate target");
+function candidateFixture(days){
+ const entries=days.map((day,i)=>{
+  const s=scope("T-6h",day),f=stored(buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native),"AERODATABOX_FIDS")]),randomUUID());
+  const bundle=buildStandaloneConditionalBundle(policy,f,{policySha256:candidateTarget,reviewEvidenceSha256:h("review"),preReceiptSha256:h("pre"),postReceiptSha256:h("post"),preCommitReceiptSha256:h("commit"),committedPostScopeSha256:h("scope"),sourceFreezeReviewSha256:h("freeze"),missingT24ReviewSha256:h("missing"),originalPacketSha256:f.packetSha256,missingT24Class:"HONEST_T24_UNOBSERVED_NOT_BACKFILLED",value:i%2}).bundle;
+  return {bundle,approvalSha256:h("approval "+i)};
+ });
+ const preview=previewOfflineConditionalResearchCandidate({policy,entries,conditionalPolicySha256:candidateTarget,observedAtUtc:iso(native)});
+ const {offlineOnly,...publicFields}=preview;
+ const base={...publicFields,status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",storageReadbackVerified:true};
+ const payload=preview.privateDevelopment,manifest=preview.privateReviewManifest;
+ const report=(change={},development=payload,review=manifest)=>Object.defineProperties({...base,...change},{
+  privateDevelopment:{value:development,enumerable:false},privateReviewManifest:{value:review,enumerable:false}});
+ return {entries,base,payload,manifest,report};
+}
 const sig=()=>new AbortController().signal;
 const wire=(n,pre=false)=>({reference:{runDayIndex:14,reference:{id:"opaque-"+n}},wire:{payloadBase64:"wire-"+n,signatureBase64:"signed-"+n},...(pre?{member:{id:"opaque-member-"+n}}:{})});
 const issued=(kind,items)=>Object.defineProperty({
@@ -381,41 +399,27 @@ test("F026/F029 P7-0 I279/T276: protected read-only research step keeps selected
  assert.deepEqual(counts(),{closed:1,calls:1});
 });
 test("F026/F029 P7-1 I279/T276: candidate retains private development only as nonenumerable, never training permission",async()=>{
- const payload={schema:"v39.uv022.p7-conditional-development-input.v1",private:"authorized-owner-only"};
- const report={status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",selectedBundles:1,conditionalCandidateRows:1,
- splitCounts:{train:1,validation:0,test:0},developmentRows:1,heldOutTestRows:0,storageReadbackVerified:true,
- testPayloadReturned:false,testTargetDistributionExposed:false,testFeatureDistributionExposed:false,
- scopeComplete:false,adequacyVerified:false,fullFeatureParityVerified:false,
- providerCalls:0,databaseWrites:0,trainingAuthorized:false,
-  datasetReleaseAuthorized:false,independentScientificAcceptance:false,
-  physicalGateOutLabels:0};
- Object.defineProperties(report,{
-  privateDevelopment:{value:payload,enumerable:false},
-  privateReviewManifest:{value:{manifestSha256:"opaque"},enumerable:false}
- });
- const {port,counts}=makePort(async x=>{assert.equal(x.entries.length,1);return Object.freeze(report)});
- const r=await executeUv022ScientificRoleStep({
-  mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,
-  researchSelection:{entries:[{packetId:"opaque-approved-bundle"}]},limit:1,signal:sig()
- });
- assert.strictEqual(r.privateDevelopment,payload);
- assert.equal(JSON.stringify(r).includes("authorized-owner-only"),false);
- assert.equal(r.trainingAuthorized,false);
- assert.deepEqual(counts(),{closed:1,calls:1});
- const leaked={...report,privateDevelopment:payload,privateReviewManifest:{manifestSha256:"opaque"}};
+ const f=candidateFixture([20]),selection={entries:f.entries};
+ const {port,counts}=makePort(()=>f.report());
+ const execute=port=>executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,researchSelection:selection,limit:1,signal:sig()});
+ const r=await execute(port);
+ assert.strictEqual(r.privateDevelopment,f.payload);
+ assert.equal(JSON.stringify(r).includes(f.payload.train[0].groupId),false);
+ assert.equal(r.trainingAuthorized,false);assert.deepEqual(counts(),{closed:1,calls:1});
+ const leaked={...f.base,privateDevelopment:f.payload,privateReviewManifest:f.manifest};
  const bad=makePort(()=>leaked);
- await assert.rejects(executeUv022ScientificRoleStep({
-  mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:bad.port,
-  researchSelection:{entries:[{packetId:"opaque-approved-bundle"}]},limit:1,signal:sig()
- }),/RESEARCH_ROLE_RESULT/);
+ await assert.rejects(execute(bad.port),/RESEARCH_ROLE_RESULT/);
  assert.deepEqual(bad.counts(),{closed:1,calls:1});
- const jointSelection={entries:[{packetId:"opaque"}],references:[{rowId:"unlabeled"}]};
- const jointReport={...report,selectedFragments:1,readbackFragments:1,retainedT6Rows:2,retainedT6WithoutConditionalEnvelope:1,prospectiveMemberDenominatorKnown:false,crossRoleAtomicSnapshot:false};
- const privateReport=x=>Object.defineProperties(x,{privateDevelopment:{value:payload,enumerable:false},privateReviewManifest:{value:{manifestSha256:"opaque"},enumerable:false}});
- const joint=makePort(()=>privateReport({...jointReport}));
- assert.equal((await executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:joint.port,researchSelection:jointSelection,limit:2,signal:sig()})).retainedT6WithoutConditionalEnvelope,1);
- const wrong=makePort(()=>privateReport({...jointReport,retainedT6WithoutConditionalEnvelope:0}));
- await assert.rejects(executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:wrong.port,researchSelection:jointSelection,limit:2,signal:sig()}),/RESEARCH_ROLE_RESULT/);
+ const jointSelection={entries:f.entries,references:[{rowId:"unlabeled"}]};
+ const jointReport={selectedFragments:1,readbackFragments:1,retainedT6Rows:2,retainedT6WithoutConditionalEnvelope:1,prospectiveMemberDenominatorKnown:false,crossRoleAtomicSnapshot:false};
+ const m={...f.manifest.manifest,selectedPrePins:jointSelection.references,prospectiveMemberDenominatorKnown:false,
+  selectedInventoryCoverage:{train:{retainedT6Rows:2,retainedT6WithoutEnvelope:1},validation:{retainedT6Rows:0,retainedT6WithoutEnvelope:0},test:{retainedT6Rows:0,retainedT6WithoutEnvelope:0}}};
+ const review={manifest:m,manifestSha256:researchDigest(m)};
+ const joint=makePort(()=>f.report(jointReport,f.payload,review));
+ const executeJoint=port=>executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,researchSelection:jointSelection,limit:2,signal:sig()});
+ assert.equal((await executeJoint(joint.port)).retainedT6WithoutConditionalEnvelope,1);
+ const wrong=makePort(()=>f.report({...jointReport,retainedT6WithoutConditionalEnvelope:0},f.payload,review));
+ await assert.rejects(executeJoint(wrong.port),/RESEARCH_ROLE_RESULT/);
 });
 test("F026/F029 I279/T276: protected research selection refuses getters, empty scope and mixed roles before opening",async()=>{
  let getterCalls=0,ownerCalls=0;
@@ -527,29 +531,27 @@ test("I280/T277 P7 selected/readback count mismatch cannot impersonate complete 
  }
 });
 test("I280/T277 P7 development/test counts must agree with original Packet B split",async()=>{
- const selection={entries:[{packetId:"d"},{packetId:"e"}]};
- const base={status:"P7_CONDITIONAL_CANDIDATE_PREPARED_NO_RELEASE",selectedBundles:2,conditionalCandidateRows:2,
- splitCounts:{train:1,validation:0,test:1},developmentRows:1,heldOutTestRows:1,
- storageReadbackVerified:true,testPayloadReturned:false,testTargetDistributionExposed:false,
- testFeatureDistributionExposed:false,scopeComplete:false,adequacyVerified:false,fullFeatureParityVerified:false,
- providerCalls:0,databaseWrites:0,trainingAuthorized:false,datasetReleaseAuthorized:false,
- independentScientificAcceptance:false,physicalGateOutLabels:0};
- const report=change=>Object.defineProperties({...base,...change},{
-  privateDevelopment:{value:{train:[],validation:[]},enumerable:false},
-  privateReviewManifest:{value:{manifestSha256:"sealed"},enumerable:false}});
- const good=makePort(()=>report({}));
- assert.equal((await executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",
- port:good.port,researchSelection:selection,limit:2,signal:sig()})).heldOutTestRows,1);
+ const f=candidateFixture([20,26]),selection={entries:f.entries};
+ const execute=port=>executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,researchSelection:selection,limit:2,signal:sig()});
+ const good=makePort(()=>f.report());
+ assert.equal((await execute(good.port)).heldOutTestRows,1);
  for(const badFields of [{developmentRows:2},{heldOutTestRows:0},{testPayloadReturned:true},
- {storageReadbackVerified:false},{conditionalCandidateRows:1},{scopeComplete:true},
- {splitCounts:{train:2,validation:0,test:1}}]){
-  const bad=makePort(()=>report(badFields));
-  await assert.rejects(executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",
-   port:bad.port,researchSelection:selection,limit:2,signal:sig()}),/RESEARCH_ROLE_RESULT/);
+ {storageReadbackVerified:false},{conditionalCandidateRows:1},{scopeComplete:true},{splitCounts:{train:2,validation:0,test:1}}]){
+  const bad=makePort(()=>f.report(badFields));
+  await assert.rejects(execute(bad.port),/RESEARCH_ROLE_RESULT/);
   assert.deepEqual(bad.counts(),{closed:1,calls:1});
  }
+ // Rehash altered private content as an attacker/bug would. Matching hashes
+ // alone cannot replace the exact selected Packet B membership or values.
+ const rehash=d=>{const m={...f.manifest.manifest,developmentSha256:researchDigest(d)};return {manifest:m,manifestSha256:researchDigest(m)}};
+ for(const d of [{...f.payload,train:[]},{...f.payload,test:[]},{...f.payload,train:[{...f.payload.train[0],target:1-f.payload.train[0].target}]}]){
+  const bad=makePort(()=>f.report({},d,rehash(d)));
+  await assert.rejects(execute(bad.port),/RESEARCH_ROLE_RESULT/);
+ }
+ const m={...f.manifest.manifest,selectedPins:{...f.manifest.manifest.selectedPins,test:[{...f.manifest.manifest.selectedPins.test[0],approvalSha256:h("wrong approval")}]}};
+ const bad=makePort(()=>f.report({},f.payload,{manifest:m,manifestSha256:researchDigest(m)}));
+ await assert.rejects(execute(bad.port),/RESEARCH_ROLE_RESULT/);
 });
-
 
 test("F026/F042/F048 I286/T283: live scientific role retains original owner admission and exact scope",async()=>{
  const stop=new AbortController();let allowed=true,pinned=true,local=true,ownerCalls=0,localCalls=0;
