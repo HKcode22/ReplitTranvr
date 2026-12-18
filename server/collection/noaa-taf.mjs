@@ -19,11 +19,11 @@ const sec=x=>{need(Number.isSafeInteger(x)&&x>=946684800&&x<=4102444800,"SOURCE_
 const issued=x=>{
  need(typeof x==="string","ISSUE_TIME");
  let s=x.replace(" ","T");
- if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/.test(s))
+ if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(s))
   s+=".000Z";
- else if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}$/.test(s))
+ else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}$/.test(s))
   s+="Z";
- else if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(s))
+ else if(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/.test(s))
   s=s.slice(0,-1)+".000Z";
  return utc(s);
 };
