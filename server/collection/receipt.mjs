@@ -122,6 +122,21 @@ export function snapshotReportTelemetry(value){
  }catch{return invalid()}
 }
 
+// Optional NOAA/ADS-B custody acknowledgment is informational: only the
+// distinct restricted original readback establishes durable preservation.
+// An untrusted writer ACK getter must not be invoked after a COMMIT attempt.
+export function snapshotOriginalCommitAcknowledged(raw){
+ try{
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(raw)))return false;
+  const d=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(d);
+  if(!keys.length||keys.length>16||keys.some(k=>typeof k!=="string"||
+     ["__proto__","constructor","prototype"].includes(k)||
+     !d[k]?.enumerable||!Object.hasOwn(d[k],"value")))return false;
+  return d.committed?.value===true;
+ }catch{return false}
+}
+
 // Restricted mutation acknowledgements are post-attempt evidence. Never
 // execute accessor/proxy status or packet-id properties after a database
 // command may have committed. Malformed is UNKNOWN_NO_REPLAY; do not retry.

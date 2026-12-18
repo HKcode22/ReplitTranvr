@@ -4,6 +4,7 @@
 // scope, immutable request, quota, one-use admission and temporary retention.
 // This module neither grants that authority nor promotes a value to Packet B.
 import {createHash} from "node:crypto";
+import {snapshotOriginalCommitAcknowledged} from "./receipt.mjs";
 
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_ORIGINAL_"+c)};
 const hex=/^[a-f0-9]{6}$/;
@@ -136,7 +137,7 @@ export function createReviewedAdsbOriginalTick({
    try{
     const r=await persistExactOriginal({plan,responseBytes:Buffer.from(bytes),
      responseSha256,fetchedAtUtc},signal);
-    committed=r?.committed===true;
+    committed=snapshotOriginalCommitAcknowledged(r);
    }catch{/* Read-only exact committed readback, never replay mutation. */}
    let read;
    try{read=await readBackExactOriginal({plan,responseSha256},signal)}

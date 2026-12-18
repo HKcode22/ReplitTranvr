@@ -162,3 +162,20 @@ test("F048: hostile ADS-B due plan Proxy is held before authentication or provid
  assert.equal(out.status,"ADSB_PLAN_SCOPE_HELD");
  assert.equal(trust,0);assert.equal(provider,0);
 });
+
+test("F048/S014: ADS-B original cannot execute post-COMMIT acknowledgment getters",async()=>{
+ const {opts,calls}=custody(packet);
+ let getterCalls=0;
+ const original=opts.persistExactOriginal;
+ opts.persistExactOriginal=async input=>{
+  await original(input);
+  const ack={};
+  Object.defineProperty(ack,"committed",{enumerable:true,get(){getterCalls++;throw Error("getter must never run")}});
+  return ack;
+ };
+ const result=await createReviewedAdsbOriginalTick(opts)();
+ assert.equal(result.status,"ADSB_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(result.originalReadbackVerified,true);
+ assert.equal(getterCalls,0);
+ assert.deepEqual(calls,{get:1,write:1,read:1});
+});

@@ -3,6 +3,7 @@
 // one-use fence, temporary original custody and independent committed readback.
 // No scheduler, credential, source policy, paid API, storage grant or retry.
 import {createHash} from "node:crypto";
+import {snapshotOriginalCommitAcknowledged} from "./receipt.mjs";
 const scalar=x=>x&&typeof x==="object"&&!Array.isArray(x)&&
  [Object.prototype,null].includes(Object.getPrototypeOf(x));
 const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
@@ -112,7 +113,7 @@ export async function acquireReviewedNoaaOriginalOnce({
   // Pass a distinct copy to the storage port. A delayed/mutating writer
   // cannot change the captured source bytes used for the original digest.
   const v=await persistExactOriginal({plan,responseBytes:Buffer.from(responseBytes),responseSha256,fetchedAtUtc},signal);
-  acknowledged=v?.committed===true;
+  acknowledged=snapshotOriginalCommitAcknowledged(v);
  }catch{/* Outcome unknown; readback alone determines preservation. */}
  let read;
  try{read=await readBackExactOriginal({plan,responseSha256},signal)}catch{

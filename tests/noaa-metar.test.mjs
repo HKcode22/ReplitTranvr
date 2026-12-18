@@ -326,3 +326,30 @@ test("F026/S008/S019 I277/T274: NOAA METAR and TAF reviewed readers start concur
  assert.equal(out.unavailableSources,1);
  assert.equal(out.length,1);
 });
+
+test("F048/S014: NOAA original never invokes a post-COMMIT ACK getter and still verifies exact independent custody",async()=>{
+ const plan={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
+  manifestSha256:h("ack manifest"),rightsSha256:h("ack rights"),requestSha256:h("ack request")};
+ const payload=Buffer.from(JSON.stringify([row()]));let wrote=0,read=0,accesses=0,stored;
+ const result=await acquireReviewedNoaaMetarOriginalOnce({
+  plan,signal:new AbortController().signal,
+  authenticateReviewedPlan:async()=>true,
+  admitOriginalOnce:async p=>({status:"ADMITTED_ONE_GET",requestSha256:p.requestSha256,
+   manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256}),
+  requestImpl:async()=>new Response(payload,{status:200}),
+  persistExactOriginal:async({responseSha256,fetchedAtUtc})=>{
+   wrote++;stored={responseSha256,fetchedAtUtc};
+   const ack={};
+   Object.defineProperty(ack,"committed",{enumerable:true,get(){accesses++;throw Error("hostile getter")}});
+   return ack;
+  },
+  readBackExactOriginal:async()=>{read++;return {responseSha256:stored.responseSha256,
+   requestSha256:plan.requestSha256,manifestSha256:plan.manifestSha256,
+   rightsSha256:plan.rightsSha256,bytes:payload.length,
+   durableReadAtUtc:new Date(Date.parse(stored.fetchedAtUtc)+1000).toISOString()}}
+ });
+ assert.equal(result.status,"METAR_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(result.commitAcknowledged,false);
+ assert.equal(result.originalReadbackVerified,true);
+ assert.deepEqual([wrote,read,accesses],[1,1,0]);
+});
