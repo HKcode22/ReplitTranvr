@@ -520,6 +520,34 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,snapshotFeatureSha256,snapshotMissingnessSha256,snapshotProvenanceSha256,issuedAtUtc:scope.issuedAtUtc,beforeCommitAtUtc:new Date(after).toISOString()});
 }
 
+// Reconstruct the six FIDS-native selected-value commitments from the
+// independently committed original SHA. Optional NOAA, ADS-B and historical
+// rows still require their separate signed/rights reviewers; no fabricated
+// source verification or new provider/SQL call occurs here.
+export function verifyNativeFidsOriginalSelection(fields,provenance,originalSha256){
+ need(sha(originalSha256)&&obj(provenance)&&
+  provenance.fidsResponseHash===originalSha256&&
+  obj(provenance.selectedFieldProvenance),
+  "SNAPSHOT_FIDS_ORIGINAL_BINDING");
+ const versionSha256=createHash("sha256").update(originalSha256).digest("hex");
+ let verified=0;
+ for(const f of fields){
+  if(!FEATURE_NAMES.slice(0,6).includes(f?.name))continue;
+  const v=provenance.selectedFieldProvenance[f.name];
+  if(f.value===null){need(v===null,"SNAPSHOT_FIDS_MISSINGNESS");continue;}
+  need(exact(v,["source","sourceVersionSha256","availableAtUtc","selectionSha256"])&&
+   v.source==="AERODATABOX_FIDS"&&
+   v.sourceVersionSha256===versionSha256,
+   "SNAPSHOT_FIDS_ORIGINAL_BINDING");
+  const digest=selectedPreFeatureDigest({featureName:f.name,value:f.value,
+   source:v.source,sourceVersion:originalSha256,
+   informationAvailableAt:new Date(v.availableAtUtc)});
+  need(digest===v.selectionSha256,"SNAPSHOT_FIDS_SELECTION_BINDING");
+  verified++;
+ }
+ return Object.freeze({verifiedFidsSourceFields:verified,
+  independentSourceRightsVerifiedHere:false,all16SourceParityVerifiedHere:false});
+}
 // Use the existing snapshot readback actor separately from the restricted
 // Phase7 fragment reader. Neither actor needs expanded table grants.
 export async function readClaimedCanonicalSnapshot(c,receipt){
@@ -555,7 +583,9 @@ export async function readClaimedCanonicalSnapshot(c,receipt){
    sha(v.selectionSha256)&&clock(v.availableAtUtc)<=clock(p.issuedAtUtc),
    "SNAPSHOT_PROVENANCE_AS_OF");
  }
+ const nativeProof=verifyNativeFidsOriginalSelection(r.features_json,p,receipt.sourceResponseSha256);
  return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,
+  ...nativeProof,
   selectedFieldProvenanceReadbackVerified:true,...vector,
   onTimeReadback:created<clock(receipt.cutoffUtc)&&created<clock(receipt.sourceExpiresAtUtc)&&at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
 }

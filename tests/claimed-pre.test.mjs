@@ -1,8 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {writeClaimedCanonicalPreInTransaction,validateSelectedPreVector} from "../server/collection/packet.mjs";
+import {writeClaimedCanonicalPreInTransaction,validateSelectedPreVector,verifyNativeFidsOriginalSelection} from "../server/collection/packet.mjs";
 import {policy,scope,h} from "./packet-fixture.mjs";
-import {FEATURE_NAMES} from "../server/collection/pre.mjs";
+import {FEATURE_NAMES,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
+import {createHash} from "node:crypto";
 const base=scope("T-6h");
 const claim={taskId:"1",owner:"fixture-worker",generation:"1",packetSha256:h("packet")};
 function mock({isolation="serializable",ro="off",late=false,existing=false}={}){
@@ -59,4 +60,29 @@ test("I305/T302: queue preflight reuses exact writer vector validation without I
  assert.throws(()=>validateSelectedPreVector(scoped,duplicate),/SNAPSHOT_VECTOR_SHAPE/);
  const bad=vector();bad[0]={...bad[0],source:"AERODATABOX_FIDS"};
  assert.throws(()=>validateSelectedPreVector(scoped,bad),/SNAPSHOT_VECTOR_PROVENANCE/);
+});
+
+test("F026/Packet A: six FIDS original-source selection fingerprints are verified from independently read-back values",()=>{
+ const responseSha=h("fixture original"),at=new Date(base.issuedAtUtc);
+ const f={name:"origin_icao",value:"WSSS"};
+ const original={featureName:f.name,value:f.value,source:"AERODATABOX_FIDS",
+  sourceVersion:responseSha,informationAvailableAt:at};
+ const metadata={source:"AERODATABOX_FIDS",
+  sourceVersionSha256:createHash("sha256").update(responseSha).digest("hex"),
+  availableAtUtc:at.toISOString(),selectionSha256:selectedPreFeatureDigest(original)};
+ const fieldMap=Object.fromEntries(FEATURE_NAMES.map((name,i)=>[name,i===0?metadata:null]));
+ const evidence={fidsResponseHash:responseSha,selectedFieldProvenance:fieldMap};
+ const fields=FEATURE_NAMES.map((name,i)=>({name,value:i===0?"WSSS":null}));
+ assert.equal(verifyNativeFidsOriginalSelection(fields,evidence,responseSha).verifiedFidsSourceFields,1);
+ assert.equal(verifyNativeFidsOriginalSelection(fields,evidence,responseSha).all16SourceParityVerifiedHere,false);
+ assert.throws(()=>verifyNativeFidsOriginalSelection(fields,{...evidence,fidsResponseHash:h("other")},responseSha),
+  /SNAPSHOT_FIDS_ORIGINAL_BINDING/);
+ assert.throws(()=>verifyNativeFidsOriginalSelection(fields,{...evidence,selectedFieldProvenance:
+  {...fieldMap,origin_icao:{...metadata,sourceVersionSha256:h("other")}}},responseSha),
+  /SNAPSHOT_FIDS_ORIGINAL_BINDING/);
+ assert.throws(()=>verifyNativeFidsOriginalSelection([{name:"origin_icao",value:"OMAA"},...fields.slice(1)],evidence,responseSha),
+  /SNAPSHOT_FIDS_SELECTION_BINDING/);
+ assert.throws(()=>verifyNativeFidsOriginalSelection(fields,{...evidence,selectedFieldProvenance:
+  {...fieldMap,origin_icao:{...metadata,availableAtUtc:new Date(at.getTime()+1000).toISOString()}}},responseSha),
+  /SNAPSHOT_FIDS_SELECTION_BINDING/);
 });
