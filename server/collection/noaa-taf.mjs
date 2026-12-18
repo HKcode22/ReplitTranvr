@@ -12,7 +12,21 @@ const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
 const scalar=x=>x&&typeof x==="object"&&!Array.isArray(x)&&[Object.prototype,null].includes(Object.getPrototypeOf(x));
 const utc=x=>{const t=typeof x==="string"?Date.parse(x):NaN;need(Number.isFinite(t)&&new Date(t).toISOString()===x,"CLOCK");return t};
 const sec=x=>{need(Number.isSafeInteger(x)&&x>=946684800&&x<=4102444800,"SOURCE_SECONDS");return x*1000};
-const issued=x=>utc(typeof x==="string"?x.replace(" ","T"):x);
+// AWC has emitted both ISO-Z and space-separated UTC issueTime forms.
+// Bind the documented UTC source meaning explicitly; never let Node's host
+// timezone interpret a timezone-less provider timestamp as local time.
+// Reject offsets, missing precision and invalid calendar rollover.
+const issued=x=>{
+ need(typeof x==="string","ISSUE_TIME");
+ let s=x.replace(" ","T");
+ if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}$/.test(s))
+  s+=".000Z";
+ else if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d{3}$/.test(s))
+  s+="Z";
+ else if(/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$/.test(s))
+  s=s.slice(0,-1)+".000Z";
+ return utc(s);
+};
 const vis=x=>{
  if(x==="6+"||x==="P6")return 6.01;
  if(typeof x==="number")return Number.isFinite(x)&&x>=0&&x<=100?x:null;

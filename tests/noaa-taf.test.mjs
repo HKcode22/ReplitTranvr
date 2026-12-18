@@ -267,3 +267,23 @@ test("I298/T295: separately reviewed origin and destination TAF originals share 
  const foreign=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedDestinationTaf:async()=>pin([taf("OMAA")],"WSSS")}});
  assert.deepEqual(await foreign({...args,fieldNames:[args.fieldNames[1]]}),[]);
 });
+
+test("F026/S005: NOAA TAF UTC issue-time formats are invariant to worker timezone and reject ambiguous offsets",()=>{
+ const utcNoSuffix={...taf("WSSS"),issueTime:"2026-12-17 03:00:00"};
+ const utcIso={...taf("OMAA","6+","SCT",5000),issueTime:"2026-12-17T03:00:00.000Z"};
+ const v=compileReviewedDurableNoaaTaf(fixture([utcNoSuffix,utcIso]));
+ assert.deepEqual(v.observations.map(x=>[x.field,x.observedAtUtc,x.value]),[
+  ["origin_taf_flight_category","2026-12-17T03:00:00.000Z","IFR"],
+  ["destination_taf_flight_category","2026-12-17T03:00:00.000Z","VFR"]
+ ]);
+ for(const ambiguous of [
+  "2026-12-17 03:00:00-08:00","2026-12-17 03:00:00 PST",
+  "2026-02-30 03:00:00","2026-12-17 03:00","2026-12-17 03:00:00+00:00"
+ ]){
+  const result=compileReviewedDurableNoaaTaf(fixture([
+   {...taf("WSSS"),issueTime:ambiguous},utcIso
+  ]));
+  assert.equal(result.missingReasons.origin_taf_flight_category,"MALFORMED_TAF_AIRPORT");
+  assert.deepEqual(result.observations.map(x=>x.field),["destination_taf_flight_category"]);
+ }
+});
