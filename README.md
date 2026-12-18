@@ -3,6 +3,10 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Engineering handbook: what, why, how, when, where](docs/PILOT_ENGINEERING_HANDBOOK.md)** — actual data and model construction, source comparison, storage and meaning.
+- **[Team Replit setup](docs/REPLIT_TEAM_SETUP.md)** — fresh safe checkout, verified artifact and private preview.
+- **[Governing product/model goal](governance/PRODUCT_MODEL_GOAL.md)** — staged differentiating product, outcomes and measurable evidence.
+- **[Completed 34-month results](reports/BTS_2024_2026_MULTISEASON.md)** — actual 20 million parsed rows, 9.05 GB, sample, timing and evaluation.
 - **[Where every file and dataset lives](docs/HOW_TO_FIND_EVERYTHING.md)** — GitHub vs Replit vs GitHub Actions vs PostgreSQL; local diagnostics and port collision.
 - **[Official BTS 2024–2026 dataset catalog](docs/DATA_CATALOG.md)** — exact 34 monthly archives, CSV names, SHA reproducibility and predeclared splits.
 - **[Pilot scientific protocol](governance/PILOT_RESEARCH_PLAN.md)** — three-year seasonal cohort, train/validation/sealed test, labels, as-of leakage, tail/flight identity, bias and outcome standards.

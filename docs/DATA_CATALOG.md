@@ -31,3 +31,6 @@ Input feature families currently used: `FlightDate`, `Reporting_Airline`, `Origi
 - Existing GitHub Actions: transient runner `pilot-data/*.csv` → sampled in-memory training → `pilot-artifacts/model.json/manifest.json/report.md`; actions/upload-artifact retains model/metrics temporarily. Git commits hold code and compact model cards, not raw CSV.
 - Replit checkout: `~/travnr-pilot/pilot-data/` and `~/travnr-pilot/pilot-artifacts/` when manually downloaded/trained; local persistence subject to Replit workspace lifetime/storage, **not PostgreSQL**.
 - Proposed DB schema: `schema/001_pilot_ml_metadata.sql` stores tiny metadata/lineage only; no production DB changes have been made. Prefer backing up model artifacts separately before customer use.
+
+## Observed acquisition (not just a plan)
+The actual successful run [50011607358](https://github.com/HKcode22/ReplitTranvr/actions/runs/50011607358) downloaded 34 monthly CSVs, 9,050,262,428 bytes extracted, 20,002,715 rows parsed. [Observed month-by-month CSV checksum inventory](../reports/BTS_2024_2026_SOURCE_INVENTORY.csv) and [real validation report](../reports/BTS_2024_2026_MULTISEASON.md) are now committed. Raw source files remain ephemeral unless explicitly downloaded elsewhere.

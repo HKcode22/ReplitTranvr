@@ -14,3 +14,6 @@ The current verified June–October retrospective training was run [#50009938787
       pilot-artifacts/runs/50009938787/manifest.json
 
 Your previous artifact at `pilot-artifacts/model.json` remains untouched. If you already used the helper for the same run, skip re-downloading and verify the existing files. This is a research baseline, not calibrated or certified for agency alerts. A newly trained 34-month artifact should be separately entered into this registry *after* actual SHA readback and evaluation; it must not inherit the old model's status.
+
+## Completed multi-season run
+[50011607358](https://github.com/HKcode22/ReplitTranvr/actions/runs/50011607358) is now registered with verified model, manifest, report and source-manifest hashes. See [actual results](../reports/BTS_2024_2026_MULTISEASON.md) and [team setup](../docs/REPLIT_TEAM_SETUP.md). The model is still research-only and the artifact expires January 16, 2027 UTC. The registry is not a durable artifact store.
