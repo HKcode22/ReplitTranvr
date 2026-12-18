@@ -1045,3 +1045,8 @@ Use the existing native target builder and existing assessor, with independent t
 ### December 17 Pacific — F010/F026/F029/F042 I301/T298 joint retained P7-1 candidate denominator (S005/S014)
 
 Reuse existing retained inventory readbacks and candidate compiler; do not duplicate SQL, add a scheduler or train on missing outcomes. Keep existing bundle-only owner path compatible.
+
+
+### December 17 Pacific — F026/F029/F042 I302/T299 joint reader preflight and native FIDS domain parity (S005/S014)
+
+Reuse existing reader scope and Stage14 value-domain rules, no duplicate selectors or source reads. No new gates for independent valid fields.

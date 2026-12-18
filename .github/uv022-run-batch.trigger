@@ -1,1 +1,1 @@
-UV022 I301/T298 joint retained P7-1 candidate denominator. Exact-head offline only.
+UV022 I302/T299 joint candidate preflight and FIDS domain parity repair. Exact-head offline only.

@@ -970,3 +970,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W103 / I301/T298 selected candidate denominator
 
 **WHY (code-confirmed):** the existing P7-1 compiler consumed only settled conditional bundles, so unlabeled but retained PRE was absent from its candidate inventory. **HOW:** reuse exact independently scoped P7-0 reads for the selected joint inventory; include unmatched T6 counts and pins in the manifest, retain only labeled development rows, and refuse incomplete readback. Actual prospective denominator and independent release remain open.
+
+
+### December 17 Pacific — W104 / I302/T299 reader preflight and FIDS domain drift
+
+**WHY (code-confirmed):** joint candidate validated fragment-reader identity after selecting a pool; clean FIDS accepted scalar aliases where Stage14 requires categorical strings. **HOW:** preflight joint login first and align selected field domains without changing source bytes, cutoff, rights or valid sibling observations. Exact-head CI pending.

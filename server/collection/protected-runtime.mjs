@@ -175,9 +175,13 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
  if(mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"){
   const names=retainedCandidateRoles(input),joint=names.includes("FRAGMENT_READER");
-  const reader=ports.get("BUNDLE_READER"),{policy,conditionalPolicySha256,assertCommissioned}=input;
-  need(!joint||typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
-  const fragmentReader=joint?ports.get("FRAGMENT_READER"):undefined,expectedLogin=joint?ports.expectedLogin("FRAGMENT_READER"):undefined;
+  const {policy,conditionalPolicySha256,assertCommissioned}=input;
+  // A joint candidate needs an explicitly scoped independent identity
+  // before either pool is selected. Legacy bundle-only callers are unchanged.
+  need(!joint||typeof ports.expectedLogin==="function","RESEARCH_CANDIDATE_CONFIG");
+  const expectedLogin=joint?ports.expectedLogin("FRAGMENT_READER"):undefined;
+  need(!joint||typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120","RESEARCH_CANDIDATE_CONFIG");
+  const reader=ports.get("BUNDLE_READER"),fragmentReader=joint?ports.get("FRAGMENT_READER"):undefined;
   need(!joint||fragmentReader!==reader,"RESEARCH_INVENTORY_ACTORS");
   const admit=joint?assertCommissioned:combined(ports,names,assertCommissioned);
   return async x=>{

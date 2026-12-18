@@ -342,7 +342,16 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
    if(!integer(value)||value<0||value>8640000000000000){diagnostics[field]="SOURCE_VALUE_INVALID";continue;}
    value=new Date(value).toISOString();
   }
-  if(!scalar(value)||value===null){diagnostics[field]="SOURCE_VALUE_MISSING";continue;}
+  if(value===null||value===undefined){diagnostics[field]="SOURCE_VALUE_MISSING";continue;}
+  // Match the original Stage14 value domains: ICAO identifiers and
+  // categorical FIDS values are strings, never booleans/numeric aliases.
+  // A malformed optional base field remains missing; no extra source read.
+  if(!timestampFields.has(field)&&
+     (typeof value!=="string"||
+      (field==="origin_icao"||field==="destination_icao"?!/^[A-Z0-9]{4}$/.test(value):
+       value.length<1||value.length>80||!/^[A-Za-z0-9_: .-]+$/.test(value)))){
+   diagnostics[field]="SOURCE_VALUE_INVALID";continue;
+  }
   candidates.get(field).push({value,source:"AERODATABOX_FIDS",sourceVersion:sourceRecordId,at:e.availableMs});
  }
  for(const x of snapshotOptionalSelection(supplemental)){

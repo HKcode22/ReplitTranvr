@@ -35,3 +35,14 @@ test("I294/T291: all sixteen exact feature values and signed digests match at th
   for(let i=0;i<legacy.length;i++)assert.equal(phase7SelectedFeatureDigest(legacy[i]),selectedPreFeatureDigest(clean.features[i]));
  }
 });
+
+
+test("I302/T299: malformed FIDS values cannot become selected feature evidence",()=>{
+ const cutoff=issued+1000,native=cutoff+21600000,memberAt=issued-1000;
+ const common={memberKey:flight,horizon:"T-6h",selectedNativeTUtc:iso(native),cutoffUtc:iso(cutoff),issuedAtUtc:iso(issued),sourceRecordId:original};
+ const temporaryFields={origin_icao:{state:"observed",availableMs:memberAt,value:"WSSS"},destination_icao:{state:"observed",availableMs:memberAt,value:"bad!"},operating_carrier:{state:"observed",availableMs:memberAt,value:123},reported_pre_departure_status:{state:"observed",availableMs:memberAt,value:true},scheduled_arrival_utc:{state:"observed",availableMs:memberAt,value:native+3600000},provider_revised_departure_utc:{state:"observed",availableMs:memberAt,value:native+60000}};
+ const result=selectBoundPreFeatures({...common,sourceDraft:{status:"MATCHED_TEMPORARY_FIELD_DRAFT",memberKey:flight,temporaryFields}});
+ const byName=Object.fromEntries(result.features.map(x=>[x.featureName,x]));
+ for(const name of ["destination_icao","operating_carrier","reported_pre_departure_status"]){assert.equal(byName[name].value,null);assert.equal(byName[name].sourceVersion,null);assert.equal(result.diagnostics[name],"SOURCE_VALUE_INVALID");}
+ assert.equal(byName.origin_icao.value,"WSSS");assert.equal(byName.scheduled_arrival_utc.value,iso(native+3600000));assert.equal(byName.provider_revised_departure_utc.value,iso(native+60000));
+});
