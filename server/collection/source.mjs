@@ -49,7 +49,13 @@ export async function collectOriginalOnce(opportunityId,port){
  try{response=snapshotSourceEvidence(await port.requestOriginalOnce(claim))}catch{return {status:"REQUEST_UNCERTAIN_NO_REPLAY",originalVerified:false}}
  if(!sameClaim(response,claim))return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
  // A known, positively acknowledged final admission refusal is not an HTTP failure.
- if(refusals.has(response.status)&&response.httpStatus===undefined)return {status:response.status,originalVerified:false};
+ if(refusals.has(response.status)){
+  // A final-dispatch refusal and an HTTP response cannot both describe
+  // the same reviewed one-use attempt. Never count it as a captured
+  // original or a normal known provider failure; preserve NO_REPLAY.
+  if(response.httpStatus!==undefined)return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
+  return {status:response.status,originalVerified:false};
+ }
  const status=response.httpStatus;
  if(status!==200){
   const classification=classifySource({reserved:true,httpStatus:status});

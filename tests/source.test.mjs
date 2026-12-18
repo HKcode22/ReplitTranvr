@@ -45,6 +45,19 @@ test("F026/F048: foreign response, malformed original and mismatched independent
  const b=fixture();b.port.requestOriginalOnce=async()=>({...b.claim,httpStatus:200,body:Buffer.alloc(0)});assert.equal((await collectOriginalOnce("q1",b.port)).status,"MALFORMED_ORIGINAL_NO_REPLAY");
  const c=fixture();c.port.readIndependentOriginalAndEnrollment=async()=>({...c.claim,...c.counts,originalId:"other",status:"VERIFIED_COMMIT"});assert.equal((await collectOriginalOnce("q1",c.port)).status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY");
 });
+test("F003/F017/F048: contradictory dispatch hold and observed HTTP never reach SOURCE binding or outcome acknowledgement",async()=>{
+ for(const httpStatus of [200,204,503]){
+  const f=fixture();f.port.requestOriginalOnce=async()=>{
+   f.events.push("request");
+   return {...f.claim,status:"HOLD_SCOPE_OR_STOP",httpStatus,
+    ...(httpStatus===200?{body:Buffer.from("synthetic exact original")}:{})};
+  };
+  const got=await collectOriginalOnce("q1",f.port);
+  assert.equal(got.status,"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY");
+  assert.equal(got.originalVerified,false);
+  assert.deepEqual(f.events,["reserve","request"],"no second paid call, storage or false HTTP receipt");
+ }
+});
 test("F003/F026: genuinely empty eligible set is distinct from enrollment failure",async()=>{
  const f=fixture();const counts={...f.counts,eligibleCount:0,enqueuedCount:0};f.port.bindOriginalAndEnqueueOnce=async()=>({...f.claim,...counts,status:"COMMITTED"});f.port.readIndependentOriginalAndEnrollment=async()=>({...f.claim,...counts,status:"VERIFIED_COMMIT"});
  const result=await collectOriginalOnce("q1",f.port);assert.equal(result.originalVerified,true);assert.equal(result.enqueuedCount,0);assert.equal(result.scientificPreVerified,false);
