@@ -92,3 +92,5 @@ The target is a working anonymous advisor demo plus a better evidence-backed his
 
 ### Demo comparison
 The original and manually entered alternate schedule can each be scored independently with the same historical model. The displayed difference is in percentage points, not a verified lower-risk live flight. The alternate uses the same date/route/distance and user-entered carrier/time. No availability, pricing, waiver, connection or action is implied. Editing a scenario clears stale results.
+
+The newer source audit additionally verifies month membership for official filenames and records per-file invalid schedule, malformed row, wrong month, missing reporting flight number, unknown/conflicting label, missing distance and eligible denominators. A regression test explicitly changes outcome, actual arrival, tail, wheels-off and cause fields and confirms that the predictor tokens remain identical. It does not prove that BTS schedule values themselves are historically frozen as of a particular horizon.

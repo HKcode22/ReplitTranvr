@@ -166,7 +166,7 @@ export function evaluate(rows,weights) {
 }
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}) {
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
-  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0;
+  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const manifests=[];
   for(const path of paths) {
     const sha=createHash('sha256');
@@ -174,6 +174,9 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     const input=createReadStream(path);
     const lines=readline.createInterface({input,crlfDelay:Infinity});
     let headers=null, fileLines=0;
+    const monthMatch=/(?:^|\/)bts_(\d{4})_(\d{2})\.csv$/.exec(path);
+    const expectedMonth=monthMatch?monthMatch[1]+'-'+monthMatch[2]:null;
+    const quality={invalidSchedule:0,malformedRows:0,wrongSourceMonth:0,missingFlightNumber:0,unknownLabel:0,conflictingLabel:0,eligible:0,selectedBeforeReservoir:0,missingDistance:0};
     for await (const line of lines) {
       if(!headers) {
         headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());
@@ -193,24 +196,28 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
       fileLines++;
       parsed++;
       let fields;
-      try{fields=csvFields(line);}catch{excluded++;malformedRows++;continue;}
-      if(fields.length!==headers.length){excluded++;malformedRows++;continue;}
+      try{fields=csvFields(line);}catch{excluded++;malformedRows++;quality.malformedRows++;continue;}
+      if(fields.length!==headers.length){excluded++;malformedRows++;quality.malformedRows++;continue;}
       const raw=Object.fromEntries(headers.map((h,i)=>[h,fields[i]||'']));
       const row=normalizeFlight(raw);
-      if(!row){excluded++;continue;}
+      if(!row){excluded++;quality.invalidSchedule++;continue;}
+      if(expectedMonth&&row.flightDate.slice(0,7)!==expectedMonth){excluded++;wrongSourceMonth++;quality.wrongSourceMonth++;continue;}
       // Reporting flight number is required to establish a defensible source-row
       // identity for deduplication. A blank number would collapse unrelated
       // same-route/same-time flights into one invented identity.
-      if(!row.identity.split('|')[2]){excluded++;missingFlightNumber++;continue;}
-      if(row.label===null){unlabeled++;if(row.labelConflict)labelConflicts++;continue;}
+      if(!row.identity.split('|')[2]){excluded++;missingFlightNumber++;quality.missingFlightNumber++;continue;}
+      if(row.label===null){unlabeled++;quality.unknownLabel++;if(row.labelConflict){labelConflicts++;quality.conflictingLabel++;}continue;}
+      quality.eligible++;if(row.tokens.includes('distancebin:missing'))quality.missingDistance++;
       // Uniform deterministic reservoir across ALL provided dates/files;
       // a cap does not silently favor the earliest month.
       if(rng()>sampleFraction)continue;
-      seen++;
+      seen++;quality.selectedBeforeReservoir++;
       if(rows.length<maxRows) rows.push(row);
       else {const ix=Math.floor(rng()*seen);if(ix<maxRows) rows[ix]=row;}
     }
-    manifests.push({filename:path,sha256:sha.digest('hex'),rawRows:fileLines});
+    if(!headers)throw Error('Empty BTS CSV '+path);
+    if(quality.invalidSchedule+quality.malformedRows+quality.wrongSourceMonth+quality.missingFlightNumber+quality.unknownLabel+quality.eligible!==fileLines)throw Error('Source accounting mismatch '+path);
+    manifests.push({filename:path,sha256:sha.digest('hex'),rawRows:fileLines,expectedMonth,quality});
   }
   const dedup=new Map();let conflictingIdentities=0;
   for(const row of rows) {
@@ -219,7 +226,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     else if(!dedup.has(row.identity))dedup.set(row.identity,row);
   }
   return {rows:[...dedup.values()].filter(Boolean),
-     audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,eligibleWithObservedLabel:parsed-excluded-unlabeled,
+     audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,eligibleWithObservedLabel:parsed-excluded-unlabeled,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
       duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
     sources:manifests};

@@ -131,3 +131,23 @@ test('average precision uses grouped ties rather than order of identical probabi
  assert.equal(evaluate(rows,w).averagePrecision,.5);
  assert.equal(evaluate([...rows].reverse(),w).averagePrecision,.5);
 });
+
+test('source month and complete file accounting reject mixed month rows',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'travnr-source-month-'));
+ try{
+  const file=join(d,'bts_2026_01.csv');
+  writeFileSync(file,'FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,Flight_Number_Reporting_Airline\n2026-01-01,AA,STL,BOS,0615,0,0,100\n2026-02-01,AA,STL,BOS,0615,0,1,101\n2026-01-03,AA,STL,BOS,,0,0,102\n');
+  const v=await loadPublicCsv([file],{sampleFraction:1,maxRows:1000});
+  assert.equal(v.rows.length,1);
+  assert.equal(v.audit.wrongSourceMonth,1);assert.equal(v.sources[0].quality.invalidSchedule,1);
+  assert.equal(v.sources[0].quality.wrongSourceMonth,1);assert.equal(v.sources[0].quality.eligible,1);
+  assert.equal(v.sources[0].quality.missingDistance,1);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('changing postflight outcome or final aircraft never alters input features',()=>{
+ const schedule={FlightDate:'2026-01-01',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'0615',Distance:'1031'};
+ const a=normalizeFlight({...schedule,Cancelled:'0',DepDel15:'0',DepDelay:'-4',Tail_Number:'N111AA',ArrDelay:'-10'});
+ const b=normalizeFlight({...schedule,Cancelled:'0',DepDel15:'1',DepDelay:'65',Tail_Number:'N222AA',ArrDelay:'80',WheelsOff:'0930',WeatherDelay:'45',LateAircraftDelay:'20'});
+ assert.equal(a.label,0);assert.equal(b.label,1);
+ assert.deepEqual(a.tokens,b.tokens);
+});
