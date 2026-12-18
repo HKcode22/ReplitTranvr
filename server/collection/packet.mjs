@@ -923,6 +923,44 @@ export async function auditRetainedConditionalResearch({reader,policy,entries,co
  return freeze({...out,status:"P7_QA_EXACT_BUNDLE_READBACK_NO_GO",storageReadbackVerified:true,readbackBundles:selected.length});
 }
 
+// P7-1 joint retained custody cannot be inferred from a selected number of
+// unrelated PRE fragments and separately approved POST bundles. Bind each
+// selected T-6h conditional row to an independently read-back, exact
+// unlabeled PRE fragment in the SAME packet group. Do not require optional
+// T-24/T-90 comparators or disqualify extra truthful unlabeled PRE rows.
+// This checks derived bytes only, not original source authenticity/rights.
+export function verifyRetainedP7JointPreBundleParity(policy,fragments,selected){
+ need(policies.has(policy)&&Array.isArray(fragments)&&Array.isArray(selected)&&
+  selected.length>=1&&selected.length<=96&&fragments.length<=96,
+  "RESEARCH_CANDIDATE_JOINT_SCOPE");
+ const byRow=new Map();
+ for(const f of fragments){
+  const row=validateCanonicalPreFragment(policy,f);
+  const key=f.groupId+":"+row.releaseRowId;
+  need(!byRow.has(key),"RESEARCH_CANDIDATE_DUPLICATE_PRE_FRAGMENT");
+  byRow.set(key,row);
+ }
+ let verified=0;
+ for(const e of selected){
+  const b=e.bundle,v=validateCanonicalConditionalBundle(policy,b);
+  need(v.packetId===b.packet.packetId&&
+   b.conditional.rows[0].releaseRowId===b.packet.rows.find(x=>x.horizon==="T-6h")?.releaseRowId,
+   "RESEARCH_CANDIDATE_JOINT_SCOPE");
+  const settled=b.packet.rows.find(x=>x.horizon==="T-6h"),
+   original=byRow.get(v.packetId+":"+settled.releaseRowId);
+  need(original,"RESEARCH_CANDIDATE_T6_PRE_NOT_RETAINED");
+  const stripped={...settled,censoring:"not_due",qualityFlags:settled.qualityFlags&~0x10000000};
+  need(researchDigest(original)===researchDigest(stripped),
+   "RESEARCH_CANDIDATE_T6_PRE_BUNDLE_DRIFT");
+  verified++;
+ }
+ return Object.freeze({selectedT6Bundles:selected.length,
+  exactIndependentlyRetainedT6Fragments:verified,
+  matchedT6Rows:verified,optionalComparisonHorizonsRequired:false,
+  crossRoleAtomicSnapshot:false,sourceAuthenticityVerifiedHere:false,
+  physicalGateOutLabelVerifiedHere:false,trainingAuthorized:false});
+}
+
 // P7-1 candidate preparation, not a released dataset or a training grant.
 // Reuse exact approved V0116 pins and the original chronological split.
 // This receiver is private: development rows and review manifest are never
@@ -960,7 +998,10 @@ export async function prepareRetainedConditionalResearchCandidate({reader,fragme
   need(entries.length>0,"RESEARCH_CANDIDATE_SCOPE");
   const inventory=await readRetainedResearchInventory({fragmentReader,expectedLogin,bundleReader:reader,policy,references,entries,conditionalPolicySha256,assertCommissioned,assertFragmentCommissioned,assertBundleCommissioned,signal});
   need(inventory.report.storageReadbackVerified===true,"RESEARCH_CANDIDATE_INCOMPLETE");
+  const parity=verifyRetainedP7JointPreBundleParity(policy,inventory.fragments,inventory.selected);
   const out=prepareConditionalCandidate(policy,inventory.selected,conditionalPolicySha256,inventory.report.observedAtUtc,inventory);
+  need(parity.matchedT6Rows===out.conditionalCandidateRows,
+   "RESEARCH_CANDIDATE_JOINT_ACCOUNTING");
   need(!signal.aborted&&await assertCommissioned()===true&&!signal.aborted,"RESEARCH_CANDIDATE_ADMISSION");
   return out;
  }
@@ -1031,7 +1072,7 @@ async function readRetainedResearchInventory({fragmentReader,expectedLogin,bundl
  const out=auditCanonicalResearch({policy,fragments,bundles,conditionalPolicySha256,observedAtUtc});
  const partial=missingFragments+rejectedFragments+missingBundles>0||fragmentReadbackUnverified||bundleReadbackUnverified;
  const report=freeze({...out,status:partial?"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO":"P7_QA_SELECTED_RETAINED_READBACK_NO_GO",selectedFragments:refs.length,readbackFragments:fragments.length,missingFragments,rejectedFragments,unverifiedFragmentPins:fragmentReadbackUnverified?refs.length:0,fragmentReadbackUnverified,selectedBundles:selected.length,readbackBundles:bundles.length,missingBundles,unverifiedBundlePins:bundleReadbackUnverified?selected.length:0,bundleReadbackUnverified,storageReadbackVerified:!partial,crossRoleAtomicSnapshot:false,observedAtUtc});
- return {report,selected,references:refs};
+ return {report,selected,references:refs,fragments};
 }
 export async function auditRetainedResearch(input){return (await readRetainedResearchInventory(input)).report;}
 

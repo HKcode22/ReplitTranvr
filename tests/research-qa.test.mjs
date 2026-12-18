@@ -5,7 +5,7 @@ import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {spawnSync} from "node:child_process";
-import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,prepareRetainedConditionalResearchCandidate,previewOfflineConditionalResearchCandidate,validateCanonicalConditionalBundle,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest} from "../server/collection/packet.mjs";
+import {auditCanonicalResearch,auditRetainedConditionalResearch,auditRetainedResearch,prepareRetainedConditionalResearchCandidate,previewOfflineConditionalResearchCandidate,validateCanonicalConditionalBundle,buildCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,researchDigest,verifyRetainedP7JointPreBundleParity} from "../server/collection/packet.mjs";
 import {cfg,policy,scope,evidence,stored,h,iso,native} from "./packet-fixture.mjs";
 import {bindProtectedConditionalBundleRole} from "../server/collection/protected-runtime.mjs";
 const target=h("qa conditional policy");
@@ -463,4 +463,25 @@ test("F042/F029 I287/T284: conflicting POST drafts quarantine one group and pres
   const report=await run(drafts);assert.equal(report.status,"ASSOCIATION_EVIDENCE_PARTIAL_NO_GO");assert.equal(report.evidenceReady,1);assert.equal(report.missing,1);assert.equal(report.conflicts,1);assert.equal(report.privateEvidence[0].reference.groupId,b);assert.equal(report.labelQualified,false);assert.equal(report.providerCalls,0);
  }
  await assert.rejects(run([draft(a,0),draft(randomUUID(),1)]),/ASSOCIATION_EVIDENCE_POST_SCOPE/);
+});
+ 
+
+test("F026/F042 P7-1: selected conditional T6 must equal independently retained original PRE fragment, not an unrelated valid packet",()=>{
+ const train=frag(20),peer=frag(20),other=frag(21);
+ const selected=[{bundle:solo(train,1),approvalSha256:h("approved train")}];
+ const positive=verifyRetainedP7JointPreBundleParity(policy,[peer,train,other],selected);
+ assert.equal(positive.exactIndependentlyRetainedT6Fragments,1);
+ assert.equal(positive.optionalComparisonHorizonsRequired,false);
+ assert.equal(positive.trainingAuthorized,false);
+ assert.throws(()=>verifyRetainedP7JointPreBundleParity(policy,[peer,other],selected),
+  /RESEARCH_CANDIDATE_T6_PRE_NOT_RETAINED/);
+ const wrong={...train,groupId:peer.groupId};
+ assert.throws(()=>verifyRetainedP7JointPreBundleParity(policy,[wrong],selected),
+  /RESEARCH_CANDIDATE_T6_PRE_NOT_RETAINED/);
+ const altered=JSON.parse(JSON.stringify(selected[0].bundle));
+ altered.packet.rows[0].qualityFlags|=1;
+ altered.paired.packetSha256=researchDigest(altered.packet);
+ altered.conditional.derivedPacketSha256=researchDigest(altered.packet);
+ assert.throws(()=>verifyRetainedP7JointPreBundleParity(policy,[train],[{bundle:altered,approvalSha256:h("approved train") }]),
+  /RESEARCH_CANDIDATE_T6_PRE_BUNDLE_DRIFT/);
 });
