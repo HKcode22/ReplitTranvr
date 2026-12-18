@@ -56,6 +56,8 @@ import {createHash} from "node:crypto";
 import {mkdtempSync,writeFileSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
+import {fileURLToPath} from "node:url";
+const operatorAuditExecutable=fileURLToPath(new URL("../scripts/uv022-operator-audit.mjs",import.meta.url));
 
 test("C009/S009/F048: pinned read-only plan audit never opens an unreviewed role or reports activation",()=>{
  const actual=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});
@@ -178,7 +180,7 @@ test("F026/F042/C009: approved exact role plan preflight locates missing operati
 });
 test("F048/C009: Replit preflight diagnostics reveal only bounded refusal conditions, not secrets",()=>{
  const base={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C"};
- const args=["scripts/uv022-operator-audit.mjs","--diagnose-preflight"];
+ const args=[operatorAuditExecutable,"--diagnose-preflight"];
  const probe=(env,cwd)=>spawnSync(process.execPath,args,{
   encoding:"utf8",env,cwd
  });
@@ -215,7 +217,7 @@ test("F048/C009: preflight rejects unset owner plan, unsafe environment and wron
  const base={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",
   ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
  const run=(args,env,cwd)=>spawnSync(process.execPath,[
-  "scripts/uv022-operator-audit.mjs",...args],{encoding:"utf8",env,cwd});
+  operatorAuditExecutable,...args],{encoding:"utf8",env,cwd});
  const missing=run(["--preflight-plan","",""],base);
  assert.equal(missing.status,2);assert.equal(missing.stdout,"");
  assert.match(missing.stderr,/PLAN_ARGUMENTS_MISSING/);
