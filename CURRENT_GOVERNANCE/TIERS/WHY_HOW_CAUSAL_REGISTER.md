@@ -1005,3 +1005,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — I302/T299 follow-up: carrier reference parity in clean PRE selector
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING.** The clean PRE FIDS selector now applies the same frozen uppercase two-to-three-character operating-carrier domain as the canonical Packet B reference policy. A malformed or lower-case carrier becomes locally missing, without blocking otherwise admitted FIDS PRE, manufacturing identifiers, granting long-term source rights, or changing no-replay, cutoff, expiry, or role rules. T299 adds positive and negative no-provider cases. Full source-backed sixteen-feature parity and protected commissioning remain separate OPEN work.
+
+
+### December 17 Pacific — W110 / I308/T305 source-to-vector integration
+
+**WHY (code-confirmed):** the carrier selector and writer domains could diverge, and prior all-sixteen parity used already normalized values rather than the combined source parsers. **HOW:** reuse one value validator and exercise actual source-shaped synthetic originals through the existing composed readers and writer preflight. Exact-head CI pending; real protected evidence remains necessary.

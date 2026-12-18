@@ -270,6 +270,19 @@ export const PRE_FEATURE_SOURCES=Object.freeze({
 const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
 const timestampFields=new Set(["scheduled_arrival_utc","provider_revised_departure_utc"]);
 const fidsNames=FEATURE_NAMES.slice(0,6);
+// Use one operational value domain at selection, write and readback.
+// A lawful missing slot is distinct from a malformed observed value.
+export function validSelectedPreValue(field,value){
+ if(!Object.hasOwn(PRE_FEATURE_SOURCES,field))return false;
+ if(value===null)return true;
+ if(!fidsNames.includes(field))return validOptionalPreValue(field,value);
+ if(timestampFields.has(field)){
+  const n=utcMs(value);
+  return n!==null&&n>=0&&new Date(n).toISOString()===value;
+ }
+ if(referenceFields.has(field))return referenceValue(field,value);
+ return typeof value==="string"&&value.length>=1&&value.length<=80&&/^[A-Za-z0-9_: .-]+$/.test(value);
+}
 const utcMs=x=>{const t=typeof x==="string"?Date.parse(x):NaN;return Number.isFinite(t)&&new Date(t).toISOString()===x?t:null;};
 const scalar=x=>x===null||typeof x==="string"||typeof x==="boolean"||typeof x==="number"&&Number.isFinite(x);
  // Optional sources are not allowed to inject execution capabilities through
@@ -346,10 +359,7 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // Match the original Stage14 value domains: ICAO identifiers and
   // categorical FIDS values are strings, never booleans/numeric aliases.
   // A malformed optional base field remains missing; no extra source read.
-  if(!timestampFields.has(field)&&
-     (typeof value!=="string"||
-      (field==="origin_icao"||field==="destination_icao"||field==="operating_carrier"?!referenceValue(field,value):
-       value.length<1||value.length>80||!/^[A-Za-z0-9_: .-]+$/.test(value)))){
+  if(!validSelectedPreValue(field,value)){
    diagnostics[field]="SOURCE_VALUE_INVALID";continue;
   }
   candidates.get(field).push({value,source:"AERODATABOX_FIDS",sourceVersion:sourceRecordId,at:e.availableMs});

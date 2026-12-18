@@ -2,6 +2,9 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {createServer,request as httpRequest} from "node:http";
+import {FEATURE_NAMES,selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
+import {validateSelectedPreVector} from "../server/collection/packet.mjs";
+import {bindReviewedPreSupplementalConnection,compileReviewedAdsbV2PositionCandidate} from "../server/collection/adsb-pre.mjs";
 import {loadFidsFrame,createFidsTransport,draftFidsMembers,draftConditionalPostMembers} from "../server/collection/fids.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 function frame(extra={}){
@@ -156,4 +159,49 @@ test("F042/W075/S019: foreign-frame and expired POST peers are local; eligible d
  assert.deepEqual(postDraft(rows,[[1,{}],[2,{...peer,postFrameSha256:"f".repeat(64)}],[3,{...peer,associationExpiryMs:W}]]).map(x=>x.status),["OBSERVED_CONDITIONAL_TARGET_DRAFT","HOLD_POST_MEMBER_SCOPE","HOLD_POST_CLOCK_OR_CUSTODY"]);
  assert.deepEqual(postDraft(rows,[[1,{}],[2,peer]]).map(x=>x.status),["HOLD_POST_MEMBER_AMBIGUOUS","HOLD_POST_MEMBER_AMBIGUOUS"]);
  assert.deepEqual(postDraft(rows,[[1,{}],[1,{postFrameSha256:"f".repeat(64)}]]).map(x=>x.status),["HOLD_POST_MEMBER_SCOPE","HOLD_POST_MEMBER_SCOPE"]);
+});
+
+
+test("I308/T305: source-shaped originals through all four supplemental readers and canonical sixteen-slot PRE",async()=>{
+ const native=Date.parse("2026-12-20T12:00:00.000Z"),cutoff=native-21600000,issue=cutoff-300000,iso=x=>new Date(x).toISOString();
+ const early=iso(issue-3600000),flight="leg:integrated-source-fixture",origin="WSSS",dest="YSSY";
+ const f=frame({fromLocal:"2026-12-20T19:00",toLocal:"2026-12-20T23:00",dispatchStartMs:issue-7200000,dispatchEndMs:issue-3600000}).f;
+ const body=Buffer.from(JSON.stringify({departures:[{id:"native1",number:"SQ 0078",codeshareStatus:"IsOperator",airline:{icao:"SIA"},departure:{airport:{icao:origin},scheduledTime:{utc:iso(native)},revisedTime:{utc:iso(native+600000)}},arrival:{airport:{icao:dest},scheduledTime:{utc:iso(native+28800000)}},status:"Expected"}]}));
+ const sourceHash=hash(body),[draft]=draftFidsMembers(body,f,{requestSha256:f.sha256,bodySha256:sourceHash,opportunityId:f.opportunityId,manifestSha256:f.manifestSha256,availableMs:issue-1800000,observedMs:issue-1000,expiryMs:issue+3600000},[{memberKey:flight,providerRecordKey:"native1",identityReviewed:true,rightsReviewed:true,cutoffMs:cutoff,originIcao:origin,destinationIcao:dest,flightNumber:"SQ78",originalSelectedDepartureMs:native}]);
+ assert.equal(draft.status,"MATCHED_TEMPORARY_FIELD_DRAFT");
+ const claim={flightInstanceId:flight,selectedNativeTUtc:iso(native),manifestSha256:hash("manifest"),rightsSha256:hash("rights"),horizon:"T-6h",cutoffUtc:iso(cutoff)};
+ const common={memberKey:flight,originIcao:origin,destinationIcao:dest,selectedNativeTUtc:iso(native),predictionIssueUtc:iso(issue),manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256,independentlyAuthenticated:true,independentRightsReviewAccepted:true};
+ const weather=(records)=>{const responseBytes=Buffer.from(JSON.stringify(records));return {...common,responseBytes,reviewedResponseSha256:hash(responseBytes),reviewedPurposeSha256:hash("weather purpose"),fetchedAtUtc:iso(issue-1800000),durableReadAtUtc:iso(issue-1200000)}};
+ const metar=weather([{icaoId:origin,metarType:"METAR",obsTime:(issue-3600000)/1000,visib:"2",wspd:12}]);
+ const from=native/1000-86400,to=native/1000+86400;
+ const tafRow=(airport,visib,cover,base)=>({icaoId:airport,issueTime:iso(issue-7200000),validTimeFrom:from,validTimeTo:to,fcsts:[{timeFrom:from,timeTo:to,fcstChange:null,visib,clouds:[{cover,base}]}]});
+ const taf=weather([tafRow(origin,"2","BKN",800),tafRow(dest,"6+","SCT",5000)]);
+ const adsbBytes=Buffer.from(JSON.stringify({ac:[{hex:"4ca87c",lat:1.36,lon:103.99,seen_pos:10,alt_baro:"ground"}],total:1,now:issue-60000}));
+ const position=compileReviewedAdsbV2PositionCandidate({responseBytes:adsbBytes,responseSha256:hash(adsbBytes),aircraftIcaoHex:"4ca87c",originIcao:origin,originLatitude:1.36,originLongitude:103.99,maxDistanceKm:10,fetchedAtUtc:iso(issue-50000),durableReadAtUtc:iso(issue-40000),predictionIssueUtc:iso(issue)});
+ assert.equal(position.status,"ADSB_V2_TEMPORARY_POSITION_CANDIDATE");
+ const adsb={...common,positionBytes:position.positionBytes,reviewedPositionSha256:position.positionSha256,reviewedPhysicalAircraftLinkSha256:hash("physical link"),reviewedODbLUseReviewSha256:hash("ODbL"),reviewedIncomingLegSha256:hash("inbound"),reviewedOutgoingLegSha256:hash("outbound"),inboundTailAssignmentAvailableAtUtc:early,outboundTailAssignmentAvailableAtUtc:early,durableReadAtUtc:iso(issue-40000),independentPhysicalLinkAccepted:true};
+ const base={originIcao:origin,destinationIcao:dest,observedAtUtc:early,publishedAtUtc:early,availableAtUtc:early,validFromUtc:early,validToUtc:null,evidenceSha256:hash("historical original")};
+ const route={...base,field:"prior_route_departure_delay_median_minutes",value:-12,supportCount:5,coverageComplete:true};
+ const historyBytes=Buffer.from(JSON.stringify([route,{...route,field:"prior_airport_departure_delay_median_minutes",value:8},{...route,field:"airport_congestion_1h",value:0,supportCount:0},{...base,field:"prior_aircraft_turnaround_minutes",incomingLegSha256:hash("inbound"),outgoingLegSha256:hash("outbound"),physicalTailLinkSha256:hash("physical link"),inboundDestinationIcao:origin,inboundGateInUtc:early,inboundGateInAvailableAtUtc:early,outboundScheduledGateOutUtc:iso(native),outboundScheduleAvailableAtUtc:early,inboundTailAvailableAtUtc:early,outboundTailAvailableAtUtc:early}]));
+ const history={...common,horizon:"T-6h",cutoffUtc:iso(cutoff),historyBytes,reviewedHistorySha256:hash(historyBytes),reviewedRightsSha256:hash("history rights"),reviewedHistoryPolicySha256:hash("history policy"),independentHistoryReviewAccepted:true};
+ const counts={metar:0,taf:0,adsb:0,history:0};
+ const read=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{
+  readReviewedMetar:async()=>{counts.metar++;return metar},readReviewedTaf:async()=>{counts.taf++;return taf},
+  readReviewedAdsb:async()=>{counts.adsb++;return adsb},readReviewedHistory:async()=>{counts.history++;return history}
+ }});
+ const supplemental=await read({claim,permit:{airportIcao:origin},fieldNames:FEATURE_NAMES.slice(6),signal:new AbortController().signal});
+ assert.deepEqual(counts,{metar:1,taf:1,adsb:1,history:1});
+ assert.equal(supplemental.length,10);assert.equal(supplemental.unavailableSources,0);
+ const input={memberKey:flight,horizon:"T-6h",selectedNativeTUtc:iso(native),cutoffUtc:iso(cutoff),issuedAtUtc:iso(issue),sourceDraft:draft,sourceRecordId:sourceHash,supplemental};
+ const selected=selectBoundPreFeatures(input),values=[origin,dest,"SIA",iso(native+28800000),iso(native+600000),"Expected",3219,12,"IFR","VFR",(native-Date.parse(early))/60000,false,70,-12,8,0];
+ assert.deepEqual(selected.features.map(f=>f.value),values);
+ const v=validateSelectedPreVector({issuedAtUtc:iso(issue),sourceResponseSha256:sourceHash},selected.features);
+ assert.equal(v.snapshotFeatures.length,16);assert.equal(Object.values(v.missingness).filter(x=>x==="missing").length,0);
+ assert.equal(new Set(selected.features.map(selectedPreFeatureDigest)).size,16);
+ // Missing optional peer preserves the base and independent others.
+ const withoutAdsb=selectBoundPreFeatures({...input,supplemental:supplemental.filter(x=>x.source!=="ADSB_LOL")});
+ assert.equal(withoutAdsb.features.filter(f=>f.value===null).length,2);
+ assert.deepEqual(withoutAdsb.features.slice(0,6),selected.features.slice(0,6));
+ const malformedCarrier=selected.features.map(f=>f.featureName==="operating_carrier"?{...f,value:"carrier too long"}:f);
+ assert.throws(()=>validateSelectedPreVector({issuedAtUtc:iso(issue),sourceResponseSha256:sourceHash},malformedCarrier),/SNAPSHOT_VECTOR_VALUE/);
 });

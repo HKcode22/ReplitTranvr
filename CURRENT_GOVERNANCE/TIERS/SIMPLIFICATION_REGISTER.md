@@ -1080,3 +1080,8 @@ Reuse the existing candidate compiler's representation and exact selected Packet
 ### December 17 Pacific — I302/T299 follow-up: carrier reference parity in clean PRE selector
 
 **ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING.** The clean PRE FIDS selector now applies the same frozen uppercase two-to-three-character operating-carrier domain as the canonical Packet B reference policy. A malformed or lower-case carrier becomes locally missing, without blocking otherwise admitted FIDS PRE, manufacturing identifiers, granting long-term source rights, or changing no-replay, cutoff, expiry, or role rules. T299 adds positive and negative no-provider cases. Full source-backed sixteen-feature parity and protected commissioning remain separate OPEN work.
+
+
+### December 17 Pacific — F026/F029 I308/T305 combined source-shaped sixteen-feature PRE contract (S005/S014)
+
+Reuse one selected-value domain rather than maintaining separate selector and writer rules; test the existing source adapters in one complete fixture, without a second collector or storage path.

@@ -3,7 +3,7 @@
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
-import {FEATURE_NAMES,PRE_FEATURE_SOURCES,validOptionalPreValue} from "./pre.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES,validSelectedPreValue} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
 const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -420,15 +420,7 @@ function validateSnapshotFeatureVector(fields,missingness){
   const v=f.value;
   need(missingness[name]===(v===null?"missing":null),"SNAPSHOT_VECTOR_MISSINGNESS");
   if(v===null)continue;
-  let valid;
-  if(name==="origin_icao"||name==="destination_icao")valid=typeof v==="string"&&/^[A-Z0-9]{4}$/.test(v);
-  else if(name==="scheduled_arrival_utc"||name==="provider_revised_departure_utc"){
-   const n=typeof v==="string"?Date.parse(v):NaN;
-   valid=Number.isFinite(n)&&new Date(n).toISOString()===v;
-  }else if(PRE_FEATURE_SOURCES[name]==="AERODATABOX_FIDS")
-   valid=typeof v==="string"&&v.length>=1&&v.length<=80&&/^[A-Za-z0-9_: .-]+$/.test(v);
-  else valid=validOptionalPreValue(name,v);
-  need(valid,"SNAPSHOT_VECTOR_VALUE");
+  need(validSelectedPreValue(name,v),"SNAPSHOT_VECTOR_VALUE");
   observed++;
  }
  return {canonicalFeatureSlots:FEATURE_NAMES.length,observedFeatureSlots:observed,missingFeatureSlots:FEATURE_NAMES.length-observed};
