@@ -120,3 +120,38 @@ test("I296/T293: exact historical store readback matches approved aggregates, pr
  assert.equal(tailOnly.unavailableSources,0);
  assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readHistoricalAsOfRows:async()=>[]}}),/CONNECTION_HISTORY_REVIEW_REQUIRED/);
 });
+
+test("F026/F048/S019: historical store isolates unsafe peer without running array methods or losing independently verified route and airport",async()=>{
+ const receipt={...make(),reviewedRouteEntityId:"WSSS-YSSY-reviewed"};
+ const claim={flightInstanceId:receipt.memberKey,selectedNativeTUtc:native,
+  horizon:receipt.horizon,cutoffUtc:receipt.cutoffUtc,
+  manifestSha256:receipt.manifestSha256,rightsSha256:receipt.rightsSha256};
+ const row=(x,entityType,entityId)=>({entityType,entityId,featureName:x.field,
+  featureValue:x.value,source:"reviewed archive",sourceVersion:"fixture v1",
+  sourceTimestamp:x.observedAtUtc,
+  informationAvailableTimestamp:x.availableAtUtc,
+  validFrom:x.validFromUtc,validTo:x.validToUtc,
+  payloadSha256:x.evidenceSha256});
+ let getterCalls=0,methodCalls=0,scans=0;
+ const reader=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{
+  readReviewedHistory:async()=>receipt,
+  readHistoricalAsOfRows:async q=>{
+   scans++;
+   if(q.entityType==="route")return [row(route,"route",q.entityId)];
+   const unsafe=row(congestion,"airport",q.entityId);
+   Object.defineProperty(unsafe,"featureValue",{enumerable:true,get(){
+    getterCalls++;throw Error("unreviewed store getter");
+   }});
+   const rows=[row(airport,"airport",q.entityId),unsafe];
+   Object.defineProperty(rows,"map",{value:()=>{methodCalls++;throw Error("array method executed")}});
+   return rows;
+  }
+ }});
+ const out=await reader({claim,permit:{airportIcao:"WSSS"},
+  fieldNames:[route.field,airport.field,congestion.field,turn.field],
+  signal:new AbortController().signal});
+ assert.deepEqual(out.map(x=>x.value),[-12,8,420]);
+ assert.equal(out.unavailableSources,1);
+ assert.equal(getterCalls,0);assert.equal(methodCalls,0);
+ assert.equal(scans,2);
+});

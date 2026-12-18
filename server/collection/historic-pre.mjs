@@ -82,13 +82,33 @@ async function reconcileHistoricStore(r,observations,readHistoricalAsOfRows,sign
   const names=p.observations.map(x=>x.field);
   const raw=await readHistoricalAsOfRows(Object.freeze({entityType:p.entityType,
    entityId:p.entityId,fieldNames:Object.freeze(names),issuedAtUtc:r.predictionIssueUtc,signal}));
-  need(Array.isArray(raw)&&raw.length<=names.length,"STORE_RESULT");
-  const rows=raw.map(snapshotReviewedSupplementalReceipt);
-  need(rows.every(x=>x&&x.entityType===p.entityType&&x.entityId===p.entityId&&names.includes(x.featureName))&&
-   new Set(rows.map(x=>x.featureName)).size===rows.length,"STORE_SCOPE");
+  // Historical-store rows are reviewed *data*, never an iterable protocol
+  // or inherited/overridden Array.map implementation. Snapshot exact own
+  // indexed descriptors; reject a malformed sibling locally while keeping
+  // independently authenticated peers. Do not invoke post-read getters.
+  need(Array.isArray(raw)&&Object.getPrototypeOf(raw)===Array.prototype,
+   "STORE_RESULT");
+  const length=Object.getOwnPropertyDescriptor(raw,"length")?.value;
+  need(Number.isSafeInteger(length)&&length>=0&&length<=names.length,"STORE_RESULT");
+  let incomplete=Reflect.ownKeys(raw).length!==length+1;
+  const rows=[],duplicates=new Set(),seen=new Set();
+  for(let i=0;i<length;i++){
+   const slot=Object.getOwnPropertyDescriptor(raw,String(i));
+   const x=slot?.enumerable&&Object.hasOwn(slot,"value")?
+    snapshotReviewedSupplementalReceipt(slot.value):null;
+   if(!x||x.entityType!==p.entityType||x.entityId!==p.entityId||
+      !names.includes(x.featureName)){
+    incomplete=true;continue;
+   }
+   if(seen.has(x.featureName)){
+    duplicates.add(x.featureName);incomplete=true;continue;
+   }
+   seen.add(x.featureName);rows.push(x);
+  }
+  const safeRows=rows.filter(x=>!duplicates.has(x.featureName));
   const found=[];
   for(const obs of p.observations){
-   const row=rows.find(x=>x.featureName===obs.field);
+   const row=safeRows.find(x=>x.featureName===obs.field);
    // Absent/conflicting/retimed evidence cannot be replaced by a caller
    // receipt or inferred from support counts. Keep other valid peers.
    const evidence=original.find(x=>x?.field===obs.field&&
@@ -100,7 +120,7 @@ async function reconcileHistoricStore(r,observations,readHistoricalAsOfRows,sign
     typeof row.source==="string"&&row.source.length>0&&
     typeof row.sourceVersion==="string"&&row.sourceVersion.length>0)found.push(obs.field);
   }
-  return {found,missing:found.length!==names.length};
+  return {found,missing:incomplete||found.length!==names.length};
  }));
  if(signal.aborted)return [];
  for(const x of settled){
