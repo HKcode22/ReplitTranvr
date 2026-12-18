@@ -86,7 +86,12 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
   const next=await readP7ExpiryStatus(reader);
   need(clock(next.observedAtUtc)>=clock(after.observedAtUtc),"READBACK_CLOCK_REGRESSION");
   deletedLinks+=q.links;deletedBundles+=q.bundles;deletedFragments+=q.fragments;after=next;
-  if(q.links+q.bundles+q.fragments===0)break;
+  // A zero-delete result may be a stale census or another worker's
+  // completed due cleanup. The independently read-back other lane may
+  // still be due. Continue only within the existing finite wake budget.
+  // Do not repeat a physical/provider action: these are due-only SQL
+  // functions under separate exact restricted actors.
+
  }
  return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,...deadlineEvidence(before,after),deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false};
 }

@@ -2,8 +2,8 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
-const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false}={})=>{
- const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0,rollbackAttempts=0;
+const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false,zeroLinkSweepOnce=false}={})=>{
+ const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0,rollbackAttempts=0,skipFirstLinkSweep=zeroLinkSweepOnce;
  const pool=read=>({connect:async()=>{
   if(!read)writerOpens++;
   return {release(){},query:async(sql,args)=>{
@@ -13,7 +13,7 @@ const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGran
     reads++;const at=new Date(Date.UTC(2026,11,16,0,0,clockRegression?-reads:reads)).toISOString(),base={observedAtUtc:at,providerCalls:0,databaseWrites:0,phase6PaidGo:false};
     return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks,dueNextHour:0},research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
    }
-   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;const n=Math.min(dueLinks,args[0]);dueLinks-=n;return {rowCount:1,rows:[{n}]}}
+   if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;const n=skipFirstLinkSweep?0:Math.min(dueLinks,args[0]);skipFirstLinkSweep=false;dueLinks-=n;return {rowCount:1,rows:[{n}]}}
    if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]}}
    if(sql==="COMMIT"){commits++;if(abortOnCommit)controller.abort();if(unknown)throw Error("unknown")}
    if(sql==="ROLLBACK"){rollbackAttempts++;if(rollbackUnknown)throw Error("fixture lost read-only ROLLBACK ACK")}
@@ -64,6 +64,19 @@ test("F015/S040: one-slot mixed expiry alternates peers rather than indefinitely
  assert.equal(r.deletedLinks,2);assert.equal(r.deletedBundles,2);
  assert.equal(r.after.dueLinks,0);assert.equal(r.after.dueBundles,0);
  assert.deepEqual(f.counts(),{commits:4,sweeps:2,reads:5,writerOpens:5});
+});
+
+test("F015/S040: stale zero-delete link census cannot starve still-due research peer",async()=>{
+ const f=fixture({backlog:1,links:1,zeroLinkSweepOnce:true});
+ // First bounded expiry sweep sees one stale link and deletes nothing.
+ // The other due category MUST still be visited within this same wake.
+ const r=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",{limit:1,maxBatches:4});
+ assert.equal(r.status,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");
+ assert.equal(r.deletedLinks,1);assert.equal(r.deletedBundles,1);
+ assert.equal(r.after.dueLinks,0);assert.equal(r.after.dueBundles,0);
+ assert.equal(r.initialHardOverdue,2);assert.equal(r.hardOverdue,0);
+ assert.equal(r.deadlineEvidenceHold,true);
+ assert.deepEqual(f.counts(),{commits:3,sweeps:2,reads:4,writerOpens:4});
 });
 
 test("F015/S040: a lost read-only ROLLBACK acknowledgement is terminal, never a second ROLLBACK",async()=>{
