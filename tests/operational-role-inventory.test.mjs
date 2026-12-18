@@ -58,6 +58,17 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {fileURLToPath} from "node:url";
 const operatorAuditExecutable=fileURLToPath(new URL("../scripts/uv022-operator-audit.mjs",import.meta.url));
+const authorizedCheckout=()=>{
+ const r=spawnSync("git",["branch","--show-current"],{encoding:"utf8"});
+ return r.status===0&&r.stdout.trim()==="phase6b/uv022-clean-restart";
+};
+const assertDetachedMainFailClosed=result=>{
+ // Original main is integrated into disposable CI at a detached HEAD:
+ // the CLI must NOT accept that uncommissioned worktree as an owner role.
+ assert.equal(result.status,2,result.stderr);
+ assert.equal(result.stdout,"");
+ assert.match(result.stderr,/AUTHORIZED_BRANCH_REQUIRED/);
+};
 
 test("C009/S009/F048: pinned read-only plan audit never opens an unreviewed role or reports activation",()=>{
  const actual=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});
@@ -77,6 +88,10 @@ test("C009/S009/F048: pinned read-only plan audit never opens an unreviewed role
   const args=["scripts/uv022-operator-audit.mjs","--verify-plan",file,sha(raw)];
   const held=spawnSync(process.execPath,args,{encoding:"utf8",env});
   assert.equal(held.status,2,held.stderr);
+  if(!authorizedCheckout()){
+   assertDetachedMainFailClosed(held);
+   return;
+  }
   const out=JSON.parse(held.stdout);
   assert.equal(out.status,"ROLE_CATALOG_PARTIAL_HOLD_NO_GO");
   assert.deepEqual(out.heldAliases,["SOURCE_WRITE"]);
@@ -155,6 +170,10 @@ test("F026/F042/C009: approved exact role plan preflight locates missing operati
   const env={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",
    ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
   const absent=spawnSync(process.execPath,args,{encoding:"utf8",env});
+  if(!authorizedCheckout()){
+   assertDetachedMainFailClosed(absent);
+   return;
+  }
   assert.equal(absent.status,0,absent.stderr);
   const x=JSON.parse(absent.stdout);
   assert.equal(x.status,"ROLE_PLAN_PREFLIGHT_NOT_COMMISSIONED_NO_GO");
@@ -188,7 +207,8 @@ test("F048/C009: Replit preflight diagnostics reveal only bounded refusal condit
  assert.equal(missing.status,0,missing.stderr);
  const empty=JSON.parse(missing.stdout);
  assert.equal(empty.status,"UV022_PREFLIGHT_DIAGNOSTIC_NO_GO");
- assert.equal(empty.currentBranchAuthorized,true);
+ assert.equal(empty.currentBranchAuthorized,authorizedCheckout());
+ assert.match(empty.currentCodeSha40,/^[a-f0-9]{40}$/);
  assert.equal(empty.planPathConfigured,false);
  assert.equal(empty.planSha256Configured,false);
  assert.ok(empty.unsafeEnvironmentConditions.includes("PAID_AUTO_COLLECT_NOT_EXPLICITLY_OFF"));
@@ -232,5 +252,5 @@ test("F048/C009: preflight rejects unset owner plan, unsafe environment and wron
  assert.match(wrong.stderr,/AUTHORIZED_BRANCH_REQUIRED/);
  const file=run(["--preflight-plan","/not/approved.json","f".repeat(64)],base);
  assert.equal(file.status,2);assert.equal(file.stdout,"");
- assert.match(file.stderr,/REVIEWED_PLAN_FILE_UNAVAILABLE/);
+ assert.match(file.stderr,authorizedCheckout()?/REVIEWED_PLAN_FILE_UNAVAILABLE/:/AUTHORIZED_BRANCH_REQUIRED/);
 });
