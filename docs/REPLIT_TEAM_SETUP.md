@@ -51,6 +51,8 @@ Requires authenticated gh CLI (or download the artifact from Actions and extract
 Only anonymous schedule fields are accepted. No bookings, customer records, external API, database or live alerts. You may use the explicitly public demo mode without a token. This does not publish an app automatically.
 
     cd "$HOME/workspace/travnr-pilot" || exit 1
-    npm run demo -- --model pilot-artifacts/runs/50011607358/model.json --host 0.0.0.0 --port 8799 --public-demo
+    npm run demo:public
+
+The helper downloads the registered artifact only if absent, verifies both hashes, and starts the server on port 8799. To choose a different port: npm run demo:public -- 8800.
 
 Open the Replit web preview for port 8799. Ctrl+C stops it. Use another free port if needed. Optional private mode remains available by omitting --public-demo and using a token. Do not enter passenger details. The model-evidence card verifies the adjacent manifest against the registry; unknown or modified artifacts have no verified metrics.

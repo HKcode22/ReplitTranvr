@@ -40,7 +40,7 @@ The existing Replit PostgreSQL instance and public.monitored_flights/public.risk
 
 ## Operations, safety and isolation
 - Independent pilot branch only: keep main and UV022 untouched, no paid provider calls, no SOURCE/PRE/POST workers, no production DB write or new database/role, no new migrations.
-- Local anonymous preview: strict input allowlist, no passenger name, PNR, payment, email, booking confirmation, route price or personal identifier. Localhost only unless user explicitly secures exposure with token and safe deployment policy.
+- Local anonymous preview: strict input allowlist, no passenger name, PNR, payment, email, booking confirmation, route price or personal identifier. Localhost/private token mode or explicitly authorized anonymous --public-demo mode. The latter has no customer records, APIs, database access or actions; never connect a real customer workflow to this public demo.
 - Status, waivers, availability, fare differences, interline rules and corporate booking policies remain **unverified** until sourced and human-reviewed. Never suggest a bookable seat or a free change from a guessed waiver. Do not automate ticket modification.
 - Public model training is a self-contained offline CI job. A later prospective shadow watcher needs customer permission, documented live source rights, source clocks, consent/data minimization, bounded retry and a small audited record of alert actions.
 - Reuse existing Replit PostgreSQL only after scoped schema/privacy and retention reviews if the shadow pilot needs durable tracking. Existing Phase 6B database roles and signed study tables are not reusable by assumption.

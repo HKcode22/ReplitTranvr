@@ -68,3 +68,6 @@ node scripts/report.mjs pilot-artifacts/multiseason/manifest.json
 
 ### New research comparison
 [research-challengers.yml](.github/workflows/research-challengers.yml) runs a bounded up-to-one-million-row cleaned cohort and compares scikit-learn logistic and gradient-boosted classifiers with a same-cohort JS baseline and simple historical route rates. Separate Jan–Mar calibration and Apr–Jun comparison; no July–Oct holdout export. See [beginner code walkthrough](docs/LEARN_THE_PIPELINE.md). The current demo still uses the verified reference artifact until a separately evaluated candidate is adopted.
+
+### One-command anonymous demo
+In the pilot checkout: `npm run demo:public`. This verifies or retrieves the registered historical model and starts the anonymous HTTP preview on port 8799. No pilot token required. If the port is occupied, run `npm run demo:public -- 8800`. Only schedule fields are accepted; no live provider or customer data.

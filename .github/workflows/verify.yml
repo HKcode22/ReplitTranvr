@@ -36,7 +36,11 @@ jobs:
           node --check scripts/score.mjs
           node --check scripts/report.mjs
           node --check scripts/inspect.mjs
-          bash -n scripts/run-multiseason-local.sh scripts/download-model.sh
+          node --check server/ui/demo.js
+          node --check server/demo/metadata.mjs
+          node --check scripts/prepare-challenger.mjs
+          python3 -m py_compile scripts/compare_models.py scripts/inspect_csv.py
+          bash -n scripts/run-multiseason-local.sh scripts/download-model.sh scripts/start-demo.sh
           python3 -m unittest discover -s tests -p 'test_*.py' -v
           python3 -m py_compile scripts/download_bts.py
       - name: Isolated model and demo regression
