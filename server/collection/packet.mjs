@@ -1183,6 +1183,36 @@ async function settleVerifiedConditionalBytes({writer,reader,v,reviewedAtUtc,aut
 }
 
 
+// A reviewer-selected Packet B page is *data*, never an executable iterator
+// or accessors. Snapshot every indexed entry using the existing canonical
+// strict JSON encoder before any protected settlement callback, so a later
+// mutation of the selector cannot change the bundle or signed authority.
+// Invalid individual JSON entries cannot erase independently valid peers.
+export function snapshotReviewedSettlementPage(raw,limit){
+ try{
+  if(!Array.isArray(raw)||Object.getPrototypeOf(raw)!==Array.prototype||
+     !Number.isSafeInteger(limit)||limit<1||limit>96)return null;
+  const d=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(d);
+  const size=d.length?.value,meta=d.unverified;
+  if(!Number.isSafeInteger(size)||size<0||size>limit||
+     keys.length!==size+1+(meta?1:0)||keys.some(k=>typeof k!=="string")||
+     meta&&(meta.enumerable!==false||!Object.hasOwn(meta,"value")))return null;
+  const unverified=meta?.value??0;
+  if(!Number.isSafeInteger(unverified)||unverified<0||
+     unverified+size>limit)return null;
+  const entries=[];let rejected=0;
+  for(let i=0;i<size;i++){
+   const slot=d[String(i)];
+   if(!slot?.enumerable||!Object.hasOwn(slot,"value")||
+      !obj(slot.value))return null;
+   try{entries.push(JSON.parse(canonicalResearchBytes(slot.value)));}
+   catch{rejected++;}
+  }
+  return Object.freeze({selected:size,unverified,rejected,
+   entries:Object.freeze(entries)});
+ }catch{return null}
+}
+
 // W075: existing receiver's exact approved bundle handoff, supervised by
 // the existing independent worker. No source/paid role, new queue, signature
 // format, or approval creation. The receiver owns durable attempt state:
@@ -1211,13 +1241,13 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    // The protected signed selector may return usable peers alongside a
    // bounded count of invalid/conflicting approvals. Absence of a usable
    // entry is not evidence that all signed settlement work is finished.
-   const missing=entries?.unverified??0;
-   if(!Array.isArray(entries)||entries.length>limit||!Number.isSafeInteger(missing)||missing<0||missing+entries.length>limit||
-    Array.from(entries).some(e=>!e||typeof e!=="object"||Array.isArray(e)))return finish("POST_SETTLEMENT_SELECTION_INVALID");
-   out.selected=entries.length;
-   out.unverified=missing;
+   const page=snapshotReviewedSettlementPage(entries,limit);
+   if(!page)return finish("POST_SETTLEMENT_SELECTION_INVALID");
+   out.selected=page.selected;
+   out.unverified=page.unverified;
+   out.rejected=page.rejected;
    deferred.clear();
-   if(!entries.length){
+   if(!page.entries.length){
     // The bounded selection intentionally skips local unresolved attempts
     // for one wake. This is not evidence that the durable attempt was
     // reconciled, or that an authority-held candidate ceased to exist.
@@ -1226,9 +1256,9 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
      out.unverified?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":"NO_DUE_WORK");
    }
    const candidates=new Map(),conflicts=new Set();
-   for(const raw of entries){
+   for(const e of page.entries){
     try{
-     const e=structuredClone(raw),writing=e?.mode==="SETTLE";
+     const writing=e?.mode==="SETTLE";
      need((writing&&mode==="SETTLE"&&exact(e,["mode","bundle","approvalSha256","reviewedAtUtc","authorityExpiresAtUtc"])||e?.mode==="RECONCILE_ONLY"&&exact(e,["mode","bundle","approvalSha256"]))&&sha(e.approvalSha256),"SETTLEMENT_ENTRY");
      if(writing)need(clock(e.reviewedAtUtc)<clock(e.authorityExpiresAtUtc),"SETTLEMENT_ENTRY_CLOCK");
      const v=validateCanonicalConditionalBundle(policy,e.bundle),id=v.packetId,key=researchDigest([v.bundleSha256,e.approvalSha256]);
@@ -1285,7 +1315,7 @@ export function createProductionConditionalSettlementLane({mode,reader,writer,po
    // unfinished scientific work; do not mislabel it a clean POST_STOPPED
    // or silently reenter a write on restart.
    const partial=out.unverified||out.rejected||out.conflicts||out.locallyHeld||pending.size||
-    excludedDeferred.size||signal.aborted&&out.processed>0&&out.processed<entries.length;
+    excludedDeferred.size||signal.aborted&&out.processed>0&&out.processed<page.entries.length;
    return finish(partial?"POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED":
     signal.aborted&&out.processed===0?"POST_STOPPED":"POST_TICK_COMPLETE");
   }finally{running=false}
