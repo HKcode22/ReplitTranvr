@@ -1,1 +1,1 @@
-UV022 S040/F015: exact-head validation of I313/T310 PRE transaction clock plus due-only Phase7 expiry peer progress after a zero-delete batch. Node, disposable PG16, authentic prior-production SQL, complete-main offline. No production action.
+UV022 F042/F048/S039: exact-head offline verification of bounded sanitized detached POST authority reference and no-mutation regressions; Node, disposable PG16, authentic production SQL fixtures, complete-main offline. No provider call, production change or paid activation.
