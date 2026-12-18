@@ -888,6 +888,8 @@ test("I311/T308: signed PRE preserves exact source-family missingness counts acr
  assert.equal(out.selectedSourceVersionReadbackRows,2);
  assert.equal(out.selectedSourceVersionObservedSlots,22);
  assert.equal(out.allSixteenSourceSlotsObservedAndReadbackRows,1);
+ assert.deepEqual(out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,{
+  "T-24h":0,"T-6h":1,"T-90m":0,UNATTRIBUTED:0});
  assert.deepEqual(out.sourceFamilyCoverage.AERODATABOX_FIDS,{observedSlots:12,missingSlots:0});
  assert.deepEqual(out.sourceFamilyCoverage.NOAA_METAR,{observedSlots:2,missingSlots:2});
  assert.deepEqual(out.sourceFamilyCoverage.REVIEWED_HISTORIC_CONTEXT,{observedSlots:4,missingSlots:4});
@@ -895,6 +897,26 @@ test("I311/T308: signed PRE preserves exact source-family missingness counts acr
  assert.deepEqual(report.sourceFamilyCoverage,out.sourceFamilyCoverage);
  assert.equal(report.sourceFamilyCoverageReportedRows,2);
  assert.equal(report.allSixteenSourceSlotsObservedAndReadbackRows,1);
+ assert.deepEqual({...report.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon},
+  out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon);
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
+  allSixteenSourceSlotsObservedAndReadbackRowsByHorizon:{
+   ...out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,"T-90m":1}
+ }),"allSixteenSourceSlotsObservedAndReadbackRowsByHorizon"),false,
+ "A partial T90 PRE cannot inherit the fully observed T6 row");
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
+  allSixteenSourceSlotsObservedAndReadbackRowsByHorizon:{
+   ...out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,"T-6h":0}
+ }),"allSixteenSourceSlotsObservedAndReadbackRowsByHorizon"),false,
+ "Cross-horizon tallies must equal exact full-source readback totals");
+ let horizonGetterCalls=0;
+ const hostileFull={...out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon};
+ Object.defineProperty(hostileFull,"T-6h",{enumerable:true,
+  get(){horizonGetterCalls++;throw Error("never execute untrusted reporting getter")}});
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
+  allSixteenSourceSlotsObservedAndReadbackRowsByHorizon:hostileFull}),
+  "allSixteenSourceSlotsObservedAndReadbackRowsByHorizon"),false);
+ assert.equal(horizonGetterCalls,0);
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
   allSixteenSourceSlotsObservedAndReadbackRows:2}),"allSixteenSourceSlotsObservedAndReadbackRows"),false);
  const broken={...out,sourceFamilyCoverage:{...out.sourceFamilyCoverage,
