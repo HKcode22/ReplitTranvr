@@ -89,3 +89,6 @@ Prior-leg/tail assignment is more difficult. Final reported tail is hindsight; f
 
 ## Lesson 8 — What we are building this week
 The target is a working anonymous advisor demo plus a better evidence-backed historical benchmark and bounded source feasibility. Separate cancellation and operated-flight delay severity, then dynamic flight disruption; arrival/connection/airborne ETA is separate and not required to demo the initial decision workflow. A seven-day engineering goal is not a guarantee of customer-ready forecasts. Read [seven-day plan](../governance/SEVEN_DAY_PILOT.md) and [product goal](../governance/PRODUCT_MODEL_GOAL.md).
+
+### Demo comparison
+The original and manually entered alternate schedule can each be scored independently with the same historical model. The displayed difference is in percentage points, not a verified lower-risk live flight. The alternate uses the same date/route/distance and user-entered carrier/time. No availability, pricing, waiver, connection or action is implied. Editing a scenario clears stale results.

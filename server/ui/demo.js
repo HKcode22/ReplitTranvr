@@ -5,7 +5,13 @@ const fixed=v=>v==null?'—':Number(v).toFixed(4);
 function cell(row,value){const td=document.createElement('td');td.textContent=String(value??'—');row.append(td);}
 const date=new Date().toISOString().slice(0,10);
 const samples={stl:['AA','STL','BOS','0615','1031','DL'],atl:['DL','ATL','LGA','1845','762','AA'],sfo:['UA','SFO','LAX','1200','337','AA']};
-function preset(k){const v=samples[k];$('date').value=date;['carrier','origin','dest','time','distance','alternative'].forEach((id,i)=>$(id).value=v[i]);}
+function clearResult(){
+ $('score').textContent='—';$('band').textContent='Analyze the current inputs.';$('meter').hidden=true;
+ $('coverage').textContent='';$('explanation').hidden=true;$('comparison').hidden=true;
+ $('ticket').textContent='UNVERIFIED';$('action').textContent='Review only. No automatic action.';
+}
+function preset(k){const v=samples[k];$('date').value=date;['carrier','origin','dest','time','distance','alternative'].forEach((id,i)=>$(id).value=v[i]);$('alternate-time').value='';clearResult();}
+$('form').addEventListener('input',clearResult);
 document.querySelectorAll('[data-preset]').forEach(b=>b.addEventListener('click',()=>preset(b.dataset.preset)));
 preset('stl');
 async function metadata(){
@@ -25,7 +31,8 @@ async function metadata(){
 }
 $('form').addEventListener('submit',async event=>{
  event.preventDefault();$('submit').disabled=true;$('score').textContent='…';$('band').textContent='Scoring…';$('meter').hidden=true;$('explanation').hidden=true;
- $('coverage').textContent='';$('action').textContent='Review only. No automatic action.';
+ $('coverage').textContent='';$('action').textContent='Review only. No automatic action.';$('comparison').hidden=true;
+ const controls=[...$('form').querySelectorAll('input'),...document.querySelectorAll('[data-preset]')];controls.forEach(x=>x.disabled=true);
  const body={FlightDate:$('date').value,Reporting_Airline:$('carrier').value.trim().toUpperCase(),Origin:$('origin').value.trim().toUpperCase(),Dest:$('dest').value.trim().toUpperCase(),CRSDepTime:$('time').value.trim(),Distance:$('distance').value,proposedCarrier:$('alternative').value.trim().toUpperCase()||undefined};
  try{
   const res=await fetch('/score',{method:'POST',headers:{'content-type':'application/json',...($('secret').value?{authorization:'Bearer '+$('secret').value}:{})},body:JSON.stringify(body)});
@@ -40,7 +47,22 @@ $('form').addEventListener('submit',async event=>{
   $('intercept').textContent='Intercept: '+fixed(d.explanation.intercept);
   $('terms').replaceChildren();for(const t of d.explanation.terms){const r=document.createElement('tr');[t.token,t.weightIndex,fixed(t.logOddsWeight)].forEach(x=>cell(r,x));$('terms').append(r);}
   $('explanation').hidden=d.riskProbability===null;
+  const alternativeTime=$('alternate-time').value.trim()||body.CRSDepTime;
+  if(body.proposedCarrier||$('alternate-time').value.trim()){
+   $('comparison').hidden=false;
+   $('original-estimate').textContent=d.riskProbability===null?'No estimate':pct(d.riskProbability);
+   $('original-context').textContent=body.Reporting_Airline+' · '+body.CRSDepTime;
+   const alt={...body,Reporting_Airline:body.proposedCarrier||body.Reporting_Airline,CRSDepTime:alternativeTime,proposedCarrier:undefined};
+   $('alternate-context').textContent=alt.Reporting_Airline+' · '+alt.CRSDepTime+' · same date and route';
+   $('alternate-estimate').textContent='Scoring…';$('comparison-note').textContent='';
+   try{
+    const response=await fetch('/score',{method:'POST',headers:{'content-type':'application/json',...($('secret').value?{authorization:'Bearer '+$('secret').value}:{})},body:JSON.stringify(alt)});
+    const other=await response.json();if(!response.ok)throw Error(other.error||'Alternate scoring failed');
+    $('alternate-estimate').textContent=other.riskProbability===null?'No estimate':pct(other.riskProbability);
+    $('comparison-note').textContent=(d.riskProbability===null||other.riskProbability===null)?'Comparison unavailable because training coverage is insufficient.':'Difference in historical scores: '+((other.riskProbability-d.riskProbability)*100).toFixed(1)+' percentage points (alternate minus original). No live flight, fare or eligibility verified.';
+   }catch(err){$('alternate-estimate').textContent='Unavailable';$('comparison-note').textContent=err.message;}
+  }
  }catch(e){$('score').textContent='Unable to score';$('band').textContent=e.message;$('ticket').textContent='UNVERIFIED';}
- finally{$('submit').disabled=false;}
+ finally{$('submit').disabled=false;controls.forEach(x=>x.disabled=false);}
 });
 metadata();

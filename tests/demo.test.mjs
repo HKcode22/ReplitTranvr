@@ -43,7 +43,7 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   });
   const base='http://127.0.0.1:'+port;
   const page=await fetch(base+'/');assert.equal(page.status,200);
-  assert.match(await page.text(),/Flight-risk pilot/);
+  const html=await page.text();assert.match(html,/Flight-risk pilot/);assert.match(html,/HYPOTHETICAL SCENARIO COMPARISON/);assert.match(html,/not bookable flights/);
   const meta=await fetch(base+'/api/model-info');
   assert.equal(meta.status,200);
   const info=await meta.json();assert.equal(info.verified,false);assert.equal(info.customerReady,false);assert.equal(info.requiresToken,false);
