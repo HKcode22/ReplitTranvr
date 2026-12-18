@@ -87,6 +87,32 @@ try{
  assert.equal(joint.status,"P7_QA_SELECTED_RETAINED_READBACK_NO_GO");assert.equal(joint.storageReadbackVerified,true);
  assert.equal(joint.readbackFragments,2);assert.equal(joint.readbackBundles,1);assert.equal(joint.uniquePreRows,2);assert.equal(joint.conditionalEnvelopeRows,1);assert.equal(joint.crossRoleAtomicSnapshot,false);
  assert.equal(joint.trainingAuthorized,false);assert.equal(joint.physicalGateOutLabels,0);assert.equal(JSON.stringify(joint).includes(group),false);
+ // Authentic independent PG16 role readback -> exact retained T-6 PRE
+ // original + witnessed conditional POST bundle -> private P7-1
+ // development candidate. Neither a synthetic bundle count nor the POST
+ // reader's own Packet B copy may substitute for original PRE custody.
+ const jointCandidate=await prepareRetainedConditionalResearchCandidate({
+  ...qaArgs,fragmentReader:retainedReader,expectedLogin:preReaderLogin,
+  references:refs,reader,signal:new AbortController().signal});
+ assert.equal(jointCandidate.storageReadbackVerified,true);
+ assert.equal(jointCandidate.conditionalCandidateRows,1);
+ assert.equal(jointCandidate.selectedFragments,2);
+ assert.equal(jointCandidate.readbackFragments,2);
+ assert.equal(jointCandidate.retainedT6Rows,1);
+ assert.equal(jointCandidate.retainedT6WithoutConditionalEnvelope,0);
+ assert.equal(jointCandidate.crossRoleAtomicSnapshot,false);
+ assert.equal(jointCandidate.privateReviewManifest.manifest.selectedPrePins.length,2);
+ assert.equal(jointCandidate.trainingAuthorized,false);
+ assert.equal(jointCandidate.datasetReleaseAuthorized,false);
+ assert.equal(jointCandidate.physicalGateOutLabels,0);
+ assert.equal(JSON.stringify(jointCandidate).includes(group),false);
+ // A missing original is not a mere zero/empty optional peer and cannot
+ // produce a complete scientific candidate even if POST is readable.
+ await assert.rejects(prepareRetainedConditionalResearchCandidate({
+  ...qaArgs,fragmentReader:retainedReader,expectedLogin:preReaderLogin,
+  references:[refs[0],{...refs[1],rowId:randomUUID()}],reader,
+  signal:new AbortController().signal}),/RESEARCH_CANDIDATE_INCOMPLETE/);
+ console.log("UV022_AUTHENTIC_JOINT_PACKET_A_PACKET_B_P7_SELECTED_T6_ORIGINAL_READBACK_NO_RELEASE_PASS");
  const missingOutcome=await auditRetainedResearch({...jointArgs,entries:[{bundle:x.bundle,approvalSha256:h("unmatched approval pin")}]});
  assert.equal(missingOutcome.status,"P7_QA_PARTIAL_RETAINED_READBACK_NO_GO");assert.equal(missingOutcome.missingBundles,1);assert.equal(missingOutcome.readbackFragments,2);assert.equal(missingOutcome.uniquePreRows,2);assert.equal(missingOutcome.conditionalEnvelopeRows,0);assert.equal(missingOutcome.storageReadbackVerified,false);
  // Adverse independent actor outage: genuine PRE fragments remain lawful
