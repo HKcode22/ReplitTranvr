@@ -1005,3 +1005,8 @@ Reuse one exact signed-publication completion boundary for both existing main pu
 ### December 17 Pacific — F026/F048 I294/T291 shared Stage14 as-of feature selection (S005/S014)
 
 Reuse one value-domain and latest-eligible selection rule; keep separate signed-context admission, rights and cutoff checks. No new role, table, provider or scheduler.
+
+
+### December 17 Pacific — F026/F048 I295/T292 independently reviewed ADS-B original-to-PRE handoff (S005/S014)
+
+Reuse the same original custody read adapter in the disposable test and the existing position compiler/receipt reader. No new worker, scheduler, provider, table, physical label or independent authority.

@@ -930,3 +930,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W096 / I294/T291 divergent Stage14 field selection
 
 **WHY (code-confirmed):** the clean selector accepted generic scalar optional values even where the native signed supplemental selector enforced numerical/category/boolean domains; the latest-observation conflict rule was duplicated. **HOW:** share the deterministic value-domain and tie selector with both native Stage14 callers via exact staged integration while preserving their independently authenticated context, signed policy and narrower native turnaround limit. T291 tests malformed optional values without losing FIDS and 16-field synthetic parity across all horizons.
+
+
+### December 17 Pacific — W097 / I295/T292 ADS-B original-to-PRE executable gap
+
+**WHY (code-confirmed):** the original acquisition worker retained exact V2 bytes but the reviewed PRE consumer required a separately prepared position receipt; the PG16 integration covered empty ADS-B custody rather than nonempty feature preservation. **HOW:** the existing reviewed reader can now derive its own temporary position from authenticated original bytes, then run the original leg, rights and as-of validation. T292 exercises the protected callback and the disposable restricted original read path, not an invented production grant. Exact signed age and live commissioning remain open.

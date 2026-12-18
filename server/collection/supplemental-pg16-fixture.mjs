@@ -128,13 +128,40 @@ function reviewedFlightSnapshot(x){
   sha(f.reviewedPurposeSha256),"FLIGHT_SCOPE");
  return f;
 }
-export function createDisposableSupplementalPg16ReviewedNoaaReader({
- readerPool,reviewedPlan,reviewedFlight,authenticateReviewedFlight
-}){
+export function createDisposableSupplementalPg16ReviewedNoaaReader(config){
+ return createDisposableReviewedOriginalReader(config,false);
+}
+// Same existing restricted original read and clocks, no second SQL path.
+// The fixture owner supplies external same-tail/ODbL/airport evidence.
+export function createDisposableSupplementalPg16ReviewedAdsbReader(config){
+ return createDisposableReviewedOriginalReader(config,true);
+}
+function createDisposableReviewedOriginalReader({
+ readerPool,reviewedPlan,reviewedFlight,authenticateReviewedFlight,reviewedAdsb
+},adsb){
  need(typeof readerPool?.query==="function"&&
   typeof authenticateReviewedFlight==="function","REVIEW_READER_PORT");
  const plan=planSnapshot(reviewedPlan),f=reviewedFlightSnapshot(reviewedFlight);
- need(["NOAA_METAR","NOAA_TAF"].includes(plan.sourceKind)&&
+ let leg;
+ if(adsb){
+  const keys=["horizon","cutoffUtc","originLatitude","originLongitude","maxDistanceKm",
+   "reviewedIncomingLegSha256","reviewedOutgoingLegSha256",
+   "inboundTailAssignmentAvailableAtUtc","outboundTailAssignmentAvailableAtUtc"];
+  const d=reviewedAdsb&&Object.getOwnPropertyDescriptors(reviewedAdsb);
+  need(plan.sourceKind==="ADSB_LOL"&&d&&Reflect.ownKeys(d).length===keys.length&&
+   keys.every(k=>d[k]?.enumerable===true&&Object.hasOwn(d[k],"value")),"REVIEW_ADSB_SCOPE");
+  leg=Object.freeze(Object.fromEntries(keys.map(k=>[k,d[k].value])));
+  const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+  need(Object.hasOwn(offsets,leg.horizon)&&canonicalUtc(leg.cutoffUtc)&&
+   Date.parse(f.selectedNativeTUtc)-Date.parse(leg.cutoffUtc)===offsets[leg.horizon]&&
+   Date.parse(f.predictionIssueUtc)<Date.parse(leg.cutoffUtc)&&
+   [leg.reviewedIncomingLegSha256,leg.reviewedOutgoingLegSha256].every(sha)&&
+   leg.reviewedIncomingLegSha256!==leg.reviewedOutgoingLegSha256&&
+   [leg.inboundTailAssignmentAvailableAtUtc,leg.outboundTailAssignmentAvailableAtUtc].every(x=>canonicalUtc(x)&&Date.parse(x)<=Date.parse(f.predictionIssueUtc))&&
+   Number.isFinite(leg.originLatitude)&&Math.abs(leg.originLatitude)<=90&&
+   Number.isFinite(leg.originLongitude)&&Math.abs(leg.originLongitude)<=180&&
+   Number.isFinite(leg.maxDistanceKm)&&leg.maxDistanceKm>0&&leg.maxDistanceKm<=30,"REVIEW_ADSB_SCOPE");
+ }else need(["NOAA_METAR","NOAA_TAF"].includes(plan.sourceKind)&&
   (plan.airportIcao===f.originIcao||plan.airportIcao===f.destinationIcao),
   "REVIEW_WEATHER_SCOPE");
  return async({claim,permit,signal})=>{
@@ -146,16 +173,16 @@ export function createDisposableSupplementalPg16ReviewedNoaaReader({
    data(claim,"selectedNativeTUtc")===f.selectedNativeTUtc&&
    data(claim,"manifestSha256")===plan.manifestSha256&&
    data(claim,"rightsSha256")===plan.rightsSha256&&
-   data(permit,"airportIcao")===f.originIcao,"REVIEW_BINDING");
+   data(permit,"airportIcao")===f.originIcao&&(!adsb||data(claim,"horizon")===leg.horizon&&data(claim,"cutoffUtc")===leg.cutoffUtc),"REVIEW_BINDING");
   if(signal.aborted)return null;
   const allowed=await authenticateReviewedFlight(Object.freeze({
-   plan,flight:f,claim,permit,signal
+   plan,flight:f,claim,permit,signal,...(adsb?{reviewedAdsb:leg}:{})
   }));
   if(allowed!==true||signal.aborted)return null;
   const r=await readerPool.query(Q.read,[plan.requestSha256]);
   need(Array.isArray(r?.rows)&&r.rowCount===r.rows.length&&r.rowCount<=1,
    "REVIEW_READ_RESULT");
-  if(r.rowCount===0)return null;
+  if(r.rowCount===0||signal.aborted)return null;
   const v=r.rows[0],bytes=v?.response_bytes;
   need(v.request_sha256===plan.requestSha256&&
    v.manifest_sha256===plan.manifestSha256&&
@@ -171,7 +198,11 @@ export function createDisposableSupplementalPg16ReviewedNoaaReader({
    "REVIEW_READ_CUSTODY");
   // Reuse the existing METAR/TAF compiler. Neither source rights nor same
   // operating-flight identity are proved by database bytes or this code.
-  return Object.freeze({...f,
+  return Object.freeze({...f,...(adsb?{...leg,
+   aircraftIcaoHex:plan.aircraftIcaoHex,reviewedRequestSha256:plan.requestSha256,
+   reviewedPhysicalAircraftLinkSha256:plan.reviewedPhysicalAircraftLinkSha256,
+   reviewedODbLUseReviewSha256:plan.reviewedODbLUseReviewSha256,
+   independentPhysicalLinkAccepted:true}:{}),
    fetchedAtUtc:v.fetched_at_utc.toISOString(),
    durableReadAtUtc:v.durable_read_at_utc.toISOString(),
    responseBytes:Buffer.from(bytes),

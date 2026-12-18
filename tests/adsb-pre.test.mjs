@@ -464,3 +464,24 @@ test("F026/S008/S019 I277/T274: approved weather, ADS-B and history source reads
  assert.equal(stopped.unavailableSources,0);
  assert.equal(attempted,0);
 });
+
+test("I295/T292: original ADS-B bytes reach existing protected PRE receipt path only with exact external evidence",async()=>{
+ const legacy=make(),{positionBytes,reviewedPositionSha256,...base}=legacy;
+ const claim={flightInstanceId:legacy.memberKey,selectedNativeTUtc:native,manifestSha256:h("manifest"),rightsSha256:h("rights"),horizon:"T-6h",cutoffUtc:"2026-12-20T06:00:00.000Z"};
+ const bytes=Buffer.from(JSON.stringify({now:Date.parse("2026-12-20T05:50:05.000Z"),total:1,ac:[{hex:"4ca87c",lat:1.36,lon:103.99,seen_pos:5,alt_baro:1500}]}));
+ const raw={...base,independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256,
+  horizon:claim.horizon,cutoffUtc:claim.cutoffUtc,responseBytes:bytes,reviewedResponseSha256:h(bytes),reviewedRequestSha256:h("exact request"),
+  aircraftIcaoHex:"4ca87c",originLatitude:1.36,originLongitude:103.99,maxDistanceKm:10,fetchedAtUtc:"2026-12-20T05:50:10.000Z"};
+ const args={claim,permit:{airportIcao:"WSSS"},signal:new AbortController().signal,
+  fieldNames:["prior_aircraft_adsb_not_ground_reported","prior_aircraft_adsb_position_age_seconds"]};
+ const read=x=>createReviewedAdsbSupplementalReader({readReviewedAdsb:async()=>x})(args);
+ const a=await read(raw);
+ assert.deepEqual(a.map(x=>x.value),[true,300]);
+ assert.deepEqual(a,compileReviewedAdsbPreReceipt(legacy).observations);
+ await assert.rejects(read({...raw,reviewedResponseSha256:h("wrong bytes")}),/V2_SOURCE_SCOPE/);
+ await assert.rejects(read({...raw,independentPhysicalLinkAccepted:false}),/ORIGINAL_REVIEW_SCOPE/);
+ await assert.rejects(read({...raw,positionBytes,reviewedPositionSha256}),/ORIGINAL_REVIEW_SCOPE/);
+ await assert.rejects(read({...raw,reviewedRequestSha256:undefined}),/ORIGINAL_REVIEW_SCOPE/);
+ assert.deepEqual(await read({...raw,aircraftIcaoHex:"123456"}),[]);
+ assert.deepEqual(await read({...raw,durableReadAtUtc:"2026-12-20T05:56:00.000Z"}),[]);
+});

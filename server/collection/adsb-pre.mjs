@@ -151,7 +151,25 @@ export function createReviewedAdsbSupplementalReader({readReviewedAdsb}){
    r.manifestSha256===scope.manifestSha256&&
    r.rightsSha256===scope.rightsSha256&&
    reviewedSupplementalHorizonMatches(scope,r),"RECEIPT_BINDING");
-  return compileReviewedAdsbPreReceipt(r).observations.filter(x=>selected.has(x.field));
+  // The original reader may supply the exact independently authenticated
+  // V2 bytes instead of a separately materialized position receipt. Both
+  // paths retain the same independent physical-leg and ODbL requirements.
+  let receipt=r;
+  if(Object.hasOwn(r,"responseBytes")){
+   need(!Object.hasOwn(r,"positionBytes")&&!Object.hasOwn(r,"reviewedPositionSha256")&&
+    r.independentPhysicalLinkAccepted===true&&r.independentRightsReviewAccepted===true&&
+    [r.reviewedPhysicalAircraftLinkSha256,r.reviewedODbLUseReviewSha256,
+     r.reviewedIncomingLegSha256,r.reviewedOutgoingLegSha256,r.reviewedRequestSha256].every(sha)&&
+    r.reviewedIncomingLegSha256!==r.reviewedOutgoingLegSha256,"ORIGINAL_REVIEW_SCOPE");
+   const candidate=compileReviewedAdsbV2PositionCandidate({
+    responseBytes:r.responseBytes,responseSha256:r.reviewedResponseSha256,
+    aircraftIcaoHex:r.aircraftIcaoHex,originIcao:r.originIcao,
+    originLatitude:r.originLatitude,originLongitude:r.originLongitude,maxDistanceKm:r.maxDistanceKm,
+    fetchedAtUtc:r.fetchedAtUtc,durableReadAtUtc:r.durableReadAtUtc,predictionIssueUtc:r.predictionIssueUtc});
+   if(candidate.status!=="ADSB_V2_TEMPORARY_POSITION_CANDIDATE")return [];
+   receipt={...r,positionBytes:candidate.positionBytes,reviewedPositionSha256:candidate.positionSha256};
+  }
+  return compileReviewedAdsbPreReceipt(receipt).observations.filter(x=>selected.has(x.field));
  };
 }
 

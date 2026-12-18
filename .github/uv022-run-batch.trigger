@@ -1,1 +1,1 @@
-UV022 I294/T291 shared Stage14 as-of selection and 16-field parity fixture. Exact-head offline only.
+UV022 I295/T292 reviewed ADS-B original-to-PRE readback. Exact-head offline only.
