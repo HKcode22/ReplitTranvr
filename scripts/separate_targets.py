@@ -13,6 +13,7 @@ from sklearn.ensemble import HistGradientBoostingClassifier, HistGradientBoostin
 from sklearn.preprocessing import OrdinalEncoder
 from sklearn.metrics import mean_absolute_error, mean_pinball_loss
 from compare_models import KEYS, features, metric
+from review_budget import evaluate_review_budget
 
 LEVELS = (15, 30, 60, 120)
 QUANTILES = (.1, .5, .9)
@@ -67,15 +68,15 @@ def main():
             raise ValueError("Target needs both classes")
         model=classifier().fit(x_train,y_train)
         pred=model.predict_proba(x_eval)[:,1]
-        return pred,metric(y_eval,np.full(len(y_eval),y_train.mean()))
-    cp,cb=binary_metrics(cy,ec,xt[ct],xe[ce])
+        return pred,metric(y_eval,np.full(len(y_eval),y_train.mean())),model
+    cp,cb,cancel_model=binary_metrics(cy,ec,xt[ct],xe[ce])
     cancellation={"train_eligible":int(ct.sum()),"eval_eligible":int(ce.sum()),
       "train_excluded":len(train)-int(ct.sum()),"eval_excluded":len(eval_rows)-int(ce.sum()),
       "eval_positive":int(ec.sum()),"model":metric(ec,cp),"constant":cb}
-    raw=[];baselines=[]
+    raw=[];baselines=[];delay_models=[]
     for level in LEVELS:
-        pred,baseline=binary_metrics((dy>=level).astype(int),(ed>=level).astype(int),xt[dt],xe[de])
-        raw.append(pred);baselines.append(baseline)
+        pred,baseline,delay_model=binary_metrics((dy>=level).astype(int),(ed>=level).astype(int),xt[dt],xe[de])
+        raw.append(pred);baselines.append(baseline);delay_models.append(delay_model)
     raw=np.column_stack(raw);nested=ordered_exceedance(raw)
     severity={}
     for i,level in enumerate(LEVELS):
@@ -93,6 +94,26 @@ def main():
         quantiles[str(q)]={"constant_pinball":float(mean_pinball_loss(ed,np.full(len(ed),empirical[i]),alpha=q)),
             "raw_pinball":float(mean_pinball_loss(ed,original[:,i],alpha=q)),
             "ordered_pinball":float(mean_pinball_loss(ed,ordered[:,i],alpha=q))}
+    # Compare equal daily review budgets on exactly the same observed material events.
+    # Cancelled OR known operated >=60 min. Conditional models predict all selected rows;
+    # observed operated/cancelled labels choose evaluation eligibility only, not inputs.
+    mask=np.array([c==1 or (c==0 and d is not None) for c,d in ev],dtype=bool)
+    eligible=[r for r,keep in zip(eval_rows,mask) if keep]
+    obs=np.array([int(c==1 or (d is not None and d>=60)) for (c,d),keep in zip(ev,mask) if keep])
+    cancel_p=cancel_model.predict_proba(xe[mask])[:,1]
+    cond=ordered_exceedance(np.column_stack([m.predict_proba(xe[mask])[:,1] for m in delay_models]))
+    material=cancel_p+(1-cancel_p)*cond[:,2]
+    budget=evaluate_review_budget([r["date"] for r in eligible],obs,
+       {"composite_js":[r["jsBaseline"] for r in eligible],"separate_material":material,"cancellation_only":cancel_p})
+    budget["formula"]="P(cancel)+[1-P(cancel)]*P(reported delay >=60 | operated); research approximation, not calibrated jointly"
+    budget["excluded_unknown_target"]=len(eval_rows)-len(eligible)
+    (root/"review-budget.json").write_text(json.dumps(budget,indent=2)+"\n")
+    print("\n# Equal-budget material-disruption ranking (development only)")
+    print("| Daily budget | Ranking | Reviews | Captured material events | Missed |")
+    print("|---|---|---:|---:|---:|")
+    for rate,b in budget["rates"].items():
+        for name,v in b["rankers"].items():
+            print(f"| {float(rate)*100:.0f}% | {name} | {b['reviews']} | {v['captured']} | {v['missed']} |")
     out={"status":"HISTORICAL_DEVELOPMENT_ONLY","evaluation_dates":"2026-04-01..2026-06-30",
          "holdout_evaluated":False,"calibration_used":False,"source_cohort":m.get("targetCohort"),
          "cancel":cancellation,"operated_delay":{"train_eligible":int(dt.sum()),"eval_eligible":int(de.sum()),

@@ -48,7 +48,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I003 | VERIFIED | One-million sample Python challenger run 50224640333 completed; aggregate report retained in reports/BTS_2024_2026_CHALLENGERS.md. | C003 T003 |
 | I004 | VERIFIED | Separate target code and real run 50272965698 completed; report BTS_2024_2026_SEPARATE_TARGETS.md. | C004 T004 |
 | I005 | VERIFIED | Permanent source inventory, model hashes, beginner guide and install helper; does not establish durable raw data storage. | F007 C008 |
-| I006 | OPEN | Export verified candidate artifact and implement serving parity, calibration/coverage guard, no automatic promotion. | F011 C003 |
+| I006 | IN_PROGRESS | Portable sparse logistic JSON and Node inference/abstention implemented; exact Python-to-Node run pending; no auto promotion. | F011 C003 |
 | I007 | OPEN | Time-safe archived weather subset and feature join; qualify source rights and coverage. | H005 C005 |
 | I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
 
@@ -66,7 +66,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | T006 | BLOCKED | Paired prospective lead-time, advisor effort, policy correctness and action acceptance require permitted customer shadow data. | F008 C007 |
 | T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
 
-| T008 | IN_PROGRESS | Decision lab review budget, missing evidence and action constraints; equal-budget empirical ranking still to be verified. | I009 C007 |
+| T008 | IN_PROGRESS | Synthetic lab and fixed same-day material-event review budget tests implemented; actual empirical ranking pending. | I009 C007 |
 
 ## Tier C
 

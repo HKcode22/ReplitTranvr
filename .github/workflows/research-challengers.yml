@@ -34,7 +34,9 @@ jobs:
       - run: npm test
       - run: python -m pip install -r scripts/requirements-research.txt
       - name: Separate-target regression
-        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_separate_targets.py' -v
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_separate_targets.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_review_budget.py' -v
       - name: Retrieve exact 34 source months
         run: python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
       - name: Clean and export development-only rows with same-cohort JS baseline
@@ -44,6 +46,8 @@ jobs:
         run: |
           python scripts/compare_models.py pilot-artifacts/challenger | tee pilot-artifacts/challenger/comparison.md >> "$GITHUB_STEP_SUMMARY"
         shell: bash
+      - name: Python-to-Node candidate inference parity
+        run: node scripts/verify-candidate.mjs pilot-artifacts/challenger
       - name: Separate cancellation and conditional operated-delay models
         run: |
           python scripts/separate_targets.py pilot-artifacts/challenger | tee pilot-artifacts/challenger/separate-targets.md >> "$GITHUB_STEP_SUMMARY"
@@ -57,4 +61,8 @@ jobs:
             pilot-artifacts/challenger/comparison.md
             pilot-artifacts/challenger/separate-targets.json
             pilot-artifacts/challenger/separate-targets.md
+            pilot-artifacts/challenger/review-budget.json
+            pilot-artifacts/challenger/candidate.json
+            pilot-artifacts/challenger/candidate-parity.json
+          if-no-files-found: error
           retention-days: 30

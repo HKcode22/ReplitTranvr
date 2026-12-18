@@ -15,6 +15,7 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import average_precision_score, brier_score_loss, log_loss, roc_auc_score
 from sklearn.ensemble import HistGradientBoostingClassifier
 from sklearn.preprocessing import OrdinalEncoder
+from export_candidate import export_candidate
 
 KEYS = ("carrier", "origin", "dest", "route", "month", "dow", "hour", "hourbin", "distancebin")
 
@@ -110,6 +111,7 @@ def main():
         p_eval=clf.predict_proba(vec.transform([sparse_features(f) for f in fe]))[:,1]
         results[f"sklearn_sparse_logistic_{n}"]=metric(ye,p_eval)
         results[f"sklearn_sparse_logistic_calibrated_{n}"]=metric(ye,calibrate(p_cal,yc,p_eval))
+        if n==len(train):export_candidate(path,vec,clf,ft,cohort.get('codeSha'))
     # Tree challenger: train-only encoding, native categorical handling; unseen=-1.
     def cat_matrix(fs): return [[f[k] for k in KEYS] for f in fs]
     enc=OrdinalEncoder(handle_unknown="use_encoded_value",unknown_value=-1,max_categories=254)
