@@ -203,3 +203,46 @@ export function reconcileGateOutHorizonCandidates(candidates){
   authorizedTrainingLabels:0,providerCalls:0,databaseWrites:0
  });
 }
+
+// F029/F042: temporary bridge to the ORIGINAL continuous Packet B target
+// builder. The protected owner must authenticate the exact physical source
+// and mapping independently. This function does not establish that trust,
+// settle a PRE fragment, grant a rights profile, or persist anything.
+const physicalMappingFields=["releaseRowId","derivedPacketSha256","flightInstanceId",
+ "frozenSourceOriginalSha256","selectedNativeTUtc","preIssuedAtUtc","horizon",
+ "mappingCreatedAtUtc","mappingExpiresAtUtc","sourceExpiresAtUtc","outcomeExpiresAtUtc",
+ "scheduleObservedAtUtc","sourceObservationCount"];
+const realPhysicalSha=x=>gateSha(x)&&!/^([a-f0-9])\1{63}$/.test(x);
+export function prepareReviewedPhysicalTargetObservation({candidate,mapping,derivedPacketSha256,observedAtUtc,censoring}){
+ const p=gateRecord(candidate,gateInputFields),m=gateRecord(mapping,physicalMappingFields);
+ const s=p&&gateRecord(p.scheduled,gateScheduledFields),o=p&&gateRecord(p.outcome,gateOutcomeFields);
+ const need=(ok,c)=>{if(!ok)throw Error("UV022_PHYSICAL_TARGET_"+c)};
+ need(p&&s&&o&&m,"SHAPE");
+ const stable=Object.freeze({...p,scheduled:s,outcome:o}),assessment=assessPhysicalGateOut(stable);
+ need(uuid.test(m.releaseRowId??"")&&realPhysicalSha(derivedPacketSha256)&&
+  m.derivedPacketSha256===derivedPacketSha256&&m.horizon==="T-6h"&&
+  ["flightInstanceId","frozenSourceOriginalSha256","selectedNativeTUtc","preIssuedAtUtc","horizon"].every(k=>m[k]===p[k])&&
+  realPhysicalSha(p.frozenSourceOriginalSha256)&&realPhysicalSha(s.evidenceSha256)&&
+  p.operatingLegIdentityExternallyVerified===true&&s.externallyVerifiedGateOutMeaning===true&&
+  s.milestone==="SCHEDULED_GATE_OUT"&&s.utc===p.selectedNativeTUtc,"MAPPING_BINDING");
+ const now=gateClock(observedAtUtc),created=gateClock(m.mappingCreatedAtUtc),expires=gateClock(m.mappingExpiresAtUtc),
+  sourceExpiry=gateClock(m.sourceExpiresAtUtc),outcomeExpiry=gateClock(m.outcomeExpiresAtUtc),
+  scheduleSeen=gateClock(m.scheduleObservedAtUtc),issued=gateClock(p.preIssuedAtUtc);
+ need(scheduleSeen<=gateClock(p.originalSourceAvailableAtUtc)&&scheduleSeen<=issued&&issued<=created&&
+  created<=now&&now<expires&&expires<=Math.min(sourceExpiry,outcomeExpiry)&&
+  expires-created<=86400000,"CUSTODY_WINDOW");
+ need(Number.isSafeInteger(m.sourceObservationCount)&&m.sourceObservationCount>=1&&m.sourceObservationCount<=64,"OBSERVATION_COUNT");
+ const status=assessment.status,observed=status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE";
+ const expected=observed?"observed":status==="PENDING_GATE_OUT_EVIDENCE"?"not_due":
+  ["CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"].includes(status)?"censored":"missing";
+ need(censoring===expected,"CENSORING_BINDING");
+ if(o.firstAvailableAtUtc!==null)need(gateClock(o.firstAvailableAtUtc)<=now,"FUTURE_OUTCOME");
+ if(observed)need(realPhysicalSha(o.evidenceSha256)&&m.sourceObservationCount>=2&&
+  gateClock(o.firstAvailableAtUtc)>scheduleSeen,"INDEPENDENT_OBSERVATION");
+ return Object.freeze({releaseRowId:m.releaseRowId,scheduledGateOutUtc:s.utc,
+  actualGateOutUtc:observed?o.actualUtc:null,scheduleObservedAtUtc:m.scheduleObservedAtUtc,
+  actualObservedAtUtc:observed?o.firstAvailableAtUtc:null,scheduleObservationEvidenceSha256:s.evidenceSha256,
+  actualObservationEvidenceSha256:observed?o.evidenceSha256:null,sourceObservationCount:m.sourceObservationCount,
+  mappingCreatedAtUtc:m.mappingCreatedAtUtc,mappingExpiresAtUtc:m.mappingExpiresAtUtc,
+  derivedAtUtc:observedAtUtc,censoring:expected});
+}

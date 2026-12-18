@@ -1,1 +1,1 @@
-UV022 I298/T295 signed-scope dual-station NOAA PRE handoff. Exact-head offline only.
+UV022 I299/T296 physical gate-out candidate-to-continuous-target handoff. Exact-head offline only.

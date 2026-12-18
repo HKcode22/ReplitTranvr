@@ -1025,3 +1025,8 @@ Reuse the current protected issuer, existing supplemental reader, current writer
 ### December 17 Pacific — F026/F048 I298/T295 signed-scope dual-station NOAA PRE handoff (S005/S014)
 
 Reuse the existing NOAA source worker, station-specific independent receipt reader and one PRE callback. No extra workflow, source family, provider, table, role, or scheduler.
+
+
+### December 17 Pacific — F029/F042 I299/T296 physical gate-out candidate-to-continuous-target handoff (S005/S014)
+
+Reuse the existing physical assessor and continuous target builder; no duplicate target schema, database, acquisition, scheduler, signer or deployment. Preserve exact signed negative delay and missingness without source-shaped long-lived output.

@@ -316,6 +316,22 @@ UV022_HISTORY_READBACK
   exit 0
 fi
 
+
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-physical-target" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  A=server/lib/disruption/phase7ContinuousGateOutTarget_v39.ts
+  test "$(git -C "$DEST" hash-object "$A")" = 7c899c732ed8432f4a3bcbf751f4498989c40061
+  node --input-type=module - "$DEST" "$A" <<'UV022_PHYSICAL_TARGET'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,a]=process.argv.slice(2),path=join(root,a);
+writeFileSync(path,'import {prepareReviewedPhysicalTargetObservation} from "../../collection/post.mjs";\n'+readFileSync(path,"utf8")+"\n/** Bounded candidate handoff from the existing protected owner readback.\n * The owner authenticates exact reviewed physical evidence and the private\n * source mapping; this is NOT a signer, independent scientific acceptance,\n * a settlement writer, or a way to change a previously committed packet. */\nexport async function buildP7ReviewedPhysicalTargetCandidate(input:{\n profile:Phase7ContinuousGateOutTargetProfileV39;\n derivedPacket:Phase7DerivedReleasePacket;\n observedAtUtc:string;\n readReviewedEvidence:(rowId:string)=>Promise<unknown>;\n authenticateReviewedEvidence:(evidence:Readonly<Record<string,unknown>>)=>Promise<boolean>;\n signal:AbortSignal;\n}){\n const {profile,derivedPacket,observedAtUtc,readReviewedEvidence,authenticateReviewedEvidence,signal}=input;\n if(!validatePhase7ContinuousGateOutTargetProfileV39(profile).pass||!utc(observedAtUtc)||\n  typeof readReviewedEvidence!==\"function\"||typeof authenticateReviewedEvidence!==\"function\"||\n  typeof signal?.aborted!==\"boolean\")throw Error(\"P7_PHYSICAL_TARGET_REVIEW_SCOPE\");\n // Snapshot exact packet/profile before any independent asynchronous I/O.\n const p=structuredClone(profile),packet=structuredClone(derivedPacket);\n const rows=packet.rows.filter(r=>r.horizon===\"T-6h\"),pin=hashPhase7DerivedReleasePacket(packet);\n if(!rows.length||rows.length>96||new Set(packet.rows.map(r=>r.releaseRowId)).size!==packet.rows.length)\n  throw Error(\"P7_PHYSICAL_TARGET_DENOMINATOR\");\n const inputs:Phase7ContinuousGateOutObservationInputV39[]=[];\n for(const row of rows){\n  if(signal.aborted)throw Error(\"P7_PHYSICAL_TARGET_STOPPED\");\n  const raw=await readReviewedEvidence(row.releaseRowId);\n  if(!plain(raw)||!exact(raw,[\"candidate\",\"mapping\"]))throw Error(\"P7_PHYSICAL_TARGET_READBACK_REQUIRED\");\n  // Exact plain JSON evidence from independently restricted reader; freeze\n  // before authentication so a mutable caller cannot change the tuple.\n  const evidence=JSON.parse(JSON.stringify(raw)) as Record<string,unknown>;\n  const freeze=(v:unknown)=>{if(v&&typeof v===\"object\"){for(const x of Object.values(v))freeze(x);Object.freeze(v)}};\n  freeze(evidence);\n  if(signal.aborted||await authenticateReviewedEvidence(evidence)!==true||signal.aborted)\n   throw Error(\"P7_PHYSICAL_TARGET_AUTHORITY_REQUIRED\");\n  const prepared=prepareReviewedPhysicalTargetObservation({candidate:evidence.candidate,mapping:evidence.mapping,\n   derivedPacketSha256:pin,observedAtUtc,censoring:row.censoring});\n  if(prepared.releaseRowId!==row.releaseRowId)throw Error(\"P7_PHYSICAL_TARGET_ROW_BINDING\");\n  inputs.push(prepared);\n }\n if(signal.aborted)throw Error(\"P7_PHYSICAL_TARGET_STOPPED\");\n return buildPhase7ContinuousGateOutTargetV39(p,packet,inputs);\n}\n");
+UV022_PHYSICAL_TARGET
+  git -C "$DEST" add -- "$A"
+  printf '%s\n' "EXISTING_PHYSICAL_TARGET_CANDIDATE_CONNECTED_NO_GO"
+  exit 0
+fi
+
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -348,7 +364,7 @@ mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- serve
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then
@@ -378,6 +394,7 @@ bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-signed-archive-publication "$DEST"
 bash "$(realpath -- "$0")" --connect-pre-feature-selection "$DEST"
 bash "$(realpath -- "$0")" --connect-history-readback "$DEST"
+bash "$(realpath -- "$0")" --connect-physical-target "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

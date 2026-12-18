@@ -1,6 +1,7 @@
+import {createHash} from "node:crypto";
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {settleConditionalPostOnce,reconcileConditionalPostOnce,assessPhysicalGateOut,reconcileGateOutHorizonCandidates} from "../server/collection/post.mjs";
+import {settleConditionalPostOnce,reconcileConditionalPostOnce,assessPhysicalGateOut,reconcileGateOutHorizonCandidates,prepareReviewedPhysicalTargetObservation} from "../server/collection/post.mjs";
 const ref={studyId:"fixture",opportunityId:"post",packetId:"12345678-1234-4234-9234-123456789abc"};
 const original={packetId:"12345678-1234-4234-9234-123456789abc",targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1};
 function port(extra={}){return {readReviewedPost:async()=>original,commitReviewedPostOnce:async()=>({status:"COMMITTED"}),readIndependentPost:async()=>({...original}),...extra}}
@@ -273,4 +274,24 @@ test("F029/F042 I266/T263: original gate-out scheduled clock must match across q
  assert.equal(optional.originalScheduleConflict,false);
  assert.equal(optional.primary.candidateDelayMinutes,15);
  assert.equal(optional.update.candidateDelayMinutes,null);
+});
+
+test("I299/T296: physical target bridge binds live original mapping and distinct observed gate event, never schedule proxy",()=>{
+ const h=x=>createHash("sha256").update(x).digest("hex");
+ const a=gateFixture("T-6h"),p={...a,frozenSourceOriginalSha256:h("original"),scheduled:{...a.scheduled,evidenceSha256:h("scheduled")},outcome:{...a.outcome,evidenceSha256:h("actual")}};
+ const observedAtUtc=gateIso(gT+30*60000),derivedPacketSha256=h("derived");
+ const mapping={releaseRowId:"11111111-1111-4111-8111-111111111111",derivedPacketSha256,flightInstanceId:p.flightInstanceId,frozenSourceOriginalSha256:p.frozenSourceOriginalSha256,selectedNativeTUtc:p.selectedNativeTUtc,preIssuedAtUtc:p.preIssuedAtUtc,horizon:p.horizon,mappingCreatedAtUtc:gateIso(gT+20*60000),mappingExpiresAtUtc:gateIso(gT+3600000),sourceExpiresAtUtc:gateIso(gT+7200000),outcomeExpiresAtUtc:gateIso(gT+7200000),scheduleObservedAtUtc:p.originalSourceAvailableAtUtc,sourceObservationCount:2};
+ const args={candidate:p,mapping,derivedPacketSha256,observedAtUtc,censoring:"observed"};
+ const o=prepareReviewedPhysicalTargetObservation(args);
+ assert.equal(o.actualGateOutUtc,p.outcome.actualUtc);
+ assert.equal(o.sourceObservationCount,2);assert.equal(o.censoring,"observed");
+ assert.equal(Object.hasOwn(o,"flightInstanceId"),false);
+ assert.throws(()=>prepareReviewedPhysicalTargetObservation({...args,mapping:{...mapping,flightInstanceId:"leg:foreign"}}),/MAPPING_BINDING/);
+ assert.throws(()=>prepareReviewedPhysicalTargetObservation({...args,mapping:{...mapping,sourceExpiresAtUtc:observedAtUtc}}),/CUSTODY_WINDOW/);
+ assert.throws(()=>prepareReviewedPhysicalTargetObservation({...args,observedAtUtc:mapping.mappingExpiresAtUtc}),/CUSTODY_WINDOW/);
+ assert.throws(()=>prepareReviewedPhysicalTargetObservation({...args,candidate:{...p,outcome:{...p.outcome,firstAvailableAtUtc:gateIso(gT+40*60000)}}}),/FUTURE_OUTCOME/);
+ const proxy={...p,outcome:{...p.outcome,event:"ACTUAL_WHEELS_OFF"}};
+ assert.throws(()=>prepareReviewedPhysicalTargetObservation({...args,candidate:proxy}),/CENSORING_BINDING/);
+ const missing=prepareReviewedPhysicalTargetObservation({...args,candidate:proxy,censoring:"missing"});
+ assert.equal(missing.actualGateOutUtc,null);assert.equal(missing.actualObservationEvidenceSha256,null);
 });
