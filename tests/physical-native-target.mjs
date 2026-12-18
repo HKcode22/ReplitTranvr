@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {buildP7ReviewedPhysicalTargetCandidate} from "../server/lib/disruption/phase7ContinuousGateOutTarget_v39.ts";
+import {buildP7ReviewedPhysicalTargetCandidate,buildPhase7ContinuousGateOutTargetV39} from "../server/lib/disruption/phase7ContinuousGateOutTarget_v39.ts";
 import {hashPhase7DerivedReleasePacket} from "../server/lib/disruption/phase6DerivedTrainingReleasePacket_v39.ts";
 const h=x=>createHash("sha256").update(x).digest("hex"),iso=x=>new Date(x).toISOString(),t=Date.parse("2026-12-18T12:00:00.000Z");
 test("I299/T296: existing continuous target receives only reviewed physical candidate with live mapping, without source-shaped output",async()=>{
@@ -18,5 +18,28 @@ test("I299/T296: existing continuous target receives only reviewed physical cand
  assert.ok(!JSON.stringify(result.packet).includes(candidate.flightInstanceId));
  assert.ok(!JSON.stringify(result.packet).includes(candidate.outcome.actualUtc));
  await assert.rejects(buildP7ReviewedPhysicalTargetCandidate({...args,authenticateReviewedEvidence:async()=>false}),/AUTHORITY_REQUIRED/);
- await assert.rejects(buildP7ReviewedPhysicalTargetCandidate({...args,readReviewedEvidence:async()=>({candidate:{...candidate,outcome:{...candidate.outcome,event:"ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE"}},mapping})}),/CENSORING_BINDING/);
+ // A conditional observed row is not a physical label; keep the source
+ // packet immutable and produce missing physical target, not a proxy delay.
+ const proxy=await buildP7ReviewedPhysicalTargetCandidate({...args,readReviewedEvidence:async()=>({candidate:{...candidate,outcome:{...candidate.outcome,event:"ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE"}},mapping})});
+ assert.deepEqual(proxy.packet.rows,[{releaseRowId:rowId,value:null,censoring:"missing"}]);
+ assert.equal(proxy.packet.derivedPacketSha256,mapping.derivedPacketSha256);
+ assert.equal(proxy.ephemeralReceipts[0].actualObservationEvidenceSha256,null);
+ assert.equal(derivedPacket.rows[0].censoring,"observed");
+ // A missing conditional schedule target must not discard a genuine
+ // independently reviewed physical event. No changes to the original row.
+ const missingPacket={...derivedPacket,rows:[{...derivedPacket.rows[0],censoring:"missing",labelBuckets:{y:null},missingness:{x:false,y:true}}]};
+ const missingPin=hashPhase7DerivedReleasePacket(missingPacket);
+ const physical=await buildP7ReviewedPhysicalTargetCandidate({...args,derivedPacket:missingPacket,
+  readReviewedEvidence:async()=>({candidate,mapping:{...mapping,derivedPacketSha256:missingPin}})});
+ assert.deepEqual(physical.packet.rows,[{releaseRowId:rowId,value:-5,censoring:"observed"}]);
+ assert.equal(physical.packet.derivedPacketSha256,missingPin);
+ assert.equal(missingPacket.rows[0].censoring,"missing");
+ // Pending outcomes remain distinct from either numerical label.
+ const pending=await buildP7ReviewedPhysicalTargetCandidate({...args,readReviewedEvidence:async()=>({
+  candidate:{...candidate,outcome:{operation:"UNKNOWN",event:"NO_EVENT",actualUtc:null,firstAvailableAtUtc:null,externallyVerifiedActualOnly:false,evidenceSha256:null,recoveryGraceElapsed:false}},mapping})});
+ assert.deepEqual(pending.packet.rows,[{releaseRowId:rowId,value:null,censoring:"not_due"}]);
+ await assert.rejects(buildP7ReviewedPhysicalTargetCandidate({...args,observedAtUtc:mapping.mappingExpiresAtUtc}),/CUSTODY_WINDOW/);
+ // Direct legacy native calls still require the target-specific packet state.
+ const strictInput={releaseRowId:rowId,scheduledGateOutUtc:candidate.scheduled.utc,actualGateOutUtc:candidate.outcome.actualUtc,scheduleObservedAtUtc:mapping.scheduleObservedAtUtc,actualObservedAtUtc:candidate.outcome.firstAvailableAtUtc,scheduleObservationEvidenceSha256:candidate.scheduled.evidenceSha256,actualObservationEvidenceSha256:candidate.outcome.evidenceSha256,sourceObservationCount:2,mappingCreatedAtUtc:mapping.mappingCreatedAtUtc,mappingExpiresAtUtc:mapping.mappingExpiresAtUtc,derivedAtUtc:args.observedAtUtc,censoring:"observed"};
+ assert.throws(()=>buildPhase7ContinuousGateOutTargetV39(profile,missingPacket,[strictInput]),/release-row-censoring-mismatch/);
 });

@@ -1035,3 +1035,8 @@ Reuse the existing physical assessor and continuous target builder; no duplicate
 ### December 17 Pacific — F026/F048 I298/T295 supplemental custody clock precision repair (S005/S014)
 
 Use the existing one-use custody function and exact database clock; align only the transport precision boundary, not the scientific cutoff or retention deadline. No extra retry, role, scheduler or tolerance window.
+
+
+### December 17 Pacific — F029/F042 I300/T297 independent physical target disposition (S005/S014)
+
+Use the existing native target builder and existing assessor, with independent target-specific disposition from genuine physical evidence. Do not rewrite conditional Packet B, duplicate data, or create a second release store.

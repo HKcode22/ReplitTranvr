@@ -235,7 +235,10 @@ export function prepareReviewedPhysicalTargetObservation({candidate,mapping,deri
  const status=assessment.status,observed=status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE";
  const expected=observed?"observed":status==="PENDING_GATE_OUT_EVIDENCE"?"not_due":
   ["CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"].includes(status)?"censored":"missing";
- need(censoring===expected,"CENSORING_BINDING");
+ // The existing strict caller may bind a target-specific packet disposition.
+ // A separately reviewed physical target derives its own disposition instead.
+ // Never use a conditional timetable outcome as physical censoring evidence.
+ need(censoring===undefined||censoring===expected,"CENSORING_BINDING");
  if(o.firstAvailableAtUtc!==null)need(gateClock(o.firstAvailableAtUtc)<=now,"FUTURE_OUTCOME");
  if(observed)need(realPhysicalSha(o.evidenceSha256)&&m.sourceObservationCount>=2&&
   gateClock(o.firstAvailableAtUtc)>scheduleSeen,"INDEPENDENT_OBSERVATION");

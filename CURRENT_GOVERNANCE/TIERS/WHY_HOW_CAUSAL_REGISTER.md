@@ -960,3 +960,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W100 / I298/T295 supplemental custody clock precision
 
 **WHY (code-confirmed mechanism; historical attribution provisional):** a JavaScript timestamp truncated to milliseconds can precede its actual PostgreSQL claim within the same millisecond. **HOW:** compare the lower bound at representable transport precision and retain exact database admission, upper bound and independently observed durable readback. Regression coverage targets same-millisecond admission and earlier, future and null refusals; no change to science or rights.
+
+
+### December 17 Pacific — W102 / I300/T297 target-specific disposition coupling
+
+**WHY (code-confirmed):** I299 passed a conditional row's censoring as physical evidence, causing valid separate outcomes to depend on one another. **HOW:** independently qualify the physical target, bind its exact row and original packet digest without changing the packet, and preserve strict legacy builder behavior. Actual live physical evidence and independently authorized research remain open.
