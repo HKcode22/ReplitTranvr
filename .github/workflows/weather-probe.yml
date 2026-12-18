@@ -19,7 +19,7 @@ jobs:
         run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_weather_archive_probe.py' -v
       - name: Download only April 2026 BTS schedules
         run: python scripts/download_bts.py --start 2026-04 --end 2026-04 --out pilot-data
-      - name: Probe three stations for one week, no labels or model fit
+      - name: Probe three stations with observed archive header, no labels or model fit
         run: python scripts/weather_archive_probe.py pilot-data/bts_2026_04.csv pilot-artifacts/weather
       - uses: actions/upload-artifact@v4
         with:

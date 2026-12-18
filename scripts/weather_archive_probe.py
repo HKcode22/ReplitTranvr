@@ -18,7 +18,7 @@ START="2026-03-29T00:00Z"
 END="2026-04-09T00:00Z"
 BUFFER=timedelta(minutes=30)
 MAX_BYTES=16*1024*1024
-FIELDS={"station","valid","fx_valid","fx_end_valid","ftype","product_id","sknt","visibility"}
+FIELDS={"station","valid","fx_valid","ftype","product_id","sknt","visibility"}
 
 def parse_utc(s):
     if not isinstance(s,str) or not s.strip():return None
@@ -43,9 +43,13 @@ def local_schedule_utc(date,hhmm,airport):
 
 def parse_archive(data,station):
     reader=csv.DictReader(io.StringIO(data.decode("utf-8-sig")))
-    if not FIELDS.issubset(reader.fieldnames or []):raise ValueError("Unexpected archive schema: "+str(reader.fieldnames))
+    names=set(reader.fieldnames or [])
+    ends=names.intersection({"fx_end_valid","fx_valid_end"})
+    if not FIELDS.issubset(names) or len(ends)!=1:raise ValueError("Unexpected or ambiguous archive schema: "+str(reader.fieldnames))
+    end_field=next(iter(ends))
     groups=defaultdict(list);errors=Counter()
     for row in reader:
+        row["fx_end_valid"]=row.get(end_field)
         if row["station"]!=station:
             errors["wrong_station"]+=1;continue
         issued=parse_utc(row["valid"])

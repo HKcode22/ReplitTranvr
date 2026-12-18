@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime,timezone
-from weather_archive_probe import local_schedule_utc,select_forecast,parse_utc
+from weather_archive_probe import local_schedule_utc,select_forecast,parse_utc,parse_archive
 
 class WeatherTests(unittest.TestCase):
     def test_zone_conversion_and_dst(self):
@@ -8,6 +8,13 @@ class WeatherTests(unittest.TestCase):
         self.assertIsNone(local_schedule_utc("2026-11-01","0130","STL"))
         self.assertIsNone(local_schedule_utc("2026-03-08","0230","STL"))
         self.assertIsNone(local_schedule_utc("2026-04-01","2400","STL"))
+    def test_observed_source_header_alias(self):
+        data=b"station,valid,fx_valid,fx_valid_end,ftype,product_id,sknt,visibility\nKSTL,2026-04-01 16:00,2026-04-01 20:00,2026-04-02 01:00,FM,P1,10,6.01\n"
+        groups,errors=parse_archive(data,"KSTL")
+        self.assertEqual(errors,{})
+        self.assertEqual(select_forecast(groups,parse_utc("2026-04-01T23:00Z"))[1],"MATCHED_ARCHIVE_PROXY")
+        with self.assertRaises(ValueError):
+            parse_archive(data.replace(b"fx_valid_end",b"unknown_end"),"KSTL")
     def test_latest_issue_cutoff_and_validity(self):
         row={"product_id":"P1","ftype":"FM","fx_valid":"2026-04-01T20:00Z","fx_end_valid":"2026-04-02T01:00Z","sknt":"10","visibility":"6.01"}
         schedule=parse_utc("2026-04-01T23:00Z")
