@@ -235,6 +235,41 @@ export function summarizeRuntimeResult(lane,result){
    safe.featureCoverageByHorizon=Object.freeze(out);
   }
  }catch{/* optional redacted breakdown never alters the scientific result */}
+ // T6 is the independent physical-primary horizon; a fully observed T24
+ // or T90 source row cannot be reported as full T6 source-readback parity.
+ // Project only an exact, additive four-bucket report tied to the prior
+ // authenticated full-source aggregate and individual PRE horizon counts.
+ try{
+  const names=["T-24h","T-6h","T-90m","UNATTRIBUTED"];
+  const raw=result?.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon;
+  if(raw&&safe.allSixteenSourceSlotsObservedAndReadbackRows!==undefined&&
+   safe.featureCoverageByHorizon&&safe.horizonCounts&&
+   !Array.isArray(raw)&&[Object.prototype,null].includes(Object.getPrototypeOf(raw))){
+   const ds=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(ds);
+   if(keys.length!==names.length||!names.every(k=>keys.includes(k)))throw Error("FULL_SOURCE_HORIZON_SHAPE");
+   let total=0,attributedVerified=0,attributedReported=0;
+   const rows=Object.create(null);
+   for(const k of names){
+    const d=ds[k],n=d?.value;
+    if(!d?.enumerable||!Object.hasOwn(d,"value")||
+     !Number.isSafeInteger(n)||n<0||n>288)throw Error("FULL_SOURCE_HORIZON_VALUE");
+    if(k!=="UNATTRIBUTED"){
+     const reported=safe.featureCoverageByHorizon[k].reportedRows,
+      observed=safe.featureCoverageByHorizon[k].observedSlots;
+     if(n>reported||16*n>observed||n>safe.horizonCounts[k].verified)
+      throw Error("FULL_SOURCE_HORIZON_DENOMINATOR");
+     attributedVerified+=safe.horizonCounts[k].verified;
+     attributedReported+=reported;
+    }
+    rows[k]=n;total+=n;
+   }
+   if(total!==safe.allSixteenSourceSlotsObservedAndReadbackRows||
+    rows.UNATTRIBUTED>safe.snapshotVectorVerifiedRows-attributedReported||
+    rows.UNATTRIBUTED>result.verified-attributedVerified)
+    throw Error("FULL_SOURCE_HORIZON_AGGREGATE");
+   safe.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon=Object.freeze(rows);
+  }
+ }catch{/* invalid coverage counts cannot change PRE admission or custody */}
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
  // A review diagnostic is optional, and may be accessor-backed, invalid
  // or forged by a partial peer. Its absence never replaces the real hold.
