@@ -10,7 +10,9 @@ const section=(from,to)=>{
 };
 test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fault domains",()=>{
  const expected=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline"];
- const names=[...workflow.matchAll(/^  ([a-z0-9-]+):\s*$/gm)].map(x=>x[1]);
+ const jobs=workflow.split("\njobs:\n")[1];
+ assert.ok(jobs,"workflow must contain a jobs section");
+ const names=[...jobs.matchAll(/^  ([a-z0-9-]+):\s*$/gm)].map(x=>x[1]);
  assert.deepEqual(names,expected);
  assert.doesNotMatch(workflow,/^\s+needs:\s*/m,"jobs must not serialize or cancel peers");
  const disposable=section("pg16-disposable","pg16-authentic-sql-contracts");
