@@ -1,14 +1,26 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {readFileSync} from "node:fs";
-const workflow=readFileSync(new URL("../.github/workflows/uv022-offline.yml",import.meta.url),"utf8");
+import {readFileSync,existsSync} from "node:fs";
+import {basename} from "node:path";
+const workflowPath=new URL("../.github/workflows/uv022-offline.yml",import.meta.url);
+const overlay=basename(process.cwd())===".uv022-main";
+const workflow=existsSync(workflowPath)?readFileSync(workflowPath,"utf8"):null;
 const section=(from,to)=>{
  const i=workflow.indexOf("\n  "+from+":");
  const j=workflow.indexOf("\n  "+to+":",i+1);
  assert.ok(i>=0&&j>i,from+" is an explicit independent job");
  return workflow.slice(i,j);
 };
-test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fault domains",()=>{
+test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fault domains",t=>{
+ if(workflow===null){
+  // The disposable complete-main compatibility overlay intentionally
+  // copies collector paths/tests but does NOT install the clean-branch
+  // offline Actions workflow into protected main. Never weaken the
+  // branch-native workflow test or require main to adopt a CI control file.
+  assert.equal(overlay,true,"branch checkout lost the required workflow");
+  t.skip("offline workflow is correctly absent from additive main overlay");
+  return;
+ }
  const expected=["regression","pg16-disposable","pg16-authentic-sql-contracts","complete-main-offline"];
  const jobs=workflow.split("\njobs:\n")[1];
  assert.ok(jobs,"workflow must contain a jobs section");
