@@ -52,7 +52,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I007 | IN_PROGRESS | Three-station one-week archive-only TAF coverage probe implemented; actual acquisition and coverage pending. | H005 C005 |
 | I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
 
-| I009 | IN_PROGRESS | Synthetic decision lab and competitive stop/pivot protocol; actual agency benefit not measured. | F009 C007 T008 |
+| I009 | VERIFIED | Synthetic decision lab, competitive stop/pivot protocol, and HTTP/fixture CI 50300519425 passed; agency benefit not measured. | F009 C007 T008 |
+
+| I010 | IN_PROGRESS | Paired anonymous evaluation script implements missing vs complete-monitoring distinctions; fixture CI pending. | F009 C007 T009 |
 
 ## Tier T
 
@@ -67,6 +69,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
 
 | T008 | IN_PROGRESS | Synthetic lab and fixed same-day material-event review budget tests implemented; actual empirical ranking pending. | I009 C007 |
+
+| T009 | IN_PROGRESS | Paired evaluation tests for comparable notices, explicit missingness and material-outcome denominators; real agency evidence blocked. | I010 T006 C007 |
 
 ## Tier C
 

@@ -1,0 +1,62 @@
+{
+  "schema": "travnr-anonymous-paired-case-v1",
+  "synthetic": true,
+  "cases": [
+    {
+      "caseId": "CASE-A",
+      "outcome": "MATERIAL",
+      "windowStartUtc": "2026-04-01T09:00:00Z",
+      "windowEndUtc": "2026-04-01T15:00:00Z",
+      "travnr": {
+        "status": "COMPARABLE_NOTICE",
+        "noticeUtc": "2026-04-01T10:00:00Z"
+      },
+      "incumbent": {
+        "status": "COMPARABLE_NOTICE",
+        "noticeUtc": "2026-04-01T11:00:00Z"
+      }
+    },
+    {
+      "caseId": "CASE-B",
+      "outcome": "MATERIAL",
+      "windowStartUtc": "2026-04-01T09:00:00Z",
+      "windowEndUtc": "2026-04-01T15:00:00Z",
+      "travnr": {
+        "status": "NO_NOTICE_COMPLETE_MONITORING",
+        "noticeUtc": null
+      },
+      "incumbent": {
+        "status": "COMPARABLE_NOTICE",
+        "noticeUtc": "2026-04-01T12:00:00Z"
+      }
+    },
+    {
+      "caseId": "CASE-C",
+      "outcome": "NOT_MATERIAL",
+      "windowStartUtc": "2026-04-01T09:00:00Z",
+      "windowEndUtc": "2026-04-01T15:00:00Z",
+      "travnr": {
+        "status": "COMPARABLE_NOTICE",
+        "noticeUtc": "2026-04-01T11:00:00Z"
+      },
+      "incumbent": {
+        "status": "NO_NOTICE_COMPLETE_MONITORING",
+        "noticeUtc": null
+      }
+    },
+    {
+      "caseId": "CASE-D",
+      "outcome": "UNKNOWN",
+      "windowStartUtc": "2026-04-01T09:00:00Z",
+      "windowEndUtc": "2026-04-01T15:00:00Z",
+      "travnr": {
+        "status": "COMPARABLE_NOTICE",
+        "noticeUtc": "2026-04-01T10:00:00Z"
+      },
+      "incumbent": {
+        "status": "UNKNOWN_MONITORING",
+        "noticeUtc": null
+      }
+    }
+  ]
+}

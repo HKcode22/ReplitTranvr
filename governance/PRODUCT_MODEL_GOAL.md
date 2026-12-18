@@ -36,3 +36,5 @@ Read [COMPETITIVE_STRATEGY.md](COMPETITIVE_STRATEGY.md) for the sourced FlightAw
 
 ## Differentiation as an engineering gate
 Follow the expanded [competitive strategy](COMPETITIVE_STRATEGY.md). Existing vendors already offer predictions, uncertainty, trip monitoring, waiver automation and rebooking. We must prove incremental value per bounded advisor review, not claim unique capability. The decision lab is synthetic, no actual intervention. Separate target results are in [the empirical report](../reports/BTS_2024_2026_SEPARATE_TARGETS.md); rare outcomes need budget-based ranking rather than one threshold.
+
+The paired notice evaluator and synthetic decision lab are distinct from flight-risk inference. Neither substitutes for actual vendor receipts, consent, verified policy, or customer impact data. Review-budget and weather research remain evidence-dependent.

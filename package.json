@@ -15,6 +15,7 @@
     "bts:months": "python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --list-months",
     "verify:model": "node scripts/verify-model.mjs",
     "demo:public": "bash scripts/start-demo.sh",
-    "tiers": "node scripts/tiers.mjs"
+    "tiers": "node scripts/tiers.mjs",
+    "paired:example": "node scripts/paired-report.mjs examples/paired-synthetic.json"
   }
 }

@@ -37,3 +37,6 @@ Follow [REPLIT_TEAM_SETUP.md](REPLIT_TEAM_SETUP.md). In the pilot directory (not
     )
 
 Open Replit preview for 8799. Use npm run demo:public -- 8800 if the port is occupied. Anonymous mode requires no token. No private booking data or real customer use. A working web page and passing regression tests do not certify predictive accuracy or deployment. This is a demonstration of current software and proposed workflow, not a live trial.
+
+## Why the new decision lab exists
+The demo now includes five explicitly invented cases with a two-review limit. A risk-only ranking selects high-probability cases even when a preventive window is closed. The alternative example considers hypothetical impact, estimated review cost and action constraints. These are made-up numbers to explain the product concept, not outputs of our trained flight model, and not FlightAware predictions. No purchase, alert or real eligibility verification is performed.
