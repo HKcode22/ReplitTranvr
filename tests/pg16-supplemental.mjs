@@ -24,7 +24,7 @@ const weather={sourceKind:"NOAA_METAR",airportIcao:"WSSS",
  manifestSha256:digest("node weather manifest"),rightsSha256:digest("node weather rights"),
  requestSha256:digest("node weather one-use request")};
 const adsb={sourceKind:"ADSB_LOL",aircraftIcaoHex:"4ca87c",
- manifestSha256:digest("node adsb manifest"),rightsSha256:digest("node adsb rights"),
+ manifestSha256:weather.manifestSha256,rightsSha256:weather.rightsSha256,
  requestSha256:digest("node adsb one-use request"),
  reviewedODbLUseReviewSha256:digest("separate odbl fixture"),
  reviewedPhysicalAircraftLinkSha256:digest("separate same-tail fixture")};
@@ -90,7 +90,7 @@ try{
  // Its original is held in the same restricted custody/readback path,
  // while forecast issue/validity and Packet B rights remain later reviews.
  const taf={sourceKind:"NOAA_TAF",airportIcao:"WSSS",
-  manifestSha256:digest("node TAF manifest"),rightsSha256:digest("node TAF terms"),
+  manifestSha256:weather.manifestSha256,rightsSha256:weather.rightsSha256,
   requestSha256:digest("node TAF one-use")};
  await enroll(taf,"NOAA_TAF","WSSS");
  const startSec=Math.floor((scienceNow-3600000)/1000),
@@ -109,6 +109,15 @@ try{
  assert.equal(t.status,"ONE_WAKE_EXECUTED_NO_GO");
  assert.equal((await runOneWakeLanes({lanes:tafRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
  assert.deepEqual([calls,stores,readbacks],[3,3,3]);
+ const destinationTaf={...taf,airportIcao:"OMAA",requestSha256:digest("node destination TAF one-use")};
+ await enroll(destinationTaf,"NOAA_TAF","OMAA");
+ const destinationBody=JSON.stringify([{...JSON.parse(tafBody)[0],icaoId:"OMAA",
+  fcsts:[{timeFrom:startSec,timeTo:endSec,fcstChange:null,visib:"6+",clouds:[{cover:"SCT",base:5000}]}]}]);
+ const destinationRuntime=assembleProductionRuntime({
+  ...bindUv022ReviewedSupplementalRuntime({weather:port(destinationTaf,destinationBody)}).inputs,signal});
+ assert.equal((await runOneWakeLanes({lanes:destinationRuntime.lanes,signal})).lanes.WEATHER.status,"WEATHER_ORIGINAL_VERIFIED");
+ assert.equal((await runOneWakeLanes({lanes:destinationRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
+ assert.deepEqual([calls,stores,readbacks],[4,4,4]);
  // Actual role-separated PostgreSQL custody -> reviewed temporary weather
  // evidence -> existing 16-field PRE selector. The simulated independent
  // reviewer supplies the external flight/purpose proof; the SQL adapter
@@ -120,12 +129,13 @@ try{
  const permit={airportIcao:"WSSS"};
  const makeWeatherReader=plan=>createDisposableSupplementalPg16ReviewedNoaaReader({
   readerPool:reader,reviewedPlan:plan,reviewedFlight:flight,
+  reviewedWeatherHorizon:{horizon:"T-6h",cutoffUtc:iso(nativeAt-21600000)},
   authenticateReviewedFlight:async()=>true
  });
  const readReviewedMetar=makeWeatherReader(weather),
-  readReviewedTaf=makeWeatherReader(taf);
+  readReviewedTaf=makeWeatherReader(taf),readReviewedDestinationTaf=makeWeatherReader(destinationTaf);
  const nativeClaim={flightInstanceId:flight.memberKey,
-  selectedNativeTUtc:flight.selectedNativeTUtc};
+  selectedNativeTUtc:flight.selectedNativeTUtc,horizon:"T-6h",cutoffUtc:iso(nativeAt-21600000)};
  const claimMetar={...nativeClaim,manifestSha256:weather.manifestSha256,
   rightsSha256:weather.rightsSha256};
  const claimTaf={...nativeClaim,manifestSha256:taf.manifestSha256,
@@ -136,20 +146,17 @@ try{
  assert.equal(foundTaf.fetchedAtUtc<=foundTaf.durableReadAtUtc,true);
  // The protected PRE supervisor's existing binding is the only
  // handoff path. No direct feature-release shortcut or second scheduler.
- const metarPrePort=bindUv022ReviewedSupplementalRuntime({
-  reviewedSupplementalSources:{readReviewedMetar}
+ const weatherPrePort=bindUv022ReviewedSupplementalRuntime({
+  reviewedSupplementalSources:{readReviewedMetar,readReviewedTaf,readReviewedDestinationTaf}
  }).readReviewedSupplemental;
- const tafPrePort=bindUv022ReviewedSupplementalRuntime({
-  reviewedSupplementalSources:{readReviewedTaf}
- }).readReviewedSupplemental;
- const obsMetar=await metarPrePort({claim:claimMetar,permit,
-  fieldNames:["origin_metar_visibility_m","origin_metar_wind_kt"],signal});
- const obsTaf=await tafPrePort({claim:claimTaf,permit,
-  fieldNames:["origin_taf_flight_category"],signal});
+ const obsWeather=await weatherPrePort({claim:claimMetar,permit,
+  fieldNames:["origin_metar_visibility_m","origin_metar_wind_kt","origin_taf_flight_category","destination_taf_flight_category"],signal});
+ assert.equal(obsWeather.unavailableSources,0);
+ const obsMetar=obsWeather.filter(x=>x.source==="NOAA_METAR"),obsTaf=obsWeather.filter(x=>x.source==="NOAA_TAF");
  assert.deepEqual(obsMetar.map(x=>[x.field,x.value]),
   [["origin_metar_visibility_m",3219],["origin_metar_wind_kt",8]]);
  assert.deepEqual(obsTaf.map(x=>[x.field,x.value]),
-  [["origin_taf_flight_category","IFR"]]);
+  [["origin_taf_flight_category","IFR"],["destination_taf_flight_category","VFR"]]);
  const adsbClaim={...nativeClaim,manifestSha256:adsb.manifestSha256,
   rightsSha256:adsb.rightsSha256,horizon:"T-6h",cutoffUtc:iso(nativeAt-21600000)};
  const readReviewedAdsb=createDisposableSupplementalPg16ReviewedAdsbReader({
@@ -188,15 +195,15 @@ try{
  assert.equal(values.origin_metar_visibility_m,3219);
  assert.equal(values.origin_metar_wind_kt,8);
  assert.equal(values.origin_taf_flight_category,"IFR");
+ assert.equal(values.destination_taf_flight_category,"VFR");
  assert.equal(values.origin_icao,"WSSS");
  assert.equal(values.prior_aircraft_adsb_not_ground_reported,true);
  assert.equal(values.prior_aircraft_adsb_position_age_seconds,320);
  assert.equal(assembled.sourceRightsIndependentlyVerifiedHere,false);
- assert.equal(obsMetar.unavailableSources,0);
- assert.equal(obsTaf.unavailableSources,0);
+
  assert.equal(foundMetar.independentlyAuthenticated,true);
  assert.equal(foundTaf.independentlyAuthenticated,true);
- assert.equal(calls,3,"PRE evidence readers must not make a new provider request");
+ assert.equal(calls,4,"PRE evidence readers must not make a new provider request");
  console.log("UV022_PG16_NOAA_ADSB_SOURCE_TO_CUTOFF_SAFE_PRE_FEATURE_HANDBACK_PASS");
  const noContent={...weather,requestSha256:digest("node 204 weather")};
  const outage={...weather,requestSha256:digest("node 503 weather")};
@@ -218,22 +225,23 @@ try{
  assert.equal(failureResult.lanes.WEATHER.missing,0);
  assert.equal(failureResult.lanes.WEATHER.databaseWrites,0);
  assert.equal((await runOneWakeLanes({lanes:failureRuntime.lanes,signal})).lanes.WEATHER.providerCalls,0);
- assert.deepEqual([stores,readbacks],[3,3]);
+ assert.deepEqual([stores,readbacks],[4,4]);
  const original=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_original WHERE study_id=$1",[study]);
- assert.equal(original.rows[0].n,3);
+ assert.equal(original.rows[0].n,4);
  await admin.query("UPDATE uv022_test.temporary_original SET earliest_delete_at=clock_timestamp()-interval '1 second' WHERE study_id=$1",[study]);
  const retired=await expiry.query("SELECT * FROM uv022_test.retire_due($1,'primary',32)",[study]);
- assert.equal(retired.rows[0].removed,5);
+ assert.equal(retired.rows[0].removed,6);
  assert.equal(await readReviewedMetar({claim:claimMetar,permit,signal}),null,
   "expired temporary NOAA original must not remain readable to PRE");
+ assert.equal(await readReviewedDestinationTaf({claim:claimTaf,permit,signal}),null,"expired destination TAF original must not remain readable");
  assert.equal(await readReviewedAdsb({claim:adsbClaim,permit,signal}),null,"expired ADS-B original must not remain readable");
  const empty=await reader.query("SELECT * FROM uv022_test.read_supplemental_original($1)",[weather.requestSha256]);
  assert.equal(empty.rowCount,0);
- const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256,taf.requestSha256,noContent.requestSha256,outage.requestSha256]]);
- assert.equal(records.rows[0].n,5);
+ const records=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_attempt WHERE request_sha256=ANY($1::text[])",[[weather.requestSha256,adsb.requestSha256,taf.requestSha256,destinationTaf.requestSha256,noContent.requestSha256,outage.requestSha256]]);
+ assert.equal(records.rows[0].n,6);
  const released=await admin.query("SELECT count(*)::int AS n FROM uv022_test.supplemental_plan WHERE study_id=$1",[study]);
  assert.equal(released.rows[0].n,0);
- for(const sha of [weather.requestSha256,adsb.requestSha256,taf.requestSha256,noContent.requestSha256,outage.requestSha256]){
+ for(const sha of [weather.requestSha256,adsb.requestSha256,taf.requestSha256,destinationTaf.requestSha256,noContent.requestSha256,outage.requestSha256]){
   const blocked=await source.query("SELECT uv022_test.claim_supplemental_original($1) AS x",[sha]);
   assert.equal(blocked.rows[0].x.status,"HOLD_NO_REPLAY");
  }

@@ -325,13 +325,13 @@ export function bindReviewedPreSupplementalConnection({readReviewedSupplemental,
  if(reviewedSupplementalSources===undefined)return readReviewedSupplemental;
  need(readReviewedSupplemental===undefined&&plain(reviewedSupplementalSources),"CONNECTION_SCOPE");
  const descriptors=Object.getOwnPropertyDescriptors(reviewedSupplementalSources);
- const keys=Reflect.ownKeys(descriptors),allowed=["readReviewedMetar","readReviewedTaf","readReviewedAdsb","readReviewedHistory","readHistoricalAsOfRows"];
- need(keys.length>0&&keys.length<=5&&keys.every(k=>typeof k==="string"&&
+ const keys=Reflect.ownKeys(descriptors),allowed=["readReviewedMetar","readReviewedTaf","readReviewedDestinationTaf","readReviewedAdsb","readReviewedHistory","readHistoricalAsOfRows"];
+ need(keys.length>0&&keys.length<=6&&keys.every(k=>typeof k==="string"&&
   allowed.includes(k)&&descriptors[k].enumerable===true&&
   Object.hasOwn(descriptors[k],"value")&&typeof descriptors[k].value==="function"),"CONNECTION_READERS");
  const get=k=>Object.hasOwn(descriptors,k)?descriptors[k].value:undefined;
- const weather=get("readReviewedMetar")||get("readReviewedTaf")?
-  createReviewedNoaaWeatherSupplementalReader({readReviewedMetar:get("readReviewedMetar"),readReviewedTaf:get("readReviewedTaf")}):undefined;
+ const weather=get("readReviewedMetar")||get("readReviewedTaf")||get("readReviewedDestinationTaf")?
+  createReviewedNoaaWeatherSupplementalReader({readReviewedMetar:get("readReviewedMetar"),readReviewedTaf:get("readReviewedTaf"),readReviewedDestinationTaf:get("readReviewedDestinationTaf")}):undefined;
  const adsb=get("readReviewedAdsb")?
   createReviewedAdsbSupplementalReader({readReviewedAdsb:get("readReviewedAdsb")}):undefined;
  need(!get("readHistoricalAsOfRows")||get("readReviewedHistory"),"CONNECTION_HISTORY_REVIEW_REQUIRED");

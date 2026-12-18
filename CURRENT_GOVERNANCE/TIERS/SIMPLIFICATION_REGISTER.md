@@ -1020,3 +1020,8 @@ Reuse the original as-of store query and one existing supplemental callback. No 
 ### December 17 Pacific — F026/F027/F042 I297/T294 protected standalone PRE supplemental proof (S005/S014)
 
 Reuse the current protected issuer, existing supplemental reader, current writer proof selection and detached attestation. No additional signed schema, provider, worker, scheduler, database or clock substitution. Existing independent approval and commissioning still control.
+
+
+### December 17 Pacific — F026/F048 I298/T295 signed-scope dual-station NOAA PRE handoff (S005/S014)
+
+Reuse the existing NOAA source worker, station-specific independent receipt reader and one PRE callback. No extra workflow, source family, provider, table, role, or scheduler.

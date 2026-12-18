@@ -137,7 +137,7 @@ export function createDisposableSupplementalPg16ReviewedAdsbReader(config){
  return createDisposableReviewedOriginalReader(config,true);
 }
 function createDisposableReviewedOriginalReader({
- readerPool,reviewedPlan,reviewedFlight,authenticateReviewedFlight,reviewedAdsb
+ readerPool,reviewedPlan,reviewedFlight,authenticateReviewedFlight,reviewedAdsb,reviewedWeatherHorizon
 },adsb){
  need(typeof readerPool?.query==="function"&&
   typeof authenticateReviewedFlight==="function","REVIEW_READER_PORT");
@@ -161,9 +161,17 @@ function createDisposableReviewedOriginalReader({
    Number.isFinite(leg.originLatitude)&&Math.abs(leg.originLatitude)<=90&&
    Number.isFinite(leg.originLongitude)&&Math.abs(leg.originLongitude)<=180&&
    Number.isFinite(leg.maxDistanceKm)&&leg.maxDistanceKm>0&&leg.maxDistanceKm<=30,"REVIEW_ADSB_SCOPE");
- }else need(["NOAA_METAR","NOAA_TAF"].includes(plan.sourceKind)&&
-  (plan.airportIcao===f.originIcao||plan.airportIcao===f.destinationIcao),
-  "REVIEW_WEATHER_SCOPE");
+ }else{
+  need(["NOAA_METAR","NOAA_TAF"].includes(plan.sourceKind)&&
+   (plan.airportIcao===f.originIcao||plan.sourceKind==="NOAA_TAF"&&plan.airportIcao===f.destinationIcao),"REVIEW_WEATHER_SCOPE");
+  if(reviewedWeatherHorizon!==undefined){
+   const d=Object.getOwnPropertyDescriptors(reviewedWeatherHorizon),keys=["horizon","cutoffUtc"];
+   need(Reflect.ownKeys(d).length===2&&keys.every(k=>d[k]?.enumerable&&Object.hasOwn(d[k],"value")),"REVIEW_WEATHER_HORIZON");
+   leg=Object.freeze(Object.fromEntries(keys.map(k=>[k,d[k].value])));
+   const offsets={"T-24h":86400000,"T-6h":21600000,"T-90m":5400000};
+   need(Object.hasOwn(offsets,leg.horizon)&&canonicalUtc(leg.cutoffUtc)&&Date.parse(f.selectedNativeTUtc)-Date.parse(leg.cutoffUtc)===offsets[leg.horizon]&&Date.parse(f.predictionIssueUtc)<Date.parse(leg.cutoffUtc),"REVIEW_WEATHER_HORIZON");
+  }
+ }
  return async({claim,permit,signal})=>{
   need(typeof signal?.aborted==="boolean"&&
    claim&&typeof claim==="object"&&permit&&typeof permit==="object"&&
@@ -173,10 +181,10 @@ function createDisposableReviewedOriginalReader({
    data(claim,"selectedNativeTUtc")===f.selectedNativeTUtc&&
    data(claim,"manifestSha256")===plan.manifestSha256&&
    data(claim,"rightsSha256")===plan.rightsSha256&&
-   data(permit,"airportIcao")===f.originIcao&&(!adsb||data(claim,"horizon")===leg.horizon&&data(claim,"cutoffUtc")===leg.cutoffUtc),"REVIEW_BINDING");
+   data(permit,"airportIcao")===f.originIcao&&(leg?data(claim,"horizon")===leg.horizon&&data(claim,"cutoffUtc")===leg.cutoffUtc:data(claim,"horizon")===undefined&&data(claim,"cutoffUtc")===undefined),"REVIEW_BINDING");
   if(signal.aborted)return null;
   const allowed=await authenticateReviewedFlight(Object.freeze({
-   plan,flight:f,claim,permit,signal,...(adsb?{reviewedAdsb:leg}:{})
+   plan,flight:f,claim,permit,signal,...(adsb?{reviewedAdsb:leg}:leg?{reviewedWeatherHorizon:leg}:{})
   }));
   if(allowed!==true||signal.aborted)return null;
   const r=await readerPool.query(Q.read,[plan.requestSha256]);
@@ -202,7 +210,7 @@ function createDisposableReviewedOriginalReader({
    aircraftIcaoHex:plan.aircraftIcaoHex,reviewedRequestSha256:plan.requestSha256,
    reviewedPhysicalAircraftLinkSha256:plan.reviewedPhysicalAircraftLinkSha256,
    reviewedODbLUseReviewSha256:plan.reviewedODbLUseReviewSha256,
-   independentPhysicalLinkAccepted:true}:{}),
+   independentPhysicalLinkAccepted:true}:{...leg,reviewedStationIcao:plan.airportIcao}),
    fetchedAtUtc:v.fetched_at_utc.toISOString(),
    durableReadAtUtc:v.durable_read_at_utc.toISOString(),
    responseBytes:Buffer.from(bytes),

@@ -84,13 +84,30 @@ export function createReviewedNoaaMetarSupplementalReader({readReviewedMetar}){
 // independently authenticated NOAA sources. One optional peer failure must
 // not lose a valid counterpart. Only a bounded count, never source material,
 // is returned as diagnostic metadata for the existing PRE worker receipt.
-export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,readReviewedTaf}={}){
+export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,readReviewedTaf,readReviewedDestinationTaf}={}){
  need((readReviewedMetar===undefined||typeof readReviewedMetar==="function")&&
   (readReviewedTaf===undefined||typeof readReviewedTaf==="function")&&
-  (readReviewedMetar!==undefined||readReviewedTaf!==undefined),"COMBINED_READER_CONFIG");
+  (readReviewedDestinationTaf===undefined||typeof readReviewedDestinationTaf==="function")&&
+  (readReviewedMetar!==undefined||readReviewedTaf!==undefined||readReviewedDestinationTaf!==undefined),"COMBINED_READER_CONFIG");
+ // A single-station acquisition has its own independently reviewed
+ // original. Keep origin and destination TAF separate when configured,
+ // without creating another source family, worker or signed schema.
+ const tafReaders=[
+  ...(readReviewedTaf?[{read:createReviewedNoaaTafSupplementalReader({readReviewedTaf}),field:readReviewedDestinationTaf?"origin_taf_flight_category":null}]:[]),
+  ...(readReviewedDestinationTaf?[{read:createReviewedNoaaTafSupplementalReader({readReviewedTaf:readReviewedDestinationTaf}),field:"destination_taf_flight_category"}]:[])
+ ];
+ const readTaf=async args=>{
+  const results=await Promise.allSettled(tafReaders.map(({read,field})=>read(field?{...args,fieldNames:args.fieldNames.filter(f=>f===field)}:args)));
+  const out=[];let failed=false;
+  for(const x of results){if(x.status==="fulfilled")out.push(...x.value);else failed=true}
+  // Legacy single reader retains its existing failure contract.
+  if(failed&&tafReaders.length===1)throw Error("UV022_TAF_READER_UNAVAILABLE");
+  Object.defineProperty(out,"unavailableSources",{value:failed?1:0,enumerable:false});
+  return out;
+ };
  const readers=[
   ...(readReviewedMetar?[createReviewedNoaaMetarSupplementalReader({readReviewedMetar})]:[]),
-  ...(readReviewedTaf?[createReviewedNoaaTafSupplementalReader({readReviewedTaf})]:[])
+  ...(tafReaders.length?[readTaf]:[])
  ];
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args.signal?.aborted==="boolean","COMBINED_READER_SCOPE");
@@ -115,14 +132,15 @@ export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,r
      "COMBINED_READER_DUPLICATE");
     local.add(v.field);copied.push(v);
    }
-   return copied;
+   return {copied,failed:got.unavailableSources===1};
   }));
   const values=[],selected=new Set();
   let unavailableSources=0;
   for(const result of results){
    if(result.status!=="fulfilled"){unavailableSources++;continue}
-   const got=result.value;
-   if(got.some(v=>selected.has(v.field))){unavailableSources++;continue}
+   const {copied:got,failed}=result.value;
+   if(failed)unavailableSources++;
+   if(got.some(v=>selected.has(v.field))){if(!failed)unavailableSources++;continue}
    for(const v of got){values.push(v);selected.add(v.field)}
   }
   Object.defineProperty(values,"unavailableSources",{value:unavailableSources,

@@ -130,16 +130,20 @@ export function createReviewedNoaaTafSupplementalReader({readReviewedTaf}){
   if(signal.aborted||!selected.length)return [];
   const scope=snapshotReviewedSupplementalScope(claim,permit);
   need(scope,"READER_SCOPE");
-  const raw=await readReviewedTaf({claim,permit,signal});
+  const raw=await readReviewedTaf({claim,permit,fieldNames:Object.freeze([...selected]),signal});
   if(signal.aborted||raw===null)return [];
   const r=snapshotReviewedSupplementalReceipt(raw);
   need(r&&r.memberKey===scope.flightInstanceId&&r.selectedNativeTUtc===scope.selectedNativeTUtc&&
    r.originIcao===scope.airportIcao&&r.independentlyAuthenticated===true&&
    r.manifestSha256===scope.manifestSha256&&r.rightsSha256===scope.rightsSha256&&
    reviewedSupplementalHorizonMatches(scope,r),"RECEIPT_BINDING");
+  // Independently pinned station originals may only contribute their own
+  // forecast field, even when the archived response contains a sibling.
+  const station=r.reviewedStationIcao;
+  if(station!==undefined)need(station===r.originIcao||station===r.destinationIcao,"REVIEWED_STATION_BINDING");
   const compiled=compileReviewedDurableNoaaTaf(r);
   const approved=new Set(selected);
-  return compiled.observations.filter(x=>approved.has(x.field));
+  return compiled.observations.filter(x=>approved.has(x.field)&&(station===undefined||station===x.stationIcao));
  };
 }
 

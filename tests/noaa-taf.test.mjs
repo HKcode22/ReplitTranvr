@@ -238,3 +238,23 @@ test("F026/I273/T270 signed T6 TAF selects both airports but rejects foreign hor
  raw={...raw,cutoffUtc:cutoff,predictionIssueUtc:cutoff};
  await assert.rejects(reader(args),/RECEIPT_BINDING/);
 });
+
+test("I298/T295: separately reviewed origin and destination TAF originals share one weather reader without peer loss",async()=>{
+ const {bindReviewedPreSupplementalConnection}=await import("../server/collection/adsb-pre.mjs");
+ const src=fixture(),claim={flightInstanceId:src.memberKey,selectedNativeTUtc:native,manifestSha256:H("manifest"),rightsSha256:H("rights"),horizon:"T-6h",cutoffUtc:cutoff};
+ const pin=(rows,station)=>({...fixture(rows),independentlyAuthenticated:true,manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256,horizon:claim.horizon,cutoffUtc:claim.cutoffUtc,reviewedStationIcao:station});
+ const args={claim,permit:{airportIcao:"WSSS"},fieldNames:["origin_taf_flight_category","destination_taf_flight_category"],signal:new AbortController().signal};
+ let originCalls=0,destinationCalls=0;
+ const build=(bad=false)=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{
+  readReviewedTaf:async q=>{originCalls++;assert.deepEqual(q.fieldNames,[args.fieldNames[0]]);return pin([taf("WSSS")],"WSSS")},
+  readReviewedDestinationTaf:async q=>{destinationCalls++;assert.deepEqual(q.fieldNames,[args.fieldNames[1]]);if(bad)throw Error("unavailable destination original");return pin([taf("OMAA","6+","SCT",5000)],"OMAA")}
+ }});
+ const rows=await build()(args);
+ assert.deepEqual(rows.map(x=>x.value),["IFR","VFR"]);assert.equal(rows.unavailableSources,0);
+ const partial=await build(true)(args);
+ assert.deepEqual(partial.map(x=>x.value),["IFR"]);assert.equal(partial.unavailableSources,1);
+ const dest=await build()({...args,fieldNames:[args.fieldNames[1]]});
+ assert.deepEqual(dest.map(x=>x.value),["VFR"]);assert.equal(originCalls,2);assert.equal(destinationCalls,3);
+ const foreign=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedDestinationTaf:async()=>pin([taf("OMAA")],"WSSS")}});
+ assert.deepEqual(await foreign({...args,fieldNames:[args.fieldNames[1]]}),[]);
+});
