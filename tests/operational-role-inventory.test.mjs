@@ -176,3 +176,59 @@ test("F026/F042/C009: approved exact role plan preflight locates missing operati
   assert.equal(drift.stdout,"");
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+test("F048/C009: Replit preflight diagnostics reveal only bounded refusal conditions, not secrets",()=>{
+ const base={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C"};
+ const args=["scripts/uv022-operator-audit.mjs","--diagnose-preflight"];
+ const probe=(env,cwd)=>spawnSync(process.execPath,args,{
+  encoding:"utf8",env,cwd
+ });
+ const missing=probe(base);
+ assert.equal(missing.status,0,missing.stderr);
+ const empty=JSON.parse(missing.stdout);
+ assert.equal(empty.status,"UV022_PREFLIGHT_DIAGNOSTIC_NO_GO");
+ assert.equal(empty.currentBranchAuthorized,true);
+ assert.equal(empty.planPathConfigured,false);
+ assert.equal(empty.planSha256Configured,false);
+ assert.ok(empty.unsafeEnvironmentConditions.includes("PAID_AUTO_COLLECT_NOT_EXPLICITLY_OFF"));
+ assert.ok(empty.unsafeEnvironmentConditions.includes("PAID_PROCESS_NOT_EXPLICITLY_DISARMED"));
+ assert.equal(empty.planValidated,false);assert.equal(empty.databaseWrites,0);
+ const secret="postgresql://never:echo@private.example.invalid/not_a_real_db";
+ const configured=probe({...base,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",
+  DATABASE_URL:secret,
+  UV022_REVIEWED_ROLE_PLAN_PATH:"/not/a/real/approved/plan.json",
+  UV022_REVIEWED_ROLE_PLAN_SHA256:"f".repeat(64)});
+ assert.equal(configured.status,0,configured.stderr);
+ const result=JSON.parse(configured.stdout);
+ assert.deepEqual(result.unsafeEnvironmentConditions,["PRESENT_DATABASE_URL"]);
+ assert.equal(result.planPathConfigured,true);
+ assert.equal(result.planSha256Configured,true);
+ assert.equal(result.productionCommissioned,false);
+ assert.ok(!configured.stdout.includes(secret));
+ assert.ok(!configured.stdout.includes("/not/a/real"));
+ assert.ok(!configured.stdout.includes("postgresql://"));
+ const wrong=probe({...base,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"},tmpdir());
+ assert.equal(wrong.status,0,wrong.stderr);
+ assert.equal(JSON.parse(wrong.stdout).currentBranchAuthorized,false);
+});
+
+test("F048/C009: preflight rejects unset owner plan, unsafe environment and wrong branch with safe reason only",()=>{
+ const base={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+ const run=(args,env,cwd)=>spawnSync(process.execPath,[
+  "scripts/uv022-operator-audit.mjs",...args],{encoding:"utf8",env,cwd});
+ const missing=run(["--preflight-plan","",""],base);
+ assert.equal(missing.status,2);assert.equal(missing.stdout,"");
+ assert.match(missing.stderr,/PLAN_ARGUMENTS_MISSING/);
+ const blocked=run(["--preflight-plan","/not/approved.json","f".repeat(64)],{
+  ...base,DATABASE_URL:"postgresql://secret:never@private.invalid/neondb"
+ });
+ assert.equal(blocked.status,2);assert.equal(blocked.stdout,"");
+ assert.match(blocked.stderr,/UNARMED_PROCESS_ENV_REQUIRED/);
+ assert.ok(!blocked.stderr.includes("postgresql://"));
+ const wrong=run(["--preflight-plan","/not/approved.json","f".repeat(64)],base,tmpdir());
+ assert.equal(wrong.status,2);assert.equal(wrong.stdout,"");
+ assert.match(wrong.stderr,/AUTHORIZED_BRANCH_REQUIRED/);
+ const file=run(["--preflight-plan","/not/approved.json","f".repeat(64)],base);
+ assert.equal(file.status,2);assert.equal(file.stdout,"");
+ assert.match(file.stderr,/REVIEWED_PLAN_FILE_UNAVAILABLE/);
+});
