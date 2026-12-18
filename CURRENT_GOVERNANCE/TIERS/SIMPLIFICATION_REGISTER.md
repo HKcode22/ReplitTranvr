@@ -1115,3 +1115,8 @@ Use one existing gate-out candidate assessor, not another table, reviewer, label
 ### December 18 Pacific — I312/T309 second CI repair: unqualified POST proxies cannot veto independent T6 (F029/F042, S014)
 
 **EXACT-HEAD REGRESSION REPRODUCED / REPAIR CANDIDATE.** Run #50267840385 failed exactly the existing I266/T263 optional comparator assertion (`tests/post.test.mjs:275`): the T−90m observation reported actual wheels-off only, never actual gate-out, yet the first native-T cross-horizon change treated that nonqualifying optional peer as authority to invalidate an independently valid T−6 numerical candidate. Keep the existing previous scientific invariant: *only a physically meaningful matched, pending, censored or separately confirmed cancelled gate-out scope participates in original-native-T numerical comparison*. A proxy-only POST cannot supply a physical label or veto a qualifying standalone T−6. The new I312/T309 test now asserts both the pending retimed mismatch quarantine and a retimed wheels-off-only optional peer's non-veto. First test's preserved schedule-conflict precedence remains. Tests rerun in exact-head hosted CI; no live claims, source rights or independent physical qualification.
+
+
+### December 18 Pacific — S014 I313/T310 keep field commitments in existing Packet A snapshot
+
+Reuse original `clean.flight_snapshots.provenance_json`, original one-way Stage14 write and existing independent readback. No additional ledger, source read, schema, privileged role, scientific signer or duplicate Packet B copy. An absent optional observation remains null; a persisted commitment is not proof that a provider or rights reviewer accepted it.

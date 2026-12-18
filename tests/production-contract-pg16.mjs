@@ -1683,6 +1683,22 @@ try{
  try{
   await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const snap=await readClaimedCanonicalSnapshot(independent,committed);assert.equal(snap.snapshotVerified,true);assert.equal(snap.onTimeReadback,true);assert.equal(snap.canonicalFeatureSlots,16);assert.equal(snap.observedFeatureSlots+snap.missingFeatureSlots,16);
+  assert.equal(snap.selectedFieldProvenanceReadbackVerified,true);
+  // Authentic PostgreSQL 16 write -> COMMIT -> independent reader:
+  // every observed source/time/selection fingerprint is retained in
+  // existing temporary Packet A provenance_json, never as a Packet B
+  // raw field or a new table. Missing feature provenance stays null.
+  const p=(await independent.query("SELECT provenance_json FROM clean.flight_snapshots WHERE id=$1::bigint",[committed.snapshotId])).rows[0].provenance_json;
+  assert.equal(p.builderVersion,"uv022-bound-pre-v1");
+  assert.equal(p.issuedAtUtc,committed.issuedAtUtc);
+  assert.equal(Object.keys(p.selectedFieldProvenance).length,16);
+  assert.equal(p.selectedFieldProvenance.origin_icao.source,"AERODATABOX_FIDS");
+  assert.match(p.selectedFieldProvenance.origin_icao.sourceVersionSha256,/^[a-f0-9]{64}$/);
+  assert.match(p.selectedFieldProvenance.origin_icao.selectionSha256,/^[a-f0-9]{64}$/);
+  assert.notEqual(p.selectedFieldProvenance.origin_icao.sourceVersionSha256,committed.sourceResponseSha256);
+  for(const name of ["origin_metar_visibility_m","origin_taf_flight_category",
+   "prior_aircraft_adsb_position_age_seconds","prior_aircraft_turnaround_minutes"])
+   assert.equal(p.selectedFieldProvenance[name],null);
   // Genuine disposable PostgreSQL source->PRE->commit->readback counts.
   // Optional sources are absent here: do not call synthetic missingness
   // a complete source-backed sixteen-feature observation.

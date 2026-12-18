@@ -238,6 +238,16 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
  const native="2026-12-18T12:00:00.000Z",cutoff="2026-12-18T06:00:00.000Z";
  const fields=FEATURE_NAMES.map((name,i)=>({name,value:i===0?"WSSS":null}));
  const missingness=Object.fromEntries(fields.map(x=>[x.name,x.value===null?"missing":null]));
+ // Actual Packet A stored metadata must prove every observed source/time
+ // commitment independently of the 16 values and missingness flags.
+ const issuedAtUtc="2026-12-18T05:29:00.000Z";
+ const selectedFieldProvenance=Object.fromEntries(fields.map((f,i)=>[
+  f.name,f.value===null?null:{source:"AERODATABOX_FIDS",
+   sourceVersionSha256:h("source version "+i),
+   availableAtUtc:"2026-12-18T05:00:00.000Z",
+   selectionSha256:h("selected value "+i)}
+ ]));
+ const provenance={builderVersion:"uv022-bound-pre-v1",issuedAtUtc,selectedFieldProvenance};
  assert.equal(fields.length,16);
  const receipt={snapshotId:"42",flightInstanceId:"leg:p5v1:readbackfixture",horizon:"T-6h",
   populationQueryId:"12345678-1234-4234-9234-123456789012",sourceResponseSha256:h("source"),
@@ -246,14 +256,15 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
   beforeCommitAtUtc:"2026-12-18T05:30:00.000Z",
   sourceExpiresAtUtc:"2026-12-18T07:00:00.000Z",
   snapshotFeatureSha256:researchDigest(fields),
-  snapshotMissingnessSha256:researchDigest(missingness)};
+  snapshotMissingnessSha256:researchDigest(missingness),
+  snapshotProvenanceSha256:researchDigest(provenance),issuedAtUtc};
  const row={id:"42",flight_instance_id:receipt.flightInstanceId,horizon:"T-6h",
   prediction_state:"PRE_DEPARTURE",population_query_id:receipt.populationQueryId,
   fids_response_hash:receipt.sourceResponseSha256,
   selected_t_milestone_utc:new Date(native),selected_t_version:receipt.selectedTVersion,
   prediction_cutoff_utc:new Date(cutoff),frame_hash:receipt.frameSha256,
   config_hash:receipt.configSha256,has_member:true,
-  features_json:fields,missingness_flags:missingness,
+  features_json:fields,missingness_flags:missingness,provenance_json:provenance,
   created_at:new Date("2026-12-18T05:29:59.000Z"),
   at:new Date("2026-12-18T05:31:00.000Z")};
  let calls=0;
@@ -268,10 +279,32 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
  assert.equal(ok.status,"COMMITTED_SNAPSHOT_READBACK");
  assert.equal(ok.snapshotVerified,true);assert.equal(ok.onTimeReadback,true);
  assert.equal(ok.canonicalFeatureSlots,16);assert.equal(ok.observedFeatureSlots,1);assert.equal(ok.missingFeatureSlots,15);
+ assert.equal(ok.selectedFieldProvenanceReadbackVerified,true);
+ assert.equal(Object.hasOwn(ok,"provenance_json"),false);
+ assert.equal(Object.hasOwn(ok,"selectedFieldProvenance"),false);
  assert.equal(calls,2,"same existing query: no new database round trip");
  const reordered={...row,features_json:fields.map(x=>({value:x.value,name:x.name})),
   missingness_flags:Object.fromEntries([...Object.entries(missingness)].reverse())};
  assert.equal((await readClaimedCanonicalSnapshot(reader(reordered),receipt)).snapshotVerified,true);
+ // A reader returning modified committed provenance with unchanged values
+ // is NOT a valid PRE; neither is a self-consistently retimed source record.
+ const modified={...row,provenance_json:{...provenance,
+  selectedFieldProvenance:{...selectedFieldProvenance,
+   origin_icao:{...selectedFieldProvenance.origin_icao,selectionSha256:h("changed selection")}}}};
+ await assert.rejects(readClaimedCanonicalSnapshot(reader(modified),receipt),/SNAPSHOT_READBACK_MISMATCH/);
+ const semanticallyInvalid=[
+  {...provenance,selectedFieldProvenance:{...selectedFieldProvenance,
+   origin_icao:{...selectedFieldProvenance.origin_icao,source:"NOAA_METAR"}}},
+  {...provenance,selectedFieldProvenance:{...selectedFieldProvenance,
+   origin_icao:{...selectedFieldProvenance.origin_icao,availableAtUtc:"2026-12-18T05:29:01.000Z"}}},
+  {...provenance,selectedFieldProvenance:{...selectedFieldProvenance,
+   destination_icao:{...selectedFieldProvenance.origin_icao}}}
+ ];
+ for(const candidate of semanticallyInvalid){
+  const changedReceipt={...receipt,snapshotProvenanceSha256:researchDigest(candidate)};
+  await assert.rejects(readClaimedCanonicalSnapshot(reader({...row,provenance_json:candidate}),changedReceipt),
+   /SNAPSHOT_PROVENANCE_(AS_OF|MISSINGNESS)/);
+ }
  for(const bad of [
   {...row,features_json:fields.map((x,i)=>i===0?{...x,value:"KJFK"}:x)},
   {...row,missingness_flags:{...missingness,origin_icao:"missing"}},

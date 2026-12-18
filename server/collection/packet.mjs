@@ -3,7 +3,7 @@
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
-import {FEATURE_NAMES,PRE_FEATURE_SOURCES,PRE_SOURCE_SLOT_COUNTS,validSelectedPreValue} from "./pre.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES,PRE_SOURCE_SLOT_COUNTS,validSelectedPreValue,selectedPreFeatureDigest} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
 const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -495,30 +495,64 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  // no raw source value is exposed in an operator receipt or separate table.
  const snapshotFeatureSha256=researchDigest(snapshotFeatures),
   snapshotMissingnessSha256=researchDigest(missingness);
+ // Packet A temporary custody only: commit per-field source/time/proof
+ // fingerprints in the SAME original Stage14 PRE write. Packet B remains
+ // separately reviewed, derived and free of raw source-shaped values.
+ const selectedFieldProvenance=Object.fromEntries(features.map(f=>[
+  f.featureName,f.value===null?null:{
+   source:f.source,
+   sourceVersionSha256:createHash("sha256").update(f.sourceVersion).digest("hex"),
+   availableAtUtc:f.informationAvailableAt.toISOString(),
+   selectionSha256:selectedPreFeatureDigest(f)
+  }
+ ]));
+ const provenance={builderVersion:"uv022-bound-pre-v1",
+  populationQueryId:scope.populationQueryId,fidsResponseHash:scope.sourceResponseSha256,
+  scheduleVersion:null,frameHash:scope.frameSha256,configHash:scope.configSha256,
+  missingnessFlags:missingness,issuedAtUtc:scope.issuedAtUtc,selectedFieldProvenance};
+ const snapshotProvenanceSha256=researchDigest(provenance);
  const receipt=await persistCanonicalPreInTransaction(c,{policy,scope,features,separatelyVerifiedFields,preparedFragment,insertSnapshot:async client=>{
-  const provenance={builderVersion:"uv022-bound-pre-v1",populationQueryId:scope.populationQueryId,fidsResponseHash:scope.sourceResponseSha256,scheduleVersion:null,frameHash:scope.frameSha256,configHash:scope.configSha256,missingnessFlags:missingness};
   const r=one(await client.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,schedule_version,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,NULL,$8,$9,$10::jsonb,$11::jsonb,$12,$13::jsonb) ON CONFLICT(flight_instance_id,horizon,prediction_cutoff_utc) DO NOTHING RETURNING id::text AS id",[scope.flightInstanceId,scope.horizon,scope.cutoffUtc,scope.selectedNativeTUtc,scope.selectedTVersion,scope.populationQueryId,scope.sourceResponseSha256,scope.frameSha256,scope.configSha256,JSON.stringify(snapshotFeatures),JSON.stringify(missingness),provenance.builderVersion,JSON.stringify(provenance)]));
   return r.id;
  }});
  const after=await fence();
  need(after>=before&&after+2000<Math.min(cutoff,expiry),"FINAL_COMMIT_MARGIN");
- return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,snapshotFeatureSha256,snapshotMissingnessSha256,beforeCommitAtUtc:new Date(after).toISOString()});
+ return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,snapshotFeatureSha256,snapshotMissingnessSha256,snapshotProvenanceSha256,issuedAtUtc:scope.issuedAtUtc,beforeCommitAtUtc:new Date(after).toISOString()});
 }
 
 // Use the existing snapshot readback actor separately from the restricted
 // Phase7 fragment reader. Neither actor needs expanded table grants.
 export async function readClaimedCanonicalSnapshot(c,receipt){
- need(obj(receipt)&&snapshotId(receipt.snapshotId)&&typeof receipt.flightInstanceId==="string"&&Object.hasOwn(horizons,receipt.horizon)&&sha(receipt.snapshotFeatureSha256)&&sha(receipt.snapshotMissingnessSha256),"SNAPSHOT_READBACK_SCOPE");
+ need(obj(receipt)&&snapshotId(receipt.snapshotId)&&typeof receipt.flightInstanceId==="string"&&Object.hasOwn(horizons,receipt.horizon)&&sha(receipt.snapshotFeatureSha256)&&sha(receipt.snapshotMissingnessSha256)&&sha(receipt.snapshotProvenanceSha256),"SNAPSHOT_READBACK_SCOPE");
  const ro=one(await c.query("SELECT current_setting('transaction_read_only') AS ro"));
  need(ro.ro==="on","READBACK_READ_ONLY");
- const r=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,features_json,missingness_flags,population_member_id IS NOT NULL AS has_member,created_at,clock_timestamp() AS at FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[receipt.flightInstanceId,receipt.horizon]));
+ const r=one(await c.query("SELECT id::text AS id,flight_instance_id,horizon,prediction_state,population_query_id,fids_response_hash,selected_t_milestone_utc,selected_t_version,prediction_cutoff_utc,frame_hash,config_hash,features_json,missingness_flags,provenance_json,population_member_id IS NOT NULL AS has_member,created_at,clock_timestamp() AS at FROM clean.flight_snapshots WHERE flight_instance_id=$1 AND horizon=$2 AND prediction_state='PRE_DEPARTURE' LIMIT 2",[receipt.flightInstanceId,receipt.horizon]));
  const at=dbClock(r.at),created=dbClock(r.created_at);
  need(r.id===receipt.snapshotId&&r.flight_instance_id===receipt.flightInstanceId&&r.horizon===receipt.horizon&&r.prediction_state==="PRE_DEPARTURE"&&r.population_query_id===receipt.populationQueryId&&r.fids_response_hash===receipt.sourceResponseSha256&&dbIso(r.selected_t_milestone_utc)===receipt.selectedNativeTUtc&&r.selected_t_version===receipt.selectedTVersion&&dbIso(r.prediction_cutoff_utc)===receipt.cutoffUtc&&r.frame_hash===receipt.frameSha256&&r.config_hash===receipt.configSha256&&r.has_member===true&&created<=at&&at>=clock(receipt.beforeCommitAtUtc)&&
   researchDigest(r.features_json)===receipt.snapshotFeatureSha256&&
-  researchDigest(r.missingness_flags)===receipt.snapshotMissingnessSha256,
+  researchDigest(r.missingness_flags)===receipt.snapshotMissingnessSha256&&
+  researchDigest(r.provenance_json)===receipt.snapshotProvenanceSha256,
   "SNAPSHOT_READBACK_MISMATCH");
  const vector=validateSnapshotFeatureVector(r.features_json,r.missingness_flags);
- return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,...vector,
+ // Verify actual committed source/time/proof commitments. An altered but
+ // internally consistent receipt still cannot claim a future observation,
+ // a missing field with observed provenance or a foreign source family.
+ // This verifies committed provenance, not independent provider authenticity.
+ const p=r.provenance_json,selected=p?.selectedFieldProvenance;
+ need(obj(p)&&p.builderVersion==="uv022-bound-pre-v1"&&
+  p.issuedAtUtc===receipt.issuedAtUtc&&clock(p.issuedAtUtc)<=created&&
+  clock(p.issuedAtUtc)<clock(receipt.cutoffUtc)&&
+  obj(selected)&&exact(selected,FEATURE_NAMES),"SNAPSHOT_PROVENANCE_SHAPE");
+ for(const f of r.features_json){
+  const v=selected[f.name];
+  if(f.value===null){need(v===null,"SNAPSHOT_PROVENANCE_MISSINGNESS");continue;}
+  need(exact(v,["source","sourceVersionSha256","availableAtUtc","selectionSha256"])&&
+   v.source===PRE_FEATURE_SOURCES[f.name]&&sha(v.sourceVersionSha256)&&
+   sha(v.selectionSha256)&&clock(v.availableAtUtc)<=clock(p.issuedAtUtc),
+   "SNAPSHOT_PROVENANCE_AS_OF");
+ }
+ return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,
+  selectedFieldProvenanceReadbackVerified:true,...vector,
   onTimeReadback:created<clock(receipt.cutoffUtc)&&created<clock(receipt.sourceExpiresAtUtc)&&at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
 }
 
