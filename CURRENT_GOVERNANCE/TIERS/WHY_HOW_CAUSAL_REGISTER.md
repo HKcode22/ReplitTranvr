@@ -1000,3 +1000,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W109 / I307/T304 private candidate drift
 
 **WHY (code-confirmed):** protected result validation previously checked aggregate counts and nonenumerable private properties without binding their content to selected retained inputs. **HOW:** reconcile exact canonical digests, development rows and sealed split/approval pins before returning the candidate. No held-out payload returned or scientific acceptance asserted.
+
+
+### December 17 Pacific — I302/T299 follow-up: carrier reference parity in clean PRE selector
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING.** The clean PRE FIDS selector now applies the same frozen uppercase two-to-three-character operating-carrier domain as the canonical Packet B reference policy. A malformed or lower-case carrier becomes locally missing, without blocking otherwise admitted FIDS PRE, manufacturing identifiers, granting long-term source rights, or changing no-replay, cutoff, expiry, or role rules. T299 adds positive and negative no-provider cases. Full source-backed sixteen-feature parity and protected commissioning remain separate OPEN work.

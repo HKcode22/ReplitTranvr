@@ -1075,3 +1075,8 @@ Reuse the current physical candidate mapping and existing native builder; one de
 ### December 17 Pacific — F029/F042/F048 I307/T304 protected P7-1 private candidate reconciliation (S005/S014)
 
 Reuse the existing candidate compiler's representation and exact selected Packet B pins at the protected handoff. No extra database query or alternate dataset store.
+
+
+### December 17 Pacific — I302/T299 follow-up: carrier reference parity in clean PRE selector
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING.** The clean PRE FIDS selector now applies the same frozen uppercase two-to-three-character operating-carrier domain as the canonical Packet B reference policy. A malformed or lower-case carrier becomes locally missing, without blocking otherwise admitted FIDS PRE, manufacturing identifiers, granting long-term source rights, or changing no-replay, cutoff, expiry, or role rules. T299 adds positive and negative no-provider cases. Full source-backed sixteen-feature parity and protected commissioning remain separate OPEN work.

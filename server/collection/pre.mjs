@@ -348,7 +348,7 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // A malformed optional base field remains missing; no extra source read.
   if(!timestampFields.has(field)&&
      (typeof value!=="string"||
-      (field==="origin_icao"||field==="destination_icao"?!/^[A-Z0-9]{4}$/.test(value):
+      (field==="origin_icao"||field==="destination_icao"||field==="operating_carrier"?!referenceValue(field,value):
        value.length<1||value.length>80||!/^[A-Za-z0-9_: .-]+$/.test(value)))){
    diagnostics[field]="SOURCE_VALUE_INVALID";continue;
   }

@@ -1,1 +1,1 @@
-UV022 I307/T304 protected P7-1 private candidate reconciliation. Exact-head offline only.
+UV022 I302/T299 reference-carrier domain parity, positive/negative regression. Exact-head offline only.
