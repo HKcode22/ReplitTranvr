@@ -1,1 +1,1 @@
-UV022 F042/F048/S039: exact-head offline verification of bounded sanitized detached POST authority reference and no-mutation regressions; Node, disposable PG16, authentic production SQL fixtures, complete-main offline. No provider call, production change or paid activation.
+UV022 F048/S019/F015/S040: coordinated exact-head shared worker receipt quarantine and cancellation-safe primary/private/research due-only retention regression; parallel Node, disposable PG16, authentic SQL-contract and complete-main offline. No provider, deployment, production SQL or paid activation.
