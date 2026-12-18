@@ -1682,7 +1682,7 @@ try{
  const independent=await admin.connect();
  try{
   await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
-  const snap=await readClaimedCanonicalSnapshot(independent,committed);assert.equal(snap.snapshotVerified,true);assert.equal(snap.onTimeReadback,true);
+  const snap=await readClaimedCanonicalSnapshot(independent,committed);assert.equal(snap.snapshotVerified,true);assert.equal(snap.onTimeReadback,true);assert.equal(snap.canonicalFeatureSlots,16);assert.equal(snap.observedFeatureSlots+snap.missingFeatureSlots,16);
   const read=await readCanonicalCommittedPre(independent,committed);assert.equal(read.fragmentVerified,true);assert.equal(read.onTimeReadback,true);
   await independent.query("ROLLBACK");
  }finally{independent.release(true);}

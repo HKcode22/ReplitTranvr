@@ -267,6 +267,7 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
  const ok=await readClaimedCanonicalSnapshot(reader(row),receipt);
  assert.equal(ok.status,"COMMITTED_SNAPSHOT_READBACK");
  assert.equal(ok.snapshotVerified,true);assert.equal(ok.onTimeReadback,true);
+ assert.equal(ok.canonicalFeatureSlots,16);assert.equal(ok.observedFeatureSlots,1);assert.equal(ok.missingFeatureSlots,15);
  assert.equal(calls,2,"same existing query: no new database round trip");
  const reordered={...row,features_json:fields.map(x=>({value:x.value,name:x.name})),
   missingness_flags:Object.fromEntries([...Object.entries(missingness)].reverse())};
@@ -279,6 +280,16 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
  ]){
   await assert.rejects(readClaimedCanonicalSnapshot(reader(bad),receipt),
    /UV022_PACKET_B_(SNAPSHOT_READBACK_MISMATCH|NON_JSON)/);
+ }
+ // Matching receipts cannot certify a truncated or semantically wrong vector.
+ for(const [badFields,badMissingness] of [
+  [fields.slice(1),Object.fromEntries(Object.entries(missingness).slice(1))],
+  [fields.map((x,i)=>i===1?{name:fields[0].name,value:null}:x),missingness],
+  [fields,{...missingness,origin_icao:"missing"}],
+  [fields.map((x,i)=>i===0?{...x,value:123}:x),missingness]
+ ]){
+  const badReceipt={...receipt,snapshotFeatureSha256:researchDigest(badFields),snapshotMissingnessSha256:researchDigest(badMissingness)};
+  await assert.rejects(readClaimedCanonicalSnapshot(reader({...row,features_json:badFields,missingness_flags:badMissingness}),badReceipt),/SNAPSHOT_VECTOR_/);
  }
  assert.equal(Object.hasOwn(ok,"features_json"),false);
 });

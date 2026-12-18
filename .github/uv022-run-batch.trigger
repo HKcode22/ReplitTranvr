@@ -1,1 +1,1 @@
-UV022 I302/T299 joint candidate preflight and FIDS domain parity repair. Exact-head offline only.
+UV022 I303/T300 complete canonical operational PRE feature vector. Exact-head offline only.

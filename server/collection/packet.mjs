@@ -3,7 +3,7 @@
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
-import {FEATURE_NAMES,PRE_FEATURE_SOURCES} from "./pre.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES,validOptionalPreValue} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
 const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -407,8 +407,48 @@ export function buildStandaloneConditionalBundle(policy,fragment,association){
 // evidence and restricted writer connection. This function is NOT a
 // substitute for that authentication, does not claim tasks or grant access,
 // and never commits. V0088 holds its existing task fence in this transaction.
+// Exact canonical vector, not merely a self-consistent digest. Missing
+// values are real nulls in all sixteen slots, never absent slots or aliases.
+function validateSnapshotFeatureVector(fields,missingness){
+ canonicalResearchBytes({fields,missingness});
+ need(Array.isArray(fields)&&fields.length===FEATURE_NAMES.length&&
+  exact(missingness,FEATURE_NAMES),"SNAPSHOT_VECTOR_SHAPE");
+ let observed=0;
+ for(let i=0;i<FEATURE_NAMES.length;i++){
+  const name=FEATURE_NAMES[i],f=fields[i];
+  need(exact(f,["name","value"])&&f.name===name,"SNAPSHOT_VECTOR_SHAPE");
+  const v=f.value;
+  need(missingness[name]===(v===null?"missing":null),"SNAPSHOT_VECTOR_MISSINGNESS");
+  if(v===null)continue;
+  let valid;
+  if(name==="origin_icao"||name==="destination_icao")valid=typeof v==="string"&&/^[A-Z0-9]{4}$/.test(v);
+  else if(name==="scheduled_arrival_utc"||name==="provider_revised_departure_utc"){
+   const n=typeof v==="string"?Date.parse(v):NaN;
+   valid=Number.isFinite(n)&&new Date(n).toISOString()===v;
+  }else if(PRE_FEATURE_SOURCES[name]==="AERODATABOX_FIDS")
+   valid=typeof v==="string"&&v.length>=1&&v.length<=80&&/^[A-Za-z0-9_: .-]+$/.test(v);
+  else valid=validOptionalPreValue(name,v);
+  need(valid,"SNAPSHOT_VECTOR_VALUE");
+  observed++;
+ }
+ return {canonicalFeatureSlots:FEATURE_NAMES.length,observedFeatureSlots:observed,missingFeatureSlots:FEATURE_NAMES.length-observed};
+}
 export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,policy,features,separatelyVerifiedFields=[],preparedFragment}){
  need(obj(claim)&&snapshotId(claim.taskId)&&typeof claim.owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(claim.owner)&&typeof claim.generation==="string"&&/^[1-9][0-9]{0,18}$/.test(claim.generation)&&sha(claim.packetSha256)&&obj(scope)&&Object.hasOwn(horizons,scope.horizon),"CLAIM_SCOPE");
+ // Validate all sixteen selected slots and exact as-of source metadata
+ // before any mutating admission function or transaction query.
+ need(Array.isArray(features)&&features.length===FEATURE_NAMES.length&&
+  features.every((f,i)=>obj(f)&&f.featureName===FEATURE_NAMES[i]&&Object.hasOwn(f,"value")&&f.value!==undefined),"SNAPSHOT_VECTOR_SHAPE");
+ const issuedClock=clock(scope.issuedAtUtc);
+ need(features.every(f=>f.value===null?
+  f.source===null&&f.sourceVersion===null&&f.informationAvailableAt===null:
+  f.source===PRE_FEATURE_SOURCES[f.featureName]&&typeof f.sourceVersion==="string"&&f.sourceVersion.length>=5&&
+  f.informationAvailableAt instanceof Date&&Number.isFinite(f.informationAvailableAt.getTime())&&
+  f.informationAvailableAt.getTime()<=issuedClock&&
+  (f.source!=="AERODATABOX_FIDS"||f.sourceVersion===scope.sourceResponseSha256)),"SNAPSHOT_VECTOR_PROVENANCE");
+ const snapshotFeatures=features.map(x=>({name:x.featureName,value:x.value}));
+ const missingness=Object.fromEntries(features.map(x=>[x.featureName,x.value===null?"missing":null]));
+ validateSnapshotFeatureVector(snapshotFeatures,missingness);
  const args=[claim.taskId,claim.owner,claim.generation,claim.packetSha256,scope.manifestSha256,scope.flightInstanceId,scope.horizon,scope.selectedNativeTUtc,scope.cutoffUtc,scope.populationQueryId,scope.sourceResponseSha256,scope.rightsSha256];
  const fenceSql="SELECT clean.phase5_cd_admit_stage14_pre_v39($1::bigint,$2,$3::bigint,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok";
  const fence=async()=>{const r=one(await c.query("WITH admitted AS MATERIALIZED ("+fenceSql+") SELECT ok,clock_timestamp() AS at FROM admitted",args));need(r.ok===true,"CLAIM_FENCE");return dbClock(r.at);};
@@ -429,9 +469,6 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  // committed JSONB on the existing independent PRE readback connection.
  // Canonical digests compare JSON keys independent of PostgreSQL ordering;
  // no raw source value is exposed in an operator receipt or separate table.
- const snapshotFeatures=features.map(x=>({name:x.featureName,value:x.value??null}));
- const missingness=Object.fromEntries(features.map(x=>[x.featureName,
-  x.value===null||x.value===undefined?"missing":null]));
  const snapshotFeatureSha256=researchDigest(snapshotFeatures),
   snapshotMissingnessSha256=researchDigest(missingness);
  const receipt=await persistCanonicalPreInTransaction(c,{policy,scope,features,separatelyVerifiedFields,preparedFragment,insertSnapshot:async client=>{
@@ -456,7 +493,9 @@ export async function readClaimedCanonicalSnapshot(c,receipt){
   researchDigest(r.features_json)===receipt.snapshotFeatureSha256&&
   researchDigest(r.missingness_flags)===receipt.snapshotMissingnessSha256,
   "SNAPSHOT_READBACK_MISMATCH");
- return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,onTimeReadback:at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
+ const vector=validateSnapshotFeatureVector(r.features_json,r.missingness_flags);
+ return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,...vector,
+  onTimeReadback:created<clock(receipt.cutoffUtc)&&created<clock(receipt.sourceExpiresAtUtc)&&at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});
 }
 
 

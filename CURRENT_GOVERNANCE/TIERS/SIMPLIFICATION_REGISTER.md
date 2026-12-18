@@ -1050,3 +1050,8 @@ Reuse existing retained inventory readbacks and candidate compiler; do not dupli
 ### December 17 Pacific — F026/F029/F042 I302/T299 joint reader preflight and native FIDS domain parity (S005/S014)
 
 Reuse existing reader scope and Stage14 value-domain rules, no duplicate selectors or source reads. No new gates for independent valid fields.
+
+
+### December 17 Pacific — F026/F029/F042 I303/T300 complete canonical operational PRE vector readback (S005/S014)
+
+Validate the existing operational vector in the existing writer and readback; no duplicate source read or persistence path. Genuine missingness stays null.

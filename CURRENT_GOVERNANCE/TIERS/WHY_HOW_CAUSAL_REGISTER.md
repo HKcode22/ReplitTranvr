@@ -975,3 +975,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W104 / I302/T299 reader preflight and FIDS domain drift
 
 **WHY (code-confirmed):** joint candidate validated fragment-reader identity after selecting a pool; clean FIDS accepted scalar aliases where Stage14 requires categorical strings. **HOW:** preflight joint login first and align selected field domains without changing source bytes, cutoff, rights or valid sibling observations. Exact-head CI pending.
+
+
+### December 17 Pacific — W105 / I303/T300 canonical vector completeness
+
+**WHY (code-confirmed):** a matching digest could be constructed from an incomplete or semantically invalid snapshot. **HOW:** enforce all sixteen canonical slots and provenance at write preflight and independently validate stored vector and missingness alongside exact digests. Actual live source-backed parity remains unverified.
