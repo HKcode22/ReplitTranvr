@@ -245,6 +245,32 @@ UV022_NATIVE_POST
   exit 0
 fi
 
+
+# Retain the legacy authenticated wire format and restricted archive roles,
+# but use one exact readback after an acknowledged or unknown COMMIT.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-signed-archive-publication" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=server/lib/disruption/phase7PrivateSignedReviewTransport_v39.ts
+  test -f "$DEST/server/collection/review-wake.d.mts"
+  test "$(git -C "$DEST" hash-object "$S")" = 8d674a52688dc52edacf936ac137bd85db76c665
+  node --input-type=module - "$DEST" "$S" <<'UV022_SIGNED_ARCHIVE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2);
+const replace=(s,a,b,n=1)=>{if(s.split(a).length!==n+1)throw Error("EXACT_SIGNED_ARCHIVE_INTEGRATION_DRIFT");return s.split(a).join(b)};
+let s=readFileSync(join(root,path),"utf8");
+s=replace(s,'import {createHash,createPublicKey,verify} from "node:crypto";','import {createHash,createPublicKey,verify} from "node:crypto";\nimport {completeProtectedSignedArchivePublication} from "../../collection/review-wake.mjs";');
+s=replace(s,' await withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("SET LOCAL statement_timeout=\'10000ms\'");',' const publication=await completeProtectedSignedArchivePublication({\n  unknownCommitMessage:"HOLD_P7_PRIVATE_REVIEW_TRANSPORT_UNKNOWN_COMMIT_READ_ONLY_RECONCILE",\n  expected:wire,readbackDriftMessage:"HOLD_P7_PRIVATE_REVIEW_TRANSPORT_INDEPENDENT_READBACK_DRIFT",\n  write:()=>withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("SET LOCAL statement_timeout=\'10000ms\'");');
+s=replace(s,' });\n const recovered=(await readStoredReviews(reader,t,[s])).get(s.scopeSha256);\n if(!recovered||JSON.stringify(recovered)!==JSON.stringify(wire))hold("INDEPENDENT_READBACK_DRIFT");\n return {status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,providerCalls:0 as const,phase6PaidGo:false as const};',' }),readback:async()=>(await readStoredReviews(reader,t,[s])).get(s.scopeSha256)});\n return {status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,commitAcknowledged:publication.commitAcknowledged,providerCalls:0 as const,phase6PaidGo:false as const};');
+s=replace(s,' await withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("SET LOCAL statement_timeout=\'15000ms\'");',' const publication=await completeProtectedSignedArchivePublication({\n  unknownCommitMessage:"HOLD_P7_PRIVATE_REVIEW_TRANSPORT_UNKNOWN_COMMIT_READ_ONLY_RECONCILE",\n  expected:items.map(x=>x.wire),readbackDriftMessage:"HOLD_P7_PRIVATE_REVIEW_TRANSPORT_PRE_BATCH_INDEPENDENT_READBACK_DRIFT",\n  write:()=>withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("SET LOCAL statement_timeout=\'15000ms\'");');
+s=replace(s,' });\n const recovered=await readStoredReviews(reader,t,selectors);\n if(recovered.size!==items.length||items.some(x=>JSON.stringify(recovered.get(x.selector.scopeSha256))!==JSON.stringify(x.wire)))hold("PRE_BATCH_INDEPENDENT_READBACK_DRIFT");\n return {status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,committedCount:items.length,providerCalls:0 as const,phase6PaidGo:false as const};',' }),readback:async()=>{\n  const recovered=await readStoredReviews(reader,t,selectors);\n  if(recovered.size!==items.length)hold("PRE_BATCH_INDEPENDENT_READBACK_DRIFT");\n  return selectors.map(x=>recovered.get(x.scopeSha256));\n }});\n return {status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,commitAcknowledged:publication.commitAcknowledged,committedCount:items.length,providerCalls:0 as const,phase6PaidGo:false as const};');
+writeFileSync(join(root,path),s);
+UV022_SIGNED_ARCHIVE
+  git -C "$DEST" add -- "$S"
+  printf '%s\n' "EXISTING_SIGNED_ARCHIVE_PUBLICATION_CONNECTED_NO_GO"
+  exit 0
+fi
+
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -277,7 +303,7 @@ mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- serve
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then
@@ -304,6 +330,7 @@ bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
 bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
 bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
+bash "$(realpath -- "$0")" --connect-signed-archive-publication "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

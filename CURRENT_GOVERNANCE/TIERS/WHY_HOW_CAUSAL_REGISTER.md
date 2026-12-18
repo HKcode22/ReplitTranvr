@@ -920,3 +920,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W094 / I292/T289 duplicate native settlement storage
 
 **WHY (code-confirmed):** main native signed consumer used a separate legacy transaction after the independently verified review; its storage deadline was research expiry rather than the exact signed review cutoff. **HOW:** preserve the existing verifier and use its authenticated expiry with the already tested shared storage transaction on the staged complete-main path. Existing exact readback may survive the write deadline but cannot create a new original or insert. T289 checks both outcomes; protected commissioning remains open.
+
+
+### December 17 Pacific — W095 / I293/T290 signed archive readback gap
+
+**WHY (code-confirmed):** legacy single and batch publication exited before independent archive readback when COMMIT acknowledgement was lost, even though the restricted reader could establish the exact durable wire. **HOW:** both existing paths call one bounded completion helper with unchanged signed verifier, transaction and recovery fence. Preserve the original unknown state when the independent read is incomplete; never replay an INSERT. T290 covers both positive and negative dispositions.

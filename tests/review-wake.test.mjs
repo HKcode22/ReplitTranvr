@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
+import {createProtectedSignedReviewTick,completeProtectedSignedArchivePublication} from "../server/collection/review-wake.mjs";
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
 import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
 const sig=()=>new AbortController().signal;
@@ -281,4 +281,23 @@ test("I290/T287: duplicate and rejected wire accounting reconciles before and af
  const result=await createProtectedSignedReviewTick({kind:"POST_REVIEW",limit:5,signal:stop.signal,issue:async()=>opaque("POST_REVIEW",items),publish:async()=>{stop.abort();throw Error("attempted ACK unknown")}})();
  assert.equal(result.unverified,2);assert.equal(result.rejected,1);assert.equal(result.unstartedPublications,1);
  assert.equal(result.issued,result.published+result.duplicate+result.rejected+result.unverified+result.unstartedPublications);
+});
+
+test("F042/F048: protected legacy signed archive publication reconciles one unknown COMMIT, never writes twice",async()=>{
+ const expected={payloadBase64:"a",signatureBase64:"b"},unknown=new Error("unknown commit"),drift="archive drift";
+ for(const mode of ["acked","lost-ack-exact","lost-ack-absent","lost-ack-conflict","pre-write-failure","acked-conflict"]){
+  let writes=0,reads=0;
+  const run=()=>completeProtectedSignedArchivePublication({expected,unknownCommitMessage:unknown.message,readbackDriftMessage:drift,
+   write:async()=>{writes++;if(mode.startsWith("lost-ack"))throw unknown;if(mode==="pre-write-failure")throw Error("pre-write failed")},
+   readback:async()=>{reads++;if(mode==="lost-ack-absent")throw Error("absent");if(mode.endsWith("conflict"))return {...expected,signatureBase64:"changed"};return {signatureBase64:"b",payloadBase64:"a"}}
+  });
+  if(mode==="acked"||mode==="lost-ack-exact"){
+   const r=await run();assert.equal(r.independentlyReadBack,true);assert.equal(r.commitAcknowledged,mode==="acked");
+  }else await assert.rejects(run(),mode.startsWith("lost-ack")?/unknown commit/:mode==="pre-write-failure"?/pre-write failed/:/archive drift/);
+  assert.equal(writes,1);assert.equal(reads,mode==="pre-write-failure"?0:1);
+ }
+ const selected=[expected,{...expected,signatureBase64:"c"}];let attempts=0;
+ await assert.rejects(completeProtectedSignedArchivePublication({expected:selected,unknownCommitMessage:unknown.message,readbackDriftMessage:drift,
+  write:async()=>{attempts++;throw unknown},readback:async()=>selected.slice(0,1)}),/unknown commit/);
+ assert.equal(attempts,1);
 });

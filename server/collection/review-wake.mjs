@@ -182,3 +182,22 @@ export function createProtectedSignedReviewTick({kind,issue,publish,limit,signal
   }finally{running=false}
  };
 }
+
+// Existing protected archive publisher: one mutation and one independent
+// exact readback, even when the original COMMIT acknowledgement was lost.
+// The caller retains the signed-format verifier and restricted transaction;
+// no replacement signature, provider request, or second INSERT is allowed.
+export async function completeProtectedSignedArchivePublication({expected,write,readback,unknownCommitMessage,readbackDriftMessage}){
+ need(typeof write==="function"&&typeof readback==="function"&&typeof unknownCommitMessage==="string"&&unknownCommitMessage.length>0&&typeof readbackDriftMessage==="string"&&readbackDriftMessage.length>0,"ARCHIVE_PUBLICATION_SCOPE");
+ const identity=canonicalResearchBytes(expected);
+ let unknown=null;
+ try{await write()}catch(e){
+  if(e?.message!==unknownCommitMessage)throw e;
+  unknown=e;
+ }
+ try{
+  const actual=await readback();
+  if(canonicalResearchBytes(actual)!==identity)throw Error(readbackDriftMessage);
+ }catch(e){throw unknown??e}
+ return Object.freeze({commitAcknowledged:unknown===null,independentlyReadBack:true});
+}

@@ -995,3 +995,8 @@ Distinguish verified, absent and unresolved with the existing read; no new stora
 ### December 17 Pacific — F042/F048 I292/T289 native signed POST settlement integration (S014/S039)
 
 Reuse the existing shared V0116 transaction for native and conditional settlement without a new scheduler, storage, role, signer or format. Preserve the exact signed write deadline and independent readback.
+
+
+### December 17 Pacific — F026/F042/F048 I293/T290 legacy signed archive publication integration (S014/S039)
+
+Reuse one exact signed-publication completion boundary for both existing main publishers; no extra scheduler, storage, signature, actor or write attempt. Retain independent readback and distinguish lost acknowledgement from verified archive presence.
