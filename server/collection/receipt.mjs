@@ -2,6 +2,20 @@
 // Malformed CRITICAL evidence, including outcomes, is a scoped no-replay
 // hold, not silently dropped from an otherwise completed receipt.
 // Only unverifiedStages is optional reviewer telemetry.
+// A hidden diagnostic may be harmless, but hidden critical SOURCE/PRE/POST
+// or retention evidence cannot make an unresolved mutation look completed.
+const criticalWorkerEvidence=new Set([
+ "status","outcomes","non200HttpStatusCounts","recoveredNon200HttpStatusCounts",
+ "dueCount","hardOverdue","foreignHardOverdue","initialHardOverdue",
+ "deadlineEvidenceHold","predeadlineUnproven","deletionStopUnresolved",
+ "executionAdmissionHold","unacknowledgedOutcomes","unverified","rejected",
+ "invalid","memberHeld","conflictingMembers","conflicts","unavailableDays",
+ "heldShards","invalidPacing","verifiedWithoutQueueAck","pendingExactReadback",
+ "pendingReadback","unstartedClaims","unresolvedSelections","unstartedPublications",
+ "rosterRejected","rosterHeldShards","rosterConflictingMembers",
+ "rosterHeldDomains","rosterUnavailableDays","providerCalls","databaseWrites",
+ "selected","processed","verified","removed"
+]);
 export function snapshotWorkerReceipt(value){
  const blank=()=>Object.create(null),invalid=()=>Object.assign(blank(),{
   status:"LANE_RESULT_INVALID_NO_REPLAY"});
@@ -12,7 +26,8 @@ export function snapshotWorkerReceipt(value){
   const ds=Object.getOwnPropertyDescriptors(value),keys=Reflect.ownKeys(ds);
   if(keys.length>128||keys.some(k=>typeof k!=="string"))return invalid();
   for(const key of keys){
-   const d=ds[key];if(!d?.enumerable)continue;
+   const d=ds[key];
+   if(!d?.enumerable){if(criticalWorkerEvidence.has(key))return invalid();continue;}
    if(["__proto__","constructor","prototype"].includes(key))return invalid();
    if(!Object.hasOwn(d,"value")){
     if(key!=="unverifiedStages")return invalid();
@@ -32,7 +47,7 @@ export function snapshotWorkerReceipt(value){
      let bad=false;const copied=blank();
      for(const name of names){
       const v=members[name];
-      if(!v?.enumerable)continue;
+      if(!v?.enumerable){if(!optional)bad=true;continue;}
       if(!Object.hasOwn(v,"value")||
        ["__proto__","constructor","prototype"].includes(name)){
        if(!optional)bad=true;

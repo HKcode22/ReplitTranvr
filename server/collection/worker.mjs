@@ -40,8 +40,9 @@ export function privateRetentionAfterVerifiedPrimary(primary){
 }
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
-export async function retentionTick(port,lane,{limit,maxBatches}){
- if(!["primary","private","research"].includes(lane)||!positive(limit)||!positive(maxBatches))throw Error("INVALID_RETENTION_CONFIG");
+export async function retentionTick(port,lane,{limit,maxBatches,signal}){
+ if(!["primary","private","research"].includes(lane)||!positive(limit)||!positive(maxBatches)||
+    signal!==undefined&&typeof signal?.aborted!=="boolean")throw Error("INVALID_RETENTION_CONFIG");
  let removed=0,batches=0,initialHardOverdue=null;
  const hold=status=>({status,removed,batches,initialHardOverdue});
  async function finish(empty){
@@ -51,6 +52,8 @@ export async function retentionTick(port,lane,{limit,maxBatches}){
   return {...hold(current.dueCount===0?"NO_DUE_WORK":empty?"RETENTION_HOLD":"RETENTION_REMAINS"),dueCount:current.dueCount,hardOverdue:current.hardOverdue};
  }
  for(let i=0;i<maxBatches;i++){
+  // Cancellation prevents the NEXT delete; verify a prior commit before exit.
+  if(signal?.aborted)return batches>0?finish(false):hold("RETENTION_STOPPED");
   let ack;
   try{ack=await port.retireDueOnce(lane,limit)}catch{return hold("UNKNOWN_DELETE_NO_REPLAY")}
   if(!scope(ack,lane)||!nonnegative(ack.removed)||ack.removed>limit||!nonnegative(ack.hardOverdueBefore))return hold("UNKNOWN_DELETE_NO_REPLAY");
@@ -61,6 +64,7 @@ export async function retentionTick(port,lane,{limit,maxBatches}){
   try{receipt=await port.readIndependentReceipt(lane,ack.receiptId)}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
   if(!scope(receipt,lane)||receipt.status!=="VERIFIED_COMMIT"||receipt.receiptId!==ack.receiptId||receipt.removed!==ack.removed||receipt.hardOverdueBefore!==ack.hardOverdueBefore)return hold("UNVERIFIED_DELETE_NO_REPLAY");
   removed+=receipt.removed;batches++;
+  if(signal?.aborted)return finish(false);
  }
  return finish(false);
 }
@@ -124,7 +128,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
 }
 
 export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal,report}){
- return runLaneLoop({tick:()=>retentionTick(port,lane,{limit,maxBatches}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+ return runLaneLoop({tick:()=>retentionTick(port,lane,{limit,maxBatches,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }
 
 // Shared bounded SOURCE/POST dispatch lane. The database orders and excludes
