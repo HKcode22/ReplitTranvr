@@ -929,3 +929,44 @@ test("I311/T308: signed PRE preserves exact source-family missingness counts acr
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,sourceFamilyCoverage:hostile}),"sourceFamilyCoverage"),false);
  assert.equal(calls,0);
 });
+
+test("I327/T324: bounded multi-page PRE counts fully observed source originals independently for T6 and T90",async()=>{
+ const packets=[0,1].map(i=>{const bytes=Buffer.from("full-source-horizon-page-"+i);return {
+  bytes,packetSha256:fixtureSha256(bytes)}});
+ const coverage=Object.fromEntries(Object.entries(PRE_SOURCE_SLOT_COUNTS).map(([k,n])=>[
+  k,{observedSlots:n,missingSlots:0}
+ ]));
+ let selectedPages=0,preserved=0;
+ const queue={
+  claim:async entries=>{
+   selectedPages++;
+   const first=entries[0],h=first.packetSha256===packets[0].packetSha256?"T-6h":"T-90m";
+   return {status:"PRE_CLAIMS_COMMITTED",selected:entries.length,claimed:1,
+    privateClaims:[{taskId:String(911+selectedPages),horizon:h,packetSha256:first.packetSha256}]};
+  },
+  preserve:async()=>{
+   preserved++;
+   return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,
+    canonicalFeatureSlots:16,observedFeatureSlots:16,missingFeatureSlots:0,
+    exactSelectedSourceValueReadback:true,observedReadbackSelectedSlots:16,
+    sourceFamilyCoverage:coverage};
+  }
+ };
+ const tick=createProductionPreTick({queue,pagesPerWake:2,owner:"reviewed-horizon",
+  allowedHorizons:["T-6h","T-90m"],limit:2,leaseSeconds:60,
+  readReviewedEntries:async()=>packets,signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.status,"PRE_TICK_COMPLETE");
+ assert.equal(out.pagesScanned,2);assert.equal(selectedPages,2);assert.equal(preserved,2);
+ assert.equal(out.verified,2);assert.equal(out.allSixteenSourceSlotsObservedAndReadbackRows,2);
+ assert.deepEqual(out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,{
+  "T-24h":0,"T-6h":1,"T-90m":1,UNATTRIBUTED:0});
+ const report=summarizeRuntimeResult("PRE",out);
+ assert.deepEqual({...report.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon},
+  out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon);
+ assert.equal(report.featureCoverageByHorizon["T-6h"].reportedRows,1);
+ assert.equal(report.featureCoverageByHorizon["T-90m"].reportedRows,1);
+ assert.equal(report.sourceFamilyCoverageReportedRows,2);
+ assert.equal(report.releaseReady,undefined);
+ assert.equal(report.actualPhysicalLabelsIndependentlyCertified,undefined);
+});
