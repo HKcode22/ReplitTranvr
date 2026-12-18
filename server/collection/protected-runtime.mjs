@@ -159,6 +159,24 @@ export async function openRoleBoundPreReviewPort({plan,env,actualCodeSha,role,in
 // A readback process has no writer DSN; neither mode needs paid or source
 // credentials. No new scheduler or signature/approval schema is introduced.
 const bundleRoleAliases=Object.freeze({SETTLE:Object.freeze(["BUNDLE_READER","BUNDLE_WRITER"]),RECONCILE_ONLY:Object.freeze(["BUNDLE_READER"]),READ_FRAGMENTS:Object.freeze(["FRAGMENT_READER"]),AUDIT_RETAINED_RESEARCH:Object.freeze(["FRAGMENT_READER","BUNDLE_READER"]),PREPARE_RETAINED_CONDITIONAL_CANDIDATE:Object.freeze(["BUNDLE_READER"]),READ_POST_DRAFTS:Object.freeze(["SOURCE_READ"]),READ_ASSOCIATION_EVIDENCE:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),ISSUE_DETACHED_SETTLEMENT:Object.freeze(["FRAGMENT_READER","SOURCE_READ"]),PUBLISH_DETACHED_SETTLEMENT:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),PUBLISH_DETACHED_POST_ROUTE:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","SOURCE_READ","POST_SCOPED"]),PUBLISH_DETACHED_PRE_ATTESTATION:Object.freeze(["DAY_READER","REVIEW_PUBLISHER"]),ISSUE_DETACHED_SETTLEMENT_SWEEP:Object.freeze(["DAY_READER","SOURCE_READ","FRAGMENT_READER"])});
+// One derived inventory of existing restricted scientific-mode role
+// combinations. It is an operator diagnostic ONLY: matching catalogs do
+// not authenticate source rights, POST physical truth or scientific release.
+// Reuse established issuer/publisher and bundle actor maps, not another
+// privileged role, grant, scheduler or operator-maintained configuration.
+export const protectedScientificRoleAliases=Object.freeze({
+ PRE_REVIEW_PROOF:reviewRoleAliases.proof,
+ PRE_REVIEW_PUBLISH:reviewRoleAliases.publisherBatch,
+ PRE_ATTEST_ISSUE:bundleRoleAliases.ISSUE_DETACHED_PRE_ATTESTATION,
+ PRE_ATTEST_PUBLISH:bundleRoleAliases.PUBLISH_DETACHED_PRE_ATTESTATION,
+ POST_REVIEW_ISSUE:bundleRoleAliases.ISSUE_DETACHED_SETTLEMENT_SWEEP,
+ POST_REVIEW_PUBLISH:bundleRoleAliases.PUBLISH_DETACHED_SETTLEMENT,
+ POST_SETTLE:bundleRoleAliases.SETTLE,
+ POST_RECONCILE:bundleRoleAliases.RECONCILE_ONLY,
+ P7_JOINT_RETAINED_CANDIDATE:bundleRoleAliases.AUDIT_RETAINED_RESEARCH,
+ RESEARCH_RETENTION_VERIFY:Object.freeze(["RESEARCH_EXPIRY_READER"]),
+ RESEARCH_RETENTION_APPLY:Object.freeze(["RESEARCH_EXPIRY_READER","RESEARCH_EXPIRY_WRITER"])
+});
 // The existing protected owner pins the target policy and selected read
 // scope once. A fragment-only QA invocation never requires an outcome
 // reader, and the request cannot choose a different policy or add a role.

@@ -3,7 +3,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
 import {productionActors} from "../server/collection/roles.mjs";
-import {protectedLaneRoleAliases,protectedRoleActorAliases} from "../server/collection/protected-runtime.mjs";
+import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleActorAliases} from "../server/collection/protected-runtime.mjs";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 
 test("C009/S009: actual protected SOURCE/PRE/POST/retention actor map is one immutable operational inventory",()=>{
@@ -39,6 +39,11 @@ test("C009/S009: offline operator inventory lists actual actor bindings without 
  assert.ok(out.modeDependentLanes.includes("PRE_REVIEW"));
  assert.ok(out.modeDependentLanes.includes("WEATHER"));
  assert.ok(out.modeDependentLanes.includes("ADS_B"));
+ assert.deepEqual(out.scientificModeRoleBindings.POST_SETTLE.map(x=>x.alias),
+  protectedScientificRoleAliases.POST_SETTLE);
+ assert.deepEqual(out.scientificModeRoleBindings.P7_JOINT_RETAINED_CANDIDATE.map(x=>x.alias),
+  ["FRAGMENT_READER","BUNDLE_READER"]);
+ assert.equal(out.physicalGateOutSourceIdentityAndRightsNotEstablished,true);
  assert.equal(out.contractCommissioningVerified,false);
  assert.equal(out.roleGrantCreated,false);
  assert.equal(out.liveStartupEnabled,false);
@@ -75,6 +80,14 @@ test("C009/S009/F048: pinned read-only plan audit never opens an unreviewed role
   assert.deepEqual(out.heldAliases,["SOURCE_WRITE"]);
   assert.equal(out.laneRoleReadiness.SOURCE,"ACTOR_NOT_CONFIGURED_OR_HELD");
   assert.equal(out.allCoreRoleCatalogsVerified,false);
+  assert.equal(out.scientificModeRoleReadiness.POST_SETTLE,
+   "ACTOR_NOT_CONFIGURED_OR_HELD");
+  assert.equal(out.scientificModeRoleReadiness.P7_JOINT_RETAINED_CANDIDATE,
+   "ACTOR_NOT_CONFIGURED_OR_HELD");
+  assert.equal(out.scientificModeRoleReadiness.PRE_ATTEST_ISSUE,
+   "ACTOR_NOT_CONFIGURED_OR_HELD");
+  assert.equal(out.actualPhysicalSourceSemanticsAndRightsNotVerified,true);
+  assert.equal(out.livePaidSourceStopBudgetAdmissionNotVerified,true);
   assert.equal(out.roleGrantCreated,false);
   assert.equal(out.providerCalls,0);assert.equal(out.databaseWrites,0);
   assert.equal(out.productionCommissioned,false);
@@ -95,4 +108,20 @@ test("C009/S009/F048: pinned read-only plan audit never opens an unreviewed role
   });
   assert.equal(staleResult.status,2);assert.equal(staleResult.stdout,"");
  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("C009/F026/F042: scientific modes share original immutable role aliases, not new permissions",()=>{
+ for(const [mode,aliases] of Object.entries(protectedScientificRoleAliases)){
+  assert.ok(Object.isFrozen(aliases),mode);
+  assert.equal(aliases.length,new Set(aliases).size,mode);
+  for(const alias of aliases){
+   assert.ok(Object.hasOwn(protectedRoleActorAliases,alias),mode+" "+alias);
+   assert.ok(Object.hasOwn(productionActors,protectedRoleActorAliases[alias]));
+  }
+ }
+ assert.deepEqual(protectedScientificRoleAliases.POST_SETTLE,["BUNDLE_READER","BUNDLE_WRITER"]);
+ assert.deepEqual(protectedScientificRoleAliases.POST_RECONCILE,["BUNDLE_READER"]);
+ assert.deepEqual(protectedScientificRoleAliases.P7_JOINT_RETAINED_CANDIDATE,["FRAGMENT_READER","BUNDLE_READER"]);
+ assert.deepEqual(protectedScientificRoleAliases.RESEARCH_RETENTION_APPLY,
+  ["RESEARCH_EXPIRY_READER","RESEARCH_EXPIRY_WRITER"]);
 });

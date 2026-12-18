@@ -4,7 +4,7 @@ import {readFileSync} from "node:fs";
 import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
-import {protectedLaneRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
+import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 // Derive this from the existing admitted PRE alias binding, not a new
@@ -32,6 +32,10 @@ async function main(){
    actors:Object.keys(productionActors),coreLaneRoleBindings,modeDependentLanes,
    protectedRoleCount:Object.keys(productionActors).length,
    preHorizonActorRequirements:preHorizonAliases,
+   scientificModeRoleBindings:Object.fromEntries(Object.entries(protectedScientificRoleAliases).map(
+    ([mode,aliases])=>[mode,aliases.map(alias=>({alias,
+     actor:protectedRoleActorAliases[alias],existingDatabaseGroup:productionActors[protectedRoleActorAliases[alias]].group}))])),
+   physicalGateOutSourceIdentityAndRightsNotEstablished:true,
    signedPolicyAndFieldProofStillRequired:true,roleGrantCreated:false,
    contractCommissioningVerified:false,liveStartupEnabled:false,
    providerCalls:0,databaseWrites:0}));
@@ -74,11 +78,23 @@ async function main(){
    ([h,aliases])=>[h,aliases.every(alias=>verified.has(alias))?
     "EXISTING_CATALOG_READONLY_MATCH_NOT_SCIENCE_GO":"MISSING_OR_HELD_RESTRICTED_ROLE"]
   ));
+  // Report each real issuer/publisher/settlement/research role group
+  // separately: SOURCE and T6 may be ready while POST or the P7 reader
+  // remains held. The answer never claims actual GO or accepts a missing
+  // optional scientist as a paid SOURCE admission veto.
+  const scientificModeRoleReadiness=Object.fromEntries(
+   Object.entries(protectedScientificRoleAliases).map(([mode,aliases])=>[
+    mode,aliases.every(alias=>verified.has(alias))?
+     "EXISTING_CATALOG_READONLY_MATCH_NO_GO":"ACTOR_NOT_CONFIGURED_OR_HELD"
+   ])
+  );
   console.log(JSON.stringify({
    status:allCore&&allConfigured?"CORE_ACTOR_CATALOG_READONLY_MATCH_NO_GO":"ROLE_CATALOG_PARTIAL_HOLD_NO_GO",
    reviewedCodeSha:actualCodeSha,configuredAliases:Object.keys(plan.roles).length,
    verifiedAliases:[...verified].sort(),heldAliases:held,
-   laneRoleReadiness,preHorizonRoleReadiness,
+   laneRoleReadiness,preHorizonRoleReadiness,scientificModeRoleReadiness,
+   actualPhysicalSourceSemanticsAndRightsNotVerified:true,
+   livePaidSourceStopBudgetAdmissionNotVerified:true,
    allCoreRoleCatalogsVerified:allCore&&allConfigured,
    signedPolicyAndFieldProofStillRequired:true,
    optionalReviewerPublisherModesNotProven:true,
