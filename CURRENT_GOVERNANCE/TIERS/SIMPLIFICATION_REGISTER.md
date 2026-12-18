@@ -1100,3 +1100,8 @@ Extend the current PRE tick and existing safe report, rather than creating a sec
 ### December 18 Pacific — F026/F042/F048 I311/T308 real snapshot source-family readback and bounded operational reporting (S005/S014)
 
 One existing snapshot readback computes canonical five-source coverage, and the existing PRE tick and redacted report count it. Do not create a second source read, storage table or metrics subsystem; tolerate missing optional data without vetoing eligible PRE.
+
+
+### December 18 Pacific — S014 I312/T309 native-T check reused in existing Amendment E cohort
+
+Use one existing gate-out candidate assessor, not another table, reviewer, label engine or cross-horizon dependency. Absent optional comparator horizons remain independent; contradictory *present* evidence prevents numeric cohort qualification.

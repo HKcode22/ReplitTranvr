@@ -1025,3 +1025,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 18 Pacific — W113 / I311/T308 source-family denominator visibility
 
 **WHY:** previous exact-head PRE readback and redacted operational reporting only exposed whole-vector 16-slot counts, obscuring whether coverage came from FIDS or optional NOAA, ADS-B and historical originals. **HOW:** inspect actual immutable committed snapshot values once, derive five known-source-family counts, check all reporting arithmetic, and preserve explicit unreported classifications. Scientific acceptance still requires real original/custody rights and independent review; offline green is not GO.
+
+
+### December 18 Pacific — W114/H114 I312/T309 incompatible native-T candidate mechanism (F029/F042)
+
+**WHY (code-confirmed):** the comparison only examined matching observed physical events and scheduled times, so a pending independent horizon carrying another immutable selected native T was not diagnosed. **HOW:** preserve each independently valid PRE but quarantine numeric cross-horizon gate-out candidate if any present, reviewed horizon disagrees on frozen native T. Exact-head CI pending; actual sources and labels unverified.

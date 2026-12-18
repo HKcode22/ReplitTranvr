@@ -167,11 +167,15 @@ export function reconcileGateOutHorizonCandidates(candidates){
   if(prior){
    if(prior.wire===wire)duplicates++;
    else{verified.delete(h);conflicted.add(h);conflicts++;rejected+=2;}
-  }else verified.set(h,{wire,assessed,actualUtc:o.actualUtc,scheduledUtc:s.utc});
+  }else verified.set(h,{wire,assessed,actualUtc:o.actualUtc,scheduledUtc:s.utc,nativeUtc:p.selectedNativeTUtc});
  }
  const matched=[...verified.values()].filter(x=>x.assessed.status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
  const actuals=new Set(matched.map(x=>x.actualUtc));
  const identityConflict=identities.size>1,physicalConflict=actuals.size>1;
+ // Present reviewed horizons of one operating leg must share the immutable
+ // originally selected native T even when an optional POST is still pending.
+ // Independent PRE remains valid; quarantine cross-horizon numeric claims.
+ const nativeClockConflict=new Set([...verified.values()].map(x=>x.nativeUtc)).size>1;
  // A confirmed cancelled service cannot also have a qualified operated
  // physical event for the same immutable operating leg. Keep the separate
  // cancellation disposition but do not turn either assertion into truth.
@@ -185,18 +189,19 @@ export function reconcileGateOutHorizonCandidates(candidates){
   const v=verified.get(h),status=conflicted.has(h)?"HORIZON_CONFLICT":
    v?v.assessed.status:"NOT_OBSERVED";
   return [h,Object.freeze({status,candidateDelayMinutes:
-   !identityConflict&&!physicalConflict&&!operationConflict&&!originalScheduleConflict&&!conflicted.has(h)&&
+   !identityConflict&&!nativeClockConflict&&!physicalConflict&&!operationConflict&&!originalScheduleConflict&&!conflicted.has(h)&&
     status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE"?v.assessed.candidateDelayMinutes:null})];
  }));
  return Object.freeze({
   status:identityConflict?"OPERATING_LEG_IDENTITY_CONFLICT":
+   nativeClockConflict?"ORIGINAL_NATIVE_T_CROSS_HORIZON_CONFLICT":
    physicalConflict?"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT":
    operationConflict?"PHYSICAL_OPERATION_CROSS_HORIZON_CONFLICT":
    originalScheduleConflict?"ORIGINAL_GATE_OUT_SCHEDULE_CROSS_HORIZON_CONFLICT":
    rejected||conflicts?"PHYSICAL_COHORT_PARTIAL_CANDIDATES_ONLY":
    matched.length?"PHYSICAL_COHORT_CANDIDATES_ONLY":"PHYSICAL_COHORT_UNQUALIFIED",
   observed:candidates.length,reviewed:verified.size,
-  rejected,duplicates,conflicts,identityConflict,physicalConflict,operationConflict,originalScheduleConflict,
+  rejected,duplicates,conflicts,identityConflict,nativeClockConflict,physicalConflict,operationConflict,originalScheduleConflict,
   primary:results["T-6h"],update:results["T-90m"],
   comparator:results["T-24h"],horizonResults:Object.freeze(results),
   physicalGateOutIndependentlyCertified:false,

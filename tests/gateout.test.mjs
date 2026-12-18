@@ -65,3 +65,33 @@ test("F029 I287/T284: cross-horizon cancellation contradicts a matched actual ev
  const pending=structuredClone(t90);Object.assign(pending.outcome,{operation:"UNKNOWN",event:"NO_EVENT",actualUtc:null,firstAvailableAtUtc:null,evidenceSha256:null});
  const independent=reconcileGateOutHorizonCandidates([t6,pending]);assert.equal(independent.primary.candidateDelayMinutes,10);assert.equal(independent.operationConflict,false);
 });
+
+test("F029/Amendment E I312/T309: cross-horizon frozen native-T drift quarantines numeric candidates",()=>{
+ const primary=sample(600000),update=sample(600000);
+ update.horizon="T-90m";update.preIssuedAtUtc=iso(t-5400000-60000);
+ update.originalSourceAvailableAtUtc=iso(t-5400000-120000);
+ const pending=structuredClone(update);
+ Object.assign(pending.outcome,{operation:"UNKNOWN",event:"NO_EVENT",actualUtc:null,firstAvailableAtUtc:null,evidenceSha256:null});
+ const good=reconcileGateOutHorizonCandidates([primary,pending]);
+ assert.equal(good.nativeClockConflict,false);
+ assert.equal(good.primary.candidateDelayMinutes,10);
+ assert.equal(good.update.status,"PENDING_GATE_OUT_EVIDENCE");
+ const shifted=t+10*60000,foreign=structuredClone(pending);
+ foreign.selectedNativeTUtc=iso(shifted);
+ foreign.scheduled.utc=iso(shifted);
+ foreign.preIssuedAtUtc=iso(shifted-5400000-60000);
+ foreign.originalSourceAvailableAtUtc=iso(shifted-5400000-120000);
+ const drift=reconcileGateOutHorizonCandidates([primary,foreign]);
+ assert.equal(drift.status,"ORIGINAL_NATIVE_T_CROSS_HORIZON_CONFLICT");
+ assert.equal(drift.nativeClockConflict,true);
+ assert.equal(drift.primary.status,"MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
+ assert.equal(drift.primary.candidateDelayMinutes,null);
+ assert.equal(drift.update.status,"PENDING_GATE_OUT_EVIDENCE");
+ assert.equal(drift.authorizedTrainingLabels,0);
+ const latest=structuredClone(foreign);latest.outcome=structuredClone(update.outcome);
+ const pair=reconcileGateOutHorizonCandidates([primary,latest]);
+ assert.equal(pair.nativeClockConflict,true);
+ assert.equal(pair.primary.candidateDelayMinutes,null);
+ assert.equal(pair.update.candidateDelayMinutes,null);
+ assert.equal(reconcileGateOutHorizonCandidates([primary]).primary.candidateDelayMinutes,10);
+});

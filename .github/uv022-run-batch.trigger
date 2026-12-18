@@ -1,1 +1,1 @@
-UV022 I311/T308 actual snapshot source family coverage and PG16 contract regression. Exact-head offline only.
+UV022 I312/T309 physical cohort immutable native-T, positive/negative regression. Exact-head offline only.
