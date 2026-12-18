@@ -329,17 +329,21 @@ test("F003/F017/F048: contradictory transport status or HTTP body does not reach
    assert.equal(outcomes,0);assert.equal(writes,0);
   }
  }
- for(const data of [
-  {httpStatus:204,body:Buffer.from("contradictory body")},
-  {httpStatus:429,body:Buffer.alloc(0)},
-  {httpStatus:503,bodyFailure:"AMBIGUOUS_HTTP_BYTES"}
+ for(const [data,expected] of [
+  [{httpStatus:204,body:Buffer.from("ignored no-content body")},"PROVIDER_NO_CONTENT"],
+  [{httpStatus:429,body:Buffer.alloc(0)},"PROVIDER_RATE_LIMIT"],
+  [{httpStatus:503,bodyFailure:"UNTRUSTED_TRANSPORT_METADATA"},"PROVIDER_SERVER_ERROR"]
  ]){
-  const f=fixture();let recorded=0;
+  const f=fixture();let recorded=0,bindings=0;
   f.port.requestOriginalOnce=async claim=>({...claim,...data});
-  f.port.recordOutcomeOnce=async()=>{recorded++;throw Error("cannot record")};
-  assert.equal((await collectOriginalOnce("q1",f.port)).status,
-   "RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY");
-  assert.equal(recorded,0);
+  f.port.recordOutcomeOnce=async(c,o)=>{recorded++;return {...c,status:"COMMITTED",
+   httpStatus:o.httpStatus,classification:o.classification}};
+  f.port.bindOriginalAndEnqueueOnce=async()=>{bindings++;throw Error("no source body on non-200")};
+  const out=await collectOriginalOnce("q1",f.port);
+  assert.equal(out.status,expected);
+  assert.equal(out.originalVerified,false);
+  assert.equal(out.outcomeAcknowledged,true);
+  assert.equal(recorded,1);assert.equal(bindings,0);
  }
  const f=fixture();let persisted=0;
  f.port.requestOriginalOnce=async claim=>({...claim,httpStatus:200,

@@ -64,9 +64,9 @@ export async function collectOriginalOnce(opportunityId,port){
   return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
  const status=response.httpStatus;
  if(status!==200){
-  if(response.body!==undefined&&response.body!==null||
-     response.bodyFailure!==undefined)
-   return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
+  // HTTP status, not an unreviewed body field, determines a known non-200.
+  // In particular 204 is missingness even if a malicious transport exposes
+  // an ignored body; never inspect its contents or attempt source custody.
   const classification=classifySource({reserved:true,httpStatus:status});
   if(!Number.isInteger(status)||status<100||status>599)return {status:"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY",originalVerified:false};
   const observation={httpStatus:status,classification,providerResponseObserved:true,originalVerified:false,scientificPreVerified:false};
