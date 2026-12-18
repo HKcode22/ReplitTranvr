@@ -138,3 +138,41 @@ test("F026/Phase7: bounded PRE reports all-family signed selection readback only
  assert.equal(reported.sourceRightsIndependentlyVerifiedHere,undefined);
  assert.equal(summarizeRuntimeResult("PRE",{...sample,selectedSourceVersionObservedSlots:16}).selectedSourceVersionObservedSlots,undefined);
 });
+
+test("F026/F042/C009: approved exact role plan preflight locates missing operational aliases without DB checkout or secret output",()=>{
+ const git=spawnSync("git",["rev-parse","HEAD"],{encoding:"utf8"});
+ assert.equal(git.status,0);
+ const sha=x=>createHash("sha256").update(x).digest("hex");
+ const plan={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:git.stdout.trim(),
+  roles:{SOURCE_WRITE:{actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",
+   endpointSha256:sha("fixture endpoint"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:false,update:false,delete:false,truncate:false}]}}};
+ const raw=JSON.stringify(plan),dir=mkdtempSync(join(tmpdir(),"uv022-preflight-"));
+ const file=join(dir,"reviewed-role-plan.json");writeFileSync(file,raw,{mode:0o600});
+ try{
+  const args=["scripts/uv022-operator-audit.mjs","--preflight-plan",file,sha(raw)];
+  const env={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",
+   ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+  const absent=spawnSync(process.execPath,args,{encoding:"utf8",env});
+  assert.equal(absent.status,0,absent.stderr);
+  const x=JSON.parse(absent.stdout);
+  assert.equal(x.status,"ROLE_PLAN_PREFLIGHT_NOT_COMMISSIONED_NO_GO");
+  assert.deepEqual(x.missingOrEmptyCredentialAliases,["SOURCE_WRITE"]);
+  assert.equal(x.coreLaneConfiguration.SOURCE,"CONFIG_MISSING_NO_GO");
+  assert.ok(x.missingRoleAliases.includes("BUNDLE_WRITER"));
+  assert.equal(x.roleCatalogQueried,false);
+  assert.equal(x.productionCommissioned,false);
+  assert.equal(x.databaseWrites,0);
+  const available=spawnSync(process.execPath,args,{encoding:"utf8",
+   env:{...env,UV022_TEST_SOURCE_URL:"postgresql://user:do-not-log@test.example.invalid/fake"}});
+  assert.equal(available.status,0,available.stderr);
+  const y=JSON.parse(available.stdout);
+  assert.deepEqual(y.configuredAliases,["SOURCE_WRITE"]);
+  assert.deepEqual(y.missingOrEmptyCredentialAliases,[]);
+  assert.equal(y.roleCatalogQueried,false);
+  assert.ok(!available.stdout.includes("do-not-log"));
+  assert.ok(!available.stdout.includes("postgresql://"));
+  const drift=spawnSync(process.execPath,[...args.slice(0,3),sha("wrong")],{encoding:"utf8",env});
+  assert.equal(drift.status,2);
+  assert.equal(drift.stdout,"");
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

@@ -41,7 +41,7 @@ async function main(){
    providerCalls:0,databaseWrites:0}));
   return;
  }
- if(mode==="--verify-plan"){
+ if(mode==="--verify-plan"||mode==="--preflight-plan"){
   if(process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
   // This mode probes only the SQL catalog/role/TLS read-only contracts of
   // the ALREADY EXISTING actor map. It is neither a native owner nor a GO.
@@ -56,6 +56,32 @@ async function main(){
   }).trim();
   const plan=loadProtectedRolePlan(readFileSync(path),rolePlanSha);
   if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
+  // Before any live restricted-catalog checkout, allow the owner to
+  // distinguish missing existing secret *names* from missing role plans.
+  // Never print URL contents, source material, passwords or SQL grants.
+  // A configured URL is NOT a valid endpoint/role or scientific authority.
+  if(mode==="--preflight-plan"){
+   const present=new Set(Object.entries(plan.roles).filter(([_,role])=>
+    typeof env[role.databaseUrlEnv]==="string"&&env[role.databaseUrlEnv].length>0)
+    .map(([alias])=>alias));
+   const ready=aliases=>aliases.every(alias=>present.has(alias));
+   const core=Object.fromEntries(Object.entries(protectedLaneRoleAliases).map(
+    ([lane,aliases])=>[lane,ready(aliases)?"CONFIGURED_UNVERIFIED_NO_GO":"CONFIG_MISSING_NO_GO"]
+   ));
+   const scientific=Object.fromEntries(Object.entries(protectedScientificRoleAliases).map(
+    ([mode,aliases])=>[mode,ready(aliases)?"CONFIGURED_UNVERIFIED_NO_GO":"CONFIG_MISSING_NO_GO"]
+   ));
+   console.log(JSON.stringify({status:"ROLE_PLAN_PREFLIGHT_NOT_COMMISSIONED_NO_GO",
+    reviewedCodeSha:actualCodeSha,
+    configuredAliases:[...present].sort(),
+    missingOrEmptyCredentialAliases:Object.keys(plan.roles).filter(x=>!present.has(x)).sort(),
+    missingRoleAliases:[...new Set(Object.values({...protectedLaneRoleAliases,...protectedScientificRoleAliases}).flat())].filter(x=>!Object.hasOwn(plan.roles,x)).sort(),
+    coreLaneConfiguration:core,scientificModeConfiguration:scientific,
+    roleCatalogQueried:false,credentialContentsExposed:false,
+    productionCommissioned:false,independentScientificAcceptance:false,
+    providerCalls:0,databaseWrites:0,roleGrantCreated:false}));
+   return;
+  }
   const ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
   const verified=new Set(),held=[];
   try{
