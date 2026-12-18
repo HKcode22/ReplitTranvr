@@ -270,6 +270,51 @@ export function summarizeRuntimeResult(lane,result){
    safe.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon=Object.freeze(rows);
   }
  }catch{/* invalid coverage counts cannot change PRE admission or custody */}
+ // Observe optional-source availability *at T6*, not inferred from a
+ // complete comparator/update or the combined global NOAA/ADS-B totals.
+ // This is a read-only, bounded five-source report that never exposes
+ // packet keys, flight identities or any source field values.
+ try{
+  const raw=result?.t6SourceFamilyCoverage,
+   count=result?.t6SourceFamilyCoverageReportedRows,
+   names=Object.keys(PRE_SOURCE_SLOT_COUNTS),
+   h=safe.featureCoverageByHorizon?.["T-6h"],
+   full=safe.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon?.["T-6h"];
+  if(raw&&h&&safe.sourceFamilyCoverage&&
+   Number.isSafeInteger(full)&&Number.isSafeInteger(count)&&
+   count>=0&&count<=h.reportedRows&&count<=288&&
+   !Array.isArray(raw)&&[Object.prototype,null].includes(Object.getPrototypeOf(raw))){
+   const ds=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(ds),
+    families=Object.create(null);
+   if(keys.length!==names.length||!names.every(k=>keys.includes(k))||
+    full>count)throw Error("T6_SOURCE_FAMILY_ROWS");
+   let observed=0,missing=0;
+   for(const name of names){
+    const d=ds[name],r=d?.value;
+    if(!d?.enumerable||!Object.hasOwn(d,"value")||!r||
+     typeof r!=="object"||Array.isArray(r)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(r))||
+     Reflect.ownKeys(r).length!==2)throw Error("T6_SOURCE_FAMILY_SHAPE");
+    const v=Object.getOwnPropertyDescriptors(r);
+    for(const k of ["observedSlots","missingSlots"])
+     if(!v[k]?.enumerable||!Object.hasOwn(v[k],"value")||
+      !Number.isSafeInteger(v[k].value)||v[k].value<0||
+      v[k].value>count*PRE_SOURCE_SLOT_COUNTS[name]||
+      v[k].value>safe.sourceFamilyCoverage[name][k])
+      throw Error("T6_SOURCE_FAMILY_COUNTS");
+    const o=v.observedSlots.value,m=v.missingSlots.value;
+    if(o+m!==count*PRE_SOURCE_SLOT_COUNTS[name])
+     throw Error("T6_SOURCE_FAMILY_SOURCE_SLOTS");
+    families[name]=Object.freeze({observedSlots:o,missingSlots:m});
+    observed+=o;missing+=m;
+   }
+   if(observed+missing!==16*count||observed>h.observedSlots||
+    missing>h.missingSlots||16*full>observed)
+    throw Error("T6_SOURCE_FAMILY_HORIZON");
+   safe.t6SourceFamilyCoverageReportedRows=count;
+   safe.t6SourceFamilyCoverage=Object.freeze(families);
+  }
+ }catch{/* optional diagnostics cannot veto independently admitted PRE */}
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
  // A review diagnostic is optional, and may be accessor-backed, invalid
  // or forged by a partial peer. Its absence never replaces the real hold.
