@@ -834,15 +834,34 @@ test("F026/F048/S019: invalid private claim slot is a NO_REPLAY hold without ano
 });
 
 
-test("I309/T306: readback vector coverage is distinct from verified PRE and unknown reporting",async()=>{
+test("I310/T307: bounded queue accounts for reported and unreported PRE feature coverage",async()=>{
+ // One durable V0092 claim page admits at most two leases. A synthetic
+ // three-claim fixture would be correctly held before any preservation.
  const success={status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true};
- const results=[{...success,canonicalFeatureSlots:16,observedFeatureSlots:13,missingFeatureSlots:3},
-  {...success,canonicalFeatureSlots:16,observedFeatureSlots:15,missingFeatureSlots:2},success];
- const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:3,selected:3,privateClaims:[1,2,3]}),preserve:async()=>results.shift()};
- const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"fixture",allowedHorizons:["T-6h"],limit:3,leaseSeconds:60,signal:new AbortController().signal});
+ const results=[{...success,canonicalFeatureSlots:16,observedFeatureSlots:13,missingFeatureSlots:3},success];
+ const entries=[1,2].map(n=>{const bytes=Buffer.from("immutable signed selection fixture "+n);return {bytes,packetSha256:fixtureSha256(bytes)}});
+ const claims=[{taskId:"901",horizon:"T-6h",packetSha256:entries[0].packetSha256},{taskId:"902",horizon:"T-90m",packetSha256:entries[1].packetSha256}];
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:claims}),
+  preserve:async()=>results.shift()};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>entries,
+  owner:"fixture",allowedHorizons:["T-6h","T-90m"],limit:2,leaseSeconds:60,signal:new AbortController().signal});
  const out=await tick();
- assert.equal(out.verified,3);assert.equal(out.snapshotVectorVerifiedRows,1);assert.equal(out.snapshotObservedFeatureSlots,13);assert.equal(out.snapshotMissingFeatureSlots,3);assert.equal(out.snapshotVectorUnreportedRows,2);
+ assert.equal(out.status,"PRE_TICK_COMPLETE");assert.equal(out.verified,2);
+ assert.equal(out.snapshotVectorVerifiedRows,1);assert.equal(out.snapshotObservedFeatureSlots,13);
+ assert.equal(out.snapshotMissingFeatureSlots,3);assert.equal(out.snapshotVectorUnreportedRows,1);
+ assert.deepEqual(out.featureCoverageByHorizon["T-6h"],{reportedRows:1,unreportedRows:0,observedSlots:13,missingSlots:3});
+ assert.deepEqual(out.featureCoverageByHorizon["T-90m"],{reportedRows:0,unreportedRows:1,observedSlots:0,missingSlots:0});
  const safe=summarizeRuntimeResult("PRE",out);
- assert.equal(safe.snapshotVectorVerifiedRows,1);assert.equal(safe.snapshotVectorUnreportedRows,2);
+ assert.equal(safe.snapshotVectorVerifiedRows,1);assert.equal(safe.snapshotVectorUnreportedRows,1);
+ assert.deepEqual(safe.featureCoverageByHorizon,out.featureCoverageByHorizon);
+ // Counts cannot be forged by a malformed getter or mismatched denominator.
+ const changed={...out,featureCoverageByHorizon:{...out.featureCoverageByHorizon,
+  "T-6h":{...out.featureCoverageByHorizon["T-6h"],missingSlots:4}}};
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",changed),"featureCoverageByHorizon"),false);
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,snapshotMissingFeatureSlots:4}),"snapshotObservedFeatureSlots"),false);
+ let calls=0;
+ const hostile={...out.featureCoverageByHorizon};
+ Object.defineProperty(hostile,"T-6h",{enumerable:true,get(){calls++;throw Error("forbidden getter")}});
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,featureCoverageByHorizon:hostile}),"featureCoverageByHorizon"),false);
+ assert.equal(calls,0);
 });

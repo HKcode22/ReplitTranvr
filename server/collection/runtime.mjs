@@ -146,6 +146,39 @@ export function summarizeRuntimeResult(lane,result){
    }
   }
  }catch{/* optional telemetry never alters a scientific result */}
+ // Only output split feature coverage if every group is an exact bounded
+ // own-data counter, the respective verified-horizon denominator is known,
+ // and all sums agree with the independently read-back aggregate. Silence
+ // here never changes the PRE scientific status or starts source I/O.
+ try{
+  const h=["T-24h","T-6h","T-90m"],f=["reportedRows","unreportedRows","observedSlots","missingSlots"];
+  const raw=result?.featureCoverageByHorizon,meta=Object.getOwnPropertyDescriptors(raw??{});
+  if(safe.horizonCounts&&coverageKeys.every(k=>Object.hasOwn(safe,k))&&
+   raw&&[Object.prototype,null].includes(Object.getPrototypeOf(raw))&&
+   Reflect.ownKeys(raw).length===h.length&&h.every(k=>meta[k]?.enumerable===true&&Object.hasOwn(meta[k],"value"))){
+   const out={},total={reportedRows:0,unreportedRows:0,observedSlots:0,missingSlots:0};
+   for(const horizon of h){
+    const row=meta[horizon].value;
+    if(!row||![Object.prototype,null].includes(Object.getPrototypeOf(row))||
+     Reflect.ownKeys(row).length!==f.length)throw Error("PRE_COVERAGE_ROW");
+    const ds=Object.getOwnPropertyDescriptors(row),v={};
+    for(const k of f){
+     if(!ds[k]?.enumerable||!Object.hasOwn(ds[k],"value")||
+      !Number.isSafeInteger(ds[k].value)||ds[k].value<0||
+      ds[k].value>(k.endsWith("Slots")?4608:288))throw Error("PRE_COVERAGE_COUNT");
+     v[k]=ds[k].value;total[k]+=v[k];
+    }
+    if(v.reportedRows+v.unreportedRows!==safe.horizonCounts[horizon].verified||
+     v.observedSlots+v.missingSlots!==16*v.reportedRows)throw Error("PRE_COVERAGE_HORIZON");
+    out[horizon]=Object.freeze(v);
+   }
+   if(total.reportedRows>safe.snapshotVectorVerifiedRows||
+    total.unreportedRows>safe.snapshotVectorUnreportedRows||
+    total.observedSlots>safe.snapshotObservedFeatureSlots||
+    total.missingSlots>safe.snapshotMissingFeatureSlots)throw Error("PRE_COVERAGE_AGGREGATE");
+   safe.featureCoverageByHorizon=Object.freeze(out);
+  }
+ }catch{/* optional redacted breakdown never alters the scientific result */}
  if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
  // A review diagnostic is optional, and may be accessor-backed, invalid
  // or forged by a partial peer. Its absence never replaces the real hold.

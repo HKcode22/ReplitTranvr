@@ -1015,3 +1015,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W111 / I309/T306 horizon receipt fixture and missing operational coverage
 
 **WHY (code-confirmed):** combined source fixture lacked mandatory horizon/cutoff pins; operational PRE readback coverage was not forwarded to the existing bounded report. **HOW:** correct fixture scope and reuse actual independent readback slot counts, checking aggregate arithmetic without changing admission. Exact-head CI pending.
+
+
+### December 17 Pacific — W112 / I310/T307 precise bounded-roster fixture correction
+
+**WHY (from exact-head CI):** two failures shared one new test asserting three verified PRE members from a one-page claim that is contractually capped at two and supplied no signed packets. **HOW:** use two distinct pinned fixture packets and leases; add independently reconciled per-horizon coverage counters with total bounds. Do not weaken the production concurrency limit. Exact-head CI pending.

@@ -1,1 +1,1 @@
-UV022 I309/T306 horizon fixture repair and operational vector coverage. Exact-head offline only.
+UV022 I310/T307 bounded PRE claim fixture and per-horizon feature coverage. Exact-head offline only.

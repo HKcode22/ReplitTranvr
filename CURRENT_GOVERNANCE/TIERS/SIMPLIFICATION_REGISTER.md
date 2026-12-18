@@ -1090,3 +1090,8 @@ Reuse one selected-value domain rather than maintaining separate selector and wr
 ### December 17 Pacific — F026/F042/F048 I309/T306 exact horizon fixture repair and operational vector coverage (S005/S014)
 
 Reuse the existing independently verified snapshot and report path; no duplicate read, measurement store or scheduler. Preserve genuine missingness and the scientific result when optional reporting is unavailable.
+
+
+### December 17 Pacific — I310/T307 PRE bounded claim fixture + per-horizon scientific feature coverage (F026/F048, S005/S014)
+
+Extend the current PRE tick and existing safe report, rather than creating a second metrics table, reader, or role. Enforce V0092 two-claim bound rather than weakening production admission to satisfy a test.

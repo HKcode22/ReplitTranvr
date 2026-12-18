@@ -551,6 +551,11 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     snapshotVectorVerifiedRows=0,snapshotObservedFeatureSlots=0,snapshotMissingFeatureSlots=0;const outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
+   // Derived solely from the existing independent snapshot readback. This
+   // is bounded horizon-level telemetry, not a new grant or per-flight log.
+   const featureCoverageByHorizon=Object.fromEntries(horizons.map(h=>[h,{
+    reportedRows:0,unreportedRows:0,observedSlots:0,missingSlots:0
+   }]));
    for(const claim of privateClaims){
     const horizon=claimHorizons.get(claim);
     if(horizon!==undefined&&horizon!==null)horizonCounts[horizon].claimed++;
@@ -578,8 +583,16 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     if(r.scientificPreVerified===true){
      // Readback slot counts are aggregate operational coverage, not proof
      // of long-term rights, full source-backed parity or eligible labels.
-     if(r.canonicalFeatureSlots===16&&int(r.observedFeatureSlots,0,16)&&int(r.missingFeatureSlots,0,16)&&r.observedFeatureSlots+r.missingFeatureSlots===16){
+     const validVector=r.canonicalFeatureSlots===16&&int(r.observedFeatureSlots,0,16)&&
+      int(r.missingFeatureSlots,0,16)&&r.observedFeatureSlots+r.missingFeatureSlots===16;
+     if(validVector){
       snapshotVectorVerifiedRows++;snapshotObservedFeatureSlots+=r.observedFeatureSlots;snapshotMissingFeatureSlots+=r.missingFeatureSlots;
+     }
+     if(Object.hasOwn(featureCoverageByHorizon,horizon)){
+      const bucket=featureCoverageByHorizon[horizon];
+      if(validVector){
+       bucket.reportedRows++;bucket.observedSlots+=r.observedFeatureSlots;bucket.missingSlots+=r.missingFeatureSlots;
+      }else bucket.unreportedRows++;
      }
      if(r.optionalSupplementalReaderUnavailable===1)optionalSupplementalReaderUnavailable++;
      // A source count is diagnostic, not a new authorization or a reason
@@ -598,7 +611,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
    return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
-    horizonCounts};
+    horizonCounts,featureCoverageByHorizon};
   }finally{/* Every queue operation owns its own DB transaction. */}
  };
  return async()=>{
@@ -613,6 +626,9 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     rejected:0,conflictingMembers:0,
     unstartedClaims:0},outcomes={},pageStatuses={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
+   const featureCoverageByHorizon=Object.fromEntries(horizons.map(h=>[h,{
+    reportedRows:0,unreportedRows:0,observedSlots:0,missingSlots:0
+   }]));
    let pagesScanned=0,firstHold=null,mutationUncertain=false;
    for(let i=0;i<pagesPerWake&&!signal.aborted;i++){
     const r=await onePage(seen);pagesScanned++;
@@ -621,9 +637,14 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     for(const k of Object.keys(totals))if(Number.isSafeInteger(r[k])&&r[k]>=0)totals[k]+=r[k];
     for(const [k,v] of Object.entries(r.outcomes??{}))
      if(validWorkerStatus(k)&&Number.isSafeInteger(v)&&v>=0)outcomes[k]=(outcomes[k]??0)+v;
-    for(const h of horizons)for(const k of Object.keys(horizonCounts[h]))
-     if(Number.isSafeInteger(r.horizonCounts?.[h]?.[k])&&r.horizonCounts[h][k]>=0)
-      horizonCounts[h][k]+=r.horizonCounts[h][k];
+    for(const h of horizons){
+     for(const k of Object.keys(horizonCounts[h]))
+      if(Number.isSafeInteger(r.horizonCounts?.[h]?.[k])&&r.horizonCounts[h][k]>=0)
+       horizonCounts[h][k]+=r.horizonCounts[h][k];
+     for(const k of Object.keys(featureCoverageByHorizon[h]))
+      if(Number.isSafeInteger(r.featureCoverageByHorizon?.[h]?.[k])&&r.featureCoverageByHorizon[h][k]>=0)
+       featureCoverageByHorizon[h][k]+=r.featureCoverageByHorizon[h][k];
+    }
     if(r.status!=="NO_DUE_WORK"&&r.status!=="PRE_TICK_COMPLETE"&&!firstHold)firstHold=r.status;
     // A lost one-use claim/write ACK must never be followed by a second
     // selection of possibly identical signed packets in the same wake.
@@ -648,7 +669,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE":
     firstHold??(signal.aborted?"PRE_STOPPED":"NO_DUE_WORK"),
     ...totals,outcomes,providerCalls:0,pagesScanned,
-    horizonCounts,pageStatuses});
+    horizonCounts,featureCoverageByHorizon,pageStatuses});
   }finally{active=false}
  };
 }
