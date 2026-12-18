@@ -940,3 +940,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W098 / I296/T293 historical receipt-to-store integration
 
 **WHY (code-confirmed):** existing UV022 history compiler authenticates reviewed receipt bytes, but the bitemporal store read is not connected to its aggregate readback; the original main reader exposes an explicit executor. **HOW:** connect the original as-of query to an optional independent reviewed receipt comparator, retain true missingness and bounded failures by family, and keep independently reviewed tail-chain evidence separate. T293 exercises value, provenance and clock drift, outage and native read arguments. No new rights or production role.
+
+
+### December 17 Pacific — W099 / I297/T294 independent standalone PRE proof handoff
+
+**WHY (code-confirmed):** the protected standalone issuer suppressed all optional values even after the detached reader gained exact signed-field reconstruction. Its non-standalone reader also requested all optional fields before checking the signed authority wire. **HOW:** authenticate the exact authority before source access, select its optional fields only, and use the existing configured supplemental reader to produce stable signed prepared fragments. The writer and detached verifier retain exact prepared-byte checks. Issue-relative ADS-B age stays missing in prepared proofs; immutable packet drift is a member-local hold, not a retry or substitution.

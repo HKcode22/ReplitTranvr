@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {compareP6ConditionalReviewTiming,conditionalReviewTimingPreimage,previewP6ConditionalReviewTimingTransition} from "../scripts/uv022-conditional-review-timing-preview.mjs";
 import {bindConditionalReviewTiming,conditionalReviewFloorMs} from "../server/collection/policy.mjs";
-import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch} from "../server/collection/review.mjs";
+import {createPreReviewIssuer,createProductionPreReviewer,issueReviewedPreProofBatch,selectReviewedSupplementalReadFields} from "../server/collection/review.mjs";
 import {createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreReviewPublisher} from "../server/collection/signed-day.mjs";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {reconstructDetachedPreFragment} from "../server/collection/pre-attestation.mjs";
@@ -265,4 +265,37 @@ test("I288/T285: PRE issuer, writer and attestation use the same isolated option
  Object.defineProperty(rows,"0",{enumerable:true,get(){invoked++;throw Error("bad optional peer")}});
  Object.defineProperty(rows,"filter",{get(){invoked++;throw Error("no filter")}});
  const r=shared(rows,["airport_congestion_1h"]);assert.equal(r.receipts.length,1);assert.equal(r.receipts[0].value,0);assert.equal(r.unavailable,1);assert.equal(invoked,0);
+});
+
+test("I297/T294: genuine independently signed stable supplemental standalone proof survives writer and detached reconstruction",async()=>{
+ const {selectProofBoundPreMaterial}=await import("../server/collection/pre-queue.mjs");
+ const f=fixture({conditional:true}),at=Date.parse(f.scope.issuedAtUtc);
+ const wind={featureName:"origin_metar_wind_kt",value:12,source:"NOAA_METAR",sourceVersion:"verified-weather-original",informationAvailableAt:new Date(at-30000)};
+ const age={featureName:"prior_aircraft_adsb_position_age_seconds",value:30,source:"ADSB_LOL",sourceVersion:"verified-adsb-position",informationAvailableAt:new Date(at-30000)};
+ const signed=(v)=>{const d=f.config.policy.dispositions.find(x=>x.field===v.featureName);return {field:v.featureName,disposition:d.disposition,purpose:d.disposition==="PURPOSE_BOUND_REFERENCE_LANE"?"identify":"independent_research",fieldReviewSha256:d.reviewSha256,selectedFeatureSha256:selectedPreFeatureDigest(v),durableEvidenceSha256:h("independent "+v.featureName),durableReadAtUtc:iso(at-20000)}};
+ const wire=f.wire({...f.receipt,fields:[...f.receipt.fields,signed(wind),signed(age)]});
+ const all=[...f.features.filter(x=>x.featureName!==wind.featureName),wind,age];
+ const material={...f.material,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:all})};
+ const readFields=allowPreparedSupplemental=>selectReviewedSupplementalReadFields({permit:f.permit,policySha256:f.config.policySha256,authorityWire:wire,authorityKey:f.authority.publicKey,allowPreparedSupplemental});
+ assert.deepEqual(readFields(false),[]);
+ assert.deepEqual(readFields(true),[wind.featureName]);
+ const signedProof=createPreReviewIssuer({...f.config,allowPreparedSupplemental:true})({permit:f.permit,material,authorityWire:wire});
+ const proof=f.verify({permit:f.permit,wire:signedProof,policy:f.compiled});
+ assert.deepEqual(proof.reviewedSupplementalFields,[wind.featureName]);
+ const stable=all.map(x=>x===age?{featureName:age.featureName,value:null,source:null,sourceVersion:null,informationAvailableAt:null}:x);
+ const now=iso(at+1000),prepared={...f.material,observedAtUtc:now,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:stable})};
+ const written=selectProofBoundPreMaterial({prepared,proof,claim:f.scope,issuedAtUtc:now,optionalReceived:true,policy:f.compiled});
+ assert.equal(written.material.features.find(x=>x.featureName===wind.featureName).value,12);
+ const attestation=reconstructDetachedPreFragment({proof,packetPolicy:f.compiled,material:prepared});
+ assert.equal(attestation.draft.packetSha256,written.verifiedFields.preparedFragment.packetSha256);
+ assert.equal(attestation.draft.packet.rows[0].featureBuckets.wind_band,1);
+ const changed={...prepared,buildAt:stamp=>({scope:{...f.scope,issuedAtUtc:stamp},features:stable.map(x=>x===wind?{...wind,value:13}:x)})};
+ assert.throws(()=>selectProofBoundPreMaterial({prepared:changed,proof,claim:f.scope,issuedAtUtc:now,optionalReceived:true,policy:f.compiled}),/PREPARED_FRAGMENT_DRIFT/);
+ assert.throws(()=>reconstructDetachedPreFragment({proof,packetPolicy:f.compiled,material:changed}),/SELECTED_VALUE_DRIFT/);
+});
+test("I297/T294: invalid lane authority cannot reach optional or original reads even with a configured source",async()=>{
+ const f=fixture();let optional=0,original=0;
+ const review=createProductionPreReviewer({...f.config,sourcePool:{connect:async()=>{original++;throw Error("not allowed")}},sourceReadTrust:{manifestSha256:f.permit.manifestSha256,rightsSha256:f.permit.expectedReviewedSourceRightsSha256},signal:new AbortController().signal,assertCommissioned:async()=>true,readExactSignedLaneReceipt:async()=>f.wire(f.receipt,f.reviewer.privateKey),readReviewedSupplemental:async()=>{optional++;return []}});
+ await assert.rejects(review(f.permit),/AUTHORITY_SIGNATURE/);
+ assert.deepEqual([optional,original],[0,0]);
 });

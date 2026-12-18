@@ -29,7 +29,7 @@ const fieldKeys=["field","disposition","purpose","fieldReviewSha256","selectedFe
 // Shared digest-only receipt authentication for both the private archive and
 // actual proof issuance. Storage metadata is checked by the archive; actual
 // selected features and source identity are checked by the issuer.
-export function authenticatePreLaneReceipt({permit,policySha256,authorityWire,authorityKey,now}){
+function inspectPreLaneReceipt({permit,policySha256,authorityWire,authorityKey}){
  const p=permit;
  need(exact(authorityWire,["payloadBase64","signatureBase64"]),"WIRE");
  const bytes=decode(authorityWire.payloadBase64,20000),signature=decode(authorityWire.signatureBase64,64);
@@ -37,14 +37,29 @@ export function authenticatePreLaneReceipt({permit,policySha256,authorityWire,au
  const r=JSON.parse(bytes.toString("utf8"));
  need(exact(r,receiptKeys)&&r.schema==="v39.phase7.independent-pre-lane-readback.v1"&&[r.manifestSha256,r.rightsSha256,r.policySha256,r.permitSha256].every(sha)&&r.manifestSha256===p.manifestSha256&&r.rightsSha256===p.expectedReviewedSourceRightsSha256&&r.policySha256===policySha256&&r.permitSha256===researchDigest(p)&&Array.isArray(r.fields)&&r.fields.length<=16&&new Set(r.fields.map(f=>f?.field)).size===r.fields.length,"RECEIPT_BINDING");
  const reviewed=clock(r.reviewedAtUtc),valid=clock(r.validUntilUtc),expiry=clock(r.sourceExpiresAtUtc);
- need(Number.isSafeInteger(now)&&reviewed<=now&&now<valid&&valid<=expiry&&valid-reviewed<=86400000,"RECEIPT_CLOCK");
+ need(reviewed<valid&&valid<=expiry&&valid-reviewed<=86400000,"RECEIPT_CLOCK");
  for(const e of r.fields)need(exact(e,fieldKeys)&&FEATURE_NAMES.includes(e.field)&&[e.fieldReviewSha256,e.selectedFeatureSha256,e.durableEvidenceSha256].every(sha)&&evidencePurpose(e)&&clock(e.durableReadAtUtc)<=reviewed,"FIELD_EVIDENCE");
  return {receipt:r,bytes,signature,reviewed,valid,expiry};
+}
+export function authenticatePreLaneReceipt({now,...input}){
+ const inspected=inspectPreLaneReceipt(input);
+ need(Number.isSafeInteger(now)&&inspected.reviewed<=now&&now<inspected.valid,"RECEIPT_CLOCK");
+ return inspected;
+}
+// Prepared standalone packets are immutable across separate issuer, writer
+// and attestation clocks. Position age is calculated at actual issue and
+// cannot be reused at a different clock. Stable signed fields can be
+// reconstructed; stale or changed evidence must still fail exact readback.
+const preparedSupplementalField=f=>optionalField(f)&&f!=="prior_aircraft_adsb_position_age_seconds";
+export function selectReviewedSupplementalReadFields({permit,policySha256,authorityWire,authorityKey,allowPreparedSupplemental=false}){
+ const {receipt:r}=inspectPreLaneReceipt({permit,policySha256,authorityWire,authorityKey});
+ if(fixedStandalone(permit)&&!allowPreparedSupplemental)return [];
+ return FEATURE_NAMES.filter(f=>optionalField(f)&&(!fixedStandalone(permit)||preparedSupplementalField(f))&&r.fields.some(e=>e.field===f));
 }
 // The two independent signing identities must also be distinct from the
 // existing day/query/later/POST reviewer identities. The caller supplies
 // independently pinned configuration, never provider-derived pins.
-export function createPreReviewIssuer({policy:input,policySha256,timingPolicyBytes,timingPolicySha256,authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,prospectiveConditionalReview,activeDailyPolicySha256,conditionalProtocolSha256}){
+export function createPreReviewIssuer({policy:input,policySha256,timingPolicyBytes,timingPolicySha256,authorityPublicKeyPem,authorityFingerprintSha256,proofSigningKey,proofReviewerFingerprintSha256,forbiddenSignerFingerprints,prospectiveConditionalReview,activeDailyPolicySha256,conditionalProtocolSha256,allowPreparedSupplemental=false}){
  const policy=loadPacketBPolicy(input,policySha256),timing=loadTimingPolicy(timingPolicyBytes,timingPolicySha256);
  need(policy.review.manifestSha256===timing.manifestSha256&&policy.dispositions.every(x=>x.disposition!=="LONG_TERM_RIGHTS_REQUIRED"),"POLICY_SCOPE");
  need(typeof authorityPublicKeyPem==="string"&&authorityPublicKeyPem.startsWith("-----BEGIN PUBLIC KEY-----")&&authorityPublicKeyPem.length<=4096&&sha(authorityFingerprintSha256)&&sha(proofReviewerFingerprintSha256)&&Array.isArray(forbiddenSignerFingerprints)&&forbiddenSignerFingerprints.length===4&&forbiddenSignerFingerprints.every(sha)&&new Set(forbiddenSignerFingerprints).size===4,"SIGNER_SCOPE");
@@ -73,8 +88,8 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
   need(reviewed<=now&&now<valid&&cutoff<=valid&&valid<=expiry&&valid-reviewed<=86400000&&cutoff-now<=86400000,"RECEIPT_CLOCK");
   // Base reference/exact evidence is mandatory. Optional observations
   // survive individually only when the signed receipt matches their bytes.
-  // Keep standalone T6 base-bound until its detached attestation can
-  // reconstruct the same supplemental evidence independently.
+  // A commissioned supplemental reader may supply stable standalone fields.
+  // Exact prepared bytes remain binding across writer and detached reader.
   const base=features.filter(f=>!optionalField(f.featureName)&&f.value!==null&&f.value!==undefined&&dispositions.get(f.featureName).disposition!=="REVIEWED_DERIVED_BUCKET");
   const baseEvidence=r.fields.filter(e=>!optionalField(e.field));
   need(base.length===baseEvidence.length&&base.every(f=>baseEvidence.some(e=>e.field===f.featureName)),"COMPLETE_SEPARATE_EVIDENCE");
@@ -88,7 +103,7 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
   const selectedEvidence=[...baseEvidence];
   features=features.map(f=>{
    if(!optionalField(f.featureName)||f.value===null||f.value===undefined)return f;
-   if(fixedStandalone(p))return missingFeature(f);
+   if(fixedStandalone(p)&&(!allowPreparedSupplemental||!preparedSupplementalField(f.featureName)))return missingFeature(f);
    const e=r.fields.find(x=>x.field===f.featureName);
    try{
     if(e&&f.source===PRE_FEATURE_SOURCES[f.featureName]&&matches(e,f)){
@@ -118,8 +133,13 @@ export function createPreReviewIssuer({policy:input,policySha256,timingPolicyByt
 // or paid role, no caller-supplied scientific material, no publication.
 export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,assertCommissioned,readExactSignedLaneReceipt,readReviewedSupplemental,reviewedSupplementalSources,...config}){
  need(typeof sourcePool?.connect==="function"&&typeof signal?.aborted==="boolean"&&typeof assertCommissioned==="function"&&typeof readExactSignedLaneReceipt==="function"&&sourceReadTrust?.manifestSha256===config.policy?.review?.manifestSha256&&sourceReadTrust?.rightsSha256===config.policy?.review?.rightsSha256,"PRODUCTION_SCOPE");
- const trust=structuredClone(sourceReadTrust),issue=createPreReviewIssuer({...config,conditionalProtocolSha256:trust.conditionalProtocolSha256});
+ const trust=structuredClone(sourceReadTrust);
  let supplementalReader;try{supplementalReader=bindReviewedPreSupplementalConnection({readReviewedSupplemental,reviewedSupplementalSources})}catch{/* Optional configuration cannot veto base review. */}
+ // Existing owner commissioning and configured independent reader are
+ // required. No new signing authority, source request or policy override.
+ const allowPreparedSupplemental=typeof supplementalReader==="function";
+ const issue=createPreReviewIssuer({...config,conditionalProtocolSha256:trust.conditionalProtocolSha256,allowPreparedSupplemental});
+ const authorityKey=createPublicKey(config.authorityPublicKeyPem);
  return async (permit,reviewNotAfterMs=null)=>{
   need(reviewNotAfterMs===null||Number.isSafeInteger(reviewNotAfterMs)&&reviewNotAfterMs>0,"PRODUCTION_ROSTER_FENCE");
   const p=structuredClone(permit);
@@ -127,15 +147,19 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   const authorityWire=await readExactSignedLaneReceipt(structuredClone(p));
   if(signal.aborted)return Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0});
   if(await assertCommissioned()!==true||signal.aborted)return Object.freeze({status:"PRE_REVIEW_HOLD",issued:0});
+  // Authenticate exact authority bytes BEFORE optional source access.
+  // The actual DB clock is checked again by the issuer after original read.
+  const wanted=selectReviewedSupplementalReadFields({permit:p,policySha256:config.policySha256,
+   authorityWire,authorityKey,allowPreparedSupplemental});
   const {readProductionPreReviewMaterial}=await import("./production.mjs");
   let supplemental=[];
-  if(supplementalReader&&!fixedStandalone(p)){
+  if(supplementalReader&&wanted.length){
    try{
     const claim=Object.freeze({flightInstanceId:p.flightInstanceId,selectedNativeTUtc:p.selectedTNativeUtc,
      manifestSha256:p.manifestSha256,rightsSha256:p.expectedReviewedSourceRightsSha256,horizon:p.horizon,
      cutoffUtc:new Date(clock(p.selectedTNativeUtc)-offsets[p.horizon]).toISOString()});
-    const values=await supplementalReader({claim,permit:structuredClone(p),fieldNames:FEATURE_NAMES.filter(optionalField),signal});
-    supplemental=captureReviewedPreSupplementalRows(values,FEATURE_NAMES.filter(optionalField)).receipts;
+    const values=await supplementalReader({claim,permit:structuredClone(p),fieldNames:wanted,signal});
+    supplemental=captureReviewedPreSupplementalRows(values,wanted).receipts;
    }catch{/* A read-only optional outage does not suppress base review. */}
   }
   if(signal.aborted)return Object.freeze({status:"PRE_REVIEW_STOPPED",issued:0});

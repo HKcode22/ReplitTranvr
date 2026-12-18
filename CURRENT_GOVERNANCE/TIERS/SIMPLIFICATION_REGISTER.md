@@ -1015,3 +1015,8 @@ Reuse the same original custody read adapter in the disposable test and the exis
 ### December 17 Pacific — F026/F048 I296/T293 existing bitemporal historical readback (S005/S014)
 
 Reuse the original as-of store query and one existing supplemental callback. No additional database, table, writer, scheduler, acquisition or generic tail-value substitution. Independent review and support evidence still required.
+
+
+### December 17 Pacific — F026/F027/F042 I297/T294 protected standalone PRE supplemental proof (S005/S014)
+
+Reuse the current protected issuer, existing supplemental reader, current writer proof selection and detached attestation. No additional signed schema, provider, worker, scheduler, database or clock substitution. Existing independent approval and commissioning still control.
