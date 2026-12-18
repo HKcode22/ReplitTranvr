@@ -20,7 +20,13 @@ expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('a',
 expect "$(source_call "SELECT count(*) FROM uv022_test.read_due_supplemental_original('free-supp','NOAA_METAR')")" 0
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('d',64))->>'status'")" ADMITTED_ONE_GET
 expect "$(source_call "SELECT uv022_test.claim_supplemental_original(repeat('a',64))->>'status'")" HOLD_NO_REPLAY
-expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),convert_to('[{"icaoId":"WSSS"}]','UTF8'),encode(sha256(convert_to('[{"icaoId":"WSSS"}]','UTF8')),'hex'),clock_timestamp())")" COMMITTED
+# Compare the actual database claim at the JS transport precision. The
+# immediately preceding millisecond and a future fetch remain invalid.
+claim_ms="$(admin "SELECT date_trunc('milliseconds',claimed_at)::text FROM uv022_test.supplemental_plan WHERE request_sha256=repeat('a',64)")"
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),decode('6162','hex'),encode(sha256(decode('6162','hex')),'hex'),'$claim_ms'::timestamptz-interval '1 millisecond')")" HOLD_CUSTODY
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),decode('6162','hex'),encode(sha256(decode('6162','hex')),'hex'),clock_timestamp()+interval '1 second')")" HOLD_CUSTODY
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),decode('6162','hex'),encode(sha256(decode('6162','hex')),'hex'),NULL)")" HOLD_CUSTODY
+expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('a',64),convert_to('[{"icaoId":"WSSS"}]','UTF8'),encode(sha256(convert_to('[{"icaoId":"WSSS"}]','UTF8')),'hex'),'$claim_ms'::timestamptz)")" COMMITTED
 expect "$(source_call "SELECT uv022_test.store_supplemental_original(repeat('d',64),convert_to('{"ac":[],"total":0,"now":1797500000000}','UTF8'),encode(sha256(convert_to('{"ac":[],"total":0,"now":1797500000000}','UTF8')),'hex'),clock_timestamp())")" COMMITTED
 expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('a',64))")" 1
 expect "$(reader_call "SELECT count(*) FROM uv022_test.read_supplemental_original(repeat('d',64))")" 1

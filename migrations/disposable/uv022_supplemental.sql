@@ -122,7 +122,11 @@ BEGIN
  IF EXISTS(SELECT 1 FROM uv022_test.supplemental_original WHERE request_sha256=p_sha)
  THEN RETURN 'HOLD_NO_REPLAY'; END IF;
  IF stop OR NOT p.fixture_reviewed OR at_clock>=p.hard_deadline_at OR
-    p_fetched<p.claimed_at OR p_fetched>at_clock OR p_body IS NULL OR
+    -- Source adapters serialize fetch time to milliseconds. Compare its
+    -- lower bound at the same precision, retaining the exact DB claim,
+    -- exact upper bound, and independently read durable availability.
+    p_fetched IS NULL OR p_fetched<date_trunc('milliseconds',p.claimed_at)
+    OR p_fetched>at_clock OR p_body IS NULL OR
     octet_length(p_body) NOT BETWEEN 2 AND 1000000 OR p_hash IS NULL OR
     p_hash !~ '^[a-f0-9]{64}$' OR encode(sha256(p_body),'hex')<>p_hash
  THEN RETURN 'HOLD_CUSTODY'; END IF;

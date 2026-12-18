@@ -1030,3 +1030,8 @@ Reuse the existing NOAA source worker, station-specific independent receipt read
 ### December 17 Pacific — F029/F042 I299/T296 physical gate-out candidate-to-continuous-target handoff (S005/S014)
 
 Reuse the existing physical assessor and continuous target builder; no duplicate target schema, database, acquisition, scheduler, signer or deployment. Preserve exact signed negative delay and missingness without source-shaped long-lived output.
+
+
+### December 17 Pacific — F026/F048 I298/T295 supplemental custody clock precision repair (S005/S014)
+
+Use the existing one-use custody function and exact database clock; align only the transport precision boundary, not the scientific cutoff or retention deadline. No extra retry, role, scheduler or tolerance window.

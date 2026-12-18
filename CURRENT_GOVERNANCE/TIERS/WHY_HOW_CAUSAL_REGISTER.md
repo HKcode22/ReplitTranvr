@@ -955,3 +955,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W101 / I299/T296 physical target handoff
 
 **WHY:** the original Amendment E milestone assessor and Phase7 continuous target builder are disconnected; the latter accepts timestamps without the former's exact physical qualification. **HOW:** connect candidate validation, row mapping, custody and independently authenticated evidence to the existing continuous builder without changing the packet or treating proxy observations as truth. The real physical source and independently approved release scope remain unresolved.
+
+
+### December 17 Pacific — W100 / I298/T295 supplemental custody clock precision
+
+**WHY (code-confirmed mechanism; historical attribution provisional):** a JavaScript timestamp truncated to milliseconds can precede its actual PostgreSQL claim within the same millisecond. **HOW:** compare the lower bound at representable transport precision and retain exact database admission, upper bound and independently observed durable readback. Regression coverage targets same-millisecond admission and earlier, future and null refusals; no change to science or rights.
