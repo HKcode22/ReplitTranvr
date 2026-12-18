@@ -1055,3 +1055,8 @@ Reuse existing reader scope and Stage14 value-domain rules, no duplicate selecto
 ### December 17 Pacific — F026/F029/F042 I303/T300 complete canonical operational PRE vector readback (S005/S014)
 
 Validate the existing operational vector in the existing writer and readback; no duplicate source read or persistence path. Genuine missingness stays null.
+
+
+### December 17 Pacific — F026/F042/F048 I304/T301 canonical PRE vector fixture repair and immutable handoff (S005/S014)
+
+Reuse the existing canonical PRE writer; capture one immutable selected feature vector before the transaction's first await. Keep existing transaction fences and no-overwrite behavior.

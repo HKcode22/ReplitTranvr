@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {writeClaimedCanonicalPreInTransaction} from "../server/collection/packet.mjs";
 import {policy,scope,h} from "./packet-fixture.mjs";
+import {FEATURE_NAMES} from "../server/collection/pre.mjs";
 const base=scope("T-6h");
 const claim={taskId:"1",owner:"fixture-worker",generation:"1",packetSha256:h("packet")};
 function mock({isolation="serializable",ro="off",late=false,existing=false}={}){
@@ -17,7 +18,8 @@ function mock({isolation="serializable",ro="off",late=false,existing=false}={}){
  }};
  return {calls,client};
 }
-const execute=f=>writeClaimedCanonicalPreInTransaction(f.client,{claim,scope:{...base,flightInstanceId:"leg:fixture"},policy,features:[]});
+const vector=()=>FEATURE_NAMES.map(featureName=>({featureName,value:null,source:null,sourceVersion:null,informationAvailableAt:null}));
+const execute=(f,features=vector())=>writeClaimedCanonicalPreInTransaction(f.client,{claim,scope:{...base,flightInstanceId:"leg:fixture",sourceResponseSha256:h("fixture original")},policy,features});
 test("F026/F048: incorrect transaction, read-only checkout or elapsed cutoff cannot create an admission receipt",async()=>{
  for(const x of [{isolation:"read committed"},{ro:"on"},{late:true}]){
   const f=mock(x);await assert.rejects(execute(f),/SAME_LIVE_TRANSACTION/);assert.equal(f.calls.length,1);
@@ -26,3 +28,16 @@ test("F026/F048: incorrect transaction, read-only checkout or elapsed cutoff can
 test("F026/F048: existing immutable flight/horizon refuses a second PRE even if retimed",async()=>{
  const f=mock({existing:true});await assert.rejects(execute(f),/EXISTING_PRE_NO_OVERWRITE/);assert.equal(f.calls.length,4);assert.ok(!f.calls.some(q=>q.startsWith("INSERT")));
 });
+
+ test("I304/T301: invalid or accessor-backed vector is refused before any transaction operation",async()=>{
+ const f=mock();
+ const short=vector().slice(1),sparse=vector();delete sparse[1];
+ let getterCalls=0;const getter=vector();Object.defineProperty(getter[0],"value",{enumerable:true,get(){getterCalls++;return "WSSS"}});
+ for(const malformed of [short,sparse,getter])await assert.rejects(execute(f,malformed),/SNAPSHOT_VECTOR_SHAPE/);
+ assert.equal(getterCalls,0);
+ const late=vector();late[0]={featureName:FEATURE_NAMES[0],value:"WSSS",source:"AERODATABOX_FIDS",sourceVersion:h("fixture original"),informationAvailableAt:new Date(Date.parse(base.issuedAtUtc)+1)};
+ await assert.rejects(execute(f,late),/SNAPSHOT_VECTOR_PROVENANCE/);
+ const wrongOriginal=vector();wrongOriginal[0]={...late[0],sourceVersion:h("different original"),informationAvailableAt:new Date(base.issuedAtUtc)};
+ await assert.rejects(execute(f,wrongOriginal),/SNAPSHOT_VECTOR_PROVENANCE/);
+ assert.equal(f.calls.length,0);
+ });

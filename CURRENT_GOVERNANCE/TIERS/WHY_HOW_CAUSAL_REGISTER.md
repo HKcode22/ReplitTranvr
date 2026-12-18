@@ -980,3 +980,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W105 / I303/T300 canonical vector completeness
 
 **WHY (code-confirmed):** a matching digest could be constructed from an incomplete or semantically invalid snapshot. **HOW:** enforce all sixteen canonical slots and provenance at write preflight and independently validate stored vector and missingness alongside exact digests. Actual live source-backed parity remains unverified.
+
+
+### December 17 Pacific — W106 / I304/T301 stale fixture and mutable selected vector
+
+**WHY (code-confirmed):** old unit fixtures passed an empty feature list, and the writer reused caller-owned selected objects after asynchronous transaction calls. **HOW:** update fixtures to the required sixteen null slots; snapshot exact data descriptors and availability dates before any I/O and preserve the same provenance and transaction checks. PG16 on I303 passed; I304 exact-head CI is pending.

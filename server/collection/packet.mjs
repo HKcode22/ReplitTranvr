@@ -437,8 +437,27 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  need(obj(claim)&&snapshotId(claim.taskId)&&typeof claim.owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(claim.owner)&&typeof claim.generation==="string"&&/^[1-9][0-9]{0,18}$/.test(claim.generation)&&sha(claim.packetSha256)&&obj(scope)&&Object.hasOwn(horizons,scope.horizon),"CLAIM_SCOPE");
  // Validate all sixteen selected slots and exact as-of source metadata
  // before any mutating admission function or transaction query.
- need(Array.isArray(features)&&features.length===FEATURE_NAMES.length&&
-  features.every((f,i)=>obj(f)&&f.featureName===FEATURE_NAMES[i]&&Object.hasOwn(f,"value")&&f.value!==undefined),"SNAPSHOT_VECTOR_SHAPE");
+ // Capture the exact source-selected material before the first await.
+ // Neither a sparse array nor an accessor can substitute a slot; the
+ // private copied dates cannot drift between snapshot and Packet B writes.
+ need(Array.isArray(features)&&Object.getPrototypeOf(features)===Array.prototype&&
+  features.length===FEATURE_NAMES.length&&Reflect.ownKeys(features).length===FEATURE_NAMES.length+1,"SNAPSHOT_VECTOR_SHAPE");
+ const keys=["featureName","value","source","sourceVersion","informationAvailableAt"];
+ features=FEATURE_NAMES.map((name,i)=>{
+  const d=Object.getOwnPropertyDescriptor(features,String(i));
+  need(d?.enumerable===true&&Object.hasOwn(d,"value")&&obj(d.value)&&
+   [Object.prototype,null].includes(Object.getPrototypeOf(d.value))&&Reflect.ownKeys(d.value).length===keys.length,"SNAPSHOT_VECTOR_SHAPE");
+  const entry=Object.fromEntries(keys.map(k=>{
+   const v=Object.getOwnPropertyDescriptor(d.value,k);
+   need(v?.enumerable===true&&Object.hasOwn(v,"value"),"SNAPSHOT_VECTOR_SHAPE");return [k,v.value];
+  }));
+  need(entry.featureName===name&&entry.value!==undefined,"SNAPSHOT_VECTOR_SHAPE");
+  if(entry.informationAvailableAt instanceof Date){
+   const at=Date.prototype.getTime.call(entry.informationAvailableAt);
+   need(Number.isFinite(at),"SNAPSHOT_VECTOR_PROVENANCE");entry.informationAvailableAt=new Date(at);
+  }
+  return Object.freeze(entry);
+ });
  const issuedClock=clock(scope.issuedAtUtc);
  need(features.every(f=>f.value===null?
   f.source===null&&f.sourceVersion===null&&f.informationAvailableAt===null:

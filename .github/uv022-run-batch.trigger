@@ -1,1 +1,1 @@
-UV022 I303/T300 complete canonical operational PRE feature vector. Exact-head offline only.
+UV022 I304/T301 canonical PRE fixture repair and immutable selected material. Exact-head offline only.
