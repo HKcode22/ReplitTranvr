@@ -1030,3 +1030,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 18 Pacific — W114/H114 I312/T309 incompatible native-T candidate mechanism (F029/F042)
 
 **WHY (code-confirmed):** the comparison only examined matching observed physical events and scheduled times, so a pending independent horizon carrying another immutable selected native T was not diagnosed. **HOW:** preserve each independently valid PRE but quarantine numeric cross-horizon gate-out candidate if any present, reviewed horizon disagrees on frozen native T. Exact-head CI pending; actual sources and labels unverified.
+
+
+### December 18 Pacific — I312/T309 exact-head CI regression repair (F029/F042, W114/H114, S014)
+
+**CI FAILURE REPRODUCED / REPAIR CANDIDATE.** Run #50267602708 regression failed the existing I266/T263 test because the new native-T status was prioritized ahead of the previously specific verified original gate-out schedule disagreement. T309's new independently pending retimed peer case passed. Preserve the old diagnosed schedule/physical/operation conflict priority and still block numeric labels on any native-T mismatch; report the new native-T status when no more specific previously recognized conflict applies. Keep the existing T263 test and add explicit T309 status regression instead of weakening either assertion. PG16 and complete-main results are independently tracked; this note does not declare them passed.

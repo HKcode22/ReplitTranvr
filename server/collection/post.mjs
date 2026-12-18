@@ -194,10 +194,10 @@ export function reconcileGateOutHorizonCandidates(candidates){
  }));
  return Object.freeze({
   status:identityConflict?"OPERATING_LEG_IDENTITY_CONFLICT":
-   nativeClockConflict?"ORIGINAL_NATIVE_T_CROSS_HORIZON_CONFLICT":
    physicalConflict?"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT":
    operationConflict?"PHYSICAL_OPERATION_CROSS_HORIZON_CONFLICT":
    originalScheduleConflict?"ORIGINAL_GATE_OUT_SCHEDULE_CROSS_HORIZON_CONFLICT":
+   nativeClockConflict?"ORIGINAL_NATIVE_T_CROSS_HORIZON_CONFLICT":
    rejected||conflicts?"PHYSICAL_COHORT_PARTIAL_CANDIDATES_ONLY":
    matched.length?"PHYSICAL_COHORT_CANDIDATES_ONLY":"PHYSICAL_COHORT_UNQUALIFIED",
   observed:candidates.length,reviewed:verified.size,

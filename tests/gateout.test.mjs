@@ -91,6 +91,9 @@ test("F029/Amendment E I312/T309: cross-horizon frozen native-T drift quarantine
  const latest=structuredClone(foreign);latest.outcome=structuredClone(update.outcome);
  const pair=reconcileGateOutHorizonCandidates([primary,latest]);
  assert.equal(pair.nativeClockConflict,true);
+ // Existing fully observed schedule disagreement retains its prior
+ // specific diagnosis; the new clock diagnosis covers pending peers.
+ assert.equal(pair.status,"ORIGINAL_GATE_OUT_SCHEDULE_CROSS_HORIZON_CONFLICT");
  assert.equal(pair.primary.candidateDelayMinutes,null);
  assert.equal(pair.update.candidateDelayMinutes,null);
  assert.equal(reconcileGateOutHorizonCandidates([primary]).primary.candidateDelayMinutes,10);

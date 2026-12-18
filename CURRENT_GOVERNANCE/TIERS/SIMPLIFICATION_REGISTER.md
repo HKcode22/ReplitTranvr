@@ -1105,3 +1105,8 @@ One existing snapshot readback computes canonical five-source coverage, and the 
 ### December 18 Pacific — S014 I312/T309 native-T check reused in existing Amendment E cohort
 
 Use one existing gate-out candidate assessor, not another table, reviewer, label engine or cross-horizon dependency. Absent optional comparator horizons remain independent; contradictory *present* evidence prevents numeric cohort qualification.
+
+
+### December 18 Pacific — I312/T309 exact-head CI regression repair (F029/F042, W114/H114, S014)
+
+**CI FAILURE REPRODUCED / REPAIR CANDIDATE.** Run #50267602708 regression failed the existing I266/T263 test because the new native-T status was prioritized ahead of the previously specific verified original gate-out schedule disagreement. T309's new independently pending retimed peer case passed. Preserve the old diagnosed schedule/physical/operation conflict priority and still block numeric labels on any native-T mismatch; report the new native-T status when no more specific previously recognized conflict applies. Keep the existing T263 test and add explicit T309 status regression instead of weakening either assertion. PG16 and complete-main results are independently tracked; this note does not declare them passed.
