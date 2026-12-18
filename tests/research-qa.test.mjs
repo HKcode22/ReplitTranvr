@@ -479,7 +479,7 @@ test("F026/F042 P7-1: selected conditional T6 must equal independently retained 
  assert.throws(()=>verifyRetainedP7JointPreBundleParity(policy,[wrong],selected),
   /RESEARCH_CANDIDATE_T6_PRE_NOT_RETAINED/);
  const altered=JSON.parse(JSON.stringify(selected[0].bundle));
- altered.packet.rows[0].qualityFlags|=1;
+ altered.packet.rows[0].qualityFlags^=0x01000000; // A fresh valid numeric flag bit, not an existing missingness bit.
  altered.paired.packetSha256=researchDigest(altered.packet);
  altered.conditional.derivedPacketSha256=researchDigest(altered.packet);
  assert.throws(()=>verifyRetainedP7JointPreBundleParity(policy,[train],[{bundle:altered,approvalSha256:h("approved train") }]),
