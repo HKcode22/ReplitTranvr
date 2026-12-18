@@ -96,5 +96,15 @@ test("F029/Amendment E I312/T309: cross-horizon frozen native-T drift quarantine
  assert.equal(pair.status,"ORIGINAL_GATE_OUT_SCHEDULE_CROSS_HORIZON_CONFLICT");
  assert.equal(pair.primary.candidateDelayMinutes,null);
  assert.equal(pair.update.candidateDelayMinutes,null);
+ // An independently observed but physically unqualified proxy, with a
+ // retimed schedule, does not become a gate-out candidate or block T6.
+ const proxy=structuredClone(foreign);
+ proxy.outcome=structuredClone(update.outcome);
+ proxy.outcome.event="ACTUAL_WHEELS_OFF";
+ const optional=reconcileGateOutHorizonCandidates([primary,proxy]);
+ assert.equal(optional.nativeClockConflict,false);
+ assert.equal(optional.primary.candidateDelayMinutes,10);
+ assert.equal(optional.update.status,"OUTCOME_NOT_ACTUAL_GATE_OUT");
+ assert.equal(optional.update.candidateDelayMinutes,null);
  assert.equal(reconcileGateOutHorizonCandidates([primary]).primary.candidateDelayMinutes,10);
 });

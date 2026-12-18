@@ -172,10 +172,18 @@ export function reconcileGateOutHorizonCandidates(candidates){
  const matched=[...verified.values()].filter(x=>x.assessed.status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
  const actuals=new Set(matched.map(x=>x.actualUtc));
  const identityConflict=identities.size>1,physicalConflict=actuals.size>1;
- // Present reviewed horizons of one operating leg must share the immutable
- // originally selected native T even when an optional POST is still pending.
- // Independent PRE remains valid; quarantine cross-horizon numeric claims.
- const nativeClockConflict=new Set([...verified.values()].map(x=>x.nativeUtc)).size>1;
+ // The original frozen native T must agree across meaningful physical
+ // gate-out candidates and already-qualified pending/censored peer scopes.
+ // A proxy (wheels-off/ADS-B/revised schedule) is explicitly NOT a physical
+ // gate-out candidate: it remains optional and cannot veto a lawful T-6.
+ // Standalone PRE evidence is never retroactively invalidated.
+ const scopedGateOutStatuses=new Set([
+  "MATCHED_ACTUAL_GATE_OUT_CANDIDATE","PENDING_GATE_OUT_EVIDENCE",
+  "CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"
+ ]);
+ const nativeClockConflict=new Set([...verified.values()]
+  .filter(x=>scopedGateOutStatuses.has(x.assessed.status))
+  .map(x=>x.nativeUtc)).size>1;
  // A confirmed cancelled service cannot also have a qualified operated
  // physical event for the same immutable operating leg. Keep the separate
  // cancellation disposition but do not turn either assertion into truth.
