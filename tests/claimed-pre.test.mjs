@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {writeClaimedCanonicalPreInTransaction} from "../server/collection/packet.mjs";
+import {writeClaimedCanonicalPreInTransaction,validateSelectedPreVector} from "../server/collection/packet.mjs";
 import {policy,scope,h} from "./packet-fixture.mjs";
 import {FEATURE_NAMES} from "../server/collection/pre.mjs";
 const base=scope("T-6h");
@@ -41,3 +41,22 @@ test("F026/F048: existing immutable flight/horizon refuses a second PRE even if 
  await assert.rejects(execute(f,wrongOriginal),/SNAPSHOT_VECTOR_PROVENANCE/);
  assert.equal(f.calls.length,0);
  });
+
+
+test("I305/T302: queue preflight reuses exact writer vector validation without I/O",()=>{
+ const v=vector(),sourceHash=h("fixture original"),scoped={...base,sourceResponseSha256:sourceHash};
+ const at=new Date(base.issuedAtUtc);
+ v[0]={featureName:FEATURE_NAMES[0],value:"WSSS",source:"AERODATABOX_FIDS",sourceVersion:sourceHash,informationAvailableAt:at};
+ const selected=validateSelectedPreVector(scoped,v);
+ assert.equal(selected.snapshotFeatures.length,16);
+ assert.equal(selected.missingness.origin_icao,null);
+ assert.equal(Object.values(selected.missingness).filter(x=>x==="missing").length,15);
+ const originalAt=at.getTime();at.setTime(originalAt+1000);v[0].value="OMAA";
+ assert.equal(selected.features[0].informationAvailableAt.getTime(),originalAt);
+ assert.equal(selected.snapshotFeatures[0].value,"WSSS");
+ assert.throws(()=>validateSelectedPreVector(scoped,v),/SNAPSHOT_VECTOR_PROVENANCE/);
+ const duplicate=vector();duplicate[1]=duplicate[0];
+ assert.throws(()=>validateSelectedPreVector(scoped,duplicate),/SNAPSHOT_VECTOR_SHAPE/);
+ const bad=vector();bad[0]={...bad[0],source:"AERODATABOX_FIDS"};
+ assert.throws(()=>validateSelectedPreVector(scoped,bad),/SNAPSHOT_VECTOR_PROVENANCE/);
+});

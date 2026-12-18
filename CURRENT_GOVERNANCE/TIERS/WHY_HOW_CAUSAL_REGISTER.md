@@ -985,3 +985,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W106 / I304/T301 stale fixture and mutable selected vector
 
 **WHY (code-confirmed):** old unit fixtures passed an empty feature list, and the writer reused caller-owned selected objects after asynchronous transaction calls. **HOW:** update fixtures to the required sixteen null slots; snapshot exact data descriptors and availability dates before any I/O and preserve the same provenance and transaction checks. PG16 on I303 passed; I304 exact-head CI is pending.
+
+
+### December 17 Pacific — W107 / I305/T302 pre-write material validation
+
+**WHY (code-confirmed):** canonical vector checks previously occurred in the writer after the queue's irreversible write-start marker. **HOW:** reuse the exact immutable handoff validator before that marker and revalidate at issue; no additional source read. Actual source parity remains open.

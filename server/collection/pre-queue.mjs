@@ -9,7 +9,7 @@ import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows} from "./receip
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
-import {loadPacketBPolicy,buildCanonicalPreFragment,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
+import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
 const WITNESS="phase5_fids_t24_witness_prod_20261107",WLOGIN="phase5_p30_witness_login_20261107",WTABLE="clean.phase5_t24_postcommit_witness_v39";
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
@@ -259,7 +259,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // not an unknown scientific write. Rebind again at the actual issue clock.
    try{
     need(utc(prepared.observedAtUtc)+2000<reviewUntil,"REVIEW_EXPIRED");
-    selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:prepared.observedAtUtc,optionalReceived:supplemental.length>0,policy});
+    const {material}=selectProofBoundPreMaterial({prepared,proof,claim,issuedAtUtc:prepared.observedAtUtc,optionalReceived:supplemental.length>0,policy});
+    // Refuse malformed vectors before irreversible WRITE_STARTED; the
+    // same verifier runs again at the actual issue clock in the writer.
+    validateSelectedPreVector(material.scope,material.features);
    }catch{return hold("PRE_FIELD_PROOF_MISMATCH")}
    try{if(!await current()||await liveAdmission(claim)!==true||signal.aborted)return hold("HOLD_REVIEW_SCOPE")}
    catch{return hold("PRE_WRITE_PREFLIGHT_UNAVAILABLE")}

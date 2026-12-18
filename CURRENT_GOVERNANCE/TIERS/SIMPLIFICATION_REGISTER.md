@@ -1060,3 +1060,8 @@ Validate the existing operational vector in the existing writer and readback; no
 ### December 17 Pacific — F026/F042/F048 I304/T301 canonical PRE vector fixture repair and immutable handoff (S005/S014)
 
 Reuse the existing canonical PRE writer; capture one immutable selected feature vector before the transaction's first await. Keep existing transaction fences and no-overwrite behavior.
+
+
+### December 17 Pacific — F026/F042/F048 I305/T302 shared canonical PRE queue preflight (S005/S014)
+
+Reuse one existing validator rather than introduce a second PRE schema or transaction. Keep no-replay behavior and actual issue-time validation.

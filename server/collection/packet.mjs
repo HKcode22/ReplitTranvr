@@ -433,8 +433,7 @@ function validateSnapshotFeatureVector(fields,missingness){
  }
  return {canonicalFeatureSlots:FEATURE_NAMES.length,observedFeatureSlots:observed,missingFeatureSlots:FEATURE_NAMES.length-observed};
 }
-export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,policy,features,separatelyVerifiedFields=[],preparedFragment}){
- need(obj(claim)&&snapshotId(claim.taskId)&&typeof claim.owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(claim.owner)&&typeof claim.generation==="string"&&/^[1-9][0-9]{0,18}$/.test(claim.generation)&&sha(claim.packetSha256)&&obj(scope)&&Object.hasOwn(horizons,scope.horizon),"CLAIM_SCOPE");
+export function validateSelectedPreVector(scope,features){
  // Validate all sixteen selected slots and exact as-of source metadata
  // before any mutating admission function or transaction query.
  // Capture the exact source-selected material before the first await.
@@ -468,6 +467,13 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  const snapshotFeatures=features.map(x=>({name:x.featureName,value:x.value}));
  const missingness=Object.fromEntries(features.map(x=>[x.featureName,x.value===null?"missing":null]));
  validateSnapshotFeatureVector(snapshotFeatures,missingness);
+ return freeze({features,snapshotFeatures,missingness});
+}
+export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,policy,features,separatelyVerifiedFields=[],preparedFragment}){
+ need(obj(claim)&&snapshotId(claim.taskId)&&typeof claim.owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(claim.owner)&&typeof claim.generation==="string"&&/^[1-9][0-9]{0,18}$/.test(claim.generation)&&sha(claim.packetSha256)&&obj(scope)&&Object.hasOwn(horizons,scope.horizon),"CLAIM_SCOPE");
+ const selected=validateSelectedPreVector(scope,features);
+ features=selected.features;
+ const {snapshotFeatures,missingness}=selected;
  const args=[claim.taskId,claim.owner,claim.generation,claim.packetSha256,scope.manifestSha256,scope.flightInstanceId,scope.horizon,scope.selectedNativeTUtc,scope.cutoffUtc,scope.populationQueryId,scope.sourceResponseSha256,scope.rightsSha256];
  const fenceSql="SELECT clean.phase5_cd_admit_stage14_pre_v39($1::bigint,$2,$3::bigint,$4,$5,$6,$7,$8::timestamptz,$9::timestamptz,$10,$11,$12) AS ok";
  const fence=async()=>{const r=one(await c.query("WITH admitted AS MATERIALIZED ("+fenceSql+") SELECT ok,clock_timestamp() AS at FROM admitted",args));need(r.ok===true,"CLAIM_FENCE");return dbClock(r.at);};
