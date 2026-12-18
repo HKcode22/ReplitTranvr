@@ -41,22 +41,27 @@ export function normalizeFlight(raw) {
     return null;
   const carrier = value(r,'Reporting_Airline','UniqueCarrier','OperatingCarrier').toUpperCase();
   const origin = value(r,'Origin').toUpperCase(), dest = value(r,'Dest','Destination').toUpperCase();
-  if (!carrier || !origin || !dest) return null;
-  const t = value(r,'CRSDepTime','scheduled_departure_local_hhmm').padStart(4,'0');
+  if (!/^[A-Z0-9]{2,3}$/.test(carrier)||! /^[A-Z]{3}$/.test(origin)||! /^[A-Z]{3}$/.test(dest)||origin===dest)return null;
+  const rawTime=value(r,'CRSDepTime','scheduled_departure_local_hhmm');
+  if(!/^\d{1,4}$/.test(rawTime))return null; // a missing time is NOT midnight
+  const t=rawTime.padStart(4,'0');
   const hh = Number(t.slice(0,-2)), mm = Number(t.slice(-2));
   if (!/^\d{4}$/.test(t) || hh > 23 || mm > 59) return null;
   const publishedDistance = value(r,'Distance');
   const distance = publishedDistance === '' ? NaN : Number(publishedDistance);
   const cancel = binary(value(r,'Cancelled'));
   const dep15 = binary(value(r,'DepDel15'));
-  const depDelay = Number(value(r,'DepDelay'));
+  const rawDelay=value(r,'DepDelay');
+  const depDelay=rawDelay===''?NaN:Number(rawDelay);
+  const conflict=cancel===0&&dep15!==null&&Number.isFinite(depDelay)&&dep15!==Number(depDelay>=15);
   // Cancellation is a distinct outcome. The *pilot* target is a composite
   // disruption proxy: cancelled OR gate-departure delay >= 15 minutes.
   // Missing outcomes are NEVER converted to on-time negatives.
   let label = null;
   // A negative is known only when cancellation is explicitly 0.
   // An unknown cancellation field must NOT be interpreted as an on-time flight.
-  if (cancel === 1 || dep15 === 1) label = 1;
+  if (conflict) label=null;
+  else if (cancel === 1 || dep15 === 1) label = 1;
   else if (cancel === 0 && dep15 === 0) label = 0;
   else if (cancel === 0 && value(r,'DepDelay') !== '' && Number.isFinite(depDelay))
     label = Number(depDelay >= 15);
@@ -70,7 +75,7 @@ export function normalizeFlight(raw) {
     'distancebin:' + (Number.isFinite(distance) && distance >= 0 ? Math.floor(distance/250) : 'missing'),
   ];
   const identity = [flightDate,carrier,value(r,'Flight_Number_Reporting_Airline','FlightNum','Flight_Number'),origin,dest,t].join('|');
-  return { flightDate, identity, tokens, label, cancelled:cancel, delay15:dep15 };
+  return { flightDate, identity, tokens, label, labelConflict:conflict, cancelled:cancel, delay15:dep15 };
 }
 export function fnv32(str) {
   let h=2166136261;
@@ -145,7 +150,8 @@ export function evaluate(rows,weights) {
   if(!rows.length) throw new Error('Evaluation partition empty');
   pairs.sort((a,b)=>b.p-a.p);
   let tp=0, fp=0, ap=0, aucWins=0;
-  for(const p of pairs) {if(p.y){tp++;ap+=tp/(tp+fp);}else fp++;}
+  // Integrate precision at distinct thresholds, independent of arbitrary order within ties.
+  for(let i=0;i<pairs.length;){let j=i,pos=0,neg=0;while(j<pairs.length&&pairs[j].p===pairs[i].p){if(pairs[j].y)pos++;else neg++;j++;}tp+=pos;fp+=neg;ap+=pos*tp/(tp+fp);i=j;}
   // Mann-Whitney AUC, grouping tied predictions.
   let negBelow=0, wins=0;
   for(let i=pairs.length-1;i>=0;) {
@@ -160,7 +166,7 @@ export function evaluate(rows,weights) {
 }
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}) {
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
-  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0;
+  const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0;
   const manifests=[];
   for(const path of paths) {
     const sha=createHash('sha256');
@@ -185,16 +191,18 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
       }
       if(!line.trim())continue;
       fileLines++;
-      const fields=csvFields(line);
+      parsed++;
+      let fields;
+      try{fields=csvFields(line);}catch{excluded++;malformedRows++;continue;}
+      if(fields.length!==headers.length){excluded++;malformedRows++;continue;}
       const raw=Object.fromEntries(headers.map((h,i)=>[h,fields[i]||'']));
       const row=normalizeFlight(raw);
-      parsed++;
       if(!row){excluded++;continue;}
       // Reporting flight number is required to establish a defensible source-row
       // identity for deduplication. A blank number would collapse unrelated
       // same-route/same-time flights into one invented identity.
       if(!row.identity.split('|')[2]){excluded++;missingFlightNumber++;continue;}
-      if(row.label===null){unlabeled++;continue;}
+      if(row.label===null){unlabeled++;if(row.labelConflict)labelConflicts++;continue;}
       // Uniform deterministic reservoir across ALL provided dates/files;
       // a cap does not silently favor the earliest month.
       if(rng()>sampleFraction)continue;
@@ -211,7 +219,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     else if(!dedup.has(row.identity))dedup.set(row.identity,row);
   }
   return {rows:[...dedup.values()].filter(Boolean),
-     audit:{parsed,excluded,unlabeled,missingFlightNumber,eligibleWithObservedLabel:parsed-excluded-unlabeled,
+     audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,eligibleWithObservedLabel:parsed-excluded-unlabeled,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
       duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
     sources:manifests};

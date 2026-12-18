@@ -110,3 +110,24 @@ test('source deduplication requires real reporting flight number',async()=>{
   assert.equal(data.audit.excluded,1);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
+
+test('missing clock, conflicting labels and malformed row widths cannot silently become training truth',async()=>{
+ const base={FlightDate:'2026-01-01',Reporting_Airline:'AA',Origin:'STL',Dest:'BOS',CRSDepTime:'0615',Cancelled:'0'};
+ assert.equal(normalizeFlight({...base,CRSDepTime:''}),null);
+ assert.equal(normalizeFlight({...base,DepDel15:'0',DepDelay:'26'}).label,null);
+ assert.equal(normalizeFlight({...base,DepDel15:'0',DepDelay:'26'}).labelConflict,true);
+ assert.equal(normalizeFlight({...base,Cancelled:'1',DepDelay:''}).label,1);
+ const d=mkdtempSync(join(tmpdir(),'travnr-width-'));
+ try{
+  const file=join(d,'sample.csv');
+  writeFileSync(file,'FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,Flight_Number_Reporting_Airline,DepDelay\n2026-01-01,AA,STL,BOS,0615,0,0,100,22\n2026-01-01,AA,STL,BOS,0615,0,0,101,0,extra\n2026-01-01,AA,STL,BOS,0615,0,0,102,0\n');
+  const v=await loadPublicCsv([file],{sampleFraction:1,maxRows:1000});
+  assert.equal(v.audit.parsed,3);assert.equal(v.audit.labelConflicts,1);assert.equal(v.audit.malformedRows,1);assert.equal(v.rows.length,1);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('average precision uses grouped ties rather than order of identical probabilities',()=>{
+ const w=Array(8192).fill(0);
+ const rows=[{tokens:[],label:1},{tokens:[],label:0},{tokens:[],label:0},{tokens:[],label:1}];
+ assert.equal(evaluate(rows,w).averagePrecision,.5);
+ assert.equal(evaluate([...rows].reverse(),w).averagePrecision,.5);
+});
