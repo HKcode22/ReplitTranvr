@@ -336,7 +336,8 @@ test("F029/Amendment E P7-0: source-backed gateout candidate accounting preserve
   actualUtc:null,firstAvailableAtUtc:null,evidenceSha256:null,recoveryGraceElapsed:true}});
  const subset=reconcileGateOutHorizonCandidates([a,b]);
  assert.deepEqual(subset.observedHorizonAccounting,{
-  selectedHorizonSlots:3,presentReviewedHorizonRows:2,absentOptionalHorizonSlots:1,
+  selectedHorizonSlots:3,presentHorizonDispositionSlots:2,
+  exactReviewedHorizonRows:2,conflictedHorizonSlots:0,absentOptionalHorizonSlots:1,
   consistentNumericalGateOutCandidates:1,pendingOriginalGateOut:0,
   censoredOriginalGateOut:0,cancellationSeparateCount:0,
   sameOperatedLegScientificAcceptance:false,actualPhysicalLabelsIndependentlyCertified:0,
@@ -351,5 +352,13 @@ test("F029/Amendment E P7-0: source-backed gateout candidate accounting preserve
   outcome:{...a.outcome,actualUtc:gateIso(gT+25*60000),
    firstAvailableAtUtc:gateIso(gT+30*60000)}})]);
  assert.equal(conflicting.observedHorizonAccounting.consistentNumericalGateOutCandidates,0);
+ assert.equal(conflicting.observedHorizonAccounting.exactReviewedHorizonRows,2);
+ const duplicateConflict=reconcileGateOutHorizonCandidates([
+  a,gateFixture("T-24h"),
+  gateFixture("T-24h",{scheduled:{...a.scheduled,evidenceSha256:"f".repeat(64)}})
+ ]);
+ assert.equal(duplicateConflict.observedHorizonAccounting.presentHorizonDispositionSlots,2);
+ assert.equal(duplicateConflict.observedHorizonAccounting.exactReviewedHorizonRows,1);
+ assert.equal(duplicateConflict.observedHorizonAccounting.conflictedHorizonSlots,1);
  assert.equal(conflicting.observedHorizonAccounting.actualPhysicalLabelsIndependentlyCertified,0);
 });

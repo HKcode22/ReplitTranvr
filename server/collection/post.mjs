@@ -222,7 +222,9 @@ export function reconcileGateOutHorizonCandidates(candidates){
   cancellationSeparate=scopedObserved.filter(x=>x.status==="CANCELLATION_SEPARATE_OUTCOME");
  const observedHorizonAccounting=Object.freeze({
   selectedHorizonSlots:expected.length,
-  presentReviewedHorizonRows:scopedObserved.length,
+  presentHorizonDispositionSlots:scopedObserved.length,
+  exactReviewedHorizonRows:verified.size,
+  conflictedHorizonSlots:scopedObserved.filter(x=>x.status==="HORIZON_CONFLICT").length,
   absentOptionalHorizonSlots:expected.length-scopedObserved.length,
   consistentNumericalGateOutCandidates:numericCandidates.length,
   pendingOriginalGateOut:pendingPhysical.length,
