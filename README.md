@@ -3,6 +3,10 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[What the demo actually is](docs/WHAT_IS_THE_DEMO.md)** — browser, server, model and how to use it.
+- **[Pilot TIERS tracker](governance/TIERS/REGISTER.md)** — fresh F/W/H/I/T/C/S status; `npm run tiers`.
+- **[FlightAware and Travnr competitive strategy](governance/COMPETITIVE_STRATEGY.md)** — documented strengths, hypotheses and proof required.
+- **[One-million-row challenger results](reports/BTS_2024_2026_CHALLENGERS.md)** — completed same-cohort comparison; no promotion.
 - **[Demo and beginner guide](docs/LEARN_THE_PIPELINE.md)** — interactive walkthrough and exact code locations.
 - **[Seven-day delivery plan](governance/SEVEN_DAY_PILOT.md)** — demo, data quality, stronger ML and prospective evidence milestones.
 - **[Engineering handbook: what, why, how, when, where](docs/PILOT_ENGINEERING_HANDBOOK.md)** — actual data and model construction, source comparison, storage and meaning.

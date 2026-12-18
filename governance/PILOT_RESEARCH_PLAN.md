@@ -44,3 +44,6 @@ Customer decision question: can an agency advisor use bounded *verified* warning
 
 ## Coverage abstention
 Newly trained model artifacts record **training-only** support counts for carrier, origin, destination and route. If a requested flight is unseen or below the configured evidence threshold, the preview returns `NO_ESTIMATE_OUT_OF_DOMAIN`, not a misleading low risk. Earlier downloaded weights may lack support metadata: they are marked `LEGACY_MODEL_SUPPORT_NOT_RECORDED`, never customer-approved. This does not replace an independent geography, airline/codeshare or booking-eligibility check.
+
+## Follow-up comparative experiment
+The one-million sample development comparison completed: [report](../reports/BTS_2024_2026_CHALLENGERS.md). No model promotion. New research separates known cancellation from conditional operated-delay minutes, nested >=15/30/60/120 probabilities and q10/median/q90; monotone projection and quantile ordering are evaluated separately from raw outputs. This is restricted to the shared composite-eligible sample; target-specific exclusion counts are necessary and representativeness remains open. See [tier register](TIERS/REGISTER.md) and [competitive protocol](COMPETITIVE_STRATEGY.md).

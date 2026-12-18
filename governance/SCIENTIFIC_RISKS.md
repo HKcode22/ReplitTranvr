@@ -16,3 +16,6 @@ This is a focused pilot extension of Phase 5B's simplicity philosophy and Phase 
 | Unprovable customer benefit | Advisor-only preview; waiver, fare, GDS and booking states always unverified | Timestamped approved real feed, 4–5 opt-in shadow flights and workflow comparison |
 
 Status: **HISTORICAL RESEARCH BASELINE, NOT VALIDATED CUSTOMER ALERT SYSTEM**. Regression pass, AUC or sample count alone must never promote this status. Maintain existing pilot risk register instead of creating new tier families; consult original Phase 5B S008/S009/S011/S012/S014/S024/S026 ideas as design references only.
+
+## Pilot tracking
+Use [TIERS/REGISTER.md](TIERS/REGISTER.md) as the canonical issue and evidence status table. This document describes scientific risks, not a second closure count. No original UV022 statuses are inherited.

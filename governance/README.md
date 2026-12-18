@@ -2,7 +2,11 @@
 
 This folder, **not the UV022 collector governance library**, governs this independent public-BTS ML pilot.
 
-## Authority, in order
+## Authority and navigation
+- [TIERS/README.md](TIERS/README.md) — new pilot-only F/W/H/I/T/C/S tracking structure; [canonical register](TIERS/REGISTER.md).
+- [COMPETITIVE_STRATEGY.md](COMPETITIVE_STRATEGY.md) — researched product comparison, differentiated decision workflow and paired acceptance protocol.
+
+## Governing documents
 - [SEVEN_DAY_PILOT.md](SEVEN_DAY_PILOT.md): sprint scope, dated engineering deliverables, alternate data sources and scientific acceptance boundaries.
 - [PRODUCT_MODEL_GOAL.md](PRODUCT_MODEL_GOAL.md): binding pilot product/model direction, target stages and measurable differentiated decision support under the contract.
 1. [PILOT_CONTRACT.md](PILOT_CONTRACT.md): task, outcomes, data/rights, simple implementation, acceptance, non-production scope. This is the pilot's local binding engineering document.
@@ -26,7 +30,7 @@ The original full signed 31-day AeroDataBox study and current UV022 governing do
 | Amendment E | **Reference outcome intent**, especially early actionable warning and physical vs schedule vs ETA distinctions; **not** authorization to claim a physical gate-out continuous prediction or T−6h parity from BTS. |
 | C+D bounded GitHub/Postgres workers | **Do not adopt for offline training**. A single CI job is sufficient. Review simple prospective monitoring only when justified by an authorized live feed. |
 | Packet A/B | **Do not import ADB-specific fields, custody rules or writer**. Keep generic source-rights/provenance and separate source/training/artifact handling. |
-| Phase 6B, full f.8, amendments A/B/C/D1/D2, legacy TIERS, 31-day signed study | **Do not apply**, except general scientific integrity already restated in the pilot contract. Do not mix cohorts, labels, sample authorizations or DB roles. |
+| Phase 6B, full f.8, amendments A/B/C/D1/D2, legacy TIERS IDs and statuses, 31-day signed study | **Do not apply**, except general scientific integrity already restated in the pilot contract. Do not mix cohorts, labels, sample authorizations or DB roles. |
 | Existing Replit PostgreSQL / earlier database phases | **No production DB change**. If needed later, request an explicit customer-scoped adapter, rights, retention, schema/role review. This pilot remains file/artifact-based. |
 
 If original and pilot requirements differ, avoid false parity: the original still controls original study; this pilot contract controls the independent public-data experiment. Any future integration requires explicit review, not automatic propagation.

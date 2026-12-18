@@ -1,0 +1,89 @@
+# Pilot canonical tier register
+
+As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evidence links: [demo CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50225273006), [QA CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50225391827), [challenger run](https://github.com/HKcode22/ReplitTranvr/actions/runs/50224640333), [challenger report](../../reports/BTS_2024_2026_CHALLENGERS.md), [competitive strategy](../COMPETITIVE_STRATEGY.md), [sprint](../SEVEN_DAY_PILOT.md).
+
+## Tier F
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| F001 | VERIFIED | Initial demo inaccessible/unclear; token-free anonymous server and evidence panel implemented, HTTP regressions passed; real Replit visual walkthrough still open. | I001 T001 C001 |
+| F002 | VERIFIED | Missing HHMM, contradictory delay labels, malformed rows, source-month mismatch; narrow regression repair, not population-wide proof. | I002 T002 |
+| F003 | OPEN | Composite baseline produces many misses and false flags; 1m comparison still insufficient for live alerts. | I003 T003 C003 |
+| F004 | IN_PROGRESS | Cancellation and operated delay severity need separate denominators and uncertainty; real new target run pending. | I004 T004 C004 |
+| F005 | OPEN | Archived schedules and final tail are retrospective; true prediction-time identity and clocks not available. | W002 H005 C005 |
+| F006 | OPEN | Full-population identity/codeshare dedup, timezone and demographic/coverage limitations not resolved. | W003 H002 |
+| F007 | OPEN | 34 raw CSVs and candidate artifacts are temporary runner storage; durable registry/data access strategy not installed. | I005 S002 |
+| F008 | BLOCKED | No permitted live status/itinerary feed, verified waiver/fare or prospective paired agency outcome data. | H006 C006 C007 |
+| F009 | OPEN | Competitive advantage unproved; no paired vendor/agency workflow experiment. | H006 T006 C007 |
+| F010 | OPEN | Independent fresh test beyond prior exposed historical dates not available; no release threshold approved. | H003 T007 |
+| F011 | OPEN | Reference model lacks support counts; challengers report metrics but not deployed candidate weights. | I006 C001 C003 |
+
+## Tier W
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| W001 | VERIFIED | Historical static predictors omit dynamic disruption causes. Completed challenger experiment shows measurable but insufficient improvement; exact source of each miss unknown. | F003 T003 |
+| W002 | VERIFIED | BTS publication follows operations, not frozen T-minus issue; final tail and actual weather are not preissue evidence. | F005 |
+| W003 | OPEN | Coverage/selection/identity risks plausible; need full-source and subgroup evidence before attributing systematic error. | F006 |
+| W004 | VERIFIED | GitHub runner cleanup and artifact expiry explain missing local CSVs; separate Replit filesystem is not CI disk. | F007 I005 |
+| W005 | VERIFIED | Calibration can worsen loss under temporal shift; observed challenger results show that it is not automatic improvement. | F003 T003 |
+
+## Tier H
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| H001 | VERIFIED | One anonymous web interface loads verified model bytes and explains historical predictions; no booking data. | I001 T001 |
+| H002 | IN_PROGRESS | Shared cleaning and explicit denominator accounting; follow with full identity/coverage audit and timezone mapping. | I002 T002 F006 |
+| H003 | VERIFIED | Same cohort nested learning curve, train-only encoder, separate calibration and comparison dates; fresh test remains open. | I003 T003 F010 |
+| H004 | IN_PROGRESS | Fit cancellation and conditional operated-delay exceedance/quantile models, preserve nulls and target-specific denominators. | I004 T004 |
+| H005 | OPEN | Bounded archived forecast feasibility with issued/valid time and UTC airport mapping; no final-tail shortcut. | F005 C005 |
+| H006 | OPEN | Paired advisor experiment at predeclared review budget and verified action constraints, compare with incumbent process. | F008 F009 T006 |
+
+## Tier I
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| I001 | VERIFIED | Anonymous demo, score explanation, metadata validation, hypothetical schedule comparison and startup helper implemented; CI 50225273006. | C001 T001 |
+| I002 | VERIFIED | Shared BTS QA and leakage regression revision f95f58b; CI 50225391827 passed. | C002 T002 |
+| I003 | VERIFIED | One-million sample Python challenger run 50224640333 completed; aggregate report retained in reports/BTS_2024_2026_CHALLENGERS.md. | C003 T003 |
+| I004 | IN_PROGRESS | Separate target code scripts/separate_targets.py and research workflow committed 5803550; run result pending. | C004 T004 |
+| I005 | VERIFIED | Permanent source inventory, model hashes, beginner guide and install helper; does not establish durable raw data storage. | F007 C008 |
+| I006 | OPEN | Export verified candidate artifact and implement serving parity, calibration/coverage guard, no automatic promotion. | F011 C003 |
+| I007 | OPEN | Time-safe archived weather subset and feature join; qualify source rights and coverage. | H005 C005 |
+| I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
+
+## Tier T
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| T001 | VERIFIED | Demo HTTP/anonymous/metadata regressions passed 50225168472 and 50225273006; browser visual check not performed. | I001 C001 |
+| T002 | VERIFIED | Source QA and postflight-feature invariance regression passed 50225391827. | I002 C002 |
+| T003 | VERIFIED | Real 50224640333 704018 fit, 83307 calibration, 90629 comparison, 122046 held out; model performance is development-only. | I003 C003 |
+| T004 | IN_PROGRESS | Separate target fixture tests + real empirical run; no severity/cancellation metric until completion. | I004 C004 |
+| T005 | OPEN | Airport timezone/DST, archived forecast issue/validity, optional missing weather, and real join coverage tests. | I007 C005 |
+| T006 | BLOCKED | Paired prospective lead-time, advisor effort, policy correctness and action acceptance require permitted customer shadow data. | F008 C007 |
+| T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
+
+## Tier C
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| C001 | VERIFIED | Anonymous research demo and HTTP inference path; visual/customer usability not verified; no live notices. | I001 T001 |
+| C002 | VERIFIED | Historical 34-month acquisition + shared sampled cleaning executable; population QA is separate open risk. | I002 F006 |
+| C003 | IN_PROGRESS | Composite ML research: reference trained; challengers evaluated; candidate serving and fresh acceptance outstanding. | I003 I006 T003 T007 |
+| C004 | IN_PROGRESS | Separate cancellation + operated severity research implementation; empirical results pending. | I004 T004 |
+| C005 | OPEN | Time-safe weather/aircraft feature feasibility and prospective source receipt integration. | I007 T005 |
+| C006 | BLOCKED | Live itinerary/waiver/fare/policy evidence; no provider or customer authorization. | F008 |
+| C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |
+| C008 | VERIFIED | Source-visible research provenance, guide, registry and reproducible commands; actual long-term storage unresolved. | I005 F007 |
+
+## Tier S
+
+| ID | Status | Scope and evidence | Related IDs |
+|---|---|---|---|
+| S001 | VERIFIED | Separate pilot from UV022; reuse one cleaning path and no paid source, no production DB or original worker stack. | I002 C002 |
+| S002 | VERIFIED | Large CSVs out of Git; small hashes and evidence in Git; temporary artifact not permanent storage. | I005 F007 |
+| S003 | VERIFIED | One anonymous demo startup helper; no token required for anonymous schedule-only input. | I001 |
+| S004 | VERIFIED | One heavy comparison workflow for related research; fast push regression independent; no repeat training for documentation edits. | I003 I004 |
+| S005 | VERIFIED | One canonical tier register, generated counts, no duplicate old ledgers or imported status. | I008 |
+| S006 | OPEN | Use bounded weather prototype and compare incremental value before full archive or new providers; no mandatory optional-source dependency. | H005 I007 |
