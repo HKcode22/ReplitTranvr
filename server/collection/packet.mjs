@@ -534,13 +534,17 @@ export async function readClaimedCanonicalSnapshot(c,receipt){
   researchDigest(r.provenance_json)===receipt.snapshotProvenanceSha256,
   "SNAPSHOT_READBACK_MISMATCH");
  const vector=validateSnapshotFeatureVector(r.features_json,r.missingness_flags);
+ // PostgreSQL created_at is the transaction-start timestamp; true issue
+ // time is recorded later with clock_timestamp(). Bound issuance between
+ // transaction start and the existing precommit fence.
  // Verify actual committed source/time/proof commitments. An altered but
  // internally consistent receipt still cannot claim a future observation,
  // a missing field with observed provenance or a foreign source family.
  // This verifies committed provenance, not independent provider authenticity.
  const p=r.provenance_json,selected=p?.selectedFieldProvenance;
  need(obj(p)&&p.builderVersion==="uv022-bound-pre-v1"&&
-  p.issuedAtUtc===receipt.issuedAtUtc&&clock(p.issuedAtUtc)<=created&&
+  p.issuedAtUtc===receipt.issuedAtUtc&&created<=clock(p.issuedAtUtc)&&
+  clock(p.issuedAtUtc)<=clock(receipt.beforeCommitAtUtc)&&
   clock(p.issuedAtUtc)<clock(receipt.cutoffUtc)&&
   obj(selected)&&exact(selected,FEATURE_NAMES),"SNAPSHOT_PROVENANCE_SHAPE");
  for(const f of r.features_json){

@@ -265,7 +265,7 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
   prediction_cutoff_utc:new Date(cutoff),frame_hash:receipt.frameSha256,
   config_hash:receipt.configSha256,has_member:true,
   features_json:fields,missingness_flags:missingness,provenance_json:provenance,
-  created_at:new Date("2026-12-18T05:29:59.000Z"),
+  created_at:new Date("2026-12-18T05:28:59.000Z"),
   at:new Date("2026-12-18T05:31:00.000Z")};
  let calls=0;
  const reader=x=>({query:async sql=>{
@@ -292,6 +292,16 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
   selectedFieldProvenance:{...selectedFieldProvenance,
    origin_icao:{...selectedFieldProvenance.origin_icao,selectionSha256:h("changed selection")}}}};
  await assert.rejects(readClaimedCanonicalSnapshot(reader(modified),receipt),/SNAPSHOT_READBACK_MISMATCH/);
+ // The real PG16 column default now() precedes the issued clock timestamp.
+ // A self-consistent forged issuance before transaction start or after
+ // the recorded precommit fence cannot pass independent readback.
+ for(const invalidIssued of ["2026-12-18T05:28:58.000Z","2026-12-18T05:30:01.000Z"]){
+  const badProvenance={...provenance,issuedAtUtc:invalidIssued};
+  const badReceipt={...receipt,issuedAtUtc:invalidIssued,
+   snapshotProvenanceSha256:researchDigest(badProvenance)};
+  await assert.rejects(readClaimedCanonicalSnapshot(reader({...row,provenance_json:badProvenance}),badReceipt),
+   /SNAPSHOT_PROVENANCE_SHAPE/);
+ }
  const semanticallyInvalid=[
   {...provenance,selectedFieldProvenance:{...selectedFieldProvenance,
    origin_icao:{...selectedFieldProvenance.origin_icao,source:"NOAA_METAR"}}},
