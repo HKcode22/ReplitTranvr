@@ -326,3 +326,22 @@ test("F026/S014/F048: same-transaction PRE refuses false missingness before any 
  assert.equal(snapshotCalls,1);
  assert.equal(fragmentCalls,0,"bad operational missingness must not commit derived fragment");
 });
+
+test("F042/I292: expired native signed settlement authority permits exact readback but never a new write",async()=>{
+ const packetId=randomUUID(),bundle={schema:"v39.phase7.durable-derived-bundle.v1",
+  packet:{schema:"v39.phase6.phase7-derived-release-packet.v1",packetId,contractVersion:contract.version,featureDictionarySha256:contract.featureDictionarySha256,rows:[{}]},paired:{},continuous:{}};
+ const bytes=canonicalResearchBytes(bundle),candidate={bytes,bundleSha256:researchDigest(bundle),packetId,rowCount:1,researchExpiryUtc:contract.researchExpiryUtc,approvalSha256:h("native review")};
+ const at=Date.now(),deadline=iso(at-1000);let writerOpens=0,readerOpens=0;
+ const writer={connect:async()=>{writerOpens++;throw Error("expired authority cannot open writer")}};
+ for(const exists of [false,true]){
+  const reader={connect:async()=>{readerOpens++;return {release:x=>assert.equal(x,true),query:async(sql)=>{
+   if(sql.startsWith("SELECT clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date(at),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",can_use:true,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_create:false,can_update:false,can_reference:false,can_mutate:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false}]};
+   if(sql.startsWith("SELECT bundle_sha256"))return exists?{rowCount:1,rows:[{bundle_sha256:candidate.bundleSha256,approval_sha256:candidate.approvalSha256,row_count:1,research_expiry_utc:new Date(candidate.researchExpiryUtc),payload_bytes:Buffer.from(bytes)}]}:{rowCount:0,rows:[]};
+   return {rowCount:0,rows:[]};
+  }}}};
+  const input={writer,reader,contract,candidate,authorityExpiresAtUtc:deadline,observedAtUtc:iso(at-2000),signal:new AbortController().signal};
+  if(exists){const r=await persistProtectedReviewedSettlement(input);assert.equal(r.reused,true);assert.equal(r.insertAttempts,0)}
+  else await assert.rejects(persistProtectedReviewedSettlement(input),/BUNDLE_AUTHORITY_EXPIRED/);
+ }
+ assert.equal(writerOpens,0);assert.equal(readerOpens,2);
+});

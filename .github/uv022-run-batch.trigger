@@ -1,1 +1,1 @@
-UV022 I291/T288 exact PRE attestation archive presence. Exact-head offline Node/PG16/complete-main only.
+UV022 I292/T289 exact native signed POST settlement integration. Offline Node/PG16/complete-main only.

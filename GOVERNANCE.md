@@ -290,3 +290,8 @@ The existing PRE proof issuer, writer and independent attestation reuse one boun
 ### I291/T288 — exact PRE attestation archive presence
 
 Existing detached PRE attestation read and sweep distinguish a verified prior attestation from absent or unresolved archive evidence, reconcile all selected members, and renew admission before signing. T288 adds real disposable PostgreSQL presence and pending PRE tests. Live commissioning, source-backed parity and main adoption remain open.
+
+
+### December 17 Pacific — F042/F048 I292/T289 native signed POST settlement integration (S014/S039)
+
+**ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING / PROTECTED_OWNER_ADOPTION_OPEN / SCIENTIFIC_ACCEPTANCE_OPEN.** Exact pinned complete-main staging connects the existing native signed POST consumer to the already implemented restricted V0116 shared Packet B transaction, after existing independent review, fresh scoped group read, exact candidate validation and review digest checks. The signed review's actual validUntilUtc is passed as the write deadline (not a new signature or research expiry extension). Existing restricted production writer/reader identities remain exact. The shared engine independently reconciles exact prior/unknown-commit bytes, with no second INSERT. T289 tests expired signed authority with absent versus existing exact bytes; complete-main CI builds the actual two-file additive connection. No production change, new workflow, role, provider, data acceptance or physical label claim.

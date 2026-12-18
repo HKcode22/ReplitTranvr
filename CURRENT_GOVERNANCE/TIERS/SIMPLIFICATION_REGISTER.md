@@ -990,3 +990,8 @@ Reuse the existing issuer/publisher and one-wake/continuous runtime receipts. No
 ### December 17 Pacific — S019/S039 I291/T288 reuse exact PRE archive presence
 
 Distinguish verified, absent and unresolved with the existing read; no new storage, extra scheduler or replacement signature. Retain bounded sweep accounting.
+
+
+### December 17 Pacific — F042/F048 I292/T289 native signed POST settlement integration (S014/S039)
+
+Reuse the existing shared V0116 transaction for native and conditional settlement without a new scheduler, storage, role, signer or format. Preserve the exact signed write deadline and independent readback.

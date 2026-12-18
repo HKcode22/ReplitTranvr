@@ -209,6 +209,42 @@ UV022_CONNECT_POST_SETTLEMENT
   printf '%s\n' "EXISTING_PROTECTED_POST_SETTLEMENT_CONNECTED_NO_GO"
   exit 0
 fi
+
+# Connect native signed physical-outcome settlement to the SAME independently
+# verified Packet B storage boundary already used by conditional settlement.
+# Only an exact reviewed main predecessor is eligible; no live activation.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-native-post-settlement" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  R=server/lib/disruption/phase7SignedPostReview_v39.ts
+  C=server/lib/disruption/phase7SignedPostConsumer_v39.ts
+  test -f "$DEST/server/collection/packet.d.mts"
+  test "$(git -C "$DEST" hash-object "$R")" = 476bd0122c2de372033c630f1ab38154fb71d159
+  test "$(git -C "$DEST" hash-object "$C")" = 2d3961938ce60e7c0c74a8edb6e83229a16242da
+  node --input-type=module - "$DEST" "$R" "$C" <<'UV022_NATIVE_POST'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,r,c]=process.argv.slice(2);
+const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_NATIVE_POST_INTEGRATION_DRIFT");return s.replace(a,b)};
+let review=readFileSync(join(root,r),"utf8"),consumer=readFileSync(join(root,c),"utf8");
+review=replace(review,"assemblyIds:x.assemblyIds,releasedAtUtc:x.releasedAtUtc,","assemblyIds:x.assemblyIds,releasedAtUtc:x.releasedAtUtc,validUntilUtc:x.validUntilUtc,");
+consumer=replace(consumer,"hashPhase7DurableCandidate,persistOrReconcileReviewedPhase7Bundle,preflightPhase7DurableBundleActors","hashPhase7DurableCandidate,validateDurableDerivedBundle,preflightPhase7DurableBundleActors");
+consumer=replace(consumer,'import {hashPhase7DurableCandidate,validateDurableDerivedBundle,preflightPhase7DurableBundleActors}', 'import {persistProtectedReviewedSettlement} from "../../collection/packet.mjs";\nimport {hashPhase7DurableCandidate,validateDurableDerivedBundle,preflightPhase7DurableBundleActors}');
+consumer=replace(consumer,'if(new Set(roles).size!==3||roles.some(r=>!/^phase7_[a-z0-9_]{8,55}$/.test(r))||','if(new Set(roles).size!==3||roles.some(r=>!/^phase7_[a-z0-9_]{8,55}$/.test(r))||\n  d.bundleWriterRole!=="phase7_bundle_writer_prod20261120"||d.bundleReaderRole!=="phase7_bundle_reader_prod20261120"||');
+consumer=replace(consumer,'    const r=await persistOrReconcileReviewedPhase7Bundle(d.bundleWriter,d.bundleReader,d.contract,v.bundle,v.approval,{writerRole:d.bundleWriterRole,readerRole:d.bundleReaderRole},new Date(fresh.observedAtUtc));\n    if(!["DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK","DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY"].includes(r.status))hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");',`    const candidate=validateDurableDerivedBundle(d.contract,v.bundle,v.approval,new Date(fresh.observedAtUtc));
+    const controller=new AbortController(),stop=()=>controller.abort();
+    process.once("SIGINT",stop);process.once("SIGTERM",stop);
+    try{
+     const r=await persistProtectedReviewedSettlement({writer:d.bundleWriter,reader:d.bundleReader,contract:d.contract,candidate,
+      authorityExpiresAtUtc:v.validUntilUtc,observedAtUtc:fresh.observedAtUtc,signal:controller.signal});
+     if(!r.independentlyReadBack)hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");
+    }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);}`);
+writeFileSync(join(root,r),review);writeFileSync(join(root,c),consumer);
+UV022_NATIVE_POST
+  git -C "$DEST" add -- "$R" "$C"
+  printf '%s\n' "EXISTING_NATIVE_POST_SETTLEMENT_CONNECTED_NO_GO"
+  exit 0
+fi
+
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -267,6 +303,7 @@ bash "$(realpath -- "$0")" --connect-prepare "$DEST"
 bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
 bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
 bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
+bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

@@ -915,3 +915,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W093 / I291/T288 PRE attestation prior verification misclassified
 
 **WHY:** exact verified archive presence and unavailable evidence both returned null from the old shouldIssue path. **HOW:** the existing restricted read now supplies explicit presence and the sweep counts verified prior attestations independently, preserving unresolved counts and live owner admission. T288 uses real disposable archive fixtures.
+
+
+### December 17 Pacific — W094 / I292/T289 duplicate native settlement storage
+
+**WHY (code-confirmed):** main native signed consumer used a separate legacy transaction after the independently verified review; its storage deadline was research expiry rather than the exact signed review cutoff. **HOW:** preserve the existing verifier and use its authenticated expiry with the already tested shared storage transaction on the staged complete-main path. Existing exact readback may survive the write deadline but cannot create a new original or insert. T289 checks both outcomes; protected commissioning remains open.
