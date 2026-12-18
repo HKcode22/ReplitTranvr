@@ -1095,3 +1095,8 @@ Reuse the existing independently verified snapshot and report path; no duplicate
 ### December 17 Pacific — I310/T307 PRE bounded claim fixture + per-horizon scientific feature coverage (F026/F048, S005/S014)
 
 Extend the current PRE tick and existing safe report, rather than creating a second metrics table, reader, or role. Enforce V0092 two-claim bound rather than weakening production admission to satisfy a test.
+
+
+### December 18 Pacific — F026/F042/F048 I311/T308 real snapshot source-family readback and bounded operational reporting (S005/S014)
+
+One existing snapshot readback computes canonical five-source coverage, and the existing PRE tick and redacted report count it. Do not create a second source read, storage table or metrics subsystem; tolerate missing optional data without vetoing eligible PRE.

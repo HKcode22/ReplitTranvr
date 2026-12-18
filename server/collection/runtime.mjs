@@ -6,6 +6,7 @@ import {createProductionSourceLane,createProductionPreLanes,createProductionDeta
 import {createProductionRetentionTick,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink} from "./production.mjs";
 import {runCollectorLanes} from "./worker.mjs";
 import {snapshotReportTelemetry} from "./receipt.mjs";
+import {PRE_SOURCE_SLOT_COUNTS} from "./pre.mjs";
 import {sanitizeReviewStageCounts} from "./review-wake.mjs";
 import {runP7ExpiryOnce} from "./research-expiry.mjs";
 import {createProductionConditionalSettlementLane} from "./packet.mjs";
@@ -146,6 +147,40 @@ export function summarizeRuntimeResult(lane,result){
    }
   }
  }catch{/* optional telemetry never alters a scientific result */}
+ // Retained readback coverage by the five source families. No actual flight,
+ // provenance token or raw value ever enters a public operator report.
+ try{
+  const raw=result?.sourceFamilyCoverage,names=Object.keys(PRE_SOURCE_SLOT_COUNTS),
+   rows=result?.sourceFamilyCoverageReportedRows,unreported=result?.sourceFamilyCoverageUnreportedRows;
+  if(raw&&safe.snapshotVectorVerifiedRows!==undefined&&
+   Number.isSafeInteger(rows)&&rows>=0&&rows<=288&&
+   Number.isSafeInteger(unreported)&&unreported>=0&&
+   rows+unreported===safe.snapshotVectorVerifiedRows&&
+   [Object.prototype,null].includes(Object.getPrototypeOf(raw))&&
+   Reflect.ownKeys(raw).length===names.length){
+   const ds=Object.getOwnPropertyDescriptors(raw),out={};
+   let observed=0,missing=0;
+   for(const name of names){
+    const d=ds[name],value=d?.value;
+    if(!d?.enumerable||!Object.hasOwn(d,"value")||!value||typeof value!=="object"||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(value)))throw Error("SOURCE_COVERAGE_SHAPE");
+    const fields=Object.getOwnPropertyDescriptors(value);
+    if(Reflect.ownKeys(value).length!==2||
+     !["observedSlots","missingSlots"].every(k=>fields[k]?.enumerable===true&&
+      Object.hasOwn(fields[k],"value")&&Number.isSafeInteger(fields[k].value)&&
+      fields[k].value>=0&&fields[k].value<=288*PRE_SOURCE_SLOT_COUNTS[name])||
+     fields.observedSlots.value+fields.missingSlots.value!==rows*PRE_SOURCE_SLOT_COUNTS[name])
+     throw Error("SOURCE_COVERAGE_COUNTS");
+    out[name]=Object.freeze({observedSlots:fields.observedSlots.value,missingSlots:fields.missingSlots.value});
+    observed+=fields.observedSlots.value;missing+=fields.missingSlots.value;
+   }
+   if(observed+missing!==16*rows||observed>safe.snapshotObservedFeatureSlots||
+    missing>safe.snapshotMissingFeatureSlots)throw Error("SOURCE_COVERAGE_TOTAL");
+   safe.sourceFamilyCoverageReportedRows=rows;
+   safe.sourceFamilyCoverageUnreportedRows=unreported;
+   safe.sourceFamilyCoverage=Object.freeze(out);
+  }
+ }catch{/* Invalid optional counters do not modify source or PRE admission */}
  // Only output split feature coverage if every group is an exact bounded
  // own-data counter, the respective verified-horizon denominator is known,
  // and all sums agree with the independently read-back aggregate. Silence

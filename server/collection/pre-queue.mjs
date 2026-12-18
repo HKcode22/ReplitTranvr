@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
 import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
-import {createPreFieldProofVerifier} from "./pre.mjs";
+import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
@@ -15,6 +15,33 @@ const WITNESS="phase5_fids_t24_witness_prod_20261107",WLOGIN="phase5_p30_witness
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
 const PROSPECTIVE="clean.phase5_cd_claim_signed_roster_prospective_v39(text[],text[],text,text,text,text,text,text,integer,integer)",MATCH="clean.phase5_cd_pre_timing_profile_matches_v39(text,text,text,text,text)";
 const horizons=["T-24h","T-6h","T-90m"],sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x),id=x=>typeof x==="string"&&/^[1-9][0-9]{0,18}$/.test(x);
+// Only exact readback-source counts from a verified 16-slot vector qualify.
+// Invalid, inherited, hidden or accessor-backed telemetry is unreported,
+// never invented as observed coverage or a reason to replay PRE.
+function snapshotSourceFamilyCoverage(raw,observed,missing){
+ try{
+  if(!raw||typeof raw!=="object"||Array.isArray(raw)||
+   ![Object.prototype,null].includes(Object.getPrototypeOf(raw)))return null;
+  const src=Object.getOwnPropertyDescriptors(raw),keys=Reflect.ownKeys(src),names=Object.keys(PRE_SOURCE_SLOT_COUNTS);
+  if(keys.length!==names.length||keys.some(k=>typeof k!=="string"||!names.includes(k)))return null;
+  let found=0,absent=0;const copy={};
+  for(const name of names){
+   const d=src[name],row=d?.value;
+   if(!d?.enumerable||!Object.hasOwn(d,"value")||!row||typeof row!=="object"||Array.isArray(row)||
+    ![Object.prototype,null].includes(Object.getPrototypeOf(row)))return null;
+   const fields=Object.getOwnPropertyDescriptors(row);
+   if(Reflect.ownKeys(fields).length!==2||!["observedSlots","missingSlots"].every(k=>
+    fields[k]?.enumerable===true&&Object.hasOwn(fields[k],"value")&&
+    Number.isSafeInteger(fields[k].value)&&fields[k].value>=0&&
+    fields[k].value<=PRE_SOURCE_SLOT_COUNTS[name]))return null;
+   const a=fields.observedSlots.value,b=fields.missingSlots.value;
+   if(a+b!==PRE_SOURCE_SLOT_COUNTS[name])return null;
+   found+=a;absent+=b;copy[name]={observedSlots:a,missingSlots:b};
+  }
+  return found===observed&&absent===missing?copy:null;
+ }catch{return null}
+}
+const emptySourceFamilyCoverage=()=>Object.fromEntries(Object.keys(PRE_SOURCE_SLOT_COUNTS).map(k=>[k,{observedSlots:0,missingSlots:0}]));
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const need=(x,c)=>{if(!x)throw Error("UV022_PRE_QUEUE_"+c)};
 const one=r=>{need(r?.rowCount===1&&r.rows?.length===1,"ROW");return r.rows[0]};
@@ -292,7 +319,8 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     snapshot=await tx(true,c=>readClaimedCanonicalSnapshot(c,receipt));
     need(fragment.fragmentVerified===true&&fragment.onTimeReadback===true&&snapshot.snapshotVerified===true&&snapshot.onTimeReadback===true&&utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
    }catch{return hold("PRE_READBACK_UNVERIFIED_NO_REPLAY")}
-   const snapshotCoverage={canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots};
+   const snapshotCoverage={canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots,
+    sourceFamilyCoverage:snapshot.sourceFamilyCoverage};
    // Preserve the historical procedural receipt preimage: first real
    // postcommit DB observation, then independent snapshot observation.
    let witness=null;
@@ -548,7 +576,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    }
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,
     optionalSupplementalReaderUnavailable=0,optionalSupplementalSourceFailures=0,
-    snapshotVectorVerifiedRows=0,snapshotObservedFeatureSlots=0,snapshotMissingFeatureSlots=0;const outcomes={};
+    snapshotVectorVerifiedRows=0,snapshotObservedFeatureSlots=0,snapshotMissingFeatureSlots=0,
+    sourceFamilyCoverageReportedRows=0;const sourceFamilyCoverage=emptySourceFamilyCoverage(),outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
    // Derived solely from the existing independent snapshot readback. This
@@ -587,6 +616,14 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
       int(r.missingFeatureSlots,0,16)&&r.observedFeatureSlots+r.missingFeatureSlots===16;
      if(validVector){
       snapshotVectorVerifiedRows++;snapshotObservedFeatureSlots+=r.observedFeatureSlots;snapshotMissingFeatureSlots+=r.missingFeatureSlots;
+      const source=snapshotSourceFamilyCoverage(r.sourceFamilyCoverage,r.observedFeatureSlots,r.missingFeatureSlots);
+      if(source){
+       sourceFamilyCoverageReportedRows++;
+       for(const name of Object.keys(sourceFamilyCoverage)){
+        sourceFamilyCoverage[name].observedSlots+=source[name].observedSlots;
+        sourceFamilyCoverage[name].missingSlots+=source[name].missingSlots;
+       }
+      }
      }
      if(Object.hasOwn(featureCoverageByHorizon,horizon)){
       const bucket=featureCoverageByHorizon[horizon];
@@ -610,7 +647,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    const unstartedClaims=selected.claimed-processed;
    for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
-   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,sourceFamilyCoverageReportedRows,sourceFamilyCoverageUnreportedRows:snapshotVectorVerifiedRows-sourceFamilyCoverageReportedRows,sourceFamilyCoverage,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
     horizonCounts,featureCoverageByHorizon};
   }finally{/* Every queue operation owns its own DB transaction. */}
  };
@@ -623,12 +660,14 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     t24WitnessVerified:0,queueAcknowledged:0,verifiedWithoutQueueAck:0,
     optionalSupplementalReaderUnavailable:0,optionalSupplementalSourceFailures:0,
     snapshotVectorVerifiedRows:0,snapshotObservedFeatureSlots:0,snapshotMissingFeatureSlots:0,snapshotVectorUnreportedRows:0,
+    sourceFamilyCoverageReportedRows:0,sourceFamilyCoverageUnreportedRows:0,
     rejected:0,conflictingMembers:0,
     unstartedClaims:0},outcomes={},pageStatuses={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const featureCoverageByHorizon=Object.fromEntries(horizons.map(h=>[h,{
     reportedRows:0,unreportedRows:0,observedSlots:0,missingSlots:0
    }]));
+   const sourceFamilyCoverage=emptySourceFamilyCoverage();
    let pagesScanned=0,firstHold=null,mutationUncertain=false;
    for(let i=0;i<pagesPerWake&&!signal.aborted;i++){
     const r=await onePage(seen);pagesScanned++;
@@ -637,6 +676,11 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     for(const k of Object.keys(totals))if(Number.isSafeInteger(r[k])&&r[k]>=0)totals[k]+=r[k];
     for(const [k,v] of Object.entries(r.outcomes??{}))
      if(validWorkerStatus(k)&&Number.isSafeInteger(v)&&v>=0)outcomes[k]=(outcomes[k]??0)+v;
+    for(const name of Object.keys(sourceFamilyCoverage)){
+     for(const k of ["observedSlots","missingSlots"])
+      if(Number.isSafeInteger(r.sourceFamilyCoverage?.[name]?.[k])&&r.sourceFamilyCoverage[name][k]>=0)
+       sourceFamilyCoverage[name][k]+=r.sourceFamilyCoverage[name][k];
+    }
     for(const h of horizons){
      for(const k of Object.keys(horizonCounts[h]))
       if(Number.isSafeInteger(r.horizonCounts?.[h]?.[k])&&r.horizonCounts[h][k]>=0)
@@ -669,7 +713,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE":
     firstHold??(signal.aborted?"PRE_STOPPED":"NO_DUE_WORK"),
     ...totals,outcomes,providerCalls:0,pagesScanned,
-    horizonCounts,featureCoverageByHorizon,pageStatuses});
+    horizonCounts,featureCoverageByHorizon,sourceFamilyCoverage,pageStatuses});
   }finally{active=false}
  };
 }

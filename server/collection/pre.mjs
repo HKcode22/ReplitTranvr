@@ -242,6 +242,12 @@ export const PRE_FEATURE_SOURCES=Object.freeze({
  prior_aircraft_turnaround_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_aircraft_adsb_not_ground_reported:"ADSB_LOL",prior_aircraft_adsb_position_age_seconds:"ADSB_LOL",
  prior_route_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",prior_airport_departure_delay_median_minutes:"REVIEWED_HISTORIC_CONTEXT",airport_congestion_1h:"REVIEWED_HISTORIC_CONTEXT"
 });
+// Frozen original sixteen-slot source-family denominator, shared by actual
+// snapshot readback and the bounded operational coverage aggregator.
+export const PRE_SOURCE_SLOT_COUNTS=Object.freeze(Object.fromEntries(
+ [...new Set(FEATURE_NAMES.map(name=>PRE_FEATURE_SOURCES[name]))]
+  .map(source=>[source,FEATURE_NAMES.filter(name=>PRE_FEATURE_SOURCES[name]===source).length])
+));
 
 // Amendment E as-of selection. The actual authenticated source/rights
 // caller supplies the matched original draft and reviewed supplements.

@@ -1020,3 +1020,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W112 / I310/T307 precise bounded-roster fixture correction
 
 **WHY (from exact-head CI):** two failures shared one new test asserting three verified PRE members from a one-page claim that is contractually capped at two and supplied no signed packets. **HOW:** use two distinct pinned fixture packets and leases; add independently reconciled per-horizon coverage counters with total bounds. Do not weaken the production concurrency limit. Exact-head CI pending.
+
+
+### December 18 Pacific — W113 / I311/T308 source-family denominator visibility
+
+**WHY:** previous exact-head PRE readback and redacted operational reporting only exposed whole-vector 16-slot counts, obscuring whether coverage came from FIDS or optional NOAA, ADS-B and historical originals. **HOW:** inspect actual immutable committed snapshot values once, derive five known-source-family counts, check all reporting arithmetic, and preserve explicit unreported classifications. Scientific acceptance still requires real original/custody rights and independent review; offline green is not GO.

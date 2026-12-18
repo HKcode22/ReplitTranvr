@@ -3,7 +3,7 @@
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
-import {FEATURE_NAMES,PRE_FEATURE_SOURCES,validSelectedPreValue} from "./pre.mjs";
+import {FEATURE_NAMES,PRE_FEATURE_SOURCES,PRE_SOURCE_SLOT_COUNTS,validSelectedPreValue} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
 const obj=x=>x!==null&&typeof x==="object"&&!Array.isArray(x);
@@ -414,16 +414,23 @@ function validateSnapshotFeatureVector(fields,missingness){
  need(Array.isArray(fields)&&fields.length===FEATURE_NAMES.length&&
   exact(missingness,FEATURE_NAMES),"SNAPSHOT_VECTOR_SHAPE");
  let observed=0;
+ const sourceFamilyCoverage=Object.fromEntries(Object.keys(PRE_SOURCE_SLOT_COUNTS).map(k=>[k,{observedSlots:0,missingSlots:0}]));
  for(let i=0;i<FEATURE_NAMES.length;i++){
   const name=FEATURE_NAMES[i],f=fields[i];
   need(exact(f,["name","value"])&&f.name===name,"SNAPSHOT_VECTOR_SHAPE");
   const v=f.value;
   need(missingness[name]===(v===null?"missing":null),"SNAPSHOT_VECTOR_MISSINGNESS");
-  if(v===null)continue;
+  const family=sourceFamilyCoverage[PRE_FEATURE_SOURCES[name]];
+  if(v===null){family.missingSlots++;continue;}
   need(validSelectedPreValue(name,v),"SNAPSHOT_VECTOR_VALUE");
-  observed++;
+  observed++;family.observedSlots++;
  }
- return {canonicalFeatureSlots:FEATURE_NAMES.length,observedFeatureSlots:observed,missingFeatureSlots:FEATURE_NAMES.length-observed};
+ // Source-family counts originate from the actual read-back JSONB, never
+ // from caller-supplied review flags. They do not independently certify
+ // provider rights, original source authenticity or model eligibility.
+ for(const value of Object.values(sourceFamilyCoverage))Object.freeze(value);
+ return {canonicalFeatureSlots:FEATURE_NAMES.length,observedFeatureSlots:observed,missingFeatureSlots:FEATURE_NAMES.length-observed,
+  sourceFamilyCoverage:Object.freeze(sourceFamilyCoverage)};
 }
 export function validateSelectedPreVector(scope,features){
  // Validate all sixteen selected slots and exact as-of source metadata

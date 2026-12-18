@@ -1683,6 +1683,14 @@ try{
  try{
   await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const snap=await readClaimedCanonicalSnapshot(independent,committed);assert.equal(snap.snapshotVerified,true);assert.equal(snap.onTimeReadback,true);assert.equal(snap.canonicalFeatureSlots,16);assert.equal(snap.observedFeatureSlots+snap.missingFeatureSlots,16);
+  // Genuine disposable PostgreSQL source->PRE->commit->readback counts.
+  // Optional sources are absent here: do not call synthetic missingness
+  // a complete source-backed sixteen-feature observation.
+  assert.ok(snap.sourceFamilyCoverage.AERODATABOX_FIDS.observedSlots>0);
+  assert.equal(snap.sourceFamilyCoverage.AERODATABOX_FIDS.observedSlots+snap.sourceFamilyCoverage.AERODATABOX_FIDS.missingSlots,6);
+  for(const [family,expected] of [["NOAA_METAR",2],["NOAA_TAF",2],["ADSB_LOL",2],["REVIEWED_HISTORIC_CONTEXT",4]]){
+   assert.deepEqual(snap.sourceFamilyCoverage[family],{observedSlots:0,missingSlots:expected});
+  }
   const read=await readCanonicalCommittedPre(independent,committed);assert.equal(read.fragmentVerified,true);assert.equal(read.onTimeReadback,true);
   await independent.query("ROLLBACK");
  }finally{independent.release(true);}

@@ -5,6 +5,7 @@ import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/co
 import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
+import {PRE_SOURCE_SLOT_COUNTS} from "../server/collection/pre.mjs";
 import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
@@ -863,5 +864,37 @@ test("I310/T307: bounded queue accounts for reported and unreported PRE feature 
  const hostile={...out.featureCoverageByHorizon};
  Object.defineProperty(hostile,"T-6h",{enumerable:true,get(){calls++;throw Error("forbidden getter")}});
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,featureCoverageByHorizon:hostile}),"featureCoverageByHorizon"),false);
+ assert.equal(calls,0);
+});
+
+test("I311/T308: signed PRE preserves exact source-family missingness counts across independent horizons",async()=>{
+ const signed=[1,2].map(n=>{const bytes=Buffer.from("signed source coverage "+n);return {bytes,packetSha256:fixtureSha256(bytes)}});
+ const names=Object.keys(PRE_SOURCE_SLOT_COUNTS),complete=Object.fromEntries(names.map(n=>[n,{observedSlots:PRE_SOURCE_SLOT_COUNTS[n],missingSlots:0}]));
+ const partial=Object.fromEntries(names.map(n=>[n,{observedSlots:n==="AERODATABOX_FIDS"?6:0,missingSlots:n==="AERODATABOX_FIDS"?0:PRE_SOURCE_SLOT_COUNTS[n]}]));
+ const success={status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,canonicalFeatureSlots:16};
+ let reads=0;
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:[
+  {taskId:"901",horizon:"T-6h",packetSha256:signed[0].packetSha256},
+  {taskId:"902",horizon:"T-90m",packetSha256:signed[1].packetSha256}]}),
+ preserve:async()=>++reads===1?{...success,observedFeatureSlots:16,missingFeatureSlots:0,sourceFamilyCoverage:complete}:
+  {...success,observedFeatureSlots:6,missingFeatureSlots:10,sourceFamilyCoverage:partial}};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>signed,owner:"fixture",
+  allowedHorizons:["T-6h","T-90m"],limit:2,leaseSeconds:60,signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.status,"PRE_TICK_COMPLETE");assert.equal(out.sourceFamilyCoverageReportedRows,2);
+ assert.equal(out.snapshotVectorVerifiedRows,2);assert.equal(out.snapshotObservedFeatureSlots,22);
+ assert.deepEqual(out.sourceFamilyCoverage.AERODATABOX_FIDS,{observedSlots:12,missingSlots:0});
+ assert.deepEqual(out.sourceFamilyCoverage.NOAA_METAR,{observedSlots:2,missingSlots:2});
+ assert.deepEqual(out.sourceFamilyCoverage.REVIEWED_HISTORIC_CONTEXT,{observedSlots:4,missingSlots:4});
+ const report=summarizeRuntimeResult("PRE",out);
+ assert.deepEqual(report.sourceFamilyCoverage,out.sourceFamilyCoverage);
+ assert.equal(report.sourceFamilyCoverageReportedRows,2);
+ const broken={...out,sourceFamilyCoverage:{...out.sourceFamilyCoverage,
+  NOAA_METAR:{observedSlots:4,missingSlots:1}}};
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",broken),"sourceFamilyCoverage"),false);
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,sourceFamilyCoverageReportedRows:3}),"sourceFamilyCoverage"),false);
+ let calls=0;const hostile={...out.sourceFamilyCoverage};
+ Object.defineProperty(hostile,"NOAA_METAR",{enumerable:true,get(){calls++;throw Error("do not evaluate")}});
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,sourceFamilyCoverage:hostile}),"sourceFamilyCoverage"),false);
  assert.equal(calls,0);
 });
