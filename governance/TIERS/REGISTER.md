@@ -9,7 +9,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | F001 | VERIFIED | Initial demo inaccessible/unclear; token-free anonymous server and evidence panel implemented, HTTP regressions passed; real Replit visual walkthrough still open. | I001 T001 C001 |
 | F002 | VERIFIED | Missing HHMM, contradictory delay labels, malformed rows, source-month mismatch; narrow regression repair, not population-wide proof. | I002 T002 |
 | F003 | OPEN | Composite baseline produces many misses and false flags; 1m comparison still insufficient for live alerts. | I003 T003 C003 |
-| F004 | IN_PROGRESS | Cancellation and operated delay severity need separate denominators and uncertainty; real new target run pending. | I004 T004 C004 |
+| F004 | VERIFIED | Cancellation and operated delay severity need separate denominators and uncertainty; real run 50272965698 succeeded; operational threshold and calibration remain open. | I004 T004 C004 |
 | F005 | OPEN | Archived schedules and final tail are retrospective; true prediction-time identity and clocks not available. | W002 H005 C005 |
 | F006 | OPEN | Full-population identity/codeshare dedup, timezone and demographic/coverage limitations not resolved. | W003 H002 |
 | F007 | OPEN | 34 raw CSVs and candidate artifacts are temporary runner storage; durable registry/data access strategy not installed. | I005 S002 |
@@ -35,7 +35,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | H001 | VERIFIED | One anonymous web interface loads verified model bytes and explains historical predictions; no booking data. | I001 T001 |
 | H002 | IN_PROGRESS | Shared cleaning and explicit denominator accounting; follow with full identity/coverage audit and timezone mapping. | I002 T002 F006 |
 | H003 | VERIFIED | Same cohort nested learning curve, train-only encoder, separate calibration and comparison dates; fresh test remains open. | I003 T003 F010 |
-| H004 | IN_PROGRESS | Fit cancellation and conditional operated-delay exceedance/quantile models, preserve nulls and target-specific denominators. | I004 T004 |
+| H004 | VERIFIED | Fit cancellation and conditional operated-delay exceedance/quantile models, preserve nulls and target-specific denominators. | I004 T004 |
 | H005 | OPEN | Bounded archived forecast feasibility with issued/valid time and UTC airport mapping; no final-tail shortcut. | F005 C005 |
 | H006 | OPEN | Paired advisor experiment at predeclared review budget and verified action constraints, compare with incumbent process. | F008 F009 T006 |
 
@@ -46,11 +46,13 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I001 | VERIFIED | Anonymous demo, score explanation, metadata validation, hypothetical schedule comparison and startup helper implemented; CI 50225273006. | C001 T001 |
 | I002 | VERIFIED | Shared BTS QA and leakage regression revision f95f58b; CI 50225391827 passed. | C002 T002 |
 | I003 | VERIFIED | One-million sample Python challenger run 50224640333 completed; aggregate report retained in reports/BTS_2024_2026_CHALLENGERS.md. | C003 T003 |
-| I004 | IN_PROGRESS | Separate target code scripts/separate_targets.py and research workflow committed 5803550; run result pending. | C004 T004 |
+| I004 | VERIFIED | Separate target code and real run 50272965698 completed; report BTS_2024_2026_SEPARATE_TARGETS.md. | C004 T004 |
 | I005 | VERIFIED | Permanent source inventory, model hashes, beginner guide and install helper; does not establish durable raw data storage. | F007 C008 |
 | I006 | OPEN | Export verified candidate artifact and implement serving parity, calibration/coverage guard, no automatic promotion. | F011 C003 |
 | I007 | OPEN | Time-safe archived weather subset and feature join; qualify source rights and coverage. | H005 C005 |
 | I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
+
+| I009 | IN_PROGRESS | Synthetic decision lab and competitive stop/pivot protocol; actual agency benefit not measured. | F009 C007 T008 |
 
 ## Tier T
 
@@ -59,10 +61,12 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | T001 | VERIFIED | Demo HTTP/anonymous/metadata regressions passed 50225168472 and 50225273006; browser visual check not performed. | I001 C001 |
 | T002 | VERIFIED | Source QA and postflight-feature invariance regression passed 50225391827. | I002 C002 |
 | T003 | VERIFIED | Real 50224640333 704018 fit, 83307 calibration, 90629 comparison, 122046 held out; model performance is development-only. | I003 C003 |
-| T004 | IN_PROGRESS | Separate target fixture tests + real empirical run; no severity/cancellation metric until completion. | I004 C004 |
+| T004 | VERIFIED | Separate target fixture tests and empirical run 50272965698 succeeded; rare event threshold weak. | I004 C004 |
 | T005 | OPEN | Airport timezone/DST, archived forecast issue/validity, optional missing weather, and real join coverage tests. | I007 C005 |
 | T006 | BLOCKED | Paired prospective lead-time, advisor effort, policy correctness and action acceptance require permitted customer shadow data. | F008 C007 |
 | T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
+
+| T008 | IN_PROGRESS | Decision lab review budget, missing evidence and action constraints; equal-budget empirical ranking still to be verified. | I009 C007 |
 
 ## Tier C
 
@@ -71,7 +75,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | C001 | VERIFIED | Anonymous research demo and HTTP inference path; visual/customer usability not verified; no live notices. | I001 T001 |
 | C002 | VERIFIED | Historical 34-month acquisition + shared sampled cleaning executable; population QA is separate open risk. | I002 F006 |
 | C003 | IN_PROGRESS | Composite ML research: reference trained; challengers evaluated; candidate serving and fresh acceptance outstanding. | I003 I006 T003 T007 |
-| C004 | IN_PROGRESS | Separate cancellation + operated severity research implementation; empirical results pending. | I004 T004 |
+| C004 | VERIFIED | Separate historical cancellation and severity fit/eval completed; no live forecast or calibrated decision policy. | I004 T004 |
 | C005 | OPEN | Time-safe weather/aircraft feature feasibility and prospective source receipt integration. | I007 T005 |
 | C006 | BLOCKED | Live itinerary/waiver/fare/policy evidence; no provider or customer authorization. | F008 |
 | C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |

@@ -7,6 +7,7 @@ import { dirname,join } from 'node:path';
 import { timingSafeEqual } from 'node:crypto';
 import { assessFlight } from './ml/assessment.mjs';
 import { loadDemoModel } from './demo/metadata.mjs';
+import { CASES,rankReviewCases } from './demo/decision-lab.mjs';
 const root=dirname(fileURLToPath(import.meta.url));
 const argv=process.argv.slice(2);
 let modelPath=null,host='127.0.0.1',port=8787,publicDemo=false;
@@ -52,6 +53,7 @@ const server=createServer(async(req,res)=>{
   if(req.method==='GET'&&staticFiles.has(req.url)){
    const x=staticFiles.get(req.url);res.writeHead(200,{...headers,'content-type':x.type});res.end(x.body);return;
   }
+  if(req.method==='GET'&&req.url==='/api/decision-lab'){json(res,200,rankReviewCases(CASES,2));return;}
   if(req.method==='GET'&&req.url==='/api/model-info'){
    json(res,200,{...info,requiresToken:!!secret});return;
   }

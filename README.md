@@ -75,3 +75,6 @@ node scripts/report.mjs pilot-artifacts/multiseason/manifest.json
 
 ### One-command anonymous demo
 In the pilot checkout: `npm run demo:public`. This verifies or retrieves the registered historical model and starts the anonymous HTTP preview on port 8799. No pilot token required. If the port is occupied, run `npm run demo:public -- 8800`. Only schedule fields are accepted; no live provider or customer data.
+
+## Differentiation and separate outcomes
+[Verified separate-target report](reports/BTS_2024_2026_SEPARATE_TARGETS.md) documents actual cancellation and delay severity metrics. The [competitive strategy](governance/COMPETITIVE_STRATEGY.md) now includes direct substitutes, overlap, testable wedge and stop/pivot criteria. The anonymous demo includes a synthetic decision lab showing why raw risk alone is not a useful advisor queue; it does not compare real vendor performance.

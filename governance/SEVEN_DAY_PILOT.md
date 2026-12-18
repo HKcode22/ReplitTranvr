@@ -53,3 +53,6 @@ Weather joins: establish service-date+local HHMM and airport timezone (including
 
 ## Tracking and competitive acceptance
 Follow the fresh [pilot tier register](TIERS/REGISTER.md), not the original UV022 register. [Competitive strategy](COMPETITIVE_STRATEGY.md) defines evidence-based differentiation and paired evaluation; do not make claims of uniquely available features or superior prediction before evidence. The new challenger run is complete; see [actual same-cohort results](../reports/BTS_2024_2026_CHALLENGERS.md). Separate-target engineering started early; empirical run pending. The internal earlier completion target is a prototype target, not automatic live release.
+
+## Earlier completion checkpoint — Dec 18
+Separate targets empirically completed in run 50272965698. Research evidence is [here](../reports/BTS_2024_2026_SEPARATE_TARGETS.md). Next priority equal-budget material-risk ranking and stronger portable model candidate, bounded archived forecast coverage, and actual advisor workflow evidence. Competitive strategy includes explicit stop/pivot criteria. No more broad tracking/ETA feature duplication merely to add capability.

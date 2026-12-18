@@ -33,3 +33,6 @@ Adapt Phase 5B simplicity (no pointless queues, workflows or duplicated checks);
 See [SEVEN_DAY_PILOT.md](SEVEN_DAY_PILOT.md). Narrow first product to predeparture disruption decisions; airborne ETA and itinerary connection prediction are distinct later outputs. Demo anonymous mode remains research-only. No AeroDataBox acquisition is needed for this sprint.
 
 Read [COMPETITIVE_STRATEGY.md](COMPETITIVE_STRATEGY.md) for the sourced FlightAware comparison, measurable buyer value and prospective paired protocol. Read [TIERS/REGISTER.md](TIERS/REGISTER.md) for actual status. The separate cancellation/severity experiments are now implemented but pending real-run results; no customer promotion.
+
+## Differentiation as an engineering gate
+Follow the expanded [competitive strategy](COMPETITIVE_STRATEGY.md). Existing vendors already offer predictions, uncertainty, trip monitoring, waiver automation and rebooking. We must prove incremental value per bounded advisor review, not claim unique capability. The decision lab is synthetic, no actual intervention. Separate target results are in [the empirical report](../reports/BTS_2024_2026_SEPARATE_TARGETS.md); rare outcomes need budget-based ranking rather than one threshold.
