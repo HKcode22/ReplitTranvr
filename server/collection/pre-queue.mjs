@@ -323,7 +323,9 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
      utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
    }catch{return hold("PRE_READBACK_UNVERIFIED_NO_REPLAY")}
    const snapshotCoverage={canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots,
-    sourceFamilyCoverage:snapshot.sourceFamilyCoverage};
+    sourceFamilyCoverage:snapshot.sourceFamilyCoverage,
+    exactSelectedSourceValueReadback:snapshot.exactSelectedSourceValueReadback,
+    observedReadbackSelectedSlots:snapshot.observedReadbackSelectedSlots};
    // Preserve the historical procedural receipt preimage: first real
    // postcommit DB observation, then independent snapshot observation.
    let witness=null;
@@ -580,6 +582,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,
     optionalSupplementalReaderUnavailable=0,optionalSupplementalSourceFailures=0,
     snapshotVectorVerifiedRows=0,snapshotObservedFeatureSlots=0,snapshotMissingFeatureSlots=0,
+    selectedSourceVersionReadbackRows=0,selectedSourceVersionObservedSlots=0,
     sourceFamilyCoverageReportedRows=0;const sourceFamilyCoverage=emptySourceFamilyCoverage(),outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
@@ -619,6 +622,10 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
       int(r.missingFeatureSlots,0,16)&&r.observedFeatureSlots+r.missingFeatureSlots===16;
      if(validVector){
       snapshotVectorVerifiedRows++;snapshotObservedFeatureSlots+=r.observedFeatureSlots;snapshotMissingFeatureSlots+=r.missingFeatureSlots;
+      if(r.exactSelectedSourceValueReadback===true&&r.observedReadbackSelectedSlots===r.observedFeatureSlots){
+       selectedSourceVersionReadbackRows++;
+       selectedSourceVersionObservedSlots+=r.observedReadbackSelectedSlots;
+      }
       const source=snapshotSourceFamilyCoverage(r.sourceFamilyCoverage,r.observedFeatureSlots,r.missingFeatureSlots);
       if(source){
        sourceFamilyCoverageReportedRows++;
@@ -650,7 +657,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    const unstartedClaims=selected.claimed-processed;
    for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
-   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,sourceFamilyCoverageReportedRows,sourceFamilyCoverageUnreportedRows:snapshotVectorVerifiedRows-sourceFamilyCoverageReportedRows,sourceFamilyCoverage,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,selectedSourceVersionReadbackRows,selectedSourceVersionObservedSlots,sourceFamilyCoverageReportedRows,sourceFamilyCoverageUnreportedRows:snapshotVectorVerifiedRows-sourceFamilyCoverageReportedRows,sourceFamilyCoverage,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
     horizonCounts,featureCoverageByHorizon};
   }finally{/* Every queue operation owns its own DB transaction. */}
  };
@@ -663,6 +670,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     t24WitnessVerified:0,queueAcknowledged:0,verifiedWithoutQueueAck:0,
     optionalSupplementalReaderUnavailable:0,optionalSupplementalSourceFailures:0,
     snapshotVectorVerifiedRows:0,snapshotObservedFeatureSlots:0,snapshotMissingFeatureSlots:0,snapshotVectorUnreportedRows:0,
+    selectedSourceVersionReadbackRows:0,selectedSourceVersionObservedSlots:0,
     sourceFamilyCoverageReportedRows:0,sourceFamilyCoverageUnreportedRows:0,
     rejected:0,conflictingMembers:0,
     unstartedClaims:0},outcomes={},pageStatuses={};

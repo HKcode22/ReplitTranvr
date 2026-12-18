@@ -125,3 +125,16 @@ test("C009/F026/F042: scientific modes share original immutable role aliases, no
  assert.deepEqual(protectedScientificRoleAliases.RESEARCH_RETENTION_APPLY,
   ["RESEARCH_EXPIRY_READER","RESEARCH_EXPIRY_WRITER"]);
 });
+
+test("F026/Phase7: bounded PRE reports all-family signed selection readback only as counts",async()=>{
+ const {summarizeRuntimeResult}=await import("../server/collection/runtime.mjs");
+ const sample={status:"PRE_TICK_COMPLETE",verified:1,snapshotVectorVerifiedRows:1,
+  snapshotVectorUnreportedRows:0,snapshotObservedFeatureSlots:9,
+  snapshotMissingFeatureSlots:7,selectedSourceVersionReadbackRows:1,
+  selectedSourceVersionObservedSlots:9};
+ const reported=summarizeRuntimeResult("PRE",sample);
+ assert.equal(reported.selectedSourceVersionReadbackRows,1);
+ assert.equal(reported.selectedSourceVersionObservedSlots,9);
+ assert.equal(reported.sourceRightsIndependentlyVerifiedHere,undefined);
+ assert.equal(summarizeRuntimeResult("PRE",{...sample,selectedSourceVersionObservedSlots:16}).selectedSourceVersionObservedSlots,undefined);
+});

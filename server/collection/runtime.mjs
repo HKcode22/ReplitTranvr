@@ -118,6 +118,17 @@ export function summarizeRuntimeResult(lane,result){
   result.snapshotVectorVerifiedRows+result.snapshotVectorUnreportedRows===result.verified&&
   result.snapshotObservedFeatureSlots+result.snapshotMissingFeatureSlots===16*result.snapshotVectorVerifiedRows){
   for(const k of coverageKeys)safe[k]=result[k];
+  // Ephemeral signed issue-time source-version pins were reconciled with
+  // the independently committed snapshot; no source IDs or raw values.
+  const proofRows=result.selectedSourceVersionReadbackRows,
+   proofSlots=result.selectedSourceVersionObservedSlots;
+  if(Number.isSafeInteger(proofRows)&&Number.isSafeInteger(proofSlots)&&
+   proofRows>=0&&proofRows<=result.snapshotVectorVerifiedRows&&
+   proofSlots>=0&&proofSlots<=result.snapshotObservedFeatureSlots&&
+   proofSlots<=16*proofRows){
+   safe.selectedSourceVersionReadbackRows=proofRows;
+   safe.selectedSourceVersionObservedSlots=proofSlots;
+  }
  }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  // Three independently reviewed PRE horizons are ordinary bounded
