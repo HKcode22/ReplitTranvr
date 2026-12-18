@@ -7,6 +7,51 @@ import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
+const repoBranch="phase6b/uv022-clean-restart";
+const digest=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+const git=args=>execFileSync("git",args,{encoding:"utf8",
+ stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
+// Print ONLY named *blocking conditions*, never variable contents, paths,
+// DSNs, runtime names, role-plan bytes, endpoint hashes or credentials.
+const preflightBlockers=env=>{
+ const names=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY",
+  "RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET"];
+ return Object.freeze([
+  ...names.filter(k=>Boolean(env[k])).map(k=>"PRESENT_"+k),
+  ...(env.NODE_TLS_REJECT_UNAUTHORIZED==="0"?["TLS_VERIFICATION_DISABLED"]:[]),
+  ...(env.ADB_AUTO_COLLECT!=="0"?["PAID_AUTO_COLLECT_NOT_EXPLICITLY_OFF"]:[]),
+  ...(env.V39_PHASE6_PROCESS_ARMED!=="0"?["PAID_PROCESS_NOT_EXPLICITLY_DISARMED"]:[])
+ ]);
+};
+const safeGit=()=>{
+ try{return {branch:git(["branch","--show-current"]),sha:git(["rev-parse","HEAD"])}}
+ catch{return {branch:null,sha:null}};
+};
+function preflightDiagnostic(env){
+ const current=safeGit(),blocked=preflightBlockers(env);
+ const path=env.UV022_REVIEWED_ROLE_PLAN_PATH,hashValue=env.UV022_REVIEWED_ROLE_PLAN_SHA256;
+ return Object.freeze({status:"UV022_PREFLIGHT_DIAGNOSTIC_NO_GO",
+  currentBranchAuthorized:current.branch===repoBranch,
+  currentCodeSha40:current.sha&&/^[a-f0-9]{40}$/.test(current.sha)?current.sha:null,
+  planPathConfigured:typeof path==="string"&&path.length>0,
+  planSha256Configured:digest(hashValue),
+  unsafeEnvironmentConditions:blocked,
+  action:"Use an existing independently reviewed exact-code role plan; do not create a self-approved plan. Run in a temporary authorized branch checkout with paid variables absent and both arming flags explicitly 0.",
+  planValidated:false,roleCatalogQueried:false,providerCalls:0,databaseWrites:0,
+  roleGrantCreated:false,productionCommissioned:false,paidGo:false});
+}
+function safeAuditError(error){
+ // Do not surface database URLs, role contracts, filesystem paths, SQL
+ // syntax or raw tool errors from user-controlled configuration.
+ if(error?.message==="PLAN_USAGE")return "PLAN_ARGUMENTS_MISSING";
+ if(error?.message==="ROLE_PLAN_UNARMED_ONLY")return "UNARMED_PROCESS_ENV_REQUIRED";
+ if(error?.message==="ROLE_PLAN_CODE_DRIFT")return "REVIEWED_CODE_SHA_MISMATCH";
+ if(error?.message==="ROLE_PLAN_BRANCH")return "AUTHORIZED_BRANCH_REQUIRED";
+ if(["ENOENT","EISDIR","EACCES","EPERM"].includes(error?.code))return "REVIEWED_PLAN_FILE_UNAVAILABLE";
+ if(typeof error?.message==="string"&&error.message.startsWith("UV022_PROTECTED_"))
+  return "REVIEWED_PLAN_PIN_OR_CONTRACT_REFUSED";
+ return "PLAN_OR_ACTOR_CHECK_REFUSED";
+}
 // Derive this from the existing admitted PRE alias binding, not a new
 // execution/role registry. T24 has one extra separately commissioned
 // witness role; missing it must not become a T6/T90 admission veto.
@@ -18,6 +63,11 @@ const preHorizonAliases=Object.freeze({
 });
 async function main(){
  const [mode,path,rolePlanSha]=process.argv.slice(2);
+ if(mode==="--diagnose-preflight"){
+  if(process.argv.length!==3)throw Error("PLAN_USAGE");
+  console.log(JSON.stringify(preflightDiagnostic(process.env)));
+  return;
+ }
  if(mode==="--inventory"&&path===undefined){
   // This is the actual binder's immutable role mapping, not a second
   // operator-maintained inventory or grant template. No URLs, role secrets,
@@ -46,14 +96,11 @@ async function main(){
   // This mode probes only the SQL catalog/role/TLS read-only contracts of
   // the ALREADY EXISTING actor map. It is neither a native owner nor a GO.
   const env=process.env;
-  if(env.DATABASE_URL||env.V39_DATABASE_RUNTIME_URL||
-   env.AERODATABOX_API_KEY||env.RAPIDAPI_KEY||
-   env.AERODATABOX_WEBHOOK_SECRET||env.NODE_TLS_REJECT_UNAUTHORIZED==="0"||
-   env.ADB_AUTO_COLLECT!=="0"||env.V39_PHASE6_PROCESS_ARMED!=="0")
-   throw Error("ROLE_PLAN_UNARMED_ONLY");
-  const actualCodeSha=execFileSync("git",["rev-parse","HEAD"],{
-   encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000
-  }).trim();
+  if(preflightBlockers(env).length)throw Error("ROLE_PLAN_UNARMED_ONLY");
+  const current=safeGit();
+  if(current.branch!==repoBranch)throw Error("ROLE_PLAN_BRANCH");
+  const actualCodeSha=current.sha;
+  if(!digest(rolePlanSha))throw Error("PLAN_USAGE");
   const plan=loadProtectedRolePlan(readFileSync(path),rolePlanSha);
   if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
   // Before any live restricted-catalog checkout, allow the owner to
@@ -143,4 +190,4 @@ async function main(){
   if(result.status!=="RESTRICTED_CONTRACTS_MATCH")process.exitCode=2;
  }finally{await pool.end()}
 }
-main().catch(()=>{console.error("UV022_OPERATOR_AUDIT_REFUSED");process.exitCode=2});
+main().catch(e=>{console.error("UV022_OPERATOR_AUDIT_REFUSED "+safeAuditError(e));process.exitCode=2});
