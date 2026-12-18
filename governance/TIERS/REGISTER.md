@@ -49,7 +49,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I004 | VERIFIED | Separate target code and real run 50272965698 completed; report BTS_2024_2026_SEPARATE_TARGETS.md. | C004 T004 |
 | I005 | VERIFIED | Permanent source inventory, model hashes, beginner guide and install helper; does not establish durable raw data storage. | F007 C008 |
 | I006 | IN_PROGRESS | Portable sparse logistic JSON and Node inference/abstention implemented; exact Python-to-Node run pending; no auto promotion. | F011 C003 |
-| I007 | OPEN | Time-safe archived weather subset and feature join; qualify source rights and coverage. | H005 C005 |
+| I007 | IN_PROGRESS | Three-station one-week archive-only TAF coverage probe implemented; actual acquisition and coverage pending. | H005 C005 |
 | I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
 
 | I009 | IN_PROGRESS | Synthetic decision lab and competitive stop/pivot protocol; actual agency benefit not measured. | F009 C007 T008 |
@@ -62,7 +62,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | T002 | VERIFIED | Source QA and postflight-feature invariance regression passed 50225391827. | I002 C002 |
 | T003 | VERIFIED | Real 50224640333 704018 fit, 83307 calibration, 90629 comparison, 122046 held out; model performance is development-only. | I003 C003 |
 | T004 | VERIFIED | Separate target fixture tests and empirical run 50272965698 succeeded; rare event threshold weak. | I004 C004 |
-| T005 | OPEN | Airport timezone/DST, archived forecast issue/validity, optional missing weather, and real join coverage tests. | I007 C005 |
+| T005 | IN_PROGRESS | Timezone/DST, cutoff, and interval fixtures implemented; source coverage run pending. | I007 C005 |
 | T006 | BLOCKED | Paired prospective lead-time, advisor effort, policy correctness and action acceptance require permitted customer shadow data. | F008 C007 |
 | T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
 
@@ -76,7 +76,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | C002 | VERIFIED | Historical 34-month acquisition + shared sampled cleaning executable; population QA is separate open risk. | I002 F006 |
 | C003 | IN_PROGRESS | Composite ML research: reference trained; challengers evaluated; candidate serving and fresh acceptance outstanding. | I003 I006 T003 T007 |
 | C004 | VERIFIED | Separate historical cancellation and severity fit/eval completed; no live forecast or calibrated decision policy. | I004 T004 |
-| C005 | OPEN | Time-safe weather/aircraft feature feasibility and prospective source receipt integration. | I007 T005 |
+| C005 | IN_PROGRESS | Time-safe weather/aircraft feature feasibility and prospective source receipt integration. | I007 T005 |
 | C006 | BLOCKED | Live itinerary/waiver/fare/policy evidence; no provider or customer authorization. | F008 |
 | C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |
 | C008 | VERIFIED | Source-visible research provenance, guide, registry and reproducible commands; actual long-term storage unresolved. | I005 F007 |

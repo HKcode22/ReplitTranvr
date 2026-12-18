@@ -56,3 +56,5 @@ Follow the fresh [pilot tier register](TIERS/REGISTER.md), not the original UV02
 
 ## Earlier completion checkpoint — Dec 18
 Separate targets empirically completed in run 50272965698. Research evidence is [here](../reports/BTS_2024_2026_SEPARATE_TARGETS.md). Next priority equal-budget material-risk ranking and stronger portable model candidate, bounded archived forecast coverage, and actual advisor workflow evidence. Competitive strategy includes explicit stop/pivot criteria. No more broad tracking/ETA feature duplication merely to add capability.
+
+Bounded independent weather coverage workflow implemented, see [weather source feasibility](WEATHER_SOURCE_FEASIBILITY.md). It is not proof of receipt or a trained weather model. Material-event review budgets and portable candidate inference parity now included in the single challenger workflow; no promotion before results.

@@ -78,3 +78,6 @@ In the pilot checkout: `npm run demo:public`. This verifies or retrieves the reg
 
 ## Differentiation and separate outcomes
 [Verified separate-target report](reports/BTS_2024_2026_SEPARATE_TARGETS.md) documents actual cancellation and delay severity metrics. The [competitive strategy](governance/COMPETITIVE_STRATEGY.md) now includes direct substitutes, overlap, testable wedge and stop/pivot criteria. The anonymous demo includes a synthetic decision lab showing why raw risk alone is not a useful advisor queue; it does not compare real vendor performance.
+
+### Archived weather feasibility
+[Three-airport coverage experiment](governance/WEATHER_SOURCE_FEASIBILITY.md) tests a small public TAF archive join without AeroDataBox. No actual time-aware prediction is claimed. The experimental candidate and daily-review-budget comparisons use the challenger workflow, not the currently served reference model.

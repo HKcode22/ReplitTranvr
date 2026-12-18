@@ -1,0 +1,29 @@
+name: Pilot — bounded archive weather coverage
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths: ['.github/workflows/weather-probe.yml']
+permissions:
+  contents: read
+jobs:
+  coverage:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Cutoff and timezone tests
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_weather_archive_probe.py' -v
+      - name: Download only April 2026 BTS schedules
+        run: python scripts/download_bts.py --start 2026-04 --end 2026-04 --out pilot-data
+      - name: Probe three stations for one week, no labels or model fit
+        run: python scripts/weather_archive_probe.py pilot-data/bts_2026_04.csv pilot-artifacts/weather
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-weather-coverage-evidence
+          path: pilot-artifacts/weather/weather-coverage.json
+          if-no-files-found: error
+          retention-days: 30
