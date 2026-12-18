@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID} from "node:crypto";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateCanonicalPreFragment,buildWitnessedConditionalBundle,buildStandaloneConditionalBundle,validateCanonicalConditionalBundle,researchDigest,canonicalResearchBytes,persistCanonicalPreInTransaction,readClaimedCanonicalSnapshot,createProductionConditionalSettlementLane,settleCanonicalConditionalBundle,persistProtectedReviewedSettlement} from "../server/collection/packet.mjs";
-import {FEATURE_NAMES} from "../server/collection/pre.mjs";
+import {FEATURE_NAMES,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {h,native,iso,contract,profile,setup,cfg,policy,scope,evidence,stored} from "./packet-fixture.mjs";
 test("canonical Packet B: actual historical format, exact signed delta, optional missingness, no copied source",()=>{
  const s=scope("T-6h"),v=buildCanonicalPreFragment(policy,s,[evidence(s,"provider_revised_departure_utc",iso(native-15*60000),"AERODATABOX_FIDS"),evidence(s,"reported_pre_departure_status","CanceledUncertain","AERODATABOX_FIDS"),evidence(s,"origin_icao","WSSS","AERODATABOX_FIDS")]);
@@ -240,17 +240,23 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
  const missingness=Object.fromEntries(fields.map(x=>[x.name,x.value===null?"missing":null]));
  // Actual Packet A stored metadata must prove every observed source/time
  // commitment independently of the 16 values and missingness flags.
- const issuedAtUtc="2026-12-18T05:29:00.000Z";
- const selectedFieldProvenance=Object.fromEntries(fields.map((f,i)=>[
+ const issuedAtUtc="2026-12-18T05:29:00.000Z",
+  sourceResponseSha256=h("source"),
+  sourceAvailableUtc="2026-12-18T05:00:00.000Z";
+ const selectedFieldProvenance=Object.fromEntries(fields.map(f=>[
   f.name,f.value===null?null:{source:"AERODATABOX_FIDS",
-   sourceVersionSha256:h("source version "+i),
-   availableAtUtc:"2026-12-18T05:00:00.000Z",
-   selectionSha256:h("selected value "+i)}
+   sourceVersionSha256:h(sourceResponseSha256),
+   availableAtUtc:sourceAvailableUtc,
+   selectionSha256:selectedPreFeatureDigest({
+    featureName:f.name,value:f.value,source:"AERODATABOX_FIDS",
+    sourceVersion:sourceResponseSha256,informationAvailableAt:new Date(sourceAvailableUtc)
+   })}
  ]));
- const provenance={builderVersion:"uv022-bound-pre-v1",issuedAtUtc,selectedFieldProvenance};
+ const provenance={builderVersion:"uv022-bound-pre-v1",issuedAtUtc,
+  fidsResponseHash:sourceResponseSha256,selectedFieldProvenance};
  assert.equal(fields.length,16);
  const receipt={snapshotId:"42",flightInstanceId:"leg:p5v1:readbackfixture",horizon:"T-6h",
-  populationQueryId:"12345678-1234-4234-9234-123456789012",sourceResponseSha256:h("source"),
+  populationQueryId:"12345678-1234-4234-9234-123456789012",sourceResponseSha256,
   selectedNativeTUtc:native,selectedTVersion:"fixture-native-v1",cutoffUtc:cutoff,
   frameSha256:h("frame"),configSha256:h("config"),
   beforeCommitAtUtc:"2026-12-18T05:30:00.000Z",
