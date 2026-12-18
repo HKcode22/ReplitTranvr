@@ -109,7 +109,11 @@ const gateRecord=(value,keys)=>{
    if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return null;
    Object.defineProperty(result,key,{value:d.value,enumerable:true});
   }
-  return Object.keys(value).length===keys.length?Object.freeze(result):null;
+  // The once-validated own-key count and every required own data
+  // descriptor establish an exact shape. Re-enumerating through
+  // Object.keys would invoke an untrusted Proxy's ownKeys trap AGAIN,
+  // potentially observing another physical event after qualification.
+  return Object.freeze(result);
  }catch{return null}
 };
 const gateInputFields=["schema","frozenSourceOriginalSha256","flightInstanceId","horizon","selectedNativeTUtc","preIssuedAtUtc","originalSourceAvailableAtUtc","operatingLegIdentityExternallyVerified","scheduled","outcome"];
@@ -208,6 +212,26 @@ export function reconcileGateOutHorizonCandidates(candidates){
    !identityConflict&&!nativeClockConflict&&!physicalConflict&&!operationConflict&&!originalScheduleConflict&&!conflicted.has(h)&&
     status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE"?v.assessed.candidateDelayMinutes:null})];
  }));
+ // Actual physical event candidate counts and honest censoring are
+ // separate from independently certified labels. One unobserved optional
+ // horizon does not erase a valid original T6 source-backed candidate.
+ const scopedObserved=Object.values(results).filter(x=>x.status!=="NOT_OBSERVED"),
+  numericCandidates=scopedObserved.filter(x=>x.candidateDelayMinutes!==null),
+  pendingPhysical=scopedObserved.filter(x=>x.status==="PENDING_GATE_OUT_EVIDENCE"),
+  censoredPhysical=scopedObserved.filter(x=>x.status==="CENSORED_GATE_OUT_EVIDENCE_MISSING"),
+  cancellationSeparate=scopedObserved.filter(x=>x.status==="CANCELLATION_SEPARATE_OUTCOME");
+ const observedHorizonAccounting=Object.freeze({
+  selectedHorizonSlots:expected.length,
+  presentReviewedHorizonRows:scopedObserved.length,
+  absentOptionalHorizonSlots:expected.length-scopedObserved.length,
+  consistentNumericalGateOutCandidates:numericCandidates.length,
+  pendingOriginalGateOut:pendingPhysical.length,
+  censoredOriginalGateOut:censoredPhysical.length,
+  cancellationSeparateCount:cancellationSeparate.length,
+  sameOperatedLegScientificAcceptance:false,
+  actualPhysicalLabelsIndependentlyCertified:0,
+  eligibleDatasetRowsHere:0
+ });
  return Object.freeze({
   status:identityConflict?"OPERATING_LEG_IDENTITY_CONFLICT":
    physicalConflict?"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT":
@@ -220,6 +244,7 @@ export function reconcileGateOutHorizonCandidates(candidates){
   rejected,duplicates,conflicts,identityConflict,nativeClockConflict,physicalConflict,operationConflict,originalScheduleConflict,
   primary:results["T-6h"],update:results["T-90m"],
   comparator:results["T-24h"],horizonResults:Object.freeze(results),
+  observedHorizonAccounting,
   physicalGateOutIndependentlyCertified:false,
   authorizedTrainingLabels:0,providerCalls:0,databaseWrites:0
  });

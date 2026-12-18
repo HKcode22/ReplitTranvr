@@ -328,3 +328,28 @@ test("I299/T296: physical target bridge binds live original mapping and distinct
  const missing=prepareReviewedPhysicalTargetObservation({...args,candidate:proxy,censoring:"missing"});
  assert.equal(missing.actualGateOutUtc,null);assert.equal(missing.actualObservationEvidenceSha256,null);
 });
+
+test("F029/Amendment E P7-0: source-backed gateout candidate accounting preserves independent T6 and no-proxy physical labels",()=>{
+ const a=gateFixture("T-6h");
+ const b=gateFixture("T-90m",{outcome:{...a.outcome,event:"ACTUAL_WHEELS_OFF"}});
+ const c=gateFixture("T-24h",{outcome:{...a.outcome,event:"NO_EVENT",
+  actualUtc:null,firstAvailableAtUtc:null,evidenceSha256:null,recoveryGraceElapsed:true}});
+ const subset=reconcileGateOutHorizonCandidates([a,b]);
+ assert.deepEqual(subset.observedHorizonAccounting,{
+  selectedHorizonSlots:3,presentReviewedHorizonRows:2,absentOptionalHorizonSlots:1,
+  consistentNumericalGateOutCandidates:1,pendingOriginalGateOut:0,
+  censoredOriginalGateOut:0,cancellationSeparateCount:0,
+  sameOperatedLegScientificAcceptance:false,actualPhysicalLabelsIndependentlyCertified:0,
+  eligibleDatasetRowsHere:0
+ });
+ const withCensor=reconcileGateOutHorizonCandidates([a,b,c]);
+ assert.equal(withCensor.observedHorizonAccounting.censoredOriginalGateOut,1);
+ assert.equal(withCensor.observedHorizonAccounting.consistentNumericalGateOutCandidates,1);
+ assert.equal(withCensor.primary.candidateDelayMinutes,15);
+ assert.equal(withCensor.authorizedTrainingLabels,0);
+ const conflicting=reconcileGateOutHorizonCandidates([a,gateFixture("T-90m",{
+  outcome:{...a.outcome,actualUtc:gateIso(gT+25*60000),
+   firstAvailableAtUtc:gateIso(gT+30*60000)}})]);
+ assert.equal(conflicting.observedHorizonAccounting.consistentNumericalGateOutCandidates,0);
+ assert.equal(conflicting.observedHorizonAccounting.actualPhysicalLabelsIndependentlyCertified,0);
+});
