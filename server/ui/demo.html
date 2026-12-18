@@ -1,52 +1,12 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Travnr | Offline pilot preview</title>
-<style>
-:root{font-family:system-ui,-apple-system,Segoe UI,sans-serif;color:#15283a;background:#f4f7fa}
-main{max-width:740px;margin:3rem auto;padding:0 1rem}
-header{border-bottom:1px solid #dce5ef;margin-bottom:1.4rem;padding-bottom:1rem}
-small,.muted{color:#64748b}
-section{background:white;border:1px solid #d9e2ec;border-radius:13px;padding:1.35rem;margin:1rem 0}
-h1{font-size:1.7rem;margin:0 0 .5rem}h2{font-size:1.05rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.9rem}
-label{display:block;font-weight:600;font-size:.85rem;margin-bottom:.25rem}
-input{box-sizing:border-box;width:100%;padding:.7rem;border:1px solid #b6c6d7;border-radius:7px;font:inherit}
-button{background:#144e83;color:white;border:0;padding:.8rem 1.2rem;border-radius:8px;font:inherit;cursor:pointer}
-.output{white-space:pre-wrap;overflow-wrap:anywhere;background:#edf3f9;padding:1rem;border-radius:8px}
-strong.risk{font-size:2rem}
-</style></head><body><main><header><h1>Travnr / Flight-risk pilot</h1>
-<div class="muted">Offline historical model · Advisor-assisted · No live flight status or booking</div></header>
-<section><h2>Anonymous sample itinerary</h2>
-<form id="form"><div class="grid">
-<div><label for="date">Departure date</label><input id="date" type="date" value="2026-12-17" required></div>
-<div><label for="carrier">Airline code</label><input id="carrier" value="AA" maxlength="3" required></div>
-<div><label for="origin">Origin IATA</label><input id="origin" value="STL" maxlength="3" required></div>
-<div><label for="dest">Destination IATA</label><input id="dest" value="BOS" maxlength="3" required></div>
-<div><label for="time">Scheduled local HHMM</label><input id="time" value="0615" maxlength="4" required></div>
-<div><label for="distance">Miles</label><input id="distance" type="number" value="1031" min="0" required></div>
-<div><label for="alternative">Proposed airline, optional</label><input id="alternative" value="DL" maxlength="3"></div>
-<div><label for="secret">Preview token (only if remote)</label><input id="secret" type="password" autocomplete="off"></div>
-</div>
-<button type="submit">Analyze (experimental)</button></form></section>
-<section id="result" hidden aria-live="polite"><h2>Advisor report</h2><div id="score"></div><div id="details" class="output"></div></section>
-<section><strong>Important:</strong> Probability is a retrospective US-domestic baseline, not a validated live prediction. Verify airline waivers, fare rules, availability and corporate policy directly. Never automatically rebook.</section>
-</main><script>
-const get=id=>document.getElementById(id);
-get('form').addEventListener('submit',async event=>{
- event.preventDefault();
- const body={FlightDate:get('date').value,Reporting_Airline:get('carrier').value.trim().toUpperCase(),
- Origin:get('origin').value.trim().toUpperCase(),Dest:get('dest').value.trim().toUpperCase(),
- CRSDepTime:get('time').value.trim(),Distance:get('distance').value,
- proposedCarrier:get('alternative').value.trim().toUpperCase()||undefined};
- get('result').hidden=false;get('score').textContent='Checking input...';get('details').textContent='';
- try{
- const response=await fetch('/score',{method:'POST',headers:{'content-type':'application/json',...(get('secret').value?{'authorization':'Bearer '+get('secret').value}:{})},body:JSON.stringify(body)});
- const data=await response.json();
- if(!response.ok)throw new Error(data.error||'Request failed');
- get('score').textContent=data.riskProbability===null?'No estimate: insufficient historical coverage':(data.riskProbability*100).toFixed(1)+'% · '+data.riskBand+' (historical proxy)';
- get('details').textContent='Readiness: '+data.readiness+'\nAction: '+data.alert+'\nWaiver: '+data.policy.airlineWaiver+
- '\nTicket: '+data.policy.crossAirline+'\nChange cost: '+data.policy.changeCost+
- '\nCorporate policy: '+data.policy.corporatePolicy+'\nData coverage: '+data.applicability.status+'\n'+data.limitations;
- }catch(error){get('score').textContent='Unable to score';get('details').textContent=String(error.message);}
-});
-</script></body></html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travnr | Advisor decision lab</title><link rel="stylesheet" href="/demo.css"><script src="/demo.js" defer></script></head>
+<body><header class="top"><div class="wrap brand"><span class="logo">travnr<span>.</span></span><span class="badge">RESEARCH DEMO</span><span class="muted">Flight-risk pilot · no live provider</span></div></header>
+<main class="wrap">
+<section class="hero"><div><p class="eyebrow">ADVISOR DECISION SUPPORT / PROTOTYPE</p><h1>Make disruption decisions earlier.</h1><p>Explore a historical flight-risk model, inspect the evidence behind it, and compare what an advisor would need to verify before taking action.</p></div><div class="notice"><strong>Not live monitoring</strong><p>No aircraft tracking, current weather, fare inventory or verified waivers. Never use the score alone to rebook.</p></div></section>
+<section class="panel"><div class="section-head"><div><p class="eyebrow">01 / MODEL EVIDENCE</p><h2>What powers this demo?</h2></div><span class="pill" id="verified">Loading artifact…</span></div><div class="metrics" id="metrics"><p>Reading model metadata…</p></div><p id="provenance" class="muted"></p><details><summary>See validation error tradeoffs</summary><div class="table-scroll"><table><thead><tr><th>Threshold</th><th>Precision</th><th>Recall</th><th>False alerts</th><th>Misses</th></tr></thead><tbody id="thresholds"></tbody></table></div><p class="muted">Research thresholds, not approved alerts. A high score may still be wrong.</p></details></section>
+<div class="columns"><section class="panel"><p class="eyebrow">02 / FLIGHT SCENARIO</p><h2>Analyze a scheduled flight</h2><p class="muted">Use anonymous sample schedules or enter your own. This is not a booking lookup.</p><div class="presets" aria-label="Illustrative sample schedules"><button type="button" data-preset="stl">Morning · STL–BOS</button><button type="button" data-preset="atl">Evening · ATL–LGA</button><button type="button" data-preset="sfo">Midday · SFO–LAX</button></div>
+<form id="form"><div class="fields"><label>Service date<input id="date" type="date" required></label><label>Reporting carrier<input id="carrier" maxlength="3" required></label><label>Origin IATA<input id="origin" maxlength="3" required></label><label>Destination IATA<input id="dest" maxlength="3" required></label><label>Scheduled local HHMM<input id="time" inputmode="numeric" maxlength="4" required></label><label>Distance (mi)<input id="distance" type="number" min="1" max="15000" required></label><label>Illustrative alternate carrier<input id="alternative" maxlength="3"></label><label id="token-field" hidden>Private preview token<input id="secret" type="password" autocomplete="off"></label></div><button class="primary" type="submit" id="submit">Analyze scenario</button></form><p class="muted">No passenger name, booking reference, ticket or payment data.</p></section>
+<section class="panel result" aria-live="polite"><p class="eyebrow">03 / MODEL OUTPUT</p><h2>Historical estimate</h2><div class="score" id="score">—</div><p id="band" class="muted">Select a scenario and analyze it.</p><progress id="meter" max="100" value="0" hidden></progress><p id="coverage"></p><div class="callout"><strong>What this number means</strong><p>Estimated probability of cancellation OR reported departure delay ≥15 minutes in the historical model. It is not the probability of missing a connection or a confirmed delay.</p></div><details id="explanation" hidden><summary>Explain the mathematical score</summary><p class="muted">Weights affect log-odds. Hash slots may collide; these are not causal explanations or current weather effects.</p><p id="intercept"></p><div class="table-scroll"><table><thead><tr><th>Input token</th><th>Weight slot</th><th>Log-odds term</th></tr></thead><tbody id="terms"></tbody></table></div></details></section></div>
+<section class="panel"><p class="eyebrow">04 / ADVISOR WORKBENCH</p><h2>Evidence required before intervention</h2><div class="workbench"><div><h3>Flight evidence</h3><ul class="checks"><li>Current airline status <span>NOT CONNECTED</span></li><li>Forecast available before cutoff <span>NOT CONNECTED</span></li><li>Verified inbound aircraft <span>NOT CONNECTED</span></li><li>Connection itinerary &amp; ETA <span>NOT CONNECTED</span></li></ul></div><div><h3>Action verification</h3><ul class="checks"><li>Client policy <span id="policy">CHECK REQUIRED</span></li><li>Airline waiver <span id="waiver">UNKNOWN</span></li><li>Ticket &amp; fare difference <span id="ticket">UNVERIFIED</span></li><li>Availability &amp; advisor approval <span>REQUIRED</span></li></ul></div></div><p id="action" class="callout">Review only. No automatic rebooking or live recommendations.</p></section>
+<section class="panel"><p class="eyebrow">05 / FROM DATA TO DECISION</p><h2>How the system works</h2><div class="flow"><div><b>1. Public BTS CSV</b><small>Historical flight rows and outcomes</small></div><div><b>2. Clean &amp; split</b><small>Schedule-only features, dated partitions</small></div><div><b>3. Fit model</b><small>Learn 8,192 weights on CPU</small></div><div><b>4. Score &amp; verify</b><small>Historical estimate, human review</small></div></div><p class="muted">Future goal: genuine as-of weather, schedule and aircraft evidence, separate cancellation and severity predictions, and measured agency decision value.</p></section>
+<footer>Travnr · Anonymous research demonstration · No live booking, no customer records, no automated action</footer></main></body></html>

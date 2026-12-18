@@ -3,6 +3,8 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Demo and beginner guide](docs/LEARN_THE_PIPELINE.md)** — interactive walkthrough and exact code locations.
+- **[Seven-day delivery plan](governance/SEVEN_DAY_PILOT.md)** — demo, data quality, stronger ML and prospective evidence milestones.
 - **[Engineering handbook: what, why, how, when, where](docs/PILOT_ENGINEERING_HANDBOOK.md)** — actual data and model construction, source comparison, storage and meaning.
 - **[Team Replit setup](docs/REPLIT_TEAM_SETUP.md)** — fresh safe checkout, verified artifact and private preview.
 - **[Governing product/model goal](governance/PRODUCT_MODEL_GOAL.md)** — staged differentiating product, outcomes and measurable evidence.

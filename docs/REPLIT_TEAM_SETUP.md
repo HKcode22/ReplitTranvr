@@ -47,14 +47,10 @@ In the newly cloned pilot directory:
 
 Requires authenticated gh CLI (or download the artifact from Actions and extract into the exact run folder). The helper downloads a registered artifact into temporary storage and verifies its model/manifest SHA before installation; rerunning verifies an existing complete copy without overwriting it. An existing incomplete directory is preserved. If necessary, move it aside under a distinct name before retrying. The downloaded model predates training-domain support metadata, so current scoring marks it LEGACY_MODEL_SUPPORT_NOT_RECORDED, research-only.
 
-## Preview
-Set a strong PILOT_DEMO_TOKEN (at least 24 characters) in Replit Secrets and restrict the preview to teammates. Do not expose or publish this experimental app publicly. Do not use a passenger name, PNR or customer record.
+## Preview (anonymous research demo; no token needed)
+Only anonymous schedule fields are accepted. No bookings, customer records, external API, database or live alerts. You may use the explicitly public demo mode without a token. This does not publish an app automatically.
 
     cd "$HOME/workspace/travnr-pilot" || exit 1
-    test "$(git branch --show-current)" = pilot || exit 1
-    : "${PILOT_DEMO_TOKEN:?Set a private preview token in Replit Secrets first}"
-    npm run demo -- --model pilot-artifacts/runs/50011607358/model.json --host 0.0.0.0 --port 8799
+    npm run demo -- --model pilot-artifacts/runs/50011607358/model.json --host 0.0.0.0 --port 8799 --public-demo
 
-Open the private Replit web preview for port 8799; enter the token in the demo form. Use a different free port if occupied, never kill an unknown process. Ctrl+C stops the server. Local-only alternative: omit --host; Replit external preview may not route to loopback. The port is just an HTTP listener, not ML training, database or flight-data collection. No provider or database writes.
-
-The GitHub connector can change the pilot branch but cannot directly import this shared Replit filesystem without a supported workspace action. The setup is executed by the teammate in that workspace. Avoid Replit Agent, copying paid credentials or changing the root run configuration of an unrelated app.
+Open the Replit web preview for port 8799. Ctrl+C stops it. Use another free port if needed. Optional private mode remains available by omitting --public-demo and using a token. Do not enter passenger details. The model-evidence card verifies the adjacent manifest against the registry; unknown or modified artifacts have no verified metrics.

@@ -44,12 +44,21 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   const base='http://127.0.0.1:'+port;
   const page=await fetch(base+'/');assert.equal(page.status,200);
   assert.match(await page.text(),/Flight-risk pilot/);
+  const meta=await fetch(base+'/api/model-info');
+  assert.equal(meta.status,200);
+  const info=await meta.json();assert.equal(info.verified,false);assert.equal(info.customerReady,false);assert.equal(info.requiresToken,false);
+  assert.equal((await fetch(base+'/demo.css')).status,200);
+  assert.equal((await fetch(base+'/demo.js')).status,200);
+  assert.equal((await fetch(base+'/models/REGISTRY.json')).status,404);
   const post=async payload=>fetch(base+'/score',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(payload)});
   const accepted=await post(flight);
   assert.equal(accepted.status,200);
   assert.equal((await accepted.json()).policy.bookingAction,'NO_AUTOMATIC_PURCHASE_OR_REISSUE');
   const rejected=await post({...flight,passengerName:'private'});
   assert.equal(rejected.status,400);
+  const wrong=await post({...flight,Origin:'STL<script>'});assert.equal(wrong.status,400);
+  const arr=await post([flight]);assert.equal(arr.status,400);
+  const noEstimate=await post({...flight,CRSDepTime:''});assert.equal(noEstimate.status,400);
   const waiverRejected=await post({...flight,waiverVerified:true});
   assert.equal(waiverRejected.status,400);
  }finally{clearTimeout(timeout);proc.kill();rmSync(dir,{recursive:true,force:true});}
@@ -68,4 +77,23 @@ test('newly trained coverage metadata abstains on unsupported carrier and route 
  assert.equal(unknown.advisorReviewSuggested,false);
  assert.equal(unknown.applicability.status,'INSUFFICIENT_TRAINING_SUPPORT');
  assert.ok(unknown.applicability.unsupported.length>=3);
+});
+
+test('public demo is explicitly anonymous without token; metadata does not fabricate verified evidence',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'travnr-public-preview-'));
+ const modelPath=join(dir,'model.json');writeFileSync(modelPath,JSON.stringify(mock));
+ const child=spawn(process.execPath,['server/demo-server.mjs','--model',modelPath,'--host','0.0.0.0','--port','0','--public-demo'],{env:{...process.env,PILOT_DEMO_TOKEN:'unused'},stdio:['ignore','pipe','pipe']});
+ let timer;
+ try{
+  const port=await new Promise((resolve,reject)=>{
+    let stdout='';timer=setTimeout(()=>reject(Error('Public preview startup timeout')),10000);
+    child.on('exit',code=>reject(Error('Public preview exited '+code)));
+    child.stdout.on('data',b=>{stdout+=b;const match=stdout.match(/http:\/\/0\.0\.0\.0:(\d+)/);if(match)resolve(match[1]);});
+  });
+  const base='http://127.0.0.1:'+port;
+  const info=await (await fetch(base+'/api/model-info')).json();assert.equal(info.requiresToken,false);
+  const res=await fetch(base+'/score',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(flight)});
+  assert.equal(res.status,200);const out=await res.json();assert.equal(out.explanation.terms.length,9);
+  assert.equal(out.explanation.liveForecast,false);assert.equal(out.advisorReviewSuggested,false);
+ }finally{clearTimeout(timer);child.kill();rmSync(dir,{recursive:true,force:true});}
 });

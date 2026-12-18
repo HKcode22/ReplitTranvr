@@ -1,5 +1,5 @@
 // Single common assessment for CLI and local-only advisor demonstration.
-import { MODEL_SCHEMA,normalizeFlight,probability } from './model.mjs';
+import { MODEL_SCHEMA,normalizeFlight,probability,indexes } from './model.mjs';
 
 export function assessFlight(model,flight) {
   if (model?.schema !== MODEL_SCHEMA || model?.dimensions !== 8192 || model?.weights?.length !== 8192)
@@ -30,6 +30,13 @@ export function assessFlight(model,flight) {
       status:inDomain?'TRAINING_DOMAIN_SUPPORTED':'INSUFFICIENT_TRAINING_SUPPORT',
       unsupported:applicability
     }:{status:'LEGACY_MODEL_SUPPORT_NOT_RECORDED',unsupported:[]},
+    explanation:{
+      method:'Feature-hashed logistic regression; additive contributions on log-odds scale, not causal explanations.',
+      intercept:model.weights[0],
+      terms:r.tokens.map((token,i)=>({token,weightIndex:indexes([token])[1],logOddsWeight:model.weights[indexes([token])[1]]})),
+      unavailable:['Live airline status','Archived forecast at requested issue time','Verified inbound aircraft assignment','Actual seat/fare inventory','Waiver and client policy verification'],
+      liveForecast:false
+    },
     // An exploratory threshold is not customer alert authorization.
     advisorReviewSuggested:false,
     researchReviewCandidate:p!==null&&p>=0.35,
