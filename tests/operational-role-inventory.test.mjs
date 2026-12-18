@@ -192,6 +192,28 @@ test("F026/F042/C009: approved exact role plan preflight locates missing operati
   assert.equal(y.roleCatalogQueried,false);
   assert.ok(!available.stdout.includes("do-not-log"));
   assert.ok(!available.stdout.includes("postgresql://"));
+  // Replit inherits ordinary app DB/HTTP secrets. They must never be
+  // necessary to erase for a name-only zero-I/O preflight: only the LIVE
+  // restricted SQL catalog verifier is allowed to impose a disarmed shell.
+  const replitInherited=spawnSync(process.execPath,args,{encoding:"utf8",
+   env:{...env,DATABASE_URL:"postgresql://private:do-not-echo@invalid.example/actual",
+    V39_DATABASE_RUNTIME_URL:"postgresql://private:also-hide@invalid.example/actual",
+    AERODATABOX_API_KEY:"secret-provider-token",
+    AERODATABOX_WEBHOOK_SECRET:"secret-webhook-token",
+    ADB_AUTO_COLLECT:"1",V39_PHASE6_PROCESS_ARMED:"1",
+    UV022_TEST_SOURCE_URL:"postgresql://user:source-secret@invalid.example/unused"}});
+  assert.equal(replitInherited.status,0,replitInherited.stderr);
+  const ambient=JSON.parse(replitInherited.stdout);
+  assert.equal(ambient.status,"ROLE_PLAN_PREFLIGHT_NOT_COMMISSIONED_NO_GO");
+  assert.deepEqual(ambient.configuredAliases,["SOURCE_WRITE"]);
+  assert.equal(ambient.roleCatalogQueried,false);
+  assert.equal(ambient.providerCalls,0);
+  assert.equal(ambient.databaseWrites,0);
+  assert.equal(ambient.roleGrantCreated,false);
+  assert.equal(ambient.productionCommissioned,false);
+  for(const secret of ["do-not-echo","also-hide","secret-provider-token",
+   "secret-webhook-token","source-secret"])assert.ok(
+    !replitInherited.stdout.includes(secret)&&!replitInherited.stderr.includes(secret));
   const drift=spawnSync(process.execPath,[...args.slice(0,3),sha("wrong")],{encoding:"utf8",env});
   assert.equal(drift.status,2);
   assert.equal(drift.stdout,"");
@@ -211,6 +233,8 @@ test("F048/C009: Replit preflight diagnostics reveal only bounded refusal condit
  assert.match(empty.currentCodeSha40,/^[a-f0-9]{40}$/);
  assert.equal(empty.planPathConfigured,false);
  assert.equal(empty.planSha256Configured,false);
+ assert.equal(empty.readOnlyPreflightMayInspectConfiguredCredentialNamesWithInheritedSecrets,true);
+ assert.equal(empty.liveRoleCatalogVerificationRequiresDisarmedChildProcess,true);
  assert.ok(empty.unsafeEnvironmentConditions.includes("PAID_AUTO_COLLECT_NOT_EXPLICITLY_OFF"));
  assert.ok(empty.unsafeEnvironmentConditions.includes("PAID_PROCESS_NOT_EXPLICITLY_DISARMED"));
  assert.equal(empty.planValidated,false);assert.equal(empty.databaseWrites,0);
@@ -233,7 +257,7 @@ test("F048/C009: Replit preflight diagnostics reveal only bounded refusal condit
  assert.equal(JSON.parse(wrong.stdout).currentBranchAuthorized,false);
 });
 
-test("F048/C009: preflight rejects unset owner plan, unsafe environment and wrong branch with safe reason only",()=>{
+test("F048/C009: preflight rejects missing plan; live SQL verification refuses inherited credentials and wrong branch",()=>{
  const base={PATH:process.env.PATH??"",HOME:process.env.HOME??"",LANG:"C",
   ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
  const run=(args,env,cwd)=>spawnSync(process.execPath,[
@@ -241,7 +265,7 @@ test("F048/C009: preflight rejects unset owner plan, unsafe environment and wron
  const missing=run(["--preflight-plan","",""],base);
  assert.equal(missing.status,2);assert.equal(missing.stdout,"");
  assert.match(missing.stderr,/PLAN_ARGUMENTS_MISSING/);
- const blocked=run(["--preflight-plan","/not/approved.json","f".repeat(64)],{
+ const blocked=run(["--verify-plan","/not/approved.json","f".repeat(64)],{
   ...base,DATABASE_URL:"postgresql://secret:never@private.invalid/neondb"
  });
  assert.equal(blocked.status,2);assert.equal(blocked.stdout,"");
