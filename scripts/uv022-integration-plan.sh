@@ -299,6 +299,23 @@ UV022_PRE_FEATURE_SELECTION
   exit 0
 fi
 
+
+# Existing bitemporal source read, explicitly injected restricted executor.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-history-readback" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  A=server/lib/disruption/historicalFeatureStore_v3.ts
+  test "$(git -C "$DEST" hash-object "$A")" = 0cc1aa2a7b52c7d47fadc413bcace46215bbb1ad
+  node --input-type=module - "$DEST" "$A" <<'UV022_HISTORY_READBACK'
+import {appendFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,a]=process.argv.slice(2);
+appendFileSync(join(root,a),"\n/** Exact existing bitemporal store connection for the independently reviewed\n * UV022 historical PRE receipt. Explicit scoped executor only, never default\n * application credentials. Caller still authenticates the reviewed entity and\n * independent source/support evidence. No history write or source acquisition. */\nexport function createP7ReviewedHistoryAsOfReadback(executor: HistoryQueryExecutor){\n if(!executor||typeof executor.query!==\"function\")throw Error(\"P7_HISTORY_EXPLICIT_READER_REQUIRED\");\n return async (q:{entityType:\"airport\"|\"route\";entityId:string;fieldNames:readonly string[];issuedAtUtc:string;signal:AbortSignal})=>{\n  const allowed=q?.entityType===\"airport\"?[\"prior_airport_departure_delay_median_minutes\",\"airport_congestion_1h\"]:\n   q?.entityType===\"route\"?[\"prior_route_departure_delay_median_minutes\"]:[];\n  if(!q||typeof q.signal?.aborted!==\"boolean\"||typeof q.entityId!==\"string\"||q.entityId.length<1||q.entityId.length>200||\n   !Array.isArray(q.fieldNames)||!q.fieldNames.length||q.fieldNames.length>allowed.length||\n   new Set(q.fieldNames).size!==q.fieldNames.length||q.fieldNames.some(f=>!allowed.includes(f))||\n   typeof q.issuedAtUtc!==\"string\"||!Number.isFinite(Date.parse(q.issuedAtUtc))||\n   new Date(q.issuedAtUtc).toISOString()!==q.issuedAtUtc)throw Error(\"P7_HISTORY_READBACK_SCOPE\");\n  if(q.signal.aborted)return [];\n  const rows=await getHistoricalFeaturesAsOf(q.entityType,q.entityId,[...q.fieldNames],q.issuedAtUtc,executor);\n  return q.signal.aborted?[]:[...rows.values()];\n };\n}\n");
+UV022_HISTORY_READBACK
+  git -C "$DEST" add -- "$A"
+  printf '%s\n' "EXISTING_HISTORY_READBACK_CONNECTED_NO_GO"
+  exit 0
+fi
+
 if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
   echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
   exit 2
@@ -360,6 +377,7 @@ bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-signed-archive-publication "$DEST"
 bash "$(realpath -- "$0")" --connect-pre-feature-selection "$DEST"
+bash "$(realpath -- "$0")" --connect-history-readback "$DEST"
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

@@ -62,8 +62,55 @@ export function compileReviewedHistoricPreReceipt(r){
  }
  return Object.freeze({status:out.size?"HISTORIC_OPTIONAL_RECEIPTS_READY":"HISTORIC_OPTIONAL_MISSING_AS_OF",observations:Object.freeze([...out.values()]),missingFields:Object.freeze(fields.filter(f=>!out.has(f))),sourceRightsCertifiedHere:false,physicalLabelQualified:false,providerCalls:0,databaseWrites:0,paidGo:false});
 }
-export function createReviewedHistoricSupplementalReader({readReviewedHistory}){
- need(typeof readReviewedHistory==="function","READER_CONFIG");
+// Existing bitemporal store rows do not establish rights, support counts,
+// or the physical tail link. Compare the separately reviewed aggregate
+// evidence with an independent, explicitly scoped read of the actual store.
+async function reconcileHistoricStore(r,observations,readHistoricalAsOfRows,signal){
+ const original=JSON.parse(r.historyBytes.toString("utf8"));
+ const plans=[];
+ const airport=observations.filter(x=>[fields[2],fields[3]].includes(x.field));
+ const route=observations.filter(x=>x.field===fields[1]);
+ if(airport.length)plans.push({entityType:"airport",entityId:r.originIcao,observations:airport});
+ if(route.length)plans.push({entityType:"route",entityId:r.reviewedRouteEntityId,observations:route});
+ const verified=new Set(observations.filter(x=>x.field===fields[0]).map(x=>x.field));
+ let failed=false;
+ const settled=await Promise.allSettled(plans.map(async p=>{
+  need(typeof p.entityId==="string"&&p.entityId.length>0&&p.entityId.length<=200,"STORE_ENTITY");
+  const names=p.observations.map(x=>x.field);
+  const raw=await readHistoricalAsOfRows(Object.freeze({entityType:p.entityType,
+   entityId:p.entityId,fieldNames:Object.freeze(names),issuedAtUtc:r.predictionIssueUtc,signal}));
+  need(Array.isArray(raw)&&raw.length<=names.length,"STORE_RESULT");
+  const rows=raw.map(snapshotReviewedSupplementalReceipt);
+  need(rows.every(x=>x&&x.entityType===p.entityType&&x.entityId===p.entityId&&names.includes(x.featureName))&&
+   new Set(rows.map(x=>x.featureName)).size===rows.length,"STORE_SCOPE");
+  const found=[];
+  for(const obs of p.observations){
+   const row=rows.find(x=>x.featureName===obs.field);
+   // Absent/conflicting/retimed evidence cannot be replaced by a caller
+   // receipt or inferred from support counts. Keep other valid peers.
+   const evidence=original.find(x=>x?.field===obs.field&&
+    compileEntry(x,r,clock(r.predictionIssueUtc))?.sourceRecordId===obs.sourceRecordId);
+   if(row&&evidence&&row.featureValue===obs.value&&
+    row.sourceTimestamp===obs.observedAtUtc&&
+    row.informationAvailableTimestamp===obs.availableAtUtc&&row.validFrom===obs.validFromUtc&&
+    row.validTo===obs.validToUtc&&row.payloadSha256===evidence.evidenceSha256&&
+    typeof row.source==="string"&&row.source.length>0&&
+    typeof row.sourceVersion==="string"&&row.sourceVersion.length>0)found.push(obs.field);
+  }
+  return {found,missing:found.length!==names.length};
+ }));
+ if(signal.aborted)return [];
+ for(const x of settled){
+  if(x.status!=="fulfilled"){failed=true;continue}
+  failed||=x.value.missing;
+  for(const field of x.value.found)verified.add(field);
+ }
+ const out=observations.filter(x=>verified.has(x.field));
+ Object.defineProperty(out,"unavailableSources",{value:failed?1:0,enumerable:false});
+ return out;
+}
+export function createReviewedHistoricSupplementalReader({readReviewedHistory,readHistoricalAsOfRows}){
+ need(typeof readReviewedHistory==="function"&&(readHistoricalAsOfRows===undefined||typeof readHistoricalAsOfRows==="function"),"READER_CONFIG");
  return async({claim,permit,fieldNames,signal})=>{
   need(plain(claim)&&plain(permit)&&Array.isArray(fieldNames)&&fieldNames.length<=16&&typeof signal?.aborted==="boolean","READER_SCOPE");
   const wanted=new Set(fieldNames.filter(f=>fields.includes(f)));
@@ -78,6 +125,11 @@ export function createReviewedHistoricSupplementalReader({readReviewedHistory}){
    r.cutoffUtc===scope.cutoffUtc&&r.manifestSha256===scope.manifestSha256&&
    r.rightsSha256===scope.rightsSha256&&r.originIcao===scope.airportIcao,
    "RECEIPT_BINDING");
-  return compileReviewedHistoricPreReceipt(r).observations.filter(x=>wanted.has(x.field));
+  // Snapshot the original bytes before a second independent asynchronous
+  // read. Never reconstruct reviewed authority from the store itself.
+  const evidence=Object.freeze({...r,historyBytes:Buffer.isBuffer(r.historyBytes)?Buffer.from(r.historyBytes):r.historyBytes});
+  const observations=compileReviewedHistoricPreReceipt(evidence).observations.filter(x=>wanted.has(x.field));
+  if(readHistoricalAsOfRows)return reconcileHistoricStore(evidence,observations,readHistoricalAsOfRows,signal);
+  return observations;
  };
 }

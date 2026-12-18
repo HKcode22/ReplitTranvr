@@ -76,3 +76,35 @@ test("F026/Amendment E: reviewed same-tail planned buffer permits the approved 7
  const tooOld=compileReviewedHistoricPreReceipt(make([candidate(73)]));
  assert.deepEqual(tooOld.observations,[]);
 });
+
+test("I296/T293: exact historical store readback matches approved aggregates, preserves unrelated fields and never turns an outage into a value",async()=>{
+ const receipt={...make(),reviewedRouteEntityId:"WSSS-YSSY-reviewed"};
+ const claim={flightInstanceId:receipt.memberKey,selectedNativeTUtc:native,horizon:receipt.horizon,cutoffUtc:cutoff,manifestSha256:receipt.manifestSha256,rightsSha256:receipt.rightsSha256};
+ const args={claim,permit:{airportIcao:"WSSS"},fieldNames:[route.field,airport.field,congestion.field,turn.field],signal:new AbortController().signal};
+ const row=(x,entityType,entityId)=>({entityType,entityId,featureName:x.field,featureValue:x.value,source:"reviewed archive",sourceVersion:"fixture v1",sourceTimestamp:x.observedAtUtc,informationAvailableTimestamp:x.availableAtUtc,validFrom:x.validFromUtc,validTo:x.validToUtc,payloadSha256:x.evidenceSha256});
+ let calls=[];
+ const makeReader=(overrides={})=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{
+  readReviewedHistory:async()=>receipt,readHistoricalAsOfRows:async q=>{
+   calls.push(q);assert.equal(q.issuedAtUtc,issue);
+   if(q.entityType==="route"){
+    assert.equal(q.entityId,receipt.reviewedRouteEntityId);
+    assert.deepEqual(q.fieldNames,[route.field]);
+    if(overrides.outage)throw Error("history infrastructure unavailable");
+    return [row({...route,...overrides.route},"route",q.entityId)];
+   }
+   assert.equal(q.entityId,"WSSS");assert.deepEqual(q.fieldNames,[airport.field,congestion.field]);
+   return [row(airport,"airport",q.entityId),row(congestion,"airport",q.entityId)];
+  }
+ }});
+ let v=await makeReader()(args);
+ assert.deepEqual(v.map(x=>x.value),[-12,8,0,420]);assert.equal(v.unavailableSources,0);
+ assert.equal(calls.length,2);
+ for(const override of [{route:{value:99}},{route:{evidenceSha256:h("alien")}},{route:{availableAtUtc:cutoff}},{outage:true}]){
+  v=await makeReader(override)(args);
+  assert.deepEqual(v.map(x=>x.value),[8,0,420]);assert.equal(v.unavailableSources,1);
+ }
+ const tailOnly=await makeReader()({...args,fieldNames:[turn.field]});
+ assert.deepEqual(tailOnly.map(x=>x.value),[420]);
+ assert.equal(tailOnly.unavailableSources,0);
+ assert.throws(()=>bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readHistoricalAsOfRows:async()=>[]}}),/CONNECTION_HISTORY_REVIEW_REQUIRED/);
+});

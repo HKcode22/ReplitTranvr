@@ -935,3 +935,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W097 / I295/T292 ADS-B original-to-PRE executable gap
 
 **WHY (code-confirmed):** the original acquisition worker retained exact V2 bytes but the reviewed PRE consumer required a separately prepared position receipt; the PG16 integration covered empty ADS-B custody rather than nonempty feature preservation. **HOW:** the existing reviewed reader can now derive its own temporary position from authenticated original bytes, then run the original leg, rights and as-of validation. T292 exercises the protected callback and the disposable restricted original read path, not an invented production grant. Exact signed age and live commissioning remain open.
+
+
+### December 17 Pacific — W098 / I296/T293 historical receipt-to-store integration
+
+**WHY (code-confirmed):** existing UV022 history compiler authenticates reviewed receipt bytes, but the bitemporal store read is not connected to its aggregate readback; the original main reader exposes an explicit executor. **HOW:** connect the original as-of query to an optional independent reviewed receipt comparator, retain true missingness and bounded failures by family, and keep independently reviewed tail-chain evidence separate. T293 exercises value, provenance and clock drift, outage and native read arguments. No new rights or production role.

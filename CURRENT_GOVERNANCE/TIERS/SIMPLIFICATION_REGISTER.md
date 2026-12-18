@@ -1010,3 +1010,8 @@ Reuse one value-domain and latest-eligible selection rule; keep separate signed-
 ### December 17 Pacific — F026/F048 I295/T292 independently reviewed ADS-B original-to-PRE handoff (S005/S014)
 
 Reuse the same original custody read adapter in the disposable test and the existing position compiler/receipt reader. No new worker, scheduler, provider, table, physical label or independent authority.
+
+
+### December 17 Pacific — F026/F048 I296/T293 existing bitemporal historical readback (S005/S014)
+
+Reuse the original as-of store query and one existing supplemental callback. No additional database, table, writer, scheduler, acquisition or generic tail-value substitution. Independent review and support evidence still required.

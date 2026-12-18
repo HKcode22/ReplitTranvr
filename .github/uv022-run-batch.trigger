@@ -1,1 +1,1 @@
-UV022 I295/T292 reviewed ADS-B original-to-PRE readback. Exact-head offline only.
+UV022 I296/T293 existing bitemporal historical readback. Exact-head offline only.
