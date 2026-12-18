@@ -1040,3 +1040,8 @@ Use the existing one-use custody function and exact database clock; align only t
 ### December 17 Pacific — F029/F042 I300/T297 independent physical target disposition (S005/S014)
 
 Use the existing native target builder and existing assessor, with independent target-specific disposition from genuine physical evidence. Do not rewrite conditional Packet B, duplicate data, or create a second release store.
+
+
+### December 17 Pacific — F010/F026/F029/F042 I301/T298 joint retained P7-1 candidate denominator (S005/S014)
+
+Reuse existing retained inventory readbacks and candidate compiler; do not duplicate SQL, add a scheduler or train on missing outcomes. Keep existing bundle-only owner path compatible.

@@ -207,10 +207,11 @@ test("P7-0: unavailable bundle catalog remains unverified rather than falsely mi
  // The canonical bytes, not ordinary property ordering, are stored.
  const {canonicalResearchBytes}=await import("../server/collection/packet.mjs");
  retained.packet_bytes=Buffer.from(canonicalResearchBytes(f.packet));
+ let retainedRows=[retained];
  const expectedLogin="phase7_fixture_pre_reader";
  const fragmentReader={connect:async()=>({release:x=>assert.equal(x,true),query:async sql=>{
   if(sql.includes("current_database() AS db"))return {rowCount:1,rows:[{db:"neondb",actor:"phase7_pre_reader_prod20261120",login:expectedLogin,ro:"on",ver:160000,replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,rolinherit:false,can_read:true,can_mutate:false,at:new Date()}]};
-  if(sql.includes("JOIN unnest"))return {rowCount:1,rows:[retained]};
+  if(sql.includes("JOIN unnest"))return {rowCount:retainedRows.length,rows:retainedRows};
   if(sql.includes("clock_timestamp() AS at"))return {rowCount:1,rows:[{at:new Date()}]};
   return {rowCount:0,rows:[]};
  }})};
@@ -235,6 +236,29 @@ test("P7-0: unavailable bundle catalog remains unverified rather than falsely mi
  assert.equal(both.crossRoleAtomicSnapshot,false);
  assert.equal(both.readbackFragments,1);assert.equal(both.readbackBundles,1);
  assert.ok(Date.parse(both.observedAtUtc)>earlier.getTime());
+ // I301/T298: the protected candidate preserves exact selected unlabeled
+ // PRE inventory without including it in the supervised development rows.
+ const extra=frag(19),er=extra.packet.rows[0],extraRef={rowId:er.releaseRowId,groupId:extra.groupId,packetSha256:extra.packetSha256,horizon:er.horizon};
+ const extraStored={...retained,row_id:er.releaseRowId,group_id:extra.groupId,horizon:er.horizon,cohort_bucket:er.cohortBucket,split:er.split,packet_sha256:extra.packetSha256,packet_bytes:Buffer.from(canonicalResearchBytes(extra.packet))};
+ retainedRows=[retained,extraStored];
+ const calls=[];
+ const candidatePort=bindProtectedConditionalBundleRole({
+  get:n=>n==="FRAGMENT_READER"?fragmentReader:goodBundle,expectedLogin:()=>expectedLogin,
+  commission:async names=>{calls.push(...names);return names.length===1}
+ },"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",{policy,conditionalPolicySha256:target,inventoryScope:"JOINT",assertCommissioned:async()=>true},args.signal);
+ const candidate=await candidatePort({references:[reference,extraRef],entries:[entry]});
+ assert.equal(candidate.selectedFragments,2);assert.equal(candidate.readbackFragments,2);
+ assert.equal(candidate.retainedT6Rows,2);assert.equal(candidate.retainedT6WithoutConditionalEnvelope,1);
+ assert.equal(candidate.privateDevelopment.train.length,1);
+ assert.equal(candidate.privateReviewManifest.manifest.selectedPrePins.length,2);
+ assert.equal(candidate.prospectiveMemberDenominatorKnown,false);
+ assert.ok(!JSON.stringify(candidate).includes(extraRef.rowId));
+ assert.equal(candidate.trainingAuthorized,false);
+ assert.ok(calls.includes("FRAGMENT_READER")&&calls.includes("BUNDLE_READER"));
+ const reordered=await candidatePort({references:[extraRef,reference],entries:[entry]});
+ assert.equal(reordered.privateReviewManifest.manifestSha256,candidate.privateReviewManifest.manifestSha256);
+ retainedRows=[retained];
+ await assert.rejects(candidatePort({references:[reference,extraRef],entries:[entry]}),/RESEARCH_CANDIDATE_INCOMPLETE/);
  earlier=new Date(Date.now()-121000);
  await assert.rejects(auditRetainedResearch(joint),/RESEARCH_INVENTORY_CLOCK/);
  allowed=false;await assert.rejects(auditRetainedResearch(args),/RESEARCH_INVENTORY_ADMISSION/);

@@ -409,6 +409,13 @@ test("F026/F029 P7-1 I279/T276: candidate retains private development only as no
   researchSelection:{entries:[{packetId:"opaque-approved-bundle"}]},limit:1,signal:sig()
  }),/RESEARCH_ROLE_RESULT/);
  assert.deepEqual(bad.counts(),{closed:1,calls:1});
+ const jointSelection={entries:[{packetId:"opaque"}],references:[{rowId:"unlabeled"}]};
+ const jointReport={...report,selectedFragments:1,readbackFragments:1,retainedT6Rows:2,retainedT6WithoutConditionalEnvelope:1,prospectiveMemberDenominatorKnown:false,crossRoleAtomicSnapshot:false};
+ const privateReport=x=>Object.defineProperties(x,{privateDevelopment:{value:payload,enumerable:false},privateReviewManifest:{value:{manifestSha256:"opaque"},enumerable:false}});
+ const joint=makePort(()=>privateReport({...jointReport}));
+ assert.equal((await executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:joint.port,researchSelection:jointSelection,limit:2,signal:sig()})).retainedT6WithoutConditionalEnvelope,1);
+ const wrong=makePort(()=>privateReport({...jointReport,retainedT6WithoutConditionalEnvelope:0}));
+ await assert.rejects(executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port:wrong.port,researchSelection:jointSelection,limit:2,signal:sig()}),/RESEARCH_ROLE_RESULT/);
 });
 test("F026/F029 I279/T276: protected research selection refuses getters, empty scope and mixed roles before opening",async()=>{
  let getterCalls=0,ownerCalls=0;

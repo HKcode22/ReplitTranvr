@@ -965,3 +965,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W102 / I300/T297 target-specific disposition coupling
 
 **WHY (code-confirmed):** I299 passed a conditional row's censoring as physical evidence, causing valid separate outcomes to depend on one another. **HOW:** independently qualify the physical target, bind its exact row and original packet digest without changing the packet, and preserve strict legacy builder behavior. Actual live physical evidence and independently authorized research remain open.
+
+
+### December 17 Pacific — W103 / I301/T298 selected candidate denominator
+
+**WHY (code-confirmed):** the existing P7-1 compiler consumed only settled conditional bundles, so unlabeled but retained PRE was absent from its candidate inventory. **HOW:** reuse exact independently scoped P7-0 reads for the selected joint inventory; include unmatched T6 counts and pins in the manifest, retain only labeled development rows, and refuse incomplete readback. Actual prospective denominator and independent release remain open.

@@ -82,6 +82,11 @@ const reviewRoleScopes=Object.freeze({
 });
 const readOnlyResearchModes=new Set(["AUDIT_RETAINED_RESEARCH","PREPARE_RETAINED_CONDITIONAL_CANDIDATE"]);
 const reviewRoleNames=(cfg,mode,input)=>{
+ if(mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"){
+  const d=input&&typeof input==="object"?Object.getOwnPropertyDescriptor(input,"inventoryScope"):undefined;
+  if(!d)return cfg?.roles;
+  return d.enumerable&&Object.hasOwn(d,"value")&&d.value==="JOINT"?["FRAGMENT_READER","BUNDLE_READER"]:null;
+ }
  if(mode!=="AUDIT_RETAINED_RESEARCH")return cfg?.roles;
  // Dynamic research scope comes from the already authorized owner. Its
  // descriptor must be an own data value: invoking a getter before a role

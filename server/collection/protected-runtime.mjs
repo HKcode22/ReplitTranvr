@@ -166,14 +166,23 @@ function retainedAuditRoles(input){
  need(only(input,["policy","assertCommissioned","conditionalPolicySha256","inventoryScope"])&&input.policy&&typeof input.assertCommissioned==="function"&&sha(input.conditionalPolicySha256)&&["FRAGMENTS_ONLY","BUNDLES_ONLY","JOINT"].includes(input.inventoryScope),"RESEARCH_INVENTORY_CONFIG");
  return input.inventoryScope==="FRAGMENTS_ONLY"?["FRAGMENT_READER"]:input.inventoryScope==="BUNDLES_ONLY"?["BUNDLE_READER"]:bundleRoleAliases.AUDIT_RETAINED_RESEARCH;
 }
+function retainedCandidateRoles(input){
+ const joint=only(input,["policy","assertCommissioned","conditionalPolicySha256","inventoryScope"])&&input.inventoryScope==="JOINT";
+ need((joint||only(input,["policy","assertCommissioned","conditionalPolicySha256"]))&&input.policy&&typeof input.assertCommissioned==="function"&&sha(input.conditionalPolicySha256),"RESEARCH_CANDIDATE_CONFIG");
+ return joint?bundleRoleAliases.AUDIT_RETAINED_RESEARCH:bundleRoleAliases.PREPARE_RETAINED_CONDITIONAL_CANDIDATE;
+}
 export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
  need(Object.hasOwn(bundleRoleAliases,mode)&&typeof signal?.aborted==="boolean"&&typeof ports?.get==="function"&&typeof ports.commission==="function","BUNDLE_ROLE_SCOPE");
  if(mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"){
-  need(only(input,["policy","assertCommissioned","conditionalPolicySha256"])&&input.policy&&typeof input.assertCommissioned==="function"&&sha(input.conditionalPolicySha256),"RESEARCH_CANDIDATE_CONFIG");
-  const reader=ports.get("BUNDLE_READER"),{policy,conditionalPolicySha256,assertCommissioned}=input,admit=combined(ports,bundleRoleAliases[mode],assertCommissioned);
+  const names=retainedCandidateRoles(input),joint=names.includes("FRAGMENT_READER");
+  const reader=ports.get("BUNDLE_READER"),{policy,conditionalPolicySha256,assertCommissioned}=input;
+  need(!joint||typeof ports.expectedLogin==="function","BUNDLE_ROLE_FRAGMENT_LOGIN");
+  const fragmentReader=joint?ports.get("FRAGMENT_READER"):undefined,expectedLogin=joint?ports.expectedLogin("FRAGMENT_READER"):undefined;
+  need(!joint||fragmentReader!==reader,"RESEARCH_INVENTORY_ACTORS");
+  const admit=joint?assertCommissioned:combined(ports,names,assertCommissioned);
   return async x=>{
-   need(only(x,["entries"])&&Array.isArray(x.entries)&&x.entries.length>0&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
-   return prepareRetainedConditionalResearchCandidate({reader,policy,entries:x.entries,conditionalPolicySha256,assertCommissioned:admit,signal});
+   need(only(x,joint?["entries","references"]:["entries"])&&Array.isArray(x.entries)&&x.entries.length>0&&(!joint||Array.isArray(x.references)&&x.references.length>0)&&!signal.aborted,"BUNDLE_ROLE_ADMISSION");
+   return prepareRetainedConditionalResearchCandidate({reader,fragmentReader,expectedLogin,references:x.references??[],policy,entries:x.entries,conditionalPolicySha256,assertCommissioned:admit,assertFragmentCommissioned:joint?()=>ports.commission(["FRAGMENT_READER"]):undefined,assertBundleCommissioned:joint?()=>ports.commission(["BUNDLE_READER"]):undefined,signal});
   };
  }
  if(mode==="AUDIT_RETAINED_RESEARCH"){
@@ -272,7 +281,7 @@ export function bindProtectedConditionalBundleRole(ports,mode,input,signal){
 export async function openRoleBoundConditionalBundlePort({plan,env,actualCodeSha,mode,input,signal}){
  need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&Object.hasOwn(bundleRoleAliases,mode)&&env&&typeof env==="object","BUNDLE_ROLE_PLAN");
  const projected={};
- const selected=mode==="AUDIT_RETAINED_RESEARCH"?retainedAuditRoles(input):bundleRoleAliases[mode];
+ const selected=mode==="AUDIT_RETAINED_RESEARCH"?retainedAuditRoles(input):mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"?retainedCandidateRoles(input):bundleRoleAliases[mode];
  for(const name of selected){const c=plan.roles[name];need(c,"BUNDLE_ROLE_NOT_CONFIGURED");projected[c.databaseUrlEnv]=env[c.databaseUrlEnv];}
  const ports=createProtectedRuntimePorts({plan,env:projected,actualCodeSha});
  try{return Object.freeze({run:bindProtectedConditionalBundleRole(ports,mode,input,signal),close:ports.close})}catch(e){await ports.close();throw e}

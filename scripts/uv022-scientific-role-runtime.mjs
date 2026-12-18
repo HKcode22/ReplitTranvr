@@ -36,10 +36,11 @@ const snapshotResearchSelection=(raw,mode)=>{
   const bytes=canonicalResearchBytes(raw);
   if(bytes.length>262144)return null;
   const x=JSON.parse(bytes),audit=mode==="AUDIT_RETAINED_RESEARCH";
-  if(!plain(x)||Reflect.ownKeys(x).sort().join("|")!==(audit?"entries|references":"entries")||
+  const joint=!audit&&plain(x)&&Object.hasOwn(x,"references");
+  if(!plain(x)||Reflect.ownKeys(x).sort().join("|")!==(audit||joint?"entries|references":"entries")||
    !Array.isArray(x.entries)||x.entries.length>96||
-   (audit?(!Array.isArray(x.references)||x.references.length>96||
-     x.entries.length+x.references.length===0):x.entries.length===0))return null;
+   ((audit||joint)&&(!Array.isArray(x.references)||x.references.length>96||x.entries.length+x.references.length===0))||
+   (!audit&&(x.entries.length===0||joint&&x.references.length===0)))return null;
   const freeze=v=>{if(v&&typeof v==="object"){for(const a of Object.values(v))freeze(a);Object.freeze(v)}return v};
   return freeze(x);
  }catch{return null}
@@ -75,6 +76,12 @@ const validResearchOutput=(r,mode,selected)=>{
    v("storageReadbackVerified")!==true||v("testPayloadReturned")!==false||
    v("testTargetDistributionExposed")!==false||v("testFeatureDistributionExposed")!==false||
    v("scopeComplete")!==false||v("adequacyVerified")!==false||v("fullFeatureParityVerified")!==false)return false;
+  if(selected.references){
+   if(v("selectedFragments")!==selected.references.length||v("readbackFragments")!==selected.references.length||
+    !count(v("retainedT6Rows"),96)||!count(v("retainedT6WithoutConditionalEnvelope"),96)||
+    v("retainedT6Rows")!==v("conditionalCandidateRows")+v("retainedT6WithoutConditionalEnvelope")||
+    v("prospectiveMemberDenominatorKnown")!==false||v("crossRoleAtomicSnapshot")!==false)return false;
+  }
   const s=v("splitCounts");if(!plain(s))return false;
   const d=Object.getOwnPropertyDescriptors(s);
   if(Reflect.ownKeys(d).length!==3||!["train","validation","test"].every(k=>d[k]?.enumerable===true&&
@@ -324,6 +331,10 @@ export async function runUv022ProtectedScientificRoleStep({env,actualCodeSha,mod
    (scope==="FRAGMENTS_ONLY"&&withFragments&&!withBundles)||
    (scope==="BUNDLES_ONLY"&&!withFragments&&withBundles),
    "RESEARCH_SCOPE");
+ }
+ if(mode==="PREPARE_RETAINED_CONDITIONAL_CANDIDATE"){
+  const d=input&&typeof input==="object"?Object.getOwnPropertyDescriptor(input,"inventoryScope"):undefined;
+  need(pinnedResearch.references?d?.enumerable===true&&Object.hasOwn(d,"value")&&d.value==="JOINT":d===undefined,"RESEARCH_SCOPE");
  }
  // Validate the full private handoff before opening a reader/publisher pool.
  // Invalid bytes cannot consume a restricted DB connection or become an
