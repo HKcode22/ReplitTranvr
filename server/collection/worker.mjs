@@ -345,6 +345,10 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
   names=Reflect.ownKeys(lanes);
   if(!names.length||names.some(n=>typeof n!=="string"||!allowed.has(n)))throw Error("LANES");
   admitted=Object.create(null);
+  // The one-wake owner already forbids aliasing one irreversible tick as
+  // two lanes. Apply the same invariant in this continuous supervisor
+  // before any actor is opened or microtask starts.
+  const tickIdentities=new Set();
   for(const name of names){
    const lane=Object.getOwnPropertyDescriptor(lanes,name);
    if(!lane?.enumerable||!Object.hasOwn(lane,"value"))throw Error("LANE");
@@ -356,6 +360,8 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
    if(!tick?.enumerable||!Object.hasOwn(tick,"value")||typeof tick.value!=="function"||
       !cadence?.enumerable||!Object.hasOwn(cadence,"value")||
       !positive(cadence.value)||cadence.value>2147483647)throw Error("ENTRY");
+   if(tickIdentities.has(tick.value))throw Error("DUPLICATE_TICK");
+   tickIdentities.add(tick.value);
    admitted[name]=Object.freeze({tick:tick.value,intervalMs:cadence.value});
   }
  }catch{throw Error("INVALID_COLLECTOR_LANES")}

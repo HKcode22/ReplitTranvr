@@ -1013,6 +1013,17 @@ test("F048/S019: continuous supervisor refuses accessor and hidden lane configur
  assert.equal(executed,0,"a rejected lane cannot start other irreversible actors");
 });
 
+test("F003/F048/S019: continuous supervisor refuses aliased SOURCE and POST execution before a paid actor starts",async()=>{
+ let calls=0;
+ const sameIrreversibleTick=async()=>{calls++;throw Error("duplicate irreversible execution")};
+ const stop=new AbortController();
+ await assert.rejects(runCollectorLanes({signal:stop.signal,lanes:{
+  SOURCE:{intervalMs:100,tick:sameIrreversibleTick},
+  POST_ACQUIRE:{intervalMs:100,tick:sameIrreversibleTick}
+ }}),/INVALID_COLLECTOR_LANES/);
+ assert.equal(calls,0,"same callback must never execute for two independently admitted lanes");
+});
+
 test("F048/S019: continuous supervisor uses a frozen actor snapshot despite an asynchronous retarget",async()=>{
  const stop=new AbortController();
  let original=0,replacement=0;
