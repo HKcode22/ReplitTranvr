@@ -410,16 +410,27 @@ test("F026/F029 P7-1 I279/T276: candidate retains private development only as no
  const bad=makePort(()=>leaked);
  await assert.rejects(execute(bad.port),/RESEARCH_ROLE_RESULT/);
  assert.deepEqual(bad.counts(),{closed:1,calls:1});
- const jointSelection={entries:f.entries,references:[{rowId:"unlabeled"}]};
- const jointReport={selectedFragments:1,readbackFragments:1,retainedT6Rows:2,retainedT6WithoutConditionalEnvelope:1,prospectiveMemberDenominatorKnown:false,crossRoleAtomicSnapshot:false};
- const m={...f.manifest.manifest,selectedPrePins:jointSelection.references,prospectiveMemberDenominatorKnown:false,
-  selectedInventoryCoverage:{train:{retainedT6Rows:2,retainedT6WithoutEnvelope:1},validation:{retainedT6Rows:0,retainedT6WithoutEnvelope:0},test:{retainedT6Rows:0,retainedT6WithoutEnvelope:0}}};
- const review={manifest:m,manifestSha256:researchDigest(m)};
+ const t6=f.entries[0].bundle.packet.rows.find(x=>x.horizon==="T-6h");
+ const exactRef={rowId:t6.releaseRowId,groupId:f.entries[0].bundle.packet.packetId,
+  packetSha256:h("reviewed original PRE"),horizon:"T-6h"};
+ const optionalUnlabeled={rowId:randomUUID(),groupId:randomUUID(),
+  packetSha256:h("another lawful original PRE"),horizon:"T-6h"};
+ const jointSelection={entries:f.entries,references:[exactRef,optionalUnlabeled]};
+ const jointReport={selectedFragments:2,readbackFragments:2,retainedT6Rows:2,retainedT6WithoutConditionalEnvelope:1,prospectiveMemberDenominatorKnown:false,crossRoleAtomicSnapshot:false};
+ const makeReview=refs=>{
+  const m={...f.manifest.manifest,selectedPrePins:refs.slice().sort((a,b)=>a.rowId.localeCompare(b.rowId)),prospectiveMemberDenominatorKnown:false,
+   selectedInventoryCoverage:{train:{retainedT6Rows:2,retainedT6WithoutEnvelope:1},validation:{retainedT6Rows:0,retainedT6WithoutEnvelope:0},test:{retainedT6Rows:0,retainedT6WithoutEnvelope:0}}};
+  return {manifest:m,manifestSha256:researchDigest(m)};
+ };
+ const review=makeReview(jointSelection.references);
  const joint=makePort(()=>f.report(jointReport,f.payload,review));
- const executeJoint=port=>executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,researchSelection:jointSelection,limit:2,signal:sig()});
+ const executeJoint=(port,selection=jointSelection)=>executeUv022ScientificRoleStep({mode:"PREPARE_RETAINED_CONDITIONAL_CANDIDATE",port,researchSelection:selection,limit:3,signal:sig()});
  assert.equal((await executeJoint(joint.port)).retainedT6WithoutConditionalEnvelope,1);
  const wrong=makePort(()=>f.report({...jointReport,retainedT6WithoutConditionalEnvelope:0},f.payload,review));
  await assert.rejects(executeJoint(wrong.port),/RESEARCH_ROLE_RESULT/);
+ const unrelated=[{...exactRef,rowId:randomUUID()},optionalUnlabeled];
+ const foreign=makePort(()=>f.report(jointReport,f.payload,makeReview(unrelated)));
+ await assert.rejects(executeJoint(foreign.port,{...jointSelection,references:unrelated}),/RESEARCH_ROLE_RESULT/);
 });
 test("F026/F029 I279/T276: protected research selection refuses getters, empty scope and mixed roles before opening",async()=>{
  let getterCalls=0,ownerCalls=0;

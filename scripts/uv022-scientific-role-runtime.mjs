@@ -90,6 +90,18 @@ const candidatePrivateMatches=(ds,selected,counts)=>{
   if(split!=="test"&&!eq(d[split],parts[split].sort(order)))return false;
  }
  if(selected.references){
+  // A private joint selected reference inventory must actually contain
+  // the exact T-6h PRE for EVERY approved Packet B conditional target.
+  // A matching total PRE count plus unrelated unlabeled rows is not
+  // source-to-derived lineage. T-24/T-90 comparator absence is harmless.
+  const retainedT6=new Set(selected.references.filter(x=>x.horizon==="T-6h"&&
+   typeof x.groupId==="string"&&typeof x.rowId==="string")
+   .map(x=>x.groupId+"|"+x.rowId));
+  for(const e of selected.entries){
+   const b=e.bundle,y=b?.conditional?.rows?.[0],row=b?.packet?.rows?.find(r=>
+    r.releaseRowId===y?.releaseRowId&&r.horizon==="T-6h");
+   if(!row||!retainedT6.has(b.packet.packetId+"|"+row.releaseRowId))return false;
+  }
   if(!eq(m.selectedPrePins,selected.references.slice().sort((a,b)=>a.rowId.localeCompare(b.rowId)))||
    m.prospectiveMemberDenominatorKnown!==false||!exact(m.selectedInventoryCoverage,splits))return false;
   let total=0,missing=0;
