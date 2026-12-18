@@ -1045,3 +1045,9 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 18 Pacific — W115/H115 I313/T310 field source-provenance missing after Stage14 (F026/F042)
 
 **WHY (code-confirmed):** original PRE selection/proof checked each source/version/as-of but the persisted snapshot JSONB carried shared FIDS evidence only. **HOW:** retain the selection's fixed field-level source/time/selection fingerprints in existing temporary provenance and compare actual independently committed bytes, reject future or wrong-family self-consistent evidence. Rights, actual source verification and scientific acceptance remain external. Exact-head CI pending.
+
+
+### December 18 Pacific — F048/S014/S019 evidence-classification and optional-source peer isolation
+
+**WHY (CI reproduced):** an added safety rule treated body metadata accompanying a non-200 SOURCE receipt as evidence against the already independently observed HTTP code. The existing harmless ignored-body adversarial test and disposable PostgreSQL 204 outcome fixture both failed in run #50279197027; an authentic 204 must remain truthful known missingness, not fabricated original custody or uncertain reservation. **HOW:** check explicit contradictory dispatch statuses separately, ignore body contents for all non-200 classifications, keep 200 original-body failure as no-replay, and assert the original outcome sink is used once. For independently reviewed optional NOAA/ADS-B originals, malformed COMMIT ACK accessors must never be executed; external restricted readback remains the source-custody authority. For reviewed historical context, avoid executing Array.map/index getters on independently fetched as-of rows; reject malformed siblings locally and retain valid separately matched airport/route evidence with explicit missingness. No extra provider, roles, SQL or new speculative physical label.
+

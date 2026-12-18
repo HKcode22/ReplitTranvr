@@ -1120,3 +1120,9 @@ Use one existing gate-out candidate assessor, not another table, reviewer, label
 ### December 18 Pacific — S014 I313/T310 keep field commitments in existing Packet A snapshot
 
 Reuse original `clean.flight_snapshots.provenance_json`, original one-way Stage14 write and existing independent readback. No additional ledger, source read, schema, privileged role, scientific signer or duplicate Packet B copy. An absent optional observation remains null; a persisted commitment is not proof that a provider or rights reviewer accepted it.
+
+
+### December 18 Pacific — Phase 5B simplification: reuse existing receipts and independently preserve good peers (S005/S014/S019/S039/S040)
+
+The SOURCE status repair requires no second provider request or SQL readback. Shared `snapshotOriginalCommitAcknowledged` in `server/collection/receipt.mjs` replaces duplicate unsafe post-COMMIT property access in both NOAA and ADS-B acquisition; actual original custody remains independently checked by the pre-existing restricted readback. The existing Packet B settlement selector and historical-store read adapter now isolate malformed individual peers instead of dropping otherwise admissible reviewed siblings, without another worker, queue, signer, review pathway, scheduler or database. HTTP 204/429/5xx remain counted on their already established non-200 outcome path and are never treated as raw original preservation. This work is offline-candidate engineering, not a new release policy or a change to source and backup expiry.
+
