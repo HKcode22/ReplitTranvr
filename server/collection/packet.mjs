@@ -517,7 +517,18 @@ export async function writeClaimedCanonicalPreInTransaction(c,{claim,scope,polic
  }});
  const after=await fence();
  need(after>=before&&after+2000<Math.min(cutoff,expiry),"FINAL_COMMIT_MARGIN");
- return freeze({...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,snapshotFeatureSha256,snapshotMissingnessSha256,snapshotProvenanceSha256,issuedAtUtc:scope.issuedAtUtc,beforeCommitAtUtc:new Date(after).toISOString()});
+ // Ephemeral same-process source-version pins allow the independent
+ // postcommit reader to reconstruct exact observed selected-value digests
+ // for *all sixteen* field slots. The writer alone creates these pins
+ // from the already admitted signed/rights-reviewed selection. They are
+ // never enumerable, stored, logged, inserted in Packet B or a long-term
+ // source mapping; only aggregate proof counts leave the readback.
+ const versionPins=Object.freeze(Object.fromEntries(features.map(f=>[
+  f.featureName,f.value===null?null:f.sourceVersion
+ ])));
+ const out={...receipt,flightInstanceId:scope.flightInstanceId,horizon:scope.horizon,populationQueryId:scope.populationQueryId,sourceResponseSha256:scope.sourceResponseSha256,selectedNativeTUtc:scope.selectedNativeTUtc,selectedTVersion:scope.selectedTVersion,frameSha256:scope.frameSha256,configSha256:scope.configSha256,snapshotFeatureSha256,snapshotMissingnessSha256,snapshotProvenanceSha256,issuedAtUtc:scope.issuedAtUtc,beforeCommitAtUtc:new Date(after).toISOString()};
+ Object.defineProperty(out,"privateSelectionSourceVersions",{value:versionPins,enumerable:false});
+ return freeze(out);
 }
 
 // Reconstruct the six FIDS-native selected-value commitments from the
@@ -584,7 +595,30 @@ export async function readClaimedCanonicalSnapshot(c,receipt){
    "SNAPSHOT_PROVENANCE_AS_OF");
  }
  const nativeProof=verifyNativeFidsOriginalSelection(r.features_json,p,receipt.sourceResponseSha256);
+ let exactSelectedSourceValueReadback=false,observedReadbackSelectedSlots=0;
+ // Compatibility with historical receipts: legacy readbacks remain
+ // explicitly partial, never silently upgraded to all-family parity.
+ // The live UV022 writer always supplies these ephemeral private pins.
+ const d=Object.getOwnPropertyDescriptor(receipt,"privateSelectionSourceVersions");
+ if(d!==undefined){
+  const versions=d.enumerable===false&&Object.hasOwn(d,"value")?d.value:null;
+  need(obj(versions)&&exact(versions,FEATURE_NAMES),"SNAPSHOT_PRIVATE_SOURCE_VERSION_SHAPE");
+  for(const f of r.features_json){
+   const version=versions[f.name],v=selected[f.name];
+   if(f.value===null){need(version===null&&v===null,"SNAPSHOT_PRIVATE_SOURCE_VERSION_MISSINGNESS");continue;}
+   need(typeof version==="string"&&version.length>=5&&version.length<=200&&
+    createHash("sha256").update(version).digest("hex")===v.sourceVersionSha256,
+    "SNAPSHOT_PRIVATE_SOURCE_VERSION_MISMATCH");
+   const digest=selectedPreFeatureDigest({featureName:f.name,value:f.value,
+    source:v.source,sourceVersion:version,informationAvailableAt:new Date(v.availableAtUtc)});
+   need(digest===v.selectionSha256,"SNAPSHOT_PRIVATE_SELECTED_FIELD_DRIFT");
+   observedReadbackSelectedSlots++;
+  }
+  exactSelectedSourceValueReadback=true;
+ }
  return Object.freeze({status:"COMMITTED_SNAPSHOT_READBACK",snapshotVerified:true,
+  exactSelectedSourceValueReadback,observedReadbackSelectedSlots,
+  sourceOriginalAuthenticityIndependentlyCertifiedHere:false,
   ...nativeProof,
   selectedFieldProvenanceReadbackVerified:true,...vector,
   onTimeReadback:created<clock(receipt.cutoffUtc)&&created<clock(receipt.sourceExpiresAtUtc)&&at<clock(receipt.cutoffUtc)&&at<clock(receipt.sourceExpiresAtUtc),observedAtUtc:new Date(at).toISOString()});

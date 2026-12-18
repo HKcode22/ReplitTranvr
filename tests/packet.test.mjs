@@ -286,6 +286,18 @@ test("F026/F029/S014: independent PRE snapshot readback compares actual committe
  assert.equal(ok.snapshotVerified,true);assert.equal(ok.onTimeReadback,true);
  assert.equal(ok.canonicalFeatureSlots,16);assert.equal(ok.observedFeatureSlots,1);assert.equal(ok.missingFeatureSlots,15);
  assert.equal(ok.selectedFieldProvenanceReadbackVerified,true);
+ assert.equal(ok.exactSelectedSourceValueReadback,false,"historical unsigned receipt cannot claim all-source version readback");
+ const proven={...receipt},versions=Object.freeze(Object.fromEntries(
+  FEATURE_NAMES.map(name=>[name,name==="origin_icao"?sourceResponseSha256:null])));
+ Object.defineProperty(proven,"privateSelectionSourceVersions",{value:versions,enumerable:false});
+ const parity=await readClaimedCanonicalSnapshot(reader(row),proven);
+ assert.equal(parity.exactSelectedSourceValueReadback,true);
+ assert.equal(parity.observedReadbackSelectedSlots,1);
+ assert.equal(parity.sourceOriginalAuthenticityIndependentlyCertifiedHere,false);
+ const changedVersions={...versions,origin_icao:h("different signed original")},wrongPin={...receipt};
+ Object.defineProperty(wrongPin,"privateSelectionSourceVersions",{value:changedVersions,enumerable:false});
+ await assert.rejects(readClaimedCanonicalSnapshot(reader(row),wrongPin),
+  /SNAPSHOT_PRIVATE_SOURCE_VERSION_MISMATCH/);
  assert.equal(Object.hasOwn(ok,"provenance_json"),false);
  assert.equal(Object.hasOwn(ok,"selectedFieldProvenance"),false);
  assert.equal(calls,2,"same existing query: no new database round trip");

@@ -317,7 +317,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    try{
     fragment=await checkedTransaction(fragmentReader,P7,fragmentReaderLogin,true,c=>readCanonicalCommittedPre(c,receipt));
     snapshot=await tx(true,c=>readClaimedCanonicalSnapshot(c,receipt));
-    need(fragment.fragmentVerified===true&&fragment.onTimeReadback===true&&snapshot.snapshotVerified===true&&snapshot.onTimeReadback===true&&utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
+    need(fragment.fragmentVerified===true&&fragment.onTimeReadback===true&&snapshot.snapshotVerified===true&&snapshot.onTimeReadback===true&&
+     snapshot.exactSelectedSourceValueReadback===true&&
+     snapshot.observedReadbackSelectedSlots===snapshot.observedFeatureSlots&&
+     utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
    }catch{return hold("PRE_READBACK_UNVERIFIED_NO_REPLAY")}
    const snapshotCoverage={canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots,
     sourceFamilyCoverage:snapshot.sourceFamilyCoverage};

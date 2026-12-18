@@ -1684,6 +1684,9 @@ try{
   await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   const snap=await readClaimedCanonicalSnapshot(independent,committed);assert.equal(snap.snapshotVerified,true);assert.equal(snap.onTimeReadback,true);assert.equal(snap.canonicalFeatureSlots,16);assert.equal(snap.observedFeatureSlots+snap.missingFeatureSlots,16);
   assert.equal(snap.selectedFieldProvenanceReadbackVerified,true);
+  assert.equal(snap.exactSelectedSourceValueReadback,true);
+  assert.equal(snap.observedReadbackSelectedSlots,snap.observedFeatureSlots);
+  assert.equal(snap.sourceOriginalAuthenticityIndependentlyCertifiedHere,false);
   // Authentic PostgreSQL 16 write -> COMMIT -> independent reader:
   // every observed source/time/selection fingerprint is retained in
   // existing temporary Packet A provenance_json, never as a Packet B
