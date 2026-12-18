@@ -876,22 +876,31 @@ test("I311/T308: signed PRE preserves exact source-family missingness counts acr
  const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,privateClaims:[
   {taskId:"901",horizon:"T-6h",packetSha256:signed[0].packetSha256},
   {taskId:"902",horizon:"T-90m",packetSha256:signed[1].packetSha256}]}),
- preserve:async()=>++reads===1?{...success,observedFeatureSlots:16,missingFeatureSlots:0,sourceFamilyCoverage:complete}:
-  {...success,observedFeatureSlots:6,missingFeatureSlots:10,sourceFamilyCoverage:partial}};
+ preserve:async()=>++reads===1?{...success,observedFeatureSlots:16,missingFeatureSlots:0,
+  exactSelectedSourceValueReadback:true,observedReadbackSelectedSlots:16,sourceFamilyCoverage:complete}:
+  {...success,observedFeatureSlots:6,missingFeatureSlots:10,
+   exactSelectedSourceValueReadback:true,observedReadbackSelectedSlots:6,sourceFamilyCoverage:partial}};
  const tick=createProductionPreTick({queue,readReviewedEntries:async()=>signed,owner:"fixture",
   allowedHorizons:["T-6h","T-90m"],limit:2,leaseSeconds:60,signal:new AbortController().signal});
  const out=await tick();
  assert.equal(out.status,"PRE_TICK_COMPLETE");assert.equal(out.sourceFamilyCoverageReportedRows,2);
  assert.equal(out.snapshotVectorVerifiedRows,2);assert.equal(out.snapshotObservedFeatureSlots,22);
+ assert.equal(out.selectedSourceVersionReadbackRows,2);
+ assert.equal(out.selectedSourceVersionObservedSlots,22);
+ assert.equal(out.allSixteenSourceSlotsObservedAndReadbackRows,1);
  assert.deepEqual(out.sourceFamilyCoverage.AERODATABOX_FIDS,{observedSlots:12,missingSlots:0});
  assert.deepEqual(out.sourceFamilyCoverage.NOAA_METAR,{observedSlots:2,missingSlots:2});
  assert.deepEqual(out.sourceFamilyCoverage.REVIEWED_HISTORIC_CONTEXT,{observedSlots:4,missingSlots:4});
  const report=summarizeRuntimeResult("PRE",out);
  assert.deepEqual(report.sourceFamilyCoverage,out.sourceFamilyCoverage);
  assert.equal(report.sourceFamilyCoverageReportedRows,2);
+ assert.equal(report.allSixteenSourceSlotsObservedAndReadbackRows,1);
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
+  allSixteenSourceSlotsObservedAndReadbackRows:2}),"allSixteenSourceSlotsObservedAndReadbackRows"),false);
  const broken={...out,sourceFamilyCoverage:{...out.sourceFamilyCoverage,
   NOAA_METAR:{observedSlots:4,missingSlots:1}}};
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",broken),"sourceFamilyCoverage"),false);
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",broken),"allSixteenSourceSlotsObservedAndReadbackRows"),false);
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,sourceFamilyCoverageReportedRows:3}),"sourceFamilyCoverage"),false);
  let calls=0;const hostile={...out.sourceFamilyCoverage};
  Object.defineProperty(hostile,"NOAA_METAR",{enumerable:true,get(){calls++;throw Error("do not evaluate")}});

@@ -190,6 +190,16 @@ export function summarizeRuntimeResult(lane,result){
    safe.sourceFamilyCoverageReportedRows=rows;
    safe.sourceFamilyCoverageUnreportedRows=unreported;
    safe.sourceFamilyCoverage=Object.freeze(out);
+   // Only a fully reconciled family vector can report complete observed
+   // 16-source-field coverage. This is still just bounded PRE readback:
+   // external rights, eligible census and physical gate-out remain OPEN.
+   const full=result.allSixteenSourceSlotsObservedAndReadbackRows;
+   if(Number.isSafeInteger(full)&&full>=0&&
+    Number.isSafeInteger(safe.selectedSourceVersionReadbackRows)&&
+    full<=safe.selectedSourceVersionReadbackRows&&full<=rows&&
+    full*16<=safe.selectedSourceVersionObservedSlots&&
+    full*16<=safe.snapshotObservedFeatureSlots)
+    safe.allSixteenSourceSlotsObservedAndReadbackRows=full;
   }
  }catch{/* Invalid optional counters do not modify source or PRE admission */}
  // Only output split feature coverage if every group is an exact bounded
