@@ -32,6 +32,18 @@ test("F026/S005: later publication, weak support, conflicting medians and unveri
  assert.deepEqual(compileReviewedHistoricPreReceipt(make([route,{...route,value:19},airport])).observations.map(x=>x.field),[airport.field]);
  assert.throws(()=>compileReviewedHistoricPreReceipt({...make(),reviewedHistorySha256:h("foreign bytes")}),/REVIEW_SCOPE/);
 });
+test("F026/S014: historical PRE ignores accessor-supplied source custody and reviewed clocks",()=>{
+ for(const key of ["memberKey","historyBytes","reviewedHistorySha256",
+  "predictionIssueUtc","independentRightsReviewAccepted"]){
+  const input=make();let getterCalls=0;
+  Object.defineProperty(input,key,{enumerable:true,configurable:true,
+   get(){getterCalls++;throw Error("unsafe history getter invoked")}});
+  assert.throws(()=>compileReviewedHistoricPreReceipt(input),/REVIEW_SCOPE/);
+  assert.equal(getterCalls,0,key+" getter");
+ }
+ const hidden=make();Object.defineProperty(hidden,"rawSource",{value:"sensitive",enumerable:false});
+ assert.throws(()=>compileReviewedHistoricPreReceipt(hidden),/REVIEW_SCOPE/);
+});
 test("F026: history reader is bound to exact permit and uses one existing optional callback",async()=>{
  const r=make(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,horizon:r.horizon,cutoffUtc:cutoff,manifestSha256:r.manifestSha256,rightsSha256:r.rightsSha256};
  let calls=0;const reader=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedHistory:async()=>{calls++;return r}}});

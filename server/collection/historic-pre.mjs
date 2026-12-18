@@ -47,6 +47,9 @@ function compileEntry(row,r,issue){
   r.reviewedRightsSha256,r.reviewedHistoryPolicySha256,row.field,row.evidenceSha256])),observedAtUtc:row.observedAtUtc,availableAtUtc:row.availableAtUtc,validFromUtc:row.validFromUtc,validToUtc:row.validToUtc,airportIcao:row.originIcao,destinationIcao:row.destinationIcao,reviewedHistorySha256:r.reviewedHistorySha256,rightsDisposition:"EXTERNALLY_REVIEWED_ALLOW"});
 }
 export function compileReviewedHistoricPreReceipt(r){
+ // The same independent readback boundary used by NOAA and ADS-B: never
+ // evaluate an accessor for history bytes, scope, rights, or issue clocks.
+ r=snapshotReviewedSupplementalReceipt(r);
  need(plain(r)&&typeof r.memberKey==="string"&&r.memberKey.length>=5&&r.memberKey.length<=200&&icao(r.originIcao)&&(r.destinationIcao===null||icao(r.destinationIcao))&&[r.reviewedHistorySha256,r.reviewedRightsSha256,r.reviewedHistoryPolicySha256].every(sha)&&r.independentRightsReviewAccepted===true&&r.independentHistoryReviewAccepted===true&&Buffer.isBuffer(r.historyBytes)&&r.historyBytes.length>0&&r.historyBytes.length<=65536&&hash(r.historyBytes)===r.reviewedHistorySha256,"REVIEW_SCOPE");
  const issue=clock(r.predictionIssueUtc),native=clock(r.selectedNativeTUtc),cutoff=clock(r.cutoffUtc);
  need(Object.hasOwn(offsets,r.horizon)&&[issue,native,cutoff].every(finite)&&native-cutoff===offsets[r.horizon]&&issue<cutoff,"CLOCK");

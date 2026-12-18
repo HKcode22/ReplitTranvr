@@ -86,21 +86,8 @@ export function compileReviewedAdsbV2PositionCandidate(input){
 // A retained-source readback is necessary but not self-authenticating.
 // The protected reader must already have independently checked original leg
 // binding, same aircraft, signed policy, source rights, and source custody.
-// Snapshot externally authenticated values before consuming any of them.
-// A getter or proxy must never replace a reviewed member, clock, source
-// digest or rights disposition after independent readback.
-const snapshotReviewedAdsbPreInput=x=>{
- if(!plain(x))return null;
- try{
-  const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
-  if(!keys.length||keys.length>40||keys.some(k=>typeof k!=="string"||
-   ["__proto__","constructor","prototype"].includes(k)||
-   ds[k].enumerable!==true||!Object.hasOwn(ds[k],"value")))return null;
-  return Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
- }catch{return null}
-};
 export function compileReviewedAdsbPreReceipt(r){
- r=snapshotReviewedAdsbPreInput(r);
+ r=snapshotReviewedSupplementalReceipt(r);
  need(r&&typeof ownData(r,"memberKey")==="string"&&r.memberKey.length>=5&&r.memberKey.length<=200&&
   icao(ownData(r,"originIcao"))&&Buffer.isBuffer(ownData(r,"positionBytes"))&&
   r.positionBytes.length>0&&r.positionBytes.length<=8192&&
