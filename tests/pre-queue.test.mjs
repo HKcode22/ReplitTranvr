@@ -896,7 +896,22 @@ test("I311/T308: signed PRE preserves exact source-family missingness counts acr
  const report=summarizeRuntimeResult("PRE",out);
  assert.deepEqual(report.sourceFamilyCoverage,out.sourceFamilyCoverage);
  assert.equal(report.sourceFamilyCoverageReportedRows,2);
+ assert.equal(report.t6SourceFamilyCoverageReportedRows,1);
+ assert.deepEqual({...report.t6SourceFamilyCoverage},complete);
  assert.equal(report.allSixteenSourceSlotsObservedAndReadbackRows,1);
+ const forgedT6={...out,t6SourceFamilyCoverage:{...out.t6SourceFamilyCoverage,
+  NOAA_METAR:{observedSlots:0,missingSlots:2}}};
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",forgedT6),
+  "t6SourceFamilyCoverage"),false);
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
+  t6SourceFamilyCoverageReportedRows:2}),"t6SourceFamilyCoverage"),false);
+ let t6GetterCalls=0;
+ const malformedT6={...out.t6SourceFamilyCoverage};
+ Object.defineProperty(malformedT6,"NOAA_METAR",{enumerable:true,
+  get(){t6GetterCalls++;throw Error("never evaluate source telemetry getter")}});
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
+  t6SourceFamilyCoverage:malformedT6}),"t6SourceFamilyCoverage"),false);
+ assert.equal(t6GetterCalls,0);
  assert.deepEqual({...report.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon},
   out.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon);
  assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,
@@ -967,6 +982,50 @@ test("I327/T324: bounded multi-page PRE counts fully observed source originals i
  assert.equal(report.featureCoverageByHorizon["T-6h"].reportedRows,1);
  assert.equal(report.featureCoverageByHorizon["T-90m"].reportedRows,1);
  assert.equal(report.sourceFamilyCoverageReportedRows,2);
+ assert.equal(report.t6SourceFamilyCoverageReportedRows,1);
+ assert.deepEqual({...report.t6SourceFamilyCoverage},coverage);
  assert.equal(report.releaseReady,undefined);
  assert.equal(report.actualPhysicalLabelsIndependentlyCertified,undefined);
+});
+
+test("I328/T325: missing T6 NOAA/ADS-B remains missing despite complete T90 supplemental originals",async()=>{
+ const bytes=["t6-primary-partial","t90-update-complete"].map(v=>Buffer.from(v));
+ const packets=bytes.map(v=>({bytes:v,packetSha256:fixtureSha256(v)}));
+ const full=Object.fromEntries(Object.entries(PRE_SOURCE_SLOT_COUNTS).map(([k,n])=>[
+  k,{observedSlots:n,missingSlots:0}]));
+ const t6=Object.fromEntries(Object.entries(PRE_SOURCE_SLOT_COUNTS).map(([k,n])=>[
+  k,{observedSlots:k==="AERODATABOX_FIDS"?n:0,
+   missingSlots:k==="AERODATABOX_FIDS"?0:n}]));
+ let done=0;
+ const queue={
+  claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:2,selected:2,
+   privateClaims:[{taskId:"941",horizon:"T-6h",packetSha256:packets[0].packetSha256},
+    {taskId:"942",horizon:"T-90m",packetSha256:packets[1].packetSha256}]}),
+  preserve:async()=>{
+   const primary=done++===0;
+   return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,
+    queueAcknowledged:true,canonicalFeatureSlots:16,
+    observedFeatureSlots:primary?6:16,missingFeatureSlots:primary?10:0,
+    exactSelectedSourceValueReadback:true,observedReadbackSelectedSlots:primary?6:16,
+    sourceFamilyCoverage:primary?t6:full};
+  }
+ };
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>packets,
+  owner:"reviewed-source",allowedHorizons:["T-6h","T-90m"],limit:2,
+  leaseSeconds:60,signal:new AbortController().signal});
+ const actual=await tick(),publicReport=summarizeRuntimeResult("PRE",actual);
+ assert.equal(actual.status,"PRE_TICK_COMPLETE");
+ assert.equal(publicReport.allSixteenSourceSlotsObservedAndReadbackRows,1);
+ assert.deepEqual({...publicReport.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon},{
+  "T-24h":0,"T-6h":0,"T-90m":1,UNATTRIBUTED:0});
+ assert.equal(publicReport.t6SourceFamilyCoverageReportedRows,1);
+ assert.deepEqual({...publicReport.t6SourceFamilyCoverage},t6);
+ assert.deepEqual(publicReport.sourceFamilyCoverage.NOAA_METAR,
+  {observedSlots:PRE_SOURCE_SLOT_COUNTS.NOAA_METAR,
+   missingSlots:PRE_SOURCE_SLOT_COUNTS.NOAA_METAR});
+ assert.equal(publicReport.t6SourceFamilyCoverage.NOAA_METAR.observedSlots,0);
+ assert.equal(publicReport.t6SourceFamilyCoverage.ADSB_LOL.observedSlots,0);
+ assert.equal(publicReport.featureCoverageByHorizon["T-6h"].missingSlots,10);
+ assert.equal(publicReport.featureCoverageByHorizon["T-90m"].missingSlots,0);
+ assert.equal(publicReport.sourceRightsIndependentlyVerifiedHere,undefined);
 });
