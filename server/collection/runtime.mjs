@@ -111,6 +111,13 @@ export function summarizeRuntimeResult(lane,result){
  for(const k of ["selected","processed","verified","issued","published","insertAttempts","verifiedInserts","alreadyVerified","notDue","removed","batches","dueCount","hardOverdue","initialHardOverdue","foreignHardOverdue","dueCandidates","authenticated","unverified","unavailableDays","heldShards","conflicts","readyToDispatch","waitingForPacing","invalidPacing","newlyRegistered","alreadyRegistered","claimed","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterElapsedOrExpired","rosterDeferredShards","rosterDeferredMembers","rosterUnavailableDays","rosterDeferredDays","rosterSelectedDays","rosterSelectedShards","deletedLinks","deletedBundles","deletedFragments","memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan","unacknowledgedOutcomes","rejected","deferred","pendingExactReadback","captured","expired","pending","locallyHeld","reconciled","invalid","recoveredCaptures","verifiedHttpReceipts","pendingReadback","nextWakeMs","providerCalls","databaseWrites","t24WitnessVerified","queueAcknowledged","verifiedWithoutQueueAck","optionalSupplementalReaderUnavailable","optionalSupplementalSourceFailures","pagesScanned","evidenceReady","eligible","excluded","elapsed","missing"]){
   if(Number.isSafeInteger(result?.[k])&&result[k]>=0)safe[k]=result[k];
  }
+ // Emit complete and consistent redacted operational slot coverage only.
+ const coverageKeys=["snapshotVectorVerifiedRows","snapshotObservedFeatureSlots","snapshotMissingFeatureSlots","snapshotVectorUnreportedRows"];
+ if(Number.isSafeInteger(result?.verified)&&result.verified>=0&&result.verified<=288&&coverageKeys.every(k=>Number.isSafeInteger(result[k])&&result[k]>=0)&&
+  result.snapshotVectorVerifiedRows+result.snapshotVectorUnreportedRows===result.verified&&
+  result.snapshotObservedFeatureSlots+result.snapshotMissingFeatureSlots===16*result.snapshotVectorVerifiedRows){
+  for(const k of coverageKeys)safe[k]=result[k];
+ }
  for(const k of ["deadlineEvidenceHold","predeadlineUnproven","executionAdmissionHold","scientificPreVerified","deletionStopUnresolved"])if(typeof result?.[k]==="boolean")safe[k]=result[k];
  // Three independently reviewed PRE horizons are ordinary bounded
  // *aggregate counters*, not member identities or authority. Emit only

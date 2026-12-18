@@ -1010,3 +1010,8 @@ Dec16 I254/T251 same-family receipt-write refinement — F015/W067/H067/S040: ex
 ### December 17 Pacific — W110 / I308/T305 source-to-vector integration
 
 **WHY (code-confirmed):** the carrier selector and writer domains could diverge, and prior all-sixteen parity used already normalized values rather than the combined source parsers. **HOW:** reuse one value validator and exercise actual source-shaped synthetic originals through the existing composed readers and writer preflight. Exact-head CI pending; real protected evidence remains necessary.
+
+
+### December 17 Pacific — W111 / I309/T306 horizon receipt fixture and missing operational coverage
+
+**WHY (code-confirmed):** combined source fixture lacked mandatory horizon/cutoff pins; operational PRE readback coverage was not forwarded to the existing bounded report. **HOW:** correct fixture scope and reuse actual independent readback slot counts, checking aggregate arithmetic without changing admission. Exact-head CI pending.

@@ -4,6 +4,7 @@ import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {createPreFieldProofVerifier,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../server/collection/packet.mjs";
 import {cfg as policyFixture} from "./packet-fixture.mjs";
+import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
@@ -830,4 +831,18 @@ test("F026/F048/S019: invalid private claim slot is a NO_REPLAY hold without ano
  assert.equal(out.status,"PRE_CLAIM_UNKNOWN_NO_REPLAY");
  assert.equal(claimCalls,1);assert.equal(writes,0);assert.equal(getterCalls,0);
  assert.equal(snapshotClaimedPreLeases(leases,1),null);
+});
+
+
+test("I309/T306: readback vector coverage is distinct from verified PRE and unknown reporting",async()=>{
+ const success={status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true};
+ const results=[{...success,canonicalFeatureSlots:16,observedFeatureSlots:13,missingFeatureSlots:3},
+  {...success,canonicalFeatureSlots:16,observedFeatureSlots:15,missingFeatureSlots:2},success];
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",claimed:3,selected:3,privateClaims:[1,2,3]}),preserve:async()=>results.shift()};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"fixture",allowedHorizons:["T-6h"],limit:3,leaseSeconds:60,signal:new AbortController().signal});
+ const out=await tick();
+ assert.equal(out.verified,3);assert.equal(out.snapshotVectorVerifiedRows,1);assert.equal(out.snapshotObservedFeatureSlots,13);assert.equal(out.snapshotMissingFeatureSlots,3);assert.equal(out.snapshotVectorUnreportedRows,2);
+ const safe=summarizeRuntimeResult("PRE",out);
+ assert.equal(safe.snapshotVectorVerifiedRows,1);assert.equal(safe.snapshotVectorUnreportedRows,2);
+ assert.equal(Object.hasOwn(summarizeRuntimeResult("PRE",{...out,snapshotMissingFeatureSlots:4}),"snapshotObservedFeatureSlots"),false);
 });

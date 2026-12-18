@@ -292,6 +292,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     snapshot=await tx(true,c=>readClaimedCanonicalSnapshot(c,receipt));
     need(fragment.fragmentVerified===true&&fragment.onTimeReadback===true&&snapshot.snapshotVerified===true&&snapshot.onTimeReadback===true&&utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
    }catch{return hold("PRE_READBACK_UNVERIFIED_NO_REPLAY")}
+   const snapshotCoverage={canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots};
    // Preserve the historical procedural receipt preimage: first real
    // postcommit DB observation, then independent snapshot observation.
    let witness=null;
@@ -301,7 +302,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     try{
      witness=await writeT24Witness({pool:witnessPool,claim,receipt,snapshot,w:state.witnessReview,reviewUntil,signal,profile,admit:async()=>await current()&&await assertWitnessCommissioned()===true&&await liveAdmission(claim)===true});
     }catch{
-     const partial={status:"PRE_FRAGMENT_VERIFIED_T24_WITNESS_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:false,labelQualified:false,providerCalls:0};
+     const partial={status:"PRE_FRAGMENT_VERIFIED_T24_WITNESS_UNKNOWN_NO_REPLAY",scientificPreVerified:true,t24WitnessVerified:false,queueAcknowledged:false,labelQualified:false,providerCalls:0,...snapshotCoverage,optionalSupplementalReaderUnavailable:state.optionalSupplementalReaderUnavailable??0,optionalSupplementalSourceFailures:state.optionalSupplementalSourceFailures??0};
      Object.defineProperty(partial,"privateReceipt",{value:receipt,enumerable:false});return Object.freeze(partial);
     }
    }
@@ -311,7 +312,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    // or authorize a second preservation write. Report both states.
    const finish=(status,queueAcknowledged)=>{
     state.finished=true;
-    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0,
+    const result={status,scientificPreVerified:true,t24WitnessVerified:witness!==null,queueAcknowledged,labelQualified:false,providerCalls:0,...snapshotCoverage,
      optionalSupplementalReaderUnavailable:state.optionalSupplementalReaderUnavailable??0,
      optionalSupplementalSourceFailures:state.optionalSupplementalSourceFailures??0};
     Object.defineProperty(result,"privateReceipt",{value:receipt,enumerable:false});
@@ -546,7 +547,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      seen.add(digest);
    }
    let verified=0,processed=0,t24WitnessVerified=0,queueAcknowledged=0,verifiedWithoutQueueAck=0,
-    optionalSupplementalReaderUnavailable=0,optionalSupplementalSourceFailures=0;const outcomes={};
+    optionalSupplementalReaderUnavailable=0,optionalSupplementalSourceFailures=0,
+    snapshotVectorVerifiedRows=0,snapshotObservedFeatureSlots=0,snapshotMissingFeatureSlots=0;const outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
    for(const claim of privateClaims){
@@ -574,6 +576,11 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
     if(r.queueAcknowledged===true)queueAcknowledged++;
     if(r.scientificPreVerified===true){
+     // Readback slot counts are aggregate operational coverage, not proof
+     // of long-term rights, full source-backed parity or eligible labels.
+     if(r.canonicalFeatureSlots===16&&int(r.observedFeatureSlots,0,16)&&int(r.missingFeatureSlots,0,16)&&r.observedFeatureSlots+r.missingFeatureSlots===16){
+      snapshotVectorVerifiedRows++;snapshotObservedFeatureSlots+=r.observedFeatureSlots;snapshotMissingFeatureSlots+=r.missingFeatureSlots;
+     }
      if(r.optionalSupplementalReaderUnavailable===1)optionalSupplementalReaderUnavailable++;
      // A source count is diagnostic, not a new authorization or a reason
      // to mark an already verified base PRE as partial. Reject forged
@@ -590,7 +597,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    const unstartedClaims=selected.claimed-processed;
    for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
-   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
+   return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
     horizonCounts};
   }finally{/* Every queue operation owns its own DB transaction. */}
  };
@@ -602,6 +609,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    const seen=new Set(),totals={selected:0,claimed:0,processed:0,verified:0,
     t24WitnessVerified:0,queueAcknowledged:0,verifiedWithoutQueueAck:0,
     optionalSupplementalReaderUnavailable:0,optionalSupplementalSourceFailures:0,
+    snapshotVectorVerifiedRows:0,snapshotObservedFeatureSlots:0,snapshotMissingFeatureSlots:0,snapshotVectorUnreportedRows:0,
     rejected:0,conflictingMembers:0,
     unstartedClaims:0},outcomes={},pageStatuses={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));

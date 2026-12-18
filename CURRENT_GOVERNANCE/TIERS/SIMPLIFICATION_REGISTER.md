@@ -1085,3 +1085,8 @@ Reuse the existing candidate compiler's representation and exact selected Packet
 ### December 17 Pacific — F026/F029 I308/T305 combined source-shaped sixteen-feature PRE contract (S005/S014)
 
 Reuse one selected-value domain rather than maintaining separate selector and writer rules; test the existing source adapters in one complete fixture, without a second collector or storage path.
+
+
+### December 17 Pacific — F026/F042/F048 I309/T306 exact horizon fixture repair and operational vector coverage (S005/S014)
+
+Reuse the existing independently verified snapshot and report path; no duplicate read, measurement store or scheduler. Preserve genuine missingness and the scientific result when optional reporting is unavailable.
