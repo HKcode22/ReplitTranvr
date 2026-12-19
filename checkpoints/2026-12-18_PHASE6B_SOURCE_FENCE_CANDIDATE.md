@@ -11,3 +11,7 @@
 ### Exact CI test import repair
 
 Initial run [50455704117](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455704117) Node regression failed two appended PG lock unit tests because the new exported `withPgOriginalSourceFence` helper was referenced but not imported in `tests/original-lanes.test.mjs`. Corrected the named import; no runtime behavior or security requirement weakened. Real PostgreSQL16 cross-session candidate proof and native adoption remain pending.
+
+### Staged original-main T24 integration candidate
+
+The `--connect-native-t24-source-waves` patch now wraps the **original** T24 V0092 claim→Stage14→separate V0081 witness inside `withPgOriginalSourceFence`, using the already authenticated `pre.connect()` dedicated restricted actor. The source lock is attempted only after existing protected source/clock/fresh-roster readback. Busy releases the source session and returns scoped `SKIPPED` without any PRE claim/attempt, preserving the honest denominator and independent peers. Any actual unknown COMMIT within the original worker remains a task-local hold; no automatic writer replay. Same source GUID across separate GitHub jobs uses the same PG16 advisory namespace, but the candidate still requires actual two-process/role/cutoff verification, original-main exact-head CI, and owner-controlled adoption; no paid or production change.
