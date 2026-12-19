@@ -36,9 +36,9 @@ export function renderCheckpoint({at,baseSha,summary,changes,ciRuns,tiers}){
  const pending=tiers.filter(x=>x.status!=='VERIFIED');
  const blocker=pending.filter(x=>x.status==='BLOCKED').map(x=>x.id+' '+x.scope);
  return '# Pilot engineering progress — '+at.toISOString()+'\n\n'+
-  '**UTC:** '+at.toISOString()+'  \\n**Pacific:** '+pst+
-  '  \\n**Branch:** `pilot`  \\n**Git source/base HEAD before this progress checkpoint was committed:** `'+baseSha+'`'+
-  '  \\n**GitHub source:** https://github.com/HKcode22/ReplitTranvr/tree/pilot/checkpoints\n\n'+
+  '**UTC:** '+at.toISOString()+'  \n**Pacific:** '+pst+
+  '  \n**Branch:** `pilot`  \n**Git source/base HEAD before this progress checkpoint was committed:** `'+baseSha+'`'+
+  '  \n**GitHub source:** https://github.com/HKcode22/ReplitTranvr/tree/pilot/checkpoints\n\n'+
   '## Progress actually made\n\n'+summary+'\n\n'+
   changes.map(x=>'- '+x).join('\n')+'\n\n'+
   '## Existing CI evidence (previously concluded, not this new commit)\n\n'+

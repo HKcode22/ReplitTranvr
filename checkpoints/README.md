@@ -4,6 +4,7 @@ Each report is timestamped in UTC and America/Los_Angeles and identifies the Git
 
 ## Most recent first
 
+- [2026-12-19T12-12-06-867Z-2c9c697c7517.md](2026-12-19T12-12-06-867Z-2c9c697c7517.md)
 - [2026-12-19T12-10-53-082Z-437207e69952.md](2026-12-19T12-10-53-082Z-437207e69952.md)
 
 Existing historical checkpoint ledger: [governance/CHECKPOINTS.md](../governance/CHECKPOINTS.md). Full original training/failed-CI links: [governance/ML_CI_EVIDENCE.md](../governance/ML_CI_EVIDENCE.md).

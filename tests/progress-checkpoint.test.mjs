@@ -38,3 +38,9 @@ test('substantive commit without a newly dated checkpoint is rejected',()=>{
  assert.throws(()=>verifyLatestCommit({paths:['server/ml/a.mjs',path],baseSha:'c'.repeat(40),
   checkpointContents:{[path]:txt}}),/does not bind/);
 });
+
+test('progress Markdown uses actual newline-separated UTC/Pacific/head fields not raw escaped n',()=>{
+ const page=renderCheckpoint(entry());
+ assert.match(page,/\\*\\*UTC:\\*\\* 2026-12-19T12:09:00\\.000Z  \\n\\*\\*Pacific:\\*\\*/);
+ assert.ok(!page.includes('\\\\n**Pacific:**'));
+});
