@@ -178,7 +178,19 @@ script=script.replace(before,after);
 writeFileSync(path,script);
 UV022_CONNECT_WATCHDOG
   node --check "$DEST/server/collection/pre-queue.mjs"
-  git -C "$DEST" add -- "$S"
+  T=tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts
+  test "$(git -C "$DEST" hash-object "$T")" = f82059ccc323884f1d2ed899c959f0f96800a733
+  node --input-type=module - "$DEST" "$T" <<'UV022_WATCHDOG_LEGACY_TEST'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const before='const env={...current(),V39_PHASE6_PROCESS_ARMED:"0"};';
+if(s.split(before).length!==2)throw Error("WATCHDOG_LEGACY_TEST_DRIFT");
+// Exercise the original canary entrypoint with its matching SQL fixture.
+// The Phase 6 queue path has its own restricted PG16 regressions.
+writeFileSync(file,s.replace(before,'const env={...released(),V39_PHASE6_PROCESS_ARMED:"0"};'));
+UV022_WATCHDOG_LEGACY_TEST
+  git -C "$DEST" add -- "$S" "$T"
   printf '%s\n' "EXISTING_INDEPENDENT_LEASE_WATCHDOG_CONNECTED_NO_GO"
   exit 0
 fi
@@ -369,9 +381,21 @@ const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file
 const before='if(sql.includes("FROM pg_roles"))return result([{db_clock:clock,actor:state.fault.storageActor??role';
 const after='if(sql.includes("FROM pg_catalog.pg_roles"))return result([{at:clock,actor:state.fault.storageActor??role';
 if(s.split(before).length!==2)throw Error("NATIVE_POST_FIXTURE_DRIFT");
-writeFileSync(file,s.replace(before,after));
+const insert='pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};';
+if(s.split(insert).length!==2)throw Error("NATIVE_POST_INSERT_FIXTURE_DRIFT");
+writeFileSync(file,s.replace(before,after).replace(insert,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};'));
 UV022_NATIVE_POST_FIXTURE
-  git -C "$DEST" add -- "$R" "$C" "$T" "$F"
+  G=tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts
+  node --input-type=module - "$DEST" "$G" <<'UV022_NATIVE_POST_CLOCK_TEST'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const replace=(v,a,b)=>{if(v.split(a).length!==2)throw Error("NATIVE_POST_CLOCK_FIXTURE_DRIFT");return v.replace(a,b)};
+let t=replace(s,'sql.startsWith("SELECT clock_timestamp() AS db_clock,")','sql.startsWith("SELECT clock_timestamp() AS at,")');
+t=replace(t,'({...r,db_clock:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)})','({...r,at:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)})');
+writeFileSync(file,t);
+UV022_NATIVE_POST_CLOCK_TEST
+  git -C "$DEST" add -- "$R" "$C" "$T" "$F" "$G"
   printf '%s\n' "EXISTING_NATIVE_POST_SETTLEMENT_CONNECTED_NO_GO"
   exit 0
 fi
