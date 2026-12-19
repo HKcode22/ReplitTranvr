@@ -58,3 +58,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 native POST index independent readback and original SQL fixture
 
 2026-12-18 original-aware PRE worker no-replay concurrency repair
+
+2026-12-18 canonical S008/S019/S022 real Stage14 SSI cause and scoped wave evidence
