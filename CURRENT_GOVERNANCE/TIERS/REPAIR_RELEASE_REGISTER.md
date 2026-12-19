@@ -1080,3 +1080,15 @@ ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING. Previous exact checkpoint a7e8739
 ### December 18 Pacific - F026/F048 NOAA observed HTTP outcome continuity
 
 Previous batch 7feb32d2fb8485b90eafb94e8d813a108524a95c passed all four jobs in run 50435954437 (Node, disposable PG16, authentic prior-main PG16 contracts, complete-main build). Continued Phase 6B connector work reproduces lost known HTTP 200 status when METAR or TAF returns malformed JSON, an oversized body or an interrupted stream. Preserve only valid observed HTTP status on the existing unknown/no-replay result; a transport failure before headers has no invented status. No custody writes or reads follow invalid bodies. Two regression cases cover both products and all four failure modes; 34 focused cases and 819 local Node tests pass. Hosted verification for this continuation remains pending; no production commissioning or source rights asserted.
+
+
+### December 18 Pacific — UV022 Phase 6B multi-lane SOURCE/PRE/POST no-replay integration batch
+
+**ENGINEERING COMMITTED / EXACT-HEAD HOSTED CI PENDING / PROTECTED ADOPTION AND REAL SCIENCE OPEN.** Baseline commit `fdc1760fc68f4ed05742d4a29caf0d8eaac44971` passed all four independent offline jobs in run [50436620149](https://github.com/HKcode22/ReplitTranvr/actions/runs/50436620149) (Node, disposable PG16, authentic previous-main PG16, complete-main integration). Do not transfer this PASS to the newer commits below.
+
+- F026/F048/S005: `11dbbde65b6db87f5415fe1107db66581d3038c6` aborts the existing one-use NOAA transport on malformed, excessive or interrupted HTTP bodies and retains the actual observed status without any custody write or replay.
+- F026/F048/S005: `715ee23fb3cff4735487a66bafd21e60acc14cdd` explicitly terminates non-200 NOAA transport and honors owner STOP between admission, HTTP headers, parsed body and temporary custody; tests cover 204/403/429/503, body cancellation, no second provider request and zero writes.
+- F042/F048/W075/H075/S039: `d8acdc683ab9674b561de1471b16d7e7864b5375` joins lost conditional POST COMMIT acknowledgement to the already implemented independent exact reviewed-outcome readback. Only exact independently verified custody can return a recovered conditional outcome; missing/conflicting/outage remains UNKNOWN_NO_REPLAY, and no second write or physical gate-out label is issued.
+- F026/F048/S014: `13379ab1dd555ac632dbe2eed6e9e44b99c98999` binds PRE one-use reviewer/writer/readback identity to bounded frozen primitive references, refusing mutable nested or executable metadata before irreversible write. Existing separate trusted SOURCE custody and Packet B field contracts remain unchanged.
+
+These are implemented software and regression changes, not verified production collection, adopted main-side workflow connections, actual source-backed 16-slot parity, independently certified gate-out, lawful long-term derived-rights acceptance or a qualified settlement. The four-way exact-current hosted verification is separate. No paid GET, production SQL/role, policy, cutoff, STOP, retention deadline or `main`/`pilot` update.
