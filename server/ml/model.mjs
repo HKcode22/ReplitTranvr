@@ -3,6 +3,7 @@ import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import readline from 'node:readline';
 import {richSchedule,classifySourceColumn} from './rich-features.mjs';
+import {expandScheduleTokens} from './feature-engineering.mjs';
 
 export const MODEL_SCHEMA = 'travnr-public-bts-static-v1';
 export const DIMENSIONS = 8192;
@@ -91,11 +92,21 @@ export function fnv32(str) {
   for(let i=0;i<str.length;i++) {h^=str.charCodeAt(i);h=Math.imul(h,16777619);}
   return h>>>0;
 }
-export function indexes(tokens) {
-  return [0, ...tokens.map(t => 1 + fnv32(t) % (DIMENSIONS-1))];
+export function indexes(tokens,{featureVariant='BASELINE_9'}={}) {
+  return [0, ...expandScheduleTokens(tokens,featureVariant).map(t => 1 + fnv32(t) % (DIMENSIONS-1))];
 }
-export function probability(weights,tokens) {
-  const ix=indexes(tokens);
+// Train-only collision accounting, not a new input feature or permission.
+export function hashFootprint(rows,{featureVariant='BASELINE_9'}={}){
+ const values=new Set();
+ for(const r of rows)for(const token of expandScheduleTokens(r.tokens,featureVariant))values.add(token);
+ const bins=new Set([...values].map(token=>1+fnv32(token)%(DIMENSIONS-1)));
+ return {variant:featureVariant,fittedSourceRows:rows.length,uniqueInputTokens:values.size,
+  uniqueHashBuckets:bins.size,collidingTokenCount:values.size-bins.size,
+  hashDimensions:DIMENSIONS,collisionFraction:values.size?(values.size-bins.size)/values.size:null,
+  trainOnly:true};
+}
+export function probability(weights,tokens,{featureVariant='BASELINE_9'}={}) {
+  const ix=indexes(tokens,{featureVariant});
   let z=0; for(const i of ix) z+=weights[i]||0;
   return 1/(1+Math.exp(-Math.max(-30,Math.min(30,z))));
 }
@@ -132,7 +143,7 @@ export function datePartitions(rows,{trainThrough=null,validationThrough=null}={
 function seeded(seed=123456789) {
   let x=seed>>>0; return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;};
 }
-export function fit(rows,{epochs=5}={}) {
+export function fit(rows,{epochs=5,featureVariant='BASELINE_9'}={}) {
   const weights=new Float64Array(DIMENSIONS), rng=seeded();
   const order=rows.map((_,i)=>i);
   if(!rows.some(r=>r.label===0)||!rows.some(r=>r.label===1))
@@ -141,17 +152,17 @@ export function fit(rows,{epochs=5}={}) {
     for(let i=order.length-1;i>0;i--) {const j=Math.floor(rng()*(i+1));[order[i],order[j]]=[order[j],order[i]];}
     const rate=0.09/Math.sqrt(ep+1);
     for(const k of order) {
-      const row=rows[k], ix=indexes(row.tokens), p=probability(weights,row.tokens), delta=row.label-p;
+      const row=rows[k], ix=indexes(row.tokens,{featureVariant}), p=probability(weights,row.tokens,{featureVariant}), delta=row.label-p;
       for(const feature of ix) weights[feature]+=rate*(delta-0.0001*weights[feature]);
     }
   }
   return Array.from(weights);
 }
-export function evaluate(rows,weights) {
+export function evaluate(rows,weights,{featureVariant='BASELINE_9'}={}) {
   let loss=0, brier=0, correct=0, positives=0;
   const pairs=[];
   for(const r of rows) {
-    const p=probability(weights,r.tokens);
+    const p=probability(weights,r.tokens,{featureVariant});
     loss-=r.label*Math.log(Math.max(p,1e-12))+(1-r.label)*Math.log(Math.max(1-p,1e-12));
     brier+=(p-r.label)**2;correct+=Number((p>=0.5)===Boolean(r.label));
     positives+=r.label; pairs.push({p,y:r.label});

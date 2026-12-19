@@ -140,3 +140,6 @@ Shared BTS normalizer now excludes numerical departed-delay outliers outside an 
 
 ### C23 test defect discovered and corrected
 First exact-head offline run 50475838809 failed because the literal audit-cutoff regular expression mistakenly matched a backslash then 'd', not numeric YYYY-MM-DD. Repaired with explicit ASCII digit classes and corrected the Jan fixture's actual known/missing operated-delay denominators (one known and two missing, including one contradictory flag). Rechecking CI before any real training; no production changes.
+
+## C24 — predeclared schedule-only feature engineering, not model promotion
+After the cleaning gate, added opt-in `SCHEDULE_INTERACTIONS_V1` derived from frozen nine schedule tokens; no new provider or hindsight features. Original `BASELINE_9` remains the default and preserves registered model parity. The same six-head trainer, February calibration, March development scoring, June-style research metrics, carrier/month error audit and train-only 8192 hash collision diagnostics now accept a chosen feature variant. An exact same-source/same-cohort feature ablation and source-backed result is required; no claim of superiority or new customer serving without that evidence.

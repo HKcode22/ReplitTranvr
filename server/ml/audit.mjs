@@ -3,13 +3,13 @@
 import { evaluate, probability } from './model.mjs';
 
 function pct(n,d){return d ? n/d : null;}
-export function calibrationAudit(rows,weights,{binCount=10}={}) {
+export function calibrationAudit(rows,weights,{binCount=10,featureVariant='BASELINE_9'}={}) {
  if(!Number.isSafeInteger(binCount)||binCount<2||binCount>30)throw new Error('Bad binCount');
  if(!rows.length)throw new Error('Calibration sample empty');
  const bins=Array.from({length:binCount},(_,i)=>({rangeStart:i/binCount,rangeEnd:(i+1)/binCount,count:0,predictedSum:0,positiveCount:0}));
  for(const row of rows){
   if(row.label!==0&&row.label!==1)throw new Error('Calibration requires observed binary outcomes');
-  const p=probability(weights,row.tokens);
+  const p=probability(weights,row.tokens,{featureVariant});
   const bin=bins[Math.min(binCount-1,Math.floor(p*binCount))];
   bin.count++;bin.predictedSum+=p;bin.positiveCount+=row.label;
  }
@@ -43,7 +43,7 @@ export function thresholdAudit(rows,weights,thresholds=[.25,.35,.5,.55]){
    note:'Research threshold only. False alarms, misses and advisor costs are not yet approved.'};
  });
 }
-export function subgroupAudit(rows,weights,{tokenPrefix='carrier:',minRows=200,limit=12}={}){
+export function subgroupAudit(rows,weights,{tokenPrefix='carrier:',minRows=200,limit=12,featureVariant='BASELINE_9'}={}){
  if(!['carrier:','origin:','dest:','route:'].includes(tokenPrefix))throw new Error('Unsupported subgroup key');
  const groups=new Map();
  for(const row of rows){
@@ -54,7 +54,7 @@ export function subgroupAudit(rows,weights,{tokenPrefix='carrier:',minRows=200,l
  }
  const sorted=[...groups.entries()].sort((a,b)=>b[1].length-a[1].length);
  const reported=sorted.filter(([_,g])=>g.length>=minRows).slice(0,limit).map(([name,g])=>{
-  const m=evaluate(g,weights);
+  const m=evaluate(g,weights,{featureVariant});
   return {group:name,rows:m.rows,positives:m.positives,prevalence:m.prevalence,
    brier:m.brier,rocAuc:m.rocAuc,averagePrecision:m.averagePrecision};
  });
@@ -62,11 +62,11 @@ export function subgroupAudit(rows,weights,{tokenPrefix='carrier:',minRows=200,l
   totalGroups:groups.size,unreportedGroups:groups.size-reported.length,
   note:'Operational-carrier/airport/route coverage audit, NOT protected-class fairness testing. Small groups suppressed; cross-group differences are descriptive.'};
 }
-export function monthlyAudit(rows,weights){
+export function monthlyAudit(rows,weights,{featureVariant='BASELINE_9'}={}){
  const byMonth=new Map();
  for(const r of rows){const k=r.flightDate.slice(0,7);if(!byMonth.has(k))byMonth.set(k,[]);byMonth.get(k).push(r);}
  return [...byMonth.entries()].sort((a,b)=>a[0].localeCompare(b[0])).map(([month,g])=>{
-  const m=evaluate(g,weights);
+  const m=evaluate(g,weights,{featureVariant});
   return {month,rows:m.rows,prevalence:m.prevalence,brier:m.brier,rocAuc:m.rocAuc};
  });
 }

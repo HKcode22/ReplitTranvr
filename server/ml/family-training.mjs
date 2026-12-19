@@ -1,11 +1,12 @@
 // Three research outcome families fitted on the SAME original BTS schedule-only
 // training partition. Development comparison is never promoted to live alerts.
 // Cancellations are NEVER zero-minute operated delays; unknowns never negatives.
-import {datePartitions,fit,evaluate,probability} from './model.mjs';
+import {datePartitions,fit,evaluate,probability,hashFootprint} from './model.mjs';
+import {FEATURE_VARIANTS} from './feature-engineering.mjs';
 import {reconcileResearchTargets} from './target-family-contract.mjs';
 import {fixedDailyReviewBudgets} from './review-budget.mjs';
 import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates,scheduleRatePrediction} from './rate-baseline.mjs';
-import {pairedDayBlockBrierDifference} from './audit.mjs';
+import {pairedDayBlockBrierDifference,calibrationAudit,monthlyAudit,subgroupAudit} from './audit.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -50,25 +51,30 @@ function baseline(y,prior){
   auc:y.length&&k&&k!==y.length?0.5:null,
   averagePrecision:y.length?k/y.length:null};
 }
-function reportTarget(train,development,weights){
- const observed=evaluate(development,weights);
+function reportTarget(train,development,weights,{featureVariant='BASELINE_9'}={}){
+ const observed=evaluate(development,weights,{featureVariant});
  const count=train.reduce((sum,r)=>sum+r.label,0);
  const constant=baseline(development,count/train.length);
  return {trainedOn:train.length,trainPositives:count,
   comparedOn:development.length,comparisonPositives:development.reduce((s,r)=>s+r.label,0),
   model:observed,trainOnlyConstant:constant,
-  brierLiftVersusTrainConstant:constant.brier-observed.brier};
+  brierLiftVersusTrainConstant:constant.brier-observed.brier,
+  developmentCalibration:calibrationAudit(development,weights,{featureVariant}),
+  byDevelopmentMonth:monthlyAudit(development,weights,{featureVariant}),
+  developmentCarrierGroups:subgroupAudit(development,weights,{
+   tokenPrefix:'carrier:',minRows:200,limit:12,featureVariant})
+ };
 }
 // Single intercept correction, fitted exclusively on an independent later
 // calibration month. It changes no feature slope or ranking and cannot tune
 // to the development comparison month or sealed holdout.
-export function independentInterceptShift(weights,calibration){
+export function independentInterceptShift(weights,calibration,{featureVariant='BASELINE_9'}={}){
  if(!Array.isArray(weights)||weights.length!==8192||!Array.isArray(calibration)||calibration.length<10)
   throw Error('Missing independent calibration population');
  const positive=calibration.reduce((sum,r)=>sum+r.label,0);
  if(positive===0||positive===calibration.length)throw Error('Calibration requires both observed classes');
  const logits=calibration.map(r=>{
-  const p=Math.max(1e-12,Math.min(1-1e-12,probability(weights,r.tokens)));
+  const p=Math.max(1e-12,Math.min(1-1e-12,probability(weights,r.tokens,{featureVariant})));
   return Math.log(p/(1-p));
  });
  const target=positive/calibration.length;
@@ -92,13 +98,13 @@ function countSupport(train){
  }
  return support;
 }
-function dailyReview(dev,weights){
+function dailyReview(dev,weights,{featureVariant='BASELINE_9'}={}){
  // One matched development population, predeclared 5/10/20% daily capacities.
  // Uniform review expectation provides a transparent non-model comparator.
  // It is not actual incumbent status feed performance or agency validation.
  const budgetComparisons=fixedDailyReviewBudgets(dev.map(r=>({
   flightDate:r.flightDate,identity:r.identity,label:r.label,
-  score:probability(weights,r.tokens)
+  score:probability(weights,r.tokens,{featureVariant})
  })));
  const ten=budgetComparisons[1];
  return {
@@ -113,9 +119,12 @@ function dailyReview(dev,weights){
   customerReady:false
  };
 }
-export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibrationStart=null,epochs=4,sourceSelectionMode='COMPOSITE_LABELED'}={}){
+export function trainFamilyResearch(rows,{trainThrough,validationThrough,
+ calibrationStart=null,epochs=4,sourceSelectionMode='COMPOSITE_LABELED',
+ featureVariant='BASELINE_9'}={}){
  if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(sourceSelectionMode))
   throw Error('Unknown family source selection mode');
+ if(!FEATURE_VARIANTS.includes(featureVariant))throw Error('Unknown research feature variant');
  if(!Array.isArray(rows)||rows.length<100||!Number.isInteger(epochs)||epochs<1||epochs>8)
   throw Error('Insufficient rows or invalid bounded epoch count');
  if(!trainThrough||!validationThrough||trainThrough>=validationThrough)
@@ -159,17 +168,17 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   // Support counts must describe members whose labels actually trained THIS
   // head, not schedule-only global rows with missing/unknown outcomes.
   supportByFamily[name]=countSupport(eligible.train);
-  const weights=fit(eligible.train,{epochs});
-  const uncalibrated=calibrationStart!==null?evaluate(eligible.validation,weights):null;
-  const cal=calibrationStart!==null?independentInterceptShift(weights,eligible.calibration):null;
+  const weights=fit(eligible.train,{epochs,featureVariant});
+  const uncalibrated=calibrationStart!==null?evaluate(eligible.validation,weights,{featureVariant}):null;
+  const cal=calibrationStart!==null?independentInterceptShift(weights,eligible.calibration,{featureVariant}):null;
   if(cal)weights[0]+=cal.interceptShift;
   fitted[name]={weights};
   const rateModel=fitTrainOnlyScheduleRates(eligible.train);
   const trainOnlySmoothed=evaluateTrainOnlyScheduleRates(rateModel,eligible.validation);
-  const metric=reportTarget(eligible.train,eligible.validation,weights);
+  const metric=reportTarget(eligible.train,eligible.validation,weights,{featureVariant});
   const prior=metric.trainPositives/metric.trainedOn;
   const devScores=eligible.validation.map(r=>({
-   flightDate:r.flightDate,label:r.label,candidateScore:probability(weights,r.tokens),
+   flightDate:r.flightDate,label:r.label,candidateScore:probability(weights,r.tokens,{featureVariant}),
    constant:prior,smoothed:scheduleRatePrediction(rateModel,r.tokens).score
   }));
   const pairedDevelopmentDayBlock={
@@ -188,11 +197,11 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   const y=familyLabel(row,'material_60');
   return y===null?[]:[{tokens:row.tokens,flightDate:row.flightDate,identity:row.identity,label:y}];
  });
- const reviewed=dailyReview(directDev,fitted.material_60.weights);
+ const reviewed=dailyReview(directDev,fitted.material_60.weights,{featureVariant});
  const model={
   schema:FAMILY_SCHEMA,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',
   task:'Six fitted heads across THREE outcome families: cancellation, conditional operated severity ≥15/30/60/120, direct material cancellation-or-operated-≥60',
-  inputContract:TOKENS,trainThrough,validationThrough,calibrationStart,
+  inputContract:TOKENS,featureVariant,trainThrough,validationThrough,calibrationStart,
   timing:'Retrospective BTS schedules only; not authenticated T-24/T-6/T-90 source snapshots',
   trainRows:parts.train.length,calibrationRows:parts.calibration?.length||0,
   developmentRows:parts.validation.length,
@@ -202,6 +211,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
  };
  const report={schema:'travnr-pilot-multitarget-research-report-v1',
   status:model.status,source:'Official BTS historical scheduled flight fields',
+  featureVariant,featureFootprint:hashFootprint(parts.train,{featureVariant}),
   boundaries,cohort:{train:parts.train.length,calibration:parts.calibration?.length||0,
    calibrationStart,comparison:parts.validation.length,
     holdout:{rows:parts.sealed.length,outcomes:'SEALED'},
@@ -271,7 +281,7 @@ export function scoreFamilyResearch(model,tokens){
   const w=model.fitted?.[name]?.weights;
   if(!Array.isArray(w)||w.length!==8192||w.some(v=>!finiteNumber(v)))
    throw Error('Missing valid family weights '+name);
-  return [name,probability(w,tokens)];
+  return [name,probability(w,tokens,{featureVariant:model.featureVariant||'BASELINE_9'})];
  }));
  const thresholds=[p.operated_15,p.operated_30,p.operated_60,p.operated_120];
  const ordered=thresholds.map((v,i)=>Math.min(...thresholds.slice(0,i+1),v));

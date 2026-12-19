@@ -131,6 +131,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I035 | IN_PROGRESS | Develop all-unsampled-row development-only source quality audit, reject extreme numeric operated delay, retain known cancellation, avoid April outcome statistics. Source-backed CI pending. | T030 F006 C003 |
 
+| I036 | IN_PROGRESS | Optional frozen nine-token schedule interaction features only; train-only 8192 hash collision footprint, per-family calibration and grouped diagnostics; real BTS matched ablation pending. | T031 C003 F003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -185,6 +187,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T029 | VERIFIED | Actual source runner and regression verify per-head train-eligible support sums and SHA-bound synthetic research scoring; no customer alert authorization. CI 50475016369. | I034 C003 |
 
 | T030 | IN_PROGRESS | Test raw-source valid schedule/identity, explicit missing/conflicting labels, extreme departure delays and protected April audit invariance. Exact CI pending. | I035 F006 |
+
+| T031 | IN_PROGRESS | Feature parity, schedule-only provenance, outcome-tail invariance, epoch-bounded family scorer and metrics, 5/10/20 review budgets; source-matched real ablation pending. | I036 C003 |
 
 ## Tier C
 
