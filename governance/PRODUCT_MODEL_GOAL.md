@@ -38,3 +38,6 @@ Read [COMPETITIVE_STRATEGY.md](COMPETITIVE_STRATEGY.md) for the sourced FlightAw
 Follow the expanded [competitive strategy](COMPETITIVE_STRATEGY.md). Existing vendors already offer predictions, uncertainty, trip monitoring, waiver automation and rebooking. We must prove incremental value per bounded advisor review, not claim unique capability. The decision lab is synthetic, no actual intervention. Separate target results are in [the empirical report](../reports/BTS_2024_2026_SEPARATE_TARGETS.md); rare outcomes need budget-based ranking rather than one threshold.
 
 The paired notice evaluator and synthetic decision lab are distinct from flight-risk inference. Neither substitutes for actual vendor receipts, consent, verified policy, or customer impact data. Review-budget and weather research remain evidence-dependent.
+
+## Prediction-first priority (Dec 18)
+Primary forecast product: material predeparture disruption (cancelled or >=60-minute reported gate departure delay) plus separate cancellation/severity, first historical then genuine T-6. No claim to unique competitor feature. Gate A in [COMPETITIVE_STRATEGY.md](COMPETITIVE_STRATEGY.md) precedes more advisor UI. [PREDICTION_FEATURE_PLAN.md](PREDICTION_FEATURE_PLAN.md) controls additional feature families and same-cohort ablations.

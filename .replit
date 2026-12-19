@@ -1,0 +1,6 @@
+run = "npm run demo:public"
+entrypoint = "server/demo-server.mjs"
+
+[[ports]]
+localPort = 8799
+externalPort = 80

@@ -62,3 +62,6 @@ The independent 34-month January 2024–October 2026 research, fixed train cutof
 
 ## Seven-day sprint
 Follow [SEVEN_DAY_PILOT.md](SEVEN_DAY_PILOT.md). Anonymous no-token demo mode is authorized only for schedule-only inputs, no customer information, no API or DB actions. Seven days is a target for research and demonstrable workflow, not automatic customer readiness. AeroDataBox is not a pilot dependency.
+
+## Prediction-first follow-up
+The initial composite model remains the reference; additional supervised targets and experimental CatBoost/LightGBM are permitted under [PREDICTION_FEATURE_PLAN.md](PREDICTION_FEATURE_PLAN.md). Static final schedule is a retrospective proxy. No live deployment or protected-holdout tuning. This supersedes the initial single-algorithm-only engineering preference, not scientific custody.

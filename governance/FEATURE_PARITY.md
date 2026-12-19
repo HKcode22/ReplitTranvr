@@ -40,3 +40,5 @@ Source: https://www.transtats.bts.gov/OT_Delay/ and https://aviationweather.gov/
 
 
 **Governing status:** This is a reference crosswalk under [PILOT_CONTRACT.md](PILOT_CONTRACT.md). It cannot authorize original-study changes or imply that reporting codes are equivalent to signed operating-leg identity.
+
+See [PREDICTION_FEATURE_PLAN.md](PREDICTION_FEATURE_PLAN.md) for all raw column classifications, candidate feature ladder, exact research scope and known gaps. Rich BTS schedule features do not establish UV022 as-of equivalence.

@@ -9,7 +9,7 @@ const [out,capText,...files]=process.argv.slice(2);
 const cap=Number(capText);
 if(!out||!Number.isSafeInteger(cap)||cap<300000||cap>1000000||files.length!==34)
  throw Error('Usage: node scripts/prepare-challenger.mjs OUT 300000..1000000 EXACT_34_CSV_FILES');
-const {rows,audit,sources}=await loadPublicCsv(files,{sampleFraction:1,maxRows:cap});
+const {rows,audit,sources}=await loadPublicCsv(files,{sampleFraction:1,maxRows:cap,includeResearchFeatures:true});
 const {assignment,boundaries}=datePartitions(rows,{trainThrough:'2025-12-31',validationThrough:'2026-06-30'});
 const train=rows.filter(r=>assignment.get(r.flightDate)==='train');
 const val=rows.filter(r=>assignment.get(r.flightDate)==='validation');
@@ -18,7 +18,7 @@ mkdirSync(out,{recursive:true});
 const file=createWriteStream(join(out,'development.jsonl'),{flags:'wx'});
 for(const [split,group] of [['train',train],['validation',val]]){
  for(const r of group){
-  const obj={split,date:r.flightDate,tokens:r.tokens,label:r.label,cancelled:r.cancelled,operatedDelayMinutes:r.operatedDelayMinutes};
+  const obj={split,date:r.flightDate,tokens:r.tokens,label:r.label,cancelled:r.cancelled,operatedDelayMinutes:r.operatedDelayMinutes,rich:r.rich};
   if(split==='validation')obj.jsBaseline=probability(weights,r.tokens);
   if(!file.write(JSON.stringify(obj)+'\n'))await once(file,'drain');
  }

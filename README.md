@@ -81,3 +81,6 @@ In the pilot checkout: `npm run demo:public`. This verifies or retrieves the reg
 
 ### Archived weather feasibility
 [Three-airport coverage experiment](governance/WEATHER_SOURCE_FEASIBILITY.md) tests a small public TAF archive join without AeroDataBox. No actual time-aware prediction is claimed. The experimental candidate and daily-review-budget comparisons use the challenger workflow, not the currently served reference model.
+
+## Prediction-first development
+[Full field and model plan](governance/PREDICTION_FEATURE_PLAN.md) expands static schedule candidates, frozen historical rates and CatBoost/LightGBM. [Verified budget and weather results](reports/BTS_REVIEW_BUDGET_WEATHER.md) record actual negative weather coverage and weak material-event recall. The demo is not the focus of new prediction work. Root Replit uses `.replit` run `npm run demo:public`; legacy custom workflows may require selecting the correct command.

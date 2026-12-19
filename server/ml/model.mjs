@@ -2,6 +2,7 @@
 import { createReadStream } from 'node:fs';
 import { createHash } from 'node:crypto';
 import readline from 'node:readline';
+import {richSchedule,classifySourceColumn} from './rich-features.mjs';
 
 export const MODEL_SCHEMA = 'travnr-public-bts-static-v1';
 export const DIMENSIONS = 8192;
@@ -167,7 +168,7 @@ export function evaluate(rows,weights) {
     rocAuc:positives&&positives<n?wins/(positives*(n-positives)):null,
     averagePrecision:positives?ap/positives:null };
 }
-export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}) {
+export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,includeResearchFeatures=false}={}) {
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const manifests=[];
@@ -176,13 +177,14 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
     for await (const chunk of createReadStream(path)) sha.update(chunk);
     const input=createReadStream(path);
     const lines=readline.createInterface({input,crlfDelay:Infinity});
-    let headers=null, fileLines=0;
+    let headers=null, fileLines=0, columnProbeRows=0, nonblank=[];
     const monthMatch=/(?:^|\/)bts_(\d{4})_(\d{2})\.csv$/.exec(path);
     const expectedMonth=monthMatch?monthMatch[1]+'-'+monthMatch[2]:null;
     const quality={invalidSchedule:0,malformedRows:0,wrongSourceMonth:0,missingFlightNumber:0,unknownLabel:0,conflictingLabel:0,eligible:0,selectedBeforeReservoir:0,missingDistance:0};
     for await (const line of lines) {
       if(!headers) {
         headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());
+        nonblank=headers.map(()=>0);
         const observed=headers.map(x=>x.toLowerCase());
         const columns=new Set(observed);
         if(columns.size!==observed.length)throw new Error('Duplicate BTS CSV columns in '+path);
@@ -201,6 +203,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
       let fields;
       try{fields=csvFields(line);}catch{excluded++;malformedRows++;quality.malformedRows++;continue;}
       if(fields.length!==headers.length){excluded++;malformedRows++;quality.malformedRows++;continue;}
+      if(includeResearchFeatures&&expectedMonth&&expectedMonth<='2026-06'&&columnProbeRows<1000){columnProbeRows++;for(let i=0;i<fields.length;i++)if(fields[i].trim())nonblank[i]++;}
       const raw=Object.fromEntries(headers.map((h,i)=>[h,fields[i]||'']));
       const row=normalizeFlight(raw);
       if(!row){excluded++;quality.invalidSchedule++;continue;}
@@ -215,12 +218,12 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000}={}
       // a cap does not silently favor the earliest month.
       if(rng()>sampleFraction)continue;
       seen++;quality.selectedBeforeReservoir++;
-      if(rows.length<maxRows) rows.push(row);
-      else {const ix=Math.floor(rng()*seen);if(ix<maxRows) rows[ix]=row;}
+      if(rows.length<maxRows){if(includeResearchFeatures&&row.flightDate<='2026-06-30')row.rich=richSchedule(raw);rows.push(row);}
+      else {const ix=Math.floor(rng()*seen);if(ix<maxRows){if(includeResearchFeatures&&row.flightDate<='2026-06-30')row.rich=richSchedule(raw);rows[ix]=row;}}
     }
     if(!headers)throw Error('Empty BTS CSV '+path);
     if(quality.invalidSchedule+quality.malformedRows+quality.wrongSourceMonth+quality.missingFlightNumber+quality.unknownLabel+quality.eligible!==fileLines)throw Error('Source accounting mismatch '+path);
-    manifests.push({filename:path,sha256:sha.digest('hex'),rawRows:fileLines,expectedMonth,quality});
+    manifests.push({filename:path,sha256:sha.digest('hex'),rawRows:fileLines,expectedMonth,quality,...(includeResearchFeatures?{columnProbeRows,columns:headers.map((name,i)=>({name,classification:classifySourceColumn(name),nonblankInPrefix:columnProbeRows?nonblank[i]:null}))}:{})});
   }
   const dedup=new Map();let conflictingIdentities=0;
   for(const row of rows) {

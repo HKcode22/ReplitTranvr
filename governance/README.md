@@ -47,3 +47,5 @@ If original and pilot requirements differ, avoid false parity: the original stil
 Only offline/public-data code and documents live here. No UV022 SOURCE/PRE/POST, migrations, signed calendar, backup/expiry worker, old AGENTS, or private customer record belongs on the pilot branch.
 
 New [weather source feasibility](WEATHER_SOURCE_FEASIBILITY.md) defines the bounded archive probe; [competitive strategy](COMPETITIVE_STRATEGY.md) governs the paired evaluation contract. No historical weather availability claim merely from archival issuance.
+
+[PREDICTION_FEATURE_PLAN.md](PREDICTION_FEATURE_PLAN.md) is the prediction-first field/model expansion contract under the product goal. Prioritize real ML improvement over additional decision demo features.

@@ -95,7 +95,10 @@ def fetch(station,out):
     groups,errors=parse_archive(data,station)
     if not groups:raise ValueError("No valid TAF issuance groups for "+station)
     dest=out/(station+".csv");dest.write_bytes(data)
-    return groups,{"station":station,"url":url,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
+    all_rows=[r for rows in groups.values() for r in rows]
+    type_counts=Counter(str(r.get("ftype")) for r in all_rows)
+    type_with_end=Counter(str(r.get("ftype")) for r in all_rows if parse_utc(r.get("fx_end_valid")) is not None)
+    return groups,{"station":station,"forecast_type_counts":dict(type_counts),"type_with_explicit_end":dict(type_with_end),"url":url,"bytes":len(data),"sha256":hashlib.sha256(data).hexdigest(),
                    "issuance_groups":len(groups),"parse_errors":errors}
 
 def main():

@@ -1,3 +1,6 @@
 numpy==2.2.6
 scikit-learn==1.6.1
 scipy==1.15.3
+pandas==2.2.3
+catboost==1.2.8
+lightgbm==4.6.0
