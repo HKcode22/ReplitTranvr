@@ -12,10 +12,12 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 // SOURCE, POST or publisher attempt inside an aggregate PARTIAL result.
 // Known read-only recovery/polling and independently evidenced pre-admission
 // refusals are not mutations and may continue on the next fresh wake.
+// In particular, DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY is a
+// read-only recovery observation, NOT an attempt to reserve again.
 const unknownIrreversiblePeer=x=>!!x&&typeof x.outcomes==="object"&&
  x.outcomes!==null&&Object.entries(x.outcomes).some(([status,count])=>
   positive(count)&&validWorkerStatus(status)&&status.endsWith("_NO_REPLAY")&&
-  /(?:COMMIT|ACK_UNKNOWN|RESERVATION|CAPTURE_UNKNOWN|EXECUTION_UNKNOWN|WRITE_STARTED|CLAIM_UNKNOWN|START_UNKNOWN|ACQUISITION_UNCERTAIN|ROLLBACK_UNKNOWN)/.test(status));
+  /(?:COMMIT|ACK_UNKNOWN|RESERVATION_UNKNOWN|UNKNOWN_RESERVATION|CAPTURE_UNKNOWN|EXECUTION_UNKNOWN|WRITE_STARTED|CLAIM_UNKNOWN|START_UNKNOWN|ACQUISITION_UNCERTAIN|ROLLBACK_UNKNOWN)/.test(status));
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
  // One classification for the bounded one-wake and the continuous loop.

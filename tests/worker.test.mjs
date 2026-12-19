@@ -1157,7 +1157,7 @@ test("I332/T329: nested PRE or POST mutation-unknown halts only that lane, prese
 test("I332/T329: read-only POST recovery gaps and known SOURCE pre-admission holds do not falsely trip mutation fence",async()=>{
  const c=new AbortController();let calls=0;const receipts=[
   {status:"POST_RECOVERY_TICK_PARTIAL_RECONCILIATION_REQUIRED",
-   outcomes:{POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY:1}},
+   outcomes:{DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY:1}},
   {status:"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD",executionAdmissionHold:true,
    outcomes:{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1}},
   {status:"NO_DUE_WORK",dueCount:0}
