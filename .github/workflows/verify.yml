@@ -57,7 +57,8 @@ jobs:
           node --check scripts/verify-candidate.mjs
           for f in scripts/run-multiseason-local.sh scripts/download-model.sh scripts/start-demo.sh scripts/download-candidate.sh scripts/recover-pilot-workspace.sh scripts/sync-pilot-workspace.sh; do bash -n "$f"; done
           python3 -m unittest discover -s tests -p 'test_*.py' -v
-          python3 -m py_compile scripts/download_bts.py
+          python3 -m py_compile scripts/download_bts.py scripts/compare_family_catboost.py
+          node --check scripts/export-family-cohort.mjs
       - name: Isolated model and demo regression
         run: npm test
       - name: Pilot canonical engineering checkpoint and TIERS

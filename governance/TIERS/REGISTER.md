@@ -135,6 +135,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I037 | VERIFIED | Real feature ablation and development-only all-raw-source QA completed with trained weights, SHA-matched synthetic scores and 0/6 richer Brier improvements; CI 50476070226. No release. | T032 I035 I036 C003 |
 
+| I038 | IN_PROGRESS | Six genuine fixed CatBoost 2024 research heads with same cleaned Node cohort, independent Feb calibration, real comparison and model SHA outputs; exact source-backed CI pending. | T033 C003 C004 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -193,6 +195,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T031 | VERIFIED | Real same-source 6-head 5/10/20 capacity, Brier/logloss/AUC/AP/ECE and hash/cleaned-input checks passed 50476070226. Measured interaction features inferior in Brier and ECE. | I036 C003 |
 
 | T032 | VERIFIED | Exact-head 50476070226 real BTS + 50476070188 offline + 50476070132 historical-demo CI PASS; all six heads/source SHA/denominators, 5/10/20 review and source-issue limits preserved. | I037 T030 T031 |
+
+| T033 | IN_PROGRESS | Source and target matched Node/CatBoost Brier parity, protected-April export refusal, 5/10/20 review and grouped-day comparisons; real CI pending. | I038 C003 |
 
 ## Tier C
 

@@ -1,0 +1,104 @@
+name: Pilot — real BTS same-cohort six-head CatBoost benchmark
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-family-catboost.yml'
+permissions:
+  contents: read
+jobs:
+  matched-catboost:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate baseline training and protected April export tests
+        run: |
+          npm test
+          node --check scripts/export-family-cohort.mjs
+          python3 -m py_compile scripts/compare_family_catboost.py
+      - name: Reuse EXISTING research Python dependency catalog
+        run: python -m pip install -r scripts/requirements-research.txt
+      - name: Download four official Jan-Apr 2024 BTS archives only
+        run: python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+      - name: Train reference Node baseline on clean schedule-first source cohort
+        run: |
+          mkdir -p pilot-artifacts
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out pilot-artifacts/js-reference \
+            --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --feature-variant BASELINE_9 --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/js-summary.json
+      - name: Export ONLY cleaned Jan fit, Feb calibrate, March development rows
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-cohort.mjs \
+            pilot-artifacts/catboost-cohort \
+            pilot-artifacts/js-reference/family-models.json \
+            pilot-artifacts/js-summary.json \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/cohort-summary.json
+      - name: Train six genuine CatBoost classifiers, Feb-calibrate and compare March
+        run: |
+          python3 scripts/compare_family_catboost.py \
+            pilot-artifacts/catboost-cohort \
+            pilot-artifacts/js-reference/family-report.json \
+            > pilot-artifacts/python-summary.txt
+          cat pilot-artifacts/python-summary.txt
+      - name: Source/target/no-promotion science gate on full REAL candidate report
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          c=Path('pilot-artifacts/catboost-cohort')
+          r=json.loads((c/'catboost-report.json').read_text())
+          assert r['status']=='AUTHENTIC_BTS_SAME_COHORT_CATBOOST_DEVELOPMENT_ONLY'
+          assert r['holdoutOutcomesEvaluated'] is False
+          assert r['customerReady'] is False and r['automaticPromotionAllowed'] is False
+          assert r['cohort']['sealed']>0 and len(r['sixFamilies'])==6
+          assert len(r['materialReview'])==3
+          assert len(list((c/'models').glob('*.cbm')))==6
+          for name,x in r['sixFamilies'].items():
+            assert x['trainRows']>100 and x['calibrationRows']>100
+            assert x['developmentRows']>100
+            assert x['node']['rows']==x['catboost']['rows']
+            assert x['pairedDateBrierDifference']['dateBlocks']>=7
+            print('CATBOOST_HEAD',name,'nodeBrier',x['node']['brier'],
+              'catBrier',x['catboost']['brier'])
+          print('SIX_HEAD_REAL_CATBOOST_SCIENTIFIC_GATE_PASS_NO_PROMOTION')
+          PY
+      - name: Research summary and source/model hashes only
+        run: |
+          {
+            echo '## Six real BTS same-cohort CatBoost models — RESEARCH ONLY'
+            echo 'Jan-only model fit; February intercept calibration; March matched development; April sealed.'
+            echo 'No live source receipt, model promotion, traveler data or production writes.'
+            cat pilot-artifacts/python-summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-real-2024-catboost-six-heads
+          path: |
+            pilot-artifacts/js-summary.json
+            pilot-artifacts/js-reference/family-report.json
+            pilot-artifacts/catboost-cohort/cohort.json
+            pilot-artifacts/catboost-cohort/catboost-report.json
+            pilot-artifacts/catboost-cohort/models/*.cbm
+            pilot-artifacts/python-summary.txt
+          retention-days: 30
+          if-no-files-found: error
