@@ -73,7 +73,8 @@ test('falsified six-model hash, source chronology or changed Brier/reviewer coun
   x=>x.transfer.sixHeads.material_60.byMonth['2024-06'].seasonal.brier=.01,
   x=>x.transfer.sixHeads.material_60.preCutoffSeasonal.reliabilityBins[0].rows=1999,
   x=>x.transfer.materialDailyReview[1].catboostCaptured=190,
-  x=>x.transfer.customerReady=true
+  x=>x.transfer.customerReady=true,
+  x=>x.transfer.samples=999
  ];
  for(const edit of edits){
   const s=fixture();edit(s);
