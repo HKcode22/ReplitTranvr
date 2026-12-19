@@ -41,6 +41,6 @@ test('substantive commit without a newly dated checkpoint is rejected',()=>{
 
 test('progress Markdown uses actual newline-separated UTC/Pacific/head fields not raw escaped n',()=>{
  const page=renderCheckpoint(entry());
- assert.match(page,/\\*\\*UTC:\\*\\* 2026-12-19T12:09:00\\.000Z  \\n\\*\\*Pacific:\\*\\*/);
+ assert.ok(page.includes('**UTC:** 2026-12-19T12:09:00.000Z  '+String.fromCharCode(10)+'**Pacific:**'));
  assert.ok(!page.includes('\\\\n**Pacific:**'));
 });
