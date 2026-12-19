@@ -123,11 +123,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I031 | VERIFIED | Train-only carrier/route smoothed-rate comparator fitted to genuine Jan 2024 BTS; same-row March Brier beats logistic 3/6 heads but direct material fails constant. Source-backed CI 50473390738. | T026 C003 F003 |
 
-| I032 | IN_PROGRESS | Opt-in family BTS ingestion now samples valid operating schedule identities before composite outcome availability, preserving family-specific eligibility and quarantining contradictory duplicates. Real-source CI pending. | T027 C003 F006 |
+| I032 | VERIFIED | Source selection is outcome-blind; 2,240,444 official BTS rows, 120,000 sampled; per-head observed-label denominators and ambiguous-identity quarantine verified in 50475016369. No observed model gain. | T027 C003 F006 |
 
-| I033 | IN_PROGRESS | Backend paired service-date clustered Brier intervals across all six family logistic-versus-constant and smoothed-rate comparisons, with no promotion; real BTS evidence pending. | T028 C003 F003 |
+| I033 | VERIFIED | Actual 31-date March paired Brier uncertainty on six heads; direct material interval versus Jan constant [-.001149,.002055] crosses 0. Real 50475016369; no operational acceptance. | T028 C003 F003 |
 
-| I034 | IN_PROGRESS | Family research scorer checks head-specific observed-label training support; previously global schedule counts could mask low severity support. Real source CI pending. | T029 C003 F006 |
+| I034 | VERIFIED | Real 50475016369 verified six family training-support maps; 28,333 Jan operated-label rows vs 29,428 cancel/material. Scorer abstains for any unsupported family. | T029 C003 F006 |
 
 ## Tier T
 
@@ -176,11 +176,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T026 | VERIFIED | Actual 4-month BTS run 50473390738 with six train-only smoothed-rate metrics and April still SEALED; direct material Brier .074474 worse than constant .073547. | I031 C003 |
 
-| T027 | IN_PROGRESS | Tests enforce outcome-blind schedule reservoir, cancellation-known/delay-missing inclusion, per-head denominators, ambiguous identity quarantine and sealed April; four-month real BTS workflow pending. | I032 H002 C003 |
+| T027 | VERIFIED | Real 50475016369 sampled schedule-before-outcome; Jan 29,428 cancellation vs 28,333 operated training; March 31,917 vs 31,647 eligible; April 31,001 SEALED. | I032 H002 C003 |
 
-| T028 | IN_PROGRESS | Deterministic paired block intervals, under-seven-day refusal, invalid score checks and exact-source six family measurements. Exact-head CI pending. | I033 C003 |
+| T028 | VERIFIED | Exact source 50475016369 and grouped-date regression passed; no IID flight inference, April sealed, uncertain material performance explicitly reported. | I033 C003 |
 
-| T029 | IN_PROGRESS | Regress false high global support, per-head abstention, legacy research support labeling and six-head source counts; exact CI pending. | I034 C003 |
+| T029 | VERIFIED | Actual source runner and regression verify per-head train-eligible support sums and SHA-bound synthetic research scoring; no customer alert authorization. CI 50475016369. | I034 C003 |
 
 ## Tier C
 
