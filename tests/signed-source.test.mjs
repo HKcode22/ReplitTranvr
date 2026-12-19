@@ -26,3 +26,11 @@ test("F003/F010/F048: altered registry, foreign packet, runtime identity, limits
  for(const change of [x=>x.plan.acquisition.maxAttempts=2,x=>x.plan.sourcePartition.partitionIndex=2,x=>x.plan.conditionalService.protocolSha256=H("0"),x=>x.githubRunId="12345678",x=>x.plan.localFrom="2026-12-16T09:00",x=>x.plan.day1LaterRecovery={}]){const g=fixture();change(g.packet);assert.throws(()=>translateSignedSourceChild(g.encode()));}
  const g=fixture();g.registry.entries.push({...g.registry.entries[0]});assert.throws(()=>translateSignedSourceChild(g.encode()),/REGISTRY_ENTRY/);
 });
+
+test("Signed registry and packet use the same private bytes for parsing and pin verification",()=>{
+ const input=fixture().encode(),expected=translateSignedSourceChild(input);
+ for(const b of [input.registryBytes,input.packetBytes]){
+  b.toString=()=>{throw Error("CALLER_DECODE")};b.valueOf=()=>{throw Error("CALLER_COPY")};
+ }
+ assert.deepEqual(translateSignedSourceChild(input),expected);
+});

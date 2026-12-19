@@ -99,3 +99,9 @@ test("F015 W067 S040: no-progress retention HOLD does not busy-spin and uncertai
  const c=new AbortController(),waits=[];const result=await runLaneLoop({tick:async()=>({status:"RETENTION_REMAINS",removed:0}),intervalMs:29,signal:c.signal,wait:async ms=>{waits.push(ms);c.abort()}});
  assert.deepEqual(waits,[29]);assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
 });
+
+test("Timing policy decodes private bytes despite overridden Buffer methods",()=>{
+ const {bytes,digest,policy}=profile();
+ bytes.toString=()=>{throw Error("CALLER_DECODE")};bytes.valueOf=()=>{throw Error("CALLER_COPY")};
+ assert.deepEqual(loadTimingPolicy(bytes,digest),policy);
+});

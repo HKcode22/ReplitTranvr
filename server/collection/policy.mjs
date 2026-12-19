@@ -10,6 +10,7 @@ const verifiedProfiles=new WeakSet();
 // study configuration, never from the same untrusted input as the bytes.
 // This verifies immutable policy binding, not a new independent approval.
 export function loadTimingPolicy(bytes,expectedSha256){
+ bytes=copyBoundedSourceBytes(bytes,4194304);
  if(!Buffer.isBuffer(bytes)||!sha.test(expectedSha256??"")||createHash("sha256").update(bytes).digest("hex")!==expectedSha256)throw Error("TIMING_POLICY_PIN_MISMATCH");
  const p=JSON.parse(bytes.toString("utf8"));
  if(!exact(p,["manifestSha256","effectiveMs","validUntilMs","reviewLeadSecondsByHorizon"])||!sha.test(p.manifestSha256??"")||

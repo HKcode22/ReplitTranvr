@@ -1259,3 +1259,7 @@ failed at the unpopulated timing assertion. The probe now observes the
 existing native queue writer through its actual transaction COMMIT.
 Readback remains on a fresh read-only connection. Exact-head PG16
 verification is pending.
+
+### December 19 Pacific — W167/H167
+
+Run 50480457405 passed all four jobs at d94a5ccb. The authentic disposable PG16 native PRE sample recorded 17.09 ms in the write function, 0.47 ms commit and 9.32 ms independent readback, with 167938 ms cutoff margin. This single synthetic sample does not establish production capacity. Verify I366/T363 private pinned input decoding on the successor in four independent offline jobs.

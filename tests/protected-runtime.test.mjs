@@ -762,3 +762,9 @@ test("F003/F048 C009: stored SOURCE scope drift cannot cross asynchronous commis
   assert.equal(result.status,"HOLD_SCOPE_OR_STOP");
  }
 });
+
+test("Protected role plan parses only the independently pinned private bytes",()=>{
+ const b=raw({SOURCE_WRITE:contract}),pin=sha(b);
+ b.toString=()=>{throw Error("CALLER_DECODE")};b.valueOf=()=>{throw Error("CALLER_COPY")};
+ assert.deepEqual(loadProtectedRolePlan(b,pin),load({SOURCE_WRITE:contract}));
+});

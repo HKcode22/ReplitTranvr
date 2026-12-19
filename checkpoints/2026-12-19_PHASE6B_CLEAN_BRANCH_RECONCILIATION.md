@@ -213,3 +213,7 @@ Run 50479961543 failed its authentic PG16 job because the later direct
 fixture loop contains only a rejected peer. I365/T362 instruments the
 actual earlier native queue writer and COMMIT, then measures fresh
 read-only readback. Successor PG16 verification is required.
+
+## Protected input byte custody
+
+I366/T363 snapshots the independently pinned role plan, production binding, timing and feature policies, and signed SOURCE registry and packet before hashing and decoding. Tests exercise overridden Buffer methods. Run 50480457405 passed all four jobs at d94a5ccb. Its single synthetic native PRE sample measured 17.09 ms in the write function, 0.47 ms commit and 9.32 ms independent readback. Production capacity remains unverified. The successor requires its own hosted verification.

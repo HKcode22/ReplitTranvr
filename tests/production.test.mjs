@@ -5,11 +5,11 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
 import {loadProductionBinding,existingPostRequestSha,createProductionReservationPort,prearmProductionSourceOnce,sourcePacingTargetMs,planProductionSourceWake,runProductionSourceChild,createProductionSourcePort,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,detachedPostOutcomeNeedsReconciliation,reconcileProductionDetachedPostCapture} from "../server/collection/production.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),T=Date.parse("2026-12-15T06:00:00.000Z"),iso=x=>new Date(x).toISOString(),H=x=>x.repeat(64);
-function fixture(kind="SOURCE",changes={}){
+function fixture(kind="SOURCE",changes={},decorate=()=>{}){
  const p={kind,manifestSha256:H("a"),providerContractSha256:H("b"),rightsSha256:H("c"),githubRunId:"123456",physicalRequestSha256:H("d"),airportIcao:"KSFO",fromLocal:"2026-12-15T00:00",toLocal:"2026-12-15T04:00",airportIanaTimezone:"America/Los_Angeles",plannedSourceFromUtc:"2026-12-15T08:00:00.000Z",plannedSourceToUtc:"2026-12-15T12:00:00.000Z",dispatchStartUtc:iso(T),dispatchEndUtc:iso(T+60000),earlyDrawSha256:H("e"),reviewedReleaseSha256:H("f"),runDayIndex:18,slot:"HUB",horizon:"T-6h",queryKey:"q-reviewed",predictionCutoffUtc:iso(T+300000),priceSha256:H("1"),contextSha256:H("2"),categoryBudgetSha256:H("3"),...changes};
  if(kind==="POST"&&!changes.physicalRequestSha256)p.physicalRequestSha256=existingPostRequestSha(p);
  p.frame={opportunityId:p.physicalRequestSha256,manifestSha256:p.manifestSha256,contractSha256:p.providerContractSha256,airportIcao:p.airportIcao,fromLocal:p.fromLocal,toLocal:p.toLocal,direction:"Departure",filters:{withCancelled:true,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:Date.parse(p.dispatchStartUtc),dispatchEndMs:Date.parse(p.dispatchEndUtc),timeoutMs:10000,maxBodyBytes:100000,maxRows:100};
- p.frameSha256=sha(JSON.stringify(p.frame));const bytes=Buffer.from(JSON.stringify(p));return loadProductionBinding(bytes,sha(bytes));
+ p.frameSha256=sha(JSON.stringify(p.frame));const bytes=Buffer.from(JSON.stringify(p)),pin=sha(bytes);decorate(bytes);return loadProductionBinding(bytes,pin);
 }
 const one=x=>({rowCount:1,rows:[x]});
 function db(p,opts={}){
@@ -559,4 +559,10 @@ test("F042/F048 I276/T273: authenticated signed POST whose dispatch window close
  assert.equal(archiveReads,1);
  assert.equal(paid,0);
  assert.equal(clock.commits(),0);
+});
+
+test("Pinned production binding decodes the authenticated bytes without caller methods",()=>{
+ const hostile=b=>{b.toString=()=>{throw Error("CALLER_DECODE")};b.valueOf=()=>{throw Error("CALLER_COPY")}};
+ assert.deepEqual(fixture("SOURCE",{},hostile),fixture());
+ assert.deepEqual(fixture("POST",{},hostile),fixture("POST"));
 });

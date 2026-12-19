@@ -2465,3 +2465,7 @@ parsed rows. Regression covers overridden Buffer decoders and copy methods.
 Move native PRE timing to the actual queue writer transaction. The later
 fixture loop exercises a rejected peer and cannot supply the positive
 sample. Retain independent postcommit readback and database-clock margins.
+
+### December 19 Pacific — I366/T363
+
+Parse protected role, production binding, timing and feature policies, and signed SOURCE registry and packet from bounded private byte copies. Hash and parse the same bytes. Regression tests cover caller-overridden Buffer methods.

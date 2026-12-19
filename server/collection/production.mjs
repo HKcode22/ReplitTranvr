@@ -43,6 +43,7 @@ export function existingPostRequestSha(p){
 // computed by the paid worker from untrusted input. No new scientific policy.
 export function loadProductionBinding(bytes,expectedSha256){return parseProductionBinding(bytes,expectedSha256,true);}
 function parseProductionBinding(bytes,expectedSha256,paid){
+ bytes=copyBoundedSourceBytes(bytes,4194304);
  if(!Buffer.isBuffer(bytes)||!sha(expectedSha256)||digest(bytes)!==expectedSha256)fail("REVIEW_PIN");
  const p=JSON.parse(bytes.toString("utf8"));
  if(!p||!["SOURCE","POST"].includes(p.kind)||![p.manifestSha256,p.providerContractSha256,p.rightsSha256,p.physicalRequestSha256,p.frameSha256].every(sha)||!runId(p.githubRunId))fail("REVIEW_SCOPE");

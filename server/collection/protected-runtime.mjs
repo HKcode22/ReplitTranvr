@@ -4,7 +4,7 @@
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {createProtectedSignedReviewTick} from "./review-wake.mjs";
-import {snapshotWorkerReceipt} from "./receipt.mjs";
+import {snapshotWorkerReceipt,copyBoundedSourceBytes} from "./receipt.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
@@ -43,6 +43,7 @@ const deepFreeze=x=>{if(x&&typeof x==="object"){for(const v of Object.values(x))
 // Only operational role/endpoint/catalog pins; all calendar, source and
 // scientific approval bytes still use their existing independent validators.
 export function loadProtectedRolePlan(bytes,expectedSha256){
+ bytes=copyBoundedSourceBytes(bytes,262144);
  need(Buffer.isBuffer(bytes)&&bytes.length>=100&&bytes.length<=262144&&sha(expectedSha256)&&hash(bytes)===expectedSha256,"ROLE_PLAN_PIN");
  const plan=JSON.parse(bytes);
  need(plan?.schema==="v39.uv022.protected-role-plan.v1"&&Object.keys(plan).every(k=>["schema","reviewedCodeSha","roles","sourceLimits"].includes(k))&&/^[a-f0-9]{40}$/.test(plan.reviewedCodeSha??"")&&plan.roles&&typeof plan.roles==="object"&&!Array.isArray(plan.roles)&&Object.keys(plan.roles).length>0,"ROLE_PLAN");

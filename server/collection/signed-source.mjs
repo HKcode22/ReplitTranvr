@@ -5,6 +5,7 @@
 // The SQL prearm/reservation still checks the installed original query.
 import {createHash} from "node:crypto";
 import {loadProductionBinding} from "./production.mjs";
+import {copyBoundedSourceBytes} from "./receipt.mjs";
 const h=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 const pathOk=x=>typeof x==="string"&&/^data-collection\/phase5\/frozen\/[A-Za-z0-9_.-]{8,125}\.json$/.test(x);
@@ -16,6 +17,8 @@ const json=(bytes,max)=>{need(Buffer.isBuffer(bytes)&&bytes.length>=100&&bytes.l
 export function translateSignedSourceChild({registryBytes,packetBytes,registryPath,packetPath,scope}){
  need(scope&&[scope.registrySha256,scope.manifestSha256,scope.queryDigestSha256,scope.releaseSha256,scope.rightsSha256,scope.providerContractSha256,scope.rangeEvidenceSha256].every(sha)&&int(scope.runDayIndex,1,31)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&int(scope.maxRangeMinutes,1,360),"PROTECTED_PINS");
  need(pathOk(registryPath)&&pathOk(packetPath)&&registryPath!==packetPath,"PATH");
+ registryBytes=copyBoundedSourceBytes(registryBytes,100000);
+ packetBytes=copyBoundedSourceBytes(packetBytes,200000);
  const registry=json(registryBytes,100000);
  need(h(registryBytes)===scope.registrySha256&&registry?.schema==="v39.phase5.signed-per-day-source-batch-readonly.v1"&&registry.manifestSha256===scope.manifestSha256&&registry.runDayIndex===scope.runDayIndex&&Array.isArray(registry.entries)&&int(registry.entries.length,1,96),"REGISTRY_PIN");
  const seenPaths=new Set(),seenDigests=new Set();let entry;

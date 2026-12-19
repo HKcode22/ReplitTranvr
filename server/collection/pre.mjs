@@ -2,7 +2,7 @@
 // production permission or invented label. The independent reviewer supplies
 // authenticated field evidence and a pinned, prospectively approved dictionary.
 import {createHash,createPublicKey,verify} from "node:crypto";
-import {snapshotMutationAck} from "./receipt.mjs";
+import {snapshotMutationAck,copyBoundedSourceBytes} from "./receipt.mjs";
 export const FEATURE_NAMES=Object.freeze([
  "origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc",
  "provider_revised_departure_utc","reported_pre_departure_status",
@@ -63,6 +63,7 @@ const approvedValue=(name,rule,value)=>
  rule.mode==="enum"?typeof value==="string"&&rule.values.includes(value):false;
 const profiles=new WeakSet();
 export function loadFeaturePolicy(bytes,expectedSha256){
+ bytes=copyBoundedSourceBytes(bytes,4194304);
  if(!Buffer.isBuffer(bytes)||!sha.test(expectedSha256??"")||createHash("sha256").update(bytes).digest("hex")!==expectedSha256)throw Error("FEATURE_POLICY_PIN_MISMATCH");
  const p=JSON.parse(bytes.toString("utf8"));
  const keys=["manifestSha256","dictionarySha256","termsSha256","derivedReviewSha256","fieldRules"];

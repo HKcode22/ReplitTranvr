@@ -1294,3 +1294,7 @@ Run 50479961543 failed the authentic PG16 test because I363/T360
 expected a positive writer in a later negative-only fixture loop.
 I365/T362 observes the earlier real queue writer and its COMMIT instead.
 The prior run remains a failure until a successor passes.
+
+### December 19 Pacific — I366/T363
+
+A pinned Buffer can override its text decoding method. Copy its intrinsic bytes before authentication and parsing so the decoded scope cannot diverge from the pinned content. No independent approval or production incident is inferred.

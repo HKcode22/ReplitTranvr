@@ -426,3 +426,9 @@ test("F048: PRE reference enumerates its own descriptors only once",async()=>{
  const out=await preserveReviewedPreOnce(candidate,ports().port);
  assert.equal(out.status,"PRE_FRAGMENT_VERIFIED");assert.equal(enumerations,1);
 });
+
+test("Feature policy decodes private bytes despite overridden Buffer methods",()=>{
+ const {bytes,p}=profile(),pin=hash(bytes);
+ bytes.toString=()=>{throw Error("CALLER_DECODE")};bytes.valueOf=()=>{throw Error("CALLER_COPY")};
+ assert.deepEqual(loadFeaturePolicy(bytes,pin),p);
+});
