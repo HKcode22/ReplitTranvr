@@ -377,3 +377,42 @@ test("F026/F048: immutable PRE reference excludes nested source metadata before 
  }
  assert.equal(reviews,1);assert.equal(writes,1);
 });
+
+test("F026/F048/W065: lost PRE commit ACK can verify only prebound exact packet, without another write",async()=>{
+ const f=ports(),prebound={...ref,packetId:id};let writes=0,reads=0;
+ const recovered=await preserveReviewedPreOnce(prebound,{
+  ...f.port,
+  commitReviewedPreOnce:async()=>{writes++;throw Error("lost acknowledgement")},
+  readIndependentPre:async(_scope,packetId)=>{reads++;assert.equal(packetId,id);
+   return {status:"VERIFIED_COMMIT",packetId,packet:f.packet}}
+ });
+ assert.equal(recovered.status,"PRE_FRAGMENT_VERIFIED");
+ assert.equal(recovered.verified,true);
+ assert.equal(recovered.commitAcknowledged,false);
+ assert.equal(recovered.recoveredAfterUnknownCommit,true);
+ assert.equal(recovered.labelQualified,false);
+ assert.deepEqual([writes,reads],[1,1]);
+ for(const reply of [null,{status:"VERIFIED_COMMIT",packetId:id,
+  packet:{...f.packet,qualityMask:77}}]){
+  const out=await preserveReviewedPreOnce(prebound,{
+   ...f.port,
+   commitReviewedPreOnce:async()=>{writes++;throw Error("lost acknowledgement")},
+   readIndependentPre:async()=>{reads++;return reply}
+  });
+  assert.equal(out.status,"PRE_COMMIT_UNKNOWN_NO_REPLAY");
+  assert.equal(out.verified,false);
+ }
+ const unknownIdentity=await preserveReviewedPreOnce(ref,{
+  ...f.port,
+  commitReviewedPreOnce:async()=>{writes++;throw Error("lost acknowledgement")},
+  readIndependentPre:async()=>{reads++;return {status:"VERIFIED_COMMIT",packetId:id,packet:f.packet}}
+ });
+ assert.equal(unknownIdentity.status,"PRE_COMMIT_UNKNOWN_NO_REPLAY");
+ assert.deepEqual([writes,reads],[4,3]);
+ const mismatchedAck=await preserveReviewedPreOnce(prebound,{
+  ...f.port,commitReviewedPreOnce:async()=>({status:"COMMITTED",
+   packetId:"22345678-1234-4234-9234-123456789abc"}),
+  readIndependentPre:async()=>{throw Error("mismatched ACK cannot verify")}
+ });
+ assert.equal(mismatchedAck.status,"PRE_COMMIT_UNKNOWN_NO_REPLAY");
+});

@@ -211,10 +211,22 @@ export async function preserveReviewedPreOnce(ref,port){
   expectedCanonical=canonical(expected);
  }catch{return {status:"PRE_REVIEW_INVALID",verified:false}}
  let ack;
- try{ack=await port.commitReviewedPreOnce(ref)}catch{return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+ try{ack=await port.commitReviewedPreOnce(ref)}catch{
+  // Only an already reviewed, exact packet identity permits read-only
+  // recovery after a lost COMMIT ACK. No new identity can be inferred and
+  // the irreversible PRE writer must never be called a second time.
+  if(!uuid.test(ref.packetId??""))
+   return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+  const recovered=await verifyCommittedPre(ref,port,ref.packetId,expectedCanonical);
+  return recovered.verified?
+   {...recovered,commitAcknowledged:false,recoveredAfterUnknownCommit:true}:
+   {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ }
  const ackView=snapshotMutationAck(ack);
  if(holds.has(ackView?.status))return {status:ackView.status,verified:false};
- if(ackView?.status!=="COMMITTED"||!uuid.test(ackView.packetId??""))return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ if(ackView?.status!=="COMMITTED"||!uuid.test(ackView.packetId??"")||
+    ref.packetId!==undefined&&ref.packetId!==null&&ref.packetId!==ackView.packetId)
+  return {status:"PRE_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
  return verifyCommittedPre(ref,port,ackView.packetId,expectedCanonical);
 }
 async function verifyCommittedPre(ref,port,packetId,expectedCanonical){
