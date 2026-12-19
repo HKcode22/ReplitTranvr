@@ -1271,3 +1271,7 @@ Run 50480877838 passed all four jobs at 7279c340. I367/T364 adds signed-calendar
 ### December 19 Pacific — W169/H169
 
 Verify I368/T365 using native disposable PostgreSQL readback and bounded per-horizon aggregation regressions. Run 50481713047 covers the prior signed-calendar and scoped-catalog candidate; successor exact-head checks remain required. No production capacity or source rights are certified.
+
+### December 19 Pacific — W170/H170
+
+Run 50481958259 passed all four jobs at f3ee681b. Verify I369/T366 on the successor in the four offline jobs. The disposable readback is not evidence of production capacity or authorization.

@@ -157,13 +157,14 @@ try{
   // scratch row, and each signed roster excludes previously committed pins.
   const committedClaims=[],consumed=new Set();
   for(const lanes of [1,2,4,8,16]){
-   const samples=[],margins=[];
+   const samples=[],margins=[],readbacks=[],readbackMargins=[];
    for(let wave=0;wave<5;wave++){
     const roster=allPins.filter(pin=>!consumed.has(pin)).slice(-96);
     assert.equal(roster.length,96);
     const active=clients.slice(0,lanes);
     const settled=await Promise.allSettled(active.map(async(c,i)=>{
      const start=performance.now();
+     let committed=false;
      try{
       await c.query("BEGIN");
       await c.query("SET LOCAL statement_timeout='10s'");
@@ -172,20 +173,44 @@ try{
       assert.equal(rows.length,1);assert.equal(rows[0].state,"CLAIMED");
       assert.ok(roster.includes(rows[0].packet_sha256));
       await c.query("COMMIT");
-      return {pin:rows[0].packet_sha256,ms:performance.now()-start,
-       margin:new Date(rows[0].prediction_cutoff_utc).getTime()-Date.now()};
-     }catch(error){await c.query("ROLLBACK").catch(()=>{});throw error}
+      committed=true;
+      const commitMs=performance.now()-start,commitMargin=rows[0].prediction_cutoff_utc.getTime()-Date.now(),
+       readStart=performance.now();
+      // A different pool observes the exact committed claim. Include reader
+      // pool wait and transaction time; the two-connection fixture reader
+      // is deliberately reported separately from the writer lane count.
+      const reader=await admin.connect();
+      let observed,readerReusable=false,rollbackAttempted=false;
+      try{
+       await reader.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+       const found=await reader.query("SELECT state,lease_owner,packet_sha256,prediction_cutoff_utc,clock_timestamp() AS observed FROM "+table+" WHERE task_id=$1::bigint AND packet_sha256=$2",
+        [rows[0].task_id,rows[0].packet_sha256]);
+       assert.equal(found.rowCount,1);observed=found.rows[0];
+       assert.equal(observed.state,"CLAIMED");assert.equal(observed.lease_owner,"ci-committed-"+i);
+       assert.equal(observed.packet_sha256,rows[0].packet_sha256);
+       rollbackAttempted=true;await reader.query("ROLLBACK");readerReusable=true;
+      }catch(error){
+       if(!rollbackAttempted){try{await reader.query("ROLLBACK");readerReusable=true}catch{}}
+       throw error;
+      }finally{reader.release(!readerReusable)}
+      return {pin:rows[0].packet_sha256,ms:commitMs,readbackMs:performance.now()-readStart,
+       margin:commitMargin,readbackMargin:observed.prediction_cutoff_utc.getTime()-observed.observed.getTime()};
+     }catch(error){if(!committed)await c.query("ROLLBACK").catch(()=>{});throw error}
     }));
     const failure=settled.find(x=>x.status==="rejected");
     if(failure)throw failure.reason;
     for(const {value:x} of settled){
      assert.ok(!consumed.has(x.pin));assert.ok(x.margin>2000);
      consumed.add(x.pin);samples.push(x.ms);margins.push(x.margin);
+     assert.ok(x.readbackMargin>2000);
+     readbacks.push(x.readbackMs);readbackMargins.push(x.readbackMargin);
     }
    }
    committedClaims.push({lanes,waves:5,samples:samples.length,
     commitP95Ms:percentile(samples,.95),commitP99Ms:percentile(samples,.99),
-    minimumCutoffMarginMs:Math.min(...margins)});
+    minimumCutoffMarginMs:Math.min(...margins),
+    independentReadbackP95Ms:percentile(readbacks,.95),independentReadbackP99Ms:percentile(readbacks,.99),
+    minimumReadbackCutoffMarginMs:Math.min(...readbackMargins)});
   }
   const claimedCount=(await admin.query("SELECT count(*)::int n FROM "+table+" WHERE state='CLAIMED'")).rows[0].n;
   assert.equal(claimedCount,consumed.size);assert.equal(claimedCount,155);

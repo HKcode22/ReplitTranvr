@@ -2477,3 +2477,7 @@ Authenticate and decode private copies of the signed daily policy and each calen
 ### December 19 Pacific — I368/T365
 
 Report the minimum remaining cutoff and source-expiry margins from the independently observed committed PRE snapshot, separately for each horizon. Aggregate only verified samples; absent or invalid measurements remain unknown.
+
+### December 19 Pacific — I369/T366
+
+Measure independent postcommit readback latency and database-clock cutoff margins for each disposable signed-roster claim lane. Verify claim state, owner and packet identity through a separate read-only pool.

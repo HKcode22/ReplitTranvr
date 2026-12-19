@@ -26,16 +26,19 @@ export function formatCommittedClaimSummary(results){
  const seen=new Set();
  const rows=results.map(r=>{
   if(!r||!lanes.has(r.lanes)||r.waves!==5||r.samples!==5*r.lanes||
-   ![r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs].every(number)||
-   r.commitP99Ms<r.commitP95Ms)throw Error("UV022_COMMIT_REPORT_ROW");
+   ![r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs,r.independentReadbackP95Ms,
+    r.independentReadbackP99Ms,r.minimumReadbackCutoffMarginMs].every(number)||
+   r.commitP99Ms<r.commitP95Ms||r.independentReadbackP99Ms<r.independentReadbackP95Ms||
+   r.minimumReadbackCutoffMarginMs<=0)throw Error("UV022_COMMIT_REPORT_ROW");
   if(seen.has(r.lanes))throw Error("UV022_COMMIT_REPORT_DUPLICATE");
   seen.add(r.lanes);
-  return "| "+[r.lanes,r.samples,r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs].join(" | ")+" |";
+  return "| "+[r.lanes,r.samples,r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs,
+   r.independentReadbackP95Ms,r.independentReadbackP99Ms,r.minimumReadbackCutoffMarginMs].join(" | ")+" |";
  });
  return ["### Signed-roster committed claims", "",
-  "Disposable PG16, 500 initial ready tasks, five waves per lane count. Timings include transaction COMMIT. These claim timings exclude Stage14 writer commits and do not establish production capacity.", "",
-  "| Lanes | Samples | Commit p95 ms | Commit p99 ms | Min cutoff margin ms |",
-  "|---:|---:|---:|---:|---:|",...rows,""].join("\n");
+  "Disposable PG16, 500 initial ready tasks, five waves per lane count. Claim timings include COMMIT. Independent readback uses a separate two-connection fixture pool and includes pool wait. These timings exclude Stage14 writer commits and do not establish production capacity.", "",
+  "| Lanes | Samples | Commit p95 ms | Commit p99 ms | Min cutoff margin ms | Readback p95 ms | Readback p99 ms | Min readback cutoff margin ms |",
+  "|---:|---:|---:|---:|---:|---:|---:|---:|",...rows,""].join("\n");
 }
 
 // One native Stage14 write/commit and independent readback. This is a

@@ -1306,3 +1306,7 @@ A calendar Buffer could override decoding after its hash was checked, and an arr
 ### December 19 Pacific — I368/T365
 
 A single disposable timing sample does not describe actual bounded worker cutoff margin across T24, T6 and T90. Use the existing independent database readback clock and preserve horizon-specific minima. This is operational evidence, not a change to cutoffs or scientific approval.
+
+### December 19 Pacific — I369/T366
+
+Commit latency alone cannot show when an independent reader sees the exact claim. Measure the separate reader and its pool wait, and keep the synthetic claim benchmark distinct from Stage14 writer and production capacity evidence.

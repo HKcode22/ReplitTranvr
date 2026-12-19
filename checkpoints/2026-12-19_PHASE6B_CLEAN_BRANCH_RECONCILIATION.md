@@ -227,3 +227,7 @@ The existing catalog auditor now supports a read-only scope for a single runtime
 ## PRE cutoff and expiry margins by horizon
 
 I368/T365 reports minimum postcommit readback margins against the immutable cutoff and source expiry separately for each horizon. The database observation clock supplies the measurement. Unknown samples remain unknown. A native PG16 fixture and local aggregation tests cover the result. These metrics do not establish production capacity or change admission. Exact-head CI is pending.
+
+## Disposable signed-roster independent claim readback
+
+Run [50481958259](https://github.com/HKcode22/ReplitTranvr/actions/runs/50481958259) passed all four jobs at f3ee681be539f4014486e2b573cacdea1a6d9e24. I369/T366 adds an independent read-only postcommit check of exact claim state, owner and packet pin to the existing disposable PG16 lane probe. It reports readback p95/p99 and minimum database-clock cutoff margin separately from commit latency. The fixture includes reader pool wait. This is not a full concurrent Stage14 writer benchmark or production capacity evidence. Successor hosted verification remains required.
