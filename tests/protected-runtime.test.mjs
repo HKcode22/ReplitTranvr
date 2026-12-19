@@ -29,6 +29,20 @@ test("S019: a verified individual publication cannot conceal an unrelated reject
  const out=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1,unverified:0,rejected:0}),signal,limit:4})();
  assert.equal(out.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
  assert.equal(out.published,1);assert.equal(out.unverified,1);
+ // An issuer reporting a COMPLETE sweep may still undercount unsiged
+ // members. The reviewer cannot turn one published proof into two.
+ const inconsistent=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:2,
+  issued:1,unverified:0,rejected:0},"privateProofs",{value:issue.privateProofs});
+ let issuedCalls=0;
+ const partial=await createProtectedPreReviewPublicationTick({
+  issue:async()=>inconsistent,publish:async()=>{issuedCalls++;return {
+   status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1};},
+  signal,limit:4
+ })();
+ assert.equal(partial.status,"PRE_REVIEW_PUBLICATION_PARTIAL");
+ assert.equal(partial.selected,2);assert.equal(partial.issued,1);
+ assert.equal(partial.unverified,1);assert.equal(partial.published,1);
+ assert.equal(issuedCalls,1,"publish each reviewed proof once");
  const noPublish=async()=>{throw Error("NO_PUBLICATION_FOR_HELD_PEERS")};
  const zeroIssued=await createProtectedPreReviewPublicationTick({
   issue:async()=>({status:"PRE_REVIEW_SWEEP_PARTIAL",selected:2,issued:0,unverified:2,rejected:0}),
