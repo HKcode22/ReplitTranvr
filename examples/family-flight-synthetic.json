@@ -1,0 +1,9 @@
+{
+  "FlightDate": "2024-03-12",
+  "Reporting_Airline": "AA",
+  "Flight_Number_Reporting_Airline": "1234",
+  "Origin": "STL",
+  "Dest": "BOS",
+  "CRSDepTime": "0615",
+  "Distance": "1031"
+}

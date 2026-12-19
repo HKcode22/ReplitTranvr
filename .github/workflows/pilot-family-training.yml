@@ -56,6 +56,15 @@ jobs:
             }
             console.log("REAL_BTS_FAMILY_RESEARCH_TRAINED_NO_LIVE_PROMOTION");
           '
+      - name: Verify executable fitted research model scoring with synthetic anonymous schedule
+        run: |
+          node scripts/score-family-research.mjs             pilot-artifacts/family-research/family-models.json             pilot-artifacts-family-summary.json             examples/family-flight-synthetic.json > pilot-artifacts/family-research/synthetic-score.json
+          node -e '
+            const fs=require("fs"),s=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/synthetic-score.json"));
+            if(s.customerReady!==false||s.liveForecast!==false||s.artifactSha256?.length!==64||
+              !["HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED","ABSTAIN_TRAINING_SUPPORT"].includes(s.status))process.exit(1);
+            console.log("TRAINED_RESEARCH_HEADS_NODE_SCORING_PASS "+s.status);
+          '
       - name: Publish scientific summary to run (no source rows or passenger data)
         run: |
           {
