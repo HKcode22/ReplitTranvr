@@ -1,0 +1,81 @@
+name: Pilot — genuine seasonal six-model research-only historical scoring proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-seasonal-research-score.yml'
+      - 'scripts/score_seasonal_research.py'
+      - 'scripts/test_score_seasonal_research.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  six-authentic-fitted-weights-historical-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile authentic seasonal model scorer and refusal tests
+        run: python3 -m py_compile scripts/score_seasonal_research.py scripts/test_score_seasonal_research.py
+      - name: Existing pinned research ML dependencies only
+        run: python3 -m pip install -r scripts/requirements-research.txt
+      - name: Refuse forged model metadata, April, live dates, PNR and post-outcome fields
+        run: PYTHONPATH=scripts python3 -m unittest discover -s scripts -p 'test_score_seasonal_research.py' -v
+      - name: Download six genuine previously fitted 2023-season CatBoost model files
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/seasonal pilot-artifacts/scoring
+          gh run download 50482298739 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-2023-seasons-six-head-matched-march -D pilot-artifacts/seasonal
+      - name: Supply fictional March 2024 historical schedule only
+        run: |
+          cat > pilot-artifacts/scoring/fictional-march.json <<'JSON'
+          {
+            "FlightDate":"2024-03-12",
+            "Reporting_Airline":"AA",
+            "Flight_Number_Reporting_Airline":"1234",
+            "Origin":"STL","Dest":"BOS",
+            "CRSDepTime":"0615","Distance":"1031"
+          }
+          JSON
+      - name: Verify ALL six CBM source pins, score, nest conditional risk and refuse release
+        run: |
+          python3 scripts/score_seasonal_research.py \
+            pilot-artifacts/seasonal pilot-artifacts/scoring/fictional-march.json \
+            > pilot-artifacts/scoring/historical-research-score.json
+          python - <<'PY'
+          import json,math
+          from pathlib import Path
+          j=json.loads(Path('pilot-artifacts/scoring/historical-research-score.json').read_text())
+          assert j['status']=='SIX_FITTED_SEASONAL_CATBOOST_RESEARCH_ONLY_NOT_ADMITTED'
+          assert len(j['modelSha256'])==len(j['scores'])==6
+          assert j['customerReady'] is False and j['automaticPromotionAllowed'] is False
+          assert j['April2024ProtectedOutcomesRead'] is False
+          assert j['familySpecificSupportVerified'] is False
+          assert j['liveFlightForecast'] is False
+          assert j['independentAsOfTMinusQualified'] is False
+          t=[j['conditionalOperatedThresholdsMonotone'][k] for k in ('15','30','60','120')]
+          assert all(t[i]>=t[i+1] for i in range(3))
+          c=j['scores']['cancellation']
+          assert math.isclose(j['coherentComposedMaterialProbability'],c+(1-c)*t[2],abs_tol=1e-10)
+          print('REAL_SIX_2023_SEASON_CBMS_SCORED_ONLY_RETROSPECTIVE_NO_RELEASE')
+          PY
+      - name: Add source/score caveats to GitHub Actions summary
+        run: |
+          {
+            echo '## Six real 2023-season CatBoost models SHA-reloaded and scored on a fictional March2024 schedule'
+            echo 'This is NOT a 2026 flight forecast, genuine T-minus source snapshot, calibrated customer model or live alert.'
+            cat pilot-artifacts/scoring/historical-research-score.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-seasonal-six-real-cbms-research-only-scoring
+          path: pilot-artifacts/scoring/historical-research-score.json
+          retention-days: 30
+          if-no-files-found: error
