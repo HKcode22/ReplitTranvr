@@ -129,3 +129,21 @@ test("F029 I312/T309: foreign unqualified physical proxy cannot veto lawful T6",
  assert.equal(meaningful.primary.candidateDelayMinutes,null);
  assert.equal(meaningful.status,"OPERATING_LEG_IDENTITY_CONFLICT");
 });
+
+test("F029/F042: malformed optional physical horizon cannot execute an array getter or erase T-6",()=>{
+ const selected=sample(600000),peers=[selected,sample()];
+ let getterCalls=0,iteratorCalls=0;
+ Object.defineProperty(peers,"1",{enumerable:true,configurable:true,get(){
+  getterCalls++;throw Error("malformed optional physical source");
+ }});
+ Object.defineProperty(peers,Symbol.iterator,{value(){iteratorCalls++;throw Error("unreviewed iterable");}});
+ const result=reconcileGateOutHorizonCandidates(peers);
+ assert.equal(getterCalls,0);
+ assert.equal(iteratorCalls,0);
+ assert.equal(result.observed,2);
+ assert.equal(result.reviewed,1);
+ assert.equal(result.rejected,1);
+ assert.equal(result.primary.candidateDelayMinutes,10);
+ assert.equal(result.update.status,"NOT_OBSERVED");
+ assert.equal(result.authorizedTrainingLabels,0);
+});
