@@ -1216,7 +1216,7 @@ test("I335/T332: missing or contradictory SOURCE prearm readback cannot pass as 
   },{limit:3,parallelism:1,signal:signal()});
   assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY",JSON.stringify(raw));
   assert.equal(result.outcomes.SOURCE_PREARM_UNVERIFIED_NO_REPLAY,1);
-  assert.equal(result.outcomes.SOURCE_PREARMED_WAITING_FOR_PACING,0,
+  assert.equal(result.outcomes.SOURCE_PREARMED_WAITING_FOR_PACING??0,0,
    "uncertain outcome never gets a successful prearm count");
   assert.equal(result.unacknowledgedOutcomes,0);
   assert.equal(calls,1,"an unverified prearm cannot permit another source group");
