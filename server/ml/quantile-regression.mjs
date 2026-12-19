@@ -132,7 +132,7 @@ export function evaluateOperatedQuantileRegression(model,development,empirical){
   for(const k of KEYS){
    losses.regression[k]+=pinball(row.minutes,predicted[k],TAUS[k]);
    losses.trainOnlyEmpiricalReference[k]+=pinball(row.minutes,ref[k],TAUS[k]);
-   cdf[k]+=Number(row.minutes<=predicted.quantiles[k]);
+   cdf[k]+=Number(row.minutes<=predicted[k]);
   }
  }
  const scaled=values=>Object.fromEntries(KEYS.map(k=>[k,values[k]/accepted.length]));
