@@ -207,3 +207,5 @@ December 19 I373/T370: compare the existing source-aware coordinator with concur
 December 19 I374/T371: verify the cross-process source fence with native Stage14 claims and readback at each disposable ready density.
 
 December 19 I375/T372: verify native claim-before-fence ordering and a busy claimed task without WRITE_STARTED.
+
+2026-12-19 refresh canonical registers/checkpoint for exact head 2f3707be and run four independent offline jobs once on the resulting exact branch head.
