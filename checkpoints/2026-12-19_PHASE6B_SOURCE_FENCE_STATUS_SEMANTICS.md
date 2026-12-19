@@ -6,7 +6,7 @@ Scope: `phase6b/uv022-clean-restart`. This checkpoint records one offline engine
 
 At starting remote head `c5ca6bfb8bd3691ce31c5bb4c4b5460374de55cb`, I376/T373 corrected a shared PostgreSQL source-fence result. It now says that contention prevented callback execution, without claiming whether the task has a lease. T24 still fences before claim; T6/T90 still claim first and report a claimed-but-unstarted task when a source is busy. No callback, Stage14 write, retry, lease/order change, source identity, authorization, or production behavior was added.
 
-Code commit: `ddcbf6d665aa65e82f4c3f7970f086926866683f` (`Report source fence contention before callback`). Exact-head hosted CI has not yet been run for the documentation-and-triggered candidate.
+Code commit: `ddcbf6d665aa65e82f4c3f7970f086926866683f` (`Report source fence contention before callback`). Exact head `fc7f9263ce7d48ac118638c75883ed26a2db7303` passed all four hosted jobs in [run 50492956166](https://github.com/HKcode22/ReplitTranvr/actions/runs/50492956166). This checkpoint/register refresh will trigger a second exact-head batch.
 
 ## Verification completed locally
 
