@@ -1,3 +1,6 @@
+## Actual owner HTTP proof and UI-only legacy workflow
+The owner's localhost port 8800 check is **PILOT_PREVIEW_PASS**; the separate selected Replit **Start application** task still runs missing tsx. [Replit UI workflow correction](../docs/REPLIT_RUN_WORKFLOW.md) and the [C06 checkpoint](CHECKPOINTS.md) distinguish these. [Prospective horizon recorder](../docs/PROSPECTIVE_HORIZON_CAPTURE.md) is implemented as research-only local event capture, not as a newly validated model.
+
 ## Updated default Replit Preview
 The pilot .replit now selects the Node historical model on **8800** with external port 80. The CLI and independent checker both default to 8800. [Exact-default real-model CI 50464348583](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464348583) passed; the owner's actual browser UI remains unverified. Preserve the platform-changed tracked .replit before syncing by following [PORT_8799_RECOVERY.md](../docs/PORT_8799_RECOVERY.md). Neither main nor hamza-live is changed.
 

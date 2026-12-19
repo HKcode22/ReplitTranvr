@@ -25,7 +25,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | F015 | VERIFIED | Owner preserved original untracked .replit, fast-forwarded to f0fda808, passed 37 local tests and generated 84-tier checkpoint. New active port conflict is tracked in F016. | W006 H010 I019 T016 C010 |
 
-| F016 | OPEN | Owner Replit 8799 already occupied; new Node demo EADDRINUSE, /healthz 404 from unidentified listener; Replit node tools modified tracked .replit. Browser preview not verified. | W007 H011 I020 T017 C010 |
+| F016 | IN_PROGRESS | Original 8799 collision bypassed by registered Node 8800 default; owner localhost PILOT_PREVIEW_PASS and actual 44-test checkout proven. Separate selected Replit Run task still attempts legacy tsx; browser Preview unconfirmed. | W007 H011 I020 T017 C010 |
+
+| F017 | OPEN | Real prospective T−24/T−6/T−90 source-issued receipts, independent schedule history, assignment and POST labels absent; only real manual capture timestamps recorded. | H012 I024 T019 C012 |
 
 ## Tier W
 
@@ -61,7 +63,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | H010 | VERIFIED | Backup and branch-guarded fast-forward proved in owner Replit shell; 37/37 tests and local checkpoint passed. Browser route separate F016. | F015 I019 T016 |
 
-| H011 | IN_PROGRESS | Read-only loopback port classification, safe 8800 alternate and tracked-config backup/stash; actual owner browser Preview still needs verification. | F016 I020 T017 |
+| H011 | VERIFIED | Registered model 8800 Node process and local HTTP preview check confirmed in owner's shell; only legacy Run selector/browser remains open. | F016 I020 T017 |
+
+| H012 | IN_PROGRESS | Small actual-now anonymous schedule capture design with independent window candidates; source issue/receipt qualification and operational labels still missing. | F017 I024 T019 |
 
 ## Tier I
 
@@ -100,6 +104,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I022 | VERIFIED | Three-family research probability, nesting and quantile contract with explicit missing abstention; offline CI 50463953654. | C003 T018 |
 | I023 | VERIFIED | Public /research scoreboard of real CPU training, negative ablations and unpromoted models; preview CI 50464049826 passed. | C001 T017 |
 
+| I024 | VERIFIED | Append-only local private prospective manual schedule recorder implemented without source backdating, PII, provider calls, database or task scheduler; offline CI 50464991146. | H012 T019 C012 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -132,6 +138,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T017 | VERIFIED | Actual model served on both 8799 and 8800 via GitHub CI 50464049826, with /research, scoring and agency preview; Replit browser remains open. | I020 F016 C010 |
 | T018 | VERIFIED | Booking privacy regressions 50463894179 and three-family contract fixtures 50463953654 passed; not prospective prediction acceptance. | I021 I022 C003 |
 
+| T019 | VERIFIED | Tests distinguish T24/T6/T90 capture proximity, enforce system-clock UTC, reject PII/post-departure/invalid dates and symlink output. CI 50464991146. | I024 F017 |
+
 ## Tier C
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -147,9 +155,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | C009 | IN_PROGRESS | Operator-private scheduled-leg intake and separate public synthetic agency preview; no mailbox, real partner email mapping or production hosted dashboard. | I016 F014 T014 |
 
-| C010 | IN_PROGRESS | Pilot preview server Node-only, anonymous historic model and separate synthetic agency page, with no production Replit publishing or main/UV022 changes. | F015 H010 I019 |
+| C010 | VERIFIED | Node historical model serving /, /agency-preview, /research and /score over localhost 8800 verified in owner's shell and CI; browser-selected legacy tsx workflow still open F016. | F016 H011 I019 |
 
 | C011 | VERIFIED | Source-linked research scoreboard and coherent three-family output contract, without serving unpromoted models or fake T-minus data. | I022 I023 T018 |
+
+| C012 | IN_PROGRESS | Real-time operator-entered schedule evidence is now durably local/ignored, but not independently authenticated and not a real T−6 model feature. | F017 I024 T019 |
 
 ## Tier S
 
@@ -165,3 +175,4 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | S007 | VERIFIED | Reused only agency-dashboard visual patterns from main; excluded old auth, GDS, PII and mixed legacy server; public anonymous demo isolated from private trip index. | I016 C009 |
 | S008 | VERIFIED | Node-only tracked pilot Replit config tested in 50462972857; recovery preserves local legacy config without adding tsx; owner Run selection still open. | F015 I019 |
 | S009 | VERIFIED | Use read-only port diagnosis and independently tested 8800 rather than kill an unidentified Replit listener or change hamza-live. | F016 I020 |
+| S010 | VERIFIED | Manual prospective research recorder reuses Node and ignored private storage; no new scheduler, paid data provider, GDS, database or live actor role. | I024 C012 |

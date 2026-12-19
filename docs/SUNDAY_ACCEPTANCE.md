@@ -1,3 +1,6 @@
+## Immediate Replit UI clarification
+Owner's current localhost model/scores/agency UI are verified by `PILOT_PREVIEW_PASS` on 8800. Replit's separate saved **Start application** workflow still tries absent `tsx`. This is not solved by Git, another port change, or installing tsx. Use the Run dropdown **Run Replit App** (official Replit Workflows documentation); the actual browser Preview remains unverified until that selection is made. See [REPLIT_RUN_WORKFLOW.md](REPLIT_RUN_WORKFLOW.md).
+
 ## Current Dec 19 owner evidence and alternate-port plan
 Original pilot update is done (37/37 local tests, 84 tiers). Port 8799 is occupied by an unidentified listener; do not terminate it. Strict current health on 8799 was 404. The latest code supports a read-only port diagnostic, a tested alternate 8800 runner, and a source-linked /research page for the actual completed ML algorithms. Two-port registered-model CI 50464049826 PASSED. Replit's tracked config was modified by platform Node-tool setup and needs guarded backup/stash before the next fast-forward. [Current guide](PORT_8799_RECOVERY.md). Browser Preview remains unverified, actual TravelPlex mailbox and credential intake blocked.
 
