@@ -1,0 +1,46 @@
+# Phase 6B and 5B clean-branch reconciliation
+
+Scope is `phase6b/uv022-clean-restart`. The governing authority remains
+[CURRENT_GOVERNANCE](../CURRENT_GOVERNANCE/README.md), particularly the
+[precedence crosswalk](../CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md),
+Phase 5B/6B, C+D, Amendment E and Packet A/B. Phase 7B acceptance is
+downstream of lawful preserved and qualified evidence.
+
+## Overlay reconciliation
+
+The prior review overlay `904e255b972167b960690ff61578ba415722a642` and
+the complete-main tree generated from clean candidate
+`f27e7f44b948a11a3d22e2d565f24c35a84df8a8` both have tree
+`3bfc86d06a6dc9e8718c84cdcaa6ef3f92b28536`. The overlay is generated
+by the clean branch's integration script using pinned original-main
+predecessors. The entire review tree was deliberately not merged over
+the clean tree. This preserves the clean branch and its governing hub.
+No other branch was changed.
+
+## Remaining work
+
+| Area | Built and tested offline | Remaining evidence or work |
+| --- | --- | --- |
+| SOURCE and budget | Exact one-original protected child, signed admission, reservation, custody and no-replay adapters | Owner-controlled adoption, current signed rights/day/budget/STOP and actual provider/readback receipts |
+| PREPARE and C+D | Durable roster, bounded workers, source fencing, independently scheduled T24/T6/T90 | Installed restricted-role execution, actual cutoff timing and independently verified positive tasks |
+| Packet A and PRE | Temporary source custody, signed proofs, immutable snapshot, independent readback | Real authorized source originals, independent signers, scoped retention and timely actual PRE |
+| NOAA, ADS-B and history | Optional original-to-PRE compilers and missingness, source-specific checks | Genuine licensed, correctly linked, available-as-of evidence and independently verified store readback |
+| 16 features | Six FIDS, four NOAA, two ADS-B, four historical slots and native selection parity fixtures | Actual source-backed values and provenance, eligible coverage and missingness census |
+| POST and Packet B | Detached acquisition, recovery, review, settlement and derived-only storage contracts | Protected issuer/publisher adoption, real independent review, exact committed readback and lawful release |
+| Amendment E physical outcome | Same-leg candidate qualification and conflict handling | Genuine authenticated actual gate-out and original scheduled gate-out, independent identity and clock review |
+| Retention and roles | Restricted PG16 contracts and due-only expiry paths | Actual installed privileges, nonempty due deletion/readback, managed backup/PITR evidence |
+| Production automation | Additive complete-main staging, role-bound one-wake and operator preflight | Owner-controlled adoption on current main, actual scheduled receipts and matched prospective yield |
+| Phase 7B eligibility | Candidate inventory, split and parity checks | Independently accepted eligible labeled dataset after Phase 6B evidence exists |
+
+## Current engineering
+
+I339/T336 shares the exact modified-path list between staging and CI,
+supports system Bash 3.2, and adds six inherited native execution suites
+to complete-main CI. The six suites passed locally with 164 tests.
+A fresh system-Bash staging run reproduced the identical overlay tree.
+
+I340/T337 aborts unused ADS-B responses and prevents custody writes after
+STOP or timeout during acquisition. Focused ADS-B and NOAA tests passed.
+The latest prior hosted run passed four jobs. Verify the new exact head
+before marking it CI verified. No paid requests, production SQL,
+deployment, new provider, database or scheduler were used.

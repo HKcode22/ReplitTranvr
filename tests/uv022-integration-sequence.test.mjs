@@ -16,3 +16,22 @@ test("complete-main staging connects the same paths in the same order as offline
  assert.equal(new Set(expected).size,expected.length,"duplicate CI connection");
  assert.deepEqual(names(stageTail),expected);
 });
+
+test("complete-main modified paths have one shared, bounded source for staging and CI",()=>{
+ const {execFileSync}=process.getBuiltinModule("node:child_process");
+ const script="scripts/uv022-integration-plan.sh";
+ const paths=execFileSync("bash",[script,"--expected-modified-paths"],{encoding:"utf8"}).trim().split("\n");
+ assert.equal(paths.length,31);
+ assert.equal(new Set(paths).size,paths.length);
+ assert.ok(paths.every(p=>/^(?:\.github\/workflows|scripts|server\/lib\/disruption|tests)\/[A-Za-z0-9_.-]+$/.test(p)));
+ assert.ok(paths.includes("scripts/v39_phase6_private_current_t24_worker_v39.mjs"));
+ assert.ok(paths.includes("server/lib/disruption/phase7ContinuousGateOutTarget_v39.ts"));
+ const source=readFileSync(new URL("../"+script,import.meta.url),"utf8");
+ const stage=source.slice(source.lastIndexOf("ROOT=$(git rev-parse --show-toplevel)"));
+ assert.match(stage,/--expected-modified-paths/);
+ assert.doesNotMatch(stage,/\bmapfile\b[^\n]*<|\$\(realpath\s/);
+ if(existsSync(workflow)){
+  const ci=readFileSync(workflow,"utf8");
+  assert.match(ci,/uv022-integration-plan\.sh --expected-modified-paths/);
+ }
+});

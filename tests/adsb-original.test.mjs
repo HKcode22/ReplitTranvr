@@ -179,3 +179,43 @@ test("F048/S014: ADS-B original cannot execute post-COMMIT acknowledgment getter
  assert.equal(getterCalls,0);
  assert.deepEqual(calls,{get:1,write:1,read:1});
 });
+
+test("F048: ADS-B terminal responses and invalid bodies abort the consumed transport",async()=>{
+ for(const kind of ["204","429","oversized","invalid","stream","transport"]){
+  let transportSignal,gets=0,writes=0,reads=0;
+  const out=await createReviewedAdsbOriginalTick({...base(),maxBytes:1024,
+   requestImpl:async(_url,options)=>{
+    gets++;transportSignal=options.signal;
+    if(kind==="transport")throw Error("connection closed");
+    if(kind==="stream")return {status:200,body:new ReadableStream({start(c){c.error(Error("interrupted"))}})};
+    if(kind==="204")return new Response(null,{status:204});
+    if(kind==="429")return new Response("limited",{status:429});
+    return new Response(kind==="oversized"?"x".repeat(1025):"invalid JSON",{status:200});
+   },
+   persistExactOriginal:async()=>{writes++},readBackExactOriginal:async()=>{reads++}
+  })();
+  assert.equal(out.status,kind==="204"?"ADSB_HTTP_MISSING_NO_REPLAY":
+   kind==="429"?"ADSB_HTTP_FAILURE_NO_REPLAY":"ADSB_HTTP_UNKNOWN_NO_REPLAY");
+  assert.equal(transportSignal.aborted,true,kind);
+  assert.deepEqual([gets,writes,reads],[1,0,0]);
+ }
+});
+
+test("F048: ADS-B STOP after headers or during body prevents custody writes",async()=>{
+ for(const stage of ["headers","body"]){
+  const owner=new AbortController();let gets=0,writes=0,reads=0,transportSignal;
+  const out=await createReviewedAdsbOriginalTick({...base(),signal:owner.signal,
+   requestImpl:async(_url,options)=>{
+    gets++;transportSignal=options.signal;
+    if(stage==="headers"){owner.abort();return new Response(responseBytes(packet),{status:200})}
+    return {status:200,body:new ReadableStream({pull(c){
+     c.enqueue(responseBytes(packet));owner.abort();c.close();
+    }})};
+   },
+   persistExactOriginal:async()=>{writes++},readBackExactOriginal:async()=>{reads++}
+  })();
+  assert.equal(out.status,"ADSB_HTTP_UNKNOWN_NO_REPLAY");
+  assert.equal(out.httpStatus,200);assert.equal(transportSignal.aborted,true);
+  assert.deepEqual([gets,writes,reads],[1,0,0]);
+ }
+});

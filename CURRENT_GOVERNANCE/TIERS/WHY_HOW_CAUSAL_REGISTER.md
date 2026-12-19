@@ -1177,3 +1177,11 @@ Scientific nonnegotiables: no later-cutoff inversion, no automatic replay, no T2
 **Native source scope:** T24 knows the exact signed flight after fresh registry read, so its existing-PG source advisory fence can be acquired before V0092; BUSY is known preclaim and must be reported as *incomplete*, not success or unknown COMMIT. T6/T90 claims a flight task in V0092 before learning the exact claimed source; acquire the identical source GUID fence after claim but before WRITE_STARTED. BUSY is known `CLAIMED_NOT_STARTED`, recoverable by the original V0087 watchdog under frozen deadline/rights. No unapproved second queue, backend, worker, source or cutoffs.
 
 **Causal reporting correction:** Counting a per-shard HOLD and subtracting the number of *busy ticks* can hide a later actual uncertain write in the **same shard**. Track whether any single task tick has an unresolved/throw outcome. Only proofs of preflight-only or source-busy-before-WRITE_STARTED can avoid the uncertain label. Unknown commit, unsigned/changed sources, stale lease, source right denial, failure to independently read back, and shared STOP retain refusal. Native healthy unrelated members can progress in bounded existing microticks only when a same-tick positive verification disproves a no-progress loop. More production cross-run role and true cutoff timing proof remain open.
+
+### December 19 Pacific — W140/H140: ADS-B body cancellation
+
+The optional ADS-B original reader lacked the explicit abort and post-read STOP checks already used by NOAA. A terminal or rejected body could keep downloading, and an uncooperative transport could return valid bytes after STOP. I340/T337 adds transport abort on terminal and failure paths and checks the signal before custody. This is a reproduced software boundary, not proof of a past provider incident. No repeat request or new permission is introduced.
+
+### December 19 Pacific — W141/H141: staging and CI maintained separate path inventories
+
+The local integration script lacked the hosted modified-path census and used Bash 4 mapfile. I339/T336 shares the exact modified-path inventory between local staging and hosted CI and uses Bash 3.2-compatible path reading. A local staged tree reproduced the prior reviewed overlay exactly. This is integration evidence only.

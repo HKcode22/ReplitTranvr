@@ -3,6 +3,44 @@
 # in a new local detached worktree, with no push, DDL, startup or deployment.
 set -Eeuo pipefail
 set +x
+# Exact existing-main files changed by the reviewed connection steps.
+# Both local staging and hosted complete-main CI compare against this list.
+if [ "$#" -eq 1 ] && [ "$1" = "--expected-modified-paths" ]; then
+  cat <<'UV022_EXPECTED_MODIFIED_PATHS'
+.github/workflows/phase5-one-signed-day-source-child-dispatch.yml
+.github/workflows/phase5-primary-fids-expiry-no-provider.yml
+scripts/v39_phase5_cd_github_lease_watchdog_once_v39.ts
+scripts/v39_phase6_private_current_later_pre_schedule_v39.ts
+scripts/v39_phase6_private_current_t24_worker_v39.mjs
+scripts/v39_phase6_private_later_restartable_enrollment_v39.ts
+scripts/v39_phase7_expiry_github_v39.ts
+server/lib/disruption/historicalFeatureStore_v3.ts
+server/lib/disruption/phase5AmendmentEAsOfFeatureSelectionOffline_v39.ts
+server/lib/disruption/phase5AmendmentESignedSupplementalFeatures_v39.ts
+server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts
+server/lib/disruption/phase5CdGithubBoundedStage14Microburst_v39.ts
+server/lib/disruption/phase6NativePostSignedPublication_v39.mjs
+server/lib/disruption/phase7ConditionalScheduleSettlement_v39.ts
+server/lib/disruption/phase7ContinuousGateOutTarget_v39.ts
+server/lib/disruption/phase7PrivateSignedReviewTransport_v39.ts
+server/lib/disruption/phase7SignedPostConsumer_v39.ts
+server/lib/disruption/phase7SignedPostReview_v39.ts
+tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts
+tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts
+tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts
+tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts
+tests/phase6_conditional_schedule_producer_integration_v39.test.ts
+tests/phase6_native_post_real_publication_fixture_v39.ts
+tests/phase6_private_current_pre_scope_v39.test.ts
+tests/phase6_private_current_t24_worker_v39.test.mjs
+tests/phase6_standalone_t6_post_producer_v39.test.ts
+tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts
+tests/phase7_local_private_pre_handoff_v39.test.ts
+tests/phase7_post_scoped_group_v39.test.ts
+tests/phase7_private_signed_review_transport_v39.test.ts
+UV022_EXPECTED_MODIFIED_PATHS
+  exit 0
+fi
 # Wire only the two exact existing files on a disposable/staged full-main
 # tree. A changed predecessor requires review, not fuzzy patch application.
 if [ "$#" -eq 2 ] && [ "$1" = "--connect-source" ]; then
@@ -896,7 +934,13 @@ DEST=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$4")
 test ! -e "$DEST" && test ! -L "$DEST"
 ROOT=$(git rev-parse --show-toplevel)
 # Use the same reviewed additive allowlist as complete-main offline CI.
-mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations GOVERNANCE.md CURRENT_GOVERNANCE)
+# Read Git paths without mapfile, which is unavailable in macOS system Bash.
+# The reviewed allowlist below admits only repository paths without newlines.
+paths=()
+while IFS= read -r p; do
+  paths+=("$p")
+done < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations GOVERNANCE.md CURRENT_GOVERNANCE)
+SCRIPT_PATH=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
@@ -920,20 +964,28 @@ for p in "${added[@]}"; do
   test "$(git -C "$DEST" rev-parse ":$p")" = "$(git -C "$ROOT" rev-parse "$CANDIDATE:$p")"
 done
 test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
-bash "$(realpath -- "$0")" --connect-source "$DEST"
-bash "$(realpath -- "$0")" --connect-retention "$DEST"
-bash "$(realpath -- "$0")" --connect-prepare "$DEST"
-bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
-bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
-bash "$(realpath -- "$0")" --connect-native-t24-source-waves "$DEST"
-bash "$(realpath -- "$0")" --connect-stage14-lane-probe "$DEST"
-bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
-bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
-bash "$(realpath -- "$0")" --connect-native-post-index-readback "$DEST"
-bash "$(realpath -- "$0")" --connect-signed-archive-publication "$DEST"
-bash "$(realpath -- "$0")" --connect-pre-feature-selection "$DEST"
-bash "$(realpath -- "$0")" --connect-history-readback "$DEST"
-bash "$(realpath -- "$0")" --connect-physical-target "$DEST"
+bash "$SCRIPT_PATH" --connect-source "$DEST"
+bash "$SCRIPT_PATH" --connect-retention "$DEST"
+bash "$SCRIPT_PATH" --connect-prepare "$DEST"
+bash "$SCRIPT_PATH" --connect-watchdog "$DEST"
+bash "$SCRIPT_PATH" --connect-scheduled-pre "$DEST"
+bash "$SCRIPT_PATH" --connect-native-t24-source-waves "$DEST"
+bash "$SCRIPT_PATH" --connect-stage14-lane-probe "$DEST"
+bash "$SCRIPT_PATH" --connect-post-settlement "$DEST"
+bash "$SCRIPT_PATH" --connect-native-post-settlement "$DEST"
+bash "$SCRIPT_PATH" --connect-native-post-index-readback "$DEST"
+bash "$SCRIPT_PATH" --connect-signed-archive-publication "$DEST"
+bash "$SCRIPT_PATH" --connect-pre-feature-selection "$DEST"
+bash "$SCRIPT_PATH" --connect-history-readback "$DEST"
+bash "$SCRIPT_PATH" --connect-physical-target "$DEST"
+# Detect missing or unexpected edits to existing application files. Added
+# collector paths are checked separately against their reviewed Git blobs.
+expected=$(bash "$SCRIPT_PATH" --expected-modified-paths | LC_ALL=C sort)
+actual=$(git -C "$DEST" diff --cached --name-only --diff-filter=M | LC_ALL=C sort)
+if [ -z "$expected" ] || [ "$actual" != "$expected" ]; then
+  echo "COMPLETE_MAIN_MODIFIED_PATHS_MISMATCH" >&2
+  exit 2
+fi
 test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="

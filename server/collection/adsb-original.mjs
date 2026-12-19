@@ -103,8 +103,13 @@ export function createReviewedAdsbOriginalTick({
     );
     code=response?.status;
     need(Number.isSafeInteger(code)&&code>=100&&code<=599,"HTTP_STATUS");
-    if(code!==200)return report(code===204?"ADSB_HTTP_MISSING_NO_REPLAY":"ADSB_HTTP_FAILURE_NO_REPLAY",
+    if(code!==200){
+     // A terminal status never requires consuming the remaining response.
+     controller.abort();
+     return report(code===204?"ADSB_HTTP_MISSING_NO_REPLAY":"ADSB_HTTP_FAILURE_NO_REPLAY",
       {selected:1,processed:1,providerCalls:1,httpStatus:code,missing:code===204?1:0});
+    }
+    need(!controller.signal.aborted&&!signal.aborted,"HTTP_CANCELLED");
     need(typeof response.body?.getReader==="function","BODY");
     const reader=response.body.getReader(),chunks=[];let size=0;
     try{
@@ -127,8 +132,14 @@ export function createReviewedAdsbOriginalTick({
     // Do not create a physical label or substitute a different aircraft.
     need(payload.ac.every(a=>a.hex===plan.aircraftIcaoHex),"HEX_MISMATCH");
     empty=payload.ac.length===0;
+    // STOP or timeout can arrive after headers or during the final read.
+    // A completed body does not authorize a new custody write after either.
+    need(!controller.signal.aborted&&!signal.aborted,"HTTP_CANCELLED");
     fetchedAtUtc=new Date().toISOString();
    }catch{
+    // Stop any outstanding body download on malformed, oversized or failed
+    // responses. The admitted request remains consumed and is never replayed.
+    controller.abort();
     return report("ADSB_HTTP_UNKNOWN_NO_REPLAY",{selected:1,processed:1,providerCalls:1,
      ...(Number.isSafeInteger(code)?{httpStatus:code}:{})});
    }finally{clearTimeout(timer);signal.removeEventListener("abort",abort)}
