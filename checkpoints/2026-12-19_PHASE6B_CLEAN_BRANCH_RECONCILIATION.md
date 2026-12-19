@@ -217,3 +217,9 @@ read-only readback. Successor PG16 verification is required.
 ## Protected input byte custody
 
 I366/T363 snapshots the independently pinned role plan, production binding, timing and feature policies, and signed SOURCE registry and packet before hashing and decoding. Tests exercise overridden Buffer methods. Run 50480457405 passed all four jobs at d94a5ccb. Its single synthetic native PRE sample measured 17.09 ms in the write function, 0.47 ms commit and 9.32 ms independent readback. Production capacity remains unverified. The successor requires its own hosted verification.
+
+## Signed calendar and independent catalog checks
+
+Run [50480877838](https://github.com/HKcode22/ReplitTranvr/actions/runs/50480877838) passed all four jobs at 7279c340d35b40334968459802e66af40706bc0d. I367/T364 copies and authenticates the signed daily policy and all 31 day plans before decoding. Accessor-backed plan slots are refused. Tests cover T24 and later PRE calendar paths.
+
+The existing catalog auditor now supports a read-only scope for a single runtime lane, PRE horizon or scientific mode. Its disarmed child receives only that scope’s existing credentials. Available scope names are listed by the existing offline inventory. Missing unrelated roles do not veto the selected check. This is not production commissioning or permission to create roles. The local environment still lacks an independently reviewed role plan. Successor exact-head CI is pending.

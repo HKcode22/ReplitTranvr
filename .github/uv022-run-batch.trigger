@@ -189,3 +189,5 @@ December 19 I364/T361: verify FIDS frame and entity byte custody.
 December 19 I365/T362: verify actual native PRE timing after fixture correction.
 
 December 19 I366/T363: verify protected pinned input byte custody.
+
+December 19 I367/T364: verify signed calendar custody and scoped catalog checks.

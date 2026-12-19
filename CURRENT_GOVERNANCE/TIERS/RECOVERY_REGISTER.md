@@ -2469,3 +2469,7 @@ sample. Retain independent postcommit readback and database-clock margins.
 ### December 19 Pacific — I366/T363
 
 Parse protected role, production binding, timing and feature policies, and signed SOURCE registry and packet from bounded private byte copies. Hash and parse the same bytes. Regression tests cover caller-overridden Buffer methods.
+
+### December 19 Pacific — I367/T364
+
+Authenticate and decode private copies of the signed daily policy and each calendar day plan. Reject accessor-backed day slots before evaluating them. Add an existing-role, read-only catalog check scoped to one runtime lane, PRE horizon or scientific mode. Other roles cannot veto that check.

@@ -2,6 +2,7 @@
 // No new signing schema, role, DDL, network provider or paid authorization.
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
+import {copyBoundedSourceBytes} from "./receipt.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody,reconcileProductionDetachedPostCapture} from "./production.mjs";
@@ -397,6 +398,7 @@ const t24PacketPath=/^data-collection\/phase5\/frozen\/t24p_[A-Za-z0-9_-]{8,100}
 const t24ScopeKeys=["protocolSha256","externalContentUseReviewSha256"];
 const validT24Scope=x=>exact(x,t24ScopeKeys)&&t24ScopeKeys.every(k=>sha(x[k]));
 function compileT24Policy({policyBytes,policySha256,reviewerPublicKeyPem,prospectiveConditionalReview},t){
+ policyBytes=copyBoundedSourceBytes(policyBytes,35000);
  need(Buffer.isBuffer(policyBytes)&&sha(policySha256)&&hash(policyBytes)===policySha256,"T24_POLICY_PIN");
  const p=json(policyBytes,100,35000),v=p.nativeLaterReview,sc=v?.selectedTConfig,f=p.nativePreFeatureReview;
  need(p.schema==="v39.phase6.delegated-daily-source-review-policy.v1"&&p.delegatedDailyPacketProductionApproved===true&&p.approvedCodeSha===t.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===t[k])&&v?.approved===true&&v.nativeT24ReviewApproved===true&&v.independentT24WitnessProtocolReviewed===true&&v.reviewedWitnessOnlyRole==="phase5_fids_t24_witness_prod_20261107"&&[v.frameSha256,v.configSha256,v.laterReviewerFingerprintSha256,sc?.artifactHash,sc?.semanticsEvidenceSha256].every(sha)&&v.frameSha256===p.frameSha256&&v.configSha256===p.configSha256&&sc?.verifiedProviderNativeSchedule===true&&sc.milestone==="departure.scheduledTime.utc"&&typeof sc.version==="string"&&sc.version.length>0&&int(v.maximumPrivateRetentionHours,1,168)&&![t.dayReviewerFingerprintSha256,t.queryReviewerFingerprintSha256].includes(v.laterReviewerFingerprintSha256)&&f?.approved===true&&f.rightsSha256===t.rightsSha256&&sha(f.externalContentUseReviewSha256),"T24_POLICY_SCOPE");
@@ -537,12 +539,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  // The scheduled path uses the original reviewed 31-day policy and plans,
  // one real restricted clock, then one current signed day snapshot per wake.
  function compileLaterCalendar({policyBytes,policySha256,dayPlans},trust,offsets=laterOffsets){
+  policyBytes=copyBoundedSourceBytes(policyBytes,35000);
   need(sha(policySha256)&&Buffer.isBuffer(policyBytes)&&hash(policyBytes)===policySha256,"CALENDAR_POLICY_PIN");
   const p=json(policyBytes,100,35000);
   need(p.schema==="v39.phase6.delegated-daily-source-review-policy.v1"&&p.delegatedDailyPacketProductionApproved===true&&p.approvedCodeSha===trust.reviewedCodeSha&&["manifestSha256","calendarSha256","releaseSha256","rightsSha256"].every(k=>p[k]===trust[k])&&Array.isArray(p.dayPlanSha256s)&&p.dayPlanSha256s.length===31&&new Set(p.dayPlanSha256s.map(d=>d?.sha256)).size===31&&Array.isArray(dayPlans)&&dayPlans.length===31,"CALENDAR_POLICY_SCOPE");
   const validFrom=utc(p.validFromUtc),validUntil=utc(p.validUntilUtc);need(validFrom<validUntil,"CALENDAR_POLICY_WINDOW");
+  // A reviewed calendar binds each exact day plan. Do not execute an
+  // accessor-backed array slot or decode caller-controlled Buffer methods
+  // after checking the pin. Each plan is copied before both hash and parse.
+  need(Object.getPrototypeOf(dayPlans)===Array.prototype&&Reflect.ownKeys(dayPlans).length===32,"CALENDAR_DAY_PIN");
   const windows=p.dayPlanSha256s.map((d,i)=>{
-   const day=i+1,bytes=dayPlans[i];
+   const slot=Object.getOwnPropertyDescriptor(dayPlans,String(i));
+   const day=i+1,bytes=slot?.enumerable&&Object.hasOwn(slot,"value")?copyBoundedSourceBytes(slot.value,500000):null;
    need(d?.runDayIndex===day&&sha(d.sha256)&&Buffer.isBuffer(bytes)&&hash(bytes)===d.sha256,"CALENDAR_DAY_PIN");
    const plan=json(bytes,100,500000);
    need(plan.schema==="v39.phase6.reviewed-future-day-source-plan.v1"&&plan.runDayIndex===day&&Array.isArray(plan.templates)&&int(plan.templates.length,12,384)&&plan.templates.every(t=>t?.runDayIndex===day&&["T-24h","T-6h","T-90m"].includes(t.horizon)),"CALENDAR_DAY_SCOPE");

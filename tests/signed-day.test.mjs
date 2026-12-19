@@ -357,6 +357,14 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
   return [meta(review.logicalPath,"T24_PRE_DAY_REGISTRY",rb,wb,T-100),meta(filePath,"T24_PRE_PACKET",pb,null,T-200)];
  }
  const configInput={trust:sourceTrust,runDayIndex:day,scope,t24Policy};
+ // The pinned policy must be decoded from its own bytes, even if the
+ // transport Buffer has overridden methods.
+ const hostilePolicy=Buffer.from(policyBytes);
+ hostilePolicy.toString=()=>{throw Error("CALLER_DECODE")};
+ hostilePolicy.valueOf=()=>{throw Error("CALLER_COPY")};
+ const hostileFixture=fixture({head,packets:[s.registry,...stored()]});
+ const hostileResult=await readProductionSignedT24Roster({...configInput,pool:hostileFixture.pool,t24Policy:{...t24Policy,policyBytes:hostilePolicy}});
+ assert.equal(hostileResult.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(hostileResult.selected,1);
  const f=fixture({head,packets:[s.registry,...stored()]});
  const got=await readProductionSignedT24Roster({...configInput,pool:f.pool});
  assert.equal(got.status,"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO");assert.equal(got.selected,1);assert.equal(got.paidGo,false);assert.equal(JSON.stringify(got).includes(permit.flightInstanceId),false);
@@ -880,4 +888,15 @@ test("F026/S008/S019: one short-lived PREPARE wake uses remaining shard reads af
  assert.equal(entries.length,4);assert.equal(input.selectionSummary().selectedShards,3);
  assert.equal(input.selectionSummary().unavailableDays,1);assert.equal(input.selectionSummary().deferredShards,0);
  for(const e of entries)assert.equal((await input.authenticatePacket({...e,scope:s.scope})).authenticated,true);
+});
+
+test("Signed calendar hashes and decodes private bytes for policy and all day plans",()=>{
+ const calendar=calendarFixture(),f=laterFixture(),pool={connect:async()=>{throw Error("no database access")}};
+ const hostile=b=>{b.toString=()=>{throw Error("CALLER_DECODE")};b.valueOf=()=>{throw Error("CALLER_COPY")}};
+ hostile(calendar.policyBytes);for(const b of calendar.dayPlans)hostile(b);
+ assert.doesNotThrow(()=>createStoredProductionLaterPreInput({pool,trust,scope:f.scope,calendar,selectionPurpose:"ENROLLMENT"}));
+ let calls=0;const bad={...calendar,dayPlans:[...calendar.dayPlans]};
+ Object.defineProperty(bad.dayPlans,"0",{enumerable:true,get(){calls++;return calendar.dayPlans[0]}});
+ assert.throws(()=>createStoredProductionLaterPreInput({pool,trust,scope:f.scope,calendar:bad,selectionPurpose:"ENROLLMENT"}),/CALENDAR_DAY_PIN/);
+ assert.equal(calls,0);
 });

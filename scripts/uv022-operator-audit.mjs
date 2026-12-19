@@ -120,6 +120,14 @@ const preHorizonAliases=Object.freeze({
  "T-6h":preBaseAliases,
  "T-90m":preBaseAliases
 });
+// Scope names resolve only to the existing runtime's code-owned actor
+// bindings. A missing optional role must not prevent an independent lane's
+// catalog check. This does not commission a lane or grant any authority.
+const catalogScopes=Object.freeze(Object.fromEntries([
+ ...Object.entries(protectedLaneRoleAliases).map(([k,v])=>["lane:"+k,v]),
+ ...Object.entries(preHorizonAliases).map(([k,v])=>["pre:"+k,v]),
+ ...Object.entries(protectedScientificRoleAliases).map(([k,v])=>["science:"+k,v])
+]));
 async function main(){
  const [mode,path,rolePlanSha]=process.argv.slice(2);
  if(mode==="--diagnose-preflight"){
@@ -139,6 +147,7 @@ async function main(){
   const modeDependentLanes=runtimeLaneNames.filter(lane=>!Object.hasOwn(protectedLaneRoleAliases,lane));
   console.log(JSON.stringify({status:"UV022_OFFLINE_RUNTIME_INVENTORY",lanes:runtimeLaneNames,
    actors:Object.keys(productionActors),coreLaneRoleBindings,modeDependentLanes,
+   readOnlyCatalogScopes:Object.keys(catalogScopes).sort(),
    protectedRoleCount:Object.keys(productionActors).length,
    preHorizonActorRequirements:preHorizonAliases,
    scientificModeRoleBindings:Object.fromEntries(Object.entries(protectedScientificRoleAliases).map(
@@ -150,10 +159,14 @@ async function main(){
    providerCalls:0,databaseWrites:0}));
   return;
  }
- if(["--verify-plan","--verify-plan-stdin","--verify-configured-catalog","--preflight-plan","--preflight-configured-plan","--diagnose-configured-catalog"].includes(mode)){
-  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog"||mode==="--diagnose-configured-catalog";
-  const stdin=mode==="--verify-plan-stdin";
-  if(configured?process.argv.length!==3:stdin?process.argv.length!==4||!path:process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
+ if(["--verify-plan","--verify-plan-stdin","--verify-plan-stdin-scope","--verify-configured-catalog","--verify-configured-catalog-scope","--preflight-plan","--preflight-configured-plan","--diagnose-configured-catalog"].includes(mode)){
+  const scoped=mode==="--verify-configured-catalog-scope"||mode==="--verify-plan-stdin-scope";
+  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog"||mode==="--diagnose-configured-catalog"||mode==="--verify-configured-catalog-scope";
+  const stdin=mode==="--verify-plan-stdin"||mode==="--verify-plan-stdin-scope";
+  const scopeName=scoped?(configured?path:rolePlanSha):null;
+  if(scoped&&(!scopeName||!Object.hasOwn(catalogScopes,scopeName)))throw Error("PLAN_USAGE");
+  if(scoped?(configured?process.argv.length!==4:process.argv.length!==5):
+   configured?process.argv.length!==3:stdin?process.argv.length!==4||!path:process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
   // Preflight checks ONLY approved local plan bytes and whether configured
   // credential names are nonempty; it opens no SQL pool and cannot call a
   // provider or mutate a role. A Replit workspace may inherit unrelated DB
@@ -205,22 +218,24 @@ async function main(){
    if(result.status==="CATALOG_DIAGNOSTIC_NO_GO")process.exitCode=2;
    return;
   }
-  if(mode==="--verify-configured-catalog"){
+  if(mode==="--verify-configured-catalog"||mode==="--verify-configured-catalog-scope"){
    // Run the existing read-only catalog verifier in a separate, explicitly
    // disarmed process. Never pass generic DB/provider credentials, Node
    // startup options, or unrelated secrets. No parent environment is changed.
    if(env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("ROLE_PLAN_UNARMED_ONLY");
    const childEnv={PATH:env.PATH??"",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
-   for(const name of new Set(Object.values(plan.roles).map(role=>role.databaseUrlEnv))){
+   const selectedAliases=scoped?catalogScopes[scopeName]:Object.keys(plan.roles);
+   for(const name of new Set(selectedAliases.filter(a=>Object.hasOwn(plan.roles,a)).map(a=>plan.roles[a].databaseUrlEnv))){
     if(!permittedChildCredential(name)||Object.hasOwn(childEnv,name))throw Error("ROLE_PLAN_UNARMED_ONLY");
     if(typeof env[name]==="string")childEnv[name]=env[name];
    }
-   const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--verify-plan-stdin",pin],{
+   const childArgs=scoped?["--verify-plan-stdin-scope",pin,scopeName]:["--verify-plan-stdin",pin];
+   const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),...childArgs],{
     env:childEnv,input:bytes,encoding:"utf8",timeout:300000,maxBuffer:1048576,stdio:["pipe","pipe","pipe"]
    });
    // Only the existing verifier's structured, redacted result may be printed.
    let result;try{result=JSON.parse(child.stdout)}catch{throw Error("CATALOG_CHILD_REFUSED")}
-   if(!["CORE_ACTOR_CATALOG_READONLY_MATCH_NO_GO","ROLE_CATALOG_PARTIAL_HOLD_NO_GO"].includes(result?.status)||
+   if(!(scoped?["SCOPED_ACTOR_CATALOG_READONLY_MATCH_NO_GO","SCOPED_ACTOR_CATALOG_PARTIAL_HOLD_NO_GO"]:["CORE_ACTOR_CATALOG_READONLY_MATCH_NO_GO","ROLE_CATALOG_PARTIAL_HOLD_NO_GO"]).includes(result?.status)||
       result.reviewedCodeSha!==actualCodeSha)throw Error("CATALOG_CHILD_REFUSED");
    console.log(JSON.stringify(result));
    if(child.status!==0)process.exitCode=2;
@@ -253,6 +268,27 @@ async function main(){
     roleCatalogQueried:false,credentialContentsExposed:false,
     productionCommissioned:false,independentScientificAcceptance:false,
     providerCalls:0,databaseWrites:0,roleGrantCreated:false}));
+   return;
+  }
+  // The scoped child uses the same restricted read-only verifier as the
+  // full census. Missing aliases are reported without opening their pools.
+  // Only selected credentials were passed to this disarmed child.
+  if(mode==="--verify-plan-stdin-scope"){
+   const aliases=catalogScopes[scopeName],ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
+   const verified=[],held=[];
+   try{
+    for(const alias of [...aliases].sort()){
+     let ok=false;
+     if(Object.hasOwn(plan.roles,alias)&&permittedChildCredential(plan.roles[alias].databaseUrlEnv))
+      try{ok=await ports.commission([alias])===true}catch{/* scoped hold */}
+     (ok?verified:held).push(alias);
+    }
+   }finally{await ports.close()}
+   console.log(JSON.stringify({status:held.length?"SCOPED_ACTOR_CATALOG_PARTIAL_HOLD_NO_GO":"SCOPED_ACTOR_CATALOG_READONLY_MATCH_NO_GO",
+    scope:scopeName,reviewedCodeSha:actualCodeSha,verifiedAliases:verified,heldAliases:held,
+    roleGrantCreated:false,providerCalls:0,databaseWrites:0,productionCommissioned:false,
+    signedPolicyAndIndependentAdmissionStillRequired:true}));
+   if(held.length)process.exitCode=2;
    return;
   }
   const ports=createProtectedRuntimePorts({plan,env,actualCodeSha});

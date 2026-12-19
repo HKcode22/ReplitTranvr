@@ -1298,3 +1298,7 @@ The prior run remains a failure until a successor passes.
 ### December 19 Pacific — I366/T363
 
 A pinned Buffer can override its text decoding method. Copy its intrinsic bytes before authentication and parsing so the decoded scope cannot diverge from the pinned content. No independent approval or production incident is inferred.
+
+### December 19 Pacific — I367/T364
+
+A calendar Buffer could override decoding after its hash was checked, and an array accessor could supply a different day plan. Copy each bounded input before hashing and parsing. The full catalog census also requires unrelated roles; scoped checks reuse the same restricted verifier with only the selected credentials in the disarmed child. No real catalog access or scientific approval is inferred.

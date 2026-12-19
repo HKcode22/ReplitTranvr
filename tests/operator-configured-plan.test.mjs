@@ -111,3 +111,33 @@ case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};
   assert.equal(JSON.parse(out.stdout).reason,"REVIEWED_CODE_SHA_MISMATCH");
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("C009: scoped catalog checks isolate existing actor credentials and missing horizons",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"uv022-scoped-catalog-"));
+ try{
+  const code="a".repeat(40),marker=join(dir,"scoped-child");
+  writeFileSync(join(dir,"git"),`#!/bin/sh
+if [ "$ADB_AUTO_COLLECT" = 0 ]; then
+ test "$UV022_TEST_DAY_URL" = fixture-invalid-day || exit 9
+ test -z "$UV022_TEST_SOURCE_URL$DATABASE_URL$AERODATABOX_API_KEY" || exit 9
+ touch "${marker}"
+fi
+case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};; *) exit 2;; esac
+`,{mode:0o755});
+  const role=(actor,databaseUrlEnv)=>({actor,databaseUrlEnv,endpointSha256:"b".repeat(64),functions:[],tables:[{relation:"clean.fixture",select:true}]});
+  const plan=Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,
+   roles:{DAY_READER:role("PRIVATE_READER","UV022_TEST_DAY_URL"),SOURCE_WRITE:role("SOURCE","UV022_TEST_SOURCE_URL")}}));
+  const env={PATH:dir+":"+process.env.PATH,UV022_PROTECTED_ROLE_PLAN_BASE64:plan.toString("base64"),
+   UV022_PROTECTED_ROLE_PLAN_SHA256:createHash("sha256").update(plan).digest("hex"),
+   UV022_TEST_DAY_URL:"fixture-invalid-day",UV022_TEST_SOURCE_URL:"fixture-invalid-source",
+   DATABASE_URL:"unrelated-private",AERODATABOX_API_KEY:"unrelated-paid"};
+  const run=scope=>spawnSync(process.execPath,["scripts/uv022-operator-audit.mjs","--verify-configured-catalog-scope",scope],{encoding:"utf8",env,timeout:10000});
+  const out=run("lane:PREPARE");assert.equal(out.status,2,out.stderr);
+  const result=JSON.parse(out.stdout);
+  assert.equal(result.status,"SCOPED_ACTOR_CATALOG_PARTIAL_HOLD_NO_GO");
+  assert.deepEqual(result.heldAliases,["DAY_READER","PREPARE"]);
+  assert.equal(result.databaseWrites,0);assert.equal(result.providerCalls,0);assert.ok(existsSync(marker));
+  assert.ok(!out.stdout.includes("fixture-invalid")&&!out.stdout.includes("unrelated"));
+  const invalid=run("lane:UNKNOWN");assert.equal(invalid.status,2);assert.match(invalid.stderr,/PLAN_ARGUMENTS_MISSING/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
