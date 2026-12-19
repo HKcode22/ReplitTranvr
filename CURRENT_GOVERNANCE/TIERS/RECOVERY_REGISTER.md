@@ -2388,3 +2388,7 @@ Add a disposable PostgreSQL 16 queue-density probe to the existing complete-main
 ### December 19 Pacific — I348/T345
 
 Extend the disposable density probe to the exact V0092 signed-roster claim function as well as V0087. The V0092 function is extracted only from the SHA-pinned original migration into the scratch schema. The 96-packet scope bound is retained, including when 250 or 500 tasks are ready. Each concurrent wave rolls back its claims. This measures queue selection and transaction overhead only; native Stage14 writer performance and production commissioning remain separate.
+
+### December 19 Pacific — I349/T346
+
+The scratch copy now includes V0092's exact unique packet/horizon index from the pinned migration. This makes the signed-roster access path closer to the installed queue. The index text matches the pinned original. PostgreSQL execution remains subject to exact-head CI.

@@ -1213,3 +1213,7 @@ The existing real Stage14 probe measures 31 overlapping writer attempts and sour
 ### December 19 Pacific — W149/H149
 
 The unscoped V0087 queue does not exercise V0092's bounded signed roster predicate. I348/T345 measures both exact function bodies in the same isolated density matrix, preserving the 96-packet bound. Scratch results cannot establish live signer authority, writer throughput or production capacity.
+
+### December 19 Pacific — W150/H150
+
+Copying only V0087 table indexes omitted the V0092 packet/horizon index. I349/T346 adds the exact index to the isolated scratch table before measuring either selector. No production migration is run.

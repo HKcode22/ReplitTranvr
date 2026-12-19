@@ -1176,3 +1176,7 @@ I346/T343 rejects substituted own-key sets in physical gate-out candidate record
 ### December 19 Pacific — signed-roster density extension
 
 I348/T345 extends the queue-only PG16 probe with the pinned V0092 signed-roster selector. The prior I347/T344 candidate is running in [50467756559](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467756559). The successor needs exact-head CI. No live database, production role or paid route is affected.
+
+### December 19 Pacific — queue probe index fidelity
+
+I349/T346 adds the exact V0092 index to the scratch benchmark. The prior two candidates remain under independent CI; the successor requires its own PostgreSQL run.

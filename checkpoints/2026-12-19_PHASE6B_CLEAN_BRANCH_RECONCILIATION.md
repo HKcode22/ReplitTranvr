@@ -107,3 +107,9 @@ I348/T345 adds the exact SHA-pinned V0092 function body to the isolated
 queue probe. Both selectors run at each density and lane count. The signed
 scope remains bounded at 96 packet hashes. Measurements cover claim
 transactions and cutoff margin, not writer latency or production approval.
+
+## Signed-roster index fidelity
+
+I349/T346 adds the original V0092 packet/horizon unique index to the
+scratch table. The benchmark now includes the access path used by the
+signed selector. It still measures queue claims only.

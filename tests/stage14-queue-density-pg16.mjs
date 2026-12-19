@@ -53,7 +53,13 @@ try{
  // without running any migration, role grants or production DDL.
  const migration=readFileSync(new URL("../migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql",import.meta.url));
  assert.equal(hash(migration),"b79380856934e29b78aeae2b2b8dc5e5bce2dc3e70d146224cbef25baf4e0b1f");
- const sql=migration.toString("utf8"),begin=sql.indexOf("CREATE FUNCTION clean.phase5_cd_claim_signed_roster_v39(");
+ const sql=migration.toString("utf8");
+ // V0092 adds this index before its selector. Include the exact index in
+ // the scratch schema so the signed-roster query has its native access path.
+ const index="CREATE UNIQUE INDEX phase5_cd_one_signed_packet_per_horizon_v39\n ON clean.phase5_cd_pre_task_v39(packet_sha256,horizon);";
+ assert.ok(sql.includes(index));
+ await admin.query(index.replace("clean.phase5_cd_pre_task_v39",table));
+ const begin=sql.indexOf("CREATE FUNCTION clean.phase5_cd_claim_signed_roster_v39(");
  const end=sql.indexOf("$signed_claim$;",begin);
  assert.ok(begin>=0&&end>begin);
  let signed=sql.slice(begin,end+"$signed_claim$;".length);
