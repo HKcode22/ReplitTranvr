@@ -1,0 +1,24 @@
+# Prospective schedule observations — minimal truthful T−24/T−6/T−90 recorder
+
+## Why this exists
+BTS contains final schedules/outcomes and final tails, not historical as-of schedule receipts. This isolated component makes a small, truly prospective capture of the **local operator's entered schedule** using the current UTC system clock. It does NOT claim the input came from a trusted airline/Travelport status feed and cannot independently prove T-minus prediction quality.
+
+## Execution
+    npm run shadow:example
+Creates one **fictional** ZZ 9999 STL–BOS six-hour-forward observation at actual current time. No provider request, user record, model inference or live warning. Writes one ignored private JSONL line to pilot-private/prospective-observations.jsonl, with fsync.
+
+To capture an **authorized, anonymous and explicit** schedule manually, write a private JSON file (never commit it):
+    {"schema":"travnr-pilot-schedule-capture-v1","sourceKind":"MANUAL_OPERATOR_ENTRY","flight":{"operatingCarrier":"AA","flightNumber":"1234","origin":"STL","dest":"BOS","scheduledDepartureUtc":"2026-12-21T12:15:00Z"}}
+
+Then run:
+    npm run shadow:capture -- /path/to/local-authorized-schedule.json
+
+Operator must supply source rights and genuine operating identity and UTC departure externally. The script cannot infer UTC from IATA airport code, ambiguous local departure clocks, canceled/diverted state, or booking email. It **rejects** passenger names, PNRs, tail numbers, extra source clocks and arbitrary fields, and limits inputs to 31 days ahead.
+
+## Capture-window science
+Captures `observedAtUtc` directly from system time, computes actual lead minutes and records three independently nominated windows with a predeclared ±15-minute tolerance around 24 hours, 6 hours and 90 minutes. Any match is `horizonWindowCandidates` only, while `qualifiedTMinusForecast=false`, `sourceReceiptProven=false`, `sourceIssueProven=false`, `labelAvailable=false` and `modelInferencePerformed=false` remain mandatory. Even a perfect match is not proof of the schedule's original version or when a trusted provider published it. Do not backfill with a caller-supplied earlier timestamp.
+
+The local journal is ignored by Git, restrictively created and fsynced. It contains schedule information which may still be sensitive and is not safe to publish or share without rights. Retention and off-host durability remain open. No scheduler, external worker, API, DB or paid provider is introduced.
+
+## Next actual source qualification
+Add independently received schedule/status or weather receipts only when time-of-issuance, actual receipt UTC, original payload checksum, source licence, operating identity and validity window are established. Use the existing `server/ml/temporal-evidence.mjs` fail-closed proof before allowing any field into a genuine horizon model. Independently frozen model cutoffs and POST outcomes remain separate dependencies. Tail-chain final BTS assignment is prohibited as an as-of input.
