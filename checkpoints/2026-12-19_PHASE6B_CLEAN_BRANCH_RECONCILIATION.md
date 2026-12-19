@@ -119,3 +119,11 @@ signed selector. It still measures queue claims only.
 I350/T347 refreshes scratch-table statistics at each density, reports
 the equivalent signed-selector plan and checks invalid signed scope.
 These observations supplement the real claim transactions.
+
+## Queue probe reviewer summary
+
+I351/T348 renders the 40 bounded cells in the existing Actions job summary.
+The exact prior head 44ddb651 passed all four jobs in run 50468206470.
+Its 500-task/16-lane signed-roster probe measured 10.29 ms p95 and
+11.34 ms p99 across 80 synthetic claims. Writer commits and production
+capacity are outside this measurement. Successor CI is pending.

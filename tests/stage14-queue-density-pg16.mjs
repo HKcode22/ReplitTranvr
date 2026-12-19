@@ -3,7 +3,8 @@
 // signed roster, production capacity or scientific acceptance is simulated.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {readFileSync} from "node:fs";
+import {readFileSync,appendFileSync} from "node:fs";
+import {formatQueueDensitySummary} from "./stage14-queue-density-report.mjs";
 import pg from "pg";
 
 const raw=process.env.DATABASE_URL;
@@ -151,6 +152,8 @@ try{
      minimumCutoffMarginMs:Math.min(...margins),waitingLocksObservedAfterClaim});
    }
   }
+  const summary=formatQueueDensitySummary(results);
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
   console.log("UV022_STAGE14_QUEUE_DENSITY_PROBE "+JSON.stringify({
    postgresMajor:16,selection:"V0087_AND_V0092_SCRATCH_COPIES",writerMeasured:false,
    signedRosterMeasured:true,productionCapacityApproved:false,selectorPlans,results

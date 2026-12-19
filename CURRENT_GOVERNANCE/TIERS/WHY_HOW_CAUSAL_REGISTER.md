@@ -1221,3 +1221,7 @@ Copying only V0087 table indexes omitted the V0092 packet/horizon index. I349/T3
 ### December 19 Pacific — W151/H151
 
 A newly populated scratch table has no reliable planner statistics until analyzed. I350/T347 refreshes statistics per density and records a bounded, equivalent selector plan. The actual claim transactions remain separately measured. Invalid signed scope is checked before the waves.
+
+### December 19 Pacific — W152/H152
+
+Queue measurements were available only as a long JSON log line, making reviewer comparison cumbersome. I351/T348 adds a bounded, tested Markdown summary while preserving the original machine-readable log.

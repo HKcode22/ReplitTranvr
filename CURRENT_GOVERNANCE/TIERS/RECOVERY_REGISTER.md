@@ -2396,3 +2396,7 @@ The scratch copy now includes V0092's exact unique packet/horizon index from the
 ### December 19 Pacific — I350/T347
 
 The scratch probe analyzes the table after each density increase, records an equivalent signed-selector EXPLAIN plan without source values, and checks rejection of oversized and duplicate-horizon rosters. The plan is a separate observation, not the cached PL/pgSQL execution plan or production capacity proof.
+
+### December 19 Pacific — I351/T348
+
+Render the 40 bounded queue-probe cells in the existing GitHub Actions job summary. The renderer accepts only the known selector/density/lane combinations and numeric measurements. It rejects incomplete or duplicate cells. No source payloads or production capacity claims are included.

@@ -1184,3 +1184,7 @@ I349/T346 adds the exact V0092 index to the scratch benchmark. The prior two can
 ### December 19 Pacific — queue planner statistics
 
 I350/T347 adds per-density ANALYZE and equivalent-selector plan reporting to the disposable benchmark. The prior V0087-only probe passed complete-main in [50467756559](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467756559). The signed-selector successor requires its own exact-head CI.
+
+### December 19 Pacific — queue probe reviewer summary
+
+[44ddb651](https://github.com/HKcode22/ReplitTranvr/commit/44ddb651a973d029485829ab384e9705dee29b99) passed all four jobs in [50468206470](https://github.com/HKcode22/ReplitTranvr/actions/runs/50468206470). Its complete-main probe covered 40 synthetic cells. At 500 tasks and 16 lanes the signed selector recorded 10.29 ms p95 and 11.34 ms p99 across 80 claims. The new summary renderer requires successor CI. These results exclude writer commits and do not establish production capacity.
