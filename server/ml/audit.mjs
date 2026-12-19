@@ -94,6 +94,49 @@ export function dayBlockBrierInterval(rows,weights,{replicates=160}={}){
   interval95:[estimates[Math.floor((replicates-1)*.025)],estimates[Math.floor((replicates-1)*.975)]],
   note:'Date-block bootstrap Brier interval, conditional on this sampled retrospective cohort; not independent-flight or prospective uncertainty.'};
 }
+
+// Paired validation-only Brier difference on identical flight observations.
+// Negative means candidate better; date clusters are the resampling unit.
+export function pairedDayBlockBrierDifference(rows,{replicates=320}={}){
+ if(!Array.isArray(rows)||!rows.length||!Number.isInteger(replicates)||
+    replicates<100||replicates>2000)throw Error('Bounded matched development sample required');
+ const days=new Map();let total=0,sum=0;
+ for(const r of rows){
+  const p=r?.candidateScore,q=r?.referenceScore,y=r?.label;
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(r?.flightDate||'')||
+     (y!==0&&y!==1)||typeof p!=='number'||!Number.isFinite(p)||p<0||p>1||
+     typeof q!=='number'||!Number.isFinite(q)||q<0||q>1)
+   throw Error('Paired Brier requires observed identical development labels and bounded probabilities');
+  const diff=(p-y)**2-(q-y)**2;
+  const d=days.get(r.flightDate)||{n:0,diff:0};
+  d.n++;d.diff+=diff;days.set(r.flightDate,d);
+  total++;sum+=diff;
+ }
+ const blocks=[...days.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,v])=>v);
+ const pointDifference=sum/total;
+ if(blocks.length<7)return {status:'INSUFFICIENT_DATE_BLOCKS',dateBlocks:blocks.length,
+  rows:total,pointDifference,interval95:null,noPromotion:true};
+ const random=rng(20261219),estimates=[];
+ for(let b=0;b<replicates;b++){
+  let n=0,diff=0;
+  for(let j=0;j<blocks.length;j++){
+   const v=blocks[Math.floor(random()*blocks.length)];
+   n+=v.n;diff+=v.diff;
+  }
+  estimates.push(diff/n);
+ }
+ estimates.sort((a,b)=>a-b);
+ const low=estimates[Math.floor((replicates-1)*.025)];
+ const high=estimates[Math.floor((replicates-1)*.975)];
+ return {status:'DESCRIPTIVE_PAIRED_DEVELOPMENT_ONLY',dateBlocks:blocks.length,
+  rows:total,replicates,pointDifference,interval95:[low,high],
+  candidateAdvantageObserved:pointDifference<0,
+  intervalExcludesZero:high<0||low>0,
+  method:'Fixed-seed flight/service-date clustered paired Brier difference; within-date row weighting',
+  caveat:'Retrospective development only; not an independent future test or T-minus acceptance',
+  noPromotion:true};
+}
+
 export function breakdown(rows){
  const data={rows:rows.length,cancelledConfirmed:0,delay15Confirmed:0,bothReported:0,
   unknownCancellation:0,unknownDelay15:0};

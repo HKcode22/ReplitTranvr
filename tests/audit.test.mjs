@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {calibrationAudit,thresholdAudit,subgroupAudit,monthlyAudit,dayBlockBrierInterval,validationAudit} from '../server/ml/audit.mjs';
+import {calibrationAudit,thresholdAudit,subgroupAudit,monthlyAudit,dayBlockBrierInterval,validationAudit,pairedDayBlockBrierDifference} from '../server/ml/audit.mjs';
 const w=new Array(8192).fill(0);
 function examples(n=100) {
  return Array.from({length:n},(_,i)=>({
@@ -41,4 +41,33 @@ test('monthly and date-block uncertainty remains explicitly descriptive',()=>{
  const a=validationAudit(sample,w,sample);
  assert.equal(a.customerReady,false);
  assert.ok(a.populationShift.trainPrevalence===0.2);
+});
+
+test('paired Brier date-block difference is deterministic and retains negative loss gains',()=>{
+ const rs=Array.from({length:14},(_,day)=>Array.from({length:20},(_,i)=>({
+  flightDate:new Date(Date.UTC(2024,2,1+day)).toISOString().slice(0,10),
+  label:Number(i%5===0),candidateScore:i%5===0?0.5:0.1,
+  referenceScore:0.5
+ }))).flat();
+ const a=pairedDayBlockBrierDifference(rs),b=pairedDayBlockBrierDifference([...rs].reverse());
+ assert.deepEqual(a,b);
+ assert.equal(a.dateBlocks,14);
+ assert.equal(a.rows,280);
+ assert.equal(a.noPromotion,true);
+ assert.ok(a.pointDifference<0);
+ assert.ok(a.interval95[1]<0);
+ assert.equal(a.candidateAdvantageObserved,true);
+ assert.equal(a.status,'DESCRIPTIVE_PAIRED_DEVELOPMENT_ONLY');
+});
+test('paired date-block difference preserves insufficient-day flag and rejects invalid labels',()=>{
+ const rs=Array.from({length:5},(_,i)=>({
+  flightDate:'2024-03-0'+(i+1),candidateScore:.3,referenceScore:.5,label:i%2
+ }));
+ const x=pairedDayBlockBrierDifference(rs);
+ assert.equal(x.status,'INSUFFICIENT_DATE_BLOCKS');
+ assert.equal(x.interval95,null);
+ assert.equal(x.noPromotion,true);
+ assert.throws(()=>pairedDayBlockBrierDifference([...rs,{...rs[0],label:null}]),/Paired Brier/);
+ assert.throws(()=>pairedDayBlockBrierDifference([...rs,{...rs[0],candidateScore:NaN}]),/Paired Brier/);
+ assert.throws(()=>pairedDayBlockBrierDifference([]),/Bounded matched/);
 });

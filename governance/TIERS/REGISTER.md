@@ -125,6 +125,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I032 | IN_PROGRESS | Opt-in family BTS ingestion now samples valid operating schedule identities before composite outcome availability, preserving family-specific eligibility and quarantining contradictory duplicates. Real-source CI pending. | T027 C003 F006 |
 
+| I033 | IN_PROGRESS | Backend paired service-date clustered Brier intervals across all six family logistic-versus-constant and smoothed-rate comparisons, with no promotion; real BTS evidence pending. | T028 C003 F003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -173,6 +175,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T026 | VERIFIED | Actual 4-month BTS run 50473390738 with six train-only smoothed-rate metrics and April still SEALED; direct material Brier .074474 worse than constant .073547. | I031 C003 |
 
 | T027 | IN_PROGRESS | Tests enforce outcome-blind schedule reservoir, cancellation-known/delay-missing inclusion, per-head denominators, ambiguous identity quarantine and sealed April; four-month real BTS workflow pending. | I032 H002 C003 |
+
+| T028 | IN_PROGRESS | Deterministic paired block intervals, under-seven-day refusal, invalid score checks and exact-source six family measurements. Exact-head CI pending. | I033 C003 |
 
 ## Tier C
 

@@ -4,7 +4,8 @@
 import {datePartitions,fit,evaluate,probability} from './model.mjs';
 import {reconcileResearchTargets} from './target-family-contract.mjs';
 import {fixedDailyReviewBudgets} from './review-budget.mjs';
-import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates} from './rate-baseline.mjs';
+import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates,scheduleRatePrediction} from './rate-baseline.mjs';
+import {pairedDayBlockBrierDifference} from './audit.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -160,11 +161,23 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   const cal=calibrationStart!==null?independentInterceptShift(weights,eligible.calibration):null;
   if(cal)weights[0]+=cal.interceptShift;
   fitted[name]={weights};
-  const trainOnlySmoothed=evaluateTrainOnlyScheduleRates(
-   fitTrainOnlyScheduleRates(eligible.train),eligible.validation);
+  const rateModel=fitTrainOnlyScheduleRates(eligible.train);
+  const trainOnlySmoothed=evaluateTrainOnlyScheduleRates(rateModel,eligible.validation);
   const metric=reportTarget(eligible.train,eligible.validation,weights);
+  const prior=metric.trainPositives/metric.trainedOn;
+  const devScores=eligible.validation.map(r=>({
+   flightDate:r.flightDate,label:r.label,candidateScore:probability(weights,r.tokens),
+   constant:prior,smoothed:scheduleRatePrediction(rateModel,r.tokens).score
+  }));
+  const pairedDevelopmentDayBlock={
+   modelMinusTrainConstant:pairedDayBlockBrierDifference(devScores.map(
+    r=>({...r,referenceScore:r.constant}))),
+   modelMinusTrainSmoothedRate:pairedDayBlockBrierDifference(devScores.map(
+    r=>({...r,referenceScore:r.smoothed})))
+  };
   metrics[name]={...metric,trainOnlySmoothedScheduleRate:trainOnlySmoothed,
    brierLiftVersusSmoothedRate:trainOnlySmoothed.brier-metric.model.brier,
+   pairedDevelopmentDayBlock,
    ...(cal?{calibration:cal,uncalibratedMarch:{brier:uncalibrated.brier,
       logLoss:uncalibrated.logLoss,rocAuc:uncalibrated.rocAuc}}:{})};
  }
