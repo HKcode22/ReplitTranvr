@@ -1,3 +1,3 @@
-UV022 Phase 6B exact-governance I335/T332, I336/T333 W136/W137 current engineering checkpoint.
-One external protected SOURCE.tick() scans max three bounded signed pages ONLY after full zero-provider V0080 readback, and stops on first possible paid group or any unresolved custody.
-Canonical TIERS & MANIFEST SHA pins synchronized. Independent Node, complete-main, disposable PG16, authentic prior-main PG16. No paid GO, no deployment.
+UV022 Phase6B I337/T334: existing ACTIVE V0080-prearmed future originals receive independent readback within one bounded GitHub SOURCE wake.
+Keep physical GETs behind signed target; max one paid page, max three signed pages, original roles and budget policies, zero new provider/scheduler.
+Four exact-head independent Node, complete-main, disposable PG16 and authentic prior-main PG16 checks. No paid collection.
