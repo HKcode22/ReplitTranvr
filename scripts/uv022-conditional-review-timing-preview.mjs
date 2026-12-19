@@ -18,6 +18,11 @@ const validLeadSeconds=x=>Number.isSafeInteger(x)&&x>=0&&!Object.is(x,-0)&&Numbe
  * does not authenticate a database observation or confer production rights.
  */
 export function previewP6ConditionalReviewTimingTransition({reviewBytes,signature,reviewerPublicKey,expectedReviewerFingerprintSha256,activePins,custodyBytes,expectedCustodySha256}){
+ // Parse, hash and verify the same private byte snapshots. Caller-owned
+ // Buffers can have overridden methods or share mutable backing memory.
+ if(!Buffer.isBuffer(reviewBytes)||reviewBytes.length<100||reviewBytes.length>16000||
+    !Buffer.isBuffer(signature)||signature.length!==64||!Buffer.isBuffer(custodyBytes)||custodyBytes.length<100||custodyBytes.length>16000)hold("INPUT_PINS");
+ reviewBytes=Buffer.from(reviewBytes);signature=Buffer.from(signature);custodyBytes=Buffer.from(custodyBytes);
  if(!Buffer.isBuffer(reviewBytes)||reviewBytes.length<100||reviewBytes.length>16000||!Buffer.isBuffer(signature)||signature.length!==64||
     !Buffer.isBuffer(custodyBytes)||custodyBytes.length<100||custodyBytes.length>16000||!H.test(expectedCustodySha256??"")||hash(custodyBytes)!==expectedCustodySha256||
     !H.test(expectedReviewerFingerprintSha256??""))hold("INPUT_PINS");

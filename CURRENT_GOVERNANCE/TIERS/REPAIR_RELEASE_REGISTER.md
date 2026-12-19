@@ -1220,3 +1220,7 @@ I358/T355 tests forged profiles, accessor fields and proxy property reads, and p
 ## Conditional timing evidence handoff
 
 I359/T356 compares the signed profile to the expected active scope and verifies the copied custody digest before deriving its clock. Proxy regressions cover substituted pins and custody. No review or timing policy is activated. Exact-head CI is pending.
+
+## Conditional timing byte snapshots
+
+I360/T357 tests overridden Buffer decoding methods against the signed review and custody. The preview uses private copies for parsing and verification. No activation or paid authority is granted. Exact-head CI is pending.

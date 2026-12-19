@@ -185,6 +185,12 @@ test("S024 W076/F033: authenticated prospective review lead is configurable; leg
   assert.throws(()=>createPreReviewIssuer({...lastConfig,...bad})(lastInput),/CONDITIONAL_TIMING_PROFILE_INVALID/);
  }
  const profile=bindConditionalReviewTiming(lastReview,lastActivePins),scope={manifestSha256:lastPermit.manifestSha256,rightsSha256:lastPermit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:lastReviewAt,plannedRequestMs:lastPlanned};
+ const spoofedReview=Buffer.from(lastReview.reviewBytes),spoofedCustody=Buffer.from(lastReview.custodyBytes);
+ spoofedReview.toString=()=>JSON.stringify({...JSON.parse(lastReview.reviewBytes.toString("utf8")),minimumReviewLeadSeconds:0});
+ spoofedCustody.toString=()=>JSON.stringify({...JSON.parse(lastReview.custodyBytes.toString("utf8")),genesisAbsent:false});
+ const captured=previewP6ConditionalReviewTimingTransition({...lastReview,reviewBytes:spoofedReview,custodyBytes:spoofedCustody});
+ assert.equal(captured.profile.minimumReviewLeadSeconds,900,"only the signed bytes determine the review");
+ assert.equal(captured.profile.activePolicyCommitmentSha256,lastActivePins.activePolicyCommitmentSha256);
  const foreignPins={...lastActivePins,manifestSha256:h("foreign manifest")};
  let pinReads=0;
  const changingPins=new Proxy(lastReview,{get(t,k,r){return k==="activePins"&&++pinReads>1?foreignPins:Reflect.get(t,k,r)}});

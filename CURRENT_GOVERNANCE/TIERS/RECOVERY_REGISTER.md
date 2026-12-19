@@ -2432,3 +2432,7 @@ Capture prospective execution-profile pins from own data descriptors and require
 ### December 19 Pacific — I359/T356
 
 Bind conditional review scope to the verified signed profile and recheck the copied custody bytes against the verified digest before deriving the first request clock.
+
+### December 19 Pacific — I360/T357
+
+Parse and verify private byte copies of the conditional timing review and custody. Ignore caller-overridden Buffer methods.

@@ -1257,3 +1257,7 @@ A truthy unbound object previously selected the wider execution window, and acce
 ### December 19 Pacific — W160/H160
 
 The conditional review binder re-read caller-owned pins and custody after verification. I359/T356 binds scope and clock to verified evidence, with changing-input regressions.
+
+### December 19 Pacific — W161/H161
+
+A caller-owned Buffer could override text decoding while signature verification used its actual bytes. I360/T357 snapshots the signed and custody bytes before decoding and verification.

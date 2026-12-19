@@ -175,3 +175,5 @@ December 19 I357/T354: verify production retention wake receipt binding.
 December 19 I358/T355: verify prospective execution-profile binding.
 
 December 19 I359/T356: verify signed conditional timing scope and custody handoff.
+
+December 19 I360/T357: verify signed timing byte snapshots.

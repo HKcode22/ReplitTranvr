@@ -179,3 +179,5 @@ profiles are refused. Database profile matching and independent review
 remain required. No policy or cutoff is changed. Exact-head CI is pending.
 
 December 19 I359/T356: verify conditional timing scope and custody handoff binding.
+
+December 19 I360/T357: verify signed timing byte snapshots.
