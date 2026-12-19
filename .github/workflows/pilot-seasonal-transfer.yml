@@ -1,0 +1,101 @@
+name: Pilot — unchanged seasonal six-head models on real May-June BTS
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-seasonal-transfer.yml'
+      - 'scripts/compare_seasonal_transfer.py'
+      - 'scripts/test_seasonal_transfer.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixed-2023-seasons-may-june-transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing frozen research-only Python ML dependencies
+        run: python -m pip install -r scripts/requirements-research.txt
+      - name: Research model and original-date nonpromotion regressions
+        run: |
+          npm test
+          python -m py_compile scripts/compare_seasonal_transfer.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_seasonal_transfer.py' -v
+      - name: Get all six original and seasonal model weights by immutable run ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/original pilot-artifacts/seasonal pilot-artifacts/previous
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads -D pilot-artifacts/original
+          gh run download 50482298739 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-2023-seasons-six-head-matched-march -D pilot-artifacts/seasonal
+          gh run download 50479474224 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-frozen-catboost-may-june-transfer -D pilot-artifacts/previous
+      - name: Download EXACT May/June 2024 official BTS files only, April SEALED
+        run: python3 scripts/download_bts.py --start 2024-05 --end 2024-06 --out pilot-data
+      - name: Re-export the original verified May/June source cohort and known target labels
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-transfer.mjs \
+            pilot-artifacts/matched \
+            pilot-data/bts_2024_05.csv pilot-data/bts_2024_06.csv \
+            > pilot-artifacts/matched-sources.json
+      - name: Score frozen six CatBoost models BOTH WAYS on identical later-date flights
+        run: |
+          python scripts/compare_seasonal_transfer.py \
+            pilot-artifacts/original pilot-artifacts/seasonal \
+            pilot-artifacts/previous/transfer/temporal-transfer-report.json \
+            pilot-artifacts/matched \
+            > pilot-artifacts/matched-results.txt
+          cat pilot-artifacts/matched-results.txt
+      - name: Six-head measured test coverage and no customer model release
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('pilot-artifacts/matched/seasonal-may-june-comparison.json').read_text())
+          assert r['status']=='SIX_HEAD_SAME_2024_MAY_JUNE_SEASONAL_TRANSFER_NO_PROMOTION'
+          assert r['samples']==120000 and len(r['sixHeads'])==6
+          assert r['customerReady'] is False and r['automaticPromotionAllowed'] is False
+          assert r['original2024AprilProtectedOutcomesUnscored'] is True
+          assert r['mayJuneProjectWideAlreadyExposed'] is True
+          assert r['bothModelsAndFebruaryCalibrationFrozen'] is True
+          assert len(r['materialDailyReview'])==3
+          for head,g in r['sixHeads'].items():
+           assert g['rows']>1000 and g['heldAprilOutcomeScored'] is False
+           assert len(g['byMonth'])==2 and g['pairedServiceDateBootstrap']['dateBlocks']==61
+           assert g['modelSha256Original']!=g['modelSha256Seasonal']
+           assert 0<=g['preCutoffSeasonal']['brier']<=1
+           print('SOURCE_MATCHED_TRANSFER',head,'seasonalBrier',
+             g['preCutoffSeasonal']['brier'],'originalBrier',g['oldJanOnly']['brier'])
+          print('SIX_HEAD_NO_CUSTOMER_RELEASE_SOURCE_EVIDENCE_OK')
+          PY
+      - name: Publish source/metric/timing limitations; no flight-level dataset or live model
+        run: |
+          {
+            echo '## Six pre-cutoff-season CatBoost models versus January-only on identical May-June BTS'
+            echo 'Both archived model weights and February offsets frozen. April protected 2024 SEALED.'
+            echo 'May/June already used across the historical project; this is NOT pristine.'
+            cat pilot-artifacts/matched-results.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-matched-seasonal-may-june-six-head-transfer
+          path: |
+            pilot-artifacts/matched/seasonal-may-june-comparison.json
+            pilot-artifacts/matched-sources.json
+            pilot-artifacts/matched-results.txt
+          retention-days: 30
+          if-no-files-found: error

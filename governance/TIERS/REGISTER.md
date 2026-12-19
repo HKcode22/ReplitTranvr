@@ -151,6 +151,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I045 | IN_PROGRESS | Independent read-only manual schedule per-version T24/T6/T90 overlap, duplicate/synthetic exclusions, no fake airline as-of qualification, tests pending CI. | T040 C003 F008 |
 
+| I046 | IN_PROGRESS | Reproduce exact original MayJune 120k source and compare frozen Jan-only vs expanded 2023-seasonal six CBMs, Feb offsets, grouped-day Brier and daily capture; real CI pending. | T041 F010 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -225,6 +227,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T039 | IN_PROGRESS | Verify exact 2024 source SHA/Node baseline and archived six CBMs, original March score parity, six head matches, fixed dated reviewer budgets, older season leakage refusal. Real 8-month source run pending. | I044 C003 |
 
 | T040 | IN_PROGRESS | Test same schedule key across 3 real-clock candidate windows, different schedule version separation, non-window/synthetic refusal and 0 qualified predictions. CI pending. | I045 C003 |
+
+| T041 | IN_PROGRESS | Six SHA-paired CatBoost models and unchanged MayJune labels/daily caps, old Brier parity, no April leak or customer promotion. Real source CI pending. | I046 C003 |
 
 ## Tier C
 
