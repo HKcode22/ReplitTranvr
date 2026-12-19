@@ -80,7 +80,7 @@ test("F026 F048 W065 H065 S019: uncertain write does not poison peers or replay,
 });
 
 
-test("F042 F048 W075 S019 S039: shared POST scan defers a failed peer and reconciles one pending commit without a second insert",async()=>{
+test("F042 F048 W075 S019 S039: shared POST scan verifies lost ACK by independent readback and never inserts twice",async()=>{
  const rows=[1,2,3].map(i=>({studyId:"test",opportunityId:"post",packetId:"12345678-1234-4234-9234-"+String(i).padStart(12,"0")}));
  const outcome=x=>({packetId:x.packetId,targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1});
  const verified=new Set(),committed=new Set(),inserted=[];let fail=true,mutationCalls=0;
@@ -89,10 +89,15 @@ test("F042 F048 W075 S019 S039: shared POST scan defers a failed peer and reconc
  commitReviewedPostOnce:async x=>{mutationCalls++;if(committed.has(x.packetId))return {status:"COMMITTED_PENDING_READBACK"};committed.add(x.packetId);inserted.push(x.packetId);if(x.packetId===rows[0].packetId&&fail){fail=false;throw Error("lost ACK")};return {status:"COMMITTED"}},
  readIndependentPost:async x=>{verified.add(x.packetId);return outcome(x)}};
  const cfg={limit:1,parallelism:1,signal:signal()},scan=newPreScan();
- assert.equal((await settlementTick(p,cfg,scan)).outcomes.POST_COMMIT_UNKNOWN_NO_REPLAY,1);
- assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal((await settlementTick(p,cfg,scan)).verified,1);
- assert.equal((await settlementTick(p,cfg,scan)).status,"POST_DEFERRED_RECONCILIATION");
- assert.equal((await settlementTick(p,cfg,scan)).verified,1);assert.equal(verified.size,3);assert.equal(mutationCalls,3);assert.deepEqual(inserted,rows.map(x=>x.packetId));
+ const first=await settlementTick(p,cfg,scan);
+ assert.equal(first.status,"POST_TICK_COMPLETE");
+ assert.equal(first.verified,1);
+ assert.equal(first.outcomes.CONDITIONAL_OUTCOME_VERIFIED,1);
+ const second=await settlementTick(p,cfg,scan),third=await settlementTick(p,cfg,scan);
+ assert.equal(second.verified,1);assert.equal(third.verified,1);
+ assert.equal((await settlementTick(p,cfg,scan)).status,"NO_DUE_WORK");
+ assert.equal(verified.size,3);assert.equal(mutationCalls,3);
+ assert.deepEqual(inserted,rows.map(x=>x.packetId));
 });
 test("F042 S024 S039: automatic POST worker uses shared loop and excludes verified results",async()=>{
  const c=new AbortController(),reports=[];const ref={studyId:"test",opportunityId:"post",packetId:pid};let done=false;
