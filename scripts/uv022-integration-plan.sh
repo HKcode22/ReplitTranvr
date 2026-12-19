@@ -380,6 +380,18 @@ replace('   return originalWaves.withSourceOriginals([exact.permit],async()=>{\n
  '   return originalWaves.withSourceOriginals([exact.permit],async()=>{\n    if(stopped())return "SKIPPED";\n    const guarded=await withPgOriginalSourceFence({connect:()=>pre.connect(),permits:[exact.permit],stop:stopped},async()=>{\n     if(stopped())return "SKIPPED";\n   const custody=await openP6CommittedT24Custody');
 replace('   }finally{await custody.close();}\n   });\n  });\n  return {...result,lanes:ctx.lanes',
  '   }finally{await custody.close();}\n    });\n    // A busy original has NOT claimed or attempted PRE. Preserve the\n    // independently eligible queue for the next lawful scoped wake.\n    return guarded.status==="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED"?guarded.value:"SKIPPED";\n   });\n  });\n  return {...result,lanes:ctx.lanes');
+
+// No false scientific "complete" from busy cross-job original: record
+// exact original-fence admission deferrals separately from no-due and unknown
+// PRE COMMIT, without changing the existing T24 result/role/STOP protocol.
+replace('const start=clock();let next=0,held=0,verified=0,custodied=0,notDue=0,skipped=0,stopped=false;',
+ 'const start=clock();let next=0,held=0,verified=0,custodied=0,notDue=0,skipped=0,sourceBusy=0,stopped=false;');
+replace('    else if(r==="SKIPPED"){skipped++;}\n    else{held++;stopped=true;}',
+ '    else if(r==="SKIPPED"){skipped++;}\n    else if(r==="SOURCE_ORIGINAL_BUSY"){skipped++;sourceBusy++;}\n    else{held++;stopped=true;}');
+replace('  candidateCount:packets.length,attemptedCount:next,verified,custodied,notDue,skipped,held,deferredCount:packets.length-next,',
+ '  candidateCount:packets.length,attemptedCount:next,verified,custodied,notDue,skipped,sourceOriginalBusyBeforeClaim:sourceBusy,held,deferredCount:packets.length-next,');
+replace('return guarded.status==="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED"?guarded.value:"SKIPPED";',
+ 'return guarded.status==="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED"?guarded.value:guarded.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?"SOURCE_ORIGINAL_BUSY":"SKIPPED";');
 let t=readFileSync(join(root,test),"utf8");
 t=t.replace('import test from "node:test";',
  'import test from "node:test";\nimport {createOriginalWaveCoordinator,spreadSignedOriginalPackets,withPgOriginalSourceFence} from "../server/collection/original-lanes.mjs";');
@@ -424,6 +436,21 @@ test("UV022 C+D/E T24 conflicting source hash never enters another native Stage1
  const source=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
  assert.ok(source.includes("spreadSignedOriginalPackets(selected.privatePackets"));
  assert.ok(source.includes("withPgOriginalSourceFence({connect:()=>pre.connect(),permits:[exact.permit],stop:stopped}"));
+});
+`;
+t+=`
+test("UV022 T24 BUSY source fence is counted separately from no-due and unknown write",async()=>{
+ const p=packets(3);
+ const x=await runP6BoundedT24Packets(p,1,async()=> "SOURCE_ORIGINAL_BUSY");
+ assert.equal(x.sourceOriginalBusyBeforeClaim,3);
+ assert.equal(x.skipped,3);
+ assert.equal(x.attemptedCount,3);
+ assert.equal(x.verified,0);
+ assert.equal(x.held,0);
+ assert.equal(x.aggregateCountsMayExcludeUnknownCommits,false);
+ const src=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.ok(src.includes('sourceOriginalBusyBeforeClaim:sourceBusy'));
+ assert.ok(src.includes('guarded.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?"SOURCE_ORIGINAL_BUSY"'));
 });
 `;
 writeFileSync(join(root,path),s);writeFileSync(join(root,test),t);

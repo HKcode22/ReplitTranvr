@@ -90,3 +90,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 repair new source fence unit test missing named import
 
 2026-12-18 native independent T24 existing PG source fence staged before V0092
+
+2026-12-18 native T24 PG source-busy preclaim denominator accounting
