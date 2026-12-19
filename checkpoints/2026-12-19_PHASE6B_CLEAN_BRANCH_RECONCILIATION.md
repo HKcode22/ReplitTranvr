@@ -44,3 +44,10 @@ STOP or timeout during acquisition. Focused ADS-B and NOAA tests passed.
 The latest prior hosted run passed four jobs. Verify the new exact head
 before marking it CI verified. No paid requests, production SQL,
 deployment, new provider, database or scheduler were used.
+
+The complete 26-workstream governing inventory and canonical failure census
+remain in the [December 18 audit](2026-12-18_PHASE6B_REMAINING_WORK.md).
+Hosted run 50464119123 passed three jobs and failed complete-main after
+the source-fence assertions passed due to a cleanup EPIPE. I341/T338
+removes the duplicate RELEASE and handles IPC send errors. The successor
+requires its own exact-head hosted PG16 verification.

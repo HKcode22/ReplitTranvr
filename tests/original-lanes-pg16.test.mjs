@@ -46,6 +46,9 @@ test("C+D/P0 two independent Node processes cannot enter the same FIDS original"
    env:{...process.env},execArgv:[],stdio:["ignore","ignore","pipe","ipc"]
   });
   children.push(child);
+  // IPC can close after a successful child receipt but before the send
+  // callback runs. Keep an error listener through cleanup.
+  child.on("error",()=>{});
   // Drain bounded private CI stderr without publishing a connection URL.
   child.stderr?.on("data",()=>{});
   return child;
@@ -74,12 +77,13 @@ test("C+D/P0 two independent Node processes cannot enter the same FIDS original"
    type:"FINISHED",status:"SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED",value:"OTHER"
   });
   const finished=next(held,"FINISHED");
-  held.send({type:"RELEASE"});
+  held.send({type:"RELEASE"},error=>{if(error)held.emit("error",error)});
   assert.deepEqual(await finished,{
    type:"FINISHED",status:"SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED",value:"HOLD"
   });
  }finally{
-  if(held?.connected)held.send({type:"RELEASE"});
+  // RELEASE is sent once above. On any failure, terminating the process
+  // closes its PostgreSQL session and releases the advisory lock.
   for(const child of children)if(child.exitCode===null&&!child.killed)child.kill();
  }
 });

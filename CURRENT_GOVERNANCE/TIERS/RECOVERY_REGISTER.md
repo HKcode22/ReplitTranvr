@@ -2360,3 +2360,7 @@ I339/T336 makes the exact set of 31 modified existing-main paths a single source
 I340/T337 stops the ADS-B transport on terminal HTTP responses and malformed or interrupted bodies. A STOP or timeout after headers or body prevents a new custody write. One-use admission remains consumed and is never retried. Tests exercise terminal statuses, oversize, malformed JSON, interrupted streams, transport failure and cancellation.
 
 The prior clean head passed four jobs in [50463022616](https://github.com/HKcode22/ReplitTranvr/actions/runs/50463022616). New exact-head CI remains to be checked. Real protected adoption, independent role commissioning, lawful original-backed 16-feature coverage, physical qualification and eligible released data remain open. No live provider or production database was contacted.
+
+### December 19 Pacific — I341/T338 cross-process fixture cleanup
+
+[Run 50464119123](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464119123) passed regression, disposable PG16 and authentic SQL contracts. Complete-main passed build and native suites but failed its final source-fence fixture after both assertions passed, with an asynchronous EPIPE. The parent sent RELEASE twice while the child was disconnecting. I341/T338 sends once and handles IPC send errors and disconnect during cleanup. The actual PostgreSQL fence, restricted identity and no-replay assertions are unchanged. Exact successor CI is pending.

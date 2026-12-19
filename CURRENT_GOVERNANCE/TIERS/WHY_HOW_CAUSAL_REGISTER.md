@@ -1185,3 +1185,7 @@ The optional ADS-B original reader lacked the explicit abort and post-read STOP 
 ### December 19 Pacific — W141/H141: staging and CI maintained separate path inventories
 
 The local integration script lacked the hosted modified-path census and used Bash 4 mapfile. I339/T336 shares the exact modified-path inventory between local staging and hosted CI and uses Bash 3.2-compatible path reading. A local staged tree reproduced the prior reviewed overlay exactly. This is integration evidence only.
+
+### December 19 Pacific — W142/H142: cross-process test cleanup EPIPE
+
+The hosted complete-main job reported two successful fence assertions followed by an asynchronous EPIPE. The parent sent RELEASE in the normal path and again in finally while the child could already be disconnecting. I341/T338 removes the duplicate send and observes IPC send errors on both sides. The child releases its waiting gate on disconnect. This repairs the disposable fixture only. A new exact-head PostgreSQL run is required.

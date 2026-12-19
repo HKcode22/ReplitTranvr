@@ -137,3 +137,7 @@ December 19 clean-branch reconciliation I339/T336 I340/T337.
 Verify shared complete-main modified-path inventory, Bash 3.2 staging,
 six inherited native execution suites and ADS-B abort/STOP custody.
 Four independent offline jobs only. No paid calls or production changes.
+
+December 19 I341/T338: repair duplicate RELEASE / asynchronous EPIPE
+in disposable cross-process source-fence fixture after run 50464119123.
+Verify all four independent offline jobs on the successor.

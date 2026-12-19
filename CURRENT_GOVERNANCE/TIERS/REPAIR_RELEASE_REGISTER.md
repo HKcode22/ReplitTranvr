@@ -1152,3 +1152,7 @@ Candidate ref: `phase6b/uv022-clean-restart`, latest repair `97ad1a23cfbad135ddb
 ### December 19 Pacific — overlay reconciliation and transport repair
 
 Clean candidate `f27e7f44b948a11a3d22e2d565f24c35a84df8a8` passed all four jobs in [50463022616](https://github.com/HKcode22/ReplitTranvr/actions/runs/50463022616). The prior review overlay `904e255b972167b960690ff61578ba415722a642` has the same tree as the locally staged clean candidate, `3bfc86d06a6dc9e8718c84cdcaa6ef3f92b28536`. No branch merge is required to retain its generated integration code on the clean branch. I339/T336 and I340/T337 are new candidates pending exact-head CI. No production adoption, paid collection or scientific acceptance is asserted.
+
+### December 19 Pacific — I341/T338 fixture cleanup repair
+
+Run 50464119123 failed only complete-main at cross-process fixture cleanup after its assertions passed. The successor removes duplicate RELEASE and handles IPC send/disconnect errors. No runtime permission, advisory-lock semantics, production role or collection behavior changed. New exact-head CI is pending.

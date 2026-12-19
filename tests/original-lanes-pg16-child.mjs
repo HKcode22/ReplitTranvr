@@ -18,24 +18,33 @@ const permit={manifestSha256:"a".repeat(64),
  expectedSourceResponseSha256:"b".repeat(64)};
 let release=null;
 process.on("message",m=>{if(m?.type==="RELEASE"&&release)release()});
+process.on("disconnect",()=>release?.());
+// A parent may terminate a failed fixture while an IPC message is pending.
+// Observe send errors instead of allowing an unhandled EPIPE to escape.
+const send=message=>new Promise(resolve=>{
+ if(!process.connected){resolve(false);return;}
+ try{process.send(message,error=>resolve(!error))}catch{resolve(false)}
+});
 try{
  const result=await withPgOriginalSourceFence({
   connect:()=>pool.connect(),permits:[permit],stop:()=>false
  },async()=>{
   if(mode==="BUSY")throw Error("CI_SAME_SOURCE_WAS_WRITTEN_WHILE_LOCKED");
   if(mode==="HOLD"){
-   await new Promise(resolve=>{release=resolve;process.send({type:"ENTERED"})});
+   const gate=new Promise(resolve=>{release=resolve});
+   if(!await send({type:"ENTERED"}))release();
+   await gate;
   }
   return mode;
  });
  if(result.status==="BUSY_BEFORE_CLAIM_NO_WRITE")
-  process.send({type:"BUSY",attempted:result.writeAttempted});
- else process.send({type:"FINISHED",status:result.status,value:result.value});
+  await send({type:"BUSY",attempted:result.writeAttempted});
+ else await send({type:"FINISHED",status:result.status,value:result.value});
 }catch(e){
- process.send({type:"ERROR",code:e?.message==="CI_SAME_SOURCE_WAS_WRITTEN_WHILE_LOCKED"?"DUPLICATE_SOURCE":"UNEXPECTED_CHILD_EXCEPTION"});
+ await send({type:"ERROR",code:e?.message==="CI_SAME_SOURCE_WAS_WRITTEN_WHILE_LOCKED"?"DUPLICATE_SOURCE":"UNEXPECTED_CHILD_EXCEPTION"});
  process.exitCode=2;
 }finally{
  release?.();
  await pool.end();
- process.disconnect();
+ if(process.connected)process.disconnect();
 }
