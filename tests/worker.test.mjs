@@ -1250,7 +1250,7 @@ test("SOURCE pacing cannot hide contradictory evidence in non-enumerable receipt
 // F003/F048/S019: no alternate SOURCE port may see a different string
 // identity than the one-use reservation validator accepts.
 test("F003/F048: signed due selection rejects whitespace/control aliases before any SOURCE adapter is called",async()=>{
- for(const opportunityId of [" leading","trailing ","with\\tspace","with\\nline","with\\u0000nul","with\\u007fdel"]){
+ for(const opportunityId of [" leading","trailing ","with"+String.fromCharCode(9)+"space","with"+String.fromCharCode(10)+"line","with"+String.fromCharCode(0)+"nul","with"+String.fromCharCode(127)+"del"]){
   let calls=0;
   const result=await collectionTick({
    readDueOriginals:async()=>[{opportunityId}],
