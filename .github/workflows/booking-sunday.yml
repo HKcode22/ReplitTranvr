@@ -1,0 +1,45 @@
+name: Pilot — Sunday synthetic booking import proof
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/booking-sunday.yml'
+      - 'server/booking/**'
+      - 'server/booking-server.mjs'
+      - 'scripts/import-booking-email.mjs'
+      - 'examples/itinerary-synthetic.eml'
+      - 'tests/booking-import.test.mjs'
+      - 'tests/private-dashboard.test.mjs'
+permissions:
+  contents: read
+jobs:
+  synthetic_booking:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: MIME, privacy, idempotency, local auth and upload tests
+        run: node --test tests/booking-import.test.mjs tests/private-dashboard.test.mjs
+      - name: Execute actual fictional email import and check stored record
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          DIR="$(mktemp -d)"
+          trap 'rm -rf "$DIR"' EXIT
+          export BOOKING_IMPORT_KEY="$(node -e 'process.stdout.write(require("node:crypto").randomBytes(32).toString("hex"))')"
+          export PILOT_BOOKING_INDEX="$DIR/index.json"
+          node scripts/import-booking-email.mjs examples/itinerary-synthetic.eml
+          node scripts/import-booking-email.mjs examples/itinerary-synthetic.eml
+          node -e '
+            const {readFileSync}=require("node:fs");
+            const x=JSON.parse(readFileSync(process.env.PILOT_BOOKING_INDEX,"utf8"));
+            if(x.trips.length!==1||x.trips[0].flights.length!==2)process.exit(1);
+            const s=JSON.stringify(x);
+            for(const t of ["discarded@example.invalid","DEMO-TEST","test-id@example.invalid"])
+              if(s.includes(t))process.exit(1);
+            console.log("BOOKING_SYNTHETIC_END_TO_END_PASS");
+          '

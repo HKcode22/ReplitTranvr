@@ -56,3 +56,6 @@ Do NOT forward this HTTP Basic local server publicly. Browser access on your lap
 - No live waiver, seat, fare, booking write, traveler alert or T-minus forecast is inferred from an imported scheduled leg.
 
 If the partner supplies no real email template or approved inbox before Sunday, the result is a **verified synthetic import demonstration**, not proof that TravelPlex's Travelport emails are ingested automatically.
+
+## Independently executed Sunday import CI
+See [.github/workflows/booking-sunday.yml](../.github/workflows/booking-sunday.yml): the small job tests the private dashboard, then executes the actual synthetic CLI import twice with an isolated temporary file and random key; asserts one itinerary, two flight legs and absence of test PNR/email tokens. It never contacts Travelport, a real mailbox or an actual traveler. No reason to redownload 34 months of BTS for this proof.
