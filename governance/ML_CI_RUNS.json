@@ -224,6 +224,76 @@
       "how": "GitHub API exact run ID, SHA, branch and conclusion",
       "why": "Explicit failures stay failures and archived experimental claims stay source-bound",
       "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50483382060,
+      "sha": "3c3a6f4da38c9af2515c46884a91a7e7033f74d3",
+      "conclusion": "failure",
+      "stage": "seasonal_external_overstrict_model_size",
+      "what": "First later-date seasonal six-head model transfer failed at genuine model readback",
+      "how": "Authentic expanded cancellation.cbm 27,739,208 bytes exceeded old 24 MiB checker after MayJune source export",
+      "why": "Bound changed to 40 MiB with exact SHA; training/data were valid, failure was engineered model-size check",
+      "report": "reports/BTS_2023_SEASONAL_MAY_JUNE_TRANSFER.md"
+    },
+    {
+      "runId": 50483415404,
+      "sha": "4fa6b15fc16f52151854ce78688de0bb7b7866ff",
+      "conclusion": "failure",
+      "stage": "seasonal_transfer_python_function_syntax",
+      "what": "Second attempt failed Python compile preflight",
+      "how": "Literal backslash n before scorer function definition caused IndentationError",
+      "why": "Corrected newlines; not evidence of model-quality failure",
+      "report": "reports/BTS_2023_SEASONAL_MAY_JUNE_TRANSFER.md"
+    },
+    {
+      "runId": 50483562233,
+      "sha": "b46245eca8bb576c1ad459119677422b6af4d2c7",
+      "conclusion": "failure",
+      "stage": "seasonal_transfer_python_test_syntax",
+      "what": "Third attempt passed Node but failed Python unit test collection",
+      "how": "Literal backslash n in newly added Python test class declaration caused SyntaxError",
+      "why": "Fixed test newline and moved all Python scripts/tests into fast universal syntax CI",
+      "report": "reports/BTS_2023_SEASONAL_MAY_JUNE_TRANSFER.md"
+    },
+    {
+      "runId": 50483654720,
+      "sha": "a5df56f14d45305717c77e32281b0bc9ff9e30ec",
+      "conclusion": "success",
+      "stage": "fast_universal_python_syntax_guard",
+      "what": "Fast universal offline CI with new Python model and test-file py_compile checks",
+      "how": "Compiles all seasonal, transfer and calibration Python sources and tests prior to expensive source runner",
+      "why": "Prevents avoidable indentation/escaping failures after official BTS CSV download",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50483712377,
+      "sha": "b0b08bdf0086679ed4dad8e4a71ab2ba0e1b9765",
+      "conclusion": "success",
+      "stage": "frozen_six_head_2023_seasons_on_identical_2024_may_june",
+      "what": "Six genuine frozen seasonally expanded CatBoost models versus Jan-only on EXACT same MayJune 2024 source records",
+      "how": "Re-download original 1.22m BTS MayJune, match original SHA/120k sample, verify 12 CBM SHA256s and Feb shifts; metrics Brier/AUC/AP/ECE and 5/10/20 review",
+      "why": "Six of six Brier improve vs Jan-only, material .099199→.098238, AUC .579→.600, 10% capture 1663→2220; still fails original Jan constant .096651",
+      "report": "reports/BTS_2023_SEASONAL_MAY_JUNE_TRANSFER.md"
+    },
+    {
+      "runId": 50483712381,
+      "sha": "b0b08bdf0086679ed4dad8e4a71ab2ba0e1b9765",
+      "conclusion": "success",
+      "stage": "same_head_transfer_offline_syntax_and_sci_tests",
+      "what": "Exact source-transfer head offline Node, Python syntax and governance regression",
+      "how": "Fast offline check catches malformed Python scientific/testing code before source evaluation",
+      "why": "Verifies source/test guardrails only; actual model performance from 50483712377",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50483712359,
+      "sha": "b0b08bdf0086679ed4dad8e4a71ab2ba0e1b9765",
+      "conclusion": "success",
+      "stage": "same_head_transfer_gh_ci_link_verified",
+      "what": "GitHub API live verification of earlier exact source/train/fail links",
+      "how": "Checks run ID, completed status, repository, branch and source SHA",
+      "why": "Failure and success histories remain inspectable in checkpoints and evidence index",
+      "report": "governance/ML_CI_EVIDENCE.md"
     }
   ]
 }

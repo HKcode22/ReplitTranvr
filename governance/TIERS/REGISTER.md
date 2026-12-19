@@ -151,7 +151,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I045 | VERIFIED | Manual exact-version T24/T6/T90 pairwise/triple overlap and duplicate/changed schedule guard, 0 qualified forecasts, passed 50482864424 regression. | T040 C003 F008 |
 
-| I046 | IN_PROGRESS | Reproduce exact original MayJune 120k source and compare frozen Jan-only vs expanded 2023-seasonal six CBMs, Feb offsets, grouped-day Brier and daily capture; real CI pending. | T041 F010 C003 |
+| I046 | VERIFIED | Authentic May/June BTS real 50483712377 verified same 120k source and all 12 CBM SHAs, Feb offsets, 6/6 paired Brier gain; material still > Jan constant; no model promotion. | T041 F010 C003 |
 
 ## Tier T
 
@@ -228,7 +228,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T040 | VERIFIED | Actual 50482864424 passed same-schedule three clocks, amended-schedule separation, synthetic/no-window exclusion, 0 source-issued qualifications. | I045 C003 |
 
-| T041 | IN_PROGRESS | Six SHA-paired CatBoost models and unchanged MayJune labels/daily caps, old Brier parity, no April leak or customer promotion. Real source CI pending. | I046 C003 |
+| T041 | VERIFIED | 50483712377 real source PASS, 50483712381 exact offline PASS, 50483712359 CI SHA PASS. Six heads, 61-date intervals and 5/10/20 quotas; no release. | I046 C003 |
 
 ## Tier C
 
