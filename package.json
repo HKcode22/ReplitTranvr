@@ -26,6 +26,7 @@
     "preview:diagnose": "node scripts/diagnose-preview.mjs",
     "demo:alternate": "bash scripts/start-demo.sh 8800",
     "preview:alternate": "node scripts/check-preview.mjs http://127.0.0.1:8800",
-    "pilot:sync": "bash scripts/sync-pilot-workspace.sh"
+    "pilot:sync": "bash scripts/sync-pilot-workspace.sh",
+    "targets:example": "node scripts/target-family-example.mjs examples/targets-synthetic.json"
   }
 }
