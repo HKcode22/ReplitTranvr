@@ -176,7 +176,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I065 | VERIFIED | Genuinely fitted 3-quantile pinball SGD Jan-only from 28,332 observed operated BTS flights; real source 50491964171 PASS, March n31,647: q10 2.24578 vs ref 2.24977, median 9.10877 WORSE than ref 9.08421, q90 10.04255 vs ref 10.36148. Raw crossing 42; coverage 7.71/45.60/88.51%, no promotion. | T060 C003 C011 |
 | I066 | VERIFIED | Fit min-25 vs audit min-1 row contract and batched single 3x8192 integrity scan; exact-head offline 50491964185 and real BTS 50491964171 passed after root-cause repair. Failed 50491775675/50491775562 and 50491873421/50491873395 preserved. | T061 C003 |
 | I067 | VERIFIED | Corrected projected quantile CDF and source-backed true pinball/coverage readback; offline 50491964185 and genuine 50491964171 PASS. No release; full numeric card in reports/BTS_2024_OPERATED_QUANTILE_REGRESSION.md. | T062 C003 |
-| I068 | IN_PROGRESS | Exact-head 50492146626 offline PASS on trained-order invariant and paired SHA-bound offline research quantile scoring; source rerun 50492146658 pending at author time, so changed model SHA/empirical results not yet claimed. | T063 C003 C008 |
+| I068 | VERIFIED | Exact-head 50492146626 offline PASS on train-order invariance/paired report SHA and source 50492146658 PASS. Model SHA ed2a7061976a7aa15ae3f4dd659eb25a76813de676fd0b742c2ac6e09879cbbf, report SHA 3fbbc65defd4b5bcc6f45720594356fbb46803314090881847590873942443e0; q10/50/90 losses essentially unchanged from prior source, 42 raw crossings, no customer release. | T063 C003 C008 |
 
 ## Tier T
 
@@ -278,7 +278,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T060 | VERIFIED | Actual official 2024 BTS source CI 50491964171 PASS fitted three Jan-only conditional quantiles on 28,332 operated rows, evaluated March 31,647 with paired empirical pinball, 42 crossings; measured q50 regression worse and CDF miscalibration. No live T-minus model. | I065 C003 |
 | T061 | VERIFIED | Actual successful offline 50491964185 and real BTS 50491964171 verified separate row minima, batched quantile scoring and earlier failed runs 50491775675/50491775562, 50491873421/50491873395 were repaired. | I066 C003 |
 | T062 | VERIFIED | Exact-head offline 50491964185 and source-backed 50491964171 PASS; 28,332 train, 31,647 March development, empirical same-row pinball and 42 raw crossings; no customer admission. | I067 C003 |
-| T063 | IN_PROGRESS | Exact-head 50492146626 offline PASS with tamper/abstention + row-order invariant; source-backed CI 50492146658 still in progress and not yet acceptable as current exact-source evidence. | I068 C003 |
+| T063 | VERIFIED | Exact-head 50492146626 offline PASS 156/156, 50492146658 source PASS with actual original BTS train/model/report SHA and non-promoted four-file scorer, artifact 17310974827; q10 2.2457800, q50 9.1087654, q90 10.0425520, 42 crossings. | I068 C003 |
 
 ## Tier C
 
