@@ -49,7 +49,12 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
   brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,
   smoothedRateBrier:v.trainOnlySmoothedScheduleRate.brier,
   brierLiftVersusSmoothedRate:v.brierLiftVersusSmoothedRate,
-  auc:v.model.rocAuc,ap:v.model.averagePrecision
+  auc:v.model.rocAuc,ap:v.model.averagePrecision,
+  matchedMonths:{cohortRows:v.matchedDevelopmentMonths.cohortRows,
+   supportedMonths:v.matchedDevelopmentMonths.supportedMonths,
+   lowSupportMonths:v.matchedDevelopmentMonths.lowSupportMonths,
+   monthsBeatingConstant:v.matchedDevelopmentMonths.monthsBeatingTrainConstant,
+   monthsBeatingSmoothedRate:v.matchedDevelopmentMonths.monthsBeatingTrainSmoothedRate}
  }])),materialBudget:report.directMaterialDailyReviewBudget,
  exampleSchedule:{status:score.status},
  liveForecast:false,customerReady:false,holdoutEvaluated:false},null,2));

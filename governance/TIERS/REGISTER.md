@@ -166,7 +166,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I055 | VERIFIED | Demo scorer refuses partial model-support policy, normalizes hypothetical carrier policy, and corrects port 8800 instructions; exact-head pilot CI 50488905203 PASS. No Replit browser verification. | T050 C001 C010 F016 |
 | I056 | VERIFIED | Strict model fit/evaluate binary-label and partition Gregorian-date guards passed exact-head pilot CI 50488994322; original model artifacts unchanged. | T051 C003 F006 |
 | I057 | VERIFIED | BTS pre-read and parsed-stream SHA agreement with BOM/quoted sample passed exact-head CI 50489091272; old source experiments still keep original pins. | T052 C002 F007 |
-| I058 | IN_PROGRESS | Four model paths now share one validated nine-token static-schedule contract, including coherent route/hourbin, hour/month/dow/carrier syntax, forbidden extra tokens; added family-training and cross-scorer tests. Exact-head CI pending; no model retraining. | T053 C003 F006 |
+| I058 | VERIFIED | Shared normalized nine-token contract for family, smoothed-rate, interactions and portable scoring; exact-head pilot CI 50489508664 PASS. Research only; no model promotion. | T053 C003 F006 |
+| I059 | IN_PROGRESS | Development-only six-head report now compares model vs train-only constant and smoothed carrier-route references on matched monthly flight identities with Brier/logloss, low-support flags and strict outcome/date guards. Exact-head CI pending. | T054 C003 C004 |
 
 ## Tier T
 
@@ -258,7 +259,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T050 | VERIFIED | Exact-head pilot CI 50488905203 passed demo supported/partial-metadata and normalized carrier tests; no live app acceptance implied. | I055 C001 C010 |
 | T051 | VERIFIED | Exact-head pilot offline 50488994322 passed unknown training/evaluation labels, bounded fitting and invalid-calendar partition regression. No source-backed model quality claim. | I056 C003 |
 | T052 | VERIFIED | Exact-head CI 50489091272 passed source fingerprint and strict parser regression; source-backed provenance unchanged from prior training. | I057 C002 |
-| T053 | IN_PROGRESS | New normalization consistency tests across family research, smoothed-rate comparator, interaction expansion and portable candidate scoring; exact-head CI pending. | I058 C003 |
+| T053 | VERIFIED | Exact-head 50489508664 passed cross-model schedule token contract, route/hourbin and injection regressions; no actual as-of parity. | I058 C003 |
+| T054 | IN_PROGRESS | Unit and six-head integration check monthly Brier/logloss against two train-only references, exact member denominators, duplicate/invalid scores and low month support; CI pending. | I059 C003 |
 
 ## Tier C
 

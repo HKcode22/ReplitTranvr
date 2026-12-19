@@ -160,3 +160,16 @@ test('six-head family training rejects forged schedule month/hour bin even with 
   original.map((r,i)=>i===0?{...r,tokens:r.tokens.map(x=>x.startsWith('month:')?'month:13':x)}:r)
  ])assert.throws(()=>trainFamilyResearch(edited,opts),/Only frozen schedule tokens/);
 });
+
+test('six-head historical development months match exact head-specific labeled denominator',()=>{
+ const out=trainFamilyResearch(rows(),{trainThrough:'2024-02-29',
+  validationThrough:'2024-03-17',epochs:1});
+ for(const family of FAMILY_NAMES){
+  const a=out.report.targets[family];
+  assert.equal(a.matchedDevelopmentMonths.cohortRows,a.comparedOn);
+  assert.equal(a.matchedDevelopmentMonths.uniqueFlightIdentities,a.comparedOn);
+  assert.equal(a.matchedDevelopmentMonths.months.reduce((n,m)=>n+m.rows,0),a.comparedOn);
+  assert.equal(a.matchedDevelopmentMonths.customerReady,false);
+  assert.equal(a.matchedDevelopmentMonths.holdoutEvaluated,false);
+ }
+});
