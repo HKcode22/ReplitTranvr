@@ -1868,9 +1868,11 @@
         "H132"
       ],
       "commit": "f6beb819876cd56c510deda7a0ad0d87753c166d",
-      "ci": "PENDING_CURRENT_HEAD",
+      "ci": "4/4 PASS",
       "deployed": false,
-      "scientificAcceptance": false
+      "scientificAcceptance": false,
+      "verifiedRun": 50422453327,
+      "testHead": "8243e9b20d47b629495bb0e0c51430deaaa8cb49"
     },
     {
       "implementation": "I332",
@@ -1880,7 +1882,7 @@
       "scope": "Continuous SOURCE/PRE/POST aggregate irreversible peer no-replay fence",
       "commit": "438d2b2b2b9d1d060c054a5b571af836a6e50415",
       "ciRun": 50426080382,
-      "ciStatus": "REPAIR_PENDING_EXACT_HEAD_CI",
+      "ciStatus": "4/4 PASS",
       "productionAdopted": false,
       "scientificAcceptance": false,
       "repairCommit": "0fce5223495c48e105493e05a7339238e049bd47",
@@ -1889,7 +1891,9 @@
         "job": "pg16-authentic-sql-contracts",
         "cause": "read-only DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY incorrectly classified as unknown irreversible reservation",
         "status": "FAIL"
-      }
+      },
+      "latestVerifiedHead": "459e58e2218e25090343a72ea39651d9d9933731",
+      "latestVerifiedRun": 50426623436
     },
     {
       "implementation": "I333",
@@ -1899,7 +1903,23 @@
       "scope": "SOURCE prearm pacing deferral distinct from observed actual original",
       "commit": "438d2b2b2b9d1d060c054a5b571af836a6e50415",
       "ciRun": 50426080382,
-      "ciStatus": "PENDING_TERMINAL_AT_CHECKPOINT",
+      "ciStatus": "4/4 PASS",
+      "productionAdopted": false,
+      "scientificAcceptance": false,
+      "latestVerifiedHead": "459e58e2218e25090343a72ea39651d9d9933731",
+      "latestVerifiedRun": 50426623436
+    },
+    {
+      "implementation": "I334",
+      "regression": "T331",
+      "why": "W135",
+      "how": "H135",
+      "scope": "Phase 6B signed SOURCE full-page durable prearm fairness, bounded cursor and no-replay",
+      "commit": "21e5f119827449eabd24fc81188941e9ae5ec29d",
+      "infrastructureRepairCommit": "7aee2909cae7643aadca8cb797288addc5eaf17b",
+      "initialCiRun": 50427226684,
+      "initialCiInfrastructureIssue": "disposable PostgreSQL16 service failed before checkout: ECR image data limit exceeded",
+      "ciStatus": "PENDING_VERIFIED_ON_CORRECTED_HEAD",
       "productionAdopted": false,
       "scientificAcceptance": false
     }
