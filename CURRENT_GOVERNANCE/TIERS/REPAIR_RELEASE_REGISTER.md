@@ -1329,3 +1329,7 @@ Verify exact PostgreSQL settlement cursor precision in the existing disposable S
 ### December 19 Pacific — I386/T383
 
 Exercise primitive identity and horizon validation in the existing POST and physical target regressions. Previous exact head 7976f125ace2880d1ddecf29a07fee8108fa0f8f passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50537110837 . No protected approval or production operation is asserted.
+
+### December 19 Pacific — I387/T384
+
+Compare the prior unbounded optional wait with a bounded read using the existing SQL timeout and write guard. The offline regression covers exhausted reserve, slow read, parent STOP and a healthy read. This prospective operational cap changes no signed cutoff or source rights. Previous exact head 788a99545ac5a5273ded3bc4dec1cd6c975c8eb2 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50543006160 .

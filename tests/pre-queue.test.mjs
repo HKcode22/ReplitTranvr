@@ -6,7 +6,7 @@ import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../ser
 import {cfg as policyFixture} from "./packet-fixture.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {PRE_SOURCE_SLOT_COUNTS} from "../server/collection/pre.mjs";
-import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,isIndependentSourceFenceBusyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
+import {readOptionalPreSupplementalWithinWindow,createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,isIndependentSourceFenceBusyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -1181,4 +1181,22 @@ test("PRE margin telemetry does not turn missing or invalid observations into ze
   allowedHorizons:["T-6h"],limit:1,leaseSeconds:120,signal:new AbortController().signal});
  const r=await tick();assert.equal(r.verified,1);
  assert.deepEqual(r.readbackMarginsByHorizon["T-6h"],{samples:0,minimumCutoffMarginMs:null,minimumExpiryMarginMs:null});
+});
+
+test("Optional PRE read yields before the native custody reserve and cancels a slow reader",async()=>{
+ const parent=new AbortController();let child,reads=0;
+ const read=async ({signal})=>{
+  reads++;child=signal;
+  return new Promise((resolve,reject)=>signal.addEventListener("abort",()=>reject(Error("late read")), {once:true}));
+ };
+ const args={signal:parent.signal};
+ assert.equal(await readOptionalPreSupplementalWithinWindow(read,args,Date.now()+13999),null);
+ assert.equal(reads,0,"no optional read starts inside the reserved window");
+ assert.equal(await readOptionalPreSupplementalWithinWindow(read,args,Date.now()+14500),null);
+ assert.equal(reads,1);assert.equal(child.aborted,true);assert.equal(parent.signal.aborted,false);
+ const rows=[{field:"origin_metar_wind_kt"}];
+ assert.equal(await readOptionalPreSupplementalWithinWindow(async()=>rows,args,Date.now()+30000),rows);
+ const pending=readOptionalPreSupplementalWithinWindow(read,args,Date.now()+30000);
+ await Promise.resolve();parent.abort();
+ assert.equal(await pending,null);assert.equal(child.aborted,true);
 });

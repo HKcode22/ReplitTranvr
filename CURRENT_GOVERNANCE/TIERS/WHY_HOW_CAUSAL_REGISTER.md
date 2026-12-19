@@ -1382,3 +1382,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W187/H187
 
 **W187 — REPRODUCED in the offline boundary contract:** UUID and property-key validation can implicitly invoke an object's coercion hooks. **H187:** check primitive string types before validating POST identity or the physical horizon. No production incident is asserted.
+
+### December 19 Pacific — W188/H188
+
+**W188 — REPRODUCED with a stalled offline optional reader:** awaiting all optional I/O can exhaust a PRE claim before native custody and publication. **H188:** bound the optional read, abort its child signal on timeout, and retain missingness. The host clock is only a conservative scheduling hint. No production incident is asserted.

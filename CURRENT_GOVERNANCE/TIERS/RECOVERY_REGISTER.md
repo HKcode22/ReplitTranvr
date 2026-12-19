@@ -2551,3 +2551,7 @@ Keep the exact PostgreSQL microsecond expiry in the detached settlement read cur
 ### December 19 Pacific — I386/T383
 
 Require primitive POST packet identities and physical target horizons before UUID or property-key validation. Test refusal without invoking caller-controlled coercion.
+
+### December 19 Pacific — I387/T384
+
+Bound optional PRE read-only enrichment by the existing 12-second SQL budget and remaining claim/custody/proof window. Reserve 12 seconds plus the existing 2-second write guard for native custody. Cancel a slow optional read without cancelling the base lane. Actual write admission still uses database clocks and signed proof.
