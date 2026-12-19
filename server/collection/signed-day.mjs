@@ -603,7 +603,18 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       // A failed restricted roster read must not consume this active
       // calendar day. Rotate only on a completed, noncancelled scan;
       // an authentic missing/held day still yields to independent peers.
-      r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day)});
+      try{r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day)});}
+      catch(error){
+       // A failed PRE execution read cannot certify this day, but must
+       // not indefinitely starve the next independently active day.
+       // Enrollment's bounded multi-day owner handles this separately.
+       if(!signal.aborted&&stable.selectionPurpose==="PRE_EXECUTION"){
+        previousDay=day;
+        lastSelection=Object.freeze({status:"LATER_DAY_READ_UNAVAILABLE",runDayIndex:day,
+         activeDays,deferredDays,unavailableDays:1,heldDomains:Object.freeze(["LATER_DAY"])});
+       }
+       throw error;
+      }
       if(r.status===successStatus){
        const at=utc(r.observedDbClockUtc);
        need(at>=now&&activeLaterDays(calendar,at).some(x=>x.day===day),"CALENDAR_READ_CLOCK");

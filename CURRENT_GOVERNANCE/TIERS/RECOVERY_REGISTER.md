@@ -2523,3 +2523,7 @@ Require a process-local verified primary idle receipt before private expiry, as 
 ### December 19 Pacific — I379/T376
 
 Snapshot enrollment bytes before independent authentication in both the PRE review sweep and detached evidence reader. Route only from that private copy. Exercise mutation of caller-owned bytes during authentication; retain the existing signed scope and no-replay behavior.
+
+### December 19 Pacific — I380/T377
+
+Rotate the PRE execution day cursor after a failed restricted roster read, retaining the unavailable-day hold. An independent active day can proceed while the failed day remains eligible for a later read-only scan. Enrollment's existing bounded multi-day policy is unchanged.

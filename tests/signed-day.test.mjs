@@ -900,3 +900,26 @@ test("Signed calendar hashes and decodes private bytes for policy and all day pl
  assert.throws(()=>createStoredProductionLaterPreInput({pool,trust,scope:f.scope,calendar:bad,selectionPurpose:"ENROLLMENT"}),/CALENDAR_DAY_PIN/);
  assert.equal(calls,0);
 });
+
+test("F026/F048 S019: a failed PRE execution day does not starve the next independent day",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),policy=JSON.parse(calendar.policyBytes);
+ const planned=JSON.parse(calendar.dayPlans[16]);
+ planned.templates=planned.templates.map(t=>({...t,scheduledRequestUtc:iso(T-60000),earliestPlannedCutoffUtc:iso(T+60000),serviceWindowEndUtc:iso(T+21600000+180000)}));
+ calendar.dayPlans[16]=Buffer.from(JSON.stringify(planned));policy.dayPlanSha256s[16].sha256=hash(calendar.dayPlans[16]);
+ calendar.policyBytes=Buffer.from(JSON.stringify(policy));calendar.policySha256=hash(calendar.policyBytes);
+ const f=fixture(s),days=[];let failDay=true;
+ const pool={connect:async()=>{const c=await f.pool.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.includes("ORDER BY revision DESC")){
+   days.push(args[0]);if(args[0]===17&&failDay){failDay=false;throw Error("day 17 roster unavailable")}
+  }
+  return c.query(sql,args);
+ }}}};
+ const input=createStoredProductionLaterPreInput({pool,trust,scope:s.scope,calendar,selectionPurpose:"PRE_EXECUTION"});
+ const opts={limit:96,signal:new AbortController().signal};
+ await assert.rejects(()=>input.readReviewedEntries(opts),/day 17 roster unavailable/);
+ assert.equal(input.selectionSummary().unavailableDays,1);
+ await input.readReviewedEntries(opts);
+ assert.deepEqual(days,[17,18]);
+ try{await input.readReviewedEntries(opts)}catch{}
+ assert.deepEqual(days,[17,18,17],"failed day is revisited without replaying any mutation");
+});

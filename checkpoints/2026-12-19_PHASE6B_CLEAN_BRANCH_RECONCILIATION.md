@@ -287,3 +287,9 @@ The preceding exact head f54f240af1919a59dde2409c70797a1c4df0c8bb passed all fou
 ## December 19 Pacific — authenticated PRE enrollment routing (I379/T376)
 
 The review sweep and detached evidence reader now parse the private enrollment bytes authenticated before the asynchronous reviewer call. Mutation of the caller's buffer cannot change the routed permit. Added a local review regression and an authentic PostgreSQL fixture mutation case. The preceding head 91bf37329ae58be1018011c311548bbd1526be2a passed all four jobs in [run 50500218777](https://github.com/HKcode22/ReplitTranvr/actions/runs/50500218777). The successor requires exact-head CI. No live acquisition or commissioning is asserted.
+
+## December 19 Pacific — independent PRE day recovery (I380/T377)
+
+A failed restricted PRE execution roster read now records an unavailable day and advances the read-selection cursor. The next active day can be inspected without waiting for the failed day to recover. The failed day is revisited on a later scan. No signed authority, lease, or write is replayed. A signed-day fixture covers the failure, independent day and revisit.
+
+The preceding head 877cbab7596dd6e4872bc003bc1d5617b898666e passed all four jobs in [run 50505933059](https://github.com/HKcode22/ReplitTranvr/actions/runs/50505933059). The successor requires exact-head CI. No live commissioning is asserted.

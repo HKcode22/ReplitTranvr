@@ -1354,3 +1354,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W180/H180
 
 **W180 — REPRODUCED in the offline review contract:** a caller could change enrollment bytes after the authenticated read began, and the review paths then parsed the original caller buffer for routing. **H180:** capture bounded private bytes and the pin before authentication, then parse those same bytes. No historical production incident is asserted.
+
+### December 19 Pacific — W181/H181
+
+**W181 — REPRODUCED in the offline signed-day fixture:** a failed PRE execution roster read left the previous-day cursor unchanged, repeatedly selecting the same unavailable day. **H181:** advance only the read-selection cursor on a failed, noncancelled PRE day; keep the failure visible and revisit it after independent days. No claim or mutation is retried.
