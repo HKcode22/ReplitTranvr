@@ -191,3 +191,10 @@ I362/T359 fixes caller-overridden Buffer copying in PRE roster and enrollment,
 SOURCE custody, supplemental evidence and conditional timing review. Local
 Node regressions pass. The successor needs its own hosted checks. No live
 source, paid request, database or independent approval is changed.
+
+## Native Stage14 timing evidence
+
+I363/T360 adds separate writer, COMMIT and fresh read-only readback
+timings to the authentic disposable PostgreSQL fixture, including
+database-clock cutoff and expiry margins. This is one synthetic sample.
+The exact-head hosted test is required to verify the fixture.

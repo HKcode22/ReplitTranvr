@@ -1236,3 +1236,11 @@ evidence and conditional timing review. The shared helper checks the
 intrinsic byte length and copies without caller-owned Buffer methods.
 Focused regressions and the full local Node suite pass. Exact-head hosted
 verification remains separate from protected commissioning and rights.
+
+## Native Stage14 committed timing
+
+I363/T360 adds a bounded, redacted timing summary to the existing
+authentic SQL contract test. It measures one synthetic writer, COMMIT
+and readback, with database-clock cutoff and expiry margins. The
+concurrent writer-density benchmark and production measurements remain
+open. No production SQL or source request is introduced.

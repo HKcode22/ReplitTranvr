@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {formatQueueDensitySummary,formatCommittedClaimSummary} from "./stage14-queue-density-report.mjs";
+import {formatQueueDensitySummary,formatCommittedClaimSummary,formatCommittedPreTiming} from "./stage14-queue-density-report.mjs";
 const rows=()=>["V0087_UNSCOPED","V0092_SIGNED_ROSTER"].flatMap(selection=>
  [50,100,250,500].flatMap(density=>[1,2,4,8,16].map(lanes=>({
   selection,density,lanes,waves:5,samples:lanes*5,
@@ -35,4 +35,14 @@ test("C+D: incomplete, duplicate and malformed benchmark cells are refused",()=>
   const input=rows();Object.assign(input[0],change);
   assert.throws(()=>formatQueueDensitySummary(input),/REPORT_ROW/);
  }
+});
+
+test("native PRE timing reports separate writer, commit and verified cutoff margin",()=>{
+ const timing={writeFunctionMs:2,commitMs:3,independentReadbackMs:4,
+  readbackCutoffMarginMs:100,readbackExpiryMarginMs:200,raw:"private source"};
+ const output=formatCommittedPreTiming(timing);
+ assert.match(output,/COMMIT/);assert.match(output,/not a concurrent writer-density/);
+ assert.ok(!output.includes("private source"));
+ for(const patch of [{commitMs:NaN},{readbackCutoffMarginMs:0},{readbackExpiryMarginMs:-1}])
+  assert.throws(()=>formatCommittedPreTiming({...timing,...patch}),/PRE_TIMING_REPORT_ROW/);
 });

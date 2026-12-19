@@ -2447,3 +2447,9 @@ Copy bounded actual Buffer bytes using typed-array intrinsics before checking
 the signed PRE roster or enrollment hash. Apply the same rule to SOURCE
 originals, supplemental evidence and conditional timing custody. A Buffer
 with an overridden valueOf cannot substitute different bytes at handoff.
+
+### December 19 Pacific — I363/T360
+
+Measure the existing native Stage14 writer, COMMIT and fresh read-only
+readback separately on the authentic disposable PG16 fixture. Report
+cutoff and source-expiry margin using the readback database clock.

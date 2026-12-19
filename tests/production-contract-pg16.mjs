@@ -6,7 +6,8 @@ import {createHash,generateKeyPairSync,randomUUID,sign} from "node:crypto";
 import {setTimeout as sleep} from "node:timers/promises";
 import {EventEmitter} from "node:events";
 import {Readable} from "node:stream";
-import {readFileSync,readdirSync} from "node:fs";
+import {readFileSync,readdirSync,appendFileSync} from "node:fs";
+import {formatCommittedPreTiming} from "./stage14-queue-density-report.mjs";
 import {collectOriginalOnce} from "../server/collection/source.mjs";
 import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,createProductionSourceLane,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createProductionPreLaneArchive,createProductionPreProofReader,createProductionPreProofBatchReader,createProductionPreLaneBatchReader,createProductionPreProofPresenceReader,createProductionPreReviewPublisher,readProductionSignedT24Roster,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,p6AdvanceEpochInventorySha256,p6AdvanceEpochRetirementPreimage,readProductionP6AdvanceEpochRetirementMetadata,reviewProductionP6AdvanceEpochRetirement,applyProductionP6AdvanceEpochRetirement} from "../server/collection/signed-day.mjs";
 import {createProductionPreQueue,reapProductionPreLeasesOnce} from "../server/collection/pre-queue.mjs";
@@ -1644,7 +1645,8 @@ try{
  const snapshotWrite=async(c,t,s,features)=>{
   const result=await c.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'{}'::jsonb,'uv022-contract-fixture','{}'::jsonb) RETURNING id::text AS id",[t.flight_instance_id,t.horizon,s.cutoffUtc,s.selectedNativeTUtc,s.selectedTVersion,proof.originalId,proof.responseHash,frame,cfg,JSON.stringify(features.map(x=>({name:x.featureName,value:x.value})))]);assert.equal(result.rowCount,1);return result.rows[0].id;
  };
- let committed=outcome.privateReceipt;
+ let committed=outcome.privateReceipt,preWriteTiming=null;
+ const elapsed=start=>Math.round((performance.now()-start)*100)/100;
  for(const task of tasks){
   const shouldCommit=task.flight_instance_id.startsWith("leg:p5v1:");
   assert.equal((await row("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[task.task_id,owner,task.lease_generation])).ok,true);
@@ -1672,13 +1674,20 @@ try{
    const persist=()=>persistCanonicalPreInTransaction(client,{policy,scope:s,features,separatelyVerifiedFields:separate,insertSnapshot:async c=>{const id=await snapshotWrite(c,task,s,features);inserted=true;return id;}});
    if(shouldCommit){
     const claim={taskId:String(task.task_id),owner,generation:String(task.lease_generation),packetSha256:task.packet_sha256};
+    const writeStart=performance.now();
     receipt=await writeClaimedCanonicalPreInTransaction(client,{claim,scope:s,policy,features,separatelyVerifiedFields:separate});
-    assert.equal(receipt.commitVerified,false);assert.ok(receipt.beforeCommitAtUtc);await client.query("COMMIT");committed=receipt;
+    const writeFunctionMs=elapsed(writeStart);
+    assert.equal(receipt.commitVerified,false);assert.ok(receipt.beforeCommitAtUtc);
+    const commitStart=performance.now();
+    await client.query("COMMIT");
+    preWriteTiming={writeFunctionMs,commitMs:elapsed(commitStart)};
+    committed=receipt;
    }
    else {await assert.rejects(persist());assert.equal(inserted,true);await client.query("ROLLBACK");}
   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release(true);}
  }
- assert.ok(committed);
+ assert.ok(committed);assert.ok(preWriteTiming);
+ const readbackStart=performance.now();
  const independent=await admin.connect();
  try{
   await independent.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
@@ -1712,6 +1721,12 @@ try{
   }
   const read=await readCanonicalCommittedPre(independent,committed);assert.equal(read.fragmentVerified,true);assert.equal(read.onTimeReadback,true);
   await independent.query("ROLLBACK");
+  const timing={...preWriteTiming,independentReadbackMs:elapsed(readbackStart),
+   readbackCutoffMarginMs:Date.parse(committed.cutoffUtc)-Date.parse(snap.observedAtUtc),
+   readbackExpiryMarginMs:Date.parse(committed.sourceExpiresAtUtc)-Date.parse(snap.observedAtUtc)};
+  const summary=formatCommittedPreTiming(timing);
+  if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
+  console.log("UV022_NATIVE_COMMITTED_PRE_TIMING "+JSON.stringify(timing));
  }finally{independent.release(true);}
  assert.equal(await n("SELECT count(*) FROM clean.flight_snapshots"),1);
  assert.equal(await n("SELECT count(*) FROM phase7_private.pre_fragment_v39"),1);

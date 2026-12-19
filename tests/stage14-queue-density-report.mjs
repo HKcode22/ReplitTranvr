@@ -33,7 +33,22 @@ export function formatCommittedClaimSummary(results){
   return "| "+[r.lanes,r.samples,r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs].join(" | ")+" |";
  });
  return ["### Signed-roster committed claims", "",
-  "Disposable PG16, 500 initial ready tasks, five waves per lane count. Timings include transaction COMMIT. Stage14 writer commits and production capacity remain unmeasured.", "",
+  "Disposable PG16, 500 initial ready tasks, five waves per lane count. Timings include transaction COMMIT. These claim timings exclude Stage14 writer commits and do not establish production capacity.", "",
   "| Lanes | Samples | Commit p95 ms | Commit p99 ms | Min cutoff margin ms |",
   "|---:|---:|---:|---:|---:|",...rows,""].join("\n");
+}
+
+// One native Stage14 write/commit and independent readback. This is a
+// single fixture observation, never a density or production capacity claim.
+export function formatCommittedPreTiming(r){
+ const keys=["writeFunctionMs","commitMs","independentReadbackMs",
+  "readbackCutoffMarginMs","readbackExpiryMarginMs"];
+ if(!r||!keys.every(k=>number(r[k]))||
+  r.readbackCutoffMarginMs<=0||r.readbackExpiryMarginMs<=0)
+  throw Error("UV022_PRE_TIMING_REPORT_ROW");
+ return ["### Native Stage14 committed PRE timing","",
+  "One synthetic source-backed fixture on disposable PostgreSQL 16. Includes the native writer, COMMIT and fresh read-only connection readback separately. This is not a concurrent writer-density benchmark or production capacity approval.","",
+  "| Writer ms | COMMIT ms | Readback ms | Cutoff margin ms | Expiry margin ms |",
+  "|---:|---:|---:|---:|---:|",
+  "| "+keys.map(k=>r[k]).join(" | ")+" |",""].join("\n");
 }

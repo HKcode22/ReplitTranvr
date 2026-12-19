@@ -1273,3 +1273,10 @@ can replace bytes during copying even when the underlying bytes were
 previously hashed. I362/T359 copies actual bounded typed-array bytes first,
 then verifies and decodes the same private copy. This is a reproduced
 offline mechanism, with no claim of a production incident.
+
+### December 19 Pacific — W164/H164
+
+The queue probe measured selection and claim COMMIT, while the native
+writer fixture only asserted success. I363/T360 adds separate timing
+for the existing writer and readback. A single fixture sample cannot
+establish concurrent writer density or production capacity.
