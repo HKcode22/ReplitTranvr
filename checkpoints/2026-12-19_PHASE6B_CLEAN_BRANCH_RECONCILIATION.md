@@ -134,3 +134,10 @@ I352/T349 snapshots retention acknowledgments and readbacks before comparing
 their identities. An adapter changing its ACK during the independent read
 cannot substitute another receipt. Regression tests cover substitution and
 hidden or accessor-based critical fields. Exact-head CI remains pending.
+
+## Continuous retention receipt history
+
+I353/T350 prevents a repeated receipt from the preceding productive wake
+being counted as new progress. The lane keeps bounded history through idle
+wakes. This process-local check does not replace durable database custody.
+Exact-head CI remains pending.

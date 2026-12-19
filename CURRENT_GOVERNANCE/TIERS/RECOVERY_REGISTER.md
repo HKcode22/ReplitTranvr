@@ -2404,3 +2404,7 @@ Render the 40 bounded queue-probe cells in the existing GitHub Actions job summa
 ### December 19 Pacific — I352/T349
 
 Snapshot retention ACKs, independent receipts and fresh status before using their fields. Bind readback to the original acknowledged identity across the await. Hidden or accessor-based critical evidence fails closed.
+
+### December 19 Pacific — I353/T350
+
+Continuous retention retains the verified receipt IDs from its preceding productive wake. Reject a repeated ID across wakes before a second readback or progress count. Empty wakes preserve the bounded history.

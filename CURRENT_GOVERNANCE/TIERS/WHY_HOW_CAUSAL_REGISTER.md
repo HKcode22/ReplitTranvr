@@ -1229,3 +1229,7 @@ Queue measurements were available only as a long JSON log line, making reviewer 
 ### December 19 Pacific — W153/H153
 
 A mutable ACK could change while the independent reader was awaited, allowing a substituted receipt to appear matched. I352/T349 captures scalar evidence before the read and rejects malformed critical descriptors without evaluating getters.
+
+### December 19 Pacific — W154/H154
+
+Per-wake deduplication alone permits a repeated receipt in the next wake to appear as fresh progress. I353/T350 retains the preceding productive wake's IDs and stops the lane on a repeat. The history is bounded by the configured batch count.

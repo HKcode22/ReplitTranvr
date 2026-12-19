@@ -59,13 +59,15 @@ export function privateRetentionAfterVerifiedPrimary(primary){
 }
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
-export async function retentionTick(port,lane,{limit,maxBatches,signal}){
+export function retentionTick(port,lane,config){
+ return retentionTickWithHistory(port,lane,config,new Set(),new Set());
+}
+async function retentionTickWithHistory(port,lane,{limit,maxBatches,signal},previousReceipts,seenCommittedReceipts){
  if(!["primary","private","research"].includes(lane)||!positive(limit)||!positive(maxBatches)||
     signal!==undefined&&typeof signal?.aborted!=="boolean")throw Error("INVALID_RETENTION_CONFIG");
  let removed=0,batches=0,initialHardOverdue=null;
  // A repeated independently readable receipt is not proof of a second
  // physical delete. Never sum a second copy, even with a new SQL ACK.
- const seenCommittedReceipts=new Set();
  const hold=status=>({status,removed,batches,initialHardOverdue});
  async function finish(empty){
   let current;
@@ -86,7 +88,7 @@ export async function retentionTick(port,lane,{limit,maxBatches,signal}){
   if(ack.status!=="COMMITTED"||ack.removed===0||typeof ack.receiptId!=="string"||!ack.receiptId)return hold("UNKNOWN_DELETE_NO_REPLAY");
   // One already accounted commit cannot authorize another deletion count.
   // Do not retry the deletion or mutate its receipt after a duplicate ACK.
-  if(seenCommittedReceipts.has(ack.receiptId))
+  if(previousReceipts.has(ack.receiptId)||seenCommittedReceipts.has(ack.receiptId))
    return hold("UNVERIFIED_DELETE_NO_REPLAY");
   let receipt;
   try{receipt=snapshotWorkerReceipt(await port.readIndependentReceipt(lane,ack.receiptId))}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
@@ -162,7 +164,17 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
 }
 
 export function runRetentionWorker({port,lane,intervalMs,limit,maxBatches,signal,report}){
- return runLaneLoop({tick:()=>retentionTick(port,lane,{limit,maxBatches,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
+ // Retain the preceding productive wake's receipts as well as the current
+ // wake's. Memory is bounded by maxBatches per set. Empty wakes do not erase
+ // the last observed commits. Durable reconciliation remains a DB concern.
+ let previousReceipts=new Set();
+ const tick=async()=>{
+  const currentReceipts=new Set();
+  const result=await retentionTickWithHistory(port,lane,{limit,maxBatches,signal},previousReceipts,currentReceipts);
+  if(currentReceipts.size)previousReceipts=currentReceipts;
+  return result;
+ };
+ return runLaneLoop({tick,intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});
 }
 
 // Shared bounded SOURCE/POST dispatch lane. The database orders and excludes

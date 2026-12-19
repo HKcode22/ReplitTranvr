@@ -1192,3 +1192,7 @@ I350/T347 adds per-density ANALYZE and equivalent-selector plan reporting to the
 ### December 19 Pacific — retention receipt binding
 
 I352/T349 adds regression coverage for ACK substitution and hidden or accessor-based receipt identity. This is an offline code repair. Exact-head CI and protected operational verification remain separate.
+
+### December 19 Pacific — continuous retention replay guard
+
+I353/T350 tests repeated receipt IDs across productive and idle wakes. This process-local guard covers the preceding productive wake. Durable reconciliation and cross-process guarantees remain with the restricted database.

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {retentionTick} from "../server/collection/worker.mjs";
+import {retentionTick,runRetentionWorker} from "../server/collection/worker.mjs";
 const signal=new AbortController().signal;
 test("F015/W067: an independent deletion receipt may count exactly once per bounded retention wake",async()=>{
  const receipts=["receipt-a","receipt-b"],observed=[];
@@ -61,4 +61,18 @@ test("retention refuses accessor and hidden critical evidence without evaluating
  const result=await retentionTick({retireDueOnce:async()=>({lane:"primary",status:"COMMITTED",receiptId:"id",removed:1,hardOverdueBefore:0}),
   readIndependentReceipt:async()=>hidden},"primary",{limit:1,maxBatches:2,signal});
  assert.equal(result.status,"UNVERIFIED_DELETE_NO_REPLAY");assert.equal(result.removed,0);
+});
+test("continuous retention holds a replayed receipt across productive and idle wakes",{timeout:3000},async()=>{
+ const controller=new AbortController(),reports=[];let writes=0,reads=0;
+ const result=await runRetentionWorker({lane:"primary",limit:1,maxBatches:1,intervalMs:1,signal:controller.signal,
+  report:r=>reports.push(r.status),port:{
+   retireDueOnce:async lane=>++writes===2?
+    {lane,status:"NO_DUE_DELETE",receiptId:null,removed:0,hardOverdueBefore:0}:
+    {lane,status:"COMMITTED",receiptId:"same",removed:1,hardOverdueBefore:0},
+   readIndependentReceipt:async(lane,receiptId)=>{reads++;return {lane,receiptId,status:"VERIFIED_COMMIT",removed:1,hardOverdueBefore:0}},
+   readFreshStatus:async lane=>({lane,dueCount:writes===1?1:0,hardOverdue:0})
+  }});
+ assert.deepEqual(reports,["RETENTION_REMAINS","NO_DUE_WORK","UNVERIFIED_DELETE_NO_REPLAY"]);
+ assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(result.lastResult.removed,0);assert.equal(writes,3);assert.equal(reads,1);
 });
