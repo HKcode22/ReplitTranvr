@@ -35,8 +35,9 @@ async function main(){
  const actions={
   safe:'No processes stopped; no .replit file, provider, secret, production app or database touched',
   inspect:'ss -ltnp or lsof -nP -iTCP:8799 -sTCP:LISTEN (inspect identity, do not blindly kill)',
-  alternate:'npm run demo:public -- 8800; in another shell npm run preview:check -- http://127.0.0.1:8800',
-  replit:'Open the matching port in Replit Preview; 8800 is not mapped by the tracked 8799 .replit port entry',
+  whenVacant:'Port 8800 has no listener: npm run demo:public in a dedicated pilot Shell; keep that process alive, then run npm run preview:check and npm run sunday:check in a second Shell',
+  independentSelftest:'npm run sunday:selftest starts a temporary verified pilot only if port 8800 is vacant, runs both HTTP proofs and stops only its own process',
+  replit:'The tracked pilot .replit maps local port 8800 to external port 80. Select Run Replit App (not the stale Start application tsx workflow) to use it; never Publish hamza-live',
   caution:'Your existing Replit app may modify tracked .replit when installing Node tools. Back it up or stash it before the next pull; do not reset unrelated local files.'
  };
  console.log(JSON.stringify({status:'READ_ONLY_PORT_DIAGNOSIS',readings,actions},null,2));

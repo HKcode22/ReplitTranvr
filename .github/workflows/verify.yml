@@ -39,6 +39,7 @@ jobs:
           node --check scripts/prepare-challenger.mjs
           node --check scripts/score-candidate.mjs
           node --check scripts/check-preview.mjs
+          node --check scripts/sunday-selftest.mjs
           node --check scripts/diagnose-preview.mjs
           node --check scripts/recognize-running-pilot.mjs
           node --check scripts/audit-prospective-observations.mjs

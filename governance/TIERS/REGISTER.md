@@ -117,6 +117,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I028 | VERIFIED | As-of feature gate rejects calendar-normalized UTC and submillisecond input before any source field qualification; exact offline CI 50472351286 PASSED, not real provider evidence. | T023 F017 C005 |
 
+| I029 | IN_PROGRESS | Bounded local Sunday selftest now distinguishes absent/verified/foreign port-8800 process, temporarily launches registered model if absent, verifies live HTTP and cleans up only own child. New exact-head CI pending. | T024 F016 C010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -157,6 +159,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T022 | VERIFIED | Direct-writer forbidden fields/cutoff/PII and file-mode safety regression, plus no-inflated manual horizon denominators passed exact CI 50472294695. Tests do not prove external receipts. | I027 C012 |
 
 | T023 | VERIFIED | Civil-UTC mismatch, 24:00, excess precision, offset timezone and genuine millisecond/TAF regression passed CI 50472351286; prospective receipt acquisition remains OPEN. | I028 C005 |
+
+| T024 | IN_PROGRESS | Reuse verified existing pilot, fail closed on foreign listener and direct registered-model selftest need exact-head CI; Replit browser confirmation remains open. | I029 F016 C010 |
 
 ## Tier C
 

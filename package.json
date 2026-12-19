@@ -31,6 +31,7 @@
     "shadow:example": "node scripts/capture-synthetic-shadow.mjs",
     "shadow:capture": "node scripts/capture-prospective-schedule.mjs",
     "sunday:check": "node scripts/sunday-demo-check.mjs",
+    "sunday:selftest": "node scripts/sunday-selftest.mjs",
     "shadow:audit": "node scripts/audit-prospective-observations.mjs"
   }
 }

@@ -13,6 +13,8 @@ on:
       - 'scripts/download-model.sh'
       - 'scripts/check-preview.mjs'
       - 'scripts/sunday-demo-check.mjs'
+      - 'scripts/sunday-selftest.mjs'
+      - 'tests/sunday-selftest.test.mjs'
       - 'scripts/diagnose-preview.mjs'
       - 'scripts/sync-pilot-workspace.sh'
       - 'scripts/recover-pilot-workspace.sh'
@@ -37,6 +39,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash scripts/download-model.sh 50011607358 travnr-pilot-bts-2024-2026-multiseason
+      - name: Self-contained operator smoke when app is not already running
+        run: npm run sunday:selftest
       - name: Launch real registered model, probe public HTTP/scoring/agency UI
         shell: bash
         run: |
