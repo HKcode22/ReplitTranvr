@@ -490,3 +490,8 @@ The existing complete-main four-shard scheduled PRE owner launches independent s
 ### December 18 Pacific — original-aware native PRE concurrency preserves independent source progress
 
 The source-aware coordinator originally reserved every source in a multi-source signed shard *before* its first shared original became free, potentially holding an unrelated source without any actual Stage14 transaction. It now acquires the same immutable source keys in canonical order, one at a time, and releases in reverse order after its existing original PRE tick. An independently eligible disjoint source can progress while a multi-source shard awaits an earlier busy original. Still no extra SQL, worker, provider call, schema, role, scheduler, retry or changed cutoff. Added a negative fairness regression proving the important nonblocking case. CI pending. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_ORIGINAL_WAVES.md).
+
+
+### December 18 Pacific — repair exact native PRE overlay order
+
+[CI #50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453504531) exposed `EXACT_NATIVE_PRE_BURST_DRIFT`: the existing `--connect-scheduled-pre` patch had already added the independent proof importer before the new C+D per-source importer tried to match the original untouched import. Fix the match against the already-patched import in the same exact overlay, rather than changing baseline SHAs, disabling checks or adding configuration. All other original patches remain unchanged; new exact-head CI pending.

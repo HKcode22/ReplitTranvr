@@ -64,3 +64,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 original source-constrained native four-shard PRE integration
 
 2026-12-18 native four-shard PRE original-aware fairness and no cross-source starvation
+
+2026-12-18 fix native PRE import exact post-patch overlay drift

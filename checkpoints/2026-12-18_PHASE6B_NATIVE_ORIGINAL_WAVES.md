@@ -11,3 +11,7 @@
 ### Independent-source fairness refinement
 
 Within each four-shard process, a signed shard potentially includes several source originals. It must not **reserve** source B while merely waiting for held source A. Use ordered incremental lock acquisition (never a cyclic wait) instead of reserving every source up front. The new unit test starts a blocked A, a waiting A+B shard and an independent B; the independent B must complete before A unblocks. Releasing either a success or an unknown error does not replay work. Original Stage14, SQL clock and no-replay unchanged; full safe cross-process scheduling remains open.
+
+### Hosted integration failure and repair
+
+Initial [CI 50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453504531) failed complete-main overlay at exact patch application because the importer anchor for the new coordinator had already been modified by the earlier proof-isolation patch in the same `--connect-scheduled-pre` step. Fix the correct *post-patch* anchor; no original main source SHA or tests relaxed. This is a code integration correction; scientific outcomes not affected. Candidate CI pending.
