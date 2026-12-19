@@ -41,11 +41,11 @@ Diagnosis is only an HTTP GET to local /healthz at 8799 and 8800. It cannot esta
 ## Use a genuinely independent port
 Shell A, keep running:
     cd "$HOME/workspace"
-    npm run demo:alternate
+    npm run demo:public
 
 Shell B, while A is running:
     cd "$HOME/workspace"
-    npm run preview:alternate
+    npm run preview:check
 
 Expected: PILOT_PREVIEW_PASS, origin http://127.0.0.1:8800, modelVerified true, modelRunId 50011607358, agencyPreview SYNTHETIC_ONLY. Then choose the development Preview for port 8800 if offered. The tracked PILOT .replit NOW maps localPort 8800 to externalPort 80, and its Node-only default Run command starts the historical model on 8800. After a safe sync, select Run Replit App in the development UI; 8800 should be the expected Preview route. The published hamza-live receiver is separate and unchanged.
 
@@ -56,3 +56,6 @@ If both ports are occupied, inspect first. An explicit third choice is npm run d
 
 ## Default port updated for the actual owner Replit workspace
 The new pilot branch intentionally switches the **development-only** default from port 8799 (occupied by an unidentified listener) to 8800. Now a simple npm run demo:public and npm run preview:check both use 8800; tracked .replit maps 8800 -> 80 for the pilot Run button. Existing 8799 listeners are left untouched. To inspect an 8799 process without changing it, npm run preview:diagnose. The independent CI still tests 8799 explicitly and 8800 as the new default.
+
+### Current default pilot workflow — confirmed in actual CI
+Commit `07d7f28` changes the pilot-only tracked .replit localPort to **8800** and keeps externalPort 80, default Run command `npm run demo:public`. The default script and default checker both now use **8800**, not 8799. [Real registered-model CI 50464348583](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464348583) passed on this exact software revision and tested both ports (8799 explicitly, 8800 as default). After safe Git sync, running `npm run demo:public` in one shell and `npm run preview:check` in another no longer requires changing launch arguments. The old listener remains untouched. Successful GitHub CI is NOT proof of the owner's actual browser selection.

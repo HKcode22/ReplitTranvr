@@ -95,7 +95,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I019 | VERIFIED | Registered-model preview smoke 50462972933 and offline 50462972857 passed; owner sync to f0fda808 verified, browser route still OPEN F016. | H010 T016 C010 |
 
-| I020 | VERIFIED | Port diagnostic and alternate 8800 checked with real registered model in CI 50464049826, no unknown process killed. | H011 T017 C010 |
+| I020 | VERIFIED | Read-only port diagnostic and development-only Replit default 8800 map tested with actual model in 50464348583; occupied 8799 untouched. | H011 T017 C010 |
 | I021 | VERIFIED | No raw email SHA in new booking index; sanitizer drops legacy custom fields and CLI acknowledges schedules remain sensitive. Booking CI 50463894162. | C009 T018 |
 | I022 | VERIFIED | Three-family research probability, nesting and quantile contract with explicit missing abstention; offline CI 50463953654. | C003 T018 |
 | I023 | VERIFIED | Public /research scoreboard of real CPU training, negative ablations and unpromoted models; preview CI 50464049826 passed. | C001 T017 |

@@ -40,3 +40,6 @@ Exactly two fictional schedule legs appear after the sample import. Importing it
 
 ## Replit preview failure repair progress
 The owner's initial `git pull` was aborted by an untracked .replit and the Run UI selected an old tsx workflow. Real-model GitHub preview CI 50462972933 passed after downloading the registered historic model and testing health/model/score/agency page; offline 50462972857 passed. A branch-guarded, backup-only recovery procedure is in [REPLIT_PREVIEW_RECOVERY.md](REPLIT_PREVIEW_RECOVERY.md). Owner's actual Replit Browser preview is NOT yet independently verified. Do not publish hamza-live or change main V39 reviewed pin to fix pilot preview.
+
+## Sunday standard Replit preview command now uses 8800
+After the tracked .replit generated change is preserved/stashed and the pilot fast-forwarded, the **default** Run button is Node-only `npm run demo:public` on port 8800, mapped in .replit to Preview externalPort 80. From separate shells: `npm run demo:public` then `npm run preview:check`, now both targeting 8800. The real registered-model exact-default run 50464348583 passed; the owner browser remains unverified. The unrelated occupied 8799 and private booking 8801 are not killed or republished.

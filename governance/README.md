@@ -1,3 +1,6 @@
+## Updated default Replit Preview
+The pilot .replit now selects the Node historical model on **8800** with external port 80. The CLI and independent checker both default to 8800. [Exact-default real-model CI 50464348583](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464348583) passed; the owner's actual browser UI remains unverified. Preserve the platform-changed tracked .replit before syncing by following [PORT_8799_RECOVERY.md](../docs/PORT_8799_RECOVERY.md). Neither main nor hamza-live is changed.
+
 ## Actual current local preview problem
 The owner's old untracked .replit conflict is resolved. The current unknown 8799 listener and modified tracked .replit are documented in [PORT_8799_RECOVERY.md](../docs/PORT_8799_RECOVERY.md), with live-owner evidence in [CHECKPOINTS.md](CHECKPOINTS.md). A verified fallback is npm run demo:alternate on 8800, with npm run preview:alternate from a second shell. The /research evidence screen gives actual ML comparisons without serving unpromoted models.
 

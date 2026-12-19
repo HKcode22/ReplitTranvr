@@ -3,6 +3,7 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Verified Node-only default port 8800](docs/PORT_8799_RECOVERY.md)** — tracked pilot .replit now routes 8800 to development Preview; actual model smoke 50464348583 passed.
 - **[Pilot Replit development default is now 8800](docs/PORT_8799_RECOVERY.md)** — avoids the occupied 8799, maps .replit port 8800 to Preview, and leaves unrelated processes alone.
 - **[NEW: 8799 collision recovery](docs/PORT_8799_RECOVERY.md)** — your pilot Git sync succeeded; diagnose without killing an unidentified process, or start on 8800.
 - **[Actual owner + CI checkpoint](governance/CHECKPOINTS.md)** — local 37 tests and 84 tiers, independent registered-model CI and browser still unverified.
