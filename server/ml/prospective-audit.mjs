@@ -6,6 +6,9 @@ export function auditProspectiveObservations(records){
  const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_90:0,NO_WINDOW:0},sources={SYNTHETIC_EXAMPLE:0,MANUAL_OPERATOR_ENTRY:0};
  const errors=[],seen=new Set(),uniqueManualSchedules=new Set();
  const manualWindowSchedules={T_MINUS_24:new Set(),T_MINUS_6:new Set(),T_MINUS_90:new Set()};
+ // A schedule key includes scheduledDepartureUtc. An amended schedule becomes
+ // a different key; do not claim that two versions prove the SAME flight watch.
+ const manualWindowsBySchedule=new Map();
  let duplicateExact=0;
  for(let i=0;i<records.length;i++){
   try{
@@ -22,16 +25,33 @@ export function auditProspectiveObservations(records){
    if(observation.sourceKind==='MANUAL_OPERATOR_ENTRY'){
     const schedule=JSON.stringify(observation.flight);
     uniqueManualSchedules.add(schedule);
-    for(const w of windows)manualWindowSchedules[w].add(schedule);
+    if(!manualWindowsBySchedule.has(schedule))manualWindowsBySchedule.set(schedule,new Set());
+    const observed=manualWindowsBySchedule.get(schedule);
+    for(const w of windows){manualWindowSchedules[w].add(schedule);observed.add(w)}
    }
   }catch(e){if(errors.length<20)errors.push({line:i+1,reason:e.message});}
  }
  const rejected=records.length-sources.SYNTHETIC_EXAMPLE-sources.MANUAL_OPERATOR_ENTRY;
+ const withAll=[...manualWindowsBySchedule.values()];
+ const combination=(...windows)=>withAll.filter(set=>windows.every(w=>set.has(w))).length;
+ const windowCandidateCoverage={
+   scheduleKeysWithAnyWindow:withAll.filter(set=>set.size>0).length,
+   scheduleKeysOutsideAllWindows:withAll.filter(set=>set.size===0).length,
+   scheduleKeysWithT24AndT6:combination('T_MINUS_24','T_MINUS_6'),
+   scheduleKeysWithT6AndT90:combination('T_MINUS_6','T_MINUS_90'),
+   scheduleKeysWithT24AndT90:combination('T_MINUS_24','T_MINUS_90'),
+   scheduleKeysWithAllThree:combination('T_MINUS_24','T_MINUS_6','T_MINUS_90'),
+   interpretation:'MANUAL_SCHEDULE_KEY_CAPTURE_DENSITY_ONLY_NOT_SOURCE_VERIFIED',
+   actualQualifiedPredictionCount:0,
+   proofOfUnchangedAirlineScheduleVersion:false,
+   airlineIssuedSnapshotTimestampsKnown:false
+ };
  return {schema:'travnr-pilot-shadow-audit-v1',status:rejected?'INVALID_LOCAL_SHADOW_ROWS':
    records.length?'RESEARCH_CAPTURE_ONLY_NOT_FORECAST_QUALIFIED':'NO_LOCAL_OBSERVATIONS',
   totalLines:records.length,accepted:records.length-rejected,rejected,
   sourceKinds:sources,horizonCandidateCounts:counts,duplicateExact,
   uniqueManualScheduleKeys:uniqueManualSchedules.size,
+  manualOverlapCandidateCoverage:windowCandidateCoverage,
   manualCandidateScheduleKeys:Object.fromEntries(
    Object.entries(manualWindowSchedules).map(([k,v])=>[k,v.size])),
   errorExamples:errors,

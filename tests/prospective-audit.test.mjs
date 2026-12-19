@@ -50,3 +50,46 @@ test('deduplicated manual horizon coverage does not count repeated captures or s
  assert.equal(report.qualifiedTMinusObservations,0);
  assert.equal(report.independentlyVerifiedSourceReceipts,0);
 });
+
+test('prospective T24/T6/T90 candidate coverage uses one frozen manual schedule key across clocks',()=>{
+ const flight={...sample().flight};
+ const mk=(when)=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight},new Date(when));
+ const twentyFour=mk('2026-12-19T06:00:00Z');
+ const six=mk('2026-12-20T00:00:00Z');
+ const ninety=mk('2026-12-20T04:30:00Z');
+ const same=mk('2026-12-20T00:03:00Z');
+ const result=auditProspectiveObservations([twentyFour,six,same,ninety]);
+ assert.equal(result.uniqueManualScheduleKeys,1);
+ assert.equal(result.manualOverlapCandidateCoverage.scheduleKeysWithAllThree,1);
+ assert.equal(result.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,1);
+ assert.equal(result.manualOverlapCandidateCoverage.scheduleKeysWithT6AndT90,1);
+ assert.equal(result.manualOverlapCandidateCoverage.scheduleKeysWithAnyWindow,1);
+ assert.equal(result.manualOverlapCandidateCoverage.scheduleKeysOutsideAllWindows,0);
+ assert.equal(result.qualifiedTMinusObservations,0);
+ assert.equal(result.manualOverlapCandidateCoverage.airlineIssuedSnapshotTimestampsKnown,false);
+});
+test('a changed scheduled departure is a different source version, never evidence of same-leg 3 windows',()=>{
+ const orig=sample().flight;
+ const a=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight:orig},new Date('2026-12-19T06:00:00Z'));
+ const b=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',
+  flight:{...orig,scheduledDepartureUtc:'2026-12-20T06:15:00Z'}},
+  new Date('2026-12-20T00:15:00Z'));
+ const report=auditProspectiveObservations([a,b]);
+ assert.equal(report.uniqueManualScheduleKeys,2);
+ assert.equal(report.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,0);
+ assert.equal(report.manualOverlapCandidateCoverage.scheduleKeysWithAllThree,0);
+ assert.equal(report.manualOverlapCandidateCoverage.actualQualifiedPredictionCount,0);
+});
+test('synthetic and out-of-window manual captures never contribute to complete manual schedule coverage',()=>{
+ const s=sample();
+ const m=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight:s.flight},new Date('2026-12-20T03:00:00Z'));
+ const r=auditProspectiveObservations([s,s,m]);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysOutsideAllWindows,1);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithAnyWindow,0);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithAllThree,0);
+ assert.equal(r.qualifiedTMinusObservations,0);
+});
