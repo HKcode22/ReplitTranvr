@@ -178,5 +178,5 @@ export function scoreFamilyResearch(model,tokens){
  return {status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',researchOnly:true,
   customerReady:false,asOfHorizonQualified:false,operatedQuantileModelAvailable:false,
   supportVerified:true,rawOperatedExceedance:Object.fromEntries(LEVELS.map((v,i)=>[v,thresholds[i]])),
-  ...risk};
+  ...risk,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED'};
 }

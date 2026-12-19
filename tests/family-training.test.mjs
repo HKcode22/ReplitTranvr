@@ -58,7 +58,7 @@ test('unknown route abstains; outcome or actual-tail fields are never model inpu
  const {model}=trainFamilyResearch(rows(),{trainThrough:'2024-02-29',validationThrough:'2024-03-17',epochs:1});
  const flight=rows()[0];
  const x=scoreFamilyResearch(model,flight.tokens);
- const y=scoreFamilyResearch(model,flight.tokens.map(t=>t==='route:ATL-LGA'?'route:XXX-YYY':t==='route:STL-BOS'?'route:XXX-YYY':t));
+ const y=scoreFamilyResearch(model,flight.tokens.map(t=>t.startsWith('origin:')?'origin:XXX':t.startsWith('dest:')?'dest:YYY':t.startsWith('route:')?'route:XXX-YYY':t));
  assert.equal(y.status,'ABSTAIN_TRAINING_SUPPORT');
  assert.equal(y.customerReady,false);
  assert.throws(()=>scoreFamilyResearch(model,[...flight.tokens,'ActualDepTime:1200']),/schedule tokens/);
