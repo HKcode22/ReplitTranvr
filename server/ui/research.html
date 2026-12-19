@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travnr · Model evidence</title><link rel="stylesheet" href="/demo.css"></head><body>
+<header class="top"><div class="wrap brand"><span class="logo">travnr<span>.</span></span><a class="pill" href="/">Historical model demo</a><a class="pill" href="/agency-preview">Synthetic agency preview</a><span class="badge">VERIFIED RESEARCH, NOT LIVE</span></div></header><main class="wrap">
+<section class="hero"><div><p class="eyebrow">RESEARCH / TRANSPARENT EVIDENCE</p><h1>What actually trained?</h1><p>Real CPU model comparisons completed in GitHub Actions. The homepage still serves the historical logistic-regression reference, <strong>not</strong> the newer CatBoost, LightGBM or cancellation models.</p></div><div class="notice"><strong>No customer-grade forecasts</strong><p>These are retrospective historical metrics from different specified cohorts and targets. They cannot be compared across targets as if measuring the same event.</p></div></section>
+<section class="panel"><p class="eyebrow">01 / EXECUTED ALGORITHMS</p><h2>Composite cancellation or ≥15-minute departure delay</h2><p class="muted">The matched CatBoost/LightGBM rows below use 90,629 Apr–Jun 2026 development comparison flights. Lower Brier is better; higher AUC/AP is better. The deployed historical 300k reference has a different training setup and validation cohort, so its metrics are not a direct paired ablation.</p>
+<div class="table-scroll"><table><thead><tr><th>Experiment</th><th>Brier ↓</th><th>AUC ↑</th><th>AP ↑</th><th>Served today?</th></tr></thead><tbody>
+<tr><td>CatBoost · baseline schedule</td><td>0.163130</td><td>0.705194</td><td>0.422587</td><td>No</td></tr>
+<tr><td>CatBoost · richer schedule</td><td>0.163220</td><td>0.705456</td><td>0.420455</td><td>No</td></tr>
+<tr><td>LightGBM · baseline</td><td>0.165299</td><td>0.695101</td><td>0.404449</td><td>No</td></tr>
+<tr><td>LightGBM · richer schedule</td><td>0.167366</td><td>0.685560</td><td>0.390262</td><td>No</td></tr>
+</tbody></table></div><p class="callout">More schedule columns were not automatically better. Frozen 2024 historical-rate features modestly improved matched CatBoost Brier from 0.166464 to 0.165002, subject to an assumed archival-availability buffer.</p>
+<p><a href="https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523105" rel="noopener noreferrer" target="_blank">Open the actual CatBoost/LightGBM training CI</a></p></section>
+<section class="panel"><p class="eyebrow">02 / LOCKED OUTPUT FAMILIES</p><h2>Three statistical research targets</h2><div class="metrics">
+<div class="metric"><small>Family A · cancellation</small><strong>0.6825 AUC</strong><small>Rare event, 1,020 positive of 90,629 evaluated; not promoted.</small></div>
+<div class="metric"><small>Family B · operated delay ≥60</small><strong>0.6774 AUC</strong><small>Conditional on operated flights; quantile estimates separately fitted.</small></div>
+<div class="metric"><small>Family C · cancel OR ≥60</small><strong>21.36% recall</strong><small>Direct CatBoost at ~10% daily review slots: 1,713 of 8,021 events.</small></div></div>
+<p class="muted">Family A/B experiment: <a href="https://github.com/HKcode22/ReplitTranvr/actions/runs/50272965698" rel="noopener noreferrer" target="_blank">actual separate-target training</a>. Direct material CatBoost: <a href="https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523105" rel="noopener noreferrer" target="_blank">real rich-model training</a>. No T−24/T−6/T−90 performance is established from BTS final records.</p>
+<p class="callout"><strong>Probability consistency:</strong> we now test P(cancel or delay≥60) = P(cancel) + [1 − P(cancel)] × P(delay≥60 | operated). Independent direct-risk estimates are compared with—not silently substituted for—this composition. <code>npm run targets:example</code> uses fictional values.</p>
+</section>
+<section class="panel"><p class="eyebrow">03 / WHAT IS MISSING</p><h2>What we must collect before live early warnings</h2>
+<ul><li>Original schedule snapshots and source issue/receipt timestamps before T−24, T−6 and T−90.</li>
+<li>Usable issued/valid TAF forecasts. The retrospective source probe counted candidate intervals, but <strong>0 qualifying weather model features</strong>.</li>
+<li>Actual aircraft assignment known before the issue cutoff. BTS final tail shows retrospective association, not a qualified T−6 input.</li>
+<li>Independent future outcomes, calibration, complete flight coverage, partner rights and paired incumbent-warning evidence.</li></ul>
+<p><a href="https://github.com/HKcode22/ReplitTranvr/blob/pilot/docs/ML_TRAINING_MAP.md" rel="noopener noreferrer" target="_blank">Read exact scripts, run IDs and stored artifacts</a></p></section>
+<footer>Travnr research evidence · No real traveler, GDS, automated rebooking or approved live forecast.</footer>
+</main></body></html>

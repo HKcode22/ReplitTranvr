@@ -26,6 +26,12 @@ try{
  const page=await (await call('/')).text();
  assert.ok(page.includes('HISTORICAL')||page.includes('historical'));
  assert.ok(page.includes('Agency dashboard concept'));
+ assert.ok(page.includes('Actual ML experiments'));
+ const research=await (await call('/research')).text();
+ assert.ok(research.includes('What actually trained?'));
+ assert.ok(research.includes('0.163130'));
+ assert.ok(research.includes('not</strong> the newer CatBoost'));
+ assert.ok(research.includes('No customer-grade forecasts'));
  const preview=await (await call('/agency-preview')).text();
  assert.ok(preview.includes('SYNTHETIC ONLY'));
  for(const p of ['/demo.js','/demo.css','/agency-preview.css'])await call(p);

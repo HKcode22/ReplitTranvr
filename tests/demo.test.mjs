@@ -49,6 +49,12 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   assert.equal(visual.status,200);const agencyPreviewHtml=await visual.text();
   assert.ok(agencyPreviewHtml.includes('SYNTHETIC ONLY'));assert.ok(!agencyPreviewHtml.includes('travelerEmail'));
   assert.equal((await fetch(base+'/agency-preview.css')).status,200);
+  const research=await fetch(base+'/research');
+  assert.equal(research.status,200);
+  const body=await research.text();
+  assert.match(body,/0\.163130/);
+  assert.match(body,/No customer-grade forecasts/);
+  assert.match(body,/21\.36% recall/);
   const meta=await fetch(base+'/api/model-info');
   assert.equal(meta.status,200);
   const info=await meta.json();assert.equal(info.verified,false);assert.equal(info.customerReady,false);assert.equal(info.requiresToken,false);

@@ -25,6 +25,7 @@ if(!['127.0.0.1','localhost','::1'].includes(host)&&!publicDemo&&secret.length<2
 const {model,info}=loadDemoModel(modelPath,join(root,'..','models','REGISTRY.json'));
 const staticFiles=new Map([['/', ['demo.html','text/html; charset=utf-8']],['/demo.css',['demo.css','text/css; charset=utf-8']],['/demo.js',['demo.js','text/javascript; charset=utf-8']]].map(([url,[file,type]])=>[url,{type,body:readFileSync(join(root,'ui',file))}]));
 staticFiles.set('/agency-preview',{type:'text/html; charset=utf-8',body:readFileSync(join(root,'booking','agency-preview.html'))});
+staticFiles.set('/research',{type:'text/html; charset=utf-8',body:readFileSync(join(root,'ui','research.html'))});
 staticFiles.set('/agency-preview.css',{type:'text/css; charset=utf-8',body:readFileSync(join(root,'booking','dashboard.css'))});
 const headers={'cache-control':'no-store','x-content-type-options':'nosniff','referrer-policy':'no-referrer',
  'content-security-policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'; frame-ancestors 'self' https://replit.com https://*.replit.com https://*.replit.dev"};
