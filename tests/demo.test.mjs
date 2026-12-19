@@ -108,3 +108,22 @@ test('public demo is explicitly anonymous without token; metadata does not fabri
   assert.equal(out.explanation.liveForecast,false);assert.equal(out.advisorReviewSuggested,false);
  }finally{clearTimeout(timer);child.kill();rmSync(dir,{recursive:true,force:true});}
 });
+
+test('advisor policy uses normalized schedule carrier, not whitespace-sensitive input',()=>{
+ const local=assessFlight(mock,{...flight,Reporting_Airline:' aa ',proposedCarrier:' AA '});
+ assert.equal(local.policy.crossAirline,'SAME_CARRIER');
+ assert.equal(local.riskProbability,0.5);
+ assert.throws(()=>assessFlight(mock,{...flight,proposedCarrier:'<script>'}),/Invalid proposed carrier/);
+});
+test('partially specified support metadata cannot silently serve normal research probabilities',()=>{
+ const supported={...mock,support:{carrier:{AA:200},origin:{STL:200},dest:{BOS:200},route:{'STL-BOS':200}},
+  minimumSupport:{carrier:50,origin:25,dest:25,route:10}};
+ assert.equal(assessFlight(supported,flight).applicability.status,'TRAINING_DOMAIN_SUPPORTED');
+ for(const bad of [
+  {...mock,support:supported.support},
+  {...mock,minimumSupport:supported.minimumSupport},
+  {...supported,minimumSupport:{carrier:50,origin:25,dest:25}},
+  {...supported,support:{...supported.support,route:undefined}},
+  {...supported,support:{...supported.support,carrier:{AA:'200'}}}
+ ])assert.throws(()=>assessFlight(bad,flight),/support/);
+});

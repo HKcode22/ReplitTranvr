@@ -162,7 +162,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I051 | VERIFIED | Strict research candidate schedule token consistency, explicit inadequate-support override label and 2/2 local regressions verified by exact-head pilot CI 50488407889; no model promotion. | T046 C003 F011 |
 | I052 | VERIFIED | Fixed reviewer capacity accounting exposes actual fraction/rounding and invalid dates; exact-head 50488511711 green with 120 offline tests. No customer workload evidence claimed. | T047 C007 F009 |
 | I053 | VERIFIED | Validation now fail-closes unknown train labels, impossible days and train/validation chronology, with deterministic bounded Brier bootstrap; exact-head CI 50488741802 passed. No new data/model claims. | T048 C003 F010 |
-| I054 | IN_PROGRESS | Prospective manual schedule identity now canonicalizes field order before counting distinct keys and exact duplicates; new synthetic regression for T24/T6 coherence. Exact-head CI pending; source-issued qualifications remain zero. | T049 C012 F017 |
+| I054 | VERIFIED | Canonical manual schedule identity avoids object-order inflated distinct schedules/horizon captures; exact-head pilot CI 50488825024 passed, no qualified source receipts. | T049 C012 F017 |
+| I055 | IN_PROGRESS | Demo assessment now refuses partial/invalid model-support metadata and normalizes carrier identity for hypothetical cross-carrier warning; corrected current Replit preview documentation. Exact-head CI pending; no model retraining. | T050 C001 C010 F016 |
 
 ## Tier T
 
@@ -250,7 +251,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T046 | VERIFIED | Exact-head CI 50488407889 passed strict schedule features, support abstention and unsupported research override tests; this is synthetic input integrity, not live performance. | I051 C003 |
 | T047 | VERIFIED | Exact-head pilot offline 50488511711 PASS, 120 tests / 0 failures, including 5 reviewer-budget tests and checkpoint gate. No live advisor metrics. | I052 C007 |
 | T048 | VERIFIED | Exact-head pilot CI 50488741802 passed the chronology, observed labels, true date and deterministic bootstrap regressions; still retrospective and no customer model. | I053 C003 |
-| T049 | IN_PROGRESS | Manual schedule key cannot be split by JSON field ordering; synthetic exact-duplicate and T24/T6 overlap tests added, exact-head CI pending. No qualified source receipts. | I054 C012 |
+| T049 | VERIFIED | Exact-head offline CI 50488825024 passes stable schedule key/duplicate and manual T24/T6 candidate coverage with zero qualified receipts. | I054 C012 |
+| T050 | IN_PROGRESS | New demo regressions for normalized carrier policy and fail-closed missing/malformed support catalog, plus current port-8800 guidance; exact-head CI pending. | I055 C001 C010 |
 
 ## Tier C
 

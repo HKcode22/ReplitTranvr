@@ -15,7 +15,7 @@ Your browser displays HTML (the page structure), CSS (the appearance), and JavaS
 | The actual inference and checks | [server/ml/assessment.mjs](../server/ml/assessment.mjs), [server/ml/model.mjs](../server/ml/model.mjs) |
 | Startup script | [scripts/start-demo.sh](../scripts/start-demo.sh) |
 
-Port 8799 is the network address number the preview server listens on. It is not the PostgreSQL port, a model version or an API purchase. Replit forwards its browser preview to that server. Stopping the server with Ctrl+C stops the demo, not the historical model artifact.
+Port 8800 is the tracked pilot Replit development Preview port as of December 19, 2026 (8799 was occupied in the owner's workspace). It is not the PostgreSQL port, a model version or an API purchase. Replit forwards its browser preview to that server. Stopping the server with Ctrl+C stops the demo, not the historical model artifact.
 
 ## What to do in the demo
 1. Read the model evidence card: data source months, fit sample size, reference run and validation loss. It checks the actual artifact hashes; it is not the newer Python challenger's result.
@@ -36,7 +36,7 @@ Follow [REPLIT_TEAM_SETUP.md](REPLIT_TEAM_SETUP.md). In the pilot directory (not
     npm run demo:public
     )
 
-Open Replit preview for 8799. Use npm run demo:public -- 8800 if the port is occupied. Anonymous mode requires no token. No private booking data or real customer use. A working web page and passing regression tests do not certify predictive accuracy or deployment. This is a demonstration of current software and proposed workflow, not a live trial.
+Open Replit development Preview on port 8800, mapped to external port 80 in the tracked `.replit`. If `npm run preview:check` already passes on 8800, reuse that healthy service instead of starting another process. If the Replit Run button still invokes obsolete `tsx`, follow [REPLIT_RUN_WORKFLOW.md](REPLIT_RUN_WORKFLOW.md) to select **Run Replit App**; do not install `tsx` or kill unidentified listeners. Anonymous mode requires no token. No private booking data or real customer use. A working web page and passing regression tests do not certify predictive accuracy or deployment. This is a demonstration of current software and proposed workflow, not a live trial.
 
 ## Why the new decision lab exists
 The demo now includes five explicitly invented cases with a two-review limit. A risk-only ranking selects high-probability cases even when a preventive window is closed. The alternative example considers hypothetical impact, estimated review cost and action constraints. These are made-up numbers to explain the product concept, not outputs of our trained flight model, and not FlightAware predictions. No purchase, alert or real eligibility verification is performed.

@@ -7,26 +7,41 @@ export function assessFlight(model,flight) {
   const r=normalizeFlight(flight);
   if(!r)throw new Error('Missing or invalid predeparture scheduled flight fields');
   const applicability=[];
-  if(model.support&&model.minimumSupport){
+  const hasSupportPolicy=model.support!==undefined||model.minimumSupport!==undefined;
+  if(hasSupportPolicy){
+    if(!model.support||!model.minimumSupport||
+       typeof model.support!=='object'||typeof model.minimumSupport!=='object')
+      throw Error('Incomplete training support policy');
     for(const key of ['carrier','origin','dest','route']){
+      if(!model.support[key]||typeof model.support[key]!=='object'||Array.isArray(model.support[key]))
+        throw Error('Incomplete training support catalogue');
+      const required=model.minimumSupport[key];
+      if(!Number.isSafeInteger(required)||required<1)
+        throw Error('Incomplete training support policy');
       const tok=r.tokens.find(t=>t.startsWith(key+':'));
       const item=tok?tok.slice(key.length+1):'';
-      const count=model.support?.[key]?.[item]??0;
-      if(count<(model.minimumSupport[key]??1))
-        applicability.push({dimension:key,support:count,required:model.minimumSupport[key]});
+      const count=model.support[key][item]??0;
+      if(!Number.isSafeInteger(count)||count<0)
+        throw Error('Invalid training support count');
+      if(count<required)
+        applicability.push({dimension:key,support:count,required});
     }
   }
   const inDomain=applicability.length===0;
   const p=inDomain?probability(model.weights,r.tokens):null;
-  // Waiver eligibility is never established by a local checkbox or a client assertion.
-  const original=String(flight.Reporting_Airline || flight.OperatingCarrier || '').toUpperCase();
-  const replacement=String(flight.proposedCarrier || original).toUpperCase();
+  // Use the same normalized flight identity as the model scorer: free-text
+  // case/whitespace must not invent a cross-airline ticket-change warning.
+  const original=r.tokens.find(token=>token.startsWith('carrier:')).slice('carrier:'.length);
+  const rawProposed=flight.proposedCarrier;
+  const replacement=rawProposed==null||String(rawProposed).trim()===''?
+    original:String(rawProposed).trim().toUpperCase();
+  if(!/^[A-Z0-9]{2,3}$/.test(replacement))throw Error('Invalid proposed carrier');
   const crossAirline=original!==replacement;
   return {
     schema:MODEL_SCHEMA,flightDate:r.flightDate,
     riskProbability:p===null?null:Math.round(p*10000)/10000,
     riskBand:p===null?'NO_ESTIMATE_OUT_OF_DOMAIN':p>=0.55?'RESEARCH_HIGH':p>=0.35?'RESEARCH_ELEVATED':'RESEARCH_LOWER',
-    applicability:model.support?{
+    applicability:hasSupportPolicy?{
       status:inDomain?'TRAINING_DOMAIN_SUPPORTED':'INSUFFICIENT_TRAINING_SUPPORT',
       unsupported:applicability
     }:{status:'LEGACY_MODEL_SUPPORT_NOT_RECORDED',unsupported:[]},
