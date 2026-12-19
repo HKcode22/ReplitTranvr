@@ -75,8 +75,16 @@ export async function acquireReviewedNoaaOriginalOnce({
    headers:{accept:"application/json"}});
   httpStatus=response?.status;
   need(Number.isSafeInteger(httpStatus)&&httpStatus>=100&&httpStatus<=599,"HTTP_STATUS");
-  if(httpStatus!==200)return Object.freeze({status:product+(httpStatus===204?"_HTTP_MISSING_NO_REPLAY":"_HTTP_FAILURE_NO_REPLAY"),httpStatus,
-   providerCalls:1,databaseWrites:0,originalReadbackVerified:false,paidGo:false});
+  if(httpStatus!==200){
+   // Non-200 evidence is terminal for this one-use reservation. Do not
+   // continue downloading an unneeded body after recording its HTTP status.
+   controller.abort();
+   return Object.freeze({status:product+(httpStatus===204?"_HTTP_MISSING_NO_REPLAY":"_HTTP_FAILURE_NO_REPLAY"),httpStatus,
+    providerCalls:1,databaseWrites:0,originalReadbackVerified:false,paidGo:false});
+  }
+  // A deliberately uncooperative transport mock (or a race after headers)
+  // cannot turn an owner STOP/timeout into a subsequent custody write.
+  need(!controller.signal.aborted&&!signal.aborted,"HTTP_CANCELLED");
   need(response.body&&typeof response.body.getReader==="function","HTTP_BODY");
   const chunks=[],reader=response.body.getReader();let length=0;
   try{
@@ -98,6 +106,7 @@ export async function acquireReviewedNoaaOriginalOnce({
   // observations. Keep its exact temporary custody and distinguish its
   // scientific missingness only AFTER an independent committed readback.
   emptyWeatherOriginal=parsed.length===0;
+  need(!controller.signal.aborted&&!signal.aborted,"HTTP_CANCELLED");
   fetchedAtUtc=new Date(Date.now()).toISOString();
  }catch{
   // An oversized, malformed or interrupted body must terminate the actual
