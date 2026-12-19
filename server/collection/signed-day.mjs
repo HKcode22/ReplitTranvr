@@ -280,7 +280,9 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
  // Read only active LATER_PRE registry metadata to plan the next wake.
  // Do not hydrate individual packets from unrelated shards, SOURCE query
  // bodies or POST. Detect conflicting member pins before choosing a shard.
- // Rotate complete eligible shards so a held or already claimed peer
+// Private read-only cursor notification. It carries no packet or authority.
+const selectedShardHint=Symbol("selected signed shard");
+// Rotate complete eligible shards so a held or already claimed peer
  // does not continually occupy the first deadline position.
  async function readAutomaticLaterRoster(c,t,index,signed,selector,now){
   const routes=index.entries.filter(e=>e.lane==="LATER_PRE"&&now<utc(e.hardLatestUtc));
@@ -310,6 +312,7 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
   if(!eligible.length)return empty({heldShards,conflictingMembers:conflicts.size});
   const previous=eligible.findIndex(x=>x.route.shardIndex===selector.afterShardIndex),chosen=eligible[(previous+1)%eligible.length];
+  selector.onSelectedShard?.(index.runDayIndex,chosen.route.shardIndex);
   const extra={shardIndex:chosen.route.shardIndex,heldShards,deferredShards:eligible.length-1,conflictingMembers:conflicts.size};
   try{
    const selected=await readLaterRoster(c,t,index,signed,{...selector,shardIndex:chosen.route.shardIndex,registry:chosen.registry,conflicts},now);
@@ -376,10 +379,10 @@ export async function readProductionSignedSourceChild({pool,trust,runDayIndex,in
   }
   return {candidates,elapsed,rejected,total:reg.entries.length,validUntil,expiry,hardLatest};
  }
- export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope,selectionPurpose,afterShardIndex,prospectiveTiming}){
+ export async function readProductionSignedLaterPreRoster({pool,trust,runDayIndex,shardIndex,scope,selectionPurpose,afterShardIndex,prospectiveTiming,[selectedShardHint]:onSelectedShard}){
   const automatic=shardIndex===undefined;
   need((automatic?["ENROLLMENT","PRE_EXECUTION"].includes(selectionPurpose)&&(afterShardIndex===undefined||int(afterShardIndex,1,100000)):int(shardIndex,1,100000))&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"LATER_SELECTOR_SCOPE");
-  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,selectionPurpose,afterShardIndex,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
+  const result=await readSignedDay({pool,trust,runDayIndex},null,{shardIndex,selectionPurpose,afterShardIndex,onSelectedShard,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
   if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
   const roster=result.privateLater,at=utc(result.observedDbClockUtc);
   const ready=roster.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
@@ -505,6 +508,7 @@ async function readT24Roster(c,t,index,signed,selector,now){
  eligible.sort((a,b)=>a.deadline-b.deadline||a.route.shardIndex-b.route.shardIndex);
  if(!eligible.length)return empty();
  const previous=eligible.findIndex(x=>x.route.shardIndex===selector.afterShardIndex),item=eligible[(previous+1)%eligible.length];
+ selector.onSelectedShard?.(index.runDayIndex,item.route.shardIndex);
  const wanted=new Map(item.live.map(m=>[m.entry.filePath,m])),got=await c.query(rosterSql,[[...wanted.keys()],"T24_PRE_PACKET",200000]);
  need(Array.isArray(got.rows)&&got.rowCount===got.rows.length&&got.rows.length<=wanted.size,"T24_PACKET_COUNT");
  const candidates=[],hydrated=new Set();let rejected=0;
@@ -524,9 +528,9 @@ async function readT24Roster(c,t,index,signed,selector,now){
 export async function readProductionSignedT24Roster({t24Policy,...args}){
  return readT24WithCompiledPolicy(args,compileT24Policy(t24Policy,args.trust));
 }
-async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selectionPurpose="ENROLLMENT",shardIndex,afterShardIndex,prospectiveTiming},policy){
+async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selectionPurpose="ENROLLMENT",shardIndex,afterShardIndex,prospectiveTiming,[selectedShardHint]:onSelectedShard},policy){
  need(["ENROLLMENT","PRE_EXECUTION"].includes(selectionPurpose)&&(shardIndex===undefined||int(shardIndex,1,100000))&&(afterShardIndex===undefined||int(afterShardIndex,1,100000))&&scope?.approvedCodeSha===trust?.reviewedCodeSha&&scope.manifestSha256===trust.manifestSha256&&scope.rightsSha256===trust.rightsSha256,"T24_SELECTOR_SCOPE");
- const result=await readSignedDay({pool,trust,runDayIndex},null,null,null,{policy,selectionPurpose,shardIndex,afterShardIndex,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
+ const result=await readSignedDay({pool,trust,runDayIndex},null,null,null,{policy,selectionPurpose,shardIndex,afterShardIndex,onSelectedShard,scope:structuredClone(scope),executionProfile:bindProspectiveExecutionProfile(prospectiveTiming,scope)});
  if(result.status!=="SIGNED_DAY_INDEX_VERIFIED_NO_GO")return result;
  const z=result.privateT24,at=utc(result.observedDbClockUtc),ready=z.candidates.filter(x=>at+2000<Math.min(x.cutoff,x.notAfter)).sort((a,b)=>a.cutoff-b.cutoff||a.packetSha256.localeCompare(b.packetSha256));
  const out={status:"SIGNED_T24_PRE_ROSTER_VERIFIED_NO_GO",runDayIndex,shardIndex:z.shardIndex,revision:result.revision,selected:ready.length,reviewed:z.total,rejected:z.rejected,heldShards:z.heldShards,deferredShards:z.deferredShards,conflictingMembers:z.conflictingMembers,elapsedOrExpired:z.elapsed+z.candidates.length-ready.length,observedDbClockUtc:result.observedDbClockUtc,providerCalls:0,databaseWrites:0,paidGo:false};
@@ -600,17 +604,27 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       const remaining=days.filter(x=>!exhaustedDays.includes(x.day));
       if(!remaining.length){lastSelection=Object.freeze({status:"ENROLLMENT_SELECTED_DAYS_EXHAUSTED",activeDays:0,deferredDays});return [];}
       const prior=remaining.findIndex(x=>x.day===previousDay),day=remaining[(prior+1)%remaining.length].day;
-      // A failed restricted roster read must not consume this active
-      // calendar day. Rotate only on a completed, noncancelled scan;
-      // an authentic missing/held day still yields to independent peers.
-      try{r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day)});}
+      // A failed restricted roster read cannot certify this day. Rotate
+      // read-only PRE execution separately from the enrollment policy,
+      // which retries an unobserved day before advancing.
+      let selectedShard=null;
+      const onSelectedShard=(selectedDay,shard)=>{
+       if(selectedDay===day&&int(shard,1,100000))selectedShard=shard;
+      };
+      try{r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day),[selectedShardHint]:onSelectedShard});}
       catch(error){
        // A failed PRE execution read cannot certify this day, but must
        // not indefinitely starve the next independently active day.
        // Enrollment's bounded multi-day owner handles this separately.
        if(!signal.aborted&&stable.selectionPurpose==="PRE_EXECUTION"){
         previousDay=day;
+        // A selected shard whose packet hydration failed must yield to
+        // independently eligible shards on this same day. This is only a
+        // read cursor: the failed shard is revisited after rotation and no
+        // claim, publication or other mutation is retried.
+        if(selectedShard!==null)previousShards.set(day,selectedShard);
         lastSelection=Object.freeze({status:"LATER_DAY_READ_UNAVAILABLE",runDayIndex:day,
+         ...(selectedShard===null?{}:{shardIndex:selectedShard,heldShards:1}),
          activeDays,deferredDays,unavailableDays:1,heldDomains:Object.freeze(["LATER_DAY"])});
        }
        throw error;

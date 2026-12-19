@@ -407,6 +407,42 @@ test("F026/F027 W064/W065 S008/S019: V0101 T24 registry uses retained SOURCE pro
  const tampered=stored();tampered[0].review_wire_bytes[20]^=1;
  const held=createProductionLaterPreLanes({...conf,readerPool:fixture({head:bothHead,packets:[...laterData.packets,...tampered]}).pool});
  await held.PREPARE.tick();const other=await held.PREPARE.tick();assert.equal(other.selection.selectedDomain,"LATER");assert.deepEqual(other.selection.heldDomains,["T24"]);assert.equal(other.rosterHeldDomains,1);assert.equal(opens,0);
+
+ // The same read-only failure rotation also applies to independently
+ // signed T24 shards. Re-sign the second fixture registry, keeping each
+ // packet and its witness internally consistent.
+ const [r2,p2]=stored(),p2body=JSON.parse(p2.payload_bytes),reg2=JSON.parse(r2.payload_bytes),wire2=JSON.parse(r2.review_wire_bytes);
+ p2body.prePermit.selectedTNativeUtc=iso(T+86400000+60000);
+ p2body.witnessReview.selectedTNativeUtc=p2body.prePermit.selectedTNativeUtc;
+ p2body.witnessReview.expectedT24CutoffUtc=iso(T+60000);
+ p2.payload_bytes=Buffer.from(JSON.stringify(p2body));p2.content_sha256=hash(p2.payload_bytes);
+ Object.assign(reg2.entries[0],{packetSha256:p2.content_sha256,selectedTNativeUtc:p2body.prePermit.selectedTNativeUtc,cutoffUtc:iso(T+60000)});
+ r2.payload_bytes=Buffer.from(JSON.stringify(reg2));r2.content_sha256=hash(r2.payload_bytes);wire2.review.registrySha256=r2.content_sha256;
+ wire2.review.reviewedAtUtc=iso(T-1000000);r2.externally_reviewed_at_utc=p2.externally_reviewed_at_utc=new Date(T-1000000);
+ wire2.signatureBase64=sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY:v1\n"+JSON.stringify(wire2.review)),later.privateKey).toString("base64");
+ r2.review_wire_bytes=Buffer.from(JSON.stringify(wire2));r2.external_review_sha256=p2.external_review_sha256=hash(r2.review_wire_bytes);
+ const p3=structuredClone(p2body);
+ p3.prePermit.flightInstanceId="leg:p5v1:second";p3.witnessReview.flightInstanceId=p3.prePermit.flightInstanceId;
+ const p3bytes=Buffer.from(JSON.stringify(p3)),p3path="data-collection/phase5/frozen/t24p_fixture_second.json";
+ const reg3=JSON.parse(r2.payload_bytes);reg3.shardIndex=3;
+ Object.assign(reg3.entries[0],{filePath:p3path,packetSha256:hash(p3bytes),flightInstanceId:p3.prePermit.flightInstanceId});
+ const reg3bytes=Buffer.from(JSON.stringify(reg3)),wire3=JSON.parse(r2.review_wire_bytes);
+ wire3.review.shardIndex=3;wire3.review.logicalPath="data-collection/phase5/frozen/t24r_fixture_second.json";wire3.review.registrySha256=hash(reg3bytes);
+ wire3.signatureBase64=sign(null,Buffer.from("HKcode22/ReplitTranvr:PHASE6_T24_NATIVE_PRE_REGISTRY:v1\n"+JSON.stringify(wire3.review)),later.privateKey).toString("base64");
+ const wire3bytes=Buffer.from(JSON.stringify(wire3)),r3={...r2,shard_index:3,logical_path:wire3.review.logicalPath,payload_bytes:reg3bytes,content_sha256:hash(reg3bytes),review_wire_bytes:wire3bytes,external_review_sha256:hash(wire3bytes)};
+ const secondT24={...p2,shard_index:3,logical_path:p3path,payload_bytes:p3bytes,content_sha256:hash(p3bytes),external_review_sha256:hash(wire3bytes)};
+ const tf=fixture({head:bothHead,packets:[s.registry,s.packet,r2,p2,r3,secondT24]});
+ let failT24=true;
+ const tpool={connect:async()=>{const c=await tf.pool.connect();return {release:x=>c.release(x),query:async(sql,args=[])=>{
+  if(args[1]==="T24_PRE_PACKET"&&failT24){failT24=false;throw Error("T24 hydration unavailable")}
+  return c.query(sql,args);
+ }}}};
+ const tinput=createStoredProductionT24PreInput({pool:tpool,trust:sourceTrust,scope,t24Policy,calendar,selectionPurpose:"PRE_EXECUTION"});
+ const opts={limit:96,signal:new AbortController().signal};
+ await assert.rejects(()=>tinput.readReviewedEntries(opts),/T24 hydration unavailable/);
+ assert.equal(tinput.selectionSummary().heldShards,1);
+ assert.equal((await tinput.readReviewedEntries(opts)).length,1);assert.equal(tinput.selectionSummary().shardIndex,3);
+ assert.equal((await tinput.readReviewedEntries(opts)).length,1);assert.equal(tinput.selectionSummary().shardIndex,2);
 });
 
 test("C009/W064: protected proof actor binds only authenticated read roles and rejects publisher or paid capability",async()=>{
@@ -922,4 +958,39 @@ test("F026/F048 S019: a failed PRE execution day does not starve the next indepe
  assert.deepEqual(days,[17,18]);
  try{await input.readReviewedEntries(opts)}catch{}
  assert.deepEqual(days,[17,18,17],"failed day is revisited without replaying any mutation");
+});
+
+test("F026/F048 S019: failed PRE shard hydration yields to its independent same-day peer and is revisited",async()=>{
+ const s=laterFixture(),index=JSON.parse(s.head.payload_bytes),route=index.entries[1];
+ route.notBeforeUtc=iso(T-100);
+ const base=s.packets.find(x=>x.kind==="LATER_PRE_DAY_REGISTRY"),reg=JSON.parse(base.payload_bytes);
+ const p0=s.packetsOnly[0],packet=JSON.parse(p0.payload_bytes);
+ const permit={...packet.prePermit,flightInstanceId:"leg:p5v1:"+H("9")};
+ const bytes=Buffer.from(JSON.stringify({...packet,prePermit:permit}));
+ const path="data-collection/phase5/frozen/later_member_nine.json";
+ const nextReg={...reg,shardIndex:3,entries:[{...reg.entries[0],filePath:path,expectedFlightInstanceId:permit.flightInstanceId,expectedPacketSha256:hash(bytes)}]};
+ const regBytes=Buffer.from(JSON.stringify(nextReg)),regPath="data-collection/phase5/frozen/later_fixture_shard3.json";
+ const nextRoute={...route,shardIndex:3,filePath:regPath,fileSha256:hash(regBytes)};
+ const f=fixture({head:row(1,null,[index.entries[0],route,nextRoute]),packets:[
+  ...s.packets,{...base,shard_index:3,logical_path:regPath,payload_bytes:regBytes,content_sha256:hash(regBytes)},
+  {...p0,shard_index:3,logical_path:path,payload_bytes:bytes,content_sha256:hash(bytes)}
+ ]});
+ let fail=true;const hydrated=[];
+ const pool={connect:async()=>{const c=await f.pool.connect();return {release:x=>c.release(x),query:async(sql,args=[])=>{
+  if(args[1]==="LATER_PRE_PACKET"){
+   hydrated.push(args[0][0]);
+   if(fail){fail=false;throw Error("restricted shard hydration unavailable")}
+  }
+  return c.query(sql,args);
+ }}}};
+ const input=createStoredProductionLaterPreInput({pool,trust,scope:s.scope,calendar:calendarFixture(),selectionPurpose:"PRE_EXECUTION"});
+ const opts={limit:96,signal:new AbortController().signal};
+ await assert.rejects(()=>input.readReviewedEntries(opts),/restricted shard hydration unavailable/);
+ assert.equal(input.selectionSummary().heldShards,1);
+ assert.equal(input.selectionSummary().unavailableDays,1);
+ assert.equal((await input.readReviewedEntries(opts)).length,1);
+ assert.equal(input.selectionSummary().shardIndex,3);
+ assert.equal((await input.readReviewedEntries(opts)).length,2);
+ assert.equal(input.selectionSummary().shardIndex,2);
+ assert.equal(hydrated.length,3);
 });

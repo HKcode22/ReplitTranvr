@@ -293,3 +293,17 @@ The review sweep and detached evidence reader now parse the private enrollment b
 A failed restricted PRE execution roster read now records an unavailable day and advances the read-selection cursor. The next active day can be inspected without waiting for the failed day to recover. The failed day is revisited on a later scan. No signed authority, lease, or write is replayed. A signed-day fixture covers the failure, independent day and revisit.
 
 The preceding head 877cbab7596dd6e4872bc003bc1d5617b898666e passed all four jobs in [run 50505933059](https://github.com/HKcode22/ReplitTranvr/actions/runs/50505933059). The successor requires exact-head CI. No live commissioning is asserted.
+
+## December 19 Pacific — independent PRE shard recovery (I381/T378)
+
+A selected shard that fails restricted packet hydration now yields its
+read-selection position to independent same-day shards. The unavailable
+day and held shard remain visible. The failed shard is revisited on a later
+read-only scan. This applies to later PRE and T24 and changes no claim,
+publication, provider authority or signed scope.
+
+The preceding exact head `6a08d9e45b2ae6400169107e96b685d2491c0d86` passed
+all four jobs in [run 50512155221](https://github.com/HKcode22/ReplitTranvr/actions/runs/50512155221).
+Focused signed-day tests exercise both paths. The successor requires its
+own exact-head CI. Real protected commissioning and scientific evidence
+remain unverified.

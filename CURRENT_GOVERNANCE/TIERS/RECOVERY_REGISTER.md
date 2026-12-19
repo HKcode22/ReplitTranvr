@@ -2527,3 +2527,7 @@ Snapshot enrollment bytes before independent authentication in both the PRE revi
 ### December 19 Pacific — I380/T377
 
 Rotate the PRE execution day cursor after a failed restricted roster read, retaining the unavailable-day hold. An independent active day can proceed while the failed day remains eligible for a later read-only scan. Enrollment's existing bounded multi-day policy is unchanged.
+
+### December 19 Pacific — I381/T378
+
+Rotate only the read-selection cursor after a selected PRE shard cannot be hydrated. Retain the unavailable day and held shard; independently eligible same-day shards can proceed, and the failed shard is revisited on a later read. Exercise both later and T24 signed registries. No claim or publication is retried.

@@ -1358,3 +1358,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W181/H181
 
 **W181 — REPRODUCED in the offline signed-day fixture:** a failed PRE execution roster read left the previous-day cursor unchanged, repeatedly selecting the same unavailable day. **H181:** advance only the read-selection cursor on a failed, noncancelled PRE day; keep the failure visible and revisit it after independent days. No claim or mutation is retried.
+
+### December 19 Pacific — W182/H182
+
+**W182 — REPRODUCED in offline signed-day fixtures:** a failed packet hydration left the same-day shard cursor unchanged after the day-level recovery. **H182:** retain the privately selected shard index solely as a read cursor on a noncancelled PRE execution failure; preserve the hold and rotate independent shards. No production incident or new authority is asserted.

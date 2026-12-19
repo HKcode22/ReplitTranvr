@@ -221,3 +221,5 @@ December 19 I375/T372: verify native claim-before-fence ordering and a busy clai
 2026-12-19 I379/T376 authenticated PRE enrollment routing
 
 2026-12-19 I380/T377 independent PRE execution day read recovery
+
+UV022 Phase 6B I381/T378 W182/H182: verify independent later and T24 PRE shard read recovery on the exact head. Four existing offline jobs; no production or paid execution.
