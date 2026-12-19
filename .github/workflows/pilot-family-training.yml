@@ -21,6 +21,7 @@ jobs:
           npm test
           node --check scripts/train-family-research.mjs
           node --check server/ml/family-training.mjs
+          node --check scripts/score-family-research.mjs
       - name: Download FOUR official BTS months only — no API key or full 34-month rerun
         run: |
           python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
@@ -82,6 +83,7 @@ jobs:
           path: |
             pilot-artifacts/family-research/family-models.json
             pilot-artifacts/family-research/family-report.json
+            pilot-artifacts/family-research/synthetic-score.json
             pilot-artifacts-family-summary.json
           retention-days: 30
           if-no-files-found: error
