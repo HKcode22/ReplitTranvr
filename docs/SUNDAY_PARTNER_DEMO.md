@@ -36,3 +36,6 @@ Prioritize prospective original schedule/flight-status receipts with real UTC is
 
 ## Actually executed CI evidence
 [Full registered-model Sunday synthetic demonstration **50465147671**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50465147671) PASSED: one real Node server and verified historical model artifact, two invented emails/three schedule legs, duplicate prevention and temporary index, /research and /agency-preview. [50-test offline **50465147674**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50465147674) PASSED. This does **not** prove the Replit Run button dropdown was switched or any real TravelPlex email format works.
+
+## New verified owner integration issue
+The owner proved the historical model already responds on 8800. Their old pilot:sync could not fast-forward a diverged local branch, so Sunday and shadow scripts were missing locally despite GitHub availability. Run the guarded remote-script bootstrap in LOCAL_DIVERGENCE_RECOVERY.md, then npm run sunday:check against the ALREADY RUNNING Node model. Do not start a second app or modify the old production Replit deployment.

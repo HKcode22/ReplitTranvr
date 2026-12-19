@@ -1,3 +1,6 @@
+## Current owner divergence recovery
+The local pilot HEAD diverged from GitHub; new commands were absent locally, not in GitHub. The registered model was already listening on 8800. [Guarded local recovery](../docs/LOCAL_DIVERGENCE_RECOVERY.md), [actual C10/C11 checkpoints](CHECKPOINTS.md). Source snapshots remain unqualified without source issue clocks.
+
 ## Actual owner HTTP proof and UI-only legacy workflow
 The owner's localhost port 8800 check is **PILOT_PREVIEW_PASS**; the separate selected Replit **Start application** task still runs missing tsx. [Replit UI workflow correction](../docs/REPLIT_RUN_WORKFLOW.md) and the [C06 checkpoint](CHECKPOINTS.md) distinguish these. [Prospective horizon recorder](../docs/PROSPECTIVE_HORIZON_CAPTURE.md) is implemented as research-only local event capture, not as a newly validated model.
 

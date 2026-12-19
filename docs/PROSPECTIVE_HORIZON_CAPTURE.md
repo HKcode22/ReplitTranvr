@@ -22,3 +22,6 @@ The local journal is ignored by Git, restrictively created and fsynced. It conta
 
 ## Next actual source qualification
 Add independently received schedule/status or weather receipts only when time-of-issuance, actual receipt UTC, original payload checksum, source licence, operating identity and validity window are established. Use the existing `server/ml/temporal-evidence.mjs` fail-closed proof before allowing any field into a genuine horizon model. Independently frozen model cutoffs and POST outcomes remain separate dependencies. Tail-chain final BTS assignment is prohibited as an as-of input.
+
+## Actually implemented bounded data QA
+The local-only read-only npm run shadow:audit examines pilot-private/prospective-observations.jsonl, recomputes lead-time and candidate windows from recorded UTC + flight schedule, checks exact allowed schema, detects duplicate exact entries and refuses any row incorrectly claiming genuine source receipts, live model inference or qualified T-minus forecasts. Missing file reports NO_LOCAL_OBSERVATIONS (not proof of 0 flight disruptions). Raw journal stays out of Git and outside public website. Actual CI 50466784370 passed.

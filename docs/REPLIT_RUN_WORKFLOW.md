@@ -30,3 +30,6 @@ Do not run `npm install tsx` merely to appease an obsolete workflow. Do not edit
 
 ## Compact combined local acceptance
 With the verified public pilot service already running at 8800, execute `npm run sunday:check`. This proves both synthetic email-import formats and the anonymous historical model website in one run using an ephemeral temp index and random key. It does not read actual customer bookings or fix the Replit UI selection. If it passes while the Replit Run button still crashes, select **Run Replit App** from the Run dropdown. Never install `tsx` solely for the old workflow.
+
+## Port 8800 occupied after PILOT_PREVIEW_PASS
+The registered model already owns port 8800. Do not launch another demo server; use the existing Preview and check it with npm run preview:check. The updated start-demo.sh recognizes this exact live historical model and reports PILOT_ALREADY_RUNNING. The separate Replit saved Run workflow can still invoke obsolete tsx; select Run Replit App if needed. To fix local missing npm scripts from diverged Git, use docs/LOCAL_DIVERGENCE_RECOVERY.md without deleting local commits.

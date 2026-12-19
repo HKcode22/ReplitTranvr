@@ -37,3 +37,6 @@ Code: server/ml/rich-features.mjs, scripts/prepare-challenger.mjs, scripts/compa
 
 ## Prospective issue-clock data collection, not retrospective inference
 The new [bounded schedule observation recorder](../docs/PROSPECTIVE_HORIZON_CAPTURE.md) captures `observedAtUtc` using the actual system clock for a currently entered anonymous flight schedule. It independently flags ±15-minute proximity around T−24/T−6/T−90 and preserves that those are **candidate windows, not qualified forecasts or original provider receipts**. Zero as-of weather or tail assignment guarantees are created. The script rejects passenger/PNR fields and stores only local ignored prospective JSONL; `npm run shadow:example` generates a wholly fictional near-T−6 record. This is a first concrete step toward prospective data capture without the complexity of UV022 or inventing BTS historical snapshots.
+
+## Prospective shadow quality audit
+The backend now checks stored observation clocks and recomputes horizon proximity, counts duplicate exact entries, rejects any false qualified T-minus flag or injected personal fields, and reports zero independent source receipts or outcomes until actually acquired. The read-only npm run shadow:audit does not touch a source provider or public app. This is science infrastructure, not another trained model. Test evidence: CI 50466784370.
