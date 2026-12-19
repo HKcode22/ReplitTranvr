@@ -4,7 +4,7 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
-import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
+import {createRestrictedRolePool} from "../server/collection/roles.mjs";
 import {createProductionLaterPreLanes} from "../server/collection/signed-day.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/worker.mjs";
@@ -43,6 +43,31 @@ export async function checkUv022EnrollmentAdmission({signal,scopeStillPinned,com
    !signal.aborted&&scopeStillPinned()===true;
  }catch{return false}
 }
+// The native enrollment owner already authenticates this exact credential
+// pair and the stable reader trust. Derive the connection-local endpoint
+// binding from those admitted URLs; it is not an independently issued
+// approval or a new secret. The existing SQL reader and ENSURE writer
+// verify their own catalog/ACL/clock contracts before touching data.
+export function createUv022AdmittedEnrollmentPools(ctx){
+ const readerUrl=ctx?.readerUrl,prepareUrl=ctx?.scoped?.databaseUrl;
+ let a,z;
+ try{a=new URL(readerUrl);z=new URL(prepareUrl)}catch{throw Error("UV022_PREPARE_RUNTIME_OWNER_SCOPE")}
+ const endpoint=u=>{
+  if(!["postgres:","postgresql:"].includes(u.protocol)||u.pathname!=="/neondb"||u.hash||
+    (u.port!==""&&u.port!=="5432")||!/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/.test(u.hostname))return null;
+  const [label,...suffix]=u.hostname.split("."),base=label.replace(/-pooler$/,"");
+  return base.length>3&&!base.endsWith("-pooler")?[base,...suffix].join("."):null;
+ };
+ need(endpoint(a)!==null&&endpoint(a)===endpoint(z),"OWNER_ENDPOINT");
+ // Exact original restricted login identity is checked by the pool.
+ // Do not use DATABASE_URL, create a role or open a different endpoint.
+ let readerPool,preparePool;
+ try{
+  readerPool=createRestrictedRolePool({actor:"PRIVATE_READER",expectedLogin:ctx.trust.expectedReaderSessionLogin,raw:readerUrl,endpointSha256:hash(a.host.toLowerCase()+a.pathname),maxConnections:1});
+  preparePool=createRestrictedRolePool({actor:"PREPARE",raw:prepareUrl,endpointSha256:hash(z.host.toLowerCase()+z.pathname),maxConnections:1});
+ }catch(e){if(readerPool)void readerPool.end().catch(()=>{});throw e}
+ return Object.freeze({readerPool,preparePool,close:()=>Promise.allSettled([readerPool.end(),preparePool.end()])});
+}
 export function uv022PrepareExitCode(r){
  return ["ENROLLMENT_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&!workerReceiptConcern(r)&&!unresolvedWorkerStatus(r.status)?0:2;
 }
@@ -54,27 +79,20 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
  need(g.approvedCodeSha===t?.reviewedCodeSha&&g.manifestSha256===t.manifestSha256&&g.rightsSha256===t.rightsSha256&&ctx.readerUrl===env.P6_PRIVATE_READER_DATABASE_URL&&ctx.scoped.databaseUrl===env.P5_V39_PREPARE_DATABASE_URL,"OWNER_SCOPE");
  const scope={approvedCodeSha:g.approvedCodeSha,manifestSha256:g.manifestSha256,rightsSha256:g.rightsSha256,...(g.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:g.independentlyApprovedStandaloneProtocolSha256}:{}),...(g.conditionalPreScope?{conditionalPreScope:g.conditionalPreScope}:{})};
  const calendar=loadUv022EnrollmentCalendar(env);
- const wire=env.UV022_PROTECTED_ROLE_PLAN_BASE64;
- need(typeof wire==="string"&&wire.length<=350000&&sha(env.UV022_PROTECTED_ROLE_PLAN_SHA256),"ROLE_PLAN");
- const raw=Buffer.from(wire,"base64");need(raw.toString("base64")===wire,"ROLE_PLAN_ENCODING");
- const plan=loadProtectedRolePlan(raw,env.UV022_PROTECTED_ROLE_PLAN_SHA256),roles=plan.roles;
- need(plan.reviewedCodeSha===code&&roles.DAY_READER?.databaseUrlEnv==="P6_PRIVATE_READER_DATABASE_URL"&&roles.DAY_READER.expectedLogin===t.expectedReaderSessionLogin&&roles.PREPARE?.databaseUrlEnv==="P5_V39_PREPARE_DATABASE_URL","ROLE_SCOPE");
  const pinNames=["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME",
   "P6_PRIVATE_READER_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
-  "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
   "P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
  const pinned=pinNames.map(k=>env[k]);
- const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,env:{P6_PRIVATE_READER_DATABASE_URL:env.P6_PRIVATE_READER_DATABASE_URL,P5_V39_PREPARE_DATABASE_URL:env.P5_V39_PREPARE_DATABASE_URL}});
+ const ports=createUv022AdmittedEnrollmentPools(ctx);
  const controller=new AbortController(),stop=()=>controller.abort();
  process.once("SIGTERM",stop);process.once("SIGINT",stop);
  try{
-  const assertEnrollmentCommissioned=()=>checkUv022EnrollmentAdmission({signal:controller.signal,
-   scopeStillPinned:()=>protectedLaterEnrollmentHostApproved(env)&&pinNames.every((k,i)=>env[k]===pinned[i]),
-   commission:()=>ports.commission(["DAY_READER","PREPARE"])});
-  // Verify role plans before signed-reader access; ENSURE independently
-  // checks actual catalog, original, rights, cutoff and exact task identity.
+  // This callback checks the original owner/STOP admission, not a claim
+  // that a database role has been inspected. The reader and writer perform
+  // their actual SQL catalog checks in the operation, once per checkout.
+  const assertEnrollmentCommissioned=async()=>!controller.signal.aborted&&protectedLaterEnrollmentHostApproved(env)&&pinNames.every((k,i)=>env[k]===pinned[i]);
   if(!await assertEnrollmentCommissioned())return {status:"ENROLLMENT_COMMISSIONING_REQUIRED",providerCalls:0,scientificPreVerified:false};
-  const {PREPARE}=createProductionLaterPreLanes({readerPool:ports.get("DAY_READER"),preparePool:ports.get("PREPARE"),trust:t,scope,calendar,assertEnrollmentCommissioned,signal:controller.signal,prepareIntervalMs:1000},["PREPARE"]);
+  const {PREPARE}=createProductionLaterPreLanes({readerPool:ports.readerPool,preparePool:ports.preparePool,trust:t,scope,calendar,assertEnrollmentCommissioned,signal:controller.signal,prepareIntervalMs:1000},["PREPARE"]);
   return summarizeRuntimeResult("PREPARE",await PREPARE.tick());
  }finally{process.removeListener("SIGTERM",stop);process.removeListener("SIGINT",stop);await ports.close();}
 }

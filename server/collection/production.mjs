@@ -1045,6 +1045,9 @@ async function executeEnrollmentBatch({pool,entries,scope,authenticatePacket,ass
  let last=null;
  try{
   try{await verifyPrepareSession(c)}catch{return summary("ENROLLMENT_CONTRACT_UNVERIFIED")}
+  // Reuse the actual catalog verification above. Recheck owner admission
+  // after that await, before any existing ENSURE may change the queue.
+  try{if(await assertCommissioned(trust,pool)!==true)return summary("ENROLLMENT_COMMISSIONING_REQUIRED")}catch{return summary("ENROLLMENT_COMMISSIONING_REQUIRED")}
   for(const x of work){
    // Preserve the historical two-minute execution bound, and release the
    // session on shutdown. A time-bound suffix is not a failed write.

@@ -1206,3 +1206,8 @@ I338/T335 intentionally deletes the automatic `pagesPerWake:3` injection from ge
 ### December 18 Pacific — S019/S039 I332/T329 receipt boundary
 
 Freeze the existing copied receipt and aggregate report, and carry the existing PRE publisher outcomes into the existing supervisor. No duplicate status store or scheduler, additional role, new manual admission, paid request or global hold. Known independently verified readback is useful progress; only a genuinely unresolved publication holds that lane. Independent PRE, POST, SOURCE and retention continue under their existing custody rules.
+
+
+### December 18 Pacific — UV022 S004/S010/S022 native role-plan subtraction; S039 native POST regression integration
+
+Candidate, exact successor CI pending. Owner names-only census found no additional UV022 protected role-plan secret or variable. Reuse original exact native SOURCE one-GET admission and independently admitted native PREPARE role pair rather than creating new secret-distribution requirements; the new generic SOURCE adapter remains separately tested, not silently substituted or a fallback after any attempt. Actual restricted login/TLS, original signed scope, SQL function/ACL checks, rights, STOP, budget and no-replay remain. Existing native POST group test integration repaired following run 50443206364/job 155644136525 (five failures at PROTECTED_SCOPE: old fixture roles and retired mock). All original scenarios retained. No new F family or blanket closure; production adoption, source replacement equivalence and scientific validation separate.

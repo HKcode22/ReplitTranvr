@@ -123,3 +123,10 @@ test("F026/S019: PREPARE preserves valid peer but reports rejected peer as parti
  assert.equal(again.acknowledgedInCurrentScan,1);assert.equal(again.processed,0);
  assert.equal(d.calls.length,1);
 });
+
+
+test("S010/F026: existing catalog verification cannot authorize enrollment after owner STOP",async()=>{
+ const d=db();let calls=0;
+ const r=await run(d,[entry("1")],{assertCommissioned:async()=>++calls===1});
+ assert.equal(r.status,"ENROLLMENT_COMMISSIONING_REQUIRED");assert.equal(d.calls.length,0);assert.equal(calls,2);
+});

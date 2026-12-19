@@ -18,10 +18,10 @@ import {join} from "node:path";
 const [root,s,w]=process.argv.slice(2);
 const replace=(src,a,b)=>{if(src.split(a).length!==2)throw Error("EXACT_SOURCE_INTEGRATION_DRIFT");return src.replace(a,b)};
 let source=readFileSync(join(root,s),"utf8"),workflow=readFileSync(join(root,w),"utf8");
-source=replace(source,' runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))}).then(out=>{',` const execute=async()=>{\n  if(process.env.P6_PRIVATE_SOURCE_TRANSPORT_INPUT==="stored"){\n   const gate=admitP6PrivateSourceExistingChildRuntime(process.env);\n   const {runUv022StoredSourceChild}=await import("./uv022-source-runtime.mjs");\n   return runUv022StoredSourceChild(process.env,gate);\n  }\n  return runP6OnePrivateSourceOriginalGHChild(process.env,{onDiagnostic:x=>console.error(JSON.stringify(x))});\n };\n execute().then(out=>{`);
-source=replace(source,'  console.log(JSON.stringify(out));\n }).catch(()=>{','  console.log(JSON.stringify(out));\n  if(out.uv022ExecutionHold===true)process.exitCode=2;\n }).catch(()=>{');
-const old='          # Public approved recipe only: this step receives no PRE policy,';
-workflow=replace(workflow,old,'          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ inputs.private_transport == \'stored\' && secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 || \'\' }}\n          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ inputs.private_transport == \'stored\' && vars.UV022_PROTECTED_ROLE_PLAN_SHA256 || \'\' }}\n'+old);
+// Keep the original, independently commissioned one-original SOURCE
+// executor as the sole production-shaped path. Do not require the
+// experimental alternate role-plan format or fall back after a paid attempt.
+// UV022's standalone SOURCE adapter stays available for offline tests.
 // PRE-only readiness is not paid SOURCE authorization. Keep explicit
 // preflight and enabled same-runner PRE checks AFTER verified SOURCE.
 workflow=replace(workflow,`            # Production stored SOURCE must preserve PRE, never fall back to audit-only.\n            test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1\n            test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1\n`,'');
@@ -116,7 +116,6 @@ script=replace(script,' runP6PrivateLaterEnrollment(process.env).then(x=>console
   return runP6PrivateLaterEnrollment(env);
  };
  execute().then(x=>console.log(JSON.stringify(x))).catch(()=>{`);
-workflow=replace(workflow,"      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'",'      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}\n      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ vars.UV022_PROTECTED_ROLE_PLAN_SHA256 }}\n      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: \'1\'');
 writeFileSync(join(root,s),script);writeFileSync(join(root,w),workflow);
 UV022_CONNECT_PREPARE
   node --check "$DEST/scripts/uv022-prepare-runtime.mjs"
@@ -217,13 +216,15 @@ if [ "$#" -eq 2 ] && [ "$1" = "--connect-native-post-settlement" ]; then
   DEST=$(cd "$2" && pwd -P)
   R=server/lib/disruption/phase7SignedPostReview_v39.ts
   C=server/lib/disruption/phase7SignedPostConsumer_v39.ts
+  T=tests/phase7_post_scoped_group_v39.test.ts
   test -f "$DEST/server/collection/packet.d.mts"
   test "$(git -C "$DEST" hash-object "$R")" = 476bd0122c2de372033c630f1ab38154fb71d159
   test "$(git -C "$DEST" hash-object "$C")" = 2d3961938ce60e7c0c74a8edb6e83229a16242da
-  node --input-type=module - "$DEST" "$R" "$C" <<'UV022_NATIVE_POST'
+  test "$(git -C "$DEST" hash-object "$T")" = 67ca19c28bd5a892282befd347328d22834fb5a1
+  node --input-type=module - "$DEST" "$R" "$C" "$T" <<'UV022_NATIVE_POST'
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
-const [root,r,c]=process.argv.slice(2);
+const [root,r,c,t]=process.argv.slice(2);
 const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_NATIVE_POST_INTEGRATION_DRIFT");return s.replace(a,b)};
 let review=readFileSync(join(root,r),"utf8"),consumer=readFileSync(join(root,c),"utf8");
 review=replace(review,"assemblyIds:x.assemblyIds,releasedAtUtc:x.releasedAtUtc,","assemblyIds:x.assemblyIds,releasedAtUtc:x.releasedAtUtc,validUntilUtc:x.validUntilUtc,");
@@ -238,9 +239,18 @@ consumer=replace(consumer,'    const r=await persistOrReconcileReviewedPhase7Bun
       authorityExpiresAtUtc:v.validUntilUtc,observedAtUtc:fresh.observedAtUtc,signal:controller.signal});
      if(!r.independentlyReadBack)hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");
     }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);}`);
-writeFileSync(join(root,r),review);writeFileSync(join(root,c),consumer);
+// The inherited native test mocked the retired writer and used fixture
+// role names that cannot pass the actual restricted role boundary. Keep
+// all five original scenarios, now exercising the connected adapter seam.
+let tests=readFileSync(join(root,t),"utf8");
+tests=replace(tests,'import * as durableModule from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";','import * as durableModule from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";\nimport * as uv022Packet from "../server/collection/packet.mjs";');
+tests=replace(tests,'bundleWriterRole:"phase7_bundle_writer_fixture",bundleReaderRole:"phase7_bundle_reader_fixture"','bundleWriterRole:"phase7_bundle_writer_prod20261120",bundleReaderRole:"phase7_bundle_reader_prod20261120"');
+tests=replace(tests,'bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true}','bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true},validUntilUtc:"2027-02-02T19:00:00.000Z"');
+tests=replace(tests,'  const persist=vi.spyOn(durableModule,"persistOrReconcileReviewedPhase7Bundle").mockResolvedValue({status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK"} as any);','  const validate=vi.spyOn(durableModule,"validateDurableDerivedBundle").mockImplementation((_contract,bundle)=>bundle as any);\n  const persist=vi.spyOn(uv022Packet,"persistProtectedReviewedSettlement").mockResolvedValue({independentlyReadBack:true} as any);');
+tests=replace(tests,'expect(persist.mock.calls[0][3]).toEqual({fixtureGroup:"2"});','expect(persist.mock.calls[0][0]).toMatchObject({candidate:{fixtureGroup:"2"},authorityExpiresAtUtc:"2027-02-02T19:00:00.000Z"});expect(validate).toHaveBeenCalledTimes(1);');
+writeFileSync(join(root,r),review);writeFileSync(join(root,c),consumer);writeFileSync(join(root,t),tests);
 UV022_NATIVE_POST
-  git -C "$DEST" add -- "$R" "$C"
+  git -C "$DEST" add -- "$R" "$C" "$T"
   printf '%s\n' "EXISTING_NATIVE_POST_SETTLEMENT_CONNECTED_NO_GO"
   exit 0
 fi
