@@ -397,7 +397,7 @@ test("UV022 C+D/E native T24 four-shard overlap preserves unrelated original pee
  // The staged native T24 runner imports the same coordinator, after
  // read-only due waiting and after the fresh authenticated packet read.
  const source=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
- assert.match(source,/originalWaves\.withSourceOriginals\(\[exact\.permit\]/);
+ assert.ok(source.includes("originalWaves.withSourceOriginals([exact.permit]"));
 });
 test("UV022 C+D/E T24 conflicting source hash never enters another native Stage14 attempt",async()=>{
  const sourceId="c23e4567-e89b-42d3-a456-426614174013";

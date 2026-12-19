@@ -7,3 +7,7 @@
 **Tests:** Original `tests/phase6_private_current_t24_worker_v39.test.mjs` gains four-lane source overlap and contradictory SHA cases, and is run under existing application lock in complete-main CI. All native original test cases retained. No live T24 admission is asserted.
 
 **Remaining:** Cross-*GitHub-run* mutual exclusion still depends on original V0087 claims and the protected scheduler, not this in-process barrier. Native T6/T90 and T24 cannot be made scientifically dependent; protected commissioning, actual rights, temporal as-of evidence, real feature parity and actual physical gate-out remain open. [Full 26-workstream audit](2026-12-18_PHASE6B_EXECUTION_BOARD.md). Exact-head CI pending.
+
+### CI repair — test parser, not native runtime
+
+Original exact-head [run 50454446444](https://github.com/HKcode22/ReplitTranvr/actions/runs/50454446444), complete-main job 155679764283, failed at the newly appended test due to JavaScript template-string regex escaping; the original main overlay and build had already passed. Replaced only the source-connection assertion with literal `String.includes`, not a test skip or relaxed predicate. Next exact-head CI pending.
