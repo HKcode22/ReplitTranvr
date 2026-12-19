@@ -158,7 +158,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I048 | VERIFIED | Actual 50485955787: six original SHA-bound CBMs, 120k MayJune; 2366 raw severity cross, material direct .098238/composed .096462/Jan constant .096651; research only. | T043 C003 F010 |
 
 | I049 | VERIFIED | Actual 50486512593 downloaded and SHA-verified all six 2023-season CBMs, applied frozen Feb offsets, scored fictional March24 only, enforced research-only/PII/live date refusal. | T044 F010 C003 |
-| I050 | IN_PROGRESS | Paired advisor/comparator evaluator now rejects extra/private fields, reports notice rates only on known-outcome fully monitored pairs, and handles large paired samples without spread overflow. Four isolated Node 22 fixture tests passed; exact-head offline CI pending. Synthetic evaluation only. | T045 C007 F009 |
+| I050 | VERIFIED | Paired advisor/comparator evaluator rejects extra/private fields, reports known-outcome fully monitored rates and scales to 130k matched pairs; exact pilot offline CI 50488275483 passed. Synthetic only; partner comparison remains unproven. | T045 C007 F009 |
+| I051 | IN_PROGRESS | Portable research ML candidate now refuses inconsistent origin/dest/route, hour/hourbin, month/day/distance tokens and marks unsupported override scoring explicitly; isolated Node 22 tests 2/2 PASS, exact-head CI pending. Not promoted to demo. | T046 C003 F011 |
 
 ## Tier T
 
@@ -242,7 +243,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T043 | VERIFIED | Real 50485955787 six-head source label/coherence audit, per-month Brier/ROC/AP/ECE/logloss, 61-date paired interval and 5/10/20 review; no customer model. | I048 C003 |
 
 | T044 | VERIFIED | Exact real 50486512593 six model readbacks, nine features, monotone delay and direct/composed probabilities, no customer forecast; offline 50486512561. | I049 C003 |
-| T045 | IN_PROGRESS | Isolated Node 22 tests 4/4: paired notice denominator isolation, unknown outcome, private-field refusal, strict UTC and 130k pair stability; official exact-head push CI not yet complete. No empirical partner notices. | I050 C007 |
+| T045 | VERIFIED | Exact-head pilot offline CI 50488275483 PASS on f2b65178a60e: paired notice denominator, private-field/UTC rejection and 130k pair regression. Synthetic only, no customer win claim. | I050 C007 |
+| T046 | IN_PROGRESS | Node 22 isolated portable-scoring tests 2/2 pass: coherent schedule fields, support abstention, explicit override label, malformed token rejection; exact-head CI pending. No source-backed model promotion. | I051 C003 |
 
 ## Tier C
 
