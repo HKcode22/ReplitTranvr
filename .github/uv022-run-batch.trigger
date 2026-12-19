@@ -14,3 +14,5 @@ UV022 Phase 6B signed PRE issuer-to-publisher exact data-descriptor handoff regr
 
 
 UV022 Phase 6B I332/T329 exact candidate 3ac7d4bc4b40ea87a8282005b74c5ba987e3e8a4: verify immutable SOURCE/PRE/POST lane receipts and protected PRE publisher reconciliation, including cancellation and verified exact readback. Four independent offline jobs; no production or paid execution.
+
+UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all receipt immutability, PRE no-replay, and physical candidate contradiction regressions (I332/T329, I287/T284). Four independent offline jobs; no provider/production work.
