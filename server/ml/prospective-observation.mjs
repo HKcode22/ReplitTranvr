@@ -51,7 +51,41 @@ export function prospectiveObservation(input,now=new Date()){
   labelAvailable:false,modelInferencePerformed:false,
   customerReady:false};
 }
+
+const OBSERVATION_FIELDS=['schema','observedAtUtc','flight','sourceKind','sourceReceiptProven',
+ 'sourceIssueProven','actualScheduleVersionProven','providerCallMade',
+ 'qualifiedTMinusForecast','horizonWindowCandidates','remainingMinutes','observationClass',
+ 'labelAvailable','modelInferencePerformed','customerReady'];
+const sameValue=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
+
+// One fail-closed validation path shared by the writer and the read-only auditor.
+// A caller cannot bypass the CLI's PII/source-receipt guard by importing the writer.
+export function validateProspectiveObservation(record){
+ if(!record||typeof record!=='object'||Array.isArray(record)||
+    Object.keys(record).sort().join('|')!==OBSERVATION_FIELDS.slice().sort().join('|'))
+  throw Error('Observation envelope wrong shape or has extra fields');
+ for(const key of ['sourceReceiptProven','sourceIssueProven','actualScheduleVersionProven',
+  'providerCallMade','qualifiedTMinusForecast','labelAvailable','modelInferencePerformed','customerReady'])
+  if(record[key]!==false)throw Error(key+' is falsely asserted true');
+ if(record.observationClass!=='MANUAL_SCHEDULE_SNAPSHOT_UNQUALIFIED')
+  throw Error('Cannot relabel unqualified manual schedule observation');
+ if(!Number.isFinite(record.remainingMinutes))throw Error('Invalid remainingMinutes');
+ if(typeof record.observedAtUtc!=='string'||!record.observedAtUtc.endsWith('Z'))
+  throw Error('No UTC capture clock');
+ const observed=new Date(record.observedAtUtc);
+ if(!Number.isFinite(observed.getTime())||observed.toISOString()!==record.observedAtUtc)
+  throw Error('Uncanonical capture UTC timestamp');
+ const canonical=prospectiveObservation({
+  schema:'travnr-pilot-schedule-capture-v1',flight:record.flight,sourceKind:record.sourceKind
+ },observed);
+ for(const key of ['horizonWindowCandidates','remainingMinutes','observationClass','flight','sourceKind'])
+  if(!sameValue(record[key],canonical[key]))
+   throw Error(key+' differs from clock-derived schedule');
+ return canonical;
+}
+
 export function appendProspectiveObservation(observation,{file='pilot-private/prospective-observations.jsonl'}={}){
+ const verified=validateProspectiveObservation(observation);
  // Store only research schedule metadata in ignored local directory.
  // Caller is responsible for an approved right to use any real agency schedule.
  const path=resolve(file);
@@ -60,12 +94,12 @@ export function appendProspectiveObservation(observation,{file='pilot-private/pr
  try{if(lstatSync(path).isSymbolicLink())throw Error('Refusing symlink snapshot log')}catch(e){if(e.code!=='ENOENT')throw e}
  const fd=openSync(path,constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|constants.O_NOFOLLOW,0o600);
  try{
-  const line=JSON.stringify(observation)+'\n';
+  const line=JSON.stringify(verified)+'\n';
   if(Buffer.byteLength(line)>2048)throw Error('Snapshot envelope too large');
   const written=writeSync(fd,line);
   if(written!==Buffer.byteLength(line))throw Error('Incomplete snapshot write');
   fsyncSync(fd);
  }finally{closeSync(fd)}
- return {status:'LOCAL_PROSPECTIVE_SNAPSHOT_APPENDED',path,observedAtUtc:observation.observedAtUtc,
-   horizonWindowCandidates:observation.horizonWindowCandidates,qualifiedTMinusForecast:false};
+ return {status:'LOCAL_PROSPECTIVE_SNAPSHOT_APPENDED',path,observedAtUtc:verified.observedAtUtc,
+   horizonWindowCandidates:verified.horizonWindowCandidates,qualifiedTMinusForecast:false};
 }

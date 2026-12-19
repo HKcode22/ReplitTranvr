@@ -113,6 +113,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I025 | VERIFIED | Guarded pilot sync retains Replit-only divergent local commits in named backup branch, refuses any local code divergence; disposable Git CI 50466736004 passed. | F018 T020 |
 | I026 | VERIFIED | Read-only shadow journal audit rejects fabricated UTC/horizon/qualification fields, counts real capture density and exact duplicates; CI 50466784370 passed. | T021 C012 |
 
+| I027 | IN_PROGRESS | Shared fail-closed journal writer/auditor input validation prevents direct-library PII/forged evidence append; distinct manual schedule window counts exclude synthetic and repeated captures. CI pending at new head. | T022 C012 F017 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -149,6 +151,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T020 | VERIFIED | Real disposable Git graphs prove local .replit-only backup/re-sync and refusal of unrelated local source edits; offline CI 50466736004. | I025 F018 |
 | T021 | VERIFIED | Shadow audit tests for forged recorded UTC/eligibility, PII injection, duplicate and empty-denominator logic; offline CI 50466784370. | I026 C012 |
+
+| T022 | IN_PROGRESS | Regression cases cover direct writer rejection with no disk creation and distinct manual schedule denominator despite repeated/synthetic rows. Exact-head CI pending. | I027 C012 |
 
 ## Tier C
 

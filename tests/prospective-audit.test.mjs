@@ -31,3 +31,22 @@ test('blank journal does not imply source coverage',()=>{
  assert.equal(r.status,'NO_LOCAL_OBSERVATIONS');
  assert.deepEqual(r.sourceKinds,{SYNTHETIC_EXAMPLE:0,MANUAL_OPERATOR_ENTRY:0});
 });
+
+test('deduplicated manual horizon coverage does not count repeated captures or synthetic examples',()=>{
+ const base=sample();
+ const manual={...base,sourceKind:'MANUAL_OPERATOR_ENTRY'};
+ const again=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight:base.flight},new Date('2026-12-20T00:03:00Z'));
+ const manual24=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight:{...base.flight,scheduledDepartureUtc:'2026-12-21T00:00:00Z'}},
+  new Date('2026-12-20T00:00:00Z'));
+ const report=auditProspectiveObservations([base,manual,again,manual24,again]);
+ assert.equal(report.accepted,5);
+ assert.equal(report.duplicateExact,1);
+ assert.equal(report.uniqueManualScheduleKeys,2);
+ assert.deepEqual(report.manualCandidateScheduleKeys,
+  {T_MINUS_24:1,T_MINUS_6:1,T_MINUS_90:0});
+ assert.equal(report.horizonCandidateCounts.T_MINUS_6,4);
+ assert.equal(report.qualifiedTMinusObservations,0);
+ assert.equal(report.independentlyVerifiedSourceReceipts,0);
+});

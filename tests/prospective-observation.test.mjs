@@ -49,3 +49,25 @@ test('prospective local journal is append-only, private, and refuses symlink',()
   assert.equal(readFileSync(target,'utf8'),'must not overwrite');
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test('direct writer refuses unverified, forged or PII-bearing envelopes without creating journal',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-write-guard-'));
+ const file=join(dir,'private','events.jsonl');
+ try{
+  const good=prospectiveObservation(input(),new Date('2026-12-20T00:00:00Z'));
+  const bad=[
+   {...good,flight:{...good.flight,passengerName:'PRIVATE'}},
+   {...good,sourceReceiptProven:true},
+   {...good,horizonWindowCandidates:['T_MINUS_24']},
+   {...good,observedAtUtc:'2026-12-19T00:00:00.000Z'},
+   {...good,bookingCode:'SECRET'}
+  ];
+  for(const item of bad){
+   assert.throws(()=>appendProspectiveObservation(item,{file}));
+   assert.throws(()=>readFileSync(file,'utf8'),{code:'ENOENT'});
+  }
+  appendProspectiveObservation(good,{file});
+  const stored=JSON.parse(readFileSync(file,'utf8').trim());
+  assert.deepEqual(stored,good);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
