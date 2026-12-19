@@ -7,8 +7,15 @@ const clock=s=>{
  return d.getTime();
 };
 const permitted=new Set(['COMPARABLE_NOTICE','NO_NOTICE_COMPLETE_MONITORING','UNKNOWN_MONITORING']);
+const exactKeys=(obj,keys,label)=>{
+ if(!obj||typeof obj!=='object'||Array.isArray(obj)||
+    Object.keys(obj).length!==keys.length||
+    Object.keys(obj).some(key=>!keys.includes(key)))
+  throw Error(label+' must contain only the anonymous comparison fields; extra/private fields forbidden');
+};
 function notice(x,from,to){
- if(!x||!permitted.has(x.status))throw Error('Invalid monitoring status');
+ exactKeys(x,['status','noticeUtc'],'Notice');
+ if(!permitted.has(x.status))throw Error('Invalid monitoring status');
  if(x.status==='COMPARABLE_NOTICE'){
   const t=clock(x.noticeUtc);
   if(t<from||t>to)throw Error('Notice outside declared observation window');
@@ -17,9 +24,10 @@ function notice(x,from,to){
  if(x.noticeUtc!==null)throw Error('No or unknown notice must carry null timestamp');
  return {status:x.status,t:null};
 }
-function median(values){
+function leadSummary(values){
  const s=[...values].sort((a,b)=>a-b),i=Math.floor(s.length/2);
- return s.length?(s.length%2?s[i]:(s[i-1]+s[i])/2):null;
+ return {n:s.length,median:s.length?(s.length%2?s[i]:(s[i-1]+s[i])/2):null,
+  min:s.length?s[0]:null,max:s.length?s[s.length-1]:null};
 }
 export function pairedComparison(rows){
  if(!Array.isArray(rows)||!rows.length)throw Error('Nonempty case array required');
@@ -29,7 +37,11 @@ export function pairedComparison(rows){
   materialTravnrUnknownMonitoring:0,materialIncumbentUnknownMonitoring:0,
   nonmaterialObserved:0,nonmaterialTravnrNotice:0,nonmaterialIncumbentNotice:0,
   nonmaterialTravnrUnknownMonitoring:0,nonmaterialIncumbentUnknownMonitoring:0};
+ const matched={bothMonitoringComplete:0,knownOutcomeBothComplete:0,materialCases:0,nonmaterialCases:0,
+  travnrMaterialNotices:0,incumbentMaterialNotices:0,
+  travnrNonmaterialNotices:0,incumbentNonmaterialNotices:0};
  for(const r of rows){
+  exactKeys(r,['caseId','outcome','windowStartUtc','windowEndUtc','travnr','incumbent'],'Case');
   if(typeof r.caseId!=='string'||!/^CASE-[A-Z0-9-]{1,40}$/.test(r.caseId)||ids.has(r.caseId))throw Error('Invalid or duplicate anonymous case ID');
   ids.add(r.caseId);
   if(!['MATERIAL','NOT_MATERIAL','UNKNOWN'].includes(r.outcome))throw Error('Unknown outcome classification');
@@ -38,7 +50,8 @@ export function pairedComparison(rows){
   const a=notice(r.travnr,from,to),b=notice(r.incumbent,from,to);
   counts.total++;
   const yes='COMPARABLE_NOTICE',unknown='UNKNOWN_MONITORING';
-  if(a.status===unknown||b.status===unknown)counts.unknownMonitoring++;
+  const bothComplete=a.status!==unknown&&b.status!==unknown;
+  if(!bothComplete)counts.unknownMonitoring++;
   else if(a.status===yes&&b.status===yes){
    counts.bothComparable++;
    const delta=(b.t-a.t)/60000;
@@ -46,6 +59,16 @@ export function pairedComparison(rows){
   }else if(a.status===yes)counts.travnrOnly++;
   else if(b.status===yes)counts.incumbentOnly++;
   else counts.neither++;
+  if(bothComplete){
+   matched.bothMonitoringComplete++;
+   if(r.outcome!=='UNKNOWN'){
+    matched.knownOutcomeBothComplete++;
+    const material=r.outcome==='MATERIAL';
+    matched[material?'materialCases':'nonmaterialCases']++;
+    if(a.status===yes)matched[material?'travnrMaterialNotices':'travnrNonmaterialNotices']++;
+    if(b.status===yes)matched[material?'incumbentMaterialNotices':'incumbentNonmaterialNotices']++;
+   }
+  }
   if(r.outcome==='UNKNOWN'){counts.materialUnknown++;continue;}
   const prefix=r.outcome==='MATERIAL'?'material':'nonmaterial';
   counts[prefix+'Observed']++;
@@ -54,7 +77,12 @@ export function pairedComparison(rows){
   if(a.status===unknown)counts[prefix+'TravnrUnknownMonitoring']++;
   if(b.status===unknown)counts[prefix+'IncumbentUnknownMonitoring']++;
  }
- return {status:'RESEARCH_PAIRED_DESCRIPTIVE_ONLY',counts,pairedLeadMinutes:{n:paired.length,median:median(paired),
-   min:paired.length?Math.min(...paired):null,max:paired.length?Math.max(...paired):null},
-  interpretation:'Positive paired lead means earlier comparable notice. Only cases with two actual comparable timestamps enter lead-time statistics; one-sided or unknown notices are counted separately. This does not establish causal savings, actual policy eligibility or customer readiness.'};
+ const rate=(numerator,denominator)=>denominator?numerator/denominator:null;
+ return {status:'RESEARCH_PAIRED_DESCRIPTIVE_ONLY',counts,pairedLeadMinutes:leadSummary(paired),
+  matchedKnownOutcome:{...matched,
+   travnrMaterialNoticeRate:rate(matched.travnrMaterialNotices,matched.materialCases),
+   incumbentMaterialNoticeRate:rate(matched.incumbentMaterialNotices,matched.materialCases),
+   travnrNonmaterialNoticeRate:rate(matched.travnrNonmaterialNotices,matched.nonmaterialCases),
+   incumbentNonmaterialNoticeRate:rate(matched.incumbentNonmaterialNotices,matched.nonmaterialCases)},
+  interpretation:'Positive paired lead means earlier comparable notice. Only cases with two actual comparable timestamps enter lead-time statistics. Descriptive notice rates use only cases with both monitoring records complete and known outcomes; one-sided and unknown monitoring are separate. This does not establish causal savings, actual policy eligibility or customer readiness.'};
 }

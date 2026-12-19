@@ -10,6 +10,48 @@ test('paired lead time does not impute missing competitor notice as a win',()=>{
  assert.equal(r.counts.travnrOnly,1);assert.equal(r.counts.materialObserved,2);
  assert.equal(r.counts.materialTravnrNotice,1);assert.equal(r.counts.materialIncumbentNotice,2);
  assert.equal(r.counts.nonmaterialTravnrNotice,1);
+ assert.deepEqual(r.matchedKnownOutcome,{
+  bothMonitoringComplete:3,knownOutcomeBothComplete:3,materialCases:2,nonmaterialCases:1,
+  travnrMaterialNotices:1,incumbentMaterialNotices:2,
+  travnrNonmaterialNotices:1,incumbentNonmaterialNotices:0,
+  travnrMaterialNoticeRate:.5,incumbentMaterialNoticeRate:1,
+  travnrNonmaterialNoticeRate:1,incumbentNonmaterialNoticeRate:0
+ });
  assert.throws(()=>pairedComparison([...fixture.cases,fixture.cases[0]]),/duplicate/);
  assert.throws(()=>pairedComparison([{...fixture.cases[0],travnr:{status:'COMPARABLE_NOTICE',noticeUtc:'2026-04-01T08:00:00Z'}}]),/outside/);
+});
+test('unknown monitoring and unknown outcomes cannot improve matched notice-rate denominators',()=>{
+ const [a]=fixture.cases;
+ const result=pairedComparison([
+  {...a,caseId:'CASE-UNKNOWN-MON',outcome:'MATERIAL',incumbent:{status:'UNKNOWN_MONITORING',noticeUtc:null}},
+  {...a,caseId:'CASE-UNKNOWN-OUTCOME',outcome:'UNKNOWN'},
+  {...a,caseId:'CASE-KNOWN',outcome:'MATERIAL'}
+ ]);
+ assert.equal(result.counts.materialObserved,2);
+ assert.equal(result.counts.unknownMonitoring,1);
+ assert.equal(result.matchedKnownOutcome.bothMonitoringComplete,2);
+ assert.equal(result.matchedKnownOutcome.knownOutcomeBothComplete,1);
+ assert.equal(result.matchedKnownOutcome.materialCases,1);
+ assert.equal(result.matchedKnownOutcome.travnrMaterialNoticeRate,1);
+ assert.equal(result.matchedKnownOutcome.nonmaterialCases,0);
+ assert.equal(result.matchedKnownOutcome.travnrNonmaterialNoticeRate,null);
+});
+test('comparison rejects private case or notice fields and noncanonical clocks',()=>{
+ const [r]=fixture.cases;
+ for(const bad of [
+  {...r,passengerName:'not allowed'},
+  {...r,pnr:'not allowed'},
+  {...r,travnr:{...r.travnr,privateIdentifier:'not allowed'}},
+  {...r,incumbent:{...r.incumbent,sourceToken:'not allowed'}},
+  {...r,windowStartUtc:'2026-02-30T09:00:00Z'},
+  {...r,windowStartUtc:'2026-04-01T09:00:00+00:00'},
+  null
+ ])assert.throws(()=>pairedComparison([bad]));
+});
+test('long paired samples calculate median and bounds without spreading huge arrays',()=>{
+ const [r]=fixture.cases;
+ const many=Array.from({length:130000},(_,i)=>({...r,caseId:'CASE-'+String(i).padStart(8,'0')}));
+ const result=pairedComparison(many);
+ assert.deepEqual(result.pairedLeadMinutes,{n:130000,median:60,min:60,max:60});
+ assert.equal(result.matchedKnownOutcome.materialCases,130000);
 });
