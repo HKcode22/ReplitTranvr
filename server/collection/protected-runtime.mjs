@@ -4,6 +4,7 @@
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {createProtectedSignedReviewTick} from "./review-wake.mjs";
+import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
 import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
@@ -325,8 +326,8 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
   const finish=status=>Object.freeze({status,...base});
   try{
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
-   let review;
-   try{review=await issue()}catch{return finish("PRE_REVIEW_ISSUER_UNAVAILABLE")}
+   let rawReview,review;
+   try{rawReview=await issue();review=snapshotWorkerReceipt(rawReview)}catch{return finish("PRE_REVIEW_ISSUER_UNAVAILABLE")}
    if(!review||!Number.isSafeInteger(review.issued)||review.issued<0||review.issued>limit||!Number.isSafeInteger(review.selected)||review.selected<review.issued||review.selected>limit)return finish("PRE_REVIEW_ISSUER_UNVERIFIED");
    base.selected=review.selected;base.issued=review.issued;
    // Issuer-selected members without a signed proof remain unverified even
@@ -346,7 +347,7 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    // The separately restricted publisher still authenticates exact bytes.
    let messages=null;
    try{
-    const slot=Object.getOwnPropertyDescriptor(review,"privateProofs");
+    const slot=Object.getOwnPropertyDescriptor(rawReview,"privateProofs");
     const wires=slot?.enumerable===false&&Object.hasOwn(slot,"value")?slot.value:null;
     if(Array.isArray(wires)&&Object.getPrototypeOf(wires)===Array.prototype&&
        Object.getOwnPropertyDescriptor(wires,"length")?.value===review.issued){
@@ -369,13 +370,22 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    if(!messages)return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
    let published;
-   try{published=await publish(messages)}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}
+   try{published=snapshotWorkerReceipt(await publish(messages))}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}
    if(!published||!Number.isSafeInteger(published.verified)||published.verified<0||published.verified>review.issued||!Number.isSafeInteger(published.insertAttempts)||published.insertAttempts<0||published.insertAttempts>review.issued)return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
    base.published=published.verified;base.insertAttempts=published.insertAttempts;
    base.unverified+=Math.max(review.issued-published.verified,Number.isSafeInteger(published.unverified)&&published.unverified>=0?published.unverified:0);
    base.rejected+=Number.isSafeInteger(published.rejected)&&published.rejected>=0?published.rejected:0;
+   // The restricted batch knows which exact wire needs reconciliation.
+   // Preserve that classification across the supervisor boundary; do not
+   // let a verified sibling or cancellation hide an ambiguous publication.
+   if(published.outcomes!==undefined)base.outcomes=published.outcomes;
+   const unknown=Object.entries(published.outcomes??{}).some(([status,n])=>
+    n>0&&status.endsWith("_NO_REPLAY")&&status!=="PRE_REVIEW_EXACT_READBACK_NO_REPLAY");
+   const publisherUnverified=Number.isSafeInteger(published.unverified)&&published.unverified>0;
+   if(unknown||(publisherUnverified&&base.insertAttempts>0))
+    return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
    const allVerified=published.status==="PRE_REVIEW_PUBLICATION_BATCH_COMPLETE"&&base.published===base.issued&&base.unverified===0&&base.rejected===0&&review.status==="PRE_REVIEW_SWEEP_COMPLETE";
-   return finish(signal.aborted?"PRE_REVIEW_WAKE_STOPPED":allVerified?"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED":"PRE_REVIEW_PUBLICATION_PARTIAL");
+   return finish(signal.aborted&&!base.published&&!base.unverified&&!base.rejected&&!base.insertAttempts?"PRE_REVIEW_WAKE_STOPPED":allVerified?"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED":"PRE_REVIEW_PUBLICATION_PARTIAL");
   }finally{running=false}
  };
 }

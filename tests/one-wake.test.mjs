@@ -712,3 +712,23 @@ test("I338/T335: protected original-one-SOURCE owner refuses all SOURCE paging s
   GITHUB_EVENT_NAME:"workflow_dispatch"};
  assert.equal(protectedOneWakeHostApproved(research,code,{source:{pagesPerWake:3}}),false);
 });
+
+test("F048/T329: one-wake reporter cannot alter nested receipt or conceal unresolved peer",async()=>{
+ const unknown="POST_CAPTURE_UNKNOWN_NO_REPLAY";
+ const result=await runOneWakeLanes({signal:signal(),lanes:{
+  POST_ACQUIRE:{tick:async()=>({status:"POST_ACQUISITION_TICK_COMPLETE",outcomes:{[unknown]:1}})},
+  PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1})}
+ },report:x=>{if(x.outcomes)try{x.outcomes[unknown]=0}catch{}}});
+ assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(result.lanes.POST_ACQUIRE.outcomes[unknown],1);
+ assert.equal(result.lanes.PRE.verified,1);
+});
+
+test("F048/T329: verified PRE exact readback alone is not an unresolved no-replay status",async()=>{
+ const result=await runOneWakeLanes({signal:signal(),lanes:{
+  PRE_REVIEW:{tick:async()=>({status:"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED",published:1,
+   outcomes:{PRE_REVIEW_EXACT_READBACK_NO_REPLAY:1}})}
+ }});
+ assert.equal(result.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(result.lanes.PRE_REVIEW.published,1);
+});

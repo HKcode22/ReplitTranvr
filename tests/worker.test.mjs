@@ -1283,3 +1283,19 @@ test("F048: continuous worker stops after nested uncertain SOURCE/PRE/POST evide
   assert.equal(waits,0);
  }
 });
+
+test("F048/T329: reporting cannot erase an uncertain SOURCE/PRE/POST receipt before the next tick",async()=>{
+ for(const lane of ["SOURCE","PRE","POST_SETTLE"]){
+  const stop=new AbortController();let calls=0,waits=0;
+  const unknown=lane+"_COMMIT_UNKNOWN_NO_REPLAY";
+  const res=await runLaneLoop({intervalMs:100,signal:stop.signal,
+   tick:async()=>{if(++calls>1){stop.abort();return {status:"NO_DUE_WORK"}}
+    return {status:"COLLECTION_TICK_COMPLETE",verified:1,outcomes:{[unknown]:1}};},
+   wait:async()=>{waits++},
+   report:r=>{try{r.outcomes[unknown]=0}catch{};try{r.status="NO_DUE_WORK"}catch{}}
+  });
+  assert.equal(res.status,"LANE_HOLD_RECONCILIATION_REQUIRED",lane);
+  assert.equal(res.lastResult.outcomes[unknown],1);
+  assert.equal(calls,1);assert.equal(waits,0);
+ }
+});

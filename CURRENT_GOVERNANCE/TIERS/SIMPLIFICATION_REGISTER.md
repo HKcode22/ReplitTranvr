@@ -1201,3 +1201,8 @@ The change is one optional boolean in the existing source plan, supplied only by
 ### December 18 Pacific — S019/S024/S040 no hidden paid SOURCE promotion
 
 I338/T335 intentionally deletes the automatic `pagesPerWake:3` injection from generic one-wake SOURCE construction. The existing main paid SOURCE child is the narrower, separately approved one-original route, not the generic due scanner. Page-scanning code remains a bounded optional primitive with its own explicit limit and trusted receipt guard, but it is not wired or claimed as active from the paid owner. Existing PRE/PREPARE signed queues, POST recovery, primary retention and Packet A/B remain independent. This favors the simplest genuine Phase 6B main integration over adding an unapproved parallel collection mode.
+
+
+### December 18 Pacific — S019/S039 I332/T329 receipt boundary
+
+Freeze the existing copied receipt and aggregate report, and carry the existing PRE publisher outcomes into the existing supervisor. No duplicate status store or scheduler, additional role, new manual admission, paid request or global hold. Known independently verified readback is useful progress; only a genuinely unresolved publication holds that lane. Independent PRE, POST, SOURCE and retention continue under their existing custody rules.

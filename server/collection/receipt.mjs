@@ -16,11 +16,11 @@ const criticalWorkerEvidence=new Set([
  "rosterHeldDomains","rosterUnavailableDays","providerCalls","databaseWrites",
  "prearmVerified","originalVerified","providerResponseObserved",
  "outcomeAcknowledged","httpStatus",
- "selected","processed","verified","removed"
+ "selected","processed","verified","removed","issued","published","insertAttempts"
 ]);
 export function snapshotWorkerReceipt(value){
- const blank=()=>Object.create(null),invalid=()=>Object.assign(blank(),{
-  status:"LANE_RESULT_INVALID_NO_REPLAY"});
+ const blank=()=>Object.create(null),invalid=()=>Object.freeze(Object.assign(blank(),{
+  status:"LANE_RESULT_INVALID_NO_REPLAY"}));
  const out=blank();
  try{
   if(!value||typeof value!=="object"||Array.isArray(value)||
@@ -63,11 +63,11 @@ export function snapshotWorkerReceipt(value){
       copied[name]=v.value;
      }
      if(bad){if(!optional)return invalid();continue;}
-     out[key]=copied;
+     out[key]=Object.freeze(copied);
     }catch{if(!optional)return invalid()}
    }else out[key]=d.value;
   }
-  return out;
+  return Object.freeze(out);
  }catch{return invalid()}
 }
 

@@ -683,3 +683,36 @@ test("F048/W064: signed PRE private handoff ignores hostile iterator and rejects
  assert.equal((await tick(invalid)()).status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
  assert.equal(accessed,0);assert.equal(published,1);
 });
+
+test("F048/T329: PRE publisher batch preserves unknown commit evidence and independently verified peers",async()=>{
+ const signal=new AbortController().signal;
+ const issue=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:2,issued:2,unverified:0},"privateProofs",{value:[
+  {kind:"PRE_PROOF",permit:{id:1},wire:{payloadBase64:"first",signatureBase64:"first"}},
+  {kind:"PRE_PROOF",permit:{id:2},wire:{payloadBase64:"second",signatureBase64:"second"}}
+ ]});
+ const unknown="PRE_REVIEW_PUBLISH_READBACK_UNKNOWN_NO_REPLAY";
+ const batch={status:"PRE_REVIEW_PUBLICATION_BATCH_PARTIAL",verified:1,insertAttempts:2,unverified:1,rejected:0,
+  outcomes:{PRE_REVIEW_COMMITTED_VERIFIED:1,[unknown]:1}};
+ const tick=createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>batch,signal,limit:4});
+ const out=await tick();
+ assert.equal(out.status,"PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
+ assert.equal(out.published,1);assert.equal(out.unverified,1);
+ assert.equal(out.outcomes[unknown],1);
+ assert.equal(out.providerCalls,0);assert.equal(out.scientificPreVerified,false);
+});
+
+test("F048/T329: PRE exact readback remains verified; cancellation cannot erase a lost publication",async()=>{
+ const proof={kind:"PRE_PROOF",permit:{id:1},wire:{payloadBase64:"proof",signatureBase64:"fixture"}};
+ const issue=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1},"privateProofs",{value:[proof]});
+ const ok=await createProtectedPreReviewPublicationTick({issue:async()=>issue,
+  publish:async()=>({status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:0,
+   outcomes:{PRE_REVIEW_EXACT_READBACK_NO_REPLAY:1}}),signal:new AbortController().signal,limit:2})();
+ assert.equal(ok.status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");
+ const stop=new AbortController();
+ const failed=await createProtectedPreReviewPublicationTick({issue:async()=>issue,publish:async()=>{
+  stop.abort();return {status:"PRE_REVIEW_PUBLICATION_BATCH_HOLD",verified:0,insertAttempts:1,unverified:1,
+   outcomes:{PRE_REVIEW_EXACT_READBACK_REQUIRED_NO_REPLAY:1}};
+ },signal:stop.signal,limit:2})();
+ assert.equal(failed.status,"PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
+ assert.equal(failed.insertAttempts,1);
+});

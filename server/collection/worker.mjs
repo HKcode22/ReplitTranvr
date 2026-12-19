@@ -32,7 +32,7 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
  // One classification for the bounded one-wake and the continuous loop.
  // A due peer still held, an unreconciled original or remaining retention
  // inventory is not an empty/complete wake; other lanes can still progress.
- export const unresolvedWorkerStatus=x=>validWorkerStatus(x)&&
+ export const unresolvedWorkerStatus=x=>validWorkerStatus(x)&&x!=="PRE_REVIEW_EXACT_READBACK_NO_REPLAY"&&
   /NO_REPLAY|UNKNOWN|UNVERIFIED|UNAVAILABLE|HOLD|HELD|PARTIAL|REQUIRED|FAILED|INVALID|STOPPED|EXPIRED|REJECTED|RECONCILIATION|REMAINS/.test(x);
 // The same current-receipt concern is used by bounded and continuous wakes.
  // Keep nominal completion from hiding held peers, including on cancellation.

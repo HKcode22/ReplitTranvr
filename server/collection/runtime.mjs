@@ -315,7 +315,7 @@ export function summarizeRuntimeResult(lane,result){
    safe.t6SourceFamilyCoverage=Object.freeze(families);
   }
  }catch{/* optional diagnostics cannot veto independently admitted PRE */}
- if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64));
+ if(result?.outcomes&&typeof result.outcomes==="object")safe.outcomes=Object.freeze(Object.fromEntries(Object.entries(result.outcomes).filter(([k,v])=>statusSafe(k)&&Number.isSafeInteger(v)&&v>=0).slice(0,64)));
  // A review diagnostic is optional, and may be accessor-backed, invalid
  // or forged by a partial peer. Its absence never replaces the real hold.
  const d=result&&typeof result==="object"?Object.getOwnPropertyDescriptor(result,"unverifiedStages"):null;
@@ -327,7 +327,7 @@ export function summarizeRuntimeResult(lane,result){
  // observed original without its separate verified custody result.
  for(const k of ["non200HttpStatusCounts","recoveredNon200HttpStatusCounts"]){
   const counts=result?.[k];
-  if(counts&&typeof counts==="object"&&!Array.isArray(counts))safe[k]=Object.fromEntries(Object.entries(counts).filter(([code,n])=>/^[1-5][0-9]{2}$/.test(code)&&code!=="200"&&Number.isSafeInteger(n)&&n>=0));
+  if(counts&&typeof counts==="object"&&!Array.isArray(counts))safe[k]=Object.freeze(Object.fromEntries(Object.entries(counts).filter(([code,n])=>/^[1-5][0-9]{2}$/.test(code)&&code!=="200"&&Number.isSafeInteger(n)&&n>=0)));
  }
  return Object.freeze(safe);
 }
