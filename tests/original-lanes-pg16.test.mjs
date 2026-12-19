@@ -24,7 +24,7 @@ test("C+D/P0 real disposable restricted PostgreSQL sessions isolate cross-GitHub
   const first=withPgOriginalSourceFence(config(1),async()=>{start();await gate;return "first-verified"});
   await entered;
   assert.deepEqual(await withPgOriginalSourceFence(config(1),async()=>{throw Error("same original incorrectly admitted")}),
-   {status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+   {status:"BUSY_BEFORE_CALLBACK_NO_WRITE",writeAttempted:false});
   const independent=await withPgOriginalSourceFence(config(2),async()=> "other-verified");
   assert.equal(independent.status,"SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED");
   assert.equal(independent.value,"other-verified");

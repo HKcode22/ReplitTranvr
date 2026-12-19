@@ -46,7 +46,7 @@ test("S014/S019 refuses forged or divergent signed original before executing wor
  assert.equal(writes,0);
 });
 
-test("C+D source fence refuses accessor or inherited original identity before a claim",async()=>{
+test("C+D source fence refuses accessor or inherited source identity before opening its session",async()=>{
  let accessed=0,connected=0,writes=0;
  const accessor=p(1);
  Object.defineProperty(accessor,"expectedSourcePopulationQueryId",{enumerable:true,get(){accessed++;return id(1)}});
@@ -125,7 +125,7 @@ test("F005/S019: authenticated original cannot change during source-wave wait be
  assert.equal(other,"independent");assert.equal(writes,1);
 });
 
-test("C+D/P0 PG source fence never claims a busy original and preserves independent peers",async()=>{
+test("C+D/P0 PG source fence skips a busy callback and preserves independent peers",async()=>{
  const locked=new Set(),queries=[],started=[];let releases=0;
  const connect=async()=>({
   query:async(sql,ids)=>{
@@ -148,7 +148,7 @@ test("C+D/P0 PG source fence never claims a busy original and preserves independ
  const first=withPgOriginalSourceFence(cfg(1),async()=>{started.push("A1");signal();await held;return "COMMITTED"});
  await entered;
  const busy=await withPgOriginalSourceFence(cfg(1),async()=>{started.push("A2");return "WRONG"});
- assert.deepEqual(busy,{status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+ assert.deepEqual(busy,{status:"BUSY_BEFORE_CALLBACK_NO_WRITE",writeAttempted:false});
  const b=await withPgOriginalSourceFence(cfg(2),async()=>{started.push("B1");return "COMMITTED"});
  assert.equal(b.value,"COMMITTED");assert.deepEqual(started,["A1","B1"]);
  resume();assert.equal((await first).value,"COMMITTED");

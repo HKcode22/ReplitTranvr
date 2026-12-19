@@ -107,12 +107,15 @@ export function spreadSignedOriginalPackets(packets,permitFor,cutoffFor){
  return out;
 }
 
-/** Optional existing-PG16 cross-process source fence, BEFORE queue claims.
+/** Optional existing-PG16 cross-process source fence.
  * One protected restricted role session holds a standard PG advisory lock
- * while the original unchanged Stage14 worker runs on another session.
+ * while the callback runs on the caller's existing PRE path. Some callers
+ * acquire the lock before a queue claim; others already hold an exact lease.
+ * A busy result guarantees only that this callback did not run and no PRE
+ * write was attempted here. The caller reports its own claim state.
  * It creates no SQL schema, role, scheduler, provider call or task, and
- * cannot make a live GO/admission decision. Busy = no PRE write attempted.
- * The caller must be a separately reviewed native source/PRE owner.
+ * cannot make a live GO/admission decision. The caller must be a separately
+ * reviewed native source/PRE owner.
  */
 const fenceKey=key=>{
  const bytes=createHash("sha256").update("TRAVNR_CD_SOURCE_PRE_V39\\0"+key,"utf8").digest();
@@ -134,7 +137,7 @@ export async function withPgOriginalSourceFence({connect,permits,stop},work){
    const [a,b]=fenceKey(key);
    const q=await session.query("SELECT pg_try_advisory_lock($1::integer,$2::integer) AS acquired",[a,b]);
    if(q?.rowCount!==1||q.rows?.length!==1||typeof q.rows[0]?.acquired!=="boolean")reject();
-   if(!q.rows[0].acquired)return Object.freeze({status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+   if(!q.rows[0].acquired)return Object.freeze({status:"BUSY_BEFORE_CALLBACK_NO_WRITE",writeAttempted:false});
    held.push([a,b]);
   }
   const still=keysOf(permits);

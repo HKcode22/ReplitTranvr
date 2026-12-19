@@ -37,7 +37,7 @@ try{
   }
   return mode;
  });
- if(result.status==="BUSY_BEFORE_CLAIM_NO_WRITE")
+ if(result.status==="BUSY_BEFORE_CALLBACK_NO_WRITE")
   await send({type:"BUSY",attempted:result.writeAttempted});
  else await send({type:"FINISHED",status:result.status,value:result.value});
 }catch(e){
