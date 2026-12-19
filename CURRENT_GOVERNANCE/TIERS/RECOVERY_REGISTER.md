@@ -2511,3 +2511,7 @@ Exact branch head `2f3707be623a0726604ba7470dbc7c5dccf0567d` passed all four job
 ### December 19 Pacific — I376/T373
 
 Make the shared PostgreSQL source-fence result describe callback contention, not imply that no lease was claimed. T24 acquires the fence before its claim; T6/T90 preserve their existing claimed-but-unstarted lease when the same fence is busy. No callback, Stage14 write, retry, lease change, or source-scope change is introduced. Local Node suite: 903 passed, 2 skipped, 0 failed. Disposable PostgreSQL 16 cross-process tests: 2/2 passed, including progress on an independent source. Complete-main staging used pinned main `7c17d960b1188ae5ef48dc0cb3021007d9402016`. Exact head `fc7f9263ce7d48ac118638c75883ed26a2db7303` passed all four hosted jobs in [run 50492956166](https://github.com/HKcode22/ReplitTranvr/actions/runs/50492956166); this canonical-record successor requires its own exact-head run.
+
+### December 19 Pacific — I377/T374
+
+Exercise partial multi-source PostgreSQL fence acquisition under contention and STOP. Verify the first lock is released while the second source remains held, and bound fixture queries and entry waits.

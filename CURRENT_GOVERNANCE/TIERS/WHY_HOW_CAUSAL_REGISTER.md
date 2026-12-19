@@ -1338,3 +1338,7 @@ I374 verified the PostgreSQL fence with the native writer, but acquired it befor
 ### December 19 Pacific — W177/H177
 
 **W177 — REPRODUCED in the offline code contract only:** the common source-fence helper labeled every busy callback as `BUSY_BEFORE_CLAIM_NO_WRITE`, although the T6/T90 callers take an exact durable lease before acquiring that fence. No historical production incident is inferred. **H177:** a status consumer could misdescribe an already-claimed, unstarted task as never claimed. I376 makes the helper result claim-neutral and leaves claim disposition to each caller. T24 remains pre-claim; T6/T90 remain post-claim. No callback or write occurs while busy. Exact head `fc7f9263ce7d48ac118638c75883ed26a2db7303` passed all four hosted jobs in [run 50492956166](https://github.com/HKcode22/ReplitTranvr/actions/runs/50492956166); this canonical-record successor requires its own exact-head run.
+
+### December 19 Pacific — I377/T374
+
+A failed source-fence checkout could leave the PG16 fixture waiting for a callback-entry signal indefinitely. Race the signal against holder completion and settle holders before closing the pool. Check partial-lock cleanup on both contention and STOP.

@@ -273,3 +273,7 @@ PRE/POST receipts, installed restricted-role readback, lawful retention
 and backup proof, independent physical-evidence review and prospective
 yield. Phase 7B eligibility follows qualified Phase 6B evidence; it does
 not replace Phase 6B completion.
+
+## Multi-source fence cleanup fixture
+
+Exact head `5ac2293d05f15e4cce45b51753fcf3e614280ffe` passed all four jobs in [run 50493402426](https://github.com/HKcode22/ReplitTranvr/actions/runs/50493402426). I377/T374 extends the existing restricted PG16 fixture to verify partial lock release on contention and STOP, with bounded query waits and failure-aware holder cleanup. Exact successor CI remains necessary.

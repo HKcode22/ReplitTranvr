@@ -1303,3 +1303,7 @@ Run 50488620960 passed all four jobs at 256e574874ad0cd1a5c95d7a25736e8f266c3bfb
 ### December 19 Pacific — I376/T373 source-fence result semantics
 
 Code commit `ddcbf6d665aa65e82f4c3f7970f086926866683f` makes the shared source-fence busy result neutral about claim order; T24, T6 and T90 retain their existing claim mappings. Local `npm test` passed 903/905 (2 skipped, 0 failed); disposable PostgreSQL 16 cross-process tests passed 2/2; syntax, diff checks and complete-main additive staging against pinned main `7c17d960b1188ae5ef48dc0cb3021007d9402016` succeeded. Exact head `fc7f9263ce7d48ac118638c75883ed26a2db7303` passed run 50492956166 (regression job 155799461176, disposable PG16 job 155799461315, authentic SQL PG16 job 155799461139, complete-main offline job 155799460876). No source/provider, production database, role, deployment or external approval was used. The canonical run record is being committed and will receive its own exact-head batch.
+
+### December 19 Pacific — W178/H178
+
+Run 50493402426 passed all four jobs at 5ac2293d05f15e4cce45b51753fcf3e614280ffe. Verify the bounded multi-source fence fixture in the existing disposable PG16 job. This is offline evidence only.

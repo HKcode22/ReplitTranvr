@@ -11,18 +11,22 @@ test("C+D/P0 real disposable restricted PostgreSQL sessions isolate cross-GitHub
  assert.equal(process.env.V39_PHASE6_PROCESS_ARMED,"0");
  assert.equal(process.env.ADB_AUTO_COLLECT,"0");
  for(const x of ["AERODATABOX_API_KEY","RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET"])assert.ok(!process.env[x]);
- const {Pool}=pg,pool=new Pool({connectionString:url,max:4,connectionTimeoutMillis:4000});
+ const {Pool}=pg,pool=new Pool({connectionString:url,max:4,connectionTimeoutMillis:4000,query_timeout:12000});
  const source=n=>({manifestSha256:"a".repeat(64),
   expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-"+String(n).padStart(12,"0"),
   expectedSourceResponseSha256:"b".repeat(64)});
  const config=n=>({connect:()=>pool.connect(),permits:[source(n)],stop:()=>false});
- let start,release;
+ let start,release,first;
  const entered=new Promise(r=>{start=r}),gate=new Promise(r=>{release=r});
+ // Fail on checkout or lock failure instead of waiting for an absent signal.
+ const waitEntered=(entry,holder)=>Promise.race([
+  entry,holder.then(()=>{throw Error("CI_SOURCE_FENCE_HOLDER_DID_NOT_ENTER")})
+ ]);
  try{
   const q=await pool.query("SELECT current_user AS r,has_table_privilege(current_user,'clean.flight_snapshots','INSERT') can_pre");
   assert.equal(q.rows[0].r,"phase5_fids_pre_writer_cd_ciuser01");
-  const first=withPgOriginalSourceFence(config(1),async()=>{start();await gate;return "first-verified"});
-  await entered;
+  first=withPgOriginalSourceFence(config(1),async()=>{start();await gate;return "first-verified"});
+  await waitEntered(entered,first);
   assert.deepEqual(await withPgOriginalSourceFence(config(1),async()=>{throw Error("same original incorrectly admitted")}),
    {status:"BUSY_BEFORE_CALLBACK_NO_WRITE",writeAttempted:false});
   const independent=await withPgOriginalSourceFence(config(2),async()=> "other-verified");
@@ -32,7 +36,31 @@ test("C+D/P0 real disposable restricted PostgreSQL sessions isolate cross-GitHub
   assert.equal((await first).value,"first-verified");
   const resumed=await withPgOriginalSourceFence(config(1),async()=> "fresh-different-task");
   assert.equal(resumed.value,"fresh-different-task");
- }finally{release?.();await pool.end()}
+  // A multi-source attempt must release source 1 when source 2 is busy.
+  let enteredSecond,releaseSecond;
+  const secondEntered=new Promise(r=>{enteredSecond=r});
+  const secondGate=new Promise(r=>{releaseSecond=r});
+  const second=withPgOriginalSourceFence(config(2),async()=>{
+   enteredSecond();await secondGate;return "second-verified";
+  });
+  try{
+   await waitEntered(secondEntered,second);
+   let attempted=false;
+   const mixed=await withPgOriginalSourceFence({
+    connect:()=>pool.connect(),permits:[source(2),source(1)],stop:()=>false
+   },async()=>{attempted=true});
+   assert.deepEqual(mixed,{status:"BUSY_BEFORE_CALLBACK_NO_WRITE",writeAttempted:false});
+   assert.equal(attempted,false);
+   assert.equal((await withPgOriginalSourceFence(config(1),async()=>"free")).value,"free");
+   // STOP after acquiring the first key also releases it.
+   let checks=0;
+   const stopped=await withPgOriginalSourceFence({
+    connect:()=>pool.connect(),permits:[source(2),source(1)],stop:()=>++checks===3
+   },async()=>{throw Error("STOP callback invoked")});
+   assert.deepEqual(stopped,{status:"STOPPED_BEFORE_SOURCE_FENCE",writeAttempted:false});
+   assert.equal((await withPgOriginalSourceFence(config(1),async()=>"free-after-stop")).value,"free-after-stop");
+  }finally{releaseSecond();await second}
+ }finally{release?.();if(first)await Promise.allSettled([first]);await pool.end()}
 });
 
 // P0 cross-GitHub feasibility: distinct OS processes, same disarmed PG16
