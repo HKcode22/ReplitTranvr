@@ -161,7 +161,7 @@ async function fixture(){
    }
    if(kind==="writer"||kind==="reader"){
     const ro=kind==="reader",role=ro?READER:WRITER;
-    if(sql.includes("FROM pg_roles"))return result([{db_clock:clock,actor:state.fault.storageActor??role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false}]);
+    if(sql.includes("FROM pg_catalog.pg_roles"))return result([{at:clock,actor:state.fault.storageActor??role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false}]);
     if(sql.startsWith("SELECT bundle_sha256")){expect(ro).toBe(true);if(state.fault.readback&&state.commitAttempts)throw Error("SYNTHETIC_READBACK_UNAVAILABLE");return result(state.stored?[state.stored]:[]);}
     if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){
      expect(ro).toBe(false);expect(state.stored).toBe(null);state.insertAttempts++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;
