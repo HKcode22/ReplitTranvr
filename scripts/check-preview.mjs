@@ -38,6 +38,6 @@ try{
   agencyPreview:'SYNTHETIC_ONLY',liveProvider:false},null,2));
 }catch(e){
  console.error('PILOT_PREVIEW_FAIL: '+e.message);
- console.error('Check pilot branch/HEAD, .replit Run workflow, actual listener 8799, and npm run demo:public.');
+ console.error('Check the actual listener at '+base.origin+'. Run npm run preview:diagnose; an occupied 8799 is not proof this is the current pilot.');
  process.exitCode=1;
 }

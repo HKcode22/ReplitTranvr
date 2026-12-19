@@ -73,7 +73,9 @@ const server=createServer(async(req,res)=>{
 });
 server.requestTimeout=10000;server.headersTimeout=10000;server.keepAliveTimeout=3000;
 server.on('error',error=>{
- console.error(error.code==='EADDRINUSE'?'Port '+port+' already has a listener. Choose a free port, e.g. 8799.':'Demo startup failed: '+error.message);
+ console.error(error.code==='EADDRINUSE'?
+  'Port '+port+' is already occupied by a process this pilot will NOT stop. Run npm run preview:diagnose, then choose an available port such as npm run demo:public -- 8800. Open that port in Replit Preview.':
+  'Demo startup failed: '+error.message);
  process.exitCode=1;
 });
 server.listen(port,host,()=>console.log('Pilot advisor preview listening on http://'+host+':'+server.address().port+' ('+(publicDemo?'anonymous research demo':'local/private research demo')+')'));

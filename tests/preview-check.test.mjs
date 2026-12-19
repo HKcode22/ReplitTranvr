@@ -16,6 +16,8 @@ test('pilot Replit config is a simple Node demo, never legacy tsx or production 
  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
  assert.equal(pkg.scripts['demo:public'],'bash scripts/start-demo.sh');
  assert.equal(pkg.scripts['preview:check'],'node scripts/check-preview.mjs');
+ assert.equal(pkg.scripts['preview:diagnose'],'node scripts/diagnose-preview.mjs');
+ assert.equal(pkg.scripts['demo:alternate'],'bash scripts/start-demo.sh 8800');
  for(const cmd of ['scripts/recover-pilot-workspace.sh','scripts/start-demo.sh']){
   execFileSync('bash',['-n',cmd],{stdio:'ignore'});
  }

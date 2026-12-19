@@ -22,6 +22,9 @@
     "booking:review": "node server/booking-server.mjs",
     "preview:check": "node scripts/check-preview.mjs",
     "checkpoint": "node scripts/pilot-checkpoint.mjs",
-    "replit:recover": "bash scripts/recover-pilot-workspace.sh"
+    "replit:recover": "bash scripts/recover-pilot-workspace.sh",
+    "preview:diagnose": "node scripts/diagnose-preview.mjs",
+    "demo:alternate": "bash scripts/start-demo.sh 8800",
+    "preview:alternate": "node scripts/check-preview.mjs http://127.0.0.1:8800"
   }
 }
