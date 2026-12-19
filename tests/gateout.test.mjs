@@ -178,3 +178,11 @@ test("F029/I287/T284: conflicting same-horizon actual events cannot disappear be
  assert.equal(independent.physicalConflict,false);
  assert.equal(independent.primary.candidateDelayMinutes,10);
 });
+
+test("Physical gate-out horizon must not execute object coercion",()=>{
+ let coercions=0;
+ const candidate=sample();
+ candidate.horizon={toString(){coercions++;return "T-6h"}};
+ assert.throws(()=>assessPhysicalGateOut(candidate),/UV022_GATEOUT_SCOPE/);
+ assert.equal(coercions,0);
+});

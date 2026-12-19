@@ -231,3 +231,5 @@ UV022 I383/T380 W184/H184: repair empty-tail settlement scan wrap from run 50524
 UV022 I384/T381 W185/H185: verify missing retained PRE read isolation and no marker writes. Four offline jobs on the exact head.
 
 I385/T382 W186/H186 settlement cursor precision
+
+I386/T383 W187/H187 primitive POST boundaries

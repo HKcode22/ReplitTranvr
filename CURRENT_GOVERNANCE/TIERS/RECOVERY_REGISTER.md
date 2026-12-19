@@ -2547,3 +2547,7 @@ A successfully read but wholly missing or invalid retained PRE fragment page yie
 ### December 19 Pacific — I385/T382
 
 Keep the exact PostgreSQL microsecond expiry in the detached settlement read cursor. Verify its millisecond projection against the driver clock and exercise rotation past a sub-millisecond malformed peer in disposable PG16. No write authority changes.
+
+### December 19 Pacific — I386/T383
+
+Require primitive POST packet identities and physical target horizons before UUID or property-key validation. Test refusal without invoking caller-controlled coercion.

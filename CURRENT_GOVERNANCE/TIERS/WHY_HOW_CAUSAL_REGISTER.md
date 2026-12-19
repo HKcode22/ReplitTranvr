@@ -1378,3 +1378,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W186/H186
 
 **W186 — REPRODUCED by PostgreSQL ordering semantics:** the JavaScript Date projection truncates sub-millisecond expiry precision, so a malformed tail row can be selected repeatedly. **H186:** retain the database's exact UTC ordering key for read pagination and verify its clock projection. No production incident is asserted.
+
+### December 19 Pacific — W187/H187
+
+**W187 — REPRODUCED in the offline boundary contract:** UUID and property-key validation can implicitly invoke an object's coercion hooks. **H187:** check primitive string types before validating POST identity or the physical horizon. No production incident is asserted.

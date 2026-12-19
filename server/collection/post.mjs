@@ -18,7 +18,7 @@ function snapshotExactOutcome(x){
    if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return null;
    values[key]=d.value;
   }
-  if(!uuid.test(values.packetId??"")||
+  if(typeof values.packetId!=="string"||!uuid.test(values.packetId)||
      values.targetKind!=="provider_schedule_revision_abs_ge_15_min"||
      values.state!=="observed"||
      !(values.value===1||values.value===0&&!Object.is(values.value,-0)))return null;
@@ -142,7 +142,7 @@ export function assessPhysicalGateOut(candidate){
  if(!input)throw Error("UV022_GATEOUT_SHAPE");
  const s=gateRecord(input.scheduled,gateScheduledFields),o=gateRecord(input.outcome,gateOutcomeFields);
  if(!s||!o)throw Error("UV022_GATEOUT_SHAPE");
- if(input.schema!=="v39.phase5.amendment-e-gateout-first-cycle-candidate.v1"||!gateSha(input.frozenSourceOriginalSha256)||typeof input.flightInstanceId!=="string"||!/^[A-Za-z0-9_.:|-]{5,200}$/.test(input.flightInstanceId)||!Object.hasOwn(gateOffsets,input.horizon))throw Error("UV022_GATEOUT_SCOPE");
+ if(input.schema!=="v39.phase5.amendment-e-gateout-first-cycle-candidate.v1"||!gateSha(input.frozenSourceOriginalSha256)||typeof input.flightInstanceId!=="string"||!/^[A-Za-z0-9_.:|-]{5,200}$/.test(input.flightInstanceId)||typeof input.horizon!=="string"||!Object.hasOwn(gateOffsets,input.horizon))throw Error("UV022_GATEOUT_SCOPE");
  if(typeof input.operatingLegIdentityExternallyVerified!=="boolean"||typeof s.externallyVerifiedGateOutMeaning!=="boolean"||typeof o.externallyVerifiedActualOnly!=="boolean"||typeof o.recoveryGraceElapsed!=="boolean"||!["SCHEDULED_GATE_OUT","GENERAL_SCHEDULED_DEPARTURE","SCHEDULED_WHEELS_OFF","UNKNOWN"].includes(s.milestone)||!["OPERATED","CONFIRMED_CANCELLED","UNKNOWN"].includes(o.operation)||!["ACTUAL_GATE_OUT","ACTUAL_WHEELS_OFF","ADSBLOL_TAKEOFF_PROXY","ESTIMATED_RUNWAY_OR_REVISED_SCHEDULE","NO_EVENT"].includes(o.event)||(s.evidenceSha256!==null&&!gateSha(s.evidenceSha256))||(o.evidenceSha256!==null&&!gateSha(o.evidenceSha256)))throw Error("UV022_GATEOUT_EVIDENCE");
  const native=gateClock(input.selectedNativeTUtc),issued=gateClock(input.preIssuedAtUtc),available=gateClock(input.originalSourceAvailableAtUtc),cutoff=native-gateOffsets[input.horizon];
  // PRE is admissible only strictly before its immutable scientific cutoff.

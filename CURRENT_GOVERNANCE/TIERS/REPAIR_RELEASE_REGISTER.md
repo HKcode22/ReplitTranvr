@@ -1325,3 +1325,7 @@ Run 50493402426 passed all four jobs at 5ac2293d05f15e4cce45b51753fcf3e614280ffe
 ### December 19 Pacific — I385/T382
 
 Verify exact PostgreSQL settlement cursor precision in the existing disposable SQL fixture and offline jobs. The previous exact head 7754a8136657b06e30815fd4afd703c60c2f5658 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50530478389 . No production commissioning or scientific approval is asserted.
+
+### December 19 Pacific — I386/T383
+
+Exercise primitive identity and horizon validation in the existing POST and physical target regressions. Previous exact head 7976f125ace2880d1ddecf29a07fee8108fa0f8f passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50537110837 . No protected approval or production operation is asserted.

@@ -345,3 +345,5 @@ all four jobs in [run 50525452336](https://github.com/HKcode22/ReplitTranvr/acti
 The successor requires exact-head CI.
 
 2026-12-19 I385/T382 and W186/H186: preserve PostgreSQL microsecond precision in detached settlement read pagination. Add disposable SQL rotation coverage for a malformed sub-millisecond peer. Previous exact head 7754a8136657b06e30815fd4afd703c60c2f5658 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50530478389 . No live writes or commissioning.
+
+2026-12-19 I386/T383 and W187/H187: require primitive POST packet IDs and physical horizons before coercive operations. Add no-coercion regressions. Previous exact head 7976f125ace2880d1ddecf29a07fee8108fa0f8f passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50537110837 .

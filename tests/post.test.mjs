@@ -5,6 +5,17 @@ import {settleConditionalPostOnce,reconcileConditionalPostOnce,assessPhysicalGat
 const ref={studyId:"fixture",opportunityId:"post",packetId:"12345678-1234-4234-9234-123456789abc"};
 const original={packetId:"12345678-1234-4234-9234-123456789abc",targetKind:"provider_schedule_revision_abs_ge_15_min",state:"observed",value:1};
 function port(extra={}){return {readReviewedPost:async()=>original,commitReviewedPostOnce:async()=>({status:"COMMITTED"}),readIndependentPost:async()=>({...original}),...extra}}
+test("POST identity must be a primitive before UUID validation",async()=>{
+ let coercions=0,writes=0;
+ const packetId={toString(){coercions++;return original.packetId}};
+ const result=await settleConditionalPostOnce(ref,port({
+  readReviewedPost:async()=>({...original,packetId}),
+  commitReviewedPostOnce:async()=>{writes++;return {status:"COMMITTED"}}
+ }));
+ assert.equal(result.status,"HOLD_POST_SCOPE");assert.equal(coercions,0);assert.equal(writes,0);
+ const readback=await settleConditionalPostOnce(ref,port({readIndependentPost:async()=>({...original,packetId})}));
+ assert.equal(readback.status,"POST_READBACK_UNVERIFIED_NO_REPLAY");assert.equal(coercions,0);
+});
 test("F029/F042 S039 W075: conditional binary schedule target is distinct from physical gate-out",async()=>{
  assert.deepEqual(await settleConditionalPostOnce(ref,port()),{status:"CONDITIONAL_OUTCOME_VERIFIED",verified:true,packetId:original.packetId,value:1,physicalGateOutVerified:false});
 });
