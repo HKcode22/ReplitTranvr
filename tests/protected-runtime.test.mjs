@@ -716,3 +716,33 @@ test("F048/T329: PRE exact readback remains verified; cancellation cannot erase 
  assert.equal(failed.status,"PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
  assert.equal(failed.insertAttempts,1);
 });
+
+
+test("C009/S019: independent role connectors cannot acquire injected credentials or reopen after close",async()=>{
+ const endpoint="fixture.example.net/neondb";
+ const url="postgresql://phase5_p5_source_login_20261108:fixture@"+endpoint+"?sslmode=verify-full";
+ const plan=load({SOURCE_WRITE:{...contract,endpointSha256:sha(endpoint)}});
+ const env={};
+ const absent=createProtectedRuntimePorts({plan,env,actualCodeSha:code});
+ env.UV022_TEST_SOURCE_URL=url;
+ assert.throws(()=>absent.get("SOURCE_WRITE"),/UV022_ROLE_CONNECTION_REFUSED/);
+ await absent.close();
+ const ports=createProtectedRuntimePorts({plan,env,actualCodeSha:code});
+ env.UV022_TEST_SOURCE_URL="invalid";
+ // Pool creation is local; no checkout or network request occurs.
+ assert.equal(ports.get("SOURCE_WRITE"),ports.get("SOURCE_WRITE"));
+ const a=ports.close(),z=ports.close();
+ assert.equal(a,z);await a;
+ assert.equal(ports.has("SOURCE_WRITE"),false);
+ assert.equal(await ports.commission(["SOURCE_WRITE"]),false);
+ assert.throws(()=>ports.get("SOURCE_WRITE"),/ROLE_PORTS_CLOSED/);
+});
+test("C009/S019: concurrent rejected catalog admissions share an in-flight attempt and close safely",async()=>{
+ const plan=load({SOURCE_WRITE:contract});
+ const ports=createProtectedRuntimePorts({plan,env:{},actualCodeSha:code});
+ const first=ports.commission(["SOURCE_WRITE"]),second=ports.commission(["SOURCE_WRITE"]);
+ const close=ports.close();
+ assert.deepEqual(await Promise.all([first,second]),[false,false]);
+ await close;
+ assert.equal(await ports.commission(["SOURCE_WRITE"]),false);
+});

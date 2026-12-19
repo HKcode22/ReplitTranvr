@@ -3,3 +3,4 @@
 Chronological handoffs for the isolated clean restart branch. Each checkpoint records exact observed CI, implementation, unresolved authority and next executable tasks. These are operational engineering records, not a second governing library or permission to deploy. Current governing authority remains [CURRENT_GOVERNANCE](../CURRENT_GOVERNANCE/README.md).
 
 - [2026-12-18 — Phase 6B commissioning](2026-12-18_PHASE6B_COMMISSIONING.md)
+- [2026-12-18 — Phase 6B connectors and native verification](2026-12-18_PHASE6B_CONNECTORS.md)

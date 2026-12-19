@@ -66,25 +66,50 @@ export function loadProtectedRolePlan(bytes,expectedSha256){
 }
 export function createProtectedRuntimePorts({plan,env,actualCodeSha}){
  need(validated.has(plan)&&plan.reviewedCodeSha===actualCodeSha&&env&&typeof env==="object","ROLE_PLAN_CODE");
- const roles=structuredClone(plan.roles),pools=new Map(),commissioned=new Set();
+ const roles=structuredClone(plan.roles),pools=new Map(),commissioned=new Set(),pending=new Map();
+ // Each protected wake receives a fixed projection of its admitted role
+ // credentials. Lazy construction must never acquire newly injected scope.
+ const credentials=new Map(Object.values(roles).map(c=>[c.databaseUrlEnv,env[c.databaseUrlEnv]]));
+ let closed=false,closing;
  const get=alias=>{
+  need(!closed,"ROLE_PORTS_CLOSED");
   need(Object.hasOwn(roles,alias),"ROLE_NOT_CONFIGURED");
   if(!pools.has(alias)){
    const c=roles[alias];
-   pools.set(alias,createRestrictedRolePool({actor:c.actor,expectedLogin:c.expectedLogin,raw:env[c.databaseUrlEnv],endpointSha256:c.endpointSha256,maxConnections:c.maxConnections??2}));
+   pools.set(alias,createRestrictedRolePool({actor:c.actor,expectedLogin:c.expectedLogin,raw:credentials.get(c.databaseUrlEnv),endpointSha256:c.endpointSha256,maxConnections:c.maxConnections??2}));
   }
   return pools.get(alias);
  };
+ const commissionOne=name=>{
+  if(closed||!Object.hasOwn(roles,name))return Promise.resolve(false);
+  if(commissioned.has(name))return Promise.resolve(true);
+  if(pending.has(name))return pending.get(name);
+  // C+D independent lanes often share DAY_READER. Coalesce only the
+  // identical in-flight catalog census, never distinct role contracts.
+  const c=roles[name],work=Promise.resolve().then(async()=>{
+   if(closed)return false;
+   try{
+    const q=await inspectRestrictedContracts({pool:get(name),functions:c.functions,tables:c.tables});
+    if(closed||q.status!=="RESTRICTED_CONTRACTS_MATCH")return false;
+    commissioned.add(name);return true;
+   }catch{return false}
+  }).finally(()=>pending.delete(name));
+  pending.set(name,work);return work;
+ };
  const commission=async names=>{
+  if(closed)return false;
   // Positive catalog proof is session-local only. Each checkout still
   // independently verifies login, TLS and reachable role authority.
-  for(const name of names)if(!commissioned.has(name)){
-   const c=roles[name];if(!c)return false;
-   try{const q=await inspectRestrictedContracts({pool:get(name),functions:c.functions,tables:c.tables});if(q.status!=="RESTRICTED_CONTRACTS_MATCH")return false;commissioned.add(name)}catch{return false}
-  }
-  return true;
+  for(const name of names)if(!await commissionOne(name))return false;
+  return !closed;
  };
- return Object.freeze({get,commission,has:n=>Object.hasOwn(roles,n),expectedLogin:n=>roles[n]?.expectedLogin,close:async()=>{await Promise.allSettled([...pools.values()].map(p=>p.end()))}});
+ const close=()=>{
+  if(closing)return closing;
+  closed=true;commissioned.clear();credentials.clear();
+  closing=Promise.allSettled([...pending.values()]).then(()=>Promise.allSettled([...pools.values()].map(p=>p.end()))).then(()=>{pools.clear()});
+  return closing;
+ };
+ return Object.freeze({get,commission,has:n=>!closed&&Object.hasOwn(roles,n),expectedLogin:n=>roles[n]?.expectedLogin,close});
 }
 function combined(ports,aliases,original){
  need(typeof original==="function","PROTECTED_AUTHORITY_REQUIRED");
