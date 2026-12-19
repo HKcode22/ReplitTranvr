@@ -220,7 +220,12 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   for(const path of paths) {
     const sha=createHash('sha256');
     for await (const chunk of createReadStream(path)) sha.update(chunk);
+    const expectedSourceSha256=sha.digest('hex');
+    // The first source fingerprint alone is insufficient: the underlying
+    // file could change before the second stream feeds the training parser.
+    const parsedSourceHash=createHash('sha256');
     const input=createReadStream(path);
+    input.on('data',chunk=>parsedSourceHash.update(chunk));
     const lines=readline.createInterface({input,crlfDelay:Infinity});
     let headers=null, fileLines=0, columnProbeRows=0, nonblank=[];
     const monthMatch=/(?:^|\/)bts_(\d{4})_(\d{2})\.csv$/.exec(path);
@@ -296,8 +301,11 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       else {const ix=Math.floor(rng()*seen);if(ix<maxRows){if(includeResearchFeatures&&row.flightDate<='2026-06-30')row.rich=richSchedule(raw);rows[ix]=row;}}
     }
     if(!headers)throw Error('Empty BTS CSV '+path);
+    const parsedSourceSha256=parsedSourceHash.digest('hex');
+    if(parsedSourceSha256!==expectedSourceSha256)
+      throw Error('BTS source bytes changed between manifest fingerprint and parsed training read: '+path);
     if(quality.invalidSchedule+quality.malformedRows+quality.wrongSourceMonth+quality.missingFlightNumber+quality.unknownLabel+quality.eligible!==fileLines)throw Error('Source accounting mismatch '+path);
-    manifests.push({filename:path,sha256:sha.digest('hex'),rawRows:fileLines,expectedMonth,quality,...(includeResearchFeatures?{columnProbeRows,columns:headers.map((name,i)=>({name,classification:classifySourceColumn(name),nonblankInPrefix:columnProbeRows?nonblank[i]:null}))}:{})});
+    manifests.push({filename:path,sha256:parsedSourceSha256,rawRows:fileLines,expectedMonth,quality,...(includeResearchFeatures?{columnProbeRows,columns:headers.map((name,i)=>({name,classification:classifySourceColumn(name),nonblankInPrefix:columnProbeRows?nonblank[i]:null}))}:{})});
   }
   const dedup=new Map();let conflictingIdentities=0;
   for(const row of rows) {

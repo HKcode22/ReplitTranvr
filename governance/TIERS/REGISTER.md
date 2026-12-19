@@ -164,7 +164,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I053 | VERIFIED | Validation now fail-closes unknown train labels, impossible days and train/validation chronology, with deterministic bounded Brier bootstrap; exact-head CI 50488741802 passed. No new data/model claims. | T048 C003 F010 |
 | I054 | VERIFIED | Canonical manual schedule identity avoids object-order inflated distinct schedules/horizon captures; exact-head pilot CI 50488825024 passed, no qualified source receipts. | T049 C012 F017 |
 | I055 | VERIFIED | Demo scorer refuses partial model-support policy, normalizes hypothetical carrier policy, and corrects port 8800 instructions; exact-head pilot CI 50488905203 PASS. No Replit browser verification. | T050 C001 C010 F016 |
-| I056 | IN_PROGRESS | Historical model fitting and evaluation now reject all missing/invalid labels before metrics or weight updates; chronology rejects normalized impossible civil dates; regression tests added, exact-head CI pending. Existing trained artifacts unchanged. | T051 C003 F006 |
+| I056 | VERIFIED | Strict model fit/evaluate binary-label and partition Gregorian-date guards passed exact-head pilot CI 50488994322; original model artifacts unchanged. | T051 C003 F006 |
+| I057 | IN_PROGRESS | BTS loader now hashes actual parsed CSV bytes and fails when pre-read source fingerprint differs; byte-level BOM/quoted CSV regression and data-catalog method added, exact-head CI pending. Historical experiment pins unchanged. | T052 C002 F007 |
 
 ## Tier T
 
@@ -254,7 +255,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T048 | VERIFIED | Exact-head pilot CI 50488741802 passed the chronology, observed labels, true date and deterministic bootstrap regressions; still retrospective and no customer model. | I053 C003 |
 | T049 | VERIFIED | Exact-head offline CI 50488825024 passes stable schedule key/duplicate and manual T24/T6 candidate coverage with zero qualified receipts. | I054 C012 |
 | T050 | VERIFIED | Exact-head pilot CI 50488905203 passed demo supported/partial-metadata and normalized carrier tests; no live app acceptance implied. | I055 C001 C010 |
-| T051 | IN_PROGRESS | Node model train/eval/partition regression prevents unknown label conversion to negative, invalid epoch count and impossible Gregorian date cutoffs; exact-head CI pending. | I056 C003 |
+| T051 | VERIFIED | Exact-head pilot offline 50488994322 passed unknown training/evaluation labels, bounded fitting and invalid-calendar partition regression. No source-backed model quality claim. | I056 C003 |
+| T052 | IN_PROGRESS | Two-byte-stream source SHA guard tested on BOM/quoted synthetic source; exact-head CI pending, no live source acquisition. | I057 C002 |
 
 ## Tier C
 

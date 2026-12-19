@@ -34,3 +34,7 @@ Input feature families currently used: `FlightDate`, `Reporting_Airline`, `Origi
 
 ## Observed acquisition (not just a plan)
 The actual successful run [50011607358](https://github.com/HKcode22/ReplitTranvr/actions/runs/50011607358) downloaded 34 monthly CSVs, 9,050,262,428 bytes extracted, 20,002,715 rows parsed. [Observed month-by-month CSV checksum inventory](../reports/BTS_2024_2026_SOURCE_INVENTORY.csv) and [real validation report](../reports/BTS_2024_2026_MULTISEASON.md) are now committed. Raw source files remain ephemeral unless explicitly downloaded elsewhere.
+
+## Byte-bound training provenance (December 19, 2026)
+
+The shared `server/ml/model.mjs` historical loader computes a SHA-256 of each input CSV before parsing, then hashes the bytes **actually consumed by the second parsing stream**. It aborts if those two digests differ, preventing a source file changed between reads from silently receiving the stale manifest fingerprint. The normal manifest reports the parse-stream SHA. This is a guard against accidental local file mutation, not proof of signed publisher custody or of genuine archived T-minus feature availability. New offline regression verifies that a BOM-bearing quoted CSV produces the exact expected byte SHA and record count. Previous source-backed model reports retain their historical code/source pins; no scientific results are retroactively reassigned to this implementation.

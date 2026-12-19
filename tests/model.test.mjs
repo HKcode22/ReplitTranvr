@@ -4,6 +4,7 @@ import { mkdtempSync,writeFileSync,readFileSync,rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
+import {createHash} from 'node:crypto';
 import { csvFields,normalizeFlight,indexes,datePartitions,fit,evaluate,loadPublicCsv } from '../server/ml/model.mjs';
 import { calibrationAudit,thresholdAudit,subgroupAudit,dayBlockBrierInterval } from '../server/ml/audit.mjs';
 
@@ -236,4 +237,18 @@ test('date partitions reject civil-date normalization and invalid fixed cutoffs'
   assert.throws(()=>datePartitions([...rows,{flightDate:bad}]),/Invalid flight date/);
   assert.throws(()=>datePartitions(rows,{trainThrough:bad,validationThrough:'2026-03-01'}),/valid ordered/);
  }
+});
+
+test('manifest source checksum binds byte-identical parsed CSV including BOM and quoted commas',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'pilot-source-fingerprint-'));
+ try{
+  const file=join(d,'bts_2026_01.csv');
+  const csv='\uFEFFFlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,Flight_Number_Reporting_Airline,ExtraColumn\n'+
+   '2026-01-05,AA,STL,BOS,0615,0,0,100,"not a model input, with comma"\n';
+  writeFileSync(file,csv,'utf8');
+  const result=await loadPublicCsv([file],{sampleFraction:1,maxRows:100});
+  assert.equal(result.rows.length,1);
+  assert.equal(result.sources[0].sha256,createHash('sha256').update(readFileSync(file)).digest('hex'));
+  assert.equal(result.sources[0].rawRows,1);
+ }finally{rmSync(d,{recursive:true,force:true});}
 });
