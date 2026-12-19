@@ -1209,3 +1209,7 @@ The physical gate-out record check previously counted reported keys and separate
 ### December 19 Pacific — W148/H148
 
 The existing real Stage14 probe measures 31 overlapping writer attempts and source-aware serialization. It does not provide a 50/100/250/500 ready-queue density matrix. I347/T344 adds a separate disposable scratch copy of the installed V0087 claim/trigger for bounded queue-only measurements. Claims are held across concurrent sessions and rolled back after each wave. Writer latency and signed-roster selection remain separate evidence.
+
+### December 19 Pacific — W149/H149
+
+The unscoped V0087 queue does not exercise V0092's bounded signed roster predicate. I348/T345 measures both exact function bodies in the same isolated density matrix, preserving the 96-packet bound. Scratch results cannot establish live signer authority, writer throughput or production capacity.

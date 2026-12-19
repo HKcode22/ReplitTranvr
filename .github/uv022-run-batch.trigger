@@ -151,3 +151,5 @@ December 19 I344/T341 I345/T342: redacted local catalog diagnosis, shared actor 
 December 19 I346/T343: validate captured physical gate-out record key sets.
 
 December 19 I347/T344: disposable V0087 queue density and cutoff matrix.
+
+December 19 I348/T345: measure pinned V0092 signed-roster selection alongside V0087.

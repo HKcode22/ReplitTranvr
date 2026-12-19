@@ -1172,3 +1172,7 @@ I346/T343 rejects substituted own-key sets in physical gate-out candidate record
 ### December 19 Pacific — queue-density evidence
 
 [f79493f7](https://github.com/HKcode22/ReplitTranvr/commit/f79493f79477f7897a0921a4c9fea1914241ff91) passed all four jobs in [50466753924](https://github.com/HKcode22/ReplitTranvr/actions/runs/50466753924). I347/T344 adds a disposable V0087 queue-density matrix to the existing complete-main job. It is a queue-only scratch benchmark, not a production or scientific capacity approval. The successor requires its own hosted PG16 execution.
+
+### December 19 Pacific — signed-roster density extension
+
+I348/T345 extends the queue-only PG16 probe with the pinned V0092 signed-roster selector. The prior I347/T344 candidate is running in [50467756559](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467756559). The successor needs exact-head CI. No live database, production role or paid route is affected.

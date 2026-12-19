@@ -100,3 +100,10 @@ claim function and trigger. It exercises 50/100/250/500 ready tasks at
 It reports claim transaction percentiles and cutoff margins. Existing
 native writer measurements remain separate. No signed-roster or production
 capacity claim is made. The hosted run must verify the actual SQL.
+
+## Signed-roster density extension
+
+I348/T345 adds the exact SHA-pinned V0092 function body to the isolated
+queue probe. Both selectors run at each density and lane count. The signed
+scope remains bounded at 96 packet hashes. Measurements cover claim
+transactions and cutoff margin, not writer latency or production approval.

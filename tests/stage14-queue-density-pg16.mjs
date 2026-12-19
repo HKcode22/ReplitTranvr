@@ -3,6 +3,7 @@
 // signed roster, production capacity or scientific acceptance is simulated.
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
+import {readFileSync} from "node:fs";
 import pg from "pg";
 
 const raw=process.env.DATABASE_URL;
@@ -47,13 +48,25 @@ try{
  await admin.query("CREATE TRIGGER phase5_cd_task_immutable_v39 BEFORE INSERT OR UPDATE OR DELETE ON "+table+
   " FOR EACH ROW EXECUTE FUNCTION "+schema+".phase5_cd_task_immutable_v39()");
  await admin.query(claimCopy);
+ // V0092's real signed-roster selector is installed only after the original
+ // queue is empty. Copy its exact pinned function into the scratch schema,
+ // without running any migration, role grants or production DDL.
+ const migration=readFileSync(new URL("../migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql",import.meta.url));
+ assert.equal(hash(migration),"b79380856934e29b78aeae2b2b8dc5e5bce2dc3e70d146224cbef25baf4e0b1f");
+ const sql=migration.toString("utf8"),begin=sql.indexOf("CREATE FUNCTION clean.phase5_cd_claim_signed_roster_v39(");
+ const end=sql.indexOf("$signed_claim$;",begin);
+ assert.ok(begin>=0&&end>begin);
+ let signed=sql.slice(begin,end+"$signed_claim$;".length);
+ signed=replaceOnce(signed,"FUNCTION clean.phase5_cd_claim_signed_roster_v39(","FUNCTION "+schema+".phase5_cd_claim_signed_roster_v39(")
+  .replaceAll("clean.phase5_cd_pre_task_v39",table);
+ await admin.query(signed);
  const clients=[];
  try{
   for(let i=0;i<16;i++){
    const c=await workers.connect();clients.push(c);
    c.probePid=(await c.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
   }
-  const results=[];
+  const results=[],allPins=[];
   let inserted=0;
   for(const density of [50,100,250,500]){
    const ids=Array.from({length:density-inserted},(_,i)=>"leg:ci:density:"+String(inserted+i).padStart(4,"0"));
@@ -66,7 +79,12 @@ try{
      $4,$5,clock_timestamp()+interval '1 hour'
     FROM unnest($1::text[],$2::text[]) AS v(id,pin) CROSS JOIN t`,
     [ids,pins,hash("manifest"),hash("response"),hash("rights")]);
-   inserted=density;
+   inserted=density;allPins.push(...pins);
+   // V0092 accepts at most 96 exact packet hashes per signed roster.
+   // At higher densities select the last 96 so the other ready rows remain
+   // present but cannot be claimed by that scope.
+   const roster=allPins.slice(-96);
+   for(const selection of ["V0087_UNSCOPED","V0092_SIGNED_ROSTER"])
    for(const lanes of [1,2,4,8,16]){
     const samples=[],margins=[];let waitingLocksObservedAfterClaim=0;
     for(let wave=0;wave<5;wave++){
@@ -75,9 +93,12 @@ try{
       const start=performance.now();
       await c.query("BEGIN");
       await c.query("SET LOCAL statement_timeout='10s'");
-      const rows=(await c.query("SELECT * FROM "+schema+".phase5_cd_claim_due_v39($1,1,90)",
-       ["ci-density-"+i])).rows;
+      const rows=(await (selection==="V0087_UNSCOPED"?
+       c.query("SELECT * FROM "+schema+".phase5_cd_claim_due_v39($1,1,90)",["ci-density-"+i]):
+       c.query("SELECT * FROM "+schema+".phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,90)",
+        [roster,["T-24h"],"ci-density-"+i]))).rows;
       assert.equal(rows.length,1);assert.equal(rows[0].state,"CLAIMED");
+      if(selection==="V0092_SIGNED_ROSTER")assert.ok(roster.includes(rows[0].packet_sha256));
       return {id:String(rows[0].task_id),ms:performance.now()-start,
        margin:new Date(rows[0].prediction_cutoff_utc).getTime()-Date.now()};
      }));
@@ -98,14 +119,15 @@ try{
     }
     const ready=(await admin.query("SELECT count(*)::int n FROM "+table+" WHERE state='READY'")).rows[0].n;
     assert.equal(ready,density);
-    results.push({density,lanes,waves:5,samples:samples.length,
+    results.push({selection,density,lanes,rosterSize:selection==="V0092_SIGNED_ROSTER"?roster.length:null,
+     waves:5,samples:samples.length,
      claimTransactionP95Ms:percentile(samples,.95),claimTransactionP99Ms:percentile(samples,.99),
      minimumCutoffMarginMs:Math.min(...margins),waitingLocksObservedAfterClaim});
    }
   }
   console.log("UV022_STAGE14_QUEUE_DENSITY_PROBE "+JSON.stringify({
-   postgresMajor:16,selection:"V0087_SCRATCH_COPY",writerMeasured:false,
-   signedRosterMeasured:false,productionCapacityApproved:false,results
+   postgresMajor:16,selection:"V0087_AND_V0092_SCRATCH_COPIES",writerMeasured:false,
+   signedRosterMeasured:true,productionCapacityApproved:false,results
   }));
  }finally{
   for(const c of clients)c.release(true);

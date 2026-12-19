@@ -2384,3 +2384,7 @@ Physical gate-out candidate validation now checks the complete captured own-key 
 ### December 19 Pacific — I347/T344
 
 Add a disposable PostgreSQL 16 queue-density probe to the existing complete-main CI job. It copies the installed V0087 claim function and immutable trigger into a fresh scratch schema, measures concurrent claim transactions at 50/100/250/500 ready tasks and 1/2/4/8/16 lanes, and rolls back each claim wave. It reports p95/p99, minimum cutoff margin and observed ungranted locks after claim. The existing native Stage14 writer probe remains separate. This does not measure the signed-roster selector or establish production capacity. Hosted execution is pending.
+
+### December 19 Pacific — I348/T345
+
+Extend the disposable density probe to the exact V0092 signed-roster claim function as well as V0087. The V0092 function is extracted only from the SHA-pinned original migration into the scratch schema. The 96-packet scope bound is retained, including when 250 or 500 tasks are ready. Each concurrent wave rolls back its claims. This measures queue selection and transaction overhead only; native Stage14 writer performance and production commissioning remain separate.
