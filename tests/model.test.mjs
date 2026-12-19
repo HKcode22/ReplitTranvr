@@ -160,3 +160,61 @@ test('separate historical targets never impute a canceled flight or missing dela
  assert.equal(normalizeFlight({...s,Cancelled:'0',DepDel15:'0',DepDelay:'25'}).operatedDelayMinutes,null);
  assert.equal(normalizeFlight({...s,Cancelled:'0',DepDel15:'0',DepDelay:'-4'}).operatedDelayMinutes,-4);
 });
+
+test('family schedule sampling precedes outcomes and retains cancellation-known rows with missing delay',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'pilot-family-select-'));
+ try{
+  const csv=join(d,'bts.csv');
+  const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+  const row=(num,c,del15,delay)=>['2024-01-05','AA','STL','BOS','0615',c,del15,delay,num].join(',');
+  writeFileSync(csv,[head,row(101,'0','',''),row(102,'1','',''),
+   row(103,'0','0','25'),row(104,'0','0','0'),row(105,'','','')].join('\n')+'\n');
+  const legacy=await loadPublicCsv([csv],{sampleFraction:1,maxRows:100});
+  const family=await loadPublicCsv([csv],{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+  assert.equal(legacy.rows.length,2);
+  assert.equal(family.rows.length,5);
+  assert.equal(family.audit.selectionMode,'SCHEDULE_ONLY_ALL_OUTCOMES');
+  assert.equal(family.audit.outcomeSelectionPerformed,false);
+  assert.equal(family.audit.eligibleWithObservedLabel,null);
+  assert.equal(family.audit.scheduleIdentityEligible,5);
+  const get=n=>family.rows.find(r=>r.identity.split('|')[2]===String(n));
+  assert.equal(get(101).cancelled,0);
+  assert.equal(get(101).operatedDelayMinutes,null);
+  assert.equal(get(103).labelConflict,true);
+  assert.equal(get(103).cancelled,0);
+  assert.equal(get(103).operatedDelayMinutes,null);
+  assert.equal(get(105).cancelled,null);
+  assert.throws(()=>loadPublicCsv([csv],{selectionMode:'unknown'}),/Unknown historical sampling/);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('family sampled identities do not change when outcomes are edited before sampling',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'pilot-family-outcome-blind-'));
+ try{
+  const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+  const paths=[join(d,'a.csv'),join(d,'b.csv')];
+  for(const [k,path] of paths.entries()){
+   const records=[head];
+   for(let i=0;i<100;i++)records.push(['2024-01-05','AA','STL','BOS','0615',
+     k?'':i%2?'1':'0',k?'':i%2?'':'0',k?'':i%2?'':'0',100+i].join(','));
+   writeFileSync(path,records.join('\n')+'\n');
+  }
+  const options={sampleFraction:1,maxRows:20,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'};
+  const a=await loadPublicCsv([paths[0]],options),b=await loadPublicCsv([paths[1]],options);
+  assert.deepEqual(a.rows.map(x=>x.identity),b.rows.map(x=>x.identity));
+  assert.equal(a.audit.selectedBeforeReservoir,100);
+  assert.equal(b.audit.selectedBeforeReservoir,100);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('family duplicate service conflicts quarantine cancellation/delay or predictor differences',async()=>{
+ const d=mkdtempSync(join(tmpdir(),'pilot-family-dedupe-'));
+ try{
+  const csv=join(d,'bts.csv'),head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+  const row=(n,c,d15,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d15,delay,n].join(',');
+  writeFileSync(csv,[head,row(100,'1','',''),row(100,'0','1','60'),
+   row(100,'1','',''),row(101,'0','0','0'),row(101,'0','0','0')].join('\n')+'\n');
+  const x=await loadPublicCsv([csv],{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+  assert.equal(x.rows.length,1);
+  assert.equal(x.rows[0].identity.split('|')[2],'101');
+  assert.equal(x.audit.conflictingIdentities,1);
+ }finally{rmSync(d,{recursive:true,force:true});}
+});

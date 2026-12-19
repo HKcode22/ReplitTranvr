@@ -5,7 +5,7 @@ import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {loadPublicCsv} from '../server/ml/model.mjs';
 import {trainFamilyResearch,scoreFamilyResearch,familyResearchAdmission} from '../server/ml/family-training.mjs';
-const args=process.argv.slice(2);let out='',cap=120000,sample=.28,trainThrough='',validationThrough='',calibrationStart=null;const files=[];
+const args=process.argv.slice(2);let out='',cap=120000,sample=.28,trainThrough='',validationThrough='',calibrationStart=null,sourceSelectionMode='COMPOSITE_LABELED';const files=[];
 for(let i=0;i<args.length;i++){
  const s=args[i];if(s==='--out')out=args[++i];
  else if(s==='--max-rows')cap=Number(args[++i]);
@@ -13,13 +13,16 @@ for(let i=0;i<args.length;i++){
  else if(s==='--train-through')trainThrough=args[++i];
  else if(s==='--validation-through')validationThrough=args[++i];
  else if(s==='--calibration-start')calibrationStart=args[++i];
+ else if(s==='--source-selection')sourceSelectionMode=args[++i];
  else if(s.startsWith('-'))throw Error('Unknown option '+s);else files.push(s);
 }
 if(!out||files.length<3||!Number.isInteger(cap)||cap<1000||cap>400000||
  !(sample>0&&sample<=1)||!trainThrough||!validationThrough)
  throw Error('Usage: node scripts/train-family-research.mjs --out DIR --sample 0.28 --max-rows 120000 --train-through YYYY-MM-DD --validation-through YYYY-MM-DD bts_YYYY_MM.csv...');
-const loaded=await loadPublicCsv(files,{sampleFraction:sample,maxRows:cap});
-const {model,report}=trainFamilyResearch(loaded.rows,{trainThrough,validationThrough,calibrationStart});
+if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(sourceSelectionMode))
+ throw Error('Unapproved source selection');
+const loaded=await loadPublicCsv(files,{sampleFraction:sample,maxRows:cap,selectionMode:sourceSelectionMode});
+const {model,report}=trainFamilyResearch(loaded.rows,{trainThrough,validationThrough,calibrationStart,sourceSelectionMode});
 mkdirSync(out,{recursive:true});
 const mod=JSON.stringify(model)+'\n';
 const rep=JSON.stringify({...report,sourceAudit:loaded.audit,
@@ -36,6 +39,7 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
  model:resolve(out,'family-models.json'),modelSha256:sha(mod),
  report:resolve(out,'family-report.json'),reportSha256:sha(rep),
  sourceFileCount:files.length,sourceRows:loaded.audit.parsed,
+ sourceSelectionMode,sourceAudit:loaded.audit,
  cohort:report.cohort,admission:familyResearchAdmission(report),
  calibration:calibrationStart?'INDEPENDENT_FEB_INTERCEPT_ONLY':'NONE',metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
   brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,

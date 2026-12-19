@@ -117,3 +117,18 @@ test('automated science gate refuses customer promotion even when some Brier hea
  const missing=structuredClone(a.report);delete missing.targets.operated_60;
  assert.throws(()=>familyResearchAdmission(missing),/unsealed/);
 });
+
+test('family schedule-first cohort keeps cancellation negatives whose operated delay is missing',()=>{
+ const rs=rows();
+ // A schedule row whose observed departure delay is missing is still a
+ // known cancellation=0 negative; it must not be silently prefiltered.
+ const changed=rs.map((r,i)=>i%10===0&&r.cancelled===0?
+  {...r,label:null,operatedDelayMinutes:null}:r);
+ const out=trainFamilyResearch(changed,{trainThrough:'2024-02-29',validationThrough:'2024-03-17',
+  sourceSelectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',epochs:1});
+ assert.equal(out.report.cohort.selectedCompositeEligiblePopulation,false);
+ assert.equal(out.report.cohort.sampledBeforeOutcomeAvailability,true);
+ assert.ok(out.report.targets.cancellation.trainedOn>out.report.targets.operated_15.trainedOn);
+ assert.ok(out.report.excludedUnknownOrIneligible.operated_15.train>0);
+ assert.ok(out.report.targets.cancellation.comparedOn>out.report.targets.operated_15.comparedOn);
+});

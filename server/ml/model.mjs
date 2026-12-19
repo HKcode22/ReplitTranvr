@@ -168,7 +168,13 @@ export function evaluate(rows,weights) {
     rocAuc:positives&&positives<n?wins/(positives*(n-positives)):null,
     averagePrecision:positives?ap/positives:null };
 }
-export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,includeResearchFeatures=false}={}) {
+export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED'}={}) {
+  if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(selectionMode))
+    throw Error('Unknown historical sampling/eligibility mode');
+  // Family research samples schedules BEFORE using outcome availability,
+  // including unknown/null outcomes; each family later applies its own label
+  // eligibility. Legacy composite training retains its frozen selection.
+  const scheduleOnly=selectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES';
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const manifests=[];
@@ -212,8 +218,16 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,inc
       // identity for deduplication. A blank number would collapse unrelated
       // same-route/same-time flights into one invented identity.
       if(!row.identity.split('|')[2]){excluded++;missingFlightNumber++;quality.missingFlightNumber++;continue;}
-      if(row.label===null){unlabeled++;quality.unknownLabel++;if(row.labelConflict){labelConflicts++;quality.conflictingLabel++;}continue;}
-      quality.eligible++;if(row.tokens.includes('distancebin:missing'))quality.missingDistance++;
+      if(!scheduleOnly&&row.label===null){
+        unlabeled++;quality.unknownLabel++;
+        if(row.labelConflict){labelConflicts++;quality.conflictingLabel++;}
+        continue;
+      }
+      // In SCHEDULE_ONLY_ALL_OUTCOMES this count means valid schedule+flight
+      // identity, NOT 'event label known'. No April target prevalence/coverage
+      // is reported or used to select a row.
+      quality.eligible++;
+      if(row.tokens.includes('distancebin:missing'))quality.missingDistance++;
       // Uniform deterministic reservoir across ALL provided dates/files;
       // a cap does not silently favor the earliest month.
       if(rng()>sampleFraction)continue;
@@ -228,11 +242,29 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,inc
   const dedup=new Map();let conflictingIdentities=0;
   for(const row of rows) {
     const prior=dedup.get(row.identity);
-    if(prior&&prior.label!==row.label) {dedup.set(row.identity,null);conflictingIdentities++;}
-    else if(!dedup.has(row.identity))dedup.set(row.identity,row);
+    if(scheduleOnly){
+      // Reject an ambiguous service even if cancellation/composite flags match
+      // but reported delay or schedule predictor fields differ. Once ambiguous,
+      // later duplicate rows never restore it.
+      if(dedup.has(row.identity)){
+        if(prior===null)continue;
+        const signature=x=>JSON.stringify([x.tokens,x.cancelled,x.labelConflict,
+          x.delay15,x.operatedDelayMinutes]);
+        if(signature(prior)!==signature(row)){
+          dedup.set(row.identity,null);conflictingIdentities++;
+        }
+      }else dedup.set(row.identity,row);
+    }else{
+      if(prior&&prior.label!==row.label) {dedup.set(row.identity,null);conflictingIdentities++;}
+      else if(!dedup.has(row.identity))dedup.set(row.identity,row);
+    }
   }
   return {rows:[...dedup.values()].filter(Boolean),
-     audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,eligibleWithObservedLabel:parsed-excluded-unlabeled,
+     audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,
+      selectionMode,
+      eligibleWithObservedLabel:scheduleOnly?null:parsed-excluded-unlabeled,
+      scheduleIdentityEligible:parsed-excluded-unlabeled,
+      outcomeSelectionPerformed:!scheduleOnly,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
       duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
     sources:manifests};

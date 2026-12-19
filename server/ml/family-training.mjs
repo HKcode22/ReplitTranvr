@@ -112,7 +112,9 @@ function dailyReview(dev,weights){
   customerReady:false
  };
 }
-export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibrationStart=null,epochs=4}={}){
+export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibrationStart=null,epochs=4,sourceSelectionMode='COMPOSITE_LABELED'}={}){
+ if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(sourceSelectionMode))
+  throw Error('Unknown family source selection mode');
  if(!Array.isArray(rows)||rows.length<100||!Number.isInteger(epochs)||epochs<1||epochs>8)
   throw Error('Insufficient rows or invalid bounded epoch count');
  if(!trainThrough||!validationThrough||trainThrough>=validationThrough)
@@ -187,14 +189,16 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   boundaries,cohort:{train:parts.train.length,calibration:parts.calibration?.length||0,
    calibrationStart,comparison:parts.validation.length,
     holdout:{rows:parts.sealed.length,outcomes:'SEALED'},
-    selectedCompositeEligiblePopulation:true},
+    sourceSelectionMode,
+    selectedCompositeEligiblePopulation:sourceSelectionMode==='COMPOSITE_LABELED',
+    sampledBeforeOutcomeAvailability:sourceSelectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES'},
   targets:metrics,excludedUnknownOrIneligible:excluded,
   directMaterialDailyReviewBudget:reviewed,
   limitations:['BTS final published schedules are not archived as-of T-minus evidence',
    'No independent outcome clocks, actual physical gate-out or operating-tail proof',
    'No approval to promote or serve these newly trained heads',
    'Development comparison is neither independent future test nor calibration guarantee',
-   'Original BTS composite-eligible cohort may omit other cancellation population',
+   ...(sourceSelectionMode==='COMPOSITE_LABELED'?['Original BTS composite-eligible cohort may omit other cancellation population']:['Schedule-first sampling includes unknown outcomes; per-head label denominators must be audited and reported separately']),
    'Intercept-only calibration uses February rows when configured; March comparison not used to select the correction',
    'No independent prospective calibration or quantile regression weights have been exported']};
  return {model,report};

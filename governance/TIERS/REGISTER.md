@@ -123,6 +123,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I031 | VERIFIED | Train-only carrier/route smoothed-rate comparator fitted to genuine Jan 2024 BTS; same-row March Brier beats logistic 3/6 heads but direct material fails constant. Source-backed CI 50473390738. | T026 C003 F003 |
 
+| I032 | IN_PROGRESS | Opt-in family BTS ingestion now samples valid operating schedule identities before composite outcome availability, preserving family-specific eligibility and quarantining contradictory duplicates. Real-source CI pending. | T027 C003 F006 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -169,6 +171,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T025 | VERIFIED | 5/10/20% comparison and date-matched uniform expectation verified in actual source-backed run 50473283026; April outcomes SEALED and 2/6 logistic heads beat constant. No release acceptance. | I030 C003 |
 
 | T026 | VERIFIED | Actual 4-month BTS run 50473390738 with six train-only smoothed-rate metrics and April still SEALED; direct material Brier .074474 worse than constant .073547. | I031 C003 |
+
+| T027 | IN_PROGRESS | Tests enforce outcome-blind schedule reservoir, cancellation-known/delay-missing inclusion, per-head denominators, ambiguous identity quarantine and sealed April; four-month real BTS workflow pending. | I032 H002 C003 |
 
 ## Tier C
 

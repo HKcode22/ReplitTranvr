@@ -1,0 +1,94 @@
+name: Pilot — real BTS schedule-first outcome-family eligibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-family-coverage.yml'
+permissions:
+  contents: read
+jobs:
+  schedule_first_family:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Test target-specific eligibility, sealed chronology, and model backend
+        run: |
+          npm test
+          node --check server/ml/model.mjs
+          node --check server/ml/family-training.mjs
+          node --check scripts/train-family-research.mjs
+      - name: Fetch exactly four public BTS 2024 source months
+        run: |
+          python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.loads(Path('pilot-data/download-manifest.json').read_text())
+          assert sorted(s['month'] for s in x['sources'])==['2024-01','2024-02','2024-03','2024-04']
+          print('BTS_SOURCE_FOUR_MONTH_MANIFEST_VALID')
+          PY
+      - name: Fit family models on schedule-first sampled rows, compare same sealed chronology
+        run: |
+          mkdir -p pilot-artifacts
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out pilot-artifacts/family-schedule-first \
+            --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/schedule-first-summary.json
+          cat pilot-artifacts/schedule-first-summary.json
+      - name: Enforce target-specific cohort and sealed April validation
+        run: |
+          node --input-type=commonjs - <<'NODE'
+          const fs=require('node:fs');
+          const summary=JSON.parse(fs.readFileSync('pilot-artifacts/schedule-first-summary.json','utf8'));
+          const report=JSON.parse(fs.readFileSync('pilot-artifacts/family-schedule-first/family-report.json','utf8'));
+          const model=JSON.parse(fs.readFileSync('pilot-artifacts/family-schedule-first/family-models.json','utf8'));
+          if(summary.sourceSelectionMode!=='SCHEDULE_ONLY_ALL_OUTCOMES'||
+             summary.sourceAudit.outcomeSelectionPerformed!==false||
+             summary.sourceAudit.eligibleWithObservedLabel!==null||
+             report.cohort.sampledBeforeOutcomeAvailability!==true||
+             report.cohort.selectedCompositeEligiblePopulation!==false||
+             report.cohort.holdout.outcomes!=='SEALED'||
+             model.holdoutEvaluated!==false||
+             summary.customerReady!==false||
+             Object.keys(report.targets).length!==6)process.exit(1);
+          for(const name of Object.keys(report.targets)){
+            const x=report.targets[name];
+            if(x.trainedOn<=0||x.comparedOn<=0||!Number.isFinite(x.model.brier)||
+               !Number.isFinite(x.trainOnlyConstant.brier))process.exit(2);
+            console.log(name+' trainEligible='+x.trainedOn+
+              ' marchEligible='+x.comparedOn+' brier='+x.model.brier+
+              ' constant='+x.trainOnlyConstant.brier);
+          }
+          if(report.targets.cancellation.comparedOn <
+             report.targets.operated_60.comparedOn)process.exit(3);
+          console.log('SCHEDULE_FIRST_SIX_FAMILY_SOURCE_ELIGIBILITY_PASS');
+          NODE
+      - name: Publish aggregate research audit only
+        run: |
+          {
+            echo '## Pilot schedule-first BTS family eligibility; historical research only'
+            echo 'All observed schedules are sampled independently of labels.'
+            echo 'Each family has explicit known-label denominators in Jan and March.'
+            echo 'April outcomes sealed. No signed as-of source receipts or customer release.'
+            cat pilot-artifacts/schedule-first-summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-schedule-first-family-research
+          path: |
+            pilot-artifacts/family-schedule-first/family-report.json
+            pilot-artifacts/family-schedule-first/family-models.json
+            pilot-artifacts/schedule-first-summary.json
+          retention-days: 30
+          if-no-files-found: error
