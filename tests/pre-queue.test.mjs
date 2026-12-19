@@ -1069,7 +1069,7 @@ test("S012/S019 Phase6B: two empty PRE pages cannot suppress third-page independ
   owner:"phase6b-fixture",allowedHorizons:["T-24h","T-6h","T-90m"],
   limit:1,leaseSeconds:60,signal:new AbortController().signal});
  const r=await tick();
- assert.equal(scans,3);assert.equal(claims,3);assert.equal(preserves,1);
+ assert.equal(scans,3);assert.equal(claims,1,"empty signed pages must not issue a durable lease");assert.equal(preserves,1);
  assert.equal(r.pagesScanned,3);
  assert.equal(r.status,"PRE_TICK_COMPLETE");
  assert.equal(r.verified,1);
