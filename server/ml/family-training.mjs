@@ -9,6 +9,7 @@ import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates,scheduleRatePre
 import {pairedDayBlockBrierDifference,calibrationAudit,monthlyAudit,subgroupAudit} from './audit.mjs';
 import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS} from './schedule-tokens.mjs';
 import {matchedMonthlyDevelopmentBaselines} from './monthly-benchmark.mjs';
+import {fitTrainOnlyOperatedQuantiles,evaluateTrainOnlyOperatedQuantiles,scoreTrainOnlyOperatedQuantiles} from './operated-quantiles.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -188,6 +189,9 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
    ...(cal?{calibration:cal,uncalibratedMarch:{brier:uncalibrated.brier,
       logLoss:uncalibrated.logLoss,rocAuc:uncalibrated.rocAuc}}:{})};
  }
+ const operatedDelayQuantileBaseline=fitTrainOnlyOperatedQuantiles(parts.train);
+ const operatedDelayQuantileDevelopment=evaluateTrainOnlyOperatedQuantiles(
+  operatedDelayQuantileBaseline,parts.validation);
  const directDev=parts.validation.flatMap(row=>{
   const y=familyLabel(row,'material_60');
   return y===null?[]:[{tokens:row.tokens,flightDate:row.flightDate,identity:row.identity,label:y}];
@@ -202,6 +206,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   developmentRows:parts.validation.length,
   holdoutRows:parts.sealed.length,holdoutEvaluated:false,sourceReceiptProven:false,
   support:countSupport(parts.train),supportByFamily,minimumSupport:MIN_SUPPORT,
+  operatedDelayQuantileBaseline,
   fitted,decisionReady:false,customerReady:false,asOfHorizonQualified:false
  };
  const report={schema:'travnr-pilot-multitarget-research-report-v1',
@@ -214,14 +219,14 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
     selectedCompositeEligiblePopulation:sourceSelectionMode==='COMPOSITE_LABELED',
     sampledBeforeOutcomeAvailability:sourceSelectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES'},
   targets:metrics,excludedUnknownOrIneligible:excluded,
-  directMaterialDailyReviewBudget:reviewed,
+  operatedDelayQuantileDevelopment,directMaterialDailyReviewBudget:reviewed,
   limitations:['BTS final published schedules are not archived as-of T-minus evidence',
    'No independent outcome clocks, actual physical gate-out or operating-tail proof',
    'No approval to promote or serve these newly trained heads',
    'Development comparison is neither independent future test nor calibration guarantee',
    ...(sourceSelectionMode==='COMPOSITE_LABELED'?['Original BTS composite-eligible cohort may omit other cancellation population']:['Schedule-first sampling includes unknown outcomes; per-head label denominators must be audited and reported separately']),
    'Intercept-only calibration uses February rows when configured; March comparison not used to select the correction',
-   'No independent prospective calibration or quantile regression weights have been exported']};
+   'Empirical operated-delay quantiles are training-only descriptive reference, NOT fitted quantile regression, an authenticated T-minus forecast or customer-calibrated coverage']};
  return {model,report};
 }
 // A green workflow is NOT a model release. All six research heads must beat
@@ -289,6 +294,8 @@ export function scoreFamilyResearch(model,tokens){
   customerReady:false,asOfHorizonQualified:false,operatedQuantileModelAvailable:false,
   supportVerified:supportByFamily!==undefined,
   familyEligibleTrainSupportMeasured:supportByFamily!==undefined,
+  operatedDelayQuantileBaseline:model.operatedDelayQuantileBaseline?
+   scoreTrainOnlyOperatedQuantiles(model.operatedDelayQuantileBaseline,tokens):null,
   rawOperatedExceedance:Object.fromEntries(LEVELS.map((v,i)=>[v,thresholds[i]])),
   ...risk,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED'};
 }

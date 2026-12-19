@@ -55,6 +55,11 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
    lowSupportMonths:v.matchedDevelopmentMonths.lowSupportMonths,
    monthsBeatingConstant:v.matchedDevelopmentMonths.monthsBeatingTrainConstant,
    monthsBeatingSmoothedRate:v.matchedDevelopmentMonths.monthsBeatingTrainSmoothedRate}
- }])),materialBudget:report.directMaterialDailyReviewBudget,
+ }])),operatedDelayQuantileBaseline:{
+  trainingRows:model.operatedDelayQuantileBaseline.trainingRows,
+  observedOperatedRows:model.operatedDelayQuantileBaseline.eligibleOperatedRows,
+  validation:report.operatedDelayQuantileDevelopment,
+  quantileRegressionFitted:false,asOfTMinusQualified:false
+ },materialBudget:report.directMaterialDailyReviewBudget,
  exampleSchedule:{status:score.status},
  liveForecast:false,customerReady:false,holdoutEvaluated:false},null,2));

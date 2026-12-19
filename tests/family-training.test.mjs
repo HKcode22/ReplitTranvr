@@ -173,3 +173,20 @@ test('six-head historical development months match exact head-specific labeled d
   assert.equal(a.matchedDevelopmentMonths.holdoutEvaluated,false);
  }
 });
+
+test('six-head real training path also reports train-only operated quantile baseline without holdout labels',()=>{
+ const source=rows(),cut={trainThrough:'2024-02-29',
+  validationThrough:'2024-03-17',epochs:1};
+ const a=trainFamilyResearch(source,cut);
+ assert.equal(a.model.operatedDelayQuantileBaseline.trainingOnly,true);
+ assert.equal(a.model.operatedDelayQuantileBaseline.customerReady,false);
+ assert.equal(a.report.operatedDelayQuantileDevelopment.holdoutEvaluated,false);
+ assert.equal(a.report.operatedDelayQuantileDevelopment.eligibleOperatedRows,
+  source.filter(r=>r.flightDate>'2024-02-29'&&r.flightDate<='2024-03-17'&&
+   r.cancelled===0&&r.operatedDelayMinutes!==null).length);
+ const altered=source.map(r=>r.flightDate>'2024-03-17'?
+  {...r,cancelled:1,operatedDelayMinutes:1440}:r);
+ const b=trainFamilyResearch(altered,cut);
+ assert.deepEqual(a.model.operatedDelayQuantileBaseline,b.model.operatedDelayQuantileBaseline);
+ assert.deepEqual(a.report.operatedDelayQuantileDevelopment,b.report.operatedDelayQuantileDevelopment);
+});
