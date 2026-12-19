@@ -113,9 +113,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I025 | VERIFIED | Guarded pilot sync retains Replit-only divergent local commits in named backup branch, refuses any local code divergence; disposable Git CI 50466736004 passed. | F018 T020 |
 | I026 | VERIFIED | Read-only shadow journal audit rejects fabricated UTC/horizon/qualification fields, counts real capture density and exact duplicates; CI 50466784370 passed. | T021 C012 |
 
-| I027 | IN_PROGRESS | Shared fail-closed writer/auditor admission; distinct manual schedule candidate denominators exclude repeats/synthetic. Initial CI 50472248517 passed; stricter schema/file-mode guard under exact-head verification. | T022 C012 F017 |
+| I027 | VERIFIED | Writer and audit share one strict UTC/PII/qualification validator; existing insecure file modes and wrong envelope schema refused. Distinct manual-schedule horizon counts avoid repeat/synthetic inflation. Exact CI 50472248517, 50472294695 PASS; still unqualified source evidence. | T022 C012 F017 |
 
-| I028 | IN_PROGRESS | Prospective feature admission time parser now rejects normalized invalid calendar dates and sub-millisecond precision that can misclassify cutoff order; exact-head regression pending. | T023 F017 C005 |
+| I028 | VERIFIED | As-of feature gate rejects calendar-normalized UTC and submillisecond input before any source field qualification; exact offline CI 50472351286 PASSED, not real provider evidence. | T023 F017 C005 |
 
 ## Tier T
 
@@ -154,9 +154,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T020 | VERIFIED | Real disposable Git graphs prove local .replit-only backup/re-sync and refusal of unrelated local source edits; offline CI 50466736004. | I025 F018 |
 | T021 | VERIFIED | Shadow audit tests for forged recorded UTC/eligibility, PII injection, duplicate and empty-denominator logic; offline CI 50466784370. | I026 C012 |
 
-| T022 | IN_PROGRESS | Direct-writer PII/timing refusal and manual distinct counts passed CI 50472248517; further unknown-schema and permissive-file-mode cases await new exact-head CI. | I027 C012 |
+| T022 | VERIFIED | Direct-writer forbidden fields/cutoff/PII and file-mode safety regression, plus no-inflated manual horizon denominators passed exact CI 50472294695. Tests do not prove external receipts. | I027 C012 |
 
-| T023 | IN_PROGRESS | Clock regression verifies nonexistent UTC, 24:00, extra fractional precision, timezone offsets, TAF validity and legitimate millisecond clocks. Exact-head CI pending. | I028 C005 |
+| T023 | VERIFIED | Civil-UTC mismatch, 24:00, excess precision, offset timezone and genuine millisecond/TAF regression passed CI 50472351286; prospective receipt acquisition remains OPEN. | I028 C005 |
 
 ## Tier C
 
