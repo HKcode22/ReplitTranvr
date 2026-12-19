@@ -13,3 +13,6 @@ Run 50433523095 failed on HTTP RemoteDisconnected (remote closed without respons
 
 ## Strict vs experimental segment-boundary diagnosis
 The observed archive uses ftype=Forecast, Observation, Temporary and Probability 30, with no explicit end-time for Forecast segments. We keep strict eligible coverage at zero until end validity is qualified. A separate count now measures whether scheduled departures fall between two explicitly time-stamped Forecast segment starts in one product. This is **not the same as a published valid-until time**, does not use the forecast values and does NOT qualify weather model inputs. Terminal/unbounded segments and ambiguous products remain unknown. Real data report and unit tests will be inspected before any follow-up weather feature work.
+
+## Empirical bounded-segment diagnostic (not qualified feature)
+Completed 50455002018: 11,843 of 14,764 departure times lie between two Forecast segment start markers in a single product under the assumed issue-lag filter; **zero** qualified TAF model features. Correct counts by station and unresolved data rights/semantics are in [the evidence report](../reports/BTS_TAIL_WEATHER_RESEARCH.md). These counts must never be described as 80% usable weather coverage or a valid live T−6 predictor. Next step is source-authoritative amendment, prevailing interval validity and receipt qualification.

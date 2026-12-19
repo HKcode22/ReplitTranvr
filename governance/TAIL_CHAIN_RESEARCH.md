@@ -18,3 +18,6 @@ Next after this bounded experiment: check linkage coverage and association. Only
 
 ## Real first-run failure and correction
 The initial bounded run 50454805387 passed its old fixture but reported 30,275/30,275 eligible-window rows as unknown outcomes. This is **invalid evidence**, caused by the new script incorrectly parsing BTS decimal-format `Cancelled=0.00`/`Diverted=0.00` as unknown. We repaired exact decimal flag parsing, added a representative BTS decimal test, and require the corrected real run before making claims about linkage or propagation. Never publish the first run as a measured tail effect.
+
+## Empirical first pass — corrected real BTS run
+Run 50455001973 succeeded after the decimal flag fix. For the restricted same-tail retrospective T−6-like matched cohort, 81/729 current flights had material events when the previous aircraft arrived >=60 minutes late, vs 581/7607 when it arrived less than 60 minutes late (11.11% vs 7.64%). T−24 and T−90 analogous associations and denominators are in [the evidence report](../reports/BTS_TAIL_WEATHER_RESEARCH.md). It is NOT time-authentic assigned-tail data; do not use it in the T−6 model. The original first run 50454805387 was invalid and superseded; do not cite its zero eligibility as a dataset result.

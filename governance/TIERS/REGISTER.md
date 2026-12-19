@@ -69,7 +69,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | I013 | IN_PROGRESS | Exact registered portable research candidate retrieval, byte verification and score CLI; latest check pending. | I006 T012 C003 |
 
-| I014 | IN_PROGRESS | April retrospective tail study: decimal flag error repaired after invalid first run 50454805387; corrected empirical run pending. | H008 T013 C005 |
+| I014 | VERIFIED | Corrected retrospective April same-tail association run 50455001973 passed; final tail remains hindsight and is NOT an as-of feature. | H008 T013 C005 |
 | I015 | VERIFIED | Locked three output families and constrained seven-day competition strategy, sourced hypotheses not fake exclusivity. | F012 C003 |
 
 ## Tier T
@@ -93,7 +93,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T012 | IN_PROGRESS | Research CLI validates candidate, parity, cohort and report hashes; actual new CLI invocation pending. | I013 C003 |
 
-| T013 | IN_PROGRESS | BTS decimal flags, UTC tail leg identity and separate cutoff-like filters tested; corrected empirical association pending. | I014 H008 |
+| T013 | VERIFIED | Empirical tail association run 50455001973 passed after decimal-flag repair; 8336 T6-like linked matches in restricted population; no as-of assignment. | I014 H008 |
 
 ## Tier C
 

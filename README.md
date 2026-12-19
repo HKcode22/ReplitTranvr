@@ -3,6 +3,7 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Measured tail-chain and weather evidence](reports/BTS_TAIL_WEATHER_RESEARCH.md)** — corrected prior-leg association and archive forecast diagnostic, with explicit non-qualified live-feature status.
 - **[Verified CatBoost/LightGBM feature-ablation results](reports/BTS_2024_2026_RICH_FEATURES.md)** — all 34 month source-column inventory and actual positive/negative experiments.
 - **[Prior-aircraft tail-chain study](governance/TAIL_CHAIN_RESEARCH.md)** — bounded rotation association, not fabricated T−6 assignment.
 - **[What the demo actually is](docs/WHAT_IS_THE_DEMO.md)** — browser, server, model and how to use it.
