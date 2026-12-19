@@ -208,3 +208,20 @@ test('real family trainer keeps per-head scored support denominators separate fr
  assert.equal(g.protectedTestNotInspected,true);
  assert.equal(g.noOutcomeFieldsInspected,true);
 });
+
+test('integrated six-head research also fits genuine operated quantile regression strictly on Jan train rows',()=>{
+ const source=rows(),opts={trainThrough:'2024-02-29',validationThrough:'2024-03-17',
+  calibrationStart:'2024-02-01',epochs:1};
+ const a=trainFamilyResearch(source,opts);
+ assert.equal(a.model.operatedDelayQuantileRegression.quantileRegressionFitted,true);
+ assert.equal(a.model.operatedDelayQuantileRegression.customerReady,false);
+ assert.equal(a.report.operatedDelayQuantileRegressionDevelopment.holdoutEvaluated,false);
+ assert.equal(a.report.operatedDelayQuantileRegressionDevelopment.eligibleOperatedRows,
+  a.report.operatedDelayQuantileDevelopment.eligibleOperatedRows);
+ const changed=source.map(r=>r.flightDate>'2024-03-17'?
+   {...r,cancelled:1,operatedDelayMinutes:2880}:r);
+ const b=trainFamilyResearch(changed,opts);
+ assert.deepEqual(a.model.operatedDelayQuantileRegression,b.model.operatedDelayQuantileRegression);
+ assert.deepEqual(a.report.operatedDelayQuantileRegressionDevelopment,
+   b.report.operatedDelayQuantileRegressionDevelopment);
+});

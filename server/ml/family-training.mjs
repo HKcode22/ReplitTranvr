@@ -11,6 +11,7 @@ import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS} from './schedule-tokens.
 import {matchedMonthlyDevelopmentBaselines} from './monthly-benchmark.mjs';
 import {fitTrainOnlyOperatedQuantiles,evaluateTrainOnlyOperatedQuantiles,scoreTrainOnlyOperatedQuantiles} from './operated-quantiles.mjs';
 import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport} from './support-coverage.mjs';
+import {fitOperatedQuantileRegression,evaluateOperatedQuantileRegression} from './quantile-regression.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -198,6 +199,9 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
  const operatedDelayQuantileBaseline=fitTrainOnlyOperatedQuantiles(parts.train);
  const operatedDelayQuantileDevelopment=evaluateTrainOnlyOperatedQuantiles(
   operatedDelayQuantileBaseline,parts.validation);
+ const operatedDelayQuantileRegression=fitOperatedQuantileRegression(parts.train);
+ const operatedDelayQuantileRegressionDevelopment=evaluateOperatedQuantileRegression(
+  operatedDelayQuantileRegression,parts.validation,operatedDelayQuantileBaseline);
  const directDev=parts.validation.flatMap(row=>{
   const y=familyLabel(row,'material_60');
   return y===null?[]:[{tokens:row.tokens,flightDate:row.flightDate,identity:row.identity,label:y}];
@@ -212,7 +216,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   developmentRows:parts.validation.length,
   holdoutRows:parts.sealed.length,holdoutEvaluated:false,sourceReceiptProven:false,
   support:countSupport(parts.train),supportByFamily,minimumSupport:MIN_SUPPORT,
-  operatedDelayQuantileBaseline,
+  operatedDelayQuantileBaseline,operatedDelayQuantileRegression,
   fitted,decisionReady:false,customerReady:false,asOfHorizonQualified:false
  };
  const report={schema:'travnr-pilot-multitarget-research-report-v1',
@@ -225,14 +229,15 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
     selectedCompositeEligiblePopulation:sourceSelectionMode==='COMPOSITE_LABELED',
     sampledBeforeOutcomeAvailability:sourceSelectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES'},
   targets:metrics,excludedUnknownOrIneligible:excluded,
-  fullSixScheduleCoverage,operatedDelayQuantileDevelopment,directMaterialDailyReviewBudget:reviewed,
+  fullSixScheduleCoverage,operatedDelayQuantileDevelopment,
+  operatedDelayQuantileRegressionDevelopment,directMaterialDailyReviewBudget:reviewed,
   limitations:['BTS final published schedules are not archived as-of T-minus evidence',
    'No independent outcome clocks, actual physical gate-out or operating-tail proof',
    'No approval to promote or serve these newly trained heads',
    'Development comparison is neither independent future test nor calibration guarantee',
    ...(sourceSelectionMode==='COMPOSITE_LABELED'?['Original BTS composite-eligible cohort may omit other cancellation population']:['Schedule-first sampling includes unknown outcomes; per-head label denominators must be audited and reported separately']),
    'Intercept-only calibration uses February rows when configured; March comparison not used to select the correction',
-   'Empirical operated-delay quantiles are training-only descriptive reference, NOT fitted quantile regression, an authenticated T-minus forecast or customer-calibrated coverage']};
+   'Empirical operated-delay quantiles are training-only descriptive reference; a separately fitted pinball-SGD quantile challenger is historical and NOT an authenticated T-minus forecast or independently calibrated interval']};
  return {model,report};
 }
 // A green workflow is NOT a model release. All six research heads must beat

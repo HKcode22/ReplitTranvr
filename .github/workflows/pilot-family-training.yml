@@ -15,6 +15,7 @@ on:
       - 'server/ml/monthly-benchmark.mjs'
       - 'server/ml/operated-quantiles.mjs'
       - 'server/ml/support-coverage.mjs'
+      - 'server/ml/quantile-regression.mjs'
       - 'scripts/train-family-research.mjs'
 permissions:
   contents: read
@@ -38,6 +39,7 @@ jobs:
           node --check server/ml/monthly-benchmark.mjs
           node --check server/ml/operated-quantiles.mjs
           node --check server/ml/support-coverage.mjs
+          node --check server/ml/quantile-regression.mjs
           node --check scripts/score-family-research.mjs
       - name: Download FOUR official BTS months only — no API key or full 34-month rerun
         run: |
@@ -114,6 +116,25 @@ jobs:
                !["q10","median","q90"].every(key=>Number.isFinite(q.meanPinballLoss[key])&&
                  Number.isFinite(q.globalTrainReferencePinballLoss[key])))
              process.exit(4);
+            const reg=r.operatedDelayQuantileRegressionDevelopment,fit=m.operatedDelayQuantileRegression;
+            if(fit?.schema!=="travnr-pilot-operated-pinball-sgd-research-v1"||
+               fit.epochs!==3||fit.learningRate!==.08||
+               fit.eligibleOperatedRows!==qModel.eligibleOperatedRows||
+               fit.trainingOnly!==true||fit.quantileRegressionFitted!==true||
+               fit.customerReady!==false||fit.asOfTMinusQualified!==false||
+               fit.holdoutEvaluated!==false||
+               reg?.schema!=="travnr-pilot-conditional-pinball-development-audit-v1"||
+               reg.eligibleOperatedRows!==q.eligibleOperatedRows||
+               reg.holdoutEvaluated!==false||reg.customerReady!==false||
+               reg.promotionAllowed!==false||
+               !["q10","median","q90"].every(key=>
+                 Number.isFinite(reg.meanPinballLoss[key])&&
+                 Number.isFinite(reg.trainOnlyEmpiricalReferencePinballLoss[key])))
+              process.exit(7);
+            console.log("REAL_BTS_OPERATED_DELAY_PINBALL_SGD_RESEARCH_PASS "+
+              JSON.stringify({training:fit.eligibleOperatedRows,development:reg.eligibleOperatedRows,
+                model:reg.meanPinballLoss,trainOnlyReference:reg.trainOnlyEmpiricalReferencePinballLoss,
+                rawCrossingCount:reg.rawCrossingRowsBeforeProjection}));
             console.log("REAL_BTS_TRAIN_ONLY_SEVERITY_QUANTILES_AND_PINBALL_PASS "+
               JSON.stringify({operatedTrain:qModel.eligibleOperatedRows,operatedValidation:q.eligibleOperatedRows,
                 pinball:q.meanPinballLoss,globalReference:q.globalTrainReferencePinballLoss}));
@@ -152,7 +173,7 @@ jobs:
             echo 'Six heads: cancellation; operated >=15/30/60/120; direct cancellation OR operated >=60.'
             echo 'Schedule-first valid flight identity reservoir, independent of observed outcome availability.'
             echo 'Fit January 2024, calibrate intercept on February, compare March 2024; April 2024 outcomes are SEALED.'
-            echo 'Per-head March matched baseline and operated-only empirical q10/median/q90 pinball audit (NOT quantile regression).'
+            echo 'Per-head March matched baseline, empirical q10/median/q90 reference and separately fitted January-only pinball-SGD quantile-regression CHALLENGER.'
             echo 'No live T-minus source receipts, no model promotion, no secrets, no published app.'
             echo '### Actual experiment metrics and declared 10% per-day review budget'
             cat pilot-artifacts-family-summary.json

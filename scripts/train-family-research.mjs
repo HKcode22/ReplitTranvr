@@ -69,6 +69,14 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
   observedOperatedRows:model.operatedDelayQuantileBaseline.eligibleOperatedRows,
   validation:report.operatedDelayQuantileDevelopment,
   quantileRegressionFitted:false,asOfTMinusQualified:false
+ },operatedDelayQuantileRegression:{
+   trainingRows:model.operatedDelayQuantileRegression.trainingRows,
+   observedOperatedTrainingRows:model.operatedDelayQuantileRegression.eligibleOperatedRows,
+   epochs:model.operatedDelayQuantileRegression.epochs,
+   learningRate:model.operatedDelayQuantileRegression.learningRate,
+   audit:report.operatedDelayQuantileRegressionDevelopment,
+   quantileRegressionFitted:true,holdoutEvaluated:false,
+   asOfTMinusQualified:false,customerReady:false
  },materialBudget:report.directMaterialDailyReviewBudget,
  exampleSchedule:{status:score.status},
  liveForecast:false,customerReady:false,holdoutEvaluated:false},null,2));
