@@ -309,12 +309,14 @@ fi
 if [ "$#" -eq 2 ] && [ "$1" = "--connect-signed-archive-publication" ]; then
   DEST=$(cd "$2" && pwd -P)
   S=server/lib/disruption/phase7PrivateSignedReviewTransport_v39.ts
+  T=tests/phase7_private_signed_review_transport_v39.test.ts
   test -f "$DEST/server/collection/review-wake.d.mts"
   test "$(git -C "$DEST" hash-object "$S")" = 8d674a52688dc52edacf936ac137bd85db76c665
-  node --input-type=module - "$DEST" "$S" <<'UV022_SIGNED_ARCHIVE'
+  test "$(git -C "$DEST" hash-object "$T")" = 259ba0cfeb519cf78246580045c558bf9a2357ef
+  node --input-type=module - "$DEST" "$S" "$T" <<'UV022_SIGNED_ARCHIVE'
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
-const [root,path]=process.argv.slice(2);
+const [root,path,testPath]=process.argv.slice(2);
 const replace=(s,a,b,n=1)=>{if(s.split(a).length!==n+1)throw Error("EXACT_SIGNED_ARCHIVE_INTEGRATION_DRIFT");return s.split(a).join(b)};
 let s=readFileSync(join(root,path),"utf8");
 s=replace(s,'import {createHash,createPublicKey,verify} from "node:crypto";','import {createHash,createPublicKey,verify} from "node:crypto";\nimport {completeProtectedSignedArchivePublication} from "../../collection/review-wake.mjs";');
@@ -322,9 +324,54 @@ s=replace(s,' await withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("
 s=replace(s,' });\n const recovered=(await readStoredReviews(reader,t,[s])).get(s.scopeSha256);\n if(!recovered||JSON.stringify(recovered)!==JSON.stringify(wire))hold("INDEPENDENT_READBACK_DRIFT");\n return {status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,providerCalls:0 as const,phase6PaidGo:false as const};',' }),readback:async()=>(await readStoredReviews(reader,t,[s])).get(s.scopeSha256)});\n return {status:"P7_SIGNED_WIRE_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,commitAcknowledged:publication.commitAcknowledged,providerCalls:0 as const,phase6PaidGo:false as const};');
 s=replace(s,' await withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("SET LOCAL statement_timeout=\'15000ms\'");',' const publication=await completeProtectedSignedArchivePublication({\n  unknownCommitMessage:"HOLD_P7_PRIVATE_REVIEW_TRANSPORT_UNKNOWN_COMMIT_READ_ONLY_RECONCILE",\n  expected:items.map(x=>x.wire),readbackDriftMessage:"HOLD_P7_PRIVATE_REVIEW_TRANSPORT_PRE_BATCH_INDEPENDENT_READBACK_DRIFT",\n  write:()=>withP7ReviewWriteTransaction(c,async()=>{\n  await c.query("SET LOCAL statement_timeout=\'15000ms\'");');
 s=replace(s,' });\n const recovered=await readStoredReviews(reader,t,selectors);\n if(recovered.size!==items.length||items.some(x=>JSON.stringify(recovered.get(x.selector.scopeSha256))!==JSON.stringify(x.wire)))hold("PRE_BATCH_INDEPENDENT_READBACK_DRIFT");\n return {status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,committedCount:items.length,providerCalls:0 as const,phase6PaidGo:false as const};',' }),readback:async()=>{\n  const recovered=await readStoredReviews(reader,t,selectors);\n  if(recovered.size!==items.length)hold("PRE_BATCH_INDEPENDENT_READBACK_DRIFT");\n  return selectors.map(x=>recovered.get(x.scopeSha256));\n }});\n return {status:"P7_PRE_BATCH_COMMITTED_INDEPENDENT_READBACK_NO_GO" as const,commitAcknowledged:publication.commitAcknowledged,committedCount:items.length,providerCalls:0 as const,phase6PaidGo:false as const};');
-writeFileSync(join(root,path),s);
+// Keep one stable exact signed selector and wire throughout publication,
+// including the independent readback after a lost COMMIT acknowledgement.
+// These are copied data, not new signatures, roles or permission.
+s=replace(s,' const {client:c,reader,trust:t,selector:s,wire}=input,e=validateTrust(t);',' const {client:c,reader,trust:t}=input,e=validateTrust(t);\n const s=structuredClone(input.selector),wire=structuredClone(input.wire);');
+s=replace(s,' const {client:c,reader,trust:t,items}=input,e=validateTrust(t);',' const {client:c,reader,trust:t}=input,e=validateTrust(t);\n const items=Array.isArray(input.items)&&input.items.length>=1&&input.items.length<=96?structuredClone(input.items):hold("PRE_BATCH_PUBLISHER_SCOPE");');
+let tests=readFileSync(join(root,testPath),"utf8");
+// The old fixture required an exception even if the independent reader
+// proved the exact original commit. Preserve the session quarantine and
+// no-replay assertions; require the new explicit unknown-ACK receipt.
+tests=replace(tests,'     await expect(attempt(guarded)).rejects.toThrow(expected);','     if(fault==="COMMIT")await expect(attempt(guarded)).resolves.toMatchObject({commitAcknowledged:false,providerCalls:0});\n     else await expect(attempt(guarded)).rejects.toThrow(expected);');
+tests=replace(tests,'   console.log("F007_F048_REAL_PG16_CUSTODY_WRITE_ACK_NO_REPLAY_PASS");',`   // A lost writer acknowledgement alone is never accepted. If the real
+   // independent reader cannot establish exact custody, retain UNKNOWN.
+   const selector={...f.a,scopeSha256:h("unknown with unavailable independent readback")};
+   const original=wire({...f.prePayload,permitSha256:selector.scopeSha256},pre);
+   let inserts=0,reads=0;
+   const lostAck=new Proxy(publisher,{get(target,k){
+    if(k==="query")return async(sql:string,...args:unknown[])=>{
+     if(sql.startsWith("INSERT INTO"))inserts++;
+     const result=await Reflect.apply(target.query,target,[sql,...args]);
+     if(sql==="COMMIT")throw Error("CI_COMMIT_ACK_LOST");
+     return result;
+    };
+    const value=Reflect.get(target,k);return typeof value==="function"?value.bind(target):value;
+   }});
+   const unavailable={query:async()=>{reads++;throw Error("CI_INDEPENDENT_READER_UNAVAILABLE");}};
+   await expect(publishP7PrivateSignedReviewOnce({client:lostAck,reader:unavailable,trust,selector,wire:original})).rejects.toThrow("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");
+   expect(inserts).toBe(1);expect(reads).toBeGreaterThan(0);
+   expect((await readP7PrivateSignedReviews(reader,trust,[selector])).get(selector.scopeSha256)).toEqual(original);
+   await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust,selector,wire:original})).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
+   // A caller mutating its wire while BEGIN is in flight cannot change
+   // which exact independently signed bytes the publisher preserves.
+   const mutableSelector={...f.a,scopeSha256:h("immutable caller publication")};
+   const mutable=wire({...f.prePayload,permitSha256:mutableSelector.scopeSha256},pre);
+   const exact=structuredClone(mutable),replacement=wire({...f.prePayload,permitSha256:mutableSelector.scopeSha256},post);
+   const mutating=new Proxy(publisher,{get(target,k){
+    if(k==="query")return async(sql:string,...args:unknown[])=>{
+     const result=await Reflect.apply(target.query,target,[sql,...args]);
+     if(sql.startsWith("BEGIN "))Object.assign(mutable,replacement);
+     return result;
+    };
+    const value=Reflect.get(target,k);return typeof value==="function"?value.bind(target):value;
+   }});
+   await expect(publishP7PrivateSignedReviewOnce({client:mutating,reader,trust,selector:mutableSelector,wire:mutable})).resolves.toMatchObject({commitAcknowledged:true});
+   expect((await readP7PrivateSignedReviews(reader,trust,[mutableSelector])).get(mutableSelector.scopeSha256)).toEqual(exact);
+   console.log("F007_F048_REAL_PG16_CUSTODY_WRITE_ACK_NO_REPLAY_PASS");`);
+writeFileSync(join(root,path),s);writeFileSync(join(root,testPath),tests);
 UV022_SIGNED_ARCHIVE
-  git -C "$DEST" add -- "$S"
+  git -C "$DEST" add -- "$S" "$T"
   printf '%s\n' "EXISTING_SIGNED_ARCHIVE_PUBLICATION_CONNECTED_NO_GO"
   exit 0
 fi
