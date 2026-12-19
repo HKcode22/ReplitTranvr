@@ -137,6 +137,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I038 | VERIFIED | Authentic 50477543604 completed six fixed CatBoost Jan-fit Feb-calibrated March-evaluated models and six SHA256-bound CBM artifacts; 5/6 Brier heads improved vs Node, material rank still weak. April sealed. | T033 C003 C004 |
 
+| I039 | IN_PROGRESS | Portable SHA-checked six-head CatBoost research reload, February intercept reapplication, historical-only anonymous schedule, no model serving. Exact original-artifact CI pending. | T034 C003 F007 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -197,6 +199,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T032 | VERIFIED | Exact-head 50476070226 real BTS + 50476070188 offline + 50476070132 historical-demo CI PASS; all six heads/source SHA/denominators, 5/10/20 review and source-issue limits preserved. | I037 T030 T031 |
 
 | T033 | VERIFIED | CI 50477543604 verified exact same source SHA, six target denominators, Node score parity, March CatBoost Brier/AP/AUC/ECE, date-block CI, and 5/10/20 daily review budgets; no promotion. | I038 C003 |
+
+| T034 | IN_PROGRESS | Verify six real archived CBM files, per-head calibrated output, reject April/2026 and tampered bytes; no current-flight prediction. Exact run pending. | I039 C003 |
 
 ## Tier C
 

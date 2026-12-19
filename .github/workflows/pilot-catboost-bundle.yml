@@ -1,0 +1,87 @@
+name: Pilot — reload and verify actual six-head CatBoost research artifact
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-catboost-bundle.yml'
+      - 'scripts/score_catboost_bundle.py'
+      - 'scripts/test_catboost_bundle.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  artifact-readback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned research dependencies (no model retraining)
+        run: python -m pip install -r scripts/requirements-research.txt
+      - name: Test schedule contract, no live release and intercept numerical behavior
+        run: |
+          python -m py_compile scripts/score_catboost_bundle.py scripts/test_catboost_bundle.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_catboost_bundle.py' -v
+      - name: Retrieve previously fitted real BTS models by immutable run ID
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/archived
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads \
+            -D pilot-artifacts/archived
+          test -s pilot-artifacts/archived/catboost-cohort/catboost-report.json
+          test "$(find pilot-artifacts/archived/catboost-cohort/models -name '*.cbm' | wc -l)" -eq 6
+      - name: Reload six authentic model files, verify SHA and reapply February intercepts
+        run: |
+          python scripts/score_catboost_bundle.py \
+            pilot-artifacts/archived/catboost-cohort \
+            examples/family-flight-synthetic.json > pilot-artifacts/catboost-anonymous-score.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.loads(Path('pilot-artifacts/catboost-anonymous-score.json').read_text())
+          assert x['status']=='RESEARCH_ONLY_FEB_CALIBRATED_CATBOOST_UNPROMOTED'
+          assert len(x['scores'])==6 and len(x['modelSha256'])==6
+          assert x['calibration']=='FEB_2024_INTERCEPT_REAPPLIED_TO_JAN_FIT_TREES'
+          assert x['customerReady'] is False and x['liveForecast'] is False
+          assert x['perFamilyTrainingSupportVerified'] is False
+          assert x['protectedAprilOutcomesScored'] is False
+          assert all(0<=p<=1 for p in x['scores'].values())
+          print('SIX_AUTHENTIC_CATBOOST_CALIBRATED_MODELS_RELOADED_PASS')
+          PY
+      - name: Tampered model weights must fail closed
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from shutil import copytree
+          from subprocess import run
+          root=Path('pilot-artifacts/archived/catboost-cohort')
+          tmp=Path('pilot-artifacts/tampered')
+          copytree(root,tmp)
+          with (tmp/'models'/'cancellation.cbm').open('ab') as f:
+           f.write(b'unauthorized model modification')
+          result=run(['python','scripts/score_catboost_bundle.py',str(tmp),
+            'examples/family-flight-synthetic.json'],capture_output=True,text=True)
+          assert result.returncode!=0
+          assert 'model SHA mismatch: cancellation' in result.stderr
+          print('SIX_HEAD_CATBOOST_ARTIFACT_TAMPER_REFUSED_PASS')
+          PY
+      - name: Publish anonymous research-only evidence; no weights in repository
+        run: |
+          {
+            echo '## Verified exact historical six-head CatBoost reload (no new BTS acquisition)'
+            echo 'The original January-trained trees require the separately preserved February intercept;'
+            echo 'model bytes and research metadata are checked before anonymous historical scoring.'
+            echo 'No domain-support/actual T-minus proof, live prediction or promotion.'
+            cat pilot-artifacts/catboost-anonymous-score.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-catboost-reload-proof
+          path: pilot-artifacts/catboost-anonymous-score.json
+          retention-days: 30
+          if-no-files-found: error
