@@ -307,7 +307,7 @@ describe("S008/S037/C009 reuse the post-wait authenticated read for the first PR
    vi.spyOn(calendar,"loadP6CurrentPreCalendarWindows").mockReturnValue([] as any);
    vi.spyOn(calendar,"selectP6LaterCalendarDueDays").mockReturnValue({dayIndices:[1],deferredDays:0} as any);
    vi.spyOn(readerClock,"readP6DayEpochRestrictedReaderClock").mockResolvedValue("2030-01-01T00:00:00.000Z");
-   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockReturnValue(new Map());
+   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockReturnValue(new Map([["fixture",{permit:{manifestSha256:"a".repeat(64),expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-426614174013",expectedSourceResponseSha256:"d".repeat(64)}} as any]]));
    vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async()=>{
     events.push("wait");return {status:"DUE_WINDOW"} as any;
    });
@@ -351,7 +351,7 @@ describe("F026/F033: bounded pre-claim wait exhaustion is local, not an unknown 
    vi.spyOn(calendar,"loadP6CurrentPreCalendarWindows").mockReturnValue([] as any);
    vi.spyOn(calendar,"selectP6LaterCalendarDueDays").mockReturnValue({dayIndices:[1],deferredDays:0} as any);
    vi.spyOn(readerClock,"readP6DayEpochRestrictedReaderClock").mockResolvedValue("2030-01-01T00:00:00.000Z");
-   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockImplementation(raw=>new Map([[raw.toString(),{} as any]]));
+   vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockImplementation(raw=>new Map([[raw.toString(),{permit:{manifestSha256:"a".repeat(64),expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-426614174013",expectedSourceResponseSha256:"d".repeat(64)}} as any]]));
    vi.spyOn(waiter,"waitP5CdGithubSignedDueWindow").mockImplementation(async(_e,_db,packets)=>{
     if(packets.has(rosters[0].privateRosterBytes.toString()))
      return {schema:"v39.phase5.gh-cd-dbclock-lookahead-no-provider.v1",status:"MAX_REVIEWED_LOOKAHEAD_EXHAUSTED",
@@ -467,7 +467,11 @@ describe("UV020 incident regression: mixed live, expired and distant PRE peers",
   });
   try{
    const run=()=>withP6AuthenticatedCurrentPrivateRoster({client:{},env:e,selector:sel(1),policy},async()=>runP5CdGithubPreTick(e,{
-    db:{query},pool:{connect:async()=>{throw Error("NO_REAL_DATABASE")}} as any,packets:roster,currentRosterObservedDbClockUtc:at,
+    db:{query},pool:{connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("pg_try_advisory_lock"))return {rowCount:1,rows:[{acquired:true}]};
+   if(sql.includes("pg_advisory_unlock"))return {rowCount:1,rows:[{pg_advisory_unlock:true}]};
+   throw Error("UNEXPECTED_FENCE_SQL");
+  }})} as any,packets:roster,currentRosterObservedDbClockUtc:at,
     phase7PreResolver:async p=>{proofRequests.push(p.packetSha256);return {packetSha256:p.packetSha256,integration};}
    },{owner}));
    if(mode==="excluded-claim"){

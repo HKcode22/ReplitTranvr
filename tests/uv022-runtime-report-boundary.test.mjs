@@ -1,0 +1,112 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {summarizeRuntimeResult,assembleProductionRuntime,runtimeLaneNames} from "../server/collection/runtime.mjs";
+
+test("UV022 reports cannot leak flight identity, HTTP bodies, or arbitrary errors",()=>{
+ const raw={status:"SOURCE_RECEIPT_VERIFIED",providerCalls:1,databaseWrites:2,selected:3,
+   flightId:"PRIVATE-FLIGHT",requestId:"SECRET",error:"authorization token",
+   body:"private provider bytes",outcomes:{"SUCCESS":2,"unsafe\nsecret":9},
+   non200HttpStatusCounts:{"429":1,"200":7,"bad":9},
+   recoveredNon200HttpStatusCounts:{"503":2,"200":1}};
+ const result=summarizeRuntimeResult("SOURCE",raw);
+ assert.equal(result.status,"SOURCE_RECEIPT_VERIFIED");
+ assert.equal(result.providerCalls,1);
+ assert.equal(result.databaseWrites,2);
+ assert.deepEqual(result.outcomes,{SUCCESS:2});
+ assert.deepEqual(result.non200HttpStatusCounts,{"429":1});
+ assert.deepEqual(result.recoveredNon200HttpStatusCounts,{"503":2});
+ for(const sensitive of ["flightId","requestId","error","body"])assert.equal(Object.hasOwn(result,sensitive),false);
+ assert.equal(JSON.stringify(result).includes("SECRET"),false);
+ assert.equal(Object.isFrozen(result),true);
+});
+
+test("C009/S040: sanitized terminal report retains only boolean protected-admission hold evidence",()=>{
+ const held=summarizeRuntimeResult("PRIMARY_RETENTION",{
+  status:"LANE_STOPPED",executionAdmissionHold:true,secret:"private",
+  executionAdmissionReason:"provider secret",privateFlightId:"leg:SECRET"
+ });
+ assert.equal(held.executionAdmissionHold,true);
+ assert.equal(Object.hasOwn(held,"executionAdmissionReason"),false);
+ assert.equal(JSON.stringify(held).includes("SECRET"),false);
+ for(const value of ["true",1,{},null]){
+  const malformed=summarizeRuntimeResult("PRIMARY_RETENTION",{status:"LANE_STOPPED",executionAdmissionHold:value});
+  assert.equal(Object.hasOwn(malformed,"executionAdmissionHold"),false);
+ }
+});
+
+test("UV022 unknown or malformed outcome is never reported as success",()=>{
+ for(const raw of [null,undefined,{}, {status:"OK\nprivate"}, {status:""}, {status:42}]){
+  assert.equal(summarizeRuntimeResult("PRE",raw).status,"UNVERIFIED_RESULT");
+ }
+ assert.throws(()=>summarizeRuntimeResult("UNREVIEWED_PAID_LANE",{status:"OK"}),/UV022_RUNTIME_REPORT_LANE/);
+});
+
+test("UV022 missing lane configuration never creates an implicit paid scheduler",()=>{
+ const controller=new AbortController();
+ const result=assembleProductionRuntime({signal:controller.signal});
+ assert.deepEqual(Object.keys(result.lanes),[]);
+ assert.equal(result.releaseReady,false);
+ assert.equal(result.configuredCore,0);
+ assert.equal(result.coreExpected,8);
+ assert.deepEqual(Object.keys(result.readiness),[...runtimeLaneNames]);
+ assert.ok(Object.values(result.readiness).every(s=>s==="NOT_CONNECTED"));
+});
+
+test("PRE_REVIEW is accepted by the existing supervisor and a failing review does not block retention",async()=>{
+ const {runCollectorLanes}=await import("../server/collection/worker.mjs");
+ const controller=new AbortController();
+ let retained=0,reviewed=0;
+ const result=await runCollectorLanes({
+  signal:controller.signal,
+  lanes:{
+   PRE_REVIEW:{intervalMs:10,tick:async()=>{reviewed++;throw Error("fixture review failure")}},
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{retained++;controller.abort();return {status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}}}
+  },
+  wait:async()=>{}
+ });
+ assert.equal(reviewed,1);
+ assert.equal(retained,1);
+ assert.equal(result.PRE_REVIEW.status,"LANE_FAILED_RECONCILIATION_REQUIRED");
+ assert.equal(result.PRIMARY_RETENTION.status,"LANE_STOPPED");
+});
+
+test("SOURCE uncertainty stops new groups but a known no-replay refusal preserves independent opportunities",async()=>{
+ const {collectionTick}=await import("../server/collection/worker.mjs");
+ for(const status of ["PERSISTENCE_UNCERTAIN_NO_REPLAY","OUTCOME_ACK_UNKNOWN_NO_REPLAY","HOLD_NO_REPLAY"]){
+  const calls=[];
+  const result=await collectionTick({
+   readDueOriginals:async()=>[{opportunityId:"a"},{opportunityId:"b"}],
+   runOriginalOnce:async row=>{calls.push(row.opportunityId);return {status:row.opportunityId==="a"?status:"VERIFIED"}}
+  },{limit:2,parallelism:1,signal:new AbortController().signal});
+  assert.deepEqual(calls,status==="HOLD_NO_REPLAY"?["a","b"]:["a"]);
+  assert.equal(result.status,status==="HOLD_NO_REPLAY"?"COLLECTION_TICK_COMPLETE":"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ }
+});
+
+test("F026/F048: PREPARE report preserves bounded enrollment missingness, not private identities",()=>{
+ const result=summarizeRuntimeResult("PREPARE",{
+  status:"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",selected:4,processed:2,
+  newlyRegistered:1,alreadyRegistered:1,rejected:1,memberHeld:1,
+  conflictingMembers:1,duplicate:1,acknowledgedInCurrentScan:1,
+  deferred:0,uncertain:1,flightInstanceId:"leg:SECRET",packetSha256:"f".repeat(64),
+  originalBody:Buffer.from("sensitive"),responseHash:"a".repeat(64)
+ });
+ assert.equal(result.status,"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD");
+ for(const [name,value] of Object.entries({selected:4,processed:2,newlyRegistered:1,alreadyRegistered:1,rejected:1,memberHeld:1,conflictingMembers:1,duplicate:1,acknowledgedInCurrentScan:1,deferred:0}))assert.equal(result[name],value);
+ for(const name of ["flightInstanceId","packetSha256","originalBody","responseHash"])assert.equal(Object.hasOwn(result,name),false);
+ assert.equal(JSON.stringify(result).includes("SECRET"),false);
+ const malformed=summarizeRuntimeResult("PREPARE",{
+  status:"ENROLLMENT_TICK_PARTIAL_REVIEW_HOLD",
+  memberHeld:-1,conflictingMembers:1.5,duplicate:Infinity,acknowledgedInCurrentScan:"4"
+ });
+ for(const name of ["memberHeld","conflictingMembers","duplicate","acknowledgedInCurrentScan"])assert.equal(Object.hasOwn(malformed,name),false);
+});
+
+test("F026/F048/S019: signed roster failures are visible independently of successful PRE queue counts",async()=>{
+ const {workerReceiptConcern}=await import("../server/collection/worker.mjs");
+ const r=summarizeRuntimeResult("PRE",{status:"PRE_TICK_COMPLETE",verified:1,rosterRejected:2,rosterHeldShards:1,rosterConflictingMembers:1,rosterHeldDomains:1,rosterElapsedOrExpired:5,rosterDeferredShards:3,rosterDeferredMembers:9,selection:{packetSha256:"SECRET"}});
+ assert.equal(r.verified,1);assert.equal(r.rosterRejected,2);assert.equal(r.rosterHeldShards,1);assert.equal(r.rosterConflictingMembers,1);assert.equal(r.rosterHeldDomains,1);
+ assert.equal(r.rosterElapsedOrExpired,5);assert.equal(r.rosterDeferredShards,3);assert.equal(r.rosterDeferredMembers,9);
+ assert.equal(workerReceiptConcern(r),true);assert.equal(Object.hasOwn(r,"selection"),false);
+ assert.equal(workerReceiptConcern({status:"PRE_TICK_COMPLETE",rosterDeferredMembers:9,rosterElapsedOrExpired:5}),false);
+});

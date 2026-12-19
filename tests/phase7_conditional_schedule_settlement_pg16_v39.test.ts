@@ -382,8 +382,8 @@ active("V0116 actual PostgreSQL16 original storage contract",()=>{
      return new Proxy(c,{get(target,key){
       if(key==="query")return async(sql:string,...args:unknown[])=>{
        const result=await Reflect.apply(target.query,target,[sql,...args]);
-       if(sql.startsWith("SELECT clock_timestamp() AS db_clock,")&&++calls===atCall){
-        return {...result,rows:result.rows.map((r:Record<string,unknown>)=>({...r,db_clock:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)}))};
+       if(sql.startsWith("SELECT clock_timestamp() AS at,")&&++calls===atCall){
+        return {...result,rows:result.rows.map((r:Record<string,unknown>)=>({...r,at:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)}))};
        }
        return result;
       };

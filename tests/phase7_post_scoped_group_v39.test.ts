@@ -5,6 +5,7 @@ import * as scopedModule from "../server/lib/disruption/phase7PostScopedGroup_v3
 import * as reviewModule from "../server/lib/disruption/phase7SignedPostReview_v39";
 import * as recoveryModule from "../server/lib/disruption/phase7CommittedPostRecovery_v39";
 import * as durableModule from "../server/lib/disruption/phase7DurableDerivedBundleCandidate_v39";
+import * as uv022Packet from "../server/collection/packet.mjs";
 import {createPhase7SignedPostConsumer} from "../server/lib/disruption/phase7SignedPostConsumer_v39";
 import {consumeCommittedPhase7Post} from "../server/lib/disruption/phase7PostPreservationBridge_v39";
 import {buildPhase7DerivedReleasePacket} from "../server/lib/disruption/phase7DerivedReleaseWriter_v39";
@@ -191,7 +192,7 @@ describe("F042 Phase7 native POST — independently elapsed groups cannot erase 
   const counts=new Map<string,number>(),groups=new Map([["1",randomUUID()],["2",randomUUID()]]);
   const env={P6_PHASE7_POST_PRESERVATION_POLICY_SHA256:h("policy"),P6_PHASE7_POST_CONTRACT_SHA256:hashPhase7DurableCandidate(contract),P6_PHASE7_POST_PROFILE_SHA256:hashPhase7DurableCandidate(profile),V39_P5_MANIFEST_SHA256:anchor.manifestSha256,V39_P5_RIGHTS_SHA256:anchor.rightsSha256};
   const transport={preflight:vi.fn().mockResolvedValue({providerCalls:0,writeAuthority:false,independentReviewerAvailable:true,recoveryReceiptCustodyAvailable:true}),readExactReview:vi.fn().mockResolvedValue({fixture:true}),readOrRecordExactRecoveryReceipt:vi.fn(),readExactRecoveryReceipt:vi.fn()};
-  const deps={env,contract,profile,scopedReader:{},bundleWriter:{},bundleReader:{},scopedReaderRole:"phase7_scoped_reader_fixture",bundleWriterRole:"phase7_bundle_writer_fixture",bundleReaderRole:"phase7_bundle_reader_fixture",transport} as any;
+  const deps={env,contract,profile,scopedReader:{},bundleWriter:{},bundleReader:{},scopedReaderRole:"phase7_scoped_reader_fixture",bundleWriterRole:"phase7_bundle_writer_prod20261120",bundleReaderRole:"phase7_bundle_reader_prod20261120",transport} as any;
   vi.spyOn(reviewModule,"readPhase7PostReviewerPublicKey").mockReturnValue({} as any);
   vi.spyOn(scopedModule,"preflightPhase7PostScopedReader").mockResolvedValue("2027-02-02T12:00:00.000Z");
   vi.spyOn(durableModule,"preflightPhase7DurableBundleActors").mockResolvedValue(undefined as any);
@@ -204,8 +205,9 @@ describe("F042 Phase7 native POST — independently elapsed groups cannot erase 
    }
    return {fragments:[{groupId:groups.get(a.snapshotId),packet:{rows:[{horizon:"T-6h"}]}}],observedAtUtc:"2027-02-02T12:00:00.000Z"} as any;
   });
-  vi.spyOn(reviewModule,"verifyPhase7SignedPostSettlement").mockImplementation(i=>({scope:{evidence:{}},reviewSha256:h(i.anchor.snapshotId),bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true}} as any));
-  const persist=vi.spyOn(durableModule,"persistOrReconcileReviewedPhase7Bundle").mockResolvedValue({status:"DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK"} as any);
+  vi.spyOn(reviewModule,"verifyPhase7SignedPostSettlement").mockImplementation(i=>({scope:{evidence:{}},reviewSha256:h(i.anchor.snapshotId),bundle:{fixtureGroup:i.anchor.snapshotId},approval:{fixture:true},validUntilUtc:"2027-02-02T19:00:00.000Z"} as any));
+  const validate=vi.spyOn(durableModule,"validateDurableDerivedBundle").mockImplementation((_contract,bundle)=>bundle as any);
+  const persist=vi.spyOn(uv022Packet,"persistProtectedReviewedSettlement").mockResolvedValue({independentlyReadBack:true} as any);
   try{
    const c=createPhase7SignedPostConsumer(deps);await c.preflight(scope.packet);
    if(mode==="shared"){await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("SHARED_READER_FAILURE");expect(persist).not.toHaveBeenCalled();}
@@ -214,7 +216,7 @@ describe("F042 Phase7 native POST — independently elapsed groups cannot erase 
     // The strict bridge must still refuse complete acceptance. It may not
     // convert the held peer to an ambiguity or retry the original POST.
     await expect(consumeCommittedPhase7Post(c,scope,audit)).rejects.toThrow("INCOMPLETE_DURABLE_READBACK_NO_REPLAY");
-    expect(persist).toHaveBeenCalledTimes(1);expect(persist.mock.calls[0][3]).toEqual({fixtureGroup:"2"});
+    expect(persist).toHaveBeenCalledTimes(1);expect(persist.mock.calls[0][0]).toMatchObject({candidate:{fixtureGroup:"2"},authorityExpiresAtUtc:"2027-02-02T19:00:00.000Z"});expect(validate).toHaveBeenCalledTimes(1);
    }
   }finally{vi.restoreAllMocks();}
  });

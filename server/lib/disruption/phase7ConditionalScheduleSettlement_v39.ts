@@ -2,12 +2,13 @@
  * existing immutable bundle store, opaque PRE row/group IDs, restricted
  * writer/readback actors and research expiry. No source mapping is stored. */
 import {createHash} from "node:crypto";
+import {persistProtectedConditionalSettlement} from "../../collection/packet.mjs";
 import type {Pool} from "pg";
 import {createPhase7DerivedReleasePacket,serializePhase7DerivedReleasePacket,type Phase7DerivedReleasePacket} from "./phase6DerivedTrainingReleasePacket_v39";
 import type {Phase7DerivedReleaseContract} from "./phase6DerivedTrainingReleaseContract_v39";
 import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTransformation_v39";
 import {P7_NO_VERIFIED_LABEL,type Phase7StoredPreFragment} from "./phase7FinalGroupAssembly_v39";
-import {hashPhase7DurableCandidate as hash,serializePhase7DurableCandidate,assertPhase7DerivedStorageActor} from "./phase7DurableDerivedBundleCandidate_v39";
+import {hashPhase7DurableCandidate as hash,serializePhase7DurableCandidate} from "./phase7DurableDerivedBundleCandidate_v39";
 import {readPhase7ConditionalT6ScopedGroup} from "./phase7PostScopedGroup_v39";
 import type {P6ConditionalPostReviewEnvelope} from "./phase6ConditionalScheduleReceiptProducer_v39";
 import {readP6ConditionalSchedulePolicy,verifyP6ConditionalCommittedSchedulePair,conditionalScheduleReceiptSha256,conditionalScheduleClock,type P6ConditionalScheduleReceiptTrust,type P6ConditionalSchedulePolicy} from "./phase6ConditionalScheduleReceipts_v39";
@@ -206,55 +207,16 @@ export function validateP7StandaloneT6ConditionalBundle(contract:Phase7DerivedRe
 }
 type ActualIssue=P6ConditionalPostReviewEnvelope;
 type Stored=ReturnType<typeof validateP7ConditionalScheduleBundle>&{approvalSha256:string};
-async function readExact(reader:Pick<Pool,"connect">,v:Stored,absent:boolean,notBeforeMs:number){
- const c=await reader.connect();let rollback=false,discard=false;
- try{
-  await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
-  const started=await assertPhase7DerivedStorageActor(c,"phase7_bundle_reader_prod20261120",true,v.researchExpiryUtc);
-  if(started.getTime()<notBeforeMs)hold("COMPLETED_CLOCK_REGRESSION");
-  const q=await c.query("SELECT bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes FROM "+TABLE+" WHERE packet_id=$1",[v.packetId]);
-  let result:"EXACT"|"ABSENT";
-  if(q.rowCount===0&&absent)result="ABSENT";
-  else if(q.rowCount===1&&q.rows.length===1&&q.rows[0].bundle_sha256===v.bundleSha256&&q.rows[0].approval_sha256===v.approvalSha256&&q.rows[0].row_count===v.rowCount&&
-   new Date(q.rows[0].research_expiry_utc).toISOString()===v.researchExpiryUtc&&Buffer.isBuffer(q.rows[0].payload_bytes)&&q.rows[0].payload_bytes.equals(Buffer.from(v.bytes)))result="EXACT";
-  else return hold("INDEPENDENT_READBACK_CONFLICT");
-  const completed=await assertPhase7DerivedStorageActor(c,"phase7_bundle_reader_prod20261120",true,v.researchExpiryUtc);
-  if(completed.getTime()<started.getTime())hold("COMPLETED_CLOCK_REGRESSION");
-  rollback=true;try{await c.query("ROLLBACK")}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED")}
-  return {state:result,observedAtUtc:completed.toISOString()};
- }finally{try{if(!rollback){try{await c.query("ROLLBACK")}catch{discard=true;hold("ROLLBACK_UNACKNOWLEDGED")}}}finally{c.release(discard)}}
-}
-/** Both conditional lanes have the same durable transaction contract.
- * Distinct signed observations and approval digests stay with their callers.
- * One independently checked INSERT, no replay after uncertain acknowledgement. */
-async function persistConditionalSettlement(writer:Pick<Pool,"connect">,reader:Pick<Pool,"connect">,v:Stored,expiry:string,groupClockUtc:string,rollbackFailure:string){
- let insertAttempts=0,insertSucceeded=false,commit=false,ack=false;
- const result=(reused:boolean,observedAtUtc:string)=>({reused,observedAtUtc,
-  databaseWrites:insertSucceeded&&commit?1:0,insertAttempts,commitAcknowledged:ack,independentlyReadBack:true});
- const prior=await readExact(reader,v,true,at(groupClockUtc));if(prior.state==="EXACT")return result(true,prior.observedAtUtc);
- let latestClockMs=at(prior.observedAtUtc);
- const c=await writer.connect();let discard=false,error:unknown,failed=false;
- try{
-  await c.query("BEGIN");await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'");
-  const clock=await assertPhase7DerivedStorageActor(c,"phase7_bundle_writer_prod20261120",false,expiry);
-  if(clock.getTime()<latestClockMs)hold("COMPLETED_CLOCK_REGRESSION");
-  latestClockMs=clock.getTime();
-  insertAttempts++;
-  const q=await c.query("INSERT INTO "+TABLE+"(packet_id,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes) VALUES($1,$2,$3,$4,$5,$6)",[v.packetId,v.bundleSha256,v.approvalSha256,v.rowCount,v.researchExpiryUtc,Buffer.from(v.bytes)]);
-  if(q.rowCount!==1)hold("INSERT_COUNT");
-  insertSucceeded=true;
-  const beforeCommit=await assertPhase7DerivedStorageActor(c,"phase7_bundle_writer_prod20261120",false,expiry);
-  if(beforeCommit.getTime()<latestClockMs)hold("COMPLETED_CLOCK_REGRESSION");
-  latestClockMs=beforeCommit.getTime();
-  commit=true;await c.query("COMMIT");ack=true;
- }catch(e){failed=true;error=e}
- finally{
-  try{if(!commit){try{await c.query("ROLLBACK")}catch{discard=true;failed=true;error=Error(rollbackFailure)}}}
-  finally{c.release(discard||commit&&!ack);}
- }
- if(failed){try{const read=await readExact(reader,v,false,latestClockMs);if(read.state==="EXACT")return result(true,read.observedAtUtc)}catch{/* one independent read only; never replay */}throw error}
- if(!ack)hold("UNKNOWN_COMMIT_NO_REPLAY");
- const final=await readExact(reader,v,false,latestClockMs);return result(false,final.observedAtUtc);
+// Existing signed receipt verification and approval digests remain above
+// this boundary. Both protected consumers now use the UV022 storage engine.
+async function persistConditionalSettlement(writer:Pick<Pool,"connect">,reader:Pick<Pool,"connect">,contract:Phase7DerivedReleaseContract,v:Stored,expiry:string,groupClockUtc:string,rollbackFailure:string){
+ const controller=new AbortController(),stop=()=>controller.abort();
+ process.once("SIGINT",stop);process.once("SIGTERM",stop);
+ try{return await persistProtectedConditionalSettlement({writer,reader,contract,candidate:v,authorityExpiresAtUtc:expiry,observedAtUtc:groupClockUtc,signal:controller.signal});}
+ catch(e){
+  if((e as Error)?.message==="UV022_PACKET_B_BUNDLE_ROLLBACK_UNKNOWN_NO_REPLAY")throw Error(rollbackFailure);
+  throw e;
+ }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);}
 }
 /** Actual producer-to-commit path. Ambiguous COMMIT receives one independent
  * readback; an absent/unreadable/conflicting result never retries INSERT. */
@@ -286,7 +248,7 @@ export async function settleP7ActualConditionalSchedule(input:{trust:P6Condition
  const v={...validated,approvalSha256};
  const expiry=new Date(Math.min(at(pre.observation.sourceExpiresUtc),at(post.observation.sourceExpiresUtc),at(p.pairPolicy.expiresUtc),at(post.observation.reviewedAtUtc)+120000,
   at(post.observation.sourceAvailableUtc)+600000,at(p.researchExpiryUtc))).toISOString();
- const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,v,expiry,group.observedAtUtc,"HOLD_P7_CONDITIONAL_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");
+ const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,input.contract,v,expiry,group.observedAtUtc,"HOLD_P7_CONDITIONAL_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");
  return {status:reused?"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY":"CONDITIONAL_DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK",
   retainedRows:v.rowCount,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,providerCalls:0,...receipt};
 }
@@ -330,7 +292,7 @@ export async function settleP7StandaloneT6ConditionalSchedule(input:{trust:P6Sta
  const v={bytes,bundleSha256,packetId,rowCount,researchExpiryUtc,approvalSha256};
  const expiry=new Date(Math.min(at(pre.observation.sourceExpiresUtc),at(post.observation.sourceExpiresUtc),at(policy.pairPolicy.expiresUtc),
   at(post.observation.reviewedAtUtc)+120000,at(post.observation.sourceAvailableUtc)+600000,at(policy.researchExpiryUtc))).toISOString();
- const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,v,expiry,actual.observedDbClockUtc,"HOLD_P7_STANDALONE_T6_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");
+ const {reused,...receipt}=await persistConditionalSettlement(input.bundleWriter,input.bundleReader,input.contract,v,expiry,actual.observedDbClockUtc,"HOLD_P7_STANDALONE_T6_SETTLEMENT_ROLLBACK_UNACKNOWLEDGED");
  return {status:reused?"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY":"STANDALONE_T6_BUNDLE_DURABLE_INDEPENDENT_READBACK",
   retainedRows:v.rowCount,conditionalObserved:1,physicalObserved:0,sourceMappingPersisted:false,trainingPublicationAuthorized:false,providerCalls:0,...receipt};
 }

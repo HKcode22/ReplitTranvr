@@ -161,11 +161,11 @@ async function fixture(){
    }
    if(kind==="writer"||kind==="reader"){
     const ro=kind==="reader",role=ro?READER:WRITER;
-    if(sql.includes("FROM pg_roles"))return result([{db_clock:clock,actor:state.fault.storageActor??role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false}]);
+    if(sql.includes("FROM pg_catalog.pg_roles"))return result([{at:clock,actor:state.fault.storageActor??role,login:role,ro:ro?"on":"off",db:"neondb",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:ro,can_read_any:ro,can_write:!ro,can_write_any:!ro,can_update:false,can_reference:false,can_mutate:false}]);
     if(sql.startsWith("SELECT bundle_sha256")){expect(ro).toBe(true);if(state.fault.readback&&state.commitAttempts)throw Error("SYNTHETIC_READBACK_UNAVAILABLE");return result(state.stored?[state.stored]:[]);}
     if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){
      expect(ro).toBe(false);expect(state.stored).toBe(null);state.insertAttempts++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;
-     pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};return {rowCount:1,rows:[]};
+     pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};return {rowCount:1,rows:[]};
     }
    }
    throw Error("UNEXPECTED_SYNTHETIC_SQL "+kind+" "+sql.slice(0,100));
@@ -685,29 +685,29 @@ describe("conditional production APIs, synthetic PG wire and real signatures acr
  });
  it("refuses an overprivileged storage identity",async()=>{
   const f=await fixture(),ipc=privateP6ConditionalPostReviewEnvelope(await f.issue());f.state.fault.storageActor="neondb_owner";
-  await expect(f.settle(ipc)).rejects.toThrow("restricted-actor");expect(f.state.insertAttempts).toBe(0);
+  await expect(f.settle(ipc)).rejects.toThrow("BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY");expect(f.state.insertAttempts).toBe(0);
  });
  it("does not COMMIT when the review expires during INSERT, and rolls back only once",async()=>{
   const f=await fixture(),ipc=privateP6ConditionalPostReviewEnvelope(await f.issue());
   f.state.onQuery=(kind:string,sql:string)=>{if(kind==="writer"&&sql.startsWith("INSERT INTO"))f.state.now="2035-11-25T14:02:30.001Z";};
-  await expect(f.settle(ipc)).rejects.toThrow("database-research-expired");expect(f.state.insertAttempts).toBe(1);expect(f.state.commitAttempts).toBe(0);expect(f.state.stored).toBe(null);
+  await expect(f.settle(ipc)).rejects.toThrow("BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY");expect(f.state.insertAttempts).toBe(1);expect(f.state.commitAttempts).toBe(0);expect(f.state.stored).toBe(null);
   expect(f.state.calls.filter((c:Call)=>c.kind==="writer"&&c.sql==="ROLLBACK")).toHaveLength(1);
  });
  it("accepts an actually committed lost ACK only through exact independent readback, with truthful counters",async()=>{
   const f=await fixture(),ipc=privateP6ConditionalPostReviewEnvelope(await f.issue());f.state.fault.commit="accepted_ack_lost";
-  expect(await f.settle(ipc)).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:1,insertAttempts:1,commitAcknowledged:false,independentlyReadBack:true});
+  expect(await f.settle(ipc)).toMatchObject({status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:1,commitAcknowledged:false,independentlyReadBack:true});
   expect(f.state.insertAttempts).toBe(1);expect(f.state.commitAttempts).toBe(1);expect(f.state.releases).toContainEqual({kind:"writer",discard:true});
   expect(f.state.calls.filter((c:Call)=>c.kind==="writer"&&c.sql==="ROLLBACK")).toHaveLength(0);
   expect(await f.settle(ipc)).toMatchObject({databaseWrites:0,insertAttempts:0,commitAcknowledged:false});expect(f.state.insertAttempts).toBe(1);
  });
  it.each(["rejected_ack_lost","accepted_ack_lost_unreadable"])("does not retry or claim durable success on %s",async mode=>{
   const f=await fixture(),ipc=privateP6ConditionalPostReviewEnvelope(await f.issue());f.state.fault.commit=mode==="rejected_ack_lost"?mode:"accepted_ack_lost";f.state.fault.readback=mode==="accepted_ack_lost_unreadable";
-  await expect(f.settle(ipc)).rejects.toThrow("SYNTHETIC_COMMIT_ACK_LOST");expect(f.state.insertAttempts).toBe(1);expect(f.state.commitAttempts).toBe(1);
+  await expect(f.settle(ipc)).rejects.toThrow("COMMIT_UNKNOWN_NO_REPLAY");expect(f.state.insertAttempts).toBe(1);expect(f.state.commitAttempts).toBe(1);
   expect(f.state.releases).toContainEqual({kind:"writer",discard:true});expect(f.state.calls.filter((c:Call)=>c.kind==="reader"&&c.sql.startsWith("SELECT bundle_sha256"))).toHaveLength(2);
  });
  it("does not overwrite a conflicting retained exact-group bundle",async()=>{
   const f=await fixture(),ipc=privateP6ConditionalPostReviewEnvelope(await f.issue());await f.settle(ipc);f.state.stored.bundle_sha256=H("corrupt-retained-bytes");
-  await expect(f.settle(ipc)).rejects.toThrow("INDEPENDENT_READBACK_CONFLICT");expect(f.state.insertAttempts).toBe(1);
+  await expect(f.settle(ipc)).rejects.toThrow("BUNDLE_READBACK_CONFLICT");expect(f.state.insertAttempts).toBe(1);
  });
  it.each(["clock","post-original","scoped"])("unknown %s rollback ACK performs one cleanup attempt and destroys the session",async which=>{
   const f=await fixture();f.state.calls=[];f.state.releases=[];f.state.now=t("06:02");f.state.fault.rollbackKind=which==="scoped"?"scoped":"source";

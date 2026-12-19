@@ -340,7 +340,7 @@ describe("Phase5 independent V0087 queue lease watchdog (NO provider)",()=>{
     };
     const pool={connect:vi.fn(async()=>client),end:vi.fn(async()=>{})};
     watchdogMocks.makePool.mockReturnValueOnce(pool);
-    const env={...current(),V39_PHASE6_PROCESS_ARMED:"0"};
+    const env={...released(),V39_PHASE6_PROCESS_ARMED:"0"};
     const result=runP5CdGithubLeaseWatchdogMain(env);
     if(outcome==="success")await expect(result).resolves.toMatchObject({status:"EMPTY_OR_SAFE_RECOVERY",providerCalls:0,claims:0,unknownWriteAutomaticallyRetried:false});
     else await expect(result).rejects.toThrow(outcome==="permission_denied"?"V0092_OR_RESTRICTED_QUEUE_REAPER_NOT_COMMISSIONED":"synthetic reaper acknowledgement lost");

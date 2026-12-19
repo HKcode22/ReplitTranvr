@@ -84,12 +84,12 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
  it("stored paid SOURCE cannot bypass native PRE readiness; actor-only uses no provider",()=>{
   const b=job(PRIVATE);
   const gate=b.slice(b.indexOf("Reject unfinished release BEFORE"),b.indexOf("Admission for real actor preflight ONLY"));
-  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
-  expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');
-  const ready=b.indexOf("Validate native PRE publication readiness BEFORE SOURCE");
+  expect(gate).toContain("ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET");
+  expect(gate).not.toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
+  const ready=b.indexOf("Validate native PRE publication readiness before PRE work (NONPAID)");
   expect(ready).toBeGreaterThan(b.indexOf("Preflight independent PRE publisher role"));
-  expect(ready).toBeLessThan(b.indexOf("Authenticate real private PG16 signed index"));
-  const step=b.slice(ready,b.indexOf("Authenticate real private PG16 signed index"));
+  expect(ready).toBeGreaterThan(b.indexOf("Authenticate real private PG16 signed index"));
+  const step=b.slice(ready,b.indexOf("\n      - name:",ready));
   expect(step).toContain("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER");
   expect(step).toContain(" --preflight");
   expect(step).not.toContain("secrets.AERODATABOX_API_KEY");

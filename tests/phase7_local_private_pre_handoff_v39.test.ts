@@ -222,8 +222,8 @@ it("T083 SOURCE local actor cleanup requires successful dependency installation,
  const y=readFileSync(".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","utf8");
  const s=y.slice(y.indexOf("  exact-private-source-existing-one-get-child:"));
  expect(s).toContain("id: pre_actor_dependencies");
- const dependencies=s.indexOf("id: pre_actor_dependencies"),lane=s.indexOf("name: Preflight independent PRE lane role"),readiness=s.indexOf("name: Validate native PRE publication readiness BEFORE SOURCE"),paid=s.indexOf("name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child"),cleanup=s.indexOf("name: Stop private PRE role processes");
- expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);expect(cleanup).toBeGreaterThan(paid);
+ const dependencies=s.indexOf("id: pre_actor_dependencies"),lane=s.indexOf("name: Preflight independent PRE lane role"),readiness=s.indexOf("name: Validate native PRE publication readiness before PRE work (NONPAID)"),paid=s.indexOf("name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child"),cleanup=s.indexOf("name: Stop private PRE role processes");
+ expect(dependencies).toBeGreaterThan(0);expect(paid).toBeGreaterThan(dependencies);expect(lane).toBeGreaterThan(paid);expect(readiness).toBeGreaterThan(lane);expect(cleanup).toBeGreaterThan(readiness);
  expect(s.slice(cleanup)).toContain("always() && steps.pre_actor_dependencies.outcome == 'success'");
  expect(s.slice(paid,paid+500)).toContain("success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'");
 });

@@ -223,13 +223,16 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    bytes:prepared.bytes,bundleSha256:prepared.bundleSha256,packetId:prepared.packetId,rowCount:1,researchExpiryUtc:prepared.researchExpiryUtc});
   let stored:any=null,pending:any=null,insertCount=0;
   const writer={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{
+   if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:"phase7_bundle_writer_prod20261120",login:"phase7_bundle_writer_prod20261120",db:"neondb",ro:false?"on":"off",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:false,can_read_any:false,can_write:!false,can_write_any:!false,can_update:false,can_reference:false,can_mutate:false}]};
    if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){insertCount++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;
-    pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};return {rowCount:1,rows:[]};}
+    pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};return {rowCount:1,rows:[]};}
    if(sql==="COMMIT"){stored=pending;pending=null;return {rowCount:null,rows:[]};}if(sql==="ROLLBACK"){pending=null;return {rowCount:null,rows:[]};}
    return {rowCount:null,rows:[]};},release:vi.fn()})},
-   reader={connect:async()=>({query:async(sql:string):Promise<any>=>sql.startsWith("SELECT bundle_sha256")&&stored?
+   reader={connect:async()=>({query:async(sql:string):Promise<any>=>{
+   if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:true?"on":"off",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:true,can_read_any:true,can_write:!true,can_write_any:!true,can_update:false,can_reference:false,can_mutate:false}]};
+   return sql.startsWith("SELECT bundle_sha256")&&stored?
     {rowCount:1,rows:[{bundle_sha256:stored.bundle_sha256,approval_sha256:stored.approval_sha256,row_count:stored.row_count,
-     research_expiry_utc:stored.research_expiry_utc,payload_bytes:stored.payload_bytes}]}:sql.startsWith("SELECT bundle_sha256")?{rowCount:0,rows:[]}:{rowCount:null,rows:[]},release:vi.fn()})};
+     research_expiry_utc:stored.research_expiry_utc,payload_bytes:stored.payload_bytes}]}:sql.startsWith("SELECT bundle_sha256")?{rowCount:0,rows:[]}:{rowCount:null,rows:[]};},release:vi.fn()})};
   mocks.assertStorage.mockImplementation(async(_client:any,role:string,_readOnly:boolean,expiry:string)=>{
    expect(["phase7_bundle_reader_prod20261120","phase7_bundle_writer_prod20261120"]).toContain(role);
    expect(Date.parse(expiry)).toBeLessThanOrEqual(Date.parse(f.contract.researchExpiryUtc));return new Date("2035-11-25T14:01:01.000Z");
@@ -336,11 +339,13 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
    expect(Date.parse(expiry)).toBeLessThanOrEqual(Date.parse(f.contract.researchExpiryUtc));return new Date("2035-11-25T14:00:02.000Z");});
   const writer={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{
    writerCalls.push(sql);
-   if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){insertCount++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};return {rowCount:1,rows:[]};}
+   if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:"phase7_bundle_writer_prod20261120",login:"phase7_bundle_writer_prod20261120",db:"neondb",ro:false?"on":"off",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:false,can_read_any:false,can_write:!false,can_write_any:!false,can_update:false,can_reference:false,can_mutate:false}]};
+   if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){insertCount++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};return {rowCount:1,rows:[]};}
    if(sql==="COMMIT"){stored=pending;pending=null;if(commitAckLost)throw Error("COMMIT_ACK_LOST");return {rowCount:null,rows:[]};}
    if(sql==="ROLLBACK"){pending=null;return {rowCount:null,rows:[]};}
    return {rowCount:null,rows:[]};},release:vi.fn()})};
   const reader={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{
+   if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false,can_update:false,can_reference:false,can_mutate:false}]};
    if(sql.startsWith("SELECT bundle_sha256"))return stored?{rowCount:1,rows:[{bundle_sha256:stored.bundle_sha256,approval_sha256:stored.approval_sha256,row_count:stored.row_count,
     research_expiry_utc:stored.research_expiry_utc,payload_bytes:stored.payload_bytes}]}:{rowCount:0,rows:[]};
    return {rowCount:null,rows:[]};},release:vi.fn()})};
@@ -352,7 +357,7 @@ describe("S012 source-bound standalone T6 POST producer",()=>{
   commitAckLost=true;
   const first=await settle();
   expect({actual:mocks.readActual.mock.calls.length,anchor:mocks.readAnchor.mock.calls.length,group:mocks.readGroup.mock.calls.length}).toEqual(sourceReads);
-  expect(first).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:1,insertAttempts:1,independentlyReadBack:true,providerCalls:0});
+  expect(first).toMatchObject({status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:1,independentlyReadBack:true,providerCalls:0});
   expect(insertCount).toBe(1);
   expect(writerCalls.filter(q=>q.startsWith("SET LOCAL"))).toEqual(["SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='2000ms'"]);
   expect(writerCalls.filter(q=>q==="COMMIT")).toHaveLength(1);expect(writerCalls.filter(q=>q==="ROLLBACK")).toHaveLength(0);

@@ -4,6 +4,8 @@
  * no unattended launch until separately reviewed Phase6 STOP gates open.
  */
 import {Client,Pool} from "pg";
+import {isIndependentPreflightOnlyHold,isIndependentSourceFenceBusyHold} from "../server/collection/pre-queue.mjs";
+import {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";
 import {requireP5CdGithubCurrentPrivatePreScope,requireP5CdGithubPreRelease} from "../server/lib/disruption/phase5CdGithubPreReleaseGate_v39";
 import {assertP6CurrentPrivatePreMode,withP6AuthenticatedCurrentPrivateRoster,readP6UnchangedCurrentPreRoster,withP6CurrentPreDedicatedReader} from "../server/lib/disruption/phase6CurrentPrivatePreScope_v39.mjs";
 import {sameP6NeonDatabaseEndpoint} from "../server/lib/disruption/phase6SameNeonEndpoint_v39";
@@ -93,9 +95,10 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
  observeStage("WORKER_POOL_SETUP");
  const base=new Pool({connectionString:env.P5_V39_PRE_DATABASE_URL,max:8,connectionTimeoutMillis:8000,
   idleTimeoutMillis:2000,statement_timeout:15000,application_name:"phase6_bounded_current_later_pre"});
- let stopped=false,isolatedAbortLanes=0,lookaheadDeferredLanes=0;
+ let stopped=false,isolatedAbortLanes=0,lookaheadDeferredLanes=0,preflightOnlyHeldLanes=0,preflightHeldPacketObservations=0,sourceFenceBusyLanes=0,unresolvedTaskHold=false;
  const proofRoutingPacketObservations={rosterPackets:0,routedPackets:0,elapsedPackets:0,deferredPackets:0};
  const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));
+ const originalWaves=createOriginalWaveCoordinator();
  const failureCounts:Record<string,number>=Object.create(null);
  const pre=makeP5Stage28DedicatedRolePool(base,{group:"pre",reviewedDedicatedLogin:"phase5_p30_pre_login_20261107",
   forbiddenApplicationLogin:"phase5_runtime_application_login"});
@@ -158,9 +161,12 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
        routingClock=nextClock;
        if(stopped)hold("PEER_LANE_STOPPED");
       }
-      const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,
+       const z=await originalWaves.withSourceOriginals([...packets.values()].map(x=>x.permit),async()=>{
+        if(stopped)hold("PEER_LANE_STOPPED");
+        return runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,
        currentRosterObservedDbClockUtc:routingClock},{
-       owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});
+        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});
+       });
       // Preserve confirmed prior tick counts if a later DB read or peer
       // STOP causes this lane's microburst to reject.
       confirmed[i].claimed+=z.claimed;confirmed[i].verified+=z.verified;confirmed[i].ticks++;
@@ -174,9 +180,12 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
        const key=task.failureCategory??"UNKNOWN_TASK_STAGE:UNCLASSIFIED_REDACTED";
        failureCounts[key]=(failureCounts[key]??0)+1;
       }
+      preflightHeldPacketObservations+=z.preflightHeld??0;
       if(z.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY"){
-       if(canContinueIndependentLaterPreLanes(z))isolatedAbortLanes++;
-       else stopped=true;
+       if(isIndependentPreflightOnlyHold(z))preflightOnlyHeldLanes++;
+       else if(isIndependentSourceFenceBusyHold(z))sourceFenceBusyLanes++;
+       else if(canContinueIndependentLaterPreLanes(z)){unresolvedTaskHold=true;isolatedAbortLanes++;}
+       else {unresolvedTaskHold=true;stopped=true;}
       }
       return z;
      });
@@ -185,7 +194,7 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
    }catch(e){
     stopped=true;
     const diagnostic=classifyP6CurrentPreFailure("SIGNED_WORKER_EXECUTION",e);
-    const key="LANE_EXECUTION:"+diagnostic.category;
+    unresolvedTaskHold=true;const key="LANE_EXECUTION:"+diagnostic.category;
     failureCounts[key]=(failureCounts[key]??0)+1;
     throw e;
    }
@@ -198,10 +207,11 @@ export async function runP6CurrentPrivateLaterPre(env:NodeJS.ProcessEnv,phase7Pr
   return {status:held?"HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_LATER_PRE_COMPLETE",
    lanes:planned.rosters.length,claimed,verified,held,skipped,incompleteLanes,
    failureCategoryCounts:failureCounts,isolatedAbortLanes,lookaheadDeferredLanes,proofRoutingPacketObservations,
+   preflightOnlyHeldLanes,preflightHeldPacketObservations,sourceFenceBusyLanes,
    // A resolved HOLD report may contain WRITE_STARTED_UNKNOWN or a reaped
    // quarantine, not just a rejected lane. Count only verified evidence and
    // keep this uncertainty explicit, as in the current T24 worker.
-   aggregateCountsMayExcludeUnknownCommits:held>0,phase6PaidGoGrantedByWorker:false,deferredDays:planned.deferredDays,
+   aggregateCountsMayExcludeUnknownCommits:held>0&&unresolvedTaskHold,phase6PaidGoGrantedByWorker:false,deferredDays:planned.deferredDays,
    deferredShards:planned.deferredShards,providerCalls:0,phase6PaidGo:false};
  }finally{
   // Keep the original failure stage if a worker throws; cleanup must not

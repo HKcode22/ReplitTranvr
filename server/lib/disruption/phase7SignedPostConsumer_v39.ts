@@ -9,7 +9,8 @@ import type {Phase7ReviewedTransformationProfile} from "./phase7ReviewedSourceTr
 import type {Phase7StoredPreFragment} from "./phase7FinalGroupAssembly_v39";
 import {readPhase7PostScopedGroupIfLive,preflightPhase7PostScopedReader} from "./phase7PostScopedGroup_v39";
 import {verifyPhase7SignedPostSettlement,readPhase7PostReviewerPublicKey} from "./phase7SignedPostReview_v39";
-import {hashPhase7DurableCandidate,persistOrReconcileReviewedPhase7Bundle,preflightPhase7DurableBundleActors} from "./phase7DurableDerivedBundleCandidate_v39";
+import {persistProtectedReviewedSettlement} from "../../collection/packet.mjs";
+import {hashPhase7DurableCandidate,validateDurableDerivedBundle,preflightPhase7DurableBundleActors} from "./phase7DurableDerivedBundleCandidate_v39";
 import {phase7AuditedPreservationGroups,type Phase7PostConsumer} from "./phase7PostPreservationBridge_v39";
 import {requirePhase7RecoveryReceiptBeforeSettlement,type Phase7RecoveryReceiptCustodyPort} from "./phase7CommittedPostRecovery_v39";
 const hold=(s:string):never=>{throw Error("HOLD_P7_SIGNED_POST_CONSUMER_"+s);};
@@ -28,6 +29,7 @@ export function createPhase7SignedPostConsumer(d:Deps):Phase7PostConsumer{
  const policySha256=d.env.P6_PHASE7_POST_PRESERVATION_POLICY_SHA256!;
  const roles=[d.scopedReaderRole,d.bundleWriterRole,d.bundleReaderRole];
  if(new Set(roles).size!==3||roles.some(r=>!/^phase7_[a-z0-9_]{8,55}$/.test(r))||
+  d.bundleWriterRole!=="phase7_bundle_writer_prod20261120"||d.bundleReaderRole!=="phase7_bundle_reader_prod20261120"||
   new Set([d.scopedReader,d.bundleWriter,d.bundleReader]).size!==3||
   hashPhase7DurableCandidate(d.contract)!==d.env.P6_PHASE7_POST_CONTRACT_SHA256||
   hashPhase7DurableCandidate(d.profile)!==d.env.P6_PHASE7_POST_PROFILE_SHA256||
@@ -102,8 +104,14 @@ export function createPhase7SignedPostConsumer(d:Deps):Phase7PostConsumer{
     if(hashPhase7DurableCandidate(fresh.fragments)!==item.fragmentsSha256)hold("GROUP_CHANGED_BEFORE_SETTLEMENT");
     const v=verifyPhase7SignedPostSettlement({env:d.env,wire:item.wire,committed:c,anchor:item.anchor,fragments:fresh.fragments,contract:d.contract,profile:d.profile,observedDbClockUtc:fresh.observedAtUtc});
     if(v.reviewSha256!==item.verified.reviewSha256||hashPhase7DurableCandidate(v.bundle)!==hashPhase7DurableCandidate(item.verified.bundle))hold("EXACT_REVIEW_CHANGED");
-    const r=await persistOrReconcileReviewedPhase7Bundle(d.bundleWriter,d.bundleReader,d.contract,v.bundle,v.approval,{writerRole:d.bundleWriterRole,readerRole:d.bundleReaderRole},new Date(fresh.observedAtUtc));
-    if(!["DERIVED_BUNDLE_DURABLE_INDEPENDENT_READBACK","DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY"].includes(r.status))hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");
+    const candidate=validateDurableDerivedBundle(d.contract,v.bundle,v.approval,new Date(fresh.observedAtUtc));
+    const controller=new AbortController(),stop=()=>controller.abort();
+    process.once("SIGINT",stop);process.once("SIGTERM",stop);
+    try{
+     const r=await persistProtectedReviewedSettlement({writer:d.bundleWriter,reader:d.bundleReader,contract:d.contract,candidate,
+      authorityExpiresAtUtc:v.validUntilUtc,observedAtUtc:fresh.observedAtUtc,signal:controller.signal});
+     if(!r.independentlyReadBack)hold("UNKNOWN_GROUP_COMMIT_NO_REPLAY");
+    }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);}
     verifiedGroupCount++;
    }
    if(verifiedGroupCount+heldGroupCount!==byLeg.size)hold("GROUP_DENOMINATOR");

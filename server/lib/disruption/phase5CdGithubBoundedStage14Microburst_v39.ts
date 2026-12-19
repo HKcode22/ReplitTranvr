@@ -5,11 +5,13 @@
  * per-flight SERIALIZABLE writer. No alternate PRE writer/queue, bulk SQL,
  * optimistic success, paid provider, source request or invented flight.
  * Default one two-task tick. Higher max 2..4 ticks ONLY after separate signed
- * Phase6 burst approval; stop on HOLD/unknown-commit without a retry.
+ * Phase6 burst approval; stop on unknown commit without retry. A local
+ * preclaim proof hold does not veto another fully verified two-task tick.
  */
 import {
  requireP5CdGithubPreRelease
 } from "./phase5CdGithubPreReleaseGate_v39";
+import {isIndependentPreflightOnlyHold,isIndependentSourceFenceBusyHold} from "../../collection/pre-queue.mjs";
 import type {
  P5CdTickReport,P5CdTickRecord
 } from "./phase5CdGithubBoundedPreTick_v39";
@@ -61,6 +63,8 @@ function validateTick(x:P5CdTickReport){
     !Number.isSafeInteger(x.claimed)||x.claimed<0||x.claimed>2||
     !Number.isSafeInteger(x.verified)||x.verified<0||
     x.verified>x.claimed||
+    (x.preflightHeld!==undefined&&(!Number.isSafeInteger(x.preflightHeld)||x.preflightHeld<0||x.preflightHeld>96||
+     (x.preflightHeld>0&&x.status!=="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY")))||
     !Array.isArray(x.results)||x.results.length!==x.claimed||
     !Array.isArray(x.reaped)||x.reaped.length>64||
     x.providerCalls!==0||x.paidProviderCalls!==0||
@@ -87,8 +91,9 @@ function validateTick(x:P5CdTickReport){
 }
 /**
  * Each invocation of runOne is the unchanged Stage14 V0092 claim + exact
- * original writer + fresh post-commit readback. Returning HOLD or throwing
- * immediately prevents any new invocation. Do not retry UNKNOWN commits.
+ * original writer + fresh post-commit readback. Unknown writes or shared
+ * HOLD stop immediately. Only a positively known preclaim member hold
+ * with two independently verified peers permits another original tick.
  */
 export async function runP5CdGithubStage14Microburst(
  env:NodeJS.ProcessEnv,
@@ -123,8 +128,14 @@ export async function runP5CdGithubStage14Microburst(
   reaped.push(...report.reaped);
   if(report.status==="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY"){
    status=report.status;
-   stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";
-   break;
+   // The native current roster tick excluded the exact unsigned members
+   // before any claim. Full verified capacity means other due members
+   // may remain. Reuse the next already-approved tick; do not replay
+   // either the held member or a verified task. Keep the aggregate HOLD.
+   if(!isIndependentPreflightOnlyHold(report)&&!(report.claimed===2&&report.verified>0&&isIndependentSourceFenceBusyHold(report))){
+    stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";
+    break;
+   }
   }
   if(report.claimed<2){
    stoppedFor="SIGNED_ROSTER_DRAINED";

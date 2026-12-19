@@ -7,6 +7,7 @@
  * path; the default stays empty without opt-in. Neither the time selector
  * nor a signed packet alone proves source rights or model readiness.
  */
+import {selectLatestPreObservation} from "../../collection/pre.mjs";
 import type {PreFeatureInput}
  from "./preSnapshotBuilder_v3";
 
@@ -139,20 +140,11 @@ export function selectP5AmendmentEAsOfFeaturesOffline(req:P5EAsOfRequest):{
     "NOT_AVAILABLE_BY_ISSUE"));
    continue;
   }
-  const newestAt=eligible[0].availableAtUtc;
-  const newest=eligible.filter(x=>x.availableAtUtc===newestAt);
-  // Never resolve two equal-time contradictory originals by array order.
-  const keys=new Set(newest.map(x=>
-   JSON.stringify([x.value,x.source,x.sourceRecordId])));
-  if(keys.size!==1){
-   decisions.push(no(field,"AMBIGUOUS_LATEST_SOURCE"));
-   continue;
-  }
-  const selected=newest[0];
-  if(selected.value===null){
-   decisions.push(no(field,"SOURCE_VALUE_MISSING"));
-   continue;
-  }
+  const picked=selectLatestPreObservation(eligible.map(row=>({
+   ...row,sourceVersion:row.sourceRecordId,at:stamp(row.availableAtUtc!)
+  })));
+  if(!picked.selected){decisions.push(no(field,picked.reason!));continue;}
+  const selected=picked.selected;
   decisions.push({
    field,value:selected.value,source:selected.source,
    sourceRecordId:selected.sourceRecordId,

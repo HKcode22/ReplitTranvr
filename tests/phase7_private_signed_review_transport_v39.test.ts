@@ -373,7 +373,8 @@ active("real private custody signed-review transport",()=>{
       publishP7PrivateSignedReviewOnce({client,reader,trust,selector,wire:original}):
       publishP7PreEvidenceBatchOnce({client,reader,trust,items:[{selector,wire:original}]});
      const expected=fault==="COMMIT"?"UNKNOWN_COMMIT_READ_ONLY_RECONCILE":fault==="ROLLBACK"?"PUBLISH_ROLLBACK_UNACKNOWLEDGED":"CI_BEGIN_ACK_LOST";
-     await expect(attempt(guarded)).rejects.toThrow(expected);
+     if(fault==="COMMIT")await expect(attempt(guarded)).resolves.toMatchObject({commitAcknowledged:false,providerCalls:0});
+     else await expect(attempt(guarded)).rejects.toThrow(expected);
      expect(commands.filter(sql=>sql==="ROLLBACK")).toHaveLength(1);
      const n=async()=>(await reader.query("SELECT count(*)::int n FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[p7ReviewPath(selector)])).rows[0].n;
      expect(await n()).toBe(fault==="COMMIT"?1:0);
@@ -389,6 +390,40 @@ active("real private custody signed-review transport",()=>{
      }
     }
    }
+   // A lost writer acknowledgement alone is never accepted. If the real
+   // independent reader cannot establish exact custody, retain UNKNOWN.
+   const selector={...f.a,scopeSha256:h("unknown with unavailable independent readback")};
+   const original=wire({...f.prePayload,permitSha256:selector.scopeSha256},pre);
+   let inserts=0,reads=0;
+   const lostAck=new Proxy(publisher,{get(target,k){
+    if(k==="query")return async(sql:string,...args:unknown[])=>{
+     if(sql.startsWith("INSERT INTO"))inserts++;
+     const result=await Reflect.apply(target.query,target,[sql,...args]);
+     if(sql==="COMMIT")throw Error("CI_COMMIT_ACK_LOST");
+     return result;
+    };
+    const value=Reflect.get(target,k);return typeof value==="function"?value.bind(target):value;
+   }});
+   const unavailable={query:async()=>{reads++;throw Error("CI_INDEPENDENT_READER_UNAVAILABLE");}};
+   await expect(publishP7PrivateSignedReviewOnce({client:lostAck,reader:unavailable,trust,selector,wire:original})).rejects.toThrow("UNKNOWN_COMMIT_READ_ONLY_RECONCILE");
+   expect(inserts).toBe(1);expect(reads).toBeGreaterThan(0);
+   expect((await readP7PrivateSignedReviews(reader,trust,[selector])).get(selector.scopeSha256)).toEqual(original);
+   await expect(publishP7PrivateSignedReviewOnce({client:publisher,reader,trust,selector,wire:original})).rejects.toThrow("ALREADY_PRESENT_READ_ONLY_RECONCILE");
+   // A caller mutating its wire while BEGIN is in flight cannot change
+   // which exact independently signed bytes the publisher preserves.
+   const mutableSelector={...f.a,scopeSha256:h("immutable caller publication")};
+   const mutable=wire({...f.prePayload,permitSha256:mutableSelector.scopeSha256},pre);
+   const exact=structuredClone(mutable),replacement=wire({...f.prePayload,permitSha256:mutableSelector.scopeSha256},post);
+   const mutating=new Proxy(publisher,{get(target,k){
+    if(k==="query")return async(sql:string,...args:unknown[])=>{
+     const result=await Reflect.apply(target.query,target,[sql,...args]);
+     if(sql.startsWith("BEGIN "))Object.assign(mutable,replacement);
+     return result;
+    };
+    const value=Reflect.get(target,k);return typeof value==="function"?value.bind(target):value;
+   }});
+   await expect(publishP7PrivateSignedReviewOnce({client:mutating,reader,trust,selector:mutableSelector,wire:mutable})).resolves.toMatchObject({commitAcknowledged:true});
+   expect((await readP7PrivateSignedReviews(reader,trust,[mutableSelector])).get(mutableSelector.scopeSha256)).toEqual(exact);
    console.log("F007_F048_REAL_PG16_CUSTODY_WRITE_ACK_NO_REPLAY_PASS");
    // Direct restricted INSERT must not smuggle source-shaped values into the
    // short operational kind even when bypassing the JS publisher completely.

@@ -56,6 +56,7 @@ const P7SCOPED=process.env.V39_P5B_CONDITIONAL_POST_WITNESS_CI==="1"?"phase7_pos
 import {readPhase7PostScopedGroup,readPhase7ConditionalT6ScopedGroup} from "../server/lib/disruption/phase7PostScopedGroup_v39";
 import {
  persistP5V0079SingleBoundFlightPre,
+ P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,
  type P5Stage14SingleFlightPrePermit
 } from "../server/lib/disruption/phase5V0079SingleBoundFlightPreWriter_v39";
 import {persistPreSnapshot,type PreSnapshot}
@@ -70,7 +71,7 @@ const CONDITIONAL_QUEUE=process.env.V39_P5B_CONDITIONAL_QUEUE_CI==="1";
 const manifest=P7||CONDITIONAL_QUEUE?sha("synthetic stage14 manifest"):h("a"),query=P7?sha("synthetic stage14 query"):h("b"),reservation=h("c"),
  rights=P7||CONDITIONAL_QUEUE?sha("synthetic stage14 rights"):h("d"),response=h("e"),contract=h("f");
 const qid="c23e4567-e89b-42d3-a456-426614174013";
-const FLIGHTS=32;
+const FLIGHTS=63;
 const RECEIPT=process.env.V39_P5_CD_STAGE14_RECEIPT_DISPOSABLE==="1";
 const SCOPED=process.env.V39_P5_CD_STAGE14_SCOPED_DISPOSABLE==="1";
 const LEGACY_ROLE="phase5_cd_legacy_ciuser01";
@@ -237,7 +238,7 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
   await admin.query("GRANT INSERT ON clean.flight_snapshots TO "+ROLE);
   if(CONDITIONAL_QUEUE)await admin.query("GRANT SELECT ON clean.phase5_t24_postcommit_witness_v39 TO "+ROLE);
   await admin.query("GRANT USAGE ON SEQUENCE clean.flight_snapshots_id_seq TO "+ROLE);
-  writer=new Pool({connectionString:LOGIN_URL,max:10});
+  writer=new Pool({connectionString:LOGIN_URL,max:16});
   if(P7){
    // Synthetic prospective profile only, NOT an actual field rights approval.
    // The existing source, native route selector and actual Stage14 transaction
@@ -855,6 +856,97 @@ active("Phase5 C+D actual Stage14 source-bound parallel PRE on disposable PG16",
    [permit.flightInstanceId])).rows[0];
   expect(no.n).toBe(1);
  });
+ // Use the other 31 original source-bound fixture flights, not duplicate
+ // horizon rows or fabricated writer results. Each wave has distinct IDs.
+ // The fixture's owner-side V0087 claim/ACK is intentional: the actual
+ // Stage14 transaction and Packet B readback still use the restricted actors.
+ (P7&&!CONDITIONAL_QUEUE&&!SCOPED&&!RECEIPT?it:it.skip)("C+D/S008/S024 real Stage14 overlapping-cutoff lane probe 1/2/4/8/16",async()=>{
+  if(!p7)throw Error("STAGE14_LANE_PROBE_PACKET_B_REQUIRED");
+  const preservation=p7;
+  const ids=Array.from({length:31},(_,i)=>"leg:ci:cd:"+String(i+2).padStart(3,"0"));
+  for(const id of ids)await admin.query(
+   "INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '30 minutes')",
+   [manifest,id,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),sha("uv022-lane-"+id),qid,response,rights]);
+  const results=[];
+  let verifiedTotal=0,abortedTotal=0;
+  for(const lanes of [1,2,4,8,16]){
+   const start=performance.now(),owner="ci-uv022-lanes-"+lanes;
+   const claims=(await admin.query("SELECT * FROM clean.phase5_cd_claim_due_v39($1,$2,120)",[owner,lanes])).rows;
+   expect(claims).toHaveLength(lanes);
+   for(const t of claims)expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[t.task_id,t.lease_owner,t.lease_generation])).rows[0].ok).toBe(true);
+   // All writes start together. Keep ACK updates outside concurrent
+   // SERIALIZABLE writers to avoid adding a fixture-only source of SSI.
+   const settled=await Promise.allSettled(claims.map(async t=>{
+    const began=performance.now();
+    const saved=await persistP5V0079SingleBoundFlightPre(writer,{...permit,flightInstanceId:t.flight_instance_id},{
+     realV0088QueueFenceCi:{taskId:String(t.task_id),owner:t.lease_owner,generation:String(t.lease_generation),packetSha256:t.packet_sha256},
+     amendmentENativeRouteBoundCi:true,phase7PrePreservation:preservation
+    });
+    expect(saved).toMatchObject({flightPreCommittedBeforeOwnCutoff:true,postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:true,providerCalls:0});
+    return {saved,ms:performance.now()-began};
+   }));
+   const samples:number[]=[],margins:number[]=[];let verified=0,serializationAborts=0,identityLockAborts=0;
+   for(const [i,out] of settled.entries()){
+    const t=claims[i];
+    if(out.status==="rejected"){
+     if(out.reason instanceof P5Stage14ConfirmedPrecommitSerializationAbort||out.reason instanceof P5Stage14ConfirmedCommitSerializationAbort)serializationAborts++;
+     else if(out.reason instanceof P5Stage14ConfirmedIdentityLockAbort)identityLockAborts++;
+     else throw out.reason;
+     // Known rollback is not a successful PRE or permission to replay.
+     const absent=(await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[t.flight_instance_id])).rows[0];
+     expect(absent.n).toBe(0);
+     continue;
+    }
+    const {saved,ms}=out.value;
+    const ack=(await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[t.task_id,t.lease_owner,t.lease_generation,saved.committedSnapshotId,sha(JSON.stringify(saved))])).rows[0];
+    expect(ack.ok).toBe(true);
+    samples.push(ms);margins.push(cutoffMs-Date.parse(saved.postCommitDbClockAtUtc));verified++;
+   }
+   samples.sort((a,b)=>a-b);
+   const percentile=(p:number)=>samples.length?Math.round(samples[Math.ceil(samples.length*p)-1]*100)/100:null;
+   const elapsedMs=Math.round((performance.now()-start)*100)/100;
+   const aborted=serializationAborts+identityLockAborts;
+   expect(verified+aborted).toBe(lanes);expect(margins.every(x=>x>0)).toBe(true);
+   verifiedTotal+=verified;abortedTotal+=aborted;
+   results.push({lanes,attempted:lanes,verified,serializationAborts,identityLockAborts,elapsedMs,commitReadbackP95Ms:percentile(.95),commitReadbackP99Ms:percentile(.99),minimumCutoffMarginMs:margins.length?Math.min(...margins):null});
+  }
+  const counts=(await admin.query("SELECT count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int AS verified,count(*) FILTER (WHERE state='WRITE_STARTED_UNKNOWN')::int AS held FROM clean.phase5_cd_pre_task_v39 WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0];
+  expect(counts).toEqual({verified:verifiedTotal,held:abortedTotal});
+  expect(verifiedTotal).toBeGreaterThan(0);
+  expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+  expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+  console.log("UV022_REAL_STAGE14_LANE_PROBE "+JSON.stringify({syntheticOriginal:true,productionCapacityApproved:false,attempted:31,verified:verifiedTotal,held:abortedTotal,results}));
+  // One original FIDS query, 31 NEW operating-flight identities. The
+  // alternate reviewed scheduler uses one admitted flight from this
+  // original at a time, without an automatic retry of the prior 40001.
+  const siblings=Array.from({length:31},(_,i)=>"leg:ci:cd:"+String(i+33).padStart(3,"0"));
+  for(const id of siblings)await admin.query(
+   "INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '30 minutes')",
+   [manifest,id,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),sha("uv022-ordered-"+id),qid,response,rights]);
+  const elapsed=[];
+  for(let i=0;i<siblings.length;i++){
+   const next=(await admin.query("SELECT * FROM clean.phase5_cd_claim_due_v39($1,1,120)",["ci-uv022-ordered"])).rows;
+   expect(next).toHaveLength(1);
+   const t=next[0];
+   expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[t.task_id,t.lease_owner,t.lease_generation])).rows[0].ok).toBe(true);
+   const started=performance.now();
+   const saved=await persistP5V0079SingleBoundFlightPre(writer,{...permit,flightInstanceId:t.flight_instance_id},{
+    realV0088QueueFenceCi:{taskId:String(t.task_id),owner:t.lease_owner,generation:String(t.lease_generation),packetSha256:t.packet_sha256},
+    amendmentENativeRouteBoundCi:true,phase7PrePreservation:preservation
+   });
+   expect(saved).toMatchObject({flightPreCommittedBeforeOwnCutoff:true,postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:true,providerCalls:0});
+   const ack=(await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[t.task_id,t.lease_owner,t.lease_generation,saved.committedSnapshotId,sha(JSON.stringify(saved))])).rows[0];
+   expect(ack.ok).toBe(true);
+   elapsed.push(performance.now()-started);
+  }
+  const counts2=(await admin.query("SELECT count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int AS verified,count(*) FILTER (WHERE state='WRITE_STARTED_UNKNOWN')::int AS held FROM clean.phase5_cd_pre_task_v39 WHERE flight_instance_id=ANY($1::text[])",[siblings])).rows[0];
+  expect(counts2).toEqual({verified:31,held:0});
+  expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=ANY($1::text[])",[siblings])).rows[0].n).toBe(31);
+  expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[siblings])).rows[0].n).toBe(31);
+  elapsed.sort((a,b)=>a-b);
+  const percentile=p=>Math.round(elapsed[Math.ceil(elapsed.length*p)-1]*100)/100;
+  console.log("UV022_REAL_STAGE14_SOURCE_AWARE_NO_RETRY "+JSON.stringify({oneSyntheticOriginal:true,attempted:31,verified:counts2.verified,held:counts2.held,writerCommitReadbackP95Ms:percentile(.95),writerCommitReadbackP99Ms:percentile(.99),productionCapacityApproved:false}));
+ },90000);
  // Preserve the four original cases. T161 adds an actual restricted Day8
  // commit so day8/cohort7 SQL is not certified by a mocked database.
  (CONDITIONAL_QUEUE?it:it.skip).each([["T-6h",false,1],["T-90m",false,1],["T-6h",true,1],["T-90m",true,1],["T-6h",true,8]] as const)("T070/T129/T161 conditional %s witnessed=%s day=%s exact registry to committed queue PRE",async (horizon,witnessed,runDayIndex)=>{
