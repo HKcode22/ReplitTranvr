@@ -3,6 +3,7 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Actual six-head 2024 BTS experiment — candid negative accuracy report](reports/BTS_2024_FAMILY_MODEL_FIRST_RUN.md)** — four real source months, 120k sample, six fitted models; all underperform constant Brier, no live promotion.
 - **[New actual six-head, three-family BTS training implementation](docs/FAMILY_MODEL_RESEARCH.md)** — independent cancellation / conditional severity / material-event research models; bounded official four-month run, no key or production promotion.
 - **[CRITICAL: repair diverged local pilot without discarding commits](docs/LOCAL_DIVERGENCE_RECOVERY.md)** — bootstrap remote guarded sync even though outdated local script fails.
 - **[Read-only prospective clock and horizon audit](docs/PROSPECTIVE_HORIZON_CAPTURE.md)** — true capture density, zero unverified-source T-minus claims.
