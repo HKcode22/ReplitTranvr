@@ -176,3 +176,6 @@ Before consuming the May/June sample in real CI, replaced an O(n²) repeated pre
 
 ### C29 CI preflight syntax repair
 First temporal runner 50479128176 failed in Python compile preflight (after 98/98 Node tests passed) because the review-counter initializer used invalid multiple assignments `count=0,caught=0,expected=0.`. Replaced with correct scalar assignments before any data evaluation. This failure is a program syntax issue, not a negative model or external-source result; subsequent exact-head CI required.
+
+### C29 external transfer CI source-export failure and repair
+Run **50479251398** passed all 98 Node regressions and actual May/June 2024 official source download, but failed before source parsing at `files.map(basename)`: JavaScript Array.map passed the numeric element index to Node's optional `basename(path,suffix)`, so Node rejected suffix=0. Replaced with `files.map(p=>basename(p))`. It is a code-call contract error, **not** a failed temporal scientific comparison; no April protected data or production model were touched.

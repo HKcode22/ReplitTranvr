@@ -8,7 +8,7 @@ import {loadPublicCsv} from '../server/ml/model.mjs';
 import {exportFamilyDevelopmentRow} from './export-family-cohort.mjs';
 import {FAMILY_NAMES} from '../server/ml/family-training.mjs';
 const [out,...files]=process.argv.slice(2);
-if(!out||files.length!==2||files.map(basename).join(',')!=='bts_2024_05.csv,bts_2024_06.csv')
+if(!out||files.length!==2||files.map(p=>basename(p)).join(',')!=='bts_2024_05.csv,bts_2024_06.csv')
  throw Error('Usage: export-family-transfer.mjs OUT bts_2024_05.csv bts_2024_06.csv');
 const {rows,audit,sources}=await loadPublicCsv(files,{
  selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',sampleFraction:0.25,
