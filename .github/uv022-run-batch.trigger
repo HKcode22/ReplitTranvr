@@ -22,3 +22,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 Phase6B NOAA observed HTTP outcomes: 8ec92233eb1d0dd5fa515c687040e3a6667de1a6
 
 2026-12-18 Phase6B multi-lane SOURCE transport STOP, PRE reference, POST lost ACK: 88bdbcf870889634d54b16aea64c544938497bb4
+
+2026-12-18 Phase6B exact PRE/POST lost ACK recovery, worker regression repaired: 61ee01510f76473a2267be6fb42557a3ff3d4fdb
