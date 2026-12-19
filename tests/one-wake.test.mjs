@@ -689,3 +689,26 @@ test("I290/T287: bounded supervisor preserves unpublished scientific work and co
  assert.equal(out.lanes.POST_REVIEW.unresolvedSelections,1);assert.equal(out.lanes.POST_REVIEW.unstartedPublications,1);
  assert.equal(settled,1);
 });
+
+// Phase 6B exact paid SOURCE child is authorized for one signed original.
+// The generic multi-page source planner is an unadopted engineering option,
+// not permission to widen the historical GitHub child to a due-query scan.
+test("I338/T335: protected original-one-SOURCE owner refuses all SOURCE paging selections",()=>{
+ const code="f".repeat(40);
+ const original={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+  GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",
+  GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
+  GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50781234567",GITHUB_SHA:code,
+  ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+ assert.equal(protectedOneWakeHostApproved(original,code,{prepare:{}}),true);
+ for(const selected of [{source:{}},{source:{pagesPerWake:1}},
+  {source:{pagesPerWake:3}},{source:{pagesPerWake:3},prepare:{}},
+  {source:{pagesPerWake:3},pre:{}}]){
+  assert.equal(protectedOneWakeHostApproved(original,code,selected),false,
+   "a source child cannot claim a broader paid physical scan");
+ }
+ const research={...original,GITHUB_WORKFLOW_REF:
+  "HKcode22/ReplitTranvr/.github/workflows/phase6-stored-post-recovery-no-provider.yml@refs/heads/main",
+  GITHUB_EVENT_NAME:"workflow_dispatch"};
+ assert.equal(protectedOneWakeHostApproved(research,code,{source:{pagesPerWake:3}}),false);
+});
