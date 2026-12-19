@@ -5,7 +5,16 @@ on:
     branches: [pilot]
     paths:
       - '.github/workflows/pilot-family-training.yml'
-      # Only executable scientific experiment changes (not doc-only commits) rerun BTS.
+      # Rerun this bounded PUBLIC four-month experiment only when scientific
+      # input/label, training, quantile or evaluation code actually changes.
+      # Documentation/checkpoint-only pushes never redownload BTS.
+      - 'server/ml/model.mjs'
+      - 'server/ml/schedule-tokens.mjs'
+      - 'server/ml/family-training.mjs'
+      - 'server/ml/rate-baseline.mjs'
+      - 'server/ml/monthly-benchmark.mjs'
+      - 'server/ml/operated-quantiles.mjs'
+      - 'scripts/train-family-research.mjs'
 permissions:
   contents: read
 jobs:
@@ -24,6 +33,9 @@ jobs:
           node --check server/ml/family-training.mjs
           node --check server/ml/review-budget.mjs
           node --check server/ml/rate-baseline.mjs
+          node --check server/ml/schedule-tokens.mjs
+          node --check server/ml/monthly-benchmark.mjs
+          node --check server/ml/operated-quantiles.mjs
           node --check scripts/score-family-research.mjs
       - name: Download FOUR official BTS months only — no API key or full 34-month rerun
         run: |
@@ -42,6 +54,8 @@ jobs:
             --sample 0.25 --max-rows 120000 \
             --train-through 2024-02-29 --validation-through 2024-03-31 \
             --calibration-start 2024-02-01 \
+            --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --feature-variant BASELINE_9 \
             pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
             pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
             > pilot-artifacts-family-summary.json
@@ -51,6 +65,9 @@ jobs:
             const r=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/family-report.json","utf8"));
             const m=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/family-models.json","utf8"));
             if(r.cohort.holdout.outcomes!=="SEALED"||m.holdoutEvaluated!==false ||
+               r.cohort.sourceSelectionMode!=="SCHEDULE_ONLY_ALL_OUTCOMES"||
+               r.cohort.sampledBeforeOutcomeAvailability!==true||
+               r.featureVariant!=="BASELINE_9"||
                Object.keys(r.targets).length!==6 || Object.keys(m.fitted).length!==6 ||
                !r.cohort.train||!r.cohort.calibration||!r.cohort.comparison||
                m.calibrationStart!=="2024-02-01"||m.customerReady!==false)process.exit(1);
@@ -59,11 +76,31 @@ jobs:
                 &&Number.isFinite(v.trainOnlyConstant.brier)
                 &&Number.isFinite(v.trainOnlySmoothedScheduleRate?.brier)
                 &&v.trainOnlySmoothedScheduleRate.comparedOn===v.comparedOn
-                &&v.trainOnlySmoothedScheduleRate.holdoutEvaluated===false))process.exit(2);
+                &&v.trainOnlySmoothedScheduleRate.holdoutEvaluated===false
+                &&v.matchedDevelopmentMonths?.cohortRows===v.comparedOn
+                &&v.matchedDevelopmentMonths?.uniqueFlightIdentities===v.comparedOn
+                &&v.matchedDevelopmentMonths.holdoutEvaluated!==true
+                &&v.matchedDevelopmentMonths.months.reduce((n,x)=>n+x.rows,0)===v.comparedOn
+                &&v.matchedDevelopmentMonths.customerReady===false))process.exit(2);
               console.log(key+" n="+v.comparedOn+" Brier="+v.model.brier+
                 " constant="+v.trainOnlyConstant.brier+
                 " trainOnlySmoothedRate="+v.trainOnlySmoothedScheduleRate.brier);
             }
+            const q=r.operatedDelayQuantileDevelopment;
+            const qModel=m.operatedDelayQuantileBaseline;
+            if(q?.schema!=="travnr-pilot-operated-quantile-audit-v1"||
+               q.status!=="HISTORICAL_OPERATED_DELAY_DEVELOPMENT_ONLY"||
+               q.eligibleOperatedRows<1||q.holdoutEvaluated!==false||
+               q.customerReady!==false||q.promotionAllowed!==false||
+               qModel?.trainingOnly!==true||qModel.customerReady!==false||
+               qModel.eligibleOperatedRows<25||
+               !["q10","median","q90"].every(key=>Number.isFinite(q.meanPinballLoss[key])&&
+                 Number.isFinite(q.globalTrainReferencePinballLoss[key])))
+             process.exit(4);
+            console.log("REAL_BTS_TRAIN_ONLY_SEVERITY_QUANTILES_AND_PINBALL_PASS "+
+              JSON.stringify({operatedTrain:qModel.eligibleOperatedRows,operatedValidation:q.eligibleOperatedRows,
+                pinball:q.meanPinballLoss,globalReference:q.globalTrainReferencePinballLoss}));
+            console.log("REAL_BTS_MATCHED_MONTHLY_BRIER_LOGLOSS_6_HEADS_PASS");
             const budgets=r.directMaterialDailyReviewBudget?.fixedBudgetComparisons;
             if(!Array.isArray(budgets)||budgets.length!==3||
                budgets.map(x=>x.budgetFraction).join(",")!=="0.05,0.1,0.2"||
@@ -88,7 +125,9 @@ jobs:
           {
             echo '## Four-month real BTS model training (research only)'
             echo 'Six heads: cancellation; operated >=15/30/60/120; direct cancellation OR operated >=60.'
+            echo 'Schedule-first valid flight identity reservoir, independent of observed outcome availability.'
             echo 'Fit January 2024, calibrate intercept on February, compare March 2024; April 2024 outcomes are SEALED.'
+            echo 'Per-head March matched baseline and operated-only empirical q10/median/q90 pinball audit (NOT quantile regression).'
             echo 'No live T-minus source receipts, no model promotion, no secrets, no published app.'
             echo '### Actual experiment metrics and declared 10% per-day review budget'
             cat pilot-artifacts-family-summary.json

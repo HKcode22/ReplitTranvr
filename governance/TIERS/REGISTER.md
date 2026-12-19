@@ -168,7 +168,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I057 | VERIFIED | BTS pre-read and parsed-stream SHA agreement with BOM/quoted sample passed exact-head CI 50489091272; old source experiments still keep original pins. | T052 C002 F007 |
 | I058 | VERIFIED | Shared normalized nine-token contract for family, smoothed-rate, interactions and portable scoring; exact-head pilot CI 50489508664 PASS. Research only; no model promotion. | T053 C003 F006 |
 | I059 | VERIFIED | Matched six-head monthly Brier/logloss, two train-only references and low-support guards passed corrected exact-head CI 50489696354 (initial 50489638964 floating assertion failure documented). No model promotion. | T054 C003 C004 |
-| I060 | IN_PROGRESS | Training-only conditional operated delay q10/median/q90 empirical reference added with frozen carrier-route/carrier/global support, excluded cancelled/unknown rows, development pinball/coverage and no-promotion flags. Exact-head CI pending; not quantile regression. | T055 C003 C011 |
+| I060 | VERIFIED | Training-only empirical conditional operated q10/median/q90, cancellation/missing exclusion and development pinball implemented, exact-head pilot CI 50489820720 green. No real BTS quantile metrics or prospective claims yet. | T055 C003 C011 |
+| I061 | IN_PROGRESS | Bound 4-month official BTS family training workflow now triggered on scoped science code changes; schedule-first 120k sample avoids outcome availability selection and checks real six-head same-cohort monthly Brier and operated-only pinball with April sealed. Source-backed run and CI pending. | T056 C003 C004 C008 |
 
 ## Tier T
 
@@ -262,7 +263,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T052 | VERIFIED | Exact-head CI 50489091272 passed source fingerprint and strict parser regression; source-backed provenance unchanged from prior training. | I057 C002 |
 | T053 | VERIFIED | Exact-head 50489508664 passed cross-model schedule token contract, route/hourbin and injection regressions; no actual as-of parity. | I058 C003 |
 | T054 | VERIFIED | Fixed IEEE test assertion to 1e-12 and exact-head CI 50489696354 green; first failed run 50489638964 preserved for audit. | I059 C003 |
-| T055 | IN_PROGRESS | Isolated and six-family synthetic tests: nearest-rank q10/median/q90 ordered, cancelled/unknown censoring, train-only fallback, same-row operated-only pinball and sealed holdout invariance. Exact-head CI pending. | I060 C003 |
+| T055 | VERIFIED | Exact-head 50489820720 PASS on conditional-operated quantiles, train-only support fallback, pinball math, reported censoring and holdout invariance; historical outcome labels remain unqualified as T-minus. | I060 C003 |
+| T056 | IN_PROGRESS | Reproducible workflow-scoped official 2024 Jan–Apr BTS model run enforces schedule-first selection, 6 matched monthly metrics, reported conditional operated quantile baseline and sealed April outcomes. Run status/evidence pending. | I061 C003 C008 |
 
 ## Tier C
 
