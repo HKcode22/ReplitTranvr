@@ -348,3 +348,32 @@ test("F026/F048/W065: unsafe independent PRE readback cannot invoke a getter aft
  }
  assert.equal(getters,0);assert.equal(reads,3);assert.equal(writes,3);
 });
+
+test("F026/F048: immutable PRE reference excludes nested source metadata before signing or write",async()=>{
+ const f=ports();let reviews=0,writes=0;
+ const safe={...ref,reviewId:"approved-v1",attempt:0};
+ const accepted=await preserveReviewedPreOnce(safe,{
+  ...f.port,
+  readReviewedPre:async r=>{reviews++;assert.equal(r.reviewId,"approved-v1");
+   assert.equal(r.attempt,0);assert.equal(Object.getPrototypeOf(r),null);
+   assert.equal(Object.isFrozen(r),true);return f.packet},
+  commitReviewedPreOnce:async()=>{writes++;return {status:"COMMITTED",packetId:id}}
+ });
+ assert.equal(accepted.status,"PRE_FRAGMENT_VERIFIED");
+ for(const bad of [
+  {...ref,metadata:{source:"mutable",nested:{flight:"other"}}},
+  {...ref,metadata:["wrong scope"]},
+  {...ref,metadata:()=>true},
+  {...ref,metadata:undefined},
+  {...ref,metadata:-0},
+  {...ref,metadata:Infinity}
+ ]){
+  const result=await preserveReviewedPreOnce(bad,{
+   ...f.port,readReviewedPre:async()=>{reviews++;return f.packet},
+   commitReviewedPreOnce:async()=>{writes++;throw Error("forbidden")}
+  });
+  assert.equal(result.status,"HOLD_REVIEW_SCOPE");
+  assert.equal(result.verified,false);
+ }
+ assert.equal(reviews,1);assert.equal(writes,1);
+});

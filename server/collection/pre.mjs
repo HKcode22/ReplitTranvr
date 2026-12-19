@@ -175,7 +175,18 @@ const snapshotReviewedPreRef=input=>{
   if(keys.length>32||keys.some(k=>typeof k!=="string"||
     !d[k].enumerable||!Object.hasOwn(d[k],"value")||
     ["__proto__","constructor","prototype"].includes(k)))return null;
-  const result=Object.fromEntries(keys.map(k=>[k,d[k].value]));
+  // PRE packet scope is a bounded identity/reference envelope, not a
+  // vehicle for mutable nested source objects or executable capabilities.
+  // Freezing only the outer ref permits another lane to mutate nested
+  // metadata between the restricted review and irreversible writer.
+  const result=Object.create(null);
+  for(const key of keys){
+   const value=d[key].value;
+   if(!(typeof value==="string"&&value.length<=1024||
+    value===null||typeof value==="boolean"||
+    Number.isSafeInteger(value)&&!Object.is(value,-0)))return null;
+   result[key]=value;
+  }
   if(["studyId","opportunityId","memberKey"].some(k=>
     typeof result[k]!=="string"||!result[k]||result[k].length>256)||
     result.packetId!==undefined&&result.packetId!==null&&
