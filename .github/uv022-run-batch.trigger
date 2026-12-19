@@ -112,3 +112,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 Phase 6B preclaim permit descriptor regression 04701072
 
 2026-12-18 Phase 6B staged complete-main integration parity c0499dce
+
+2026-12-18 integration sequence parity regression
