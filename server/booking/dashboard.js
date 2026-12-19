@@ -9,3 +9,17 @@ fetch('/api/private-trips').then(r=>r.ok?r.json():Promise.reject(Error('Private 
   rows.append(tr);
  }
 }).catch(()=>document.getElementById('empty').textContent='Private dashboard read failed.');
+
+const button=document.getElementById('import');
+button.addEventListener('click',async()=>{
+ const file=document.getElementById('eml').files[0],status=document.getElementById('import-status');
+ if(!file){status.textContent='Select an .eml file first.';return;}
+ if(!file.name.toLowerCase().endsWith('.eml')||file.size>524288){status.textContent='Only .eml files up to 512 KiB are supported.';return;}
+ button.disabled=true;status.textContent='Validating and importing the selected message…';
+ try{
+  const res=await fetch('/api/private-import',{method:'POST',headers:{'Content-Type':'message/rfc822','X-Travnr-Local':'1'},body:await file.arrayBuffer()});
+  const data=await res.json();if(!res.ok)throw Error(data.error||'Import refused');
+  status.textContent=data.duplicate?'Already imported. No duplicate created.':'Imported '+data.trip.flights.length+' unverified scheduled legs; no PNR/name/email saved.';
+  window.location.reload();
+ }catch(e){status.textContent=e.message;}finally{button.disabled=false;}
+});
