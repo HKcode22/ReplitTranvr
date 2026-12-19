@@ -30,16 +30,26 @@ export function createOriginalWaveCoordinator(){
    // irreversible Stage14 worker. The owner verifies every source permit.
    const keys=keysOf(permits);
    if(typeof work!=="function")reject();
-   const pending=keys.map(k=>tails.get(k)).filter(Boolean);
-   let settle;
-   const own=new Promise(resolve=>{settle=resolve});
-   for(const key of keys)tails.set(key,own);
+   // Acquire in canonical order. Never reserve other independent source
+   // identities while still awaiting an earlier busy source: doing so
+   // would needlessly block a separate eligible shard whose original
+   // is actually free. Canonical order rules out lock cycles.
+   const owned=[];
    try{
-    await Promise.all(pending);
+    for(const key of keys){
+     const previous=tails.get(key);
+     let settle;
+     const own=new Promise(resolve=>{settle=resolve});
+     tails.set(key,own);
+     owned.push({key,own,settle});
+     if(previous)await previous;
+    }
     return await work();
    }finally{
-    for(const key of keys)if(tails.get(key)===own)tails.delete(key);
-    settle();
+    for(const {key,own,settle} of owned.reverse()){
+     if(tails.get(key)===own)tails.delete(key);
+     settle();
+    }
    }
   }
  });

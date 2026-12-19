@@ -7,3 +7,7 @@
 **Tests:** New original-lanes.test.mjs verifies (1) shared source shards cannot overlap, (2) disjoint originals progress immediately, (3) multi-source overlap cannot deadlock, (4) uncertain commit cannot replay, (5) malformed identity/conflicting original hashes fail before mutation. Exact original-main TS typecheck and CI now exercise the native overlay.
 
 **Limit:** no cross-GitHub-run coordination; no new scheduler, queue, role, DB migration, workload approval or paid GET. The prior original 31-day/f.8 scientific cutoff and Amendment E T6 independence are unchanged. [All 26 remaining workstreams](2026-12-18_PHASE6B_EXECUTION_BOARD.md); [Phase 5B](../CURRENT_GOVERNANCE/PHASE_5B.md), [Phase 6B](../CURRENT_GOVERNANCE/PHASE_6B.md), [C+D](../CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md), Packet A/B and [TIERS](../CURRENT_GOVERNANCE/TIERS/README.md). New candidate exact-head CI pending.
+
+### Independent-source fairness refinement
+
+Within each four-shard process, a signed shard potentially includes several source originals. It must not **reserve** source B while merely waiting for held source A. Use ordered incremental lock acquisition (never a cyclic wait) instead of reserving every source up front. The new unit test starts a blocked A, a waiting A+B shard and an independent B; the independent B must complete before A unblocks. Releasing either a success or an unknown error does not replay work. Original Stage14, SQL clock and no-replay unchanged; full safe cross-process scheduling remains open.

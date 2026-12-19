@@ -45,3 +45,18 @@ test("S014/S019 refuses forged or divergent signed original before executing wor
  }
  assert.equal(writes,0);
 });
+
+test("C+D/S019: a waiting multi-source shard does not reserve an independent free source",async()=>{
+ const wave=createOriginalWaveCoordinator(),events=[];
+ let openBusy,signalBusy;const busy=new Promise(r=>{openBusy=r}),started=new Promise(r=>{signalBusy=r});
+ const first=wave.withSourceOriginals([p(1)],async()=>{events.push("busy");signalBusy();await busy;return 1});
+ await started;
+ const waiting=wave.withSourceOriginals([p(1),p(2)],async()=>{events.push("waiting");return 2});
+ const free=wave.withSourceOriginals([p(2)],async()=>{events.push("free");return 3});
+ let result;
+ try{result=await Promise.race([free,new Promise(resolve=>setTimeout(()=>resolve("TIMEOUT"),1500))]);}
+ finally{openBusy()}
+ assert.equal(result,3,"an independent source cannot be reserved by a blocked multi-source peer");
+ assert.deepEqual(await Promise.all([first,waiting]),[1,2]);
+ assert.deepEqual(events,["busy","free","waiting"]);
+});
