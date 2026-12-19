@@ -600,3 +600,8 @@ The native original Stage14 microburst stopped its entire shard on any `HOLD_UNS
 ### December 18 Pacific — original-main TS2305 and mixed unknown-commit aggregate repaired
 
 [Run #50457563692](https://github.com/HKcode22/ReplitTranvr/actions/runs/50457563692) complete-main job 155689446478 failed original application typecheck with TS2305 because `isIndependentSourceFenceBusyHold` was exported in ESM but missing from `server/collection/pre-queue.d.mts`. Fixed its explicit declaration and narrowed TypeScript test fixture literal types. A separate correctness fix prevents a known T6/T90 source-busy tick from **masking a later genuine unknown Stage14 COMMIT in the same shard**. The original native scheduler now tracks `unresolvedTaskHold` across every microtick and thrown execution; its unknown evidence field is no longer incorrectly computed by subtracting busy tick counts from shard-level held counts. No STOP, rights, provider, cutoff, role, scheduler or SQL change. Hosted CI pending.
+
+
+### December 18 Pacific — canonical source-fence and uncertainty evidence synchronized
+
+The canonical W/H/S and release registers now record actual T24/T6/T90 staged integration, PG16 proof boundaries, [50457563692](https://github.com/HKcode22/ReplitTranvr/actions/runs/50457563692) TS2305 failure, and current candidate compile/unknown-custody repair with matching `CURRENT_GOVERNANCE/MANIFEST.json` pins. Frozen Tier F/T/I/C guide mirrors remain unchanged; production commissioning, prospective continuity and scientific dataset/labels remain open.

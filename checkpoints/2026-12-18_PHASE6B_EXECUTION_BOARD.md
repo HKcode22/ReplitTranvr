@@ -14,7 +14,7 @@ Status: **CI verified** means candidate fixture passed, not deployed. **Advanced
 | 06 | T−24 comparator | E; S012 | Independent actual original Stage14 T24, distinct witness actor, native initial-T freeze; not mandatory for independently reviewed T6. |
 | 07 | Primary T−6 | E; 6B §8 | Bound original source and independent signed T6 proof, dispatch by original cutoff, Stage14 atomic Packet B; verify no comparator/optional veto. |
 | 08 | T−90 update | E; C+D | Distinct signed T90 permit, native original Stage14 and per-horizon immutable readback; paired only if eligible. |
-| 09 | Native Stage14 real queue | C+D; S008/S019/S022 | Real PG16 baseline 31 attempts: 7 verified/24 known 40001 aborts on one source; test original-aware wave mitigation, full density matrix and safe cross-job capacity before any lane increase. |
+| 09 | Native Stage14 real queue | C+D; S008/S019/S022 | Real PG16 one-source concurrent 31 attempts: previously observed 7/24 and 6/25 verified/confirmed 40001 rollbacks across runs; sequential distinct-source-bound rows 31/31 verified. Cross-run PG advisory candidate and new T6/T90 same-shard isolation in CI; full density/cutoff matrix and production capacity still open. |
 | 10 | Prospective timing profile | 6B §11; E | Compare predeclared 900/600/300 clock profiles with actual Postgres commit/readback tail and independent reviews; no silent cutoff widening. |
 | 11 | Packet A ephemeral custody | Packet A; retention | Full native source fields/identity, original body/normalized members, exact expiry, backups/PITR/logs and independent deletion evidence. |
 | 12 | Packet B signed derived fields | Packet B; S014 | Original atomic PRE fragment and signed issuer→publisher→independent reader; review true source-rights field dispositions before scientific release. |
@@ -64,3 +64,8 @@ Corrected original-main candidate T24 result and operator exit code for `sourceO
 ### Native T6/T90 same-shard progress after provable busy source
 
 Protected bounded PRE microbursts now consume already-authorized remaining slots after a confirmed source fence busy **only when another distinct task in that tick is independently verified**. No busy spin, immediate reclaim or retry after unknown COMMIT; peer preservation and category reporting remain. This moves P0 workstreams 07/08/09/23 further, without accepting production adoption.
+
+
+### December 18 Pacific — Phase 5B/6B C+D native cross-process sources and healthy-peer progress
+
+Original main T24/T6/T90 protected source fences are staged; 4/4 CI on T24 and T6/T90 prior revisions and genuine PG16 separate-process collision evidence. T24 busy no claim now returns incomplete, not green. T6/T90 busy after V0092/before WRITE_STARTED allows bounded independent verified peers, never replays busy/unknown tasks. Latest new peer continuation candidate initially failed native TypeScript explicit declaration TS2305, fixed in `97ad1a23cfbad135ddb1b01b828f7c89ab7c3a8d`; exact-head hosted CI pending. Physical production adoption and 50–500 cutoff acceptance are not complete; original budget/STOP/Packet A/B/rights and separate T6 primary remain in force.
