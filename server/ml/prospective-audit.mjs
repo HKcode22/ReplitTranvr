@@ -1,6 +1,11 @@
 // Independent research acceptance: audit the actual as-captured local journal.
 // This code cannot manufacture provider receipts, airline status or T-minus labels.
 import {validateProspectiveObservation} from './prospective-observation.mjs';
+// JSON object key order is not a flight identity. A reordered but identical
+// schedule payload must not inflate distinct manual schedules or hide repeats.
+function scheduleKey(f){
+ return [f.operatingCarrier,f.flightNumber,f.origin,f.dest,f.scheduledDepartureUtc].join('|');
+}
 export function auditProspectiveObservations(records){
  if(!Array.isArray(records)||records.length>10000)throw Error('Bounded journal array required');
  const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_90:0,NO_WINDOW:0},sources={SYNTHETIC_EXAMPLE:0,MANUAL_OPERATOR_ENTRY:0};
@@ -17,13 +22,13 @@ export function auditProspectiveObservations(records){
    const windows=observation.horizonWindowCandidates;
    if(windows.length===0)counts.NO_WINDOW++;
    else for(const w of windows)counts[w]++;
-   const id=[observation.sourceKind,observation.observedAtUtc,...Object.values(observation.flight)].join('|');
+   const id=[observation.sourceKind,observation.observedAtUtc,scheduleKey(observation.flight)].join('|');
    if(seen.has(id))duplicateExact++;else seen.add(id);
    // Count distinct manually entered schedule keys per candidate window.
    // Repeated captures of one schedule cannot inflate the apparent sample size.
    // Synthetic examples never contribute to manual counts.
    if(observation.sourceKind==='MANUAL_OPERATOR_ENTRY'){
-    const schedule=JSON.stringify(observation.flight);
+    const schedule=scheduleKey(observation.flight);
     uniqueManualSchedules.add(schedule);
     if(!manualWindowsBySchedule.has(schedule))manualWindowsBySchedule.set(schedule,new Set());
     const observed=manualWindowsBySchedule.get(schedule);

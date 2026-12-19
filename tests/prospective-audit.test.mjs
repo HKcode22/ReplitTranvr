@@ -93,3 +93,21 @@ test('synthetic and out-of-window manual captures never contribute to complete m
  assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithAllThree,0);
  assert.equal(r.qualifiedTMinusObservations,0);
 });
+test('identical schedule with reordered JSON fields remains one key and one exact capture',()=>{
+ const f=sample().flight;
+ const reordered={scheduledDepartureUtc:f.scheduledDepartureUtc,dest:f.dest,origin:f.origin,
+  flightNumber:f.flightNumber,operatingCarrier:f.operatingCarrier};
+ const observe=(flight,at)=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight},new Date(at));
+ const a=observe(f,'2026-12-20T00:00:00Z');
+ const b=observe(reordered,'2026-12-20T00:00:00Z');
+ const c=observe(reordered,'2026-12-19T06:00:00Z');
+ const r=auditProspectiveObservations([a,b,c]);
+ assert.equal(r.accepted,3);
+ assert.equal(r.duplicateExact,1);
+ assert.equal(r.uniqueManualScheduleKeys,1);
+ assert.equal(r.manualCandidateScheduleKeys.T_MINUS_6,1);
+ assert.equal(r.manualCandidateScheduleKeys.T_MINUS_24,1);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,1);
+ assert.equal(r.qualifiedTMinusObservations,0);
+});
