@@ -30,6 +30,7 @@
     "targets:example": "node scripts/target-family-example.mjs examples/targets-synthetic.json",
     "shadow:example": "node scripts/capture-synthetic-shadow.mjs",
     "shadow:capture": "node scripts/capture-prospective-schedule.mjs",
-    "sunday:check": "node scripts/sunday-demo-check.mjs"
+    "sunday:check": "node scripts/sunday-demo-check.mjs",
+    "shadow:audit": "node scripts/audit-prospective-observations.mjs"
   }
 }
