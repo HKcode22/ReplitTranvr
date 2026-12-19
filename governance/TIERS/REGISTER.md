@@ -137,9 +137,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I038 | VERIFIED | Authentic 50477543604 completed six fixed CatBoost Jan-fit Feb-calibrated March-evaluated models and six SHA256-bound CBM artifacts; 5/6 Brier heads improved vs Node, material rank still weak. April sealed. | T033 C003 C004 |
 
-| I039 | IN_PROGRESS | Portable SHA-checked six-head CatBoost research reload, February intercept reapplication, historical-only anonymous schedule, no model serving. Exact original-artifact CI pending. | T034 C003 F007 |
+| I039 | VERIFIED | Real archived six CBMs reloaded and SHA checked with Feb intercept, true historical synthetic score and tamper denial in run 50479029497; no coverage/production approval. | T034 C003 F007 |
 
-| I040 | IN_PROGRESS | Evaluate unmodified verified six-head CBM with frozen Feb shifts on official May–Jun 2024, same source cleaning, no April and clear non-pristine project-wide label; CI pending. | T035 C003 F010 |
+| I040 | VERIFIED | Actual 1,220,875 official May/June 2024 BTS records, frozen 120k later-date cohort evaluated without refit. Direct material .099199 vs Jan constant .096651 (worse). Real run 50479474224; no promotion. | T035 C003 F010 |
 
 ## Tier T
 
@@ -202,9 +202,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T033 | VERIFIED | CI 50477543604 verified exact same source SHA, six target denominators, Node score parity, March CatBoost Brier/AP/AUC/ECE, date-block CI, and 5/10/20 daily review budgets; no promotion. | I038 C003 |
 
-| T034 | IN_PROGRESS | Verify six real archived CBM files, per-head calibrated output, reject April/2026 and tampered bytes; no current-flight prediction. Exact run pending. | I039 C003 |
+| T034 | VERIFIED | Actual six-file reload, positional feature contract, Feb-only shifts, April/current-date/PNR refusal and forged bytes rejection verified in 50479029497; 50479029542 offline green. | I039 C003 |
 
-| T035 | IN_PROGRESS | Verify SHA-fixed May/Jun score vs January constant, carrier/month errors, grouped-date Brier uncertainty, fixed 5/10/20 review, explicit April seal; CI pending. | I040 C003 |
+| T035 | VERIFIED | Real 50479474224 passed 6 target heads, frozen CBM SHA/Feb calibration, May/Jun subgroups, 61-date paired intervals, 5/10/20 budgets; April untouched and project-wide pristine holdout OPEN. | I040 C003 |
 
 ## Tier C
 
