@@ -1075,3 +1075,8 @@ While the four independent Phase 6B receipt-repair jobs in [50434616575](https:/
 ### December 18 Pacific — Phase 6B native source, PRE count and POST cutoff boundary correction
 
 ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING. Previous exact checkpoint a7e873966219abfd0aad0f494e008783d12ef072 completed all four hosted jobs in run 50434771407; prior receipt run 50434616575 also completed all four. This continuation corrects native FIDS positive passenger scope, exact-cutoff detached POST eligibility and the historical congestion integer-domain rule entering clean and staged original Stage14. Three defects reproduced; 19/19 focused and 817/817 local Node pass. PG16 and complete-main hosted validation pending on new exact trigger; no production commissioning, collection or scientific release inferred.
+
+
+### December 18 Pacific - F026/F048 NOAA observed HTTP outcome continuity
+
+Previous batch 7feb32d2fb8485b90eafb94e8d813a108524a95c passed all four jobs in run 50435954437 (Node, disposable PG16, authentic prior-main PG16 contracts, complete-main build). Continued Phase 6B connector work reproduces lost known HTTP 200 status when METAR or TAF returns malformed JSON, an oversized body or an interrupted stream. Preserve only valid observed HTTP status on the existing unknown/no-replay result; a transport failure before headers has no invented status. No custody writes or reads follow invalid bodies. Two regression cases cover both products and all four failure modes; 34 focused cases and 819 local Node tests pass. Hosted verification for this continuation remains pending; no production commissioning or source rights asserted.

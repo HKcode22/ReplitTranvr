@@ -100,7 +100,8 @@ export async function acquireReviewedNoaaOriginalOnce({
   emptyWeatherOriginal=parsed.length===0;
   fetchedAtUtc=new Date(Date.now()).toISOString();
  }catch{
-  return Object.freeze({status:product+"_HTTP_UNKNOWN_NO_REPLAY",providerCalls:called?1:0,
+  return Object.freeze({status:product+"_HTTP_UNKNOWN_NO_REPLAY",
+   ...(Number.isSafeInteger(httpStatus)&&httpStatus>=100&&httpStatus<=599?{httpStatus}:{}),providerCalls:called?1:0,
    databaseWrites:0,originalReadbackVerified:false,paidGo:false});
  }finally{
   clearTimeout(timeout);signal.removeEventListener("abort",stop);
