@@ -46,8 +46,8 @@ test('local preview accepts anonymous schedules and rejects private identifiers'
   const html=await page.text();assert.match(html,/Flight-risk pilot/);assert.match(html,/HYPOTHETICAL SCENARIO COMPARISON/);assert.match(html,/not bookable flights/);
   const lab=await (await fetch(base+'/api/decision-lab')).json();assert.equal(lab.mode,'SYNTHETIC_DECISION_POLICY_EXAMPLE');assert.equal(lab.actionAuthorized,false);assert.deepEqual(lab.reviewQueue,['B']);
   const visual=await fetch(base+'/agency-preview');
-  assert.equal(visual.status,200);const html=await visual.text();
-  assert.ok(html.includes('SYNTHETIC ONLY'));assert.ok(!html.includes('travelerEmail'));
+  assert.equal(visual.status,200);const agencyPreviewHtml=await visual.text();
+  assert.ok(agencyPreviewHtml.includes('SYNTHETIC ONLY'));assert.ok(!agencyPreviewHtml.includes('travelerEmail'));
   assert.equal((await fetch(base+'/agency-preview.css')).status,200);
   const meta=await fetch(base+'/api/model-info');
   assert.equal(meta.status,200);
