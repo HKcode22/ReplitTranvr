@@ -1,7 +1,7 @@
 // Real capture clock for strictly prospective, anonymous schedule-only research.
 // This records what the operator entered NOW; it does not authenticate the schedule,
 // assert airline receipt, capture weather, know tail assignment or produce an alert.
-import {openSync,writeSync,fsyncSync,closeSync,mkdirSync,lstatSync} from 'node:fs';
+import {openSync,writeSync,fsyncSync,closeSync,mkdirSync,lstatSync,fstatSync} from 'node:fs';
 import {dirname,resolve} from 'node:path';
 import {constants} from 'node:fs';
 const UTC=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
@@ -64,6 +64,8 @@ export function validateProspectiveObservation(record){
  if(!record||typeof record!=='object'||Array.isArray(record)||
     Object.keys(record).sort().join('|')!==OBSERVATION_FIELDS.slice().sort().join('|'))
   throw Error('Observation envelope wrong shape or has extra fields');
+ if(record.schema!=='travnr-pilot-prospective-observation-v1')
+  throw Error('Unknown prospective observation schema');
  for(const key of ['sourceReceiptProven','sourceIssueProven','actualScheduleVersionProven',
   'providerCallMade','qualifiedTMinusForecast','labelAvailable','modelInferencePerformed','customerReady'])
   if(record[key]!==false)throw Error(key+' is falsely asserted true');
@@ -94,6 +96,11 @@ export function appendProspectiveObservation(observation,{file='pilot-private/pr
  try{if(lstatSync(path).isSymbolicLink())throw Error('Refusing symlink snapshot log')}catch(e){if(e.code!=='ENOENT')throw e}
  const fd=openSync(path,constants.O_WRONLY|constants.O_APPEND|constants.O_CREAT|constants.O_NOFOLLOW,0o600);
  try{
+  // O_CREAT sets mode only on first creation. An existing permissive file must
+  // not receive additional even schedule-only sensitive local information.
+  const stats=fstatSync(fd);
+  if(!stats.isFile()||(stats.mode&0o077)!==0)
+   throw Error('Refusing non-private or non-regular snapshot log');
   const line=JSON.stringify(verified)+'\n';
   if(Buffer.byteLength(line)>2048)throw Error('Snapshot envelope too large');
   const written=writeSync(fd,line);

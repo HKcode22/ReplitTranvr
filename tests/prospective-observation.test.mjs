@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,lstatSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,lstatSync,rmSync,symlinkSync,writeFileSync,chmodSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {prospectiveObservation,appendProspectiveObservation} from '../server/ml/prospective-observation.mjs';
@@ -69,5 +69,21 @@ test('direct writer refuses unverified, forged or PII-bearing envelopes without 
   appendProspectiveObservation(good,{file});
   const stored=JSON.parse(readFileSync(file,'utf8').trim());
   assert.deepEqual(stored,good);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test('wrong envelope schema and a preexisting permissive journal fail closed',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-journal-modes-')),file=join(dir,'log.jsonl');
+ try{
+  const good=prospectiveObservation(input(),new Date('2026-12-20T00:00:00Z'));
+  assert.throws(()=>appendProspectiveObservation({...good,schema:'old-or-forged'}, {file}),/schema/);
+  assert.throws(()=>readFileSync(file,'utf8'),{code:'ENOENT'});
+  writeFileSync(file,'existing\n',{mode:0o600});
+  chmodSync(file,0o644);
+  assert.throws(()=>appendProspectiveObservation(good,{file}),/non-private/);
+  assert.equal(readFileSync(file,'utf8'),'existing\n');
+  chmodSync(file,0o600);
+  appendProspectiveObservation(good,{file});
+  assert.equal(readFileSync(file,'utf8').trim().split('\n').length,2);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
