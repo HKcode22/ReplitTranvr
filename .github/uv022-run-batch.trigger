@@ -26,3 +26,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 Phase6B exact PRE/POST lost ACK recovery, worker regression repaired: 61ee01510f76473a2267be6fb42557a3ff3d4fdb
 
 2026-12-18 Phase6B synthetic original-to-PRE-to-POST vertical slice: 43f1b08a40a6da45f1534da0540f810a36c23b61
+
+2026-12-18 Phase6B synthetic PRE lost-ACK fixture negative/positive correction: e0c37b19fa79ee22d233747d1698d0dc5c2b1bf4
