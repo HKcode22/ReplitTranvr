@@ -1,0 +1,31 @@
+# Actual three-family BTS model engineering — bounded official data
+
+## What is newly executable
+The existing pilot had a historical composite logistic reference served at /, CatBoost/LightGBM one-million-row comparisons, and separate cancellation/HGB operated-delay experiments without portable weights. The new server/ml/family-training.mjs fits six explicit schedule-only logistic heads on the SAME actual sampled cleaned BTS training cohort:
+
+- P(cancellation).
+- Conditional on operated flight, P(reported gate-departure delay >=15, >=30, >=60, >=120 minutes).
+- Direct P(cancellation OR reported operated gate-departure delay >=60 minutes).
+
+Exactly three outcome families, with four operated-severity thresholds. Cancellations never enter operated-delay fits as zero-minute examples. Missing cancellation or operated delay never becomes an invented negative. All features come from the existing locked normalizeFlight schedule-only token contract. It does NOT add data providers, a database, a trained AI service, a customer token, forecasts, or a live T−6 inference endpoint.
+
+## Actual official-data bounded run
+The workflow .github/workflows/pilot-family-training.yml downloads only Jan–Apr 2024 official BTS monthly archives with SHA cataloging, fits on Jan–Feb, evaluates March as development evidence, and seals all April outcomes. This smaller genuine experiment can execute without waiting for a new 34-month/9GB run. It keeps the entire cleaned source CSV on the disposable GitHub runner and uploads only fitted schedule-only weights, research metrics, source SHA/row counts and a concise summary for 30 days.
+
+Every trained head compares Brier/log-loss to a train-only constant prevalence baseline. Material risk also uses a predeclared 10% per-day review capacity; no threshold selected after looking at March. Scores disclose support, compare a direct material estimate with cancellation+conditional-severity composition, and monotone-project nested operated thresholds. Differences between the direct and composed estimates are exposed rather than hidden.
+
+These are NEW research weights, not automatically served on the demo or promoted for customers. April is protected, and a train/test pass does not prove airline-source timestamps or improved T−6 prediction quality. This four-month model cannot be compared naively to the previously trained 34-month models on different dates and sample populations.
+
+### Local invocation if the four official CSVs already exist
+Run from pilot root with files previously downloaded and enough disk space:
+
+    node scripts/train-family-research.mjs --out pilot-artifacts/family-research \
+      --sample 0.25 --max-rows 120000 --train-through 2024-02-29 \
+      --validation-through 2024-03-31 \
+      pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+      pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv
+
+No package installation, API key, private mailbox or production DB is required. The GitHub workflow already handles source acquisition and run artifacts; run it instead if local storage is restricted.
+
+## Release blockers
+A future customer trial still needs original pre-issue T−24/T−6/T−90 source receipts, operating flight identity, authorized data rights, verified same-leg physical departure outcomes, independent unexposed evaluation and calibrated behavior under actual advisor review costs. models/REGISTRY.json and the website's verified historical reference remain unchanged. This new experiment must NOT be mislabeled a live prediction.

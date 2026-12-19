@@ -1,0 +1,78 @@
+name: Pilot — bounded REAL BTS three-family model training
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-family-training.yml'
+permissions:
+  contents: read
+jobs:
+  bounded-family-training:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate schedule-only modeling and leakage tests
+        run: |
+          npm test
+          node --check scripts/train-family-research.mjs
+          node --check server/ml/family-training.mjs
+      - name: Download FOUR official BTS months only — no API key or full 34-month rerun
+        run: |
+          python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          m=json.loads(Path('pilot-data/download-manifest.json').read_text())
+          assert sorted(x['month'] for x in m['sources'])==['2024-01','2024-02','2024-03','2024-04']
+          print("BTS_4_MONTHS_SHA_CATALOG_VERIFIED")
+          PY
+      - name: Fit six schedule-only research heads on Jan-Feb, compare March, seal April
+        run: |
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out pilot-artifacts/family-research \
+            --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts-family-summary.json
+          cat pilot-artifacts-family-summary.json
+          node -e '
+            const fs=require("node:fs");
+            const r=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/family-report.json","utf8"));
+            const m=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/family-models.json","utf8"));
+            if(r.cohort.holdout.outcomes!=="SEALED"||m.holdoutEvaluated!==false ||
+               Object.keys(r.targets).length!==6 || Object.keys(m.fitted).length!==6 ||
+               !r.cohort.train||!r.cohort.comparison||m.customerReady!==false)process.exit(1);
+            for(const [key,v] of Object.entries(r.targets)) {
+              if(!(v.trainedOn>0&&v.comparedOn>0&&Number.isFinite(v.model.brier)
+                &&Number.isFinite(v.trainOnlyConstant.brier)))process.exit(2);
+              console.log(key+" n="+v.comparedOn+" Brier="+v.model.brier+
+                " constant="+v.trainOnlyConstant.brier);
+            }
+            console.log("REAL_BTS_FAMILY_RESEARCH_TRAINED_NO_LIVE_PROMOTION");
+          '
+      - name: Publish scientific summary to run (no source rows or passenger data)
+        run: |
+          {
+            echo '## Four-month real BTS model training (research only)'
+            echo 'Six heads: cancellation; operated >=15/30/60/120; direct cancellation OR operated >=60.'
+            echo 'Fit Jan-Feb 2024, development comparison March 2024; April 2024 outcomes are SEALED.'
+            echo 'No live T-minus source receipts, no model promotion, no secrets, no published app.'
+            echo '### Actual experiment metrics and declared 10% per-day review budget'
+            cat pilot-artifacts-family-summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-real-bts-4month-family-research
+          path: |
+            pilot-artifacts/family-research/family-models.json
+            pilot-artifacts/family-research/family-report.json
+            pilot-artifacts-family-summary.json
+          retention-days: 30
+          if-no-files-found: error
