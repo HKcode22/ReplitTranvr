@@ -49,8 +49,8 @@ function clock(s){return /^(?:[01]\d|2[0-3]):[0-5]\d$/.test(s)}
 export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}={}){
  if(typeof secret!=='string'||secret.length<32)throw Error('BOOKING_IMPORT_KEY must be at least 32 characters');
  const {text,headers}=plainText(eml);
- if(!/^[a-z0-9 .,_+@<>\-()\/:\r\n\t]+$/i.test(headers.replace(/(?:^|\r?\n)(?:subject|from|to|date|message-id|mime-version|content-type|content-transfer-encoding):[^\r\n]*/gi,'')))
-  throw Error('Unsupported MIME headers'); // Do not use From as sender authentication.
+ // Transport/authentication headers are never trusted or stored. Validate only bounds.
+ if(headers.length>20_000)throw Error('Oversized email headers');
  const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
  const flights=[];
  const rx=/^FLIGHT:\s*([A-Z0-9]{2,3})\s*([0-9]{1,4})\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([A-Z]{3})\s+(\d{2}:\d{2})\s*->\s*([A-Z]{3})\s+(\d{2}:\d{2})$/i;
