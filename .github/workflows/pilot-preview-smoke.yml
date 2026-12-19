@@ -12,6 +12,8 @@ on:
       - 'scripts/start-demo.sh'
       - 'scripts/download-model.sh'
       - 'scripts/check-preview.mjs'
+      - 'scripts/diagnose-preview.mjs'
+      - 'scripts/sync-pilot-workspace.sh'
       - 'scripts/recover-pilot-workspace.sh'
       - 'tests/preview-check.test.mjs'
       - 'package.json'
@@ -59,3 +61,22 @@ jobs:
                result.agencyPreview!=="SYNTHETIC_ONLY") process.exit(1);
             console.log("REGISTERED_MODEL_PUBLIC_PREVIEW_PASS");
           '
+      - name: Launch actual registered model on alternative 8800 without touching 8799
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm run demo:alternate > /tmp/travnr-pilot-alternate.log 2>&1 &
+          ALT_PID=$!
+          trap 'kill "$ALT_PID" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8800/healthz >/dev/null; then break; fi
+            if ! kill -0 "$ALT_PID" 2>/dev/null; then cat /tmp/travnr-pilot-alternate.log; exit 1; fi
+            sleep 1
+          done
+          npm run preview:alternate > /tmp/travnr-pilot-alternate-check.txt
+          cat /tmp/travnr-pilot-alternate-check.txt
+          grep -q '"status": "PILOT_PREVIEW_PASS"' /tmp/travnr-pilot-alternate-check.txt
+          grep -q '"origin": "http://127.0.0.1:8800"' /tmp/travnr-pilot-alternate-check.txt
+          grep -q '"modelVerified": true' /tmp/travnr-pilot-alternate-check.txt
+          grep -q '"modelRunId": 50011607358' /tmp/travnr-pilot-alternate-check.txt
+          echo "REGISTERED_MODEL_ALTERNATE_8800_PASS"
