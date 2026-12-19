@@ -1,0 +1,957 @@
+{
+  "schema": "uv022.current-governance.frozen-blob-inventory.v1",
+  "capturedFromCommit": "03e0923c38636f7b7daef1761868f7c69a89458d",
+  "sourceMainSnapshot": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+  "note": "Eight active reading copies repair only Markdown link targets; every exact verbatim original is retained under HISTORY. Six tier guides have only verified Markdown links repaired; their unchanged original SHA is retained under HISTORY. Four reference/authority documents have 63 verified Markdown destinations repaired; originals remain under HISTORY. The four canonical F/W/H/I/T/C/S and release registers retain their verbatim relocation seeds under HISTORY; current canonical register revisions are live evidence ledgers and are hash-pinned separately. Restored detailed original main sources, with sourceCommit per entry; SOURCE_LIBRARY documents are verbatim reference snapshots with historical relative links. The Packet A/B field-preservation correction is an exact local scoped reference.",
+  "files": [
+    {
+      "path": "AMENDMENT_E_CANONICAL.md",
+      "blobSha1": "9594b6fd5b487389381804983195f526b7b27f08",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_CANONICAL.md",
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_AMENDMENT_E_CANONICAL.md",
+      "originalSourceBlobSha1": "e566bfe8d3ed3c21fb9c2583803fd64065b2b470"
+    },
+    {
+      "path": "AMENDMENT_E_PAIRED_OBSERVABILITY.md",
+      "blobSha1": "af3f7b4e0996db348cf3544bce97a2bbb2bc8fd3",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_PAIRED_OBSERVABILITY.md",
+      "role": "SCOPED_EVIDENCE"
+    },
+    {
+      "path": "C_PLUS_D_ARCHITECTURE.md",
+      "blobSha1": "6c345415eaecd8f621c88d813b7129e5c1053210",
+      "source": "data-collection/CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md",
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_C_PLUS_D_ARCHITECTURE.md",
+      "originalSourceBlobSha1": "e5821c2dddb7b78fcb2ec12d4668d0896e33d0e5"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_A.md",
+      "blobSha1": "cf850d0e21a04f154c1aa200c59be608fc83172c",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_A.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_B.md",
+      "blobSha1": "398f25e29d6bd4c4b0a8a1841549f3286c0eb5c2",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_B.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_C.md",
+      "blobSha1": "c8bc57bf55401eab3f5e0430bd69864c059ef343",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_C.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_D1_TARGET.md",
+      "blobSha1": "988a7d00148ad3af22bf345f99514c673beb2f46",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_D1_TARGET.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_D2_SAMPLING.md",
+      "blobSha1": "525f2275beb97e402acbe63ac3531a82dfa502a1",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_D2_SAMPLING.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_E_2026-11-09_NOT_ADOPTED.md",
+      "blobSha1": "58b236df807769e8b84cbdd2739a827a419e6704",
+      "source": "data-collection/plans/PROPOSED_Amendment_E_20261109_PRESERVED_NOT_ADOPTED.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_E2_RESEARCH_DRAFT.md",
+      "blobSha1": "d3edd139ae582bf162532cd8858e41c7538c5b60",
+      "source": "data-collection/governingDocuments/sourceDocuments/phase5/2026-11-11_AMENDMENT_E2_TRAVELER_FIRST_PRE_AIRBORNE_PREDICTION_2026_RESEARCH.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/AMENDMENT_LINEAGE.md",
+      "blobSha1": "905bde87e1c856f77c6615a558348d35845850f6",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_LINEAGE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_CONFLICTS_AND_PRECEDENCE.md",
+      "blobSha1": "07f977bc52a8258d793e967825e69ccec467ee64",
+      "source": "data-collection/CURRENT_GOVERNANCE/CONFLICTS_AND_PRECEDENCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_DOCUMENT_STATUS_MATRIX.md",
+      "blobSha1": "0eb27831f53d2298f80e315a006383f851606c06",
+      "source": "data-collection/CURRENT_GOVERNANCE/DOCUMENT_STATUS_MATRIX.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_PROVENANCE.md",
+      "blobSha1": "7f25e6781a633fd740fe4a7b1fc69799c6f012f1",
+      "source": "data-collection/CURRENT_GOVERNANCE/PROVENANCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_README.md",
+      "blobSha1": "9d6c231c4443be044b6bba2dfe302cd7e32527fa",
+      "source": "data-collection/CURRENT_GOVERNANCE/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/BEFORE_RELOCATION_SOURCE_CROSSWALK.md",
+      "blobSha1": "1f2180e2e684893918d0299b053cad10bc2a94c4",
+      "source": "data-collection/CURRENT_GOVERNANCE/SOURCE_CROSSWALK.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_CURRENT_GOVERNANCE__AGENTS_POLICY_REFERENCE.md",
+      "blobSha1": "c42f28681d0b1470ec9bfde3c57a1f6e0222271e",
+      "source": "data-collection/CURRENT_GOVERNANCE/AGENTS_POLICY_REFERENCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_governingDocuments__README.md",
+      "blobSha1": "62d6b4cd559a951c703322a1ea74160feb9e52e8",
+      "source": "data-collection/governingDocuments/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_governingDocuments__sourceDocuments__plans__README.md",
+      "blobSha1": "7359de457d8ac89c9b74bf0ec0615d3a53f0b2e0",
+      "source": "data-collection/governingDocuments/sourceDocuments/plans/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_governingDocuments__sourceDocuments__README.md",
+      "blobSha1": "2005954cbd2a4cac7f791d4b5b5a23fd3d9c85c5",
+      "source": "data-collection/governingDocuments/sourceDocuments/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/LEGACY_phase5b__README.md",
+      "blobSha1": "b0522123672b7e6b8352f4cc28f381afc49a2cfb",
+      "source": "data-collection/phase5b/README.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PHASE_6B_PRIOR_BASELINE.md",
+      "blobSha1": "0d233288251ae7f7e97d2f0f9c05f82a9c2d5ce5",
+      "source": "data-collection/governingDocuments/sourceDocuments/phase6b/GOVERNING_DOCUMENT.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PHASE5B_PRIOR_RUNBOOK.md",
+      "blobSha1": "6abf1f16ef5d2c9a0fa48b73a779c934be29073b",
+      "source": "data-collection/phase5b/RUNBOOK.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PHASE7_T6_TARGET_DRAFT.md",
+      "blobSha1": "55c13b9b159e0bf9f0959aaf3d19b056c657e0ee",
+      "source": "data-collection/phase5/2026-11-19_PHASE7_CONTINUOUS_T6_TARGET_CLEAN_CURRENT_MAIN_DRAFT.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PRIOR_ROOT_GOVERNANCE_NAVIGATION.md",
+      "blobSha1": "039e9815af4457d90d480d8d85a8feaec83cdd49",
+      "source": "GOVERNANCE.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/PRIOR_SCIENTIFIC_REPAIR_HOLD.md",
+      "blobSha1": "1630f37c9a00f6eb61bfe9516bb8e184c158a1f6",
+      "source": "data-collection/phase5b/2026-11-28_SCIENTIFIC_REPAIR_HOLD.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/UV022_SOURCE_ATTEMPT_BOUNDARY_2026-12-15.md",
+      "blobSha1": "92a55400bc58b24bcf68a083e217a670ca31dda9",
+      "source": "data-collection/phase6b/checkpoints/2026-12-15_UV022_SOURCE_ATTEMPT_RESULT_BOUNDARY.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "HISTORY/V3.9_IMPLEMENTATION_LOG.md",
+      "blobSha1": "0a5e4bedfa7c743feaf05ec2dc66f22084f39236",
+      "source": "data-collection/governingDocuments/sourceDocuments/implementation/V3.9_IMPLEMENTATION_LOG.md",
+      "role": "HISTORICAL"
+    },
+    {
+      "path": "PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "blobSha1": "cae8e7e894b908865c0175b7e7baeac2f3531d05",
+      "source": "data-collection/CURRENT_GOVERNANCE/PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "role": "DESIGN_CANDIDATE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "originalSourceBlobSha1": "aad0485431a95147662d8d0ee2b755e264a0b1d8"
+    },
+    {
+      "path": "PACKET_B_DERIVED_RELEASE.md",
+      "blobSha1": "01fa2c56ff00976dcbb2274c5aee09366655c87f",
+      "source": "data-collection/CURRENT_GOVERNANCE/PACKET_B_DERIVED_RELEASE.md",
+      "role": "DESIGN_CANDIDATE"
+    },
+    {
+      "path": "PHASE_5B.md",
+      "blobSha1": "a7dc568dc8cec2942e014439e2918fb4c169871a",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_5B.md",
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_5B.md",
+      "originalSourceBlobSha1": "e9627a0f7a124128fa3fede49d8f23e1a766afe5"
+    },
+    {
+      "path": "PHASE_6B.md",
+      "blobSha1": "290e7f86c28f80daadae88d4e88b551c6440f5e9",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
+      "originalSourceBlobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
+      "appendOnlyAmendment": {
+        "marker": "### December 16 — UV022 I254/T251 consumer-lock role boundary (prospective proposal; not adopted)",
+        "sha256": "8080365a4570f96a7d3ab4c0daa7a98f9b5221ebed4529b21a2c7aa078ecd637"
+      }
+    },
+    {
+      "path": "PHASE_7B.md",
+      "blobSha1": "f927f58eebf6ab2e2cb0121ff2c5ab501798ef62",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_7B.md",
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_7B.md",
+      "originalSourceBlobSha1": "e22270b0b8a6eeae3a139f4476fe80abddf1d275"
+    },
+    {
+      "path": "PHASE6B_FLEXIBILITY_DECISION.md",
+      "blobSha1": "4939ed9ff5ebfbfa43de2a423cb05705c24e89b8",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE6B_FLEXIBILITY_DECISION.md",
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE6B_FLEXIBILITY_DECISION.md",
+      "originalSourceBlobSha1": "bedb24f8412b6919352434d58c2f64193be834bb"
+    },
+    {
+      "path": "REFERENCE/ADSB_STUDY_FLIGHT_COLLECTION_RECOVERY.md",
+      "blobSha1": "3adb4c4e1fc3500facd9058e4a775cdd05c7b3b1",
+      "source": "data-collection/phase6b/ADSB_STUDY_FLIGHT_COLLECTION_RECOVERY.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/FIELD_PARITY_AUDIT_NO_GO.md",
+      "blobSha1": "e041fb669a3f546709e68f81a821fc848b55c779",
+      "source": "data-collection/phase5/evidence/2026-11-20_packet_b_amendment_e_field_parity_audit_NO_GO.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/OWNER_DAILY_READONLY_AUDIT.md",
+      "blobSha1": "0159193720d38aee908d019359ef06eeb6c0a8b8",
+      "source": "data-collection/phase6b/OWNER_DAILY_READONLY_AUDIT.md",
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "c5054a4f80ea260a61ae33f585c7b31523fda342",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DAILY_READONLY_AUDIT.md"
+    },
+    {
+      "path": "REFERENCE/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "blobSha1": "e59514f365abd46b709ec38383552a47e5911acb",
+      "source": "data-collection/phase6b/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "017ef313adda336f87ccba5a52209ba995ecd1b6",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md"
+    },
+    {
+      "path": "REFERENCE/OWNER_DATABASE_STORAGE_GUIDE.md",
+      "blobSha1": "5f575969e914245436f01b5138746ae5ef6dbd0c",
+      "source": "data-collection/phase6b/OWNER_DATABASE_STORAGE_GUIDE.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/OWNER_RISK_AND_REVIEW_2026-11-22.md",
+      "blobSha1": "ede9b6806842da30a7ae215abd4fd6dfc5adb92b",
+      "source": "data-collection/phase5/evidence/2026-11-22_owner_risk_acceptance_and_agent_review_adoption.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md",
+      "blobSha1": "59ba0c510aeb339c66eb23b7ca31cc20cd290d8d",
+      "source": "data-collection/phase5b/checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md",
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "790f578c06d9a09aff70b05cf506015b67ad937f",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md"
+    },
+    {
+      "path": "REFERENCE/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "blobSha1": "b902e6f08499cfd8d6e66030292e65e87c266285",
+      "source": "data-collection/plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "role": "EVIDENCE_OR_REFERENCE",
+      "originalSourceBlobSha1": "7e77d3584ea1ad8d3d918de643a1224b0fff08f2",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_PHASE6_AUTHORITY_INDEX.md"
+    },
+    {
+      "path": "REFERENCE/PROVIDER_BUDGET_APPROVAL_2026-11-22.md",
+      "blobSha1": "a7f0c4bcd01e9f5b96bba7fcb76607b0c9f342cf",
+      "source": "data-collection/phase5/evidence/2026-11-22_phase6_provider_account_and_budget_approval.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/PROVIDER_RIGHTS_REVIEW.md",
+      "blobSha1": "77231a8ff5922dc533fb773dd06295fc5dc82b85",
+      "source": "data-collection/phase5/evidence/2026-11-19_aerodatabox_bounded_published_terms_source_use_review.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/SCIENTIFIC_FREEZE_2026-11-22.md",
+      "blobSha1": "fb920424f2814de067bc583753d2ed59fd3c3cb7",
+      "source": "data-collection/phase5/evidence/2026-11-22_phase6_scientific_freeze_adoption.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/SCIENTIFIC_RUNTIME_BINDING_REVIEW_2026-11-22.md",
+      "blobSha1": "3f20569309057ca818d433e271d7771983e60e0c",
+      "source": "data-collection/phase5/evidence/2026-11-22_PHASE6_RUNTIME_BINDING_OWNER_DELEGATED_SCOPE_REVIEW.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "REFERENCE/STOP_APPROVAL_2026-11-22.md",
+      "blobSha1": "9dca8fb152a30b8df3712215ed3d770bd74e368d",
+      "source": "data-collection/phase5/evidence/2026-11-22_phase6_published_and_github_stop_approval.md",
+      "role": "EVIDENCE_OR_REFERENCE"
+    },
+    {
+      "path": "SCIENTIFIC_RECOVERY_GOAL.md",
+      "blobSha1": "96c84a1c27dec5fde6137189b89e8094d100161c",
+      "source": "data-collection/CURRENT_GOVERNANCE/SCIENTIFIC_RECOVERY_GOAL.md",
+      "role": "OWNER_DIRECTION",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_SCIENTIFIC_RECOVERY_GOAL.md",
+      "originalSourceBlobSha1": "b75edb2e986d298ad43c30d81c3401e14fe98a47"
+    },
+    {
+      "path": "TIERS/CLOSURE_MATRIX.json",
+      "blobSha1": "278ab062cebdcaf37d7cd475c8022c205c85d12b",
+      "source": "data-collection/phase5b/closure-matrix.json",
+      "role": "REGISTER_OR_GUIDE"
+    },
+    {
+      "path": "TIERS/RECOVERY_REGISTER.md",
+      "blobSha1": "c5d3e7275366190a098b9cab1ce0129f4da87451",
+      "source": "data-collection/phase6/RECOVERY_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE",
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_RECOVERY_REGISTER.md",
+      "originalSourceBlobSha1": "1cf654764a74fdd9ae325a143fcab73c67a413bf"
+    },
+    {
+      "path": "TIERS/REPAIR_RELEASE_REGISTER.md",
+      "blobSha1": "db6077b1e69f80dec8346929d2c83a695f8da898",
+      "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE",
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_REPAIR_RELEASE_REGISTER.md",
+      "originalSourceBlobSha1": "1be7a515c95aa6c43c2b404a6e1d0c86f55a6d64"
+    },
+    {
+      "path": "TIERS/SIMPLIFICATION_REGISTER.md",
+      "blobSha1": "be252c87b6241128959b6fb0f2e052e3c9a819e4",
+      "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE",
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_SIMPLIFICATION_REGISTER.md",
+      "originalSourceBlobSha1": "3005f61d1b77a38b84981b0d9fa46ec6f84404a7"
+    },
+    {
+      "path": "TIERS/TIER_C_COMPONENTS.md",
+      "blobSha1": "c3e06169f7a2681611ea6280180c9fd1e79019ed",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_C_COMPONENTS.md",
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "e28c9ce5f48b9d8ac3c06379957a4162c6947a0e",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_C_COMPONENTS.md"
+    },
+    {
+      "path": "TIERS/TIER_F_FAILURES.md",
+      "blobSha1": "c1e675b1a224385a4aeba261f7e8fa713c78f344",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_F_FAILURES.md",
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "c447ee930c099178578a891ce34543fcefba212c",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_F_FAILURES.md"
+    },
+    {
+      "path": "TIERS/TIER_I_IMPLEMENTATIONS.md",
+      "blobSha1": "761d9d11d218c85df19bff50066a92d46b80ee1c",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_I_IMPLEMENTATIONS.md",
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "fdd4cb82c235826a20e3422d423e81bac770b0b0",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_I_IMPLEMENTATIONS.md"
+    },
+    {
+      "path": "TIERS/TIER_S_SIMPLIFICATIONS.md",
+      "blobSha1": "3adc7d27ac753677168ea80bbc013bb3e68627bc",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_S_SIMPLIFICATIONS.md",
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "ff8e950dc967940158b8023d15f84bb9d8959f39",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_S_SIMPLIFICATIONS.md"
+    },
+    {
+      "path": "TIERS/TIER_T_REGRESSIONS.md",
+      "blobSha1": "56864f6cdc8e574297537ed8717e65c2537a2e9c",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_T_REGRESSIONS.md",
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "f6525f55318af3f46415e596cbbbebd0976a0c44",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_T_REGRESSIONS.md"
+    },
+    {
+      "path": "TIERS/TIERS_OVERVIEW.md",
+      "blobSha1": "9d1143c91d58d45eb7693a04bff89d72b81d95ce",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIERS_OVERVIEW.md",
+      "role": "REGISTER_OR_GUIDE",
+      "originalSourceBlobSha1": "407e7ff01b86b8b5fdafd1efad0de75686d12eb1",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_TIERS_TIERS_OVERVIEW.md"
+    },
+    {
+      "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
+      "blobSha1": "cf21a35691c0c2a9025f6f6f1ffd244eaac1922d",
+      "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
+      "role": "REGISTER_OR_GUIDE",
+      "canonicalRegister": true,
+      "canonicalBaselinePath": "HISTORY/ORIGINAL_SOURCE_TIERS_WHY_HOW_CAUSAL_REGISTER.md",
+      "originalSourceBlobSha1": "81af1f8154ca9c95e1dab7fb13e11a94e0a73bb5"
+    },
+    {
+      "path": "V3.9_CURRENT_EXECUTION.md",
+      "blobSha1": "725c33838ce1ae22a2f6648762f0b9222647696c",
+      "source": "data-collection/CURRENT_GOVERNANCE/V3.9_CURRENT_EXECUTION.md",
+      "role": "CORE",
+      "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md",
+      "originalSourceBlobSha1": "162659cf7c0a405f19c936c3fc8bd46f35a8d04b"
+    },
+    {
+      "path": "V3.9_F8_FULL_PLAN.md",
+      "blobSha1": "3ef1b8730e3148b936fcf02b46d0a091e69f7480",
+      "source": "data-collection/CURRENT_GOVERNANCE/V3.9_F8_FULL_PLAN.md",
+      "role": "CORE"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_AMENDMENT_E_CANONICAL.md",
+      "blobSha1": "e566bfe8d3ed3c21fb9c2583803fd64065b2b470",
+      "source": "data-collection/CURRENT_GOVERNANCE/AMENDMENT_E_CANONICAL.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_C_PLUS_D_ARCHITECTURE.md",
+      "blobSha1": "e5821c2dddb7b78fcb2ec12d4668d0896e33d0e5",
+      "source": "data-collection/CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE_5B.md",
+      "blobSha1": "e9627a0f7a124128fa3fede49d8f23e1a766afe5",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_5B.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE_6B.md",
+      "blobSha1": "7a49e0d4c1c2eb520ca86683061cac1cc78aa6f5",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_6B.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE_7B.md",
+      "blobSha1": "e22270b0b8a6eeae3a139f4476fe80abddf1d275",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE_7B.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PHASE6B_FLEXIBILITY_DECISION.md",
+      "blobSha1": "bedb24f8412b6919352434d58c2f64193be834bb",
+      "source": "data-collection/CURRENT_GOVERNANCE/PHASE6B_FLEXIBILITY_DECISION.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_SCIENTIFIC_RECOVERY_GOAL.md",
+      "blobSha1": "b75edb2e986d298ad43c30d81c3401e14fe98a47",
+      "source": "data-collection/CURRENT_GOVERNANCE/SCIENTIFIC_RECOVERY_GOAL.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_V3.9_CURRENT_EXECUTION.md",
+      "blobSha1": "162659cf7c0a405f19c936c3fc8bd46f35a8d04b",
+      "source": "data-collection/CURRENT_GOVERNANCE/V3.9_CURRENT_EXECUTION.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original before link-only nav repair"
+    },
+    {
+      "path": "HISTORY/PRIOR_UV022_ROOT_README.md",
+      "blobSha1": "9763926326da0adac66a154ad8b22af4f241f4a0",
+      "source": "README.md",
+      "role": "HISTORICAL",
+      "sourceCommit": "4c55967197bd8548dc224a75007c2a805e3eb056",
+      "note": "Verbatim intermediate relocation README; original pre-relocation README remains at capturedFromCommit. Superseded as navigation by the short current root README."
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIERS_OVERVIEW.md",
+      "blobSha1": "407e7ff01b86b8b5fdafd1efad0de75686d12eb1",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIERS_OVERVIEW.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_C_COMPONENTS.md",
+      "blobSha1": "e28c9ce5f48b9d8ac3c06379957a4162c6947a0e",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_C_COMPONENTS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_F_FAILURES.md",
+      "blobSha1": "c447ee930c099178578a891ce34543fcefba212c",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_F_FAILURES.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_I_IMPLEMENTATIONS.md",
+      "blobSha1": "fdd4cb82c235826a20e3422d423e81bac770b0b0",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_I_IMPLEMENTATIONS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_S_SIMPLIFICATIONS.md",
+      "blobSha1": "ff8e950dc967940158b8023d15f84bb9d8959f39",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_S_SIMPLIFICATIONS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_TIER_T_REGRESSIONS.md",
+      "blobSha1": "f6525f55318af3f46415e596cbbbebd0976a0c44",
+      "source": "data-collection/CURRENT_GOVERNANCE/TIER_T_REGRESSIONS.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original tier reading guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DAILY_READONLY_AUDIT.md",
+      "blobSha1": "c5054a4f80ea260a61ae33f585c7b31523fda342",
+      "source": "data-collection/phase6b/OWNER_DAILY_READONLY_AUDIT.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "blobSha1": "017ef313adda336f87ccba5a52209ba995ecd1b6",
+      "source": "data-collection/phase6b/OWNER_DATABASE_AND_PHASE7B_DATA_GUIDE.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_CAUSAL_SIMPLIFICATION_DIRECTIVE_2026-12-13.md",
+      "blobSha1": "790f578c06d9a09aff70b05cf506015b67ad937f",
+      "source": "data-collection/phase5b/checkpoints/2026-12-13_PERMANENT_CAUSAL_SIMPLIFICATION_DIRECTION.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_REFERENCE_PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "blobSha1": "7e77d3584ea1ad8d3d918de643a1224b0fff08f2",
+      "source": "data-collection/plans/PHASE5B_PHASE6_AUTHORITY_INDEX.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original reference guide before navigation-only link repair"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_RECOVERY_REGISTER.md",
+      "blobSha1": "1cf654764a74fdd9ae325a143fcab73c67a413bf",
+      "source": "data-collection/phase6/RECOVERY_REGISTER.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original append-only canonical register; current reading copy changes only verified Markdown href destinations"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_WHY_HOW_CAUSAL_REGISTER.md",
+      "blobSha1": "81af1f8154ca9c95e1dab7fb13e11a94e0a73bb5",
+      "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original append-only canonical register; current reading copy changes only verified Markdown href destinations"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_SIMPLIFICATION_REGISTER.md",
+      "blobSha1": "3005f61d1b77a38b84981b0d9fa46ec6f84404a7",
+      "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original append-only canonical register; current reading copy changes only verified Markdown href destinations"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_TIERS_REPAIR_RELEASE_REGISTER.md",
+      "blobSha1": "1be7a515c95aa6c43c2b404a6e1d0c86f55a6d64",
+      "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original append-only canonical register; current reading copy changes only verified Markdown href destinations"
+    },
+    {
+      "path": "HISTORY/ORIGINAL_SOURCE_PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "blobSha1": "aad0485431a95147662d8d0ee2b755e264a0b1d8",
+      "source": "data-collection/CURRENT_GOVERNANCE/PACKET_A_SOURCE_CUSTODY_DESIGN.md",
+      "role": "HISTORICAL",
+      "note": "Verbatim original Packet A design; current reading copy changes only the multiline companion Markdown href"
+    },
+    {
+      "path": "REFERENCE/PACKET_AB_FIELD_PRESERVATION_CORRECTION.md",
+      "blobSha1": "63e694a4dab410e6df965faa2105a7044f4c2400",
+      "source": "data-collection/phase5/2026-11-19_PHASE6_FIELD_PRESERVATION_AND_ACCOUNT_EVIDENCE_CORRECTION.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "EVIDENCE_OR_REFERENCE",
+      "note": "Corrective field-classification table, operational identity, exact clocks, derived parity, and account/rights distinction; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/SQL_RETENTION_SURFACES_AND_CLASSIFICATION_REPAIR.md",
+      "blobSha1": "1c00130bc4a8b72d6aa2d4a37823ddace6c6cc80",
+      "source": "data-collection/phase5/2026-11-16_SQL_RETENTION_SURFACES_AND_CLASSIFICATION_REPAIR.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Detailed table/field retention surfaces and dated classification repairs; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/RETENTION_FEASIBILITY_AND_RELEASE_REBIND_REVIEW.md",
+      "blobSha1": "f107a935862a3bf52629efdabf4cb1232ae75554",
+      "source": "data-collection/phase5/2026-11-16_RETENTION_FEASIBILITY_AND_RELEASE_REBIND_REVIEW.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Dated retention feasibility and release-binding review; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PACKET_B_EMPTY_AND_CUSTODY_ISOLATION_2026-11-27.md",
+      "blobSha1": "b25e9fd7447a14c4045aa5ef1366186ac2f4b308",
+      "source": "data-collection/phase5b/checkpoints/2026-11-27_0107_PST_ACTUAL_PACKET_B_EMPTY_AND_CUSTODY_ISOLATION.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical failure evidence; not a current production census; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PACKET_B_POST_INTEGRATION_2026-11-28.md",
+      "blobSha1": "92636227bfa28055f1152f014785428fcd015498",
+      "source": "data-collection/phase5b/checkpoints/2026-11-28_POST983_ACTUAL_PREVIEW_AND_PACKET_B_POST_INTEGRATION.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical PRE/POST and Packet B integration evidence; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/CONDITIONAL_PRE_PACKET_AND_ROSTER_2026-11-26.md",
+      "blobSha1": "6043edcda60d5e21cfb735218abf4ae7e7db66fd",
+      "source": "data-collection/phase6/checkpoints/2026-11-26_PHASE5B_CONDITIONAL_PRE_PACKET_AND_ROSTER.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical conditional PRE and roster evidence; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_FREEZE_CHECKLIST_AND_VERSIONED_COLLECTION_QA.md",
+      "blobSha1": "67f8d42fbd57e5e6d5dd6159b28085ce0ea99eaf",
+      "source": "data-collection/phase5/2026-11-06_PHASE5_FREEZE_CHECKLIST_AND_VERSIONED_COLLECTION_QA.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical quality and freeze checklist; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/ADSB_PHYSICAL_DEPARTURE_LABEL_RESEARCH_PROTOCOL.md",
+      "blobSha1": "a4dc8c1ad935670ce5c9749e283b9829312ca1ef",
+      "source": "data-collection/phase5/2026-11-09_ADSBLOL_PHYSICAL_DEPARTURE_LABEL_ERROR_RESEARCH_PROTOCOL.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Physical departure observability research protocol; not a new adopted label; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/AMENDMENT_E_SCIENCE_REVIEW_AND_ENDPOINT_MATRIX.md",
+      "blobSha1": "4181b074eb05f4776c514feda10d254fa8193a05",
+      "source": "data-collection/phase5/2026-11-09_AMENDMENT_E_CROSS_BRANCH_SCIENCE_REVIEW_AND_ENDPOINT_MATRIX.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Endpoint comparison and science review; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/CALENDAR_CONTINGENCY_SCIENTIFIC_FLEXIBILITY_PROPOSAL.md",
+      "blobSha1": "0922f2c51571b7420a3dda974feba424d5c38a15",
+      "source": "data-collection/phase5/2026-11-10_CALENDAR_CONTINGENCY_SCIENTIFIC_FLEXIBILITY_PROPOSAL.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Prospective design proposal; not authority to change a signed calendar; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/ORIGINAL_FIDS_TO_PRE_FEATURE_PACKET_COMPILER.md",
+      "blobSha1": "5d1e9c5574b9d09f714263eaf8828966e4a70899",
+      "source": "data-collection/phase5/2026-11-12_AMENDMENT_E_EXISTING_V0079_ORIGINAL_FIDS_TO_PRE_FEATURE_PACKET_COMPILER.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original source-to-PRE feature compilation rationale; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/GATEOUT_FIRST_CYCLE_LABEL_CANDIDATE.md",
+      "blobSha1": "f3267c370b1d317efcf32a938c91b5312b6da2bf",
+      "source": "data-collection/phase5/2026-11-12_AMENDMENT_E_GATEOUT_FIRST_CYCLE_LABEL_CANDIDATE_CODE_CHECKPOINT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Gate-out candidate implementation evidence; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/STAGE14_SIGNED_MULTISOURCE_FEATURE_BRIDGE.md",
+      "blobSha1": "dc2442e7080f164ea9e388deeaa56566759262b0",
+      "source": "data-collection/phase5/2026-11-12_AMENDMENT_E_STAGE14_SIGNED_MULTISOURCE_FEATURE_BRIDGE_CODE_CHECKPOINT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Stage14 signed feature bridge evidence; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/BTS_HISTORICAL_ASOF_TAIL_CHAIN.md",
+      "blobSha1": "9f81a6b68acff52fbc8ed7efff35657b76594af4",
+      "source": "data-collection/phase5/2026-11-12_BTS_AUG2026_HISTORICAL_MONTH_AND_ASOF_TAIL_CHAIN_REUSE.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical BTS and as-of tail-chain evidence; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/HORIZON_LITERATURE_BUDGET_AND_PHASE7_INFERENCE.md",
+      "blobSha1": "b23a3d189ce9f8d99cfeff820c2a023dbbfecd2b",
+      "source": "data-collection/phase5/2026-11-12_HORIZON_LITERATURE_FIVE_HORIZON_BUDGET_AND_PHASE7_INFERENCE.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Horizon research and inference alternatives; not a new signed horizon scope; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/NOAA_TAF_FORECAST_ASOF_FEATURE_CONTRACT.md",
+      "blobSha1": "7c21a3f7330075c12902cc4e49893a3bc3ea9d25",
+      "source": "data-collection/phase5/2026-11-12_NOAA_TAF_FORECAST_CONTRACT_ASOF_FEATURE_CHECKPOINT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Forecast feature as-of contract evidence; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/ADSB_PRE_TAIL_AIRBORNE_POST_EVIDENCE.md",
+      "blobSha1": "3a018ff038e922cd44636ba1e2b73076ef76649a",
+      "source": "data-collection/phase5/2026-11-12_THREE_SOURCE_ADSB_PRE_TAIL_AIRBORNE_POST_EVIDENCE_ADMISSION.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Three-source ADS-B evidence admission; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE6_POLICY_MAPPED_DAY1_DAY31_PREPARATION.md",
+      "blobSha1": "9ae7c6eaad5340fb632f59487d468b0949c07b45",
+      "source": "data-collection/phase5/2026-11-19_PHASE6_POLICY_MAPPED_DAY1_DAY31_PREPARATION.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original finite study preparation; not permission for a new cycle; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/INDEPENDENT_PHASE6_PARALLEL_AUTOMATION_DESIGN_AND_BUDGET_AUDIT.md",
+      "blobSha1": "a44f2e21a4c5a7585f4460ab85d937ade97e7172",
+      "source": "data-collection/phase5/2026-11-10_INDEPENDENT_PHASE6_PARALLEL_AUTOMATION_DESIGN_AND_BUDGET_AUDIT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Full parallel architecture and budget audit; design review, not adopted in entirety; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/C_PLUS_D_OWNER_TEACHING_AND_IMPLEMENTATION.md",
+      "blobSha1": "7fe627f575f30f5f41a6e20d379b941d9ed60076",
+      "source": "data-collection/phase5/2026-11-11_C_PLUS_D_OWNER_TEACHING_AND_IMPLEMENTATION_CHECKPOINT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "C+D implementation explanation; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/V0087_DURABLE_FLIGHT_QUEUE_IMPLEMENTATION.md",
+      "blobSha1": "fb4faa8d12f10582f937b30738514e933a8365a6",
+      "source": "data-collection/phase5/2026-11-11_V0087_REAL_DURABLE_FLIGHT_QUEUE_IMPLEMENTATION_AND_NEXT_STEPS.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical queue and lease implementation rationale; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_TO_PHASE6_END_TO_END_DATAFLOW_CODE_AUDIT.md",
+      "blobSha1": "ce1f04f684673ec491f7e847523afa8ae892b9ef",
+      "source": "data-collection/phase5/2026-11-12_PHASE5_TO_PHASE6_END_TO_END_DATAFLOW_CODE_AND_RELEASE_GAPS_AUDIT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "End-to-end dataflow and implementation gaps at original review; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/FINAL_EXIT_SCIENCE_AND_COMMISSIONING_CROSSWALK.md",
+      "blobSha1": "864404fcf60cb3a0a146e571ca7f5110a5de4e65",
+      "source": "data-collection/phase5/2026-11-16_FINAL_EXIT_SCIENCE_AND_COMMISSIONING_CROSSWALK.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Detailed original science/commissioning crosswalk; dated, not a current release checklist; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5B_RECOVERY_LOG_ADDENDUM.md",
+      "blobSha1": "62cc5bd422e5ad914e1d0004fbf8fabd71e63142",
+      "source": "data-collection/implementation/2026-11-27_PHASE5B_RECOVERY_LOG_ADDENDUM.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original implementation addendum; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_IMPLEMENTATION_INDEX.md",
+      "blobSha1": "b19af0c80bb298173d3c6fdc443ba87fe3c25bb7",
+      "source": "data-collection/implementation/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original implementation source index; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5B_PHASE6_RECOVERY_MAP.md",
+      "blobSha1": "691513763c209cb59b0bc9bb761acf83cae25fa9",
+      "source": "data-collection/plans/PHASE5B_PHASE6_RECOVERY_MAP_2026-11-27.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Detailed recovery dependency map; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5B_RECOVERY_EXPLAINED.md",
+      "blobSha1": "1931baea71d00266f3deb0ac17a717aa65dc74af",
+      "source": "data-collection/phase5b/PHASE5B_RECOVERY_EXPLAINED.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Detailed recovery and teammate guide; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_DATABASE_ATLAS_SQL_TABLES_AND_RELATIONSHIPS.md",
+      "blobSha1": "c21653fef7c2dbf3ba4aa9d36ea59cfb31d46bb1",
+      "source": "data-collection/phase5/PHASE5_DATABASE_ATLAS_SQL_TABLES_AND_RELATIONSHIPS_20261108.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Detailed original database atlas; installed runtime may differ; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_ENGINEERING_FIELD_GUIDE_FILE_BY_FILE.md",
+      "blobSha1": "345af8997c5f717f5e57c925735d13750e1f29cc",
+      "source": "data-collection/phase5/PHASE5_ENGINEERING_FIELD_GUIDE_FILE_BY_FILE_20261107.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Detailed file-by-file legacy implementation guide; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_SECTION_B_DEEP_CODE_LAB_LINE_BY_LINE.md",
+      "blobSha1": "9d0ae18797b64221361bd678799621fc220a3b77",
+      "source": "data-collection/phase5/PHASE5_SECTION_B_DEEP_CODE_LAB_LINE_BY_LINE_20261107.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original detailed code lab; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_SQL_JOIN_DATABASE_LAB_FOR_READERS.md",
+      "blobSha1": "e06cab93452e8eab610ffa6a2afa771892ce2642",
+      "source": "data-collection/phase5/PHASE5_SQL_JOIN_DATABASE_LAB_FOR_READERS_20261108.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "SQL join teaching lab; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASE5_FREEZE_FIDS_PILOT_GLOSSARY.md",
+      "blobSha1": "c62a8553074a1814ea28526edc8a47513f581f3b",
+      "source": "data-collection/phase5/PHASE5_START_HERE_FREEZE_FIDS_PILOT_GLOSSARY_20261107.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original freeze/FIDS terminology; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/PHASES_1_TO_5_OWNER_FIELD_GUIDE_AND_PHASE6_PRESTART.md",
+      "blobSha1": "f29d5b551cb85e6589f085c1cdad28023854b61f",
+      "source": "data-collection/phase5/PHASES_1_TO_5_OWNER_FIELD_GUIDE_AND_PHASE6_PRESTART.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Earlier phase guide and prestart history; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_GOVERNING_DOCUMENTS_INDEX.md",
+      "blobSha1": "558f777ca4894fafb754256c4bb9d31e5cc46b70",
+      "source": "Governing Documents/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Full original main governance index; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_PHASE_5B.md",
+      "blobSha1": "29a92b947b2079741e73a16a587e0151064e1758",
+      "source": "Governing Documents/PHASE_5B.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Main Phase 5B baseline; later clean branch Phase 5B controls scoped additions; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_PHASE_7B.md",
+      "blobSha1": "b3de24ac8d56bd467e978037808c3f96a5a3ed08",
+      "source": "Governing Documents/PHASE_7B.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Exact main Phase 7B wording; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_TIERS_INDEX.md",
+      "blobSha1": "2e0123a15997ca92b2c1051174c6a38342f9e9fa",
+      "source": "Governing Documents/Tiers/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Main tier navigation baseline; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_PHASE_6B_GOVERNING_DOCUMENT.md",
+      "blobSha1": "f2b48d34626ce5528a5767a39d69e1021ba1ff73",
+      "source": "data-collection/phase6b/GOVERNING_DOCUMENT.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Main Phase 6B baseline; later UV022 amendments remain in current Phase 6B; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_SCIENTIFIC_RECOVERY_GOAL.md",
+      "blobSha1": "6911e5ccd77f51feffd90ac7c02e07d7f589a107",
+      "source": "data-collection/phase5b/SCIENTIFIC_RECOVERY_GOAL.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Main scientific recovery goal baseline; compare current clean branch goal; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_OPERATIONS_INDEX.md",
+      "blobSha1": "8c2b9eadf98f956f19452ea55044880fccea4438",
+      "source": "data-collection/operations/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original operations navigation, not an execution authorization; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_SCIENTIFIC_REPORTS_INDEX.md",
+      "blobSha1": "6ec97f315751d512264c434b5bcba69d57f76b9a",
+      "source": "data-collection/phase5b/reports/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original research/report navigation; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_RESEARCH_PAPERS_INDEX.md",
+      "blobSha1": "a1d8ac679b61864dce7e1895fb6d74b5cf3eb329",
+      "source": "data-collection/research-papers/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original research reading index; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_MACHINE_EVIDENCE_INDEX.md",
+      "blobSha1": "9ebb0808e7b543419ffa1d98a094da55f12eacc2",
+      "source": "data-collection/evidence/ARTIFACTS_START_HERE.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Evidence location index; no raw or signed artifacts copied; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_FOLDER_GUIDE.md",
+      "blobSha1": "ff478febbc0b6b980ad2af19207debe6c03bc35e",
+      "source": "data-collection/FOLDER_GUIDE.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Original repository structure; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "SOURCE_LIBRARY/MAIN_AUTHORIZATION_HISTORY_INDEX.md",
+      "blobSha1": "70e6e9f304f9b6b2fbc8004ca201796fdf532b46",
+      "source": "data-collection/authorizations/README.md",
+      "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+      "role": "MAIN_SOURCE_REFERENCE",
+      "note": "Historical authorization index, not fresh authority; exact main Git blob, no new authorization"
+    }
+  ]
+}

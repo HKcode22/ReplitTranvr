@@ -78,7 +78,18 @@ export async function exerciseNativePostPublication(p:P5ReviewedFuturePostOneGet
   await expect(readP6ExistingPostAtPath({readerClient:read,trust,path:"data-collection/phase5/frozen/post_invalid.json"})).rejects.toThrow("INVALID_RECOVERY_REQUEST_PATH");
   const rev=async()=>(await owner.query("SELECT max(revision)::int AS r FROM phase6_private.signed_run_day_index_revision_v39 WHERE run_day_index=1")).rows[0].r;
   expect(await rev()).toBe(2);
-  expect(await runP6NativePostPublication(args)).toMatchObject({status:"NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",revision:3,existingPacketRecoveredWithoutReinsert:true,providerCalls:0,phase6PaidGo:false});
+  // Existing orphan recovery reaches the actual V0094 day-index COMMIT.
+  // Drop only the acknowledgement after the real SQL command completes.
+  let commits=0,indexInserts=0,packetInserts=0;
+  const lostAck={query:async(sql:string,...params:any[])=>{
+   if(sql.startsWith("INSERT INTO phase6_private.signed_run_day_index_revision_v39"))indexInserts++;
+   if(sql.startsWith("INSERT INTO phase6_private.frozen_native_packet_v39"))packetInserts++;
+   const out=await (pub.query as any).call(pub,sql,...params);
+   if(sql==="COMMIT"){commits++;throw Error("CI_NATIVE_POST_INDEX_COMMIT_ACK_LOST");}
+   return out;
+  }};
+  expect(await runP6NativePostPublication({...args,publisherClient:lostAck})).toMatchObject({status:"NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",revision:3,existingPacketRecoveredWithoutReinsert:true,indexCommitAcknowledged:false,providerCalls:0,phase6PaidGo:false});
+  expect({commits,indexInserts,packetInserts}).toEqual({commits:1,indexInserts:1,packetInserts:0});
   expect(await stored()).toEqual(before);expect(await rev()).toBe(3);
   expect(await runP6NativePostPublication(args)).toMatchObject({status:"POST_PHYSICAL_REQUEST_ALREADY_INDEXED_NO_REPLAY",providerCalls:0,phase6PaidGo:false});
   expect(await stored()).toEqual(before);expect(await rev()).toBe(3);

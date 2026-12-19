@@ -1,0 +1,53 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {snapshotWorkerReceipt} from "../server/collection/receipt.mjs";
+import {runOneWakeLanes} from "../server/collection/one-wake.mjs";
+import {retentionTick,runLaneLoop} from "../server/collection/worker.mjs";
+
+const hidden=(base,k,v)=>{const x={...base};Object.defineProperty(x,k,{value:v,enumerable:false});return x};
+test("F048/S019: hidden SOURCE, PRE, POST and primary-retention failures are a bounded hold",async()=>{
+ const cases=[
+ ["SOURCE",hidden({status:"COLLECTION_TICK_COMPLETE",processed:1},"unacknowledgedOutcomes",1)],
+ ["PRE",hidden({status:"PRE_TICK_COMPLETE",verified:1},"rosterRejected",1)],
+ ["POST_SETTLE",hidden({status:"POST_SETTLEMENT_TICK_COMPLETE",verified:1},"outcomes",{POST_COMMIT_UNKNOWN_NO_REPLAY:1})],
+ ["PRIMARY_RETENTION",hidden({status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false},"deadlineEvidenceHold",true)]
+ ];
+ for(const [lane,result] of cases){
+  let attempts=0;
+  const out=await runOneWakeLanes({signal:new AbortController().signal,
+   lanes:{[lane]:{tick:async()=>{attempts++;return result}}}});
+  assert.equal(attempts,1);
+  assert.equal(out.lanes[lane].status,"LANE_RESULT_INVALID_NO_REPLAY");
+  assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ }
+});
+test("F048: hidden histogram members are never silently dropped",()=>{
+ const outcomes=hidden({PROVIDER_NO_CONTENT:1},"OUTCOME_ACK_UNKNOWN_NO_REPLAY",1);
+ assert.equal(snapshotWorkerReceipt({status:"COLLECTION_TICK_COMPLETE",outcomes}).status,"LANE_RESULT_INVALID_NO_REPLAY");
+ assert.equal(snapshotWorkerReceipt(hidden({},"status","NO_DUE_WORK")).status,"LANE_RESULT_INVALID_NO_REPLAY");
+ const x={status:"PRE_TICK_COMPLETE",verified:1};
+ Object.defineProperty(x,"privateCandidates",{value:[],enumerable:false});
+ assert.equal(snapshotWorkerReceipt(x).status,"PRE_TICK_COMPLETE");
+});
+test("F015/S040: cancelled retention reads back the first committed delete, not another batch",async()=>{
+ const ctrl=new AbortController();let deletes=0,acks=0,statusReads=0;
+ const port={
+  retireDueOnce:async lane=>{deletes++;return {lane,status:"COMMITTED",removed:1,hardOverdueBefore:0,receiptId:"one"}},
+  readIndependentReceipt:async lane=>{acks++;ctrl.abort();return {lane,status:"VERIFIED_COMMIT",removed:1,hardOverdueBefore:0,receiptId:"one"}},
+  readFreshStatus:async lane=>{statusReads++;return {lane,dueCount:2,hardOverdue:0}}
+ };
+ const result=await retentionTick(port,"research",{limit:1,maxBatches:8,signal:ctrl.signal});
+ assert.equal(result.status,"RETENTION_REMAINS");assert.equal(result.removed,1);assert.equal(result.dueCount,2);
+ assert.deepEqual([deletes,acks,statusReads],[1,1,1]);
+ assert.equal((await retentionTick(port,"research",{limit:1,maxBatches:8,signal:ctrl.signal})).status,"RETENTION_STOPPED");
+ assert.deepEqual([deletes,acks,statusReads],[1,1,1]);
+});
+test("F048: continuous loop does not retry a hidden critical PRE failure",async()=>{
+ let attempts=0,waits=0;
+ const result=await runLaneLoop({signal:new AbortController().signal,intervalMs:10,
+  tick:async()=>{attempts++;return hidden({status:"PRE_TICK_COMPLETE",verified:1},"memberHeld",1)},
+  wait:async()=>{waits++}});
+ assert.equal(attempts,1);assert.equal(waits,0);
+ assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(result.lastResult.status,"LANE_RESULT_INVALID_NO_REPLAY");
+});

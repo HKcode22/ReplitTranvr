@@ -6,6 +6,7 @@
  * packets retain their own admission. Unexpected shared/runtime errors stop
  * new work. Never replay an uncertain packet. */
 import pg from "pg";
+import {createOriginalWaveCoordinator,spreadSignedOriginalPackets,withPgOriginalSourceFence} from "../server/collection/original-lanes.mjs";
 import {pathToFileURL} from "node:url";
 import {createP6IndependentNonpaidT24SingletonEnv} from "../server/lib/disruption/phase6IndependentNonpaidPreEnrollment_v39.mjs";
 import {readP6T24ProtectedQueueTrust,checkedP6T24TlsUrl,readP6T24RoutingClock} from "./v39_phase6_private_t24_restartable_enrollment_v39.mjs";
@@ -91,7 +92,7 @@ export async function runP6BoundedT24Packets(packets,lanes,work,clock=()=>perfor
    hold("NONUNIQUE_T24_PACKET");
   seen.add(sha);
  }
- const start=clock();let next=0,held=0,verified=0,custodied=0,notDue=0,skipped=0,stopped=false;
+ const start=clock();let next=0,held=0,verified=0,custodied=0,notDue=0,skipped=0,sourceBusy=0,stopped=false;
  await Promise.all(Array.from({length:Math.min(lanes,packets.length)},async()=>{
   while(!stopped&&next<packets.length&&clock()-start<720000){
    const p=packets[next++];
@@ -103,13 +104,14 @@ export async function runP6BoundedT24Packets(packets,lanes,work,clock=()=>perfor
     else if(r==="UNKNOWN"){held++;}
     else if(r==="NO_DUE"){notDue++;}
     else if(r==="SKIPPED"){skipped++;}
+    else if(r==="SOURCE_ORIGINAL_BUSY"){skipped++;sourceBusy++;}
     else{held++;stopped=true;}
    }catch(error){held++;stopped=true;
     console.error(currentT24FailureDiagnostic(error));}
   }
  }));
- return {status:held?"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_T24_COMPLETE",
-  candidateCount:packets.length,attemptedCount:next,verified,custodied,notDue,skipped,held,deferredCount:packets.length-next,
+ return {status:held?"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY":sourceBusy?"HOLD_CURRENT_PRIVATE_T24_SOURCE_BUSY_NO_WRITE":"BOUNDED_CURRENT_PRIVATE_T24_COMPLETE",
+  candidateCount:packets.length,attemptedCount:next,verified,custodied,notDue,skipped,sourceOriginalBusyBeforeClaim:sourceBusy,held,deferredCount:packets.length-next,
   aggregateCountsMayExcludeUnknownCommits:held>0,providerCalls:0,phase6PaidGo:false};
 }
 export async function runP6CurrentT24Worker(env,phase7PreResolver){
@@ -147,7 +149,9 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
   });
  }
  try{
-  const result=await runP6BoundedT24Packets(selected.privatePackets,ctx.lanes,async(p,stopped)=>{
+  const originalWaves=createOriginalWaveCoordinator();
+  const sourceSpread=spreadSignedOriginalPackets(selected.privatePackets,p=>p.entry.permit,p=>p.cutoff);
+  const result=await runP6BoundedT24Packets(sourceSpread,ctx.lanes,async(p,stopped)=>{
    if(stopped())return "SKIPPED";
    // Initial authenticated bytes allow the original read-only wait. Fresh
    // registry/readback AFTER waiting must still authenticate same packet.
@@ -159,6 +163,13 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
    const q=await fresh(p);if(!q||stopped())return "SKIPPED";
    const b=localP6T24SingletonEnv(env,q);
    const exact=[...b.packets.values()][0];
+   // Read-only lookahead and authenticated fresh signed roster are already
+   // complete. Do not hold a source wave across the clock wait, and recheck
+   // the existing STOP gate before the native V0092 claim/Stage14 mutation.
+   return originalWaves.withSourceOriginals([exact.permit],async()=>{
+    if(stopped())return "SKIPPED";
+    const guarded=await withPgOriginalSourceFence({connect:()=>pre.connect(),permits:[exact.permit],stop:stopped},async()=>{
+     if(stopped())return "SKIPPED";
    const custody=await openP6CommittedT24Custody(admitP6CommittedT24Custody(b.local,exact.permit,exact.witnessReview));
    if(!custody)hold("CUSTODY_NOT_COMMISSIONED");
    try{
@@ -175,6 +186,11 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
     try{const c=await custody.publish(t);return c.privateT24CustodyCommittedAndReadBack?"VERIFIED_WITH_CUSTODY":"VERIFIED_CUSTODY_UNKNOWN";}
     catch(error){console.error(currentT24FailureDiagnostic(error));return "VERIFIED_CUSTODY_UNKNOWN";}
    }finally{await custody.close();}
+    });
+    // A busy original has NOT claimed or attempted PRE. Preserve the
+    // independently eligible queue for the next lawful scoped wake.
+    return guarded.status==="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED"?guarded.value:guarded.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?"SOURCE_ORIGINAL_BUSY":"SKIPPED";
+   });
   });
   return {...result,lanes:ctx.lanes,deferredRegistries:selected.deferredRegistryCount};
  }finally{await Promise.allSettled([preRaw.end(),witnessRaw.end()]);}
@@ -182,7 +198,7 @@ export async function runP6CurrentT24Worker(env,phase7PreResolver){
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  try{
   const commissioned=openPhase7ProtectedPreResolver(process.env);
-  try{const r=await runP6CurrentT24Worker(process.env,commissioned.resolver);console.log(JSON.stringify(r));if(r.held)process.exitCode=2;}
+  try{const r=await runP6CurrentT24Worker(process.env,commissioned.resolver);console.log(JSON.stringify(r));if(r.held||r.sourceOriginalBusyBeforeClaim>0)process.exitCode=2;}
   finally{await commissioned.close();}
  }
  catch(e){console.error(currentT24FailureDiagnostic(e));process.exitCode=2;}

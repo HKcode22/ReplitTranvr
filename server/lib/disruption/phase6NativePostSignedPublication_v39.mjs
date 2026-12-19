@@ -337,16 +337,26 @@ export async function runP6NativePostPublication({readerClient,publisherClient,s
  const r=b.privateWire.review,d=JSON.parse(b.privatePacketBytes.toString("utf8")).reviewed;
  const next=buildP6PostDayAppend({currentDay:await current(readerClient,trust,r.runDayIndex),signedPacket:b,receipt,authority,trust});
  if(next.status!=="DELEGATED_POST_DAY_APPEND_AWAIT_PUBLICATION_NO_GO")return next;
- await publishP6DayEpochIndexRevisionOnce({client:publisherClient,pins:next.privatePins,wire:next.privateWire,publicKeyPem:trust.dayReviewerPublicKeyPem,
+ let indexCommitError=null;
+ try{await publishP6DayEpochIndexRevisionOnce({client:publisherClient,pins:next.privatePins,wire:next.privateWire,publicKeyPem:trust.dayReviewerPublicKeyPem,
   indexBytes:next.privateIndexBytes,scope:{privateDayIndexStorageApproved:true,independentProviderContentsReviewApproved:true,existingPaidDispatchApproved:false,
    adbAutoCollect:"0",phase6ProcessArmed:"0",expectedPublisherSessionLogin:p.expectedPublisherSessionLogin,approvedCodeSha:trust.reviewedCodeSha,
    approvedCalendarSha256:trust.calendarSha256,approvedRightsSha256:trust.rightsSha256,approvedRetentionNotAfterUtc:next.privateWire.review.retentionNotAfterUtc,
    persistVerifiedReviewWire:true}});
- const after=await current(readerClient,trust,r.runDayIndex),hit=indexedPost(after,d.requestSha256).hit;
- if(!hit||hit.fileSha256!==r.contentSha256||hit.filePath!==r.logicalPath||after.index.redactedSummary.indexSha256!==next.indexSha256)
-  hold("SIGNED_POST_DAY_READBACK_UNKNOWN_NO_REPLAY");
+ }catch(e){
+  if(e?.message!=="HOLD_P6_DAY_EPOCH_INDEX_UNKNOWN_COMMIT_INDEPENDENT_READBACK_NEVER_REPLAY")throw e;
+  indexCommitError=e;
+ }
+ // A lost COMMIT acknowledgement quarantines the existing writer. The
+ // exact independent current revision and POST binding may establish
+ // custody, but never permit another write from this invocation.
+ try{
+  const after=await current(readerClient,trust,r.runDayIndex),hit=indexedPost(after,d.requestSha256).hit;
+  if(!hit||hit.fileSha256!==r.contentSha256||hit.filePath!==r.logicalPath||after.index.redactedSummary.indexSha256!==next.indexSha256)
+   hold("SIGNED_POST_DAY_READBACK_UNKNOWN_NO_REPLAY");
+ }catch(e){throw indexCommitError??e}
  return noGo("NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",{runDayIndex:r.runDayIndex,revision:next.revision,
-  requestSha256:d.requestSha256,existingPacketRecoveredWithoutReinsert:recovered,independentPaidChildAdmissionStillRequired:true});
+  requestSha256:d.requestSha256,existingPacketRecoveredWithoutReinsert:recovered,indexCommitAcknowledged:indexCommitError===null,independentPaidChildAdmissionStillRequired:true});
 }
 
 

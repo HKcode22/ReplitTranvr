@@ -357,3 +357,23 @@ export async function getHistoryReadiness(
     verified: row.verified,
   };
 }
+
+/** Exact existing bitemporal store connection for the independently reviewed
+ * UV022 historical PRE receipt. Explicit scoped executor only, never default
+ * application credentials. Caller still authenticates the reviewed entity and
+ * independent source/support evidence. No history write or source acquisition. */
+export function createP7ReviewedHistoryAsOfReadback(executor: HistoryQueryExecutor){
+ if(!executor||typeof executor.query!=="function")throw Error("P7_HISTORY_EXPLICIT_READER_REQUIRED");
+ return async (q:{entityType:"airport"|"route";entityId:string;fieldNames:readonly string[];issuedAtUtc:string;signal:AbortSignal})=>{
+  const allowed=q?.entityType==="airport"?["prior_airport_departure_delay_median_minutes","airport_congestion_1h"]:
+   q?.entityType==="route"?["prior_route_departure_delay_median_minutes"]:[];
+  if(!q||typeof q.signal?.aborted!=="boolean"||typeof q.entityId!=="string"||q.entityId.length<1||q.entityId.length>200||
+   !Array.isArray(q.fieldNames)||!q.fieldNames.length||q.fieldNames.length>allowed.length||
+   new Set(q.fieldNames).size!==q.fieldNames.length||q.fieldNames.some(f=>!allowed.includes(f))||
+   typeof q.issuedAtUtc!=="string"||!Number.isFinite(Date.parse(q.issuedAtUtc))||
+   new Date(q.issuedAtUtc).toISOString()!==q.issuedAtUtc)throw Error("P7_HISTORY_READBACK_SCOPE");
+  if(q.signal.aborted)return [];
+  const rows=await getHistoricalFeaturesAsOf(q.entityType,q.entityId,[...q.fieldNames],q.issuedAtUtc,executor);
+  return q.signal.aborted?[]:[...rows.values()];
+ };
+}

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import {createOriginalWaveCoordinator,spreadSignedOriginalPackets,withPgOriginalSourceFence} from "../server/collection/original-lanes.mjs";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {verifyP6T24PrecommitClock} from "../server/lib/disruption/phase6PrivateT24RegistryTransport_v39.mjs";
 import {readFileSync} from "node:fs";
@@ -177,4 +178,78 @@ test("T24 final registry clock retains exact tier lead and rejects clock regress
   assert.throws(()=>verifyP6T24PrecommitClock([],at,at,conditional),/T24_WINDOW_MISSED_BEFORE_COMMIT/);
   assert.throws(()=>verifyP6T24PrecommitClock([...entries,{cutoffUtc:"2030-01-01T00:15:00.000Z"}],at,at,conditional),/T24_WINDOW_MISSED_BEFORE_COMMIT/);
  }
+});
+
+test("UV022 C+D/E native T24 four-shard overlap preserves unrelated original peers",async()=>{
+ const sourceA="c23e4567-e89b-42d3-a456-426614174013",sourceB="c23e4567-e89b-42d3-a456-426614174014";
+ const signed=packets(6).map((x,i)=>({...x,cutoff:Date.parse("2030-01-01T00:00:00.000Z"),entry:{...x.entry,permit:{
+  horizon:"T-24h",manifestSha256:h,expectedSourcePopulationQueryId:i<4?sourceA:sourceB,
+  expectedSourceResponseSha256:(i<4?"c":"d").repeat(64)}}}));
+ const waves=createOriginalWaveCoordinator(),active=new Map(),started=[],finished=[];let concurrent=0,peak=0;
+ const spread=spreadSignedOriginalPackets(signed,x=>x.entry.permit,x=>x.cutoff);
+ assert.equal(spread[0].entry.permit.expectedSourcePopulationQueryId,sourceA);
+ assert.equal(spread[1].entry.permit.expectedSourcePopulationQueryId,sourceB);
+ const result=await runP6BoundedT24Packets(spread,4,async x=>
+  waves.withSourceOriginals([x.entry.permit],async()=>{
+   const key=x.entry.permit.expectedSourcePopulationQueryId;
+   active.set(key,(active.get(key)??0)+1);
+   assert.equal(active.get(key),1,"same original must not overlap T24/V0081");
+   concurrent++;peak=Math.max(peak,concurrent);started.push(x.entry.packetSha256);
+   await new Promise(resolve=>setTimeout(resolve,5));
+   concurrent--;active.set(key,active.get(key)-1);finished.push(x.entry.packetSha256);
+   return "VERIFIED_WITH_CUSTODY";
+  }));
+ assert.equal(result.verified,6);assert.equal(result.custodied,6);assert.equal(result.held,0);
+ assert.equal(finished.length,6);assert.ok(peak>=2,"independent source originals remain parallel");
+ // The staged native T24 runner imports the same coordinator, after
+ // read-only due waiting and after the fresh authenticated packet read.
+ const source=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.ok(source.includes("originalWaves.withSourceOriginals([exact.permit]"));
+ assert.ok(source.includes("spreadSignedOriginalPackets(selected.privatePackets"));
+ assert.ok(source.includes("withPgOriginalSourceFence({connect:()=>pre.connect(),permits:[exact.permit],stop:stopped}"));
+});
+test("UV022 C+D/E T24 conflicting source hash never enters another native Stage14 attempt",async()=>{
+ const sourceId="c23e4567-e89b-42d3-a456-426614174013";
+ const signed=packets(3).map((x,i)=>({...x,entry:{...x.entry,permit:{
+  horizon:"T-24h",manifestSha256:h,expectedSourcePopulationQueryId:sourceId,
+  expectedSourceResponseSha256:(i===1?"d":"c").repeat(64)}}}));
+ let writes=0;
+ assert.throws(()=>spreadSignedOriginalPackets(signed,x=>x.entry.permit,x=>x.cutoff),
+  /UNAUTHENTICATED_SOURCE/);
+ assert.equal(writes,0);
+ const source=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.ok(source.includes("spreadSignedOriginalPackets(selected.privatePackets"));
+ assert.ok(source.includes("withPgOriginalSourceFence({connect:()=>pre.connect(),permits:[exact.permit],stop:stopped}"));
+});
+
+test("UV022 T24 BUSY source fence is counted separately from no-due and unknown write",async()=>{
+ const p=packets(3);
+ const x=await runP6BoundedT24Packets(p,1,async()=> "SOURCE_ORIGINAL_BUSY");
+ assert.equal(x.sourceOriginalBusyBeforeClaim,3);
+ assert.equal(x.skipped,3);
+ assert.equal(x.attemptedCount,3);
+ assert.equal(x.verified,0);
+ assert.equal(x.held,0);
+ assert.equal(x.aggregateCountsMayExcludeUnknownCommits,false);
+ const src=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.ok(src.includes('sourceOriginalBusyBeforeClaim:sourceBusy'));
+ assert.ok(src.includes('guarded.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?"SOURCE_ORIGINAL_BUSY"'));
+});
+
+test("C+D E: T24 selected busy source is a scoped hold, never successful complete",async()=>{
+ const p=packets(3);
+ const partial=await runP6BoundedT24Packets(p,2,async(x)=>
+  x===p[0]?"SOURCE_ORIGINAL_BUSY":"VERIFIED_WITH_CUSTODY");
+ assert.equal(partial.status,"HOLD_CURRENT_PRIVATE_T24_SOURCE_BUSY_NO_WRITE");
+ assert.equal(partial.verified,2);
+ assert.equal(partial.custodied,2);
+ assert.equal(partial.sourceOriginalBusyBeforeClaim,1);
+ assert.equal(partial.skipped,1);
+ assert.equal(partial.held,0);
+ assert.equal(partial.aggregateCountsMayExcludeUnknownCommits,false);
+ const unknown=await runP6BoundedT24Packets(packets(1),1,async()=> "UNKNOWN");
+ assert.equal(unknown.status,"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY");
+ assert.equal(unknown.held,1);
+ const file=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.ok(file.includes("if(r.held||r.sourceOriginalBusyBeforeClaim>0)process.exitCode=2;"));
 });

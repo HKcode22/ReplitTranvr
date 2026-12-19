@@ -28,6 +28,17 @@ export async function runP5CdGithubLeaseWatchdogMain(
    group:"pre",reviewedDedicatedLogin:"phase5_p30_pre_login_20261107",
    forbiddenApplicationLogin:"phase5_runtime_application_login"
   });
+  // UV022 uses the original owner admission, existing PRE role and
+  // existing independent watchdog schedule. Legacy canary stays unchanged.
+  if(env.P5_CD_GH_PRE_MODE==="PHASE6_APPROVED"){
+   const {reapProductionPreLeasesOnce}=await import("../server/collection/pre-queue.mjs");
+   const controller=new AbortController(),stop=()=>controller.abort();
+   process.once("SIGINT",stop);process.once("SIGTERM",stop);
+   try{return await reapProductionPreLeasesOnce({pool:pre,assertAdmitted:async()=>{
+    verifyP5CdGithubFrozenCodeLineage(env);requireP5CdLeaseWatchdogRelease(env);return true;
+   },signal:controller.signal,limit:64});}
+   finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);}
+  }
   // Both the live privilege readback and bounded reaper use the same
   // already authenticated dedicated session. The adapter still destroys
   // it on release; never reconnect/retry an uncertain reaper result.

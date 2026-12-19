@@ -1,3 +1,4 @@
+import {prepareReviewedPhysicalTargetObservation,snapshotReviewedPhysicalEvidence} from "../../collection/post.mjs";
 import {createHash, randomUUID} from "node:crypto";
 import {
   hashPhase7DerivedReleasePacket,
@@ -261,11 +262,12 @@ function delayMinutes(
   return stable;
 }
 
-export function buildPhase7ContinuousGateOutTargetV39(
+function buildPhysicalTargetInternal(
   profile:Phase7ContinuousGateOutTargetProfileV39,
   derivedPacket:Phase7DerivedReleasePacket,
   inputs:readonly Phase7ContinuousGateOutObservationInputV39[],
   packetId=randomUUID(),
+  independentlyReviewedPhysical=false,
 ):Phase7ContinuousGateOutBuildResultV39{
   const pv=validatePhase7ContinuousGateOutTargetProfileV39(profile);
   if(!pv.pass)throw new Error("PHASE7_CONTINUOUS_GATEOUT_REJECTED_PROFILE:"+pv.failures.join(","));
@@ -281,7 +283,7 @@ export function buildPhase7ContinuousGateOutTargetV39(
   const ephemeralReceipts:Phase7ContinuousGateOutEphemeralReceiptV39[]=[];
   for(const raw of inputs){
     const row=plain(raw)&&typeof raw.releaseRowId==="string"?rowById.get(raw.releaseRowId):undefined;
-    const v=validateInput(raw,profile,row?.censoring);
+    const v=validateInput(raw,profile,independentlyReviewedPhysical&&row?raw.censoring:row?.censoring);
     if(!v.pass)throw new Error("PHASE7_CONTINUOUS_GATEOUT_REJECTED_INPUT:"+v.failures.join(","));
     const input=raw as Phase7ContinuousGateOutObservationInputV39;
     if(seen.has(input.releaseRowId))throw new Error("PHASE7_CONTINUOUS_GATEOUT_REJECTED:duplicate-release-row-id");
@@ -357,3 +359,47 @@ export const PHASE7_CONTINUOUS_GATEOUT_BOUNDARY_V39=Object.freeze({
   authorizationEnabled:false as const,
   phase6PaidGo:false as const,
 });
+
+export function buildPhase7ContinuousGateOutTargetV39(profile:Phase7ContinuousGateOutTargetProfileV39,derivedPacket:Phase7DerivedReleasePacket,inputs:readonly Phase7ContinuousGateOutObservationInputV39[],packetId=randomUUID()):Phase7ContinuousGateOutBuildResultV39{return buildPhysicalTargetInternal(profile,derivedPacket,inputs,packetId);}
+
+/** Bounded candidate handoff from the existing protected owner readback.
+ * The owner authenticates exact reviewed physical evidence and the private
+ * source mapping; this is NOT a signer, independent scientific acceptance,
+ * a settlement writer, or a way to change a previously committed packet. */
+export async function buildP7ReviewedPhysicalTargetCandidate(input:{
+ profile:Phase7ContinuousGateOutTargetProfileV39;
+ derivedPacket:Phase7DerivedReleasePacket;
+ observedAtUtc:string;
+ readReviewedEvidence:(rowId:string)=>Promise<unknown>;
+ authenticateReviewedEvidence:(evidence:Readonly<Record<string,unknown>>)=>Promise<boolean>;
+ signal:AbortSignal;
+}){
+ const {profile,derivedPacket,observedAtUtc,readReviewedEvidence,authenticateReviewedEvidence,signal}=input;
+ if(!validatePhase7ContinuousGateOutTargetProfileV39(profile).pass||!utc(observedAtUtc)||
+  typeof readReviewedEvidence!=="function"||typeof authenticateReviewedEvidence!=="function"||
+  typeof signal?.aborted!=="boolean")throw Error("P7_PHYSICAL_TARGET_REVIEW_SCOPE");
+ // Snapshot exact packet/profile before any independent asynchronous I/O.
+ const p=structuredClone(profile),packet=structuredClone(derivedPacket);
+ const rows=packet.rows.filter(r=>r.horizon==="T-6h"),pin=hashPhase7DerivedReleasePacket(packet);
+ if(!rows.length||rows.length>96||new Set(packet.rows.map(r=>r.releaseRowId)).size!==packet.rows.length)
+  throw Error("P7_PHYSICAL_TARGET_DENOMINATOR");
+ const inputs:Phase7ContinuousGateOutObservationInputV39[]=[];
+ const operatingLegs=new Set<unknown>();
+ for(const row of rows){
+  if(signal.aborted)throw Error("P7_PHYSICAL_TARGET_STOPPED");
+  const raw=await readReviewedEvidence(row.releaseRowId);
+  // Exact own-data evidence is projected and frozen before authentication.
+  const evidence=snapshotReviewedPhysicalEvidence(raw);
+  if(signal.aborted||await authenticateReviewedEvidence(evidence)!==true||signal.aborted)
+   throw Error("P7_PHYSICAL_TARGET_AUTHORITY_REQUIRED");
+  const prepared=prepareReviewedPhysicalTargetObservation({candidate:evidence.candidate,mapping:evidence.mapping,
+   derivedPacketSha256:pin,observedAtUtc});
+  if(prepared.releaseRowId!==row.releaseRowId)throw Error("P7_PHYSICAL_TARGET_ROW_BINDING");
+  const leg=evidence.mapping.flightInstanceId;
+  if(operatingLegs.has(leg))throw Error("P7_PHYSICAL_TARGET_DUPLICATE_OPERATING_LEG");
+  operatingLegs.add(leg);
+  inputs.push(prepared);
+ }
+ if(signal.aborted)throw Error("P7_PHYSICAL_TARGET_STOPPED");
+ return buildPhysicalTargetInternal(p,packet,inputs,undefined,true);
+}

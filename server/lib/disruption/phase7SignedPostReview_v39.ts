@@ -114,6 +114,6 @@ export function verifyPhase7SignedPostSettlement(input:{
  const bundle:Phase7DurableDerivedBundle={schema:"v39.phase7.durable-derived-bundle.v1",packet:v.packet,
   paired:{...v.association,schema:"v39.phase7.paired-derived-association-reviewed.v1",approvedForUse:true},continuous:v.continuous};
  validateDurableDerivedBundle(contract,bundle,x.approval,new Date(now));
- return {bundle,approval:x.approval,scope:x.scope,assemblyIds:x.assemblyIds,releasedAtUtc:x.releasedAtUtc,
+ return {bundle,approval:x.approval,scope:x.scope,assemblyIds:x.assemblyIds,releasedAtUtc:x.releasedAtUtc,validUntilUtc:x.validUntilUtc,
   reviewSha256:createHash("sha256").update(raw).digest("hex"),providerCalls:0 as const,phase6PaidGo:false as const};
 }

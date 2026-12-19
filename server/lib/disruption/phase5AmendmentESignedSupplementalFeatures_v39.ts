@@ -13,6 +13,7 @@ import {
 } from "./phase5AmendmentEAsOfFeatureSelectionOffline_v39";
 import type {PreFeatureInput,PreHorizon}
  from "./preSnapshotBuilder_v3";
+import {validOptionalPreValue} from "../../collection/pre.mjs";
 const SHA=/^[0-9a-f]{64}$/;
 const ICAO=/^[A-Z0-9]{4}$/;
 const ISO=/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/;
@@ -101,22 +102,10 @@ function validValue(o:P5EReviewedSupplementalObservation):boolean{
   return typeof v==="string"&&v.length>0&&v.length<=80&&
    /^[A-Za-z0-9_: .-]+$/.test(v);
  }
- if(METAR.has(o.field)){
-  if(typeof v!=="number"||!Number.isFinite(v))return false;
-  return o.field==="origin_metar_visibility_m"?
-   v>=0&&v<=100000:v>=0&&v<=250;
- }
- if(TAF.has(o.field))
-  return typeof v==="string"&&
-   ["VFR","MVFR","IFR","LIFR"].includes(v);
- if(ADSB.has(o.field))
-  return o.field==="prior_aircraft_adsb_not_ground_reported"?
-   typeof v==="boolean":
-   typeof v==="number"&&Number.isFinite(v)&&v>=0&&v<=900;
- return typeof v==="number"&&Number.isFinite(v)&&
-  (o.field==="airport_congestion_1h"?v>=0&&v<=100000:
-   o.field==="prior_aircraft_turnaround_minutes"?v>=0&&v<=2880:
-   v>=-1440&&v<=2880);
+ // Preserve the native signed packet's reviewed 48h turnaround ceiling;
+ // the clean branch may use a separately approved prospective 72h rule.
+ return validOptionalPreValue(o.field,v)&&
+  (o.field!=="prior_aircraft_turnaround_minutes"||typeof v==="number"&&v<=2880);
 }
 /** Converts already reviewed, signed receipts to PRE builder inputs. */
 export function selectP5EReviewedSupplementalFeatures(

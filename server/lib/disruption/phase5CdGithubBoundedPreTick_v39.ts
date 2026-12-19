@@ -6,6 +6,8 @@
  * and provenance/rights roster before touching the queue.
  */
 import {createHash} from "node:crypto";
+import {isMemberLocalPreProofRefusal} from "../../collection/pre-queue.mjs";
+import {withPgOriginalSourceFence} from "../../collection/original-lanes.mjs";
 import {classifyP6CurrentPreTaskFailure} from "./phase6CurrentPreFailureDiagnostic_v39.mjs";
 import {isP5ConditionalQueuePacketSchema,verifyP5ConditionalQueuePacket,assertP5ConditionalQueuePermitScope} from "./phase5ConditionalPreQueuePacket_v39";
 import {decideP5LaterPreEvidencePath,selectP5StandaloneProtocolForPermit} from "./phase5StandaloneLaterPreWithoutT24Decision_v39";
@@ -258,6 +260,7 @@ export interface P5CdTickReport{
  status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS"|
         "HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY";
  claimed:number;verified:number;
+ preflightHeld?:number;
  reaped:Array<{taskId:string;state:string}>;
  results:P5CdTickRecord[];
  currentRoutingProjection?:{rosterPackets:number;routedPackets:number;elapsedPackets:number;deferredPackets:number};
@@ -350,11 +353,20 @@ export async function runP5CdGithubPreTick(
   hold("CURRENT_ROSTER_ROUTING_SCOPE_INVALID");
  const projection=deps.currentRosterObservedDbClockUtc===undefined?undefined:
   projectP5CdCurrentLaterRoutingPackets(deps.packets,deps.currentRosterObservedDbClockUtc,release.manifestSha256,timing);
- const claimPackets=projection?.selected??deps.packets;
+ const claimPackets=new Map(projection?.selected??deps.packets);
  const preservation=new Map<string,Phase7PreIntegration>();
+ const isolate=release.releaseMode==="PHASE6_APPROVED"&&env.P5_CD_GH_PRIVATE_LATER_MODE==="PRIVATE_CURRENT_SCHEDULE";
+ let preflightHeld=0;
  for(const record of claimPackets.values()){
-  const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);
-  if(policy)preservation.set(record.packetSha256,policy);
+  try{
+   const policy=await resolveP5CdPhase7Pre(env,release,record,deps.phase7PreResolver);
+   if(policy)preservation.set(record.packetSha256,policy);
+  }catch(e){
+   if(!isolate||!isMemberLocalPreProofRefusal(e))throw e;
+   // Remove only this exact authenticated member from the claim allowlist.
+   // Never edit its signed bytes, synthesize proof or consume a lease.
+   claimPackets.delete(record.packetSha256);preflightHeld++;
+  }
  }
  // The authenticated current scheduled route already has a separate
  // V0087 lease watchdog, as does its T24 sibling. The V0092 claim below
@@ -406,11 +418,12 @@ export async function runP5CdGithubPreTick(
     failureCategory:classifyP6CurrentPreTaskFailure(preflightStage,e)});
    continue;
   }
+  const runClaimedStage14=async()=>{
   const started=await markP5CdStage14WriteStartedV39(deps.db,task);
   if(!started){
    results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED",
     failureCategory:"QUEUE_MARK:NOT_ACKNOWLEDGED"});
-   continue;
+   return;
   }
   // Any exception after this point is UNKNOWN and must quarantine via
   // existing V0087 watchdog. No automatic replay, even if it looks like
@@ -447,14 +460,31 @@ export async function runP5CdGithubPreTick(
     ...(confirmedAbort?{confirmedStage14SerializationAbort:true as const}:{}),
     ...(confirmedIdentityLock?{confirmedStage14IdentityLockAbort:true as const}:{})});
   }
+  };
+  if(isolate){
+   // V0092 has already leased ONE exact signed flight. The source fence
+   // must precede WRITE_STARTED and Stage14; BUSY is a known nonwrite,
+   // not an unknown PRE COMMIT. The existing watchdog alone may reap the
+   // unstarted lease at its original expiry. No immediate re-claim.
+   const fence=await withPgOriginalSourceFence({
+    connect:()=>deps.pool.connect(),permits:[permit],
+    stop:()=>env.P5_CD_GH_PRE_STOP==="1"
+   },runClaimedStage14);
+   if(fence.status!=="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED")
+    results.push({taskId:task.taskId,result:"CLAIMED_NOT_STARTED",
+     failureCategory:fence.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?
+      "SOURCE_FENCE:BUSY_AFTER_CLAIM_BEFORE_WRITE":
+      "SOURCE_FENCE:STOP_AFTER_CLAIM_BEFORE_WRITE"});
+  }else await runClaimedStage14();
  }
  return{
   schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",
-  status:results.some(x=>x.result!=="VERIFIED_ON_TIME")||
+  status:preflightHeld>0||results.some(x=>x.result!=="VERIFIED_ON_TIME")||
    reap.some(x=>x.state==="QUARANTINED")?
    "HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY":
    "COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS",
   claimed:tasks.length,
+  ...(isolate?{preflightHeld}:{}),
   verified:results.filter(x=>x.result==="VERIFIED_ON_TIME").length,
   reaped:reap.map(x=>({taskId:x.taskId,state:x.state})),
   results,...(projection?{currentRoutingProjection:projection.summary}:{}),

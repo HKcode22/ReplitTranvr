@@ -212,7 +212,19 @@ export async function runP6PrivateLaterEnrollment(env:NodeJS.ProcessEnv){
  }finally{await pool.end();}
 }
 if(process.env.P6_PRIVATE_LATER_ENROLL_ENTRYPOINT==="1"){
- runP6PrivateLaterEnrollment(process.env).then(x=>console.log(JSON.stringify(x))).catch(()=>{
+ const execute=async()=>{
+  const env=process.env;
+  if(env.GITHUB_EVENT_NAME==="schedule"||isP6CurrentEnrollmentDispatch(env,"LATER")){
+   verifyP5CdGithubFrozenCodeLineage(env);
+   const ctx=admitP6PrivateLaterEnrollment(env);
+   const {runUv022CurrentLaterEnrollment,uv022PrepareExitCode}=await import("./uv022-prepare-runtime.mjs");
+   const r=await runUv022CurrentLaterEnrollment(env,ctx);
+   if(uv022PrepareExitCode(r)!==0)process.exitCode=2;
+   return r;
+  }
+  return runP6PrivateLaterEnrollment(env);
+ };
+ execute().then(x=>console.log(JSON.stringify(x))).catch(()=>{
   console.error("HOLD_P6_PRIVATE_LATER_ENROLL_REDACTED_STOP_EXACT_RESTART_ONLY");process.exitCode=2;
  });
 }
