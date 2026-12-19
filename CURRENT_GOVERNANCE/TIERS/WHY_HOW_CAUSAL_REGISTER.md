@@ -1154,3 +1154,8 @@ WHY: the worker captured an adapter result but passed the mutable capture to rep
 ### December 18 Pacific — W089 and W114/H114 I287/T284 continuation
 
 The cross-horizon cohort routine correctly quarantined two nonidentical rows for one horizon but then computed event, cancellation, native-time and scheduled-time contradictions from only surviving rows. Valid contradictory physical assertions could disappear; mere optional proxy rows must still remain nonblocking. The regression fails on the previous implementation in every tested ordering of same-horizon actual-event disagreement. The corrected routine accumulates only meaningful already-reviewed candidate assertions before the quarantine step and retains the existing conflict precedence; no independent physical certification follows.
+
+
+### December 18 Pacific — Phase 6B native source, PRE count and POST cutoff boundary correction
+
+F026/F027/F029/F033 boundary recurrence: native ID branch omitted the existing explicit out-of-scope check; POST comparison used > instead of >= at the PRE cutoff; optional numeric validator treated multi-record congestion count as a continuous quantity. Three focused regression failures reproduced before correction; all 19 focused cases and 817 local Node cases pass after correction. Uses existing scope and shared selector rather than another dependency.

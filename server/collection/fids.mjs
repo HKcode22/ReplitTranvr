@@ -178,6 +178,7 @@ export function draftFidsMembers(body,frame,receipt,members){
    if(rows.length!==1||nativeClaims.get(m.providerRecordKey)!==1)return hold("HOLD_NATIVE_ID_AMBIGUOUS");
    row=rows[0];
    if(!positiveOperator(row))return hold("HOLD_NOT_POSITIVE_OPERATOR");
+   if(knownOutOfScope(row))return hold("HOLD_NATIVE_SCOPE_CONTRADICTION");
    const n=canonicalNumber(row.number);
    if(n===null||n!==m.flightNumber||row.departure?.airport?.icao!==m.originIcao||row.arrival?.airport?.icao!==m.destinationIcao||explicitUtc(row.departure?.scheduledTime?.utc)!==m.originalSelectedDepartureMs)return hold("HOLD_ORIGINAL_IDENTITY_DRIFT");
   }
@@ -207,7 +208,7 @@ export function draftConditionalPostMembers(body,frame,receipt,members){
      !absentId(m.providerRecordKey)||typeof m.preOpportunityId!=="string"||!m.preOpportunityId||m.preOpportunityId===receipt.opportunityId||!sha.test(m.preOriginalSha256??"")||m.preOriginalSha256===receipt.originalSha256||
      ![m.firstScheduledDepartureMs,m.asOfScheduledDepartureMs,m.preAvailableMs,m.preVerifiedMs,m.associationExpiryMs].every(clock))return "HOLD_POST_MEMBER_SCOPE";
   const T=m.firstScheduledDepartureMs,C=T-21600000,W=T+7200000;
-  if(!clock(C)||!clock(W)||m.preAvailableMs>m.preVerifiedMs||m.preVerifiedMs>C||m.asOfScheduledDepartureMs!==T&&m.frozenReferenceReviewed!==true||
+  if(!clock(C)||!clock(W)||m.preAvailableMs>m.preVerifiedMs||m.preVerifiedMs>=C||m.asOfScheduledDepartureMs!==T&&m.frozenReferenceReviewed!==true||
      frame.dispatchStartMs<T||receipt.availableMs<=C||receipt.availableMs>W||receipt.observedMs>=m.associationExpiryMs)return "HOLD_POST_CLOCK_OR_CUSTODY";
   if(receipt.observedMs<W)return "POST_ASSESSMENT_NOT_DUE";
   const key=serviceKey(m);serviceClaims.set(key,(serviceClaims.get(key)??0)+1);

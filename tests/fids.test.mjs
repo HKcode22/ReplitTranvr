@@ -67,6 +67,14 @@ test("F026/F027/S019: ambiguous, codeshared, late, id-less and retimed peers can
  assert.deepEqual(draft(rows,m).map(x=>x.status),["HOLD_NATIVE_ID_AMBIGUOUS","HOLD_NOT_POSITIVE_OPERATOR","HOLD_MEMBER_SCOPE_OR_AS_OF","CONDITIONAL_IDENTITY_REVIEW_REQUIRED","HOLD_ORIGINAL_IDENTITY_DRIFT","MATCHED_TEMPORARY_FIELD_DRAFT"]);
  assert.deepEqual(draft([native("good")],[member("good"),member("good",{memberKey:"other"})]).map(x=>x.status),["HOLD_NATIVE_ID_AMBIGUOUS","HOLD_NATIVE_ID_AMBIGUOUS"]);
 });
+test("F026/F027: native identifiers cannot override explicit non-passenger scope",()=>{
+ const flags=["isCargo","isPrivate","isGeneralAviation","isCharter"];
+ const rows=flags.map((flag,i)=>native("excluded-"+i,{[flag]:true}));
+ const members=flags.map((_,i)=>member("excluded-"+i));
+ const result=draft([...rows,native("eligible")],[...members,member("eligible")]);
+ assert.deepEqual(result.map(x=>x.status),[...flags.map(()=>"HOLD_NATIVE_SCOPE_CONTRADICTION"),"MATCHED_TEMPORARY_FIELD_DRAFT"]);
+ assert.ok(result.slice(0,4).every(x=>!("temporaryFields" in x)));
+});
 test("F026/F048: wrong original hash, missing requested array, invalid optional date and row limit",()=>{
  assert.throws(()=>draft([native("a")],[member("a")],{bodySha256:"0".repeat(64)}),/UNVERIFIED/);
  assert.throws(()=>draft([native("a")],[member("a")],{observedMs:500}),/UNVERIFIED/);
@@ -136,7 +144,7 @@ test("F029/F033 S024: real T6 cutoff and fixed T+2h watermark, no late POST, fal
  assert.equal(postDraft([row],one,{availableMs:W,observedMs:W})[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");
  assert.equal(postDraft([row],one,{availableMs:W+1,observedMs:W+1})[0].status,"HOLD_POST_CLOCK_OR_CUSTODY");
  assert.equal(postDraft([row],one,{availableMs:W-1000,observedMs:W-1})[0].status,"POST_ASSESSMENT_NOT_DUE");
- for(const extra of [{preVerifiedMs:C+1},{preOriginalSha256:"d".repeat(64)},{preOpportunityId:"post"},{associationExpiryMs:W},{asOfScheduledDepartureMs:T-60000},{latestAsOfReviewed:false},{postFrameSha256:"f".repeat(64)}])assert.notEqual(postDraft([row],[[1,extra]])[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");
+ for(const extra of [{preVerifiedMs:C},{preVerifiedMs:C+1},{preOriginalSha256:"d".repeat(64)},{preOpportunityId:"post"},{associationExpiryMs:W},{asOfScheduledDepartureMs:T-60000},{latestAsOfReviewed:false},{postFrameSha256:"f".repeat(64)}])assert.notEqual(postDraft([row],[[1,extra]])[0].status,"OBSERVED_CONDITIONAL_TARGET_DRAFT");
  assert.equal(postDraft([row],[[1,{asOfScheduledDepartureMs:T-60000,frozenReferenceReviewed:true}]])[0].privateDeltaMs,60000);
 });
 test("F005/F030/F042 S006 S019: missing, ambiguous, native-conflict and explicit out-of-scope POST peers do not poison good peer",()=>{

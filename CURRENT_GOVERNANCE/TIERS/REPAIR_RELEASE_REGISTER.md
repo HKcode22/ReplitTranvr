@@ -1070,3 +1070,8 @@ Prior exact head `8b9a2174b707fec3ee3d9c8838bc60241673db42` passed all four inde
 ### December 18 Pacific — UV022 Amendment E physical collection candidate correction
 
 While the four independent Phase 6B receipt-repair jobs in [50434616575](https://github.com/HKcode22/ReplitTranvr/actions/runs/50434616575) were progressing (Node already passed; both PG16 jobs and complete-main in progress), I287/T284 and I312/T309 were advanced independently: reproduce hidden cross-horizon physical disagreement and fix its candidate-only conflict accounting. Focused gate-out tests 10/10 and full local suite 815/815, no live physical label or Phase 7B model release inferred. Exact successor hosted CI remains to be verified.
+
+
+### December 18 Pacific — Phase 6B native source, PRE count and POST cutoff boundary correction
+
+ENGINEERING_CANDIDATE / EXACT_HEAD_CI_PENDING. Previous exact checkpoint a7e873966219abfd0aad0f494e008783d12ef072 completed all four hosted jobs in run 50434771407; prior receipt run 50434616575 also completed all four. This continuation corrects native FIDS positive passenger scope, exact-cutoff detached POST eligibility and the historical congestion integer-domain rule entering clean and staged original Stage14. Three defects reproduced; 19/19 focused and 817/817 local Node pass. PG16 and complete-main hosted validation pending on new exact trigger; no production commissioning, collection or scientific release inferred.

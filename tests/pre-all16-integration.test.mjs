@@ -87,3 +87,16 @@ test("F026/S014: an unreviewed ADS-B source is absent without erasing lawful FID
   issuedAtUtc:"2026-12-20T06:00:00.000Z",sourceDraft:sourceDraft(),
   sourceRecordId,supplemental:supplements}),/PRE_SELECTED_SOURCE_SCOPE/);
 });
+
+test("F026: history congestion is a nonnegative integer count at selection and Stage14",()=>{
+ const supplements=optional(),field="airport_congestion_1h";
+ supplements.find(x=>x.field===field).value=1.5;
+ const selected=choose(supplements);
+ assert.equal(selected.diagnostics[field],"SOURCE_VALUE_INVALID");
+ assert.equal(selected.features.filter(x=>x.value!==null).length,15);
+ const valid=choose();
+ const malformed=valid.features.map(x=>x.featureName===field?{...x,value:1.5}:x);
+ assert.throws(()=>validateSelectedPreVector({issuedAtUtc:issued,sourceResponseSha256:sourceRecordId},malformed));
+ supplements.find(x=>x.field===field).value=0;
+ assert.equal(choose(supplements).features.find(x=>x.featureName===field).value,0);
+});

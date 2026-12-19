@@ -2329,3 +2329,8 @@ F048/F026/F042/F003, S019/S039. Against exact predecessor `8b9a2174b707fec3ee3d9
 ### December 18 Pacific — F029/F042 I287/T284 and I312/T309 physical cross-horizon conflict continuation
 
 A reproduced candidate-only reconciliation defect discarded both conflicting rows for a comparator horizon before checking their substantive actual event times, cancelled-vs-operated disposition and native T against T6. Consequently the remaining T6 could still expose a numeric physical candidate despite actual contradictory evidence. Record the existing independently reviewed meaningful physical assertions before duplicate-horizon quarantine; neither an unqualified ADS-B/wheels-off proxy nor an absent optional peer can veto T6. Preserve no numeric candidate when real physical evidence conflicts and no independently certified label is created. Focused 10/10 gate-out tests and full Node 815/815 passed locally; exact successor hosted checks pending. No production label, provider or rights activation.
+
+
+### December 18 Pacific — Phase 6B native source, PRE count and POST cutoff boundary correction
+
+Reproduced three local Phase 6B admission defects: explicit non-passenger native FIDS could yield six temporary PRE slots; conditional POST accepted a PRE verification exactly at its frozen T6 cutoff; fractional airport congestion entered the shared sixteen-field selection and Stage14 writer. Native scope contradiction now holds only its member, PRE verification must strictly precede cutoff, and congestion admits only nonnegative integer counts (zero remains observed). Other lawful fields and peers remain independent; no change to paid dispatch or rights.

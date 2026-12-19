@@ -262,7 +262,7 @@ export const PRE_SOURCE_SLOT_COUNTS=Object.freeze(Object.fromEntries(
   if(tafFields.has(field))return tafCategories.has(value);
   if(booleanFields.has(field))return typeof value==="boolean";
   const bounds=numericBounds[field];
-  return !!bounds&&finite(value)&&value>=bounds[0]&&value<=bounds[1];
+  return !!bounds&&finite(value)&&(field!=="airport_congestion_1h"||integer(value))&&value>=bounds[0]&&value<=bounds[1];
  }
  export function selectLatestPreObservation(candidates){
   if(!candidates.length)return {selected:null,reason:"NO_RECORD"};
