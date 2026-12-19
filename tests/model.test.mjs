@@ -184,7 +184,7 @@ test('family schedule sampling precedes outcomes and retains cancellation-known 
   assert.equal(get(103).cancelled,0);
   assert.equal(get(103).operatedDelayMinutes,null);
   assert.equal(get(105).cancelled,null);
-  assert.throws(()=>loadPublicCsv([csv],{selectionMode:'unknown'}),/Unknown historical sampling/);
+  await assert.rejects(()=>loadPublicCsv([csv],{selectionMode:'unknown'}),/Unknown historical sampling/);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
 test('family sampled identities do not change when outcomes are edited before sampling',async()=>{
