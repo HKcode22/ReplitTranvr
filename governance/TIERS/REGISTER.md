@@ -18,6 +18,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | F010 | OPEN | Independent fresh test beyond prior exposed historical dates not available; no release threshold approved. | H003 T007 |
 | F011 | OPEN | Reference model lacks support counts; challengers report metrics but not deployed candidate weights. | I006 C001 C003 |
 
+| F012 | OPEN | BTS contains final outcomes, not actual T−24/T−6/T−90 observations or assigned-tail history. | H005 C005 I014 |
+| F013 | OPEN | Direct material CatBoost only captured 1713/8021 at 10% daily review budget; customer superiority unproven. | I011 T010 C003 |
+
 ## Tier W
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -28,8 +31,6 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | W004 | VERIFIED | GitHub runner cleanup and artifact expiry explain missing local CSVs; separate Replit filesystem is not CI disk. | F007 I005 |
 | W005 | VERIFIED | Calibration can worsen loss under temporal shift; observed challenger results show that it is not automatic improvement. | F003 T003 |
 
-| F012 | OPEN | BTS contains final outcomes, not actual T−24/T−6/T−90 observations or assigned-tail history. | H005 C005 I014 |
-| F013 | OPEN | Direct material CatBoost only captured 1713/8021 at 10% daily review budget; customer superiority unproven. | I011 T010 C003 |
 
 ## Tier H
 
