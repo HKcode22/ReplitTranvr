@@ -2501,3 +2501,7 @@ Extend the disposable native Stage14 density matrix with distinct source-bound m
 ### December 19 Pacific — I374/T371
 
 Extend the native Stage14 disposable density matrix to hold the existing PostgreSQL source fence through the actual signed claim, writer, readback and acknowledgment. A separate backend must observe the held source as busy without invoking its callback.
+
+### December 19 Pacific — I375/T372
+
+Match the native Stage14 claim-before-fence order in the disposable density matrix. Exercise a separately held source after a fresh claim and verify that WRITE_STARTED and snapshot verification remain absent.

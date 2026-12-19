@@ -1330,3 +1330,7 @@ The concurrent fixture at e2fb2da9 verified only 6 of 31 overlapping writes in o
 ### December 19 Pacific — I374/T371
 
 The source-aware density comparison exercised the in-process coordinator. Add the existing cross-process PostgreSQL fence to that same native path and check contention from a distinct backend before the first claim. Preserve the original concurrent comparison and never replay held writes.
+
+### December 19 Pacific — I375/T372
+
+I374 verified the PostgreSQL fence with the native writer, but acquired it before the claim. Match the production order and check a separately held original against a fresh claimed task. Do not invoke or replay the writer for that busy task.

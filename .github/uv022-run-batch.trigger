@@ -205,3 +205,5 @@ December 19 I372/T369: verify native Stage14 writer density and lane matrix on d
 December 19 I373/T370: compare the existing source-aware coordinator with concurrent native writers at each disposable ready density.
 
 December 19 I374/T371: verify the cross-process source fence with native Stage14 claims and readback at each disposable ready density.
+
+December 19 I375/T372: verify native claim-before-fence ordering and a busy claimed task without WRITE_STARTED.

@@ -251,3 +251,7 @@ Run [50483442419](https://github.com/HKcode22/ReplitTranvr/actions/runs/50483442
 ## Native source-fence density integration
 
 Run [50484442881](https://github.com/HKcode22/ReplitTranvr/actions/runs/50484442881) passed all four jobs at `ac7d09885b040e0fdf690d996081254e6b7eae1f`. I374/T371 extends the disposable native density comparison to hold the existing PostgreSQL source fence across claim, native writer, readback and acknowledgment. A separate backend must return busy before claim without calling its work. Hosted verification of this change is pending. This does not certify production capacity or authorize collection.
+
+## Native claim-before-fence coverage
+
+Run [50488620960](https://github.com/HKcode22/ReplitTranvr/actions/runs/50488620960) passed all four jobs at `256e574874ad0cd1a5c95d7a25736e8f266c3bfb`. I375/T372 aligns the native density fixture with the actual claim-before-fence order. For each density a separate backend holds the original while a fresh task is claimed; the second fence must report busy and the task must remain unstarted. No writer is called for that task. Successor hosted verification is pending.

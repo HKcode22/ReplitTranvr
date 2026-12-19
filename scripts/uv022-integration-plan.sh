@@ -854,20 +854,14 @@ source=source.slice(0,close)+`
    await admin.query("ANALYZE clean.phase5_cd_pre_task_v39");
    const coordinator=createOriginalWaveCoordinator(),orderedStart=performance.now();
    const outcomes=await Promise.allSettled(orderedIds.map((id,i)=>coordinator.withSourceOriginals([permit],async()=>{
-    const guarded=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{
-    // A separate checked-out backend must see the same source as busy before
-    // any claim. It must never invoke its work or retry an uncertain write.
-    if(i===0){
-     let attempted=false;
-     const peer=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{attempted=true});
-     expect(peer).toEqual({status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
-     expect(attempted).toBe(false);
-    }
     const began=performance.now(),owner="ci-ordered-"+density;
     const claims=(await admin.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,120)",[[orderedPins[i]],[permit.horizon],owner])).rows;
     expect(claims).toHaveLength(1);
     const t=claims[0];
     expect(t.flight_instance_id).toBe(id);
+    // Match the native path: claim the exact signed member, then acquire the
+    // cross-process fence before WRITE_STARTED or any native writer call.
+    const guarded=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{
     expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[t.task_id,t.lease_owner,t.lease_generation])).rows[0].ok).toBe(true);
     const saved=await persistP5V0079SingleBoundFlightPre(writer,{...permit,flightInstanceId:id},{
      realV0088QueueFenceCi:{taskId:String(t.task_id),owner:t.lease_owner,generation:String(t.lease_generation),packetSha256:t.packet_sha256},
@@ -884,8 +878,24 @@ source=source.slice(0,close)+`
    const ordered=outcomes.map(out=>{if(out.status==="rejected")throw out.reason;return out.value});
    expect((await admin.query("SELECT count(*)::int AS n FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=ANY($1::text[]) AND state='VERIFIED_ON_TIME'",[orderedPins])).rows[0].n).toBe(31);
    expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[orderedIds])).rows[0].n).toBe(31);
+   // A separate backend holds the original while a fresh signed member
+   // is claimed. The native order must leave the busy claim unstarted.
+   // No writer is called and this task is never re-claimed in the fixture.
+   const busyId="leg:ci:busy:"+density,busyPin=sha("uv022-source-busy-"+density);
+   await admin.query(insert,[[busyId],[busyPin],manifest,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),qid,response,rights]);
+   const holder=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{
+    const claimed=(await admin.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,120)",[[busyPin],[permit.horizon],"ci-busy-"+density])).rows;
+    expect(claimed).toHaveLength(1);
+    let attempted=false;
+    const peer=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{attempted=true});
+    expect(peer).toEqual({status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+    expect(attempted).toBe(false);
+    const state=(await admin.query("SELECT state,first_write_started_at_utc,verified_snapshot_id FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1::bigint",[claimed[0].task_id])).rows[0];
+    expect(state).toEqual({state:"CLAIMED",first_write_started_at_utc:null,verified_snapshot_id:null});
+   });
+   expect(holder.status).toBe("SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED");
    const orderedMs=ordered.map(x=>x.ms).sort((a,b)=>a-b);
-   const orderedSummary={attempted:31,verified:31,sourceFenceVerified:ordered.length,elapsedMs:Math.round((performance.now()-orderedStart)*100)/100,
+   const orderedSummary={attempted:31,verified:31,sourceFenceVerified:ordered.length,busyClaimHeldWithoutWrite:true,elapsedMs:Math.round((performance.now()-orderedStart)*100)/100,
     writerReadbackP95Ms:Math.round(orderedMs[Math.ceil(31*.95)-1]*100)/100,
     writerReadbackP99Ms:Math.round(orderedMs[Math.ceil(31*.99)-1]*100)/100,
     minimumCutoffMarginMs:Math.min(...ordered.map(x=>x.margin))};
