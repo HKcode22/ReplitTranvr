@@ -428,7 +428,9 @@ const replace=(v,a,b)=>{if(v.split(a).length!==2)throw Error("STANDALONE_POST_FI
 const actor=`if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:ROLE,login:ROLE,db:"neondb",ro:RO?"on":"off",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:RO,can_read_any:RO,can_write:!RO,can_write_any:!RO,can_update:false,can_reference:false,can_mutate:false}]};`;
 let t=replace(s,'writerCalls.push(sql);','writerCalls.push(sql);\n   '+actor.replaceAll("ROLE",'"phase7_bundle_writer_prod20261120"').replaceAll("RO?","false?").replaceAll("!RO","!false").replaceAll(":RO",":false"));
 t=replace(t,'if(sql.startsWith("SELECT bundle_sha256"))','if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false,can_update:false,can_reference:false,can_mutate:false}]};\n   if(sql.startsWith("SELECT bundle_sha256"))');
-t=replace(t,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};','pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};');
+const pending='pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};';
+if(t.split(pending).length!==3)throw Error("STANDALONE_POST_TIMESTAMP_FIXTURE_DRIFT");
+t=t.replaceAll(pending,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};');
 writeFileSync(file,t);
 UV022_STANDALONE_POST_FIXTURE
   git -C "$DEST" add -- "$R" "$C" "$T" "$F" "$G" "$H"
