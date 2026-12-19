@@ -53,8 +53,11 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        # Docker Official Images mirror; avoids the observed hosted-runner Docker Hub pull throttle.
-        image: public.ecr.aws/docker/library/postgres:16
+        # Independent official Docker Hub mirror for this disposable job.
+        # Public ECR hit "toomanyrequests: Data limit exceeded" before
+        # checkout in run 50427226684. Keep authentic PG16 on ECR so one
+        # registry throttle cannot suppress both independent SQL suites.
+        image: postgres:16
         env:
           POSTGRES_DB: uv022_offline
           POSTGRES_USER: postgres

@@ -29,7 +29,7 @@ test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fau
  assert.doesNotMatch(workflow,/^\s+needs:\s*/m,"jobs must not serialize or cancel peers");
  const disposable=section("pg16-disposable","pg16-authentic-sql-contracts");
  const authentic=section("pg16-authentic-sql-contracts","complete-main-offline");
- assert.match(disposable,/image: public\.ecr\.aws\/docker\/library\/postgres:16/);
+ assert.match(disposable,/image: postgres:16/,"disposable job uses the independently rate-limited official registry");
  assert.match(authentic,/image: public\.ecr\.aws\/docker\/library\/postgres:16/);
  assert.match(disposable,/bash tests\/pg16\.sh/);
  assert.doesNotMatch(disposable,/production-contract-pg16\.sh/);
