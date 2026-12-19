@@ -234,13 +234,3 @@ A T assignment is a named regression scenario: what behavior must be proved or r
 | T224 | Synthetic restricted-read producer and V0116 settlement exercise exact original task digest vs T6 fragment digest, actual POST match and scheduled-time binding, one durable INSERT, exact independent byte readback, idempotent exact retry and ambiguous COMMIT acknowledgement with no replay. These fixtures do not use production source data or assert real scientific acceptance. | F: F007, F026, F042, F048; I: I227; C: C001, C003, C009 |
 
 Run the existing applicable CI for a real changed candidate. Do not rerun every historical scenario just to regenerate receipts or treat future scientific observations as missing unit tests.
-
-
-### December 18 Pacific — S008/S019/S024/S025 new original-source race and cutoff regressions (candidate)
-
-- Original-main T24 private registry cutoff must remain monotonically earliest; `spreadSignedOriginalPackets` can interleave independently authenticated source IDs **only within identical cutoff milliseconds**. Negative malformed/out-of-order cutoff rejection.
-- Standalone PRE preserves order of already-selected due members and serializes overlapping same-source members within a bounded page, without falsely promoting later selected members or replaying an unknown write.
-- Original in-process source wave revalidates signed immutable manifest/source GUID/response SHA **after waiting**; mutation during an asynchronous lock wait must refuse before Stage14.
-- Existing PG source fence Node tests: busy preclaim does not execute writer; unrelated source executes; unknown callback is never retried; STOP before acquiring lock admits no write.
-- Actual disposable original PG16 `tests/original-lanes-pg16.test.mjs`: distinct restricted-role sessions contend on one source lock, different source proceeds, busy writer unattempted, and release permits a genuinely new task. Passed in original full-main job 155683924448, [50455789620](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455789620). This is not two GitHub processes or approved live throughput.
-- Original-main T24 staged busy preclaim report returns `sourceOriginalBusyBeforeClaim`, `skipped>0`, `verified=0`, `held=0` where appropriate, without claiming a due event was missing or that an unknown commit was resolved. Latest full CI pending. These tests remain candidate safeguards, not closure of Phase 6B or source licensing.

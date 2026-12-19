@@ -94,3 +94,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 native T24 PG source-busy preclaim denominator accounting
 
 2026-12-18 canonical W H S T release records for native T24 source fence and CI repairs
+
+2026-12-18 restore exact tier T navigation guide mirrored from HISTORY (not append-only)

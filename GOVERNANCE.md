@@ -570,3 +570,8 @@ Extend the same staged native T24 worker's aggregate report to include `sourceOr
 ### December 18 Pacific — canonical F/W/H/S/T source-race evidence synchronized
 
 Recorded actual failed Node jobs 155682923536 (invalid escaped newline), 155683656936 (missing named test import), subsequent successful corrected Node and genuine restricted PG16 original-lease collision test [50455789620](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455789620), native T24 source fence staged before V0092, and unchanged source/physical/rights/cutoff boundaries. `CURRENT_GOVERNANCE/MANIFEST.json` now pins the updated canonical recovery, causal, simplification, release and regression registers. No live owner approval, production deployment or global scientific acceptance follows.
+
+
+### December 18 Pacific — governance mirror constraint repaired
+
+Run 50456142519 rejected `TIERS/TIER_T_REGRESSIONS.md` non-link-body change because the Tier T guide is **not** an append-only evidence register: it must match its exact preserved historical original except repaired Markdown destinations. The new scoped T scenario account remains in the canonical `TIERS/RECOVERY_REGISTER.md` and `TIERS/REPAIR_RELEASE_REGISTER.md`. Restored the original T guide bytes and restored its manifest blob pin, retaining append-only canonical evidence and independent scientific protections. No weakened integrity guard or invented closure.
