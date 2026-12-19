@@ -144,6 +144,46 @@
       "how": "Array.map passed index to path.basename optional suffix",
       "why": "Fixed via files.map(p=>basename(p)); real transfer later passed",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50480783483,
+      "sha": "aff743db357cff1c23f272c4c4d78a5fc3f32b7b",
+      "conclusion": "success",
+      "stage": "ci_trace_verifier_first",
+      "what": "Independent online verification of 14 pinned original actual GitHub CI runs",
+      "how": "Reads GitHub API completed conclusion, branch, SHA; verifies source and failure run links",
+      "why": "Checkpoints are not just manually written links; incorrect exact head/failure claims fail",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50480901740,
+      "sha": "d90c438104cee05807113263b355d0c10e58e76e",
+      "conclusion": "success",
+      "stage": "ci_trace_verifier_diagnostic",
+      "what": "Updated backend/docs exact-head online CI trace verification",
+      "how": "Revalidates 14 original run IDs, source evidence and failed jobs against GitHub",
+      "why": "Prevents a failed code run from being mislabeled successful after new research",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50480901697,
+      "sha": "d90c438104cee05807113263b355d0c10e58e76e",
+      "conclusion": "success",
+      "stage": "may_only_calibration_offline",
+      "what": "Backend regression, May-only calibration unit tests and governance checks",
+      "how": "Node suite, Python May-only validation tests, science/tiers checks",
+      "why": "Passing tests validate software invariants; they do not establish real-world flight quality",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50480901816,
+      "sha": "d90c438104cee05807113263b355d0c10e58e76e",
+      "conclusion": "success",
+      "stage": "may_fit_june_calibration_diagnostic",
+      "what": "Original six real CatBoost models with May-only intercept fit, June-only evaluation",
+      "how": "Reuses exact original CBM hashes, 1,220,875 BTS MayJune source rows, 120k schedule sample; no June fitting, April sealed",
+      "why": "Material June Brier .095461→.094661 improves vs frozen Feb but remains WORSE than Jan constant .093324; calibration alone cannot establish customer quality",
+      "report": "reports/BTS_2024_MAY_ONLY_JUNE_CALIBRATION.md"
     }
   ]
 }

@@ -143,9 +143,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I041 | VERIFIED | SHA-checks six authentic CBMs vs frozen original and later BTS source; verified 50480252042. Research-valid but May/June material Brier skill -2.64%; customer release refused. | T036 C003 F010 |
 
-| I042 | IN_PROGRESS | Canonical first-screen CHECKPOINTS ML CI timeline, 14 exact-head source/failure run IDs, why/how/explanation, GitHub live run verification and source/research status distinction; CI pending. | T037 C003 |
+| I042 | VERIFIED | 14 original exact SHA/status CI links, model stages and failure/root cause indexed atop CHECKPOINTS; GitHub API metadata CI 50480783483 and 50480901740 PASSED. | T037 C003 |
 
-| I043 | IN_PROGRESS | Same-source frozen Jan/Feb six-CatBoost prequential calibration diagnostic, May-only additional intercept, untouched June evaluation with simple baselines; source run pending. | T038 C003 F010 |
+| I043 | VERIFIED | Authentic 50480901816 six CBMs + 120k May/June schedules, May-only intercept and June untouched evaluation. Material .095461→.094661 but Jan constant .093324 still wins; NO GO. | T038 C003 F010 |
 
 ## Tier T
 
@@ -214,9 +214,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T036 | VERIFIED | Exact-head offline 50480252028 and real archived BTS six-weight/frozen-source 50480252042 passed. Event-rate drift, calibration bias, monthly Brier and anti-promotion tamper tests verified. | I041 C003 |
 
-| T037 | IN_PROGRESS | Local tests and online API verification of all pinned ML CI IDs, conclusion, branch, SHA, and checkpoint link completeness; no fabricated training success. | I042 C003 |
+| T037 | VERIFIED | Live 50480783483 and 50480901740 verified 14 previous GitHub run IDs/branch/SHA/conclusion; 50480901697 regression passed. Latest runs added to index. | I042 C003 |
 
-| T038 | IN_PROGRESS | Verify all six original hashes/source report, May label-only fitting, no June fitting, June Brier/AUC/AP/ECE, 5/10/20 ranking monotonicity and April seal; source CI pending. | I043 C003 |
+| T038 | VERIFIED | 50480901816 exact-source PASS and 50480901697 offline PASS: six head/offset/denominators, June-only error and identical 5/10/20 material review ranking; April SEALED. | I043 C003 |
 
 ## Tier C
 

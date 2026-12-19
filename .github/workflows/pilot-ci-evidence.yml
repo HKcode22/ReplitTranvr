@@ -27,7 +27,7 @@ jobs:
           node --check scripts/verify-ml-ci-links.mjs
           node --test tests/verify-ml-ci-links.test.mjs
           npm run evidence:check
-      - name: Recheck existing 14 GitHub run conclusions and exact SHA against GitHub API
+      - name: Recheck all pinned historical GitHub conclusions and exact SHA against GitHub API
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/verify-ml-ci-links.mjs --online
