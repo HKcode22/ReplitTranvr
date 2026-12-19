@@ -155,3 +155,10 @@ I355/T352 prevents reviewed aggregate candidates entering PRE without
 the native bitemporal readback. Separately reviewed same-tail planned
 buffer evidence remains independent. The full sixteen-slot fixture now
 supplies an explicit store reader. Exact-head CI remains pending.
+
+## Native historical PG16 handoff probe
+
+I356/T353 exercises the staged native historical reader through reviewed PRE
+using a separate SELECT-only disposable login. It tests late and expired
+rows and mismatched values. Actual source rights and production operation
+remain unverified. Exact-head CI is pending.

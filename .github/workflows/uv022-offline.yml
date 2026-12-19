@@ -269,6 +269,16 @@ jobs:
           test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$V39_P5_SOURCE_DATABASE_URL$P5_V39_OTHER_REST_RESERVE_DATABASE_URL"
           npx --no-install tsx scripts/apply_boot_migrations_v39.ts
           psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f migrations/staged/V0079__phase5_fids_31day_physical_attempt_and_original_binding_v39.sql
+      - name: Verify native historical as-of handoff with restricted PG16 reader
+        working-directory: .uv022-main
+        env:
+          UV022_DISPOSABLE_HISTORY_PROBE: '1'
+          DATABASE_URL: 'postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable'
+          ADB_AUTO_COLLECT: '0'
+          V39_PHASE6_PROCESS_ARMED: '0'
+          V39_P5_SOURCE_DATABASE_URL: ''
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+        run: node --import tsx tests/history-native-pg16.mjs
       - name: Commission existing private transport on disposable localhost only
         working-directory: .uv022-main
         env:

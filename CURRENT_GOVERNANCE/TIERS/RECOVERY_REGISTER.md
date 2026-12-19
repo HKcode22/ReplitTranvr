@@ -2416,3 +2416,7 @@ Extend the disposable Stage14 queue probe with 155 committed signed-roster claim
 ### December 19 Pacific — I355/T352
 
 Require native bitemporal readback for reviewed historical aggregates. Without that reader, retain only separately reviewed same-tail planned-buffer evidence and report the missing aggregate source.
+
+### December 19 Pacific — I356/T353
+
+Add a complete-main disposable PG16 probe of the native historical as-of reader and reviewed PRE handoff under a separate SELECT-only login. Exercise late availability, expired validity and mismatched reviewed values.

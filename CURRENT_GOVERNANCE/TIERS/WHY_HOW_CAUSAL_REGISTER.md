@@ -1241,3 +1241,7 @@ Rollback-only claim timing omits commit cost. I354/T351 adds separately reported
 ### December 19 Pacific — W156/H156
 
 A reviewed aggregate receipt alone could enter PRE without comparison to the actual as-of store. I355/T352 preserves independently evidenced turnaround while withholding unverified aggregate values.
+
+### December 19 Pacific — W157/H157
+
+The native historical handoff previously had a mocked query test. I356/T353 adds an actual restricted PostgreSQL read against the existing baseline table, without granting write access or using a production connection.

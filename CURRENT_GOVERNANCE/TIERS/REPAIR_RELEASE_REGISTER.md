@@ -1204,3 +1204,7 @@ I354/T351 adds a bounded five-row reviewer summary and tests its scope and perce
 ### December 19 Pacific — historical aggregate readback
 
 I355/T352 exercises the missing-reader case and a sixteen-slot fixture with explicit native-store readback. Actual source rights, store operation and scientific acceptance remain independently required.
+
+### December 19 Pacific — native historical PG16 probe
+
+I356/T353 adds a disposable-only native historical reader test and a local refusal guard. Actual source rights and production commissioning remain unverified. Exact-head complete-main CI is required.
