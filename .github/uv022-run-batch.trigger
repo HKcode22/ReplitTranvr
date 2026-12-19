@@ -108,3 +108,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 repair explicit source-busy TypeScript declaration and mixed unknown reporting
 
 2026-12-18 canonical registers C+D native source-fence scoped busy + mixed unknown repair
+
+2026-12-18 Phase 6B preclaim permit descriptor regression 04701072
