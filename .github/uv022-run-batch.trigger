@@ -3,3 +3,5 @@ Critical owner safety: current paid SOURCE GitHub child remains ONE exact signed
 Run four independent offline Node, full-original-main overlay, disposable PostgreSQL 16 and authentic original-main PostgreSQL 16; inspect all outcomes.
 
 Phase 6B F048/T332: reject hidden contradictory SOURCE prearm/HTTP evidence; exact-head offline verification.
+
+UV022 Phase 6B I/F48: exact candidate bd34881ccd5a111a0f0bda0d6fc7772d92b27c07; signed SOURCE identifier parity across due selector and one-use reservation; nested irreversible unknown statuses fence only affected continuous worker. No paid operations, SQL mutation or deployment. Four independent no-provider jobs.
