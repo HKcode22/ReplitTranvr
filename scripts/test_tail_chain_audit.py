@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime,timedelta,timezone
-from tail_chain_audit import flight,qualify,local_utc,integer_time,analyze
+from tail_chain_audit import flight,qualify,local_utc,integer_time,analyze,flag
 class TailStudy(unittest.TestCase):
  def test_same_aircraft_prior_arrival_known_at_cutoff(self):
     a={"FlightDate":"2026-04-01","Reporting_Airline":"AA","Flight_Number_Reporting_Airline":"101","Origin":"ATL","Dest":"ORD","CRSDepTime":"0700","CRSArrTime":"0815","CRSElapsedTime":"135","Tail_Number":"N1234","Cancelled":"0","Diverted":"0","ArrDelay":"20","DepDelay":"5"}
@@ -14,6 +14,14 @@ class TailStudy(unittest.TestCase):
     self.assertFalse(qualify(prev,{**cur,"origin":"ATL"},timedelta(hours=6)))
     report=analyze([a,b])
     self.assertEqual(report["cutoff_like_groups"]["T6"]["prior_leg_matched"],1)
+ def test_bts_decimal_outcome_flags(self):
+    self.assertEqual(flag('0.00'),0)
+    self.assertEqual(flag('1.00'),1)
+    self.assertIsNone(flag(''))
+    a={'FlightDate':'2026-04-01','Reporting_Airline':'AA','Flight_Number_Reporting_Airline':'103','Origin':'ATL','Dest':'ORD','CRSDepTime':'0700','CRSArrTime':'0815','CRSElapsedTime':'135','Tail_Number':'N1234','Cancelled':'0.00','Diverted':'0.00','ArrDelay':'20.00','DepDelay':'65.00'}
+    f=flight(a)
+    self.assertEqual(f['outcome'],1)
+    self.assertIsNotNone(f['actual_arrival'])
  def test_timezone_and_missing_outcomes(self):
     self.assertEqual(local_utc("2026-04-01",600,"ORD").isoformat(),"2026-04-01T15:00:00+00:00")
     self.assertIsNone(local_utc("2026-11-01",90,"ORD"))

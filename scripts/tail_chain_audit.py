@@ -35,6 +35,12 @@ def local_utc(d, minutes, airport):
     valid={x for x in guesses if x.astimezone(zone).replace(tzinfo=None)==wall}
     return next(iter(valid)) if len(valid)==1 else None
 
+def flag(x):
+    text=str(x or '').strip()
+    if text in ('0','0.0','0.00','0.000'):return 0
+    if text in ('1','1.0','1.00','1.000'):return 1
+    return None
+
 def finite_float(x):
     try:
         if str(x or "").strip()=="":return None
@@ -62,12 +68,12 @@ def flight(r):
     if tail and (len(tail)>12 or not tail.isalnum()):tail=""
     identity=(r["FlightDate"],r.get("Reporting_Airline"),r.get("Flight_Number_Reporting_Airline"),r["Origin"],r["Dest"],str(r.get("CRSDepTime")))
     actual=None
-    if r.get("Cancelled")=="0" and r.get("Diverted")=="0":
+    if flag(r.get("Cancelled"))==0 and flag(r.get("Diverted"))==0:
         delay=finite_float(r.get("ArrDelay"))
         if delay is not None:actual=arr+timedelta(minutes=delay)
-    c=r.get("Cancelled")
+    c=flag(r.get("Cancelled"))
     departure=finite_float(r.get("DepDelay"))
-    target=1 if c=="1" or c=="0" and departure is not None and departure>=60 else 0 if c=="0" and departure is not None else None
+    target=1 if c==1 or c==0 and departure is not None and departure>=60 else 0 if c==0 and departure is not None else None
     prior_delay=finite_float(r.get("ArrDelay"))
     return {"identity":identity,"tail":tail,"origin":r["Origin"],"dest":r["Dest"],
       "scheduled_departure":dep,"actual_arrival":actual,"arrival_delay":prior_delay,"outcome":target}
