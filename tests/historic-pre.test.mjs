@@ -160,3 +160,9 @@ test("F026/F048/S019: historical store isolates unsafe peer without running arra
  assert.equal(getterCalls,0);assert.equal(methodCalls,0);
  assert.equal(scans,2);
 });
+
+test("F026/S014: historical evidence parses only the bytes bound by its reviewed hash",()=>{
+ const input=make([route]),expected=compileReviewedHistoricPreReceipt(input);
+ input.historyBytes.toString=()=>JSON.stringify([{...route,value:99}]);
+ assert.deepEqual(compileReviewedHistoricPreReceipt(input),expected);
+});

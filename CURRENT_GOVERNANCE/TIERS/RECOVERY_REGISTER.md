@@ -2436,3 +2436,7 @@ Bind conditional review scope to the verified signed profile and recheck the cop
 ### December 19 Pacific — I360/T357
 
 Parse and verify private byte copies of the conditional timing review and custody. Ignore caller-overridden Buffer methods.
+
+### December 19 Pacific — I361/T358
+
+Snapshot reviewed NOAA, ADS-B and historical source bytes before hashing and decoding. The direct ADS-B V2 converter uses the same private-byte rule.

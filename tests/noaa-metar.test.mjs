@@ -353,3 +353,9 @@ test("F048/S014: NOAA original never invokes a post-COMMIT ACK getter and still 
  assert.equal(result.originalReadbackVerified,true);
  assert.deepEqual([wrote,read,accesses],[1,1,0]);
 });
+
+test("F026/S014: METAR parses the reviewed bytes even when a caller overrides Buffer decoding",()=>{
+ const input=receipt(),expected=compileReviewedDurableNoaaMetar(input);
+ input.responseBytes.toString=()=>JSON.stringify([row({wspd:99})]);
+ assert.deepEqual(compileReviewedDurableNoaaMetar(input),expected);
+});

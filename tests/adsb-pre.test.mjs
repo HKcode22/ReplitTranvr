@@ -497,3 +497,16 @@ test("I295/T292: original ADS-B bytes reach existing protected PRE receipt path 
  assert.deepEqual(await read({...raw,aircraftIcaoHex:"123456"}),[]);
  assert.deepEqual(await read({...raw,durableReadAtUtc:"2026-12-20T05:56:00.000Z"}),[]);
 });
+
+test("F026/S014: ADS-B position and V2 conversion decode only hash-bound bytes",()=>{
+ const input=make(),expected=compileReviewedAdsbPreReceipt(input);
+ input.positionBytes.toString=()=>JSON.stringify({airportIcao:"WSSS",observedAtUtc:"2026-12-20T05:50:00.000Z",receivedAtUtc:"2026-12-20T05:50:10.000Z",onGround:true});
+ assert.deepEqual(compileReviewedAdsbPreReceipt(input),expected);
+ const bytes=Buffer.from(JSON.stringify({ac:[{hex:"4ca87c",lat:1.365,lon:103.992,seen_pos:10,alt_baro:"ground"}],total:1,now:Date.parse("2026-12-20T05:50:10.000Z")}));
+ const args={responseBytes:bytes,responseSha256:h(bytes),aircraftIcaoHex:"4ca87c",originIcao:"WSSS",
+  originLatitude:1.3644,originLongitude:103.9915,maxDistanceKm:10,fetchedAtUtc:"2026-12-20T05:50:12.000Z",
+  durableReadAtUtc:"2026-12-20T05:50:15.000Z",predictionIssueUtc:issued};
+ const candidate=compileReviewedAdsbV2PositionCandidate(args);
+ bytes.toString=()=>"{}";
+ assert.deepEqual(compileReviewedAdsbV2PositionCandidate(args),candidate);
+});

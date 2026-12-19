@@ -1261,3 +1261,7 @@ The conditional review binder re-read caller-owned pins and custody after verifi
 ### December 19 Pacific — W161/H161
 
 A caller-owned Buffer could override text decoding while signature verification used its actual bytes. I360/T357 snapshots the signed and custody bytes before decoding and verification.
+
+### December 19 Pacific — W162/H162
+
+Shallow receipt snapshots retained caller-owned buffers whose decoding methods could differ from the hashed bytes. I361/T358 parses private copies and tests all four supplemental paths.

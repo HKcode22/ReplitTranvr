@@ -170,7 +170,18 @@ export function snapshotReviewedSupplementalReceipt(raw){
   if(!keys.length||keys.length>40||keys.some(k=>typeof k!=="string"||
     ["__proto__","constructor","prototype"].includes(k)||
     d[k].enumerable!==true||!Object.hasOwn(d[k],"value")))return null;
-  return Object.freeze(Object.fromEntries(keys.map(k=>[k,d[k].value])));
+  // Source payloads must be parsed from the same private bytes that are
+  // hashed. A caller-owned Buffer may override toString or share memory.
+  const byteFields=new Set(["responseBytes","positionBytes","historyBytes"]);
+  const entries=keys.map(k=>{
+   const v=d[k].value;
+   if(byteFields.has(k)&&Buffer.isBuffer(v)){
+    if(v.length>1000000)throw Error("SUPPLEMENTAL_BYTES_LIMIT");
+    return [k,Buffer.from(v)];
+   }
+   return [k,v];
+  });
+  return Object.freeze(Object.fromEntries(entries));
  }catch{return null}
 }
 

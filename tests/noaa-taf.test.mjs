@@ -287,3 +287,9 @@ test("F026/S005: NOAA TAF UTC issue-time formats are invariant to worker timezon
   assert.deepEqual(result.observations.map(x=>x.field),["destination_taf_flight_category"]);
  }
 });
+
+test("F026/S014: TAF parses the reviewed bytes even when a caller overrides Buffer decoding",()=>{
+ const input=fixture(),expected=compileReviewedDurableNoaaTaf(input);
+ input.responseBytes.toString=()=>JSON.stringify([taf("WSSS","6+","SCT",5000)]);
+ assert.deepEqual(compileReviewedDurableNoaaTaf(input),expected);
+});

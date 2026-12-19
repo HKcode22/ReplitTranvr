@@ -1224,3 +1224,7 @@ I359/T356 compares the signed profile to the expected active scope and verifies 
 ## Conditional timing byte snapshots
 
 I360/T357 tests overridden Buffer decoding methods against the signed review and custody. The preview uses private copies for parsing and verification. No activation or paid authority is granted. Exact-head CI is pending.
+
+## Supplemental source byte custody
+
+I361/T358 binds NOAA, ADS-B and historical decoding to copied source bytes. Focused tests cover overridden decoding and the direct ADS-B V2 converter. No rights, source access or scientific approval changes. Exact-head CI is pending.

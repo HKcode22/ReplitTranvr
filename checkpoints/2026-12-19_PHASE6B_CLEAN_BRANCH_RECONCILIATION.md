@@ -181,3 +181,5 @@ remain required. No policy or cutoff is changed. Exact-head CI is pending.
 December 19 I359/T356: verify conditional timing scope and custody handoff binding.
 
 December 19 I360/T357: verify signed timing byte snapshots.
+
+Exact head 5547e91d passed all four jobs in run 50478203667. I361/T358 snapshots supplemental source bytes before decoding; focused NOAA, ADS-B and historical regressions passed. No live source or independent approval was verified.

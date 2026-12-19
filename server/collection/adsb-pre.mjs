@@ -28,10 +28,13 @@ export function compileReviewedAdsbV2PositionCandidate(input){
  const fields=["responseBytes","responseSha256","aircraftIcaoHex","originIcao",
   "originLatitude","originLongitude","maxDistanceKm","fetchedAtUtc",
   "durableReadAtUtc","predictionIssueUtc"];
- need(plain(input)&&Reflect.ownKeys(input).length===fields.length&&fields.every(k=>
-  Object.getOwnPropertyDescriptor(input,k)?.enumerable===true&&
-  Object.hasOwn(Object.getOwnPropertyDescriptor(input,k),"value")),"V2_INPUT_SHAPE");
- const r=Object.fromEntries(fields.map(k=>[k,ownData(input,k)]));
+ need(plain(input),"V2_INPUT_SHAPE");
+ const descriptors=Object.getOwnPropertyDescriptors(input);
+ need(Reflect.ownKeys(descriptors).length===fields.length&&fields.every(k=>
+  descriptors[k]?.enumerable===true&&Object.hasOwn(descriptors[k],"value")),"V2_INPUT_SHAPE");
+ const r=Object.fromEntries(fields.map(k=>[k,descriptors[k].value]));
+ if(Buffer.isBuffer(r.responseBytes)&&r.responseBytes.length<=131072)
+  r.responseBytes=Buffer.from(r.responseBytes);
  need(Buffer.isBuffer(r.responseBytes)&&r.responseBytes.length>=2&&r.responseBytes.length<=131072&&
   sha(r.responseSha256)&&digest(r.responseBytes)===r.responseSha256&&
   typeof r.aircraftIcaoHex==="string"&&/^[0-9a-f]{6}$/.test(r.aircraftIcaoHex)&&
