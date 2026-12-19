@@ -54,7 +54,11 @@ export function normalizeFlight(raw) {
   const dep15 = binary(value(r,'DepDel15'));
   const rawDelay=value(r,'DepDelay');
   const depDelay=rawDelay===''?NaN:Number(rawDelay);
-  const conflict=cancel===0&&dep15!==null&&Number.isFinite(depDelay)&&dep15!==Number(depDelay>=15);
+  // Published BTS delay minutes can include malformed/excessive numeric strings.
+  // Do not convert an extreme finite value into a fake severe delay label.
+  const extremeDelayMinutes=Number.isFinite(depDelay)&&(depDelay < -1440||depDelay>2880);
+  const usableDelay=Number.isFinite(depDelay)&&!extremeDelayMinutes;
+  const conflict=cancel===0&&dep15!==null&&usableDelay&&dep15!==Number(depDelay>=15);
   // Cancellation is a distinct outcome. The *pilot* target is a composite
   // disruption proxy: cancelled OR gate-departure delay >= 15 minutes.
   // Missing outcomes are NEVER converted to on-time negatives.
@@ -64,7 +68,7 @@ export function normalizeFlight(raw) {
   if (conflict) label=null;
   else if (cancel === 1 || dep15 === 1) label = 1;
   else if (cancel === 0 && dep15 === 0) label = 0;
-  else if (cancel === 0 && value(r,'DepDelay') !== '' && Number.isFinite(depDelay))
+  else if (cancel === 0 && rawDelay !== '' && usableDelay)
     label = Number(depDelay >= 15);
   const day = new Date(flightDate + 'T00:00:00Z');
   const dow = day.getUTCDay();
@@ -78,8 +82,9 @@ export function normalizeFlight(raw) {
   const identity = [flightDate,carrier,value(r,'Flight_Number_Reporting_Airline','FlightNum','Flight_Number'),origin,dest,t].join('|');
   // Retrospective outcomes are isolated from feature tokens. Delay severity is
   // observed only for known non-cancelled flights with consistent finite minutes.
-  const operatedDelayMinutes=cancel===0&&!conflict&&Number.isFinite(depDelay)?depDelay:null;
-  return { flightDate, identity, tokens, label, labelConflict:conflict, cancelled:cancel, delay15:dep15, operatedDelayMinutes };
+  const operatedDelayMinutes=cancel===0&&!conflict&&usableDelay?depDelay:null;
+  return { flightDate, identity, tokens, label, labelConflict:conflict,
+    cancelled:cancel, delay15:dep15, operatedDelayMinutes, extremeDelayMinutes };
 }
 export function fnv32(str) {
   let h=2166136261;
@@ -168,15 +173,21 @@ export function evaluate(rows,weights) {
     rocAuc:positives&&positives<n?wins/(positives*(n-positives)):null,
     averagePrecision:positives?ap/positives:null };
 }
-export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED'}={}) {
+export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
+ includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED',auditThrough=null}={}) {
   if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(selectionMode))
     throw Error('Unknown historical sampling/eligibility mode');
   // Family research samples schedules BEFORE using outcome availability,
   // including unknown/null outcomes; each family later applies its own label
   // eligibility. Legacy composite training retains its frozen selection.
   const scheduleOnly=selectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES';
+  // Development-only raw-source outcome audit: do not summarize protected
+  // month labels. This census precedes the reservoir and is never a predictor.
+  if(auditThrough!==null&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(auditThrough))
+    throw Error('Invalid development-only outcome audit cutoff');
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
+  const sourceOutcomeByMonth={};
   const manifests=[];
   for(const path of paths) {
     const sha=createHash('sha256');
@@ -218,6 +229,27 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,inc
       // identity for deduplication. A blank number would collapse unrelated
       // same-route/same-time flights into one invented identity.
       if(!row.identity.split('|')[2]){excluded++;missingFlightNumber++;quality.missingFlightNumber++;continue;}
+      if(auditThrough!==null&&row.flightDate<=auditThrough){
+        const month=row.flightDate.slice(0,7);
+        const q=sourceOutcomeByMonth[month]||{
+          validScheduleIdentityRows:0,knownCancellation:0,cancelled:0,
+          knownOperatedDelay:0,unknownOperatedDelay:0,unknownCancellation:0,
+          compositeLabelKnown:0,contradictoryReportedDelay15:0,
+          rejectedExtremeDelayMinutes:0,distanceMissing:0
+        };
+        q.validScheduleIdentityRows++;
+        if(row.cancelled===null)q.unknownCancellation++;
+        else {q.knownCancellation++;if(row.cancelled===1)q.cancelled++;}
+        if(row.cancelled===0){
+          if(row.operatedDelayMinutes===null)q.unknownOperatedDelay++;
+          else q.knownOperatedDelay++;
+        }
+        if(row.label!==null)q.compositeLabelKnown++;
+        if(row.labelConflict)q.contradictoryReportedDelay15++;
+        if(row.extremeDelayMinutes)q.rejectedExtremeDelayMinutes++;
+        if(row.tokens.includes('distancebin:missing'))q.distanceMissing++;
+        sourceOutcomeByMonth[month]=q;
+      }
       if(!scheduleOnly&&row.label===null){
         unlabeled++;quality.unknownLabel++;
         if(row.labelConflict){labelConflicts++;quality.conflictingLabel++;}
@@ -262,6 +294,12 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,inc
   return {rows:[...dedup.values()].filter(Boolean),
      audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,
       selectionMode,
+      sourceOutcomeAudit:auditThrough===null?null:{
+        scope:'UNSAMPLED_RAW_VALID_SCHEDULE_IDENTITIES_DEVELOPMENT_ONLY',
+        auditedThrough:auditThrough,
+        byServiceMonth:Object.fromEntries(Object.entries(sourceOutcomeByMonth).sort(([a],[b])=>a.localeCompare(b))),
+        protectedHoldoutOutcomesAudited:false
+      },
       eligibleWithObservedLabel:scheduleOnly?null:parsed-excluded-unlabeled,
       scheduleIdentityEligible:parsed-excluded-unlabeled,
       outcomeSelectionPerformed:!scheduleOnly,

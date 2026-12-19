@@ -21,7 +21,8 @@ if(!out||files.length<3||!Number.isInteger(cap)||cap<1000||cap>400000||
  throw Error('Usage: node scripts/train-family-research.mjs --out DIR --sample 0.28 --max-rows 120000 --train-through YYYY-MM-DD --validation-through YYYY-MM-DD bts_YYYY_MM.csv...');
 if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(sourceSelectionMode))
  throw Error('Unapproved source selection');
-const loaded=await loadPublicCsv(files,{sampleFraction:sample,maxRows:cap,selectionMode:sourceSelectionMode});
+const loaded=await loadPublicCsv(files,{sampleFraction:sample,maxRows:cap,
+ selectionMode:sourceSelectionMode,auditThrough:validationThrough});
 const {model,report}=trainFamilyResearch(loaded.rows,{trainThrough,validationThrough,calibrationStart,sourceSelectionMode});
 mkdirSync(out,{recursive:true});
 const mod=JSON.stringify(model)+'\n';

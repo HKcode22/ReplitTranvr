@@ -129,6 +129,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I034 | VERIFIED | Real 50475016369 verified six family training-support maps; 28,333 Jan operated-label rows vs 29,428 cancel/material. Scorer abstains for any unsupported family. | T029 C003 F006 |
 
+| I035 | IN_PROGRESS | Develop all-unsampled-row development-only source quality audit, reject extreme numeric operated delay, retain known cancellation, avoid April outcome statistics. Source-backed CI pending. | T030 F006 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -181,6 +183,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T028 | VERIFIED | Exact source 50475016369 and grouped-date regression passed; no IID flight inference, April sealed, uncertain material performance explicitly reported. | I033 C003 |
 
 | T029 | VERIFIED | Actual source runner and regression verify per-head train-eligible support sums and SHA-bound synthetic research scoring; no customer alert authorization. CI 50475016369. | I034 C003 |
+
+| T030 | IN_PROGRESS | Test raw-source valid schedule/identity, explicit missing/conflicting labels, extreme departure delays and protected April audit invariance. Exact CI pending. | I035 F006 |
 
 ## Tier C
 
