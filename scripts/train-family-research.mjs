@@ -50,12 +50,21 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
   smoothedRateBrier:v.trainOnlySmoothedScheduleRate.brier,
   brierLiftVersusSmoothedRate:v.brierLiftVersusSmoothedRate,
   auc:v.model.rocAuc,ap:v.model.averagePrecision,
+  supportQualifiedCoverage:{
+   eligible:v.trainingSupportDevelopmentCoverage.eligibleLabeledRows,
+   qualified:v.trainingSupportDevelopmentCoverage.supportQualifiedRows,
+   abstained:v.trainingSupportDevelopmentCoverage.abstainedRows,
+   qualifiedFraction:v.trainingSupportDevelopmentCoverage.supportQualifiedFraction,
+   supportQualifiedBrier:v.trainingSupportDevelopmentCoverage.supportedRowsModelBrier,
+   supportQualifiedConstantBrier:v.trainingSupportDevelopmentCoverage.supportedRowsTrainConstantBrier
+  },
   matchedMonths:{cohortRows:v.matchedDevelopmentMonths.cohortRows,
    supportedMonths:v.matchedDevelopmentMonths.supportedMonths,
    lowSupportMonths:v.matchedDevelopmentMonths.lowSupportMonths,
    monthsBeatingConstant:v.matchedDevelopmentMonths.monthsBeatingTrainConstant,
    monthsBeatingSmoothedRate:v.matchedDevelopmentMonths.monthsBeatingTrainSmoothedRate}
- }])),operatedDelayQuantileBaseline:{
+ }])),fullSixScheduleCoverage:report.fullSixScheduleCoverage,
+ operatedDelayQuantileBaseline:{
   trainingRows:model.operatedDelayQuantileBaseline.trainingRows,
   observedOperatedRows:model.operatedDelayQuantileBaseline.eligibleOperatedRows,
   validation:report.operatedDelayQuantileDevelopment,

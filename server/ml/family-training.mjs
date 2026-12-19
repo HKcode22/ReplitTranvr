@@ -10,6 +10,7 @@ import {pairedDayBlockBrierDifference,calibrationAudit,monthlyAudit,subgroupAudi
 import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS} from './schedule-tokens.mjs';
 import {matchedMonthlyDevelopmentBaselines} from './monthly-benchmark.mjs';
 import {fitTrainOnlyOperatedQuantiles,evaluateTrainOnlyOperatedQuantiles,scoreTrainOnlyOperatedQuantiles} from './operated-quantiles.mjs';
+import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport} from './support-coverage.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -186,9 +187,14 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
    brierLiftVersusSmoothedRate:trainOnlySmoothed.brier-metric.model.brier,
    pairedDevelopmentDayBlock,
    matchedDevelopmentMonths:matchedMonthlyDevelopmentBaselines(devScores),
+   trainingSupportDevelopmentCoverage:auditFamilyDevelopmentSupport(
+    eligible.validation,weights,supportByFamily[name],MIN_SUPPORT,
+    {featureVariant,trainPrevalence:prior}),
    ...(cal?{calibration:cal,uncalibratedMarch:{brier:uncalibrated.brier,
       logLoss:uncalibrated.logLoss,rocAuc:uncalibrated.rocAuc}}:{})};
  }
+ const fullSixScheduleCoverage=auditAllFamilyScheduleSupport(
+  parts.validation,countSupport(parts.train),supportByFamily,MIN_SUPPORT,FAMILY_NAMES);
  const operatedDelayQuantileBaseline=fitTrainOnlyOperatedQuantiles(parts.train);
  const operatedDelayQuantileDevelopment=evaluateTrainOnlyOperatedQuantiles(
   operatedDelayQuantileBaseline,parts.validation);
@@ -219,7 +225,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
     selectedCompositeEligiblePopulation:sourceSelectionMode==='COMPOSITE_LABELED',
     sampledBeforeOutcomeAvailability:sourceSelectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES'},
   targets:metrics,excludedUnknownOrIneligible:excluded,
-  operatedDelayQuantileDevelopment,directMaterialDailyReviewBudget:reviewed,
+  fullSixScheduleCoverage,operatedDelayQuantileDevelopment,directMaterialDailyReviewBudget:reviewed,
   limitations:['BTS final published schedules are not archived as-of T-minus evidence',
    'No independent outcome clocks, actual physical gate-out or operating-tail proof',
    'No approval to promote or serve these newly trained heads',

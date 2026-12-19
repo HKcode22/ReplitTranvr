@@ -14,6 +14,7 @@ on:
       - 'server/ml/rate-baseline.mjs'
       - 'server/ml/monthly-benchmark.mjs'
       - 'server/ml/operated-quantiles.mjs'
+      - 'server/ml/support-coverage.mjs'
       - 'scripts/train-family-research.mjs'
 permissions:
   contents: read
@@ -36,6 +37,7 @@ jobs:
           node --check server/ml/schedule-tokens.mjs
           node --check server/ml/monthly-benchmark.mjs
           node --check server/ml/operated-quantiles.mjs
+          node --check server/ml/support-coverage.mjs
           node --check scripts/score-family-research.mjs
       - name: Download FOUR official BTS months only — no API key or full 34-month rerun
         run: |
@@ -85,6 +87,21 @@ jobs:
               console.log(key+" n="+v.comparedOn+" Brier="+v.model.brier+
                 " constant="+v.trainOnlyConstant.brier+
                 " trainOnlySmoothedRate="+v.trainOnlySmoothedScheduleRate.brier);
+            }
+            const c=r.fullSixScheduleCoverage;
+            if(c?.schema!=="travnr-pilot-six-family-schedule-coverage-v1"||
+               c.scheduledDevelopmentRows!==r.cohort.comparison||
+               c.allSixSupportQualifiedRows+c.sixFamilyScoreAbstentions!==c.scheduledDevelopmentRows||
+               c.protectedTestNotInspected!==true||c.customerReady!==false)
+             process.exit(5);
+            for(const [name,v] of Object.entries(r.targets)){
+              const a=v.trainingSupportDevelopmentCoverage;
+              if(a?.eligibleLabeledRows!==v.comparedOn||
+                 a.supportQualifiedRows+a.abstainedRows!==a.eligibleLabeledRows||
+                 a.customerReady!==false||a.holdoutEvaluated!==false)
+               process.exit(6);
+              console.log("REAL_BTS_FAMILY_SUPPORT_QUALIFIED "+name+
+                " "+a.supportQualifiedRows+"/"+a.eligibleLabeledRows);
             }
             const q=r.operatedDelayQuantileDevelopment;
             const qModel=m.operatedDelayQuantileBaseline;

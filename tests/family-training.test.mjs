@@ -190,3 +190,21 @@ test('six-head real training path also reports train-only operated quantile base
  assert.deepEqual(a.model.operatedDelayQuantileBaseline,b.model.operatedDelayQuantileBaseline);
  assert.deepEqual(a.report.operatedDelayQuantileDevelopment,b.report.operatedDelayQuantileDevelopment);
 });
+
+test('real family trainer keeps per-head scored support denominators separate from global Brier and holdout',()=>{
+ const a=trainFamilyResearch(rows(),{trainThrough:'2024-02-29',
+  validationThrough:'2024-03-17',epochs:1});
+ for(const name of FAMILY_NAMES){
+  const x=a.report.targets[name].trainingSupportDevelopmentCoverage;
+  assert.equal(x.eligibleLabeledRows,a.report.targets[name].comparedOn);
+  assert.equal(x.supportQualifiedRows+x.abstainedRows,x.eligibleLabeledRows);
+  assert.equal(x.customerReady,false);
+  assert.equal(x.holdoutEvaluated,false);
+ }
+ const g=a.report.fullSixScheduleCoverage;
+ assert.equal(g.scheduledDevelopmentRows,a.report.cohort.comparison);
+ assert.equal(g.allSixSupportQualifiedRows+g.sixFamilyScoreAbstentions,
+  g.scheduledDevelopmentRows);
+ assert.equal(g.protectedTestNotInspected,true);
+ assert.equal(g.noOutcomeFieldsInspected,true);
+});

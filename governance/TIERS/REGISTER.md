@@ -170,7 +170,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I059 | VERIFIED | Matched six-head monthly Brier/logloss, two train-only references and low-support guards passed corrected exact-head CI 50489696354 (initial 50489638964 floating assertion failure documented). No model promotion. | T054 C003 C004 |
 | I060 | VERIFIED | Training-only empirical conditional operated q10/median/q90, cancellation/missing exclusion and development pinball implemented, exact-head pilot CI 50489820720 green. No real BTS quantile metrics or prospective claims yet. | T055 C003 C011 |
 | I061 | VERIFIED | Actual official BTS 50489924170 PASS at 55d72c550a4b, 2,240,444 raw rows/120k schedule-first; six-head trained and q10/50/90 observed. Material Brier .074250 vs train-only .073544 (worse); 10% daily review recall 258/2492, no promotion. Full evidence report pinned. | T056 C003 C004 C008 |
-| I062 | IN_PROGRESS | Four-file scorer SHA and source/cohort checks implemented. First offline 50490344610 failed 4 old 3-argument family-scoring fixtures (139/143 pass), not source/model fitting. Updated fixtures and source-backed workflow to pass authentic report; exact-head CI pending. | T057 C003 C008 |
+| I062 | VERIFIED | Model/report SHA and six-head source/cohort crosscheck via new four-file scorer; offline exact-head 50490556391 passed 143/143 including updated legacy fixtures. Real source-backed four-file scorer CI 50490556393 was still running at author time; no customer model. | T057 C003 C008 |
+| I063 | IN_PROGRESS | Development training-only support coverage added per six heads: real Brier only on supported rows, abstention by carrier/airport/route, and all-six schedule scorable rate without labels. Exact-head CI pending; not source-issued forecasts. | T058 C003 C011 |
 
 ## Tier T
 
@@ -266,7 +267,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T054 | VERIFIED | Fixed IEEE test assertion to 1e-12 and exact-head CI 50489696354 green; first failed run 50489638964 preserved for audit. | I059 C003 |
 | T055 | VERIFIED | Exact-head 50489820720 PASS on conditional-operated quantiles, train-only support fallback, pinball math, reported censoring and holdout invariance; historical outcome labels remain unqualified as T-minus. | I060 C003 |
 | T056 | VERIFIED | Exact-source 50489924170 SUCCESS, model+report SHA and uploaded archive 17309928804; 2/6 heads beat naive, direct material fails and q10/50/90 remain empirical baseline. Offline 50489924139 PASS. | I061 C003 C008 |
-| T057 | IN_PROGRESS | Earlier CI 50490344610 FAILED 4 legacy scorer tests missing fourth report argument; tests updated for coherent six-head mocked report, official workflow new four-file call. Exact-head verification pending; original model/result unaffected. | I062 C003 C008 |
+| T057 | VERIFIED | Fixed four stale three-input scorer fixtures (failed 50490344610); exact-head offline 50490556391 PASS 143/143, true model/report hash and cohort guards. Four-file official source replay 50490556393 pending at author time. | I062 C003 C008 |
+| T058 | IN_PROGRESS | Added abstention/Brier selection tests for single-head supported subset, unsupported null score, full six-head schedule-only denominator and invalid/duplicate support metadata; CI and actual BTS support coverage pending. | I063 C003 C011 |
 
 ## Tier C
 
