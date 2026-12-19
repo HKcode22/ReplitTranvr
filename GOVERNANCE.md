@@ -525,3 +525,8 @@ The original signed four-lane T24 worker can select four independent flight pack
 ### December 18 Pacific — native T24 earliest-cutoff priority preserved
 
 Amendment E/S024 requires the already signed T24 due-selection priority. The native T24 reader sorts by earliest cutoff, but the initial source round-robin could move a later-cutoff flight ahead of an earlier one. Refined it to interleave source originals **only within equal-cutoff buckets**, and reject malformed/unordered cutoffs before writing. Added clean/native regression cases for equal-cutoff fairness, later-cutoff noninversion and contradictory source hashes. No new scheduler, role, queue, request or timing allowance. Exact-head CI pending. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_T24_WAVES.md).
+
+
+### December 18 Pacific — canonical timing-safety evidence synchronized
+
+Native signed T24 source-aware dispatch retains original earliest-cutoff priority; only equal-deadline packets may be interleaved for separate-source fairness. The finding, targeted repair, negative tests and exact-head CI status are recorded in the canonical S register with matching `CURRENT_GOVERNANCE/MANIFEST.json` Git blob SHA. This is not scientific/production acceptance. [Execution board](checkpoints/2026-12-18_PHASE6B_EXECUTION_BOARD.md).

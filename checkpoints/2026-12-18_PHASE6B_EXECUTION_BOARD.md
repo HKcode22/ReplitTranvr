@@ -44,3 +44,8 @@ Status: **CI verified** means candidate fixture passed, not deployed. **Advanced
 **P1 supplemental sources, release and continuity:** 13–16, 20, 24–26 advance in parallel where authorized; 16/16 fixture slots do not establish authentic field rights/coverage or causal feature parity.
 
 **Observed candidate CI:** run 50451944260 Stage14 original real PG16 benchmark 4/4 success, only 7/31 scientific PRE readbacks under high concurrency. Run 50452179255 native POST exact-index lost-ACK 4/4 success. Source-aware worker Node regression run 50452536842 was green; other jobs last observed pending. The new 31-sequential-flight comparison and current exact-head CI are pending. No production paid collection enabled or new service/provider, and no live yield inferred from fixture data.
+
+
+## December 18 Pacific — Stage14 and T24 timing delta
+
+Real original PostgreSQL16 disposable comparison run 50452687918 verified 31/31 same-original PRE when serialized, versus 6/31 concurrent and 25 confirmed 40001 aborts. This establishes a fixture contention root area, not live yield or cross-GitHub source fencing. Original-main T6/T90 and separately scheduled T24 signed shards now have an in-process same-original barrier, plus T24 fair dispatch only among **equal immutable cutoffs**; no later-cutoff task is allowed to overtake an earlier one. Run 50454914421 passed all four jobs for the predecessor native source fairness. The subsequent Amendment E safety correction 3c991356e13ba2195ce854839b7eb2e5e4bd7347 is in CI 50455231202. P0 cross-process shared-original contention, actual SOURCE/FIDS rights, operational admission, POST and retention commissioning remain open. Do not call any production component implemented solely from these fixture results.
