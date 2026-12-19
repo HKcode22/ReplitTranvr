@@ -1088,3 +1088,10 @@ The earlier source-family/readback count was global over T24, T6 and T90. A coun
 ### December 18 Pacific — W130/causal gap in scientific T−6 optional source readiness
 Before I328, the five-source reported observations were aggregated across all three horizons. The new I327 exact full-16 indicator is per-horizon, but it could not say *which* optional source was absent at T−6 when a source-complete T−90 update existed. This can mislead collection operators about why the independent primary remained source-incomplete. I328 adds only a bounded, independently observed T−6 five-family missingness breakdown, not duplicate acquisition, new dependent approval, source-rights assumption or actual-source validation. It is **reporting from already durable PRE** and does not permit hindsight/future NOAA, ADS-B or historical data to backfill a T−6 forecast. It does not certify provider meaning or Amendment E actual gate-out.
 
+
+
+### December 18 Pacific — W131/H131: false PRE scan exhaustion in Phase 6B
+WHY: Existing bounded three-page PRE tick used two NO_DUE_WORK pages and zero selected count as proof of full roster exhaustion, even though the independently signed third page was unread. This can cause T6 primary loss behind empty earlier pages. HOW: I331 removes only that shortcut, preserving max-three scans and signed one-use claim; T328 reproduces two empty pages followed by a verified eligible T6. S012/S019; F026.
+
+### December 18 Pacific — W132/H132: untrusted SOURCE array iterator crossed signed readback
+WHY: Array.from(privateEntries,...) can call a mutable own Symbol.iterator or accessor after the signed source read and before irreversible reservation; a malformed peer can suppress independent sound originals. HOW: I331 walks bounded own indexed descriptors without invoking iterator/getter, counts corrupt slots/control and holds wrong-prototype page while leaving good peers. T328 negative/positive regression; F003/F048. No new GET or alternate authority.

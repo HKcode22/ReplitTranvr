@@ -1834,5 +1834,43 @@
       "noNewClaim": true,
       "paidArm": false
     }
-  }
+  },
+  "uv022Phase6bScopedEngineeringCheckpoints": [
+    {
+      "implementation": "I329",
+      "regression": "T326",
+      "commit": "c82199d2bc9b2d08a146094dcb90cb7bd16c962c",
+      "testHead": "354af60cca4bfe3a09810c29680c7e3be6daacfc",
+      "run": 50298428978,
+      "ci": "4/4 PASS",
+      "deployed": false,
+      "scientificAcceptance": false
+    },
+    {
+      "implementation": "I330",
+      "regression": "T327",
+      "commit": "f3dc318d06584b696408a47c77f1dc8ed6e51173",
+      "testHead": "354af60cca4bfe3a09810c29680c7e3be6daacfc",
+      "run": 50298428978,
+      "ci": "4/4 PASS",
+      "deployed": false,
+      "scientificAcceptance": false
+    },
+    {
+      "implementation": "I331",
+      "regression": "T328",
+      "causes": [
+        "W131",
+        "W132"
+      ],
+      "mechanisms": [
+        "H131",
+        "H132"
+      ],
+      "commit": "f6beb819876cd56c510deda7a0ad0d87753c166d",
+      "ci": "PENDING_CURRENT_HEAD",
+      "deployed": false,
+      "scientificAcceptance": false
+    }
+  ]
 }
