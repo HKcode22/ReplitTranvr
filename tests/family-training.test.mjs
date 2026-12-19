@@ -132,3 +132,19 @@ test('family schedule-first cohort keeps cancellation negatives whose operated d
  assert.ok(out.report.excludedUnknownOrIneligible.operated_15.train>0);
  assert.ok(out.report.targets.cancellation.comparedOn>out.report.targets.operated_15.comparedOn);
 });
+
+test('sealed holdout outcome swaps never change schedule-first six-head research weights',()=>{
+ const source=rows();
+ const options={trainThrough:'2024-02-29',validationThrough:'2024-03-17',
+  calibrationStart:'2024-02-01',epochs:1,sourceSelectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'};
+ const baseline=trainFamilyResearch(source,options);
+ const changed=source.map(r=>r.flightDate>'2024-03-17'?
+   {...r,label:null,cancelled:1,operatedDelayMinutes:null}:r);
+ const shifted=trainFamilyResearch(changed,options);
+ assert.equal(baseline.report.cohort.holdout.outcomes,'SEALED');
+ assert.equal(shifted.report.cohort.holdout.outcomes,'SEALED');
+ for(const family of FAMILY_NAMES){
+  assert.deepEqual(baseline.model.fitted[family].weights,shifted.model.fitted[family].weights);
+  assert.equal(baseline.report.targets[family].model.brier,shifted.report.targets[family].model.brier);
+ }
+});

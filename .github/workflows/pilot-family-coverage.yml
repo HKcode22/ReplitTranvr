@@ -54,6 +54,9 @@ jobs:
           const model=JSON.parse(fs.readFileSync('pilot-artifacts/family-schedule-first/family-models.json','utf8'));
           if(summary.sourceSelectionMode!=='SCHEDULE_ONLY_ALL_OUTCOMES'||
              summary.sourceAudit.outcomeSelectionPerformed!==false||
+             summary.sourceAudit.scheduleIdentityEligible<=120000||
+             summary.sourceAudit.selectedBeforeReservoir<=120000||
+             summary.sourceAudit.sampledBeforeDedup!==120000||
              summary.sourceAudit.eligibleWithObservedLabel!==null||
              report.cohort.sampledBeforeOutcomeAvailability!==true||
              report.cohort.selectedCompositeEligiblePopulation!==false||
@@ -69,10 +72,32 @@ jobs:
               ' marchEligible='+x.comparedOn+' brier='+x.model.brier+
               ' constant='+x.trainOnlyConstant.brier);
           }
+          for(const name of Object.keys(report.targets)){
+            const counts=report.excludedUnknownOrIneligible[name];
+            if(!counts||!Number.isInteger(counts.train)||
+               !Number.isInteger(counts.calibration)||
+               !Number.isInteger(counts.validation)||
+               counts.train<0||counts.validation<0||counts.calibration<0)process.exit(4);
+            console.log(name+' trainIneligible='+counts.train+
+              ' febIneligible='+counts.calibration+
+              ' marchIneligible='+counts.validation);
+          }
           if(report.targets.cancellation.comparedOn <
              report.targets.operated_60.comparedOn)process.exit(3);
           console.log('SCHEDULE_FIRST_SIX_FAMILY_SOURCE_ELIGIBILITY_PASS');
           NODE
+      - name: Score genuine new family research weights against synthetic anonymous schedule
+        run: |
+          node scripts/score-family-research.mjs \
+            pilot-artifacts/family-schedule-first/family-models.json \
+            pilot-artifacts/schedule-first-summary.json \
+            examples/family-flight-synthetic.json > pilot-artifacts/schedule-first-score.json
+          node -e '
+            const s=JSON.parse(require("fs").readFileSync("pilot-artifacts/schedule-first-score.json"));
+            if(s.customerReady!==false||s.liveForecast!==false||
+               s.artifactSha256?.length!==64)process.exit(1);
+            console.log("SCHEDULE_FIRST_FITTED_RESEARCH_SCORE_PASS");
+          '
       - name: Publish aggregate research audit only
         run: |
           {
