@@ -329,7 +329,11 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    try{review=await issue()}catch{return finish("PRE_REVIEW_ISSUER_UNAVAILABLE")}
    if(!review||!Number.isSafeInteger(review.issued)||review.issued<0||review.issued>limit||!Number.isSafeInteger(review.selected)||review.selected<review.issued||review.selected>limit)return finish("PRE_REVIEW_ISSUER_UNVERIFIED");
    base.selected=review.selected;base.issued=review.issued;
-   base.unverified=Number.isSafeInteger(review.unverified)&&review.unverified>=0?review.unverified:0;
+   // Issuer-selected members without a signed proof remain unverified even
+   // if an inconsistent issuer omits its missing-peer counter. A successfully
+   // published subset cannot masquerade as the whole reviewed PRE roster.
+   base.unverified=Math.max(review.selected-review.issued,
+    Number.isSafeInteger(review.unverified)&&review.unverified>=0?review.unverified:0);
    base.rejected=Number.isSafeInteger(review.rejected)&&review.rejected>=0?review.rejected:0;
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
    // Zero newly signed proofs is not an empty due page when the issuer
