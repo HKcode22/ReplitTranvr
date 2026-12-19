@@ -11,3 +11,6 @@ UV022 corrected control-byte fixture, exact candidate 56d86295530ad3235664eb6d1c
 UV022 Phase 6B exact-source 12dc3615e6a644d68afac2a724a9b0fb6584b109 : verify source identity and no-replay, retained Packet B malformed-peer PG16 handling, PRE signed publication selected vs issued, and physical T6 horizon isolation. Four independent offline CI jobs; no production role/paid/provider mutations.
 
 UV022 Phase 6B signed PRE issuer-to-publisher exact data-descriptor handoff regression at 63618fc276da13954a410e4b665de5af4417019f. Repeat four independent offline Node, PG16, authentic-main SQL and application overlay jobs, no paid/production GO.
+
+
+UV022 Phase 6B I332/T329 exact candidate 3ac7d4bc4b40ea87a8282005b74c5ba987e3e8a4: verify immutable SOURCE/PRE/POST lane receipts and protected PRE publisher reconciliation, including cancellation and verified exact readback. Four independent offline jobs; no production or paid execution.
