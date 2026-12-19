@@ -515,3 +515,8 @@ Native T24 already has a genuine signed independent V0092/Stage14→separate V00
 ### December 18 Pacific — native T24 source-wave negative test regex repair
 
 [Exact CI #50454446444](https://github.com/HKcode22/ReplitTranvr/actions/runs/50454446444), complete-main job 155679764283, reached original application successful typecheck/build and failed the new test at JavaScript parse time: a literal regex embedded inside an injected backtick template lost escape backslashes. Replace this brittle regex assertion with a literal source-string presence check. The native executable and preserved original test cases remain unchanged; Stage14, V0081, roles and no paid GET unaffected. New CI pending.
+
+
+### December 18 Pacific — native T24 same-source head-of-line fairness
+
+The original signed four-lane T24 worker can select four independent flight packets from a single FIDS original before a fifth independently eligible source. The in-process barrier correctly serializes the first source, but its other waiting tasks occupy all four worker slots. Reuse the signed source GUID+response SHA to stable-round-robin **only already selected** T24 packets across source originals before entering the existing bounded worker. Never change per-source order, signed bytes, exact original cutoff, V0092 queue, Stage14, V0081 witness, rights, STOP, paid calls or scientific denominator. Contradictory response hashes refuse before dispatch. No additional scheduler or database. Candidate exact-head CI pending. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_T24_WAVES.md).

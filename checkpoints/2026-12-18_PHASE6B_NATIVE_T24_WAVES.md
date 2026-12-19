@@ -11,3 +11,7 @@
 ### CI repair — test parser, not native runtime
 
 Original exact-head [run 50454446444](https://github.com/HKcode22/ReplitTranvr/actions/runs/50454446444), complete-main job 155679764283, failed at the newly appended test due to JavaScript template-string regex escaping; the original main overlay and build had already passed. Replaced only the source-connection assertion with literal `String.includes`, not a test skip or relaxed predicate. Next exact-head CI pending.
+
+## C+D T24 original-source fairness correction
+
+The original four-worker T24 owner can allocate all four slots to same-source work that is serialized correctly but cannot progress concurrently. Deterministically interleave **already admitted signed** packets across source identities, preserving the source-local chronological sequence and every packet/cutoff. This lets the original runner start a disjoint physical original without waiting for a second same-source packet, with no new scheduler or provider request. New clean and native original-main regression tests cover the four same-source packets preceding source-B. This is an in-process yield improvement; cross-GitHub fencing and real approved live sampling remain independently open.

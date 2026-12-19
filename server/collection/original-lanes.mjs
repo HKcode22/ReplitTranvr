@@ -63,3 +63,24 @@ export function createOriginalWaveCoordinator(){
   }
  });
 }
+
+/** Stable, bounded interleaving of ALREADY authenticated T24 packets.
+ * The four native workers may otherwise all wait behind one source while
+ * a disjoint source has an eligible original. No new due work is created.
+ */
+export function spreadSignedOriginalPackets(packets,permitFor){
+ if(!Array.isArray(packets)||packets.length<1||packets.length>384||
+    typeof permitFor!=="function")reject();
+ const groups=new Map();
+ for(const packet of packets){
+  const [[key,hash]]=keysOf([permitFor(packet)]);
+  const g=groups.get(key);
+  if(g&&g.hash!==hash)reject();
+  if(g)g.items.push(packet);
+  else groups.set(key,{hash,items:[packet]});
+ }
+ const queue=[...groups.values()],out=[];
+ while(out.length<packets.length)
+  for(const g of queue)if(g.items.length)out.push(g.items.shift());
+ return out;
+}

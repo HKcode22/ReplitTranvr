@@ -6,3 +6,5 @@ export interface OriginalWavePermit{
 export declare function createOriginalWaveCoordinator():{
  withSourceOriginals<T>(permits:readonly OriginalWavePermit[],work:()=>Promise<T>):Promise<T>;
 };
+
+export declare function spreadSignedOriginalPackets<T>(packets:readonly T[],permitFor:(packet:T)=>OriginalWavePermit):T[];

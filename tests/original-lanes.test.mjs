@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";
+import {createOriginalWaveCoordinator,spreadSignedOriginalPackets} from "../server/collection/original-lanes.mjs";
 const man="a".repeat(64),hash="b".repeat(64);
 const id=n=>"c23e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const p=(n,overrides={})=>({manifestSha256:man,expectedSourcePopulationQueryId:id(n),expectedSourceResponseSha256:hash,...overrides});
@@ -71,4 +71,18 @@ test("S014/C+D: conflicting original hashes in different signed shard invocation
  assert.equal(attempted,1);
  assert.equal(await waves.withSourceOriginals([p(1)],async()=>{attempted++;return "next"}),"next");
  assert.equal(attempted,2);
+});
+
+test("C+D/E T24 source-aware interleaving keeps distinct originals in first four lanes",()=>{
+ const make=(name,n)=>({name,permit:p(n)});
+ const selected=[make("a1",1),make("a2",1),make("a3",1),make("a4",1),make("b1",2),make("c1",3),make("b2",2)];
+ const out=spreadSignedOriginalPackets(selected,x=>x.permit);
+ assert.deepEqual(out.map(x=>x.name),["a1","b1","c1","a2","b2","a3","a4"]);
+ assert.equal(new Set(out).size,7);
+ assert.deepEqual(selected.map(x=>x.name),["a1","a2","a3","a4","b1","c1","b2"]);
+});
+test("C+D/E T24 source spread rejects cross-shard hash drift before any work",()=>{
+ const selected=[{permit:p(1)},{permit:p(1,{expectedSourceResponseSha256:"f".repeat(64)})}];
+ assert.throws(()=>spreadSignedOriginalPackets(selected,x=>x.permit),/UNAUTHENTICATED_SOURCE/);
+ assert.throws(()=>spreadSignedOriginalPackets(Array.from({length:385},()=>({permit:p(1)})),x=>x.permit),/UNAUTHENTICATED_SOURCE/);
 });
