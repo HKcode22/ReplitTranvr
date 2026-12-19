@@ -1,0 +1,149 @@
+{
+  "schema": "travnr-pilot-ml-ci-evidence-v1",
+  "repository": "HKcode22/ReplitTranvr",
+  "branch": "pilot",
+  "verifiedThroughUtc": "2026-12-19",
+  "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
+  "runs": [
+    {
+      "runId": 50433523105,
+      "sha": "11e4734298b8290a18be17fda2bce1787d021ddc",
+      "conclusion": "success",
+      "stage": "34_month_challengers",
+      "what": "34-month / 1m-source historical contender experiment",
+      "how": "Official BTS historical files, quality checks, CatBoost/LightGBM compared",
+      "why": "Large sample is historical research; no qualified as-of source clock",
+      "report": "reports/BTS_2024_2026_RICH_FEATURES.md"
+    },
+    {
+      "runId": 50475016369,
+      "sha": "e7df6321e988674e018f30d589c03c1f16b323b4",
+      "conclusion": "success",
+      "stage": "family_source_first",
+      "what": "Real 2024 Jan–Apr six-target source-eligibility study",
+      "how": "2,240,444 records parsed; 120k sampled before outcome filtering; April SEALED",
+      "why": "Corrects per-head population/denominator evidence, not a model lift",
+      "report": "reports/BTS_2024_SCHEDULE_FIRST_FAMILY.md"
+    },
+    {
+      "runId": 50476070226,
+      "sha": "b9f2c8c721fd21de39d7294b68bea798d9559209",
+      "conclusion": "success",
+      "stage": "clean_feature_ablation",
+      "what": "Clean BTS source → matched 9 vs 14 schedule-feature experiment",
+      "how": "Six-head Brier/AUC/AP/ECE/log loss and 5/10/20 review, 6 extreme delay values",
+      "why": "Added interactions worse 6/6 Brier; do not adopt",
+      "report": "reports/BTS_2024_CLEANED_FEATURE_ABLATION.md"
+    },
+    {
+      "runId": 50477543604,
+      "sha": "1cb518d8343f5011ec8f9448602c6030cb26f650",
+      "conclusion": "success",
+      "stage": "six_head_catboost_training",
+      "what": "Six genuine trained CatBoost .cbm model files and Node comparator",
+      "how": "Jan fit; Feb intercept calibration; March comparison; April sealed; six SHA256s",
+      "why": "5/6 Brier gains vs Node on development; material ranking still weak",
+      "report": "reports/BTS_2024_CATBOOST_SAME_COHORT.md"
+    },
+    {
+      "runId": 50479029497,
+      "sha": "8564a26f1ec8f47415ae3693abb22f267a8e0739",
+      "conclusion": "success",
+      "stage": "trained_weights_readback",
+      "what": "Reload six genuine archived CatBoost trees and apply February shifts",
+      "how": "Verify each model hash, synthetic schedule score, reject tampering",
+      "why": "Model bytes alone omit Feb intercept; readback required for parity",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50479474224,
+      "sha": "1a3c49ddb57cd4a9e129ee78f9265efa969eda8c",
+      "conclusion": "success",
+      "stage": "may_june_temporal_transfer",
+      "what": "Unchanged Jan-fit/Feb-calibrated CatBoost applied to May–Jun 2024",
+      "how": "1,220,875 source rows; 120k sample; six targets; 61 service-day uncertainty",
+      "why": "Material Brier .099199 > Jan constant .096651; project-wide pristine test not claimed",
+      "report": "reports/BTS_2024_CATBOOST_MAY_JUNE_TRANSFER.md"
+    },
+    {
+      "runId": 50480252042,
+      "sha": "5f7e06fa7d807903385e0c3835c81caae2ae2081",
+      "conclusion": "success",
+      "stage": "science_admission",
+      "what": "Cross-artifact frozen-model science and integrity audit",
+      "how": "All six CBM SHA, source/label/metric totals, drift, 5/10/20 review check",
+      "why": "Technical evidence valid; scientific customer release refused",
+      "report": "reports/BTS_2024_FROZEN_SCIENCE_ADMISSION.md"
+    },
+    {
+      "runId": 50480117487,
+      "sha": "b6ac11e9bd612f018d77505d4c83677ee7b910fe",
+      "conclusion": "success",
+      "stage": "registered_preview_ci",
+      "what": "Registered historical reference model HTTP smoke",
+      "how": "Exact historical artifact; anonymous Node port 8800; synthetic agency only",
+      "why": "Does NOT verify owner's Replit Run-button browser/publishing",
+      "report": "docs/SUNDAY_PARTNER_DEMO.md"
+    },
+    {
+      "runId": 50480356881,
+      "sha": "adf0a93d67680106bc6a8b3597b2840215f58d05",
+      "conclusion": "success",
+      "stage": "previous_checkpoint_ci",
+      "what": "Prior exact-head offline regression and governance check",
+      "how": "Node tests and npm tiers; historical model not retrained",
+      "why": "Code regression only; no customer model improvement evidence",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50476883156,
+      "sha": "e3afe3c7f867af705e61c4ad7a730fe7152ebf64",
+      "conclusion": "failure",
+      "stage": "exporter_brace_failure",
+      "what": "Initial six-head CatBoost exporter syntax failure",
+      "how": "Unexpected closing brace prevented preflight Node test",
+      "why": "Fixed before actual source-backed training completed",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50476983417,
+      "sha": "f0dd3ee560b951b7dcd9e6c32f0572e3ee0752a8",
+      "conclusion": "failure",
+      "stage": "int8_calibration_failure",
+      "what": "Initial Python CatBoost calibration overflow",
+      "how": "int8 sum overflow incorrectly claimed both classes not present",
+      "why": "Fixed with np.sum(...,dtype=np.int64); regression added",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50478933655,
+      "sha": "10efc927a9adafc918b6b9c84f69db907482c764",
+      "conclusion": "failure",
+      "stage": "catboost_attribute_failure",
+      "what": "Real model readback unsupported CatBoost property",
+      "how": "feature_count_ absent in actual CatBoost .cbm reader",
+      "why": "Fixed using exact positional feature_names_",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50479128176,
+      "sha": "2c288aed79b649fecf5c48c7017e482e99178c9e",
+      "conclusion": "failure",
+      "stage": "transfer_python_syntax_failure",
+      "what": "Initial May–Jun transfer Python syntax preflight",
+      "how": "Invalid multiple assignment count=0,caught=0,expected=0.",
+      "why": "Corrected initializers; not a failed ML metric",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50479251398,
+      "sha": "8b8f02f2e96d5a748a27b8fdfb102f908887e9f0",
+      "conclusion": "failure",
+      "stage": "transfer_basename_failure",
+      "what": "May–Jun transfer file-name callback failure",
+      "how": "Array.map passed index to path.basename optional suffix",
+      "why": "Fixed via files.map(p=>basename(p)); real transfer later passed",
+      "report": "governance/CHECKPOINTS.md"
+    }
+  ]
+}

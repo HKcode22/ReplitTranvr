@@ -143,6 +143,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I041 | VERIFIED | SHA-checks six authentic CBMs vs frozen original and later BTS source; verified 50480252042. Research-valid but May/June material Brier skill -2.64%; customer release refused. | T036 C003 F010 |
 
+| I042 | IN_PROGRESS | Canonical first-screen CHECKPOINTS ML CI timeline, 14 exact-head source/failure run IDs, why/how/explanation, GitHub live run verification and source/research status distinction; CI pending. | T037 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -209,6 +211,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T035 | VERIFIED | Real 50479474224 passed 6 target heads, frozen CBM SHA/Feb calibration, May/Jun subgroups, 61-date paired intervals, 5/10/20 budgets; April untouched and project-wide pristine holdout OPEN. | I040 C003 |
 
 | T036 | VERIFIED | Exact-head offline 50480252028 and real archived BTS six-weight/frozen-source 50480252042 passed. Event-rate drift, calibration bias, monthly Brier and anti-promotion tamper tests verified. | I041 C003 |
+
+| T037 | IN_PROGRESS | Local tests and online API verification of all pinned ML CI IDs, conclusion, branch, SHA, and checkpoint link completeness; no fabricated training success. | I042 C003 |
 
 ## Tier C
 

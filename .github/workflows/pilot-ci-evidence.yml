@@ -1,0 +1,41 @@
+name: Pilot — immutable ML CI evidence and documentation trace
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-ci-evidence.yml'
+      - 'governance/ML_CI_EVIDENCE.md'
+      - 'governance/ML_CI_RUNS.json'
+      - 'governance/CHECKPOINTS.md'
+      - 'scripts/verify-ml-ci-links.mjs'
+      - 'tests/verify-ml-ci-links.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  trace-existing-ml-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify local evidence registry, exact link coverage, tamper refusals
+        run: |
+          node --check scripts/verify-ml-ci-links.mjs
+          node --test tests/verify-ml-ci-links.test.mjs
+          npm run evidence:check
+      - name: Recheck existing 14 GitHub run conclusions and exact SHA against GitHub API
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-ml-ci-links.mjs --online
+      - name: Summarize what links were verified, without model promotion
+        run: |
+          {
+            echo '## Travnr pilot engineering checkpoint CI trace verified'
+            echo 'Links point to historical actual GitHub run IDs and immutable original SHAs.'
+            echo 'Failed runs remain marked failed. Completed training is NOT customer readiness.'
+            echo 'See governance/ML_CI_EVIDENCE.md and governance/CHECKPOINTS.md.'
+          } >> "$GITHUB_STEP_SUMMARY"

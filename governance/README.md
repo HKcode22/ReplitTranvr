@@ -70,3 +70,6 @@ New [weather source feasibility](WEATHER_SOURCE_FEASIBILITY.md) defines the boun
 
 ### Sunday pilot deliverables
 [Travelport connection](TRAVELPORT_CONNECTION.md) | [External source matrix](EXTERNAL_SOURCE_MATRIX.md) | [Sunday acceptance](../docs/SUNDAY_ACCEPTANCE.md) | [Actual ML training map](../docs/ML_TRAINING_MAP.md). No old UV022 gates are inherited.
+
+## Original ML model runs, exact CI and failed-job diagnosis
+Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data experiment, Jan–Mar six-head training, source cleaning/feature ablation, six trained CatBoost artifacts, May–June frozen evaluation, model integrity, and all failed engineering runs with fixes. [CHECKPOINTS.md](CHECKPOINTS.md) has a prominent clickable CI-first table; [ML_CI_RUNS.json](ML_CI_RUNS.json) is the machine-checkable exact SHA/status registry. Run `npm run evidence:check`; CI rechecks IDs/conclusions through GitHub API rather than trusting documentation. Completed training is not a qualified customer T−6 model.

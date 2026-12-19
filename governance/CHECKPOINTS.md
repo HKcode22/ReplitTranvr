@@ -1,5 +1,26 @@
 # Travnr pilot — engineering checkpoints, December 18 Pacific / December 19 UTC
 
+## READ THIS FIRST — ML research, training, actual CI run links and failure explanations
+
+**[📍 ML & CI evidence index: exact runs, original model SHA, data cleaning, six trained models, observed errors, failed runs and repairs](ML_CI_EVIDENCE.md)**. Machine-checked [run ID ↔ exact SHA ↔ actual pass/fail registry](ML_CI_RUNS.json). **Never confuse GitHub job PASS with a scientifically approved forecast.**
+
+| What do you want to see? | Click the actual GitHub run | Why it matters |
+|---|---|---|
+| Full 34-month source, 1m challenger exploration | [50433523105](https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523105) | Broader seasonal history, unmatched research comparison; no real T−6. |
+| Jan–Apr source cleaning, schedule-first six-target data audit | [50475016369](https://github.com/HKcode22/ReplitTranvr/actions/runs/50475016369) | 2.24m official BTS rows; 120k selected; April sealed. |
+| Feature experiment after data cleaning | [50476070226](https://github.com/HKcode22/ReplitTranvr/actions/runs/50476070226) | Five interactions made all six Brier scores worse; hash collisions measured. |
+| **Six genuine CatBoost models fitted** | **[50477543604](https://github.com/HKcode22/ReplitTranvr/actions/runs/50477543604)** | **Jan fit, Feb calibration, March six-head benchmarks; six actual CBM hashes.** |
+| Real model weights reloaded (SHA + Feb intercept) | [50479029497](https://github.com/HKcode22/ReplitTranvr/actions/runs/50479029497) | Checks trained files and calibrated scoring; tampered file rejected. |
+| **Later-date May–June 2024 verification** | **[50479474224](https://github.com/HKcode22/ReplitTranvr/actions/runs/50479474224)** | **Same weights, 120k later records: material Brier worse than Jan constant.** |
+| Real model science/admission and drift | [50480252042](https://github.com/HKcode22/ReplitTranvr/actions/runs/50480252042) | Technically valid model artifacts but scientific customer **NO GO**. |
+| Registered historical research-only server | [50480117487](https://github.com/HKcode22/ReplitTranvr/actions/runs/50480117487) | Node 8800 HTTP proof; not Replit Run-button UI or deployment. |
+| Earlier code regression and canonical tiers | [50480356881](https://github.com/HKcode22/ReplitTranvr/actions/runs/50480356881) | Offline tests only, not new ML training. |
+
+Failures, exact SHAs, changed scripts, root cause and fixed run links are explicitly recorded in [the evidence index](ML_CI_EVIDENCE.md#failed-experiments--diagnoses-and-fixes-not-hidden).
+
+---
+
+
 **Single source of truth for current engineering evidence, not deployment authorization.** Every checkpoint distinguishes repository, GitHub CI, actual Replit workspace, source research and customer adoption. Increment the date and pin the exact SHA/run before calling anything verified. Never infer a model training run from `npm test`.
 
 ## C00 — confirmed historical research and partner demo
