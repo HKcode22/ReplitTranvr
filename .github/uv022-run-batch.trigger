@@ -5,3 +5,5 @@ Run four independent offline Node, full-original-main overlay, disposable Postgr
 Phase 6B F048/T332: reject hidden contradictory SOURCE prearm/HTTP evidence; exact-head offline verification.
 
 UV022 Phase 6B I/F48: exact candidate bd34881ccd5a111a0f0bda0d6fc7772d92b27c07; signed SOURCE identifier parity across due selector and one-use reservation; nested irreversible unknown statuses fence only affected continuous worker. No paid operations, SQL mutation or deployment. Four independent no-provider jobs.
+
+UV022 corrected control-byte fixture, exact candidate 56d86295530ad3235664eb6d1c8254468aae4600; rerun four independently scheduled offline branches of verification, no provider or live database access.
