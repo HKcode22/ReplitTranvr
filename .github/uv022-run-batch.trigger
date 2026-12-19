@@ -104,3 +104,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 native T24 source-busy proper incomplete result and operator exit
 
 2026-12-18 native T6/T90 bounded progress on source prewrite-busy without unknown replay
+
+2026-12-18 repair explicit source-busy TypeScript declaration and mixed unknown reporting
