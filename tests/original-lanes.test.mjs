@@ -60,3 +60,15 @@ test("C+D/S019: a waiting multi-source shard does not reserve an independent fre
  assert.deepEqual(await Promise.all([first,waiting]),[1,2]);
  assert.deepEqual(events,["busy","free","waiting"]);
 });
+
+test("S014/C+D: conflicting original hashes in different signed shard invocations fail before Stage14",async()=>{
+ const waves=createOriginalWaveCoordinator();let attempted=0;
+ assert.equal(await waves.withSourceOriginals([p(1)],async()=>{attempted++;return "verified"}),"verified");
+ await assert.rejects(
+  waves.withSourceOriginals([p(1,{expectedSourceResponseSha256:"d".repeat(64)})],async()=>{attempted++;return "INVALID"}),
+  /UV022_ORIGINAL_WAVE_UNAUTHENTICATED_SOURCE/
+ );
+ assert.equal(attempted,1);
+ assert.equal(await waves.withSourceOriginals([p(1)],async()=>{attempted++;return "next"}),"next");
+ assert.equal(attempted,2);
+});

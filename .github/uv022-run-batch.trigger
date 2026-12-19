@@ -68,3 +68,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 fix native PRE import exact post-patch overlay drift
 
 2026-12-18 native Stage14 exact baseline whitespace patch repair verified in-memory
+
+2026-12-18 native SOURCE identity cross-shard hash drift refusal before queue claim

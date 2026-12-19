@@ -20,16 +20,25 @@ function keysOf(permits){
   if(prev!==undefined&&prev!==permit.expectedSourceResponseSha256)reject();
   bySource.set(key,permit.expectedSourceResponseSha256);
  }
- return [...bySource.keys()].sort();
+ return [...bySource.entries()].sort(([a],[b])=>a.localeCompare(b));
 }
 export function createOriginalWaveCoordinator(){
- const tails=new Map();
+ const tails=new Map(),pinned=new Map();
  return Object.freeze({
   async withSourceOriginals(permits,work){
    // Reject unsigned/invalid identity before queuing or invoking any
    // irreversible Stage14 worker. The owner verifies every source permit.
-   const keys=keysOf(permits);
+   const entries=keysOf(permits);
    if(typeof work!=="function")reject();
+   // Every independently signed shard in this native process must name
+   // the same immutable source hash for a single population GUID. A
+   // divergent SHA cannot enter the V0087 claim/WRITE_STARTED boundary.
+   // The existing four bounded shards have at most 384 signed permits.
+   const newIds=entries.filter(([key])=>!pinned.has(key));
+   if(pinned.size+newIds.length>384||
+      entries.some(([key,hash])=>pinned.has(key)&&pinned.get(key)!==hash))reject();
+   for(const [key,hash] of entries)pinned.set(key,hash);
+   const keys=entries.map(([key])=>key);
    // Acquire in canonical order. Never reserve other independent source
    // identities while still awaiting an earlier busy source: doing so
    // would needlessly block a separate eligible shard whose original

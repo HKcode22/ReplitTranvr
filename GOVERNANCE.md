@@ -500,3 +500,8 @@ The source-aware coordinator originally reserved every source in a multi-source 
 ### December 18 Pacific — exact original-main native PRE overlay fixed after CI drift
 
 Hosted complete-main CI runs [50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453504531) and [50453577142](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453577142) revealed a second exact-string overlay mismatch after the importer correction: the native Stage14 tick call has six leading spaces and its owner argument seven, not seven and eight. Reconciled the two exact native source anchors without changing original main hashes or weakening the patch guard. Replayed the entire current `UV022_CONNECT_SCHEDULED_PRE` JavaScript patch in a disposable in-memory fixture against the four actual SHA-pinned original files; the overlay now applies completely and imports the typed source coordinator. Next hosted exact-head CI still required for TypeScript/runtime.
+
+
+### December 18 Pacific — refuse cross-shard original SHA drift before PRE claim
+
+An immutable source population GUID cannot name two different original FIDS response hashes in separately authenticated native PRE shards. Extend the same bounded in-process source coordinator to pin the exact source hash for each original across the already-selected four shards, refusing inconsistent later shards **before** entering any V0087 claim/WRITE_STARTED transaction. Source pins are in-process (at most 384 authenticated signed entries), not another database, durable ledger, role, scheduler or rights certificate. Added negative regression and preserved peer independence and no-replay. Exact-head CI pending.

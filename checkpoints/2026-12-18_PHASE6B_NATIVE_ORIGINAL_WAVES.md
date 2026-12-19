@@ -19,3 +19,7 @@ Initial [CI 50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/5
 ### Second hosted exact-patch failure repaired
 
 The first corrected importer exposed a second exact-string mismatch in the original Stage14 call site. Original source has six spaces before `const z=` and seven before `owner:`; the overlay attempted one extra space for each. Corrected both expected anchors, ran the actual complete patching JavaScript against the exact four fetched original-main files in a disposable in-memory fixture and confirmed it produces a native coordinator-wrapped Stage14 call and import. No silent SHA bypass or replacement of main. This is a tested patch-application repair, not yet hosted typecheck or production execution.
+
+### Native same-source SHA conflict refusal
+
+Pin the original SHA to its exact signed manifest+population ID across the four staged native shard calls. If a separately authenticated signed roster would claim the same source ID with conflicting original SHA, refuse before any Stage14/queue claim and preserve existing shared STOP behavior; neither conflict can be repaired by a retry or changed source identity. Keep at most 384 source IDs in this single run (4 × 96 signed packet limit). Separate synthetic regression verifies that the conflicting shard never calls its writer, while the original remains valid. Source rights, clock, measured original body and production admission are still independently required.
