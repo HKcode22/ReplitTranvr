@@ -63,6 +63,9 @@ export async function retentionTick(port,lane,{limit,maxBatches,signal}){
  if(!["primary","private","research"].includes(lane)||!positive(limit)||!positive(maxBatches)||
     signal!==undefined&&typeof signal?.aborted!=="boolean")throw Error("INVALID_RETENTION_CONFIG");
  let removed=0,batches=0,initialHardOverdue=null;
+ // A repeated independently readable receipt is not proof of a second
+ // physical delete. Never sum a second copy, even with a new SQL ACK.
+ const seenCommittedReceipts=new Set();
  const hold=status=>({status,removed,batches,initialHardOverdue});
  async function finish(empty){
   let current;
@@ -79,9 +82,14 @@ export async function retentionTick(port,lane,{limit,maxBatches,signal}){
   if(initialHardOverdue===null)initialHardOverdue=ack.hardOverdueBefore;
   if(ack.status==="NO_DUE_DELETE"&&ack.removed===0&&ack.receiptId===null)return finish(true);
   if(ack.status!=="COMMITTED"||ack.removed===0||typeof ack.receiptId!=="string"||!ack.receiptId)return hold("UNKNOWN_DELETE_NO_REPLAY");
+  // One already accounted commit cannot authorize another deletion count.
+  // Do not retry the deletion or mutate its receipt after a duplicate ACK.
+  if(seenCommittedReceipts.has(ack.receiptId))
+   return hold("UNVERIFIED_DELETE_NO_REPLAY");
   let receipt;
   try{receipt=await port.readIndependentReceipt(lane,ack.receiptId)}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
   if(!scope(receipt,lane)||receipt.status!=="VERIFIED_COMMIT"||receipt.receiptId!==ack.receiptId||receipt.removed!==ack.removed||receipt.hardOverdueBefore!==ack.hardOverdueBefore)return hold("UNVERIFIED_DELETE_NO_REPLAY");
+  seenCommittedReceipts.add(ack.receiptId);
   removed+=receipt.removed;batches++;
   if(signal?.aborted)return finish(false);
  }
