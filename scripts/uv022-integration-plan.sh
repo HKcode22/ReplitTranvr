@@ -774,7 +774,7 @@ if [ "$#" -eq 2 ]; then
 fi
 test "$3" = "--stage"
 test -n "$4"
-DEST=$(realpath -m -- "$4")
+DEST=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$4")
 test ! -e "$DEST" && test ! -L "$DEST"
 ROOT=$(git rev-parse --show-toplevel)
 # Use the same reviewed additive allowlist as complete-main offline CI.
@@ -807,6 +807,8 @@ bash "$(realpath -- "$0")" --connect-retention "$DEST"
 bash "$(realpath -- "$0")" --connect-prepare "$DEST"
 bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
 bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
+bash "$(realpath -- "$0")" --connect-native-t24-source-waves "$DEST"
+bash "$(realpath -- "$0")" --connect-stage14-lane-probe "$DEST"
 bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-native-post-index-readback "$DEST"
