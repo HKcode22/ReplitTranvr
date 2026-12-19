@@ -1271,3 +1271,7 @@ I339/T336 removes the separate long CI string listing modified existing-main pat
 ### December 19 Pacific — bounded operator catalog verification
 
 I342/T339 reuses the existing read-only catalog verifier and approved plan. The optional child process isolates unrelated secrets without changing the parent environment. It creates no role or authorization and cannot certify production commissioning.
+
+### December 19 Pacific — S008/S019/S022 source-fence status semantics
+
+I376/T373 reuses the existing source-fence helper and reports only that the callback did not run while the fence was busy. Existing callers continue to report their own claim order: T24 before claim; T6/T90 after claim. No new framework, permission, role plan, scheduler, wait, retry, stricter gate, or production action is added. Optional protected catalog verification is not required for offline engineering or CI.

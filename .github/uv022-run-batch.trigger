@@ -209,3 +209,5 @@ December 19 I374/T371: verify the cross-process source fence with native Stage14
 December 19 I375/T372: verify native claim-before-fence ordering and a busy claimed task without WRITE_STARTED.
 
 2026-12-19 refresh canonical registers/checkpoint for exact head 2f3707be and run four independent offline jobs once on the resulting exact branch head.
+
+2026-12-19 I376/T373 source-fence callback contention status semantics at code commit ddcbf6d665aa65e82f4c3f7970f086926866683f; run the four independent offline regression, disposable PG16, authentic SQL contract PG16, and complete-main jobs on the exact resulting branch head.

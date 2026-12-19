@@ -2507,3 +2507,7 @@ Extend the native Stage14 disposable density matrix to hold the existing Postgre
 Match the native Stage14 claim-before-fence order in the disposable density matrix. Exercise a separately held source after a fresh claim and verify that WRITE_STARTED and snapshot verification remain absent.
 
 Exact branch head `2f3707be623a0726604ba7470dbc7c5dccf0567d` passed all four jobs in [run 50489005230](https://github.com/HKcode22/ReplitTranvr/actions/runs/50489005230): regression, disposable PostgreSQL 16, authentic SQL contracts on PostgreSQL 16, and complete-main offline. Local Node verification on this head passed 903 of 905 tests (2 skipped, 0 failed), and the governance manifest/crosswalk verifier passed. These checks establish offline fixture behavior only, not production capacity, source rights, role commissioning, paid authorization, deployment, or scientific acceptance.
+
+### December 19 Pacific — I376/T373
+
+Make the shared PostgreSQL source-fence result describe callback contention, not imply that no lease was claimed. T24 acquires the fence before its claim; T6/T90 preserve their existing claimed-but-unstarted lease when the same fence is busy. No callback, Stage14 write, retry, lease change, or source-scope change is introduced. Local Node suite: 903 passed, 2 skipped, 0 failed. Disposable PostgreSQL 16 cross-process tests: 2/2 passed, including progress on an independent source. Complete-main staging used pinned main `7c17d960b1188ae5ef48dc0cb3021007d9402016`. Exact-head hosted verification is pending.

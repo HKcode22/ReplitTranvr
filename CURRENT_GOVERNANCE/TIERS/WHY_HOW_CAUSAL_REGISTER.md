@@ -1334,3 +1334,7 @@ The source-aware density comparison exercised the in-process coordinator. Add th
 ### December 19 Pacific — I375/T372
 
 I374 verified the PostgreSQL fence with the native writer, but acquired it before the claim. Match the production order and check a separately held original against a fresh claimed task. Do not invoke or replay the writer for that busy task.
+
+### December 19 Pacific — W177/H177
+
+**W177 — REPRODUCED in the offline code contract only:** the common source-fence helper labeled every busy callback as `BUSY_BEFORE_CLAIM_NO_WRITE`, although the T6/T90 callers take an exact durable lease before acquiring that fence. No historical production incident is inferred. **H177:** a status consumer could misdescribe an already-claimed, unstarted task as never claimed. I376 makes the helper result claim-neutral and leaves claim disposition to each caller. T24 remains pre-claim; T6/T90 remain post-claim. No callback or write occurs while busy. Exact-head hosted verification is pending.
