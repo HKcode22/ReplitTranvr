@@ -6,7 +6,7 @@ import {execFileSync,spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
-import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
+import {productionActors,createRestrictedRolePool,inspectRestrictedContracts,parseRestrictedDatabaseUrl} from "../server/collection/roles.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const repoBranch="phase6b/uv022-clean-restart";
 const digest=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -48,6 +48,7 @@ function preflightDiagnostic(env){
 function safeAuditError(error){
  // Do not surface database URLs, role contracts, filesystem paths, SQL
  // syntax or raw tool errors from user-controlled configuration.
+ if(error instanceof SyntaxError)return "REVIEWED_PLAN_JSON_INVALID";
  if(error?.message==="PLAN_USAGE")return "PLAN_ARGUMENTS_MISSING";
  if(error?.message==="PLAN_CONFIGURATION_MISSING")return "EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED";
  if(error?.message==="PLAN_CONFIGURATION_CONFLICT")return "REVIEWED_PLAN_CONFIGURATION_CONFLICT";
@@ -60,6 +61,55 @@ function safeAuditError(error){
  if(typeof error?.message==="string"&&error.message.startsWith("UV022_PROTECTED_"))
   return "REVIEWED_PLAN_PIN_OR_CONTRACT_REFUSED";
  return "PLAN_OR_ACTOR_CHECK_REFUSED";
+}
+// The loader already checks cross-actor alias conflicts. A single existing
+// credential may serve multiple aliases of the same actor.
+const permittedChildCredential=name=>!/^(?:NODE_|LD_|DYLD_|PG|GIT_|BASH_|PYTHON|SSL_|OPENSSL_|GITHUB_|ADB_|V39_PHASE6_|AERODATABOX_|RAPIDAPI_|UV022_PROTECTED_ROLE_PLAN_|UV022_REVIEWED_ROLE_PLAN_)/.test(name)&&
+ !["PATH","HOME","ENV","SHELL","DATABASE_URL"].includes(name);
+// This diagnostic never opens a pool. URL parsing checks local shape and the
+// reviewed endpoint pin only. Catalog identity and privileges still require
+// the separately requested read-only database verification.
+function configuredCatalogDiagnostic(env,plan=null,reason=null){
+ const current=safeGit();
+ const action={
+  AUTHORIZED_BRANCH_REQUIRED:"Use the clean-restart branch without discarding local changes.",
+  EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED:"Obtain the existing independently reviewed exact-code role plan from its authorized owner and configure its approved secret or file reference.",
+  REVIEWED_CODE_SHA_MISMATCH:"Have the authorized owner review the current exact code SHA and supply the matching approved plan.",
+  REVIEWED_PLAN_FILE_UNAVAILABLE:"Check the configured plan file access with its authorized owner.",
+  REVIEWED_PLAN_ENCODING_INVALID:"Check the protected plan encoding with its authorized owner.",
+  REVIEWED_PLAN_JSON_INVALID:"Check the reviewed plan bytes with its authorized owner.",
+  REVIEWED_PLAN_CONFIGURATION_CONFLICT:"Resolve the conflicting plan references with the authorized owner.",
+  PLAN_ARGUMENTS_MISSING:"Check that the configured plan reference and SHA-256 pin are both present.",
+  REVIEWED_PLAN_PIN_OR_CONTRACT_REFUSED:"Have the authorized owner check the plan pin and contract.",
+ }[reason]??"Check the reviewed plan and scoped role configuration with the authorized owner.";
+ const credentials=plan?Object.fromEntries(Object.entries(plan.roles).map(([alias,r])=>{
+  if(!permittedChildCredential(r.databaseUrlEnv))return [alias,"CREDENTIAL_NAME_REFUSED"];
+  const raw=env[r.databaseUrlEnv];
+  if(!raw)return [alias,"MISSING"];
+  try{
+   parseRestrictedDatabaseUrl({actor:r.actor,expectedLogin:r.expectedLogin,raw,
+    endpointSha256:r.endpointSha256,maxConnections:r.maxConnections??2});
+   return [alias,"LOCAL_SHAPE_VALID_CATALOG_UNVERIFIED"];
+  }catch{return [alias,"LOCAL_SHAPE_OR_PIN_REFUSED"]}
+ })):null;
+ const required=[...new Set([...Object.values(protectedLaneRoleAliases).flat(),
+  ...Object.values(protectedScientificRoleAliases).flat(),...Object.values(preHorizonAliases).flat()])].sort();
+ const missing=plan?required.filter(a=>!Object.hasOwn(plan.roles,a)):null;
+ const held=credentials?Object.values(credentials).some(v=>v!=="LOCAL_SHAPE_VALID_CATALOG_UNVERIFIED"):true;
+ const ready=!!plan&&!held&&missing.length===0;
+ return {status:ready?"CATALOG_LOCAL_CHECKS_PASSED_NOT_COMMISSIONED":"CATALOG_DIAGNOSTIC_NO_GO",
+  diagnosticVersion:1,currentBranchAuthorized:current.branch===repoBranch,
+  currentCodeSha40:current.sha&&/^[a-f0-9]{40}$/.test(current.sha)?current.sha:null,
+  planValidated:!!plan,reason,action:reason?action:ready?
+   "The separately requested read-only catalog verification can check actual role identity and privileges.":
+   "Ask the authorized owner to resolve missing or refused scoped roles before catalog verification.",
+  planPathConfigured:Boolean(env.UV022_REVIEWED_ROLE_PLAN_PATH),
+  planFilePinConfigured:digest(env.UV022_REVIEWED_ROLE_PLAN_SHA256),
+  protectedPlanConfigured:Boolean(env.UV022_PROTECTED_ROLE_PLAN_BASE64),
+  protectedPlanPinConfigured:digest(env.UV022_PROTECTED_ROLE_PLAN_SHA256),
+  credentialShapeByAlias:credentials,missingRoleAliases:missing,
+  roleCatalogQueried:false,credentialContentsExposed:false,providerCalls:0,databaseWrites:0,
+  productionCommissioned:false,paidGo:false};
 }
 // Derive this from the existing admitted PRE alias binding, not a new
 // execution/role registry. T24 has one extra separately commissioned
@@ -100,8 +150,8 @@ async function main(){
    providerCalls:0,databaseWrites:0}));
   return;
  }
- if(["--verify-plan","--verify-plan-stdin","--verify-configured-catalog","--preflight-plan","--preflight-configured-plan"].includes(mode)){
-  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog";
+ if(["--verify-plan","--verify-plan-stdin","--verify-configured-catalog","--preflight-plan","--preflight-configured-plan","--diagnose-configured-catalog"].includes(mode)){
+  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog"||mode==="--diagnose-configured-catalog";
   const stdin=mode==="--verify-plan-stdin";
   if(configured?process.argv.length!==3:stdin?process.argv.length!==4||!path:process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
   // Preflight checks ONLY approved local plan bytes and whether configured
@@ -149,16 +199,20 @@ async function main(){
   }
   const plan=loadProtectedRolePlan(bytes,pin);
   if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
+  if(mode==="--diagnose-configured-catalog"){
+   const result=configuredCatalogDiagnostic(env,plan);
+   console.log(JSON.stringify(result));
+   if(result.status==="CATALOG_DIAGNOSTIC_NO_GO")process.exitCode=2;
+   return;
+  }
   if(mode==="--verify-configured-catalog"){
    // Run the existing read-only catalog verifier in a separate, explicitly
    // disarmed process. Never pass generic DB/provider credentials, Node
    // startup options, or unrelated secrets. No parent environment is changed.
    if(env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("ROLE_PLAN_UNARMED_ONLY");
    const childEnv={PATH:env.PATH??"",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
-   const reserved=/^(?:NODE_|LD_|DYLD_|PG|GIT_|BASH_|PYTHON|SSL_|OPENSSL_|GITHUB_|ADB_|V39_PHASE6_|AERODATABOX_|RAPIDAPI_|UV022_PROTECTED_ROLE_PLAN_|UV022_REVIEWED_ROLE_PLAN_)/;
-   for(const role of Object.values(plan.roles)){
-    const name=role.databaseUrlEnv;
-    if(reserved.test(name)||Object.hasOwn(childEnv,name)||["PATH","HOME","ENV","SHELL","DATABASE_URL"].includes(name))throw Error("ROLE_PLAN_UNARMED_ONLY");
+   for(const name of new Set(Object.values(plan.roles).map(role=>role.databaseUrlEnv))){
+    if(!permittedChildCredential(name)||Object.hasOwn(childEnv,name))throw Error("ROLE_PLAN_UNARMED_ONLY");
     if(typeof env[name]==="string")childEnv[name]=env[name];
    }
    const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--verify-plan-stdin",pin],{
@@ -262,4 +316,10 @@ async function main(){
   if(result.status!=="RESTRICTED_CONTRACTS_MATCH")process.exitCode=2;
  }finally{await pool.end()}
 }
-main().catch(e=>{console.error("UV022_OPERATOR_AUDIT_REFUSED "+safeAuditError(e));process.exitCode=2});
+main().catch(e=>{
+ const reason=safeAuditError(e);
+ if(process.argv[2]==="--diagnose-configured-catalog"){
+  console.log(JSON.stringify(configuredCatalogDiagnostic(process.env,null,reason)));
+ }else console.error("UV022_OPERATOR_AUDIT_REFUSED "+reason);
+ process.exitCode=2;
+});

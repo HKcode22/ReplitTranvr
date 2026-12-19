@@ -416,3 +416,13 @@ test("F026/F048/W065: lost PRE commit ACK can verify only prebound exact packet,
  });
  assert.equal(mismatchedAck.status,"PRE_COMMIT_UNKNOWN_NO_REPLAY");
 });
+
+test("F048: PRE reference enumerates its own descriptors only once",async()=>{
+ let enumerations=0;
+ const candidate=new Proxy({...ref},{ownKeys(target){
+  if(++enumerations>1)throw Error("reference changed");
+  return Reflect.ownKeys(target);
+ }});
+ const out=await preserveReviewedPreOnce(candidate,ports().port);
+ assert.equal(out.status,"PRE_FRAGMENT_VERIFIED");assert.equal(enumerations,1);
+});

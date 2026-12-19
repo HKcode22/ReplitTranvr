@@ -219,3 +219,14 @@ test("F048: ADS-B STOP after headers or during body prevents custody writes",asy
   assert.deepEqual([gets,writes,reads],[1,0,0]);
  }
 });
+
+test("F048: ADS-B plan uses a single own-descriptor enumeration",async()=>{
+ const {opts,calls}=custody(packet);let enumerations=0;
+ opts.readReviewedPlan=async()=>new Proxy({...plan},{ownKeys(target){
+  if(++enumerations>1)throw Error("plan changed");
+  return Reflect.ownKeys(target);
+ }});
+ const out=await createReviewedAdsbOriginalTick(opts)();
+ assert.equal(out.status,"ADSB_ORIGINAL_DURABLY_VERIFIED");
+ assert.equal(enumerations,1);assert.deepEqual(calls,{get:1,write:1,read:1});
+});

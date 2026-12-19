@@ -414,3 +414,13 @@ test("F042/F048/W075: unknown POST commit ACK recovers only identical durable re
  assert.equal(absent.verified,false);
  assert.deepEqual([writes,reads],[3,3]);
 });
+
+test("F048: POST reference enumerates its own descriptors only once",async()=>{
+ let enumerations=0;
+ const candidate=new Proxy({...ref},{ownKeys(target){
+  if(++enumerations>1)throw Error("reference changed");
+  return Reflect.ownKeys(target);
+ }});
+ const out=await settleConditionalPostOnce(candidate,port());
+ assert.equal(out.status,"CONDITIONAL_OUTCOME_VERIFIED");assert.equal(enumerations,1);
+});

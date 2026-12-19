@@ -63,6 +63,13 @@ case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};
   assert.equal(result.databaseWrites,0);assert.equal(result.providerCalls,0);
   assert.ok(!out.stdout.includes("secret")&&!out.stdout.includes("fixture-invalid-dsn"));
   assert.equal(existsSync(marker),true);
+  // Multiple aliases of one actor may share the same scoped credential.
+  const sourceRole={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_DAY_URL",
+   endpointSha256:"b".repeat(64),functions:[],tables:[{relation:"clean.fixture",select:true}]};
+  const shared=Buffer.from(JSON.stringify({...plan,roles:{SOURCE_WRITE:sourceRole,SOURCE_READ:sourceRole}}));
+  const sharedOut=run({UV022_PROTECTED_ROLE_PLAN_BASE64:shared.toString("base64"),UV022_PROTECTED_ROLE_PLAN_SHA256:createHash("sha256").update(shared).digest("hex")});
+  assert.equal(sharedOut.status,2,sharedOut.stderr);
+  assert.deepEqual(JSON.parse(sharedOut.stdout).heldAliases,["SOURCE_READ","SOURCE_WRITE"]);
   const bad=run({NODE_TLS_REJECT_UNAUTHORIZED:"0"});
   assert.equal(bad.status,2);assert.match(bad.stderr,/UNARMED_PROCESS_ENV_REQUIRED/);
   const reserved={...plan,roles:{DAY_READER:{...plan.roles.DAY_READER,databaseUrlEnv:"NODE_OPTIONS"}}};
@@ -70,5 +77,37 @@ case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};
   const blocked=run({UV022_PROTECTED_ROLE_PLAN_BASE64:raw.toString("base64"),
    UV022_PROTECTED_ROLE_PLAN_SHA256:createHash("sha256").update(raw).digest("hex")});
   assert.equal(blocked.status,2);assert.equal(blocked.stdout,"");
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("C009: catalog diagnosis reports safe local blockers without connecting or exposing secrets",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"uv022-diagnostic-fixture-"));
+ try{
+  const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
+  writeFileSync(join(dir,"git"),`#!/bin/sh
+case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};; *) exit 2;; esac
+`,{mode:0o755});
+  const raw="postgres://phase5_p5_source_login_20261108:fixture-password@db.example.org:5432/study?sslmode=verify-full";
+  const plan={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles:{
+   SOURCE_WRITE:{actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:hash("db.example.org:5432/study"),functions:[],tables:[{relation:"clean.fixture",select:true}]},
+   SOURCE_READ:{actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:hash("db.example.org:5432/study"),functions:[],tables:[{relation:"clean.fixture",select:true}]}
+  }};
+  const bytes=Buffer.from(JSON.stringify(plan)),wire={UV022_PROTECTED_ROLE_PLAN_BASE64:bytes.toString("base64"),UV022_PROTECTED_ROLE_PLAN_SHA256:hash(bytes)};
+  const run=extra=>spawnSync(process.execPath,["scripts/uv022-operator-audit.mjs","--diagnose-configured-catalog"],{encoding:"utf8",env:{PATH:dir+":"+process.env.PATH,DATABASE_URL:"unrelated-private",...extra}});
+  let out=run({}),r=JSON.parse(out.stdout);
+  assert.equal(out.status,2);assert.equal(r.reason,"EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED");
+  out=run({...wire,UV022_TEST_SOURCE_URL:raw});r=JSON.parse(out.stdout);
+  assert.equal(r.planValidated,true);assert.equal(r.roleCatalogQueried,false);
+  assert.equal(r.credentialShapeByAlias.SOURCE_WRITE,"LOCAL_SHAPE_VALID_CATALOG_UNVERIFIED");
+  assert.equal(r.credentialShapeByAlias.SOURCE_READ,"LOCAL_SHAPE_VALID_CATALOG_UNVERIFIED");
+  assert.ok(r.missingRoleAliases.includes("PRE_WRITER"));assert.equal(r.databaseWrites,0);
+  assert.ok(!out.stdout.includes("fixture-password")&&!out.stdout.includes("db.example.org")&&!out.stdout.includes("unrelated-private"));
+  out=run({...wire,UV022_TEST_SOURCE_URL:"invalid-secret"});r=JSON.parse(out.stdout);
+  assert.equal(r.credentialShapeByAlias.SOURCE_WRITE,"LOCAL_SHAPE_OR_PIN_REFUSED");
+  out=run({...wire,UV022_PROTECTED_ROLE_PLAN_SHA256:"b".repeat(64)});r=JSON.parse(out.stdout);
+  assert.equal(r.reason,"REVIEWED_PLAN_PIN_OR_CONTRACT_REFUSED");
+  const stale=Buffer.from(JSON.stringify({...plan,reviewedCodeSha:"c".repeat(40)}));
+  out=run({UV022_PROTECTED_ROLE_PLAN_BASE64:stale.toString("base64"),UV022_PROTECTED_ROLE_PLAN_SHA256:hash(stale)});
+  assert.equal(JSON.parse(out.stdout).reason,"REVIEWED_CODE_SHA_MISMATCH");
  }finally{rmSync(dir,{recursive:true,force:true})}
 });

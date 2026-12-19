@@ -70,3 +70,18 @@ acceptance. Do not paste credentials or construct a substitute approval.
 I343/T340 freezes the NOAA plan once for product selection and admission.
 Focused tests pass. New exact-head hosted CI is pending. No production,
 paid collection, role grants or other branches were changed.
+
+## Configured-catalog diagnosis and reference capture
+
+I344/T341 adds `--diagnose-configured-catalog` to the existing operator
+audit. It reports a safe reason, plan validation and local credential
+shape by alias without SQL or secret contents. A valid shape does not
+prove database identity or privileges. The separately requested catalog
+verifier still checks actual restricted roles. Shared credentials for
+aliases of the same actor are now projected once.
+
+I345/T342 takes keys from the same descriptor capture in PRE, POST and
+ADS-B plan handling. Focused regression tests cover changing proxies.
+The local environment has no configured reviewed plan. The reported
+Replit output alone does not establish its cause. No live database or
+paid operation was performed.

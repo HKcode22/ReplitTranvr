@@ -171,7 +171,7 @@ const snapshotReviewedPreRef=input=>{
  try{
   if(!input||typeof input!=="object"||Array.isArray(input)||
    ![Object.prototype,null].includes(Object.getPrototypeOf(input)))return null;
-  const keys=Reflect.ownKeys(input),d=Object.getOwnPropertyDescriptors(input);
+  const d=Object.getOwnPropertyDescriptors(input),keys=Reflect.ownKeys(d);
   if(keys.length>32||keys.some(k=>typeof k!=="string"||
     !d[k].enumerable||!Object.hasOwn(d[k],"value")||
     ["__proto__","constructor","prototype"].includes(k)))return null;
@@ -321,7 +321,7 @@ const snapshotOptionalObservation=entry=>{
  try{
   if(!entry||typeof entry!=="object"||Array.isArray(entry)||
      ![Object.prototype,null].includes(Object.getPrototypeOf(entry)))return null;
-  const keys=Reflect.ownKeys(entry),descriptors=Object.getOwnPropertyDescriptors(entry);
+  const descriptors=Object.getOwnPropertyDescriptors(entry),keys=Reflect.ownKeys(descriptors);
   if(keys.length>32||keys.some(k=>typeof k!=="string"||
      descriptors[k]?.enumerable!==true||!Object.hasOwn(descriptors[k],"value")))return null;
   return Object.freeze(Object.fromEntries(keys.map(k=>[k,descriptors[k].value])));

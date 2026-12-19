@@ -145,3 +145,5 @@ Verify all four independent offline jobs on the successor.
 December 19 I342/T339 I343/T340: verify isolated read-only configured
 catalog process and immutable NOAA selection-to-admission handoff.
 Four independent offline jobs, no production or paid execution.
+
+December 19 I344/T341 I345/T342: redacted local catalog diagnosis, shared actor credential projection and single descriptor capture. Four independent offline jobs.

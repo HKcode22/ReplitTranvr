@@ -16,7 +16,7 @@ const immutablePlan=x=>{
  const keys=["sourceKind","aircraftIcaoHex","manifestSha256","rightsSha256",
   "requestSha256","reviewedODbLUseReviewSha256","reviewedPhysicalAircraftLinkSha256"];
  const ds=Object.getOwnPropertyDescriptors(x);
- if(Reflect.ownKeys(x).length!==keys.length||keys.some(k=>
+ if(Reflect.ownKeys(ds).length!==keys.length||keys.some(k=>
   ds[k]?.enumerable!==true||!Object.hasOwn(ds[k],"value")))return null;
  const p=Object.fromEntries(keys.map(k=>[k,ds[k].value]));
  if(p.sourceKind!=="ADSB_LOL"||!hex.test(p.aircraftIcaoHex)||

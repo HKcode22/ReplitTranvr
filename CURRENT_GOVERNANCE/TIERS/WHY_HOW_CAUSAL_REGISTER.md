@@ -1195,3 +1195,9 @@ The hosted complete-main job reported two successful fence assertions followed b
 The existing catalog verifier requires a disarmed process. Replit can inherit unrelated app and paid secrets, so running that verifier directly can refuse even with a reviewed plan. I342/T339 adds an explicitly requested child-process path that projects only the approved role credential names and disarms that child. It retains exact plan and code pins, TLS and read-only catalog checks. No live catalog result is claimed.
 
 The NOAA weather selector previously read the product from the original object before the acquisition adapter separately captured its plan. I343/T340 captures one own-data snapshot before product selection, keeping the same immutable plan through admission. A synthetic changing selector reproduces the boundary. No past provider incident is attributed.
+
+### December 19 Pacific — W145/H145 and W146/H146
+
+The operator's generic refusal cannot establish which configured-plan check failed. I344/T341 exposes only a safe reason and local shape status. It also fixes the verifier rejecting shared credential names for different aliases of the same actor. Actual Replit configuration and catalog identity remain unverified.
+
+The PRE/POST reference and ADS-B plan paths previously enumerated the input separately from its descriptor capture. A changing Proxy could make the two observations disagree. I345/T342 derives keys from the captured descriptor map and tests one enumeration. This is a reproduced software boundary, with no attributed production incident.

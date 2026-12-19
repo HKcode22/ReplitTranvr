@@ -2370,3 +2370,9 @@ The prior clean head passed four jobs in [50463022616](https://github.com/HKcode
 Clean candidate `d8e9cef7fc97393731930e3f3c710a4e8fd59424` passed all four jobs in [50464562256](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464562256). I342/T339 adds an explicitly requested read-only configured-catalog verifier. It validates the existing reviewed exact-code plan, then runs the existing catalog check in a child with only its role credentials and disarmed process flags. Generic app and paid credentials are excluded. No live catalog was queried here because no reviewed plan is configured.
 
 I343/T340 freezes the NOAA selected plan once before choosing METAR or TAF and passes those same values to the existing admission path. A mutable selector cannot change the original between selection and admission. No new provider, role, scheduler, rights or paid permission is introduced. Focused tests pass. New exact-head CI remains pending.
+
+### December 19 Pacific — I344/T341 and I345/T342
+
+I344/T341 adds a local-only configured-catalog diagnosis with redacted reasons and scoped credential shape checks. The isolated catalog child now permits a single existing credential to serve multiple aliases of the same actor, consistent with the reviewed plan loader. No database connection is opened by diagnosis. The reported Replit refusal lacks its reason, so its actual cause remains unknown.
+
+I345/T342 captures one own-descriptor enumeration for PRE and POST references and the ADS-B original plan. Synthetic changing proxies previously caused a second enumeration to fail or return a different key set. Tests cover the stable handoff; all source rights and one-use custody checks remain unchanged.

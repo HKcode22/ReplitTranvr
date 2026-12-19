@@ -1160,3 +1160,7 @@ Run 50464119123 failed only complete-main at cross-process fixture cleanup after
 ### December 19 Pacific — read-only catalog and NOAA plan handoff
 
 [d8e9cef7](https://github.com/HKcode22/ReplitTranvr/commit/d8e9cef7fc97393731930e3f3c710a4e8fd59424) passed all four jobs in [50464562256](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464562256). I342/T339 and I343/T340 are new candidates pending exact-head CI. The workspace has no configured reviewed role plan. Protected catalog verification, deployment and scientific acceptance remain unestablished.
+
+### December 19 Pacific — diagnostic and immutable reference repair
+
+[712d41e1](https://github.com/HKcode22/ReplitTranvr/commit/712d41e1b5c4c63b5fec6bb2c8a0cc9b69f088a2) passed all four jobs in [50465389759](https://github.com/HKcode22/ReplitTranvr/actions/runs/50465389759). I344/T341 and I345/T342 are candidate repairs pending exact-head CI. Diagnosis performs no SQL, provider request or role change. Replit's generic refusal remains unattributed until its redacted diagnostic is available. No protected commissioning or scientific acceptance is claimed.

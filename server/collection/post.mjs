@@ -34,7 +34,7 @@ function snapshotReviewedPostRef(input){
  try{
   if(!input||typeof input!=="object"||Array.isArray(input)||
      ![Object.prototype,null].includes(Object.getPrototypeOf(input)))return null;
-  const keys=Reflect.ownKeys(input),descriptors=Object.getOwnPropertyDescriptors(input);
+  const descriptors=Object.getOwnPropertyDescriptors(input),keys=Reflect.ownKeys(descriptors);
   // Only a bounded ordinary signed-reference envelope may cross into the
   // reviewer and irreversible POST writer. Prototype-sensitive extra names
   // must not be forwarded to adapters as apparent owner-supplied authority.
