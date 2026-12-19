@@ -874,11 +874,58 @@ export function advanceProductionSourceScanCursor({resultStatus,pageEnd,previous
  return Object.freeze({afterQueryDigest:pageEnd,unverifiedPageRetried:null,advanced:true});
 }
 
-export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds}){
- need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
+// A one-shot protected SOURCE owner loses its in-memory scan cursor
+// between GitHub invocations. A single SOURCE.tick() can therefore scan
+// up to three pages ONLY when each preceding full page has already
+// completed independently verified V0080 prearms with no physical GET.
+// A paid, held or unverified page always ends this wake. No extra paid
+// page is admitted: at most the final page can dispatch originals.
+export async function runBoundedProductionSourcePacingPages({pageTick,pagesPerWake,limit,signal}){
+ need(typeof pageTick==="function"&&int(pagesPerWake,1,3)&&int(limit,1,96)&&
+  typeof signal?.aborted==="boolean","SOURCE_PAGING_SCOPE");
+ if(signal.aborted)return Object.freeze({status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{}});
+ if(pagesPerWake===1)return pageTick();
+ const receipts=[];
+ for(let i=0;i<pagesPerWake&&!signal.aborted;i++){
+  const r=await pageTick();receipts.push(r);
+  if(!(r?.status==="SOURCE_WAITING_FOR_PACING"&&r.sourcePageContinues===true&&
+   r.selected===limit&&r.processed===limit&&r.pacingDeferred===limit&&
+   r.authenticated===limit&&r.dueCandidates===limit&&
+   ["unverified","unavailableDays","heldShards","conflicts","rejectedMembers",
+    "invalidPacing","readyToDispatch","unacknowledgedOutcomes"].every(k=>r[k]===0)&&
+   !Object.keys(r.non200HttpStatusCounts??{}).length))break;
+ }
+ if(receipts.length===0)return Object.freeze({status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{}});
+ if(receipts.length===1)return receipts[0];
+ const last=receipts.at(-1),summed={},outcomes=Object.create(null),
+  non200HttpStatusCounts=Object.create(null);
+ for(const k of ["selected","processed","dueCandidates","authenticated",
+  "unverified","unavailableDays","heldShards","conflicts","rejectedMembers",
+  "readyToDispatch","waitingForPacing","invalidPacing","pacingDeferred",
+  "unacknowledgedOutcomes"])
+  summed[k]=receipts.reduce((n,r)=>n+(Number.isSafeInteger(r[k])&&r[k]>=0?r[k]:0),0);
+ for(const r of receipts){
+  for(const [k,v] of Object.entries(r.outcomes??{}))
+   if(/^[A-Z][A-Z0-9_]{0,95}$/.test(k)&&Number.isSafeInteger(v)&&v>=0)
+    outcomes[k]=(outcomes[k]??0)+v;
+  for(const [k,v] of Object.entries(r.non200HttpStatusCounts??{}))
+   if(/^[1-5][0-9]{2}$/.test(k)&&k!=="200"&&Number.isSafeInteger(v)&&v>=0)
+    non200HttpStatusCounts[k]=(non200HttpStatusCounts[k]??0)+v;
+ }
+ const hints=receipts.map(r=>r.nextWakeMs).filter(n=>Number.isSafeInteger(n)&&n>0);
+ const status=last.status==="SOURCE_SCAN_PAGE_EXHAUSTED"&&
+  receipts.slice(0,-1).every(r=>r.status==="SOURCE_WAITING_FOR_PACING")?
+  "SOURCE_WAITING_FOR_PACING":last.status;
+ return Object.freeze({...last,...summed,outcomes,non200HttpStatusCounts,
+  status,pagesScanned:receipts.length,
+  ...(hints.length?{nextWakeMs:Math.min(...hints)}:{})});
+}
+
+export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds,pagesPerWake=1}){
+ need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&int(pagesPerWake,1,3)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
  const t=structuredClone(trust),s=structuredClone(scope),config=Object.freeze({...runtime,pool:sourcePool,signal});publicDayKey(t);
  let active=false,afterQueryDigest=null,unverifiedPageRetried=null;
- return Object.freeze({intervalMs,tick:async()=>{
+ const onePage=async()=>{
   need(!active,"SOURCE_TICK_OVERLAP");active=true;
   const scanningAfter=afterQueryDigest;
   let dueCandidates=0,unavailableDays=0,heldShards=0,conflicts=0,rejectedMembers=0,authenticated=0,waitingForPacing=0,invalidPacing=0,readyToDispatch=0,nextTargetMs=null,observedMs=null,observedMono=null,pageEnd=null;
@@ -927,9 +974,13 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
    // A local monotonic duration adjusts only the wake hint. Never use it
    // as a scientific/dispatch clock or alter the reviewed pacing target.
    const nextWakeMs=nextTargetMs===null?null:Math.max(1,Math.ceil(nextTargetMs-observedMs-(performance.now()-observedMono)));
-   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts,rejectedMembers,readyToDispatch,waitingForPacing,invalidPacing,...(nextWakeMs===null?{}:{nextWakeMs})};
+   return {...result,status,dueCandidates,authenticated,unverified:dueCandidates-authenticated,unavailableDays,heldShards,conflicts,rejectedMembers,readyToDispatch,waitingForPacing,invalidPacing,
+    sourcePageContinues:pageEnd!==null&&cursor.advanced,
+    ...(nextWakeMs===null?{}:{nextWakeMs})};
   }finally{active=false}
- }});
+ };
+ return Object.freeze({intervalMs,tick:()=>runBoundedProductionSourcePacingPages({
+  pageTick:onePage,pagesPerWake,limit,signal})});
 }
 
 

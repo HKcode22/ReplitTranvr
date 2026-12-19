@@ -124,7 +124,13 @@ export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,
   if(controller.signal.aborted)return summary("ONE_WAKE_ABORTED_BEFORE_WORK");
   ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
   const bound=bindProtectedCollectorInputs(ports,inputs);
-  const assembly=assembleProductionRuntime({...bound.configuration,signal:controller.signal});
+  // Preserve one external owner tick and the existing per-page paid cap.
+  // Only verified, zero-provider prearm pages may continue inside this
+  // same GitHub wake; otherwise the restricted SOURCE tick ends normally.
+  const source=bound.configuration.source;
+  const oneWakeConfiguration=source===undefined?bound.configuration:
+   {...bound.configuration,source:{...source,pagesPerWake:3}};
+  const assembly=assembleProductionRuntime({...oneWakeConfiguration,signal:controller.signal});
   const configured=Object.keys(assembly.lanes);
   const configurationHeld=[...bound.held,...Object.entries(assembly.readiness).filter(([,v])=>v==="CONFIGURATION_HELD").map(([n])=>n)];
   if(!configured.length)return summary(configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":"ONE_WAKE_NO_LANES",{},{
