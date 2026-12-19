@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,writeFileSync,chmodSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseBookingEmail} from '../server/booking/parse-email.mjs';
@@ -54,7 +54,7 @@ test('private index read strips legacy extra fields and no raw-body hashes survi
   writeFileSync(path,JSON.stringify({schema:'travnr-private-trip-index-v1',trips:[{
    ...trip,importedBodyHash:'SENSITIVE_UNNECESSARY_HASH',pnr:'PRIVATE-PNR',
    flights:trip.flights.map(f=>({...f,passengerEmail:'private@example.invalid'}))
-  }]}));
+  }]}),{mode:0o600});
   const safe=readTrips(path);const text=JSON.stringify(safe);
   assert.equal(safe.length,1);
   for(const marker of ['importedBodyHash','PRIVATE-PNR','passengerEmail','private@example.invalid'])assert.ok(!text.includes(marker));
@@ -64,5 +64,42 @@ test('private index read strips legacy extra fields and no raw-body hashes survi
   const onDisk=readFileSync(path,'utf8');
   assert.ok(!onDisk.includes('SENSITIVE_UNNECESSARY_HASH'));
   assert.ok(!onDisk.includes('PRIVATE-PNR'));
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test('legacy allowed keys containing personal values cannot cross private read boundary',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-privacy-unsafe-')),path=join(dir,'index.json');
+ try{
+  const trip=parseBookingEmail(eml,{secret});
+  const save=t=>writeFileSync(path,JSON.stringify({
+   schema:'travnr-private-trip-index-v1',trips:[t]}),{mode:0o600});
+  for(const changed of [
+   {...trip,parseSource:'private@example.invalid'},
+   {...trip,flights:trip.flights.map(f=>({...f,source:'person@example.invalid'}))},
+   {...trip,flights:trip.flights.map(f=>({...f,carrier:'@XX'}))},
+   {...trip,id:'PRIVATEPNR'},
+   {...trip,flights:trip.flights.map(f=>({...f,departureLocal:'99:99'}))}
+  ]){
+   save(changed);
+   assert.throws(()=>readTrips(path),/privacy-unsafe/);
+  }
+  assert.throws(()=>parseBookingEmail(eml,{secret,source:'person@example.invalid'}),/non-personal/);
+  assert.throws(()=>parseBookingEmail(eml,{secret,source:'not safe @ all'}),/non-personal/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('private booking indexes reject symlink and group/world permissions before reading',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-index-mode-')),
+  file=join(dir,'index.json'),link=join(dir,'link');
+ try{
+  const trip=parseBookingEmail(eml,{secret});
+  writeFileSync(file,JSON.stringify({schema:'travnr-private-trip-index-v1',
+   trips:[trip]}),{mode:0o600});
+  assert.equal(readTrips(file).length,1);
+  chmodSync(file,0o644);
+  assert.throws(()=>readTrips(file),/non-private/);
+  chmodSync(file,0o600);
+  symlinkSync(file,link);
+  assert.throws(()=>readTrips(link),/symlink/);
+  assert.equal(readTrips(file).length,1);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });

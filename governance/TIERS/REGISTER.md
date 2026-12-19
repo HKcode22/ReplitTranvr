@@ -171,7 +171,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I060 | VERIFIED | Training-only empirical conditional operated q10/median/q90, cancellation/missing exclusion and development pinball implemented, exact-head pilot CI 50489820720 green. No real BTS quantile metrics or prospective claims yet. | T055 C003 C011 |
 | I061 | VERIFIED | Actual official BTS 50489924170 PASS at 55d72c550a4b, 2,240,444 raw rows/120k schedule-first; six-head trained and q10/50/90 observed. Material Brier .074250 vs train-only .073544 (worse); 10% daily review recall 258/2492, no promotion. Full evidence report pinned. | T056 C003 C004 C008 |
 | I062 | VERIFIED | Model/report SHA and six-head source/cohort crosscheck via new four-file scorer; offline exact-head 50490556391 passed 143/143 including updated legacy fixtures. Real source-backed four-file scorer CI 50490556393 was still running at author time; no customer model. | T057 C003 C008 |
-| I063 | IN_PROGRESS | Development training-only support coverage added per six heads: real Brier only on supported rows, abstention by carrier/airport/route, and all-six schedule scorable rate without labels. Exact-head CI pending; not source-issued forecasts. | T058 C003 C011 |
+| I063 | IN_PROGRESS | Six-head March development abstention and full-six scoreability denominator implemented. Offline 50490781323 PASS 148/148; exact-source 50490781278 still running at author time. No real coverage share claimed before source run. | T058 C003 C011 |
+| I064 | IN_PROGRESS | Private synthetic itinerary store now enforces file ownership mode/no symlink, safe canonical values for already-allowed legacy keys and nonpersonal parser source labels; fail-closed privacy test added. Exact-head CI pending. No live customer booking integration. | T059 C009 F014 |
 
 ## Tier T
 
@@ -268,7 +269,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T055 | VERIFIED | Exact-head 50489820720 PASS on conditional-operated quantiles, train-only support fallback, pinball math, reported censoring and holdout invariance; historical outcome labels remain unqualified as T-minus. | I060 C003 |
 | T056 | VERIFIED | Exact-source 50489924170 SUCCESS, model+report SHA and uploaded archive 17309928804; 2/6 heads beat naive, direct material fails and q10/50/90 remain empirical baseline. Offline 50489924139 PASS. | I061 C003 C008 |
 | T057 | VERIFIED | Fixed four stale three-input scorer fixtures (failed 50490344610); exact-head offline 50490556391 PASS 143/143, true model/report hash and cohort guards. Four-file official source replay 50490556393 pending at author time. | I062 C003 C008 |
-| T058 | IN_PROGRESS | Added abstention/Brier selection tests for single-head supported subset, unsupported null score, full six-head schedule-only denominator and invalid/duplicate support metadata; CI and actual BTS support coverage pending. | I063 C003 C011 |
+| T058 | IN_PROGRESS | Offline exact-head 50490781323 PASS 148/148 including new per-head/all-six synthetic coverage. Genuine BTS source 50490781278 pending. | I063 C003 C011 |
+| T059 | IN_PROGRESS | Private booking index rejects unsafe 0644/symlink files and permitted keys containing PII strings, rejects nonpersonal source label; offline CI pending. | I064 C009 |
 
 ## Tier C
 

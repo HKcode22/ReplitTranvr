@@ -91,6 +91,10 @@ function parseViewTripText(lines,source){
 
 export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}={}){
  if(typeof secret!=='string'||secret.length<32)throw Error('BOOKING_IMPORT_KEY must be at least 32 characters');
+ // Source is an operator-controlled label only; never store an email address,
+ // passenger name, message ID, PNR, filename/path or arbitrary request header.
+ if(typeof source!=='string'||!/^[a-z][a-z0-9-]{0,31}$/.test(source))
+  throw Error('Booking parse source must be a short non-personal operator code');
  const {text,headers}=plainText(eml);
  // Transport/authentication headers are never trusted or stored. Validate only bounds.
  if(headers.length>20_000)throw Error('Oversized email headers');
