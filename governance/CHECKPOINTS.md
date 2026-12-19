@@ -155,3 +155,6 @@ After source cleaning and the negative hashed-feature ablation, added a direct r
 
 ### C27 immediate CI repair
 Initial CatBoost-source runs 50476883156 (offline) and 50476883213 (source) failed preflight **before source acquisition or training** because the exporter ended in an extra closing brace. Removed the superfluous brace in the next commit rather than rerunning broken code. No model/science claim was made for that failed attempt.
+
+### C27 actual CatBoost runner failure and guarded repair
+Real source run 50476983417 successfully downloaded all 4 official months, completed the 6-head Node baseline and exported only Jan/Feb/March research rows. The first Python CatBoost phase **incorrectly claimed calibration classes missing** because `int(sum(caly))` accumulated a NumPy `int8` series in 8-bit arithmetic, overflowing after >127 positives. The dataset in fact has thousands of known calibration rows and both classes; this is an **engineering numerical overflow**, not a legitimate scientific refusal. Replaced that sum with explicit NumPy int64 accumulation. Added a dedicated 500-example int8 regression for >127 positive labels and paired development-Brier unit tests *before source download*. The failed run is preserved; exact-head revalidation is required, not a presumed model performance outcome.

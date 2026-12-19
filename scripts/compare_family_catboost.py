@@ -40,7 +40,9 @@ def metrics(y,p):
 def calibrate(calprob,caly,comparisonprob):
  cp=np.clip(np.asarray(calprob,dtype=float),1e-6,1-1e-6)
  dp=np.clip(np.asarray(comparisonprob,dtype=float),1e-6,1-1e-6)
- require(len(calprob)>=10 and 0<int(sum(caly))<len(caly),"calibration classes missing")
+ # Native Python sum(np.int8) can overflow at 128 events: use an int64 accumulator.
+ require(len(calprob)>=10 and 0<int(np.sum(caly,dtype=np.int64))<len(caly),
+  "calibration classes missing")
  logs=logit(cp);target=float(np.mean(caly))
  lo,hi=-20.,20.
  for _ in range(64):
