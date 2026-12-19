@@ -5,7 +5,7 @@ import {createServer,request as httpRequest} from "node:http";
 import {FEATURE_NAMES,selectBoundPreFeatures,selectedPreFeatureDigest} from "../server/collection/pre.mjs";
 import {validateSelectedPreVector} from "../server/collection/packet.mjs";
 import {bindReviewedPreSupplementalConnection,compileReviewedAdsbV2PositionCandidate} from "../server/collection/adsb-pre.mjs";
-import {loadFidsFrame,createFidsTransport,draftFidsMembers,draftConditionalPostMembers} from "../server/collection/fids.mjs";
+import {loadFidsFrame,createFidsTransport,draftFidsMembers,draftConditionalPostMembers,compileFidsSource,compileFidsPost} from "../server/collection/fids.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 function frame(extra={}){
  const bytes=Buffer.from(JSON.stringify({opportunityId:"q1",manifestSha256:"a".repeat(64),contractSha256:"b".repeat(64),airportIcao:"WSSS",fromLocal:"2026-10-31T08:00",toLocal:"2026-10-31T12:00",direction:"Departure",filters:{withCancelled:false,withCodeshared:true,withCargo:false,withPrivate:false,withLocation:false,withLeg:true},dispatchStartMs:100,dispatchEndMs:200,timeoutMs:2000,maxBodyBytes:8192,maxRows:20,...extra}));
@@ -223,4 +223,36 @@ test("I308/T305: source-shaped originals through all four supplemental readers a
  assert.equal(Object.values(validateSelectedPreVector({issuedAtUtc:iso(issue),sourceResponseSha256:sourceHash},withoutAdsb.features).missingness).filter(v=>v==="missing").length,2);
  const malformedCarrier=selected.features.map(f=>f.featureName==="operating_carrier"?{...f,value:"carrier too long"}:f);
  assert.throws(()=>validateSelectedPreVector({issuedAtUtc:iso(issue),sourceResponseSha256:sourceHash},malformedCarrier),/SNAPSHOT_VECTOR_VALUE/);
+});
+
+test("FIDS frame scope comes from the pinned bytes even with an overridden decoder",()=>{
+ const {bytes}=frame(),pin=hash(bytes),foreign=JSON.parse(bytes.toString("utf8"));
+ foreign.airportIcao="OMAA";let calls=0;
+ bytes.toString=()=>{calls++;return JSON.stringify(foreign)};
+ bytes.valueOf=()=>{calls++;return Buffer.from(JSON.stringify(foreign))};
+ const loaded=loadFidsFrame(bytes,pin);
+ assert.equal(loaded.airportIcao,"WSSS");
+ assert.equal(loaded.sha256,pin);assert.equal(calls,0);
+ assert.throws(()=>loadFidsFrame(bytes,hash(JSON.stringify(foreign))),/FIDS_FRAME_PIN_MISMATCH/);
+});
+
+test("FIDS source and POST retain the same bytes used for parsing and hashing",()=>{
+ const {f}=frame(),body=Buffer.from(JSON.stringify({departures:[]}));
+ const original=Buffer.from(body),pin=hash(body);let calls=0;
+ body.toString=()=>{calls++;return Buffer.from("foreign").toString("base64")};
+ body.valueOf=()=>{calls++;return Buffer.from("foreign")};
+ const binding={kind:"SOURCE",frame:f,sourceCustody:{providerApiVersion:"fixture",fidsProtocolVersion:"fixture"},
+  airportIanaTimezone:"Asia/Singapore",providerContractSha256:"b".repeat(64),from:0,to:100000000};
+ const id="11111111-1111-4111-8111-111111111111";
+ for(const result of [compileFidsSource(body,binding,id,1000),
+  compileFidsPost(body,{...binding,kind:"POST",token:"c".repeat(64),postCustody:binding.sourceCustody},id,1000)]){
+  const evidence=result.envelope.originalDecodedEntityBodyEvidence;
+  assert.equal(result.originalSha256,pin);
+  assert.equal(evidence.bodySha256,pin);
+  assert.equal(evidence.bodyBase64,original.toString("base64"));
+ }
+ assert.deepEqual(draftFidsMembers(body,f,{requestSha256:f.sha256,bodySha256:pin,
+  opportunityId:f.opportunityId,manifestSha256:f.manifestSha256,
+  availableMs:1,observedMs:2,expiryMs:3},[]),[]);
+ assert.equal(calls,0);
 });

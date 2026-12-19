@@ -183,3 +183,5 @@ December 19 I361/T358: verify supplemental source byte custody.
 December 19 I362/T359: verify bounded source byte copying.
 
 December 19 I363/T360: verify native Stage14 committed timing.
+
+December 19 I364/T361: verify FIDS frame and entity byte custody.

@@ -2453,3 +2453,9 @@ with an overridden valueOf cannot substitute different bytes at handoff.
 Measure the existing native Stage14 writer, COMMIT and fresh read-only
 readback separately on the authentic disposable PG16 fixture. Report
 cutoff and source-expiry margin using the readback database clock.
+
+### December 19 Pacific — I364/T361
+
+Hash and decode private bounded FIDS frame and original bytes. SOURCE and
+POST envelope base64 is taken from the same bytes as the entity hash and
+parsed rows. Regression covers overridden Buffer decoders and copy methods.

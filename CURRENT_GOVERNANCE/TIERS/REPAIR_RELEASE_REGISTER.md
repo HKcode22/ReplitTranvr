@@ -1244,3 +1244,10 @@ authentic SQL contract test. It measures one synthetic writer, COMMIT
 and readback, with database-clock cutoff and expiry margins. The
 concurrent writer-density benchmark and production measurements remain
 open. No production SQL or source request is introduced.
+
+## FIDS frame and entity byte custody
+
+I364/T361 binds the decoded request frame and retained original entity
+to the exact pinned bytes. Focused and full local Node tests pass.
+The prior head 77ce7488 passed all four jobs in run 50479813834.
+The successor requires its own hosted checks.

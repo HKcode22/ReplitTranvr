@@ -2,6 +2,7 @@
 // dispatch, production key loading, new study authority or permanent field rights.
 import {createHash} from "node:crypto";
 import {request as httpsRequest} from "node:https";
+import {copyBoundedSourceBytes} from "./receipt.mjs";
 const HOST="aerodatabox.p.rapidapi.com";
 const sha=/^[a-f0-9]{64}$/;
 const airport=/^[A-Z0-9]{4}$/;
@@ -30,7 +31,10 @@ function explicitUtc(x){
 // A local civil interval is not a UTC interval; its airport/timezone geometry
 // is supplied by the reviewed original manifest, never inferred here.
 export function loadFidsFrame(bytes,expectedSha256){
- if(!Buffer.isBuffer(bytes)||!sha.test(expectedSha256??"")||hash(bytes)!==expectedSha256)throw Error("FIDS_FRAME_PIN_MISMATCH");
+ // Decode the same private bytes that match the independently supplied
+ // frame pin. A caller-owned Buffer may override its text decoder.
+ bytes=copyBoundedSourceBytes(bytes,4194304);
+ if(!bytes||!sha.test(expectedSha256??"")||hash(bytes)!==expectedSha256)throw Error("FIDS_FRAME_PIN_MISMATCH");
  const x=JSON.parse(bytes.toString("utf8"));
  const keys=["opportunityId","manifestSha256","contractSha256","airportIcao","fromLocal","toLocal","direction","filters","dispatchStartMs","dispatchEndMs","timeoutMs","maxBodyBytes","maxRows"];
  if(!exact(x,keys)||typeof x.opportunityId!=="string"||!x.opportunityId||!sha.test(x.manifestSha256??"")||!sha.test(x.contractSha256??"")||!airport.test(x.airportIcao??"")||
@@ -118,7 +122,8 @@ function conditionalRoute(row,origin){
 }
 const knownOutOfScope=row=>row?.isCargo===true||row?.isPrivate===true||row?.isGeneralAviation===true||row?.isCharter===true;
 function readFidsDepartures(body,frame,receipt,members){
- if(!frames.has(frame)||!Buffer.isBuffer(body)||!body.length||body.length>frame.maxBodyBytes||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
+ body=copyBoundedSourceBytes(body,frames.has(frame)?frame.maxBodyBytes:0);
+ if(!frames.has(frame)||!body||!object(receipt)||receipt.requestSha256!==frame.sha256||receipt.bodySha256!==hash(body)||receipt.opportunityId!==frame.opportunityId||receipt.manifestSha256!==frame.manifestSha256||!clock(receipt.availableMs)||!clock(receipt.expiryMs)||!clock(receipt.observedMs)||receipt.availableMs>receipt.observedMs||receipt.observedMs>=receipt.expiryMs||!Array.isArray(members))throw Error("UNVERIFIED_FIDS_ORIGINAL");
  if(frame.direction==="Arrival")throw Error("DEPARTURE_COMPILER_SCOPE_REQUIRED");
  return readFidsEntity(body,frame).departures;
 }
@@ -271,7 +276,9 @@ export function compileFidsPost(body,binding,originalId,retrievalMs){
 }
 function compileFidsEntity(body,binding,originalId,retrievalMs,post){
  const p=binding,frame=p.frame,m=post?p.postCustody:p.sourceCustody;
- if(!m||frame.direction!=="Departure"||!clock(retrievalMs)||!clock(p.from)||!clock(p.to)||p.from>=p.to||typeof originalId!=="string"||!/^[-a-f0-9]{36}$/.test(originalId)||body.length>4194304)throw Error("SOURCE_CUSTODY_FRAME");
+ // The hash, parsed rows and retained base64 must all describe one entity.
+ body=copyBoundedSourceBytes(body,4194304);
+ if(!body||!m||frame.direction!=="Departure"||!clock(retrievalMs)||!clock(p.from)||!clock(p.to)||p.from>=p.to||typeof originalId!=="string"||!/^[-a-f0-9]{36}$/.test(originalId)||body.length>4194304)throw Error("SOURCE_CUSTODY_FRAME");
  const raw=readFidsEntity(body,frame),departures=raw.departures,arrivals=Array.isArray(raw.arrivals)?raw.arrivals:[];
  if(departures.length+arrivals.length>10000)throw Error("SOURCE_MEMBER_BOUND");
  const originalSha256=hash(body);

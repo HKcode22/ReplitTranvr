@@ -198,3 +198,11 @@ I363/T360 adds separate writer, COMMIT and fresh read-only readback
 timings to the authentic disposable PostgreSQL fixture, including
 database-clock cutoff and expiry margins. This is one synthetic sample.
 The exact-head hosted test is required to verify the fixture.
+
+## FIDS frame and entity byte custody
+
+I364/T361 decodes the request frame and retains original entity bytes from
+private copies matching the hashes. SOURCE and POST regression tests cover
+overridden Buffer methods. Local Node tests pass. Complete-main additive
+staging succeeded for 7569ba89 against pinned main 7c17d960. The successor
+requires its own exact-head hosted verification.

@@ -1280,3 +1280,10 @@ The queue probe measured selection and claim COMMIT, while the native
 writer fixture only asserted success. I363/T360 adds separate timing
 for the existing writer and readback. A single fixture sample cannot
 establish concurrent writer density or production capacity.
+
+### December 19 Pacific — W165/H165
+
+The FIDS frame loader hashed the underlying Buffer but decoded via its
+overridable text method. The entity compiler also encoded caller-owned
+bytes for custody. I364/T361 copies the actual bytes before these uses.
+No production incident or change to signed scope is inferred.
