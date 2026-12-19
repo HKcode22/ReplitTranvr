@@ -2485,3 +2485,7 @@ Measure independent postcommit readback latency and database-clock cutoff margin
 ### December 19 Pacific — I370/T367
 
 Render native Stage14 writer lane outcomes in the existing disposable complete-main CI summary. Preserve verified, serialization-aborted and identity-lock-aborted counts with bounded timing fields.
+
+### December 19 Pacific — I371/T368
+
+Repair native Stage14 report fixture imports. The exact complete-main run failed because the original fixture shadows URL. Stage static imports for the report helper and file writer instead.

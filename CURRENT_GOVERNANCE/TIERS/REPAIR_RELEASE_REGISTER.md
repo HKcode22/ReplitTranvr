@@ -1279,3 +1279,7 @@ Run 50481958259 passed all four jobs at f3ee681b. Verify I369/T366 on the succes
 ### December 19 Pacific — W171/H171
 
 Verify I370/T367 in the existing native PG16 complete-main lane probe and local report regressions. Run 50482419684 covers the prior claim-readback candidate. No production capacity is certified.
+
+### December 19 Pacific — W172/H172
+
+Repair the complete-main failure at dc24a108 in run 50482641966. Verify the successor with all four offline jobs. Run 50482419684 passed all four jobs at 51cbe831.

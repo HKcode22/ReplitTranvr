@@ -197,3 +197,5 @@ December 19 I368/T365: verify independent PRE postcommit margin reporting.
 December 19 I369/T366: verify independent committed claim readback.
 
 December 19 I370/T367: verify native Stage14 writer lane summary and reconciliation.
+
+December 19 I371/T368: repair native writer report fixture import after CI URL binding failure.

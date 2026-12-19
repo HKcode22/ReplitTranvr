@@ -235,3 +235,7 @@ Run [50481958259](https://github.com/HKcode22/ReplitTranvr/actions/runs/50481958
 ## Native Stage14 writer lane report
 
 I370/T367 adds a bounded CI summary for the existing native Stage14 concurrent writer probe. It reconciles attempted, verified, serialization-aborted and identity-lock-aborted counts and leaves timing unknown for a lane with no verified writes. The fixture is synthetic and does not certify production capacity. The previous claim probe is verified on its own exact head separately.
+
+## Native report fixture import repair
+
+Run [50482641966](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482641966) failed complete-main at dc24a108 because the inherited test shadows URL. I371/T368 stages a static helper import and an aliased file writer. Local complete-main staging passed. Run [50482419684](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482419684) passed all four jobs at 51cbe831. Successor exact-head CI is required.

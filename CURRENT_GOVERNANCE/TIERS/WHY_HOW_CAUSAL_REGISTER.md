@@ -1314,3 +1314,7 @@ Commit latency alone cannot show when an independent reader sees the exact claim
 ### December 19 Pacific — I370/T367
 
 The native writer probe previously logged its outcome only as JSON. A validated value-only table makes held writes and their timing limits visible to reviewers without exposing source fields.
+
+### December 19 Pacific — I371/T368
+
+Run 50482641966 exposed a URL binding collision after the native writer probe. Static imports remove that dependency and avoid runtime file URL resolution.
