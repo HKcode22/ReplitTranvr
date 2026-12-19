@@ -159,7 +159,9 @@ export function assessPhysicalGateOut(candidate){
 // remains its own immutable PRE clock; T24 absence never vetoes a lawful T6.
 // A conflicting physical outcome for one leg is not resolved first-wins.
 export function reconcileGateOutHorizonCandidates(candidates){
- if(!Array.isArray(candidates)||candidates.length>9)throw Error("UV022_GATEOUT_COHORT_SCOPE");
+ const size=Array.isArray(candidates)&&Object.getPrototypeOf(candidates)===Array.prototype?
+  Object.getOwnPropertyDescriptor(candidates,"length")?.value:null;
+ if(!Number.isSafeInteger(size)||size>9)throw Error("UV022_GATEOUT_COHORT_SCOPE");
  const expected=["T-24h","T-6h","T-90m"],verified=new Map(),conflicted=new Set(),identities=new Set();
  // Only peers with actual gate-out evidence, a pending/censored physical
  // outcome or a genuine cancellation can contradict physical leg identity.
@@ -169,9 +171,14 @@ export function reconcileGateOutHorizonCandidates(candidates){
   "CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"
  ]);
  let rejected=0,duplicates=0,conflicts=0;
- for(const raw of candidates){
+ // A malformed optional horizon must not invoke an accessor/iterator and
+ // erase an independent T-6 physical candidate from the review page.
+ for(let index=0;index<size;index++){
   let p,s,o,assessed,wire;
   try{
+   const slot=Object.getOwnPropertyDescriptor(candidates,String(index));
+   if(!slot?.enumerable||!Object.hasOwn(slot,"value"))throw Error("UV022_GATEOUT_COHORT_SLOT");
+   const raw=slot.value;
    p=gateRecord(raw,gateInputFields);
    s=p&&gateRecord(p.scheduled,gateScheduledFields);
    o=p&&gateRecord(p.outcome,gateOutcomeFields);
@@ -251,7 +258,7 @@ export function reconcileGateOutHorizonCandidates(candidates){
    nativeClockConflict?"ORIGINAL_NATIVE_T_CROSS_HORIZON_CONFLICT":
    rejected||conflicts?"PHYSICAL_COHORT_PARTIAL_CANDIDATES_ONLY":
    matched.length?"PHYSICAL_COHORT_CANDIDATES_ONLY":"PHYSICAL_COHORT_UNQUALIFIED",
-  observed:candidates.length,reviewed:verified.size,
+  observed:size,reviewed:verified.size,
   rejected,duplicates,conflicts,identityConflict,nativeClockConflict,physicalConflict,operationConflict,originalScheduleConflict,
   primary:results["T-6h"],update:results["T-90m"],
   comparator:results["T-24h"],horizonResults:Object.freeze(results),
