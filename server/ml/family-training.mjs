@@ -194,6 +194,29 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
    'No independent prospective calibration or quantile regression weights have been exported']};
  return {model,report};
 }
+// A green workflow is NOT a model release. All six research heads must beat
+// their training-only constant benchmark before even requesting further
+// independent acceptance; no model becomes customer-ready here.
+export function familyResearchAdmission(report){
+ if(report?.schema!=='travnr-pilot-multitarget-research-report-v1'||
+   report.status!=='HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED'||
+   report.cohort?.holdout?.outcomes!=='SEALED'||
+   !report.targets||Object.keys(report.targets).length!==FAMILY_NAMES.length)
+  throw Error('Incomplete or unsealed six-family research report');
+ const results=FAMILY_NAMES.map(name=>{
+  const x=report.targets?.[name],p=x?.model?.brier,c=x?.trainOnlyConstant?.brier;
+  if(!finiteNumber(p)||!finiteNumber(c)||p<0||c<0||!x?.comparedOn||
+     x.model.rows!==x.comparedOn||x.trainOnlyConstant.rows!==x.comparedOn)
+   throw Error('Invalid matched baseline comparison for '+name);
+  return {name,brier:p,constantBrier:c,positiveGain:c-p,beatConstant:p<c};
+ });
+ const beat=results.filter(x=>x.beatConstant).length;
+ return {status:beat===FAMILY_NAMES.length?'BENCHMARKS_BEAT_BUT_UNRELEASED':'RESEARCH_MODEL_FAILS_BASELINE_GATE',
+  headsBeatingConstant:beat,headsTotal:FAMILY_NAMES.length,
+  headComparisons:results,independentProspectiveValidation:false,
+  operationalTMinusQualified:false,automaticPromotionAllowed:false,
+  customerReady:false};
+}
 export function scoreFamilyResearch(model,tokens){
  if(model?.schema!==FAMILY_SCHEMA||model.status!=='HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED'||
   model.customerReady!==false||model.asOfHorizonQualified!==false||

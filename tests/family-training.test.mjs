@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {normalizeFlight} from '../server/ml/model.mjs';
-import {familyLabel,trainFamilyResearch,scoreFamilyResearch,FAMILY_NAMES} from '../server/ml/family-training.mjs';
+import {familyLabel,trainFamilyResearch,scoreFamilyResearch,familyResearchAdmission,FAMILY_NAMES} from '../server/ml/family-training.mjs';
 const schedule=(date,i,c,delay)=>{
  const x=normalizeFlight({FlightDate:date,Reporting_Airline:i%2?'AA':'DL',
  Flight_Number_Reporting_Airline:String(i%4+100),Origin:i%2?'STL':'ATL',
@@ -92,4 +92,19 @@ test('independent February intercept-only calibration changes base rate without 
 test('intercept-only recalibration rejects missing class and unapproved date boundaries',()=>{
  assert.throws(()=>trainFamilyResearch(rows(),{trainThrough:'2024-02-29',
    validationThrough:'2024-03-17',calibrationStart:'2024-01-01'}),/Calibration must start/);
+});
+
+test('automated science gate refuses customer promotion even when some Brier heads improve',()=>{
+ const a=trainFamilyResearch(rows(),{trainThrough:'2024-02-29',
+  calibrationStart:'2024-02-01',validationThrough:'2024-03-17',epochs:1});
+ const result=familyResearchAdmission(a.report);
+ assert.equal(result.headsTotal,6);assert.equal(result.headComparisons.length,6);
+ assert.equal(result.automaticPromotionAllowed,false);
+ assert.equal(result.customerReady,false);
+ assert.equal(result.operationalTMinusQualified,false);
+ const bad=structuredClone(a.report);
+ bad.cohort.holdout.outcomes='NOT_SEALED';
+ assert.throws(()=>familyResearchAdmission(bad),/unsealed/);
+ const missing=structuredClone(a.report);delete missing.targets.operated_60;
+ assert.throws(()=>familyResearchAdmission(missing),/unsealed/);
 });

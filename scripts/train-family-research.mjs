@@ -4,7 +4,7 @@ import {writeFileSync,mkdirSync} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {loadPublicCsv} from '../server/ml/model.mjs';
-import {trainFamilyResearch,scoreFamilyResearch} from '../server/ml/family-training.mjs';
+import {trainFamilyResearch,scoreFamilyResearch,familyResearchAdmission} from '../server/ml/family-training.mjs';
 const args=process.argv.slice(2);let out='',cap=120000,sample=.28,trainThrough='',validationThrough='',calibrationStart=null;const files=[];
 for(let i=0;i<args.length;i++){
  const s=args[i];if(s==='--out')out=args[++i];
@@ -36,7 +36,8 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
  model:resolve(out,'family-models.json'),modelSha256:sha(mod),
  report:resolve(out,'family-report.json'),reportSha256:sha(rep),
  sourceFileCount:files.length,sourceRows:loaded.audit.parsed,
- cohort:report.cohort,calibration:calibrationStart?'INDEPENDENT_FEB_INTERCEPT_ONLY':'NONE',metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
+ cohort:report.cohort,admission:familyResearchAdmission(report),
+ calibration:calibrationStart?'INDEPENDENT_FEB_INTERCEPT_ONLY':'NONE',metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
   brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,auc:v.model.rocAuc,ap:v.model.averagePrecision
  }])),materialBudget:report.directMaterialDailyReviewBudget,
  exampleSchedule:{status:score.status},
