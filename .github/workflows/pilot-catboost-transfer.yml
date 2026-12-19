@@ -1,0 +1,94 @@
+name: Pilot — real BTS post-March 2024 CatBoost temporal transfer
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-catboost-transfer.yml'
+      - 'scripts/export-family-transfer.mjs'
+      - 'scripts/evaluate_catboost_transfer.py'
+      - 'scripts/test_catboost_transfer.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  frozen-transfer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned research dependency catalog
+        run: python -m pip install -r scripts/requirements-research.txt
+      - name: Preflight source/label/time and transfer QA
+        run: |
+          npm test
+          node --check scripts/export-family-transfer.mjs
+          python -m py_compile scripts/evaluate_catboost_transfer.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_catboost_transfer.py' -v
+      - name: Retrieve immutable Jan-fitted CatBoost research models without retraining
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/archived
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads -D pilot-artifacts/archived
+      - name: Download exactly May and June 2024 official BTS for later-date research
+        run: python3 scripts/download_bts.py --start 2024-05 --end 2024-06 --out pilot-data
+      - name: Use the SAME Node cleaning and separate target labels, without April access
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-transfer.mjs \
+            pilot-artifacts/transfer \
+            pilot-data/bts_2024_05.csv pilot-data/bts_2024_06.csv \
+            > pilot-artifacts/transfer-source-summary.json
+      - name: Evaluate fixed six models without ANY refit or recalibration
+        run: |
+          python scripts/evaluate_catboost_transfer.py \
+            pilot-artifacts/archived/catboost-cohort \
+            pilot-artifacts/archived/js-reference/family-report.json \
+            pilot-artifacts/transfer \
+            > pilot-artifacts/transfer-summary.txt
+          cat pilot-artifacts/transfer-summary.txt
+      - name: Strict temporal, statistics and April-seal acceptance
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('pilot-artifacts/transfer/temporal-transfer-report.json').read_text())
+          assert r['status']=='POST_MARCH_2024_HISTORICAL_TRANSFER_NO_PROMOTION'
+          assert r['customerReady'] is False and r['automaticPromotionAllowed'] is False
+          assert r['modelsRefitted'] is False and r['februaryRecalibrated'] is False
+          assert r['aprilSealed'] is True and r['mayJuneFreshProjectWide'] is False
+          assert r['transferRows']>=1000 and len(r['sixFamilies'])==6
+          assert len(r['materialReview'])==3
+          assert r['sourceAudit']['sourceOutcomeAudit']['protectedHoldoutOutcomesAudited'] is False
+          assert list(r['sourceAudit']['sourceOutcomeAudit']['byServiceMonth'])==['2024-05','2024-06']
+          for name,v in r['sixFamilies'].items():
+           assert v['observedRows']>=1000
+           assert v['pairedDateBootstrapVsConstant']['dateBlocks']>=14
+           assert v['frozenModelSha256'] and 0<=v['mayJune']['brier']<=1
+           print('TRANSFER_HEAD',name,v['mayJune']['brier'],v['janOnlyConstant']['brier'])
+          print('SIX_HEAD_HISTORICAL_TEMPORAL_TRANSFER_PASS_NO_RELEASE')
+          PY
+      - name: Publish aggregate only; never upload flight-level external CSV/JSONL
+        run: |
+          {
+            echo '## Fixed six-head May-June 2024 evaluation after March development'
+            echo 'May/June not project-wide unseen: earlier 34-month research exists.'
+            echo 'NO April 2024 outcomes read; no model/threshold/calibrator changed.'
+            cat pilot-artifacts/transfer-summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-frozen-catboost-may-june-transfer
+          path: |
+            pilot-artifacts/transfer/temporal-transfer-report.json
+            pilot-artifacts/transfer-source-summary.json
+          retention-days: 30
+          if-no-files-found: error

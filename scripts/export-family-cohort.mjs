@@ -11,7 +11,11 @@ import {familyLabel,FAMILY_NAMES,FAMILY_SCHEMA} from '../server/ml/family-traini
 const SHA=s=>createHash('sha256').update(s).digest('hex');
 export const FIELDS=Object.freeze(['carrier','origin','dest','route','month','dow','hour','hourbin','distancebin']);
 export function exportFamilyDevelopmentRow(row,split,model){
- if(!['train','calibration','comparison'].includes(split))throw Error('Protected or unrecognized export partition');
+ if(!['train','calibration','comparison','temporal_transfer'].includes(split))
+  throw Error('Protected or unrecognized export partition');
+ if(split==='temporal_transfer'&&
+    !(row?.flightDate>='2024-05-01'&&row?.flightDate<='2024-06-30'))
+  throw Error('Only exact 2024 May-June external research window accepted; April SEALED');
  if(!row?.flightDate||!Array.isArray(row.tokens)||row.tokens.length!==FIELDS.length)
   throw Error('Only complete source-normalized nine-token schedule rows allowed');
  const fields={};

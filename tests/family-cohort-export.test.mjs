@@ -28,3 +28,12 @@ test('Python research export cannot serialize protected cohorts or extra outcome
  assert.deepEqual(Object.keys(dev.nodeReference).sort(),[...FAMILY_NAMES].sort());
  assert.ok(Object.values(dev.nodeReference).every(v=>v===.5));
 });
+
+test('external model transfer cannot accidentally unseal April or accept a changed future month',()=>{
+ const may=normalizeFlight({...raw,FlightDate:'2024-05-11'});
+ const ok=exportFamilyDevelopmentRow(may,'temporal_transfer');
+ assert.equal(ok.split,'temporal_transfer');
+ assert.equal('nodeReference' in ok,false);
+ assert.throws(()=>exportFamilyDevelopmentRow(normalizeFlight({...raw,FlightDate:'2024-04-11'}),'temporal_transfer'),/April SEALED/);
+ assert.throws(()=>exportFamilyDevelopmentRow(normalizeFlight({...raw,FlightDate:'2024-07-11'}),'temporal_transfer'),/April SEALED/);
+});
