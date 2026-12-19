@@ -283,3 +283,7 @@ Exact head `5ac2293d05f15e4cce45b51753fcf3e614280ffe` passed all four jobs in [r
 The primary retention actor now brands only its independently read, exact and clean idle inventory. The existing worker and one-wake paths require that process-local proof or the previously verified bounded backlog before private expiry. Copied or fabricated results cannot authorize private deletion. Added regression coverage using a disarmed in-memory reader.
 
 The preceding exact head f54f240af1919a59dde2409c70797a1c4df0c8bb passed all four jobs in [run 50494274104](https://github.com/HKcode22/ReplitTranvr/actions/runs/50494274104). Focused local tests passed. The successor requires exact-head CI. This work establishes no live retention, role, source or scientific commissioning evidence.
+
+## December 19 Pacific — authenticated PRE enrollment routing (I379/T376)
+
+The review sweep and detached evidence reader now parse the private enrollment bytes authenticated before the asynchronous reviewer call. Mutation of the caller's buffer cannot change the routed permit. Added a local review regression and an authentic PostgreSQL fixture mutation case. The preceding head 91bf37329ae58be1018011c311548bbd1526be2a passed all four jobs in [run 50500218777](https://github.com/HKcode22/ReplitTranvr/actions/runs/50500218777). The successor requires exact-head CI. No live acquisition or commissioning is asserted.

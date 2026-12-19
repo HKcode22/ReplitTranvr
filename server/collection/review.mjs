@@ -3,7 +3,7 @@
 import {createHash,createPublicKey,sign,verify} from "node:crypto";
 import {FEATURE_NAMES,PRE_FEATURE_SOURCES,selectedPreFeatureDigest,createPreFieldProofVerifier} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
-import {captureReviewedPreSupplementalRows} from "./receipt.mjs";
+import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {loadPacketBPolicy,researchDigest,buildCanonicalPreFragment} from "./packet.mjs";
 import {loadTimingPolicy,timingLeadMs,bindConditionalReviewTiming,conditionalReviewFloorMs} from "./policy.mjs";
 const fail=x=>{throw Error("UV022_PRE_REVIEW_"+x)};
@@ -192,7 +192,9 @@ export function createProductionPreReviewer({sourcePool,sourceReadTrust,signal,a
   const eligible=new Map(),conflicts=new Set();
   for(const e of entries){
    try{
-    const x=await readProductionEnrollmentPacket(e,scope,packet=>input.authenticatePacket(packet)),p=JSON.parse(e.bytes.toString("utf8"));
+    const bytes=copyBoundedSourceBytes(e?.bytes,1048576),packetSha256=e?.packetSha256;
+    need(bytes,"REVIEW_SWEEP_ENROLLMENT_BYTES");
+    const x=await readProductionEnrollmentPacket({bytes,packetSha256},scope,packet=>input.authenticatePacket(packet)),p=JSON.parse(bytes.toString("utf8"));
     need(Number.isSafeInteger(x.reviewNotAfterMs)&&x.reviewNotAfterMs>0,"REVIEW_SWEEP_ROSTER_FENCE");
     if(conflicts.has(x.key)){result.rejected++;continue}
     if(eligible.has(x.key)){

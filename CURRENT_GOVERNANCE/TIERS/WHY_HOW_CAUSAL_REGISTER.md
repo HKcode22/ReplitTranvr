@@ -1350,3 +1350,7 @@ A failed source-fence checkout could leave the PG16 fixture waiting for a callba
 ### December 19 Pacific — I378/T375
 
 Check the same proof in the recurring worker and one-wake paths, including refusal of fabricated and copied results. Private expiry retains its own independent authorization and STOP checks.
+
+### December 19 Pacific — W180/H180
+
+**W180 — REPRODUCED in the offline review contract:** a caller could change enrollment bytes after the authenticated read began, and the review paths then parsed the original caller buffer for routing. **H180:** capture bounded private bytes and the pin before authentication, then parse those same bytes. No historical production incident is asserted.

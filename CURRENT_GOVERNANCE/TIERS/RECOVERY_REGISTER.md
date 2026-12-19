@@ -2519,3 +2519,7 @@ Exercise partial multi-source PostgreSQL fence acquisition under contention and 
 ### December 19 Pacific — I378/T375
 
 Require a process-local verified primary idle receipt before private expiry, as already required for bounded backlog continuation. Exercise copied and fabricated receipts and preserve independent lane execution. An unverified idle result holds without replay.
+
+### December 19 Pacific — I379/T376
+
+Snapshot enrollment bytes before independent authentication in both the PRE review sweep and detached evidence reader. Route only from that private copy. Exercise mutation of caller-owned bytes during authentication; retain the existing signed scope and no-replay behavior.

@@ -217,3 +217,5 @@ December 19 I375/T372: verify native claim-before-fence ordering and a busy clai
 2026-12-19 I377/T374: verify multi-source PostgreSQL fence cleanup on contention and STOP in the existing disposable job.
 
 2026-12-19 I378/T375 verified primary idle custody for existing private retention admission
+
+2026-12-19 I379/T376 authenticated PRE enrollment routing

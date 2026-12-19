@@ -136,6 +136,17 @@ test("W064/W065: automatic review refuses uncommissioned roster and invalid arch
  assert.equal(midHold.status,"PRE_REVIEW_COMMISSIONING_UNAVAILABLE");assert.equal(midHold.issued,0);assert.equal(midHold.processed,0);
  const next=await issueReviewedPreProofBatch(batched);
  assert.equal(next.alreadyVerified,1);assert.equal(next.unverified,2);assert.equal(issued,3);
+ // Authentication may await while the caller changes its original buffer.
+ // The archive lookup must use the exact packet that was authenticated.
+ const changing=makeEntry(p);let lookedUp;
+ const stable=await issueReviewedPreProofBatch({...config,
+  input:{readReviewedEntries:async()=>[changing],authenticatePacket:async()=>{
+   changing.bytes.fill(0);return {authenticated:true,validUntilMs:Date.parse(p.selectedTNativeUtc)-21600000};
+  }},
+  readExistingProof:async permit=>{lookedUp=permit;return {existing:true}},
+  readExistingProofBatch:undefined
+ });
+ assert.equal(stable.alreadyVerified,1);assert.equal(lookedUp.flightInstanceId,p.flightInstanceId);
 });
 
 test("S024 W076/F033: authenticated prospective review lead is configurable; legacy and execution timing stay distinct",()=>{

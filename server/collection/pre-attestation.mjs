@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
 import {createPreFieldProofVerifier} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
-import {captureReviewedPreSupplementalRows} from "./receipt.mjs";
+import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
 const need=(v,c)=>{if(!v)throw Error("UV022_PRE_ATTESTATION_"+c)};
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -45,8 +45,12 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
  const admitted=async()=>!signal.aborted&&await assertCommissioned()===true&&!signal.aborted;
  return async entry=>{
   if(!await admitted())return null;
-  const checked=await readProductionEnrollmentPacket(entry,trust,authenticatePacket);
-  const packet=JSON.parse(entry.bytes.toString("utf8")),p=packet.prePermit;
+  // Use one private copy for both authentication and subsequent routing.
+  // The caller may replace or mutate its bytes while authentication awaits.
+  const bytes=copyBoundedSourceBytes(entry?.bytes,1048576),packetSha256=entry?.packetSha256;
+  need(bytes,"ENROLLMENT_BYTES");
+  const checked=await readProductionEnrollmentPacket({bytes,packetSha256},trust,authenticatePacket);
+  const packet=JSON.parse(bytes.toString("utf8")),p=packet.prePermit;
   if(p.horizon!=="T-6h"||p.identityEvidenceTier!=="CONDITIONAL_QUERY_FILTERED_SERVICE"||!p.reviewedStandaloneLaterNoT24||p.reviewedT24WitnessReceipt)return null;
   need(checked.reviewNotAfterMs!==null&&sha(packet.reviewArtifactSha256)&&p.expectedOperatorFlightNumber&&p.expectedDestinationIcao,"SIGNED_STANDALONE");
   // Check the actual committed task/link FIRST. Pending or missing PRE
