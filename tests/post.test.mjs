@@ -424,3 +424,16 @@ test("F048: POST reference enumerates its own descriptors only once",async()=>{
  const out=await settleConditionalPostOnce(candidate,port());
  assert.equal(out.status,"CONDITIONAL_OUTCOME_VERIFIED");assert.equal(enumerations,1);
 });
+
+test("F029/F048: physical gate-out rejects a proxy with a substituted own-key set",()=>{
+ const good=gateFixture();
+ const substituted=new Proxy({...good,unapproved:"source body"},{ownKeys(target){
+  return Reflect.ownKeys(target).filter(k=>k!=="schema"&&k!=="unapproved").concat("invented");
+ }});
+ assert.throws(()=>assessPhysicalGateOut(substituted),/UV022_GATEOUT_SHAPE/);
+ const nested=new Proxy({...good.scheduled,unapproved:"source body"},{ownKeys(target){
+  return Reflect.ownKeys(target).filter(k=>k!=="utc"&&k!=="unapproved").concat("invented");
+ }});
+ assert.throws(()=>assessPhysicalGateOut({...good,scheduled:nested}),/UV022_GATEOUT_SHAPE/);
+ assert.doesNotThrow(()=>assessPhysicalGateOut(good));
+});

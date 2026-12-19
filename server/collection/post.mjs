@@ -119,18 +119,18 @@ const gateClock=x=>{const n=typeof x==="string"?Date.parse(x):NaN;if(!Number.isF
 const gateRecord=(value,keys)=>{
  try{
   if(!value||typeof value!=="object"||Array.isArray(value)||
-   ![Object.prototype,null].includes(Object.getPrototypeOf(value))||
-   Reflect.ownKeys(value).length!==keys.length)return null;
+   ![Object.prototype,null].includes(Object.getPrototypeOf(value)))return null;
+  const descriptors=Object.getOwnPropertyDescriptors(value),actual=Reflect.ownKeys(descriptors);
+  if(actual.length!==keys.length||actual.some(k=>typeof k!=="string"||!keys.includes(k)))return null;
   const result={};
   for(const key of keys){
-   const d=Object.getOwnPropertyDescriptor(value,key);
+   const d=descriptors[key];
    if(!d||d.enumerable!==true||!Object.hasOwn(d,"value"))return null;
    Object.defineProperty(result,key,{value:d.value,enumerable:true});
   }
-  // The once-validated own-key count and every required own data
-  // descriptor establish an exact shape. Re-enumerating through
-  // Object.keys would invoke an untrusted Proxy's ownKeys trap AGAIN,
-  // potentially observing another physical event after qualification.
+  // Validate the actual captured descriptor keys. A Proxy can report
+  // unrelated configurable keys while answering direct descriptor reads
+  // for the expected keys, so a key count alone is insufficient.
   return Object.freeze(result);
  }catch{return null}
 };

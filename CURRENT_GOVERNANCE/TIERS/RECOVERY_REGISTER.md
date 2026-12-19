@@ -2376,3 +2376,7 @@ I343/T340 freezes the NOAA selected plan once before choosing METAR or TAF and p
 I344/T341 adds a local-only configured-catalog diagnosis with redacted reasons and scoped credential shape checks. The isolated catalog child now permits a single existing credential to serve multiple aliases of the same actor, consistent with the reviewed plan loader. No database connection is opened by diagnosis. The reported Replit refusal lacks its reason, so its actual cause remains unknown.
 
 I345/T342 captures one own-descriptor enumeration for PRE and POST references and the ADS-B original plan. Synthetic changing proxies previously caused a second enumeration to fail or return a different key set. Tests cover the stable handoff; all source rights and one-use custody checks remain unchanged.
+
+### December 19 Pacific — I346/T343
+
+Physical gate-out candidate validation now checks the complete captured own-key set for both the candidate and its nested scheduled/outcome records. A substituted Proxy key set can no longer pass on key count plus separate descriptor lookups. This validates record shape only. Independent physical event identity, rights and scientific qualification remain required.

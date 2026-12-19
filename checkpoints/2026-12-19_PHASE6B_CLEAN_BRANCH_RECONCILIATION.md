@@ -85,3 +85,9 @@ ADS-B plan handling. Focused regression tests cover changing proxies.
 The local environment has no configured reviewed plan. The reported
 Replit output alone does not establish its cause. No live database or
 paid operation was performed.
+
+## Physical gate-out record shape
+
+I346/T343 validates the complete captured descriptor key set for physical
+candidate records and nested milestone records. Tests reject substituted
+Proxy key sets. This does not certify any actual physical gate-out.

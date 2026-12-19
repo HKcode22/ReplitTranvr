@@ -1164,3 +1164,7 @@ Run 50464119123 failed only complete-main at cross-process fixture cleanup after
 ### December 19 Pacific — diagnostic and immutable reference repair
 
 [712d41e1](https://github.com/HKcode22/ReplitTranvr/commit/712d41e1b5c4c63b5fec6bb2c8a0cc9b69f088a2) passed all four jobs in [50465389759](https://github.com/HKcode22/ReplitTranvr/actions/runs/50465389759). I344/T341 and I345/T342 are candidate repairs pending exact-head CI. Diagnosis performs no SQL, provider request or role change. Replit's generic refusal remains unattributed until its redacted diagnostic is available. No protected commissioning or scientific acceptance is claimed.
+
+### December 19 Pacific — physical gate-out record shape
+
+I346/T343 rejects substituted own-key sets in physical gate-out candidate records. Focused tests pass. This is a candidate-only change and grants no physical event certification or production authority. Exact-head hosted CI is pending.

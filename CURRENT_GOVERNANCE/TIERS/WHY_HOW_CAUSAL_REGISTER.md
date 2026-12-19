@@ -1201,3 +1201,7 @@ The NOAA weather selector previously read the product from the original object b
 The operator's generic refusal cannot establish which configured-plan check failed. I344/T341 exposes only a safe reason and local shape status. It also fixes the verifier rejecting shared credential names for different aliases of the same actor. Actual Replit configuration and catalog identity remain unverified.
 
 The PRE/POST reference and ADS-B plan paths previously enumerated the input separately from its descriptor capture. A changing Proxy could make the two observations disagree. I345/T342 derives keys from the captured descriptor map and tests one enumeration. This is a reproduced software boundary, with no attributed production incident.
+
+### December 19 Pacific — W147/H147
+
+The physical gate-out record check previously counted reported keys and separately requested expected descriptors. A configurable Proxy could substitute its reported keys while answering those separate lookups. I346/T343 validates the captured descriptor map itself, with outer and nested regression cases. This is a synthetic mechanism, with no claimed production incident.
