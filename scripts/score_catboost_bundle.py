@@ -130,7 +130,7 @@ def score_bundle(root,raw):
     for name in HEADS:
         model=CatBoostClassifier()
         model.load_model(str(root/"models"/(name+".cbm")))
-        if model.feature_count_!=len(FEATURES):
+        if model.feature_names_!=[str(i) for i in range(len(FEATURES))]:
             refuse("wrong frozen schedule feature count: "+name)
         raw_score=float(model.predict_proba(data)[0,1])
         scores[name]=calibrated_probability(
