@@ -100,6 +100,11 @@ export async function acquireReviewedNoaaOriginalOnce({
   emptyWeatherOriginal=parsed.length===0;
   fetchedAtUtc=new Date(Date.now()).toISOString();
  }catch{
+  // An oversized, malformed or interrupted body must terminate the actual
+  // one-shot network transport. Clearing its timeout alone can leave an
+  // unconsumed response downloading after its source attempt is held.
+  // Never use this abort as permission for a second request or write.
+  controller.abort();
   return Object.freeze({status:product+"_HTTP_UNKNOWN_NO_REPLAY",
    ...(Number.isSafeInteger(httpStatus)&&httpStatus>=100&&httpStatus<=599?{httpStatus}:{}),providerCalls:called?1:0,
    databaseWrites:0,originalReadbackVerified:false,paidGo:false});
