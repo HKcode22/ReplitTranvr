@@ -34,3 +34,52 @@ test("C+D/P0 real disposable restricted PostgreSQL sessions isolate cross-GitHub
   assert.equal(resumed.value,"fresh-different-task");
  }finally{release?.();await pool.end()}
 });
+
+// P0 cross-GitHub feasibility: distinct OS processes, same disarmed PG16
+// server and signed-source lock namespace. This does not imitate Github
+// scheduling, actual code release, roles, provider rights, or live admission.
+test("C+D/P0 two independent Node processes cannot enter the same FIDS original", {skip:!active,timeout:25000},async()=>{
+ const {fork}=await import("node:child_process");
+ const children=[];
+ const launch=mode=>{
+  const child=fork(new URL("./original-lanes-pg16-child.mjs",import.meta.url),[mode],{
+   env:{...process.env},execArgv:[],stdio:["ignore","ignore","pipe","ipc"]
+  });
+  children.push(child);
+  // Drain bounded private CI stderr without publishing a connection URL.
+  child.stderr?.on("data",()=>{});
+  return child;
+ };
+ const next=(child,expected)=>new Promise((resolve,reject)=>{
+  let settled=false;
+  const end=(error,msg)=>{
+   if(settled)return;settled=true;clearTimeout(timer);
+   child.off("message",message);child.off("exit",exit);child.off("error",errorEvent);
+   if(error)reject(error);else resolve(msg);
+  };
+  const message=msg=>end(msg?.type===expected?null:Error("CI_SOURCE_FENCE_UNEXPECTED_CHILD_MESSAGE_"+String(msg?.type)),msg);
+  const exit=()=>end(Error("CI_SOURCE_FENCE_CHILD_EXIT_BEFORE_"+expected));
+  const errorEvent=()=>end(Error("CI_SOURCE_FENCE_CHILD_ERROR"));
+  const timer=setTimeout(()=>end(Error("CI_SOURCE_FENCE_CHILD_TIMEOUT_"+expected)),6500);
+  child.on("message",message);child.on("exit",exit);child.on("error",errorEvent);
+ });
+ let held;
+ try{
+  held=launch("HOLD");
+  assert.equal((await next(held,"ENTERED")).type,"ENTERED");
+  const busy=launch("BUSY");
+  assert.deepEqual(await next(busy,"BUSY"),{type:"BUSY",attempted:false});
+  const peer=launch("OTHER");
+  assert.deepEqual(await next(peer,"FINISHED"),{
+   type:"FINISHED",status:"SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED",value:"OTHER"
+  });
+  const finished=next(held,"FINISHED");
+  held.send({type:"RELEASE"});
+  assert.deepEqual(await finished,{
+   type:"FINISHED",status:"SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED",value:"HOLD"
+  });
+ }finally{
+  if(held?.connected)held.send({type:"RELEASE"});
+  for(const child of children)if(child.exitCode===null&&!child.killed)child.kill();
+ }
+});

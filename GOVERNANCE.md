@@ -575,3 +575,8 @@ Recorded actual failed Node jobs 155682923536 (invalid escaped newline), 1556836
 ### December 18 Pacific — governance mirror constraint repaired
 
 Run 50456142519 rejected `TIERS/TIER_T_REGRESSIONS.md` non-link-body change because the Tier T guide is **not** an append-only evidence register: it must match its exact preserved historical original except repaired Markdown destinations. The new scoped T scenario account remains in the canonical `TIERS/RECOVERY_REGISTER.md` and `TIERS/REPAIR_RELEASE_REGISTER.md`. Restored the original T guide bytes and restored its manifest blob pin, retaining append-only canonical evidence and independent scientific protections. No weakened integrity guard or invented closure.
+
+
+### December 18 Pacific — independent OS-process source fence PG16 regression
+
+Extended the existing source-fence original-main disposable PG16 step with `tests/original-lanes-pg16-child.mjs`, a strictly disarmed CI-only subprocess, and an isolated two-OS-process regression. Distinct Node processes independently open the **same existing** restricted PRE login/PG16 database: one holds a source lock, the other refuses before entering source-bound PRE, while a separate-source process is unaffected; release is independently observed. No new source, paid GET, role, SQL object, application scheduler or recurring worker. This supports C+D cross-process contention testing but is not proof of two actual GitHub jobs or protected operation. [Checkpoint](checkpoints/2026-12-18_PHASE6B_SOURCE_FENCE_CANDIDATE.md). Exact-head CI pending.
