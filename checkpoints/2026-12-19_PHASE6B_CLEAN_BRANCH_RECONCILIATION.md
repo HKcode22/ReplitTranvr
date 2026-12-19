@@ -320,3 +320,13 @@ The preceding exact head `1699c259decac15b3c422df5c948147759a8ac94` passed
 all four jobs in [run 50519003108](https://github.com/HKcode22/ReplitTranvr/actions/runs/50519003108).
 The successor requires its own exact-head CI. No live commissioning or
 scientific acceptance is asserted.
+
+## December 19 Pacific — settlement scan wrap (I383/T380)
+
+Run [50524879661](https://github.com/HKcode22/ReplitTranvr/actions/runs/50524879661)
+at 43572219dfda24c326cd71a890001e0b37524ec4 passed regression,
+disposable PG16 and complete-main. Authentic SQL failed on the empty
+tail between the last page and the revisited malformed page. The selector
+now wraps once within the same read-only snapshot. A failed wrap cannot
+advance the cursor. No write or marker is retried. The successor needs
+its own exact-head CI.

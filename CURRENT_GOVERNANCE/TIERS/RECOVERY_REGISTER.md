@@ -2535,3 +2535,7 @@ Rotate only the read-selection cursor after a selected PRE shard cannot be hydra
 ### December 19 Pacific — I382/T379
 
 Advance the read-only detached settlement scan past a malformed signed page while reporting its unverified count. Independent later approvals can proceed; the malformed page is revisited on rotation. No marker or write is attempted for that page. Add an authentic disposable PostgreSQL regression.
+
+### December 19 Pacific — I383/T380
+
+Wrap an exhausted detached settlement read cursor once inside the same restricted snapshot. An empty tail page cannot hide the next independent page. Preserve failure without advancing the cursor if the wrap read fails. The authentic fixture exposed the extra empty page in run 50524879661.

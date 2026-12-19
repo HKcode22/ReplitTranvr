@@ -1317,3 +1317,5 @@ Run 50493402426 passed all four jobs at 5ac2293d05f15e4cce45b51753fcf3e614280ffe
 2026-12-19 I381/T378 and W182/H182: isolate failed PRE shard hydration for both later and T24 read selection. Verify independent same-day progress and subsequent read-only revisit in the existing offline jobs. Previous exact head 6a08d9e45b2ae6400169107e96b685d2491c0d86 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50512155221 .
 
 2026-12-19 I382/T379 and W183/H183: rotate malformed detached settlement pages with explicit unverified accounting. Test invalid, valid and revisited pages on disposable PostgreSQL 16. Previous exact head 1699c259decac15b3c422df5c948147759a8ac94 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50519003108 .
+
+2026-12-19 I383/T380 and W184/H184: repair the empty-tail settlement scan exposed by https://github.com/HKcode22/ReplitTranvr/actions/runs/50524879661 at 43572219dfda24c326cd71a890001e0b37524ec4 . The regression, disposable PG16 and complete-main jobs passed; authentic SQL failed at the third page assertion. Verify the successor on all four jobs.

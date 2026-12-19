@@ -1591,7 +1591,14 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
     const now=await readerClock(c,t);await checkPreReviewTransport(c);
     const sql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
-    const q=await c.query(sql,[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit]);
+    const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit];
+    let q=await c.query(sql,args);
+    // Reaching the end of the ordered inventory is not an empty study.
+    // Wrap once in this same read-only snapshot instead of reporting an
+    // idle wake before the next page. A failed query still leaves the
+    // committed cursor untouched.
+    if(cursor&&q.rowCount===0&&q.rows?.length===0)
+     q=await c.query(sql,[...args.slice(0,6),null,null,limit]);
     need(Array.isArray(q.rows)&&q.rowCount===q.rows.length&&q.rows.length<=limit&&new Set(q.rows.map(x=>x.logical_path)).size===q.rows.length,"DETACHED_SETTLEMENT_PAGE_COUNT");
     const rows=[];let invalidRows=0;
     for(const v of q.rows){

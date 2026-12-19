@@ -1366,3 +1366,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W183/H183
 
 **W183 — REPRODUCED by the offline selector control flow:** a wholly malformed first signed settlement page raised before advancing the read cursor, preventing later independent approvals from being selected. **H183:** advance the read-only cursor with explicit unverified accounting. Do not authorize a marker or write for the malformed page. No production incident is asserted.
+
+### December 19 Pacific — W184/H184
+
+**W184 — REPRODUCED in authentic PG16 run 50524879661:** after the final full page, the next keyset query returned an empty tail before rotation. **H184:** wrap once in the same read-only snapshot, committing the cursor only after successful selection. No mutation or authority is retried.
