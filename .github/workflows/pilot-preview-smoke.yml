@@ -40,7 +40,7 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          npm run demo:public > /tmp/travnr-pilot-preview.log 2>&1 &
+          npm run demo:public -- 8799 > /tmp/travnr-pilot-preview.log 2>&1 &
           APP_PID=$!
           trap 'kill "$APP_PID" >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 30); do

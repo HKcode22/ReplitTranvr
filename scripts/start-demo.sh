@@ -8,7 +8,7 @@ if [ ! -s "$OUT/model.json" ] || [ ! -s "$OUT/manifest.json" ]; then
   bash scripts/download-model.sh "$RUN" travnr-pilot-bts-2024-2026-multiseason
 fi
 node scripts/verify-model.mjs "$RUN" "$OUT/model.json" "$OUT/manifest.json"
-DEMO_PORT=8799
+DEMO_PORT=8800
 if [ "$#" -gt 1 ]; then echo "Usage: npm run demo:public -- [PORT]" >&2; exit 2; fi
 if [ "$#" -eq 1 ]; then DEMO_PORT="$1"; fi
 if ! [[ "$DEMO_PORT" =~ ^[0-9]{4,5}$ ]] || ((10#$DEMO_PORT < 1024 || 10#$DEMO_PORT > 65535)); then

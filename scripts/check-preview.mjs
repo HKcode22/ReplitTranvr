@@ -2,7 +2,7 @@
 // Local preview end-to-end status: transport + registered-model response + synthetic UI.
 // Checks the *running* Node process, not the Replit Run button/production deployment.
 import assert from 'node:assert/strict';
-const base=new URL(process.argv[2]||'http://127.0.0.1:8799');
+const base=new URL(process.argv[2]||'http://127.0.0.1:8800');
 if(!['http:'].includes(base.protocol)||!['127.0.0.1','localhost','[::1]'].includes(base.hostname)||
  base.username||base.password||base.search||base.hash||base.pathname!=='/' )
  throw Error('Preview checker accepts a local HTTP origin only');

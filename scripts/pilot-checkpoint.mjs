@@ -9,7 +9,7 @@ function git(...args){try{return execFileSync('git',args,{encoding:'utf8',stdio:
 const branch=git('branch','--show-current'),head=git('rev-parse','HEAD');
 const name=JSON.parse(read('package.json')).name;
 const conf=read('.replit');
-const expected=/^run = "npm run demo:public"$/m.test(conf);
+const expected=/^run = "npm run demo:public"$/m.test(conf)&&/^localPort = 8800$/m.test(conf);
 const tracked=git('ls-files','--','.replit')==='.replit';
 const status=git('status','--porcelain','--','.replit');
 const entries=parseTiers(read('governance/TIERS/REGISTER.md'));
@@ -17,7 +17,7 @@ const counts=summary(entries);
 const open=entries.filter(x=>x.status!=='VERIFIED');
 const report={dateUtc:new Date().toISOString(),project:name,branch,head,
  preview:{expectedRunCommand:expected,trackedReplit:tracked,localReplitStatus:status||'CLEAN',
-   expectedPort:8799,healthCheckCommand:'npm run preview:check',operatorPreviewIsNotCustomerPortal:true},
+   expectedPort:8800,healthCheckCommand:'npm run preview:check',operatorPreviewIsNotCustomerPortal:true},
  evidence:{canonicalTierCount:entries.length,counts,remainingOpenCount:open.length,
   namedBlockers:open.filter(x=>x.status==='BLOCKED').map(x=>x.id),
   latestKnownCheckpoint:'governance/CHECKPOINTS.md',actualCiMustBeCheckedAtExactHead:true},

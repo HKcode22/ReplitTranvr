@@ -47,9 +47,12 @@ Shell B, while A is running:
     cd "$HOME/workspace"
     npm run preview:alternate
 
-Expected: PILOT_PREVIEW_PASS, origin http://127.0.0.1:8800, modelVerified true, modelRunId 50011607358, agencyPreview SYNTHETIC_ONLY. Then choose the development Preview for port 8800 if offered. The tracked .replit still maps 8799 to external 80, so launching 8800 does not automatically redirect the existing preview URL. If Replit does not offer 8800, examine its development Ports panel or configure only the separate pilot dev preview after review; never alter the published hamza-live receiver.
+Expected: PILOT_PREVIEW_PASS, origin http://127.0.0.1:8800, modelVerified true, modelRunId 50011607358, agencyPreview SYNTHETIC_ONLY. Then choose the development Preview for port 8800 if offered. The tracked PILOT .replit NOW maps localPort 8800 to externalPort 80, and its Node-only default Run command starts the historical model on 8800. After a safe sync, select Run Replit App in the development UI; 8800 should be the expected Preview route. The published hamza-live receiver is separate and unchanged.
 
 If both ports are occupied, inspect first. An explicit third choice is npm run demo:public -- 8802 and npm run preview:check -- http://127.0.0.1:8802. Private operator booking port 8801 must not be public.
 
 ## CI facts and release limits
 [Real registered model on 8799 and 8800 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464049826); [offline regression — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464049781). The public /research scoreboard displays newer experimental CatBoost and LightGBM results, while / uses an older verified logistic model. No live provider, booking, T-minus forecast or customer action is approved. A green GitHub job cannot confirm the owner's particular Replit browser Preview.
+
+## Default port updated for the actual owner Replit workspace
+The new pilot branch intentionally switches the **development-only** default from port 8799 (occupied by an unidentified listener) to 8800. Now a simple npm run demo:public and npm run preview:check both use 8800; tracked .replit maps 8800 -> 80 for the pilot Run button. Existing 8799 listeners are left untouched. To inspect an 8799 process without changing it, npm run preview:diagnose. The independent CI still tests 8799 explicitly and 8800 as the new default.
