@@ -8,3 +8,4 @@ Chronological handoffs for the isolated clean restart branch. Each checkpoint re
 - [2026-12-18 — Phase 5B native configuration simplification and POST regression repair](2026-12-18_PHASE6B_SIMPLIFICATION.md)
 - [2026-12-18 — Native PRE capacity and independent enrollment](2026-12-18_PHASE6B_PRE_CAPACITY.md)
 - [2026-12-18 — Native Packet B and POST custody verification](2026-12-18_PHASE6B_NATIVE_CUSTODY.md)
+- [2026-12-18 — Native custody verification and actual Stage14 lane probe](2026-12-18_PHASE6B_STAGE14_LANES.md)

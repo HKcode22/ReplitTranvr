@@ -304,6 +304,89 @@ UV022_NATIVE_POST
 fi
 
 
+# Reuse the existing source-bound Stage14 fixture and the actual V0087/V0088
+# queue. This is a disposable concurrency probe, never a live lane approval.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-stage14-lane-probe" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  T=tests/phase5_cd_v0088_existing_stage14_real_v0087_queue_pg16_v39.test.ts
+  test "$(git -C "$DEST" hash-object "$T")" = 00ab2506c16e0dd18f519532dbeed8508f476261
+  node --input-type=module - "$DEST" "$T" <<'UV022_STAGE14_LANES'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2);
+let source=readFileSync(join(root,path),"utf8");
+const replace=(a,b)=>{if(source.split(a).length!==2)throw Error("EXACT_STAGE14_FIXTURE_DRIFT");source=source.replace(a,b)};
+replace(' persistP5V0079SingleBoundFlightPre,\n type P5Stage14SingleFlightPrePermit',' persistP5V0079SingleBoundFlightPre,\n P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,\n type P5Stage14SingleFlightPrePermit');
+replace('writer=new Pool({connectionString:LOGIN_URL,max:10});','writer=new Pool({connectionString:LOGIN_URL,max:16});');
+replace(' // Preserve the four original cases. T161 adds an actual restricted Day8',` // Use the other 31 original source-bound fixture flights, not duplicate
+ // horizon rows or fabricated writer results. Each wave has distinct IDs.
+ // The fixture's owner-side V0087 claim/ACK is intentional: the actual
+ // Stage14 transaction and Packet B readback still use the restricted actors.
+ (P7&&!CONDITIONAL_QUEUE&&!SCOPED&&!RECEIPT?it:it.skip)("C+D/S008/S024 real Stage14 overlapping-cutoff lane probe 1/2/4/8/16",async()=>{
+  if(!p7)throw Error("STAGE14_LANE_PROBE_PACKET_B_REQUIRED");
+  const preservation=p7;
+  const ids=Array.from({length:31},(_,i)=>"leg:ci:cd:"+String(i+2).padStart(3,"0"));
+  for(const id of ids)await admin.query(
+   "INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,clock_timestamp()+interval '30 minutes')",
+   [manifest,id,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),sha("uv022-lane-"+id),qid,response,rights]);
+  const results=[];
+  let verifiedTotal=0,abortedTotal=0;
+  for(const lanes of [1,2,4,8,16]){
+   const start=performance.now(),owner="ci-uv022-lanes-"+lanes;
+   const claims=(await admin.query("SELECT * FROM clean.phase5_cd_claim_due_v39($1,$2,120)",[owner,lanes])).rows;
+   expect(claims).toHaveLength(lanes);
+   for(const t of claims)expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[t.task_id,t.lease_owner,t.lease_generation])).rows[0].ok).toBe(true);
+   // All writes start together. Keep ACK updates outside concurrent
+   // SERIALIZABLE writers to avoid adding a fixture-only source of SSI.
+   const settled=await Promise.allSettled(claims.map(async t=>{
+    const began=performance.now();
+    const saved=await persistP5V0079SingleBoundFlightPre(writer,{...permit,flightInstanceId:t.flight_instance_id},{
+     realV0088QueueFenceCi:{taskId:String(t.task_id),owner:t.lease_owner,generation:String(t.lease_generation),packetSha256:t.packet_sha256},
+     amendmentENativeRouteBoundCi:true,phase7PrePreservation:preservation
+    });
+    expect(saved).toMatchObject({flightPreCommittedBeforeOwnCutoff:true,postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:true,providerCalls:0});
+    return {saved,ms:performance.now()-began};
+   }));
+   const samples:number[]=[],margins:number[]=[];let verified=0,serializationAborts=0,identityLockAborts=0;
+   for(const [i,out] of settled.entries()){
+    const t=claims[i];
+    if(out.status==="rejected"){
+     if(out.reason instanceof P5Stage14ConfirmedPrecommitSerializationAbort||out.reason instanceof P5Stage14ConfirmedCommitSerializationAbort)serializationAborts++;
+     else if(out.reason instanceof P5Stage14ConfirmedIdentityLockAbort)identityLockAborts++;
+     else throw out.reason;
+     // Known rollback is not a successful PRE or permission to replay.
+     const absent=(await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[t.flight_instance_id])).rows[0];
+     expect(absent.n).toBe(0);
+     continue;
+    }
+    const {saved,ms}=out.value;
+    const ack=(await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[t.task_id,t.lease_owner,t.lease_generation,saved.committedSnapshotId,sha(JSON.stringify(saved))])).rows[0];
+    expect(ack.ok).toBe(true);
+    samples.push(ms);margins.push(cutoffMs-Date.parse(saved.postCommitDbClockAtUtc));verified++;
+   }
+   samples.sort((a,b)=>a-b);
+   const percentile=(p:number)=>samples.length?Math.round(samples[Math.ceil(samples.length*p)-1]*100)/100:null;
+   const elapsedMs=Math.round((performance.now()-start)*100)/100;
+   const aborted=serializationAborts+identityLockAborts;
+   expect(verified+aborted).toBe(lanes);expect(margins.every(x=>x>0)).toBe(true);
+   verifiedTotal+=verified;abortedTotal+=aborted;
+   results.push({lanes,attempted:lanes,verified,serializationAborts,identityLockAborts,elapsedMs,commitReadbackP95Ms:percentile(.95),commitReadbackP99Ms:percentile(.99),minimumCutoffMarginMs:margins.length?Math.min(...margins):null});
+  }
+  const counts=(await admin.query("SELECT count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int AS verified,count(*) FILTER (WHERE state='WRITE_STARTED_UNKNOWN')::int AS held FROM clean.phase5_cd_pre_task_v39 WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0];
+  expect(counts).toEqual({verified:verifiedTotal,held:abortedTotal});
+  expect(verifiedTotal).toBeGreaterThan(0);
+  expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+  expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+  console.log("UV022_REAL_STAGE14_LANE_PROBE "+JSON.stringify({syntheticOriginal:true,productionCapacityApproved:false,attempted:31,verified:verifiedTotal,held:abortedTotal,results}));
+ },90000);
+ // Preserve the four original cases. T161 adds an actual restricted Day8`);
+writeFileSync(join(root,path),source);
+UV022_STAGE14_LANES
+  git -C "$DEST" add -- "$T"
+  printf '%s\n' "EXISTING_STAGE14_REAL_LANE_PROBE_CONNECTED_NO_GO"
+  exit 0
+fi
+
 # Retain the legacy authenticated wire format and restricted archive roles,
 # but use one exact readback after an acknowledged or unknown COMMIT.
 if [ "$#" -eq 2 ] && [ "$1" = "--connect-signed-archive-publication" ]; then
