@@ -163,6 +163,11 @@ export function reconcileGateOutHorizonCandidates(candidates){
   Object.getOwnPropertyDescriptor(candidates,"length")?.value:null;
  if(!Number.isSafeInteger(size)||size>9)throw Error("UV022_GATEOUT_COHORT_SCOPE");
  const expected=["T-24h","T-6h","T-90m"],verified=new Map(),conflicted=new Set(),identities=new Set();
+ // Record substantive physical evidence before quarantining duplicate
+ // horizon rows. Discarding a conflicting comparator must not discard its
+ // independently reviewed contradiction to the same leg's physical event.
+ const physicalActuals=new Set(),physicalSchedules=new Set(),nativeClocks=new Set();
+ let cancelled=false;
  // Only peers with actual gate-out evidence, a pending/censored physical
  // outcome or a genuine cancellation can contradict physical leg identity.
  // An unrelated optional wheels-off/ADS-B/schedule proxy cannot veto T-6.
@@ -191,36 +196,37 @@ export function reconcileGateOutHorizonCandidates(candidates){
     p.flightInstanceId,p.horizon,p.selectedNativeTUtc,p.preIssuedAtUtc,
     p.originalSourceAvailableAtUtc,p.operatingLegIdentityExternallyVerified,s,o]);
   }catch{rejected++;continue}
-  if(scopedGateOutStatuses.has(assessed.status))identities.add(p.flightInstanceId);
+  if(scopedGateOutStatuses.has(assessed.status)){
+   identities.add(p.flightInstanceId);nativeClocks.add(p.selectedNativeTUtc);
+   if(assessed.status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE"){
+    physicalActuals.add(o.actualUtc);physicalSchedules.add(s.utc);
+   }else if(assessed.status==="CANCELLATION_SEPARATE_OUTCOME")cancelled=true;
+  }
   const h=p.horizon;
   if(conflicted.has(h)){rejected++;continue}
   const prior=verified.get(h);
   if(prior){
    if(prior.wire===wire)duplicates++;
    else{verified.delete(h);conflicted.add(h);conflicts++;rejected+=2;}
-  }else verified.set(h,{wire,assessed,actualUtc:o.actualUtc,scheduledUtc:s.utc,nativeUtc:p.selectedNativeTUtc});
+  }else verified.set(h,{wire,assessed});
  }
  const matched=[...verified.values()].filter(x=>x.assessed.status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE");
- const actuals=new Set(matched.map(x=>x.actualUtc));
- const identityConflict=identities.size>1,physicalConflict=actuals.size>1;
+ const identityConflict=identities.size>1,physicalConflict=physicalActuals.size>1;
  // The original frozen native T must agree across meaningful physical
  // gate-out candidates and already-qualified pending/censored peer scopes.
  // A proxy (wheels-off/ADS-B/revised schedule) is explicitly NOT a physical
  // gate-out candidate: it remains optional and cannot veto a lawful T-6.
  // Standalone PRE evidence is never retroactively invalidated.
 
- const nativeClockConflict=new Set([...verified.values()]
-  .filter(x=>scopedGateOutStatuses.has(x.assessed.status))
-  .map(x=>x.nativeUtc)).size>1;
+ const nativeClockConflict=nativeClocks.size>1;
  // A confirmed cancelled service cannot also have a qualified operated
  // physical event for the same immutable operating leg. Keep the separate
  // cancellation disposition but do not turn either assertion into truth.
- const operationConflict=matched.length>0&&[...verified.values()].some(x=>
-  x.assessed.status==="CANCELLATION_SEPARATE_OUTCOME");
+ const operationConflict=physicalActuals.size>0&&cancelled;
  // A qualified physical outcome must share the SAME originally scheduled
  // gate-out time across horizons; do not manufacture incomparable delays.
  // Unqualified proxy-only and absent comparator peers remain optional.
- const originalScheduleConflict=new Set(matched.map(x=>x.scheduledUtc)).size>1;
+ const originalScheduleConflict=physicalSchedules.size>1;
  const results=Object.fromEntries(expected.map(h=>{
   const v=verified.get(h),status=conflicted.has(h)?"HORIZON_CONFLICT":
    v?v.assessed.status:"NOT_OBSERVED";

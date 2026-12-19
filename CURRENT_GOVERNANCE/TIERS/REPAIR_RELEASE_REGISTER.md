@@ -1065,3 +1065,8 @@ I338/T335 correction commit `2577b25d9443d3e23a29a4a3c6a52833a322bb63` removed i
 ### December 18 Pacific — UV022 Phase 6B I332/T329 continuation
 
 Prior exact head `8b9a2174b707fec3ee3d9c8838bc60241673db42` passed all four independent jobs in [50433429067](https://github.com/HKcode22/ReplitTranvr/actions/runs/50433429067) (Node, disposable PG16, authentic prior SQL, complete-main). The new candidate corrects mutable reporting receipts and the PRE publisher's dropped reconciliation outcome; baseline local Node 809/809, three new tests reproduced failures before changes, final 814/814 after correction. Local tests used the refreshed clean-branch snapshot with unchanged files from its ancestor and all 55 changed blobs hash-checked. Exact candidate hosted batch pending; no production schema, roles, paid collection, deployment or scientific acceptance changed.
+
+
+### December 18 Pacific — UV022 Amendment E physical collection candidate correction
+
+While the four independent Phase 6B receipt-repair jobs in [50434616575](https://github.com/HKcode22/ReplitTranvr/actions/runs/50434616575) were progressing (Node already passed; both PG16 jobs and complete-main in progress), I287/T284 and I312/T309 were advanced independently: reproduce hidden cross-horizon physical disagreement and fix its candidate-only conflict accounting. Focused gate-out tests 10/10 and full local suite 815/815, no live physical label or Phase 7B model release inferred. Exact successor hosted CI remains to be verified.

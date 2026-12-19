@@ -147,3 +147,34 @@ test("F029/F042: malformed optional physical horizon cannot execute an array get
  assert.equal(result.update.status,"NOT_OBSERVED");
  assert.equal(result.authorizedTrainingLabels,0);
 });
+
+test("F029/I287/T284: conflicting same-horizon actual events cannot disappear before cross-horizon physical reconciliation",()=>{
+ const primary=sample(600000),update=sample(600000);
+ update.horizon="T-90m";update.preIssuedAtUtc=iso(t-5400000-60000);
+ update.originalSourceAvailableAtUtc=iso(t-5400000-120000);
+ const differing=structuredClone(update);
+ differing.outcome.actualUtc=iso(t+1200000);differing.outcome.firstAvailableAtUtc=iso(t+1201000);
+ differing.outcome.evidenceSha256=h("conflicting actual");
+ for(const page of [[primary,update,differing],[differing,primary,update],[update,differing,primary]]){
+  const result=reconcileGateOutHorizonCandidates(page);
+  assert.equal(result.physicalConflict,true);
+  assert.equal(result.status,"PHYSICAL_OUTCOME_CROSS_HORIZON_CONFLICT");
+  assert.equal(result.primary.candidateDelayMinutes,null);
+  assert.equal(result.update.status,"HORIZON_CONFLICT");
+  assert.equal(result.authorizedTrainingLabels,0);
+ }
+ // The same problem arises when conflicting comparator rows include
+ // an independently reviewed cancellation versus actual gate-out.
+ const cancelled=structuredClone(update);
+ Object.assign(cancelled.outcome,{operation:"CONFIRMED_CANCELLED",event:"NO_EVENT",actualUtc:null,
+  firstAvailableAtUtc:iso(t+2000000),evidenceSha256:h("cancelled")});
+ const conflict=reconcileGateOutHorizonCandidates([primary,cancelled,update]);
+ assert.equal(conflict.operationConflict,true);
+ assert.equal(conflict.primary.candidateDelayMinutes,null);
+ // Unqualified proxies remain non-blocking even if their own horizon conflicts.
+ const proxy=structuredClone(update);proxy.outcome.event="ACTUAL_WHEELS_OFF";
+ const proxy2=structuredClone(differing);proxy2.outcome.event="ADSBLOL_TAKEOFF_PROXY";
+ const independent=reconcileGateOutHorizonCandidates([primary,proxy,proxy2]);
+ assert.equal(independent.physicalConflict,false);
+ assert.equal(independent.primary.candidateDelayMinutes,10);
+});
