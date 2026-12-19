@@ -1,3 +1,3 @@
-UV022 Phase6B I336/T333 one SOURCE.tick, up to 3 internally reviewed pages only after fully verified V0080 prearm and zero physical GET.
-Parent per-page paid cap is unchanged and read-only/held/uncertain pages cannot fan out. I335/T332 SOURCE verified prearm guard retained.
-Four exact-head independent Node, complete-main overlay, disposable PostgreSQL16 and authentic original-main PostgreSQL16 checks. No paid GO.
+UV022 Phase 6B exact-governance I335/T332, I336/T333 W136/W137 current engineering checkpoint.
+One external protected SOURCE.tick() scans max three bounded signed pages ONLY after full zero-provider V0080 readback, and stops on first possible paid group or any unresolved custody.
+Canonical TIERS & MANIFEST SHA pins synchronized. Independent Node, complete-main, disposable PG16, authentic prior-main PG16. No paid GO, no deployment.
