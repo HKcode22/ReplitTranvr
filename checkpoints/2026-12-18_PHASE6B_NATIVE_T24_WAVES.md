@@ -15,3 +15,7 @@ Original exact-head [run 50454446444](https://github.com/HKcode22/ReplitTranvr/a
 ## C+D T24 original-source fairness correction
 
 The original four-worker T24 owner can allocate all four slots to same-source work that is serialized correctly but cannot progress concurrently. Deterministically interleave **already admitted signed** packets across source identities, preserving the source-local chronological sequence and every packet/cutoff. This lets the original runner start a disjoint physical original without waiting for a second same-source packet, with no new scheduler or provider request. New clean and native original-main regression tests cover the four same-source packets preceding source-B. This is an in-process yield improvement; cross-GitHub fencing and real approved live sampling remain independently open.
+
+### Amendment E timing guard in native source fairness
+
+Original private T24 registry sorts immutable signed packets by earliest cutoff. The initial source interleave risked advancing a later-cutoff packet ahead of earlier deadlines. Correct to interleave **only at exactly equal cutoff milliseconds**, require nondecreasing original input and safe integer cutoff before dispatch. This deliberately limits source fairness to protect the scientific/causal timing contract. No new clock, extended cutoff, rewritten packet or V0092 permission. Tests cover noninversion and malformed input. Cross-GitHub coordination still open.

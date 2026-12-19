@@ -74,15 +74,25 @@ test("S014/C+D: conflicting original hashes in different signed shard invocation
 });
 
 test("C+D/E T24 source-aware interleaving keeps distinct originals in first four lanes",()=>{
- const make=(name,n)=>({name,permit:p(n)});
+ const make=(name,n)=>({name,permit:p(n),cutoff:Date.parse("2030-01-01T00:00:00.000Z")});
  const selected=[make("a1",1),make("a2",1),make("a3",1),make("a4",1),make("b1",2),make("c1",3),make("b2",2)];
- const out=spreadSignedOriginalPackets(selected,x=>x.permit);
+ const out=spreadSignedOriginalPackets(selected,x=>x.permit,x=>x.cutoff);
  assert.deepEqual(out.map(x=>x.name),["a1","b1","c1","a2","b2","a3","a4"]);
  assert.equal(new Set(out).size,7);
  assert.deepEqual(selected.map(x=>x.name),["a1","a2","a3","a4","b1","c1","b2"]);
 });
 test("C+D/E T24 source spread rejects cross-shard hash drift before any work",()=>{
- const selected=[{permit:p(1)},{permit:p(1,{expectedSourceResponseSha256:"f".repeat(64)})}];
- assert.throws(()=>spreadSignedOriginalPackets(selected,x=>x.permit),/UNAUTHENTICATED_SOURCE/);
- assert.throws(()=>spreadSignedOriginalPackets(Array.from({length:385},()=>({permit:p(1)})),x=>x.permit),/UNAUTHENTICATED_SOURCE/);
+ const selected=[{permit:p(1),cutoff:1000},{permit:p(1,{expectedSourceResponseSha256:"f".repeat(64)}),cutoff:1000}];
+ assert.throws(()=>spreadSignedOriginalPackets(selected,x=>x.permit,x=>x.cutoff),/UNAUTHENTICATED_SOURCE/);
+ assert.throws(()=>spreadSignedOriginalPackets(Array.from({length:385},()=>({permit:p(1),cutoff:1000})),x=>x.permit,x=>x.cutoff),/UNAUTHENTICATED_SOURCE/);
+});
+
+test("Amendment E/S024 T24 original-aware fairness does not reorder earlier signed cutoffs",()=>{
+ const mk=(name,n,cutoff)=>({name,permit:p(n),cutoff});
+ const selected=[mk("A1",1,1000),mk("A2",1,1000),mk("B1",2,1000),mk("A3",1,1001),mk("C1",3,1001)];
+ const out=spreadSignedOriginalPackets(selected,x=>x.permit,x=>x.cutoff);
+ assert.deepEqual(out.map(x=>x.name),["A1","B1","A2","A3","C1"]);
+ assert.deepEqual(out.map(x=>x.cutoff),[1000,1000,1000,1001,1001]);
+ assert.throws(()=>spreadSignedOriginalPackets([...selected].reverse(),x=>x.permit,x=>x.cutoff),/UNAUTHENTICATED_SOURCE/);
+ assert.throws(()=>spreadSignedOriginalPackets(selected,x=>x.permit,()=>NaN),/UNAUTHENTICATED_SOURCE/);
 });

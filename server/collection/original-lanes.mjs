@@ -68,19 +68,31 @@ export function createOriginalWaveCoordinator(){
  * The four native workers may otherwise all wait behind one source while
  * a disjoint source has an eligible original. No new due work is created.
  */
-export function spreadSignedOriginalPackets(packets,permitFor){
+export function spreadSignedOriginalPackets(packets,permitFor,cutoffFor){
  if(!Array.isArray(packets)||packets.length<1||packets.length>384||
-    typeof permitFor!=="function")reject();
- const groups=new Map();
+    typeof permitFor!=="function"||typeof cutoffFor!=="function")reject();
+ // Native T24 registry already sorts by earliest immutable cutoff.
+ // Source interleaving must NEVER advance later-cutoff signed packets.
+ const buckets=new Map(),pinned=new Map();let prior=-Infinity;
  for(const packet of packets){
+  const cutoff=cutoffFor(packet);
+  if(!Number.isSafeInteger(cutoff)||cutoff<0||cutoff<prior)reject();
+  prior=cutoff;
   const [[key,hash]]=keysOf([permitFor(packet)]);
-  const g=groups.get(key);
-  if(g&&g.hash!==hash)reject();
-  if(g)g.items.push(packet);
-  else groups.set(key,{hash,items:[packet]});
+  if(pinned.has(key)&&pinned.get(key)!==hash)reject();
+  pinned.set(key,hash);
+  let bySource=buckets.get(cutoff);
+  if(!bySource){bySource=new Map();buckets.set(cutoff,bySource);}
+  const peers=bySource.get(key);
+  if(peers)peers.push(packet);
+  else bySource.set(key,[packet]);
  }
- const queue=[...groups.values()],out=[];
- while(out.length<packets.length)
-  for(const g of queue)if(g.items.length)out.push(g.items.shift());
+ const out=[];
+ for(const bySource of buckets.values()){
+  const groups=[...bySource.values()],total=groups.reduce((n,x)=>n+x.length,0);
+  let emitted=0;
+  while(emitted<total)
+   for(const g of groups)if(g.length){out.push(g.shift());emitted++;}
+ }
  return out;
 }

@@ -520,3 +520,8 @@ Native T24 already has a genuine signed independent V0092/Stage14→separate V00
 ### December 18 Pacific — native T24 same-source head-of-line fairness
 
 The original signed four-lane T24 worker can select four independent flight packets from a single FIDS original before a fifth independently eligible source. The in-process barrier correctly serializes the first source, but its other waiting tasks occupy all four worker slots. Reuse the signed source GUID+response SHA to stable-round-robin **only already selected** T24 packets across source originals before entering the existing bounded worker. Never change per-source order, signed bytes, exact original cutoff, V0092 queue, Stage14, V0081 witness, rights, STOP, paid calls or scientific denominator. Contradictory response hashes refuse before dispatch. No additional scheduler or database. Candidate exact-head CI pending. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_T24_WAVES.md).
+
+
+### December 18 Pacific — native T24 earliest-cutoff priority preserved
+
+Amendment E/S024 requires the already signed T24 due-selection priority. The native T24 reader sorts by earliest cutoff, but the initial source round-robin could move a later-cutoff flight ahead of an earlier one. Refined it to interleave source originals **only within equal-cutoff buckets**, and reject malformed/unordered cutoffs before writing. Added clean/native regression cases for equal-cutoff fairness, later-cutoff noninversion and contradictory source hashes. No new scheduler, role, queue, request or timing allowance. Exact-head CI pending. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_T24_WAVES.md).

@@ -367,7 +367,7 @@ let s=readFileSync(join(root,path),"utf8");
 const replace=(a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_NATIVE_T24_WAVE_SOURCE_DRIFT");s=s.replace(a,b)};
 replace('import pg from "pg";','import pg from "pg";\nimport {createOriginalWaveCoordinator,spreadSignedOriginalPackets} from "../server/collection/original-lanes.mjs";');
 replace('  const result=await runP6BoundedT24Packets(selected.privatePackets,ctx.lanes,async(p,stopped)=>{',
- '  const originalWaves=createOriginalWaveCoordinator();\n  const sourceSpread=spreadSignedOriginalPackets(selected.privatePackets,p=>p.entry.permit);\n  const result=await runP6BoundedT24Packets(sourceSpread,ctx.lanes,async(p,stopped)=>{');
+ '  const originalWaves=createOriginalWaveCoordinator();\n  const sourceSpread=spreadSignedOriginalPackets(selected.privatePackets,p=>p.entry.permit,p=>p.cutoff);\n  const result=await runP6BoundedT24Packets(sourceSpread,ctx.lanes,async(p,stopped)=>{');
 replace('   const exact=[...b.packets.values()][0];\n   const custody=await openP6CommittedT24Custody',
  '   const exact=[...b.packets.values()][0];\n   // Read-only lookahead and authenticated fresh signed roster are already\n   // complete. Do not hold a source wave across the clock wait, and recheck\n   // the existing STOP gate before the native V0092 claim/Stage14 mutation.\n   return originalWaves.withSourceOriginals([exact.permit],async()=>{\n    if(stopped())return "SKIPPED";\n   const custody=await openP6CommittedT24Custody');
 replace('   }finally{await custody.close();}\n  });\n  return {...result,lanes:ctx.lanes',
@@ -378,11 +378,11 @@ t=t.replace('import test from "node:test";',
 t+=`
 test("UV022 C+D/E native T24 four-shard overlap preserves unrelated original peers",async()=>{
  const sourceA="c23e4567-e89b-42d3-a456-426614174013",sourceB="c23e4567-e89b-42d3-a456-426614174014";
- const signed=packets(6).map((x,i)=>({...x,entry:{...x.entry,permit:{
+ const signed=packets(6).map((x,i)=>({...x,cutoff:Date.parse("2030-01-01T00:00:00.000Z"),entry:{...x.entry,permit:{
   horizon:"T-24h",manifestSha256:h,expectedSourcePopulationQueryId:i<4?sourceA:sourceB,
   expectedSourceResponseSha256:(i<4?"c":"d").repeat(64)}}}));
  const waves=createOriginalWaveCoordinator(),active=new Map(),started=[],finished=[];let concurrent=0,peak=0;
- const spread=spreadSignedOriginalPackets(signed,x=>x.entry.permit);
+ const spread=spreadSignedOriginalPackets(signed,x=>x.entry.permit,x=>x.cutoff);
  assert.equal(spread[0].entry.permit.expectedSourcePopulationQueryId,sourceA);
  assert.equal(spread[1].entry.permit.expectedSourcePopulationQueryId,sourceB);
  const result=await runP6BoundedT24Packets(spread,4,async x=>
@@ -408,13 +408,12 @@ test("UV022 C+D/E T24 conflicting source hash never enters another native Stage1
  const signed=packets(3).map((x,i)=>({...x,entry:{...x.entry,permit:{
   horizon:"T-24h",manifestSha256:h,expectedSourcePopulationQueryId:sourceId,
   expectedSourceResponseSha256:(i===1?"d":"c").repeat(64)}}}));
- let writes=0;const wave=createOriginalWaveCoordinator();
- const result=await runP6BoundedT24Packets(signed,1,async x=>wave.withSourceOriginals([x.entry.permit],async()=>{
-  writes++;return "VERIFIED_WITH_CUSTODY";
- }));
- assert.equal(writes,1);assert.equal(result.held,1);
- assert.equal(result.deferredCount,1);
- assert.equal(result.aggregateCountsMayExcludeUnknownCommits,true);
+ let writes=0;
+ assert.throws(()=>spreadSignedOriginalPackets(signed,x=>x.entry.permit,x=>x.cutoff),
+  /UNAUTHENTICATED_SOURCE/);
+ assert.equal(writes,0);
+ const source=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.ok(source.includes("spreadSignedOriginalPackets(selected.privatePackets"));
 });
 `;
 writeFileSync(join(root,path),s);writeFileSync(join(root,test),t);
