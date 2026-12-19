@@ -3,6 +3,18 @@
 import { evaluate, probability } from './model.mjs';
 
 function pct(n,d){return d ? n/d : null;}
+// The date is the sampling/uncertainty cluster; reject JavaScript-normalized
+// impossible civil dates rather than silently merging them into a plausible day.
+function exactFlightDay(value){
+ if(typeof value!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+ const parsed=new Date(value+'T00:00:00Z');
+ return Number.isFinite(parsed.getTime())&&parsed.toISOString().slice(0,10)===value;
+}
+function requireObservedRow(row,context){
+ if(!row||!exactFlightDay(row.flightDate)||(row.label!==0&&row.label!==1)||
+   !Array.isArray(row.tokens))
+  throw Error(context+' requires real flight dates, observed binary labels and static tokens');
+}
 export function calibrationAudit(rows,weights,{binCount=10,featureVariant='BASELINE_9'}={}) {
  if(!Number.isSafeInteger(binCount)||binCount<2||binCount>30)throw new Error('Bad binCount');
  if(!rows.length)throw new Error('Calibration sample empty');
@@ -72,14 +84,25 @@ export function monthlyAudit(rows,weights,{featureVariant='BASELINE_9'}={}){
 }
 function rng(seed=17381){let x=seed>>>0;return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;};}
 export function dayBlockBrierInterval(rows,weights,{replicates=160}={}){
- const days=new Map();
+ if(!Array.isArray(rows)||!rows.length||!Number.isSafeInteger(replicates)||
+    replicates<100||replicates>2000)
+  throw Error('Bounded nonempty development rows and bootstrap replicates required');
+ const days=new Map();let sum=0;
  for(const r of rows){
-  if(!days.has(r.flightDate))days.set(r.flightDate,{count:0,loss:0});
-  const d=days.get(r.flightDate),p=probability(weights,r.tokens);
-  d.count++;d.loss+=(p-r.label)**2;
+  requireObservedRow(r,'Date-block Brier');
+  const p=probability(weights,r.tokens);
+  if(!Number.isFinite(p)||p<0||p>1)throw Error('Invalid date-block Brier probability');
+  const d=days.get(r.flightDate)||{count:0,loss:0};
+  const loss=(p-r.label)**2;
+  d.count++;d.loss+=loss;days.set(r.flightDate,d);
+  sum+=loss;
  }
- const clusters=[...days.values()];
- if(clusters.length<7)return {status:'INSUFFICIENT_DAYS',dayClusters:clusters.length,interval:null};
+ // The seed must bind dates, not the input iteration order: reordering the
+ // same matched validation records must not change an uncertainty interval.
+ const clusters=[...days.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([,x])=>x);
+ const pointBrier=sum/rows.length;
+ if(clusters.length<7)return {status:'INSUFFICIENT_DAYS',dayClusters:clusters.length,
+  rows:rows.length,pointBrier,interval:null,noPromotion:true};
  const random=rng(), estimates=[];
  for(let b=0;b<replicates;b++){
   let loss=0,n=0;
@@ -90,9 +113,10 @@ export function dayBlockBrierInterval(rows,weights,{replicates=160}={}){
   estimates.push(loss/n);
  }
  estimates.sort((a,b)=>a-b);
- return {status:'DESCRIPTIVE',dayClusters:clusters.length,replicates,
+ return {status:'DESCRIPTIVE',dayClusters:clusters.length,rows:rows.length,
+  pointBrier,replicates,noPromotion:true,
   interval95:[estimates[Math.floor((replicates-1)*.025)],estimates[Math.floor((replicates-1)*.975)]],
-  note:'Date-block bootstrap Brier interval, conditional on this sampled retrospective cohort; not independent-flight or prospective uncertainty.'};
+  note:'Fixed-seed chronological date-block bootstrap Brier interval, conditional on sampled retrospective development only; not independent-flight or prospective uncertainty.'};
 }
 
 // Paired validation-only Brier difference on identical flight observations.
@@ -103,7 +127,7 @@ export function pairedDayBlockBrierDifference(rows,{replicates=320}={}){
  const days=new Map();let total=0,sum=0;
  for(const r of rows){
   const p=r?.candidateScore,q=r?.referenceScore,y=r?.label;
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(r?.flightDate||'')||
+  if(!exactFlightDay(r?.flightDate)||
      (y!==0&&y!==1)||typeof p!=='number'||!Number.isFinite(p)||p<0||p>1||
      typeof q!=='number'||!Number.isFinite(q)||q<0||q>1)
    throw Error('Paired Brier requires observed identical development labels and bounded probabilities');
@@ -150,7 +174,14 @@ export function breakdown(rows){
  return data;
 }
 export function validationAudit(rows,weights,trainRows){
- if(!rows.length||!trainRows.length)throw new Error('Empty evaluation partition');
+ if(!Array.isArray(rows)||!rows.length||!Array.isArray(trainRows)||!trainRows.length)
+  throw new Error('Empty evaluation partition');
+ for(const row of rows)requireObservedRow(row,'Validation');
+ for(const row of trainRows)requireObservedRow(row,'Training');
+ const latestTraining=trainRows.reduce((last,r)=>r.flightDate>last?r.flightDate:last,'');
+ const earliestValidation=rows.reduce((first,r)=>r.flightDate<first?r.flightDate:first,'9999-99-99');
+ if(latestTraining>=earliestValidation)
+  throw Error('Chronological train/validation overlap: training date must strictly precede every validation service day');
  return {
   calibration:calibrationAudit(rows,weights),
   thresholdTradeoffs:thresholdAudit(rows,weights),

@@ -38,8 +38,10 @@ test('monthly and date-block uncertainty remains explicitly descriptive',()=>{
  const interval=dayBlockBrierInterval(sample,w,{replicates:100});
  assert.equal(interval.status,'DESCRIPTIVE');
  assert.ok(interval.interval95[0]<=interval.interval95[1]);
- const a=validationAudit(sample,w,sample);
+ const training=sample.map(r=>({...r,flightDate:r.flightDate.replace('2026-','2025-')}));
+ const a=validationAudit(sample,w,training);
  assert.equal(a.customerReady,false);
+ assert.throws(()=>validationAudit(sample,w,sample),/Chronological train\/validation overlap/);
  assert.ok(a.populationShift.trainPrevalence===0.2);
 });
 
@@ -70,4 +72,33 @@ test('paired date-block difference preserves insufficient-day flag and rejects i
  assert.throws(()=>pairedDayBlockBrierDifference([...rs,{...rs[0],label:null}]),/Paired Brier/);
  assert.throws(()=>pairedDayBlockBrierDifference([...rs,{...rs[0],candidateScore:NaN}]),/Paired Brier/);
  assert.throws(()=>pairedDayBlockBrierDifference([]),/Bounded matched/);
+});
+test('date-block Brier is order-independent and rejects invalid labels, dates and replicas',()=>{
+ const rows=examples(100);
+ const a=dayBlockBrierInterval(rows,w,{replicates:160});
+ const b=dayBlockBrierInterval([...rows].reverse(),w,{replicates:160});
+ assert.deepEqual(a.interval95,b.interval95);
+ assert.equal(a.rows,100);assert.equal(a.pointBrier,.25);
+ assert.equal(a.noPromotion,true);
+ for(const bad of [
+  rows.map((r,i)=>i===0?{...r,flightDate:'2026-02-30'}:r),
+  rows.map((r,i)=>i===0?{...r,label:null}:r)
+ ])assert.throws(()=>dayBlockBrierInterval(bad,w),/Date-block Brier/);
+ assert.throws(()=>dayBlockBrierInterval(rows,w,{replicates:0}),/Bounded/);
+ assert.throws(()=>dayBlockBrierInterval(rows,w,{replicates:Infinity}),/Bounded/);
+ assert.throws(()=>dayBlockBrierInterval([],w),/Bounded/);
+});
+test('validation audit cannot turn unknown training outcomes into negative prevalence',()=>{
+ const validation=examples(100),training=examples(100).map(r=>({...r,flightDate:r.flightDate.replace('2026-','2025-')}));
+ assert.throws(()=>validationAudit(validation,w,training.map((r,i)=>i===0?{...r,label:null}:r)),
+  /Training requires/);
+ assert.throws(()=>validationAudit(validation,w,training.map((r,i)=>i===0?{...r,flightDate:'2026-02-30'}:r)),
+  /Training requires/);
+ assert.equal(validationAudit(validation,w,training).populationShift.trainPrevalence,.2);
+});
+test('paired date cluster bootstrap rejects normalized invalid civil dates',()=>{
+ const rows=Array.from({length:8},(_,i)=>({flightDate:'2024-03-'+String(i+1).padStart(2,'0'),
+  candidateScore:.2,referenceScore:.5,label:i%2}));
+ assert.throws(()=>pairedDayBlockBrierDifference([{...rows[0],flightDate:'2024-02-30'},...rows.slice(1)]),
+  /Paired Brier/);
 });
