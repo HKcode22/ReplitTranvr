@@ -294,6 +294,56 @@
       "how": "Checks run ID, completed status, repository, branch and source SHA",
       "why": "Failure and success histories remain inspectable in checkpoints and evidence index",
       "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50484372419,
+      "sha": "408e82b096eca1356e2381a49c670f29047e80e5",
+      "conclusion": "failure",
+      "stage": "twelve_model_science_fixture_population_refusal",
+      "what": "Twelve-model pure auditor's first synthetic 2000-row positive fixture failed",
+      "how": "The generic function required exact 120000 actual source rows even for bounded 2000-row fake regression",
+      "why": "Moved strict actual 120k assertion into immutable GitHub source CI; keep >=1000 generic and reject 999; followed by 50484447159",
+      "report": "reports/BTS_2023_SEASONAL_TWELVE_MODEL_ADMISSION.md"
+    },
+    {
+      "runId": 50484372448,
+      "sha": "408e82b096eca1356e2381a49c670f29047e80e5",
+      "conclusion": "failure",
+      "stage": "twelve_model_archive_audit_initial_fixture_failure",
+      "what": "Initial 12-CBM archive gate failed at its preliminary pure fake regression",
+      "how": "Synthetic 2000-entry normal research fixture rejected by hardcoded production sample size",
+      "why": "Fixed fixture/population boundary while retaining exact GitHub 120k actual evidence check",
+      "report": "reports/BTS_2023_SEASONAL_TWELVE_MODEL_ADMISSION.md"
+    },
+    {
+      "runId": 50484447130,
+      "sha": "6b0b84add22d2d5c79589151bed166f17d2f15d5",
+      "conclusion": "success",
+      "stage": "twelve_original_expanded_cbm_offline_science",
+      "what": "Exact-head offline 12-model no-promotion tests and Tier governance",
+      "how": "Scientific tamper tests for six heads/CBM hashes/matching month-populations, plus original Node regressions",
+      "why": "Valid technical research and malformed evidence rejection, not a live source forecast",
+      "report": "reports/BTS_2023_SEASONAL_TWELVE_MODEL_ADMISSION.md"
+    },
+    {
+      "runId": 50484447145,
+      "sha": "6b0b84add22d2d5c79589151bed166f17d2f15d5",
+      "conclusion": "success",
+      "stage": "twelve_model_science_ci_run_verifier",
+      "what": "Live online validation of prior exact original research and failure run IDs",
+      "how": "GitHub API each pinned original SHA/branch/completed status and conclusion",
+      "why": "Keep failed CI and real source-model training transparent and inspectable",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50484447159,
+      "sha": "6b0b84add22d2d5c79589151bed166f17d2f15d5",
+      "conclusion": "success",
+      "stage": "twelve_real_catboost_sha_source_scientific_no_go",
+      "what": "Real source-backed twelve-CBM model admission from original Jan-only, 2023 expanded and fixed later-date MayJun",
+      "how": "Read 12 genuine CBM files, original Source SHA catalogs, frozen Feb offsets, six target/metric/dated-review and April seal",
+      "why": "Six/6 Brier improvements against old model but direct material still fails Jan constant .096651; customer model NO GO",
+      "report": "reports/BTS_2023_SEASONAL_TWELVE_MODEL_ADMISSION.md"
     }
   ]
 }
