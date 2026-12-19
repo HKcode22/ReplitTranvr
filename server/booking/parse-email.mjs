@@ -53,8 +53,6 @@ function viewtripTime(s){
  h=h%12+(m[3].toUpperCase()==='PM'?12:0);return String(h).padStart(2,'0')+':'+m[2];
 }
 function parseViewTripText(lines,source){
- // This is an intentionally narrow public documentation-style *plain text*
- // profile, not approval for all real ViewTrip formats or HTML.
  const months='JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
  const heading=/^(MON|TUE|WED|THU|FRI|SAT|SUN),?\s+(JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(\d{1,2}),?\s+(\d{4})\s+-\s+[^()]{1,70}\(([A-Z]{3})\)\s+to\s+[^()]{1,70}\(([A-Z]{3})\)\s+-\s+Confirmed\b/i;
  const airline=/^.{2,60}\(([A-Z0-9]{2,3})\)\s+(\d{1,4})\*?$/i;
@@ -74,7 +72,24 @@ function parseViewTripText(lines,source){
   for(let i=from+1;i<to;i++){
    if(!flight){const a=airline.exec(lines[i]);if(a)flight={carrier:a[1].toUpperCase(),flightNumber:a[2]};}
    for(const [label,assign] of [['DEPART',v=>dep=v],['ARRIVE',v=>arr=v]]){
-    const pref=new RegExp('^'+label+':?\\s*(.*),{secret,source='unverified-manual-import'}={}){
+    const pref=new RegExp('^'+label+':?\\s*(.*)$','i').exec(lines[i]);
+    if(!pref)continue;
+    const next=pref[1].trim()||lines[i+1]||'';
+    const value=/^(\d{1,2}:\d{2}\s*(?:AM|PM))\s*[—–-]\s*([A-Z]{3})$/i.exec(next);
+    if(!value)throw Error('ViewTrip ambiguous '+label.toLowerCase());
+    const t=viewtripTime(value[1]);if(!t)throw Error('ViewTrip invalid clock');
+    assign({time:t,airport:value[2].toUpperCase()});
+   }
+  }
+  if(!flight||!dep||!arr||dep.airport!==h[5].toUpperCase()||arr.airport!==h[6].toUpperCase())
+   throw Error('ViewTrip incomplete flight or airport mismatch');
+  flights.push({...flight,date,origin:dep.airport,dest:arr.airport,departureLocal:dep.time,arrivalLocal:arr.time,
+    arrivalDateKnown:false,scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',status:'UNVERIFIED',source});
+ }
+ return flights;
+}
+
+export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}={}){
  if(typeof secret!=='string'||secret.length<32)throw Error('BOOKING_IMPORT_KEY must be at least 32 characters');
  const {text,headers}=plainText(eml);
  // Transport/authentication headers are never trusted or stored. Validate only bounds.
@@ -101,51 +116,6 @@ function parseViewTripText(lines,source){
  const canonical=flights.map(({carrier,flightNumber,date,origin,dest,departureLocal})=>[carrier,flightNumber,date,origin,dest,departureLocal].join('/')).join('||');
  const id=createHmac('sha256',secret).update(canonical).digest('hex').slice(0,24);
  return {id,flights,flightCount:flights.length,format:explicitCanonical?'TRAVNR_CANONICAL_EMAIL_V1':'VIEWTRIP_TEXT_STYLE_UNVERIFIED',
-  status:'UNVERIFIED_SCHEDULE_ONLY',parseSource:source,
-  importedBodyHash:createHash('sha256').update(Buffer.isBuffer(eml)?eml:Buffer.from(eml)).digest('hex')};
-}
-,'i').exec(lines[i]);
-    if(!pref)continue;
-    const next=pref[1].trim()||lines[i+1]||'';
-    const value=/^(\d{1,2}:\d{2}\s*(?:AM|PM))\s*[—–-]\s*([A-Z]{3})$/i.exec(next);
-    if(!value)throw Error('ViewTrip ambiguous '+label.toLowerCase());
-    const t=viewtripTime(value[1]);if(!t)throw Error('ViewTrip invalid clock');
-    assign({time:t,airport:value[2].toUpperCase()});
-   }
-  }
-  if(!flight||!dep||!arr||dep.airport!==h[5].toUpperCase()||arr.airport!==h[6].toUpperCase())
-   throw Error('ViewTrip incomplete flight or airport mismatch');
-  flights.push({...flight,date,origin:dep.airport,dest:arr.airport,departureLocal:dep.time,arrivalLocal:arr.time,
-    arrivalDateKnown:false,scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',status:'UNVERIFIED',source});
- }
- return flights;
-}
-
-export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}={}){
- if(typeof secret!=='string'||secret.length<32)throw Error('BOOKING_IMPORT_KEY must be at least 32 characters');
- const {text,headers}=plainText(eml);
- // Transport/authentication headers are never trusted or stored. Validate only bounds.
- if(headers.length>20_000)throw Error('Oversized email headers');
- const lines=text.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
- const flights=[];
- const rx=/^FLIGHT:\s*([A-Z0-9]{2,3})\s*([0-9]{1,4})\s*\|\s*(\d{4}-\d{2}-\d{2})\s*\|\s*([A-Z]{3})\s+(\d{2}:\d{2})\s*->\s*([A-Z]{3})\s+(\d{2}:\d{2})$/i;
- for(const line of lines){
-  // Only an explicit supported flight line is considered. Other body text,
-  // including names, booking references, contact details, seat numbers, is discarded.
-  if(!/^FLIGHT:/i.test(line))continue;
-  const m=line.match(rx);
-  if(!m)throw Error('Unrecognized FLIGHT line — needs template mapping');
-  const [_,carrier,number,date,origin,depart,dest,arrive]=m;
-  if(!localDate(date)||origin.toUpperCase()===dest.toUpperCase()||!clock(depart)||!clock(arrive))throw Error('Invalid itinerary schedule');
-  flights.push({carrier:carrier.toUpperCase(),flightNumber:number,date,origin:origin.toUpperCase(),
-    dest:dest.toUpperCase(),departureLocal:depart,arrivalLocal:arrive,
-    arrivalDateKnown:false,scheduleVersion:'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS',
-    status:'UNVERIFIED',source});
- }
- if(!flights.length||flights.length>12)throw Error('No supported air segments (or too many segments)');
- const canonical=flights.map(({carrier,flightNumber,date,origin,dest,departureLocal})=>[carrier,flightNumber,date,origin,dest,departureLocal].join('/')).join('||');
- const id=createHmac('sha256',secret).update(canonical).digest('hex').slice(0,24);
- return {id,flights,flightCount:flights.length,format:'TRAVNR_CANONICAL_EMAIL_V1',
   status:'UNVERIFIED_SCHEDULE_ONLY',parseSource:source,
   importedBodyHash:createHash('sha256').update(Buffer.isBuffer(eml)?eml:Buffer.from(eml)).digest('hex')};
 }
