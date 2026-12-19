@@ -119,7 +119,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I029 | VERIFIED | Bounded Sunday selftest differentiates vacant, verified and foreign listener; launches pinned historical model on vacant port, checks live HTTP and fictional booking, then stops only own child. Real-model CI 50473007844 PASSED; Replit UI still unverified. | T024 F016 C010 |
 
-| I030 | IN_PROGRESS | Integrated predeclared matched 5/10/20% same-date material-event review benchmark with analytic uniform random expectation; preserves negative excess and sealed holdout. Real-run evidence pending. | T025 C003 F003 |
+| I030 | VERIFIED | 5/10/20% same-BTS-service-date material review benchmark measured on 31,917 March real BTS rows; only 1.032–1.137× uniform expected capture. Real run 50473283026; no actionable T-6 accuracy. | T025 C003 F003 |
 
 | I031 | IN_PROGRESS | Simple train-only carrier/route smoothed-rate benchmark integrated into all six head reports with matched development Brier/log loss and unseen support. Actual BTS evidence pending. | T026 C003 F003 |
 
@@ -166,7 +166,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T024 | VERIFIED | Unit reuse/foreign-port tests and real registered historical model self-start + synthetic booking/HTTP checks PASSED on 5be1775 (offline 50473007840; model 50473007844). No Replit browser or customer validation. | I029 F016 C010 |
 
-| T025 | IN_PROGRESS | Negative/positive ranking, duplicate identity, daily-capacity and train-only holdout-invariance regressions plus bounded 4-month actual BTS workflow. Exact-head CI pending. | I030 C003 |
+| T025 | VERIFIED | 5/10/20% comparison and date-matched uniform expectation verified in actual source-backed run 50473283026; April outcomes SEALED and 2/6 logistic heads beat constant. No release acceptance. | I030 C003 |
 
 | T026 | IN_PROGRESS | Train-only smoothing, route/carrier fallback, zero outcome-feature input, holdout unchanged and matched logistic comparison tests; exact-head CI pending. | I031 C003 |
 
