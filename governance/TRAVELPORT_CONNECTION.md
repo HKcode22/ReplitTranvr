@@ -1,0 +1,58 @@
+# Travelport → Travnr: Sunday December 20, 2026 execution plan
+
+**Delivery line:** a working local, operator-controlled synthetic booking-email import and visual agency preview by Sunday. **Not** a live, automated Travelport feed or customer-ready system. TravelPlex's data owner/admin must authorize each production step.
+
+## A. Email path first, API path in parallel
+
+| Stage | Deliverable and responsibility | Exact blocker |
+|---|---|---|
+| Sunday A1 | In the isolated pilot, manually save an approved itinerary as .eml; local parser extracts explicit flight-leg schedule lines, deduplicates and stores only an anonymized trip key and schedule. Operator reviews with a password-protected local dashboard. Entirely fictional example works without Travelport credentials. | Real email formatting not yet validated. The parser accepts only its documented FLIGHT-line format; it does not claim general Travelport Smartpoint/ViewTrip email compatibility. |
+| A2 | Agency configures an authorized receiving mailbox/itinerary copy, with approved address, retention, consent and secure processor authentication. Add a bounded mailbox adapter only after these exist. | No mailbox address, authorized mailbox account, delivery routing or actual partner test email provided. Automatic email reading is NOT installed. |
+| B1 | Agency administrator uses MyTravelport to grant an external developer the proper agency permissions and CIDB access; customer account manager clarifies the API product/version and provisions credentials. | Partner admin identity, actual contract privileges and Travelport approval. |
+| B2 | Validate preproduction TripServices or applicable Universal API credential, booking retrieval, scheduled segments, idempotency and rate/access errors; use sandbox documentation/examples in the meantime. | Valid product-specific test credentials (sandbox is NOT guaranteed credential-free). |
+| B3 | Complete Travelport's applicable certification procedure, authorized production keys and security review, then switch to a live API based on approval. | Vendor certification and data owner approval; no published timeline guarantees Sunday or any other date. |
+
+Official current vendor sources:
+- https://support.travelport.com/webhelp/MyTravelport/en-us/Content/TravelAgencyDeveloper.htm — agency admin grants external developer access.
+- https://support.travelport.com/webhelp/MyTravelport/Content/CredentialAccessMgr.htm — credential access management.
+- https://developer.travelport.com/docs/getting-started — product provisioning and preproduction.
+- https://developer.travelport.com/docs/getting-started/authentication — client credentials authentication.
+- https://developer.travelport.com/docs/getting-started/ready-to-certify — certification.
+- https://support.travelport.com/webhelp/smartpoint1g1v/Content/PNR/TripQuote10/TQ10_Email.htm — itinerary email options.
+
+**Critical privacy distinction:** A booking email normally includes names, booking locators/PNRs, contact details, tickets or ancillary records. The public website and ML demo must never accept such data. Authorization to receive itineraries is not implied by having a Travelport subscription. Verify client data handling/consent and whether emails can be copied externally. Email From is trivially spoofable; a production mailbox must validate inbound message source, transport, custody and replay rather than trust its From header.
+
+## Code already written (separate from flight-risk model)
+- server/booking/parse-email.mjs: strict, bounded .eml text parser. It extracts only explicitly formatted FLIGHT: lines, rejects unrecognized/HTML-only templates, never stores raw body, message IDs, names or PNRs.
+- server/booking/store.mjs: HMAC-based idempotent itinerary reference, atomic ignored local index, restricted 0600 permissions. No shared database.
+- scripts/import-booking-email.mjs: command-line operator import.
+- server/booking-server.mjs: 127.0.0.1 local-only Basic-auth review and same-origin .eml file upload; never open a public URL.
+- server/booking/dashboard.{html,css,js}: private review frontend; real imported schedule records stay local.
+- server/booking/agency-preview.html: synthetic static public demonstration, selective port of navigation/table/card patterns from main/client/src/pages/agency/dashboard.tsx, NOT the legacy React backend or personal data.
+- examples/itinerary-synthetic.eml: invented two-leg fixture; no customer data.
+- tests/booking-import.test.mjs and tests/private-dashboard.test.mjs: parsing, PII minimization, duplicate, bad-format and private access behavior.
+
+## Hands-on synthetic test in the existing Replit pilot root
+Configure two different, stable random values in Replit Secrets: BOOKING_IMPORT_KEY (>=32 chars), PILOT_BOOKING_TOKEN (>=24 chars). Never check them into GitHub or paste them to a shared chat. Keep private index under the ignored pilot-private directory.
+
+    cd "$HOME/workspace"
+    test "$(git branch --show-current)" = pilot
+    git pull --ff-only origin pilot
+    npm test
+    npm run booking:example
+    npm run booking:review
+
+Local private server uses port 8801 and loopback ONLY. From another shell *inside the same Replit environment*, retrieve minimized JSON with:
+
+    curl -fsS -u "operator:$PILOT_BOOKING_TOKEN" http://127.0.0.1:8801/api/private-trips
+
+Do NOT forward this HTTP Basic local server publicly. Browser access on your laptop cannot directly reach Replit's loopback; arrange a proper authenticated/private HTTPS deployment before real partner use. Anonymous port 8799 has a separate /agency-preview using synthetic schedules only.
+
+## Sunday pass/fail (no inflated claims)
+- Fixture email imports exactly two scheduled legs, with repeat import idempotent.
+- Private list and upload reject unauthorized/cross-origin requests. No private traveler/contact fields or raw email in the stored index or public preview.
+- Real Travelport email template is explicitly OPEN until an appropriately redacted sample maps correctly; no invented booking parser.
+- The agency admin/account manager/receiving address, data-use approval, inbox connection and certified live API are explicit external blockers.
+- No live waiver, seat, fare, booking write, traveler alert or T-minus forecast is inferred from an imported scheduled leg.
+
+If the partner supplies no real email template or approved inbox before Sunday, the result is a **verified synthetic import demonstration**, not proof that TravelPlex's Travelport emails are ingested automatically.
