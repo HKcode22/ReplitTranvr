@@ -19,7 +19,8 @@ from score_catboost_bundle import verify_report
 def need(x,reason):
  if not x:raise ValueError('SEASONAL_TRANSFER_REFUSED: '+reason)
 
-MAX_CBM_BYTES=40*1024*1024  # measured seasonal cancellation model ~27.7 MiB; bounded by SHA\ndef load_sha_checked_model(directory,head,sha):
+MAX_CBM_BYTES=40*1024*1024  # measured seasonal cancellation model ~27.7 MiB; bounded by SHA
+def load_sha_checked_model(directory,head,sha):
  p=Path(directory)/(head+'.cbm')
  need(p.is_file() and not p.is_symlink() and 0<p.stat().st_size<MAX_CBM_BYTES,
   'model file not present/too large '+head)
