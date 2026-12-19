@@ -8,3 +8,5 @@ Next after coverage: inspect exact source schema and measured missingness, valid
 
 ## Real acquisition checkpoint
 Run 50301013545 successfully retrieved April BTS and reached the IEM endpoint, then failed closed on the actual header `fx_valid_end` (public field guide describes `fx_end_valid`). The parser now explicitly accepts exactly one of these known field names, normalizes it, and tests the observed schema. This is a source schema mismatch, not a data leakage waiver. Coverage remains pending until rerun.
+
+Run 50433523095 failed on HTTP RemoteDisconnected (remote closed without response), after successful BTS download. Bounded retries added for transient connection/HTTP errors (three attempts, 5/10 second backoff or bounded Retry-After). Permanent HTTP and schema errors remain fail-closed. This does not establish weather coverage. Previous measured strict coverage was 0/14,764. A successful network retrieval is not a useful model feature until forecast interval semantics are qualified.

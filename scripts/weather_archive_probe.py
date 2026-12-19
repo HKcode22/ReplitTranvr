@@ -8,6 +8,9 @@ import json
 import re
 import urllib.parse
 import urllib.request
+import urllib.error
+import http.client
+import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -85,13 +88,30 @@ def select_forecast(groups,scheduled):
     return {"wind_kt":wind,"visibility_miles":visibility,"issued_utc":issued.isoformat(),
             "product_id":r["product_id"],"archive_only":True},"MATCHED_ARCHIVE_PROXY"
 
+def retrieve(req, opener=urllib.request.urlopen, sleeper=time.sleep):
+    # At most three requests; never retry a permanent HTTP/client/schema error.
+    for attempt in range(3):
+        try:
+            with opener(req,timeout=60) as response:
+                data=response.read(MAX_BYTES+1)
+            if len(data)>MAX_BYTES:raise ValueError("TAF size limit exceeded")
+            return data
+        except urllib.error.HTTPError as exc:
+            if exc.code not in (408,429,500,502,503,504) or attempt==2:raise
+            # Respect explicit Retry-After. Do not exceed the probe's bounded wait.
+            header=exc.headers.get("Retry-After") if exc.headers else None
+            if header is not None and (not header.isdigit() or int(header)>30):raise
+            delay=max(5*(attempt+1),int(header or 0))
+        except (urllib.error.URLError,http.client.RemoteDisconnected,TimeoutError,ConnectionError):
+            if attempt==2:raise
+            delay=5*(attempt+1)
+        sleeper(delay)
+
 def fetch(station,out):
     params={"station":station[1:],"sts":START,"ets":END,"fmt":"csv","tz":"UTC"}
     url="https://mesonet.agron.iastate.edu/cgi-bin/request/taf.py?"+urllib.parse.urlencode(params)
     req=urllib.request.Request(url,headers={"User-Agent":"Travnr historical research coverage check"})
-    with urllib.request.urlopen(req,timeout=60) as response:
-        data=response.read(MAX_BYTES+1)
-    if len(data)>MAX_BYTES:raise ValueError("TAF size limit exceeded")
+    data=retrieve(req)
     groups,errors=parse_archive(data,station)
     if not groups:raise ValueError("No valid TAF issuance groups for "+station)
     dest=out/(station+".csv");dest.write_bytes(data)

@@ -51,7 +51,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I004 | VERIFIED | Separate target code and real run 50272965698 completed; report BTS_2024_2026_SEPARATE_TARGETS.md. | C004 T004 |
 | I005 | VERIFIED | Permanent source inventory, model hashes, beginner guide and install helper; does not establish durable raw data storage. | F007 C008 |
 | I006 | VERIFIED | Portable sparse logistic JSON, real Python-to-Node synthetic parity passed 50300751124; not promoted, actual serving acceptance open. | F011 C003 |
-| I007 | IN_PROGRESS | Actual archive 50301369309 acquired 3 stations; zero of 14764 strict joins; diagnose intervals, no weather inputs. | H005 C005 |
+| I007 | IN_PROGRESS | Actual archive 50301369309: zero of 14764 strict joins; diagnostic 50433523095 remote disconnect, bounded retry repair pending verification. | H005 C005 |
 | I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
 
 | I009 | VERIFIED | Synthetic decision lab, competitive stop/pivot protocol, and HTTP/fixture CI 50300519425 passed; agency benefit not measured. | F009 C007 T008 |
@@ -71,7 +71,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | T002 | VERIFIED | Source QA and postflight-feature invariance regression passed 50225391827. | I002 C002 |
 | T003 | VERIFIED | Real 50224640333 704018 fit, 83307 calibration, 90629 comparison, 122046 held out; model performance is development-only. | I003 C003 |
 | T004 | VERIFIED | Separate target fixture tests and empirical run 50272965698 succeeded; rare event threshold weak. | I004 C004 |
-| T005 | IN_PROGRESS | Real archive acquisition passed 50301369309, zero matches; interval semantics not qualified. | I007 C005 |
+| T005 | IN_PROGRESS | Real archive acquisition 50301369309 zero matches; diagnostic remote disconnect, retry fixture added; interval semantics remain unqualified. | I007 C005 |
 | T006 | BLOCKED | Paired prospective lead-time, advisor effort, policy correctness and action acceptance require permitted customer shadow data. | F008 C007 |
 | T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
 

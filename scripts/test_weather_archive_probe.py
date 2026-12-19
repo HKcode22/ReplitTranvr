@@ -1,8 +1,20 @@
 import unittest
+import io
+import http.client
+from unittest.mock import Mock
 from datetime import datetime,timezone
-from weather_archive_probe import local_schedule_utc,select_forecast,parse_utc,parse_archive
+from weather_archive_probe import local_schedule_utc,select_forecast,parse_utc,parse_archive,retrieve
 
 class WeatherTests(unittest.TestCase):
+    def test_bounded_retry_for_observed_remote_disconnect(self):
+        opener=Mock(side_effect=[http.client.RemoteDisconnected("closed"),io.BytesIO(b"data")])
+        sleeper=Mock()
+        self.assertEqual(retrieve("request",opener,sleeper),b"data")
+        self.assertEqual(opener.call_count,2)
+        sleeper.assert_called_once_with(5)
+        opener=Mock(side_effect=http.client.RemoteDisconnected("closed"))
+        with self.assertRaises(http.client.RemoteDisconnected):retrieve("request",opener,Mock())
+        self.assertEqual(opener.call_count,3)
     def test_zone_conversion_and_dst(self):
         self.assertEqual(local_schedule_utc("2026-04-01","1800","STL").isoformat(),"2026-04-01T23:00:00+00:00")
         self.assertIsNone(local_schedule_utc("2026-11-01","0130","STL"))
