@@ -53,7 +53,7 @@ const [root,f,r]=process.argv.slice(2);
 const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("SOURCE_TEST_FIXTURE_DRIFT");return s.replace(a,b)};
 let fixture=readFileSync(join(root,f),"utf8");
 fixture=replace(fixture,'name: Validate native PRE publication readiness BEFORE SOURCE','name: Validate native PRE publication readiness before PRE work (NONPAID)');
-fixture=replace(fixture,'expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);','expect(paid).toBeGreaterThan(lane);expect(readiness).toBeGreaterThan(paid);');
+fixture=replace(fixture,'expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);expect(cleanup).toBeGreaterThan(paid);','expect(paid).toBeGreaterThan(0);expect(dependencies).toBeGreaterThan(paid);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(cleanup).toBeGreaterThan(readiness);');
 let routing=readFileSync(join(root,r),"utf8");
 routing=replace(routing,`  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
   expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');`,
@@ -62,6 +62,7 @@ routing=replace(routing,`  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIM
 routing=replace(routing,'Validate native PRE publication readiness BEFORE SOURCE','Validate native PRE publication readiness before PRE work (NONPAID)');
 const old='  expect(ready).toBeLessThan(b.indexOf("Authenticate real private PG16 signed index"));';
 routing=replace(routing,old,'  expect(ready).toBeGreaterThan(b.indexOf("Authenticate real private PG16 signed index"));');
+routing=replace(routing,'  const step=b.slice(ready,b.indexOf("Authenticate real private PG16 signed index"));','  const step=b.slice(ready,b.indexOf("\\n      - name:",ready));');
 writeFileSync(join(root,f),fixture);writeFileSync(join(root,r),routing);
 UV022_SOURCE_TESTS
   git -C "$DEST" add -- "$S" "$W" "$F" "$R"
