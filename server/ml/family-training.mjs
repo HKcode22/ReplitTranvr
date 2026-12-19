@@ -56,6 +56,30 @@ function reportTarget(train,development,weights){
   model:observed,trainOnlyConstant:constant,
   brierLiftVersusTrainConstant:constant.brier-observed.brier};
 }
+// Single intercept correction, fitted exclusively on an independent later
+// calibration month. It changes no feature slope or ranking and cannot tune
+// to the development comparison month or sealed holdout.
+export function independentInterceptShift(weights,calibration){
+ if(!Array.isArray(weights)||weights.length!==8192||!Array.isArray(calibration)||calibration.length<10)
+  throw Error('Missing independent calibration population');
+ const positive=calibration.reduce((sum,r)=>sum+r.label,0);
+ if(positive===0||positive===calibration.length)throw Error('Calibration requires both observed classes');
+ const logits=calibration.map(r=>{
+  const p=Math.max(1e-12,Math.min(1-1e-12,probability(weights,r.tokens)));
+  return Math.log(p/(1-p));
+ });
+ const target=positive/calibration.length;
+ let lo=-20,hi=20;
+ for(let k=0;k<64;k++){
+  const shift=(lo+hi)/2;
+  let mean=0;
+  for(const logit of logits)mean+=1/(1+Math.exp(-Math.max(-30,Math.min(30,logit+shift))));
+  mean/=logits.length;
+  if(mean<target)lo=shift;else hi=shift;
+ }
+ return {interceptShift:(lo+hi)/2,calibrationRows:calibration.length,
+  calibrationPositives:positive,method:'CALIBRATION_ONLY_INTERCEPT_FEB_NOT_MARCH'};
+}
 function countSupport(train){
  const support={carrier:{},origin:{},dest:{},route:{}};
  for(const r of train){
@@ -87,7 +111,7 @@ function dailyReview(dev,weights){
   precision:reviewed?caught/reviewed:null,
   rule:'Fixed top ceil(10% of eligible rows) PER CALENDAR DATE; no threshold tuning'};
 }
-export function trainFamilyResearch(rows,{trainThrough,validationThrough,epochs=4}={}){
+export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibrationStart=null,epochs=4}={}){
  if(!Array.isArray(rows)||rows.length<100||!Number.isInteger(epochs)||epochs<1||epochs>8)
   throw Error('Insufficient rows or invalid bounded epoch count');
  if(!trainThrough||!validationThrough||trainThrough>=validationThrough)
@@ -102,10 +126,19 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,epochs=
   else if(split==='validation')parts.validation.push(row);
   else parts.sealed.push(row);
  }
+ if(calibrationStart!==null){
+  if(typeof calibrationStart!=='string'||!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(calibrationStart)||
+     calibrationStart<=boundaries.trainStart||calibrationStart>trainThrough)
+   throw Error('Calibration must start inside predeclared training interval');
+  parts.calibration=parts.train.filter(r=>r.flightDate>=calibrationStart);
+  parts.train=parts.train.filter(r=>r.flightDate<calibrationStart);
+  if(parts.calibration.length<50||parts.train.length<50)
+   throw Error('Independent train/calibration cohorts too small');
+ }
  const fitted={},metrics={},excluded={};
  for(const name of FAMILY_NAMES){
   const eligible={};
-  for(const part of ['train','validation']){
+  for(const part of calibrationStart!==null?['train','calibration','validation']:['train','validation']){
    eligible[part]=parts[part].flatMap(row=>{
     const y=familyLabel(row,name);
     return y===null?[]:[{tokens:row.tokens,label:y,
@@ -113,14 +146,20 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,epochs=
    });
   }
   excluded[name]={train:parts.train.length-eligible.train.length,
-    validation:parts.validation.length-eligible.validation.length};
+    validation:parts.validation.length-eligible.validation.length,
+    ...(calibrationStart!==null?{calibration:parts.calibration.length-eligible.calibration.length}:{})};
   if(eligible.train.length<25||eligible.validation.length<10||
      !eligible.train.some(r=>r.label===1)||!eligible.train.some(r=>r.label===0)||
      !eligible.validation.some(r=>r.label===1)||!eligible.validation.some(r=>r.label===0))
     throw Error('Both classes and adequate rows required for '+name+'; no synthetic negatives');
   const weights=fit(eligible.train,{epochs});
+  const uncalibrated=calibrationStart!==null?evaluate(eligible.validation,weights):null;
+  const cal=calibrationStart!==null?independentInterceptShift(weights,eligible.calibration):null;
+  if(cal)weights[0]+=cal.interceptShift;
   fitted[name]={weights};
-  metrics[name]=reportTarget(eligible.train,eligible.validation,weights);
+  metrics[name]={...reportTarget(eligible.train,eligible.validation,weights),
+   ...(cal?{calibration:cal,uncalibratedMarch:{brier:uncalibrated.brier,
+      logLoss:uncalibrated.logLoss,rocAuc:uncalibrated.rocAuc}}:{})};
  }
  const directDev=parts.validation.flatMap(row=>{
   const y=familyLabel(row,'material_60');
@@ -130,16 +169,18 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,epochs=
  const model={
   schema:FAMILY_SCHEMA,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',
   task:'Six fitted heads across THREE outcome families: cancellation, conditional operated severity ≥15/30/60/120, direct material cancellation-or-operated-≥60',
-  inputContract:TOKENS,trainThrough,validationThrough,
+  inputContract:TOKENS,trainThrough,validationThrough,calibrationStart,
   timing:'Retrospective BTS schedules only; not authenticated T-24/T-6/T-90 source snapshots',
-  trainRows:parts.train.length,developmentRows:parts.validation.length,
+  trainRows:parts.train.length,calibrationRows:parts.calibration?.length||0,
+  developmentRows:parts.validation.length,
   holdoutRows:parts.sealed.length,holdoutEvaluated:false,sourceReceiptProven:false,
   support:countSupport(parts.train),minimumSupport:MIN_SUPPORT,
   fitted,decisionReady:false,customerReady:false,asOfHorizonQualified:false
  };
  const report={schema:'travnr-pilot-multitarget-research-report-v1',
   status:model.status,source:'Official BTS historical scheduled flight fields',
-  boundaries,cohort:{train:parts.train.length,comparison:parts.validation.length,
+  boundaries,cohort:{train:parts.train.length,calibration:parts.calibration?.length||0,
+   calibrationStart,comparison:parts.validation.length,
     holdout:{rows:parts.sealed.length,outcomes:'SEALED'},
     selectedCompositeEligiblePopulation:true},
   targets:metrics,excludedUnknownOrIneligible:excluded,
@@ -149,7 +190,8 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,epochs=
    'No approval to promote or serve these newly trained heads',
    'Development comparison is neither independent future test nor calibration guarantee',
    'Original BTS composite-eligible cohort may omit other cancellation population',
-   'Thresholds are uncalibrated logistic research estimates; quantile regression weights are not exported']};
+   'Intercept-only calibration uses February rows when configured; March comparison not used to select the correction',
+   'No independent prospective calibration or quantile regression weights have been exported']};
  return {model,report};
 }
 export function scoreFamilyResearch(model,tokens){

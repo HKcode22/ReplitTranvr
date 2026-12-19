@@ -38,6 +38,7 @@ jobs:
             --out pilot-artifacts/family-research \
             --sample 0.25 --max-rows 120000 \
             --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
             pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
             pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
             > pilot-artifacts-family-summary.json
@@ -48,7 +49,8 @@ jobs:
             const m=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/family-models.json","utf8"));
             if(r.cohort.holdout.outcomes!=="SEALED"||m.holdoutEvaluated!==false ||
                Object.keys(r.targets).length!==6 || Object.keys(m.fitted).length!==6 ||
-               !r.cohort.train||!r.cohort.comparison||m.customerReady!==false)process.exit(1);
+               !r.cohort.train||!r.cohort.calibration||!r.cohort.comparison||
+               m.calibrationStart!=="2024-02-01"||m.customerReady!==false)process.exit(1);
             for(const [key,v] of Object.entries(r.targets)) {
               if(!(v.trainedOn>0&&v.comparedOn>0&&Number.isFinite(v.model.brier)
                 &&Number.isFinite(v.trainOnlyConstant.brier)))process.exit(2);
@@ -71,7 +73,7 @@ jobs:
           {
             echo '## Four-month real BTS model training (research only)'
             echo 'Six heads: cancellation; operated >=15/30/60/120; direct cancellation OR operated >=60.'
-            echo 'Fit Jan-Feb 2024, development comparison March 2024; April 2024 outcomes are SEALED.'
+            echo 'Fit January 2024, calibrate intercept on February, compare March 2024; April 2024 outcomes are SEALED.'
             echo 'No live T-minus source receipts, no model promotion, no secrets, no published app.'
             echo '### Actual experiment metrics and declared 10% per-day review budget'
             cat pilot-artifacts-family-summary.json

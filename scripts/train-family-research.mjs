@@ -5,20 +5,21 @@ import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {loadPublicCsv} from '../server/ml/model.mjs';
 import {trainFamilyResearch,scoreFamilyResearch} from '../server/ml/family-training.mjs';
-const args=process.argv.slice(2);let out='',cap=120000,sample=.28,trainThrough='',validationThrough='';const files=[];
+const args=process.argv.slice(2);let out='',cap=120000,sample=.28,trainThrough='',validationThrough='',calibrationStart=null;const files=[];
 for(let i=0;i<args.length;i++){
  const s=args[i];if(s==='--out')out=args[++i];
  else if(s==='--max-rows')cap=Number(args[++i]);
  else if(s==='--sample')sample=Number(args[++i]);
  else if(s==='--train-through')trainThrough=args[++i];
  else if(s==='--validation-through')validationThrough=args[++i];
+ else if(s==='--calibration-start')calibrationStart=args[++i];
  else if(s.startsWith('-'))throw Error('Unknown option '+s);else files.push(s);
 }
 if(!out||files.length<3||!Number.isInteger(cap)||cap<1000||cap>400000||
  !(sample>0&&sample<=1)||!trainThrough||!validationThrough)
  throw Error('Usage: node scripts/train-family-research.mjs --out DIR --sample 0.28 --max-rows 120000 --train-through YYYY-MM-DD --validation-through YYYY-MM-DD bts_YYYY_MM.csv...');
 const loaded=await loadPublicCsv(files,{sampleFraction:sample,maxRows:cap});
-const {model,report}=trainFamilyResearch(loaded.rows,{trainThrough,validationThrough});
+const {model,report}=trainFamilyResearch(loaded.rows,{trainThrough,validationThrough,calibrationStart});
 mkdirSync(out,{recursive:true});
 const mod=JSON.stringify(model)+'\n';
 const rep=JSON.stringify({...report,sourceAudit:loaded.audit,
@@ -35,7 +36,7 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
  model:resolve(out,'family-models.json'),modelSha256:sha(mod),
  report:resolve(out,'family-report.json'),reportSha256:sha(rep),
  sourceFileCount:files.length,sourceRows:loaded.audit.parsed,
- cohort:report.cohort,metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
+ cohort:report.cohort,calibration:calibrationStart?'INDEPENDENT_FEB_INTERCEPT_ONLY':'NONE',metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
   brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,auc:v.model.rocAuc,ap:v.model.averagePrecision
  }])),materialBudget:report.directMaterialDailyReviewBudget,
  exampleSchedule:{status:score.status},

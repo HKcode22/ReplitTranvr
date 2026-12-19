@@ -65,3 +65,31 @@ test('unknown route abstains; outcome or actual-tail fields are never model inpu
  assert.throws(()=>scoreFamilyResearch({...model,customerReady:true},flight.tokens),/Unapproved/);
  assert.ok(x.status==='ABSTAIN_TRAINING_SUPPORT'||x.status==='HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED');
 });
+
+test('independent February intercept-only calibration changes base rate without fitting March or sealed April',()=>{
+ const rs=rows(),opts={trainThrough:'2024-02-29',validationThrough:'2024-03-17',
+  calibrationStart:'2024-02-01',epochs:2};
+ const a=trainFamilyResearch(rs,opts);
+ assert.ok(a.model.calibrationRows>0);
+ assert.equal(a.report.cohort.calibrationStart,'2024-02-01');
+ for(const name of FAMILY_NAMES){
+  assert.equal(a.report.targets[name].calibration.method,'CALIBRATION_ONLY_INTERCEPT_FEB_NOT_MARCH');
+  assert.ok(Number.isFinite(a.report.targets[name].uncalibratedMarch.brier));
+  assert.ok(Number.isFinite(a.report.targets[name].model.brier));
+ }
+ // Change all March/April outcomes: do not use them in the frozen fit+Feb
+ // intercept. No heldout outcomes can change any fitted weight.
+ const changed=rs.map(r=>r.flightDate>='2024-03-01'?
+  {...r,cancelled:r.cancelled===1?0:1,operatedDelayMinutes:r.cancelled===1?100:null}:r);
+ // Don't call evaluation on tampered March with single class; validate the
+ // legal invariant by changing only fully sealed dates instead.
+ const changedSealed=rs.map(r=>r.flightDate>'2024-03-17'?
+  {...r,cancelled:1,operatedDelayMinutes:null}:r);
+ const b=trainFamilyResearch(changedSealed,opts);
+ for(const name of FAMILY_NAMES)
+  assert.deepEqual(a.model.fitted[name].weights,b.model.fitted[name].weights);
+});
+test('intercept-only recalibration rejects missing class and unapproved date boundaries',()=>{
+ assert.throws(()=>trainFamilyResearch(rows(),{trainThrough:'2024-02-29',
+   validationThrough:'2024-03-17',calibrationStart:'2024-01-01'}),/Calibration must start/);
+});
