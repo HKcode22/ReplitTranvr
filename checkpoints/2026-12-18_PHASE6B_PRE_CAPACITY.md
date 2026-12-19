@@ -1,0 +1,9 @@
+# December 18 Pacific — native PRE capacity and independent enrollment
+
+Baseline cac6f9b8d2ade44614ae544e0d68a8079fa36e8d: [50447503490](https://github.com/HKcode22/ReplitTranvr/actions/runs/50447503490) all four jobs passed (155657838995, 155657839034, 155657839072, 155657839105). This verifies the prior native configuration subtraction and POST regression repair, not live adoption.
+
+Phase 5B S008/S019/S024, Phase 6B §1 and C+D: a known member-local proof hold before claim formerly terminated the entire original native microburst even when two independently verified claims filled its admitted capacity. The exact staged existing native microburst now uses remaining already approved ticks when the existing preflight-only predicate is true. It retains aggregate HOLD and does not continue an unknown write, a duplicate task, or a partial/zero claim. Tests exercise five verified peers, stopped unknown writes and truthful non-success. No new burst capacity or changed scientific clocks.
+
+PREPARE: a two-day four-read wake previously revisited a known missing day, limiting how many valid distinct shards on its independent peer could be enrolled. Reuse the same four reads; mark only positively observed held/exhausted days within this wake. A genuine transport failure remains a hold, and next wake reads fresh scope. Regression: one missing day and three distinct signed shards all reached within the existing bound, with authenticated four members and preserved held-day count. Synthetic signed fixture, not actual yield.
+
+Follow [remaining work](2026-12-18_PHASE6B_REMAINING_WORK.md). Actual native PRE/Packet B, POST, authentic source and physical target commissioning and production adoption remain open. New CI pending. No main, pilot, production database or paid collection changes; no new configuration.

@@ -165,9 +165,13 @@ if [ "$#" -eq 2 ] && [ "$1" = "--connect-scheduled-pre" ]; then
   DEST=$(cd "$2" && pwd -P)
   T=server/lib/disruption/phase5CdGithubBoundedPreTick_v39.ts
   S=scripts/v39_phase6_private_current_later_pre_schedule_v39.ts
+  B=server/lib/disruption/phase5CdGithubBoundedStage14Microburst_v39.ts
+  R=tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts
   test -f "$DEST/server/collection/pre-queue.mjs"
   test "$(git -C "$DEST" hash-object "$T")" = 73ad8ffa77aadc75be949dd4f8a566f52265831c
   test "$(git -C "$DEST" hash-object "$S")" = 6ffafac995c5a25bfbb25ad3929123df583c4850
+  test "$(git -C "$DEST" hash-object "$B")" = 914404eb69b5078736683cde1dae13483b901ca3
+  test "$(git -C "$DEST" hash-object "$R")" = a6642a869c81c4623a6070d260d59206b501c4f2
   node --input-type=module - "$DEST" <<'UV022_CONNECT_SCHEDULED_PRE'
 import {readFileSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
@@ -178,9 +182,53 @@ for(const [path,a,b] of patches){
  if(s.split(a).length!==2)throw Error("EXACT_SCHEDULED_PRE_INTEGRATION_DRIFT");
  files.set(path,s.replace(a,b));
 }
+const burstPath="server/lib/disruption/phase5CdGithubBoundedStage14Microburst_v39.ts";
+const burstTest="tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts";
+const edit=(path,a,b)=>{
+ const src=files.get(path)??readFileSync(join(root,path),"utf8");
+ if(src.split(a).length!==2)throw Error("EXACT_NATIVE_PRE_BURST_DRIFT");
+ files.set(path,src.replace(a,b));
+};
+edit(burstPath,'import type {\n P5CdTickReport,P5CdTickRecord','import {isIndependentPreflightOnlyHold} from "../../collection/pre-queue.mjs";\nimport type {\n P5CdTickReport,P5CdTickRecord');
+edit(burstPath,' * Phase6 burst approval; stop on HOLD/unknown-commit without a retry.',' * Phase6 burst approval; stop on unknown commit without retry. A local\n * preclaim proof hold does not veto another fully verified two-task tick.');
+edit(burstPath,'    x.verified>x.claimed||','    x.verified>x.claimed||\n    (x.preflightHeld!==undefined&&(!Number.isSafeInteger(x.preflightHeld)||x.preflightHeld<0||x.preflightHeld>96||\n     (x.preflightHeld>0&&x.status!=="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY")))||');
+edit(burstPath,' * original writer + fresh post-commit readback. Returning HOLD or throwing\n * immediately prevents any new invocation. Do not retry UNKNOWN commits.',' * original writer + fresh post-commit readback. Unknown writes or shared\n * HOLD stop immediately. Only a positively known preclaim member hold\n * with two independently verified peers permits another original tick.');
+edit(burstPath,'   stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";\n   break;','   // The native current roster tick excluded the exact unsigned members\n   // before any claim. Full verified capacity means other due members\n   // may remain. Reuse the next already-approved tick; do not replay\n   // either the held member or a verified task. Keep the aggregate HOLD.\n   if(!isIndependentPreflightOnlyHold(report)){\n    stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";\n    break;\n   }');
+const ts=readFileSync(join(root,burstTest),"utf8");
+files.set(burstTest,ts+`
+describe("UV022 S019/S024 native independent preflight holds",()=>{
+ it("uses remaining approved capacity without erasing a known held member",async()=>{
+  const e={...env(),P5_CD_GH_BURST_TICKS:"4",P5_CD_GH_BURST_APPROVED:"1"};
+  let n=0;
+  const x=await runP5CdGithubStage14Microburst(e,async()=>{
+   n++;
+   return n===1?tick(["1","2"],"VERIFIED_ON_TIME",{status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",preflightHeld:1}):
+    n===2?tick(["3","4"]):tick(["5"]);
+  });
+  expect(n).toBe(3);expect(x.verified).toBe(5);
+  expect(x.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
+  expect(x.stoppedFor).toBe("SIGNED_ROSTER_DRAINED");
+ });
+ it("does not spin on a zero/partial claim or continue an unknown write",async()=>{
+  const e={...env(),P5_CD_GH_BURST_TICKS:"4",P5_CD_GH_BURST_APPROVED:"1"};
+  for(const bad of [
+   tick([],"VERIFIED_ON_TIME",{status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",preflightHeld:1}),
+   tick(["1"],"VERIFIED_ON_TIME",{status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",preflightHeld:1}),
+   tick(["1","2"],"WRITE_STARTED_UNKNOWN_NO_AUTORETRY",{preflightHeld:1})
+  ]){
+   let n=0;const x=await runP5CdGithubStage14Microburst(e,async()=>{n++;return bad;});
+   expect(n).toBe(1);expect(x.status).toBe("HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY");
+  }
+ });
+ it("cannot advertise a clean tick with held proof",async()=>{
+  const e=env();
+  await expect(runP5CdGithubStage14Microburst(e,async()=>tick(["1"],"VERIFIED_ON_TIME",{preflightHeld:1}))).rejects.toThrow("UNCERTIFIED_OR_EXCESS_SINGLE_TICK_RESULT");
+ });
+});
+`);
 for(const [path,s] of files)writeFileSync(join(root,path),s);
 UV022_CONNECT_SCHEDULED_PRE
-  git -C "$DEST" add -- "$T" "$S"
+  git -C "$DEST" add -- "$T" "$S" "$B" "$R"
   printf '%s\n' "EXISTING_SCHEDULED_PRE_MEMBER_PROOF_ISOLATION_CONNECTED_NO_GO"
   exit 0
 fi

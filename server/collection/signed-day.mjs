@@ -576,8 +576,8 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   need(!automatic||(stable.runDayIndex===undefined&&stable.shardIndex===undefined&&["ENROLLMENT","PRE_EXECUTION"].includes(stable.selectionPurpose)),"CALENDAR_INPUT_SCOPE");
   let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map(),memberCursors=new Map();
   return Object.freeze({
-   async readReviewedEntries({limit,signal}){
-    need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running,"LATER_INPUT_SCOPE");
+   async readReviewedEntries({limit,signal,exhaustedDays=[]}){
+    need(int(limit,1,384)&&typeof signal?.aborted==="boolean"&&!running&&Array.isArray(exhaustedDays)&&exhaustedDays.length<=2&&exhaustedDays.every(d=>int(d,1,31))&&(!exhaustedDays.length||automatic&&stable.selectionPurpose==="ENROLLMENT"),"LATER_INPUT_SCOPE");
     allowed.clear();lastSelection=null;if(signal.aborted)return [];
     running=true;
     try{
@@ -586,7 +586,12 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       const now=await laterCalendarClock(pool,stable.trust),allDays=activeLaterDays(calendar,now),days=allDays.slice(0,maxActiveDays);
       activeDays=days.length;deferredDays=allDays.length-days.length;
       if(!days.length||signal.aborted){lastSelection=Object.freeze({status:signal.aborted?"LATER_SELECTION_STOPPED":"NO_ACTIVE_LATER_CALENDAR_DAY",activeDays:days.length});return [];}
-      const prior=days.findIndex(x=>x.day===previousDay),day=days[(prior+1)%days.length].day;
+      // A bounded enrollment wake can finish one day's available shards
+      // before the other. Do not spend another of its four reads revisiting
+      // that positively observed empty/held/exhausted day.
+      const remaining=days.filter(x=>!exhaustedDays.includes(x.day));
+      if(!remaining.length){lastSelection=Object.freeze({status:"ENROLLMENT_SELECTED_DAYS_EXHAUSTED",activeDays:0,deferredDays});return [];}
+      const prior=remaining.findIndex(x=>x.day===previousDay),day=remaining[(prior+1)%remaining.length].day;
       // A failed restricted roster read must not consume this active
       // calendar day. Rotate only on a completed, noncancelled scan;
       // an authentic missing/held day still yields to independent peers.
@@ -647,11 +652,11 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
     allowed.clear();last=null;if(signal.aborted)return [];
     running=true;
     try{
-     const entries=new Map(),pages=new Set(),shards=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map();
+     const entries=new Map(),pages=new Set(),shards=new Set(),days=new Set(),heldDays=new Set(),dayCounts=new Map(),exhausted=new Set();
      let successful=0,rejected=0,elapsedOrExpired=0,deferredDays=0,lastPage=null,readFailed=false;
      for(let i=0;i<4&&entries.size<limit&&!signal.aborted;i++){
       let selected,failed=false;
-      try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal});}
+      try{selected=await reader.readReviewedEntries({limit:Math.min(96,limit-entries.size),signal,exhaustedDays:[...exhausted]});}
       catch{failed=true;selected=[];}
       if(signal.aborted)break;
       const page=reader.selectionSummary();
@@ -664,7 +669,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       deferredDays=Math.max(deferredDays,page.deferredDays??0);
       // A repeated unavailable/empty day is not a reason to skip the next
       // independent shard on the other day. Spend no more than four reads.
-      if(pages.has(key)){if(page.activeDays<=1)break;continue;}
+      if(pages.has(key)){exhausted.add(page.runDayIndex);if(exhausted.size>=page.activeDays)break;continue;}
       pages.add(key);days.add(page.runDayIndex);
       if(page.shardIndex!==null)shards.add(key);
       if(failed)heldDays.add(page.runDayIndex);else successful++;
@@ -680,7 +685,12 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
        if(previous===undefined)entries.set(e.packetSha256,e);
        allowed.set(e.packetSha256,previous===undefined?a.validUntilMs:Math.min(previous,a.validUntilMs));
       }
-      if(page.activeDays<=1&&(page.deferredShards??0)===0)break;
+      const count=dayCounts.get(page.runDayIndex);
+      // A known missing/held day or all its distinct signed shards have
+      // been observed. Preserve its hold counters; spend remaining reads
+      // on the independent active day. Next wake starts a fresh census.
+      if(failed||count.observedShards>=count.eligibleShards)exhausted.add(page.runDayIndex);
+      if(exhausted.size>=page.activeDays)break;
      }
      if(signal.aborted){allowed.clear();return [];}
      const counts=[...dayCounts.values()];

@@ -852,3 +852,32 @@ test("I336/T333: no SOURCE continuation after unknown paid status, partial prear
  assert.equal(calls,0);
  assert.equal(s.status,"COLLECTION_STOPPED");
 });
+
+
+test("F026/S008/S019: one short-lived PREPARE wake uses remaining shard reads after a held independent day",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),policy=JSON.parse(calendar.policyBytes);
+ const planned=JSON.parse(calendar.dayPlans[16]);
+ planned.templates=planned.templates.map(t=>({...t,scheduledRequestUtc:iso(T-60000),earliestPlannedCutoffUtc:iso(T+60000),serviceWindowEndUtc:iso(T+21600000+180000)}));
+ calendar.dayPlans[16]=Buffer.from(JSON.stringify(planned));policy.dayPlanSha256s[16].sha256=hash(calendar.dayPlans[16]);calendar.policyBytes=Buffer.from(JSON.stringify(policy));calendar.policySha256=hash(calendar.policyBytes);
+ const index=JSON.parse(s.head.payload_bytes),route=index.entries[1],base=s.packets.find(x=>x.kind==="LATER_PRE_DAY_REGISTRY"),registry=JSON.parse(base.payload_bytes),p0=s.packetsOnly[0];
+ const routes=[...index.entries],packets=[...s.packets];
+ for(const [shard,letter] of [[3,"6"],[4,"9"]]){
+  const orig=JSON.parse(p0.payload_bytes),prePermit={...orig.prePermit,flightInstanceId:"leg:p5v1:"+H(letter)};
+  const bytes=Buffer.from(JSON.stringify({...orig,prePermit})),path="data-collection/phase5/frozen/enroll_member_"+letter+".json";
+  const entry={...registry.entries[0],filePath:path,expectedFlightInstanceId:prePermit.flightInstanceId,expectedPacketSha256:hash(bytes)};
+  const raw=Buffer.from(JSON.stringify({...registry,shardIndex:shard,entries:[entry]})),rpath="data-collection/phase5/frozen/enroll_shard_"+shard+".json";
+  routes.push({...route,shardIndex:shard,filePath:rpath,fileSha256:hash(raw)});
+  packets.push({...base,shard_index:shard,logical_path:rpath,payload_bytes:raw,content_sha256:hash(raw)},{...p0,shard_index:shard,logical_path:path,payload_bytes:bytes,content_sha256:hash(bytes)});
+ }
+ const f=fixture({head:row(1,null,routes),packets}),days=[];
+ const pool={connect:async()=>{const c=await f.pool.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.includes("ORDER BY revision DESC")){days.push(args[0]);if(args[0]===17)return {rowCount:0,rows:[]};}
+  return c.query(sql,args);
+ }}}};
+ const input=createStoredProductionEnrollmentInput({pool,trust,scope:s.scope,calendar});
+ const entries=await input.readReviewedEntries({limit:384,signal:new AbortController().signal});
+ assert.deepEqual(days,[17,18,18,18]);
+ assert.equal(entries.length,4);assert.equal(input.selectionSummary().selectedShards,3);
+ assert.equal(input.selectionSummary().unavailableDays,1);assert.equal(input.selectionSummary().deferredShards,0);
+ for(const e of entries)assert.equal((await input.authenticatePacket({...e,scope:s.scope})).authenticated,true);
+});
