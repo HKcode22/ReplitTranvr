@@ -47,12 +47,33 @@ jobs:
         run: python3 scripts/download_bts.py --year 2023 --months 2 5 8 11 --out pilot-data
       - name: Obtain original identical 2024 sample; April never exported or scored
         run: python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+      - name: Recreate exact deterministic 2024 Node reference weights; archived original artifact contains report but not Node JSON
+        run: |
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out pilot-artifacts/replayed-js \
+            --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --feature-variant BASELINE_9 --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/replayed-js-summary.json
+          node --input-type=commonjs - <<'NODE'
+          const fs=require('node:fs');
+          const a=JSON.parse(fs.readFileSync('pilot-artifacts/original/js-summary.json'));
+          const b=JSON.parse(fs.readFileSync('pilot-artifacts/replayed-js-summary.json'));
+          if(a.modelSha256!==b.modelSha256 ||
+             JSON.stringify(a.sourceAudit)!==JSON.stringify(b.sourceAudit) ||
+             JSON.stringify(a.cohort)!==JSON.stringify(b.cohort))
+            throw Error('Cannot rederive exact published original 2024 training cohort and weights');
+          console.log('ORIGINAL_2024_BASELINE_MODEL_SHA_RECONSTRUCTED_EXACTLY');
+          NODE
       - name: Apply original BTS cleaner, preserve 2024 Jan/Feb/March comparison unchanged
         run: |
           node --max-old-space-size=6144 scripts/export-family-cohort.mjs \
             pilot-artifacts/base-2024 \
-            pilot-artifacts/original/js-reference/family-models.json \
-            pilot-artifacts/original/js-summary.json \
+            pilot-artifacts/replayed-js/family-models.json \
+            pilot-artifacts/replayed-js-summary.json \
             pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
             pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
             > pilot-artifacts/base-2024-export.json
