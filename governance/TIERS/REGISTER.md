@@ -167,7 +167,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I056 | VERIFIED | Strict model fit/evaluate binary-label and partition Gregorian-date guards passed exact-head pilot CI 50488994322; original model artifacts unchanged. | T051 C003 F006 |
 | I057 | VERIFIED | BTS pre-read and parsed-stream SHA agreement with BOM/quoted sample passed exact-head CI 50489091272; old source experiments still keep original pins. | T052 C002 F007 |
 | I058 | VERIFIED | Shared normalized nine-token contract for family, smoothed-rate, interactions and portable scoring; exact-head pilot CI 50489508664 PASS. Research only; no model promotion. | T053 C003 F006 |
-| I059 | IN_PROGRESS | Development-only six-head report now compares model vs train-only constant and smoothed carrier-route references on matched monthly flight identities with Brier/logloss, low-support flags and strict outcome/date guards. Exact-head CI pending. | T054 C003 C004 |
+| I059 | IN_PROGRESS | Matched development-only monthly Brier/logloss versus train constant and train-smoothed rate implemented across six heads, low-support and unique-identity guards. Initial CI 50489638964 failed one synthetic test on exact 0.04 floating comparison (136/137 pass); numerical tolerance repaired, exact-head rerun pending. | T054 C003 C004 |
 
 ## Tier T
 
@@ -260,7 +260,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T051 | VERIFIED | Exact-head pilot offline 50488994322 passed unknown training/evaluation labels, bounded fitting and invalid-calendar partition regression. No source-backed model quality claim. | I056 C003 |
 | T052 | VERIFIED | Exact-head CI 50489091272 passed source fingerprint and strict parser regression; source-backed provenance unchanged from prior training. | I057 C002 |
 | T053 | VERIFIED | Exact-head 50489508664 passed cross-model schedule token contract, route/hourbin and injection regressions; no actual as-of parity. | I058 C003 |
-| T054 | IN_PROGRESS | Unit and six-head integration check monthly Brier/logloss against two train-only references, exact member denominators, duplicate/invalid scores and low month support; CI pending. | I059 C003 |
+| T054 | IN_PROGRESS | First exact-head 50489638964: 136/137 tests pass, one incorrect exact IEEE 0.04 assertion; adjusted to documented 1e-12 tolerance, keep test fully specified and wait for new CI. | I059 C003 |
 
 ## Tier C
 

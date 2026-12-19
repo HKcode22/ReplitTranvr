@@ -13,7 +13,8 @@ test('month-matched baseline evaluates all three scores on the identical date/la
  assert.equal(out.cohortRows,4);assert.equal(out.uniqueFlightIdentities,4);
  assert.equal(out.months.length,2);
  assert.deepEqual(out.months.map(m=>m.month),['2024-03','2024-04']);
- assert.equal(out.months[0].candidate.brier,.04);
+ assert.ok(Math.abs(out.months[0].candidate.brier-.04)<1e-12,
+  'Brier is a floating point mean; compare within a declared numerical tolerance');
  assert.equal(out.months[0].trainConstant.brier,.25);
  assert.ok(out.months[0].brierLiftVersusTrainSmoothedRate>0);
  assert.ok(out.months[1].brierLiftVersusTrainConstant<0);
