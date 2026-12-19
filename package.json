@@ -26,6 +26,8 @@
     "booking:review": "node server/booking-server.mjs",
     "preview:check": "node scripts/check-preview.mjs",
     "checkpoint": "node scripts/pilot-checkpoint.mjs",
+    "checkpoint:write": "node scripts/write-pilot-checkpoint.mjs",
+    "checkpoints:verify": "node scripts/verify-pilot-checkpoints.mjs",
     "replit:recover": "bash scripts/recover-pilot-workspace.sh",
     "preview:diagnose": "node scripts/diagnose-preview.mjs",
     "demo:alternate": "bash scripts/start-demo.sh 8800",

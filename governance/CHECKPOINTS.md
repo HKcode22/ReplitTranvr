@@ -1,3 +1,5 @@
+> **Current progress reporting moved:** [Timestamped checkpoints/ folder](../checkpoints/README.md). This 77k-character file is preserved as an older consolidated evidence history; **new engineering progress must create a separate dated Markdown file**. [Actual CI source/run links](ML_CI_EVIDENCE.md).
+
 # Travnr pilot — engineering checkpoints, December 18 Pacific / December 19 UTC
 
 ## READ THIS FIRST — ML research, training, actual CI run links and failure explanations

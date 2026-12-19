@@ -8,6 +8,7 @@ on:
       - 'tests/**'
       - 'examples/**'
       - 'governance/**'
+      - 'checkpoints/**'
       - '.github/workflows/verify.yml'
       - 'README.md'
       - 'AGENTS.md'
@@ -48,6 +49,8 @@ jobs:
           node --check server/ml/target-family-contract.mjs
           node --check scripts/target-family-example.mjs
           node --check scripts/pilot-checkpoint.mjs
+          node --check scripts/write-pilot-checkpoint.mjs
+          node --check scripts/verify-pilot-checkpoints.mjs
           node --check server/ml/rich-features.mjs
           node --check server/ml/feature-engineering.mjs
           node --check server/ml/frozen-admission.mjs
@@ -75,5 +78,6 @@ jobs:
         run: |
           npm run tiers
           npm run checkpoint
+          node scripts/verify-pilot-checkpoints.mjs --require-head
           npm run targets:example
           npm run shadow:audit

@@ -1,0 +1,11 @@
+# Pilot progress checkpoints — chronological append-only log
+
+Each report is timestamped in UTC and America/Los_Angeles and identifies the Git HEAD **before** its checkpoint-containing commit. It separates finished source CI from CI pending at authoring time. This folder belongs **only** to the `pilot` branch.
+
+## Most recent first
+
+- [2026-12-19T12-10-53-082Z-437207e69952.md](2026-12-19T12-10-53-082Z-437207e69952.md)
+
+Existing historical checkpoint ledger: [governance/CHECKPOINTS.md](../governance/CHECKPOINTS.md). Full original training/failed-CI links: [governance/ML_CI_EVIDENCE.md](../governance/ML_CI_EVIDENCE.md).
+
+**Create a new report with every substantive pilot engineering progress commit:** `npm run checkpoint:write -- --summary "Describe implementation" --change "Describe exact tested code change" --ci 50484447159`. Then commit the generated Markdown and index **in the same commit as the actual engineering changes**. The fast CI verifies that the latest substantive commit adds a new report.

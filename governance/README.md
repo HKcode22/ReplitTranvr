@@ -1,3 +1,7 @@
+## PILOT PROGRESS — START HERE
+
+**[NEW timestamped chronological checkpoint folder](../checkpoints/README.md)** contains one UTC/Pacific date-stamped Markdown report per substantive engineering progress commit, exact previous Git SHA, earlier source CI links, actual changed work and remaining pilot governance/ML blockers. Every substantive commit must create a new file via `npm run checkpoint:write` and pass the checkpoint CI gate. The existing large [historical ledger](CHECKPOINTS.md) is preserved as a read-only history, not where future standalone progress reports should accumulate. Actual [GitHub training and failed-workflow log](ML_CI_EVIDENCE.md) remains the immutable evidence index.
+
 ## Current owner divergence recovery
 The local pilot HEAD diverged from GitHub; new commands were absent locally, not in GitHub. The registered model was already listening on 8800. [Guarded local recovery](../docs/LOCAL_DIVERGENCE_RECOVERY.md), [actual C10/C11 checkpoints](CHECKPOINTS.md). Source snapshots remain unqualified without source issue clocks.
 
