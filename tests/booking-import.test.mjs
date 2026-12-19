@@ -31,3 +31,17 @@ test('unsupported and dangerous email formats fail closed',()=>{
  assert.throws(()=>parseBookingEmail(raw.replace('Content-Type: text/plain','Content-Type: text/html'),{secret}),/HTML/);
  assert.throws(()=>parseBookingEmail(raw+'a'.repeat(550000),{secret}),/512/);
 });
+
+test('bounded synthetic ViewTrip-style plain text extracts only verified-looking schedule shapes',()=>{
+ const view=readFileSync(new URL('../examples/itinerary-viewtrip-synthetic.eml',import.meta.url));
+ const result=parseBookingEmail(view,{secret});
+ assert.equal(result.flightCount,1);assert.equal(result.format,'VIEWTRIP_TEXT_STYLE_UNVERIFIED');
+ assert.deepEqual(result.flights.map(f=>[f.carrier,f.flightNumber,f.date,f.origin,f.dest,f.departureLocal,f.arrivalLocal]),
+  [['AA','1234','2026-12-21','STL','BOS','06:15','10:12']]);
+ const data=JSON.stringify(result);
+ assert.ok(!data.includes('FAKE-PNR'));assert.ok(!data.includes('First Last'));assert.ok(!data.includes('@'));
+ const wrong=view.toString().replace('10:12 AM — BOS','10:12 AM — ORD');
+ assert.throws(()=>parseBookingEmail(wrong,{secret}),/airport mismatch/);
+ const wrongDay=view.toString().replace('MON, DEC 21','TUE, DEC 21');
+ assert.throws(()=>parseBookingEmail(wrongDay,{secret}),/weekday/);
+});

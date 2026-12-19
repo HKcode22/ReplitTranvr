@@ -1,0 +1,16 @@
+From: Synthetic Booking Agent <not-real@example.invalid>
+To: Demo <not-real@example.invalid>
+Subject: Synthetic ViewTrip-like itinerary
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+MON, DEC 21, 2026 - St Louis (STL) to Boston (BOS) - Confirmed
+American Airlines (AA) 1234*
+Confirmation Number: FAKE-PNR-DO-NOT-STORE
+DEPART:
+6:15 AM — STL
+ARRIVE:
+10:12 AM — BOS
+PASSENGERS:
+First Last
+Email not-real@example.invalid

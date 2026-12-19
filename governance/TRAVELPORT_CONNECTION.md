@@ -59,3 +59,6 @@ If the partner supplies no real email template or approved inbox before Sunday, 
 
 ## Independently executed Sunday import CI
 See [.github/workflows/booking-sunday.yml](../.github/workflows/booking-sunday.yml): the small job tests the private dashboard, then executes the actual synthetic CLI import twice with an isolated temporary file and random key; asserts one itinerary, two flight legs and absence of test PNR/email tokens. It never contacts Travelport, a real mailbox or an actual traveler. No reason to redownload 34 months of BTS for this proof.
+
+## Second format adapter — synthetic ViewTrip-like text
+A narrow plain-text profile based on the documented ViewTrip presentation now recognizes a full confirmed flight heading, weekday/date, operating carrier code and number, and DEPART/ARRIVE clock + airport, with strict consistency checks. Sample examples/itinerary-viewtrip-synthetic.eml is entirely invented; both the source and fixtures intentionally carry bogus names/PNRs to test their exclusion. It does NOT prove compatibility with TravelPlex's HTML email, a Travelport ViewTrip link, different locale, cancellations or pdf attachments. A redacted authorized real .eml is still required before real partner import.

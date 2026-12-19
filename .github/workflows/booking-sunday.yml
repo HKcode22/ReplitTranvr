@@ -9,6 +9,7 @@ on:
       - 'server/booking-server.mjs'
       - 'scripts/import-booking-email.mjs'
       - 'examples/itinerary-synthetic.eml'
+      - 'examples/itinerary-viewtrip-synthetic.eml'
       - 'tests/booking-import.test.mjs'
       - 'tests/private-dashboard.test.mjs'
 permissions:
