@@ -194,6 +194,14 @@ edit(burstPath,' * Phase6 burst approval; stop on HOLD/unknown-commit without a 
 edit(burstPath,'    x.verified>x.claimed||','    x.verified>x.claimed||\n    (x.preflightHeld!==undefined&&(!Number.isSafeInteger(x.preflightHeld)||x.preflightHeld<0||x.preflightHeld>96||\n     (x.preflightHeld>0&&x.status!=="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY")))||');
 edit(burstPath,' * original writer + fresh post-commit readback. Returning HOLD or throwing\n * immediately prevents any new invocation. Do not retry UNKNOWN commits.',' * original writer + fresh post-commit readback. Unknown writes or shared\n * HOLD stop immediately. Only a positively known preclaim member hold\n * with two independently verified peers permits another original tick.');
 edit(burstPath,'   stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";\n   break;','   // The native current roster tick excluded the exact unsigned members\n   // before any claim. Full verified capacity means other due members\n   // may remain. Reuse the next already-approved tick; do not replay\n   // either the held member or a verified task. Keep the aggregate HOLD.\n   if(!isIndependentPreflightOnlyHold(report)){\n    stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";\n    break;\n   }');
+// C+D/S008/S019: source-aware serialization across the existing four
+// independently authenticated signed PRE shards. It holds NO reader
+// transaction while waiting and never changes the SQL, lease or cutoff.
+const nativeSchedule="scripts/v39_phase6_private_current_later_pre_schedule_v39.ts";
+edit(nativeSchedule,'import {Client,Pool} from "pg";','import {Client,Pool} from "pg";\\nimport {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";'.replace('\\n','\n'));
+edit(nativeSchedule,' const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));',' const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));\\n const originalWaves=createOriginalWaveCoordinator();'.replace('\\n','\n'));
+edit(nativeSchedule,'       const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,','       const z=await originalWaves.withSourceOriginals([...packets.values()].map(x=>x.permit),async()=>{\\n        if(stopped)hold("PEER_LANE_STOPPED");\\n        return runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,'.replaceAll('\\n','\n'));
+edit(nativeSchedule,'        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});','        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});\\n       });'.replace('\\n','\n'));
 const ts=readFileSync(join(root,burstTest),"utf8");
 files.set(burstTest,ts+`
 describe("UV022 S019/S024 native independent preflight holds",()=>{
@@ -629,7 +637,7 @@ mapfile -t paths < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- serve
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
-    server/collection/*.mjs|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
+    server/collection/*.mjs|server/collection/original-lanes.d.mts|server/collection/pre-queue.d.mts|server/collection/packet.d.mts|server/collection/review-wake.d.mts|server/collection/pre.d.mts|server/collection/post.d.mts|scripts/uv022-*.mjs|scripts/uv022-*.sh|tests/*.mjs|tests/*.sh|migrations/disposable/uv022_schema.sql|migrations/disposable/uv022_supplemental.sql|migrations/staged/V0130__phase5_http_non200_receipt_v39.sql|migrations/staged/V0131__phase7_detached_t6_pre_attestation_read_v39.sql|GOVERNANCE.md|CURRENT_GOVERNANCE/*.md|CURRENT_GOVERNANCE/*.json) ;;
     *) continue ;;
   esac
   if git -C "$ROOT" cat-file -e "$BASE:$p" 2>/dev/null; then

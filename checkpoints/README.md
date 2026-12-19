@@ -12,3 +12,4 @@ Chronological handoffs for the isolated clean restart branch. Each checkpoint re
 - [2026-12-18 — Native POST index acknowledgement recovery](2026-12-18_PHASE6B_POST_INDEX.md)
 - [2026-12-18 — Original-aware PRE wave concurrency](2026-12-18_PHASE6B_SOURCE_AWARE_PRE.md)
 - [2026-12-18 — All 26 Phase 6B workstreams and P0/P1 execution board](2026-12-18_PHASE6B_EXECUTION_BOARD.md)
+- [2026-12-18 — Native four-shard PRE original-aware coordination](2026-12-18_PHASE6B_NATIVE_ORIGINAL_WAVES.md)
