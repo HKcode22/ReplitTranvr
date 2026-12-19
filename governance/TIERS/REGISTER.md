@@ -104,7 +104,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I022 | VERIFIED | Three-family research probability, nesting and quantile contract with explicit missing abstention; offline CI 50463953654. | C003 T018 |
 | I023 | VERIFIED | Public /research scoreboard of real CPU training, negative ablations and unpromoted models; preview CI 50464049826 passed. | C001 T017 |
 
-| I024 | VERIFIED | Append-only local private prospective manual schedule recorder implemented without source backdating, PII, provider calls, database or task scheduler; offline CI 50464991146. | H012 T019 C012 |
+| I024 | VERIFIED | Append-only local prospective manual schedule capture, no caller backdating, PII or provider; offline CI 50464991146. Two-format plus live HTTP Sunday smoke added separately. | H012 T019 C012 |
 
 ## Tier T
 
@@ -153,7 +153,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |
 | C008 | VERIFIED | Source-visible research provenance, guide, registry and reproducible commands; actual long-term storage unresolved. | I005 F007 |
 
-| C009 | IN_PROGRESS | Operator-private scheduled-leg intake and separate public synthetic agency preview; no mailbox, real partner email mapping or production hosted dashboard. | I016 F014 T014 |
+| C009 | IN_PROGRESS | Synthetic two-format itinerary import, privacy and deduplication now also exercised in one Sunday local-model smoke command; real mailbox, partner format and production hosting remain OPEN. | I016 F014 T014 |
 
 | C010 | VERIFIED | Node historical model serving /, /agency-preview, /research and /score over localhost 8800 verified in owner's shell and CI; browser-selected legacy tsx workflow still open F016. | F016 H011 I019 |
 

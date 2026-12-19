@@ -1,3 +1,6 @@
+## New executable Sunday evidence gate (December 19)
+After the local pilot server is already running on **8800**, execute `npm run sunday:check`. The command uses a temporary local directory and ephemeral key to import two fictional itinerary emails (three flight legs), confirm duplicate idempotency and sanitized stored fields, and then query the actual registered historical model + public homepage + synthetic agency preview + source-linked /research page. It cannot access a customer's mailbox, Travelport, production DB or paid services. Passing proves the **local Node software**, not the Replit UI-selected Run workflow or real customer adoption. See [Sunday partner demo](SUNDAY_PARTNER_DEMO.md) and [Replit Run workflow correction](REPLIT_RUN_WORKFLOW.md).
+
 ## Immediate Replit UI clarification
 Owner's current localhost model/scores/agency UI are verified by `PILOT_PREVIEW_PASS` on 8800. Replit's separate saved **Start application** workflow still tries absent `tsx`. This is not solved by Git, another port change, or installing tsx. Use the Run dropdown **Run Replit App** (official Replit Workflows documentation); the actual browser Preview remains unverified until that selection is made. See [REPLIT_RUN_WORKFLOW.md](REPLIT_RUN_WORKFLOW.md).
 

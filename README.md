@@ -3,6 +3,8 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Sunday one-command proof](docs/SUNDAY_PARTNER_DEMO.md)** — HTTP-served historical research demo plus 2 fictional itinerary email formats and idempotency/privacy, no partner secrets.
+- **[Prospective schedule-only capture](docs/PROSPECTIVE_HORIZON_CAPTURE.md)** — real time clock, T−24/T−6/T−90 candidate windows, no invented historical snapshots.
 - **[LATEST: HTTP preview works; Replit Run workflow still invokes legacy tsx](docs/REPLIT_RUN_WORKFLOW.md)** — select Run Replit App; Git commits cannot select the UI task.
 - **[New prospective T-minus capture recorder](docs/PROSPECTIVE_HORIZON_CAPTURE.md)** — actual operator entry time, local-only and unqualified as provider-issued evidence.
 - **[Verified Node-only default port 8800](docs/PORT_8799_RECOVERY.md)** — tracked pilot .replit now routes 8800 to development Preview; actual model smoke 50464348583 passed.

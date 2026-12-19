@@ -27,3 +27,6 @@ Do not run `npm install tsx` merely to appease an obsolete workflow. Do not edit
 
 ## What is DONE vs not
 **DONE:** pilot checkout, model bytes, backend process, HTTP home/agency/research/scoring via localhost, standalone GitHub CI. **NOT VERIFIED:** which saved workflow Replit's Run button selects or whether the owner successfully opens the Preview UI pane using that workflow. **Not claimed:** live Travelport inbox, real customer booking rights, future T−6 model, production deployment.
+
+## Compact combined local acceptance
+With the verified public pilot service already running at 8800, execute `npm run sunday:check`. This proves both synthetic email-import formats and the anonymous historical model website in one run using an ephemeral temp index and random key. It does not read actual customer bookings or fix the Replit UI selection. If it passes while the Replit Run button still crashes, select **Run Replit App** from the Run dropdown. Never install `tsx` solely for the old workflow.
