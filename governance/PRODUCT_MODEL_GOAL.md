@@ -41,3 +41,6 @@ The paired notice evaluator and synthetic decision lab are distinct from flight-
 
 ## Prediction-first priority (Dec 18)
 Primary forecast product: material predeparture disruption (cancelled or >=60-minute reported gate departure delay) plus separate cancellation/severity, first historical then genuine T-6. No claim to unique competitor feature. Gate A in [COMPETITIVE_STRATEGY.md](COMPETITIVE_STRATEGY.md) precedes more advisor UI. [PREDICTION_FEATURE_PLAN.md](PREDICTION_FEATURE_PLAN.md) controls additional feature families and same-cohort ablations.
+
+## Locked research model count and true horizons
+Exactly three prediction output families: cancellation, operated-delay severity/quantiles, and direct cancellation-or-≥60-minute gate departure disruption. Compare algorithms in one evaluation pipeline rather than create an individual platform for each target. T−24/T−6/T−90 are data-capture/prediction issue times and may require independently frozen features, not different outcome fields in BTS. A static monthly record never proves tail assignment or issued weather at a past horizon. Current material recall is ~21% at 10% review capacity, not a reliable customer alert. See [rich empirical ablation](../reports/BTS_2024_2026_RICH_FEATURES.md), [tail-chain study](TAIL_CHAIN_RESEARCH.md), [competitive requirements](COMPETITIVE_STRATEGY.md).

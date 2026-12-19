@@ -28,6 +28,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | W004 | VERIFIED | GitHub runner cleanup and artifact expiry explain missing local CSVs; separate Replit filesystem is not CI disk. | F007 I005 |
 | W005 | VERIFIED | Calibration can worsen loss under temporal shift; observed challenger results show that it is not automatic improvement. | F003 T003 |
 
+| F012 | OPEN | BTS contains final outcomes, not actual T−24/T−6/T−90 observations or assigned-tail history. | H005 C005 I014 |
+| F013 | OPEN | Direct material CatBoost only captured 1713/8021 at 10% daily review budget; customer superiority unproven. | I011 T010 C003 |
+
 ## Tier H
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -40,6 +43,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | H006 | OPEN | Paired advisor experiment at predeclared review budget and verified action constraints, compare with incumbent process. | F008 F009 T006 |
 
 | H007 | IN_PROGRESS | Prediction-first rich schedule, frozen history ablation and alternative models; no actual tail or future fields. | F003 C003 I011 T010 |
+
+| H008 | IN_PROGRESS | Bounded prior aircraft leg with UTC, same-tail identity and retrospective cutoff-like filters; no as-of assignment proof. | I014 T013 F012 |
 
 ## Tier I
 
@@ -58,10 +63,13 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | I010 | VERIFIED | Paired anonymous evaluator fixture passed 50301256246; real comparative evidence blocked. | F009 C007 T009 |
 
-| I011 | IN_PROGRESS | Actual full header inventory, rich feature allowlist and CatBoost/LightGBM direct material experiment implemented; empirical result pending. | H007 T010 C003 |
+| I011 | VERIFIED | 50433523105 real 34-month column inventory and CatBoost/LightGBM rich vs base and frozen-history experiments completed; documented negative ablations. | H007 T010 C003 |
 | I012 | IN_PROGRESS | Root Replit Run config committed; prior offline CI passed; actual workspace Run workflow confirmation pending. | C001 T011 |
 
 | I013 | IN_PROGRESS | Exact registered portable research candidate retrieval, byte verification and score CLI; latest check pending. | I006 T012 C003 |
+
+| I014 | IN_PROGRESS | April retrospective tail study: decimal flag error repaired after invalid first run 50454805387; corrected empirical run pending. | H008 T013 C005 |
+| I015 | VERIFIED | Locked three output families and constrained seven-day competition strategy, sourced hypotheses not fake exclusivity. | F012 C003 |
 
 ## Tier T
 
@@ -79,10 +87,12 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T009 | VERIFIED | Paired evaluation fixture CI passed 50301256246; real agency evidence blocked. | I010 T006 C007 |
 
-| T010 | IN_PROGRESS | Rich feature invariance and same-cohort ablations; actual training and column coverage pending. | I011 H007 |
+| T010 | VERIFIED | 50433523105 one-million-sample rich/static/history model comparison completed; no claim of commercial accuracy. | I011 H007 |
 | T011 | IN_PROGRESS | Root Replit .replit and startup guide; verify actual Run workflow in user's environment. | I012 C001 |
 
 | T012 | IN_PROGRESS | Research CLI validates candidate, parity, cohort and report hashes; actual new CLI invocation pending. | I013 C003 |
+
+| T013 | IN_PROGRESS | BTS decimal flags, UTC tail leg identity and separate cutoff-like filters tested; corrected empirical association pending. | I014 H008 |
 
 ## Tier C
 
