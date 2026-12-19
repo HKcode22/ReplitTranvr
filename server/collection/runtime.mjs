@@ -202,6 +202,30 @@ export function summarizeRuntimeResult(lane,result){
     safe.allSixteenSourceSlotsObservedAndReadbackRows=full;
   }
  }catch{/* Invalid optional counters do not modify source or PRE admission */}
+ // Report only independent postcommit DB readback margins, per horizon.
+ // An absent sample stays unknown and cannot become evidence of capacity.
+ try{
+  const raw=result?.readbackMarginsByHorizon,h=["T-24h","T-6h","T-90m"],
+   fields=["samples","minimumCutoffMarginMs","minimumExpiryMarginMs"];
+  if(raw&&safe.horizonCounts&&!Array.isArray(raw)&&
+   [Object.prototype,null].includes(Object.getPrototypeOf(raw))&&Reflect.ownKeys(raw).length===h.length){
+   const ds=Object.getOwnPropertyDescriptors(raw),out={};
+   for(const k of h){
+    const d=ds[k],v=d?.value;
+    if(!d?.enumerable||!Object.hasOwn(d,"value")||!v||Array.isArray(v)||
+     ![Object.prototype,null].includes(Object.getPrototypeOf(v))||Reflect.ownKeys(v).length!==fields.length)
+     throw Error("READBACK_MARGIN_SHAPE");
+    const f=Object.getOwnPropertyDescriptors(v);
+    if(!fields.every(n=>f[n]?.enumerable&&Object.hasOwn(f[n],"value")))throw Error("READBACK_MARGIN_SHAPE");
+    const row=Object.fromEntries(fields.map(n=>[n,f[n].value]));
+    if(!Number.isSafeInteger(row.samples)||row.samples<0||row.samples>safe.horizonCounts[k].verified||
+     !["minimumCutoffMarginMs","minimumExpiryMarginMs"].every(n=>row.samples===0?row[n]===null:
+      Number.isSafeInteger(row[n])&&row[n]>0))throw Error("READBACK_MARGIN_COUNTS");
+    out[k]=Object.freeze(row);
+   }
+   safe.readbackMarginsByHorizon=Object.freeze(out);
+  }
+ }catch{/* optional telemetry cannot change admission or custody */}
  // Only output split feature coverage if every group is an exact bounded
  // own-data counter, the respective verified-horizon denominator is known,
  // and all sums agree with the independently read-back aggregate. Silence

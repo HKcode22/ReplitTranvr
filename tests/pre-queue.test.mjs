@@ -1149,3 +1149,36 @@ test("PRE enrollment verifies the copied packet before calling its independent r
  }),/ENROLLMENT_PACKET_PIN/);
  assert.equal(invoked,1);
 });
+
+test("PRE postcommit cutoff and expiry margins remain separate by independently claimed horizon",async()=>{
+ const {summarizeRuntimeResult}=await import("../server/collection/runtime.mjs");
+ let page=0;const hs=["T-24h","T-6h","T-90m"];
+ const queue={
+  claim:async()=>{const i=page++;return {status:"PRE_CLAIMS_COMMITTED",selected:1,claimed:1,
+   privateClaims:[{taskId:String(i+1),horizon:hs[i]}]}},
+  preserve:async c=>({status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,
+   readbackCutoffMarginMs:c.horizon==="T-6h"?120:300,readbackExpiryMarginMs:900})
+ };
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>{const bytes=Buffer.from("fixture page "+page);return [{bytes,packetSha256:createHash("sha256").update(bytes).digest("hex")}]},owner:"ci-owner",
+  allowedHorizons:hs,limit:2,leaseSeconds:120,signal:new AbortController().signal,pagesPerWake:3});
+ const result=await tick();
+ for(const h of hs)assert.deepEqual(result.readbackMarginsByHorizon[h],{
+  samples:1,minimumCutoffMarginMs:h==="T-6h"?120:300,minimumExpiryMarginMs:900});
+ assert.deepEqual(summarizeRuntimeResult("PRE",result).readbackMarginsByHorizon,result.readbackMarginsByHorizon);
+ const bad={...result,readbackMarginsByHorizon:{...result.readbackMarginsByHorizon,
+  "T-6h":{samples:2,minimumCutoffMarginMs:1,minimumExpiryMarginMs:1}}};
+ assert.equal(summarizeRuntimeResult("PRE",bad).readbackMarginsByHorizon,undefined);
+});
+
+test("PRE margin telemetry does not turn missing or invalid observations into zero margins",async()=>{
+ let page=0;const queue={
+  claim:async()=>({status:"PRE_CLAIMS_COMMITTED",selected:1,claimed:1,
+   privateClaims:[{taskId:String(++page),horizon:"T-6h"}]}),
+  preserve:async()=>({status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true,
+   readbackCutoffMarginMs:0,readbackExpiryMarginMs:900})
+ };
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",
+  allowedHorizons:["T-6h"],limit:1,leaseSeconds:120,signal:new AbortController().signal});
+ const r=await tick();assert.equal(r.verified,1);
+ assert.deepEqual(r.readbackMarginsByHorizon["T-6h"],{samples:0,minimumCutoffMarginMs:null,minimumExpiryMarginMs:null});
+});

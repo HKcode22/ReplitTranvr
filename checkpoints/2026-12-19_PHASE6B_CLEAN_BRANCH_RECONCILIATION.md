@@ -223,3 +223,7 @@ I366/T363 snapshots the independently pinned role plan, production binding, timi
 Run [50480877838](https://github.com/HKcode22/ReplitTranvr/actions/runs/50480877838) passed all four jobs at 7279c340d35b40334968459802e66af40706bc0d. I367/T364 copies and authenticates the signed daily policy and all 31 day plans before decoding. Accessor-backed plan slots are refused. Tests cover T24 and later PRE calendar paths.
 
 The existing catalog auditor now supports a read-only scope for a single runtime lane, PRE horizon or scientific mode. Its disarmed child receives only that scope’s existing credentials. Available scope names are listed by the existing offline inventory. Missing unrelated roles do not veto the selected check. This is not production commissioning or permission to create roles. The local environment still lacks an independently reviewed role plan. Successor exact-head CI is pending.
+
+## PRE cutoff and expiry margins by horizon
+
+I368/T365 reports minimum postcommit readback margins against the immutable cutoff and source expiry separately for each horizon. The database observation clock supplies the measurement. Unknown samples remain unknown. A native PG16 fixture and local aggregation tests cover the result. These metrics do not establish production capacity or change admission. Exact-head CI is pending.

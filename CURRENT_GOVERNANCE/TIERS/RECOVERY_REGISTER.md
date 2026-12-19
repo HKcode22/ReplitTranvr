@@ -2473,3 +2473,7 @@ Parse protected role, production binding, timing and feature policies, and signe
 ### December 19 Pacific — I367/T364
 
 Authenticate and decode private copies of the signed daily policy and each calendar day plan. Reject accessor-backed day slots before evaluating them. Add an existing-role, read-only catalog check scoped to one runtime lane, PRE horizon or scientific mode. Other roles cannot veto that check.
+
+### December 19 Pacific — I368/T365
+
+Report the minimum remaining cutoff and source-expiry margins from the independently observed committed PRE snapshot, separately for each horizon. Aggregate only verified samples; absent or invalid measurements remain unknown.

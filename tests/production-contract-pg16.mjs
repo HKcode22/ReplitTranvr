@@ -1636,6 +1636,8 @@ try{
  assert.equal(await n("SELECT count(*) FROM clean.phase5_cd_pre_task_v39 WHERE task_id=$1::bigint AND state='CLAIMED'",[conditionalClaim.taskId]),1);
  const [outcome,concurrent]=await Promise.all([queue.preserve(nativeClaim),queue.preserve(nativeClaim)]);
  assert.equal(concurrent.status,"PRE_CLAIM_ALREADY_PROCESSING");
+ assert.ok(Number.isSafeInteger(outcome.readbackCutoffMarginMs)&&outcome.readbackCutoffMarginMs>0);
+ assert.ok(Number.isSafeInteger(outcome.readbackExpiryMarginMs)&&outcome.readbackExpiryMarginMs>0);
  assert.equal(outcome.status,"PRE_FRAGMENT_VERIFIED_QUEUE_ACK_UNKNOWN_NO_REPLAY");assert.equal(outcome.scientificPreVerified,true);assert.equal(outcome.t24WitnessVerified,true);assert.equal(outcome.queueAcknowledged,false);assert.equal(ackAttempts,1);
  assert.equal(await n("SELECT count(*) FROM clean.phase5_t24_postcommit_witness_v39 WHERE snapshot_id=$1::bigint",[outcome.privateReceipt.snapshotId]),1);
  assert.equal(outcome.privateWitness.snapshotId,outcome.privateReceipt.snapshotId);

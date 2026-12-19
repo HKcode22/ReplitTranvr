@@ -45,6 +45,18 @@ const emptySourceFamilyCoverage=()=>Object.fromEntries(Object.keys(PRE_SOURCE_SL
 // T6 physical-primary coverage must not inherit an observed T24/T90 peer.
 // Legacy test leases with no trusted horizon remain explicitly unattributed.
 const emptyFullSourceByHorizon=()=>Object.fromEntries([...horizons,"UNATTRIBUTED"].map(h=>[h,0]));
+// Only independently observed postcommit database clocks contribute.
+// Missing telemetry remains unreported, never a zero-margin observation.
+const emptyReadbackMargins=()=>Object.fromEntries(horizons.map(h=>[h,{
+ samples:0,minimumCutoffMarginMs:null,minimumExpiryMarginMs:null
+}]));
+const addReadbackMargins=(target,row)=>{
+ if(!int(row?.samples,1,288)||!int(row.minimumCutoffMarginMs,1,Number.MAX_SAFE_INTEGER)||
+  !int(row.minimumExpiryMarginMs,1,Number.MAX_SAFE_INTEGER))return;
+ target.samples+=row.samples;
+ for(const k of ["minimumCutoffMarginMs","minimumExpiryMarginMs"])
+  target[k]=target[k]===null?row[k]:Math.min(target[k],row[k]);
+};
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const need=(x,c)=>{if(!x)throw Error("UV022_PRE_QUEUE_"+c)};
 const one=r=>{need(r?.rowCount===1&&r.rows?.length===1,"ROW");return r.rows[0]};
@@ -325,7 +337,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
      snapshot.observedReadbackSelectedSlots===snapshot.observedFeatureSlots&&
      utc(snapshot.observedAtUtc)>=utc(fragment.observedAtUtc),"POSTCOMMIT_READBACK");
    }catch{return hold("PRE_READBACK_UNVERIFIED_NO_REPLAY")}
-   const snapshotCoverage={canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots,
+   const observedAt=utc(snapshot.observedAtUtc);
+   const snapshotCoverage={readbackCutoffMarginMs:utc(claim.cutoffUtc)-observedAt,
+    readbackExpiryMarginMs:utc(claim.sourceExpiresAtUtc)-observedAt,
+    canonicalFeatureSlots:snapshot.canonicalFeatureSlots,observedFeatureSlots:snapshot.observedFeatureSlots,missingFeatureSlots:snapshot.missingFeatureSlots,
     sourceFamilyCoverage:snapshot.sourceFamilyCoverage,
     exactSelectedSourceValueReadback:snapshot.exactSelectedSourceValueReadback,
     observedReadbackSelectedSlots:snapshot.observedReadbackSelectedSlots};
@@ -630,6 +645,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     allSixteenSourceSlotsObservedAndReadbackRowsByHorizon=emptyFullSourceByHorizon(),outcomes={};
    const horizonCounts=Object.fromEntries(horizons.map(h=>[h,{claimed:0,processed:0,verified:0,unstartedClaims:0,t24WitnessVerified:0}]));
    const processedHorizonClaims=Object.fromEntries(horizons.map(h=>[h,0]));
+   const readbackMarginsByHorizon=emptyReadbackMargins();
    // Derived solely from the existing independent snapshot readback. This
    // is bounded horizon-level telemetry, not a new grant or per-flight log.
    const featureCoverageByHorizon=Object.fromEntries(horizons.map(h=>[h,{
@@ -660,6 +676,9 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     if(r.scientificPreVerified===true){verified++;if(r.queueAcknowledged!==true)verifiedWithoutQueueAck++}
     if(r.queueAcknowledged===true)queueAcknowledged++;
     if(r.scientificPreVerified===true){
+     if(Object.hasOwn(readbackMarginsByHorizon,horizon))
+      addReadbackMargins(readbackMarginsByHorizon[horizon],{samples:1,
+       minimumCutoffMarginMs:r.readbackCutoffMarginMs,minimumExpiryMarginMs:r.readbackExpiryMarginMs});
      // Readback slot counts are aggregate operational coverage, not proof
      // of long-term rights, full source-backed parity or eligible labels.
      const validVector=r.canonicalFeatureSlots===16&&int(r.observedFeatureSlots,0,16)&&
@@ -724,7 +743,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    for(const h of horizons)horizonCounts[h].unstartedClaims=horizonCounts[h].claimed-processedHorizonClaims[h];
    const partial=unstartedClaims||processed!==verified||verifiedWithoutQueueAck||rejected||conflictingMembers;
    return {status:partial?"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED":"PRE_TICK_COMPLETE",selected:selected.selected,claimed:selected.claimed,processed,verified,t24WitnessVerified,queueAcknowledged,verifiedWithoutQueueAck,optionalSupplementalReaderUnavailable,optionalSupplementalSourceFailures,snapshotVectorVerifiedRows,snapshotObservedFeatureSlots,snapshotMissingFeatureSlots,snapshotVectorUnreportedRows:verified-snapshotVectorVerifiedRows,selectedSourceVersionReadbackRows,selectedSourceVersionObservedSlots,allSixteenSourceSlotsObservedAndReadbackRows,allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,sourceFamilyCoverageReportedRows,sourceFamilyCoverageUnreportedRows:snapshotVectorVerifiedRows-sourceFamilyCoverageReportedRows,sourceFamilyCoverage,t6SourceFamilyCoverageReportedRows,t6SourceFamilyCoverage,rejected,conflictingMembers,unstartedClaims,outcomes,providerCalls:0,
-    horizonCounts,featureCoverageByHorizon};
+    horizonCounts,featureCoverageByHorizon,readbackMarginsByHorizon};
   }finally{/* Every queue operation owns its own DB transaction. */}
  };
  return async()=>{
@@ -748,7 +767,8 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
    }]));
    const sourceFamilyCoverage=emptySourceFamilyCoverage(),
     t6SourceFamilyCoverage=emptySourceFamilyCoverage(),
-    allSixteenSourceSlotsObservedAndReadbackRowsByHorizon=emptyFullSourceByHorizon();
+    allSixteenSourceSlotsObservedAndReadbackRowsByHorizon=emptyFullSourceByHorizon(),
+    readbackMarginsByHorizon=emptyReadbackMargins();
    let pagesScanned=0,firstHold=null,mutationUncertain=false;
    for(let i=0;i<pagesPerWake&&!signal.aborted;i++){
     const r=await onePage(seen);pagesScanned++;
@@ -773,6 +793,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
       allSixteenSourceSlotsObservedAndReadbackRowsByHorizon[name]+=
        r.allSixteenSourceSlotsObservedAndReadbackRowsByHorizon[name];
     for(const h of horizons){
+     addReadbackMargins(readbackMarginsByHorizon[h],r.readbackMarginsByHorizon?.[h]);
      for(const k of Object.keys(horizonCounts[h]))
       if(Number.isSafeInteger(r.horizonCounts?.[h]?.[k])&&r.horizonCounts[h][k]>=0)
        horizonCounts[h][k]+=r.horizonCounts[h][k];
@@ -807,7 +828,7 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     firstHold??(signal.aborted?"PRE_STOPPED":"NO_DUE_WORK"),
     ...totals,outcomes,providerCalls:0,pagesScanned,
     horizonCounts,featureCoverageByHorizon,sourceFamilyCoverage,
-    t6SourceFamilyCoverage,allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,pageStatuses});
+    t6SourceFamilyCoverage,allSixteenSourceSlotsObservedAndReadbackRowsByHorizon,readbackMarginsByHorizon,pageStatuses});
   }finally{active=false}
  };
 }

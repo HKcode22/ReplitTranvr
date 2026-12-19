@@ -1267,3 +1267,7 @@ Run 50480457405 passed all four jobs at d94a5ccb. The authentic disposable PG16 
 ### December 19 Pacific — W168/H168
 
 Run 50480877838 passed all four jobs at 7279c340. I367/T364 adds signed-calendar byte custody and independent scoped read-only catalog verification. Verify the successor in four offline jobs. An existing reviewed exact-code role plan and authorized scoped credentials remain required for real catalog checks.
+
+### December 19 Pacific — W169/H169
+
+Verify I368/T365 using native disposable PostgreSQL readback and bounded per-horizon aggregation regressions. Run 50481713047 covers the prior signed-calendar and scoped-catalog candidate; successor exact-head checks remain required. No production capacity or source rights are certified.
