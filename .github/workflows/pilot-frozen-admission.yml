@@ -1,0 +1,75 @@
+name: Pilot — frozen six-head real-source science admission audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-frozen-admission.yml'
+      - 'server/ml/frozen-admission.mjs'
+      - 'scripts/audit-frozen-research.mjs'
+      - 'tests/frozen-admission.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  archive-only-admission:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Isolated scientific evidence contract and no-promotion tests
+        run: |
+          node --check server/ml/frozen-admission.mjs
+          node --check scripts/audit-frozen-research.mjs
+          node --test tests/frozen-admission.test.mjs
+      - name: Retrieve already completed source-backed study artifacts (no BTS redownload)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/original pilot-artifacts/transfer
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads \
+            -D pilot-artifacts/original
+          gh run download 50479474224 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-frozen-catboost-may-june-transfer \
+            -D pilot-artifacts/transfer
+      - name: SHA-check original six trained model files and reject false admission
+        run: |
+          node scripts/audit-frozen-research.mjs \
+            pilot-artifacts/original \
+            pilot-artifacts/transfer/transfer/temporal-transfer-report.json \
+            > pilot-artifacts/scientific-admission.json
+          node --input-type=commonjs - <<'NODE'
+          const fs=require('node:fs');
+          const a=JSON.parse(fs.readFileSync('pilot-artifacts/scientific-admission.json','utf8'));
+          if(a.status!=='RESEARCH_EVIDENCE_VERIFIED_CUSTOMER_MODEL_REFUSED'||
+             a.engineEvidenceAccepted!==true||a.customerReady!==false||
+             a.automaticPromotionAllowed!==false||a.protectedAprilSealed!==true||
+             a.transferRows!==120000||a.originalTrainingHeadCount!==6||
+             a.headsBeatingJanOnlyConstant.length!==2||
+             a.materialProbabilityLossFailsSimpleReference!==true||
+             a.materialDailyReview[1].captured!==1663||
+             a.materialDailyReview[1].missedEvents!==11332||
+             a.eachHead.material_60.candidateMinusConstantBrier<=0||
+             a.eachHead.material_60.descriptiveDateBlockInterval[0]<=0)
+            throw Error('Exact original BTS scientific model release gate changed');
+          console.log('REAL_BTS_SIX_HEAD_SCIENCE_NO_GO_WELL_FOUNDED_PASS');
+          NODE
+      - name: Prevent retrospective scientific data from being presented as accepted flight alerts
+        run: |
+          {
+            echo '## Frozen official BTS research evidence: valid artifacts, scientifically ineligible model'
+            echo 'Original six SHA-checked CatBoost trees; February shifts; May-June fixed after March.'
+            echo 'May-June NOT project-wide independent. April untouched. No T-minus source proof.'
+            cat pilot-artifacts/scientific-admission.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-frozen-scientific-admission-no-go
+          path: pilot-artifacts/scientific-admission.json
+          retention-days: 30
+          if-no-files-found: error

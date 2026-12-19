@@ -141,6 +141,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I040 | VERIFIED | Actual 1,220,875 official May/June 2024 BTS records, frozen 120k later-date cohort evaluated without refit. Direct material .099199 vs Jan constant .096651 (worse). Real run 50479474224; no promotion. | T035 C003 F010 |
 
+| I041 | IN_PROGRESS | Original SHA-bound six-head scientific admission gate checks source, calibrator, grouped errors, simple baseline and daily advisor budget from existing source-backed artifacts; no model promotion. Exact-head CI pending. | T036 C003 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -205,6 +207,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T034 | VERIFIED | Actual six-file reload, positional feature contract, Feb-only shifts, April/current-date/PNR refusal and forged bytes rejection verified in 50479029497; 50479029542 offline green. | I039 C003 |
 
 | T035 | VERIFIED | Real 50479474224 passed 6 target heads, frozen CBM SHA/Feb calibration, May/Jun subgroups, 61-date paired intervals, 5/10/20 budgets; April untouched and project-wide pristine holdout OPEN. | I040 C003 |
+
+| T036 | IN_PROGRESS | Test six CBM hashes, monthly/head denominators and 13 false-release mutations; compare frozen actual May-June material constant and 10% capacity; original artifact readback pending. | I041 C003 |
 
 ## Tier C
 
