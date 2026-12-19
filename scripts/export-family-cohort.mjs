@@ -95,4 +95,3 @@ if(process.argv[1]&&new URL('file://'+process.argv[1]).href===import.meta.url){
  console.log(JSON.stringify({status:manifest.status,cohort:counts,
   familyEligibility:eligible,holdoutExported:false,sourceRows:audit.parsed},null,2));
 }
-}
