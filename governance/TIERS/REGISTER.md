@@ -76,8 +76,10 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I014 | VERIFIED | Corrected retrospective April same-tail association run 50455001973 passed; final tail remains hindsight and is NOT an as-of feature. | H008 T013 C005 |
 | I015 | VERIFIED | Locked three output families and constrained seven-day competition strategy, sourced hypotheses not fake exclusivity. | F012 C003 |
 
-| I016 | VERIFIED | Local saved .eml importer, HMAC idempotency, localhost authenticated review/upload and synthetic agency UI implemented; latest CI 50459195839 passed. | H009 T014 C009 |
+| I016 | VERIFIED | Local saved .eml importer, HMAC idempotency, localhost authenticated review/upload and synthetic agency UI implemented; exact-head offline 50459586077 plus named Sunday booking 50459586078 passed, two synthetic formats. | H009 T014 C009 |
 | I017 | VERIFIED | Official Travelport admin/certification path, full ML training run map, external source matrix and Sunday scope documented. | F014 C009 |
+
+| I018 | VERIFIED | NOAA current KSTL/KBOS TAF/METAR bounded actual receipt CI 50459433939, with source field inventory and checksums only; not a historic T-minus feature. | T015 C005 |
 
 ## Tier T
 
@@ -102,7 +104,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T013 | VERIFIED | Empirical tail association run 50455001973 passed after decimal-flag repair; 8336 T6-like linked matches in restricted population; no as-of assignment. | I014 H008 |
 
-| T014 | VERIFIED | Parser, privacy, deduplication, private auth/upload and public synthetic preview regression verified in CI 50459195839; no real partner-email fixture. | I016 C009 |
+| T014 | VERIFIED | Parser, privacy, deduplication, private auth/upload and public synthetic preview verified exact-head CI 50459586077 and Sunday CI 50459586078; no real partner-email fixture. | I016 C009 |
+
+| T015 | VERIFIED | Real NOAA current endpoint 50459433939 returned 2 TAF and 2 METAR rows, stored aggregate metadata and actual fetch UTC times; no qualifying historical as-of schedule. | I018 C005 |
 
 ## Tier C
 

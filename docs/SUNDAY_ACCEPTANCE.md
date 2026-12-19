@@ -31,3 +31,6 @@ Run npm run demo:public separately to view the public 8799 model page and agency
 
 ## Pass/fail demonstration
 Exactly two fictional schedule legs appear after the sample import. Importing it twice does not double the records. An unauthenticated local dashboard request fails. A forged cross-origin upload is forbidden. The anonymous public preview remains fictional. On Sunday report each dependency as open if the partner has not supplied it; do not claim completed production integration.
+
+## Exact source and importer verification checkpoint
+[Dedicated booking run 50459586078](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459586078) PASS, [offline run 50459586077](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459586077) PASS. The synthetic ViewTrip-like fallback is verified in fixture only. Actual partner template, mailbox and vendor API credentials still OPEN. [NOAA current source probe 50459433939](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459433939) PASS; two TAF and two METAR rows from a current bounded request, not flight prediction.
