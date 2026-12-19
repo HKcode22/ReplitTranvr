@@ -1118,3 +1118,77 @@ test("F042/F048 I278/T275: cancellation before reviewed POST publisher finishes 
  assert.equal(settled,0);
  assert.equal(result.POST_SETTLE.status,"LANE_STOPPED");
 });
+
+// Phase 6B: a partial verified PRE/POST peer does not authorize a new
+// continuous mutation after a different member lost an irreversible ACK.
+test("I332/T329: nested PRE or POST mutation-unknown halts only that lane, preserving verified peer and retention",async()=>{
+ for(const [lane,unknown] of [
+  ["PRE","PRE_COMMIT_UNKNOWN_NO_REPLAY"],
+  ["POST_SETTLE","POST_SETTLEMENT_COMMIT_UNKNOWN_NO_REPLAY"],
+  ["POST_ACQUIRE","POST_CAPTURE_UNKNOWN_NO_REPLAY"],
+  ["SOURCE","SOURCE_EXECUTION_UNKNOWN_NO_REPLAY"]
+ ]){
+  const stop=new AbortController(),seen={source:0,retention:0},reported=[];
+  const lanes={
+   [lane]:{intervalMs:100,tick:async()=>{
+    seen.source++;
+    if(seen.source>1)throw Error("irreversible lane repeated after unknown");
+    return {status:lane+"_TICK_PARTIAL_RECONCILIATION_REQUIRED",
+     verified:1,processed:2,outcomes:{[unknown]:1,PRE_FRAGMENT_VERIFIED:1}};
+   }},
+   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{
+    seen.retention++;
+    stop.abort();
+    return {status:"RETENTION_REMAINS",dueCount:1,hardOverdue:0,removed:1};
+   }}
+  };
+  const result=await runCollectorLanes({lanes,signal:stop.signal,
+   wait:async()=>new Promise(resolve=>setImmediate(resolve)),
+   report:(name,r)=>reported.push([name,r.status])});
+  assert.equal(seen.source,1,unknown);
+  assert.equal(result[lane].status,"LANE_HOLD_RECONCILIATION_REQUIRED",unknown);
+  assert.equal(result[lane].lastResult.outcomes[unknown],1);
+  assert.equal(result[lane].lastResult.verified,1,"good peer preserved");
+  assert.equal(seen.retention,1,"primary retention operates independently");
+  assert.ok(reported.some(([name])=>name===lane));
+ }
+});
+
+test("I332/T329: read-only POST recovery gaps and known SOURCE pre-admission holds do not falsely trip mutation fence",async()=>{
+ const c=new AbortController();let calls=0;const receipts=[
+  {status:"POST_RECOVERY_TICK_PARTIAL_RECONCILIATION_REQUIRED",
+   outcomes:{POST_RECOVERY_READBACK_UNAVAILABLE_NO_REPLAY:1}},
+  {status:"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD",executionAdmissionHold:true,
+   outcomes:{SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY:1}},
+  {status:"NO_DUE_WORK",dueCount:0}
+ ];
+ const res=await runLaneLoop({tick:async()=>{const x=receipts[calls++];if(calls===3)c.abort();return x},
+  intervalMs:100,signal:c.signal,wait:async()=>{},report:()=>{}});
+ assert.equal(calls,3);
+ assert.equal(res.status,"LANE_STOPPED");
+});
+
+test("I333/T330: source prearm-only wake is pacing-deferred, never a successful original",async()=>{
+ let called=0;
+ const r=await collectionTick({readDueOriginals:async()=>[
+  {opportunityId:"signed-first"},{opportunityId:"signed-second"}],
+  runOriginalOnce:async()=>{called++;return {
+   status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0
+  }}
+ },{limit:2,parallelism:2,signal:signal()});
+ assert.equal(called,2);
+ assert.equal(r.status,"SOURCE_WAITING_FOR_PACING");
+ assert.equal(r.processed,2);
+ assert.equal(r.pacingDeferred,2);
+ assert.equal(r.outcomes.SOURCE_PREARMED_WAITING_FOR_PACING,2);
+ assert.equal(r.unacknowledgedOutcomes,0);
+ const mixed=await collectionTick({readDueOriginals:async()=>[
+  {opportunityId:"signed-first"},{opportunityId:"signed-second"}],
+  runOriginalOnce:async({opportunityId})=>opportunityId==="signed-first"?
+   {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0}:
+   {status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,outcomeAcknowledged:true}
+ },{limit:2,parallelism:2,signal:signal()});
+ assert.equal(mixed.status,"COLLECTION_TICK_COMPLETE");
+ assert.equal(mixed.pacingDeferred,1);
+ assert.equal(mixed.outcomes.PROVIDER_NO_CONTENT,1);
+});

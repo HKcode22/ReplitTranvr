@@ -8,6 +8,14 @@ import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
 import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
+// A successful sibling must not conceal an uncertain irreversible PRE,
+// SOURCE, POST or publisher attempt inside an aggregate PARTIAL result.
+// Known read-only recovery/polling and independently evidenced pre-admission
+// refusals are not mutations and may continue on the next fresh wake.
+const unknownIrreversiblePeer=x=>!!x&&typeof x.outcomes==="object"&&
+ x.outcomes!==null&&Object.entries(x.outcomes).some(([status,count])=>
+  positive(count)&&validWorkerStatus(status)&&status.endsWith("_NO_REPLAY")&&
+  /(?:COMMIT|ACK_UNKNOWN|RESERVATION|CAPTURE_UNKNOWN|EXECUTION_UNKNOWN|WRITE_STARTED|CLAIM_UNKNOWN|START_UNKNOWN|ACQUISITION_UNCERTAIN|ROLLBACK_UNKNOWN)/.test(status));
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
  // One classification for the bounded one-wake and the continuous loop.
@@ -113,7 +121,12 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
   );
   // A reporting failure is not an admission or preservation requirement.
   try{Promise.resolve(report(result)).catch(()=>{})}catch{/* optional sink: never await or propagate */}
-  if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY"))return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
+  // Aggregated partial wake is NOT permission to repeat another database
+  // mutation after a sibling lost a COMMIT/claim/capture acknowledgement.
+  // Stop only this affected lane; other signed, restricted lanes continue.
+  if(!validWorkerStatus(result?.status)||result.status.includes("NO_REPLAY")||
+   unknownIrreversiblePeer(result))
+   return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:result});
   if(signal.aborted)break;
   // Verified progress with remaining due retention inventory must not pay a full
   // polling delay after each bounded batch. Yield to other lanes, then drain.
@@ -238,7 +251,12 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    else{outcomes[key]=(outcomes[key]??0)+1;if(inProcessPreAdmissionCheck&&knownPreAdmissionHold.has(key))preAdmissionHolds++;else if(key==="RESERVATION_UNKNOWN_NO_REPLAY")uncertain=true;else if(key!=="HOLD_NO_REPLAY"&&key.includes("NO_REPLAY")){uncertain=true;sourceUncertain=true;}}
   }
  }
- return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted&&processed>0&&processed<rows.length?"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED":signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
+ const pacingDeferred=outcomes.SOURCE_PREARMED_WAITING_FOR_PACING??0;
+ // Prearm (no physical GET yet) is progress in the durable admission
+ // protocol, but cannot be reported as a completed source acquisition.
+ const onlyPacingDeferred=rows.length>0&&processed===rows.length&&
+  pacingDeferred===processed;
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted&&processed>0&&processed<rows.length?"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED":signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":onlyPacingDeferred?"SOURCE_WAITING_FOR_PACING":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(pacingDeferred?{pacingDeferred}:{}),...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});

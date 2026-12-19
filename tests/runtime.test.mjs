@@ -622,3 +622,16 @@ test("I281/T278 protected owner-scoped route reader connects to POST recovery on
  }
  assert.equal(connections,1);
 });
+
+// Phase 6B operator reports distinguish durable SOURCE prearm from paid
+// original custody using only redacted, whitelisted bounded counts.
+test("I333/T330: pacing deferrals are visible as non-paid progress without implying original acquisition",()=>{
+ const r=summarizeRuntimeResult("SOURCE",{
+  status:"SOURCE_WAITING_FOR_PACING",selected:2,processed:2,pacingDeferred:2,
+  outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:2},providerCalls:0});
+ assert.equal(r.status,"SOURCE_WAITING_FOR_PACING");
+ assert.equal(r.pacingDeferred,2);
+ assert.equal(r.providerCalls,0);
+ assert.equal(r.selected,2);
+ assert.equal(r.processed,2);
+});
