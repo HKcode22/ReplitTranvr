@@ -40,6 +40,10 @@ jobs:
           node --check scripts/score-candidate.mjs
           node --check scripts/check-preview.mjs
           node --check scripts/diagnose-preview.mjs
+          node --check scripts/recognize-running-pilot.mjs
+          node --check scripts/audit-prospective-observations.mjs
+          node --check server/ml/prospective-audit.mjs
+          node --check scripts/capture-synthetic-shadow.mjs
           node --check server/ml/target-family-contract.mjs
           node --check scripts/target-family-example.mjs
           node --check scripts/pilot-checkpoint.mjs
@@ -57,3 +61,4 @@ jobs:
           npm run tiers
           npm run checkpoint
           npm run targets:example
+          npm run shadow:audit
