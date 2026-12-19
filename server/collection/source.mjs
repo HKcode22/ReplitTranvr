@@ -9,6 +9,9 @@ import {classifySource} from "./policy.mjs";
 // Do not normalize it: a changed identity would be a different attempt.
 const validId=x=>typeof x==="string"&&x.length>0&&x.length<=256&&
  x.trim()===x&&!/[\x00-\x1f\x7f]/.test(x);
+// The signed due selector and the irreversible SOURCE reservation must use
+// the same identity admission rule, including the direct runOriginalOnce path.
+export const validSourceOpportunityId=validId;
 // One descriptor-only snapshot of external SOURCE capabilities and receipts.
 // Never reread a getter, hidden field, symbol, inherited status, or mutable
 // Proxy property after the irreversible reservation, HTTP or commit boundary.

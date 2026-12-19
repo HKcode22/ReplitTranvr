@@ -1245,3 +1245,41 @@ test("SOURCE pacing cannot hide contradictory evidence in non-enumerable receipt
   assert.equal(result.outcomes.SOURCE_EXECUTION_UNKNOWN_NO_REPLAY,1);
  }
 });
+
+
+// F003/F048/S019: no alternate SOURCE port may see a different string
+// identity than the one-use reservation validator accepts.
+test("F003/F048: signed due selection rejects whitespace/control aliases before any SOURCE adapter is called",async()=>{
+ for(const opportunityId of [" leading","trailing ","with\\tspace","with\\nline","with\\u0000nul","with\\u007fdel"]){
+  let calls=0;
+  const result=await collectionTick({
+   readDueOriginals:async()=>[{opportunityId}],
+   runOriginalOnce:async()=>{calls++;return {status:"PROVIDER_NO_CONTENT"};}
+  },{limit:1,parallelism:1,signal:signal()});
+  assert.equal(result.status,"DUE_SELECTION_INVALID_NO_REPLAY",JSON.stringify(opportunityId));
+  assert.equal(result.processed,0);
+  assert.equal(calls,0,"no original reservation or HTTP adapter may run");
+ }
+});
+
+// W065/W075/F048: a nominal complete status cannot erase a nested uncertain
+// original, readback or same-flight association. Only the affected lane halts.
+test("F048: continuous worker stops after nested uncertain SOURCE/PRE/POST evidence without replay",async()=>{
+ for(const status of [
+  "REQUEST_UNCERTAIN_NO_REPLAY","PERSISTENCE_UNCERTAIN_NO_REPLAY",
+  "SOURCE_ORIGINAL_UNVERIFIED_NO_REPLAY","POST_READBACK_UNVERIFIED_NO_REPLAY",
+  "RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY"
+ ]){
+  let calls=0,waits=0;
+  const result=await runLaneLoop({
+   tick:async()=>{calls++;return {status:"COLLECTION_TICK_COMPLETE",verified:1,processed:2,
+    outcomes:{PROVIDER_NO_CONTENT:1,[status]:1}};},
+   intervalMs:100,signal:signal(),wait:async()=>{waits++;},report:()=>{}
+  });
+  assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED",status);
+  assert.equal(result.lastResult.outcomes[status],1,status);
+  assert.equal(result.lastResult.verified,1,"verified peer preserved");
+  assert.equal(calls,1,"irreversible operation not repeated");
+  assert.equal(waits,0);
+ }
+});

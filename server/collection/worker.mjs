@@ -2,7 +2,7 @@
 // production connection. The restricted adapter owns atomic due-only selection.
 // Operational bounds are explicit configuration; no hidden fallback.
 import {setTimeout as sleep} from "node:timers/promises";
-import {collectOriginalOnce} from "./source.mjs";
+import {collectOriginalOnce,validSourceOpportunityId} from "./source.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
@@ -14,10 +14,19 @@ const positive=n=>Number.isSafeInteger(n)&&n>0;
 // refusals are not mutations and may continue on the next fresh wake.
 // In particular, DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY is a
 // read-only recovery observation, NOT an attempt to reserve again.
+// Known pre-admission adapter holds and read-only POST reservation inspection
+// cannot have performed another irreversible write. Other nested uncertain
+// attempts must stop this lane even when a buggy batch reports COMPLETE.
+const readOnlyNoReplayPeers=new Set([
+ "SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY",
+ "ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY",
+ "DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY"
+]);
 const unknownIrreversiblePeer=x=>!!x&&typeof x.outcomes==="object"&&
  x.outcomes!==null&&Object.entries(x.outcomes).some(([status,count])=>
   positive(count)&&validWorkerStatus(status)&&status.endsWith("_NO_REPLAY")&&
-  /(?:COMMIT|ACK_UNKNOWN|RESERVATION_UNKNOWN|UNKNOWN_RESERVATION|CAPTURE_UNKNOWN|EXECUTION_UNKNOWN|WRITE_STARTED|CLAIM_UNKNOWN|START_UNKNOWN|ACQUISITION_UNCERTAIN|ROLLBACK_UNKNOWN)/.test(status));
+  !readOnlyNoReplayPeers.has(status)&&
+  /(?:UNKNOWN|UNCERTAIN|UNVERIFIED|INVALID|MALFORMED|UNRESOLVED|CONFLICT|FAILED)/.test(status));
 const nonnegative=n=>Number.isSafeInteger(n)&&n>=0;
 export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.test(x);
  // One classification for the bounded one-wake and the continuous loop.
@@ -177,8 +186,7 @@ function snapshotSourceDueRows(rows,limit){
  const out=snapshotDueRows(rows,limit),ids=new Set();
  if(!out)return null;
  for(const o of out){
-  if(typeof o.opportunityId!=="string"||o.opportunityId.length<1||
-     o.opportunityId.length>256||ids.has(o.opportunityId))return null;
+  if(!validSourceOpportunityId(o.opportunityId)||ids.has(o.opportunityId))return null;
   ids.add(o.opportunityId);
  }
  return out;
