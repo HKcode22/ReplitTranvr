@@ -1,3 +1,6 @@
+## Actual current local preview problem
+The owner's old untracked .replit conflict is resolved. The current unknown 8799 listener and modified tracked .replit are documented in [PORT_8799_RECOVERY.md](../docs/PORT_8799_RECOVERY.md), with live-owner evidence in [CHECKPOINTS.md](CHECKPOINTS.md). A verified fallback is npm run demo:alternate on 8800, with npm run preview:alternate from a second shell. The /research evidence screen gives actual ML comparisons without serving unpromoted models.
+
 ## Verified software preview CI — not actual Replit launch
 [Registered model HTTP smoke 50462972933](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972933) and [offline validation 50462972857](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972857) passed at 9c54b809. The remaining owner's Replit workspace untracked .replit / selected tsx workflow is not resolved by those GitHub jobs.
 

@@ -1,3 +1,5 @@
+> PREVIOUS DIAGNOSIS SUPERSEDED: the owner already resolved the original UNTRACKED .replit conflict and passed 37 tests. The current problem is a busy 8799, HTTP 404 health from an unidentified listener and a platform-modified TRACKED .replit. Use [PORT_8799_RECOVERY.md](PORT_8799_RECOVERY.md) instead.
+
 # Replit pilot — fix blocked git pull and legacy Run/tsx workflow
 
 **Observed user-reported blocker, December 18 Pacific:** In `$HOME/workspace`, the actual working checkout was the old pilot commit `3190843`. `git pull --ff-only origin pilot` **aborted**, because an untracked local `.replit` would be overwritten by the new tracked pilot `.replit`. The 29 passing `npm test` cases, 55-tier register and model startup therefore refer to the **stale checkout**, not the newer GitHub pilot. Separately, Replit's existing **Run button workflow** attempted `./node_modules/.bin/tsx` and failed. The actual Node historical demo announced a listener on `0.0.0.0:8799`; this does not prove Replit's selected Run workflow, Preview routing or published `hamza-live` deployment are correct.

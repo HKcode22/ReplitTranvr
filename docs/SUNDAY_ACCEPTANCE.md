@@ -1,3 +1,6 @@
+## Current Dec 19 owner evidence and alternate-port plan
+Original pilot update is done (37/37 local tests, 84 tiers). Port 8799 is occupied by an unidentified listener; do not terminate it. Strict current health on 8799 was 404. The latest code supports a read-only port diagnostic, a tested alternate 8800 runner, and a source-linked /research page for the actual completed ML algorithms. Two-port registered-model CI 50464049826 PASSED. Replit's tracked config was modified by platform Node-tool setup and needs guarded backup/stash before the next fast-forward. [Current guide](PORT_8799_RECOVERY.md). Browser Preview remains unverified, actual TravelPlex mailbox and credential intake blocked.
+
 # Sunday Dec 20 acceptance — independently inspectable checks
 
 ## What works
