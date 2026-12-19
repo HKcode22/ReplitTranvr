@@ -2,7 +2,10 @@ import unittest
 import numpy as np
 from compare_seasonal_transfer import calibrated,need,MAX_CBM_BYTES
 from scipy.special import expit,logit
-class FreezeAndCalibration(unittest.TestCase):\n def test_source_real_seasonal_model_size_fits_sha_checked_bound(self):\n  self.assertGreater(MAX_CBM_BYTES,27739208)\n  self.assertLessEqual(MAX_CBM_BYTES,40*1024*1024)
+class FreezeAndCalibration(unittest.TestCase):
+ def test_source_real_seasonal_model_size_fits_sha_checked_bound(self):
+  self.assertGreater(MAX_CBM_BYTES,27739208)
+  self.assertLessEqual(MAX_CBM_BYTES,40*1024*1024)
  def test_expected_original_feb_shift_formula_on_frozen_catboost_scores(self):
   x=np.asarray([.05,.1,.3,.5,.85])
   shift=1.

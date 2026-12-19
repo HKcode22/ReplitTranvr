@@ -30,7 +30,7 @@ jobs:
       - name: Research model and original-date nonpromotion regressions
         run: |
           npm test
-          python -m py_compile scripts/compare_seasonal_transfer.py
+          python -m py_compile scripts/compare_seasonal_transfer.py scripts/test_seasonal_transfer.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_seasonal_transfer.py' -v
       - name: Get all six original and seasonal model weights by immutable run ID
         env:
