@@ -126,12 +126,15 @@ async function main(){
    const scientific=Object.fromEntries(Object.entries(protectedScientificRoleAliases).map(
     ([mode,aliases])=>[mode,ready(aliases)?"CONFIGURED_UNVERIFIED_NO_GO":"CONFIG_MISSING_NO_GO"]
    ));
+   const horizons=Object.fromEntries(Object.entries(preHorizonAliases).map(
+    ([horizon,aliases])=>[horizon,ready(aliases)?"CONFIGURED_UNVERIFIED_NO_GO":"CONFIG_MISSING_NO_GO"]
+   ));
    console.log(JSON.stringify({status:"ROLE_PLAN_PREFLIGHT_NOT_COMMISSIONED_NO_GO",
     reviewedCodeSha:actualCodeSha,
     configuredAliases:[...present].sort(),
     missingOrEmptyCredentialAliases:Object.keys(plan.roles).filter(x=>!present.has(x)).sort(),
-    missingRoleAliases:[...new Set(Object.values({...protectedLaneRoleAliases,...protectedScientificRoleAliases}).flat())].filter(x=>!Object.hasOwn(plan.roles,x)).sort(),
-    coreLaneConfiguration:core,scientificModeConfiguration:scientific,
+    missingRoleAliases:[...new Set(Object.values({...protectedLaneRoleAliases,...protectedScientificRoleAliases,...preHorizonAliases}).flat())].filter(x=>!Object.hasOwn(plan.roles,x)).sort(),
+    coreLaneConfiguration:core,preHorizonConfiguration:horizons,scientificModeConfiguration:scientific,
     roleCatalogQueried:false,credentialContentsExposed:false,
     productionCommissioned:false,independentScientificAcceptance:false,
     providerCalls:0,databaseWrites:0,roleGrantCreated:false}));

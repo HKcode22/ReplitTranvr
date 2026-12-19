@@ -732,3 +732,29 @@ test("F048/T329: verified PRE exact readback alone is not an unresolved no-repla
  assert.equal(result.status,"ONE_WAKE_EXECUTED_NO_GO");
  assert.equal(result.lanes.PRE_REVIEW.published,1);
 });
+
+
+test("F048/C009: bounded PRE and POST owner refuses credential or valid run identity drift before opening roles",()=>{
+ const source=`
+ import assert from "node:assert/strict";
+ import {createHash} from "node:crypto";
+ import {execFileSync} from "node:child_process";
+ import {executeUv022ProtectedOneWake} from "./scripts/uv022-one-wake-runtime.mjs";
+ const code=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+ const roles={DAY_READER:{actor:"PRIVATE_READER",databaseUrlEnv:"UV022_TEST_DAY_URL",endpointSha256:"a".repeat(64),functions:[],tables:[{relation:"clean.fixture",select:true}]}};
+ const bytes=Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles}));
+ const base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"123456",GITHUB_SHA:code,ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0",UV022_TEST_DAY_URL:"fixture"};
+ for(const [workflow,inputs] of [["phase5-cd-github-bounded-pre-tick.yml",{pre:{}}],["phase6-stored-post-recovery-no-provider.yml",{postRecovery:{}}]]){
+  for(const [name,value] of [["UV022_TEST_DAY_URL","different"],["GITHUB_RUN_ID","123457"]]){
+   Object.assign(process.env,base,{GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/"+workflow+"@refs/heads/main"});
+   let calls=0;
+   const out=await executeUv022ProtectedOneWake({planBase64:bytes.toString("base64"),planSha256:createHash("sha256").update(bytes).digest("hex"),actualCodeSha:code,env:process.env,inputs,signal:new AbortController().signal,sessionDeadlineMs:1000,ownerAdmission:async()=>{calls++;process.env[name]=value;return true}});
+   assert.equal(calls,1);
+   assert.equal(out.status,"ONE_WAKE_OWNER_ADMISSION_HELD");
+   assert.deepEqual(out.lanes,{});
+  }
+ }
+ `;
+ const run=spawnSync(process.execPath,["--input-type=module","-e",source],{encoding:"utf8",env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+ assert.equal(run.status,0,run.stderr);
+});

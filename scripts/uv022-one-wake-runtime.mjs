@@ -60,10 +60,27 @@ export async function executeUv022ProtectedOneWake({planBase64,planSha256,actual
  need(bytes.toString("base64")===planBase64&&createHash("sha256").update(bytes).digest("hex")===planSha256,"PLAN_BYTES");
  const plan=loadProtectedRolePlan(bytes,planSha256);
  need(plan.reviewedCodeSha===actualCodeSha,"EXECUTABLE_PIN");
+ // Pin the actual existing owner run and restricted credential environment
+ // before asynchronous admission. A different valid-looking run ID or
+ // changed credential must not inherit this owner's authorization.
+ const roleNames=[...new Set(Object.values(plan.roles).map(role=>role.databaseUrlEnv))];
+ const scopeNames=[...new Set([...roleNames,"GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF",
+  "GITHUB_EVENT_NAME","GITHUB_WORKFLOW_REF","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_SHA",
+  "NODE_TLS_REJECT_UNAUTHORIZED","DATABASE_URL","V39_DATABASE_RUNTIME_URL",
+  "ADB_AUTO_COLLECT","V39_PHASE6_PROCESS_ARMED","AERODATABOX_API_KEY","RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET"])];
+ const pinned=scopeNames.map(name=>env[name]);
+ const roleEnv=Object.freeze(Object.fromEntries(roleNames.map(name=>[name,env[name]])));
  let admitted=false;
- try{admitted=!signal.aborted&&await ownerAdmission()===true&&!signal.aborted&&protectedOneWakeHostApproved(env,actualCodeSha,selected)}catch{/* no role or provider opened */}
+ try{
+  admitted=!signal.aborted&&await ownerAdmission()===true&&!signal.aborted&&
+   scopeNames.every((name,i)=>env[name]===pinned[i])&&
+   protectedOneWakeHostApproved(env,actualCodeSha,selected)&&
+   execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha;
+ }catch{/* no role or provider opened */}
  if(!admitted)return Object.freeze({status:"ONE_WAKE_OWNER_ADMISSION_HELD",lanes:Object.freeze({}),releaseReady:false,scientificAcceptance:false});
- return runRoleBoundOneWake({plan,env,actualCodeSha,inputs:selected,signal,sessionDeadlineMs,report});
+ // Lazy pool construction must use the same approved credential values,
+ // not a mutable process.env subsequently changed by an independent peer.
+ return runRoleBoundOneWake({plan,env:roleEnv,actualCodeSha,inputs:selected,signal,sessionDeadlineMs,report});
 }
 
 const preReviewWorkflows=Object.freeze(["phase5-one-signed-day-source-child-dispatch.yml","phase5-cd-github-bounded-pre-tick.yml"]);
