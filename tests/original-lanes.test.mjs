@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createOriginalWaveCoordinator,spreadSignedOriginalPackets} from "../server/collection/original-lanes.mjs";
+import {createOriginalWaveCoordinator,spreadSignedOriginalPackets,withPgOriginalSourceFence} from "../server/collection/original-lanes.mjs";
 const man="a".repeat(64),hash="b".repeat(64);
 const id=n=>"c23e4567-e89b-42d3-a456-"+String(n).padStart(12,"0");
 const p=(n,overrides={})=>({manifestSha256:man,expectedSourcePopulationQueryId:id(n),expectedSourceResponseSha256:hash,...overrides});

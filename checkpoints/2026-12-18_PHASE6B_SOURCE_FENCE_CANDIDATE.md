@@ -7,3 +7,7 @@
 **Actual verification plan:** Node doubles test busy/independent/held/unknown and teardown. Complete-main existing disposable PostgreSQL16 service runs a separate new `original-lanes-pg16.test.mjs` with **real** distinct restricted pre-login sessions against the original booted schema. It requires exact ephemeral `localhost/neondb` and disarmed environment. This is not a production role audit, signed source-rights certification or a simulated provider observation.
 
 **NOT ADOPTED:** The candidate has NOT been connected to native protected T24/T6/T90 or live users. Need independent cutoffs, wait/skip and lease reclaim behaviors, original-main source SHA and bounded group behavior, actual restricted session identity, no starvation, cross-process race tests, and independent scientific-owner approval of native adoption. Do not claim C+D full completion or real 50–500-flight acceptance. [Master 26-workstream board](2026-12-18_PHASE6B_EXECUTION_BOARD.md). CI pending.
+
+### Exact CI test import repair
+
+Initial run [50455704117](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455704117) Node regression failed two appended PG lock unit tests because the new exported `withPgOriginalSourceFence` helper was referenced but not imported in `tests/original-lanes.test.mjs`. Corrected the named import; no runtime behavior or security requirement weakened. Real PostgreSQL16 cross-session candidate proof and native adoption remain pending.
