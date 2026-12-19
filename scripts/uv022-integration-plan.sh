@@ -304,6 +304,43 @@ UV022_NATIVE_POST
 fi
 
 
+# Existing native POST publisher: recover a lost final day-index COMMIT
+# acknowledgement only by the original exact restricted reader. No rewrite.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-native-post-index-readback" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=server/lib/disruption/phase6NativePostSignedPublication_v39.mjs
+  T=tests/phase6_native_post_real_publication_fixture_v39.ts
+  test "$(git -C "$DEST" hash-object "$S")" = 8cb59e0b82e663710a70d3ad62f20b44bc0f0c13
+  test "$(git -C "$DEST" hash-object "$T")" = 50252ea1af3b444100a9b2a2308a6accb25d5f4a
+  node --input-type=module - "$DEST" "$S" "$T" <<'UV022_NATIVE_POST_INDEX'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path,test]=process.argv.slice(2);
+const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_POST_INDEX_READBACK_DRIFT");return s.replace(a,b)};
+let s=readFileSync(join(root,path),"utf8");
+s=replace(s,' await publishP6DayEpochIndexRevisionOnce({client:publisherClient,pins:next.privatePins,',' let indexCommitError=null;\n try{await publishP6DayEpochIndexRevisionOnce({client:publisherClient,pins:next.privatePins,');
+s=replace(s,'   persistVerifiedReviewWire:true}});\n const after=await current(readerClient,trust,r.runDayIndex),hit=indexedPost(after,d.requestSha256).hit;\n if(!hit||hit.fileSha256!==r.contentSha256||hit.filePath!==r.logicalPath||after.index.redactedSummary.indexSha256!==next.indexSha256)\n  hold("SIGNED_POST_DAY_READBACK_UNKNOWN_NO_REPLAY");','   persistVerifiedReviewWire:true}});\n }catch(e){\n  if(e?.message!=="HOLD_P6_DAY_EPOCH_INDEX_UNKNOWN_COMMIT_INDEPENDENT_READBACK_NEVER_REPLAY")throw e;\n  indexCommitError=e;\n }\n // A lost COMMIT acknowledgement quarantines the existing writer. The\n // exact independent current revision and POST binding may establish\n // custody, but never permit another write from this invocation.\n try{\n  const after=await current(readerClient,trust,r.runDayIndex),hit=indexedPost(after,d.requestSha256).hit;\n  if(!hit||hit.fileSha256!==r.contentSha256||hit.filePath!==r.logicalPath||after.index.redactedSummary.indexSha256!==next.indexSha256)\n   hold("SIGNED_POST_DAY_READBACK_UNKNOWN_NO_REPLAY");\n }catch(e){throw indexCommitError??e}');
+s=replace(s,'existingPacketRecoveredWithoutReinsert:recovered,independentPaidChildAdmissionStillRequired:true','existingPacketRecoveredWithoutReinsert:recovered,indexCommitAcknowledged:indexCommitError===null,independentPaidChildAdmissionStillRequired:true');
+let t=readFileSync(join(root,test),"utf8");
+t=replace(t,'  expect(await runP6NativePostPublication(args)).toMatchObject({status:"NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",revision:3,existingPacketRecoveredWithoutReinsert:true,providerCalls:0,phase6PaidGo:false});',`  // Existing orphan recovery reaches the actual V0094 day-index COMMIT.
+  // Drop only the acknowledgement after the real SQL command completes.
+  let commits=0,indexInserts=0,packetInserts=0;
+  const lostAck={query:async(sql:string,...params:any[])=>{
+   if(sql.startsWith("INSERT INTO phase6_private.signed_run_day_index_revision_v39"))indexInserts++;
+   if(sql.startsWith("INSERT INTO phase6_private.frozen_native_packet_v39"))packetInserts++;
+   const out=await (pub.query as any).call(pub,sql,...params);
+   if(sql==="COMMIT"){commits++;throw Error("CI_NATIVE_POST_INDEX_COMMIT_ACK_LOST");}
+   return out;
+  }};
+  expect(await runP6NativePostPublication({...args,publisherClient:lostAck})).toMatchObject({status:"NATIVE_POST_PACKET_AND_DAY_APPEND_VERIFIED_NO_GO",revision:3,existingPacketRecoveredWithoutReinsert:true,indexCommitAcknowledged:false,providerCalls:0,phase6PaidGo:false});
+  expect({commits,indexInserts,packetInserts}).toEqual({commits:1,indexInserts:1,packetInserts:0});`);
+writeFileSync(join(root,path),s);writeFileSync(join(root,test),t);
+UV022_NATIVE_POST_INDEX
+  git -C "$DEST" add -- "$S" "$T"
+  printf '%s\n' "EXISTING_NATIVE_POST_INDEX_READBACK_CONNECTED_NO_GO"
+  exit 0
+fi
+
 # Reuse the existing source-bound Stage14 fixture and the actual V0087/V0088
 # queue. This is a disposable concurrency probe, never a live lane approval.
 if [ "$#" -eq 2 ] && [ "$1" = "--connect-stage14-lane-probe" ]; then
@@ -588,6 +625,7 @@ bash "$(realpath -- "$0")" --connect-watchdog "$DEST"
 bash "$(realpath -- "$0")" --connect-scheduled-pre "$DEST"
 bash "$(realpath -- "$0")" --connect-post-settlement "$DEST"
 bash "$(realpath -- "$0")" --connect-native-post-settlement "$DEST"
+bash "$(realpath -- "$0")" --connect-native-post-index-readback "$DEST"
 bash "$(realpath -- "$0")" --connect-signed-archive-publication "$DEST"
 bash "$(realpath -- "$0")" --connect-pre-feature-selection "$DEST"
 bash "$(realpath -- "$0")" --connect-history-readback "$DEST"
