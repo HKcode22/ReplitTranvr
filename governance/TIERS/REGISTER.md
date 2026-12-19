@@ -156,8 +156,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 |---|---|---|---|
 | C001 | VERIFIED | Anonymous research demo and HTTP inference path; visual/customer usability not verified; no live notices. | I001 T001 |
 | C002 | VERIFIED | Historical 34-month acquisition + shared sampled cleaning executable; population QA is separate open risk. | I002 F006 |
-| C003 | IN_PROGRESS | Six-head three-family BTS logistic actually trained in 50467857323 on real 4-month 120k sample; all six March Brier scores WORSE than constant and direct material captured 389/2492 at 10% daily review. No promotion; independent Feb intercept-calibration follow-up running 50468181401. | I003 I006 T003 T007 |
-| C004 | VERIFIED | Original HGB separate-target run 50272965698 and real portable six-head logistics 50467857323 completed; latter underperforms train-only Brier constant on March and remains unpromoted. No live forecast. | I004 T004 |
+| C003 | IN_PROGRESS | Both real 4-month six-head official BTS experiments PASSED 50467857323 / 50468181401. After independent Feb calibration, only 2/6 Brier heads beat Jan constant, material caught 275/2492 at 10% review, cancellation AUC .4609. No model promotion; fresh prospective acceptance OPEN. | I003 I006 T003 T007 |
+| C004 | VERIFIED | 1m HGB separate targets 50272965698 and 2024 real six-head portable logistic 50467857323 + Feb calibrated 50468181401 completed; calibration still fails most Brier baselines, no live target approval. | I004 T004 |
 | C005 | IN_PROGRESS | Time-safe weather/aircraft feature feasibility and prospective source receipt integration. | I007 T005 |
 | C006 | BLOCKED | Live itinerary/waiver/fare/policy evidence; no provider or customer authorization. | F008 |
 | C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |
