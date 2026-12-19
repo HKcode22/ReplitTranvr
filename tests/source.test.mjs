@@ -389,7 +389,7 @@ test("F026/F048: lost atomic SOURCE/PRE enrollment ACK recovers only through exa
 });
 test("F026/F048: lost atomic SOURCE ACK never qualifies absent, conflicting or malformed independent custody",async()=>{
  for(const mismatched of [null,
-  {originalId:"other",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:8},
+  {attemptId:"foreign-attempt",originalId:"original1",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:8},
   {originalId:"original1",originalSha256:"0".repeat(64),memberCount:12,eligibleCount:8,enqueuedCount:8},
   {originalId:"original1",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:7}
  ]){
