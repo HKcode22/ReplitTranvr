@@ -1322,7 +1322,7 @@ test("C+D/S008/S019 same-original PRE runs sequentially while independent origin
  const result=await preservationTick(port,{limit:5,parallelism:3,signal:signal()},newPreScan());
  assert.equal(result.status,"PRE_TICK_COMPLETE");
  assert.equal(result.selected,5);assert.equal(result.verified,5);
- assert.deepEqual(started.slice(0,3),["a1","b1","c1"]);
+ assert.deepEqual(started.slice(0,3),["a1","b1","a2"]);\n assert.equal(started[0],"a1","first signed due member must be started first");
  assert.equal(completed.length,5);
 });
 
@@ -1343,4 +1343,28 @@ test("C+D/F048/S019 same-original PRE unknown remains local without any replay",
  assert.deepEqual(observed.sort(),["a2","b1"]);
  await preservationTick(port,cfg,scan);
  assert.equal(writes.filter(x=>x==="a1").length,1);
+});
+
+test("Amendment E/S024: standalone PRE never leaps past earlier due members to fill another source lane",async()=>{
+ const rows=["a1","a2","a3","b1","c1"].map(name=>({
+  studyId:"test",opportunityId:"origin-"+name[0],memberKey:name,packetId:null
+ }));
+ const started=[],active=new Map();
+ const port={
+  readDueReviewedPre:async()=>rows,readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async ref=>{
+   const source=ref.opportunityId;
+   active.set(source,(active.get(source)??0)+1);
+   assert.equal(active.get(source),1);
+   started.push(ref.memberKey);
+   await new Promise(resolve=>setTimeout(resolve,2));
+   active.set(source,0);
+   return {status:"COMMITTED",packetId:pid};
+  },
+  readIndependentPre:async(ref,id)=>({status:"VERIFIED_COMMIT",packetId:id,packet})
+ };
+ const result=await preservationTick(port,{limit:5,parallelism:3,signal:signal()},newPreScan());
+ assert.equal(result.status,"PRE_TICK_COMPLETE");assert.equal(result.verified,5);
+ assert.deepEqual(started.slice(0,3),["a1","a2","a3"]);
+ assert.deepEqual(started.slice(3),["b1","c1"]);
 });

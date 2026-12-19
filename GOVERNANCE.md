@@ -530,3 +530,8 @@ Amendment E/S024 requires the already signed T24 due-selection priority. The nat
 ### December 18 Pacific — canonical timing-safety evidence synchronized
 
 Native signed T24 source-aware dispatch retains original earliest-cutoff priority; only equal-deadline packets may be interleaved for separate-source fairness. The finding, targeted repair, negative tests and exact-head CI status are recorded in the canonical S register with matching `CURRENT_GOVERNANCE/MANIFEST.json` Git blob SHA. This is not scientific/production acceptance. [Execution board](checkpoints/2026-12-18_PHASE6B_EXECUTION_BOARD.md).
+
+
+### December 18 Pacific — standalone PRE preserves original due-priority ordering
+
+A separately noticed scientific scheduling flaw in the UV022 standalone PRE worker: its initial source-aware fair-wave algorithm could skip earlier selected flights from one SOURCE original to start later selected flights from other originals. That risks inverting the signed due/cutoff priority even though its PostgreSQL contention mitigation was successful. Fixed `server/collection/worker.mjs` to take each next bounded page **in original due-selection order** and serialize same-original members *within that page* by a small in-process promise chain. Different originals already in that page still execute concurrently; PRE unknown results remain task-local and are never replayed, POST behavior unchanged. No new scheduler, locks, SQL, database, credentials or paid calls. Tests now assert true source exclusion and no due-order bypass. [Checkpoint](checkpoints/2026-12-18_PHASE6B_SOURCE_AWARE_PRE.md). Hosted CI pending.

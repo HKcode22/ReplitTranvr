@@ -336,30 +336,34 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
    : empty("NO_DUE_WORK");
  }
  const outcomes={};let processed=0,verified=0;
- // C+D/S008/S019: simultaneously inserting different flight PRE rows from
- // one shared FIDS original caused confirmed SERIALIZABLE predicate aborts
- // under original Stage14. Reuse existing signed opportunity IDs; serve
- // one member per original in each bounded wave, while independent origins
- // still fill the available lanes. Never retry an uncertain write.
+ // C+D/S008/S019/S024: original PRE due selection is deadline ordered.
+ // Do NOT skip earlier same-source members merely to fill a later source
+ // lane: that can invert actual signed cutoff priority. Process only the
+ // next bounded page in original order, and serialize overlapping members
+ // that share one authenticated SOURCE opportunity within that group.
+ // Other already-selected source originals can execute in parallel.
  const pending=[...rows];
  while(pending.length&&!signal.aborted){
-  let group;
-  if(kind==="PRE"){
-   group=[];const origins=new Set();
-   for(let i=0;i<pending.length&&group.length<parallelism;){
-    const origin=pending[i].opportunityId;
-    if(origins.has(origin)){i++;continue}
-    origins.add(origin);
-    group.push(pending.splice(i,1)[0]);
-   }
-  }else group=pending.splice(0,parallelism);
+  const group=pending.splice(0,parallelism);
+  const originalTails=new Map();
   const results=await Promise.all(group.map(async ref=>{
-   if(signal.aborted)return null;
+   const execute=async()=>{
+    if(signal.aborted)return null;
+    try{
+     const result=snapshotWorkerReceipt(await spec.run(ref,port,scan,spec.key(ref)));
+     if(validWorkerStatus(result.status)&&result.status!=="LANE_RESULT_INVALID_NO_REPLAY")return result;
+    }catch{/* An attempted operation without a valid ACK remains unknown. */}
+    return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+   };
+   if(kind!=="PRE")return execute();
+   const previous=originalTails.get(ref.opportunityId);
+   let release;
+   const gate=new Promise(resolve=>{release=resolve});
+   originalTails.set(ref.opportunityId,gate);
    try{
-    const result=snapshotWorkerReceipt(await spec.run(ref,port,scan,spec.key(ref)));
-    if(validWorkerStatus(result.status)&&result.status!=="LANE_RESULT_INVALID_NO_REPLAY")return result;
-   }catch{/* An attempted operation with no valid result is not an unstarted peer. */}
-   return {status:kind+"_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+    if(previous)await previous;
+    return await execute();
+   }finally{release();}
   }));
   for(let j=0;j<results.length;j++){
    const x=results[j],ref=group[j];if(!x)continue;
