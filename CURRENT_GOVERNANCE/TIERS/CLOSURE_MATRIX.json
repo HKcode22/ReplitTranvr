@@ -1880,9 +1880,16 @@
       "scope": "Continuous SOURCE/PRE/POST aggregate irreversible peer no-replay fence",
       "commit": "438d2b2b2b9d1d060c054a5b571af836a6e50415",
       "ciRun": 50426080382,
-      "ciStatus": "PENDING_TERMINAL_AT_CHECKPOINT",
+      "ciStatus": "REPAIR_PENDING_EXACT_HEAD_CI",
       "productionAdopted": false,
-      "scientificAcceptance": false
+      "scientificAcceptance": false,
+      "repairCommit": "0fce5223495c48e105493e05a7339238e049bd47",
+      "priorFailure": {
+        "run": 50426080382,
+        "job": "pg16-authentic-sql-contracts",
+        "cause": "read-only DETACHED_RESTART_RESERVATION_UNVERIFIED_NO_REPLAY incorrectly classified as unknown irreversible reservation",
+        "status": "FAIL"
+      }
     },
     {
       "implementation": "I333",
