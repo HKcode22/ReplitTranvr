@@ -44,8 +44,8 @@ test('unsampled development source quality measures missing outcomes but seals p
   assert.equal(jan.validScheduleIdentityRows,4);
   assert.equal(jan.knownCancellation,4);
   assert.equal(jan.cancelled,1);
-  assert.equal(jan.knownOperatedDelay,2);
-  assert.equal(jan.unknownOperatedDelay,1);
+  assert.equal(jan.knownOperatedDelay,1);
+  assert.equal(jan.unknownOperatedDelay,2);
   assert.equal(jan.contradictoryReportedDelay15,1);
   const feb=audit.byServiceMonth['2024-02'];
   assert.equal(feb.rejectedExtremeDelayMinutes,1);

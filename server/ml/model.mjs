@@ -183,7 +183,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   const scheduleOnly=selectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES';
   // Development-only raw-source outcome audit: do not summarize protected
   // month labels. This census precedes the reservoir and is never a predictor.
-  if(auditThrough!==null&&!/^\\d{4}-\\d{2}-\\d{2}$/.test(auditThrough))
+  if(auditThrough!==null&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(auditThrough))
     throw Error('Invalid development-only outcome audit cutoff');
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;

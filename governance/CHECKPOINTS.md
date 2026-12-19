@@ -137,3 +137,6 @@ The family scorer formerly consulted only the global schedule row support, which
 
 ## C23 — cleaning before feature/ML expansion (Dec 19)
 Shared BTS normalizer now excludes numerical departed-delay outliers outside an explicit bounded physical research interval [-1440,+2880] from operated severity; retains independently observed cancellation instead of imputing a zero. Introduced an optional **all valid source rows before reservoir** month-level observed cancellation/delay/conflict/missingness audit bounded through development cutoff, with no protected April label statistics. Added tests for invalid extremes, contradiction, incomplete labels and April outcome change invariance. This is the first source-cleaning gate; actual BTS census and exact-head CI remain to be measured before model comparisons.
+
+### C23 test defect discovered and corrected
+First exact-head offline run 50475838809 failed because the literal audit-cutoff regular expression mistakenly matched a backslash then 'd', not numeric YYYY-MM-DD. Repaired with explicit ASCII digit classes and corrected the Jan fixture's actual known/missing operated-delay denominators (one known and two missing, including one contradictory flag). Rechecking CI before any real training; no production changes.
