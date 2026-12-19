@@ -113,10 +113,18 @@ jobs:
           '
       - name: Verify executable fitted research model scoring with synthetic anonymous schedule
         run: |
-          node scripts/score-family-research.mjs             pilot-artifacts/family-research/family-models.json             pilot-artifacts-family-summary.json             examples/family-flight-synthetic.json > pilot-artifacts/family-research/synthetic-score.json
+          node scripts/score-family-research.mjs \
+            pilot-artifacts/family-research/family-models.json \
+            pilot-artifacts-family-summary.json \
+            examples/family-flight-synthetic.json \
+            pilot-artifacts/family-research/family-report.json \
+            > pilot-artifacts/family-research/synthetic-score.json
           node -e '
             const fs=require("fs"),s=JSON.parse(fs.readFileSync("pilot-artifacts/family-research/synthetic-score.json"));
             if(s.customerReady!==false||s.liveForecast!==false||s.artifactSha256?.length!==64||
+               s.reportSha256?.length!==64||
+               s.provenanceIntegrity!=="LOCAL_MODEL_REPORT_SUMMARY_HASHES_AND_DENOMINATORS_MATCH"||
+               s.sourceSignatureVerified!==false||s.sourceReceiptProven!==false||
               !["HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED","ABSTAIN_TRAINING_SUPPORT"].includes(s.status))process.exit(1);
             console.log("TRAINED_RESEARCH_HEADS_NODE_SCORING_PASS "+s.status);
           '
