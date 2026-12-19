@@ -110,8 +110,10 @@ def evaluate_transfer(bundle,original,transfer):
    mask=np.array([d[:7]==month for d in subdates])
    if mask.any():perMonth[month]=metrics(observed[mask],p[mask])
   carrier_groups=defaultdict(list)
-  for i,(r,ok) in enumerate(zip(rows,eligible)):
-   if ok:carrier_groups[r['fields']['carrier']].append(int(np.sum(eligible[:i])))
+  # The index into model probabilities must advance only for eligible rows.
+  # Never recompute prefix sums for each flight (quadratic on 120k rows).
+  for j,i in enumerate(np.flatnonzero(eligible)):
+   carrier_groups[rows[int(i)]['fields']['carrier']].append(j)
   byCarrier={}
   for carrier,ix in carrier_groups.items():
    if len(ix)>=200:
