@@ -540,3 +540,8 @@ A separately noticed scientific scheduling flaw in the UV022 standalone PRE work
 ### December 18 Pacific — Stage14 source identity cannot drift across an asynchronous source-wave wait
 
 C+D's four native signed-shard coordinator validates a frozen source before waiting on an occupied original, but the original permit object is still a JavaScript reference during the asynchronous wait. Added a second exact manifest+population+original-SHA check **immediately before invoking the existing native writer**. Caller mutation now fails closed rather than silently retargeting Stage14, while independent authentic original identities remain runnable. Added a targeted negative async race test. Reuses the same in-process barrier and signed source scope: no new role, scheduler, table, request or replay. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_ORIGINAL_WAVES.md). Exact-head CI pending.
+
+
+### December 18 Pacific — immediate CI parser repair for deadline-safe PRE worker
+
+[Run #50455468468](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455468468), Node job 155682923536, failed at `node --check tests/worker.test.mjs` because the previous test edit inserted literal backslash+n characters between two JavaScript statements. Corrected to an actual newline only; executable deadline-preserving PRE code remains unchanged. This is a test source parser fix, not runtime proof or an extra permission. Exact-head CI pending.

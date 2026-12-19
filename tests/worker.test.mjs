@@ -1322,7 +1322,8 @@ test("C+D/S008/S019 same-original PRE runs sequentially while independent origin
  const result=await preservationTick(port,{limit:5,parallelism:3,signal:signal()},newPreScan());
  assert.equal(result.status,"PRE_TICK_COMPLETE");
  assert.equal(result.selected,5);assert.equal(result.verified,5);
- assert.deepEqual(started.slice(0,3),["a1","b1","a2"]);\n assert.equal(started[0],"a1","first signed due member must be started first");
+ assert.deepEqual(started.slice(0,3),["a1","b1","a2"]);
+ assert.equal(started[0],"a1","first signed due member must be started first");
  assert.equal(completed.length,5);
 });
 

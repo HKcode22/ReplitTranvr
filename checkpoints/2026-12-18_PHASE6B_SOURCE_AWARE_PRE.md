@@ -15,3 +15,7 @@ The same `--connect-stage14-lane-probe` overlays the original native test with 6
 ### Amendment E/S024 original due-priority repair
 
 The first standalone PRE source wave selected one member per original by scanning past older same-original members. Native protected PRE should preserve original independently authenticated due order and cutoff priority; this approach risked starting later work before earlier signed work. Replace source skipping with contiguous bounded pages, original order preserved, and source-local promise sequencing *within* each page. Different source originals in the same admitted page still run concurrently. This is intentionally more conservative than maximum source fairness. Retain exact selected/processed/verified denominators and per-task unknown state. Tests cover earlier same-source priority and source non-overlap. Original-main T24 has separately been corrected to interleave only exact-equal cutoffs. Neither improvement establishes live safe capacity.
+
+### Exact CI failure repaired
+
+[CI 50455468468](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455468468) failed early in Node syntax-check: a newly added assertion separated by escaped `\\n` text instead of a real newline in `tests/worker.test.mjs`. Corrected the test source parser only. The original deadline-preserving worker implementation and unknown-commit logic are unchanged. Updated exact-head CI pending.

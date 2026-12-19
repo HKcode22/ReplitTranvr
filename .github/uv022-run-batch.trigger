@@ -82,3 +82,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 standalone PRE preserve original selected due priority alongside source exclusion
 
 2026-12-18 fail closed on signed original mutation after asynchronous PRE source wait
+
+2026-12-18 repair literal escaped newline in PRE priority regression test
