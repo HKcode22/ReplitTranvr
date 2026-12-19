@@ -25,3 +25,6 @@ The shared loader now retains the observed full header for all 34 files, per-col
 4. Later: compare matched weather additions, train-only congestion proxies, calibrated severe/cancel, quantile regression and final untouched evaluation. Deep neural nets or graph models only if incremental inputs and learning curves justify complexity. No auto promotion, no customer use. Evaluate larger samples if evidence and runner resource budget support it.
 
 Code: server/ml/rich-features.mjs, scripts/prepare-challenger.mjs, scripts/compare_rich_models.py, research-challengers.yml. Existing one-million sample reused conceptually, new run rescans verified public archives. Only compact evidence uploaded. Track actual results before claiming improvements.
+
+## Actual candidate scoring
+`npm run candidate:example` verifies the previously trained sparse logistic challenger independently of the demo, using pinned bytes and support thresholds. This is not the new richer-model run. Do not compare its single example score to actual outcomes or silently switch the demo.

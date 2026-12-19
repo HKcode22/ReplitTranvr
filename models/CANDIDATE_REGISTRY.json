@@ -1,0 +1,23 @@
+{
+  "schema": "travnr-research-candidate-registry-v1",
+  "releases": [
+    {
+      "runId": 50300751124,
+      "artifactId": 17230149990,
+      "artifactName": "travnr-pilot-challenger-evidence",
+      "sourceCodeSha": "c240e48b42a71b91051103779b0c6d5ceb3386bd",
+      "candidateSchema": "travnr-sparse-logistic-candidate-v1",
+      "trainRows": 704018,
+      "comparisonRows": 90629,
+      "target": "Cancellation or reported departure >=15 minutes",
+      "status": "RESEARCH_ONLY_NOT_PROMOTED",
+      "hashes": {
+        "candidate.json": "cbb17052299892ef01fdde4f4421c0adb0756f26472148b83b71524ba058ef38",
+        "candidate-parity.json": "196e4e7b0f7f2a0f5797791e66326182b0d3ebf0c0b3114990c4c9e9103ef665",
+        "cohort.json": "543dd671f64dfc01d9c8fd32a953930900ad64e51856a5ef9b2692f99fb7e3ce",
+        "challenger-report.json": "9f95a3c1a19100f03f37bf8eba0dc15e8b2ddcdeac836adaa1d6ff86f21cd245"
+      },
+      "expiresAtUtc": "2027-01-17T13:32:50Z"
+    }
+  ]
+}

@@ -17,3 +17,6 @@ Your previous artifact at `pilot-artifacts/model.json` remains untouched. If you
 
 ## Completed multi-season run
 [50011607358](https://github.com/HKcode22/ReplitTranvr/actions/runs/50011607358) is now registered with verified model, manifest, report and source-manifest hashes. See [actual results](../reports/BTS_2024_2026_MULTISEASON.md) and [team setup](../docs/REPLIT_TEAM_SETUP.md). The model is still research-only and the artifact expires January 16, 2027 UTC. The registry is not a durable artifact store.
+
+## Separate research candidate registry
+[CANDIDATE_REGISTRY.json](CANDIDATE_REGISTRY.json) pins the real candidate JSON, parity vectors, cohort and challenger report from run 50300751124, distinct from the demo's reference registry. In pilot, `npm run candidate:example` downloads/verifies and scores the illustrative flight, abstaining on low support. This is a research CLI, not a promoted model. No raw dataset or executable pickle is downloaded. Artifact expires Jan 17, 2027; durable custody remains open.

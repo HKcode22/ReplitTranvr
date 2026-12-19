@@ -39,10 +39,12 @@ jobs:
           node --check server/ui/demo.js
           node --check server/demo/metadata.mjs
           node --check scripts/prepare-challenger.mjs
-          python3 -m py_compile scripts/compare_models.py scripts/inspect_csv.py scripts/separate_targets.py scripts/test_separate_targets.py scripts/review_budget.py scripts/test_review_budget.py scripts/export_candidate.py scripts/weather_archive_probe.py scripts/test_weather_archive_probe.py
+          node --check scripts/score-candidate.mjs
+          node --check server/ml/rich-features.mjs
+          python3 -m py_compile scripts/compare_rich_models.py scripts/compare_models.py scripts/inspect_csv.py scripts/separate_targets.py scripts/test_separate_targets.py scripts/review_budget.py scripts/test_review_budget.py scripts/export_candidate.py scripts/weather_archive_probe.py scripts/test_weather_archive_probe.py
           PYTHONPATH=scripts python3 -m unittest discover -s scripts -p 'test_weather_archive_probe.py' -v
           node --check scripts/verify-candidate.mjs
-          bash -n scripts/run-multiseason-local.sh scripts/download-model.sh scripts/start-demo.sh
+          for f in scripts/run-multiseason-local.sh scripts/download-model.sh scripts/start-demo.sh scripts/download-candidate.sh; do bash -n "$f"; done
           python3 -m unittest discover -s tests -p 'test_*.py' -v
           python3 -m py_compile scripts/download_bts.py
       - name: Isolated model and demo regression

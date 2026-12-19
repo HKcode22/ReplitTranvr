@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -Eeuo pipefail
+cd "$(dirname "$0")/.."
+RUN=50300751124
+OUT="pilot-artifacts/candidates/$RUN"
+if [ -e "$OUT" ]; then
+  node scripts/score-candidate.mjs "$RUN" "$OUT" examples/flight.json
+  exit 0
+fi
+mkdir -p pilot-artifacts/candidates
+TMP="$(mktemp -d "pilot-artifacts/candidates/.download-$RUN.XXXXXX")"
+trap 'rm -rf -- "$TMP"' EXIT
+test "$(gh run view "$RUN" --repo HKcode22/ReplitTranvr --json conclusion --jq .conclusion)" = success
+gh run download "$RUN" --repo HKcode22/ReplitTranvr --name travnr-pilot-challenger-evidence --dir "$TMP"
+node scripts/score-candidate.mjs "$RUN" "$TMP" examples/flight.json
+mv -T -n "$TMP" "$OUT"
+node scripts/score-candidate.mjs "$RUN" "$OUT" examples/flight.json

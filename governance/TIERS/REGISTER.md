@@ -59,7 +59,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I010 | VERIFIED | Paired anonymous evaluator fixture passed 50301256246; real comparative evidence blocked. | F009 C007 T009 |
 
 | I011 | IN_PROGRESS | Actual full header inventory, rich feature allowlist and CatBoost/LightGBM direct material experiment implemented; empirical result pending. | H007 T010 C003 |
-| I012 | IN_PROGRESS | Pilot root Replit Run config replaces legacy tsx invocation when selected; actual workspace confirmation pending. | C001 T011 |
+| I012 | IN_PROGRESS | Root Replit Run config committed; prior offline CI passed; actual workspace Run workflow confirmation pending. | C001 T011 |
+
+| I013 | IN_PROGRESS | Exact registered portable research candidate retrieval, byte verification and score CLI; latest check pending. | I006 T012 C003 |
 
 ## Tier T
 
@@ -79,6 +81,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T010 | IN_PROGRESS | Rich feature invariance and same-cohort ablations; actual training and column coverage pending. | I011 H007 |
 | T011 | IN_PROGRESS | Root Replit .replit and startup guide; verify actual Run workflow in user's environment. | I012 C001 |
+
+| T012 | IN_PROGRESS | Research CLI validates candidate, parity, cohort and report hashes; actual new CLI invocation pending. | I013 C003 |
 
 ## Tier C
 
