@@ -1326,3 +1326,7 @@ The queue-only density probe and the native writer lane probe measured different
 ### December 19 Pacific — I373/T370
 
 The concurrent fixture at e2fb2da9 verified only 6 of 31 overlapping writes in one run. Compare the existing source-aware coordinator against the same starting densities using different, unattempted synthetic members. Preserve the original concurrency results and cutoff margins.
+
+### December 19 Pacific — I374/T371
+
+The source-aware density comparison exercised the in-process coordinator. Add the existing cross-process PostgreSQL fence to that same native path and check contention from a distinct backend before the first claim. Preserve the original concurrent comparison and never replay held writes.

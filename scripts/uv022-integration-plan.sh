@@ -663,7 +663,7 @@ const [root,path]=process.argv.slice(2);
 let source=readFileSync(join(root,path),"utf8");
 const replace=(a,b)=>{if(source.split(a).length!==2)throw Error("EXACT_STAGE14_FIXTURE_DRIFT");source=source.replace(a,b)};
 replace('import {beforeAll,afterAll,describe,it,expect} from "vitest";',
- 'import {beforeAll,afterAll,describe,it,expect} from "vitest";\nimport {formatNativeStage14Lanes} from "./stage14-queue-density-report.mjs";\nimport {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";\nimport {appendFileSync as uv022AppendSummary} from "node:fs";');
+ 'import {beforeAll,afterAll,describe,it,expect} from "vitest";\nimport {formatNativeStage14Lanes} from "./stage14-queue-density-report.mjs";\nimport {createOriginalWaveCoordinator,withPgOriginalSourceFence} from "../server/collection/original-lanes.mjs";\nimport {appendFileSync as uv022AppendSummary} from "node:fs";');
 replace(' persistP5V0079SingleBoundFlightPre,\n type P5Stage14SingleFlightPrePermit',' persistP5V0079SingleBoundFlightPre,\n P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,\n type P5Stage14SingleFlightPrePermit');
 replace('writer=new Pool({connectionString:LOGIN_URL,max:10});','writer=new Pool({connectionString:LOGIN_URL,max:16});');
 replace('const FLIGHTS=32;','const FLIGHTS=311;');
@@ -854,6 +854,15 @@ source=source.slice(0,close)+`
    await admin.query("ANALYZE clean.phase5_cd_pre_task_v39");
    const coordinator=createOriginalWaveCoordinator(),orderedStart=performance.now();
    const outcomes=await Promise.allSettled(orderedIds.map((id,i)=>coordinator.withSourceOriginals([permit],async()=>{
+    const guarded=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{
+    // A separate checked-out backend must see the same source as busy before
+    // any claim. It must never invoke its work or retry an uncertain write.
+    if(i===0){
+     let attempted=false;
+     const peer=await withPgOriginalSourceFence({connect:()=>writer.connect(),permits:[permit],stop:()=>false},async()=>{attempted=true});
+     expect(peer).toEqual({status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+     expect(attempted).toBe(false);
+    }
     const began=performance.now(),owner="ci-ordered-"+density;
     const claims=(await admin.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,120)",[[orderedPins[i]],[permit.horizon],owner])).rows;
     expect(claims).toHaveLength(1);
@@ -867,13 +876,16 @@ source=source.slice(0,close)+`
     expect(saved).toMatchObject({flightPreCommittedBeforeOwnCutoff:true,postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:true,providerCalls:0});
     expect((await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[t.task_id,t.lease_owner,t.lease_generation,saved.committedSnapshotId,sha(JSON.stringify(saved))])).rows[0].ok).toBe(true);
     return {ms:performance.now()-began,margin:cutoffMs-Date.parse(saved.postCommitDbClockAtUtc)};
+    });
+    if(guarded.status!=="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED")throw Error("STAGE14_DENSITY_SOURCE_FENCE_BUSY");
+    return guarded.value;
    })));
    expect(outcomes).toHaveLength(31);
    const ordered=outcomes.map(out=>{if(out.status==="rejected")throw out.reason;return out.value});
    expect((await admin.query("SELECT count(*)::int AS n FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=ANY($1::text[]) AND state='VERIFIED_ON_TIME'",[orderedPins])).rows[0].n).toBe(31);
    expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[orderedIds])).rows[0].n).toBe(31);
    const orderedMs=ordered.map(x=>x.ms).sort((a,b)=>a-b);
-   const orderedSummary={attempted:31,verified:31,elapsedMs:Math.round((performance.now()-orderedStart)*100)/100,
+   const orderedSummary={attempted:31,verified:31,sourceFenceVerified:ordered.length,elapsedMs:Math.round((performance.now()-orderedStart)*100)/100,
     writerReadbackP95Ms:Math.round(orderedMs[Math.ceil(31*.95)-1]*100)/100,
     writerReadbackP99Ms:Math.round(orderedMs[Math.ceil(31*.99)-1]*100)/100,
     minimumCutoffMarginMs:Math.min(...ordered.map(x=>x.margin))};

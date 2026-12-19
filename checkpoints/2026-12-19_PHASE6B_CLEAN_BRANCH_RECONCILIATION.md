@@ -247,3 +247,7 @@ Run [50482972560](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482972
 ## Source-aware native density comparison
 
 Run [50483442419](https://github.com/HKcode22/ReplitTranvr/actions/runs/50483442419) passed all four jobs at e2fb2da9e5fcdcd34b2ce41a826ff09d13ecf511. The native overlapping-cutoff sample verified 6/31 and held 25 writes. A separate source-aware 31-member sample verified 31/31. I373/T370 exercises the existing coordinator at 50/100/250/500 starting ready-task densities using fresh synthetic members. All outcomes settle before fixture cleanup. This is disposable evidence and provides no production capacity approval.
+
+## Native source-fence density integration
+
+Run [50484442881](https://github.com/HKcode22/ReplitTranvr/actions/runs/50484442881) passed all four jobs at `ac7d09885b040e0fdf690d996081254e6b7eae1f`. I374/T371 extends the disposable native density comparison to hold the existing PostgreSQL source fence across claim, native writer, readback and acknowledgment. A separate backend must return busy before claim without calling its work. Hosted verification of this change is pending. This does not certify production capacity or authorize collection.

@@ -2497,3 +2497,7 @@ Extend the existing native Stage14 disposable writer fixture to 50, 100, 250 and
 ### December 19 Pacific — I373/T370
 
 Extend the disposable native Stage14 density matrix with distinct source-bound members processed through the existing original-wave coordinator. Verify each signed claim, native PRE, independent readback and Packet B link without replaying held writes.
+
+### December 19 Pacific — I374/T371
+
+Extend the native Stage14 disposable density matrix to hold the existing PostgreSQL source fence through the actual signed claim, writer, readback and acknowledgment. A separate backend must observe the held source as busy without invoking its callback.
