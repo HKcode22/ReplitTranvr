@@ -1115,3 +1115,37 @@ test("C+D/S019 independent signed later PRE peer can continue only on proven sou
   {phase6PaidGoGrantedByTick:true},{status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS"}
  ])assert.equal(isIndependentSourceFenceBusyHold({...base,...bad}),false);
 });
+
+test("PRE roster authenticates the private bytes actually handed to the reviewer",()=>{
+ const original=Buffer.from("signed original"),substitute=Buffer.from("substituted bytes");
+ let calls=0;
+ original.valueOf=()=>{calls++;return substitute};
+ const pin=createHash("sha256").update(original).digest("hex");
+ const page=snapshotReviewedPreRosterPage([{bytes:original,packetSha256:pin}]);
+ assert.equal(page.rejected,0);
+ assert.equal(page.entries[0].bytes.toString(),"signed original");
+ assert.equal(createHash("sha256").update(page.entries[0].bytes).digest("hex"),pin);
+ assert.equal(calls,0);
+ original.fill(0);
+ assert.equal(page.entries[0].bytes.toString(),"signed original");
+ assert.equal(snapshotReviewedPreRosterPage([{bytes:original,packetSha256:pin}]).rejected,1);
+});
+
+test("PRE enrollment verifies the copied packet before calling its independent reviewer",async()=>{
+ const {readProductionEnrollmentPacket}=await import("../server/collection/production.mjs");
+ const bytes=Buffer.from("signed original"),pin=createHash("sha256").update(bytes).digest("hex");
+ let invoked=0;
+ bytes.valueOf=()=>Buffer.from("substituted bytes");
+ const scope={manifestSha256:"a".repeat(64),rightsSha256:"b".repeat(64),approvedCodeSha:"c".repeat(40)};
+ await assert.rejects(readProductionEnrollmentPacket({bytes,packetSha256:pin},scope,async input=>{
+  invoked++;
+  assert.equal(input.bytes.toString(),"signed original");
+  assert.equal(createHash("sha256").update(input.bytes).digest("hex"),pin);
+  throw Error("review held");
+ }),/review held/);
+ assert.equal(invoked,1);
+ await assert.rejects(readProductionEnrollmentPacket({bytes,packetSha256:"d".repeat(64)},scope,async()=>{
+  invoked++;return true;
+ }),/ENROLLMENT_PACKET_PIN/);
+ assert.equal(invoked,1);
+});

@@ -1228,3 +1228,11 @@ I360/T357 tests overridden Buffer decoding methods against the signed review and
 ## Supplemental source byte custody
 
 I361/T358 binds NOAA, ADS-B and historical decoding to copied source bytes. Focused tests cover overridden decoding and the direct ADS-B V2 converter. No rights, source access or scientific approval changes. Exact-head CI is pending.
+
+## Bounded source byte copying
+
+I362/T359 covers PRE roster and enrollment, SOURCE custody, supplemental
+evidence and conditional timing review. The shared helper checks the
+intrinsic byte length and copies without caller-owned Buffer methods.
+Focused regressions and the full local Node suite pass. Exact-head hosted
+verification remains separate from protected commissioning and rights.

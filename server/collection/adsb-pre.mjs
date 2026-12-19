@@ -5,7 +5,7 @@
 import {createHash} from "node:crypto";
 import {createReviewedNoaaWeatherSupplementalReader} from "./noaa-metar.mjs";
 import {createReviewedHistoricSupplementalReader} from "./historic-pre.mjs";
-import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope,reviewedSupplementalHorizonMatches} from "./receipt.mjs";
+import {snapshotReviewedSupplementalReceipt,snapshotReviewedSupplementalScope,reviewedSupplementalHorizonMatches,copyBoundedSourceBytes} from "./receipt.mjs";
 import {PRE_FEATURE_SOURCES} from "./pre.mjs";
 const need=(x,c)=>{if(!x)throw Error("UV022_ADSB_PRE_"+c)};
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x)&&!/^([a-f0-9])\1{63}$/.test(x);
@@ -33,8 +33,7 @@ export function compileReviewedAdsbV2PositionCandidate(input){
  need(Reflect.ownKeys(descriptors).length===fields.length&&fields.every(k=>
   descriptors[k]?.enumerable===true&&Object.hasOwn(descriptors[k],"value")),"V2_INPUT_SHAPE");
  const r=Object.fromEntries(fields.map(k=>[k,descriptors[k].value]));
- if(Buffer.isBuffer(r.responseBytes)&&r.responseBytes.length<=131072)
-  r.responseBytes=Buffer.from(r.responseBytes);
+ r.responseBytes=copyBoundedSourceBytes(r.responseBytes,131072);
  need(Buffer.isBuffer(r.responseBytes)&&r.responseBytes.length>=2&&r.responseBytes.length<=131072&&
   sha(r.responseSha256)&&digest(r.responseBytes)===r.responseSha256&&
   typeof r.aircraftIcaoHex==="string"&&/^[0-9a-f]{6}$/.test(r.aircraftIcaoHex)&&

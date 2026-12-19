@@ -183,3 +183,11 @@ December 19 I359/T356: verify conditional timing scope and custody handoff bindi
 December 19 I360/T357: verify signed timing byte snapshots.
 
 Exact head 5547e91d passed all four jobs in run 50478203667. I361/T358 snapshots supplemental source bytes before decoding; focused NOAA, ADS-B and historical regressions passed. No live source or independent approval was verified.
+
+## Bounded source byte copying
+
+Exact head 2e60602c passed the four offline jobs in run 50478841513.
+I362/T359 fixes caller-overridden Buffer copying in PRE roster and enrollment,
+SOURCE custody, supplemental evidence and conditional timing review. Local
+Node regressions pass. The successor needs its own hosted checks. No live
+source, paid request, database or independent approval is changed.

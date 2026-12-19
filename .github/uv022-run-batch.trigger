@@ -179,3 +179,5 @@ December 19 I359/T356: verify signed conditional timing scope and custody handof
 December 19 I360/T357: verify signed timing byte snapshots.
 
 December 19 I361/T358: verify supplemental source byte custody.
+
+December 19 I362/T359: verify bounded source byte copying.

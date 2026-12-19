@@ -150,7 +150,8 @@ export function createReviewedHistoricSupplementalReader({readReviewedHistory,re
    "RECEIPT_BINDING");
   // Snapshot the original bytes before a second independent asynchronous
   // read. Never reconstruct reviewed authority from the store itself.
-  const evidence=Object.freeze({...r,historyBytes:Buffer.isBuffer(r.historyBytes)?Buffer.from(r.historyBytes):r.historyBytes});
+  // The receipt projector already owns a bounded private copy.
+  const evidence=r;
   const observations=compileReviewedHistoricPreReceipt(evidence).observations.filter(x=>wanted.has(x.field));
   if(readHistoricalAsOfRows)return reconcileHistoricStore(evidence,observations,readHistoricalAsOfRows,signal);
   // Reviewed aggregate bytes establish scope and support, but cannot prove

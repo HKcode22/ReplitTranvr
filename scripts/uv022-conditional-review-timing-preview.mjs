@@ -4,6 +4,7 @@
  * Existing historical/native production paths remain at their reviewed floors.
  */
 import {createHash,createPublicKey,verify} from "node:crypto";
+import {copyBoundedSourceBytes} from "../server/collection/receipt.mjs";
 const H=/^[a-f0-9]{64}$/;
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const iso=x=>typeof x==="string"&&Number.isFinite(Date.parse(x))&&new Date(x).toISOString()===x;
@@ -22,7 +23,9 @@ export function previewP6ConditionalReviewTimingTransition({reviewBytes,signatur
  // Buffers can have overridden methods or share mutable backing memory.
  if(!Buffer.isBuffer(reviewBytes)||reviewBytes.length<100||reviewBytes.length>16000||
     !Buffer.isBuffer(signature)||signature.length!==64||!Buffer.isBuffer(custodyBytes)||custodyBytes.length<100||custodyBytes.length>16000)hold("INPUT_PINS");
- reviewBytes=Buffer.from(reviewBytes);signature=Buffer.from(signature);custodyBytes=Buffer.from(custodyBytes);
+ reviewBytes=copyBoundedSourceBytes(reviewBytes,16000);
+ signature=copyBoundedSourceBytes(signature,64);
+ custodyBytes=copyBoundedSourceBytes(custodyBytes,16000);
  if(!Buffer.isBuffer(reviewBytes)||reviewBytes.length<100||reviewBytes.length>16000||!Buffer.isBuffer(signature)||signature.length!==64||
     !Buffer.isBuffer(custodyBytes)||custodyBytes.length<100||custodyBytes.length>16000||!H.test(expectedCustodySha256??"")||hash(custodyBytes)!==expectedCustodySha256||
     !H.test(expectedReviewerFingerprintSha256??""))hold("INPUT_PINS");

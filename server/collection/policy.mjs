@@ -1,5 +1,6 @@
 // UV022 clean-room offline domain policy. No provider, database, signing, or activation authority.
 import {createHash} from "node:crypto";
+import {copyBoundedSourceBytes} from "./receipt.mjs";
 import {previewP6ConditionalReviewTimingTransition} from "../../scripts/uv022-conditional-review-timing-preview.mjs";
 const horizons=Object.freeze(["T-24h","T-6h","T-90m"]);
 const sha=/^[a-f0-9]{64}$/;
@@ -116,8 +117,8 @@ export function bindConditionalReviewTiming(input,expected){
  // Compare the verified signed profile itself. Re-reading caller-owned
  // activePins after verification could substitute a different scope.
  if(!expected||!["manifestSha256","rightsSha256","protocolSha256","activePolicyCommitmentSha256"].every(k=>typeof expected[k]==="string"&&sha.test(expected[k])&&p.profile[k]===expected[k]))throw Error("CONDITIONAL_REVIEW_TIMING_ACTIVE_SCOPE");
- const custodyBytes=Buffer.from(input.custodyBytes);
- if(createHash("sha256").update(custodyBytes).digest("hex")!==p.futureCustodySha256)throw Error("CONDITIONAL_REVIEW_TIMING_CUSTODY_DRIFT");
+ const custodyBytes=copyBoundedSourceBytes(input.custodyBytes,16000);
+ if(!custodyBytes||createHash("sha256").update(custodyBytes).digest("hex")!==p.futureCustodySha256)throw Error("CONDITIONAL_REVIEW_TIMING_CUSTODY_DRIFT");
  const c=JSON.parse(custodyBytes.toString("utf8"));
  const profile=Object.freeze({...p.profile,firstRequestMs:Date.parse(c.firstRequestUtc),effectiveMs:Date.parse(p.profile.effectiveUtc),validUntilMs:Date.parse(p.profile.validUntilUtc)});
  conditionalTransitions.add(profile);return profile;

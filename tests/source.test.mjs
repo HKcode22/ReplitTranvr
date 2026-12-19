@@ -405,3 +405,15 @@ test("F026/F048: lost atomic SOURCE ACK never qualifies absent, conflicting or m
   assert.equal(writes,1);assert.equal(reads,1);
  }
 });
+
+test("SOURCE binds the actual received bytes without invoking Buffer.valueOf",async()=>{
+ const f=fixture(),body=Buffer.from("synthetic exact original");let calls=0;
+ body.valueOf=()=>{calls++;return Buffer.from("substituted")};
+ f.port.requestOriginalOnce=async()=>({...f.claim,httpStatus:200,body});
+ f.port.bindOriginalAndEnqueueOnce=async(_claim,bytes)=>{
+  assert.equal(bytes.toString(),"synthetic exact original");
+  return {...f.claim,...f.counts,status:"COMMITTED"};
+ };
+ assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_BOUND_PRE_WORK_REGISTERED");
+ assert.equal(calls,0);
+});

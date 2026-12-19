@@ -508,5 +508,6 @@ test("F026/S014: ADS-B position and V2 conversion decode only hash-bound bytes",
   durableReadAtUtc:"2026-12-20T05:50:15.000Z",predictionIssueUtc:issued};
  const candidate=compileReviewedAdsbV2PositionCandidate(args);
  bytes.toString=()=>"{}";
+ bytes.valueOf=()=>Buffer.from("{}");
  assert.deepEqual(compileReviewedAdsbV2PositionCandidate(args),candidate);
 });

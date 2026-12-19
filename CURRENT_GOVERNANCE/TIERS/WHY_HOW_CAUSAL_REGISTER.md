@@ -1265,3 +1265,11 @@ A caller-owned Buffer could override text decoding while signature verification 
 ### December 19 Pacific — W162/H162
 
 Shallow receipt snapshots retained caller-owned buffers whose decoding methods could differ from the hashed bytes. I361/T358 parses private copies and tests all four supplemental paths.
+
+### December 19 Pacific — W163/H163
+
+I361 used Buffer.from on caller-owned Buffers. A caller-overridden valueOf
+can replace bytes during copying even when the underlying bytes were
+previously hashed. I362/T359 copies actual bounded typed-array bytes first,
+then verifies and decodes the same private copy. This is a reproduced
+offline mechanism, with no claim of a production incident.

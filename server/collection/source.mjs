@@ -4,6 +4,7 @@
 // No automatic retry, provider credentials, scheduler or independent signer.
 import {createHash} from "node:crypto";
 import {classifySource} from "./policy.mjs";
+import {copyBoundedSourceBytes} from "./receipt.mjs";
 // A caller-controlled identifier must not cross a one-use reservation or
 // original custody boundary with SQL NUL/control bytes or whitespace aliases.
 // Do not normalize it: a changed identity would be a different attempt.
@@ -93,7 +94,8 @@ export async function collectOriginalOnce(opportunityId,port){
  // The transport may retain its original Buffer and mutate it after the
  // request resolves. Freeze custody bytes by value BEFORE any awaited writer.
  // A subsequent owner-side write/readback still authenticates that exact SHA.
- const originalBytes=Buffer.from(response.body);
+ const originalBytes=copyBoundedSourceBytes(response.body,4194304);
+ if(!originalBytes)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
  const originalSha256=createHash("sha256").update(originalBytes).digest("hex");
  // The deployed roles separate SOURCE custody from PREPARE registration.
  // An exact bound original is useful evidence even if registration is not

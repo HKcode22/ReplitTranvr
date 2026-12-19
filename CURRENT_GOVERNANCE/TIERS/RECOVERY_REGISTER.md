@@ -2440,3 +2440,10 @@ Parse and verify private byte copies of the conditional timing review and custod
 ### December 19 Pacific — I361/T358
 
 Snapshot reviewed NOAA, ADS-B and historical source bytes before hashing and decoding. The direct ADS-B V2 converter uses the same private-byte rule.
+
+### December 19 Pacific — I362/T359
+
+Copy bounded actual Buffer bytes using typed-array intrinsics before checking
+the signed PRE roster or enrollment hash. Apply the same rule to SOURCE
+originals, supplemental evidence and conditional timing custody. A Buffer
+with an overridden valueOf cannot substitute different bytes at handoff.

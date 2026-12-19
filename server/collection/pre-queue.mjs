@@ -5,7 +5,7 @@
 // SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
-import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows} from "./receipt.mjs";
+import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
@@ -181,7 +181,7 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
   async claim(entries,{owner,allowedHorizons,limit,leaseSeconds}){
    need(Array.isArray(entries)&&entries.length<=96&&typeof owner==="string"&&/^[A-Za-z0-9_.:-]{5,96}$/.test(owner)&&Array.isArray(allowedHorizons)&&int(allowedHorizons.length,1,3)&&new Set(allowedHorizons).size===allowedHorizons.length&&allowedHorizons.every(h=>horizons.includes(h))&&int(limit,1,2)&&int(leaseSeconds,30,120),"CLAIM_SCOPE");
    const valid=new Map(),keys=new Map(),conflicts=new Set();let rejected=0;
-   for(const e of entries){let x,packet;try{const bytes=Buffer.from(e.bytes);x=await readProductionEnrollmentPacket({...e,bytes},trust,authenticatePacket);packet=JSON.parse(bytes.toString("utf8"));}catch{rejected++;continue}
+   for(const e of entries){let x,packet;try{const bytes=copyBoundedSourceBytes(e.bytes,1048576);need(bytes,"ENROLLMENT_BYTES");x=await readProductionEnrollmentPacket({...e,bytes},trust,authenticatePacket);packet=JSON.parse(bytes.toString("utf8"));}catch{rejected++;continue}
     if(!allowedHorizons.includes(x.args[3])||conflicts.has(x.key)||valid.has(x.packetSha256)){rejected++;continue}
     // Two DIFFERENT authenticated packet digests for one immutable
     // flight/horizon are a member-local conflict, not a first-wins rule.
@@ -474,12 +474,12 @@ export function snapshotReviewedPreRosterPage(raw,max=96){
     if(keys.length<2||keys.length>12||keys.some(k=>typeof k!=="string"||
       !d[k].enumerable||!Object.hasOwn(d[k],"value")||
       ["__proto__","constructor","prototype"].includes(k)))throw Error("PROPERTIES");
-    const bytes=d.bytes?.value,digest=d.packetSha256?.value;
-    if(!Buffer.isBuffer(bytes)||bytes.length<1||bytes.length>1048576||
-     !sha(digest)||hash(bytes)!==digest)throw Error("DIGEST");
-    // No caller-owned buffer may mutate the packet contents between
-    // snapshot, independent queue claim and signed packet authentication.
-    entries.push(Object.freeze({bytes:Buffer.from(bytes),packetSha256:digest}));
+    const bytes=copyBoundedSourceBytes(d.bytes?.value,1048576),digest=d.packetSha256?.value;
+    // Hash the private copy that will actually reach the reviewer. Hashing
+    // the caller's Buffer first permits an overridden valueOf to substitute
+    // different bytes during Buffer.from().
+    if(!bytes||!sha(digest)||hash(bytes)!==digest)throw Error("DIGEST");
+    entries.push(Object.freeze({bytes,packetSha256:digest}));
    }catch{rejected++}
   }
   return Object.freeze({entries:Object.freeze(entries),selected:n,rejected});

@@ -1,3 +1,17 @@
+// Copy the actual typed-array bytes without invoking a caller-owned
+// Buffer.valueOf(), iterator or decoding method. Check the intrinsic byte
+// length before allocating, and authenticate only the returned private copy.
+const typedArrayByteLength=Object.getOwnPropertyDescriptor(
+ Object.getPrototypeOf(Uint8Array.prototype),"byteLength").get;
+export function copyBoundedSourceBytes(value,maxBytes){
+ try{
+  if(!Buffer.isBuffer(value)||!Number.isSafeInteger(maxBytes)||maxBytes<1)return null;
+  const length=typedArrayByteLength.call(value);
+  if(length<1||length>maxBytes)return null;
+  return Buffer.from(new Uint8Array(value));
+ }catch{return null}
+}
+
 // Shared post-mutation receipt projection: do not evaluate getters/Proxy.
 // Malformed CRITICAL evidence, including outcomes, is a scoped no-replay
 // hold, not silently dropped from an otherwise completed receipt.
@@ -176,8 +190,9 @@ export function snapshotReviewedSupplementalReceipt(raw){
   const entries=keys.map(k=>{
    const v=d[k].value;
    if(byteFields.has(k)&&Buffer.isBuffer(v)){
-    if(v.length>1000000)throw Error("SUPPLEMENTAL_BYTES_LIMIT");
-    return [k,Buffer.from(v)];
+    const bytes=copyBoundedSourceBytes(v,1000000);
+    if(!bytes)throw Error("SUPPLEMENTAL_BYTES_LIMIT");
+    return [k,bytes];
    }
    return [k,v];
   });

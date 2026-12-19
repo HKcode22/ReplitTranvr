@@ -9,7 +9,7 @@ import {collectOriginalOnce} from "./source.mjs";
 import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
-import {snapshotReviewedPostRouteRows} from "./receipt.mjs";
+import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient} from "./roles.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
@@ -968,8 +968,10 @@ const receiptKeys=["schema","snapshotId","flightInstanceId","selectedTNativeUtc"
 // must verify the existing independent signed day/registry/permit scope
 // (including the existing scientific proof), before any PREPARE access.
 export async function readProductionEnrollmentPacket(entry,scope,authenticatePacket){
- if(!entry||!Buffer.isBuffer(entry.bytes)||!sha(entry.packetSha256)||digest(entry.bytes)!==entry.packetSha256||!scope||!sha(scope.manifestSha256)||!sha(scope.rightsSha256)||!(/^[a-f0-9]{40}$/.test(scope.approvedCodeSha??""))||typeof authenticatePacket!=="function")fail("ENROLLMENT_PACKET_PIN");
- const bytes=Buffer.from(entry.bytes),pin=entry.packetSha256;
+ const bytes=copyBoundedSourceBytes(entry?.bytes,1048576),pin=entry?.packetSha256;
+ if(!bytes||!sha(pin)||digest(bytes)!==pin||!scope||!sha(scope.manifestSha256)||!sha(scope.rightsSha256)||!(/^[a-f0-9]{40}$/.test(scope.approvedCodeSha??""))||typeof authenticatePacket!=="function")fail("ENROLLMENT_PACKET_PIN");
+ // Verify and decode the same private bytes. The reviewer receives a
+ // separate copy so it cannot change the packet subsequently decoded here.
  const authority=await authenticatePacket({bytes:Buffer.from(bytes),packetSha256:pin,scope:structuredClone(scope)});
  if(authority!==true&&!(authority?.authenticated===true&&Number.isSafeInteger(authority.validUntilMs)&&authority.validUntilMs>0))fail("ENROLLMENT_REVIEW_AUTHENTICATION");
  const reviewNotAfterMs=authority===true?null:authority.validUntilMs;

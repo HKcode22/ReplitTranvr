@@ -188,6 +188,8 @@ test("S024 W076/F033: authenticated prospective review lead is configurable; leg
  const spoofedReview=Buffer.from(lastReview.reviewBytes),spoofedCustody=Buffer.from(lastReview.custodyBytes);
  spoofedReview.toString=()=>JSON.stringify({...JSON.parse(lastReview.reviewBytes.toString("utf8")),minimumReviewLeadSeconds:0});
  spoofedCustody.toString=()=>JSON.stringify({...JSON.parse(lastReview.custodyBytes.toString("utf8")),genesisAbsent:false});
+ spoofedReview.valueOf=()=>Buffer.from("{}");
+ spoofedCustody.valueOf=()=>Buffer.from("{}");
  const captured=previewP6ConditionalReviewTimingTransition({...lastReview,reviewBytes:spoofedReview,custodyBytes:spoofedCustody});
  assert.equal(captured.profile.minimumReviewLeadSeconds,900,"only the signed bytes determine the review");
  assert.equal(captured.profile.activePolicyCommitmentSha256,lastActivePins.activePolicyCommitmentSha256);
