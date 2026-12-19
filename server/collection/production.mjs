@@ -860,8 +860,8 @@ export function sourcePacingTargetMs(p,maxResponseAndPersistSeconds,headroomSeco
 // prearm call; its exact reviewed pacing time is a wake hint only.
 // This creates no authority and changes neither physical windows nor
 // provider spacing. Fresh DB/STOP/budget checks still govern dispatch.
-export function planProductionSourceWake(entries,observedMs,headroomSeconds){
- if(!Array.isArray(entries)||entries.length>96||!Number.isSafeInteger(observedMs)||![5,15].includes(headroomSeconds))fail("SOURCE_WAKE_SCOPE");
+export function planProductionSourceWake(entries,observedMs,headroomSeconds,verifyActiveFuture=false){
+ if(!Array.isArray(entries)||entries.length>96||!Number.isSafeInteger(observedMs)||![5,15].includes(headroomSeconds)||typeof verifyActiveFuture!=="boolean")fail("SOURCE_WAKE_SCOPE");
  const ready=[],future=[],seen=new Set();let waiting=0,invalidPacing=0,nextTargetMs=null;
  for(const x of entries){
   const p=x?.binding;
@@ -877,7 +877,12 @@ export function planProductionSourceWake(entries,observedMs,headroomSeconds){
   if(target<=observedMs)ready.push(item);
   else{
    waiting++;nextTargetMs=nextTargetMs===null?target:Math.min(nextTargetMs,target);
-   if(x.state==="PREPARED")future.push(item);
+   // A one-shot GitHub SOURCE wake must not strand the entire first
+   // signed page when the earliest origins are already ACTIVE/prearmed
+   // but not yet at their physical dispatch target. In the strictly
+   // bounded one-wake mode, include them for independent V0080 prearm
+   // readback (zero GET); the continuous worker retains its prior filter.
+   if(x.state==="PREPARED"||verifyActiveFuture)future.push(item);
   }
  }
  // Always sort by the authenticated binding, even when an optional

@@ -136,6 +136,17 @@ test("F003/F010/F034 W063 S019/S024: a future prearm cannot consume a ready airp
  assert.deepEqual(plan.entries.map(x=>x.opportunityId),[ready.opportunityId,other.opportunityId,first.opportunityId]);
  assert.equal(plan.nextTargetMs,sourcePacingTargetMs(alreadyArmed.binding,120,15));
  assert.equal(plan.invalidPacing,0);
+ // Recovered one-wake mode includes already ACTIVE future originals ONLY
+ // for independent immutable V0080 prearm readback. This cannot issue a
+ // physical GET ahead of the existing approved pacing target.
+ const oneShot=planProductionSourceWake([first,alreadyArmed,other,ready],T+1000,15,true);
+ assert.equal(oneShot.ready,1);
+ assert.equal(oneShot.waiting,3);
+ assert.equal(oneShot.entries.length,4);
+ assert.equal(oneShot.entries[0].opportunityId,ready.opportunityId);
+ assert.ok(oneShot.entries.some(x=>x.opportunityId===alreadyArmed.opportunityId));
+ assert.equal(oneShot.nextTargetMs,plan.nextTargetMs);
+ assert.throws(()=>planProductionSourceWake([first],T+1000,15,"true"),/SOURCE_WAKE_SCOPE/);
  const fresh=planProductionSourceWake([first,alreadyArmed,other,ready],T+45000,15);
  assert.equal(fresh.ready,4);assert.equal(fresh.waiting,0);
  assert.equal(fresh.nextTargetMs,null);

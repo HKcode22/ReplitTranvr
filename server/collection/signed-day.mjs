@@ -952,7 +952,7 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
       const child=verified.get(x.queryDigestSha256);return child?[{...child,state:x.state}]:[];
      });authenticated=ordered.length;
      observedMono=performance.now();
-     const plan=planProductionSourceWake(ordered,observedMs,config.pacingHeadroomSeconds);
+     const plan=planProductionSourceWake(ordered,observedMs,config.pacingHeadroomSeconds,pagesPerWake>1);
      waitingForPacing=plan.waiting;invalidPacing=plan.invalidPacing;readyToDispatch=plan.ready;nextTargetMs=plan.nextTargetMs;
      // Preserve the final key, including known held members. Advance only
      // after a completed scan, never on an uncertain paid outcome.
