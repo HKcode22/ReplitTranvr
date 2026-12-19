@@ -54,6 +54,17 @@ try{
  assert.equal(conflict.conflicts,1);assert.equal(conflict.verified,refs.length-1);assert.equal(conflict.privateFragments.some(f=>f.packetSha256===refs[0].packetSha256),false);
  const denied=await readRetainedCanonicalPreBatch({...batchCfg,references:refs,assertCommissioned:async()=>false});
  assert.equal(denied.status,"RETAINED_FRAGMENT_HOLD");assert.equal(fragmentCheckouts,2);
+ // Malformed optional references never invoke an accessor and never erase
+ // independently valid Packet B fragments from one bounded DB read.
+ const getterRef={...refs[0]};
+ Object.defineProperty(getterRef,"rowId",{enumerable:true,get(){throw Error("getter should not execute")}});
+ const proxyRef=new Proxy({...refs[0]},{ownKeys(){throw Error("hostile reference")}});
+ const isolated=await readRetainedCanonicalPreBatch({...batchCfg,references:[getterRef,proxyRef,...refs]});
+ assert.equal(isolated.status,"RETAINED_FRAGMENT_PARTIAL_READBACK");
+ assert.equal(isolated.rejected,2);
+ assert.equal(isolated.verified,refs.length);
+ assert.equal(isolated.missing,0);
+ assert.equal(fragmentCheckouts,3);
  console.log("UV022_AUTHENTIC_RETAINED_FRAGMENT_BATCH_EXACT_PINS_NO_LINK_ONE_CONNECTION_PASS");
  const x=buildWitnessedConditionalBundle(policy,fragments,{policySha256:h("synthetic conditional policy"),associationReviewSha256:h("synthetic association"),value:1}),args=[group,x.bundleSha256,h("synthetic approval"),x.rowCount,x.researchExpiryUtc,Buffer.from(x.bytes)];
  const result=await settleCanonicalConditionalBundle({writer,reader,policy,bundle:x.bundle,approvalSha256:args[2],...authority});
