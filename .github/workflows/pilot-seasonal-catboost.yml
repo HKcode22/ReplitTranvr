@@ -1,0 +1,113 @@
+name: Pilot — real multi-season pre-cutoff BTS six-head CatBoost research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-seasonal-catboost.yml'
+      - 'scripts/export-seasonal-training.mjs'
+      - 'scripts/compare_seasonal_catboost.py'
+      - 'scripts/test_seasonal_catboost.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  seasons-versus-jan-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check direct ML and chronology leak regressions BEFORE downloading
+        run: |
+          npm test
+          node --check scripts/export-seasonal-training.mjs
+          python3 -m py_compile scripts/compare_seasonal_catboost.py
+      - name: Install existing exact research dependencies, no new provider
+        run: python -m pip install -r scripts/requirements-research.txt
+      - name: Test actual Python source dates, protected April, season manifest
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_seasonal_catboost.py' -v
+      - name: Reuse original six genuine CatBoost models, old Node cohort and source hashes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/original
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads \
+            -D pilot-artifacts/original
+      - name: Obtain only FOUR 2023 pre-cutoff months for four seasons
+        run: python3 scripts/download_bts.py --year 2023 --months 2 5 8 11 --out pilot-data
+      - name: Obtain original identical 2024 sample; April never exported or scored
+        run: python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+      - name: Apply original BTS cleaner, preserve 2024 Jan/Feb/March comparison unchanged
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-cohort.mjs \
+            pilot-artifacts/base-2024 \
+            pilot-artifacts/original/js-reference/family-models.json \
+            pilot-artifacts/original/js-summary.json \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/base-2024-export.json
+      - name: Export only FOUR previously pre-cutoff 2023 source months and six observed-label families
+        run: |
+          node --max-old-space-size=6144 scripts/export-seasonal-training.mjs \
+            pilot-artifacts/seasonal \
+            pilot-data/bts_2023_02.csv pilot-data/bts_2023_05.csv \
+            pilot-data/bts_2023_08.csv pilot-data/bts_2023_11.csv \
+            > pilot-artifacts/source-seasonal-summary.json
+      - name: Fit all six season-aware models, Feb-only calibrate, compare EXACT original March
+        run: |
+          python scripts/compare_seasonal_catboost.py \
+            pilot-artifacts/base-2024 \
+            pilot-artifacts/seasonal pilot-artifacts/original \
+            > pilot-artifacts/seasonal-results.txt
+          cat pilot-artifacts/seasonal-results.txt
+      - name: Real source and all six heads scientific/non-release gates
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.loads(Path('pilot-artifacts/seasonal/seasonal-catboost-comparison.json').read_text())
+          assert x['status']=='SIX_HEAD_MATCHED_2023_SEASONS_HISTORICAL_ABLATION_NO_PROMOTION'
+          assert x['customerReady'] is False and x['automaticPromotionAllowed'] is False
+          assert x['heldApril2024OutcomesUsed'] is False and x['marchDevelopmentExposed'] is True
+          assert x['sampledOlderSchedules']>=10000 and len(x['sixHeads'])==6
+          assert len(x['materialDailyReview'])==3
+          for name,r in x['sixHeads'].items():
+           assert r['developmentRows']>10000
+           assert r['olderSeasonTrainRows']>10000
+           assert r['seasonalModelSha256']!=r['originalJanOnlyModelSha256']
+           assert r['noAprilOutcomeUse'] is True and r['noCustomerModelPromotion'] is True
+           assert r['pairedServiceDateInterval']['dateBlocks']==31
+           print('SIX_HEAD_MATCHED_SEASONAL',name,r['originalJanOnlyCatBoost']['brier'],
+            r['seasonalCatBoost']['brier'],r['seasonalCatBoost']['rocAuc'])
+          print('SIX_HEAD_REAL_2023_SEASONAL_BTS_STUDY_COMPLETE_NO_MODEL_PROMOTION')
+          PY
+      - name: Publish source/model/hash/metrics only, no raw flight records
+        run: |
+          {
+            echo '## Same-March six-head multi-season CatBoost experiment, retrospective only'
+            echo '2023 Feb/May/Aug/Nov and Jan2024 pre-cutoff fit, Feb2024 cal; March development same as original.'
+            echo 'Protected April 2024 outcomes never exported/scored. These historical dates already researched.'
+            cat pilot-artifacts/seasonal-results.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-2023-seasons-six-head-matched-march
+          path: |
+            pilot-artifacts/seasonal/seasonal-manifest.json
+            pilot-artifacts/seasonal/seasonal-catboost-comparison.json
+            pilot-artifacts/seasonal/models/*.cbm
+            pilot-artifacts/base-2024/cohort.json
+            pilot-artifacts/seasonal-results.txt
+          retention-days: 30
+          if-no-files-found: error

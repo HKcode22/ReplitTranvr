@@ -147,6 +147,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I043 | VERIFIED | Authentic 50480901816 six CBMs + 120k May/June schedules, May-only intercept and June untouched evaluation. Material .095461→.094661 but Jan constant .093324 still wins; NO GO. | T038 C003 F010 |
 
+| I044 | IN_PROGRESS | Fit six genuine CatBoost models using four pre-cutoff 2023 season months and original 2024 Jan, hold Feb calibration, SAME original March cohort, April SEALED; real source CI pending. | T039 F010 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -217,6 +219,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T037 | VERIFIED | Live 50480783483 and 50480901740 verified 14 previous GitHub run IDs/branch/SHA/conclusion; 50480901697 regression passed. Latest runs added to index. | I042 C003 |
 
 | T038 | VERIFIED | 50480901816 exact-source PASS and 50480901697 offline PASS: six head/offset/denominators, June-only error and identical 5/10/20 material review ranking; April SEALED. | I043 C003 |
+
+| T039 | IN_PROGRESS | Verify exact 2024 source SHA/Node baseline and archived six CBMs, original March score parity, six head matches, fixed dated reviewer budgets, older season leakage refusal. Real 8-month source run pending. | I044 C003 |
 
 ## Tier C
 
