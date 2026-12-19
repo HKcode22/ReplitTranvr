@@ -1188,3 +1188,7 @@ I350/T347 adds per-density ANALYZE and equivalent-selector plan reporting to the
 ### December 19 Pacific — queue probe reviewer summary
 
 [44ddb651](https://github.com/HKcode22/ReplitTranvr/commit/44ddb651a973d029485829ab384e9705dee29b99) passed all four jobs in [50468206470](https://github.com/HKcode22/ReplitTranvr/actions/runs/50468206470). Its complete-main probe covered 40 synthetic cells. At 500 tasks and 16 lanes the signed selector recorded 10.29 ms p95 and 11.34 ms p99 across 80 claims. The new summary renderer requires successor CI. These results exclude writer commits and do not establish production capacity.
+
+### December 19 Pacific — retention receipt binding
+
+I352/T349 adds regression coverage for ACK substitution and hidden or accessor-based receipt identity. This is an offline code repair. Exact-head CI and protected operational verification remain separate.

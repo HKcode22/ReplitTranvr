@@ -2400,3 +2400,7 @@ The scratch probe analyzes the table after each density increase, records an equ
 ### December 19 Pacific — I351/T348
 
 Render the 40 bounded queue-probe cells in the existing GitHub Actions job summary. The renderer accepts only the known selector/density/lane combinations and numeric measurements. It rejects incomplete or duplicate cells. No source payloads or production capacity claims are included.
+
+### December 19 Pacific — I352/T349
+
+Snapshot retention ACKs, independent receipts and fresh status before using their fields. Bind readback to the original acknowledged identity across the await. Hidden or accessor-based critical evidence fails closed.

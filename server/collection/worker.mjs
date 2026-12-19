@@ -69,7 +69,7 @@ export async function retentionTick(port,lane,{limit,maxBatches,signal}){
  const hold=status=>({status,removed,batches,initialHardOverdue});
  async function finish(empty){
   let current;
-  try{current=await port.readFreshStatus(lane)}catch{return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY")}
+  try{current=snapshotWorkerReceipt(await port.readFreshStatus(lane))}catch{return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY")}
   if(!validStatus(current,lane))return hold("UNVERIFIED_RETENTION_STATUS_NO_REPLAY");
   return {...hold(current.dueCount===0?"NO_DUE_WORK":empty?"RETENTION_HOLD":"RETENTION_REMAINS"),dueCount:current.dueCount,hardOverdue:current.hardOverdue};
  }
@@ -77,7 +77,9 @@ export async function retentionTick(port,lane,{limit,maxBatches,signal}){
   // Cancellation prevents the NEXT delete; verify a prior commit before exit.
   if(signal?.aborted)return batches>0?finish(false):hold("RETENTION_STOPPED");
   let ack;
-  try{ack=await port.retireDueOnce(lane,limit)}catch{return hold("UNKNOWN_DELETE_NO_REPLAY")}
+  // Capture the acknowledged identity before awaiting the independent reader.
+  // An adapter may reuse or mutate its response while that read is in flight.
+  try{ack=snapshotWorkerReceipt(await port.retireDueOnce(lane,limit))}catch{return hold("UNKNOWN_DELETE_NO_REPLAY")}
   if(!scope(ack,lane)||!nonnegative(ack.removed)||ack.removed>limit||!nonnegative(ack.hardOverdueBefore))return hold("UNKNOWN_DELETE_NO_REPLAY");
   if(initialHardOverdue===null)initialHardOverdue=ack.hardOverdueBefore;
   if(ack.status==="NO_DUE_DELETE"&&ack.removed===0&&ack.receiptId===null)return finish(true);
@@ -87,7 +89,7 @@ export async function retentionTick(port,lane,{limit,maxBatches,signal}){
   if(seenCommittedReceipts.has(ack.receiptId))
    return hold("UNVERIFIED_DELETE_NO_REPLAY");
   let receipt;
-  try{receipt=await port.readIndependentReceipt(lane,ack.receiptId)}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
+  try{receipt=snapshotWorkerReceipt(await port.readIndependentReceipt(lane,ack.receiptId))}catch{return hold("UNVERIFIED_DELETE_NO_REPLAY")}
   if(!scope(receipt,lane)||receipt.status!=="VERIFIED_COMMIT"||receipt.receiptId!==ack.receiptId||receipt.removed!==ack.removed||receipt.hardOverdueBefore!==ack.hardOverdueBefore)return hold("UNVERIFIED_DELETE_NO_REPLAY");
   seenCommittedReceipts.add(ack.receiptId);
   removed+=receipt.removed;batches++;

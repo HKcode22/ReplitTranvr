@@ -33,3 +33,32 @@ test("F015/W067/F048: a repeated independently verified deletion receipt cannot 
  assert.equal(reads,1,"do not reread an old receipt as new evidence");
  assert.equal(statusReads,0);
 });
+test("retention binds independent readback to the original ACK before awaiting it",async()=>{
+ const ack={lane:"primary",status:"COMMITTED",receiptId:"original",removed:2,hardOverdueBefore:1};
+ const reads=[];let writes=0;
+ const result=await retentionTick({
+  retireDueOnce:async()=>{writes++;return ack},
+  readIndependentReceipt:async(lane,id)=>{
+   reads.push(id);Object.assign(ack,{receiptId:"substitute",removed:1,hardOverdueBefore:0});
+   return {...ack,lane,status:"VERIFIED_COMMIT"};
+  },
+  readFreshStatus:async()=>{throw Error("unexpected status read")}
+ },"primary",{limit:2,maxBatches:3,signal});
+ assert.deepEqual(reads,["original"]);assert.equal(writes,1);
+ assert.equal(result.status,"UNVERIFIED_DELETE_NO_REPLAY");
+ assert.equal(result.removed,0);assert.equal(result.initialHardOverdue,1);
+});
+test("retention refuses accessor and hidden critical evidence without evaluating getters",async()=>{
+ let getters=0,reads=0,writes=0;
+ const ack={lane:"primary",status:"COMMITTED",removed:1,hardOverdueBefore:0,
+  get receiptId(){getters++;return "id"}};
+ const port={retireDueOnce:async()=>{writes++;return ack},
+  readIndependentReceipt:async()=>{reads++;throw Error("unexpected read")}};
+ assert.equal((await retentionTick(port,"primary",{limit:1,maxBatches:2,signal})).status,"UNKNOWN_DELETE_NO_REPLAY");
+ assert.equal(getters,0);assert.equal(reads,0);assert.equal(writes,1);
+ const hidden={lane:"primary",status:"VERIFIED_COMMIT",removed:1,hardOverdueBefore:0};
+ Object.defineProperty(hidden,"receiptId",{value:"id",enumerable:false});
+ const result=await retentionTick({retireDueOnce:async()=>({lane:"primary",status:"COMMITTED",receiptId:"id",removed:1,hardOverdueBefore:0}),
+  readIndependentReceipt:async()=>hidden},"primary",{limit:1,maxBatches:2,signal});
+ assert.equal(result.status,"UNVERIFIED_DELETE_NO_REPLAY");assert.equal(result.removed,0);
+});

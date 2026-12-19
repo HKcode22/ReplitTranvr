@@ -159,3 +159,5 @@ December 19 I349/T346: include exact V0092 index in disposable queue probe.
 December 19 I350/T347: queue planner statistics and signed-scope negative tests.
 
 December 19 I351/T348: bounded Actions queue-probe summary.
+
+December 19 I352/T349: bind retention verification to the original ACK snapshot.

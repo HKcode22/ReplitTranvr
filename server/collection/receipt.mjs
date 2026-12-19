@@ -5,7 +5,7 @@
 // A hidden diagnostic may be harmless, but hidden critical SOURCE/PRE/POST
 // or retention evidence cannot make an unresolved mutation look completed.
 const criticalWorkerEvidence=new Set([
- "status","outcomes","non200HttpStatusCounts","recoveredNon200HttpStatusCounts",
+ "status","lane","receiptId","hardOverdueBefore","outcomes","non200HttpStatusCounts","recoveredNon200HttpStatusCounts",
  "dueCount","hardOverdue","foreignHardOverdue","initialHardOverdue",
  "deadlineEvidenceHold","predeadlineUnproven","deletionStopUnresolved",
  "executionAdmissionHold","unacknowledgedOutcomes","unverified","rejected",

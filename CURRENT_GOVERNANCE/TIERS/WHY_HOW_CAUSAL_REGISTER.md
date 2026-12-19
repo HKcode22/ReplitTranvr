@@ -1225,3 +1225,7 @@ A newly populated scratch table has no reliable planner statistics until analyze
 ### December 19 Pacific — W152/H152
 
 Queue measurements were available only as a long JSON log line, making reviewer comparison cumbersome. I351/T348 adds a bounded, tested Markdown summary while preserving the original machine-readable log.
+
+### December 19 Pacific — W153/H153
+
+A mutable ACK could change while the independent reader was awaited, allowing a substituted receipt to appear matched. I352/T349 captures scalar evidence before the read and rejects malformed critical descriptors without evaluating getters.

@@ -127,3 +127,10 @@ The exact prior head 44ddb651 passed all four jobs in run 50468206470.
 Its 500-task/16-lane signed-roster probe measured 10.29 ms p95 and
 11.34 ms p99 across 80 synthetic claims. Writer commits and production
 capacity are outside this measurement. Successor CI is pending.
+
+## Retention receipt binding
+
+I352/T349 snapshots retention acknowledgments and readbacks before comparing
+their identities. An adapter changing its ACK during the independent read
+cannot substitute another receipt. Regression tests cover substitution and
+hidden or accessor-based critical fields. Exact-head CI remains pending.
