@@ -371,7 +371,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
  const prefix="clean."+expiryNames[lane],scope=lane==="private"?[manifestSha256]:[];
  const read=async(name,args)=>expiryTransaction(reader,"reader",async c=>one(await c.query("SELECT "+prefix+name+"_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v);
  const status=async()=>expiryStatus(lane,await read("status",scope));
- let held=false;
+ let held=false,previousRuns=new Set();
  const admission=async()=>{
   if(signal?.aborted)return "RETENTION_STOPPED";
   try{if(await assertCommissioned({lane,writer,reader})!==true)return "EXPIRY_COMMISSIONING_REQUIRED"}catch{return "EXPIRY_COMMISSIONING_UNAVAILABLE"}
@@ -389,6 +389,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   try{before=await status()}catch{return {status:"RETENTION_STATUS_UNAVAILABLE",removed:0};}
   let current=before,removed=0,batches=0,deadlineEvidenceHold=before.hard>0||Boolean(before.foreignHard),predeadlineUnproven=false;
   const seenRuns=new Set();
+  try{
   let backlogProof=lane==="primary"&&limit===32&&maxBatches===8&&exactPrimaryInventory(before);
   const report=s=>{
    const result={status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid};
@@ -409,7 +410,7 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
     await expiryTransaction(writer,"writer",async c=>{
      const args=[...scope,limit];
      batch=expirySweep(lane,one(await c.query("SELECT "+prefix+"sweep_v39("+args.map((_,i)=>"$"+(i+1)).join(",")+") v",args)).v,limit,current);
-     if(seenRuns.has(batch.runId))fail("DUPLICATE_EXPIRY_SWEEP_RUN");
+     if(previousRuns.has(batch.runId)||seenRuns.has(batch.runId))fail("DUPLICATE_EXPIRY_SWEEP_RUN");
      commitAttempted=true;
     });ack=true;
    }catch{
@@ -476,6 +477,11 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
    }
   }
   return report(current.due===0?"NO_DUE_WORK":removed>0?"RETENTION_REMAINS":"RETENTION_HOLD");
+  }finally{
+   // Retain only independently verified runs from the last productive wake.
+   // An idle wake must not erase this bounded process-local replay evidence.
+   if(seenRuns.size)previousRuns=seenRuns;
+  }
  };
 }
 

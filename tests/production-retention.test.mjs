@@ -120,6 +120,17 @@ test("F015/F048/S040: retained private claims cannot disappear after acknowledge
  const r=await drain();assert.equal(r.status,"UNKNOWN_DELETE_NO_REPLAY");assert.equal(r.removed,32);assert.equal(duplicate.counts().commits,1);
  assert.equal((await drain()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");assert.equal(duplicate.counts().attempts,2);
 });
+test("production retention rejects a prior wake's sweep identity before a second COMMIT",async()=>{
+ for(const lane of ["primary","private"]){
+  const f=fixture(lane,{due:55,hard:0,repeatRun:true}),run=tick(lane,f,1);
+  const first=await run();assert.equal(first.status,"RETENTION_REMAINS");assert.equal(first.removed,32);
+  const second=await run();assert.equal(second.status,"UNKNOWN_DELETE_NO_REPLAY");assert.equal(second.removed,0);
+  assert.equal(f.counts().commits,1);assert.equal(f.counts().attempts,2);assert.equal(f.counts().reads,1);
+  assert.ok(f.calls.some(x=>x.actor==="writer"&&x.sql==="ROLLBACK"));
+  assert.equal((await run()).status,"EXPIRY_RECONCILIATION_REQUIRED_NO_REPLAY");
+  assert.equal(f.counts().attempts,2);
+ }
+});
 
 test("F015/F048 S040: verified retention sweep receipt survives transient post-sweep census outage without replay",async()=>{
  for(const lane of ["primary","private"]){

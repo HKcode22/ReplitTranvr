@@ -1208,3 +1208,7 @@ I355/T352 exercises the missing-reader case and a sixteen-slot fixture with expl
 ### December 19 Pacific — native historical PG16 probe
 
 I356/T353 adds a disposable-only native historical reader test and a local refusal guard. Actual source rights and production commissioning remain unverified. Exact-head complete-main CI is required.
+
+### December 19 Pacific — production retention wake replay
+
+I357/T354 tests both primary and private sweeps across invocations, including rollback before a second COMMIT and a stopped lane. The guard applies to a retained tick instance. Exact-head CI is pending.

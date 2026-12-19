@@ -162,3 +162,11 @@ I356/T353 exercises the staged native historical reader through reviewed PRE
 using a separate SELECT-only disposable login. It tests late and expired
 rows and mismatched values. Actual source rights and production operation
 remain unverified. Exact-head CI is pending.
+
+## Production retention cross-wake binding
+
+I357/T354 rejects a repeated verified sweep ID from the preceding productive
+wake within the same production tick instance, before a second COMMIT.
+Primary and private regression tests cover rollback and the held lane.
+The guard does not span separate processes or newly created instances.
+Exact-head CI is pending.

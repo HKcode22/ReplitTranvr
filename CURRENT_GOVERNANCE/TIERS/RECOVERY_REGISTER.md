@@ -2420,3 +2420,7 @@ Require native bitemporal readback for reviewed historical aggregates. Without t
 ### December 19 Pacific — I356/T353
 
 Add a complete-main disposable PG16 probe of the native historical as-of reader and reviewed PRE handoff under a separate SELECT-only login. Exercise late availability, expired validity and mismatched reviewed values.
+
+### December 19 Pacific — I357/T354
+
+Retain the preceding productive wake's verified sweep IDs in the production retention tick instance. Reject repeats inside the writer transaction before a second COMMIT.
