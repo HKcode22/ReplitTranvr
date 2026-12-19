@@ -173,10 +173,10 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I062 | VERIFIED | Model/report SHA and six-head source/cohort crosscheck via new four-file scorer; offline exact-head 50490556391 passed 143/143 including updated legacy fixtures. Real source-backed four-file scorer CI 50490556393 was still running at author time; no customer model. | T057 C003 C008 |
 | I063 | VERIFIED | Real BTS 50490781278 PASS: full-six train-support coverage only 14,877/31,917=46.61%; 17,040 abstain; material support-qualified 15,338/31,917 and Brier .080197 worse than same-row Jan constant .078702. Model SHA unchanged; real report SHA 842588146cce. No customer model. | T058 C003 C011 |
 | I064 | VERIFIED | Private synthetic itinerary source and index value/mode/symlink guards passed exact-head 50491094440 (150/150 tests) and independent synthetic booking 50491094438 (8/8 tests, end-to-end PASS). No real inbox/provider rights. | T059 C009 F014 |
-| I065 | IN_PROGRESS | Pinball SGD q10/median/q90 historical challenger implemented. Initial exact-head offline 50491775675 and source 50491775562 both failed one synthetic small-development fixture due an overly strict shared 25-row training minimum; training model unaffected. Repair I066/T061 pending verification. | T060 C003 C011 |
-| I066 | IN_PROGRESS | Fit vs development row minimum fixed, candidate CDF optimization incomplete: first exact-head offline 50491873421 and source preflight 50491873395 failed where one optimized CDF reference still used old nested `predicted.quantiles`. Corrected in I067; pending new CI. | T061 C003 |
-| I067 | VERIFIED | Corrected projected CDF after 50491873421/50491873395 TypeError; exact-head 50491964185 offline PASS, source 50491964171 still running at author time. | T062 C003 |
-| I068 | IN_PROGRESS | Fitted pinball quantile challenger now co-verified with historical model/report/summary hashes; no new estimated minutes on unsupported schedules; frozen train-input order deterministic for same schedule+identity. Exact-head CI pending; no live source. | T063 C003 C008 |
+| I065 | VERIFIED | Genuinely fitted 3-quantile pinball SGD Jan-only from 28,332 observed operated BTS flights; real source 50491964171 PASS, March n31,647: q10 2.24578 vs ref 2.24977, median 9.10877 WORSE than ref 9.08421, q90 10.04255 vs ref 10.36148. Raw crossing 42; coverage 7.71/45.60/88.51%, no promotion. | T060 C003 C011 |
+| I066 | VERIFIED | Fit min-25 vs audit min-1 row contract and batched single 3x8192 integrity scan; exact-head offline 50491964185 and real BTS 50491964171 passed after root-cause repair. Failed 50491775675/50491775562 and 50491873421/50491873395 preserved. | T061 C003 |
+| I067 | VERIFIED | Corrected projected quantile CDF and source-backed true pinball/coverage readback; offline 50491964185 and genuine 50491964171 PASS. No release; full numeric card in reports/BTS_2024_OPERATED_QUANTILE_REGRESSION.md. | T062 C003 |
+| I068 | IN_PROGRESS | Exact-head 50492146626 offline PASS on trained-order invariant and paired SHA-bound offline research quantile scoring; source rerun 50492146658 pending at author time, so changed model SHA/empirical results not yet claimed. | T063 C003 C008 |
 
 ## Tier T
 
@@ -275,10 +275,10 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T057 | VERIFIED | Fixed four stale three-input scorer fixtures (failed 50490344610); exact-head offline 50490556391 PASS 143/143, true model/report hash and cohort guards. Four-file official source replay 50490556393 pending at author time. | I062 C003 C008 |
 | T058 | VERIFIED | 50490781323 offline PASS 148/148 and 50490781278 official source PASS with full-six 46.61% qualified/53.39% abstained; direct material .080197 vs same-member constant .078702. Protected Apr SEALED. | I063 C003 |
 | T059 | VERIFIED | Exact-head 50491094440 offline PASS 150/150 and 50491094438 synthetic booking end-to-end PASS, including unsafe symlink/mode and allowed-field PII refusal tests; no live client records. | I064 C009 |
-| T060 | IN_PROGRESS | First exact-head 50491775675 offline and 50491775562 source preflight failed synthetic test with only 4 development rows; implemented corrected valid development min 1 vs fit min 25. Genuine BTS metrics and exact-head acceptance pending. | I065 C003 |
-| T061 | IN_PROGRESS | Corrected small-development fixture plus optimized audit had one stale `predicted.quantiles` reference, causing 50491873421/50491873395 to fail on TypeError; repaired in I067, no real source fit yet. | I066 C003 |
-| T062 | IN_PROGRESS | Exact-head 50491964185 offline PASS after corrected projected CDF; official source-backed 50491964171 still running at author time, cannot report real quantile pinball yet. | I067 C003 |
-| T063 | IN_PROGRESS | Source-order reversal regression, matched SHA-bound fitted quantile audit and offline scoring refusal for unsupported anonymous schedules; live exact-head CI pending. | I068 C003 |
+| T060 | VERIFIED | Actual official 2024 BTS source CI 50491964171 PASS fitted three Jan-only conditional quantiles on 28,332 operated rows, evaluated March 31,647 with paired empirical pinball, 42 crossings; measured q50 regression worse and CDF miscalibration. No live T-minus model. | I065 C003 |
+| T061 | VERIFIED | Actual successful offline 50491964185 and real BTS 50491964171 verified separate row minima, batched quantile scoring and earlier failed runs 50491775675/50491775562, 50491873421/50491873395 were repaired. | I066 C003 |
+| T062 | VERIFIED | Exact-head offline 50491964185 and source-backed 50491964171 PASS; 28,332 train, 31,647 March development, empirical same-row pinball and 42 raw crossings; no customer admission. | I067 C003 |
+| T063 | IN_PROGRESS | Exact-head 50492146626 offline PASS with tamper/abstention + row-order invariant; source-backed CI 50492146658 still in progress and not yet acceptable as current exact-source evidence. | I068 C003 |
 
 ## Tier C
 
