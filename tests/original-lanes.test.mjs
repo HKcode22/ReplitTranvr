@@ -96,3 +96,20 @@ test("Amendment E/S024 T24 original-aware fairness does not reorder earlier sign
  assert.throws(()=>spreadSignedOriginalPackets([...selected].reverse(),x=>x.permit,x=>x.cutoff),/UNAUTHENTICATED_SOURCE/);
  assert.throws(()=>spreadSignedOriginalPackets(selected,x=>x.permit,()=>NaN),/UNAUTHENTICATED_SOURCE/);
 });
+
+test("F005/S019: authenticated original cannot change during source-wave wait before Stage14",async()=>{
+ const wave=createOriginalWaveCoordinator(),signed=p(1);let release,entered;
+ const started=new Promise(resolve=>{entered=resolve});
+ const gate=new Promise(resolve=>{release=resolve});
+ const running=wave.withSourceOriginals([p(1)],async()=>{entered();await gate;return "observed"});
+ await started;
+ let writes=0;
+ const pending=wave.withSourceOriginals([signed],async()=>{writes++;return "unsafe"});
+ signed.expectedSourceResponseSha256="d".repeat(64);
+ release();
+ assert.equal(await running,"observed");
+ await assert.rejects(pending,/UNAUTHENTICATED_SOURCE/);
+ assert.equal(writes,0,"mutated source may not enter Stage14 after waiting");
+ const other=await wave.withSourceOriginals([p(2)],async()=>{writes++;return "independent"});
+ assert.equal(other,"independent");assert.equal(writes,1);
+});

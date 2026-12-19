@@ -23,3 +23,7 @@ The first corrected importer exposed a second exact-string mismatch in the origi
 ### Native same-source SHA conflict refusal
 
 Pin the original SHA to its exact signed manifest+population ID across the four staged native shard calls. If a separately authenticated signed roster would claim the same source ID with conflicting original SHA, refuse before any Stage14/queue claim and preserve existing shared STOP behavior; neither conflict can be repaired by a retry or changed source identity. Keep at most 384 source IDs in this single run (4 × 96 signed packet limit). Separate synthetic regression verifies that the conflicting shard never calls its writer, while the original remains valid. Source rights, clock, measured original body and production admission are still independently required.
+
+### Source identity immutability across asynchronous original-wave wait
+
+Before entering a native source wave, code validates the immutable signed manifest, population GUID and original response SHA. A caller holding mutable objects could alter those bytes while its shard awaited a previous owner, after the original signature check but before actual Stage14. Revalidate the same source-key/hash tuples immediately after the wait and **before** running the existing writer. An altered permit is refused with the original coordinator diagnostic; independent sources proceed and no automatic retry or new queue is added. Negative race regression added; actual signature and rights still owned by the protected native release.

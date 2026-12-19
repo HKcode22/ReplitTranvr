@@ -53,6 +53,12 @@ export function createOriginalWaveCoordinator(){
      owned.push({key,own,settle});
      if(previous)await previous;
     }
+    // The original source is reviewed BEFORE the asynchronous wait.
+    // Never allow a caller-mutated permit to silently retarget the actual
+    // Stage14 write once an unrelated prior same-source owner releases.
+    const current=keysOf(permits);
+    if(current.length!==entries.length||current.some(([key,hash],i)=>
+       key!==entries[i][0]||hash!==entries[i][1]))reject();
     return await work();
    }finally{
     for(const {key,own,settle} of owned.reverse()){
