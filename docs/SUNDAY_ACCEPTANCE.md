@@ -1,0 +1,33 @@
+# Sunday Dec 20 acceptance — independently inspectable checks
+
+## What works
+- The pilot research demo uses the verified older static model and no customer records; public port 8799 shows historical schedules, not live predictions.
+- The public /agency-preview link shows synthetic itineraries in a simplified port of main's sidebar/cards/table visual language. No real booking data, production React backend or traveler details.
+- A separate local operator server at 127.0.0.1:8801, with its own password, accepts an approved saved .eml file; parses only the strict explicit FLIGHT-line format, creates an HMAC trip key, persists schedule-only legs, and rejects duplicate imports.
+- Both backend and frontend are in pilot. Tests cover parser, privacy, auth and synthetic preview.
+
+## Run in Replit's pilot ROOT
+Create two unrelated stable random Replit Secrets: BOOKING_IMPORT_KEY (at least 32 characters) and PILOT_BOOKING_TOKEN (at least 24 characters). Do not paste actual secret values into chat or commit files.
+
+    cd "$HOME/workspace"
+    test "$(git branch --show-current)" = pilot
+    git pull --ff-only origin pilot
+    npm test
+    npm run tiers
+    npm run booking:example
+    npm run booking:review
+
+In another Replit shell, use:
+    curl -fsS -u "operator:$PILOT_BOOKING_TOKEN" http://127.0.0.1:8801/api/private-trips
+
+Run npm run demo:public separately to view the public 8799 model page and agency preview. Do not publish the private port. Its HTTP Basic auth is for loopback only, not a secure remote customer dashboard. The private HTML dashboard's .eml upload requires the same local authorized session.
+
+## What does NOT work yet
+1. Receiving actual itinerary copies in a mailbox: receiving address, partner approval, mailbox credentials and delivery route are unknown, no automatic polling.
+2. Importing a real Travelport ViewTrip/Smartpoint message: formats can differ; a redacted authorized sample is needed to write and test a proper adapter. Unsupported templates intentionally fail.
+3. Travelport sandbox/API: access is product- and account-specific and requires vendor-issued credentials; production needs certification. No keys obtained or requests made.
+4. Traveler-specific actions, waiver/fare/corporate-policy decisions, actual passenger outreach and live T-6 predictions are not active.
+5. Independent superior predictive accuracy is unproven. See ML_TRAINING_MAP.md for real CPU training run and caveats.
+
+## Pass/fail demonstration
+Exactly two fictional schedule legs appear after the sample import. Importing it twice does not double the records. An unauthenticated local dashboard request fails. A forged cross-origin upload is forbidden. The anonymous public preview remains fictional. On Sunday report each dependency as open if the partner has not supplied it; do not claim completed production integration.

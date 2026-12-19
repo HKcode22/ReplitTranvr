@@ -21,6 +21,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | F012 | OPEN | BTS contains final outcomes, not actual T−24/T−6/T−90 observations or assigned-tail history. | H005 C005 I014 |
 | F013 | OPEN | Direct material CatBoost only captured 1713/8021 at 10% daily review budget; customer superiority unproven. | I011 T010 C003 |
 
+| F014 | OPEN | No actual partner-approved Travelport itinerary email template, receiving mailbox, production PII hosting, or vendor credentials; synthetic .eml import only. | I016 C009 T014 |
+
 ## Tier W
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -47,6 +49,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | H008 | IN_PROGRESS | Bounded prior aircraft leg with UTC, same-tail identity and retrospective cutoff-like filters; no as-of assignment proof. | I014 T013 F012 |
 
+| H009 | VERIFIED | Strict limited email parser, ignored private index, authenticated local dashboard and synthetic main-style visual preview; actual Travelport email compatibility is still unverified. | I016 T014 F014 |
+
 ## Tier I
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -72,6 +76,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I014 | VERIFIED | Corrected retrospective April same-tail association run 50455001973 passed; final tail remains hindsight and is NOT an as-of feature. | H008 T013 C005 |
 | I015 | VERIFIED | Locked three output families and constrained seven-day competition strategy, sourced hypotheses not fake exclusivity. | F012 C003 |
 
+| I016 | VERIFIED | Local saved .eml importer, HMAC idempotency, localhost authenticated review/upload and synthetic agency UI implemented; latest CI 50459195839 passed. | H009 T014 C009 |
+| I017 | VERIFIED | Official Travelport admin/certification path, full ML training run map, external source matrix and Sunday scope documented. | F014 C009 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -95,6 +102,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T013 | VERIFIED | Empirical tail association run 50455001973 passed after decimal-flag repair; 8336 T6-like linked matches in restricted population; no as-of assignment. | I014 H008 |
 
+| T014 | VERIFIED | Parser, privacy, deduplication, private auth/upload and public synthetic preview regression verified in CI 50459195839; no real partner-email fixture. | I016 C009 |
+
 ## Tier C
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -108,6 +117,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |
 | C008 | VERIFIED | Source-visible research provenance, guide, registry and reproducible commands; actual long-term storage unresolved. | I005 F007 |
 
+| C009 | IN_PROGRESS | Operator-private scheduled-leg intake and separate public synthetic agency preview; no mailbox, real partner email mapping or production hosted dashboard. | I016 F014 T014 |
+
 ## Tier S
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -118,3 +129,5 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | S004 | VERIFIED | One heavy comparison workflow for related research; fast push regression independent; no repeat training for documentation edits. | I003 I004 |
 | S005 | VERIFIED | One canonical tier register, generated counts, no duplicate old ledgers or imported status. | I008 |
 | S006 | OPEN | Use bounded weather prototype and compare incremental value before full archive or new providers; no mandatory optional-source dependency. | H005 I007 |
+
+| S007 | VERIFIED | Reused only agency-dashboard visual patterns from main; excluded old auth, GDS, PII and mixed legacy server; public anonymous demo isolated from private trip index. | I016 C009 |

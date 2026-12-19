@@ -49,3 +49,6 @@ Only offline/public-data code and documents live here. No UV022 SOURCE/PRE/POST,
 New [weather source feasibility](WEATHER_SOURCE_FEASIBILITY.md) defines the bounded archive probe; [competitive strategy](COMPETITIVE_STRATEGY.md) governs the paired evaluation contract. No historical weather availability claim merely from archival issuance.
 
 [PREDICTION_FEATURE_PLAN.md](PREDICTION_FEATURE_PLAN.md) is the prediction-first field/model expansion contract under the product goal. Prioritize real ML improvement over additional decision demo features.
+
+### Sunday pilot deliverables
+[Travelport connection](TRAVELPORT_CONNECTION.md) | [External source matrix](EXTERNAL_SOURCE_MATRIX.md) | [Sunday acceptance](../docs/SUNDAY_ACCEPTANCE.md) | [Actual ML training map](../docs/ML_TRAINING_MAP.md). No old UV022 gates are inherited.
