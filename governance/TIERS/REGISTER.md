@@ -173,7 +173,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I062 | VERIFIED | Model/report SHA and six-head source/cohort crosscheck via new four-file scorer; offline exact-head 50490556391 passed 143/143 including updated legacy fixtures. Real source-backed four-file scorer CI 50490556393 was still running at author time; no customer model. | T057 C003 C008 |
 | I063 | VERIFIED | Real BTS 50490781278 PASS: full-six train-support coverage only 14,877/31,917=46.61%; 17,040 abstain; material support-qualified 15,338/31,917 and Brier .080197 worse than same-row Jan constant .078702. Model SHA unchanged; real report SHA 842588146cce. No customer model. | T058 C003 C011 |
 | I064 | VERIFIED | Private synthetic itinerary source and index value/mode/symlink guards passed exact-head 50491094440 (150/150 tests) and independent synthetic booking 50491094438 (8/8 tests, end-to-end PASS). No real inbox/provider rights. | T059 C009 F014 |
-| I065 | IN_PROGRESS | Genuine historical operated-delay conditional q10/median/q90 pinball-SGD regression with frozen nine static features, Jan-only fit and no-crossing scoring; March same-row empirical reference comparison. Source CI and metrics pending; no prospective claim. | T060 C003 C011 |
+| I065 | IN_PROGRESS | Pinball SGD q10/median/q90 historical challenger implemented. Initial exact-head offline 50491775675 and source 50491775562 both failed one synthetic small-development fixture due an overly strict shared 25-row training minimum; training model unaffected. Repair I066/T061 pending verification. | T060 C003 C011 |
+| I066 | IN_PROGRESS | Separate strict 25-row training threshold from >=1 observed operated development audit; avoid repeated 3*8192 array-integrity scan on each source audit flight while retaining one per-audit model check and per-score validation. Added regression fixture; CI pending. | T061 C003 |
 
 ## Tier T
 
@@ -272,7 +273,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T057 | VERIFIED | Fixed four stale three-input scorer fixtures (failed 50490344610); exact-head offline 50490556391 PASS 143/143, true model/report hash and cohort guards. Four-file official source replay 50490556393 pending at author time. | I062 C003 C008 |
 | T058 | VERIFIED | 50490781323 offline PASS 148/148 and 50490781278 official source PASS with full-six 46.61% qualified/53.39% abstained; direct material .080197 vs same-member constant .078702. Protected Apr SEALED. | I063 C003 |
 | T059 | VERIFIED | Exact-head 50491094440 offline PASS 150/150 and 50491094438 synthetic booking end-to-end PASS, including unsafe symlink/mode and allowed-field PII refusal tests; no live client records. | I064 C009 |
-| T060 | IN_PROGRESS | Fitted quantile-regression determinism, observed-operated-only train data, cancelled/unknown exclusions, noncrossing projection, independent development reference pinball, April holdout-invariance tests and real BTS run pending. | I065 C003 |
+| T060 | IN_PROGRESS | First exact-head 50491775675 offline and 50491775562 source preflight failed synthetic test with only 4 development rows; implemented corrected valid development min 1 vs fit min 25. Genuine BTS metrics and exact-head acceptance pending. | I065 C003 |
+| T061 | IN_PROGRESS | New small-development regression and one-audit-only weight validation tests; CI pending after genuine fixture failure repair. | I066 C003 |
 
 ## Tier C
 

@@ -23,8 +23,8 @@ function delay(row){
 const pinball=(y,q,tau)=>y>=q?tau*(y-q):(1-tau)*(q-y);
 const quantile=(values,tau)=>values[Math.max(0,Math.ceil(tau*values.length)-1)];
 const clip=x=>Math.max(MIN,Math.min(MAX,x));
-function validateRows(rows){
- if(!Array.isArray(rows)||rows.length<25||rows.length>400000)
+function validateRows(rows,{minimumRows=1}={}){
+ if(!Array.isArray(rows)||rows.length<minimumRows||rows.length>400000)
   throw Error('Bounded operated-delay training or development rows required');
  const seen=new Set(),accepted=[];
  for(const row of rows){
@@ -67,7 +67,7 @@ export function fitOperatedQuantileRegression(rows,{epochs=3,learningRate=.08}={
  if(!Number.isSafeInteger(epochs)||epochs<1||epochs>6||
    !Number.isFinite(learningRate)||learningRate<=0||learningRate>.2)
   throw Error('Fixed bounded quantile training hyperparameters required');
- const {accepted,excluded}=validateRows(rows);
+ const {accepted,excluded}=validateRows(rows,{minimumRows:25});
  if(accepted.length<25)throw Error('Insufficient known operated-departure delays for quantile fitting');
  const sorted=accepted.map(r=>r.minutes).sort((a,b)=>a-b);
  const weights=Object.fromEntries(KEYS.map(k=>{
@@ -121,11 +121,16 @@ export function evaluateOperatedQuantileRegression(model,development,empirical){
  const cdf={q10:0,median:0,q90:0};
  let rawCrossings=0;
  for(const row of accepted){
-  const predicted=scoreOperatedQuantileRegression(model,row.tokens);
+  // Validate complete trained arrays once outside this loop. The same
+  // prevalidated model is immutable during this audit; don't scan 3*8192
+  // weights again for every March flight (31k*3*8192 unnecessary scans).
+  const raw=rawScores(model,row.tokens);
+  const ordered=Object.values(raw).sort((a,b)=>a-b);
+  const predicted={q10:ordered[0],median:ordered[1],q90:ordered[2]};
   const ref=scoreTrainOnlyOperatedQuantiles(empirical,row.tokens).quantiles;
-  rawCrossings+=Number(predicted.rawCrossing);
+  rawCrossings+=Number(raw.q10>raw.median||raw.median>raw.q90);
   for(const k of KEYS){
-   losses.regression[k]+=pinball(row.minutes,predicted.quantiles[k],TAUS[k]);
+   losses.regression[k]+=pinball(row.minutes,predicted[k],TAUS[k]);
    losses.trainOnlyEmpiricalReference[k]+=pinball(row.minutes,ref[k],TAUS[k]);
    cdf[k]+=Number(row.minutes<=predicted.quantiles[k]);
   }

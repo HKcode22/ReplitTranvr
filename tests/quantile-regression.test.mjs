@@ -60,3 +60,15 @@ test('train refuses unknown, duplicate, invalid tokens and unrealistic epochs',(
  assert.throws(()=>fitOperatedQuantileRegression(data,{epochs:0}),/Fixed bounded/);
  assert.throws(()=>fitOperatedQuantileRegression(data,{learningRate:2}),/Fixed bounded/);
 });
+
+test('one observed operated development record is enough to audit; train still needs 25 observed members',()=>{
+ const m=fitOperatedQuantileRegression(t());
+ const prior=fitTrainOnlyOperatedQuantiles(t());
+ const one=[mk(501,13,'AA','2024-03-09')];
+ const audit=evaluateOperatedQuantileRegression(m,one,prior);
+ assert.equal(audit.eligibleOperatedRows,1);
+ assert.equal(audit.excludedCancelledOrUnknown,0);
+ assert.ok(Number.isFinite(audit.meanPinballLoss.median));
+ assert.throws(()=>fitOperatedQuantileRegression(one),/Bounded/);
+ assert.throws(()=>evaluateOperatedQuantileRegression(m,[],prior),/Bounded/);
+});
