@@ -21,3 +21,19 @@ export function formatQueueDensitySummary(results){
   "| Selector | Ready tasks | Lanes | Samples | p95 ms | p99 ms | Min cutoff margin ms | Ungranted locks after claim |",
   "|---|---:|---:|---:|---:|---:|---:|---:|",...rows,""].join("\n");
 }
+export function formatCommittedClaimSummary(results){
+ if(!Array.isArray(results)||results.length!==lanes.size)throw Error("UV022_COMMIT_REPORT_SCOPE");
+ const seen=new Set();
+ const rows=results.map(r=>{
+  if(!r||!lanes.has(r.lanes)||r.waves!==5||r.samples!==5*r.lanes||
+   ![r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs].every(number)||
+   r.commitP99Ms<r.commitP95Ms)throw Error("UV022_COMMIT_REPORT_ROW");
+  if(seen.has(r.lanes))throw Error("UV022_COMMIT_REPORT_DUPLICATE");
+  seen.add(r.lanes);
+  return "| "+[r.lanes,r.samples,r.commitP95Ms,r.commitP99Ms,r.minimumCutoffMarginMs].join(" | ")+" |";
+ });
+ return ["### Signed-roster committed claims", "",
+  "Disposable PG16, 500 initial ready tasks, five waves per lane count. Timings include transaction COMMIT. Stage14 writer commits and production capacity remain unmeasured.", "",
+  "| Lanes | Samples | Commit p95 ms | Commit p99 ms | Min cutoff margin ms |",
+  "|---:|---:|---:|---:|---:|",...rows,""].join("\n");
+}

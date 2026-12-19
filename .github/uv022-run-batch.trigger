@@ -163,3 +163,5 @@ December 19 I351/T348: bounded Actions queue-probe summary.
 December 19 I352/T349: bind retention verification to the original ACK snapshot.
 
 December 19 I353/T350: verify continuous retention receipt history.
+
+December 19 I354/T351: verify disposable signed-roster committed claims.

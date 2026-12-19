@@ -2408,3 +2408,7 @@ Snapshot retention ACKs, independent receipts and fresh status before using thei
 ### December 19 Pacific — I353/T350
 
 Continuous retention retains the verified receipt IDs from its preceding productive wake. Reject a repeated ID across wakes before a second readback or progress count. Empty wakes preserve the bounded history.
+
+### December 19 Pacific — I354/T351
+
+Extend the disposable Stage14 queue probe with 155 committed signed-roster claims across five lane counts. Measure the full transaction including COMMIT and verify distinct consumed rows.

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {formatQueueDensitySummary} from "./stage14-queue-density-report.mjs";
+import {formatQueueDensitySummary,formatCommittedClaimSummary} from "./stage14-queue-density-report.mjs";
 const rows=()=>["V0087_UNSCOPED","V0092_SIGNED_ROSTER"].flatMap(selection=>
  [50,100,250,500].flatMap(density=>[1,2,4,8,16].map(lanes=>({
   selection,density,lanes,waves:5,samples:lanes*5,
@@ -13,6 +13,19 @@ test("C+D: queue summary renders all bounded cells without source data",()=>{
  assert.match(output,/V0092_SIGNED_ROSTER/);assert.ok(!output.includes("private source"));
  assert.match(output,/exclude Stage14 writer commits/);
  assert.equal(output.split("\n").filter(l=>l.startsWith("| V")).length,40);
+});
+test("committed claim summary requires every lane and excludes source payloads",()=>{
+ const cells=()=>[1,2,4,8,16].map(lanes=>({lanes,waves:5,samples:lanes*5,
+  commitP95Ms:2,commitP99Ms:3,minimumCutoffMarginMs:100}));
+ const input=cells();input[0].raw="private source";
+ const output=formatCommittedClaimSummary(input);
+ assert.match(output,/include transaction COMMIT/);assert.ok(!output.includes("private source"));
+ assert.equal(output.split("\n").filter(l=>/^\| [0-9]/.test(l)).length,5);
+ assert.throws(()=>formatCommittedClaimSummary(cells().slice(1)),/COMMIT_REPORT_SCOPE/);
+ const duplicate=cells();duplicate[1]=duplicate[0];
+ assert.throws(()=>formatCommittedClaimSummary(duplicate),/COMMIT_REPORT_DUPLICATE/);
+ const invalid=cells();invalid[0].commitP99Ms=1;
+ assert.throws(()=>formatCommittedClaimSummary(invalid),/COMMIT_REPORT_ROW/);
 });
 test("C+D: incomplete, duplicate and malformed benchmark cells are refused",()=>{
  assert.throws(()=>formatQueueDensitySummary(rows().slice(1)),/REPORT_SCOPE/);

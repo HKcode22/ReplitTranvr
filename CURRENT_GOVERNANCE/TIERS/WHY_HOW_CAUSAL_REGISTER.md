@@ -1233,3 +1233,7 @@ A mutable ACK could change while the independent reader was awaited, allowing a 
 ### December 19 Pacific — W154/H154
 
 Per-wake deduplication alone permits a repeated receipt in the next wake to appear as fresh progress. I353/T350 retains the preceding productive wake's IDs and stops the lane on a repeat. The history is bounded by the configured batch count.
+
+### December 19 Pacific — W155/H155
+
+Rollback-only claim timing omits commit cost. I354/T351 adds separately reported committed-claim timing in the same isolated scratch schema. It does not measure Stage14 writer commits or production capacity.

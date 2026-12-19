@@ -1196,3 +1196,7 @@ I352/T349 adds regression coverage for ACK substitution and hidden or accessor-b
 ### December 19 Pacific — continuous retention replay guard
 
 I353/T350 tests repeated receipt IDs across productive and idle wakes. This process-local guard covers the preceding productive wake. Durable reconciliation and cross-process guarantees remain with the restricted database.
+
+### December 19 Pacific — committed claim probe
+
+I354/T351 adds a bounded five-row reviewer summary and tests its scope and percentile validation. The probe uses only disposable PG16 rows. Exact-head PostgreSQL CI is required to verify the new measurement.

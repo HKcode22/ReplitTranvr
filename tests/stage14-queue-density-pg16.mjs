@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,appendFileSync} from "node:fs";
-import {formatQueueDensitySummary} from "./stage14-queue-density-report.mjs";
+import {formatQueueDensitySummary,formatCommittedClaimSummary} from "./stage14-queue-density-report.mjs";
 import pg from "pg";
 
 const raw=process.env.DATABASE_URL;
@@ -152,11 +152,48 @@ try{
      minimumCutoffMarginMs:Math.min(...margins),waitingLocksObservedAfterClaim});
    }
   }
-  const summary=formatQueueDensitySummary(results);
+  // Measure real claim COMMIT latency separately. The rollback probe above
+  // deliberately reuses READY rows. Here each committed claim consumes one
+  // scratch row, and each signed roster excludes previously committed pins.
+  const committedClaims=[],consumed=new Set();
+  for(const lanes of [1,2,4,8,16]){
+   const samples=[],margins=[];
+   for(let wave=0;wave<5;wave++){
+    const roster=allPins.filter(pin=>!consumed.has(pin)).slice(-96);
+    assert.equal(roster.length,96);
+    const active=clients.slice(0,lanes);
+    const settled=await Promise.allSettled(active.map(async(c,i)=>{
+     const start=performance.now();
+     try{
+      await c.query("BEGIN");
+      await c.query("SET LOCAL statement_timeout='10s'");
+      const rows=(await c.query("SELECT * FROM "+schema+".phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,90)",
+       [roster,["T-24h"],"ci-committed-"+i])).rows;
+      assert.equal(rows.length,1);assert.equal(rows[0].state,"CLAIMED");
+      assert.ok(roster.includes(rows[0].packet_sha256));
+      await c.query("COMMIT");
+      return {pin:rows[0].packet_sha256,ms:performance.now()-start,
+       margin:new Date(rows[0].prediction_cutoff_utc).getTime()-Date.now()};
+     }catch(error){await c.query("ROLLBACK").catch(()=>{});throw error}
+    }));
+    const failure=settled.find(x=>x.status==="rejected");
+    if(failure)throw failure.reason;
+    for(const {value:x} of settled){
+     assert.ok(!consumed.has(x.pin));assert.ok(x.margin>2000);
+     consumed.add(x.pin);samples.push(x.ms);margins.push(x.margin);
+    }
+   }
+   committedClaims.push({lanes,waves:5,samples:samples.length,
+    commitP95Ms:percentile(samples,.95),commitP99Ms:percentile(samples,.99),
+    minimumCutoffMarginMs:Math.min(...margins)});
+  }
+  const claimedCount=(await admin.query("SELECT count(*)::int n FROM "+table+" WHERE state='CLAIMED'")).rows[0].n;
+  assert.equal(claimedCount,consumed.size);assert.equal(claimedCount,155);
+  const summary=formatQueueDensitySummary(results)+"\n"+formatCommittedClaimSummary(committedClaims);
   if(process.env.GITHUB_STEP_SUMMARY)appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
   console.log("UV022_STAGE14_QUEUE_DENSITY_PROBE "+JSON.stringify({
    postgresMajor:16,selection:"V0087_AND_V0092_SCRATCH_COPIES",writerMeasured:false,
-   signedRosterMeasured:true,productionCapacityApproved:false,selectorPlans,results
+   signedRosterMeasured:true,productionCapacityApproved:false,selectorPlans,results,committedClaims
   }));
  }finally{
   for(const c of clients)c.release(true);

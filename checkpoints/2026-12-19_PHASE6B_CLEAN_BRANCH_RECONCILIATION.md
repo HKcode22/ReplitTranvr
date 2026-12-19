@@ -141,3 +141,10 @@ I353/T350 prevents a repeated receipt from the preceding productive wake
 being counted as new progress. The lane keeps bounded history through idle
 wakes. This process-local check does not replace durable database custody.
 Exact-head CI remains pending.
+
+## Stage14 committed-claim probe
+
+I354/T351 measures 155 signed-roster claim transactions including COMMIT
+at 1/2/4/8/16 lanes. Each consumes a distinct disposable scratch row.
+This supplements rollback-only timing. Writer commits and production
+capacity remain unmeasured. Exact-head PostgreSQL CI remains pending.
