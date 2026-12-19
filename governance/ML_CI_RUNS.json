@@ -344,6 +344,66 @@
       "how": "Read 12 genuine CBM files, original Source SHA catalogs, frozen Feb offsets, six target/metric/dated-review and April seal",
       "why": "Six/6 Brier improvements against old model but direct material still fails Jan constant .096651; customer model NO GO",
       "report": "reports/BTS_2023_SEASONAL_TWELVE_MODEL_ADMISSION.md"
+    },
+    {
+      "runId": 50485955787,
+      "sha": "56a72b32e3f3b639a83bb4bee04669e1c51333d1",
+      "conclusion": "success",
+      "stage": "six_authentic_head_conditional_probability_nesting_material_composition",
+      "what": "Official MayJune 120k BTS real six CatBoost model probability crossing, Brier, log loss, AUC, AP, ECE and daily review",
+      "how": "Six frozen authentic 2023 seasonal CBM hashes, Feb offsets, source/label parity, 2366 nested-risk crossing events, deterministic composition",
+      "why": "Composed material Brier .096462 barely beats Jan constant .096651 but log loss and calibration are worse; no customer release",
+      "report": "reports/BTS_2024_SEASONAL_PROBABILITY_COHERENCE.md"
+    },
+    {
+      "runId": 50486140391,
+      "sha": "160479150e989282f6c3dc4725697dc25803eeb1",
+      "conclusion": "success",
+      "stage": "timestamped_pilot_checkpoint_parent_sha_enforcement",
+      "what": "Exact-head pilot offline tests and dated checkpoint authoring parent-SHA enforcement after repair",
+      "how": "Progress files and index verified, checkout fetch-depth 2 supplies actual HEAD parent, unit tests and tiers check",
+      "why": "Every subsequent substantive pilot commit must include dated progress file; old failures retained",
+      "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50485724222,
+      "sha": "2c9c697c7517c411eaca631ff075585973573307",
+      "conclusion": "failure",
+      "stage": "checkpoint_initial_title_mismatch",
+      "what": "First new pilot chronological checkpoint CI failed Markdown title contract",
+      "how": "Authored first report with shorter header than strict parser expects",
+      "why": "Subsequently standardized all timestamped report headings",
+      "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50485839193,
+      "sha": "41a4e6e28e976d52170a6a4e73b68ce83fa17f8a",
+      "conclusion": "failure",
+      "stage": "checkpoint_newline_test_overescaped",
+      "what": "Checkpoint generated Markdown test failed because regex matched literal escaped delimiters",
+      "how": "Actual generated markdown output was correct; test regex double-escaped newline and asterisk",
+      "why": "Replaced with exact string and actual linefeed assertion",
+      "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50485955738,
+      "sha": "56a72b32e3f3b639a83bb4bee04669e1c51333d1",
+      "conclusion": "failure",
+      "stage": "checkpoint_stale_newline_test_before_fix",
+      "what": "Separate new source-model commit's offline job inherited still failing Markdown test",
+      "how": "Same earlier overescaped Node regex before repair was merged; real model source CI independently passed",
+      "why": "Fixed test in later commit without changing statistical model results",
+      "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50486056121,
+      "sha": "3e0a92764a03343c36075ecf31f967530a41d09f",
+      "conclusion": "failure",
+      "stage": "checkpoint_shallow_checkout_parent_missing",
+      "what": "New pilot checkpoint gate failed only at first-parent Git SHA lookup in GitHub runner",
+      "how": "actions/checkout default one-commit shallow history lacked HEAD^ after 115 Node tests passed",
+      "why": "Changed fast checkout to fetch-depth 2; later 50486140391 passed",
+      "report": "checkpoints/README.md"
     }
   ]
 }
