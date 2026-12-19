@@ -23,6 +23,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | F014 | OPEN | No actual partner-approved Travelport itinerary email template, receiving mailbox, production PII hosting, or vendor credentials; synthetic .eml import only. | I016 C009 T014 |
 
+| F015 | OPEN | User Replit git pull aborted on an untracked legacy .replit; old Run workflow still invokes absent tsx; pilot browser preview not verified in owner workspace. | W006 H010 I019 T016 C010 |
+
 ## Tier W
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -33,6 +35,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | W004 | VERIFIED | GitHub runner cleanup and artifact expiry explain missing local CSVs; separate Replit filesystem is not CI disk. | F007 I005 |
 | W005 | VERIFIED | Calibration can worsen loss under temporal shift; observed challenger results show that it is not automatic improvement. | F003 T003 |
 
+
+| W006 | VERIFIED | Confirmed from owner shell: pilot .replit untracked collision stopped Git fast-forward; legacy Replit-selected Run task invokes tsx while Node server uses 8799. | F015 H010 |
 
 ## Tier H
 
@@ -50,6 +54,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | H008 | IN_PROGRESS | Bounded prior aircraft leg with UTC, same-tail identity and retrospective cutoff-like filters; no as-of assignment proof. | I014 T013 F012 |
 
 | H009 | VERIFIED | Strict limited email parser, ignored private index, authenticated local dashboard and synthetic main-style visual preview; actual Travelport email compatibility is still unverified. | I016 T014 F014 |
+
+| H010 | IN_PROGRESS | Backup-only preservation and branch-guarded fast-forward recovery; independent Node health endpoint and actual preview HTTP proof; owner workspace validation pending. | F015 I019 T016 |
 
 ## Tier I
 
@@ -81,6 +87,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | I018 | VERIFIED | NOAA current KSTL/KBOS TAF/METAR bounded actual receipt CI 50459433939, with source field inventory and checksums only; not a historic T-minus feature. | T015 C005 |
 
+| I019 | IN_PROGRESS | scripts/recover-pilot-workspace.sh, check-preview.mjs, pilot-checkpoint.mjs, healthz and separately runnable registered-model smoke workflow; exact-head verification pending. | H010 T016 C010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -108,6 +116,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T015 | VERIFIED | Real NOAA current endpoint 50459433939 returned 2 TAF and 2 METAR rows, stored aggregate metadata and actual fetch UTC times; no qualifying historical as-of schedule. | I018 C005 |
 
+| T016 | IN_PROGRESS | Replit config, safe shell syntax, real HTTP mock fixture and real registered-model CI; owner Run workflow and browser proof pending. | I019 F015 |
+
 ## Tier C
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -123,6 +133,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | C009 | IN_PROGRESS | Operator-private scheduled-leg intake and separate public synthetic agency preview; no mailbox, real partner email mapping or production hosted dashboard. | I016 F014 T014 |
 
+| C010 | IN_PROGRESS | Pilot preview server Node-only, anonymous historic model and separate synthetic agency page, with no production Replit publishing or main/UV022 changes. | F015 H010 I019 |
+
 ## Tier S
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -135,3 +147,4 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | S006 | OPEN | Use bounded weather prototype and compare incremental value before full archive or new providers; no mandatory optional-source dependency. | H005 I007 |
 
 | S007 | VERIFIED | Reused only agency-dashboard visual patterns from main; excluded old auth, GDS, PII and mixed legacy server; public anonymous demo isolated from private trip index. | I016 C009 |
+| S008 | IN_PROGRESS | Keep legacy .replit only as a local backup; no tsx dependency, default Replit Run task or full old main React backend in pilot. | F015 I019 |

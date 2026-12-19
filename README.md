@@ -3,6 +3,8 @@
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages
+- **[Fix Replit preview / blocked pull](docs/REPLIT_PREVIEW_RECOVERY.md)** — preserve untracked .replit, fast-forward only pilot, select correct Run workflow, inspect HTTP.
+- **[Live engineering checkpoints](governance/CHECKPOINTS.md)** — exact evidence vs remaining actual Replit and customer blockers.
 - **[Verified Sunday booking CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459586078)** — synthetic import, idempotency, local private dashboard; not a live partner mailbox.
 - **[Verified NOAA current receipt CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459433939)** — two TAF and two METAR records, not a retrospective forecast feature.
 - **[Sunday private email-import plan](governance/TRAVELPORT_CONNECTION.md)** — synthetic proof vs unapproved real mailbox/API.

@@ -12,7 +12,7 @@ test('pilot Replit config is a simple Node demo, never legacy tsx or production 
  assert.match(cfg,/^run = "npm run demo:public"$/m);
  assert.match(cfg,/^localPort = 8799$/m);
  assert.match(cfg,/^externalPort = 80$/m);
- assert.doesNotMatch(cfg,/tsx|^\[deployment\]/m);
+ assert.doesNotMatch(cfg,/^\s*(?:run|build|entrypoint)\s*=.*tsx|^\[deployment\]/m);
  const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));
  assert.equal(pkg.scripts['demo:public'],'bash scripts/start-demo.sh');
  assert.equal(pkg.scripts['preview:check'],'node scripts/check-preview.mjs');

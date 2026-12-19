@@ -1,0 +1,61 @@
+name: Pilot — registered model public preview smoke
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.replit'
+      - '.github/workflows/pilot-preview-smoke.yml'
+      - 'server/demo-server.mjs'
+      - 'server/ui/**'
+      - 'server/booking/agency-preview.html'
+      - 'scripts/start-demo.sh'
+      - 'scripts/download-model.sh'
+      - 'scripts/check-preview.mjs'
+      - 'scripts/recover-pilot-workspace.sh'
+      - 'tests/preview-check.test.mjs'
+      - 'package.json'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  registered_preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify Replit root config and simulated preview
+        run: node --test tests/preview-check.test.mjs
+      - name: Download verified historical reference weights and manifest
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/download-model.sh 50011607358 travnr-pilot-bts-2024-2026-multiseason
+      - name: Launch real registered model, probe public HTTP/scoring/agency UI
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm run demo:public > /tmp/travnr-pilot-preview.log 2>&1 &
+          APP_PID=$!
+          trap 'kill "$APP_PID" >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:8799/healthz >/dev/null; then break; fi
+            if ! kill -0 "$APP_PID" 2>/dev/null; then
+              cat /tmp/travnr-pilot-preview.log
+              exit 1
+            fi
+            sleep 1
+          done
+          node scripts/check-preview.mjs http://127.0.0.1:8799 > /tmp/travnr-pilot-preview-check.json
+          cat /tmp/travnr-pilot-preview-check.json
+          node -e '
+            const fs=require("fs");
+            const result=JSON.parse(fs.readFileSync("/tmp/travnr-pilot-preview-check.json","utf8"));
+            if(result.status!=="PILOT_PREVIEW_PASS" || result.modelVerified!==true ||
+               result.modelRunId!==50011607358 || result.liveProvider!==false ||
+               result.agencyPreview!=="SYNTHETIC_ONLY") process.exit(1);
+            console.log("REGISTERED_MODEL_PUBLIC_PREVIEW_PASS");
+          '

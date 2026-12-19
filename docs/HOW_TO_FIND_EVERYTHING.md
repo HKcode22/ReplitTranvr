@@ -1,3 +1,5 @@
+> **Dec 18 active root: `$HOME/workspace`.** The original nested `$HOME/travnr-pilot` paths below are historical references for another checkout, **not** the owner's observed workspace. [Recover the real pilot preview and blocked pull](REPLIT_PREVIEW_RECOVERY.md); inspect [engineering checkpoints](../governance/CHECKPOINTS.md).
+
 # Find and inspect EVERYTHING in the Travnr pilot
 
 **Start from GitHub → branch selector → `pilot`.** Changing GitHub changes source code only; it does not automatically populate the Replit checkout or PostgreSQL.

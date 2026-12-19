@@ -1,3 +1,6 @@
+## Current operational blocker: Replit pilot preview
+[Checkpoint ledger](CHECKPOINTS.md) and [safe Replit preview recovery](../docs/REPLIT_PREVIEW_RECOVERY.md) are current. User's pull aborted due to an **untracked local `.replit`**; old Run selected a legacy tsx command. Neither requires installing tsx, changing a production pin, or retraining ML. Local workspace success is NOT established by GitHub CI alone.
+
 # Travnr pilot — current governing index (2026-12-16)
 
 This folder, **not the UV022 collector governance library**, governs this independent public-BTS ML pilot.

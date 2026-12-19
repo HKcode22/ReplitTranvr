@@ -1,3 +1,5 @@
+> **ACTIVE FOR THE OWNER'S CURRENT REPLIT ROOT:** Do **not** clone into a nested folder. The current pilot lives in `$HOME/workspace`. Your untracked `.replit` blocked a fast-forward; use the [safe recovery procedure](REPLIT_PREVIEW_RECOVERY.md) before trusting the old 29-test and 55-tier output. A separate historic `hamza-live` deployment is out of scope. The older nested-folder instructions below are only for *other teammates with different Replit app roots*.
+
 # Team Replit setup — safe pilot checkout and preview
 
 The shared Replit copy is a different filesystem. A failed cd in an ordinary shell does not stop the subsequent commands: the old rest-express Vitest test suite ran in the unrelated workspace. Do not change the UV022 checkout, disable its exact-clean-tracked-code checks, or delete team files to force a Git import. No Replit AI Agent needed.
