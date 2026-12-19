@@ -1654,11 +1654,20 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
-    // A signed settlement approval with no independently retained PRE
-    // fragment is NOT an empty due population. Leave the archive cursor
-    // unchanged so a later verified read can recover the exact approval.
-    // This does not retry a mutation, raw source read or paid POST.
-    need(batch.privateFragments?.length>0,"DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE");
+    // A successful restricted read can establish that this page's
+    // independently retained fragments are missing or invalid. Yield
+    // only the read cursor in that case, retaining the unverified count;
+    // a transport/commissioning failure above still leaves it untouched.
+    // Neither case authorizes a marker, write or paid POST.
+    need(Array.isArray(batch.privateFragments)&&typeof batch.observedAtUtc==="string"&&
+     utc(batch.observedAtUtc)>=page.observedAtMs,"DETACHED_SETTLEMENT_FRAGMENT_CLOCK");
+    if(!batch.privateFragments.length){
+     need(batch.status==="RETAINED_FRAGMENT_PARTIAL_READBACK"&&
+      Number.isSafeInteger(batch.missing)&&Number.isSafeInteger(batch.rejected)&&
+      batch.missing+batch.rejected===rows.length,"DETACHED_SETTLEMENT_FRAGMENT_UNAVAILABLE");
+     page.advance();
+     return Object.defineProperty([],"unverified",{value:page.invalidRows+page.expiredRows+rows.length,enumerable:false});
+    }
     const fragments=new Map(batch.privateFragments.map(f=>[f.packet.rows[0].releaseRowId,f])),out=[],conflicts=new Set();
     const now=utc(batch.observedAtUtc);need(now>=page.observedAtMs,"DETACHED_SETTLEMENT_CLOCK_REGRESSION");
     for(const row of rows){

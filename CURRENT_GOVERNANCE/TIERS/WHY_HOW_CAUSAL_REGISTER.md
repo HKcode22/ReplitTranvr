@@ -1370,3 +1370,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W184/H184
 
 **W184 — REPRODUCED in authentic PG16 run 50524879661:** after the final full page, the next keyset query returned an empty tail before rotation. **H184:** wrap once in the same read-only snapshot, committing the cursor only after successful selection. No mutation or authority is retried.
+
+### December 19 Pacific — W185/H185
+
+**W185 — REPRODUCED by selector control flow:** a successful retained-PRE lookup returning no fragments threw before cursor advancement, so a permanently missing first page could starve later approvals. **H185:** distinguish a completed, explicitly unverified read from a transport or admission failure. Advance only the read cursor for the former and preserve its missingness. No production incident is asserted.

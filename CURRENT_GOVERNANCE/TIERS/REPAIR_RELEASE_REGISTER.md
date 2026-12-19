@@ -1319,3 +1319,5 @@ Run 50493402426 passed all four jobs at 5ac2293d05f15e4cce45b51753fcf3e614280ffe
 2026-12-19 I382/T379 and W183/H183: rotate malformed detached settlement pages with explicit unverified accounting. Test invalid, valid and revisited pages on disposable PostgreSQL 16. Previous exact head 1699c259decac15b3c422df5c948147759a8ac94 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50519003108 .
 
 2026-12-19 I383/T380 and W184/H184: repair the empty-tail settlement scan exposed by https://github.com/HKcode22/ReplitTranvr/actions/runs/50524879661 at 43572219dfda24c326cd71a890001e0b37524ec4 . The regression, disposable PG16 and complete-main jobs passed; authentic SQL failed at the third page assertion. Verify the successor on all four jobs.
+
+2026-12-19 I384/T381 and W185/H185: isolate a completed missing-fragment read in the detached settlement scan. Verify no attempt marker and subsequent recovery in the existing authentic SQL fixture. Previous exact head d6a0aaadf348460ea085e3e4c4c5ed5bea20dcc7 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50525452336 .

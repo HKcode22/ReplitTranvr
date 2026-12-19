@@ -330,3 +330,16 @@ tail between the last page and the revisited malformed page. The selector
 now wraps once within the same read-only snapshot. A failed wrap cannot
 advance the cursor. No write or marker is retried. The successor needs
 its own exact-head CI.
+
+## December 19 Pacific — missing retained fragment isolation (I384/T381)
+
+A completed restricted read with no verified retained PRE now reports
+unverified approvals and advances the read-only cursor. A transport failure,
+clock regression or commissioning hold leaves the cursor unchanged.
+The authentic PostgreSQL fixture checks missing readback, subsequent
+recovery and unchanged attempt markers. No write or provider call is
+authorized by the missing page.
+
+The previous exact head `d6a0aaadf348460ea085e3e4c4c5ed5bea20dcc7` passed
+all four jobs in [run 50525452336](https://github.com/HKcode22/ReplitTranvr/actions/runs/50525452336).
+The successor requires exact-head CI.

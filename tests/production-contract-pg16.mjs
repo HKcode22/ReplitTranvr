@@ -1243,6 +1243,27 @@ try{
  console.log("UV022_AUTHENTIC_INVALID_SETTLEMENT_PAGE_ROTATION_NO_WRITE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
  console.log("UV022_AUTHENTIC_MIXED_SIGNED_POST_APPROVAL_SELECTION_PRESERVES_UNVERIFIED_PASS");
+ // An exact, successful restricted read with an absent retained PRE is
+ // different from a failed checkout. It must remain unverified while
+ // allowing independent approvals to be scanned and later revisiting it.
+ const attemptPrefix="data-collection/phase5/frozen/p7review_"+hash("HKcode22/ReplitTranvr:DETACHED_CONDITIONAL_ATTEMPT:v1").slice(0,16)+"%";
+ const attemptsBeforeMissing=await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path LIKE $1",[attemptPrefix]);
+ let missingOnce=true;
+ const missingSelector=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY",fragmentReader:{connect:async()=>{
+  const c=await fragmentReader.connect();
+  return {release:discard=>c.release(discard),query:async(sql,params)=>{
+   if(missingOnce&&typeof sql==="string"&&sql.includes("FROM phase7_private.pre_fragment_v39 f JOIN unnest")){
+    missingOnce=false;return {rows:[],rowCount:0};
+   }
+   return c.query(sql,params);
+  }};
+ }}});
+ const missingPage=await missingSelector(args);
+ assert.equal(missingPage.length,0);assert.equal(missingPage.unverified,1);
+ const recoveredMissingPage=await missingSelector(args);
+ assert.equal(recoveredMissingPage.length,1);assert.equal(recoveredMissingPage[0].approvalSha256,actualApproval.approvalSha256);
+ assert.equal(await n("SELECT count(*) FROM phase6_private.frozen_native_packet_v39 WHERE logical_path LIKE $1",[attemptPrefix]),attemptsBeforeMissing);
+ console.log("UV022_AUTHENTIC_MISSING_FRAGMENT_READ_ROTATES_WITHOUT_WRITE_PASS");
  // A successful approval page followed by a transient fragment-reader
  // failure has not completed selection and cannot consume an attempt.
  let fragmentConnections=0;
