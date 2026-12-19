@@ -662,3 +662,24 @@ test("F042/F048 I275/T272: joint detached POST review/settlement uses one exact 
  // reviewer still retains the pre-existing legal bundle selector contract.
  assert.equal(matchesProtectedDetachedPostReviewSettlement(null,legacy),false);
 });
+
+test("F048/W064: signed PRE private handoff ignores hostile iterator and rejects accessor substitution before publish",async()=>{
+ const signal=new AbortController().signal;
+ let iterated=0,accessed=0,published=0;
+ const proof={kind:"PRE_PROOF",permit:{reviewed:"test"},wire:{payloadBase64:"fixture",signatureBase64:"fixture"}};
+ const good=[proof];Object.defineProperty(good,Symbol.iterator,{value(){iterated++;throw Error("invalid iterator");}});
+ const issued=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0},
+  "privateProofs",{value:good,enumerable:false});
+ const tick=issue=>createProtectedPreReviewPublicationTick({issue:async()=>issue,
+  publish:async messages=>{published++;assert.equal(messages.length,1);assert.equal(messages[0].wire,proof.wire);
+   return {status:"PRE_REVIEW_PUBLICATION_BATCH_COMPLETE",verified:1,insertAttempts:1};},
+  signal,limit:2});
+ assert.equal((await tick(issued)()).status,"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED");
+ assert.equal(iterated,0);
+ const broken={kind:"PRE_PROOF",permit:{reviewed:"test"}};
+ Object.defineProperty(broken,"wire",{enumerable:true,get(){accessed++;throw Error("private getter");}});
+ const invalid=Object.defineProperty({status:"PRE_REVIEW_SWEEP_COMPLETE",selected:1,issued:1,unverified:0,rejected:0},
+  "privateProofs",{value:[broken],enumerable:false});
+ assert.equal((await tick(invalid)()).status,"PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+ assert.equal(accessed,0);assert.equal(published,1);
+});
