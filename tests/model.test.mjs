@@ -218,3 +218,22 @@ test('family duplicate service conflicts quarantine cancellation/delay or predic
   assert.equal(x.audit.conflictingIdentities,1);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
+
+test('train and evaluation never coerce unknown/null outcome to negative class',()=>{
+ const a={label:0,tokens:['carrier:AA']},b={label:1,tokens:['carrier:DL']};
+ const invalid=[null,undefined,NaN,-1,2];
+ for(const value of invalid){
+  assert.throws(()=>fit([a,b,{label:value,tokens:a.tokens}],{epochs:1}),/Training requires/);
+  assert.throws(()=>evaluate([a,b,{label:value,tokens:a.tokens}],Array(8192).fill(0)),/Evaluation requires/);
+ }
+ assert.throws(()=>fit([a,b],{epochs:0}),/Bounded positive/);
+ assert.throws(()=>fit([a,b],{epochs:100000}),/Bounded positive/);
+ assert.ok(Number.isFinite(evaluate([a,b],fit([a,b],{epochs:1})).brier));
+});
+test('date partitions reject civil-date normalization and invalid fixed cutoffs',()=>{
+ const rows=Array.from({length:62},(_,i)=>({flightDate:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10)}));
+ for(const bad of ['2026-02-30','2026-02-29','2026-13-01','2026-04-31']){
+  assert.throws(()=>datePartitions([...rows,{flightDate:bad}]),/Invalid flight date/);
+  assert.throws(()=>datePartitions(rows,{trainThrough:bad,validationThrough:'2026-03-01'}),/valid ordered/);
+ }
+});

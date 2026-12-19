@@ -111,9 +111,15 @@ export function probability(weights,tokens,{featureVariant='BASELINE_9'}={}) {
   return 1/(1+Math.exp(-Math.max(-30,Math.min(30,z))));
 }
 export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
+  const isDate=s=>{
+    if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
+    const day=new Date(s+'T00:00:00Z');
+    return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===s;
+  };
+  if(!Array.isArray(rows)||rows.some(r=>!isDate(r?.flightDate)))
+    throw new Error('Invalid flight date in chronological partition');
   const dates=[...new Set(rows.map(r=>r.flightDate))].sort();
   if(dates.length<31)throw new Error('Need at least 31 distinct flight dates');
-  const isDate=s=>typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s)&&!Number.isNaN(Date.parse(s+'T00:00:00Z'));
   let trainEnd,validationEnd;
   let method;
   if(trainThrough!==null||validationThrough!==null){
@@ -144,6 +150,11 @@ function seeded(seed=123456789) {
   let x=seed>>>0; return ()=>{x^=x<<13;x^=x>>>17;x^=x<<5;return (x>>>0)/4294967296;};
 }
 export function fit(rows,{epochs=5,featureVariant='BASELINE_9'}={}) {
+  if(!Array.isArray(rows)||!rows.length||rows.some(r=>!r||
+      (r.label!==0&&r.label!==1)||!Array.isArray(r.tokens)))
+    throw new Error('Training requires observed binary labels and static feature tokens');
+  if(!Number.isSafeInteger(epochs)||epochs<1||epochs>100)
+    throw new Error('Bounded positive fitting epoch count required');
   const weights=new Float64Array(DIMENSIONS), rng=seeded();
   const order=rows.map((_,i)=>i);
   if(!rows.some(r=>r.label===0)||!rows.some(r=>r.label===1))
@@ -159,10 +170,16 @@ export function fit(rows,{epochs=5,featureVariant='BASELINE_9'}={}) {
   return Array.from(weights);
 }
 export function evaluate(rows,weights,{featureVariant='BASELINE_9'}={}) {
+  if(!Array.isArray(rows)||!rows.length)
+    throw new Error('Evaluation partition empty');
   let loss=0, brier=0, correct=0, positives=0;
   const pairs=[];
   for(const r of rows) {
+    if(!r||(r.label!==0&&r.label!==1)||!Array.isArray(r.tokens))
+      throw new Error('Evaluation requires observed binary labels and static feature tokens');
     const p=probability(weights,r.tokens,{featureVariant});
+    if(!Number.isFinite(p)||p<0||p>1)
+      throw new Error('Evaluation produced invalid model probability');
     loss-=r.label*Math.log(Math.max(p,1e-12))+(1-r.label)*Math.log(Math.max(1-p,1e-12));
     brier+=(p-r.label)**2;correct+=Number((p>=0.5)===Boolean(r.label));
     positives+=r.label; pairs.push({p,y:r.label});
