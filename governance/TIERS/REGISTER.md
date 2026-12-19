@@ -145,6 +145,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I042 | IN_PROGRESS | Canonical first-screen CHECKPOINTS ML CI timeline, 14 exact-head source/failure run IDs, why/how/explanation, GitHub live run verification and source/research status distinction; CI pending. | T037 C003 |
 
+| I043 | IN_PROGRESS | Same-source frozen Jan/Feb six-CatBoost prequential calibration diagnostic, May-only additional intercept, untouched June evaluation with simple baselines; source run pending. | T038 C003 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -213,6 +215,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T036 | VERIFIED | Exact-head offline 50480252028 and real archived BTS six-weight/frozen-source 50480252042 passed. Event-rate drift, calibration bias, monthly Brier and anti-promotion tamper tests verified. | I041 C003 |
 
 | T037 | IN_PROGRESS | Local tests and online API verification of all pinned ML CI IDs, conclusion, branch, SHA, and checkpoint link completeness; no fabricated training success. | I042 C003 |
+
+| T038 | IN_PROGRESS | Verify all six original hashes/source report, May label-only fitting, no June fitting, June Brier/AUC/AP/ECE, 5/10/20 ranking monotonicity and April seal; source CI pending. | I043 C003 |
 
 ## Tier C
 

@@ -1,0 +1,102 @@
+name: Pilot — real BTS May calibration to June diagnostic (NO model promotion)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-calibration-drift.yml'
+      - 'scripts/diagnose_catboost_calibration.py'
+      - 'scripts/test_diagnose_catboost_calibration.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  fixed-may-calibration-june-only-evaluation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install existing pinned BTS research dependencies, not a new vendor
+        run: python -m pip install -r scripts/requirements-research.txt
+      - name: Test scalar calibration, May-only fitting and six-head backend
+        run: |
+          npm test
+          python -m py_compile scripts/diagnose_catboost_calibration.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_diagnose_catboost_calibration.py' -v
+      - name: Read existing original CatBoost and frozen temporal evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/original pilot-artifacts/previous
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads -D pilot-artifacts/original
+          gh run download 50479474224 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-frozen-catboost-may-june-transfer -D pilot-artifacts/previous
+      - name: Fetch only official May and June BTS, no April protected set
+        run: python3 scripts/download_bts.py --start 2024-05 --end 2024-06 --out pilot-data
+      - name: Apply existing frozen cleaning and 120k outcome-independent source selection
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-transfer.mjs \
+            pilot-artifacts/transfer \
+            pilot-data/bts_2024_05.csv pilot-data/bts_2024_06.csv \
+            > pilot-artifacts/may-june-source.json
+      - name: Train intercept on May only then evaluate June ONCE (not project-wide pristine)
+        run: |
+          python scripts/diagnose_catboost_calibration.py \
+            pilot-artifacts/original/catboost-cohort \
+            pilot-artifacts/original/js-reference/family-report.json \
+            pilot-artifacts/previous/transfer/temporal-transfer-report.json \
+            pilot-artifacts/transfer > pilot-artifacts/diagnostic-summary.txt
+          cat pilot-artifacts/diagnostic-summary.txt
+      - name: Release always refused; enforce frozen model and ranking invariants
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.loads(Path('pilot-artifacts/transfer/may_fit_june_diagnostic.json').read_text())
+          assert x['status']=='EXPLORATORY_MAY_ONLY_OFFSET_JUNE_ONLY_EVALUATION_NO_PROMOTION'
+          assert x['allWeightsAndFeaturesFrozen'] and not x['juneLabelsUsedForFitting']
+          assert x['aprilProtected2024Sealed'] and not x['projectWidePristineHoldout']
+          assert not x['customerReady'] and not x['automaticPromotionAllowed']
+          assert len(x['heads'])==6 and len(x['juneMaterialDailyReviewMayOffset'])==3
+          for k,h in x['heads'].items():
+           assert h['mayRowsUsedToFitOffset']>500
+           assert h['juneRowsEvaluated']>500
+           assert h['juneLabelsUsedForCalibration'] is False
+           assert h['noTrainingOrHyperparameterChange'] is True
+           assert h['pairedJuneDayBootstrapUpdatedMinusFebFrozen']['dateBlocks']>=21
+           assert h['originalFebruaryOnlyJune']['rows']==h['mayUpdatedJune']['rows']
+           print('FIXED_JUNE_NO_PROMOTION',k,
+             'originalBrier',h['originalFebruaryOnlyJune']['brier'],
+             'MayOnlyUpdateBrier',h['mayUpdatedJune']['brier'])
+          assert [(r['reviewed'],r['captured']) for r in x['juneMaterialDailyReviewOriginal']]==[
+            (r['reviewed'],r['captured']) for r in x['juneMaterialDailyReviewMayOffset']]
+          print('MAY_UPDATE_JUNE_EVAL_NO_MODEL_RELEASE_VERIFIED')
+          PY
+      - name: Publish scientific limitations and aggregate results only
+        run: |
+          {
+            echo '## May-only intercept calibration to June-only later month (retrospective diagnostic)'
+            echo 'May AND June have been used in prior project-wide 34-month studies.'
+            echo 'April 2024 protected outcomes SEALED. No trained trees or features changed.'
+            echo 'This is not future-time independently qualified T-minus source or customer model.'
+            cat pilot-artifacts/diagnostic-summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-may-fit-june-eval-six-head-diagnostic
+          path: |
+            pilot-artifacts/transfer/may_fit_june_diagnostic.json
+            pilot-artifacts/may-june-source.json
+          retention-days: 30
+          if-no-files-found: error
