@@ -2392,3 +2392,7 @@ Extend the disposable density probe to the exact V0092 signed-roster claim funct
 ### December 19 Pacific — I349/T346
 
 The scratch copy now includes V0092's exact unique packet/horizon index from the pinned migration. This makes the signed-roster access path closer to the installed queue. The index text matches the pinned original. PostgreSQL execution remains subject to exact-head CI.
+
+### December 19 Pacific — I350/T347
+
+The scratch probe analyzes the table after each density increase, records an equivalent signed-selector EXPLAIN plan without source values, and checks rejection of oversized and duplicate-horizon rosters. The plan is a separate observation, not the cached PL/pgSQL execution plan or production capacity proof.

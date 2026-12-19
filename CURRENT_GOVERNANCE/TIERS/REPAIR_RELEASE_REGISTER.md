@@ -1180,3 +1180,7 @@ I348/T345 extends the queue-only PG16 probe with the pinned V0092 signed-roster 
 ### December 19 Pacific — queue probe index fidelity
 
 I349/T346 adds the exact V0092 index to the scratch benchmark. The prior two candidates remain under independent CI; the successor requires its own PostgreSQL run.
+
+### December 19 Pacific — queue planner statistics
+
+I350/T347 adds per-density ANALYZE and equivalent-selector plan reporting to the disposable benchmark. The prior V0087-only probe passed complete-main in [50467756559](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467756559). The signed-selector successor requires its own exact-head CI.

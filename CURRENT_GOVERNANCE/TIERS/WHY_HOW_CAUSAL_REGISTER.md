@@ -1217,3 +1217,7 @@ The unscoped V0087 queue does not exercise V0092's bounded signed roster predica
 ### December 19 Pacific — W150/H150
 
 Copying only V0087 table indexes omitted the V0092 packet/horizon index. I349/T346 adds the exact index to the isolated scratch table before measuring either selector. No production migration is run.
+
+### December 19 Pacific — W151/H151
+
+A newly populated scratch table has no reliable planner statistics until analyzed. I350/T347 refreshes statistics per density and records a bounded, equivalent selector plan. The actual claim transactions remain separately measured. Invalid signed scope is checked before the waves.

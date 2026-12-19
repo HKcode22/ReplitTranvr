@@ -155,3 +155,5 @@ December 19 I347/T344: disposable V0087 queue density and cutoff matrix.
 December 19 I348/T345: measure pinned V0092 signed-roster selection alongside V0087.
 
 December 19 I349/T346: include exact V0092 index in disposable queue probe.
+
+December 19 I350/T347: queue planner statistics and signed-scope negative tests.

@@ -72,7 +72,11 @@ try{
    const c=await workers.connect();clients.push(c);
    c.probePid=(await c.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
   }
-  const results=[],allPins=[];
+  const results=[],allPins=[],selectorPlans=[];
+  // The actual V0092 validator must reject invalid scope before claiming.
+  const signedCall="SELECT * FROM "+schema+".phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,90)";
+  await assert.rejects(admin.query(signedCall,[Array.from({length:97},(_,i)=>hash("invalid:"+i)),["T-24h"],"ci-density-invalid"]),/P5_CD_V0092_SIGNED_PACKET_SCOPE_OR_CLAIM_BOUNDS_INVALID/);
+  await assert.rejects(admin.query(signedCall,[[hash("invalid")],["T-6h","T-6h"],"ci-density-invalid"]),/P5_CD_V0092_SIGNED_PACKET_SCOPE_OR_CLAIM_BOUNDS_INVALID/);
   let inserted=0;
   for(const density of [50,100,250,500]){
    const ids=Array.from({length:density-inserted},(_,i)=>"leg:ci:density:"+String(inserted+i).padStart(4,"0"));
@@ -90,6 +94,22 @@ try{
    // At higher densities select the last 96 so the other ready rows remain
    // present but cannot be claimed by that scope.
    const roster=allPins.slice(-96);
+   // Give the planner the current scratch-table distribution at each density.
+   await admin.query("ANALYZE "+table);
+   const plan=(await admin.query(`EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)
+    SELECT task_id FROM ${table} t WHERE t.state='READY'
+     AND t.packet_sha256=ANY($1::text[]) AND t.horizon=ANY($2::text[])
+     AND t.prediction_cutoff_utc-INTERVAL '180 seconds'<=clock_timestamp()
+     AND t.prediction_cutoff_utc>clock_timestamp()+INTERVAL '2 seconds'
+     AND t.source_expires_at_utc>clock_timestamp()
+    ORDER BY t.prediction_cutoff_utc,t.task_id FOR UPDATE SKIP LOCKED LIMIT 1`,
+    [roster,["T-24h"]])).rows[0]["QUERY PLAN"][0];
+   const nodes=[];
+   const visit=n=>{nodes.push(n["Node Type"]);for(const child of n.Plans??[])visit(child)};
+   visit(plan.Plan);
+   selectorPlans.push({density,selection:"V0092_EQUIVALENT_SELECT_ONLY",nodes,
+    executionMs:plan["Execution Time"],sharedHitBlocks:plan.Plan["Shared Hit Blocks"]??0,
+    sharedReadBlocks:plan.Plan["Shared Read Blocks"]??0});
    for(const selection of ["V0087_UNSCOPED","V0092_SIGNED_ROSTER"])
    for(const lanes of [1,2,4,8,16]){
     const samples=[],margins=[];let waitingLocksObservedAfterClaim=0;
@@ -133,7 +153,7 @@ try{
   }
   console.log("UV022_STAGE14_QUEUE_DENSITY_PROBE "+JSON.stringify({
    postgresMajor:16,selection:"V0087_AND_V0092_SCRATCH_COPIES",writerMeasured:false,
-   signedRosterMeasured:true,productionCapacityApproved:false,results
+   signedRosterMeasured:true,productionCapacityApproved:false,selectorPlans,results
   }));
  }finally{
   for(const c of clients)c.release(true);

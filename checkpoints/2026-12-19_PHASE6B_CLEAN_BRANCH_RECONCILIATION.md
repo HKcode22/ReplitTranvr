@@ -113,3 +113,9 @@ transactions and cutoff margin, not writer latency or production approval.
 I349/T346 adds the original V0092 packet/horizon unique index to the
 scratch table. The benchmark now includes the access path used by the
 signed selector. It still measures queue claims only.
+
+## Queue probe planning evidence
+
+I350/T347 refreshes scratch-table statistics at each density, reports
+the equivalent signed-selector plan and checks invalid signed scope.
+These observations supplement the real claim transactions.
