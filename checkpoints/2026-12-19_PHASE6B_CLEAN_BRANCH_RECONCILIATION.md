@@ -51,3 +51,22 @@ Hosted run 50464119123 passed three jobs and failed complete-main after
 the source-fence assertions passed due to a cleanup EPIPE. I341/T338
 removes the duplicate RELEASE and handles IPC send errors. The successor
 requires its own exact-head hosted PG16 verification.
+
+## Read-only operator verification and NOAA handoff
+
+The repaired source-fence fixture passed all four jobs at
+`d8e9cef7fc97393731930e3f3c710a4e8fd59424` in
+[run 50464562256](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464562256).
+
+I342/T339 adds `--verify-configured-catalog` to the existing operator audit.
+It consumes an already reviewed exact-code role plan and runs the existing
+read-only catalog verifier with a disarmed child environment. The local
+attempt returned `EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED`; no database
+was contacted. A real reviewed plan and its existing scoped credentials
+must be supplied by the authorized owner before a protected catalog check.
+The command cannot establish source rights, live admission or scientific
+acceptance. Do not paste credentials or construct a substitute approval.
+
+I343/T340 freezes the NOAA plan once for product selection and admission.
+Focused tests pass. New exact-head hosted CI is pending. No production,
+paid collection, role grants or other branches were changed.

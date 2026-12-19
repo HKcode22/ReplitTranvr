@@ -1189,3 +1189,9 @@ The local integration script lacked the hosted modified-path census and used Bas
 ### December 19 Pacific — W142/H142: cross-process test cleanup EPIPE
 
 The hosted complete-main job reported two successful fence assertions followed by an asynchronous EPIPE. The parent sent RELEASE in the normal path and again in finally while the child could already be disconnecting. I341/T338 removes the duplicate send and observes IPC send errors on both sides. The child releases its waiting gate on disconnect. This repairs the disposable fixture only. A new exact-head PostgreSQL run is required.
+
+### December 19 Pacific — W143/H143 and W144/H144
+
+The existing catalog verifier requires a disarmed process. Replit can inherit unrelated app and paid secrets, so running that verifier directly can refuse even with a reviewed plan. I342/T339 adds an explicitly requested child-process path that projects only the approved role credential names and disarms that child. It retains exact plan and code pins, TLS and read-only catalog checks. No live catalog result is claimed.
+
+The NOAA weather selector previously read the product from the original object before the acquisition adapter separately captured its plan. I343/T340 captures one own-data snapshot before product selection, keeping the same immutable plan through admission. A synthetic changing selector reproduces the boundary. No past provider incident is attributed.

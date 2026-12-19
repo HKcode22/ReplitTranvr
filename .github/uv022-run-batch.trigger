@@ -141,3 +141,7 @@ Four independent offline jobs only. No paid calls or production changes.
 December 19 I341/T338: repair duplicate RELEASE / asynchronous EPIPE
 in disposable cross-process source-fence fixture after run 50464119123.
 Verify all four independent offline jobs on the successor.
+
+December 19 I342/T339 I343/T340: verify isolated read-only configured
+catalog process and immutable NOAA selection-to-admission handoff.
+Four independent offline jobs, no production or paid execution.

@@ -1,8 +1,9 @@
 // Safe executable inventory; optional exact read-only role contract check.
 // No production mutation, secret echo, provider, scheduler or DDL.
-import {readFileSync} from "node:fs";
+import {readFileSync,readSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {execFileSync} from "node:child_process";
+import {execFileSync,spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts} from "../server/collection/roles.mjs";
@@ -52,6 +53,7 @@ function safeAuditError(error){
  if(error?.message==="PLAN_CONFIGURATION_CONFLICT")return "REVIEWED_PLAN_CONFIGURATION_CONFLICT";
  if(error?.message==="PLAN_ENCODING")return "REVIEWED_PLAN_ENCODING_INVALID";
  if(error?.message==="ROLE_PLAN_UNARMED_ONLY")return "UNARMED_PROCESS_ENV_REQUIRED";
+ if(error?.message==="CATALOG_CHILD_REFUSED")return "READONLY_CATALOG_CHILD_REFUSED";
  if(error?.message==="ROLE_PLAN_CODE_DRIFT")return "REVIEWED_CODE_SHA_MISMATCH";
  if(error?.message==="ROLE_PLAN_BRANCH")return "AUTHORIZED_BRANCH_REQUIRED";
  if(["ENOENT","EISDIR","EACCES","EPERM"].includes(error?.code))return "REVIEWED_PLAN_FILE_UNAVAILABLE";
@@ -98,9 +100,10 @@ async function main(){
    providerCalls:0,databaseWrites:0}));
   return;
  }
- if(mode==="--verify-plan"||mode==="--preflight-plan"||mode==="--preflight-configured-plan"){
-  const configured=mode==="--preflight-configured-plan";
-  if(configured?process.argv.length!==3:process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
+ if(["--verify-plan","--verify-plan-stdin","--verify-configured-catalog","--preflight-plan","--preflight-configured-plan"].includes(mode)){
+  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog";
+  const stdin=mode==="--verify-plan-stdin";
+  if(configured?process.argv.length!==3:stdin?process.argv.length!==4||!path:process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
   // Preflight checks ONLY approved local plan bytes and whether configured
   // credential names are nonempty; it opens no SQL pool and cannot call a
   // provider or mutate a role. A Replit workspace may inherit unrelated DB
@@ -109,7 +112,7 @@ async function main(){
   // The separate --verify-plan mode DOES open restricted SQL catalog
   // connections and retains every existing disarm/credential prohibition.
   const env=process.env;
-  if(mode==="--verify-plan"&&preflightBlockers(env).length)
+  if((mode==="--verify-plan"||stdin)&&preflightBlockers(env).length)
    throw Error("ROLE_PLAN_UNARMED_ONLY");
   const current=safeGit();
   if(current.branch!==repoBranch)throw Error("ROLE_PLAN_BRANCH");
@@ -133,12 +136,42 @@ async function main(){
     if(wirePresent&&!local.equals(bytes))throw Error("PLAN_CONFIGURATION_CONFLICT");
     bytes=local;pin=localPin;
    }
+  }else if(stdin){
+   pin=path;
+   if(!digest(pin))throw Error("PLAN_USAGE");
+   const buffer=Buffer.alloc(262145);let length=0;
+   while(length<buffer.length){const n=readSync(0,buffer,length,buffer.length-length,null);if(!n)break;length+=n;}
+   if(length===buffer.length)throw Error("PLAN_USAGE");
+   bytes=buffer.subarray(0,length);
   }else{
    if(!digest(pin))throw Error("PLAN_USAGE");
    bytes=readFileSync(path);
   }
   const plan=loadProtectedRolePlan(bytes,pin);
   if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
+  if(mode==="--verify-configured-catalog"){
+   // Run the existing read-only catalog verifier in a separate, explicitly
+   // disarmed process. Never pass generic DB/provider credentials, Node
+   // startup options, or unrelated secrets. No parent environment is changed.
+   if(env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("ROLE_PLAN_UNARMED_ONLY");
+   const childEnv={PATH:env.PATH??"",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+   const reserved=/^(?:NODE_|LD_|DYLD_|PG|GIT_|BASH_|PYTHON|SSL_|OPENSSL_|GITHUB_|ADB_|V39_PHASE6_|AERODATABOX_|RAPIDAPI_|UV022_PROTECTED_ROLE_PLAN_|UV022_REVIEWED_ROLE_PLAN_)/;
+   for(const role of Object.values(plan.roles)){
+    const name=role.databaseUrlEnv;
+    if(reserved.test(name)||Object.hasOwn(childEnv,name)||["PATH","HOME","ENV","SHELL","DATABASE_URL"].includes(name))throw Error("ROLE_PLAN_UNARMED_ONLY");
+    if(typeof env[name]==="string")childEnv[name]=env[name];
+   }
+   const child=spawnSync(process.execPath,[fileURLToPath(import.meta.url),"--verify-plan-stdin",pin],{
+    env:childEnv,input:bytes,encoding:"utf8",timeout:300000,maxBuffer:1048576,stdio:["pipe","pipe","pipe"]
+   });
+   // Only the existing verifier's structured, redacted result may be printed.
+   let result;try{result=JSON.parse(child.stdout)}catch{throw Error("CATALOG_CHILD_REFUSED")}
+   if(!["CORE_ACTOR_CATALOG_READONLY_MATCH_NO_GO","ROLE_CATALOG_PARTIAL_HOLD_NO_GO"].includes(result?.status)||
+      result.reviewedCodeSha!==actualCodeSha)throw Error("CATALOG_CHILD_REFUSED");
+   console.log(JSON.stringify(result));
+   if(child.status!==0)process.exitCode=2;
+   return;
+  }
   // Before any live restricted-catalog checkout, allow the owner to
   // distinguish missing existing secret *names* from missing role plans.
   // Never print URL contents, source material, passwords or SQL grants.

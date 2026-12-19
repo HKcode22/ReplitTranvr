@@ -2364,3 +2364,9 @@ The prior clean head passed four jobs in [50463022616](https://github.com/HKcode
 ### December 19 Pacific — I341/T338 cross-process fixture cleanup
 
 [Run 50464119123](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464119123) passed regression, disposable PG16 and authentic SQL contracts. Complete-main passed build and native suites but failed its final source-fence fixture after both assertions passed, with an asynchronous EPIPE. The parent sent RELEASE twice while the child was disconnecting. I341/T338 sends once and handles IPC send errors and disconnect during cleanup. The actual PostgreSQL fence, restricted identity and no-replay assertions are unchanged. Exact successor CI is pending.
+
+### December 19 Pacific — I342/T339 and I343/T340
+
+Clean candidate `d8e9cef7fc97393731930e3f3c710a4e8fd59424` passed all four jobs in [50464562256](https://github.com/HKcode22/ReplitTranvr/actions/runs/50464562256). I342/T339 adds an explicitly requested read-only configured-catalog verifier. It validates the existing reviewed exact-code plan, then runs the existing catalog check in a child with only its role credentials and disarmed process flags. Generic app and paid credentials are excluded. No live catalog was queried here because no reviewed plan is configured.
+
+I343/T340 freezes the NOAA selected plan once before choosing METAR or TAF and passes those same values to the existing admission path. A mutable selector cannot change the original between selection and admission. No new provider, role, scheduler, rights or paid permission is introduced. Focused tests pass. New exact-head CI remains pending.

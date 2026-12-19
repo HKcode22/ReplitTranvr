@@ -1267,3 +1267,7 @@ Native T24 only (not T6/T90) was then exact-SHA-staged to acquire the same sourc
 ### December 19 Pacific — shared complete-main path inventory
 
 I339/T336 removes the separate long CI string listing modified existing-main paths. The existing integration script supplies the inventory to both local staging and CI. This changes no protected authority, schema, worker or live schedule. The six inherited execution suites run against the disposable complete-main overlay.
+
+### December 19 Pacific — bounded operator catalog verification
+
+I342/T339 reuses the existing read-only catalog verifier and approved plan. The optional child process isolates unrelated secrets without changing the parent environment. It creates no role or authorization and cannot certify production commissioning.

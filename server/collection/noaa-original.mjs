@@ -10,20 +10,22 @@ const sha=/^[a-f0-9]{64}$/,icao=/^[A-Z]{4}$/;
 // Snapshot the exact reviewed top-level source controls before any await.
 // Mutating a due selector while rights/admission run must not redirect the GET
 // or retarget the original custody proof. No accessor is executed here.
-const reviewedPlan=x=>{
- if(!scalar(x))return null;
- const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
- if(keys.length<4||keys.length>16||keys.some(k=>typeof k!=="string"||
-    ds[k].enumerable!==true||!Object.hasOwn(ds[k],"value")||
-    !["string","number","boolean"].includes(typeof ds[k].value)))return null;
- return Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
+export const snapshotReviewedNoaaPlan=x=>{
+ try{
+  if(!scalar(x))return null;
+  const ds=Object.getOwnPropertyDescriptors(x),keys=Reflect.ownKeys(ds);
+  if(keys.length<4||keys.length>16||keys.some(k=>typeof k!=="string"||
+     ds[k].enumerable!==true||!Object.hasOwn(ds[k],"value")||
+     !["string","number","boolean"].includes(typeof ds[k].value)))return null;
+  return Object.freeze(Object.fromEntries(keys.map(k=>[k,ds[k].value])));
+ }catch{return null}
 };
 export async function acquireReviewedNoaaOriginalOnce({
  plan,authenticateReviewedPlan,admitOriginalOnce,persistExactOriginal,
  readBackExactOriginal,signal,requestImpl=fetch,maxBytes=1000000,timeoutMs=12000
 },product){
  const need=(v,s)=>{if(!v)throw Error('UV022_'+product+'_'+s)};
- plan=reviewedPlan(plan);
+ plan=snapshotReviewedNoaaPlan(plan);
  need((product==='TAF'||product==='METAR')&&plan&&icao.test(plan.airportIcao??"")&&
   sha.test(plan.manifestSha256??"")&&sha.test(plan.rightsSha256??"")&&
   sha.test(plan.requestSha256??"")&&

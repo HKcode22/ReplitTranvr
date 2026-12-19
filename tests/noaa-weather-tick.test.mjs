@@ -161,3 +161,29 @@ test("F026/F048/S019: NOAA plan accessor refuses locally before admission or pro
  assert.equal(requests,0);
  assert.equal(result.providerCalls,0);
 });
+
+test("F026/F048: weather selection and admission use the same frozen original plan",async()=>{
+ let enumerations=0,auth=0,admissions=0,gets=0;
+ const original={...plan,sourceKind:"NOAA_METAR"};
+ const changing=new Proxy(original,{
+  ownKeys(target){enumerations++;if(enumerations>1)throw Error("second original read");return Reflect.ownKeys(target)}
+ });
+ const tick=createReviewedNoaaWeatherTick({...base,
+  readReviewedPlan:async()=>changing,
+  authenticateReviewedPlan:async p=>{
+   auth++;assert.ok(Object.isFrozen(p));assert.equal(p.sourceKind,"NOAA_METAR");
+   original.airportIcao="KJFK";original.requestSha256="d".repeat(64);return true;
+  },
+  admitOriginalOnce:async p=>{
+   admissions++;assert.equal(p.airportIcao,plan.airportIcao);assert.equal(p.requestSha256,plan.requestSha256);
+   return {status:"ADMITTED_ONE_GET",requestSha256:p.requestSha256,
+    manifestSha256:p.manifestSha256,rightsSha256:p.rightsSha256};
+  },
+  requestImpl:async url=>{gets++;assert.match(url,/metar\?ids=WSSS/);return new Response(null,{status:204})},
+  persistExactOriginal:async()=>{throw Error("unexpected write")},
+  readBackExactOriginal:async()=>{throw Error("unexpected read")}
+ });
+ const result=await tick();
+ assert.equal(result.status,"WEATHER_HTTP_MISSING");
+ assert.deepEqual([enumerations,auth,admissions,gets],[1,1,1,1]);
+});
