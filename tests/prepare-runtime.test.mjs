@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {spawnSync} from "node:child_process";
-import {protectedLaterEnrollmentHostApproved,loadUv022EnrollmentCalendar,uv022PrepareExitCode,runUv022CurrentLaterEnrollment} from "../scripts/uv022-prepare-runtime.mjs";
+import {protectedLaterEnrollmentHostApproved,loadUv022EnrollmentCalendar,uv022PrepareExitCode,runUv022CurrentLaterEnrollment,checkUv022EnrollmentAdmission} from "../scripts/uv022-prepare-runtime.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 test("C009/F026: exact current enrollment host, no paid or PRE capabilities, no replay",async()=>{
  const e={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-later-enrollment.yml@refs/heads/main",GITHUB_JOB:"enroll-current-signed-day",GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"49783650060",GITHUB_SHA:"a".repeat(40),P6_PRIVATE_LATER_ENROLL_ENTRYPOINT:"1",P6_PRIVATE_LATER_ENROLL_ENABLED:"1",P6_PRIVATE_LATER_ENROLL_SCHEDULE_ENABLED:"1",GITHUB_EVENT_NAME:"schedule",P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM:"REGISTER_CURRENT_SIGNED_LATER_DAY_NO_PROVIDER",ADB_AUTO_COLLECT:"0",P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PREPARE_ARMED:"1",P5_CD_GH_PRE_ARMED:"1"};
@@ -24,4 +24,16 @@ test("F026/F033: current calendar loads exactly 31 existing independently pinned
  assert.equal(uv022PrepareExitCode({status:"ENROLLMENT_TICK_COMPLETE",newlyRegistered:1}),0);
  assert.equal(uv022PrepareExitCode({status:"ENROLLMENT_TICK_COMPLETE",rosterHeldDomains:1}),2);
  assert.equal(uv022PrepareExitCode({status:"ENROLLMENT_ACK_UNKNOWN_EXACT_RECONCILIATION_REQUIRED"}),2);
+});
+
+
+test("F026/F048: enrollment rechecks STOP and owner scope after catalog commissioning",async()=>{
+ const controller=new AbortController();let pinned=true,calls=0;
+ const check=commission=>checkUv022EnrollmentAdmission({signal:controller.signal,scopeStillPinned:()=>pinned,commission});
+ assert.equal(await check(async()=>true),true);
+ assert.equal(await check(async()=>{calls++;pinned=false;return true}),false);
+ assert.equal(await check(async()=>{calls++;return true}),false);
+ assert.equal(calls,1);
+ pinned=true;
+ assert.equal(await check(async()=>{controller.abort();return true}),false);
 });

@@ -35,10 +35,12 @@ function preflightDiagnostic(env){
   currentCodeSha40:current.sha&&/^[a-f0-9]{40}$/.test(current.sha)?current.sha:null,
   planPathConfigured:typeof path==="string"&&path.length>0,
   planSha256Configured:digest(hashValue),
+  protectedPlanBase64Configured:Boolean(env.UV022_PROTECTED_ROLE_PLAN_BASE64),
+  protectedPlanSha256Configured:digest(env.UV022_PROTECTED_ROLE_PLAN_SHA256),
   unsafeEnvironmentConditions:blocked,
   readOnlyPreflightMayInspectConfiguredCredentialNamesWithInheritedSecrets:true,
   liveRoleCatalogVerificationRequiresDisarmedChildProcess:true,
-  action:"First supply an existing independently approved exact-code role plan path and SHA256. The preflight-plan mode reads only credential VARIABLE NAMES and needs no database or provider access. The separate verify-plan SQL catalog mode requires a disarmed temporary child environment. Never self-approve a plan.",
+  action:"Run --preflight-configured-plan to inspect the existing reviewed file or protected base64 plan without printing its bytes. If neither is configured, the actual approved plan must be obtained from its existing owner; do not create a substitute approval. Live catalog verification requires a disarmed child environment.",
   planValidated:false,roleCatalogQueried:false,providerCalls:0,databaseWrites:0,
   roleGrantCreated:false,productionCommissioned:false,paidGo:false});
 }
@@ -46,6 +48,9 @@ function safeAuditError(error){
  // Do not surface database URLs, role contracts, filesystem paths, SQL
  // syntax or raw tool errors from user-controlled configuration.
  if(error?.message==="PLAN_USAGE")return "PLAN_ARGUMENTS_MISSING";
+ if(error?.message==="PLAN_CONFIGURATION_MISSING")return "EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED";
+ if(error?.message==="PLAN_CONFIGURATION_CONFLICT")return "REVIEWED_PLAN_CONFIGURATION_CONFLICT";
+ if(error?.message==="PLAN_ENCODING")return "REVIEWED_PLAN_ENCODING_INVALID";
  if(error?.message==="ROLE_PLAN_UNARMED_ONLY")return "UNARMED_PROCESS_ENV_REQUIRED";
  if(error?.message==="ROLE_PLAN_CODE_DRIFT")return "REVIEWED_CODE_SHA_MISMATCH";
  if(error?.message==="ROLE_PLAN_BRANCH")return "AUTHORIZED_BRANCH_REQUIRED";
@@ -93,8 +98,9 @@ async function main(){
    providerCalls:0,databaseWrites:0}));
   return;
  }
- if(mode==="--verify-plan"||mode==="--preflight-plan"){
-  if(process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
+ if(mode==="--verify-plan"||mode==="--preflight-plan"||mode==="--preflight-configured-plan"){
+  const configured=mode==="--preflight-configured-plan";
+  if(configured?process.argv.length!==3:process.argv.length!==5||!path||!rolePlanSha)throw Error("PLAN_USAGE");
   // Preflight checks ONLY approved local plan bytes and whether configured
   // credential names are nonempty; it opens no SQL pool and cannot call a
   // provider or mutate a role. A Replit workspace may inherit unrelated DB
@@ -108,14 +114,36 @@ async function main(){
   const current=safeGit();
   if(current.branch!==repoBranch)throw Error("ROLE_PLAN_BRANCH");
   const actualCodeSha=current.sha;
-  if(!digest(rolePlanSha))throw Error("PLAN_USAGE");
-  const plan=loadProtectedRolePlan(readFileSync(path),rolePlanSha);
+  let bytes,pin=rolePlanSha;
+  if(configured){
+   const localPath=env.UV022_REVIEWED_ROLE_PLAN_PATH,localPin=env.UV022_REVIEWED_ROLE_PLAN_SHA256;
+   const wire=env.UV022_PROTECTED_ROLE_PLAN_BASE64,wirePin=env.UV022_PROTECTED_ROLE_PLAN_SHA256;
+   const localPresent=Boolean(localPath||localPin),wirePresent=Boolean(wire||wirePin);
+   if(!localPresent&&!wirePresent)throw Error("PLAN_CONFIGURATION_MISSING");
+   if(localPresent&&(!localPath||!digest(localPin))||wirePresent&&(!wire||!digest(wirePin)))throw Error("PLAN_USAGE");
+   if(localPresent&&wirePresent&&localPin!==wirePin)throw Error("PLAN_CONFIGURATION_CONFLICT");
+   if(wirePresent){
+    if(wire.length>350000||!/^[A-Za-z0-9+/]+={0,2}$/.test(wire))throw Error("PLAN_ENCODING");
+    bytes=Buffer.from(wire,"base64");
+    if(bytes.toString("base64")!==wire)throw Error("PLAN_ENCODING");
+    pin=wirePin;
+   }
+   if(localPresent){
+    const local=readFileSync(localPath);
+    if(wirePresent&&!local.equals(bytes))throw Error("PLAN_CONFIGURATION_CONFLICT");
+    bytes=local;pin=localPin;
+   }
+  }else{
+   if(!digest(pin))throw Error("PLAN_USAGE");
+   bytes=readFileSync(path);
+  }
+  const plan=loadProtectedRolePlan(bytes,pin);
   if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
   // Before any live restricted-catalog checkout, allow the owner to
   // distinguish missing existing secret *names* from missing role plans.
   // Never print URL contents, source material, passwords or SQL grants.
   // A configured URL is NOT a valid endpoint/role or scientific authority.
-  if(mode==="--preflight-plan"){
+  if(mode==="--preflight-plan"||configured){
    const present=new Set(Object.entries(plan.roles).filter(([_,role])=>
     typeof env[role.databaseUrlEnv]==="string"&&env[role.databaseUrlEnv].length>0)
     .map(([alias])=>alias));

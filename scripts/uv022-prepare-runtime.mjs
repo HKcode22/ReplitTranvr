@@ -35,6 +35,14 @@ export function loadUv022EnrollmentCalendar(env,read=readFileSync){
  });
  return {policyBytes,policySha256:env.P6_NONPAID_DAILY_POLICY_SHA256,dayPlans};
 }
+// A read-only role census can complete after STOP or the owner scope changes.
+// The existing enrollment worker must not act on that stale admission.
+export async function checkUv022EnrollmentAdmission({signal,scopeStillPinned,commission}){
+ try{
+  return !signal.aborted&&scopeStillPinned()===true&&await commission()===true&&
+   !signal.aborted&&scopeStillPinned()===true;
+ }catch{return false}
+}
 export function uv022PrepareExitCode(r){
  return ["ENROLLMENT_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&!workerReceiptConcern(r)&&!unresolvedWorkerStatus(r.status)?0:2;
 }
@@ -51,11 +59,18 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
  const raw=Buffer.from(wire,"base64");need(raw.toString("base64")===wire,"ROLE_PLAN_ENCODING");
  const plan=loadProtectedRolePlan(raw,env.UV022_PROTECTED_ROLE_PLAN_SHA256),roles=plan.roles;
  need(plan.reviewedCodeSha===code&&roles.DAY_READER?.databaseUrlEnv==="P6_PRIVATE_READER_DATABASE_URL"&&roles.DAY_READER.expectedLogin===t.expectedReaderSessionLogin&&roles.PREPARE?.databaseUrlEnv==="P5_V39_PREPARE_DATABASE_URL","ROLE_SCOPE");
+ const pinNames=["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME",
+  "P6_PRIVATE_READER_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
+  "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
+  "P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
+ const pinned=pinNames.map(k=>env[k]);
  const ports=createProtectedRuntimePorts({plan,actualCodeSha:code,env:{P6_PRIVATE_READER_DATABASE_URL:env.P6_PRIVATE_READER_DATABASE_URL,P5_V39_PREPARE_DATABASE_URL:env.P5_V39_PREPARE_DATABASE_URL}});
  const controller=new AbortController(),stop=()=>controller.abort();
  process.once("SIGTERM",stop);process.once("SIGINT",stop);
  try{
-  const assertEnrollmentCommissioned=async()=>!controller.signal.aborted&&protectedLaterEnrollmentHostApproved(env)&&await ports.commission(["DAY_READER","PREPARE"])===true&&!controller.signal.aborted;
+  const assertEnrollmentCommissioned=()=>checkUv022EnrollmentAdmission({signal:controller.signal,
+   scopeStillPinned:()=>protectedLaterEnrollmentHostApproved(env)&&pinNames.every((k,i)=>env[k]===pinned[i]),
+   commission:()=>ports.commission(["DAY_READER","PREPARE"])});
   // Verify role plans before signed-reader access; ENSURE independently
   // checks actual catalog, original, rights, cutoff and exact task identity.
   if(!await assertEnrollmentCommissioned())return {status:"ENROLLMENT_COMMISSIONING_REQUIRED",providerCalls:0,scientificPreVerified:false};

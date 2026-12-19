@@ -492,6 +492,10 @@ test("F048/C009: protected role owner cannot change credentials or code scope du
  const args={env:process.env,actualCodeSha:code,mode:"PUBLISH_PRE_PROOF",input:{},signal:new AbortController().signal};
  await assert.rejects(openUv022ProtectedReviewRole({...args,ownerAdmission:async()=>{process.env.UV022_TEST_PUBLISH_URL="changed";return true}}),/REVIEW_ROLE_ADMISSION_DRIFT/);
  process.env.UV022_TEST_PUBLISH_URL="fixture";
+ await assert.rejects(openUv022ProtectedReviewRole({...args,ownerAdmission:async()=>{process.env.GITHUB_RUN_ID="123457";return true}}),/REVIEW_ROLE_ADMISSION_DRIFT/);
+ process.env.GITHUB_RUN_ID="123456";
+ await assert.rejects(openUv022ProtectedReviewRole({...args,ownerAdmission:async()=>{args.input.assertCommissioned=async()=>true;return true}}),/REVIEW_ROLE_ADMISSION_DRIFT/);
+ delete args.input.assertCommissioned;
  await assert.rejects(openUv022ProtectedReviewRole({...args,ownerAdmission:async()=>{process.env.GITHUB_REF="refs/heads/other";return true}}),/REVIEW_ROLE_ADMISSION_DRIFT/);
  `;
  const run=spawnSync(process.execPath,["--input-type=module","-e",source],{encoding:"utf8",env:{PATH:process.env.PATH,HOME:process.env.HOME}});

@@ -180,16 +180,27 @@ export async function openUv022ProtectedReviewRole({env,actualCodeSha,mode,input
  const cfg=reviewRoleScopes[mode],required=reviewRoleNames(cfg,mode,input);
  need(required?.length,"REVIEW_ROLE_SCOPE");
  const pinNames=[...new Set([...required.map(n=>plan.roles[n].databaseUrlEnv),
+  "GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_EVENT_NAME","GITHUB_WORKFLOW_REF",
+  "GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID","GITHUB_SHA",
   "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
   "P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64"])];
  const pinned=pinNames.map(k=>env[k]);
+ // Capture own data properties before admission; no mutable top-level role
+ // input or callback can be swapped while the existing owner is awaited.
+ need(input&&[Object.prototype,null].includes(Object.getPrototypeOf(input)),"REVIEW_ROLE_SCOPE");
+ const inputDescriptors=Object.getOwnPropertyDescriptors(input),inputKeys=Reflect.ownKeys(inputDescriptors);
+ need(inputKeys.every(k=>typeof k==="string"&&inputDescriptors[k].enumerable===true&&Object.hasOwn(inputDescriptors[k],"value")),"REVIEW_ROLE_SCOPE");
+ const selectedInput=Object.freeze(Object.fromEntries(inputKeys.map(k=>[k,inputDescriptors[k].value])));
+ const sameInput=()=>Reflect.ownKeys(input).length===inputKeys.length&&inputKeys.every(k=>{
+  const d=Object.getOwnPropertyDescriptor(input,k);return d?.enumerable===true&&Object.hasOwn(d,"value")&&Object.is(d.value,inputDescriptors[k].value);
+ });
  need(!signal.aborted&&await ownerAdmission()===true&&!signal.aborted,"REVIEW_ROLE_ADMISSION");
  need(!openedReviewRole&&protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input})&&
-  pinNames.every((k,i)=>env[k]===pinned[i]),"REVIEW_ROLE_ADMISSION_DRIFT");
+  pinNames.every((k,i)=>env[k]===pinned[i])&&sameInput(),"REVIEW_ROLE_ADMISSION_DRIFT");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===actualCodeSha,"REVIEW_EXECUTABLE_DRIFT");
- const boundInput=bindUv022ScientificOwnerAdmission(input,{ownerAdmission,signal,
-  scopeStillPinned:()=>pinNames.every((k,i)=>env[k]===pinned[i])&&
-   protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input})});
+ const boundInput=bindUv022ScientificOwnerAdmission(selectedInput,{ownerAdmission,signal,
+  scopeStillPinned:()=>pinNames.every((k,i)=>env[k]===pinned[i])&&sameInput()&&
+   protectedReviewEnvironmentApproved({env,code:actualCodeSha,mode,roles:plan.roles,input:selectedInput})});
  openedReviewRole=true;
  // Even if commissioning fails, the role process cannot turn into a
  // different signer or writer. The existing owner must close it.
