@@ -1,1 +1,4 @@
-UV022 Phase6B I331/T328 targeted repair. First batch 50422271261 found one test expectation wrong: three signed pages, only one legitimate non-empty SQL claim. Assertion now checks single claim; actual SOURCE/PRE implementation unchanged. Four independent hosted jobs: exact-head Node, disposable PG16, authentic-main SQL PG16, complete-main overlay. No paid collection.
+UV022 Phase6B I332/T329 I333/T330 operational safety checkpoint.
+Read-only and admitted lanes remain independent; aggregate unknown irreversible PRE/POST/SOURCE peer may not restart mutation.
+A prearmed SOURCE with zero paid GETs reports pacing deferred, not completed original collection.
+Full four-job Node, staged complete-main, disposable PG16 and original-main PG16 contracts. No paid activation.
