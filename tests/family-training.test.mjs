@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizeFlight} from '../server/ml/model.mjs';
+import {familyLabel,trainFamilyResearch,scoreFamilyResearch,FAMILY_NAMES} from '../server/ml/family-training.mjs';
+const schedule=(date,i,c,delay)=>{
+ const x=normalizeFlight({FlightDate:date,Reporting_Airline:i%2?'AA':'DL',
+ Flight_Number_Reporting_Airline:String(i%4+100),Origin:i%2?'STL':'ATL',
+ Dest:i%2?'BOS':'LGA',CRSDepTime:'0615',Distance:'1031',
+ Cancelled:String(c),DepDel15: c===1?'':String(Number(delay>=15)),DepDelay:c===1?'':String(delay)});
+ return x;
+};
+const rows=()=>{
+ const all=[];for(let d=0;d<100;d++){
+  const date=new Date(Date.UTC(2024,0,1+d)).toISOString().slice(0,10);
+  for(let j=0;j<9;j++){const i=d*9+j,c=i%17===0?1:0,delay=i%11===0?140:i%7===0?75:i%5===0?38:0;
+   all.push(schedule(date,i,c,delay));}
+ }return all;
+};
+test('all outcome families keep cancellations separate from operated severity',()=>{
+ assert.equal(familyLabel({cancelled:1,operatedDelayMinutes:130},'cancellation'),1);
+ assert.equal(familyLabel({cancelled:1,operatedDelayMinutes:130},'operated_60'),null);
+ assert.equal(familyLabel({cancelled:1,operatedDelayMinutes:130},'material_60'),1);
+ assert.equal(familyLabel({cancelled:0,operatedDelayMinutes:null},'material_60'),null);
+ assert.equal(familyLabel({cancelled:null,operatedDelayMinutes:70},'material_60'),null);
+ assert.equal(familyLabel({cancelled:0,operatedDelayMinutes:65},'operated_60'),1);
+ assert.deepEqual(FAMILY_NAMES,['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
+});
+test('real six binary heads fit only train dates and preserve sealed holdout',()=>{
+ const rs=rows(),cut={trainThrough:'2024-02-29',validationThrough:'2024-03-17',epochs:2};
+ const a=trainFamilyResearch(rs,cut);
+ assert.equal(a.model.holdoutEvaluated,false);
+ assert.equal(a.report.cohort.holdout.outcomes,'SEALED');
+ assert.equal(Object.keys(a.model.fitted).length,6);
+ assert.ok(Object.values(a.report.targets).every(x=>x.model.rows>0&&Number.isFinite(x.model.brier)));
+ assert.equal(a.report.targets.operated_60.trainedOn,
+   a.report.targets.cancellation.trainedOn-a.report.targets.cancellation.trainPositives);
+ assert.equal(a.report.directMaterialDailyReviewBudget.rule.startsWith('Fixed top'),true);
+ const scored=scoreFamilyResearch(a.model,rs[0].tokens);
+ assert.equal(scored.customerReady,false);
+ if(scored.status!=='ABSTAIN_TRAINING_SUPPORT'){
+  assert.ok(scored.composedMaterialProbability>=scored.cancelProbability);
+  assert.equal(scored.operatedQuantileModelAvailable,false);
+ }
+ // All April holdout outcomes can be replaced, or all dev labels changed;
+ // model weights must remain train-only and byte-identical.
+ const changed=rs.map(r=>r.flightDate>cut.trainThrough?
+   {...r,cancelled:1,operatedDelayMinutes:null}:r);
+ // Altering all dev labels would fail class-balance evaluation, so test only
+ // sealed April row changes while preserving the comparison sample.
+ const sealedChanged=rs.map(r=>r.flightDate>'2024-03-17'?
+   {...r,cancelled:1,operatedDelayMinutes:null}:r);
+ const b=trainFamilyResearch(sealedChanged,cut);
+ for(const name of FAMILY_NAMES)assert.deepEqual(a.model.fitted[name].weights,b.model.fitted[name].weights);
+ assert.equal(a.model.trainRows,b.model.trainRows);
+ assert.equal(a.report.targets.material_60.model.brier,b.report.targets.material_60.model.brier);
+});
+test('unknown route abstains; outcome or actual-tail fields are never model input',()=>{
+ const {model}=trainFamilyResearch(rows(),{trainThrough:'2024-02-29',validationThrough:'2024-03-17',epochs:1});
+ const flight=rows()[0];
+ const x=scoreFamilyResearch(model,flight.tokens);
+ const y=scoreFamilyResearch(model,flight.tokens.map(t=>t==='route:ATL-LGA'?'route:XXX-YYY':t==='route:STL-BOS'?'route:XXX-YYY':t));
+ assert.equal(y.status,'ABSTAIN_TRAINING_SUPPORT');
+ assert.equal(y.customerReady,false);
+ assert.throws(()=>scoreFamilyResearch(model,[...flight.tokens,'ActualDepTime:1200']),/schedule tokens/);
+ assert.throws(()=>scoreFamilyResearch({...model,customerReady:true},flight.tokens),/Unapproved/);
+ assert.ok(x.status==='ABSTAIN_TRAINING_SUPPORT'||x.status==='HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED');
+});

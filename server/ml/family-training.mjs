@@ -1,0 +1,182 @@
+// Three research outcome families fitted on the SAME original BTS schedule-only
+// training partition. Development comparison is never promoted to live alerts.
+// Cancellations are NEVER zero-minute operated delays; unknowns never negatives.
+import {datePartitions,fit,evaluate,probability} from './model.mjs';
+import {reconcileResearchTargets} from './target-family-contract.mjs';
+export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
+export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
+const LEVELS=[15,30,60,120];
+const MIN_SUPPORT=Object.freeze({carrier:50,origin:25,dest:25,route:10});
+const TOKENS=Object.freeze(['carrier','origin','dest','route','month','dow','hour','hourbin','distancebin']);
+function finiteNumber(x){return typeof x==='number'&&Number.isFinite(x)}
+export function familyLabel(row,name){
+ const cancel=row?.cancelled;
+ if(cancel!==0&&cancel!==1)return null;
+ if(name==='cancellation')return cancel;
+ const delay=row.operatedDelayMinutes;
+ if(name==='material_60'){
+  if(cancel===1)return 1;
+  return finiteNumber(delay)?Number(delay>=60):null;
+ }
+ if(cancel!==0||!finiteNumber(delay))return null;
+ const level=Number(name.replace('operated_',''));
+ if(!LEVELS.includes(level)||name!=='operated_'+level)throw Error('Unknown family '+name);
+ return Number(delay>=level);
+}
+function tokenFields(tokens){
+ if(!Array.isArray(tokens)||tokens.length!==TOKENS.length)throw Error('Only frozen schedule tokens are permitted');
+ const f={};
+ for(const token of tokens){
+  if(typeof token!=='string')throw Error('Invalid token');
+  const k=token.indexOf(':');if(k<1)throw Error('Invalid token');
+  const name=token.slice(0,k),v=token.slice(k+1);
+  if(!TOKENS.includes(name)||!v||Object.hasOwn(f,name))throw Error('Unexpected model feature token');
+  f[name]=v;
+ }
+ if(Object.keys(f).length!==TOKENS.length||f.route!==f.origin+'-'+f.dest)throw Error('Route mismatch');
+ return f;
+}
+function baseline(y,prior){
+ if(!(prior>0&&prior<1))throw Error('Train prevalence not estimable from both classes');
+ let brier=0,loss=0,k=0;
+ for(const x of y){
+  const a=x.label;k+=a;brier+=(prior-a)**2;
+  loss-=a*Math.log(prior)+(1-a)*Math.log(1-prior);
+ }
+ return {rows:y.length,positives:k,brier:brier/y.length,logLoss:loss/y.length,
+  auc:y.length&&k&&k!==y.length?0.5:null,
+  averagePrecision:y.length?k/y.length:null};
+}
+function reportTarget(train,development,weights){
+ const observed=evaluate(development,weights);
+ const count=train.reduce((sum,r)=>sum+r.label,0);
+ const constant=baseline(development,count/train.length);
+ return {trainedOn:train.length,trainPositives:count,
+  comparedOn:development.length,comparisonPositives:development.reduce((s,r)=>s+r.label,0),
+  model:observed,trainOnlyConstant:constant,
+  brierLiftVersusTrainConstant:constant.brier-observed.brier};
+}
+function countSupport(train){
+ const support={carrier:{},origin:{},dest:{},route:{}};
+ for(const r of train){
+  const f=tokenFields(r.tokens);
+  for(const key of Object.keys(support))
+   support[key][f[key]]=(support[key][f[key]]||0)+1;
+ }
+ return support;
+}
+function dailyReview(dev,weights){
+ // NO tuning: exactly ceiling(10% daily eligible flight legs), with a stable
+ // identity tie break. This is retrospective comparison only.
+ const dates=new Map();
+ for(const r of dev){
+  const a=dates.get(r.flightDate)||[];a.push(r);dates.set(r.flightDate,a);
+ }
+ let reviewed=0,caught=0,events=0,falseFlags=0,rows=0;
+ for(const members of dates.values()){
+  rows+=members.length;events+=members.reduce((s,r)=>s+r.label,0);
+  const ranked=members.map(r=>({identity:r.identity||'UNKNOWN',label:r.label,p:probability(weights,r.tokens)}))
+   .sort((a,b)=>b.p-a.p||String(a.identity).localeCompare(String(b.identity)));
+  const n=Math.ceil(ranked.length*.1);
+  reviewed+=n;
+  for(const r of ranked.slice(0,n)){caught+=r.label;falseFlags+=1-r.label;}
+ }
+ return {comparisonRows:rows,materialEvents:events,reviewed,
+  eventCapture:caught,missed:events-caught,falseFlags,
+  observedRecall:events?caught/events:null,
+  precision:reviewed?caught/reviewed:null,
+  rule:'Fixed top ceil(10% of eligible rows) PER CALENDAR DATE; no threshold tuning'};
+}
+export function trainFamilyResearch(rows,{trainThrough,validationThrough,epochs=4}={}){
+ if(!Array.isArray(rows)||rows.length<100||!Number.isInteger(epochs)||epochs<1||epochs>8)
+  throw Error('Insufficient rows or invalid bounded epoch count');
+ if(!trainThrough||!validationThrough||trainThrough>=validationThrough)
+  throw Error('Predeclared ordered cutoffs are required');
+ const {assignment,boundaries}=datePartitions(rows,{trainThrough,validationThrough});
+ const parts={train:[],validation:[],sealed:[]};
+ for(const row of rows){
+  if(!row?.flightDate||!Array.isArray(row.tokens))throw Error('Malformed cleaned row');
+  tokenFields(row.tokens);
+  const split=assignment.get(row.flightDate);
+  if(split==='train')parts.train.push(row);
+  else if(split==='validation')parts.validation.push(row);
+  else parts.sealed.push(row);
+ }
+ const fitted={},metrics={},excluded={};
+ for(const name of FAMILY_NAMES){
+  const eligible={};
+  for(const part of ['train','validation']){
+   eligible[part]=parts[part].flatMap(row=>{
+    const y=familyLabel(row,name);
+    return y===null?[]:[{tokens:row.tokens,label:y,
+       flightDate:row.flightDate,identity:row.identity}];
+   });
+  }
+  excluded[name]={train:parts.train.length-eligible.train.length,
+    validation:parts.validation.length-eligible.validation.length};
+  if(eligible.train.length<25||eligible.validation.length<10||
+     !eligible.train.some(r=>r.label===1)||!eligible.train.some(r=>r.label===0)||
+     !eligible.validation.some(r=>r.label===1)||!eligible.validation.some(r=>r.label===0))
+    throw Error('Both classes and adequate rows required for '+name+'; no synthetic negatives');
+  const weights=fit(eligible.train,{epochs});
+  fitted[name]={weights};
+  metrics[name]=reportTarget(eligible.train,eligible.validation,weights);
+ }
+ const directDev=parts.validation.flatMap(row=>{
+  const y=familyLabel(row,'material_60');
+  return y===null?[]:[{tokens:row.tokens,flightDate:row.flightDate,identity:row.identity,label:y}];
+ });
+ const reviewed=dailyReview(directDev,fitted.material_60.weights);
+ const model={
+  schema:FAMILY_SCHEMA,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',
+  task:'Six fitted heads across THREE outcome families: cancellation, conditional operated severity ≥15/30/60/120, direct material cancellation-or-operated-≥60',
+  inputContract:TOKENS,trainThrough,validationThrough,
+  timing:'Retrospective BTS schedules only; not authenticated T-24/T-6/T-90 source snapshots',
+  trainRows:parts.train.length,developmentRows:parts.validation.length,
+  holdoutRows:parts.sealed.length,holdoutEvaluated:false,sourceReceiptProven:false,
+  support:countSupport(parts.train),minimumSupport:MIN_SUPPORT,
+  fitted,decisionReady:false,customerReady:false,asOfHorizonQualified:false
+ };
+ const report={schema:'travnr-pilot-multitarget-research-report-v1',
+  status:model.status,source:'Official BTS historical scheduled flight fields',
+  boundaries,cohort:{train:parts.train.length,comparison:parts.validation.length,
+    holdout:{rows:parts.sealed.length,outcomes:'SEALED'},
+    selectedCompositeEligiblePopulation:true},
+  targets:metrics,excludedUnknownOrIneligible:excluded,
+  directMaterialDailyReviewBudget:reviewed,
+  limitations:['BTS final published schedules are not archived as-of T-minus evidence',
+   'No independent outcome clocks, actual physical gate-out or operating-tail proof',
+   'No approval to promote or serve these newly trained heads',
+   'Development comparison is neither independent future test nor calibration guarantee',
+   'Original BTS composite-eligible cohort may omit other cancellation population',
+   'Thresholds are uncalibrated logistic research estimates; quantile regression weights are not exported']};
+ return {model,report};
+}
+export function scoreFamilyResearch(model,tokens){
+ if(model?.schema!==FAMILY_SCHEMA||model.status!=='HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED'||
+  model.customerReady!==false||model.asOfHorizonQualified!==false||
+  model.holdoutEvaluated!==false)throw Error('Unapproved or malformed research weights');
+ const f=tokenFields(tokens);
+ const unsupported=Object.keys(MIN_SUPPORT).filter(key=>
+  !Number.isFinite(model.support?.[key]?.[f[key]])||
+  model.support[key][f[key]]<(model.minimumSupport?.[key]??Infinity));
+ if(unsupported.length)return {status:'ABSTAIN_TRAINING_SUPPORT',unsupported,
+  researchOnly:true,customerReady:false};
+ const p=Object.fromEntries(FAMILY_NAMES.map(name=>{
+  const w=model.fitted?.[name]?.weights;
+  if(!Array.isArray(w)||w.length!==8192||w.some(v=>!finiteNumber(v)))
+   throw Error('Missing valid family weights '+name);
+  return [name,probability(w,tokens)];
+ }));
+ const thresholds=[p.operated_15,p.operated_30,p.operated_60,p.operated_120];
+ const ordered=thresholds.map((v,i)=>Math.min(...thresholds.slice(0,i+1),v));
+ const risk=reconcileResearchTargets({
+  cancelProbability:p.cancellation,
+  operatedDelayExceedance:{15:ordered[0],30:ordered[1],60:ordered[2],120:ordered[3]},
+  directMaterialProbability:p.material_60
+ });
+ return {status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',researchOnly:true,
+  customerReady:false,asOfHorizonQualified:false,operatedQuantileModelAvailable:false,
+  supportVerified:true,rawOperatedExceedance:Object.fromEntries(LEVELS.map((v,i)=>[v,thresholds[i]])),
+  ...risk};
+}

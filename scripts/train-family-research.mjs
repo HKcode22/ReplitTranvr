@@ -1,0 +1,42 @@
+#!/usr/bin/env node
+// Shared BTS source parser and predeclared chronological partitions, not live APIs.
+import {writeFileSync,mkdirSync} from 'node:fs';
+import {resolve,join} from 'node:path';
+import {createHash} from 'node:crypto';
+import {loadPublicCsv} from '../server/ml/model.mjs';
+import {trainFamilyResearch,scoreFamilyResearch} from '../server/ml/family-training.mjs';
+const args=process.argv.slice(2);let out='',cap=120000,sample=.28,trainThrough='',validationThrough='';const files=[];
+for(let i=0;i<args.length;i++){
+ const s=args[i];if(s==='--out')out=args[++i];
+ else if(s==='--max-rows')cap=Number(args[++i]);
+ else if(s==='--sample')sample=Number(args[++i]);
+ else if(s==='--train-through')trainThrough=args[++i];
+ else if(s==='--validation-through')validationThrough=args[++i];
+ else if(s.startsWith('-'))throw Error('Unknown option '+s);else files.push(s);
+}
+if(!out||files.length<3||!Number.isInteger(cap)||cap<1000||cap>400000||
+ !(sample>0&&sample<=1)||!trainThrough||!validationThrough)
+ throw Error('Usage: node scripts/train-family-research.mjs --out DIR --sample 0.28 --max-rows 120000 --train-through YYYY-MM-DD --validation-through YYYY-MM-DD bts_YYYY_MM.csv...');
+const loaded=await loadPublicCsv(files,{sampleFraction:sample,maxRows:cap});
+const {model,report}=trainFamilyResearch(loaded.rows,{trainThrough,validationThrough});
+mkdirSync(out,{recursive:true});
+const mod=JSON.stringify(model)+'\n';
+const rep=JSON.stringify({...report,sourceAudit:loaded.audit,
+ sourceSha256:loaded.sources.map(({filename,sha256,rawRows})=>({filename,sha256,rawRows})),
+ codeSha:process.env.GITHUB_SHA||null},null,2)+'\n';
+writeFileSync(join(out,'family-models.json'),mod,{flag:'wx'});
+writeFileSync(join(out,'family-report.json'),rep,{flag:'wx'});
+const sha=s=>createHash('sha256').update(s).digest('hex');
+const f=model.support;const sampleFeatures={carrier:'AA',origin:'STL',dest:'BOS',
+ route:'STL-BOS',month:'4',dow:'3',hour:'6',hourbin:'1',distancebin:'4'};
+const tokens=Object.entries(sampleFeatures).map(([k,v])=>k+':'+v);
+const score=scoreFamilyResearch(model,tokens);
+console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_ONLY',
+ model:resolve(out,'family-models.json'),modelSha256:sha(mod),
+ report:resolve(out,'family-report.json'),reportSha256:sha(rep),
+ sourceFileCount:files.length,sourceRows:loaded.audit.parsed,
+ cohort:report.cohort,metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
+  brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,auc:v.model.rocAuc,ap:v.model.averagePrecision
+ }])),materialBudget:report.directMaterialDailyReviewBudget,
+ exampleSchedule:{status:score.status},
+ liveForecast:false,customerReady:false,holdoutEvaluated:false},null,2));
