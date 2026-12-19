@@ -117,7 +117,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I028 | VERIFIED | As-of feature gate rejects calendar-normalized UTC and submillisecond input before any source field qualification; exact offline CI 50472351286 PASSED, not real provider evidence. | T023 F017 C005 |
 
-| I029 | IN_PROGRESS | Bounded local Sunday selftest now distinguishes absent/verified/foreign port-8800 process, temporarily launches registered model if absent, verifies live HTTP and cleans up only own child. New exact-head CI pending. | T024 F016 C010 |
+| I029 | VERIFIED | Bounded Sunday selftest differentiates vacant, verified and foreign listener; launches pinned historical model on vacant port, checks live HTTP and fictional booking, then stops only own child. Real-model CI 50473007844 PASSED; Replit UI still unverified. | T024 F016 C010 |
 
 ## Tier T
 
@@ -160,7 +160,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T023 | VERIFIED | Civil-UTC mismatch, 24:00, excess precision, offset timezone and genuine millisecond/TAF regression passed CI 50472351286; prospective receipt acquisition remains OPEN. | I028 C005 |
 
-| T024 | IN_PROGRESS | Reuse verified existing pilot, fail closed on foreign listener and direct registered-model selftest need exact-head CI; Replit browser confirmation remains open. | I029 F016 C010 |
+| T024 | VERIFIED | Unit reuse/foreign-port tests and real registered historical model self-start + synthetic booking/HTTP checks PASSED on 5be1775 (offline 50473007840; model 50473007844). No Replit browser or customer validation. | I029 F016 C010 |
 
 ## Tier C
 

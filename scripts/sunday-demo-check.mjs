@@ -56,6 +56,6 @@ export async function sundayProof({origin=ORIGIN,fetcher=fetch}={}){
 if(process.argv[1]&&import.meta.url===new URL('file://'+process.argv[1]).href){
  try{console.log(JSON.stringify(await sundayProof(),null,2))}
  catch(e){console.error('SUNDAY_PROOF_FAIL: '+e.message);
-  console.error('Requires Node pilot HTTP service already running on 8800. Replit Run workflow selection is not inspected by this check.');
+  console.error('Requires a running Node pilot on 8800. For a temporary end-to-end check run npm run sunday:selftest; to keep the site open run npm run demo:public in a dedicated Shell. Replit Run-button selection is separate.');
   process.exitCode=1}
 }
