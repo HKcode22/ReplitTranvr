@@ -1196,3 +1196,8 @@ I336/T333 avoids persistent cursor state, another scheduler, child worker or pai
 ### December 18 Pacific — S019/S024/S040 I337 smallest one-shot SOURCE ACTIVE future exception
 
 The change is one optional boolean in the existing source plan, supplied only by the already bounded one-shot source page reader. Rather than adding a persistent cross-run cursor or second GitHub child, the existing V0080 immutable prearm readback checks already ACTIVE future originals before treating a fully prearmed first page as safe to advance. Ready physical GETs still execute ahead of future prearms and remain capped at one paid group per owner wake. Independent T6/T90/T24 PRE does not wait for this source readback, optional NOAA/ADS-B, POST or Phase7B release.
+
+
+### December 18 Pacific — S019/S024/S040 no hidden paid SOURCE promotion
+
+I338/T335 intentionally deletes the automatic `pagesPerWake:3` injection from generic one-wake SOURCE construction. The existing main paid SOURCE child is the narrower, separately approved one-original route, not the generic due scanner. Page-scanning code remains a bounded optional primitive with its own explicit limit and trusted receipt guard, but it is not wired or claimed as active from the paid owner. Existing PRE/PREPARE signed queues, POST recovery, primary retention and Packet A/B remain independent. This favors the simplest genuine Phase 6B main integration over adding an unapproved parallel collection mode.

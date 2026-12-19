@@ -1949,9 +1949,13 @@
       "regressionCommit": "c17036d31bd0763bd33e8cb275a0058cf73fecff",
       "refinementCommit": "ed7d9490a024546176c617ff22772ba22593fe18",
       "initialCiRun": 50429090357,
-      "ciStatus": "PENDING_NEW_EXACT_HEAD_CI",
+      "ciStatus": "4/4 PASS",
       "productionAdopted": false,
-      "scientificAcceptance": false
+      "scientificAcceptance": false,
+      "verifiedHead": "375c0d88dc397d8534f0b9322c7799254807ece9",
+      "ciRun": 50429229968,
+      "currentPaidSourceHostEligible": false,
+      "adoptionClarification": "Generic multi-page SOURCE engineering primitive only; current main paid SOURCE child uses exact one-signed-original path and forbids generic one-wake SOURCE."
     },
     {
       "implementation": "I337",
@@ -1962,6 +1966,20 @@
       "commit": "c475bb4373effcb4a3752e2a996fe53a47e2136e",
       "ciRun": 50429363654,
       "ciStatus": "PENDING_TERMINAL_CURRENT_HEAD",
+      "productionAdopted": false,
+      "scientificAcceptance": false,
+      "currentPaidSourceHostEligible": false,
+      "adoptionClarification": "Generic multi-page SOURCE engineering primitive only; current main paid SOURCE child uses exact one-signed-original path and forbids generic one-wake SOURCE."
+    },
+    {
+      "implementation": "I338",
+      "regression": "T335",
+      "why": "W139",
+      "how": "H139",
+      "scope": "Preserve exact single paid original GitHub SOURCE child; remove automatic generic SOURCE three-page promotion",
+      "commit": "2577b25d9443d3e23a29a4a3c6a52833a322bb63",
+      "regressionCommit": "def80cca9e218095fe1a4fca54bd05b092858d7e",
+      "ciStatus": "PENDING_EXACT_HEAD_VERIFICATION",
       "productionAdopted": false,
       "scientificAcceptance": false
     }
