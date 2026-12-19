@@ -1200,3 +1200,7 @@ I353/T350 tests repeated receipt IDs across productive and idle wakes. This proc
 ### December 19 Pacific — committed claim probe
 
 I354/T351 adds a bounded five-row reviewer summary and tests its scope and percentile validation. The probe uses only disposable PG16 rows. Exact-head PostgreSQL CI is required to verify the new measurement.
+
+### December 19 Pacific — historical aggregate readback
+
+I355/T352 exercises the missing-reader case and a sixteen-slot fixture with explicit native-store readback. Actual source rights, store operation and scientific acceptance remain independently required.

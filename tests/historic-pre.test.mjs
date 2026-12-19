@@ -48,7 +48,12 @@ test("F026: history reader is bound to exact permit and uses one existing option
  const r=make(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,horizon:r.horizon,cutoffUtc:cutoff,manifestSha256:r.manifestSha256,rightsSha256:r.rightsSha256};
  let calls=0;const reader=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{readReviewedHistory:async()=>{calls++;return r}}});
  const out=await reader({claim,permit:{airportIcao:"WSSS"},fieldNames:[route.field],signal:new AbortController().signal});
- assert.equal(calls,1);assert.equal(out.length,1);assert.equal(out[0].value,-12);
+ assert.equal(calls,1);assert.equal(out.length,0);assert.equal(out.unavailableSources,1,
+  "reviewed aggregate alone cannot substitute for the native store readback");
+ const independentTail=await reader({claim,permit:{airportIcao:"WSSS"},
+  fieldNames:[route.field,turn.field],signal:new AbortController().signal});
+ assert.deepEqual(independentTail.map(x=>x.field),[turn.field]);
+ assert.equal(independentTail.unavailableSources,1,"missing aggregate readback preserves independent tail evidence");
  const bad=await reader({claim:{...claim,flightInstanceId:"leg:foreign"},permit:{airportIcao:"WSSS"},fieldNames:[route.field],signal:new AbortController().signal});
  assert.equal(bad.length,0);assert.equal(bad.unavailableSources,1);
 });

@@ -1237,3 +1237,7 @@ Per-wake deduplication alone permits a repeated receipt in the next wake to appe
 ### December 19 Pacific — W155/H155
 
 Rollback-only claim timing omits commit cost. I354/T351 adds separately reported committed-claim timing in the same isolated scratch schema. It does not measure Stage14 writer commits or production capacity.
+
+### December 19 Pacific — W156/H156
+
+A reviewed aggregate receipt alone could enter PRE without comparison to the actual as-of store. I355/T352 preserves independently evidenced turnaround while withholding unverified aggregate values.

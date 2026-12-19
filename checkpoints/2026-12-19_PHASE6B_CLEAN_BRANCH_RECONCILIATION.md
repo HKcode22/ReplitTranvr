@@ -148,3 +148,10 @@ I354/T351 measures 155 signed-roster claim transactions including COMMIT
 at 1/2/4/8/16 lanes. Each consumes a distinct disposable scratch row.
 This supplements rollback-only timing. Writer commits and production
 capacity remain unmeasured. Exact-head PostgreSQL CI remains pending.
+
+## Historical aggregate readback
+
+I355/T352 prevents reviewed aggregate candidates entering PRE without
+the native bitemporal readback. Separately reviewed same-tail planned
+buffer evidence remains independent. The full sixteen-slot fixture now
+supplies an explicit store reader. Exact-head CI remains pending.

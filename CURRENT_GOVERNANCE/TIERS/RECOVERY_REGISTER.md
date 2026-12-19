@@ -2412,3 +2412,7 @@ Continuous retention retains the verified receipt IDs from its preceding product
 ### December 19 Pacific — I354/T351
 
 Extend the disposable Stage14 queue probe with 155 committed signed-roster claims across five lane counts. Measure the full transaction including COMMIT and verify distinct consumed rows.
+
+### December 19 Pacific — I355/T352
+
+Require native bitemporal readback for reviewed historical aggregates. Without that reader, retain only separately reviewed same-tail planned-buffer evidence and report the missing aggregate source.

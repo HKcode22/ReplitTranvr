@@ -153,6 +153,11 @@ export function createReviewedHistoricSupplementalReader({readReviewedHistory,re
   const evidence=Object.freeze({...r,historyBytes:Buffer.isBuffer(r.historyBytes)?Buffer.from(r.historyBytes):r.historyBytes});
   const observations=compileReviewedHistoricPreReceipt(evidence).observations.filter(x=>wanted.has(x.field));
   if(readHistoricalAsOfRows)return reconcileHistoricStore(evidence,observations,readHistoricalAsOfRows,signal);
-  return observations;
+  // Reviewed aggregate bytes establish scope and support, but cannot prove
+  // the native bitemporal store contained the same value at prediction time.
+  // The separately reviewed same-tail planned buffer has its own evidence.
+  const retained=observations.filter(x=>x.field===fields[0]);
+  Object.defineProperty(retained,"unavailableSources",{value:observations.length>retained.length?1:0,enumerable:false});
+  return retained;
  };
 }

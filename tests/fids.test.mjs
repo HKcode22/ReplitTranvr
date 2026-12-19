@@ -191,11 +191,16 @@ test("I308/T305: source-shaped originals through all four supplemental readers a
  const base={originIcao:origin,destinationIcao:dest,observedAtUtc:early,publishedAtUtc:early,availableAtUtc:early,validFromUtc:early,validToUtc:null,evidenceSha256:hash("historical original")};
  const route={...base,field:"prior_route_departure_delay_median_minutes",value:-12,supportCount:5,coverageComplete:true};
  const historyBytes=Buffer.from(JSON.stringify([route,{...route,field:"prior_airport_departure_delay_median_minutes",value:8},{...route,field:"airport_congestion_1h",value:0,supportCount:0},{...base,field:"prior_aircraft_turnaround_minutes",incomingLegSha256:hash("inbound"),outgoingLegSha256:hash("outbound"),physicalTailLinkSha256:hash("physical link"),inboundDestinationIcao:origin,inboundGateInUtc:early,inboundGateInAvailableAtUtc:early,outboundScheduledGateOutUtc:iso(native),outboundScheduleAvailableAtUtc:early,inboundTailAvailableAtUtc:early,outboundTailAvailableAtUtc:early}]));
- const history={...common,horizon:"T-6h",cutoffUtc:iso(cutoff),historyBytes,reviewedHistorySha256:hash(historyBytes),reviewedRightsSha256:hash("history rights"),reviewedHistoryPolicySha256:hash("history policy"),independentHistoryReviewAccepted:true};
+ const history={...common,horizon:"T-6h",cutoffUtc:iso(cutoff),historyBytes,reviewedHistorySha256:hash(historyBytes),reviewedRightsSha256:hash("history rights"),reviewedHistoryPolicySha256:hash("history policy"),independentHistoryReviewAccepted:true,reviewedRouteEntityId:"fixture-route"};
  const counts={metar:0,taf:0,adsb:0,history:0};let adsbReceipt=adsb;
  const read=bindReviewedPreSupplementalConnection({reviewedSupplementalSources:{
   readReviewedMetar:async()=>{counts.metar++;return metar},readReviewedTaf:async()=>{counts.taf++;return taf},
-  readReviewedAdsb:async()=>{counts.adsb++;return adsbReceipt},readReviewedHistory:async()=>{counts.history++;return history}
+  readReviewedAdsb:async()=>{counts.adsb++;return adsbReceipt},readReviewedHistory:async()=>{counts.history++;return history},
+  readHistoricalAsOfRows:async q=>JSON.parse(historyBytes.toString()).filter(x=>q.fieldNames.includes(x.field)).map(x=>({
+   entityType:q.entityType,entityId:q.entityId,featureName:x.field,featureValue:x.value,
+   source:"fixture archive",sourceVersion:"v1",sourceTimestamp:x.observedAtUtc,
+   informationAvailableTimestamp:x.availableAtUtc,validFrom:x.validFromUtc,validTo:x.validToUtc,payloadSha256:x.evidenceSha256
+  }))
  }});
  const supplemental=await read({claim,permit:{airportIcao:origin},fieldNames:FEATURE_NAMES.slice(6),signal:new AbortController().signal});
  assert.deepEqual(counts,{metar:1,taf:1,adsb:1,history:1});
