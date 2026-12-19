@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [pilot]
-    paths: ['.github/workflows/tail-chain-probe.yml']
+    paths: ['.github/workflows/tail-chain-probe.yml', 'scripts/tail_chain_audit.py', 'scripts/test_tail_chain_audit.py']
 permissions:
   contents: read
 jobs:

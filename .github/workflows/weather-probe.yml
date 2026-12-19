@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [pilot]
-    paths: ['.github/workflows/weather-probe.yml']
+    paths: ['.github/workflows/weather-probe.yml', 'scripts/weather_archive_probe.py', 'scripts/test_weather_archive_probe.py']
 permissions:
   contents: read
 jobs:

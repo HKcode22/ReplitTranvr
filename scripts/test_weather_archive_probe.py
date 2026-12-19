@@ -3,7 +3,7 @@ import io
 import http.client
 from unittest.mock import Mock
 from datetime import datetime,timezone
-from weather_archive_probe import local_schedule_utc,select_forecast,parse_utc,parse_archive,retrieve
+from weather_archive_probe import local_schedule_utc,select_forecast,parse_utc,parse_archive,retrieve,diagnose_bounded_forecast
 
 class WeatherTests(unittest.TestCase):
     def test_bounded_retry_for_observed_remote_disconnect(self):
@@ -27,6 +27,14 @@ class WeatherTests(unittest.TestCase):
         self.assertEqual(select_forecast(groups,parse_utc("2026-04-01T23:00Z"))[1],"MATCHED_ARCHIVE_PROXY")
         with self.assertRaises(ValueError):
             parse_archive(data.replace(b"fx_valid_end",b"unknown_end"),"KSTL")
+    def test_bounded_forecast_diagnostic_is_not_eligible_weather(self):
+        from datetime import timedelta
+        issue=parse_utc("2026-04-01T16:00Z")
+        segments=[{"product_id":"P1","ftype":"Forecast","fx_valid":"2026-04-01T20:00Z"},{"product_id":"P1","ftype":"Forecast","fx_valid":"2026-04-02T01:00Z"}]
+        groups={issue:segments}
+        self.assertEqual(diagnose_bounded_forecast(groups,parse_utc("2026-04-01T23:00Z")),"ADJACENT_FORECAST_BOUNDARY_ONLY")
+        self.assertEqual(diagnose_bounded_forecast({issue:segments[:1]},parse_utc("2026-04-01T23:00Z")),"NO_ADJACENT_FORECAST_STARTS")
+        self.assertNotEqual(diagnose_bounded_forecast(groups,parse_utc("2026-04-01T23:00Z")),"MATCHED_ARCHIVE_PROXY")
     def test_latest_issue_cutoff_and_validity(self):
         row={"product_id":"P1","ftype":"FM","fx_valid":"2026-04-01T20:00Z","fx_end_valid":"2026-04-02T01:00Z","sknt":"10","visibility":"6.01"}
         schedule=parse_utc("2026-04-01T23:00Z")

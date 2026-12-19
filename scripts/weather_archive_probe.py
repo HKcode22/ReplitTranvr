@@ -88,6 +88,22 @@ def select_forecast(groups,scheduled):
     return {"wind_kt":wind,"visibility_miles":visibility,"issued_utc":issued.isoformat(),
             "product_id":r["product_id"],"archive_only":True},"MATCHED_ARCHIVE_PROXY"
 
+def diagnose_bounded_forecast(groups,scheduled):
+    """Research-only bounded adjacent Forecast segments, not verified forecast validity."""
+    cutoff=scheduled-timedelta(hours=6)
+    issued=[t for t in groups if t+BUFFER<=cutoff]
+    if not issued:return "NO_ELIGIBLE_ISSUANCE"
+    last=max(issued)
+    rows=groups[last]
+    if len({r["product_id"] for r in rows})!=1:return "MULTIPLE_PRODUCTS"
+    starts=sorted({t for r in rows if r["ftype"]=="Forecast"
+        if (t:=parse_utc(r.get("fx_valid"))) is not None})
+    # A segment has a provable *next segment start* inside the same source
+    # product. Last/unbounded intervals remain unknown; no actual weather used.
+    if len(starts)<2:return "NO_ADJACENT_FORECAST_STARTS"
+    bounded=[(a,b) for a,b in zip(starts,starts[1:]) if a<=scheduled<b]
+    return "ADJACENT_FORECAST_BOUNDARY_ONLY" if len(bounded)==1 else "OUTSIDE_BOUNDED_FORECAST_SEGMENTS"
+
 def retrieve(req, opener=urllib.request.urlopen, sleeper=time.sleep):
     # At most three requests; never retry a permanent HTTP/client/schema error.
     for attempt in range(3):
@@ -128,6 +144,7 @@ def main():
     for code,(station,_) in AIRPORTS.items():
         groups[code],receipt=fetch(station,a.out);source.append(receipt)
     counts={code:Counter() for code in AIRPORTS}
+    diagnostics={code:Counter() for code in AIRPORTS}
     with a.bts.open(newline="",encoding="utf-8-sig") as f:
         reader=csv.DictReader(f)
         if not {"FlightDate","Origin","CRSDepTime"}.issubset(reader.fieldnames or []):raise ValueError("BTS schema mismatch")
@@ -139,11 +156,13 @@ def main():
             if scheduled is None:counts[code]["INVALID_OR_AMBIGUOUS_SCHEDULE"]+=1;continue
             _,status=select_forecast(groups[code],scheduled)
             counts[code][status]+=1
+            diagnostics[code][diagnose_bounded_forecast(groups[code],scheduled)]+=1
     if any(c["population"]==0 for c in counts.values()):raise ValueError("Missing selected airport flight population")
     report={"status":"ARCHIVE_COVERAGE_ONLY_NOT_A_MODEL","window":"2026-04-01..07",
             "horizon_hours":6,"assumed_archive_buffer_minutes":30,"receipt_verified":False,
             "source":source,"airports":{k:dict(v) for k,v in counts.items()},
-            "limits":["Retrospective schedule is not frozen as-of schedule","Issuance plus assumed buffer does not prove actual receipt",
+            "bounded_adjacent_forecast_diagnostics_not_eligible":{k:dict(v) for k,v in diagnostics.items()},
+            "limits":["Bounded adjacent Forecast starts are a research diagnostic, NOT validated TAF end-time, receipt, or a model feature","Retrospective schedule is not frozen as-of schedule","Issuance plus assumed buffer does not prove actual receipt",
                       "FM intervals only; no TEMPO or probability groups or latest-product fallback",
                       "No labels, fitted model, provider activation or live prediction"]}
     (a.out/"weather-coverage.json").write_text(json.dumps(report,indent=2)+"\n")
