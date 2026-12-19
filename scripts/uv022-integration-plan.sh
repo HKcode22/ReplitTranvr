@@ -200,8 +200,8 @@ edit(burstPath,'   stoppedFor="UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY";\n   break;'
 const nativeSchedule="scripts/v39_phase6_private_current_later_pre_schedule_v39.ts";
 edit(nativeSchedule,'import {isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";','import {isIndependentPreflightOnlyHold} from "../server/collection/pre-queue.mjs";\\nimport {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";'.replace('\\n','\n'));
 edit(nativeSchedule,' const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));',' const confirmed=planned.rosters.map(()=>({claimed:0,verified:0,ticks:0}));\\n const originalWaves=createOriginalWaveCoordinator();'.replace('\\n','\n'));
-edit(nativeSchedule,'       const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,','       const z=await originalWaves.withSourceOriginals([...packets.values()].map(x=>x.permit),async()=>{\\n        if(stopped)hold("PEER_LANE_STOPPED");\\n        return runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,'.replaceAll('\\n','\n'));
-edit(nativeSchedule,'        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});','        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});\\n       });'.replace('\\n','\n'));
+edit(nativeSchedule,'      const z=await runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,','       const z=await originalWaves.withSourceOriginals([...packets.values()].map(x=>x.permit),async()=>{\\n        if(stopped)hold("PEER_LANE_STOPPED");\\n        return runP5CdGithubPreTick(env,{db:pre,pool:pre,packets,phase7PreResolver,'.replaceAll('\\n','\n'));
+edit(nativeSchedule,'       owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});','        owner:"cd-gh-"+env.GITHUB_RUN_ID+"-lane"+(i+1),limit:2,leaseSeconds:120});\\n       });'.replace('\\n','\n'));
 const ts=readFileSync(join(root,burstTest),"utf8");
 files.set(burstTest,ts+`
 describe("UV022 S019/S024 native independent preflight holds",()=>{

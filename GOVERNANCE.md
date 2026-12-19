@@ -495,3 +495,8 @@ The source-aware coordinator originally reserved every source in a multi-source 
 ### December 18 Pacific — repair exact native PRE overlay order
 
 [CI #50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453504531) exposed `EXACT_NATIVE_PRE_BURST_DRIFT`: the existing `--connect-scheduled-pre` patch had already added the independent proof importer before the new C+D per-source importer tried to match the original untouched import. Fix the match against the already-patched import in the same exact overlay, rather than changing baseline SHAs, disabling checks or adding configuration. All other original patches remain unchanged; new exact-head CI pending.
+
+
+### December 18 Pacific — exact original-main native PRE overlay fixed after CI drift
+
+Hosted complete-main CI runs [50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453504531) and [50453577142](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453577142) revealed a second exact-string overlay mismatch after the importer correction: the native Stage14 tick call has six leading spaces and its owner argument seven, not seven and eight. Reconciled the two exact native source anchors without changing original main hashes or weakening the patch guard. Replayed the entire current `UV022_CONNECT_SCHEDULED_PRE` JavaScript patch in a disposable in-memory fixture against the four actual SHA-pinned original files; the overlay now applies completely and imports the typed source coordinator. Next hosted exact-head CI still required for TypeScript/runtime.

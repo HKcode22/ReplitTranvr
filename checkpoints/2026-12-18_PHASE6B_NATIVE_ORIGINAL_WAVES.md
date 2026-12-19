@@ -15,3 +15,7 @@ Within each four-shard process, a signed shard potentially includes several sour
 ### Hosted integration failure and repair
 
 Initial [CI 50453504531](https://github.com/HKcode22/ReplitTranvr/actions/runs/50453504531) failed complete-main overlay at exact patch application because the importer anchor for the new coordinator had already been modified by the earlier proof-isolation patch in the same `--connect-scheduled-pre` step. Fix the correct *post-patch* anchor; no original main source SHA or tests relaxed. This is a code integration correction; scientific outcomes not affected. Candidate CI pending.
+
+### Second hosted exact-patch failure repaired
+
+The first corrected importer exposed a second exact-string mismatch in the original Stage14 call site. Original source has six spaces before `const z=` and seven before `owner:`; the overlay attempted one extra space for each. Corrected both expected anchors, ran the actual complete patching JavaScript against the exact four fetched original-main files in a disposable in-memory fixture and confirmed it produces a native coordinator-wrapped Stage14 call and import. No silent SHA bypass or replacement of main. This is a tested patch-application repair, not yet hosted typecheck or production execution.
