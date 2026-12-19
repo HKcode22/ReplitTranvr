@@ -37,3 +37,19 @@ test('tail-chain needs explicit same aircraft, different verified previous leg a
  assert.equal(check({...e,priorLegArrivalKnownUtc:'2026-12-17T12:01:00Z'},ctx).reason,
  'PRIOR_AIRCRAFT_ARRIVAL_NOT_KNOWN_AS_OF_ISSUE');
 });
+
+test('normalized nonexistent UTC dates and sub-millisecond clocks never qualify as as-of receipts',()=>{
+ const e={...clock,kind:'operating_flight_status',operatingLegId:ctx.operatingLegId};
+ for(const value of ['2026-02-30T10:00:00Z','2026-12-17T24:00:00Z',
+   '2026-12-17T10:00:00.0001Z','2026-12-17T10:00:00+00:00']){
+  assert.equal(check(e,{...ctx,issueUtc:value}).reason,'ISSUE_UTC_MISSING_OR_INVALID');
+  assert.equal(check({...e,sourceIssuedUtc:value},ctx).reason,'SOURCE_CLOCKS_NOT_PROVEN');
+ }
+ const taf={...clock,kind:'taf',airportIcao:'KSTL',
+  validFromUtc:'2026-12-17T15:00:00Z',validUntilUtc:'2026-12-17T22:00:00Z'};
+ assert.equal(check({...taf,validFromUtc:'2026-02-30T15:00:00Z'},ctx).reason,
+  'FORECAST_NOT_VALID_AT_DEPARTURE');
+ assert.equal(check({...e,sourceIssuedUtc:'2026-12-17T10:00:00.123Z',
+  receivedUtc:'2026-12-17T10:00:01.123Z',
+  durableAvailableUtc:'2026-12-17T10:00:02.123Z'},ctx).eligible,true);
+});

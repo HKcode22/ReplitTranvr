@@ -1,10 +1,15 @@
 // Future optional dynamic-feature admissibility: borrowed scientific principles from
 // UV022 Amendment E / Stage14, NOT a live data adapter and NOT used by BTS V1.
 // Fail-closed: neither event time nor a joined flight number alone proves as-of availability.
-const UTC=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/;
+// Preserve millisecond precision exactly. More than three decimal places could
+// round a source event across an issue cutoff, and Date.parse normalizes some
+// impossible dates (e.g. February 30 or 24:00) rather than rejecting them.
+const UTC=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 function time(s) {
  if(typeof s!=='string'||!UTC.test(s))return null;
- const ms=Date.parse(s);return Number.isFinite(ms)?ms:null;
+ const ms=Date.parse(s);
+ if(!Number.isFinite(ms)||new Date(ms).toISOString().slice(0,19)!==s.slice(0,19))return null;
+ return ms;
 }
 export function qualifyPreIssueEvidence(e,ctx) {
  const issue=time(ctx?.issueUtc);

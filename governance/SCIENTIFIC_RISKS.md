@@ -19,3 +19,6 @@ Status: **HISTORICAL RESEARCH BASELINE, NOT VALIDATED CUSTOMER ALERT SYSTEM**. R
 
 ## Pilot tracking
 Use [TIERS/REGISTER.md](TIERS/REGISTER.md) as the canonical issue and evidence status table. This document describes scientific risks, not a second closure count. No original UV022 statuses are inherited.
+
+## Strict UTC as-of parser repair — Dec 19
+The prospective `qualifyPreIssueEvidence` input gate now refuses civil UTC dates normalized by JavaScript parsing (such as February 30 and hour 24), and rejects sub-millisecond fractional clocks instead of silently truncating their issue order across a cutoff. All supported timestamps remain explicit `Z` UTC with at most millisecond precision and must preserve the exact civil date/time after parsing. This is a pure offline **future adapter contract** with synthetic regression cases; it is not evidence that an independent airline/weather/previous-tail receipt exists, nor permission to train a T−6 model.
