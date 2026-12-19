@@ -6,7 +6,7 @@ import {loadPacketBPolicy,buildCanonicalPreFragment,researchDigest} from "../ser
 import {cfg as policyFixture} from "./packet-fixture.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {PRE_SOURCE_SLOT_COUNTS} from "../server/collection/pre.mjs";
-import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
+import {createProductionPreQueue,createProductionPreTick,selectProofBoundPreMaterial,verifyT24WitnessReview,reapProductionPreLeasesOnce,isMemberLocalPreProofRefusal,isIndependentPreflightOnlyHold,isIndependentSourceFenceBusyHold,captureReviewedPreSupplementalRows,snapshotReviewedPreRosterPage,snapshotClaimedPreLeases} from "../server/collection/pre-queue.mjs";
 test("F026/F048 W065: stopped and unauthenticated PRE roster never checks out a writer",async()=>{
  let calls=0;const pool={connect:async()=>{calls++;throw Error("forbidden")}},c=new AbortController();
  const queue=createProductionPreQueue({pool,fragmentReader:pool,fragmentReaderLogin:"phase7_pre_reader_fixture",scope:{},authenticatePacket:async()=>false,assertCommissioned:async()=>true,liveAdmission:async()=>true,signal:c.signal});
@@ -1075,4 +1075,24 @@ test("S012/S019 Phase6B: two empty PRE pages cannot suppress third-page independ
  assert.equal(r.verified,1);
  assert.equal(r.horizonCounts["T-6h"].verified,1);
  assert.equal(r.providerCalls,0);
+});
+
+test("C+D/S019 independent signed later PRE peer can continue only on proven source-busy before WRITE_STARTED",()=>{
+ const base={schema:"v39.phase5.cd-gh-bounded-pre-tick.v1",
+  status:"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY",
+  claimed:2,verified:1,preflightHeld:0,
+  results:[{taskId:"815",result:"CLAIMED_NOT_STARTED",failureCategory:"SOURCE_FENCE:BUSY_AFTER_CLAIM_BEFORE_WRITE"},
+   {taskId:"816",result:"VERIFIED_ON_TIME"}],
+  reaped:[],providerCalls:0,paidProviderCalls:0,tasksEnqueued:0,
+  independentScientificFreezeGranted:false,phase6PaidGoGrantedByTick:false};
+ assert.equal(isIndependentSourceFenceBusyHold(base),true);
+ assert.equal(isIndependentSourceFenceBusyHold({...base,claimed:1,verified:0,results:[base.results[0]]}),true);
+ for(const bad of [
+  {results:[{...base.results[0],result:"WRITE_STARTED_UNKNOWN_NO_AUTORETRY"},base.results[1]]},
+  {results:[{...base.results[0],failureCategory:"SOURCE_FENCE:STOP_AFTER_CLAIM_BEFORE_WRITE"},base.results[1]]},
+  {results:[{...base.results[0],confirmedStage14SerializationAbort:true},base.results[1]]},
+  {claimed:2,verified:2},{preflightHeld:1},{reaped:[{taskId:"817",state:"QUARANTINED"}]},
+  {results:[base.results[0],base.results[0]]},{providerCalls:1},
+  {phase6PaidGoGrantedByTick:true},{status:"COMPLETED_WITH_PROSPECTIVE_EVIDENCE_OR_RECORDED_MISSINGNESS"}
+ ])assert.equal(isIndependentSourceFenceBusyHold({...base,...bad}),false);
 });

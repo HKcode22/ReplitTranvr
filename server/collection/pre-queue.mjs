@@ -388,6 +388,37 @@ export function isIndependentPreflightOnlyHold(report){
  Array.isArray(report.reaped)&&report.reaped.length===0&&report.providerCalls===0&&report.paidProviderCalls===0&&report.tasksEnqueued===0&&report.independentScientificFreezeGranted===false&&report.phase6PaidGoGrantedByTick===false;
 }
 
+/** A current-later-T6/T90 V0092 lease exists, but a separately acquired
+ * existing-PG source advisory lock was BUSY before WRITE_STARTED. The single
+ * claimed task safely remains unstarted for the independent lease watchdog.
+ * This is neither a completed PRE nor a confirmed rollback/retry authority.
+ * Only independently verified signed siblings may continue other shards.
+ */
+export function isIndependentSourceFenceBusyHold(report){
+ if(!report||report.schema!=="v39.phase5.cd-gh-bounded-pre-tick.v1"||
+  report.status!=="HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY"||
+  !int(report.claimed,1,2)||!int(report.verified,0,2)||
+  report.preflightHeld!==undefined&&report.preflightHeld!==0||
+  !Array.isArray(report.results)||report.results.length!==report.claimed||
+  !Array.isArray(report.reaped)||report.reaped.length!==0||
+  report.providerCalls!==0||report.paidProviderCalls!==0||
+  report.tasksEnqueued!==0||report.independentScientificFreezeGranted!==false||
+  report.phase6PaidGoGrantedByTick!==false)return false;
+ let busy=0,verified=0;
+ const seen=new Set();
+ for(const row of report.results){
+  if(!row||typeof row.taskId!=="string"||!/^[0-9]{1,24}$/.test(row.taskId)||
+     seen.has(row.taskId)||row.confirmedStage14SerializationAbort!==undefined||
+     row.confirmedStage14IdentityLockAbort!==undefined)return false;
+  seen.add(row.taskId);
+  if(row.result==="VERIFIED_ON_TIME"&&row.failureCategory===undefined){verified++;continue;}
+  if(row.result==="CLAIMED_NOT_STARTED"&&
+     row.failureCategory==="SOURCE_FENCE:BUSY_AFTER_CLAIM_BEFORE_WRITE"){busy++;continue;}
+  return false;
+ }
+ return busy>0&&verified===report.verified;
+}
+
 // Connect to the existing independent lane supervisor: one fresh bounded
 // roster per wake, per-member isolation, no new scheduler or database queue.
 
