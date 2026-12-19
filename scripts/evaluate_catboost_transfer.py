@@ -56,7 +56,8 @@ def daily_capture(dates,identities,y,p):
  y=np.asarray(y,dtype=int);p=np.asarray(p,dtype=float)
  res=[]
  for fraction in (.05,.1,.2):
-  count=0,caught=0,expected=0.
+  count=caught=0
+  expected=0.0
   for date in sorted(set(dates)):
    idx=[i for i,d in enumerate(dates) if d==date]
    k=int(np.ceil(len(idx)*fraction))

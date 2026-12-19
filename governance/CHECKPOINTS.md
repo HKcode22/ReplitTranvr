@@ -173,3 +173,6 @@ A separate bounded official-source workflow applies the **unaltered Jan-fitted/F
 
 ### C29 bounded cohort performance guard (same-date Python)
 Before consuming the May/June sample in real CI, replaced an O(n²) repeated prefix-sum during per-carrier index construction with one O(n) enumeration of eligible row positions. This avoids accidental 120k-record quadratic indexing and preserves exact same-family denominator for subgroup metrics. It has no effect on frozen CatBoost weights, March experiment, or the protected April set.
+
+### C29 CI preflight syntax repair
+First temporal runner 50479128176 failed in Python compile preflight (after 98/98 Node tests passed) because the review-counter initializer used invalid multiple assignments `count=0,caught=0,expected=0.`. Replaced with correct scalar assignments before any data evaluation. This failure is a program syntax issue, not a negative model or external-source result; subsequent exact-head CI required.
