@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {advanceProductionSourceScanCursor,readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,projectAuthenticatedDetachedPostRouteRows,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {runBoundedProductionSourcePacingPages,advanceProductionSourceScanCursor,readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,projectAuthenticatedDetachedPostRouteRows,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -765,4 +765,86 @@ test("I334/T331: one held archive read retries, unknown physical write never adv
    pageEnd:page,previousCursor:prior,previousUnavailableRetry:page,unavailableDays:0});
   assert.deepEqual(held,{afterQueryDigest:prior,unverifiedPageRetried:page,advanced:false},status);
  }
+});
+
+// SOURCE is one externally admitted tick per GitHub wake, even if earlier
+// full pages contain only independently verified prearms. The next page can
+// contain at most one paid batch; no second paid page or separate scheduler.
+test("I336/T333: single SOURCE wake reaches second signed physical page after zero-GET verified prearms",async()=>{
+ const waiting={status:"SOURCE_WAITING_FOR_PACING",sourcePageContinues:true,
+  selected:2,processed:2,dueCandidates:2,authenticated:2,pacingDeferred:2,
+  unverified:0,unavailableDays:0,heldShards:0,conflicts:0,rejectedMembers:0,
+  invalidPacing:0,readyToDispatch:0,unacknowledgedOutcomes:0,
+  outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:2},non200HttpStatusCounts:{},
+  waitingForPacing:2,nextWakeMs:40000};
+ const paid={status:"COLLECTION_TICK_COMPLETE",sourcePageContinues:true,
+  selected:2,processed:2,dueCandidates:2,authenticated:2,pacingDeferred:0,
+  unverified:0,unavailableDays:0,heldShards:0,conflicts:0,rejectedMembers:0,
+  invalidPacing:0,readyToDispatch:2,unacknowledgedOutcomes:0,
+  outcomes:{PROVIDER_NO_CONTENT:2},non200HttpStatusCounts:{"204":2},
+  waitingForPacing:0};
+ const signal=new AbortController().signal,sequence=[waiting,paid,paid];let index=0;
+ const result=await runBoundedProductionSourcePacingPages({pageTick:async()=>sequence[index++],
+  pagesPerWake:3,limit:2,signal});
+ assert.equal(index,2,"no second paid provider-request page");
+ assert.equal(result.status,"COLLECTION_TICK_COMPLETE");
+ assert.equal(result.pagesScanned,2);
+ assert.equal(result.selected,4);
+ assert.equal(result.processed,4);
+ assert.equal(result.dueCandidates,4);
+ assert.equal(result.pacingDeferred,2);
+ assert.equal(result.readyToDispatch,2);
+ assert.equal(result.outcomes.SOURCE_PREARMED_WAITING_FOR_PACING,2);
+ assert.equal(result.outcomes.PROVIDER_NO_CONTENT,2);
+ assert.equal(result.non200HttpStatusCounts["204"],2);
+ assert.equal(result.nextWakeMs,40000,"keep the earlier signed pacing deadline hint");
+ const exhausted={status:"SOURCE_SCAN_PAGE_EXHAUSTED",sourcePageContinues:false,
+  selected:0,processed:0,dueCandidates:0,authenticated:0,pacingDeferred:0,
+  unverified:0,unavailableDays:0,heldShards:0,conflicts:0,rejectedMembers:0,
+  invalidPacing:0,readyToDispatch:0,unacknowledgedOutcomes:0,
+  outcomes:{},non200HttpStatusCounts:{},waitingForPacing:0};
+ let calls=0;
+ const onlyPrearmed=await runBoundedProductionSourcePacingPages({
+  pageTick:async()=>++calls<3?waiting:exhausted,pagesPerWake:3,limit:2,signal});
+ assert.equal(calls,3);
+ assert.equal(onlyPrearmed.status,"SOURCE_WAITING_FOR_PACING","prearm-only cannot mean provider original");
+ assert.equal(onlyPrearmed.processed,4);
+ assert.equal(onlyPrearmed.pacingDeferred,4);
+ assert.equal(onlyPrearmed.nextWakeMs,40000);
+});
+test("I336/T333: no SOURCE continuation after unknown paid status, partial prearm, held archive, or malformed page",async()=>{
+ const complete={status:"SOURCE_WAITING_FOR_PACING",sourcePageContinues:true,
+  selected:2,processed:2,dueCandidates:2,authenticated:2,pacingDeferred:2,
+  unverified:0,unavailableDays:0,heldShards:0,conflicts:0,rejectedMembers:0,
+  invalidPacing:0,readyToDispatch:0,unacknowledgedOutcomes:0,
+  outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:2},non200HttpStatusCounts:{}};
+ const signal=new AbortController().signal;
+ for(const first of [
+  {...complete,sourcePageContinues:false},
+  {...complete,pacingDeferred:1},
+  {...complete,processed:1},
+  {...complete,authenticated:1,unverified:1},
+  {...complete,unavailableDays:1},
+  {...complete,conflicts:1},
+  {...complete,rejectedMembers:1},
+  {...complete,unacknowledgedOutcomes:1},
+  {...complete,non200HttpStatusCounts:{"204":1}},
+  {...complete,status:"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY"}
+ ]){
+  let calls=0;
+  const result=await runBoundedProductionSourcePacingPages({
+   pageTick:async()=>{if(++calls!==1)throw Error("unsafe retry");return first},
+   pagesPerWake:3,limit:2,signal});
+  assert.equal(calls,1);
+  assert.equal(result.status,first.status);
+ }
+ await assert.rejects(()=>runBoundedProductionSourcePacingPages({
+  pageTick:async()=>complete,pagesPerWake:4,limit:2,signal}),
+  /UV022_SIGNED_DAY_SOURCE_PAGING_SCOPE/);
+ const stopped=new AbortController();stopped.abort();
+ let calls=0;
+ const s=await runBoundedProductionSourcePacingPages({pageTick:async()=>{calls++;return complete},
+  pagesPerWake:3,limit:2,signal:stopped.signal});
+ assert.equal(calls,0);
+ assert.equal(s.status,"COLLECTION_STOPPED");
 });
