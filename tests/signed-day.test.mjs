@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
-import {readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,projectAuthenticatedDetachedPostRouteRows,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
+import {advanceProductionSourceScanCursor,readProductionSignedDay,readProductionSignedSourceChild,runStoredProductionSourceChild,readProductionSignedSourceBatch,reconcileAuthenticatedSourcePages,sameCanonicalSignedReviewValue,readProductionSignedLaterPreRoster,createStoredProductionLaterPreInput,createStoredProductionEnrollmentInput,createProductionLaterPreLanes,readProductionSignedT24Roster,createStoredProductionT24PreInput,partitionDetachedReviewPageByReadbackClock,projectAuthenticatedDetachedPostRouteRows,P6_EPOCH_RETIREMENT_REVIEW_SCHEMA,p6AdvanceEpochRetirementPreimage,p6AdvanceEpochInventorySha256,prepareP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementPlan,verifyP6AdvanceEpochRetirementMetadata,readProductionP6AdvanceEpochRetirementMetadata} from "../server/collection/signed-day.mjs";
 import {runCollectorLanes} from "../server/collection/worker.mjs";
 import {bindProtectedPreReviewRole} from "../server/collection/protected-runtime.mjs";
 import {cfg as packetPolicyFixture} from "./packet-fixture.mjs";
@@ -735,4 +735,34 @@ test("F003/F048/S019 Phase6B: SOURCE page ignores hostile iterator and preserves
  }}],iso(T));
  assert.equal(held.unavailableDays,1);
  assert.equal(held.verified.size,0);
+});
+
+// Phase 6B: bounded SOURCE cursor must yield after full prearm-only pages.
+// An immutable V0080 prearm is not a provider GET and must not monopolize
+// the next due original's physical deadline.
+test("I334/T331: prearm-only SOURCE page advances to independent due pages and wraps",()=>{
+ const a="a".repeat(64),b="b".repeat(64);
+ const first=advanceProductionSourceScanCursor({resultStatus:"SOURCE_WAITING_FOR_PACING",
+  pageEnd:a,previousCursor:null,previousUnavailableRetry:null,unavailableDays:0});
+ assert.deepEqual(first,{afterQueryDigest:a,unverifiedPageRetried:null,advanced:true});
+ const next=advanceProductionSourceScanCursor({resultStatus:"COLLECTION_TICK_COMPLETE",
+  pageEnd:b,previousCursor:first.afterQueryDigest,previousUnavailableRetry:null,unavailableDays:0});
+ assert.deepEqual(next,{afterQueryDigest:b,unverifiedPageRetried:null,advanced:true});
+ const wrap=advanceProductionSourceScanCursor({resultStatus:"NO_DUE_WORK",
+  pageEnd:null,previousCursor:next.afterQueryDigest,previousUnavailableRetry:null,unavailableDays:0});
+ assert.deepEqual(wrap,{afterQueryDigest:null,unverifiedPageRetried:null,advanced:true});
+});
+test("I334/T331: one held archive read retries, unknown physical write never advances",()=>{
+ const page="d".repeat(64),prior="c".repeat(64);
+ const first=advanceProductionSourceScanCursor({resultStatus:"SOURCE_WAITING_FOR_PACING",
+  pageEnd:page,previousCursor:prior,previousUnavailableRetry:null,unavailableDays:1});
+ assert.deepEqual(first,{afterQueryDigest:prior,unverifiedPageRetried:page,advanced:false});
+ const second=advanceProductionSourceScanCursor({resultStatus:"SOURCE_WAITING_FOR_PACING",
+  pageEnd:page,previousCursor:first.afterQueryDigest,previousUnavailableRetry:first.unverifiedPageRetried,unavailableDays:1});
+ assert.deepEqual(second,{afterQueryDigest:page,unverifiedPageRetried:null,advanced:true});
+ for(const status of ["PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY","PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY","DUE_SELECTION_UNAVAILABLE","COLLECTION_STOPPED"]){
+  const held=advanceProductionSourceScanCursor({resultStatus:status,
+   pageEnd:page,previousCursor:prior,previousUnavailableRetry:page,unavailableDays:0});
+  assert.deepEqual(held,{afterQueryDigest:prior,unverifiedPageRetried:page,advanced:false},status);
+ }
 });

@@ -863,6 +863,17 @@ export const createProductionPreLanes=createProductionLaterPreLanes;
 // day supplies exact child authority. No additional scheduling service.
 // Protected runtime must supply the existing credentials, role admission,
 // budget/STOP/retention checks and durable outcome writer.
+// Bounded nonpaid selection cursor. A page containing only durably
+// prearmed future originals must yield to independently due pages, without
+// turning prearm into an observed paid GET or replaying an uncertain write.
+export function advanceProductionSourceScanCursor({resultStatus,pageEnd,previousCursor,previousUnavailableRetry,unavailableDays}){
+ const complete=["COLLECTION_TICK_COMPLETE","COLLECTION_TICK_PARTIAL_ADMISSION_HOLD","SOURCE_WAITING_FOR_PACING","NO_DUE_WORK"];
+ if(!complete.includes(resultStatus))return Object.freeze({afterQueryDigest:previousCursor,unverifiedPageRetried:previousUnavailableRetry,advanced:false});
+ if(unavailableDays>0&&pageEnd!==null&&previousUnavailableRetry!==pageEnd)
+  return Object.freeze({afterQueryDigest:previousCursor,unverifiedPageRetried:pageEnd,advanced:false});
+ return Object.freeze({afterQueryDigest:pageEnd,unverifiedPageRetried:null,advanced:true});
+}
+
 export function createProductionSourceLane({readerPool,sourcePool,trust,scope,runtime,signal,intervalMs,limit,parallelism,prearmLeadSeconds}){
  need(typeof readerPool?.connect==="function"&&typeof sourcePool?.connect==="function"&&readerPool!==sourcePool&&typeof signal?.aborted==="boolean"&&int(intervalMs,1,2147483647)&&int(limit,1,96)&&int(parallelism,1,limit)&&int(prearmLeadSeconds,0,7200)&&scope&&sha(scope.providerContractSha256)&&typeof scope.githubRunId==="string"&&/^[0-9]{5,25}$/.test(scope.githubRunId)&&scope.githubRunId!=="00000"&&runtime&&typeof runtime.credential==="string"&&runtime.credential.length>0&&[5,15].includes(runtime.pacingHeadroomSeconds)&&["assertCommissioned","prearmAdmission","liveAdmission","recordOutcomeOnce"].every(k=>typeof runtime[k]==="function"),"SOURCE_LANE_SCOPE");
  const t=structuredClone(trust),s=structuredClone(scope),config=Object.freeze({...runtime,pool:sourcePool,signal});publicDayKey(t);
@@ -901,19 +912,12 @@ export function createProductionSourceLane({readerPool,sourcePool,trust,scope,ru
     async runOriginalOnce(x){return runProductionSourceChild({...config,binding:x.binding,maxResponseAndPersistSeconds:x.maxResponseAndPersistSeconds,reviewNotAfterMs:x.reviewNotAfterMs,waitForDispatch:false});}
    };
    const result=await collectionTick(port,{limit,parallelism,signal});
-   if(["COLLECTION_TICK_COMPLETE","COLLECTION_TICK_PARTIAL_ADMISSION_HOLD","NO_DUE_WORK"].includes(result.status)){
-    // An unavailable signed-day archive is an unknown read, not proof
-    // that a due physical opportunity was ineligible. Give this exact
-    // full page one more ordinary wake before advancing the cursor.
-    // Bound the retry to avoid starving independent later pages if the
-    // archive remains down; no paid call or reservation is retried.
-    if(unavailableDays>0&&pageEnd!==null&&unverifiedPageRetried!==pageEnd){
-     unverifiedPageRetried=pageEnd;
-    }else{
-     afterQueryDigest=pageEnd;
-     unverifiedPageRetried=null;
-    }
-   }
+   const cursor=advanceProductionSourceScanCursor({
+    resultStatus:result.status,pageEnd,previousCursor:scanningAfter,
+    previousUnavailableRetry:unverifiedPageRetried,unavailableDays
+   });
+   afterQueryDigest=cursor.afterQueryDigest;
+   unverifiedPageRetried=cursor.unverifiedPageRetried;
    let status=result.status==="NO_DUE_WORK"?(dueCandidates>0?(waitingForPacing>0?"SOURCE_WAITING_FOR_PACING":"SOURCE_SIGNED_SELECTION_HELD"):scanningAfter!==null?"SOURCE_SCAN_PAGE_EXHAUSTED":result.status):result.status;
    // Independently good originals can still be dispatched, but a malformed
    // or withheld signed peer cannot be hidden behind a clean paid wake.
