@@ -170,3 +170,10 @@ wake within the same production tick instance, before a second COMMIT.
 Primary and private regression tests cover rollback and the held lane.
 The guard does not span separate processes or newly created instances.
 Exact-head CI is pending.
+
+## Prospective execution-profile binding
+
+I358/T355 requires a captured, manifest-bound profile for wider PRE
+execution windows and database arguments. Accessor pins and forged
+profiles are refused. Database profile matching and independent review
+remain required. No policy or cutoff is changed. Exact-head CI is pending.

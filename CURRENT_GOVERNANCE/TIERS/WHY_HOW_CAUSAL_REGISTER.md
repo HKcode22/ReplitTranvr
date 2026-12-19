@@ -1249,3 +1249,7 @@ The native historical handoff previously had a mocked query test. I356/T353 adds
 ### December 19 Pacific — W158/H158
 
 The production adapter's per-wake duplicate check did not cover a reused ID in the next invocation. I357/T354 adds bounded instance-local history and preserves the no-replay hold. Separate processes still require durable database fencing.
+
+### December 19 Pacific — W159/H159
+
+A truthy unbound object previously selected the wider execution window, and accessor values could change between validation and copying. I358/T355 rejects unbound profiles and snapshots validated pins without invoking getters. Actual database profile matching remains required.

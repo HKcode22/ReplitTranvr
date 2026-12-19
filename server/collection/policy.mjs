@@ -80,17 +80,32 @@ export async function independentTicks(lanes){
 // pins, not a signature or a new policy format. The PRE writer must check
 // the actual immutable catalog match before any prospective claim.
 // Review lead and execution window are deliberately different quantities.
+const executionProfiles=new WeakSet();
 export function bindProspectiveExecutionProfile(p,scope){
  if(p===undefined)return null;
  const fields=["manifestSha256","protocolSha256","policySha256","reviewSha256","reviewerFingerprintSha256"];
- if(!exact(p,fields)||!fields.every(k=>sha.test(p[k])&&!/^([a-f0-9])\1{63}$/.test(p[k]))||p.manifestSha256!==scope?.manifestSha256)throw Error("PROSPECTIVE_EXECUTION_PROFILE_SCOPE");
- return Object.freeze({...p});
+ const invalid=()=>{throw Error("PROSPECTIVE_EXECUTION_PROFILE_SCOPE")};
+ try{
+  if(!p||typeof p!=="object"||Array.isArray(p)||![Object.prototype,null].includes(Object.getPrototypeOf(p)))return invalid();
+  const ds=Object.getOwnPropertyDescriptors(p),keys=Reflect.ownKeys(ds);
+  if(keys.length!==fields.length||keys.some(k=>typeof k!=="string"||!fields.includes(k)||
+    !ds[k].enumerable||!Object.hasOwn(ds[k],"value")))return invalid();
+  const snapshot=Object.fromEntries(fields.map(k=>[k,ds[k].value]));
+  const manifest=Object.getOwnPropertyDescriptor(scope??{},"manifestSha256");
+  if(!fields.every(k=>typeof snapshot[k]==="string"&&sha.test(snapshot[k])&&!/^([a-f0-9])\1{63}$/.test(snapshot[k]))||
+    !manifest||!Object.hasOwn(manifest,"value")||snapshot.manifestSha256!==manifest.value)return invalid();
+  Object.freeze(snapshot);executionProfiles.add(snapshot);return snapshot;
+ }catch{return invalid()}
 }
 export function preExecutionWindowMs(horizon,profile){
  if(!horizons.includes(horizon))throw Error("INVALID_HORIZON");
+ if(profile!==null&&profile!==undefined&&!executionProfiles.has(profile))throw Error("PROSPECTIVE_EXECUTION_PROFILE_SCOPE");
  return profile===null||profile===undefined?180000:horizon==="T-90m"?300000:900000;
 }
-export const prospectiveExecutionProfileArgs=p=>[p.manifestSha256,p.protocolSha256,p.policySha256,p.reviewSha256,p.reviewerFingerprintSha256];
+export const prospectiveExecutionProfileArgs=p=>{
+ if(!executionProfiles.has(p))throw Error("PROSPECTIVE_EXECUTION_PROFILE_SCOPE");
+ return [p.manifestSha256,p.protocolSha256,p.policySha256,p.reviewSha256,p.reviewerFingerprintSha256];
+};
 
 // Reuse the exact independent future-only review; an operational timing
 // JSON digest alone cannot lower the historical conditional floor.

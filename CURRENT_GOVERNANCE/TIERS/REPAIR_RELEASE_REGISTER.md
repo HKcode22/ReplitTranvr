@@ -1212,3 +1212,7 @@ I356/T353 adds a disposable-only native historical reader test and a local refus
 ### December 19 Pacific — production retention wake replay
 
 I357/T354 tests both primary and private sweeps across invocations, including rollback before a second COMMIT and a stopped lane. The guard applies to a retained tick instance. Exact-head CI is pending.
+
+### December 19 Pacific — prospective profile binding
+
+I358/T355 tests forged profiles, accessor fields and proxy property reads, and preserves the existing bound profile and legacy window behavior. No timing policy, signed cutoff or production admission is changed.

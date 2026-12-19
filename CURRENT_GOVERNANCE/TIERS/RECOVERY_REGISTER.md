@@ -2424,3 +2424,7 @@ Add a complete-main disposable PG16 probe of the native historical as-of reader 
 ### December 19 Pacific — I357/T354
 
 Retain the preceding productive wake's verified sweep IDs in the production retention tick instance. Reject repeats inside the writer transaction before a second COMMIT.
+
+### December 19 Pacific — I358/T355
+
+Capture prospective execution-profile pins from own data descriptors and require the bound profile for wider PRE windows and database arguments. The historical unconfigured window remains unchanged.

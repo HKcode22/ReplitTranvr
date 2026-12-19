@@ -86,6 +86,25 @@ test("W076/S024: existing prospective execution profile is distinct from review 
  profile.policySha256=h("drift");assert.notEqual(p.policySha256,profile.policySha256);
 });
 
+test("prospective PRE windows require a captured profile and never invoke profile getters",async()=>{
+ const {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs}=await import("../server/collection/policy.mjs");
+ const h=x=>createHash("sha256").update(x).digest("hex"),scope={manifestSha256:h("manifest")};
+ const p={...scope,protocolSha256:h("protocol"),policySha256:h("policy"),reviewSha256:h("review"),reviewerFingerprintSha256:h("reviewer")};
+ let gets=0;const accessor={...p};
+ Object.defineProperty(accessor,"policySha256",{enumerable:true,get(){gets++;return p.policySha256}});
+ assert.throws(()=>bindProspectiveExecutionProfile(accessor,scope),/PROFILE_SCOPE/);assert.equal(gets,0);
+ assert.throws(()=>bindProspectiveExecutionProfile(p,{get manifestSha256(){gets++;return scope.manifestSha256}}),/PROFILE_SCOPE/);
+ assert.equal(gets,0);
+ for(const forged of [p,{...p},Object.create(null)]){
+  assert.throws(()=>preExecutionWindowMs("T-6h",forged),/PROFILE_SCOPE/);
+  assert.throws(()=>prospectiveExecutionProfileArgs(forged),/PROFILE_SCOPE/);
+ }
+ const proxy=new Proxy(p,{get(){gets++;throw Error("unexpected property read")}});
+ const bound=bindProspectiveExecutionProfile(proxy,scope);
+ assert.equal(preExecutionWindowMs("T-6h",bound),900000);
+ assert.deepEqual(prospectiveExecutionProfileArgs(bound),Object.values(p));assert.equal(gets,0);
+});
+
 
 test("F026 F048 S019: production PRE preserves verified peers and labels malformed attempted results as partial",async()=>{
  for(const malformed of [null,undefined,{}, {status:"invalid status"},{status:"PRE_FRAGMENT_VERIFIED",queueAcknowledged:true}]){
