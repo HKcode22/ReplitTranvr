@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {scoreBundle,verifyResearchBundle} from '../scripts/score-family-research.mjs';
 import {FAMILY_SCHEMA,FAMILY_NAMES} from '../server/ml/family-training.mjs';
+import {fitOperatedQuantileRegression,evaluateOperatedQuantileRegression} from '../server/ml/quantile-regression.mjs';
+import {fitTrainOnlyOperatedQuantiles} from '../server/ml/operated-quantiles.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const encoded=x=>Buffer.from(JSON.stringify(x));
 function fixture(){
@@ -83,4 +85,45 @@ test('no report, broken SHA, changed cohort or metric and arbitrary personal fie
  assert.throws(()=>scoreBundle(...b(privateData)),/seven anonymous schedule fields/);
  const wrong=fixture();wrong.summary.cohort={...wrong.summary.cohort,train:201};
  assert.throws(()=>scoreBundle(...b(wrong)),/cohort or feature mismatch/);
+});
+
+test('SHA-verified offline bundle scores fitted operated-delay regression only on supported anonymous schedules',()=>{
+ const f=fixture();
+ const train=Array.from({length:200},(_,i)=>({
+   identity:'train-'+i,flightDate:'2024-01-15',
+   tokens:['carrier:AA','origin:STL','dest:BOS','route:STL-BOS',
+    'month:1','dow:1','hour:6','hourbin:1','distancebin:4'],
+   cancelled:0,operatedDelayMinutes:(i%50)-12}));
+ const reference=fitTrainOnlyOperatedQuantiles(train);
+ const fit=fitOperatedQuantileRegression(train);
+ const dev=Array.from({length:30},(_,i)=>({
+  ...train[i],identity:'dev-'+i,flightDate:'2024-03-15'}));
+ const audit=evaluateOperatedQuantileRegression(fit,dev,reference);
+ f.m.operatedDelayQuantileBaseline.eligibleOperatedRows=fit.eligibleOperatedRows;
+ f.m.operatedDelayQuantileRegression=fit;
+ f.report.operatedDelayQuantileRegressionDevelopment=audit;
+ const refresh=()=>{f.summary.modelSha256=hash(encoded(f.m));
+   f.summary.reportSha256=hash(encoded(f.report));};
+ refresh();
+ const result=scoreBundle(...b(f));
+ assert.equal(result.customerReady,false);
+ assert.equal(result.liveForecast,false);
+ assert.equal(result.operatedQuantileResearch.regressionFitted,true);
+ assert.equal(result.operatedQuantileResearch.conditionalOnOperation,true);
+ assert.equal(result.operatedQuantileResearch.asOfTMinusQualified,false);
+ assert.equal(result.operatedQuantileResearch.customerReady,false);
+ assert.equal(result.quantileResearchAbstained,false);
+ const unknown=structuredClone(f);unknown.flight.Origin='ZZZ';unknown.flight.Dest='YYY';
+ const denied=scoreBundle(...b(unknown));
+ assert.equal(denied.status,'ABSTAIN_TRAINING_SUPPORT');
+ assert.equal(denied.operatedQuantileResearch,null);
+ assert.equal(denied.quantileResearchAbstained,true);
+ const missing=structuredClone(f);
+ delete missing.report.operatedDelayQuantileRegressionDevelopment;
+ missing.summary.reportSha256=hash(encoded(missing.report));
+ assert.throws(()=>scoreBundle(...b(missing)),/model and audit must be paired/);
+ const forged=structuredClone(f);
+ forged.m.operatedDelayQuantileRegression.customerReady=true;
+ forged.summary.modelSha256=hash(encoded(forged.m));
+ assert.throws(()=>scoreBundle(...b(forged)),/quantile model\/report source/);
 });

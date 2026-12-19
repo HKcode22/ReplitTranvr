@@ -17,6 +17,8 @@ test('real trained pinball SGD is deterministic, noncrossing at score time and e
  const a=fitOperatedQuantileRegression(data);
  const b=fitOperatedQuantileRegression(data);
  assert.deepEqual(a,b);
+ assert.deepEqual(a,fitOperatedQuantileRegression([...data].reverse()),
+  'Train identity/schedule tie-break must not depend on source row presentation order');
  assert.equal(a.eligibleOperatedRows,100);
  assert.equal(a.excludedCancelledOrUnknown,3);
  assert.equal(a.quantileRegressionFitted,true);

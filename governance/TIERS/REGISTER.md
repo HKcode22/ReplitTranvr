@@ -175,7 +175,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I064 | VERIFIED | Private synthetic itinerary source and index value/mode/symlink guards passed exact-head 50491094440 (150/150 tests) and independent synthetic booking 50491094438 (8/8 tests, end-to-end PASS). No real inbox/provider rights. | T059 C009 F014 |
 | I065 | IN_PROGRESS | Pinball SGD q10/median/q90 historical challenger implemented. Initial exact-head offline 50491775675 and source 50491775562 both failed one synthetic small-development fixture due an overly strict shared 25-row training minimum; training model unaffected. Repair I066/T061 pending verification. | T060 C003 C011 |
 | I066 | IN_PROGRESS | Fit vs development row minimum fixed, candidate CDF optimization incomplete: first exact-head offline 50491873421 and source preflight 50491873395 failed where one optimized CDF reference still used old nested `predicted.quantiles`. Corrected in I067; pending new CI. | T061 C003 |
-| I067 | IN_PROGRESS | Corrected projected quantile CDF accumulation in batched development audit to use flattened `predicted[k]`; preserves same per-head pinball, coverage and explicit no-release flags. Exact-head CI pending after 50491873421/50491873395. | T062 C003 |
+| I067 | VERIFIED | Corrected projected CDF after 50491873421/50491873395 TypeError; exact-head 50491964185 offline PASS, source 50491964171 still running at author time. | T062 C003 |
+| I068 | IN_PROGRESS | Fitted pinball quantile challenger now co-verified with historical model/report/summary hashes; no new estimated minutes on unsupported schedules; frozen train-input order deterministic for same schedule+identity. Exact-head CI pending; no live source. | T063 C003 C008 |
 
 ## Tier T
 
@@ -276,7 +277,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T059 | VERIFIED | Exact-head 50491094440 offline PASS 150/150 and 50491094438 synthetic booking end-to-end PASS, including unsafe symlink/mode and allowed-field PII refusal tests; no live client records. | I064 C009 |
 | T060 | IN_PROGRESS | First exact-head 50491775675 offline and 50491775562 source preflight failed synthetic test with only 4 development rows; implemented corrected valid development min 1 vs fit min 25. Genuine BTS metrics and exact-head acceptance pending. | I065 C003 |
 | T061 | IN_PROGRESS | Corrected small-development fixture plus optimized audit had one stale `predicted.quantiles` reference, causing 50491873421/50491873395 to fail on TypeError; repaired in I067, no real source fit yet. | I066 C003 |
-| T062 | IN_PROGRESS | Re-run batch projected-quantile CDF tests, six-head family integrations, source preflight and genuine official run after direct TypeError repair; no model metrics claimed yet. | I067 C003 |
+| T062 | IN_PROGRESS | Exact-head 50491964185 offline PASS after corrected projected CDF; official source-backed 50491964171 still running at author time, cannot report real quantile pinball yet. | I067 C003 |
+| T063 | IN_PROGRESS | Source-order reversal regression, matched SHA-bound fitted quantile audit and offline scoring refusal for unsupported anonymous schedules; live exact-head CI pending. | I068 C003 |
 
 ## Tier C
 

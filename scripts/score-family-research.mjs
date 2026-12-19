@@ -5,6 +5,7 @@ import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {normalizeFlight} from '../server/ml/model.mjs';
 import {scoreFamilyResearch,FAMILY_SCHEMA,FAMILY_NAMES} from '../server/ml/family-training.mjs';
+import {scoreOperatedQuantileRegression,QUANTILE_REGRESSION_SCHEMA} from '../server/ml/quantile-regression.mjs';
 const allowed=['FlightDate','Reporting_Airline','Flight_Number_Reporting_Airline',
  'Origin','Dest','CRSDepTime','Distance'];
 const sha256=b=>createHash('sha256').update(b).digest('hex');
@@ -81,6 +82,26 @@ export function verifyResearchBundle(modelBytes,summaryBytes,reportBytes){
     qr.customerReady!==false||qr.holdoutEvaluated!==false||
     qr.promotionAllowed!==false||qr.eligibleOperatedRows<1)
   throw Error('Research operated-only quantile audit missing or unverified');
+ // Optional new pinball-regression challenger. Archived historical family
+ // artifacts remain readable without it; when present, both model and report
+ // must prove it describes the SAME operated train/development cohorts.
+ const qModel=m.operatedDelayQuantileRegression;
+ const qAudit=report.operatedDelayQuantileRegressionDevelopment;
+ if(Boolean(qModel)!==Boolean(qAudit))
+  throw Error('Fitted quantile research model and audit must be paired');
+ if(qModel&&(
+   qModel.schema!==QUANTILE_REGRESSION_SCHEMA||
+   qModel.quantileRegressionFitted!==true||qModel.trainingOnly!==true||
+   qModel.customerReady!==false||qModel.asOfTMinusQualified!==false||
+   qModel.holdoutEvaluated!==false||
+   qModel.trainingRows!==m.trainRows||
+   qModel.eligibleOperatedRows!==q.eligibleOperatedRows||
+   qAudit.schema!=='travnr-pilot-conditional-pinball-development-audit-v1'||
+   qAudit.eligibleOperatedRows!==qr.eligibleOperatedRows||
+   qAudit.fittedOnlyOnPriorTrainingRows!==true||
+   qAudit.holdoutEvaluated!==false||qAudit.customerReady!==false||
+   qAudit.promotionAllowed!==false))
+  throw Error('Fitted quantile model/report source and sealed cohort contract mismatch');
  return {model:m,summary,report,modelSha256,reportSha256,
   integrity:'LOCAL_MODEL_REPORT_SUMMARY_HASHES_AND_DENOMINATORS_MATCH',
   signatureProven:false,sourceIssueClocksProven:false,customerReady:false};
@@ -97,10 +118,18 @@ export function scoreBundle(modelBytes,summaryBytes,flightBytes,reportBytes){
  const row=normalizeFlight(raw);
  if(!row||row.tokens.length!==9)throw Error('Invalid anonymous schedule; refusing a score');
  const scored=scoreFamilyResearch(m,row.tokens);
+ // Never reveal a quantile research estimate on a historical schedule that
+ // this same fitted six-head product scorer explicitly abstains from scoring.
+ const operatedQuantileResearch=scored.status==='ABSTAIN_TRAINING_SUPPORT'?
+   null:m.operatedDelayQuantileRegression?
+   scoreOperatedQuantileRegression(m.operatedDelayQuantileRegression,row.tokens):null;
  return {status:scored.status,trainedOn:'BOUNDED_REAL_BTS_DEVELOPMENT_ONLY',
   trainThrough:m.trainThrough,validationThrough:m.validationThrough,
   artifactSha256:modelSha256,reportSha256,flightDate:raw.FlightDate,
   provenanceIntegrity:integrity,sourceReceiptProven:false,sourceSignatureVerified:false,
+  operatedQuantileResearch,
+  quantileResearchAbstained:scored.status==='ABSTAIN_TRAINING_SUPPORT',
+  quantileResearchScope:'OFFLINE_HISTORICAL_CONDITIONAL_ON_OPERATION_NOT_LIVE_T_MINUS',
   ...scored,
   customerReady:false,liveForecast:false,bookingFeedConnected:false,
   limitations:'Research artifact SHA checks local bundle consistency, not a signed vendor or production approval. No preissue source clock is proven.'};

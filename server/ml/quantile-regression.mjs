@@ -33,7 +33,8 @@ function validateRows(rows,{minimumRows=1}={}){
   seen.add(row.identity);
   parseFrozenScheduleTokens(row.tokens);
   const minutes=delay(row);
-  if(minutes!==null)accepted.push({tokens:row.tokens,minutes,flightDate:row.flightDate});
+  if(minutes!==null)accepted.push({tokens:row.tokens,minutes,
+   flightDate:row.flightDate,identity:row.identity});
  }
  return {accepted,excluded:rows.length-accepted.length};
 }
@@ -75,7 +76,8 @@ export function fitOperatedQuantileRegression(rows,{epochs=3,learningRate=.08}={
  }));
  // Stable schedule+date order with no access to later outcomes; no RNG.
  accepted.sort((a,b)=>a.flightDate.localeCompare(b.flightDate)||
-   a.tokens.join('|').localeCompare(b.tokens.join('|')));
+   a.tokens.join('|').localeCompare(b.tokens.join('|'))||
+   a.identity.localeCompare(b.identity));
  for(let ep=0;ep<epochs;ep++){
   const step=learningRate/Math.sqrt(ep+1);
   for(const row of accepted){
