@@ -157,7 +157,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I048 | VERIFIED | Actual 50485955787: six original SHA-bound CBMs, 120k MayJune; 2366 raw severity cross, material direct .098238/composed .096462/Jan constant .096651; research only. | T043 C003 F010 |
 
-| I049 | IN_PROGRESS | Authentic 2023-season six CatBoost SHA verified research-only March2024 historical schedule CLI with nested conditional, direct/composed risk and strict current/PII refusal. CI pending. | T044 F010 C003 |
+| I049 | VERIFIED | Actual 50486512593 downloaded and SHA-verified all six 2023-season CBMs, applied frozen Feb offsets, scored fictional March24 only, enforced research-only/PII/live date refusal. | T044 F010 C003 |
 
 ## Tier T
 
@@ -240,7 +240,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T043 | VERIFIED | Real 50485955787 six-head source label/coherence audit, per-month Brier/ROC/AP/ECE/logloss, 61-date paired interval and 5/10/20 review; no customer model. | I048 C003 |
 
-| T044 | IN_PROGRESS | Download actual fitted six CBM files and per-head Feb offsets, historical March readback, match risk composition, refuse April/current/PNR and customer adoption in exact CI. | I049 C003 |
+| T044 | VERIFIED | Exact real 50486512593 six model readbacks, nine features, monotone delay and direct/composed probabilities, no customer forecast; offline 50486512561. | I049 C003 |
 
 ## Tier C
 

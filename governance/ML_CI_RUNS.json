@@ -404,6 +404,26 @@
       "how": "actions/checkout default one-commit shallow history lacked HEAD^ after 115 Node tests passed",
       "why": "Changed fast checkout to fetch-depth 2; later 50486140391 passed",
       "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50486512593,
+      "sha": "6f4b2f02a6a790119ce25c5d9a4ff727f3d60469",
+      "conclusion": "success",
+      "stage": "genuine_six_2023_season_catboost_research_only_scoring",
+      "what": "Real six CBM model files reloaded and fitted February offsets applied to fictional March2024 nine-feature schedule",
+      "how": "Original GitHub 50482298739 model SHA checks, frozen six-head CatBoost scoring, nested conditional/direct-composed risk and April/customer refusals",
+      "why": "Makes new historical fitted research model actually inspectable without falsely deploying to current flight alerts",
+      "report": "reports/BTS_2024_SEASONAL_RESEARCH_SCORING.md"
+    },
+    {
+      "runId": 50486512561,
+      "sha": "6f4b2f02a6a790119ce25c5d9a4ff727f3d60469",
+      "conclusion": "success",
+      "stage": "six_2023_season_research_scoring_exact_head_offline_regression",
+      "what": "Exact-head pilot offline tests for six genuine fitted research-only models and timestamped checkpoint controls",
+      "how": "Python syntax and research model validity, no postflight/April/Pnr tests, Node regressions, TIERS and checkpoint parent SHA",
+      "why": "Research scorer software and required progress archive structurally verified before source artifact job",
+      "report": "checkpoints/README.md"
     }
   ]
 }
