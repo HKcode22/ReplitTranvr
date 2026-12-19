@@ -129,11 +129,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I034 | VERIFIED | Real 50475016369 verified six family training-support maps; 28,333 Jan operated-label rows vs 29,428 cancel/material. Scorer abstains for any unsupported family. | T029 C003 F006 |
 
-| I035 | IN_PROGRESS | Develop all-unsampled-row development-only source quality audit, reject extreme numeric operated delay, retain known cancellation, avoid April outcome statistics. Source-backed CI pending. | T030 F006 C003 |
+| I035 | VERIFIED | Actual unsampled Jan–Mar BTS 1,658,258 valid source records audited; six extreme numeric departure delays flagged (4 Jan, 2 March), April outcome stats withheld. CI 50476070226. Bounds remain research-sensitive. | T030 F006 C003 |
 
-| I036 | IN_PROGRESS | Optional frozen nine-token schedule interaction features only; train-only 8192 hash collision footprint, per-family calibration and grouped diagnostics; real BTS matched ablation pending. | T031 C003 F003 |
+| I036 | VERIFIED | Real BTS 50476070226 compared 9 schedule tokens to 5 extra interactions, source/time matched; interactions 0/6 Brier wins and 75.77% unique-token hash collision fraction. Experiment retained, not promoted. | T031 C003 F003 |
 
-| I037 | IN_PROGRESS | Backend same-source six-head schedule-feature ablation and explicit all-raw-development-row quality report; no new providers or model deployment. Real run pending. | T032 I035 I036 C003 |
+| I037 | VERIFIED | Real feature ablation and development-only all-raw-source QA completed with trained weights, SHA-matched synthetic scores and 0/6 richer Brier improvements; CI 50476070226. No release. | T032 I035 I036 C003 |
 
 ## Tier T
 
@@ -188,11 +188,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T029 | VERIFIED | Actual source runner and regression verify per-head train-eligible support sums and SHA-bound synthetic research scoring; no customer alert authorization. CI 50475016369. | I034 C003 |
 
-| T030 | IN_PROGRESS | Test raw-source valid schedule/identity, explicit missing/conflicting labels, extreme departure delays and protected April audit invariance. Exact CI pending. | I035 F006 |
+| T030 | VERIFIED | Full-source Jan–March quality counters/eligible labels and changed-April audit invariance proved with actual source and regression; CI 50476070226. April outcome evaluation SEALED. | I035 F006 |
 
-| T031 | IN_PROGRESS | Feature parity, schedule-only provenance, outcome-tail invariance, epoch-bounded family scorer and metrics, 5/10/20 review budgets; source-matched real ablation pending. | I036 C003 |
+| T031 | VERIFIED | Real same-source 6-head 5/10/20 capacity, Brier/logloss/AUC/AP/ECE and hash/cleaned-input checks passed 50476070226. Measured interaction features inferior in Brier and ECE. | I036 C003 |
 
-| T032 | IN_PROGRESS | One four-month BTS CI checks source cleaning, equal family cohorts, 5/10/20 capture, Brier/logloss/AUC/AP/ECE, hash collisions and paired days; run pending. | I037 T030 T031 |
+| T032 | VERIFIED | Exact-head 50476070226 real BTS + 50476070188 offline + 50476070132 historical-demo CI PASS; all six heads/source SHA/denominators, 5/10/20 review and source-issue limits preserved. | I037 T030 T031 |
 
 ## Tier C
 
