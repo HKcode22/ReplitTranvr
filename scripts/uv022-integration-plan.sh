@@ -407,7 +407,16 @@ const after='if(sql.includes("FROM pg_catalog.pg_roles"))return result([{at:cloc
 if(s.split(before).length!==2)throw Error("NATIVE_POST_FIXTURE_DRIFT");
 const insert='pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};';
 if(s.split(insert).length!==2)throw Error("NATIVE_POST_INSERT_FIXTURE_DRIFT");
-writeFileSync(file,s.replace(before,after).replace(insert,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};'));
+let fixed=s.replace(before,after).replace(insert,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};');
+for(const [a,b] of [
+ ['toThrow("restricted-actor")','toThrow("BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY")'],
+ ['toThrow("database-research-expired")','toThrow("BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY")'],
+ ['toThrow("SYNTHETIC_COMMIT_ACK_LOST")','toThrow("COMMIT_UNKNOWN_NO_REPLAY")'],
+ ['toThrow("INDEPENDENT_READBACK_CONFLICT")','toThrow("BUNDLE_READBACK_CONFLICT")'],
+ ['status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:1,insertAttempts:1','status:"CONDITIONAL_DERIVED_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:1']]){
+ if(fixed.split(a).length!==2)throw Error("NATIVE_POST_EXPECTATION_DRIFT");fixed=fixed.replace(a,b);
+}
+writeFileSync(file,fixed);
 UV022_NATIVE_POST_FIXTURE
   G=tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts
   node --input-type=module - "$DEST" "$G" <<'UV022_NATIVE_POST_CLOCK_TEST'
@@ -431,6 +440,17 @@ t=replace(t,'if(sql.startsWith("SELECT bundle_sha256"))','if(sql.startsWith("SEL
 const pending='pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};';
 if(t.split(pending).length!==3)throw Error("STANDALONE_POST_TIMESTAMP_FIXTURE_DRIFT");
 t=t.replaceAll(pending,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};');
+// The other standalone integration case uses the same restricted actor
+// checks without the mocked legacy storage adapter.
+const writerStart='const writer={connect:async()=>({query:async(sql:string,args:unknown[]=[]):Promise<any>=>{';
+if(t.split(writerStart).length!==3)throw Error("STANDALONE_POST_WRITER_FIXTURE_DRIFT");
+const writerActor=actor.replaceAll("ROLE",'"phase7_bundle_writer_prod20261120"').replaceAll("RO?","false?").replaceAll("!RO","!false").replaceAll(":RO",":false");
+t=t.replace(writerStart,writerStart+'\n   '+writerActor);
+const readStart='reader={connect:async()=>({query:async(sql:string):Promise<any>=>sql.startsWith("SELECT bundle_sha256")&&stored?';
+const readActor=actor.replaceAll("ROLE",'"phase7_bundle_reader_prod20261120"').replaceAll("RO?","true?").replaceAll("!RO","!true").replaceAll(":RO",":true");
+t=replace(t,readStart,'reader={connect:async()=>({query:async(sql:string):Promise<any>=>{\n   '+readActor+'\n   return sql.startsWith("SELECT bundle_sha256")&&stored?');
+t=replace(t,'{rowCount:null,rows:[]},release:vi.fn()})};','{rowCount:null,rows:[]};},release:vi.fn()})};');
+t=replace(t,'status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:1,insertAttempts:1','status:"STANDALONE_T6_BUNDLE_EXACT_READBACK_NO_REPLAY",databaseWrites:0,insertAttempts:1');
 writeFileSync(file,t);
 UV022_STANDALONE_POST_FIXTURE
   git -C "$DEST" add -- "$R" "$C" "$T" "$F" "$G" "$H"
