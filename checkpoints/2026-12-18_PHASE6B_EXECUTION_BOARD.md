@@ -59,3 +59,8 @@ Real original PostgreSQL16 disposable comparison run 50452687918 verified 31/31 
 ### T24 signed source BUSY cannot report successful completion
 
 Corrected original-main candidate T24 result and operator exit code for `sourceOriginalBusyBeforeClaim>0`. This is a scoped known prewrite incomplete observation, never a claim of COMMIT ambiguity, and other signed independent peers still progress. Hosted exact-head acceptance pending.
+
+
+### Native T6/T90 same-shard progress after provable busy source
+
+Protected bounded PRE microbursts now consume already-authorized remaining slots after a confirmed source fence busy **only when another distinct task in that tick is independently verified**. No busy spin, immediate reclaim or retry after unknown COMMIT; peer preservation and category reporting remain. This moves P0 workstreams 07/08/09/23 further, without accepting production adoption.
