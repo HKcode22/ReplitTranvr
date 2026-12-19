@@ -243,7 +243,7 @@ export async function retireLockedClosedIndexEpoch(c,args,result,onStage=()=>{})
 export async function readClosedIndexRetirementReceipt(reader,expected){
  const r=expected?.receipt,pid=expected?.writerBackendPid;
  if(!r||!RUN(r.runId)||!SHA(r.manifestSha256)||!Number.isInteger(r.runDayIndex)||r.runDayIndex<1||r.runDayIndex>31||!Number.isInteger(pid)||pid<=0||r.schema!=='v39.phase6.closed-index-retirement-aggregate.v1')HOLD('RECEIPT_SCOPE');
- let begun=false;
+ let begun=false,terminalAttempted=false;
  try{
   begun=true;await reader.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
   await reader.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='3000ms'");
@@ -254,7 +254,9 @@ export async function readClosedIndexRetirementReceipt(reader,expected){
   closedCounts(row(await reader.query(countsSql,[r.runDayIndex]),'COMMITTED_READBACK'),'COMMITTED_READBACK');
   const readbackObservedDbClockUtc=instant(row(await reader.query('SELECT clock_timestamp() now'),'READER_CLOCK').now);
   if(!ISO(r.observedAtUtc)||!ISO(r.physicalNotAfterUtc)||readbackObservedDbClockUtc<r.observedAtUtc)HOLD('READER_CLOCK');
-  await reader.query('COMMIT');begun=false;
+  // A lost terminal acknowledgement leaves this session uncertain even
+  // for a read-only transaction. The owner discards it on failure.
+  terminalAttempted=true;await reader.query('COMMIT');begun=false;
   return {...r,status:'CLOSED_INDEX_RETIREMENT_COMMITTED_SEPARATE_CONNECTION',committedAggregateReceiptFound:true,independentConnectionVerified:true,independentRestrictedActorVerified:false,readbackObservedDbClockUtc,committedBeforePhysicalDeadlineVerified:readbackObservedDbClockUtc<r.physicalNotAfterUtc};
- }finally{if(begun)await reader.query('ROLLBACK');}
+ }finally{if(begun&&!terminalAttempted)await reader.query('ROLLBACK');}
 }

@@ -235,3 +235,5 @@ I385/T382 W186/H186 settlement cursor precision
 I386/T383 W187/H187 primitive POST boundaries
 
 I387/T384 W188/H188 optional PRE read budget
+
+I388/T385 W189/H189 retirement readback uncertainty

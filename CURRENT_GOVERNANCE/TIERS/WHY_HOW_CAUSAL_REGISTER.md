@@ -1386,3 +1386,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W188/H188
 
 **W188 — REPRODUCED with a stalled offline optional reader:** awaiting all optional I/O can exhaust a PRE claim before native custody and publication. **H188:** bound the optional read, abort its child signal on timeout, and retain missingness. The host clock is only a conservative scheduling hint. No production incident is asserted.
+
+### December 19 Pacific — W189/H189
+
+**W189 — REPRODUCED in the offline retirement owner:** a readback checkout failure after COMMIT escaped to the pre-write error handler and could report no deletion. **H189:** handle checkout within the post-commit reconciliation boundary. A lost read-only COMMIT acknowledgement also cannot authorize another command on that session. No production incident is asserted.

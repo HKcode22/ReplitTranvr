@@ -1333,3 +1333,7 @@ Exercise primitive identity and horizon validation in the existing POST and phys
 ### December 19 Pacific — I387/T384
 
 Compare the prior unbounded optional wait with a bounded read using the existing SQL timeout and write guard. The offline regression covers exhausted reserve, slow read, parent STOP and a healthy read. This prospective operational cap changes no signed cutoff or source rights. Previous exact head 788a99545ac5a5273ded3bc4dec1cd6c975c8eb2 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50543006160 .
+
+### December 19 Pacific — I388/T385
+
+Exercise post-commit readback checkout failure and lost terminal acknowledgement in the existing retirement fixtures. Previous exact head 98e00a0595a38885a5b9215d83d7a9c779c8b034 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50548906594 . No production deletion is authorized.

@@ -2555,3 +2555,7 @@ Require primitive POST packet identities and physical target horizons before UUI
 ### December 19 Pacific — I387/T384
 
 Bound optional PRE read-only enrichment by the existing 12-second SQL budget and remaining claim/custody/proof window. Reserve 12 seconds plus the existing 2-second write guard for native custody. Cancel a slow optional read without cancelling the base lane. Actual write admission still uses database clocks and signed proof.
+
+### December 19 Pacific — I388/T385
+
+Preserve unknown retirement outcomes when the independent readback connection cannot be opened after COMMIT. A lost read-only terminal acknowledgement must not trigger a second terminal command. Discard the affected sessions through the existing owner.

@@ -225,8 +225,10 @@ export function createP6EpochRetirementRuntime({verifyMetadata,verifyTrust}){
    const result=await withOwnerSnapshot({writer,trust,verifyMetadata,verifyTrust,args,
     includeInventory:!apply||args.includeOutcomeAttributionInventory===true,apply});
    if(!apply)return result;
-   reader=await readerPool.connect();
    try{
+    // A failed checkout occurs AFTER the retirement COMMIT attempt. It
+    // cannot be reported as a pre-write hold or evidence of no deletion.
+    reader=await readerPool.connect();
     const actual=await readClosedIndexRetirementReceipt(reader,result);
     const status=!actual.committedBeforePhysicalDeadlineVerified?
      "CLOSED_INDEX_RETIREMENT_COMMITTED_LATE_OR_UNVERIFIED":

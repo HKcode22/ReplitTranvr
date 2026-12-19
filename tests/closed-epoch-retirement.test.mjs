@@ -237,3 +237,50 @@ function readDb(receipt,{pid=202,missing=false,claim=1,late=false}={}){const cal
 test('separate owner read-only connection confirms commit but does not claim restricted-actor proof or backup erasure',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt);const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.independentConnectionVerified,true);assert.equal(actual.independentRestrictedActorVerified,false);assert.equal(actual.backupOrPitrVerified,false);assert.equal(actual.committedBeforePhysicalDeadlineVerified,true);assert.equal(r.calls.at(-1),'COMMIT');});
 for(const [name,opts,reason] of [['same backend',{pid:101},'READER_IDENTITY'],['missing receipt',{missing:true},'RECEIPT_MISSING'],['claim gone',{claim:0},'COMMITTED_READBACK']])test(name,async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,opts);await assert.rejects(readClosedIndexRetirementReceipt(r.c,w),new RegExp(reason));assert.equal(r.calls.at(-1),'ROLLBACK');});
 test('late independent readback proves commit but does not certify predeadline completion',async()=>{const w=await retireLockedClosedIndexEpoch(db().c,args,result);const r=readDb(w.receipt,{late:true});const actual=await readClosedIndexRetirementReceipt(r.c,w);assert.equal(actual.committedAggregateReceiptFound,true);assert.equal(actual.committedBeforePhysicalDeadlineVerified,false);});
+test('read-only retirement COMMIT with lost acknowledgement never sends a second terminal command',async()=>{
+ const w=await retireLockedClosedIndexEpoch(db().c,args,result),r=readDb(w.receipt);
+ const query=r.c.query;
+ r.c.query=async(sql,params)=>{
+  const value=await query(sql,params);
+  if(sql==='COMMIT')throw Error('lost terminal acknowledgement');
+  return value;
+ };
+ await assert.rejects(readClosedIndexRetirementReceipt(r.c,w),/lost terminal acknowledgement/);
+ assert.equal(r.calls.at(-1),'COMMIT');
+ assert.equal(r.calls.filter(x=>x==='ROLLBACK').length,0);
+});
+test('a failed readback checkout after retirement COMMIT remains unknown and forbids replay',async()=>{
+ const d=db(),originalQuery=d.c.query,commands=[];
+ const rows=values=>({rowCount:values.length,rows:values});
+ const writer={query:async(sql,params)=>{
+  commands.push(sql);
+  if(sql.startsWith('BEGIN')||sql==='COMMIT'||sql==='ROLLBACK'||sql.startsWith('SET LOCAL')||sql.startsWith('LOCK TABLE'))return rows([]);
+  if(sql.startsWith('SELECT current_database() AS db'))return rows([{db:'neondb',actor:'neondb_owner',login:'neondb_owner',ver:160000,ro:'off',replica:false,super:false,login_enabled:true,now:new Date(now)}]);
+  if(sql.startsWith('SELECT count(*)::int AS n FROM pg_class'))return rows([{n:3}]);
+  if(sql.startsWith('SELECT count(*)::int AS n FROM pg_constraint'))return rows([{n:4}]);
+  if(sql.includes('pg_try_advisory_xact_lock'))return rows([{locked:true}]);
+  if(sql.startsWith('SELECT manifest_sha256 FROM'))return rows([{manifest_sha256:manifest}]);
+  if(sql.startsWith('SELECT EXISTS'))return rows([{stopped:false}]);
+  if(sql.startsWith('SELECT run_day_index FROM'))return rows([{run_day_index:5}]);
+  if(sql.startsWith('SELECT run_day_index,revision'))return rows([{review_wire_bytes:Buffer.from('{}'),review_wire_sha256:'a'.repeat(64)}]);
+  if(sql.startsWith('SELECT clock_timestamp() AS now'))return rows([{now:new Date(now)}]);
+  if(sql.includes('AS private_packets'))return rows([{private_packets:3,foreign_packets:0,due_packets:0,retained_packets:3}]);
+  if(sql.startsWith('WITH task_scope'))return rows([{source_windows_after_closure:0,target_nonterminal_pre:0,unattributed_nonterminal_pre:0,target_quarantined_pre:0,unattributed_quarantined_pre:0,study_outcome_windows_after_closure:0,target_source_reservations:3,target_source_bound_reservations:3,target_source_unbound_reservations:0,target_source_ledger_drift:0,study_outcome_reservations:0}]);
+  return originalQuery(sql,params);
+ },release:discard=>assert.equal(discard,true)};
+ const trust={independentStudyTrustPinsApproved:true,manifestSha256:manifest,calendarSha256:'6'.repeat(64),
+  releaseSha256:'7'.repeat(64),rightsSha256:'8'.repeat(64),dayReviewerPublicKeyPem:pem,dayReviewerFingerprintSha256:'a'.repeat(64),
+  expectedReaderSessionLogin:'fixture',reviewedCodeSha:'c'.repeat(40)};
+ const runtime=createP6EpochRetirementRuntime({verifyMetadata:()=>({...result,minimumCleanupMarginSeconds:1}),verifyTrust:()=>trust});
+ const input={...args,writerPool:{connect:async()=>writer},readerPool:{connect:async()=>{throw Error('checkout unavailable')}},
+  trust,retirementWire:{review:plan,signatureBase64:''},
+  retirementPins:{...args.retirementPins,expectedRunDayIndex:5,expectedManifestSha256:manifest,
+   expectedCalendarSha256:trust.calendarSha256,expectedReleaseSha256:trust.releaseSha256,expectedRightsSha256:trust.rightsSha256},
+  revisions:[{pins:trust,publicKeyPem:pem,wire:{review:{},signatureBase64:''}}]};
+ const out=await runtime.apply(input);
+ assert(commands.includes('COMMIT'),JSON.stringify(out));
+ assert.equal(out.status,'EPOCH_RETIREMENT_COMMIT_OR_READBACK_UNKNOWN_NO_REPLAY');
+ assert.equal(out.databaseWritesPossible,true);
+ assert.equal(commands.filter(x=>x==='COMMIT').length,1);
+ assert.equal(commands.filter(x=>x==='ROLLBACK').length,0);
+});
