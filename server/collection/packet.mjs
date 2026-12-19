@@ -274,9 +274,21 @@ async function retainedFragmentClock(c,expectedLogin,expiry){
 export async function readRetainedCanonicalPreBatch({reader,expectedLogin,policy,references,assertCommissioned,signal}){
  need(policies.has(policy)&&typeof reader?.connect==="function"&&typeof expectedLogin==="string"&&/^phase7_[a-z0-9_]{6,60}$/.test(expectedLogin)&&expectedLogin!=="phase7_pre_reader_prod20261120"&&typeof assertCommissioned==="function"&&typeof signal?.aborted==="boolean"&&Array.isArray(references)&&references.length<=96,"RETAINED_FRAGMENT_SCOPE");
  const refs=new Map(),conflicts=new Set();let rejected=0;
- for(const input of references){
-  if(!validRetainedReference(input)){rejected++;continue;}
-  const ref=structuredClone(input);
+ for(let index=0;index<references.length;index++){
+  let ref=null;
+  try{
+   const slot=Object.getOwnPropertyDescriptor(references,String(index));
+   const input=slot?.enumerable&&Object.hasOwn(slot,"value")?slot.value:null;
+   if(input&&[Object.prototype,null].includes(Object.getPrototypeOf(input))){
+    const keys=["rowId","groupId","packetSha256","horizon"];
+    const ds=Object.getOwnPropertyDescriptors(input);
+    if(Reflect.ownKeys(ds).length===keys.length&&keys.every(k=>ds[k]?.enumerable&&Object.hasOwn(ds[k],"value"))){
+     const captured=Object.fromEntries(keys.map(k=>[k,ds[k].value]));
+     if(validRetainedReference(captured))ref=Object.freeze(captured);
+    }
+   }
+  }catch{/* untrusted optional reference cannot cancel valid peers */}
+  if(!ref){rejected++;continue;}
   if(conflicts.has(ref.rowId)){rejected++;continue;}
   const prior=refs.get(ref.rowId);
   if(prior){
