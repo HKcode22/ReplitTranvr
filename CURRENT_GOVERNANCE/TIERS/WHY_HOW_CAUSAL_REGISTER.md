@@ -1362,3 +1362,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W182/H182
 
 **W182 — REPRODUCED in offline signed-day fixtures:** a failed packet hydration left the same-day shard cursor unchanged after the day-level recovery. **H182:** retain the privately selected shard index solely as a read cursor on a noncancelled PRE execution failure; preserve the hold and rotate independent shards. No production incident or new authority is asserted.
+
+### December 19 Pacific — W183/H183
+
+**W183 — REPRODUCED by the offline selector control flow:** a wholly malformed first signed settlement page raised before advancing the read cursor, preventing later independent approvals from being selected. **H183:** advance the read-only cursor with explicit unverified accounting. Do not authorize a marker or write for the malformed page. No production incident is asserted.

@@ -2531,3 +2531,7 @@ Rotate the PRE execution day cursor after a failed restricted roster read, retai
 ### December 19 Pacific — I381/T378
 
 Rotate only the read-selection cursor after a selected PRE shard cannot be hydrated. Retain the unavailable day and held shard; independently eligible same-day shards can proceed, and the failed shard is revisited on a later read. Exercise both later and T24 signed registries. No claim or publication is retried.
+
+### December 19 Pacific — I382/T379
+
+Advance the read-only detached settlement scan past a malformed signed page while reporting its unverified count. Independent later approvals can proceed; the malformed page is revisited on rotation. No marker or write is attempted for that page. Add an authentic disposable PostgreSQL regression.

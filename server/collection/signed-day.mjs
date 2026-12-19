@@ -1638,13 +1638,12 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     const page=await scan(limit),excluded=new Set(excludePacketIds),rows=page.rows.filter(v=>!excluded.has(v.ref.reference.groupId));
     need(await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");
     if(!rows.length){
-     // Bad signed rows are not proof of an empty page. The next ordinary
-     // scan may read them after owner-side repair; no marker is claimed.
-     need(page.invalidRows===0,"DETACHED_SETTLEMENT_UNVERIFIED_PAGE");
+     // A malformed immutable peer is not an empty population. Advance
+     // only the read cursor so independent approvals on later pages can
+     // proceed; retain the unverified count and revisit on the next scan.
+     // No marker or writer is invoked for the rejected page.
      page.advance();
-     // Preserve expiry at the final clock as unverified missingness. The
-     // existing settlement receiver recognizes this non-enumerable count.
-     return Object.defineProperty([],"unverified",{value:page.expiredRows,enumerable:false});
+     return Object.defineProperty([],"unverified",{value:page.invalidRows+page.expiredRows,enumerable:false});
     }
     const batch=await readRetainedCanonicalPreBatch({reader:fragmentReader,expectedLogin:fragmentReaderLogin,policy:packetPolicy,references:rows.map(x=>x.ref.reference),assertCommissioned,signal});
     need(batch.status!=="RETAINED_FRAGMENT_HOLD"&&await admitted(callerSignal),"DETACHED_SETTLEMENT_SELECTION_HELD");

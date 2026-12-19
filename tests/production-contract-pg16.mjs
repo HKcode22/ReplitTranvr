@@ -1229,6 +1229,18 @@ try{
  assert.equal(checkedSettlementPage[0].approvalSha256,actualApproval.approvalSha256);
  assert.equal(Object.hasOwn(JSON.parse(JSON.stringify(checkedSettlementPage)),"unverified"),false);
  await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[malformedSettlementArchivePath]);
+ // A malformed first page must not permanently starve the next immutable
+ // approval. Only the read cursor advances; neither page claims a marker.
+ const firstBadPath=settlementPrefix+"0".repeat(48)+".json";
+ assert.notEqual(firstBadPath,existingSettlementRow.logical_path);
+ await q("INSERT INTO phase6_private.frozen_native_packet_v39 (logical_path,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes) SELECT $1,kind,run_day_index,shard_index,reviewed_code_sha,manifest_sha256,rights_sha256,content_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,payload_bytes,review_wire_bytes FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$2",[firstBadPath,existingSettlementRow.logical_path]);
+ const rotating=createProductionDetachedSettlementSelector({...selectorConfig,mode:"RECONCILE_ONLY"});
+ const smallPage={...args,limit:1};
+ const badFirst=await rotating(smallPage);assert.equal(badFirst.length,0);assert.equal(badFirst.unverified,1);
+ const goodNext=await rotating(smallPage);assert.equal(goodNext.length,1);assert.equal(goodNext[0].approvalSha256,actualApproval.approvalSha256);
+ const badAgain=await rotating(smallPage);assert.equal(badAgain.length,0);assert.equal(badAgain.unverified,1);
+ await q("DELETE FROM phase6_private.frozen_native_packet_v39 WHERE logical_path=$1",[firstBadPath]);
+ console.log("UV022_AUTHENTIC_INVALID_SETTLEMENT_PAGE_ROTATION_NO_WRITE_PASS");
  assert.equal(await n("SELECT count(*) FROM phase7_private.derived_release_bundle_v39"),beforeBundles);
  console.log("UV022_AUTHENTIC_MIXED_SIGNED_POST_APPROVAL_SELECTION_PRESERVES_UNVERIFIED_PASS");
  // A successful approval page followed by a transient fragment-reader

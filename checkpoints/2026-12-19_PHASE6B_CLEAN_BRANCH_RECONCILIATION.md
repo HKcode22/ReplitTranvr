@@ -307,3 +307,16 @@ all four jobs in [run 50512155221](https://github.com/HKcode22/ReplitTranvr/acti
 Focused signed-day tests exercise both paths. The successor requires its
 own exact-head CI. Real protected commissioning and scientific evidence
 remain unverified.
+
+## December 19 Pacific — independent settlement page rotation (I382/T379)
+
+A wholly malformed signed POST approval page now reports its unverified
+count and advances only its read cursor. A later valid approval can be
+selected and the malformed page revisited. No write or attempt marker is
+authorized by the rejected page. The disposable PostgreSQL fixture covers
+the invalid, valid and revisited pages.
+
+The preceding exact head `1699c259decac15b3c422df5c948147759a8ac94` passed
+all four jobs in [run 50519003108](https://github.com/HKcode22/ReplitTranvr/actions/runs/50519003108).
+The successor requires its own exact-head CI. No live commissioning or
+scientific acceptance is asserted.
