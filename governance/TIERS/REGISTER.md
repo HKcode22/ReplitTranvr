@@ -156,8 +156,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 |---|---|---|---|
 | C001 | VERIFIED | Anonymous research demo and HTTP inference path; visual/customer usability not verified; no live notices. | I001 T001 |
 | C002 | VERIFIED | Historical 34-month acquisition + shared sampled cleaning executable; population QA is separate open risk. | I002 F006 |
-| C003 | IN_PROGRESS | Composite ML research: reference trained; challengers evaluated; candidate serving and fresh acceptance outstanding. | I003 I006 T003 T007 |
-| C004 | VERIFIED | Separate historical cancellation and severity fit/eval completed; no live forecast or calibrated decision policy. | I004 T004 |
+| C003 | IN_PROGRESS | Composite baseline and challengers evaluated; newly implemented 6-head 3-family schedule-only logistic training/score pipeline passed offline 50467788668; real Jan-Apr BTS training run 50467857323 in progress; no promotion or fresh acceptance. | I003 I006 T003 T007 |
+| C004 | VERIFIED | Original real cancellation/HGB severity experiment 50272965698 completed; additional 6-head portable Node research implementation passed offline tests, bounded real-data fit pending. No live forecast. | I004 T004 |
 | C005 | IN_PROGRESS | Time-safe weather/aircraft feature feasibility and prospective source receipt integration. | I007 T005 |
 | C006 | BLOCKED | Live itinerary/waiver/fare/policy evidence; no provider or customer authorization. | F008 |
 | C007 | OPEN | Advisor workflow value and comparative proof, beyond anonymous demo. | F009 T006 |

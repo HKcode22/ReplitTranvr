@@ -50,3 +50,6 @@ Exactly three prediction output families: cancellation, operated-delay severity/
 
 ## Current seven-day prospective minimum implementation
 A small local research journal records actual system-clock observation times for manually provided anonymous flight schedules. It marks near-T−24/T−6/T−90 windows using bounded tolerances without promoting them as genuine airline/source receipts, proven assignment or predictive features. [Executable capture contract](../docs/PROSPECTIVE_HORIZON_CAPTURE.md). This is not a replacement for independently qualified T−6 forecast inputs or POST outcome labels.
+
+## Backend-only actual model development checkpoint
+An isolated Node CPU training implementation now fits and compares six schedule-only classifiers spanning exactly our three required target families. Each target excludes unknown/inapplicable rows rather than imputing zeros; holdout April 2024 remains sealed, while March is explicitly development. This is separate from the older full-34-month CatBoost/LightGBM comparisons and from the historical logistic artifact currently served by the website. [Implementation and empirical run](../docs/FAMILY_MODEL_RESEARCH.md). The smaller four-month run is scientific engineering evidence, not proof of an accurate operational T-6 model, so all prospective as-of data requirements stay OPEN.

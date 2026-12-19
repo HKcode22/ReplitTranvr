@@ -29,3 +29,8 @@ No package installation, API key, private mailbox or production DB is required. 
 
 ## Release blockers
 A future customer trial still needs original pre-issue T−24/T−6/T−90 source receipts, operating flight identity, authorized data rights, verified same-leg physical departure outcomes, independent unexposed evaluation and calibrated behavior under actual advisor review costs. models/REGISTRY.json and the website's verified historical reference remain unchanged. This new experiment must NOT be mislabeled a live prediction.
+
+## Exact initial CI repair and source experiment receipts
+- Schedule-only training fixture initially failed in [50467578201](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467578201) because the unknown-route test used inconsistent origin/destination; repaired and [50467626055](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467626055) passed.
+- Node offline scored-model fixture initially expected an unsupported route to throw rather than correctly abstain; [50467750398](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467750398) showed that failure, corrected with [50467788668](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467788668) PASS.
+- [Real official 2024 Jan-Apr bounded training CI 50467857323](https://github.com/HKcode22/ReplitTranvr/actions/runs/50467857323) is running on the separate GitHub runner; no numerical training result is yet attributed to it in this checkpoint.
