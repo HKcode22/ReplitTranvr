@@ -69,10 +69,28 @@ test("F017/F026/F042: a genuine HTTP 204 never fabricates a PRE fragment, derive
 });
 test("F026/F048: an uncertain PRE write halts synthetic conditional chain with no POST mutation",async()=>{
  const p=ports();p.pre.commitReviewedPreOnce=async()=>{p.calls.preWrite++;throw Error("uncertain write")};
+ // A lost ACK alone is not evidence of a missing PRE: explicitly simulate
+ // unavailable independent custody. A verified exact readback legitimately
+ // recovers the original write without replay and may continue.
+ p.pre.readIndependentPre=async()=>{p.calls.preRead++;throw Error("independent custody unavailable")};
  const {source,pre,post}=await runSyntheticChain(p);
  assert.equal(source.originalVerified,true);
  assert.equal(pre.verified,false);
  assert.equal(pre.status,"PRE_COMMIT_UNKNOWN_NO_REPLAY");
  assert.equal(post,null);
  assert.equal(p.calls.preWrite,1);assert.equal(p.calls.postWrite,0);
+});
+
+test("F026/F048/W065: a committed PRE with lost ACK but independently verified exact packet continues without duplicate PRE write",async()=>{
+ const p=ports();
+ p.pre.commitReviewedPreOnce=async()=>{p.calls.preWrite++;throw Error("lost COMMIT acknowledgement")};
+ const {source,pre,post}=await runSyntheticChain(p);
+ assert.equal(source.originalVerified,true);
+ assert.equal(pre.status,"PRE_FRAGMENT_VERIFIED");
+ assert.equal(pre.commitAcknowledged,false);
+ assert.equal(pre.recoveredAfterUnknownCommit,true);
+ assert.equal(post.status,"CONDITIONAL_OUTCOME_VERIFIED");
+ assert.equal(post.physicalGateOutVerified,false);
+ assert.equal(p.calls.preWrite,1);assert.equal(p.calls.preRead,1);
+ assert.equal(p.calls.postWrite,1);
 });
