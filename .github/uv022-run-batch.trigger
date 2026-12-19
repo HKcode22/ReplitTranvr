@@ -1,3 +1,3 @@
-UV022 Phase 6B I335/T332 signed SOURCE actual verified V0080 prearm and zero paid GET honesty.
-Reject forged pacing-deferred statuses before cursor fairness or further physical dispatch.
-Four independent offline exact-head jobs: Node, full-main overlay, disposable PG16, authentic original-main PG16. No paid collection.
+UV022 Phase6B I336/T333 one SOURCE.tick, up to 3 internally reviewed pages only after fully verified V0080 prearm and zero physical GET.
+Parent per-page paid cap is unchanged and read-only/held/uncertain pages cannot fan out. I335/T332 SOURCE verified prearm guard retained.
+Four exact-head independent Node, complete-main overlay, disposable PostgreSQL16 and authentic original-main PostgreSQL16 checks. No paid GO.
