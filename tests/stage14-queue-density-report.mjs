@@ -55,3 +55,28 @@ export function formatCommittedPreTiming(r){
   "|---:|---:|---:|---:|---:|",
   "| "+keys.map(k=>r[k]).join(" | ")+" |",""].join("\n");
 }
+
+// The existing native Stage14 fixture runs one wave at each lane count.
+// A held transaction has no verified readback or cutoff margin.
+export function formatNativeStage14Lanes(results){
+ if(!Array.isArray(results)||results.length!==lanes.size)throw Error("UV022_NATIVE_LANES_SCOPE");
+ const seen=new Set();
+ const rows=results.map(r=>{
+  if(!r||!lanes.has(r.lanes)||r.attempted!==r.lanes||
+   ![r.verified,r.serializationAborts,r.identityLockAborts].every(x=>Number.isSafeInteger(x)&&x>=0)||
+   r.verified+r.serializationAborts+r.identityLockAborts!==r.attempted||!number(r.elapsedMs))
+   throw Error("UV022_NATIVE_LANES_ROW");
+  const timing=[r.commitReadbackP95Ms,r.commitReadbackP99Ms,r.minimumCutoffMarginMs];
+  if(r.verified===0?timing.some(x=>x!==null):
+   !timing.every(number)||r.commitReadbackP99Ms<r.commitReadbackP95Ms||r.minimumCutoffMarginMs<=0)
+   throw Error("UV022_NATIVE_LANES_ROW");
+  if(seen.has(r.lanes))throw Error("UV022_NATIVE_LANES_DUPLICATE");
+  seen.add(r.lanes);
+  return "| "+[r.lanes,r.attempted,r.verified,r.serializationAborts,r.identityLockAborts,
+   r.elapsedMs,...timing.map(x=>x===null?"—":x)].join(" | ")+" |";
+ });
+ return ["### Native Stage14 overlapping writer lanes","",
+  "Disposable PG16 with synthetic originals. Held writes are never counted as verified. These single-wave fixture timings do not establish production capacity.",
+  "","| Lanes | Attempted | Verified | Serialization aborts | Identity lock aborts | Elapsed ms | Writer and readback p95 ms | Writer and readback p99 ms | Min cutoff margin ms |",
+  "|---:|---:|---:|---:|---:|---:|---:|---:|---:|",...rows,""].join("\n");
+}

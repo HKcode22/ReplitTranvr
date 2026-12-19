@@ -1310,3 +1310,7 @@ A single disposable timing sample does not describe actual bounded worker cutoff
 ### December 19 Pacific — I369/T366
 
 Commit latency alone cannot show when an independent reader sees the exact claim. Measure the separate reader and its pool wait, and keep the synthetic claim benchmark distinct from Stage14 writer and production capacity evidence.
+
+### December 19 Pacific — I370/T367
+
+The native writer probe previously logged its outcome only as JSON. A validated value-only table makes held writes and their timing limits visible to reviewers without exposing source fields.

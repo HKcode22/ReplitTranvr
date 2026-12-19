@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {formatQueueDensitySummary,formatCommittedClaimSummary,formatCommittedPreTiming} from "./stage14-queue-density-report.mjs";
+import {formatQueueDensitySummary,formatCommittedClaimSummary,formatCommittedPreTiming,formatNativeStage14Lanes} from "./stage14-queue-density-report.mjs";
 const rows=()=>["V0087_UNSCOPED","V0092_SIGNED_ROSTER"].flatMap(selection=>
  [50,100,250,500].flatMap(density=>[1,2,4,8,16].map(lanes=>({
   selection,density,lanes,waves:5,samples:lanes*5,
@@ -48,4 +48,20 @@ test("native PRE timing reports separate writer, commit and verified cutoff marg
  assert.ok(!output.includes("private source"));
  for(const patch of [{commitMs:NaN},{readbackCutoffMarginMs:0},{readbackExpiryMarginMs:-1}])
   assert.throws(()=>formatCommittedPreTiming({...timing,...patch}),/PRE_TIMING_REPORT_ROW/);
+});
+
+test("native writer lane report preserves held outcomes and refuses inconsistent totals",()=>{
+ const cells=()=>[1,2,4,8,16].map(lanes=>({lanes,attempted:lanes,verified:lanes,
+  serializationAborts:0,identityLockAborts:0,elapsedMs:10,commitReadbackP95Ms:4,
+  commitReadbackP99Ms:5,minimumCutoffMarginMs:100}));
+ const input=cells();Object.assign(input[0],{verified:0,serializationAborts:1,
+  commitReadbackP95Ms:null,commitReadbackP99Ms:null,minimumCutoffMarginMs:null,raw:"private source"});
+ const output=formatNativeStage14Lanes(input);
+ assert.match(output,/Serialization aborts/);assert.match(output,/\| 1 \| 1 \| 0 \| 1 \|/);
+ assert.ok(!output.includes("private source"));
+ assert.throws(()=>formatNativeStage14Lanes(input.slice(1)),/NATIVE_LANES_SCOPE/);
+ const invalid=cells();invalid[0].verified=0;
+ assert.throws(()=>formatNativeStage14Lanes(invalid),/NATIVE_LANES_ROW/);
+ const duplicate=cells();duplicate[1]=duplicate[0];
+ assert.throws(()=>formatNativeStage14Lanes(duplicate),/NATIVE_LANES_DUPLICATE/);
 });

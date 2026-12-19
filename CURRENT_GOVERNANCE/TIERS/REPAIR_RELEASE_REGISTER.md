@@ -1275,3 +1275,7 @@ Verify I368/T365 using native disposable PostgreSQL readback and bounded per-hor
 ### December 19 Pacific — W170/H170
 
 Run 50481958259 passed all four jobs at f3ee681b. Verify I369/T366 on the successor in the four offline jobs. The disposable readback is not evidence of production capacity or authorization.
+
+### December 19 Pacific — W171/H171
+
+Verify I370/T367 in the existing native PG16 complete-main lane probe and local report regressions. Run 50482419684 covers the prior claim-readback candidate. No production capacity is certified.

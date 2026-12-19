@@ -231,3 +231,7 @@ I368/T365 reports minimum postcommit readback margins against the immutable cuto
 ## Disposable signed-roster independent claim readback
 
 Run [50481958259](https://github.com/HKcode22/ReplitTranvr/actions/runs/50481958259) passed all four jobs at f3ee681be539f4014486e2b573cacdea1a6d9e24. I369/T366 adds an independent read-only postcommit check of exact claim state, owner and packet pin to the existing disposable PG16 lane probe. It reports readback p95/p99 and minimum database-clock cutoff margin separately from commit latency. The fixture includes reader pool wait. This is not a full concurrent Stage14 writer benchmark or production capacity evidence. Successor hosted verification remains required.
+
+## Native Stage14 writer lane report
+
+I370/T367 adds a bounded CI summary for the existing native Stage14 concurrent writer probe. It reconciles attempted, verified, serialization-aborted and identity-lock-aborted counts and leaves timing unknown for a lane with no verified writes. The fixture is synthetic and does not certify production capacity. The previous claim probe is verified on its own exact head separately.

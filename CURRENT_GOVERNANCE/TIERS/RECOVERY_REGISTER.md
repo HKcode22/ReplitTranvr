@@ -2481,3 +2481,7 @@ Report the minimum remaining cutoff and source-expiry margins from the independe
 ### December 19 Pacific — I369/T366
 
 Measure independent postcommit readback latency and database-clock cutoff margins for each disposable signed-roster claim lane. Verify claim state, owner and packet identity through a separate read-only pool.
+
+### December 19 Pacific — I370/T367
+
+Render native Stage14 writer lane outcomes in the existing disposable complete-main CI summary. Preserve verified, serialization-aborted and identity-lock-aborted counts with bounded timing fields.

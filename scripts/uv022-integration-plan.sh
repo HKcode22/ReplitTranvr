@@ -724,6 +724,15 @@ replace(' // Preserve the four original cases. T161 adds an actual restricted Da
   expect(verifiedTotal).toBeGreaterThan(0);
   expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
   expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+  // The report helper is copied alongside this existing native test in the
+  // disposable complete-main overlay. Keep raw source fields out of CI.
+  const reportUrl=new URL("./stage14-queue-density-report.mjs",import.meta.url).href;
+  const {formatNativeStage14Lanes}=await import(/* @vite-ignore */ reportUrl);
+  const summary=formatNativeStage14Lanes(results);
+  if(process.env.GITHUB_STEP_SUMMARY){
+   const {appendFileSync}=await import("node:fs");
+   appendFileSync(process.env.GITHUB_STEP_SUMMARY,summary);
+  }
   console.log("UV022_REAL_STAGE14_LANE_PROBE "+JSON.stringify({syntheticOriginal:true,productionCapacityApproved:false,attempted:31,verified:verifiedTotal,held:abortedTotal,results}));
   // One original FIDS query, 31 NEW operating-flight identities. The
   // alternate reviewed scheduler uses one admitted flight from this
