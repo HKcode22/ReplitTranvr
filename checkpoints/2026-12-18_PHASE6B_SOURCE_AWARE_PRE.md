@@ -7,3 +7,7 @@
 **Tests:** Independent origin tasks begin together even if interleaved with siblings; same-origin writes never overlap; one unknown original PRE does not replay or cancel independently eligible peers.
 
 **Limit:** This is an in-process scheduling optimization. Another GitHub job may process the same FIDS source; the native original application overlay still needs reviewed connection and cross-job load/cutoff verification. There is no production capacity authorization, source rights grant or physical-label qualification. Continue [26-workstream master audit](2026-12-18_PHASE6B_REMAINING_WORK.md), original [Phase 5B](../CURRENT_GOVERNANCE/PHASE_5B.md), [Phase 6B](../CURRENT_GOVERNANCE/PHASE_6B.md), [C+D](../CURRENT_GOVERNANCE/C_PLUS_D_ARCHITECTURE.md), Amendment E and Packet A/B. Exact-head CI pending.
+
+## Real Stage14 comparison added to exact staged main
+
+The same `--connect-stage14-lane-probe` overlays the original native test with 63 independently addressable synthetic source members. First 31 are the previously measured direct concurrent waves; a further 31 independently registered operating-flight IDs are processed one at a time using unchanged native Stage14 SERIALIZABLE SQL, existing V0087 claim+ACK and Packet B writer/readback. The test asserts 31 real SQL-acknowledged, distinct preserved PRE and 31 correct Packet B links; reports p95/p99 and actual held count. Confirmed rollback is **not** silently retried. This is a causal fixture comparison, not authorized production scheduler selection. Pending hosted CI.
