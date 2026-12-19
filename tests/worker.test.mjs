@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes,runLaneLoop} from "../server/collection/worker.mjs";
+import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 const signal=()=>new AbortController().signal;
 function port(ids,states={}){
  const requested=[],reserved=[];
@@ -111,7 +112,7 @@ test("S005/S019/S040: one supervisor starts independent lanes; uncertain SOURCE 
  const c=new AbortController(),seen=[],reports=[];let sourceCalls=0,retentionCalls=0;
  const result=await runCollectorLanes({signal:c.signal,wait:async()=>{},lanes:{
   SOURCE:{intervalMs:1000,tick:async()=>{sourceCalls++;seen.push("source");return {status:"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"}}},
-  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return {status:retentionCalls===1?"RETENTION_REMAINS":"NO_DUE_WORK",removed:retentionCalls===1?32:0,dueCount:retentionCalls===1?2:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}}},
+  PRIMARY_RETENTION:{intervalMs:1000,tick:async()=>{retentionCalls++;seen.push("retention");return retentionCalls===1?{status:"RETENTION_REMAINS",removed:32,dueCount:2,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false}:verifiedPrimaryIdle()}},
   WEATHER:{intervalMs:1000,tick:async()=>{throw Error("optional source unavailable")}}
  },report:async(name,result)=>{reports.push([name,result.status]);if(name==="PRIMARY_RETENTION"&&retentionCalls===2)c.abort();throw Error("optional diagnostic rejection")}});
  assert.equal(sourceCalls,1);assert.equal(retentionCalls,2);
@@ -561,7 +562,7 @@ test("S040: clean primary readback enables private expiry only after the primary
   lanes:{
    PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{primaryTicks++;
     if(primaryTicks===1){await primaryGate;seen.push("primary");}
-    return full
+    return verifiedPrimaryIdle()
    }},
    PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateCalls++;seen.push("private");markPrivateStarted();return full}},
    PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
@@ -593,7 +594,7 @@ test("S040/C009: equal-cadence private expiry waits for one independently verifi
    }},
    PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{
     primary++;await new Promise(resolve=>setImmediate(resolve));
-    primaryFinished=true;return clean;
+    primaryFinished=true;return verifiedPrimaryIdle();
    }}
   },
   wait:async()=>{await new Promise(resolve=>setImmediate(resolve))},
@@ -638,7 +639,7 @@ test("S040: continuous primary and private expiry cannot overlap or reuse a prio
  // exercise the real supervisor ordering without timing-dependent sleeps.
  const out=await runCollectorLanes({signal:stop.signal,wait:ms=>ms===10?privateStarted:Promise.resolve(),
   lanes:{
-   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryWrites++;if(privateBusy)overlap=true;return clean}},
+   PRIMARY_RETENTION:{intervalMs:10,tick:async()=>{primaryWrites++;if(privateBusy)overlap=true;return verifiedPrimaryIdle()}},
    PRIVATE_RETENTION:{intervalMs:1,tick:async()=>{privateWrites++;privateBusy=true;markPrivateStarted();await privateGate;privateBusy=false;return clean}}
   },report:(name,r)=>{
    events.push(name+":"+r.status);

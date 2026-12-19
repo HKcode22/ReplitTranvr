@@ -1,3 +1,4 @@
+import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 import {test} from "node:test";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
 import {assembleProductionRuntime} from "../server/collection/runtime.mjs";
@@ -135,12 +136,14 @@ test("S018/F017/F048: only independently acknowledged SOURCE 204 can suppress de
   null
  ])assert.equal(isAcknowledgedSourceNoContent(x),false);
 });
-test("F015/S040: private deletion follows verified clean primary, not parallel/unknown primary",()=>{
+test("F015/S040: private deletion follows verified clean primary, not parallel/unknown primary",async()=>{
  const clean={status:"NO_DUE_WORK",dueCount:0,invalid:0,deletionStopUnresolved:false,hardOverdue:0,foreignHardOverdue:0};
- assert.equal(privateRetentionAfterVerifiedPrimary(clean),true);
+ assert.equal(privateRetentionAfterVerifiedPrimary(clean),false);
+ const verified=await verifiedPrimaryIdle();assert.equal(privateRetentionAfterVerifiedPrimary(verified),true);
+ assert.equal(privateRetentionAfterVerifiedPrimary({...verified}),false);
  // Historical late cleanup remains an incident, not a permanent new
  // blocker to a separately scoped lawful private due-only deletion.
- assert.equal(privateRetentionAfterVerifiedPrimary({...clean,initialHardOverdue:4,deadlineEvidenceHold:true}),true);
+ assert.equal(privateRetentionAfterVerifiedPrimary({...clean,initialHardOverdue:4,deadlineEvidenceHold:true}),false);
  for(const bad of [
   null,{...clean,status:"RETENTION_STATUS_UNAVAILABLE"},
   {...clean,status:"RETENTION_REMAINS",dueCount:1,removed:8,batches:8},

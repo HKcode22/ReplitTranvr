@@ -2515,3 +2515,7 @@ Make the shared PostgreSQL source-fence result describe callback contention, not
 ### December 19 Pacific — I377/T374
 
 Exercise partial multi-source PostgreSQL fence acquisition under contention and STOP. Verify the first lock is released while the second source remains held, and bound fixture queries and entry waits.
+
+### December 19 Pacific — I378/T375
+
+Require a process-local verified primary idle receipt before private expiry, as already required for bounded backlog continuation. Exercise copied and fabricated receipts and preserve independent lane execution. An unverified idle result holds without replay.

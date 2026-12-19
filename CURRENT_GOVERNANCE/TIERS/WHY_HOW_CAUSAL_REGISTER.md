@@ -1342,3 +1342,11 @@ I374 verified the PostgreSQL fence with the native writer, but acquired it befor
 ### December 19 Pacific — I377/T374
 
 A failed source-fence checkout could leave the PG16 fixture waiting for a callback-entry signal indefinitely. Race the signal against holder completion and settle holders before closing the pool. Check partial-lock cleanup on both contention and STOP.
+
+### December 19 Pacific — W179/H179
+
+**W179 — REPRODUCED in the offline code contract only:** a caller-supplied idle primary census could admit private expiry. **H179:** require the identity of the frozen result produced by the commissioned primary retention actor after exact inventory validation. A copy cannot confer deletion authority. No production incident is inferred.
+
+### December 19 Pacific — I378/T375
+
+Check the same proof in the recurring worker and one-wake paths, including refusal of fabricated and copied results. Private expiry retains its own independent authorization and STOP checks.

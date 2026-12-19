@@ -1,3 +1,4 @@
+import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -150,7 +151,7 @@ test("S019/S040: commissioning evidence survives later healthy ticks without blo
   PRIMARY_RETENTION:{intervalMs:100,tick:async()=>{
    checked++;
    if(checked===1)return {status:"EXPIRY_COMMISSIONING_UNAVAILABLE"};
-   return {status:"NO_DUE_WORK",removed:0,dueCount:0,hardOverdue:0,foreignHardOverdue:0,invalid:0,deletionStopUnresolved:false};
+   return verifiedPrimaryIdle();
   }},
   PRE_REVIEW:{intervalMs:100,tick:async()=>({status:"NO_DUE_WORK"})}
  },report:(name,result)=>{

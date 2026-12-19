@@ -6,7 +6,7 @@ import {collectOriginalOnce,validSourceOpportunityId} from "./source.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
-import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
+import {hasVerifiedPrimaryBoundedBacklog,hasVerifiedPrimaryIdle} from "./production.mjs";
 const positive=n=>Number.isSafeInteger(n)&&n>0;
 // A successful sibling must not conceal an uncertain irreversible PRE,
 // SOURCE, POST or publisher attempt inside an aggregate PARTIAL result.
@@ -52,10 +52,7 @@ export const validWorkerStatus=x=>typeof x==="string"&&/^[A-Z][A-Z0-9_]{0,95}$/.
 // An absent, contradictory or incomplete census never authorizes private
 // deletion. The private role still verifies its own STOP, rights and expiry.
 export function privateRetentionAfterVerifiedPrimary(primary){
- return hasVerifiedPrimaryBoundedBacklog(primary)||
-  (primary?.status==="NO_DUE_WORK"&&primary.dueCount===0&&
-   primary.invalid===0&&primary.deletionStopUnresolved===false&&
-   primary.hardOverdue===0&&primary.foreignHardOverdue===0);
+ return hasVerifiedPrimaryBoundedBacklog(primary)||hasVerifiedPrimaryIdle(primary);
 }
 const scope=(x,lane)=>x?.lane===lane;
 const validStatus=(x,lane)=>scope(x,lane)&&nonnegative(x.dueCount)&&nonnegative(x.hardOverdue)&&x.hardOverdue<=x.dueCount;
@@ -511,7 +508,7 @@ export async function runCollectorLanes({lanes,signal,report=()=>{},wait=(ms,sig
      // Hold this lane; never repeat a possibly completed deletion sweep.
      let allowed=false;
      allowed=view.status!=="LANE_RESULT_INVALID_NO_REPLAY"&&
-      (hasVerifiedPrimaryBoundedBacklog(result)||privateRetentionAfterVerifiedPrimary(view)===true);
+      privateRetentionAfterVerifiedPrimary(result)===true;
      if(view.status==="NO_DUE_WORK"&&!allowed){
       latestPrimary=null;
       return {...view,status:"PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"};

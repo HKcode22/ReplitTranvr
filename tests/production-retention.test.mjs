@@ -199,3 +199,17 @@ test("F015/F048/S040: incomplete primary backlog accounting cannot admit private
   assert.equal(r.status,"RETENTION_REMAINS");assert.equal(privateRetentionAfterVerifiedPrimary(r),false,JSON.stringify(config));
  }
 });
+
+test("S040: a copied or fabricated clean primary census cannot authorize private expiry",async()=>{
+ const f=fixture("primary",{due:0,hard:0}),r=await tick("primary",f,8)();
+ assert.equal(r.status,"NO_DUE_WORK");assert.equal(privateRetentionAfterVerifiedPrimary(r),true);
+ assert.equal(privateRetentionAfterVerifiedPrimary({...r}),false);
+ const stop=new AbortController(),events=[];let privateCalls=0;
+ await runCollectorLanes({signal:stop.signal,wait:async()=>new Promise(resolve=>setImmediate(resolve)),
+  lanes:{PRIMARY_RETENTION:{intervalMs:10,tick:async()=>({...r})},
+   PRIVATE_RETENTION:{intervalMs:10,tick:async()=>{privateCalls++;return {status:"NO_DUE_WORK"}}}},
+  report:(name,v)=>{events.push([name,v.status]);if(name==="PRIVATE_RETENTION")stop.abort()}
+ });
+ assert.equal(privateCalls,0);
+ assert.ok(events.some(([n,s])=>n==="PRIMARY_RETENTION"&&s==="PRIMARY_RETENTION_CENSUS_UNVERIFIED_NO_REPLAY"));
+});

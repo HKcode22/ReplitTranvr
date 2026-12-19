@@ -1,3 +1,4 @@
+import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
@@ -9,7 +10,7 @@ const retention=(overrides={})=>({status:"NO_DUE_WORK",dueCount:0,hardOverdue:0,
 
 test("F015/S040: one wake enforces primary-before-private deletion and preserves independent PRE",async()=>{
  const called=[],r=await runOneWakeLanes({signal:signal(),lanes:{
-  PRIMARY_RETENTION:{tick:async()=>{called.push("primary");return retention()}},
+  PRIMARY_RETENTION:{tick:async()=>{called.push("primary");return verifiedPrimaryIdle()}},
   PREPARE:{tick:async()=>{called.push("prepare");return {status:"ENROLLMENT_TICK_COMPLETE",newlyRegistered:3,providerCalls:0}}},
   PRIVATE_RETENTION:{tick:async()=>{assert.ok(called.includes("primary"));called.push("private");return retention()}}
  }});
@@ -303,7 +304,7 @@ test("F048: intentional one-wake abort never hides an explicit unknown custody r
 test("S040: owner cancellation after clean primary receipt does not start private retention",async()=>{
  const stop=new AbortController(),seen=[];
  const r=await runOneWakeLanes({signal:stop.signal,lanes:{
-  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");return retention()}},
+  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");return verifiedPrimaryIdle()}},
   PRIVATE_RETENTION:{tick:async()=>{seen.push("private");throw Error("cancelled private must not run")}}
  },report:v=>{if(v.lane==="PRIMARY_RETENTION")stop.abort()}});
  assert.deepEqual(seen,["primary"]);
@@ -318,7 +319,7 @@ test("S008/S040: clean primary retention permits private cleanup while slow SOUR
  const privateStarted=new Promise(resolve=>{notifyPrivate=resolve});
  const running=runOneWakeLanes({signal:stop.signal,lanes:{
   SOURCE:{tick:async()=>{seen.push("source-start");await sourceGate;seen.push("source-end");return {status:"NO_DUE_WORK"}}},
-  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");return retention()}},
+  PRIMARY_RETENTION:{tick:async()=>{seen.push("primary");return verifiedPrimaryIdle()}},
   PRIVATE_RETENTION:{tick:async()=>{seen.push("private");notifyPrivate();return retention()}}
  }});
  try{
@@ -422,7 +423,7 @@ test("F015/S040: primary-only one wake refuses a structurally incomplete clean r
   assert.equal(out.releaseReady,false);
  }
  const accepted=await runOneWakeLanes({signal:signal(),lanes:{
-  PRIMARY_RETENTION:{tick:async()=>clean}
+  PRIMARY_RETENTION:{tick:async()=>verifiedPrimaryIdle()}
  }});
  assert.equal(accepted.status,"ONE_WAKE_NO_DUE_WORK_NO_GO");
  assert.equal(accepted.scientificAcceptance,false);
@@ -585,12 +586,12 @@ test("F048: shared receipt snapshot drops nested malicious histogram getters aft
 
 test("F015/F048/S040: observational report cannot rewrite primary custody admission after the tick",async()=>{
  for(const initialDue of [0,1]){
-  const original=retention({dueCount:initialDue});let privateCalls=0,preCalls=0;
+  const original=initialDue===0?await verifiedPrimaryIdle():retention({dueCount:initialDue});let privateCalls=0,preCalls=0;
   const out=await runOneWakeLanes({signal:signal(),lanes:{
    PRIMARY_RETENTION:{tick:async()=>original},
    PRIVATE_RETENTION:{tick:async()=>{privateCalls++;return retention()}},
    PRE:{tick:async()=>{preCalls++;return {status:"PRE_TICK_COMPLETE",verified:1}}}
-  },report:result=>{if(result.lane==="PRIMARY_RETENTION"||result.status==="NO_DUE_WORK")original.dueCount=1-initialDue}});
+  },report:result=>{if(result.lane==="PRIMARY_RETENTION"||result.status==="NO_DUE_WORK"){try{original.dueCount=1-initialDue}catch{}}}});
   assert.equal(preCalls,1);assert.equal(privateCalls,initialDue===0?1:0);
   assert.equal(out.lanes.PRIMARY_RETENTION.dueCount,initialDue);
   if(initialDue===1){assert.equal(out.lanes.PRIVATE_RETENTION.status,"PRIVATE_EXPIRY_SKIPPED_PRIMARY_HOLD");assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED")}

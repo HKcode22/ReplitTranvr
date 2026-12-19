@@ -5,7 +5,6 @@
 import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
 import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
-import {hasVerifiedPrimaryBoundedBacklog} from "./production.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
 
 const need=(v,code)=>{if(!v)throw Error("UV022_WAKE_"+code)};
@@ -51,8 +50,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
    // callback or yielding to another lane. Preserve the production adapter's
    // frozen WeakSet-branded bounded backlog, not a caller-supplied imitation.
    if(name==="PRIMARY_RETENTION"&&captured.status!=="LANE_RESULT_INVALID_NO_REPLAY"){
-    primaryVerified=hasVerifiedPrimaryBoundedBacklog(raw)||
-     privateRetentionAfterVerifiedPrimary(captured)===true;
+    primaryVerified=privateRetentionAfterVerifiedPrimary(raw)===true;
    }
   }
   const projected=summarizeRuntimeResult(name,actual[name]);

@@ -215,3 +215,5 @@ December 19 I375/T372: verify native claim-before-fence ordering and a busy clai
 2026-12-19 exact candidate fc7f9263ce7d48ac118638c75883ed26a2db7303 passed run 50492956166; verify the canonical register and manifest refresh on its exact successor with all four independent offline jobs.
 
 2026-12-19 I377/T374: verify multi-source PostgreSQL fence cleanup on contention and STOP in the existing disposable job.
+
+2026-12-19 I378/T375 verified primary idle custody for existing private retention admission

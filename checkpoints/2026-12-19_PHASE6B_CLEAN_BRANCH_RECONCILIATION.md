@@ -277,3 +277,9 @@ not replace Phase 6B completion.
 ## Multi-source fence cleanup fixture
 
 Exact head `5ac2293d05f15e4cce45b51753fcf3e614280ffe` passed all four jobs in [run 50493402426](https://github.com/HKcode22/ReplitTranvr/actions/runs/50493402426). I377/T374 extends the existing restricted PG16 fixture to verify partial lock release on contention and STOP, with bounded query waits and failure-aware holder cleanup. Exact successor CI remains necessary.
+
+## December 19 Pacific — primary idle custody (I378/T375)
+
+The primary retention actor now brands only its independently read, exact and clean idle inventory. The existing worker and one-wake paths require that process-local proof or the previously verified bounded backlog before private expiry. Copied or fabricated results cannot authorize private deletion. Added regression coverage using a disarmed in-memory reader.
+
+The preceding exact head f54f240af1919a59dde2409c70797a1c4df0c8bb passed all four jobs in [run 50494274104](https://github.com/HKcode22/ReplitTranvr/actions/runs/50494274104). Focused local tests passed. The successor requires exact-head CI. This work establishes no live retention, role, source or scientific commissioning evidence.

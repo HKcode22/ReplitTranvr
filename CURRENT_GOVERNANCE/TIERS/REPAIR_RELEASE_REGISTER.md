@@ -1307,3 +1307,5 @@ Code commit `ddcbf6d665aa65e82f4c3f7970f086926866683f` makes the shared source-f
 ### December 19 Pacific — W178/H178
 
 Run 50493402426 passed all four jobs at 5ac2293d05f15e4cce45b51753fcf3e614280ffe. Verify the bounded multi-source fence fixture in the existing disposable PG16 job. This is offline evidence only.
+
+2026-12-19 I378/T375 and W179/H179: require independently produced process-local primary idle proof before private expiry in both worker owners. Run the four existing offline jobs on the resulting exact branch head. The prior exact head f54f240af1919a59dde2409c70797a1c4df0c8bb passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50494274104 . No live deletion or commissioning is asserted.

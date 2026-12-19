@@ -354,9 +354,15 @@ function receiptMatches(lane,b,r){
 // independently matched tombstones and exact inventory conservation.
 // A status string, external report or copied object cannot authorize
 // private expiry. The evidence stays process-local and carries no raw IDs.
-const verifiedPrimaryBacklogs=new WeakSet();
+const verifiedPrimaryBacklogs=new WeakSet(),verifiedPrimaryIdle=new WeakSet();
 export function hasVerifiedPrimaryBoundedBacklog(result){
  return result!==null&&typeof result==="object"&&verifiedPrimaryBacklogs.has(result);
+}
+// An idle status is also a custody decision. Only the existing primary
+// retention actor's independently read, validated inventory may admit it.
+// Copies and caller-supplied status objects cannot confer deletion authority.
+export function hasVerifiedPrimaryIdle(result){
+ return result!==null&&typeof result==="object"&&verifiedPrimaryIdle.has(result);
 }
 function exactPrimaryInventory(v){
  return count(v.liveOriginals)&&v.liveOriginals>=v.due&&v.unboundLiveOriginals===0&&
@@ -394,6 +400,12 @@ export function createProductionRetentionTick({lane,manifestSha256,writer,reader
   let backlogProof=lane==="primary"&&limit===32&&maxBatches===8&&exactPrimaryInventory(before);
   const report=s=>{
    const result={status:s,removed,batches,dueCount:current.due,hardOverdue:current.hard,foreignHardOverdue:current.foreignHard??0,initialHardOverdue:before.hard,deadlineEvidenceHold,predeadlineUnproven,deletionStopUnresolved:current.deletionStopUnresolved,invalid:current.invalid};
+   if(s==="NO_DUE_WORK"&&lane==="primary"&&current.due===0&&current.hard===0&&
+      result.foreignHardOverdue===0&&current.deletionStopUnresolved===false&&
+      current.invalid===0&&exactPrimaryInventory(current)){
+    verifiedPrimaryIdle.add(result);
+    return Object.freeze(result);
+   }
    if(s==="RETENTION_REMAINS"&&backlogProof&&batches===8&&removed===256&&current.due>0&&
       before.due===removed+current.due&&before.liveOriginals===removed+current.liveOriginals){
     // The backlog remains a reportable incident, not a clean wake.
