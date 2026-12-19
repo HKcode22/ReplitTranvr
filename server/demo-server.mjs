@@ -55,6 +55,7 @@ const server=createServer(async(req,res)=>{
   if(req.method==='GET'&&staticFiles.has(req.url)){
    const x=staticFiles.get(req.url);res.writeHead(200,{...headers,'content-type':x.type});res.end(x.body);return;
   }
+  if(req.method==='GET'&&req.url==='/healthz'){json(res,200,{service:'travnr-independent-pilot',mode:'RESEARCH_ONLY_NO_LIVE_ALERTS',modelVerified:info.verified,anonymousDemo:publicDemo,customerReady:false,providerRequests:false});return;}
   if(req.method==='GET'&&req.url==='/api/decision-lab'){json(res,200,rankReviewCases(CASES,2));return;}
   if(req.method==='GET'&&req.url==='/api/model-info'){
    json(res,200,{...info,requiresToken:!!secret});return;

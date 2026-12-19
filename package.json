@@ -19,6 +19,9 @@
     "paired:example": "node scripts/paired-report.mjs examples/paired-synthetic.json",
     "candidate:example": "bash scripts/download-candidate.sh",
     "booking:example": "node scripts/import-booking-email.mjs examples/itinerary-synthetic.eml",
-    "booking:review": "node server/booking-server.mjs"
+    "booking:review": "node server/booking-server.mjs",
+    "preview:check": "node scripts/check-preview.mjs",
+    "checkpoint": "node scripts/pilot-checkpoint.mjs",
+    "replit:recover": "bash scripts/recover-pilot-workspace.sh"
   }
 }

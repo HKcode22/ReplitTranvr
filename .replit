@@ -1,3 +1,5 @@
+# PILOT ONLY. Do not use this .replit to publish/modify hamza-live or UV022.
+# The Replit Run button must select "Run Replit App", not a legacy tsx workflow.
 run = "npm run demo:public"
 entrypoint = "server/demo-server.mjs"
 
