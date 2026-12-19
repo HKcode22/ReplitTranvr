@@ -54,7 +54,11 @@ jobs:
              a.materialDailyReview[1].captured!==1663||
              a.materialDailyReview[1].missedEvents!==11332||
              a.eachHead.material_60.candidateMinusConstantBrier<=0||
-             a.eachHead.material_60.descriptiveDateBlockInterval[0]<=0)
+             a.eachHead.material_60.descriptiveDateBlockInterval[0]<=0||
+             a.eachHead.material_60.brierSkillVersusJanConstant>=0||
+             !Number.isFinite(a.eachHead.material_60.calibrationInLarge)||
+             a.eachHead.material_60.laterMonthBrierChange<=0||
+             a.materialDailyReview[1].observedCaptureToRandomExpectedRatio<=1)
             throw Error('Exact original BTS scientific model release gate changed');
           console.log('REAL_BTS_SIX_HEAD_SCIENCE_NO_GO_WELL_FOUNDED_PASS');
           NODE

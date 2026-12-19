@@ -10,6 +10,9 @@ const near=(a,b,eps=2e-8)=>finite(a)&&finite(b)&&Math.abs(a-b)<=eps;
 const hex=s=>typeof s==='string'&&/^[0-9a-f]{64}$/.test(s);
 const keys=(obj,expected)=>obj&&typeof obj==='object'&&!Array.isArray(obj)&&
  Object.keys(obj).sort().join(',')===[...expected].sort().join(',');
+function predictedMean(m){
+ return m.reliabilityBins.reduce((s,x)=>s+x.rows*x.predicted,0)/m.rows;
+}
 function safeMetric(m,rows,events,where){
  need(m&&m.rows===rows&&m.positives===events,where+' observation count');
  for(const k of ['brier','logLoss','prevalence','ece'])need(finite(m[k])&&m[k]>=0,where+' '+k);
@@ -17,8 +20,14 @@ function safeMetric(m,rows,events,where){
  for(const k of ['rocAuc','averagePrecision'])
   need(m[k]===null||finite(m[k])&&m[k]>=0&&m[k]<=1,where+' '+k);
  need(Array.isArray(m.reliabilityBins)&&m.reliabilityBins.length>0,where+' calibration');
+ need(m.reliabilityBins.every(x=>Number.isInteger(x.rows)&&x.rows>0&&
+  finite(x.predicted)&&x.predicted>=0&&x.predicted<=1&&
+  finite(x.observed)&&x.observed>=0&&x.observed<=1),
+  where+' invalid reliability-bin score or observed rate');
  need(m.reliabilityBins.reduce((sum,x)=>sum+x.rows,0)===rows,
   where+' reliability denominator');
+ need(near(m.reliabilityBins.reduce((s,x)=>s+x.rows*x.observed,0)/rows,
+  events/rows,2e-7),where+' observed prevalence vs calibration bins');
 }
 export function auditFrozenResearch(original,reference,transfer,{sha256ByHead=null}={}){
  need(original?.status==='AUTHENTIC_BTS_SAME_COHORT_CATBOOST_DEVELOPMENT_ONLY',
@@ -85,6 +94,13 @@ export function auditFrozenResearch(original,reference,transfer,{sha256ByHead=nu
    Number.isInteger(e)&&e>0&&e<n,name+' target eligibility or event count');
   safeMetric(z.mayJune,n,e,name+' candidate');
   safeMetric(z.janOnlyConstant,n,e,name+' Jan-only constant');
+  need(a.catboost&&a.developmentRows===a.catboost.rows&&
+   Number.isInteger(a.catboost.positives)&&a.catboost.positives>0,
+   name+' original March denominator absent');
+  safeMetric(a.catboost,a.developmentRows,a.catboost.positives,name+' March development');
+  need(near(z.marchDevelopmentBrier,a.catboost.brier,2e-9)&&
+   near(z.mayJuneMinusMarchBrier,z.mayJune.brier-a.catboost.brier,2e-9),
+   name+' original March comparison changed');
   const prior=f.trainPositives/f.trainedOn;
   const expectedConstant=e/n*(1-prior)**2+(1-e/n)*prior**2;
   need(prior>0&&prior<1&&near(z.janOnlyConstant.brier,expectedConstant),
@@ -122,6 +138,17 @@ export function auditFrozenResearch(original,reference,transfer,{sha256ByHead=nu
    candidateMinusConstantBrier:delta,betterThanTrainConstant:delta<0,
    auc:z.mayJune.rocAuc,averagePrecision:z.mayJune.averagePrecision,
    expectedCalibrationError:z.mayJune.ece,
+   calibrationInLarge:predictedMean(z.mayJune)-e/n,
+   marchDevelopmentCalibratedPredictionMean:predictedMean(a.catboost),
+   mayJunePredictionMean:predictedMean(z.mayJune),
+   marchDevelopmentEventRate:a.catboost.prevalence,
+   mayJuneEventRate:e/n,
+   eventRateShiftInPercentagePoints:100*(e/n-a.catboost.prevalence),
+   marchDevelopmentBrier:a.catboost.brier,
+   laterMonthBrierChange:z.mayJune.brier-a.catboost.brier,
+   marchDevelopmentECE:a.catboost.ece,
+   laterMonthECEChange:z.mayJune.ece-a.catboost.ece,
+   brierSkillVersusJanConstant:1-z.mayJune.brier/z.janOnlyConstant.brier,
    descriptiveDateBlockInterval:blocks.interval95};
  }
  const mat=headOut.material_60;
@@ -143,7 +170,9 @@ export function auditFrozenResearch(original,reference,transfer,{sha256ByHead=nu
    'incoherent 5/10/20 percent material review accounting');
   reviewOut.push({capacity:b.capacity,reviewed:count,captured:got,
    recall:b.recall,falseReviews:b.falseReviews,missedEvents:b.missedEvents,
-   randomExpectation:b.uniformDailyRandomExpected});
+   randomExpectation:b.uniformDailyRandomExpected,
+   observedCaptureToRandomExpectedRatio:
+    b.uniformDailyRandomExpected>0?got/b.uniformDailyRandomExpected:null});
   lastCaptured=got;lastReviewed=count;
  }
  const beat=FROZEN_HEADS.filter(n=>headOut[n].betterThanTrainConstant);

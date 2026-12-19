@@ -13,7 +13,8 @@ function sample(){
   automaticPromotionAllowed:false,cohort:{train:100,calibration:100,comparison:100,sealed:31},
   sourceSha256:Array.from({length:4},(_,i)=>({sha256:hash(i+1)})),
   sixFamilies:Object.fromEntries(FROZEN_HEADS.map((head,i)=>[head,{
-   modelSha256:hash('a'),trainRows:100,calibrationInterceptShift:.25}]))};
+   modelSha256:hash('a'),trainRows:100,calibrationInterceptShift:.25,
+   developmentRows:n,catboost:structuredClone(x)}]))};
  const reference={cohort:{holdout:{outcomes:'SEALED',rows:31},
    sourceSelectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'},
    featureVariant:'BASELINE_9',
@@ -36,6 +37,7 @@ function sample(){
    frozenModelSha256:hash('a'),febInterceptUnchanged:.25,observedRows:n,events:e,
    mayJune:structuredClone(x),janOnlyConstant:structuredClone(baseline),
    brierGainVsTrainConstant:constant-loss,
+   marchDevelopmentBrier:loss,mayJuneMinusMarchBrier:0,
    byMonth:Object.fromEntries(dates.map(d=>[d,{rows:n/2,positives:e/2,brier:loss}])),
    byCarrier:{AA:{rows:n,positives:e,brier:loss}},
    pairedDateBootstrapVsConstant:{notProspective:true,noPromotion:true,
@@ -59,6 +61,9 @@ test('complete authentic historical evidence is verified but never promotes poor
  assert.equal(g.headsBeatingJanOnlyConstant.length,0);
  assert.equal(g.materialProbabilityLossFailsSimpleReference,true);
  assert.equal(g.materialDailyReview[1].missedEvents,180);
+ assert.ok(g.eachHead.material_60.brierSkillVersusJanConstant<0);
+ assert.ok(Math.abs(g.eachHead.material_60.calibrationInLarge+.02)<1e-10);
+ assert.ok(g.materialDailyReview[1].observedCaptureToRandomExpectedRatio>0);
 });
 test('real evidence cannot be replaced by unsealed or uncalibrated research',()=>{
  for(const mutate of [
@@ -71,6 +76,8 @@ test('real evidence cannot be replaced by unsealed or uncalibrated research',()=
   ({transfer})=>transfer.sixFamilies.material_60.frozenModelSha256=hash('d'),
   ({transfer})=>transfer.sixFamilies.material_60.brierGainVsTrainConstant=100,
   ({transfer})=>transfer.sixFamilies.material_60.mayJune.brier=0.01,
+  ({transfer})=>transfer.sixFamilies.material_60.marchDevelopmentBrier=.001,
+  ({transfer})=>transfer.sixFamilies.material_60.mayJune.reliabilityBins[0].observed=.25,
   ({transfer})=>transfer.sixFamilies.material_60.byMonth['2024-05'].rows=901,
   ({transfer})=>transfer.materialReview[1].captured=100,
   ({transfer})=>transfer.sourceAudit.sourceOutcomeAudit.byServiceMonth['2024-04']={},
