@@ -46,6 +46,17 @@ test("S014/S019 refuses forged or divergent signed original before executing wor
  assert.equal(writes,0);
 });
 
+test("C+D source fence refuses accessor or inherited original identity before a claim",async()=>{
+ let accessed=0,connected=0,writes=0;
+ const accessor=p(1);
+ Object.defineProperty(accessor,"expectedSourcePopulationQueryId",{enumerable:true,get(){accessed++;return id(1)}});
+ const inherited=Object.create(p(1));
+ for(const permit of [accessor,inherited]){
+  await assert.rejects(withPgOriginalSourceFence({connect:async()=>{connected++;throw Error("opened")},permits:[permit],stop:()=>false},async()=>{writes++}),/UNAUTHENTICATED_SOURCE/);
+ }
+ assert.equal(accessed,0);assert.equal(connected,0);assert.equal(writes,0);
+});
+
 test("C+D/S019: a waiting multi-source shard does not reserve an independent free source",async()=>{
  const wave=createOriginalWaveCoordinator(),events=[];
  let openBusy,signalBusy;const busy=new Promise(r=>{openBusy=r}),started=new Promise(r=>{signalBusy=r});

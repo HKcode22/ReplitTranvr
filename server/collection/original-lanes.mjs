@@ -11,15 +11,18 @@ function keysOf(permits){
  if(!Array.isArray(permits)||permits.length<1||permits.length>96)reject();
  const bySource=new Map();
  for(const permit of permits){
-  if(!permit||typeof permit!=="object"||!sha.test(permit.manifestSha256??"")||
-     !uuid.test(permit.expectedSourcePopulationQueryId??"")||
-     !sha.test(permit.expectedSourceResponseSha256??""))reject();
+  if(!permit||typeof permit!=="object")reject();
+  const own=Object.getOwnPropertyDescriptors(permit);
+  const field=name=>own[name]?.enumerable&&Object.hasOwn(own[name],"value")?own[name].value:undefined;
+  const manifest=field("manifestSha256"),source=field("expectedSourcePopulationQueryId"),response=field("expectedSourceResponseSha256");
+  if(typeof manifest!=="string"||!sha.test(manifest)||typeof source!=="string"||!uuid.test(source)||
+     typeof response!=="string"||!sha.test(response))reject();
   // Same physical SOURCE identity with different original hashes is
   // unsafe, not permission to run the two apparent sources in parallel.
-  const key=permit.manifestSha256+"|"+permit.expectedSourcePopulationQueryId.toLowerCase();
+  const key=manifest+"|"+source.toLowerCase();
   const prev=bySource.get(key);
-  if(prev!==undefined&&prev!==permit.expectedSourceResponseSha256)reject();
-  bySource.set(key,permit.expectedSourceResponseSha256);
+  if(prev!==undefined&&prev!==response)reject();
+  bySource.set(key,response);
  }
  return [...bySource.entries()].sort(([a],[b])=>a.localeCompare(b));
 }
