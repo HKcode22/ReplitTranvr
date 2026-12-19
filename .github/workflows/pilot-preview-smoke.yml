@@ -12,6 +12,7 @@ on:
       - 'scripts/start-demo.sh'
       - 'scripts/download-model.sh'
       - 'scripts/check-preview.mjs'
+      - 'scripts/sunday-demo-check.mjs'
       - 'scripts/diagnose-preview.mjs'
       - 'scripts/sync-pilot-workspace.sh'
       - 'scripts/recover-pilot-workspace.sh'
@@ -80,3 +81,4 @@ jobs:
           grep -q '"modelVerified": true' /tmp/travnr-pilot-alternate-check.txt
           grep -q '"modelRunId": 50011607358' /tmp/travnr-pilot-alternate-check.txt
           echo "REGISTERED_MODEL_ALTERNATE_8800_PASS"
+          npm run sunday:check
