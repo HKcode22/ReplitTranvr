@@ -2,22 +2,16 @@
 // Before inspecting development data, fix group levels and smoothing strengths.
 // No cancellation/delay outcomes, revised schedule, final tail, weather or POST
 // fields are read from scoring inputs: only frozen historical schedule tokens.
+import {parseFrozenScheduleTokens} from './schedule-tokens.mjs';
 const CARRIER_STRENGTH=200;
 const CARRIER_ROUTE_STRENGTH=75;
-const keys=['carrier','origin','dest','route','month','dow','hour','hourbin','distancebin'];
 function fields(tokens){
- if(!Array.isArray(tokens)||tokens.length!==keys.length)throw Error('Frozen schedule tokens required');
- const data={};
- for(const token of tokens){
-  if(typeof token!=='string')throw Error('Invalid schedule token');
-  const at=token.indexOf(':'),k=token.slice(0,at);
-  if(at<1||!keys.includes(k)||Object.hasOwn(data,k)||!token.slice(at+1))
-   throw Error('Unknown or repeated schedule feature');
-  data[k]=token.slice(at+1);
+ try{return parseFrozenScheduleTokens(tokens);}
+ catch(e){
+  if(e.message.includes('route/hour bin'))
+   throw Error('Incomplete or mismatched schedule input: '+e.message);
+  throw Error('Frozen schedule tokens required: '+e.message);
  }
- if(keys.some(k=>!Object.hasOwn(data,k))||data.route!==data.origin+'-'+data.dest)
-  throw Error('Incomplete or mismatched schedule input');
- return data;
 }
 function add(groups,key,label){
  const item=groups.get(key)||{n:0,positives:0};

@@ -165,7 +165,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I054 | VERIFIED | Canonical manual schedule identity avoids object-order inflated distinct schedules/horizon captures; exact-head pilot CI 50488825024 passed, no qualified source receipts. | T049 C012 F017 |
 | I055 | VERIFIED | Demo scorer refuses partial model-support policy, normalizes hypothetical carrier policy, and corrects port 8800 instructions; exact-head pilot CI 50488905203 PASS. No Replit browser verification. | T050 C001 C010 F016 |
 | I056 | VERIFIED | Strict model fit/evaluate binary-label and partition Gregorian-date guards passed exact-head pilot CI 50488994322; original model artifacts unchanged. | T051 C003 F006 |
-| I057 | IN_PROGRESS | BTS loader now hashes actual parsed CSV bytes and fails when pre-read source fingerprint differs; byte-level BOM/quoted CSV regression and data-catalog method added, exact-head CI pending. Historical experiment pins unchanged. | T052 C002 F007 |
+| I057 | VERIFIED | BTS pre-read and parsed-stream SHA agreement with BOM/quoted sample passed exact-head CI 50489091272; old source experiments still keep original pins. | T052 C002 F007 |
+| I058 | IN_PROGRESS | Four model paths now share one validated nine-token static-schedule contract, including coherent route/hourbin, hour/month/dow/carrier syntax, forbidden extra tokens; added family-training and cross-scorer tests. Exact-head CI pending; no model retraining. | T053 C003 F006 |
 
 ## Tier T
 
@@ -256,7 +257,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T049 | VERIFIED | Exact-head offline CI 50488825024 passes stable schedule key/duplicate and manual T24/T6 candidate coverage with zero qualified receipts. | I054 C012 |
 | T050 | VERIFIED | Exact-head pilot CI 50488905203 passed demo supported/partial-metadata and normalized carrier tests; no live app acceptance implied. | I055 C001 C010 |
 | T051 | VERIFIED | Exact-head pilot offline 50488994322 passed unknown training/evaluation labels, bounded fitting and invalid-calendar partition regression. No source-backed model quality claim. | I056 C003 |
-| T052 | IN_PROGRESS | Two-byte-stream source SHA guard tested on BOM/quoted synthetic source; exact-head CI pending, no live source acquisition. | I057 C002 |
+| T052 | VERIFIED | Exact-head CI 50489091272 passed source fingerprint and strict parser regression; source-backed provenance unchanged from prior training. | I057 C002 |
+| T053 | IN_PROGRESS | New normalization consistency tests across family research, smoothed-rate comparator, interaction expansion and portable candidate scoring; exact-head CI pending. | I058 C003 |
 
 ## Tier C
 

@@ -1,24 +1,8 @@
 // Portable research candidate scoring. Not installed into the existing reference demo.
-const keys=['carrier','origin','dest','route','month','dow','hour','hourbin','distancebin'];
+import {parseFrozenScheduleTokens} from './schedule-tokens.mjs';
 function scheduleTokens(tokens){
- if(!Array.isArray(tokens)||tokens.length!==keys.length)throw Error('Unexpected feature contract');
- const f={};
- for(const token of tokens){
-  if(typeof token!=='string'||token.length>150)throw Error('Unexpected feature contract');
-  const p=token.indexOf(':'),key=token.slice(0,p),v=token.slice(p+1);
-  if(p<1||!keys.includes(key)||!v||Object.hasOwn(f,key))throw Error('Unexpected feature contract');
-  f[key]=v;
- }
- if(keys.some(k=>!Object.hasOwn(f,k))||
-  !/^[A-Z0-9]{2,3}$/.test(f.carrier)||
-  !/^[A-Z]{3}$/.test(f.origin)||! /^[A-Z]{3}$/.test(f.dest)||f.origin===f.dest||
-  f.route!==f.origin+'-'+f.dest||
-  !/^(?:[1-9]|1[0-2])$/.test(f.month)||! /^[0-6]$/.test(f.dow)||
-  !/^(?:[0-9]|1[0-9]|2[0-3])$/.test(f.hour)||
-  !/^[0-5]$/.test(f.hourbin)||Number(f.hourbin)!==Math.floor(Number(f.hour)/4)||
-  !/^(?:0|[1-9][0-9]*|missing)$/.test(f.distancebin))
-  throw Error('Inconsistent normalized schedule feature contract');
- return f;
+ try{return parseFrozenScheduleTokens(tokens);}
+ catch(e){throw Error('Unexpected or inconsistent schedule feature contract: '+e.message);}
 }
 export function candidateProbability(model,tokens,{allowUnsupported=false}={}){
  if(model?.schema!=='travnr-sparse-logistic-candidate-v1'||model.status!=='RESEARCH_ONLY_NOT_PROMOTED'||

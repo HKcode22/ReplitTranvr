@@ -152,3 +152,11 @@ test('sealed holdout outcome swaps never change schedule-first six-head research
   assert.equal(baseline.report.targets[family].model.brier,shifted.report.targets[family].model.brier);
  }
 });
+
+test('six-head family training rejects forged schedule month/hour bin even with plausible labels',()=>{
+ const original=rows(),opts={trainThrough:'2024-02-29',validationThrough:'2024-03-17',epochs:1};
+ for(const edited of [
+  original.map((r,i)=>i===0?{...r,tokens:r.tokens.map(x=>x.startsWith('hourbin:')?'hourbin:5':x)}:r),
+  original.map((r,i)=>i===0?{...r,tokens:r.tokens.map(x=>x.startsWith('month:')?'month:13':x)}:r)
+ ])assert.throws(()=>trainFamilyResearch(edited,opts),/Only frozen schedule tokens/);
+});

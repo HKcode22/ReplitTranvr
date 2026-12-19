@@ -7,11 +7,12 @@ import {reconcileResearchTargets} from './target-family-contract.mjs';
 import {fixedDailyReviewBudgets} from './review-budget.mjs';
 import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates,scheduleRatePrediction} from './rate-baseline.mjs';
 import {pairedDayBlockBrierDifference,calibrationAudit,monthlyAudit,subgroupAudit} from './audit.mjs';
+import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS} from './schedule-tokens.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
 const MIN_SUPPORT=Object.freeze({carrier:50,origin:25,dest:25,route:10});
-const TOKENS=Object.freeze(['carrier','origin','dest','route','month','dow','hour','hourbin','distancebin']);
+const TOKENS=FROZEN_SCHEDULE_KEYS;
 function finiteNumber(x){return typeof x==='number'&&Number.isFinite(x)}
 export function familyLabel(row,name){
  const cancel=row?.cancelled;
@@ -28,17 +29,8 @@ export function familyLabel(row,name){
  return Number(delay>=level);
 }
 function tokenFields(tokens){
- if(!Array.isArray(tokens)||tokens.length!==TOKENS.length)throw Error('Only frozen schedule tokens are permitted');
- const f={};
- for(const token of tokens){
-  if(typeof token!=='string')throw Error('Invalid token');
-  const k=token.indexOf(':');if(k<1)throw Error('Invalid token');
-  const name=token.slice(0,k),v=token.slice(k+1);
-  if(!TOKENS.includes(name)||!v||Object.hasOwn(f,name))throw Error('Unexpected model feature token');
-  f[name]=v;
- }
- if(Object.keys(f).length!==TOKENS.length||f.route!==f.origin+'-'+f.dest)throw Error('Route mismatch');
- return f;
+ try{return parseFrozenScheduleTokens(tokens);}
+ catch(e){throw Error('Only frozen schedule tokens are permitted: '+e.message);}
 }
 function baseline(y,prior){
  if(!(prior>0&&prior<1))throw Error('Train prevalence not estimable from both classes');
