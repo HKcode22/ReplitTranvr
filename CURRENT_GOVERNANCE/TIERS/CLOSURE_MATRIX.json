@@ -1934,9 +1934,10 @@
       "commit": "44f3edf528820c10ec24adbeac95fcf600ef7876",
       "regressionCorrectionCommit": "0b973ae7673bd0a276a51fa9f68200c0a10eac65",
       "ciRun": 50428738935,
-      "ciStatus": "PENDING_TERMINAL_VERIFICATION",
+      "ciStatus": "4/4 PASS",
       "productionAdopted": false,
-      "scientificAcceptance": false
+      "scientificAcceptance": false,
+      "verifiedHead": "6ac30e5931b0689e982176514d1ff416d95fba72"
     },
     {
       "implementation": "I336",
@@ -1949,6 +1950,18 @@
       "refinementCommit": "ed7d9490a024546176c617ff22772ba22593fe18",
       "initialCiRun": 50429090357,
       "ciStatus": "PENDING_NEW_EXACT_HEAD_CI",
+      "productionAdopted": false,
+      "scientificAcceptance": false
+    },
+    {
+      "implementation": "I337",
+      "regression": "T334",
+      "why": "W138",
+      "how": "H138",
+      "scope": "Bounded single-source owner readback of ACTIVE future V0080 prearm before next due page, never a premature physical GET",
+      "commit": "c475bb4373effcb4a3752e2a996fe53a47e2136e",
+      "ciRun": 50429363654,
+      "ciStatus": "PENDING_TERMINAL_CURRENT_HEAD",
       "productionAdopted": false,
       "scientificAcceptance": false
     }

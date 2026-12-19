@@ -1191,3 +1191,8 @@ One simple guard in the existing `collectionTick` prevents text-only SOURCE paci
 ### December 18 Pacific — S019/S024/S040 bounded SOURCE page access is inside the existing one wake
 
 I336/T333 avoids persistent cursor state, another scheduler, child worker or paid queue. The original existing protected GitHub control plane still calls `SOURCE.tick()` **once**; the signed selection itself reads up to three pages only after full, independently verified V0080 prearm-only zero-provider pages. Each page reuses the existing restricted source/day readers and signed physical request identity, and the first possible paid request ends pagination. Preserve single physical GET admission, immutable prearm/readback, Appendix C+D independent workers, Amendment E physical target distinctions and Packet A/B separation. Compare this with I334, which only advanced an in-memory cursor and did not cover separate GitHub wake instances.
+
+
+### December 18 Pacific — S019/S024/S040 I337 smallest one-shot SOURCE ACTIVE future exception
+
+The change is one optional boolean in the existing source plan, supplied only by the already bounded one-shot source page reader. Rather than adding a persistent cross-run cursor or second GitHub child, the existing V0080 immutable prearm readback checks already ACTIVE future originals before treating a fully prearmed first page as safe to advance. Ready physical GETs still execute ahead of future prearms and remain capped at one paid group per owner wake. Independent T6/T90/T24 PRE does not wait for this source readback, optional NOAA/ADS-B, POST or Phase7B release.
