@@ -37,5 +37,8 @@ test('model tampering, PII fields and outcomes cause fail-closed refusal',()=>{
   assert.throws(()=>scoreBundle(...bundle(model(),next)),/only the seven anonymous/);
  }
  assert.throws(()=>scoreBundle(...bundle({...model(),customerReady:true})),/not an approved/);
- assert.throws(()=>scoreBundle(...bundle(model(),{...flight,Origin:'ZZZ',Dest:'YYY'})),/Invalid anonymous|only the seven|Route mismatch|training support/);
+ const unsupported=scoreBundle(...bundle(model(),{...flight,Origin:'ZZZ',Dest:'YYY'}));
+ assert.equal(unsupported.status,'ABSTAIN_TRAINING_SUPPORT');
+ assert.equal(unsupported.customerReady,false);
+ assert.deepEqual(unsupported.unsupported.sort(),['dest','origin','route']);
 });
