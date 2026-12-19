@@ -2380,3 +2380,7 @@ I345/T342 captures one own-descriptor enumeration for PRE and POST references an
 ### December 19 Pacific — I346/T343
 
 Physical gate-out candidate validation now checks the complete captured own-key set for both the candidate and its nested scheduled/outcome records. A substituted Proxy key set can no longer pass on key count plus separate descriptor lookups. This validates record shape only. Independent physical event identity, rights and scientific qualification remain required.
+
+### December 19 Pacific — I347/T344
+
+Add a disposable PostgreSQL 16 queue-density probe to the existing complete-main CI job. It copies the installed V0087 claim function and immutable trigger into a fresh scratch schema, measures concurrent claim transactions at 50/100/250/500 ready tasks and 1/2/4/8/16 lanes, and rolls back each claim wave. It reports p95/p99, minimum cutoff margin and observed ungranted locks after claim. The existing native Stage14 writer probe remains separate. This does not measure the signed-roster selector or establish production capacity. Hosted execution is pending.

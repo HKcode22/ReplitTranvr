@@ -149,3 +149,5 @@ Four independent offline jobs, no production or paid execution.
 December 19 I344/T341 I345/T342: redacted local catalog diagnosis, shared actor credential projection and single descriptor capture. Four independent offline jobs.
 
 December 19 I346/T343: validate captured physical gate-out record key sets.
+
+December 19 I347/T344: disposable V0087 queue density and cutoff matrix.

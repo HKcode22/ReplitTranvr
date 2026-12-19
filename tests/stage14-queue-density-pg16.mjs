@@ -1,0 +1,117 @@
+// Disposable PG16 queue-selection benchmark. Reuse the actual installed V0087
+// function and trigger in a fresh scratch schema. No Stage14 write, provider,
+// signed roster, production capacity or scientific acceptance is simulated.
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import pg from "pg";
+
+const raw=process.env.DATABASE_URL;
+const expected="postgresql://postgres:postgres@localhost:5432/neondb?sslmode=disable";
+if(process.env.GITHUB_ACTIONS!=="true"||process.env.UV022_DISPOSABLE_QUEUE_PROBE!=="1"||raw!==expected||
+ process.env.ADB_AUTO_COLLECT!=="0"||process.env.V39_PHASE6_PROCESS_ARMED!=="0"||
+ [process.env.AERODATABOX_API_KEY,process.env.RAPIDAPI_KEY,
+ process.env.AERODATABOX_WEBHOOK_SECRET,process.env.P5_V39_PRE_DATABASE_URL,
+ process.env.P5_V39_OTHER_REST_RESERVE_DATABASE_URL].some(Boolean))
+ throw Error("UV022_QUEUE_PROBE_DISPOSABLE_ONLY");
+
+const hash=s=>createHash("sha256").update(s).digest("hex");
+const admin=new pg.Pool({connectionString:raw,max:2});
+const workers=new pg.Pool({connectionString:raw,max:16});
+const schema="uv022_queue_density_probe";
+const table=schema+".phase5_cd_pre_task_v39";
+let created=false;
+const percentile=(samples,p)=>{
+ const sorted=[...samples].sort((a,b)=>a-b);
+ return Math.round(sorted[Math.ceil(sorted.length*p)-1]*100)/100;
+};
+const replaceOnce=(s,a,b)=>{
+ if(s.split(a).length!==2)throw Error("UV022_QUEUE_PROBE_FUNCTION_DRIFT");
+ return s.replace(a,b);
+};
+try{
+ const who=(await admin.query("SELECT current_database() db,current_user actor,current_setting('server_version_num')::int ver")).rows[0];
+ assert.equal(who.db,"neondb");assert.equal(who.actor,"postgres");
+ assert.ok(who.ver>=160000&&who.ver<170000);
+ const definition=async signature=>
+  (await admin.query("SELECT pg_get_functiondef($1::regprocedure) AS body",[signature])).rows[0].body;
+ const claim=await definition("clean.phase5_cd_claim_due_v39(text,integer,integer)");
+ const trigger=await definition("clean.phase5_cd_task_immutable_v39()");
+ let claimCopy=replaceOnce(claim,"FUNCTION clean.phase5_cd_claim_due_v39(","FUNCTION "+schema+".phase5_cd_claim_due_v39(");
+ // The return type and all query references must point to the scratch table.
+ assert.ok(claimCopy.includes("clean.phase5_cd_pre_task_v39"));
+ claimCopy=claimCopy.replaceAll("clean.phase5_cd_pre_task_v39",table);
+ const triggerCopy=replaceOnce(trigger,"FUNCTION clean.phase5_cd_task_immutable_v39(","FUNCTION "+schema+".phase5_cd_task_immutable_v39(");
+ await admin.query("CREATE SCHEMA "+schema);created=true;
+ await admin.query("CREATE TABLE "+table+" (LIKE clean.phase5_cd_pre_task_v39 INCLUDING ALL)");
+ await admin.query(triggerCopy);
+ await admin.query("CREATE TRIGGER phase5_cd_task_immutable_v39 BEFORE INSERT OR UPDATE OR DELETE ON "+table+
+  " FOR EACH ROW EXECUTE FUNCTION "+schema+".phase5_cd_task_immutable_v39()");
+ await admin.query(claimCopy);
+ const clients=[];
+ try{
+  for(let i=0;i<16;i++){
+   const c=await workers.connect();clients.push(c);
+   c.probePid=(await c.query("SELECT pg_backend_pid() AS pid")).rows[0].pid;
+  }
+  const results=[];
+  let inserted=0;
+  for(const density of [50,100,250,500]){
+   const ids=Array.from({length:density-inserted},(_,i)=>"leg:ci:density:"+String(inserted+i).padStart(4,"0"));
+   const pins=ids.map(x=>hash("uv022-queue-probe:"+x));
+   await admin.query(`WITH t AS (SELECT clock_timestamp()+interval '170 seconds' AS cutoff)
+    INSERT INTO ${table}(manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,
+     prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,
+     reviewed_source_rights_sha256,source_expires_at_utc)
+    SELECT $3,id,'T-24h',cutoff+interval '24 hours',cutoff,pin,'synthetic-density-original',
+     $4,$5,clock_timestamp()+interval '1 hour'
+    FROM unnest($1::text[],$2::text[]) AS v(id,pin) CROSS JOIN t`,
+    [ids,pins,hash("manifest"),hash("response"),hash("rights")]);
+   inserted=density;
+   for(const lanes of [1,2,4,8,16]){
+    const samples=[],margins=[];let waitingLocksObservedAfterClaim=0;
+    for(let wave=0;wave<5;wave++){
+     const active=clients.slice(0,lanes);
+     const settled=await Promise.allSettled(active.map(async(c,i)=>{
+      const start=performance.now();
+      await c.query("BEGIN");
+      await c.query("SET LOCAL statement_timeout='10s'");
+      const rows=(await c.query("SELECT * FROM "+schema+".phase5_cd_claim_due_v39($1,1,90)",
+       ["ci-density-"+i])).rows;
+      assert.equal(rows.length,1);assert.equal(rows[0].state,"CLAIMED");
+      return {id:String(rows[0].task_id),ms:performance.now()-start,
+       margin:new Date(rows[0].prediction_cutoff_utc).getTime()-Date.now()};
+     }));
+     try{
+      const failure=settled.find(x=>x.status==="rejected");
+      if(failure)throw failure.reason;
+      const claimed=settled.map(x=>x.value);
+      assert.equal(new Set(claimed.map(x=>x.id)).size,lanes);
+      for(const x of claimed){assert.ok(x.margin>2000);samples.push(x.ms);margins.push(x.margin)}
+      const locks=(await admin.query("SELECT count(*)::int n FROM pg_locks WHERE pid=ANY($1::int[]) AND NOT granted",
+       [active.map(c=>c.probePid)])).rows[0].n;
+      waitingLocksObservedAfterClaim+=locks;
+     }finally{
+      const rollbacks=await Promise.allSettled(active.map(c=>c.query("ROLLBACK")));
+      const failed=rollbacks.find(x=>x.status==="rejected");
+      if(failed)throw failed.reason;
+     }
+    }
+    const ready=(await admin.query("SELECT count(*)::int n FROM "+table+" WHERE state='READY'")).rows[0].n;
+    assert.equal(ready,density);
+    results.push({density,lanes,waves:5,samples:samples.length,
+     claimTransactionP95Ms:percentile(samples,.95),claimTransactionP99Ms:percentile(samples,.99),
+     minimumCutoffMarginMs:Math.min(...margins),waitingLocksObservedAfterClaim});
+   }
+  }
+  console.log("UV022_STAGE14_QUEUE_DENSITY_PROBE "+JSON.stringify({
+   postgresMajor:16,selection:"V0087_SCRATCH_COPY",writerMeasured:false,
+   signedRosterMeasured:false,productionCapacityApproved:false,results
+  }));
+ }finally{
+  for(const c of clients)c.release(true);
+ }
+}finally{
+ await workers.end();
+ try{if(created)await admin.query("DROP SCHEMA "+schema+" CASCADE")}
+ finally{await admin.end()}
+}

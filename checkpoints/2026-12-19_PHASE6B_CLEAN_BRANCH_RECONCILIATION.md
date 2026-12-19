@@ -91,3 +91,12 @@ paid operation was performed.
 I346/T343 validates the complete captured descriptor key set for physical
 candidate records and nested milestone records. Tests reject substituted
 Proxy key sets. This does not certify any actual physical gate-out.
+
+## Stage14 queue-density probe
+
+I347/T344 adds a PG16-only scratch-schema benchmark of the installed V0087
+claim function and trigger. It exercises 50/100/250/500 ready tasks at
+1/2/4/8/16 concurrent sessions, with five rollback-only waves per cell.
+It reports claim transaction percentiles and cutoff margins. Existing
+native writer measurements remain separate. No signed-roster or production
+capacity claim is made. The hosted run must verify the actual SQL.

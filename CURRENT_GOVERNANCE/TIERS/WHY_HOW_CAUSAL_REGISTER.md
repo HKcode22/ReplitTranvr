@@ -1205,3 +1205,7 @@ The PRE/POST reference and ADS-B plan paths previously enumerated the input sepa
 ### December 19 Pacific — W147/H147
 
 The physical gate-out record check previously counted reported keys and separately requested expected descriptors. A configurable Proxy could substitute its reported keys while answering those separate lookups. I346/T343 validates the captured descriptor map itself, with outer and nested regression cases. This is a synthetic mechanism, with no claimed production incident.
+
+### December 19 Pacific — W148/H148
+
+The existing real Stage14 probe measures 31 overlapping writer attempts and source-aware serialization. It does not provide a 50/100/250/500 ready-queue density matrix. I347/T344 adds a separate disposable scratch copy of the installed V0087 claim/trigger for bounded queue-only measurements. Claims are held across concurrent sessions and rolled back after each wave. Writer latency and signed-roster selection remain separate evidence.
