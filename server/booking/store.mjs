@@ -3,12 +3,25 @@ import {dirname,resolve} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {parseBookingEmail} from './parse-email.mjs';
 const MAX_TRIPS=200;
+// Strict read boundary: don't re-serve arbitrary legacy/custom JSON fields. 
+// Even flight schedules can be sensitive booking metadata and belong only on loopback.
+function sanitizeTrip(t){
+ if(!t||typeof t!=='object'||!Array.isArray(t.flights))throw Error('Malformed private booking index');
+ const keepFlight=f=>{
+  if(!f||typeof f!=='object')throw Error('Malformed private flight');
+  return Object.fromEntries(['carrier','flightNumber','date','origin','dest','departureLocal','arrivalLocal',
+    'arrivalDateKnown','scheduleVersion','status','source'].filter(k=>Object.hasOwn(f,k)).map(k=>[k,f[k]]));
+ };
+ return Object.fromEntries(['id','flightCount','format','status','parseSource','importedUtc']
+   .filter(k=>Object.hasOwn(t,k)).map(k=>[k,t[k]]).concat([['flights',t.flights.map(keepFlight)]]));
+}
+
 export function storePath(){return resolve(process.env.PILOT_BOOKING_INDEX||'pilot-private/booking-index.json');}
 export function readTrips(path=storePath()){
  try{
   const data=JSON.parse(readFileSync(path,'utf8'));
   if(data.schema!=='travnr-private-trip-index-v1'||!Array.isArray(data.trips))throw Error('Unsupported booking index');
-  return data.trips;
+  return data.trips.map(sanitizeTrip);
  }catch(e){if(e.code==='ENOENT')return [];throw e;}
 }
 export function importEmail(data,{secret,path=storePath(),source='operator-file'}={}){

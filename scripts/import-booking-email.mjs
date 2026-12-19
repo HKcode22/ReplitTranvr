@@ -8,4 +8,4 @@ if(!file||file.startsWith('-'))throw Error('Usage: node scripts/import-booking-e
 const result=importEmail(readFileSync(file),{secret:process.env.BOOKING_IMPORT_KEY});
 console.log(JSON.stringify({imported:!result.duplicate,duplicate:result.duplicate,
  id:result.trip.id,flightCount:result.trip.flightCount,total:result.total,
- status:'UNVERIFIED_SCHEDULE_ONLY',customerData:false},null,2));
+ status:'UNVERIFIED_SCHEDULE_ONLY',scheduleMetadataSensitive:true,passengerDetailsDiscarded:true},null,2));

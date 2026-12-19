@@ -1,7 +1,7 @@
 // Email-import research adapter, deliberately strict.
 // DOES NOT parse general Travelport email templates without a verified real fixture.
 // No names, PNRs, emails, message IDs, body text or passenger details are returned.
-import {createHash,createHmac} from 'node:crypto';
+import {createHmac} from 'node:crypto';
 const MAX=512*1024;
 function lineDecode(x){return x.replace(/=\r?\n/g,'').replace(/=([0-9a-fA-F]{2})/g,(_,b)=>String.fromCharCode(parseInt(b,16)));}
 function unfold(s){return s.replace(/\r?\n[ \t]+/g,' ');}
@@ -116,6 +116,5 @@ export function parseBookingEmail(eml,{secret,source='unverified-manual-import'}
  const canonical=flights.map(({carrier,flightNumber,date,origin,dest,departureLocal})=>[carrier,flightNumber,date,origin,dest,departureLocal].join('/')).join('||');
  const id=createHmac('sha256',secret).update(canonical).digest('hex').slice(0,24);
  return {id,flights,flightCount:flights.length,format:explicitCanonical?'TRAVNR_CANONICAL_EMAIL_V1':'VIEWTRIP_TEXT_STYLE_UNVERIFIED',
-  status:'UNVERIFIED_SCHEDULE_ONLY',parseSource:source,
-  importedBodyHash:createHash('sha256').update(Buffer.isBuffer(eml)?eml:Buffer.from(eml)).digest('hex')};
+  status:'UNVERIFIED_SCHEDULE_ONLY',parseSource:source};
 }

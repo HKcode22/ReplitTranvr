@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+import {readFileSync,mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseBookingEmail} from '../server/booking/parse-email.mjs';
@@ -13,6 +13,7 @@ test('strict two-leg operator email emits only anonymous schedule fields',()=>{
  for(const x of ['discarded@example.invalid','Demonstration Only','demo@example.invalid','DEMO-TEST','test-id@example.invalid'])assert.ok(!s.includes(x),x);
  assert.equal(a.status,'UNVERIFIED_SCHEDULE_ONLY');
  assert.equal(parseBookingEmail(eml,{secret}).id,a.id);
+ assert.ok(!Object.hasOwn(a,'importedBodyHash'),'raw-message digest is unnecessary booking metadata');
  assert.throws(()=>parseBookingEmail(eml,{secret:'short'}),/KEY/);
 });
 test('deduplicate private index without raw email, messages, PNR or email addresses',()=>{
@@ -44,4 +45,24 @@ test('bounded synthetic ViewTrip-style plain text extracts only verified-looking
  assert.throws(()=>parseBookingEmail(wrong,{secret}),/airport mismatch/);
  const wrongDay=view.toString().replace('MON, DEC 21','TUE, DEC 21');
  assert.throws(()=>parseBookingEmail(wrongDay,{secret}),/weekday/);
+});
+
+test('private index read strips legacy extra fields and no raw-body hashes survive rewrite',()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-privacy-')),path=join(dir,'index.json');
+ try{
+  const trip=parseBookingEmail(eml,{secret});
+  writeFileSync(path,JSON.stringify({schema:'travnr-private-trip-index-v1',trips:[{
+   ...trip,importedBodyHash:'SENSITIVE_UNNECESSARY_HASH',pnr:'PRIVATE-PNR',
+   flights:trip.flights.map(f=>({...f,passengerEmail:'private@example.invalid'}))
+  }]}));
+  const safe=readTrips(path);const text=JSON.stringify(safe);
+  assert.equal(safe.length,1);
+  for(const marker of ['importedBodyHash','PRIVATE-PNR','passengerEmail','private@example.invalid'])assert.ok(!text.includes(marker));
+  const other=eml.toString().replace('AA 1234','AA 2222');
+  const added=importEmail(other,{secret,path});
+  assert.equal(added.total,2);
+  const onDisk=readFileSync(path,'utf8');
+  assert.ok(!onDisk.includes('SENSITIVE_UNNECESSARY_HASH'));
+  assert.ok(!onDisk.includes('PRIVATE-PNR'));
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
