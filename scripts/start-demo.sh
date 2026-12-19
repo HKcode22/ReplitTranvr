@@ -14,5 +14,13 @@ if [ "$#" -eq 1 ]; then DEMO_PORT="$1"; fi
 if ! [[ "$DEMO_PORT" =~ ^[0-9]{4,5}$ ]] || ((10#$DEMO_PORT < 1024 || 10#$DEMO_PORT > 65535)); then
   echo "Invalid demo port: use 1024–65535" >&2; exit 2
 fi
+# A previous run can already own the port in the same Replit workspace. Distinguish
+# a verified existing pilot from a foreign service; do not kill/restart either.
+if node scripts/recognize-running-pilot.mjs "$DEMO_PORT"; then
+ echo "PILOT_ALREADY_RUNNING: The registered historical model already serves port $DEMO_PORT."
+ echo "Open the existing Replit development Preview or run npm run preview:check."
+ echo "Do not start a second demo process on this port."
+ exit 0
+fi
 echo "Starting anonymous historical research demo. No token, provider, DB or customer records."
 exec node server/demo-server.mjs --model "$OUT/model.json" --host 0.0.0.0 --port "$DEMO_PORT" --public-demo
