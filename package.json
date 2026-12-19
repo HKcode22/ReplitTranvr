@@ -11,6 +11,7 @@
     "train": "node scripts/train.mjs",
     "features:compare": "node scripts/compare-family-features.mjs",
     "science:gate": "node scripts/audit-frozen-research.mjs",
+    "science:seasonal": "node scripts/audit-seasonal-evidence.mjs",
     "evidence:check": "node scripts/verify-ml-ci-links.mjs",
     "score": "node scripts/score.mjs",
     "demo": "node server/demo-server.mjs",

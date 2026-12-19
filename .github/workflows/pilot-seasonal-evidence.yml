@@ -1,0 +1,77 @@
+name: Pilot — actual twelve-CBM seasonal scientific admission and source parity
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-seasonal-evidence.yml'
+      - 'server/ml/seasonal-evidence.mjs'
+      - 'scripts/audit-seasonal-evidence.mjs'
+      - 'tests/seasonal-evidence.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-real-twelve-model-science:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Preflight real-model science auditor and tamper tests
+        run: |
+          node --check server/ml/seasonal-evidence.mjs
+          node --check scripts/audit-seasonal-evidence.mjs
+          node --test tests/seasonal-evidence.test.mjs
+      - name: Download already-completed real six original and six seasonal models by original immutable run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/original pilot-artifacts/seasonal pilot-artifacts/matched
+          gh run download 50477543604 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-real-2024-catboost-six-heads -D pilot-artifacts/original
+          gh run download 50482298739 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-2023-seasons-six-head-matched-march -D pilot-artifacts/seasonal
+          gh run download 50483712377 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-matched-seasonal-may-june-six-head-transfer -D pilot-artifacts/matched
+      - name: Verify genuine 12 model SHA against matched real-source six-head scientific loss
+        run: |
+          mkdir -p pilot-artifacts/decision
+          node scripts/audit-seasonal-evidence.mjs \
+            pilot-artifacts/original pilot-artifacts/seasonal \
+            pilot-artifacts/matched/matched/seasonal-may-june-comparison.json \
+            > pilot-artifacts/decision/research-verdict.json
+          node --input-type=commonjs - <<'NODE'
+          const fs=require('node:fs');
+          const r=JSON.parse(fs.readFileSync('pilot-artifacts/decision/research-verdict.json','utf8'));
+          if(r.status!=='SIX_HEAD_SOURCE_EVIDENCE_VERIFIED_CUSTOMER_RELEASE_REFUSED'||
+             !r.acceptedResearchEvidence||r.headCount!==6||
+             r.headsImprovedAgainstOriginal.length!==6||
+             r.materialModelFailsSimpleBaseline!==true||
+             r.originallySealedAprilStillSealed!==true||
+             r.customerReady!==false||r.automaticPromotionAllowed!==false||
+             r.laterSourceProjectWidePristine!==false||r.sourceCohortRows!==120000||
+             r.reviewBudgets.length!==3||
+             r.reviewBudgets[1].expandedCaptured!==2220||
+             r.reviewBudgets[1].expandedMissedEvents!==10775||
+             r.heads.material_60.changeVersusJanConstant<=0)
+            throw Error('Actual six-head seasonal evidence is not source-verified/release-denied');
+          console.log('TWELVE_REAL_CBM_SHA_SCIENCE_VALID_BUT_CUSTOMER_MODEL_NO_GO');
+          NODE
+      - name: Explicitly preserve negative scientific model admission and research only
+        run: |
+          {
+            echo '## Real seasonal vs original CatBoost archive: valid training, insufficient customer risk'
+            echo 'Six expanded heads improve old model Brier, direct material still fails Jan constant.'
+            echo 'All twelve CBM hashes checked. April protected SEALED. T-minus source receipts absent.'
+            cat pilot-artifacts/decision/research-verdict.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-twelve-cbm-seasonal-science-refusal
+          path: pilot-artifacts/decision/research-verdict.json
+          retention-days: 30
+          if-no-files-found: error

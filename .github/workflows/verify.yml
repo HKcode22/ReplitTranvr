@@ -51,6 +51,8 @@ jobs:
           node --check server/ml/rich-features.mjs
           node --check server/ml/feature-engineering.mjs
           node --check server/ml/frozen-admission.mjs
+          node --check server/ml/seasonal-evidence.mjs
+          node --check scripts/audit-seasonal-evidence.mjs
           node --check scripts/audit-frozen-research.mjs
           node --check server/ml/review-budget.mjs
           node --check server/ml/rate-baseline.mjs

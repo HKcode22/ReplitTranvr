@@ -153,6 +153,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I046 | VERIFIED | Authentic May/June BTS real 50483712377 verified same 120k source and all 12 CBM SHAs, Feb offsets, 6/6 paired Brier gain; material still > Jan constant; no model promotion. | T041 F010 C003 |
 
+| I047 | IN_PROGRESS | Audit 12 original/expanded CBM hashes vs actual source-backed Jan2024/2023 seasonal/MayJun scientific results, reject false early-warning release; CI pending. | T042 F010 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -229,6 +231,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T040 | VERIFIED | Actual 50482864424 passed same-schedule three clocks, amended-schedule separation, synthetic/no-window exclusion, 0 source-issued qualifications. | I045 C003 |
 
 | T041 | VERIFIED | 50483712377 real source PASS, 50483712381 exact offline PASS, 50483712359 CI SHA PASS. Six heads, 61-date intervals and 5/10/20 quotas; no release. | I046 C003 |
+
+| T042 | IN_PROGRESS | Tamper tests and actual 12-model archived SHA+6 family Brier/constant, 61-date uncertainty, exact 5/10/20 reviewer counts and original April seal; CI pending. | I047 C003 |
 
 ## Tier C
 
