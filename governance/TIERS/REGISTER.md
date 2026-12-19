@@ -159,7 +159,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I049 | VERIFIED | Actual 50486512593 downloaded and SHA-verified all six 2023-season CBMs, applied frozen Feb offsets, scored fictional March24 only, enforced research-only/PII/live date refusal. | T044 F010 C003 |
 | I050 | VERIFIED | Paired advisor/comparator evaluator rejects extra/private fields, reports known-outcome fully monitored rates and scales to 130k matched pairs; exact pilot offline CI 50488275483 passed. Synthetic only; partner comparison remains unproven. | T045 C007 F009 |
-| I051 | IN_PROGRESS | Portable research ML candidate now refuses inconsistent origin/dest/route, hour/hourbin, month/day/distance tokens and marks unsupported override scoring explicitly; isolated Node 22 tests 2/2 PASS, exact-head CI pending. Not promoted to demo. | T046 C003 F011 |
+| I051 | VERIFIED | Strict research candidate schedule token consistency, explicit inadequate-support override label and 2/2 local regressions verified by exact-head pilot CI 50488407889; no model promotion. | T046 C003 F011 |
+| I052 | IN_PROGRESS | Fixed 5/10/20% calendar-day advisor review benchmark now exposes realized budget share, ceiling overhead and days with 100% review; refuses invalid civil dates. Five isolated Node 22 cases PASS; exact-head CI pending. No change to historical Brier. | T047 C007 F009 |
 
 ## Tier T
 
@@ -244,7 +245,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T044 | VERIFIED | Exact real 50486512593 six model readbacks, nine features, monotone delay and direct/composed probabilities, no customer forecast; offline 50486512561. | I049 C003 |
 | T045 | VERIFIED | Exact-head pilot offline CI 50488275483 PASS on f2b65178a60e: paired notice denominator, private-field/UTC rejection and 130k pair regression. Synthetic only, no customer win claim. | I050 C007 |
-| T046 | IN_PROGRESS | Node 22 isolated portable-scoring tests 2/2 pass: coherent schedule fields, support abstention, explicit override label, malformed token rejection; exact-head CI pending. No source-backed model promotion. | I051 C003 |
+| T046 | VERIFIED | Exact-head CI 50488407889 passed strict schedule features, support abstention and unsupported research override tests; this is synthetic input integrity, not live performance. | I051 C003 |
+| T047 | IN_PROGRESS | Isolated Node 22 review-budget tests 5/5 PASS including small-day 100%-review ceiling and impossible-date refusal; exact-head CI and true advisor workload evidence pending. | I052 C007 |
 
 ## Tier C
 
