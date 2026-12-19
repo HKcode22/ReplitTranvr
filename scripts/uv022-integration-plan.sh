@@ -53,7 +53,7 @@ const [root,f,r]=process.argv.slice(2);
 const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("SOURCE_TEST_FIXTURE_DRIFT");return s.replace(a,b)};
 let fixture=readFileSync(join(root,f),"utf8");
 fixture=replace(fixture,'name: Validate native PRE publication readiness BEFORE SOURCE','name: Validate native PRE publication readiness before PRE work (NONPAID)');
-fixture=replace(fixture,'expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);expect(cleanup).toBeGreaterThan(paid);','expect(paid).toBeGreaterThan(0);expect(dependencies).toBeGreaterThan(paid);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(cleanup).toBeGreaterThan(readiness);');
+fixture=replace(fixture,'expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);expect(cleanup).toBeGreaterThan(paid);','expect(dependencies).toBeGreaterThan(0);expect(paid).toBeGreaterThan(dependencies);expect(lane).toBeGreaterThan(paid);expect(readiness).toBeGreaterThan(lane);expect(cleanup).toBeGreaterThan(readiness);');
 let routing=readFileSync(join(root,r),"utf8");
 routing=replace(routing,`  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
   expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');`,
@@ -315,7 +315,14 @@ const after=`pool:{connect:async()=>({release:()=>{},query:async(sql:string)=>{
    if(sql.includes("pg_advisory_unlock"))return {rowCount:1,rows:[{pg_advisory_unlock:true}]};
    throw Error("UNEXPECTED_FENCE_SQL");
   }})}`;
-writeFileSync(file,s.replace(before,after));
+let fixed=s.replace(before,after);
+const packet='{permit:{manifestSha256:"a".repeat(64),expectedSourcePopulationQueryId:"c23e4567-e89b-42d3-a456-426614174013",expectedSourceResponseSha256:"d".repeat(64)}}';
+const swap=(a,b)=>{if(fixed.split(a).length!==2)throw Error("PRE_FENCE_ROSTER_FIXTURE_DRIFT");fixed=fixed.replace(a,b)};
+swap('vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockReturnValue(new Map());',
+ 'vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockReturnValue(new Map([["fixture",'+packet+' as any]]));');
+swap('vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockImplementation(raw=>new Map([[raw.toString(),{} as any]]));',
+ 'vi.spyOn(tickModule,"verifyP5CdFrozenRoster").mockImplementation(raw=>new Map([[raw.toString(),'+packet+' as any]]));');
+writeFileSync(file,fixed);
 UV022_PRE_FENCE_FIXTURE
   git -C "$DEST" add -- "$T" "$S" "$B" "$R" "$F"
   printf '%s\n' "EXISTING_SCHEDULED_PRE_MEMBER_PROOF_ISOLATION_CONNECTED_NO_GO"
@@ -412,7 +419,19 @@ let t=replace(s,'sql.startsWith("SELECT clock_timestamp() AS db_clock,")','sql.s
 t=replace(t,'({...r,db_clock:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)})','({...r,at:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)})');
 writeFileSync(file,t);
 UV022_NATIVE_POST_CLOCK_TEST
-  git -C "$DEST" add -- "$R" "$C" "$T" "$F" "$G"
+  H=tests/phase6_standalone_t6_post_producer_v39.test.ts
+  node --input-type=module - "$DEST" "$H" <<'UV022_STANDALONE_POST_FIXTURE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const replace=(v,a,b)=>{if(v.split(a).length!==2)throw Error("STANDALONE_POST_FIXTURE_DRIFT");return v.replace(a,b)};
+const actor=`if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:ROLE,login:ROLE,db:"neondb",ro:RO?"on":"off",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:RO,can_read_any:RO,can_write:!RO,can_write_any:!RO,can_update:false,can_reference:false,can_mutate:false}]};`;
+let t=replace(s,'writerCalls.push(sql);','writerCalls.push(sql);\n   '+actor.replaceAll("ROLE",'"phase7_bundle_writer_prod20261120"').replaceAll("RO?","false?").replaceAll("!RO","!false").replaceAll(":RO",":false"));
+t=replace(t,'if(sql.startsWith("SELECT bundle_sha256"))','if(sql.startsWith("SELECT clock_timestamp() AS at,"))return {rowCount:1,rows:[{at:new Date("2035-11-25T14:00:02.000Z"),actor:"phase7_bundle_reader_prod20261120",login:"phase7_bundle_reader_prod20261120",db:"neondb",ro:"on",replica:false,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolbypassrls:false,rolreplication:false,member:false,can_use:true,can_create:false,can_read:true,can_read_any:true,can_write:false,can_write_any:false,can_update:false,can_reference:false,can_mutate:false}]};\n   if(sql.startsWith("SELECT bundle_sha256"))');
+t=replace(t,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};','pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};');
+writeFileSync(file,t);
+UV022_STANDALONE_POST_FIXTURE
+  git -C "$DEST" add -- "$R" "$C" "$T" "$F" "$G" "$H"
   printf '%s\n' "EXISTING_NATIVE_POST_SETTLEMENT_CONNECTED_NO_GO"
   exit 0
 fi
