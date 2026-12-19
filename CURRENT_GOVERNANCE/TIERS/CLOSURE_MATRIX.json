@@ -1937,6 +1937,20 @@
       "ciStatus": "PENDING_TERMINAL_VERIFICATION",
       "productionAdopted": false,
       "scientificAcceptance": false
+    },
+    {
+      "implementation": "I336",
+      "regression": "T333",
+      "why": "W137",
+      "how": "H137",
+      "scope": "Single protected GitHub SOURCE tick scans max three pages only after verified zero-paid V0080 prearm, one possible paid final page, no retained cross-run cursor",
+      "commit": "51b921c73b638f9a0bda604211a24c19821e5602",
+      "regressionCommit": "c17036d31bd0763bd33e8cb275a0058cf73fecff",
+      "refinementCommit": "ed7d9490a024546176c617ff22772ba22593fe18",
+      "initialCiRun": 50429090357,
+      "ciStatus": "PENDING_NEW_EXACT_HEAD_CI",
+      "productionAdopted": false,
+      "scientificAcceptance": false
     }
   ]
 }

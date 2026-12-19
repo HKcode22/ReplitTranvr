@@ -1186,3 +1186,8 @@ For offline CI, the disposable local PG16 service now pulls the official Docker 
 ### December 18 Pacific — I335/T332 smallest SOURCE evidence safeguard
 
 One simple guard in the existing `collectionTick` prevents text-only SOURCE pacing claims from advancing the original admission/paging state. All billing/physical one-GET safeguards remain in the existing V0080 prearm, independent SQL readback and original reservation adapter. The guard does not add a worker, database read, mutable cross-wake cache, scheduler, queue, signer, retry or paid API. Failure stays scoped to SOURCE, not PRE, POST, NOAA, ADS-B or primary retention. Source page cursor fairness I334/T331 passed 4/4 exact-head CI in run 50427447700; a new single-tick GitHub process still needs distinct proof of later-page coverage before the full protected Phase 6B collection operation can be accepted.
+
+
+### December 18 Pacific — S019/S024/S040 bounded SOURCE page access is inside the existing one wake
+
+I336/T333 avoids persistent cursor state, another scheduler, child worker or paid queue. The original existing protected GitHub control plane still calls `SOURCE.tick()` **once**; the signed selection itself reads up to three pages only after full, independently verified V0080 prearm-only zero-provider pages. Each page reuses the existing restricted source/day readers and signed physical request identity, and the first possible paid request ends pagination. Preserve single physical GET admission, immutable prearm/readback, Appendix C+D independent workers, Amendment E physical target distinctions and Packet A/B separation. Compare this with I334, which only advanced an in-memory cursor and did not cover separate GitHub wake instances.
