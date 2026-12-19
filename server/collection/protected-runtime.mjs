@@ -341,11 +341,35 @@ export function createProtectedPreReviewPublicationTick({issue,publish,signal,li
    // do not claim publication or open the restricted publisher.
    if(!review.issued)return finish(review.status==="NO_DUE_WORK"&&base.selected===0&&base.unverified===0&&base.rejected===0?"NO_DUE_WORK":review.status==="PRE_REVIEW_SWEEP_COMPLETE"&&base.unverified===0&&base.rejected===0?"PRE_REVIEW_NO_NEW_PROOFS":"PRE_REVIEW_ISSUER_HOLD");
    // Non-enumerable privateProofs cannot leak through the sanitized report.
-   const wires=review.privateProofs;
-   if(!Array.isArray(wires)||wires.length!==review.issued||Array.from(wires).some(w=>w?.kind!=="PRE_PROOF"||!w.permit||!w.wire))return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
+   // Snapshot the signer's private handoff once. An array iterator, hole,
+   // getter or replaced wire must not change the approved proof after review.
+   // The separately restricted publisher still authenticates exact bytes.
+   let messages=null;
+   try{
+    const slot=Object.getOwnPropertyDescriptor(review,"privateProofs");
+    const wires=slot?.enumerable===false&&Object.hasOwn(slot,"value")?slot.value:null;
+    if(Array.isArray(wires)&&Object.getPrototypeOf(wires)===Array.prototype&&
+       Object.getOwnPropertyDescriptor(wires,"length")?.value===review.issued){
+     const captured=[];
+     for(let i=0;i<review.issued;i++){
+      const entry=Object.getOwnPropertyDescriptor(wires,String(i));
+      if(!entry?.enumerable||!Object.hasOwn(entry,"value"))throw Error("PRE_PROOF_SLOT");
+      const item=entry.value;
+      if(!item||typeof item!=="object"||![Object.prototype,null].includes(Object.getPrototypeOf(item)))
+       throw Error("PRE_PROOF_ENTRY");
+      const d=Object.getOwnPropertyDescriptors(item);
+      if(!["kind","permit","wire"].every(k=>d[k]?.enumerable&&Object.hasOwn(d[k],"value"))||
+         d.kind.value!=="PRE_PROOF"||!d.permit.value||!d.wire.value)
+       throw Error("PRE_PROOF_FIELDS");
+      captured.push(Object.freeze({mode:"PUBLISH",kind:"PRE_PROOF",permit:d.permit.value,wire:d.wire.value}));
+     }
+     messages=captured;
+    }
+   }catch{/* uncertain private issuer shape: never call the publisher */}
+   if(!messages)return finish("PRE_REVIEW_PRIVATE_PROOF_MISMATCH_NO_REPLAY");
    if(signal.aborted)return finish("PRE_REVIEW_WAKE_STOPPED");
    let published;
-   try{published=await publish(wires.map(w=>({mode:"PUBLISH",kind:"PRE_PROOF",permit:w.permit,wire:w.wire})))}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}
+   try{published=await publish(messages)}catch{return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY")}
    if(!published||!Number.isSafeInteger(published.verified)||published.verified<0||published.verified>review.issued||!Number.isSafeInteger(published.insertAttempts)||published.insertAttempts<0||published.insertAttempts>review.issued)return finish("PRE_REVIEW_PUBLICATION_UNVERIFIED_NO_REPLAY");
    base.published=published.verified;base.insertAttempts=published.insertAttempts;
    base.unverified+=Math.max(review.issued-published.verified,Number.isSafeInteger(published.unverified)&&published.unverified>=0?published.unverified:0);
