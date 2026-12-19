@@ -20,7 +20,10 @@ test("F048 W075: missing or wrong independent readback never qualifies or retrie
 });
 test("F042/F048: genuine holds and unknown commit never replay",async()=>{
  for(const status of ["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY","UNKNOWN"]){let reads=0;const r=await settleConditionalPostOnce(ref,port({commitReviewedPostOnce:async()=>({status}),readIndependentPost:async()=>{reads++;return original}}));assert.equal(r.status,status==="UNKNOWN"?"POST_COMMIT_UNKNOWN_NO_REPLAY":status);assert.equal(reads,0)}
- let calls=0;const x=await settleConditionalPostOnce(ref,port({commitReviewedPostOnce:async()=>{calls++;throw Error("uncertain")}}));assert.equal(x.status,"POST_COMMIT_UNKNOWN_NO_REPLAY");assert.equal(calls,1);
+ let calls=0;const x=await settleConditionalPostOnce(ref,port({
+  commitReviewedPostOnce:async()=>{calls++;throw Error("uncertain")},
+  readIndependentPost:async()=>{throw Error("readback unavailable")}
+ }));assert.equal(x.status,"POST_COMMIT_UNKNOWN_NO_REPLAY");assert.equal(calls,1);
 });
 
 test("F042 F048 W068 W075 H068 H075 S039: exact previously committed pending outcome can recover after lost ACK, not a second write",async()=>{
@@ -382,4 +385,32 @@ test("F042/F048: POST denies nested mutable review metadata before any irreversi
    assert.ok(Object.isFrozen(selected));assert.equal(selected.revision,2);return original}
  }));
  assert.equal(good.status,"CONDITIONAL_OUTCOME_VERIFIED");
+});
+
+test("F042/F048/W075: unknown POST commit ACK recovers only identical durable readback without another write",async()=>{
+ let writes=0,reads=0;
+ const recovered=await settleConditionalPostOnce(ref,port({
+  commitReviewedPostOnce:async()=>{writes++;throw Error("ACK lost after commit")},
+  readIndependentPost:async()=>{reads++;return {...original}}
+ }));
+ assert.equal(recovered.status,"CONDITIONAL_OUTCOME_VERIFIED");
+ assert.equal(recovered.verified,true);
+ assert.equal(recovered.commitAcknowledged,false);
+ assert.equal(recovered.recoveredAfterUnknownCommit,true);
+ assert.equal(recovered.physicalGateOutVerified,false);
+ assert.deepEqual([writes,reads],[1,1]);
+ const conflicting=await settleConditionalPostOnce(ref,port({
+  commitReviewedPostOnce:async()=>{writes++;throw Error("ACK lost")},
+  readIndependentPost:async()=>{reads++;return {...original,value:0}}
+ }));
+ assert.equal(conflicting.status,"POST_COMMIT_UNKNOWN_NO_REPLAY");
+ assert.equal(conflicting.verified,false);
+ assert.deepEqual([writes,reads],[2,2]);
+ const absent=await settleConditionalPostOnce(ref,port({
+  commitReviewedPostOnce:async()=>{writes++;throw Error("ACK lost")},
+  readIndependentPost:async()=>{reads++;return null}
+ }));
+ assert.equal(absent.status,"POST_COMMIT_UNKNOWN_NO_REPLAY");
+ assert.equal(absent.verified,false);
+ assert.deepEqual([writes,reads],[3,3]);
 });

@@ -74,7 +74,16 @@ async function reviewedPost(ref,port,readbackOnly){
  // One frozen, descriptor-validated outcome owns this write/readback comparison.
  if(readbackOnly)return verifyConditionalPost(ref,port,reviewed);
  let ack;
- try{ack=await port.commitReviewedPostOnce(ref)}catch{return {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false}}
+ try{ack=await port.commitReviewedPostOnce(ref)}catch{
+  // An uncertain COMMIT acknowledgement is not permission for a second
+  // write. The original independent reader may prove that the exact frozen
+  // reviewed outcome is already durable in the current authorized scope.
+  // Missing/conflicting/failed readback leaves the write outcome UNKNOWN.
+  const recovered=await verifyConditionalPost(ref,port,reviewed);
+  return recovered.verified?
+   {...recovered,commitAcknowledged:false,recoveredAfterUnknownCommit:true}:
+   {status:"POST_COMMIT_UNKNOWN_NO_REPLAY",verified:false};
+ }
  const ackView=snapshotMutationAck(ack);
  if(["NO_POST_REVIEW","HOLD_POST_SCOPE","HOLD_NO_REPLAY"].includes(ackView?.status))return {status:ackView.status,verified:false};
  // A durable exact pending outcome may survive a lost commit acknowledgement.
