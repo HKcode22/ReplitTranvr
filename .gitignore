@@ -7,3 +7,8 @@ pilot-artifacts/
 __pycache__/
 *.pyc
 .DS_Store
+
+# Private operator bookings, actual emailed trips, credentials and inbox files
+pilot-private/
+*.eml
+!examples/itinerary-synthetic.eml

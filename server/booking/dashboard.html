@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travnr · Private booking review</title><link rel="stylesheet" href="/booking.css"></head>
+<body><div class="shell"><aside class="nav"><div class="brand">travnr<span>.</span></div><div class="workspace">PILOT / OPERATOR</div><p>Overview</p><p class="active">Imported itineraries</p><p>Prediction research</p><p>Integration status</p><div class="bottom">LOCAL ONLY · NO LIVE API</div></aside><main><div class="top"><span>TRAVNR / PRIVATE RESEARCH</span><span class="badge">UNVERIFIED EMAIL INPUT</span></div><h1>Booking inbox</h1><p class="subtitle">Minimized schedule records imported from operator-reviewed emails. No names, contact details, PNRs, fare data, or live statuses.</p><div class="notice">This page is a local operator review, not the public anonymous model demo. Every flight must be checked against the actual itinerary before customer use.</div><div class="stats"><div><small>Imported trips</small><strong id="trips">—</strong></div><div><small>Scheduled legs</small><strong id="legs">—</strong></div><div><small>Verified source feeds</small><strong>0</strong></div></div><h2>Latest schedules</h2><div class="tablewrap"><table><thead><tr><th>Private anonymous ID</th><th>Carrier / Flight</th><th>Route</th><th>Travel date</th><th>Departure local</th><th>Evidence</th></tr></thead><tbody id="rows"></tbody></table></div><p id="empty">Reading local index…</p><footer>Borrowed the main agency-dashboard layout principles, not its authenticated API, traveler objects, or production backend.</footer></main></div><script>
+const rows=document.getElementById('rows');const val=(x)=>String(x??'—');
+fetch('/api/private-trips').then(r=>r.ok?r.json():Promise.reject(Error('Private read failed'))).then(d=>{
+ document.getElementById('trips').textContent=d.trips.length;
+ document.getElementById('legs').textContent=d.trips.reduce((n,t)=>n+t.flights.length,0);
+ document.getElementById('empty').textContent=d.trips.length?'Imported schedules awaiting verification.':'No imported schedules. Use the offline .eml import CLI.';
+ for(const trip of d.trips)for(const f of trip.flights){const tr=document.createElement('tr');
+  for(const value of [trip.id.slice(0,12),f.carrier+f.flightNumber,f.origin+' → '+f.dest,f.date,f.departureLocal,'UNVERIFIED']){const td=document.createElement('td');td.textContent=val(value);tr.append(td)}
+  rows.append(tr);
+ }
+}).catch(()=>document.getElementById('empty').textContent='Private dashboard read failed.');
+</script></body></html>

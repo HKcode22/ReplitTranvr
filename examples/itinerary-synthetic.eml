@@ -1,0 +1,12 @@
+From: Agency Pilot <demo@example.invalid>
+To: Ingest <ingest@example.invalid>
+Subject: TRAVNR ITINERARY SAMPLE (FAKE)
+Message-ID: <test-id@example.invalid>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+
+THIS IS SYNTHETIC. No actual traveler. Test booking reference: DEMO-TEST (not retained).
+FLIGHT: AA 1234 | 2026-12-21 | STL 06:15 -> BOS 10:12
+FLIGHT: DL 567 | 2026-12-22 | BOS 14:30 -> ATL 17:10
+Traveler: Demonstration Only
+Email: discarded@example.invalid
