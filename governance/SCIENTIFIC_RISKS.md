@@ -28,3 +28,6 @@ Earlier six-head BST experiments sampled only records whose **composite (cancel 
 
 ## Paired Brier date-block uncertainty (development only)
 Each family adds a deterministic 320-replicate matched 2024 March service-date clustered bootstrap of the logistic Brier difference versus January-only constant and train-only smoothed carrier/route rate. The 95% intervals represent sampled development blocks, **not** independent prospective flights or a release threshold. Preserve negative and zero-crossing intervals; April stays SEALED. Real run proof remains necessary.
+
+## Training support leakage across separate family denominators
+The new schedule-first source population deliberately retains flights with missing delay/cancellation labels, so counting **all schedule rows** as train support for every model would be misleading. The family model now records six distinct train-only carrier/airport/route support catalogs, each built from the rows legally eligible for that head. The scorer abstains if *any* required family's label-qualified support is below the frozen threshold, even if global schedule support is high. Older research artifacts without per-head support continue to identify their support as unverified, never customer-ready. This is an operational honesty safeguard, not independently qualified T-minus coverage; exact CI pending.

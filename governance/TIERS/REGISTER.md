@@ -127,6 +127,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I033 | IN_PROGRESS | Backend paired service-date clustered Brier intervals across all six family logistic-versus-constant and smoothed-rate comparisons, with no promotion; real BTS evidence pending. | T028 C003 F003 |
 
+| I034 | IN_PROGRESS | Family research scorer checks head-specific observed-label training support; previously global schedule counts could mask low severity support. Real source CI pending. | T029 C003 F006 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -177,6 +179,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T027 | IN_PROGRESS | Tests enforce outcome-blind schedule reservoir, cancellation-known/delay-missing inclusion, per-head denominators, ambiguous identity quarantine and sealed April; four-month real BTS workflow pending. | I032 H002 C003 |
 
 | T028 | IN_PROGRESS | Deterministic paired block intervals, under-seven-day refusal, invalid score checks and exact-source six family measurements. Exact-head CI pending. | I033 C003 |
+
+| T029 | IN_PROGRESS | Regress false high global support, per-head abstention, legacy research support labeling and six-head source counts; exact CI pending. | I034 C003 |
 
 ## Tier C
 

@@ -64,7 +64,8 @@ jobs:
              report.cohort.holdout.outcomes!=='SEALED'||
              model.holdoutEvaluated!==false||
              summary.customerReady!==false||
-             Object.keys(report.targets).length!==6)process.exit(1);
+             Object.keys(report.targets).length!==6||
+             Object.keys(model.supportByFamily||{}).length!==6)process.exit(1);
           for(const name of Object.keys(report.targets)){
             const bounds=report.targets[name]?.pairedDevelopmentDayBlock;
             if(!bounds||bounds.modelMinusTrainConstant?.dateBlocks<7||
@@ -74,6 +75,8 @@ jobs:
                !Number.isFinite(bounds.modelMinusTrainConstant.pointDifference)||
                bounds.modelMinusTrainSmoothedRate?.noPromotion!==true)process.exit(5);
             const x=report.targets[name];
+            const counts=model.supportByFamily?.[name]?.carrier;
+            if(!counts||Object.values(counts).reduce((a,b)=>a+b,0)!==x.trainedOn)process.exit(6);
             if(x.trainedOn<=0||x.comparedOn<=0||!Number.isFinite(x.model.brier)||
                !Number.isFinite(x.trainOnlyConstant.brier))process.exit(2);
             console.log(name+' trainEligible='+x.trainedOn+

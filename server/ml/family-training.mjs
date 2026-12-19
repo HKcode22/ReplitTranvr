@@ -139,7 +139,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   if(parts.calibration.length<50||parts.train.length<50)
    throw Error('Independent train/calibration cohorts too small');
  }
- const fitted={},metrics={},excluded={};
+ const fitted={},metrics={},excluded={},supportByFamily={};
  for(const name of FAMILY_NAMES){
   const eligible={};
   for(const part of calibrationStart!==null?['train','calibration','validation']:['train','validation']){
@@ -156,6 +156,9 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
      !eligible.train.some(r=>r.label===1)||!eligible.train.some(r=>r.label===0)||
      !eligible.validation.some(r=>r.label===1)||!eligible.validation.some(r=>r.label===0))
     throw Error('Both classes and adequate rows required for '+name+'; no synthetic negatives');
+  // Support counts must describe members whose labels actually trained THIS
+  // head, not schedule-only global rows with missing/unknown outcomes.
+  supportByFamily[name]=countSupport(eligible.train);
   const weights=fit(eligible.train,{epochs});
   const uncalibrated=calibrationStart!==null?evaluate(eligible.validation,weights):null;
   const cal=calibrationStart!==null?independentInterceptShift(weights,eligible.calibration):null;
@@ -194,7 +197,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   trainRows:parts.train.length,calibrationRows:parts.calibration?.length||0,
   developmentRows:parts.validation.length,
   holdoutRows:parts.sealed.length,holdoutEvaluated:false,sourceReceiptProven:false,
-  support:countSupport(parts.train),minimumSupport:MIN_SUPPORT,
+  support:countSupport(parts.train),supportByFamily,minimumSupport:MIN_SUPPORT,
   fitted,decisionReady:false,customerReady:false,asOfHorizonQualified:false
  };
  const report={schema:'travnr-pilot-multitarget-research-report-v1',
@@ -247,7 +250,22 @@ export function scoreFamilyResearch(model,tokens){
  const unsupported=Object.keys(MIN_SUPPORT).filter(key=>
   !Number.isFinite(model.support?.[key]?.[f[key]])||
   model.support[key][f[key]]<(model.minimumSupport?.[key]??Infinity));
- if(unsupported.length)return {status:'ABSTAIN_TRAINING_SUPPORT',unsupported,
+ const supportByFamily=model.supportByFamily;
+ const unsupportedByFamily={};
+ if(supportByFamily!==undefined){
+  for(const name of FAMILY_NAMES){
+   const group=supportByFamily?.[name];
+   if(!group||typeof group!=='object'||Array.isArray(group))
+    throw Error('Invalid family-specific training support '+name);
+   const misses=Object.keys(MIN_SUPPORT).filter(key=>
+    !Number.isInteger(group?.[key]?.[f[key]])||
+    group[key][f[key]]<(model.minimumSupport?.[key]??Infinity));
+   if(misses.length)unsupportedByFamily[name]=misses;
+  }
+ }
+ if(unsupported.length||Object.keys(unsupportedByFamily).length)return {
+  status:'ABSTAIN_TRAINING_SUPPORT',unsupported,unsupportedByFamily,
+  familyEligibleTrainSupportMeasured:supportByFamily!==undefined,
   researchOnly:true,customerReady:false};
  const p=Object.fromEntries(FAMILY_NAMES.map(name=>{
   const w=model.fitted?.[name]?.weights;
@@ -264,6 +282,8 @@ export function scoreFamilyResearch(model,tokens){
  });
  return {status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',researchOnly:true,
   customerReady:false,asOfHorizonQualified:false,operatedQuantileModelAvailable:false,
-  supportVerified:true,rawOperatedExceedance:Object.fromEntries(LEVELS.map((v,i)=>[v,thresholds[i]])),
+  supportVerified:supportByFamily!==undefined,
+  familyEligibleTrainSupportMeasured:supportByFamily!==undefined,
+  rawOperatedExceedance:Object.fromEntries(LEVELS.map((v,i)=>[v,thresholds[i]])),
   ...risk,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED'};
 }

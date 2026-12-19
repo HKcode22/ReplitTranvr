@@ -31,6 +31,10 @@ test('real six binary heads fit only train dates and preserve sealed holdout',()
  assert.equal(a.model.holdoutEvaluated,false);
  assert.equal(a.report.cohort.holdout.outcomes,'SEALED');
  assert.equal(Object.keys(a.model.fitted).length,6);
+ assert.deepEqual(Object.keys(a.model.supportByFamily).sort(),[...FAMILY_NAMES].sort());
+ for(const name of FAMILY_NAMES)
+  assert.equal(Object.values(a.model.supportByFamily[name].carrier).reduce((x,y)=>x+y,0),
+   a.report.targets[name].trainedOn);
  assert.ok(Object.values(a.report.targets).every(x=>
   x.trainOnlySmoothedScheduleRate.comparedOn===x.comparedOn&&
   x.trainOnlySmoothedScheduleRate.holdoutEvaluated===false));

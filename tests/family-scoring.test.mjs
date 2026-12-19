@@ -42,3 +42,28 @@ test('model tampering, PII fields and outcomes cause fail-closed refusal',()=>{
  assert.equal(unsupported.customerReady,false);
  assert.deepEqual(unsupported.unsupported.sort(),['dest','origin','route']);
 });
+
+test('global schedule support cannot falsely qualify missing family-specific training support',()=>{
+ const m=model();
+ m.supportByFamily=Object.fromEntries(FAMILY_NAMES.map(n=>[n,structuredClone(m.support)]));
+ m.supportByFamily.operated_60.route['STL-BOS']=2;
+ const x=scoreBundle(...bundle(m));
+ assert.equal(x.status,'ABSTAIN_TRAINING_SUPPORT');
+ assert.deepEqual(x.unsupported,[]);
+ assert.deepEqual(x.unsupportedByFamily.operated_60,['route']);
+ assert.equal(x.familyEligibleTrainSupportMeasured,true);
+ assert.equal(x.customerReady,false);
+});
+test('legacy research artifact without per-family support remains labeled unverified, never promoted',()=>{
+ const old=scoreBundle(...bundle(model()));
+ assert.equal(old.supportVerified,false);
+ assert.equal(old.familyEligibleTrainSupportMeasured,false);
+ assert.equal(old.customerReady,false);
+ const modern=model();
+ modern.supportByFamily=Object.fromEntries(FAMILY_NAMES.map(n=>[n,structuredClone(modern.support)]));
+ const x=scoreBundle(...bundle(modern));
+ assert.equal(x.status,'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED');
+ assert.equal(x.supportVerified,true);
+ assert.equal(x.familyEligibleTrainSupportMeasured,true);
+ assert.equal(x.customerReady,false);
+});
