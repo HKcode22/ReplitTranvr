@@ -1167,3 +1167,10 @@ Rather than create an additional data-collector, SQL query, table, rights gate, 
 
 ### December 18 Pacific — S012/S019/I331: remove false cross-horizon PRE dependency
 An empty T24/comparator page is not evidence that an independent later T6 page is empty. The existing fixed at-most-three-page PRE reader now completes the bounded scan rather than breaking after two empty NO_DUE_WORK pages. The SOURCE signed-page iterator is replaced by own descriptor reads. Existing queue leases, Stage14 writer, one-use source reservations, restricted roles, STOP/budget/retention and T24 witness remain authoritative; no new workers, scheduler, role, source or database schema. T328 demonstrates the effect. Development code/CI is distinct from deployment.
+
+
+### December 18 Pacific — Phase 5B S019/S024/S039/S040 targeted collection simplicity
+
+I332/T329 reuses the original single bounded continuous worker receipt and existing status map to stop only an affected SOURCE, PRE, POST acquisition or POST settlement lane after an ambiguous irreversible peer. A separate read-only recovery tick remains allowed; otherwise independent retention/peers are not blocked. No new failover scheduler, queue, role, table, provider, arm, trial, STOP or manual step is introduced.
+
+I333/T330 reuses the existing physical SOURCE prearm and reviewer-approved pacing timestamps: prearm without an actual provider GET is reported as deferred, while completed parallel peers survive with their own status. No new eligibility, scientific target, artificial optional dependency or release requirement; valid signed T6 work remains independently eligible under existing Phase 6B, Amendment E and Packet A/B boundaries.

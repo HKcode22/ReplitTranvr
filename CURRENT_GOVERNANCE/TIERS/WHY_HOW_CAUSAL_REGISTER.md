@@ -1095,3 +1095,12 @@ WHY: Existing bounded three-page PRE tick used two NO_DUE_WORK pages and zero se
 
 ### December 18 Pacific — W132/H132: untrusted SOURCE array iterator crossed signed readback
 WHY: Array.from(privateEntries,...) can call a mutable own Symbol.iterator or accessor after the signed source read and before irreversible reservation; a malformed peer can suppress independent sound originals. HOW: I331 walks bounded own indexed descriptors without invoking iterator/getter, counts corrupt slots/control and holds wrong-prototype page while leaving good peers. T328 negative/positive regression; F003/F048. No new GET or alternate authority.
+
+
+### December 18 Pacific — W133/H133: aggregate good peers hid an unknown irreversible operation
+
+**WHY (code inspection and targeted regression):** `runLaneLoop` already stopped on top-level `...NO_REPLAY`, but a bounded multi-member PRE/POST/SOURCE tick may expose `...PARTIAL_RECONCILIATION_REQUIRED` at the top while retaining `PRE_COMMIT_UNKNOWN_NO_REPLAY`, `POST_CAPTURE_UNKNOWN_NO_REPLAY` or another lost irreversible peer acknowledgement inside `outcomes`. The outer loop would run another tick without a durable reconciliation barrier, contradicting the owner no-replay and scoped failure rules. **HOW:** I332 examines only counted, canonical irreversible outcome classes after the one-time descriptor-safe receipt snapshot, then returns a lane-local reconciliation hold with the real partial result. T329 independently verifies good peers and primary retention continue. Read-only recovery remains eligible for normal verified readback polling.
+
+### December 18 Pacific — W134/H134: prearm counted as whole SOURCE acquisition
+
+**WHY (code inspection and targeted regression):** an authorized future PREPARED source may complete only its one-use immutable V0080 prearm and return `SOURCE_PREARMED_WAITING_FOR_PACING` with zero provider GET, but the bounded worker labelled an entirely prearm-only page `COLLECTION_TICK_COMPLETE`. This can mislead operators about actual originals. **HOW:** I333 distinguishes prearmed-but-not-dispatched selected originals with `SOURCE_WAITING_FOR_PACING`, preserves existing next-target wake hint and records a redacted `pacingDeferred` count. Mixed future+completed peers remain separately accounted and cannot inflate observed provider response counts. T330 covers no-provider-only and mixed pages.

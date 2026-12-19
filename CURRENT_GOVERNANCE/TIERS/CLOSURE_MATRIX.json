@@ -1871,6 +1871,30 @@
       "ci": "PENDING_CURRENT_HEAD",
       "deployed": false,
       "scientificAcceptance": false
+    },
+    {
+      "implementation": "I332",
+      "regression": "T329",
+      "why": "W133",
+      "how": "H133",
+      "scope": "Continuous SOURCE/PRE/POST aggregate irreversible peer no-replay fence",
+      "commit": "438d2b2b2b9d1d060c054a5b571af836a6e50415",
+      "ciRun": 50426080382,
+      "ciStatus": "PENDING_TERMINAL_AT_CHECKPOINT",
+      "productionAdopted": false,
+      "scientificAcceptance": false
+    },
+    {
+      "implementation": "I333",
+      "regression": "T330",
+      "why": "W134",
+      "how": "H134",
+      "scope": "SOURCE prearm pacing deferral distinct from observed actual original",
+      "commit": "438d2b2b2b9d1d060c054a5b571af836a6e50415",
+      "ciRun": 50426080382,
+      "ciStatus": "PENDING_TERMINAL_AT_CHECKPOINT",
+      "productionAdopted": false,
+      "scientificAcceptance": false
     }
   ]
 }
