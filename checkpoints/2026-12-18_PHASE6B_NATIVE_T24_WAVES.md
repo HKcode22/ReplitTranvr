@@ -27,3 +27,7 @@ Connect the same source-original fence to the native independently scheduled T24
 ## Cross-process source-fence preclaim denominator evidence
 
 A positive PostgreSQL advisory source collision from another GitHub process means the T24 packet was due/selected but `V0092` and Stage14 were **never attempted**. Record this explicitly as `sourceOriginalBusyBeforeClaim` alongside (not replacing) the existing `selected/attempted/skipped/verified/held` denominators; it is neither a NO_DUE flight nor an unknown COMMIT nor scientific success. No extra SQL, clock or scheduler. Original-main Node unit test checks positive busy counts, zero verified, zero unknown and that the native wrapper maps the actual source-fence busy status. Cross-run same-source yield and bounded resumed due processing still require real commissioning.
+
+## Amendment E/S024 busy-source visibility repair
+
+Original T24 staging counted preclaim source lock BUSY but returned complete and process exit zero. A selected original T24 with no queue claim and no Stage14 write is not scientific success. Return scoped `HOLD_CURRENT_PRIVATE_T24_SOURCE_BUSY_NO_WRITE` and nonzero exit while retaining unaffected independently verified peer counts and no false unknown COMMIT. Native regression asserts true partial result and unknown differentiated. No blanket SOURCE STOP, automatic retry or changed UTC cutoff.

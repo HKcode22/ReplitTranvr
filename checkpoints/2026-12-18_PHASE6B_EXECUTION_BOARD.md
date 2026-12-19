@@ -54,3 +54,8 @@ Real original PostgreSQL16 disposable comparison run 50452687918 verified 31/31 
 ### December 18 Pacific — C+D original-source and native T24 evidence update
 
 [Native T24 cutoff-order run 50455231202](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455231202) passed 4/4. [Candidate source-fence 50455789620](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455789620) original full-main PostgreSQL16 job passed a new actual restricted separate-connection lock test. A staged source fence before V0092 claim in independently signed T24 and distinct busy-preclaim count are not yet production commissioned; latest exact-head CI remains pending. This advances **workstreams 05/06/09/23/24** only. SOURCE/PREPARE signed cadence, T6/T90 separate future cross-run fencing, full 50–500 task capacity, independent retention installation, actual rights/16-field parity, POST actual physical gate-out and production continuity still ENG_OPEN. Cross-checked with Phase 5B, Phase 6B, C+D, E and Packet A/B; canonical F/W/H/S/T and release registers now carry the actual failure/repair/limited proof, with updated manifest SHA pins.
+
+
+### T24 signed source BUSY cannot report successful completion
+
+Corrected original-main candidate T24 result and operator exit code for `sourceOriginalBusyBeforeClaim>0`. This is a scoped known prewrite incomplete observation, never a claim of COMMIT ambiguity, and other signed independent peers still progress. Hosted exact-head acceptance pending.

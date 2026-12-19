@@ -100,3 +100,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 genuine two-Node-process restricted PG16 source-fence collision regression
 
 2026-12-18 native T6/T90 source fence after V0092 before WRITE_STARTED; isolated busy peers
+
+2026-12-18 native T24 source-busy proper incomplete result and operator exit

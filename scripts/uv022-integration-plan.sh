@@ -402,6 +402,11 @@ replace('  candidateCount:packets.length,attemptedCount:next,verified,custodied,
  '  candidateCount:packets.length,attemptedCount:next,verified,custodied,notDue,skipped,sourceOriginalBusyBeforeClaim:sourceBusy,held,deferredCount:packets.length-next,');
 replace('return guarded.status==="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED"?guarded.value:"SKIPPED";',
  'return guarded.status==="SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED"?guarded.value:guarded.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?"SOURCE_ORIGINAL_BUSY":"SKIPPED";');
+replace('return {status:held?"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY":"BOUNDED_CURRENT_PRIVATE_T24_COMPLETE",',
+ 'return {status:held?"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY":sourceBusy?"HOLD_CURRENT_PRIVATE_T24_SOURCE_BUSY_NO_WRITE":"BOUNDED_CURRENT_PRIVATE_T24_COMPLETE",');
+replace('console.log(JSON.stringify(r));if(r.held)process.exitCode=2;',
+ 'console.log(JSON.stringify(r));if(r.held||r.sourceOriginalBusyBeforeClaim>0)process.exitCode=2;');
+
 let t=readFileSync(join(root,test),"utf8");
 t=t.replace('import test from "node:test";',
  'import test from "node:test";\nimport {createOriginalWaveCoordinator,spreadSignedOriginalPackets,withPgOriginalSourceFence} from "../server/collection/original-lanes.mjs";');
@@ -463,6 +468,7 @@ test("UV022 T24 BUSY source fence is counted separately from no-due and unknown 
  assert.ok(src.includes('guarded.status==="BUSY_BEFORE_CLAIM_NO_WRITE"?"SOURCE_ORIGINAL_BUSY"'));
 });
 `;
+t+="\ntest(\"C+D E: T24 selected busy source is a scoped hold, never successful complete\",async()=>{\n const p=packets(3);\n const partial=await runP6BoundedT24Packets(p,2,async(x)=>\n  x===p[0]?\"SOURCE_ORIGINAL_BUSY\":\"VERIFIED_WITH_CUSTODY\");\n assert.equal(partial.status,\"HOLD_CURRENT_PRIVATE_T24_SOURCE_BUSY_NO_WRITE\");\n assert.equal(partial.verified,2);\n assert.equal(partial.custodied,2);\n assert.equal(partial.sourceOriginalBusyBeforeClaim,1);\n assert.equal(partial.skipped,1);\n assert.equal(partial.held,0);\n assert.equal(partial.aggregateCountsMayExcludeUnknownCommits,false);\n const unknown=await runP6BoundedT24Packets(packets(1),1,async()=> \"UNKNOWN\");\n assert.equal(unknown.status,\"HOLD_CURRENT_PRIVATE_T24_UNKNOWN_NO_REPLAY\");\n assert.equal(unknown.held,1);\n const file=readFileSync(new URL(\"../scripts/v39_phase6_private_current_t24_worker_v39.mjs\",import.meta.url),\"utf8\");\n assert.ok(file.includes(\"if(r.held||r.sourceOriginalBusyBeforeClaim>0)process.exitCode=2;\"));\n});\n";
 writeFileSync(join(root,path),s);writeFileSync(join(root,test),t);
 UV022_NATIVE_T24_WAVES
   git -C "$DEST" add -- "$S" "$T"
