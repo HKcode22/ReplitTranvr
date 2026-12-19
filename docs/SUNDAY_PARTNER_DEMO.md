@@ -33,3 +33,6 @@ TravelPlex's actual itinerary email template, an authorized receiving address an
 
 ## What matters for subsequent ML research
 Prioritize prospective original schedule/flight-status receipts with real UTC issue/receipt clocks, issued weather validity and independently verified prior-aircraft links. BTS final rows alone do not provide historical T−24/T−6/T−90 observations. The new [prospective observation journal](PROSPECTIVE_HORIZON_CAPTURE.md) records operator-entered schedule capture times only; no live model or retrospective fake source receipts.
+
+## Actually executed CI evidence
+[Full registered-model Sunday synthetic demonstration **50465147671**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50465147671) PASSED: one real Node server and verified historical model artifact, two invented emails/three schedule legs, duplicate prevention and temporary index, /research and /agency-preview. [50-test offline **50465147674**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50465147674) PASSED. This does **not** prove the Replit Run button dropdown was switched or any real TravelPlex email format works.
