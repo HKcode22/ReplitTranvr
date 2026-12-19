@@ -817,7 +817,8 @@ test("I336/T333: no SOURCE continuation after unknown paid status, partial prear
   selected:2,processed:2,dueCandidates:2,authenticated:2,pacingDeferred:2,
   unverified:0,unavailableDays:0,heldShards:0,conflicts:0,rejectedMembers:0,
   invalidPacing:0,readyToDispatch:0,unacknowledgedOutcomes:0,
-  outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:2},non200HttpStatusCounts:{}};
+  outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:2},non200HttpStatusCounts:{},
+  waitingForPacing:2};
  const signal=new AbortController().signal;
  for(const first of [
   {...complete,sourcePageContinues:false},
@@ -829,6 +830,9 @@ test("I336/T333: no SOURCE continuation after unknown paid status, partial prear
   {...complete,rejectedMembers:1},
   {...complete,unacknowledgedOutcomes:1},
   {...complete,non200HttpStatusCounts:{"204":1}},
+  {...complete,waitingForPacing:1},
+  {...complete,outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:1}},
+  {...complete,outcomes:{SOURCE_PREARMED_WAITING_FOR_PACING:2,PROVIDER_NO_CONTENT:1}},
   {...complete,status:"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY"}
  ]){
   let calls=0;

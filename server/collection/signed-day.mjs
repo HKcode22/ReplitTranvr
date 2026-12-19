@@ -890,6 +890,9 @@ export async function runBoundedProductionSourcePacingPages({pageTick,pagesPerWa
   const r=await pageTick();receipts.push(r);
   if(!(r?.status==="SOURCE_WAITING_FOR_PACING"&&r.sourcePageContinues===true&&
    r.selected===limit&&r.processed===limit&&r.pacingDeferred===limit&&
+   r.waitingForPacing===limit&&
+   r.outcomes?.SOURCE_PREARMED_WAITING_FOR_PACING===limit&&
+   Object.keys(r.outcomes).length===1&&
    r.authenticated===limit&&r.dueCandidates===limit&&
    ["unverified","unavailableDays","heldShards","conflicts","rejectedMembers",
     "invalidPacing","readyToDispatch","unacknowledgedOutcomes"].every(k=>r[k]===0)&&
