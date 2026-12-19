@@ -5,6 +5,8 @@ on:
     branches: [pilot]
     paths:
       - '.github/workflows/pilot-family-catboost.yml'
+      - 'scripts/export-family-cohort.mjs'
+      - 'scripts/compare_family_catboost.py'
 permissions:
   contents: read
 jobs:
