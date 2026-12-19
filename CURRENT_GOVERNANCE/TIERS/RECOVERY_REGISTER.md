@@ -2459,3 +2459,9 @@ cutoff and source-expiry margin using the readback database clock.
 Hash and decode private bounded FIDS frame and original bytes. SOURCE and
 POST envelope base64 is taken from the same bytes as the entity hash and
 parsed rows. Regression covers overridden Buffer decoders and copy methods.
+
+### December 19 Pacific — I365/T362
+
+Move native PRE timing to the actual queue writer transaction. The later
+fixture loop exercises a rejected peer and cannot supply the positive
+sample. Retain independent postcommit readback and database-clock margins.

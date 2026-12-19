@@ -185,3 +185,5 @@ December 19 I362/T359: verify bounded source byte copying.
 December 19 I363/T360: verify native Stage14 committed timing.
 
 December 19 I364/T361: verify FIDS frame and entity byte custody.
+
+December 19 I365/T362: verify actual native PRE timing after fixture correction.

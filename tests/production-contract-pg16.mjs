@@ -1343,10 +1343,17 @@ try{
  await q("DELETE FROM phase7_private.pre_fragment_v39 WHERE row_id=$1",[ref.rowId]);
  console.log("UV022_AUTHENTIC_RETAINED_PRE_ACTUAL_POST_PRIVATE_EVIDENCE_NO_QUALIFICATION_PASS");
  }
- let ackAttempts=0;
+ let ackAttempts=0,preWriteTiming=null;
+ const elapsed=start=>Math.round((performance.now()-start)*100)/100;
+ // Observe the actual native writer inside queue.preserve. The later
+ // direct transaction loop only exercises a rejected peer in this fixture.
  // Actual DB queue ACK commits; simulate loss of the response only.
- const prePool={connect:async()=>{const c=await preBase.connect();let ackTx=false;return {release:x=>c.release(x),query:async(sql,args)=>{
+ const prePool={connect:async()=>{const c=await preBase.connect();let ackTx=false,writeStart=null;return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.startsWith("SELECT current_setting('transaction_isolation') AS isolation"))writeStart=performance.now();
+  const commitStart=sql==="COMMIT"&&writeStart!==null?performance.now():null;
+  const writeFunctionMs=commitStart===null?null:Math.round((commitStart-writeStart)*100)/100;
   const z=await c.query(sql,args);
+  if(commitStart!==null)preWriteTiming={writeFunctionMs,commitMs:elapsed(commitStart)};
   if(sql.startsWith("SELECT clean.phase5_cd_ack_verified_v39(")){ackTx=true;ackAttempts++}
   if(sql==="COMMIT"&&ackTx)throw Error("synthetic queue acknowledgement lost after commit");
   return z;
@@ -1645,8 +1652,7 @@ try{
  const snapshotWrite=async(c,t,s,features)=>{
   const result=await c.query("INSERT INTO clean.flight_snapshots(flight_instance_id,prediction_state,horizon,prediction_cutoff_utc,selected_t_milestone_utc,selected_t_version,population_query_id,fids_response_hash,frame_hash,config_hash,features_json,missingness_flags,builder_version,provenance_json) VALUES($1,'PRE_DEPARTURE',$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,'{}'::jsonb,'uv022-contract-fixture','{}'::jsonb) RETURNING id::text AS id",[t.flight_instance_id,t.horizon,s.cutoffUtc,s.selectedNativeTUtc,s.selectedTVersion,proof.originalId,proof.responseHash,frame,cfg,JSON.stringify(features.map(x=>({name:x.featureName,value:x.value})))]);assert.equal(result.rowCount,1);return result.rows[0].id;
  };
- let committed=outcome.privateReceipt,preWriteTiming=null;
- const elapsed=start=>Math.round((performance.now()-start)*100)/100;
+ let committed=outcome.privateReceipt;
  for(const task of tasks){
   const shouldCommit=task.flight_instance_id.startsWith("leg:p5v1:");
   assert.equal((await row("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[task.task_id,owner,task.lease_generation])).ok,true);
@@ -1674,14 +1680,8 @@ try{
    const persist=()=>persistCanonicalPreInTransaction(client,{policy,scope:s,features,separatelyVerifiedFields:separate,insertSnapshot:async c=>{const id=await snapshotWrite(c,task,s,features);inserted=true;return id;}});
    if(shouldCommit){
     const claim={taskId:String(task.task_id),owner,generation:String(task.lease_generation),packetSha256:task.packet_sha256};
-    const writeStart=performance.now();
     receipt=await writeClaimedCanonicalPreInTransaction(client,{claim,scope:s,policy,features,separatelyVerifiedFields:separate});
-    const writeFunctionMs=elapsed(writeStart);
-    assert.equal(receipt.commitVerified,false);assert.ok(receipt.beforeCommitAtUtc);
-    const commitStart=performance.now();
-    await client.query("COMMIT");
-    preWriteTiming={writeFunctionMs,commitMs:elapsed(commitStart)};
-    committed=receipt;
+    assert.equal(receipt.commitVerified,false);assert.ok(receipt.beforeCommitAtUtc);await client.query("COMMIT");committed=receipt;
    }
    else {await assert.rejects(persist());assert.equal(inserted,true);await client.query("ROLLBACK");}
   }catch(e){await client.query("ROLLBACK").catch(()=>{});throw e;}finally{client.release(true);}

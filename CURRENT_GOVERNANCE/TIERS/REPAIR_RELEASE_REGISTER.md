@@ -1251,3 +1251,11 @@ I364/T361 binds the decoded request frame and retained original entity
 to the exact pinned bytes. Focused and full local Node tests pass.
 The prior head 77ce7488 passed all four jobs in run 50479813834.
 The successor requires its own hosted checks.
+
+## Correct native PRE timing fixture
+
+I365/T362 fixes the authentic PG16 timing probe after run 50479961543
+failed at the unpopulated timing assertion. The probe now observes the
+existing native queue writer through its actual transaction COMMIT.
+Readback remains on a fresh read-only connection. Exact-head PG16
+verification is pending.

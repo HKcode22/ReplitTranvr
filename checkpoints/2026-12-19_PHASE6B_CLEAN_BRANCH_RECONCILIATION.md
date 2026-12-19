@@ -206,3 +206,10 @@ private copies matching the hashes. SOURCE and POST regression tests cover
 overridden Buffer methods. Local Node tests pass. Complete-main additive
 staging succeeded for 7569ba89 against pinned main 7c17d960. The successor
 requires its own exact-head hosted verification.
+
+## Native PRE timing fixture correction
+
+Run 50479961543 failed its authentic PG16 job because the later direct
+fixture loop contains only a rejected peer. I365/T362 instruments the
+actual earlier native queue writer and COMMIT, then measures fresh
+read-only readback. Successor PG16 verification is required.

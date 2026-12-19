@@ -1287,3 +1287,10 @@ The FIDS frame loader hashed the underlying Buffer but decoded via its
 overridable text method. The entity compiler also encoded caller-owned
 bytes for custody. I364/T361 copies the actual bytes before these uses.
 No production incident or change to signed scope is inferred.
+
+### December 19 Pacific — W166/H166
+
+Run 50479961543 failed the authentic PG16 test because I363/T360
+expected a positive writer in a later negative-only fixture loop.
+I365/T362 observes the earlier real queue writer and its COMMIT instead.
+The prior run remains a failure until a successor passes.
