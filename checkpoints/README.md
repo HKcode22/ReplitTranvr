@@ -10,3 +10,4 @@ Chronological handoffs for the isolated clean restart branch. Each checkpoint re
 - [2026-12-18 — Native Packet B and POST custody verification](2026-12-18_PHASE6B_NATIVE_CUSTODY.md)
 - [2026-12-18 — Native custody verification and actual Stage14 lane probe](2026-12-18_PHASE6B_STAGE14_LANES.md)
 - [2026-12-18 — Native POST index acknowledgement recovery](2026-12-18_PHASE6B_POST_INDEX.md)
+- [2026-12-18 — Original-aware PRE wave concurrency](2026-12-18_PHASE6B_SOURCE_AWARE_PRE.md)

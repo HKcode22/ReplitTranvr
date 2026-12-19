@@ -56,3 +56,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 original Stage14 queue and Packet B lane probe 1/2/4/8/16
 
 2026-12-18 native POST index independent readback and original SQL fixture
+
+2026-12-18 original-aware PRE worker no-replay concurrency repair

@@ -1304,3 +1304,43 @@ test("F048/T329: reporting cannot erase an uncertain SOURCE/PRE/POST receipt bef
   assert.equal(calls,1);assert.equal(waits,0);
  }
 });
+ 
+
+test("C+D/S008/S019 same-original PRE runs sequentially while independent originals overlap",async()=>{
+ const refs=["a1","a2","b1","b2","c1"].map((name)=>({studyId:"test",opportunityId:"source-"+name[0],memberKey:name,packetId:null}));
+ const active=new Map(),started=[],completed=[];
+ const port={readDueReviewedPre:async()=>refs,readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async ref=>{
+   const n=(active.get(ref.opportunityId)??0)+1;
+   active.set(ref.opportunityId,n);
+   assert.equal(n,1,"two same-original writes overlap");
+   started.push(ref.memberKey);
+   await new Promise(resolve=>setTimeout(resolve,3));
+   active.set(ref.opportunityId,n-1);completed.push(ref.memberKey);
+   return {status:"COMMITTED",packetId:pid};
+  },readIndependentPre:async(_ref,id)=>({status:"VERIFIED_COMMIT",packetId:id,packet})};
+ const result=await preservationTick(port,{limit:5,parallelism:3,signal:signal()},newPreScan());
+ assert.equal(result.status,"PRE_TICK_COMPLETE");
+ assert.equal(result.selected,5);assert.equal(result.verified,5);
+ assert.deepEqual(started.slice(0,3),["a1","b1","c1"]);
+ assert.equal(completed.length,5);
+});
+
+test("C+D/F048/S019 same-original PRE unknown remains local without any replay",async()=>{
+ const refs=["a1","a2","b1"].map(name=>({studyId:"test",opportunityId:"source-"+name[0],memberKey:name,packetId:null}));
+ const writes=[],observed=[];
+ const port={readDueReviewedPre:async()=>refs,readReviewedPre:async()=>packet,
+  commitReviewedPreOnce:async ref=>{
+   writes.push(ref.memberKey);
+   if(ref.memberKey==="a1")throw Error("lost commit acknowledgement");
+   return {status:"COMMITTED",packetId:pid};
+  },readIndependentPre:async(ref,id)=>{observed.push(ref.memberKey);return {status:"VERIFIED_COMMIT",packetId:id,packet}}};
+ const scan=newPreScan(),cfg={limit:3,parallelism:3,signal:signal()};
+ const result=await preservationTick(port,cfg,scan);
+ assert.equal(result.status,"PRE_TICK_PARTIAL_RECONCILIATION_REQUIRED");
+ assert.equal(result.verified,2);assert.equal(result.outcomes.PRE_COMMIT_UNKNOWN_NO_REPLAY,1);
+ assert.deepEqual(writes,["a1","b1","a2"]);
+ assert.deepEqual(observed.sort(),["a2","b1"]);
+ await preservationTick(port,cfg,scan);
+ assert.equal(writes.filter(x=>x==="a1").length,1);
+});

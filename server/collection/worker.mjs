@@ -336,8 +336,23 @@ async function scientificTick(kind,port,{limit,parallelism,signal},scan){
    : empty("NO_DUE_WORK");
  }
  const outcomes={};let processed=0,verified=0;
- for(let i=0;i<rows.length&&!signal.aborted;i+=parallelism){
-  const group=rows.slice(i,i+parallelism);
+ // C+D/S008/S019: simultaneously inserting different flight PRE rows from
+ // one shared FIDS original caused confirmed SERIALIZABLE predicate aborts
+ // under original Stage14. Reuse existing signed opportunity IDs; serve
+ // one member per original in each bounded wave, while independent origins
+ // still fill the available lanes. Never retry an uncertain write.
+ const pending=[...rows];
+ while(pending.length&&!signal.aborted){
+  let group;
+  if(kind==="PRE"){
+   group=[];const origins=new Set();
+   for(let i=0;i<pending.length&&group.length<parallelism;){
+    const origin=pending[i].opportunityId;
+    if(origins.has(origin)){i++;continue}
+    origins.add(origin);
+    group.push(pending.splice(i,1)[0]);
+   }
+  }else group=pending.splice(0,parallelism);
   const results=await Promise.all(group.map(async ref=>{
    if(signal.aborted)return null;
    try{
