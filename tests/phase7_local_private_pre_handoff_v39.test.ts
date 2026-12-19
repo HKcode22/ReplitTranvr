@@ -223,7 +223,7 @@ it("T083 SOURCE local actor cleanup requires successful dependency installation,
  const s=y.slice(y.indexOf("  exact-private-source-existing-one-get-child:"));
  expect(s).toContain("id: pre_actor_dependencies");
  const dependencies=s.indexOf("id: pre_actor_dependencies"),lane=s.indexOf("name: Preflight independent PRE lane role"),readiness=s.indexOf("name: Validate native PRE publication readiness before PRE work (NONPAID)"),paid=s.indexOf("name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child"),cleanup=s.indexOf("name: Stop private PRE role processes");
- expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(paid).toBeGreaterThan(lane);expect(readiness).toBeGreaterThan(paid);expect(cleanup).toBeGreaterThan(paid);
+ expect(paid).toBeGreaterThan(0);expect(dependencies).toBeGreaterThan(paid);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(cleanup).toBeGreaterThan(readiness);
  expect(s.slice(cleanup)).toContain("always() && steps.pre_actor_dependencies.outcome == 'success'");
  expect(s.slice(paid,paid+500)).toContain("success() && inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET'");
 });

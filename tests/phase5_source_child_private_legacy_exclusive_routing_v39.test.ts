@@ -89,7 +89,7 @@ describe("original SOURCE one-paid-GET jobs remain mutually exclusive",()=>{
   const ready=b.indexOf("Validate native PRE publication readiness before PRE work (NONPAID)");
   expect(ready).toBeGreaterThan(b.indexOf("Preflight independent PRE publisher role"));
   expect(ready).toBeGreaterThan(b.indexOf("Authenticate real private PG16 signed index"));
-  const step=b.slice(ready,b.indexOf("Authenticate real private PG16 signed index"));
+  const step=b.slice(ready,b.indexOf("\n      - name:",ready));
   expect(step).toContain("ONLY_PRE_INDEPENDENT_ACTOR_PREFLIGHT_NO_PROVIDER");
   expect(step).toContain(" --preflight");
   expect(step).not.toContain("secrets.AERODATABOX_API_KEY");

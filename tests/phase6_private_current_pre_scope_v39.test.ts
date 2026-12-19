@@ -467,7 +467,11 @@ describe("UV020 incident regression: mixed live, expired and distant PRE peers",
   });
   try{
    const run=()=>withP6AuthenticatedCurrentPrivateRoster({client:{},env:e,selector:sel(1),policy},async()=>runP5CdGithubPreTick(e,{
-    db:{query},pool:{connect:async()=>{throw Error("NO_REAL_DATABASE")}} as any,packets:roster,currentRosterObservedDbClockUtc:at,
+    db:{query},pool:{connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("pg_try_advisory_lock"))return {rowCount:1,rows:[{acquired:true}]};
+   if(sql.includes("pg_advisory_unlock"))return {rowCount:1,rows:[{pg_advisory_unlock:true}]};
+   throw Error("UNEXPECTED_FENCE_SQL");
+  }})} as any,packets:roster,currentRosterObservedDbClockUtc:at,
     phase7PreResolver:async p=>{proofRequests.push(p.packetSha256);return {packetSha256:p.packetSha256,integration};}
    },{owner}));
    if(mode==="excluded-claim"){

@@ -165,7 +165,7 @@ async function fixture(){
     if(sql.startsWith("SELECT bundle_sha256")){expect(ro).toBe(true);if(state.fault.readback&&state.commitAttempts)throw Error("SYNTHETIC_READBACK_UNAVAILABLE");return result(state.stored?[state.stored]:[]);}
     if(sql.startsWith("INSERT INTO phase7_private.derived_release_bundle_v39")){
      expect(ro).toBe(false);expect(state.stored).toBe(null);state.insertAttempts++;const [packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes]=args;
-     pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};return {rowCount:1,rows:[]};
+     pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};return {rowCount:1,rows:[]};
     }
    }
    throw Error("UNEXPECTED_SYNTHETIC_SQL "+kind+" "+sql.slice(0,100));

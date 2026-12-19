@@ -53,7 +53,7 @@ const [root,f,r]=process.argv.slice(2);
 const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("SOURCE_TEST_FIXTURE_DRIFT");return s.replace(a,b)};
 let fixture=readFileSync(join(root,f),"utf8");
 fixture=replace(fixture,'name: Validate native PRE publication readiness BEFORE SOURCE','name: Validate native PRE publication readiness before PRE work (NONPAID)');
-fixture=replace(fixture,'expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);','expect(paid).toBeGreaterThan(lane);expect(readiness).toBeGreaterThan(paid);');
+fixture=replace(fixture,'expect(dependencies).toBeGreaterThan(0);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);expect(cleanup).toBeGreaterThan(paid);','expect(paid).toBeGreaterThan(0);expect(dependencies).toBeGreaterThan(paid);expect(lane).toBeGreaterThan(dependencies);expect(readiness).toBeGreaterThan(lane);expect(cleanup).toBeGreaterThan(readiness);');
 let routing=readFileSync(join(root,r),"utf8");
 routing=replace(routing,`  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
   expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');`,
@@ -62,6 +62,7 @@ routing=replace(routing,`  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIM
 routing=replace(routing,'Validate native PRE publication readiness BEFORE SOURCE','Validate native PRE publication readiness before PRE work (NONPAID)');
 const old='  expect(ready).toBeLessThan(b.indexOf("Authenticate real private PG16 signed index"));';
 routing=replace(routing,old,'  expect(ready).toBeGreaterThan(b.indexOf("Authenticate real private PG16 signed index"));');
+routing=replace(routing,'  const step=b.slice(ready,b.indexOf("Authenticate real private PG16 signed index"));','  const step=b.slice(ready,b.indexOf("\\n      - name:",ready));');
 writeFileSync(join(root,f),fixture);writeFileSync(join(root,r),routing);
 UV022_SOURCE_TESTS
   git -C "$DEST" add -- "$S" "$W" "$F" "$R"
@@ -177,7 +178,19 @@ script=script.replace(before,after);
 writeFileSync(path,script);
 UV022_CONNECT_WATCHDOG
   node --check "$DEST/server/collection/pre-queue.mjs"
-  git -C "$DEST" add -- "$S"
+  T=tests/phase5_cd_github_lease_watchdog_offline_v39.test.ts
+  test "$(git -C "$DEST" hash-object "$T")" = f82059ccc323884f1d2ed899c959f0f96800a733
+  node --input-type=module - "$DEST" "$T" <<'UV022_WATCHDOG_LEGACY_TEST'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const before='const env={...current(),V39_PHASE6_PROCESS_ARMED:"0"};';
+if(s.split(before).length!==2)throw Error("WATCHDOG_LEGACY_TEST_DRIFT");
+// Exercise the original canary entrypoint with its matching SQL fixture.
+// The Phase 6 queue path has its own restricted PG16 regressions.
+writeFileSync(file,s.replace(before,'const env={...released(),V39_PHASE6_PROCESS_ARMED:"0"};'));
+UV022_WATCHDOG_LEGACY_TEST
+  git -C "$DEST" add -- "$S" "$T"
   printf '%s\n' "EXISTING_INDEPENDENT_LEASE_WATCHDOG_CONNECTED_NO_GO"
   exit 0
 fi
@@ -287,7 +300,24 @@ describe("UV022 S019/S024 native independent preflight holds",()=>{
 files.set(burstTest,files.get(burstTest)+"\ndescribe(\"UV022 C+D T6/T90 source busy is not an unknown commit\",()=>{\n it(\"uses still-approved microburst slots for verified independent PRE peers after one source busy\",async()=>{\n  const e={...env(),P5_CD_GH_BURST_TICKS:\"4\",P5_CD_GH_BURST_APPROVED:\"1\"};\n  let n=0;const held={taskId:\"11\",result:\"CLAIMED_NOT_STARTED\" as const,failureCategory:\"SOURCE_FENCE:BUSY_AFTER_CLAIM_BEFORE_WRITE\"};\n  const report=await runP5CdGithubStage14Microburst(e,async()=>{\n   n++;\n   if(n===1)return tick([\"11\",\"12\"],\"VERIFIED_ON_TIME\",{\n    status:\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\",claimed:2,verified:1,\n    preflightHeld:0,results:[held,{taskId:\"12\",result:\"VERIFIED_ON_TIME\"}]\n   });\n   return n===2?tick([\"13\",\"14\"]):tick([\"15\"]);\n  });\n  expect(n).toBe(3);\n  expect(report.claimed).toBe(5);\n  expect(report.verified).toBe(4);\n  expect(report.status).toBe(\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\");\n  expect(report.stoppedFor).toBe(\"SIGNED_ROSTER_DRAINED\");\n  expect(report.results.filter(x=>x.result===\"CLAIMED_NOT_STARTED\")).toHaveLength(1);\n });\n it(\"never spins with zero verified peers, or continues unknown, STOP or quarantine\",async()=>{\n  const e={...env(),P5_CD_GH_BURST_TICKS:\"4\",P5_CD_GH_BURST_APPROVED:\"1\"};\n  const busy={taskId:\"11\",result:\"CLAIMED_NOT_STARTED\" as const,failureCategory:\"SOURCE_FENCE:BUSY_AFTER_CLAIM_BEFORE_WRITE\"};\n  for(const report of [\n   tick([\"11\",\"12\"],\"CLAIMED_NOT_STARTED\",{status:\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\",\n    verified:0,preflightHeld:0,results:[busy,{...busy,taskId:\"12\"}]}),\n   tick([\"11\",\"12\"],\"VERIFIED_ON_TIME\",{status:\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\",verified:1,\n    preflightHeld:0,results:[{...busy,result:\"WRITE_STARTED_UNKNOWN_NO_AUTORETRY\"},{taskId:\"12\",result:\"VERIFIED_ON_TIME\"}]}),\n   tick([\"11\",\"12\"],\"VERIFIED_ON_TIME\",{status:\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\",verified:1,\n    preflightHeld:0,reaped:[{taskId:\"300\",state:\"QUARANTINED\"}],results:[busy,{taskId:\"12\",result:\"VERIFIED_ON_TIME\"}]})\n  ]){\n   let n=0;\n   const x=await runP5CdGithubStage14Microburst(e,async()=>{n++;return report});\n   expect(n).toBe(1);\n   expect(x.status).toBe(\"HOLD_UNSIGNED_OR_UNCERTAIN_SNAPSHOT_NO_REPLAY\");\n   expect(x.stoppedFor).toBe(\"UNSIGNED_OR_UNKNOWN_COMMIT_NO_RETRY\");\n  }\n });\n});\n");
 for(const [path,s] of files)writeFileSync(join(root,path),s);
 UV022_CONNECT_SCHEDULED_PRE
-  git -C "$DEST" add -- "$T" "$S" "$B" "$R"
+  F=tests/phase6_private_current_pre_scope_v39.test.ts
+  test "$(git -C "$DEST" hash-object "$F")" = 7e907ae96549421263edc8e6cd696b1eeb1b73a4
+  node --input-type=module - "$DEST" "$F" <<'UV022_PRE_FENCE_FIXTURE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const before='pool:{connect:async()=>{throw Error("NO_REAL_DATABASE")}}';
+if(s.split(before).length!==2)throw Error("PRE_FENCE_TEST_DRIFT");
+// The existing synthetic tick now acquires a separate advisory fence.
+// Supply only that session. Unexpected SQL still fails the fixture.
+const after=`pool:{connect:async()=>({release:()=>{},query:async(sql:string)=>{
+   if(sql.includes("pg_try_advisory_lock"))return {rowCount:1,rows:[{acquired:true}]};
+   if(sql.includes("pg_advisory_unlock"))return {rowCount:1,rows:[{pg_advisory_unlock:true}]};
+   throw Error("UNEXPECTED_FENCE_SQL");
+  }})}`;
+writeFileSync(file,s.replace(before,after));
+UV022_PRE_FENCE_FIXTURE
+  git -C "$DEST" add -- "$T" "$S" "$B" "$R" "$F"
   printf '%s\n' "EXISTING_SCHEDULED_PRE_MEMBER_PROOF_ISOLATION_CONNECTED_NO_GO"
   exit 0
 fi
@@ -368,9 +398,21 @@ const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file
 const before='if(sql.includes("FROM pg_roles"))return result([{db_clock:clock,actor:state.fault.storageActor??role';
 const after='if(sql.includes("FROM pg_catalog.pg_roles"))return result([{at:clock,actor:state.fault.storageActor??role';
 if(s.split(before).length!==2)throw Error("NATIVE_POST_FIXTURE_DRIFT");
-writeFileSync(file,s.replace(before,after));
+const insert='pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc,payload_bytes};';
+if(s.split(insert).length!==2)throw Error("NATIVE_POST_INSERT_FIXTURE_DRIFT");
+writeFileSync(file,s.replace(before,after).replace(insert,'pending={packetId,bundle_sha256,approval_sha256,row_count,research_expiry_utc:new Date(research_expiry_utc as string),payload_bytes};'));
 UV022_NATIVE_POST_FIXTURE
-  git -C "$DEST" add -- "$R" "$C" "$T" "$F"
+  G=tests/phase7_conditional_schedule_settlement_pg16_v39.test.ts
+  node --input-type=module - "$DEST" "$G" <<'UV022_NATIVE_POST_CLOCK_TEST'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const replace=(v,a,b)=>{if(v.split(a).length!==2)throw Error("NATIVE_POST_CLOCK_FIXTURE_DRIFT");return v.replace(a,b)};
+let t=replace(s,'sql.startsWith("SELECT clock_timestamp() AS db_clock,")','sql.startsWith("SELECT clock_timestamp() AS at,")');
+t=replace(t,'({...r,db_clock:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)})','({...r,at:new Date(Date.parse(verified.privateGroupObservedAtUtc)-1000)})');
+writeFileSync(file,t);
+UV022_NATIVE_POST_CLOCK_TEST
+  git -C "$DEST" add -- "$R" "$C" "$T" "$F" "$G"
   printf '%s\n' "EXISTING_NATIVE_POST_SETTLEMENT_CONNECTED_NO_GO"
   exit 0
 fi
