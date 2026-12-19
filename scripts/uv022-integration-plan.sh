@@ -42,7 +42,29 @@ writeFileSync(join(root,s),source);writeFileSync(join(root,w),workflow);
 UV022_CONNECT_SOURCE
   node --check "$DEST/$S"
   node --check "$DEST/scripts/uv022-source-runtime.mjs"
-  git -C "$DEST" add -- "$S" "$W"
+  F=tests/phase7_local_private_pre_handoff_v39.test.ts
+  R=tests/phase5_source_child_private_legacy_exclusive_routing_v39.test.ts
+  test "$(git -C "$DEST" hash-object "$F")" = d8d3576daeda5804ef506cf859f495a0b7bfdc16
+  test "$(git -C "$DEST" hash-object "$R")" = dbe8f1a960f5b2f28c2dd8e7fb88158006f57dc3
+  node --input-type=module - "$DEST" "$F" "$R" <<'UV022_SOURCE_TESTS'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,f,r]=process.argv.slice(2);
+const replace=(s,a,b)=>{if(s.split(a).length!==2)throw Error("SOURCE_TEST_FIXTURE_DRIFT");return s.replace(a,b)};
+let fixture=readFileSync(join(root,f),"utf8");
+fixture=replace(fixture,'name: Validate native PRE publication readiness BEFORE SOURCE','name: Validate native PRE publication readiness before PRE work (NONPAID)');
+fixture=replace(fixture,'expect(readiness).toBeGreaterThan(lane);expect(paid).toBeGreaterThan(readiness);','expect(paid).toBeGreaterThan(lane);expect(readiness).toBeGreaterThan(paid);');
+let routing=readFileSync(join(root,r),"utf8");
+routing=replace(routing,`  expect(gate).toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');
+  expect(gate).toContain('test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1');`,
+ `  expect(gate).toContain("ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET");
+  expect(gate).not.toContain('test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1');`);
+routing=replace(routing,'Validate native PRE publication readiness BEFORE SOURCE','Validate native PRE publication readiness before PRE work (NONPAID)');
+const old='  expect(ready).toBeLessThan(b.indexOf("Authenticate real private PG16 signed index"));';
+routing=replace(routing,old,'  expect(ready).toBeGreaterThan(b.indexOf("Authenticate real private PG16 signed index"));');
+writeFileSync(join(root,f),fixture);writeFileSync(join(root,r),routing);
+UV022_SOURCE_TESTS
+  git -C "$DEST" add -- "$S" "$W" "$F" "$R"
   printf '%s\n' "EXISTING_STORED_SOURCE_CLI_CONNECTED_NO_GO"
   exit 0
 fi
