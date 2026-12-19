@@ -335,7 +335,20 @@ tests=replace(tests,'  const persist=vi.spyOn(durableModule,"persistOrReconcileR
 tests=replace(tests,'expect(persist.mock.calls[0][3]).toEqual({fixtureGroup:"2"});','expect(persist.mock.calls[0][0]).toMatchObject({candidate:{fixtureGroup:"2"},authorityExpiresAtUtc:"2027-02-02T19:00:00.000Z"});expect(validate).toHaveBeenCalledTimes(1);');
 writeFileSync(join(root,r),review);writeFileSync(join(root,c),consumer);writeFileSync(join(root,t),tests);
 UV022_NATIVE_POST
-  git -C "$DEST" add -- "$R" "$C" "$T"
+  # The native synthetic transport must recognize the connected writer's
+  # actual catalog query and return its clock alias. Keep role checks intact.
+  F=tests/phase6_conditional_schedule_producer_integration_v39.test.ts
+  test "$(git -C "$DEST" hash-object "$F")" = a1e91130993cc6027b2aab0bf14f023fd2280669
+  node --input-type=module - "$DEST" "$F" <<'UV022_NATIVE_POST_FIXTURE'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path]=process.argv.slice(2),file=join(root,path),s=readFileSync(file,"utf8");
+const before='if(sql.includes("FROM pg_roles"))return result([{db_clock:clock,actor:state.fault.storageActor??role';
+const after='if(sql.includes("FROM pg_catalog.pg_roles"))return result([{at:clock,actor:state.fault.storageActor??role';
+if(s.split(before).length!==2)throw Error("NATIVE_POST_FIXTURE_DRIFT");
+writeFileSync(file,s.replace(before,after));
+UV022_NATIVE_POST_FIXTURE
+  git -C "$DEST" add -- "$R" "$C" "$T" "$F"
   printf '%s\n' "EXISTING_NATIVE_POST_SETTLEMENT_CONNECTED_NO_GO"
   exit 0
 fi
