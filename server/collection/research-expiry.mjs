@@ -85,6 +85,16 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
   // An unknown commit/readback throws; the existing owner reports HOLD.
   const next=await readP7ExpiryStatus(reader);
   need(clock(next.observedAtUtc)>=clock(after.observedAtUtc),"READBACK_CLOCK_REGRESSION");
+  // The writer's row-count claim is not independent physical deletion
+  // evidence. Each claimed removal must be supported by a decrease in the
+  // corresponding already-due census, not merely by a later empty report.
+  // Concurrent expiry workers may decrease the census further. New overdue
+  // arrivals can conceal a legitimate delete; hold as unverified rather than
+  // misreport a proven count or perform another irreversible sweep.
+  need(after.dueLinks-next.dueLinks>=q.links&&
+   after.dueBundles-next.dueBundles>=q.bundles&&
+   after.dueFragments-next.dueFragments>=q.fragments,
+   "READBACK_DELETION_COUNT_UNVERIFIED");
   deletedLinks+=q.links;deletedBundles+=q.bundles;deletedFragments+=q.fragments;after=next;
   // A zero-delete result may be a stale census or another worker's
   // completed due cleanup. The independently read-back other lane may

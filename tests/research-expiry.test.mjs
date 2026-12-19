@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
-const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false,zeroLinkSweepOnce=false}={})=>{
+const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false,zeroLinkSweepOnce=false,overclaimResearchDeletion=false}={})=>{
  const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0,rollbackAttempts=0,skipFirstLinkSweep=zeroLinkSweepOnce;
  const pool=read=>({connect:async()=>{
   if(!read)writerOpens++;
@@ -14,7 +14,11 @@ const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGran
     return {rowCount:1,rows:[{links:{...base,schema:"v39.phase7.pre-link-expiry-status.v1",liveLinks:0,dueLinks,dueNextHour:0},research:{...base,schema:"v39.phase7.research-expiry-status.v1",dueLinks,dueBundles:due,dueFragments:0,liveLinksOnDueFragments:0}}]};
    }
    if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;const n=skipFirstLinkSweep?0:Math.min(dueLinks,args[0]);skipFirstLinkSweep=false;dueLinks-=n;return {rowCount:1,rows:[{n}]}}
-   if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){const n=Math.min(due,args[0]);due-=n;return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]}}
+   if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){
+    const n=Math.min(due,args[0]),actuallyDeleted=overclaimResearchDeletion?Math.max(0,n-1):n;
+    due-=actuallyDeleted;
+    return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]};
+   }
    if(sql==="COMMIT"){commits++;if(abortOnCommit)controller.abort();if(unknown)throw Error("unknown")}
    if(sql==="ROLLBACK"){rollbackAttempts++;if(rollbackUnknown)throw Error("fixture lost read-only ROLLBACK ACK")}
    return {rowCount:0,rows:[]};
@@ -84,4 +88,13 @@ test("F015/S040: a lost read-only ROLLBACK acknowledgement is terminal, never a 
  await assert.rejects(runP7ExpiryOnce(f.reader,undefined,"VERIFY_ONLY"),/fixture lost read-only ROLLBACK ACK/);
  assert.equal(f.rollbackAttempts(),1,"uncertain ROLLBACK must not be reissued");
  assert.deepEqual(f.counts(),{commits:0,sweeps:0,reads:1,writerOpens:0});
+});
+
+test("F015/S040/F048: Phase7 reported deletes require independent corresponding due-count decrease",async()=>{
+ const f=fixture({backlog:3,overclaimResearchDeletion:true});
+ await assert.rejects(runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",
+  {limit:2,maxBatches:4}),/READBACK_DELETION_COUNT_UNVERIFIED/);
+ assert.equal(f.counts().commits,1,"one already committed sweep must never be replayed after contradictory readback");
+ assert.equal(f.counts().reads,2,"one pre-sweep and one independent post-sweep census");
+ assert.equal(f.counts().writerOpens,2,"preflight plus one bounded write, no retry");
 });
