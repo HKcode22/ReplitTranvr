@@ -4,7 +4,7 @@ import {normalizeFlight} from '../server/ml/model.mjs';
 import {familyLabel,trainFamilyResearch,scoreFamilyResearch,familyResearchAdmission,FAMILY_NAMES} from '../server/ml/family-training.mjs';
 const schedule=(date,i,c,delay)=>{
  const x=normalizeFlight({FlightDate:date,Reporting_Airline:i%2?'AA':'DL',
- Flight_Number_Reporting_Airline:String(i%4+100),Origin:i%2?'STL':'ATL',
+ Flight_Number_Reporting_Airline:String(i%9+100),Origin:i%2?'STL':'ATL',
  Dest:i%2?'BOS':'LGA',CRSDepTime:'0615',Distance:'1031',
  Cancelled:String(c),DepDel15: c===1?'':String(Number(delay>=15)),DepDelay:c===1?'':String(delay)});
  return x;
@@ -35,6 +35,12 @@ test('real six binary heads fit only train dates and preserve sealed holdout',()
  assert.equal(a.report.targets.operated_60.trainedOn,
    a.report.targets.cancellation.trainedOn-a.report.targets.cancellation.trainPositives);
  assert.equal(a.report.directMaterialDailyReviewBudget.rule.startsWith('Fixed top'),true);
+ const review=a.report.directMaterialDailyReviewBudget;
+ assert.deepEqual(review.fixedBudgetComparisons.map(x=>x.budgetFraction),[.05,.1,.2]);
+ assert.equal(review.fixedBudgetComparisons[1].eventCapture,review.eventCapture);
+ assert.equal(review.fixedBudgetComparisons[1].materialEvents,review.materialEvents);
+ assert.equal(review.fixedBudgetComparisons[1].comparisonRows,review.comparisonRows);
+ assert.equal(review.fixedBudgetComparisons.every(x=>x.promotionAllowed===false),true);
  const scored=scoreFamilyResearch(a.model,rs[0].tokens);
  assert.equal(scored.customerReady,false);
  if(scored.status!=='ABSTAIN_TRAINING_SUPPORT'){

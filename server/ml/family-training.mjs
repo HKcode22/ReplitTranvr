@@ -3,6 +3,7 @@
 // Cancellations are NEVER zero-minute operated delays; unknowns never negatives.
 import {datePartitions,fit,evaluate,probability} from './model.mjs';
 import {reconcileResearchTargets} from './target-family-contract.mjs';
+import {fixedDailyReviewBudgets} from './review-budget.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -90,26 +91,25 @@ function countSupport(train){
  return support;
 }
 function dailyReview(dev,weights){
- // NO tuning: exactly ceiling(10% daily eligible flight legs), with a stable
- // identity tie break. This is retrospective comparison only.
- const dates=new Map();
- for(const r of dev){
-  const a=dates.get(r.flightDate)||[];a.push(r);dates.set(r.flightDate,a);
- }
- let reviewed=0,caught=0,events=0,falseFlags=0,rows=0;
- for(const members of dates.values()){
-  rows+=members.length;events+=members.reduce((s,r)=>s+r.label,0);
-  const ranked=members.map(r=>({identity:r.identity||'UNKNOWN',label:r.label,p:probability(weights,r.tokens)}))
-   .sort((a,b)=>b.p-a.p||String(a.identity).localeCompare(String(b.identity)));
-  const n=Math.ceil(ranked.length*.1);
-  reviewed+=n;
-  for(const r of ranked.slice(0,n)){caught+=r.label;falseFlags+=1-r.label;}
- }
- return {comparisonRows:rows,materialEvents:events,reviewed,
-  eventCapture:caught,missed:events-caught,falseFlags,
-  observedRecall:events?caught/events:null,
-  precision:reviewed?caught/reviewed:null,
-  rule:'Fixed top ceil(10% of eligible rows) PER CALENDAR DATE; no threshold tuning'};
+ // One matched development population, predeclared 5/10/20% daily capacities.
+ // Uniform review expectation provides a transparent non-model comparator.
+ // It is not actual incumbent status feed performance or agency validation.
+ const budgetComparisons=fixedDailyReviewBudgets(dev.map(r=>({
+  flightDate:r.flightDate,identity:r.identity,label:r.label,
+  score:probability(weights,r.tokens)
+ })));
+ const ten=budgetComparisons[1];
+ return {
+  comparisonRows:ten.comparisonRows,materialEvents:ten.materialEvents,
+  reviewed:ten.reviewed,eventCapture:ten.eventCapture,missed:ten.missed,
+  falseFlags:ten.falseFlags,observedRecall:ten.observedRecall,precision:ten.precision,
+  rule:'Fixed top ceil(10% of eligible rows) PER CALENDAR DATE; no threshold tuning',
+  uniformRandomExpectedCapture:ten.uniformRandomExpectedCapture,
+  excessCaptureOverRandomExpected:ten.excessCaptureOverRandomExpected,
+  captureLiftOverRandomExpected:ten.captureLiftOverRandomExpected,
+  fixedBudgetComparisons:budgetComparisons,
+  customerReady:false
+ };
 }
 export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibrationStart=null,epochs=4}={}){
  if(!Array.isArray(rows)||rows.length<100||!Number.isInteger(epochs)||epochs<1||epochs>8)

@@ -119,6 +119,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I029 | VERIFIED | Bounded Sunday selftest differentiates vacant, verified and foreign listener; launches pinned historical model on vacant port, checks live HTTP and fictional booking, then stops only own child. Real-model CI 50473007844 PASSED; Replit UI still unverified. | T024 F016 C010 |
 
+| I030 | IN_PROGRESS | Integrated predeclared matched 5/10/20% same-date material-event review benchmark with analytic uniform random expectation; preserves negative excess and sealed holdout. Real-run evidence pending. | T025 C003 F003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -161,6 +163,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T023 | VERIFIED | Civil-UTC mismatch, 24:00, excess precision, offset timezone and genuine millisecond/TAF regression passed CI 50472351286; prospective receipt acquisition remains OPEN. | I028 C005 |
 
 | T024 | VERIFIED | Unit reuse/foreign-port tests and real registered historical model self-start + synthetic booking/HTTP checks PASSED on 5be1775 (offline 50473007840; model 50473007844). No Replit browser or customer validation. | I029 F016 C010 |
+
+| T025 | IN_PROGRESS | Negative/positive ranking, duplicate identity, daily-capacity and train-only holdout-invariance regressions plus bounded 4-month actual BTS workflow. Exact-head CI pending. | I030 C003 |
 
 ## Tier C
 
