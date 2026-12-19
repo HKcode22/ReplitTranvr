@@ -199,3 +199,5 @@ December 19 I369/T366: verify independent committed claim readback.
 December 19 I370/T367: verify native Stage14 writer lane summary and reconciliation.
 
 December 19 I371/T368: repair native writer report fixture import after CI URL binding failure.
+
+December 19 I372/T369: verify native Stage14 writer density and lane matrix on disposable PG16.

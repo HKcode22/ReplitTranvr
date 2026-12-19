@@ -1283,3 +1283,7 @@ Verify I370/T367 in the existing native PG16 complete-main lane probe and local 
 ### December 19 Pacific — W172/H172
 
 Repair the complete-main failure at dc24a108 in run 50482641966. Verify the successor with all four offline jobs. Run 50482419684 passed all four jobs at 51cbe831.
+
+### December 19 Pacific — W173/H173
+
+Run 50482972560 passed all four jobs at af2fe117 after the fixture import repair. Verify I372/T369 with the existing authentic-main PG16 lane probe. The matrix is synthetic and confers no production capacity or authorization.

@@ -1318,3 +1318,7 @@ The native writer probe previously logged its outcome only as JSON. A validated 
 ### December 19 Pacific — I371/T368
 
 Run 50482641966 exposed a URL binding collision after the native writer probe. Static imports remove that dependency and avoid runtime file URL resolution.
+
+### December 19 Pacific — I372/T369
+
+The queue-only density probe and the native writer lane probe measured different workloads. Combine them using the pinned signed-roster selector and distinct synthetic original members. Report starting fixture density and total ready rows separately. No held write is replayed.

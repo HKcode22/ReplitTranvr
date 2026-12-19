@@ -666,7 +666,7 @@ replace('import {beforeAll,afterAll,describe,it,expect} from "vitest";',
  'import {beforeAll,afterAll,describe,it,expect} from "vitest";\nimport {formatNativeStage14Lanes} from "./stage14-queue-density-report.mjs";\nimport {appendFileSync as uv022AppendSummary} from "node:fs";');
 replace(' persistP5V0079SingleBoundFlightPre,\n type P5Stage14SingleFlightPrePermit',' persistP5V0079SingleBoundFlightPre,\n P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,\n type P5Stage14SingleFlightPrePermit');
 replace('writer=new Pool({connectionString:LOGIN_URL,max:10});','writer=new Pool({connectionString:LOGIN_URL,max:16});');
-replace('const FLIGHTS=32;','const FLIGHTS=63;');
+replace('const FLIGHTS=32;','const FLIGHTS=187;');
 replace(' // Preserve the four original cases. T161 adds an actual restricted Day8',` // Use the other 31 original source-bound fixture flights, not duplicate
  // horizon rows or fabricated writer results. Each wave has distinct IDs.
  // The fixture's owner-side V0087 claim/ACK is intentional: the actual
@@ -763,6 +763,91 @@ replace(' // Preserve the four original cases. T161 adds an actual restricted Da
   console.log("UV022_REAL_STAGE14_SOURCE_AWARE_NO_RETRY "+JSON.stringify({oneSyntheticOriginal:true,attempted:31,verified:counts2.verified,held:counts2.held,writerCommitReadbackP95Ms:percentile(.95),writerCommitReadbackP99Ms:percentile(.99),productionCapacityApproved:false}));
  },90000);
  // Preserve the four original cases. T161 adds an actual restricted Day8`);
+
+// Run the density matrix after the inherited cases. The exact signed-roster
+// selector isolates each candidate wave from unrelated READY fixture rows.
+const close=source.lastIndexOf("\n});");
+if(close<0||source.slice(close).trim()!=="});")throw Error("EXACT_STAGE14_SUITE_END_DRIFT");
+source=source.slice(0,close)+`
+ (P7&&!CONDITIONAL_QUEUE&&!SCOPED&&!RECEIPT?it:it.skip)("C+D/S008/S024 native Stage14 writer density matrix",async()=>{
+  if(!p7)throw Error("STAGE14_DENSITY_PACKET_B_REQUIRED");
+  const migration=readFileSync("migrations/staged/V0092__phase5_cd_signed_roster_horizon_scoped_queue_claim_v39.sql");
+  expect(sha(migration.toString("utf8"))).toBe("b79380856934e29b78aeae2b2b8dc5e5bce2dc3e70d146224cbef25baf4e0b1f");
+  const sql=migration.toString("utf8"),begin=sql.indexOf("CREATE FUNCTION clean.phase5_cd_claim_signed_roster_v39(");
+  const end=sql.indexOf("$signed_claim$;",begin);
+  expect(begin).toBeGreaterThanOrEqual(0);expect(end).toBeGreaterThan(begin);
+  expect((await admin.query("SELECT to_regprocedure('clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)') AS fn")).rows[0].fn).toBeNull();
+  await admin.query(sql.slice(begin,end+"$signed_claim$;".length));
+  await admin.query("REVOKE ALL ON FUNCTION clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer) FROM PUBLIC");
+  const densityReports:unknown[]=[];
+  let padding=0,offset=64;
+  for(const density of [50,100,250,500]){
+   const ids=Array.from({length:31},(_,i)=>"leg:ci:cd:"+String(offset+i).padStart(3,"0"));
+   offset+=31;
+   const pins=ids.map(id=>sha("uv022-native-density-"+id));
+   const extra=density-31-padding;
+   const padIds=Array.from({length:extra},(_,i)=>"leg:ci:padding:"+String(padding+i).padStart(3,"0"));
+   const padPins=padIds.map(id=>sha("uv022-native-density-"+id));
+   const insert="INSERT INTO clean.phase5_cd_pre_task_v39(manifest_sha256,flight_instance_id,horizon,selected_native_t_utc,prediction_cutoff_utc,packet_sha256,source_population_query_id,source_response_sha256,reviewed_source_rights_sha256,source_expires_at_utc) SELECT $3,id,$4,$5,$6,pin,$7,$8,$9,clock_timestamp()+interval '30 minutes' FROM unnest($1::text[],$2::text[]) AS v(id,pin)";
+   await admin.query(insert,[ids,pins,manifest,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),qid,response,rights]);
+   await admin.query(insert,[padIds,padPins,manifest,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),qid,response,rights]);
+   padding+=extra;
+   const counted=(await admin.query("SELECT count(*)::int AS n FROM clean.phase5_cd_pre_task_v39 WHERE state='READY' AND (packet_sha256=ANY($1::text[]) OR flight_instance_id LIKE 'leg:ci:padding:%')",[pins])).rows[0].n;
+   expect(counted).toBe(density);
+   const globalReady=(await admin.query("SELECT count(*)::int AS n FROM clean.phase5_cd_pre_task_v39 WHERE state='READY'")).rows[0].n;
+   await admin.query("ANALYZE clean.phase5_cd_pre_task_v39");
+   const results=[];
+   let used=0,verifiedTotal=0,heldTotal=0;
+   for(const lanes of [1,2,4,8,16]){
+    const start=performance.now(),owner="ci-density-"+density+"-"+lanes;
+    const roster=pins.slice(used,used+lanes);used+=lanes;
+    const claims=(await admin.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,$4,120)",[roster,[permit.horizon],owner,lanes])).rows;
+    expect(claims).toHaveLength(lanes);
+    expect(new Set(claims.map(t=>t.packet_sha256))).toEqual(new Set(roster));
+    for(const t of claims)expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[t.task_id,t.lease_owner,t.lease_generation])).rows[0].ok).toBe(true);
+    const settled=await Promise.allSettled(claims.map(async t=>{
+     const began=performance.now();
+     const saved=await persistP5V0079SingleBoundFlightPre(writer,{...permit,flightInstanceId:t.flight_instance_id},{
+      realV0088QueueFenceCi:{taskId:String(t.task_id),owner:t.lease_owner,generation:String(t.lease_generation),packetSha256:t.packet_sha256},
+      amendmentENativeRouteBoundCi:true,phase7PrePreservation:p7
+     });
+     expect(saved).toMatchObject({flightPreCommittedBeforeOwnCutoff:true,postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:true,providerCalls:0});
+     return {saved,ms:performance.now()-began};
+    }));
+    const samples:number[]=[],margins:number[]=[];
+    let verified=0,serializationAborts=0,identityLockAborts=0;
+    for(const [i,out] of settled.entries()){
+     const t=claims[i];
+     if(out.status==="rejected"){
+      if(out.reason instanceof P5Stage14ConfirmedPrecommitSerializationAbort||out.reason instanceof P5Stage14ConfirmedCommitSerializationAbort)serializationAborts++;
+      else if(out.reason instanceof P5Stage14ConfirmedIdentityLockAbort)identityLockAborts++;
+      else throw out.reason;
+      expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=$1",[t.flight_instance_id])).rows[0].n).toBe(0);
+      continue;
+     }
+     const {saved,ms}=out.value;
+     expect((await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[t.task_id,t.lease_owner,t.lease_generation,saved.committedSnapshotId,sha(JSON.stringify(saved))])).rows[0].ok).toBe(true);
+     samples.push(ms);margins.push(cutoffMs-Date.parse(saved.postCommitDbClockAtUtc));verified++;
+    }
+    samples.sort((a,b)=>a-b);
+    const percentile=(p:number)=>samples.length?Math.round(samples[Math.ceil(samples.length*p)-1]*100)/100:null;
+    results.push({lanes,attempted:lanes,verified,serializationAborts,identityLockAborts,
+     elapsedMs:Math.round((performance.now()-start)*100)/100,commitReadbackP95Ms:percentile(.95),
+     commitReadbackP99Ms:percentile(.99),minimumCutoffMarginMs:margins.length?Math.min(...margins):null});
+    verifiedTotal+=verified;heldTotal+=serializationAborts+identityLockAborts;
+   }
+   expect(used).toBe(31);
+   expect(verifiedTotal).toBeGreaterThan(0);
+   const counts=(await admin.query("SELECT count(*) FILTER (WHERE state='VERIFIED_ON_TIME')::int AS verified,count(*) FILTER (WHERE state='WRITE_STARTED_UNKNOWN')::int AS held FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=ANY($1::text[])",[pins])).rows[0];
+   expect(counts).toEqual({verified:verifiedTotal,held:heldTotal});
+   expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+   expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
+   if(process.env.GITHUB_STEP_SUMMARY)uv022AppendSummary(process.env.GITHUB_STEP_SUMMARY,"Ready fixture density "+density+", total ready "+globalReady+"\\n\\n"+formatNativeStage14Lanes(results));
+   densityReports.push({density,globalReady,lanes:results});
+  }
+  console.log("UV022_NATIVE_STAGE14_DENSITY_MATRIX "+JSON.stringify({syntheticOriginal:true,productionCapacityApproved:false,densityReports}));
+ },180000);
+`+source.slice(close);
 writeFileSync(join(root,path),source);
 UV022_STAGE14_LANES
   git -C "$DEST" add -- "$T"

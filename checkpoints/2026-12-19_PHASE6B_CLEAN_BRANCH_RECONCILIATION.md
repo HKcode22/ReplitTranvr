@@ -239,3 +239,7 @@ I370/T367 adds a bounded CI summary for the existing native Stage14 concurrent w
 ## Native report fixture import repair
 
 Run [50482641966](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482641966) failed complete-main at dc24a108 because the inherited test shadows URL. I371/T368 stages a static helper import and an aliased file writer. Local complete-main staging passed. Run [50482419684](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482419684) passed all four jobs at 51cbe831. Successor exact-head CI is required.
+
+## Native Stage14 density matrix
+
+Run [50482972560](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482972560) passed all four jobs at af2fe117c82115ecd3585bb1b69bf54c41dc1863. I372/T369 extends the existing disposable native writer fixture to 50/100/250/500 ready-task densities and 1/2/4/8/16 lanes. Signed-roster claims isolate the target wave from unrelated ready work. Reports distinguish fixture density from total ready rows. Native readback, held outcomes and source links are checked. No production capacity is certified. Successor hosted PG16 verification is required.

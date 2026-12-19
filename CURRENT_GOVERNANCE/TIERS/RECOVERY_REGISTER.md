@@ -2489,3 +2489,7 @@ Render native Stage14 writer lane outcomes in the existing disposable complete-m
 ### December 19 Pacific — I371/T368
 
 Repair native Stage14 report fixture imports. The exact complete-main run failed because the original fixture shadows URL. Stage static imports for the report helper and file writer instead.
+
+### December 19 Pacific — I372/T369
+
+Extend the existing native Stage14 disposable writer fixture to 50, 100, 250 and 500 ready-task densities with 1/2/4/8/16 writer lanes. Reconcile actual snapshots, source links, held writes and independent readback for every cell.
