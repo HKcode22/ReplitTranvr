@@ -1,0 +1,121 @@
+name: Pilot — real BTS cleaned schedule feature ablation
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-feature-ablation.yml'
+permissions:
+  contents: read
+jobs:
+  four-month-matched-ablation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Offline cleaning, frozen features and statistical comparison regressions
+        run: |
+          npm test
+          node --check server/ml/feature-engineering.mjs
+          node --check server/ml/feature-ablation.mjs
+          node --check scripts/compare-family-features.mjs
+      - name: Download FOUR official historical BTS months only
+        run: |
+          python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+      - name: Fit unchanged nine-feature baseline on cleaned source-first schedules
+        run: |
+          mkdir -p pilot-artifacts
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out pilot-artifacts/baseline9 --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --feature-variant BASELINE_9 --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/base-summary.json
+      - name: Fit predeclared schedule interactions on IDENTICAL source dates and labels
+        run: |
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out pilot-artifacts/interactions --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --feature-variant SCHEDULE_INTERACTIONS_V1 --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv \
+            > pilot-artifacts/interactions-summary.json
+      - name: Reject unmatched denominators, leakages or unsupported research claims
+        run: |
+          node scripts/compare-family-features.mjs \
+            pilot-artifacts/baseline9/family-report.json \
+            pilot-artifacts/interactions/family-report.json \
+            > pilot-artifacts/ablation-summary.json
+          node --input-type=commonjs - <<'NODE'
+          const fs=require('node:fs');
+          const x=JSON.parse(fs.readFileSync('pilot-artifacts/ablation-summary.json'));
+          const a=JSON.parse(fs.readFileSync('pilot-artifacts/baseline9/family-report.json'));
+          if(x.status!=='DEVELOPMENT_FEATURE_ABLATION_NO_PROMOTION'||
+             x.customerReady!==false||x.protectedHoldoutEvaluated!==false||
+             x.cohort.holdout.outcomes!=='SEALED'||
+             x.materialReviewBudgets.length!==3||
+             x.featureFootprints.length!==2||
+             x.featureFootprints.some(v=>v.trainOnly!==true)||
+             Object.keys(x.familyMetrics).length!==6)process.exit(1);
+          const q=a.sourceAudit?.sourceOutcomeAudit;
+          if(q?.auditedThrough!=='2024-03-31'||
+             q.protectedHoldoutOutcomesAudited!==false||
+             Object.keys(q.byServiceMonth).some(k=>k>='2024-04'))process.exit(2);
+          for(const [k,v] of Object.entries(q.byServiceMonth)){
+            if(v.validScheduleIdentityRows<=0||
+               v.knownCancellation+v.unknownCancellation!==v.validScheduleIdentityRows||
+               v.cancelled>v.knownCancellation||v.rejectedExtremeDelayMinutes<0)process.exit(3);
+            console.log('SOURCE_CLEANING_QA '+k+' '+JSON.stringify(v));
+          }
+          console.log('REAL_SOURCE_MATCHED_SCHEDULE_FEATURE_ABLATION_PASS');
+          console.log('HEADS_BETTER_BRIER '+x.headsWithLowerBrier.join(','));
+          console.log('MATERIAL_REVIEW '+JSON.stringify(x.materialReviewBudgets));
+          NODE
+      - name: Score both genuine models using matched synthetic schedule only
+        run: |
+          node scripts/score-family-research.mjs pilot-artifacts/baseline9/family-models.json \
+            pilot-artifacts/base-summary.json examples/family-flight-synthetic.json \
+            > pilot-artifacts/base-score.json
+          node scripts/score-family-research.mjs pilot-artifacts/interactions/family-models.json \
+            pilot-artifacts/interactions-summary.json examples/family-flight-synthetic.json \
+            > pilot-artifacts/interactions-score.json
+          node -e '
+            const f=require("fs");
+            for(const p of ["pilot-artifacts/base-score.json","pilot-artifacts/interactions-score.json"]){
+              const x=JSON.parse(f.readFileSync(p));
+              if(x.customerReady!==false||x.liveForecast!==false||x.artifactSha256?.length!==64)
+                process.exit(1);
+            }
+            console.log("SIX_HEAD_BASE_AND_INTERACTIONS_RESEARCH_SCORER_PASS");
+          '
+      - name: Public research-only summary; no raw flight rows or model promotion
+        run: |
+          {
+            echo '## Authentic four-month BTS schedule-only feature ablation'
+            echo 'Jan fit; Feb independent calibration; March comparison; April sealed.'
+            echo 'All-source development-only source QA; input feature provenance and hash collisions recorded.'
+            echo 'Actual deployment and independent T-minus performance remain unverified.'
+            cat pilot-artifacts/ablation-summary.json
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-bts-cleaned-feature-ablation
+          path: |
+            pilot-artifacts/base-summary.json
+            pilot-artifacts/interactions-summary.json
+            pilot-artifacts/ablation-summary.json
+            pilot-artifacts/baseline9/family-report.json
+            pilot-artifacts/interactions/family-report.json
+            pilot-artifacts/baseline9/family-models.json
+            pilot-artifacts/interactions/family-models.json
+            pilot-artifacts/base-score.json
+            pilot-artifacts/interactions-score.json
+          retention-days: 30
+          if-no-files-found: error

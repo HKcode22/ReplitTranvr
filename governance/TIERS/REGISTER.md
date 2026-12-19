@@ -133,6 +133,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I036 | IN_PROGRESS | Optional frozen nine-token schedule interaction features only; train-only 8192 hash collision footprint, per-family calibration and grouped diagnostics; real BTS matched ablation pending. | T031 C003 F003 |
 
+| I037 | IN_PROGRESS | Backend same-source six-head schedule-feature ablation and explicit all-raw-development-row quality report; no new providers or model deployment. Real run pending. | T032 I035 I036 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -189,6 +191,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T030 | IN_PROGRESS | Test raw-source valid schedule/identity, explicit missing/conflicting labels, extreme departure delays and protected April audit invariance. Exact CI pending. | I035 F006 |
 
 | T031 | IN_PROGRESS | Feature parity, schedule-only provenance, outcome-tail invariance, epoch-bounded family scorer and metrics, 5/10/20 review budgets; source-matched real ablation pending. | I036 C003 |
+
+| T032 | IN_PROGRESS | One four-month BTS CI checks source cleaning, equal family cohorts, 5/10/20 capture, Brier/logloss/AUC/AP/ECE, hash collisions and paired days; run pending. | I037 T030 T031 |
 
 ## Tier C
 
