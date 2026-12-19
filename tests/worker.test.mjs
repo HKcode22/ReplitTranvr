@@ -1192,3 +1192,40 @@ test("I333/T330: source prearm-only wake is pacing-deferred, never a successful 
  assert.equal(mixed.pacingDeferred,1);
  assert.equal(mixed.outcomes.PROVIDER_NO_CONTENT,1);
 });
+
+// Phase 6B: the first page may yield only after an ACTUAL independently
+// verified one-use V0080 prearm, not because a child reported a status word.
+// The verified sibling survives, while a forged prearm is held NO_REPLAY.
+test("I335/T332: missing or contradictory SOURCE prearm readback cannot pass as pacing progress",async()=>{
+ const invalid=[
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",providerCalls:0},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:false,providerCalls:0},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:1},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0,originalVerified:true},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0,providerResponseObserved:true},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0,outcomeAcknowledged:true},
+  {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0,httpStatus:204}
+ ];
+ for(const raw of invalid){
+  let calls=0;
+  const result=await collectionTick({readDueOriginals:async()=>[
+   {opportunityId:"a"},{opportunityId:"b"},{opportunityId:"c"}],
+   runOriginalOnce:async()=>{calls++;return calls===1?raw:
+    {status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0};}
+  },{limit:3,parallelism:1,signal:signal()});
+  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY",JSON.stringify(raw));
+  assert.equal(result.outcomes.SOURCE_PREARM_UNVERIFIED_NO_REPLAY,1);
+  assert.equal(result.outcomes.SOURCE_PREARMED_WAITING_FOR_PACING,0,
+   "uncertain outcome never gets a successful prearm count");
+  assert.equal(result.unacknowledgedOutcomes,0);
+  assert.equal(calls,1,"an unverified prearm cannot permit another source group");
+ }
+ const verified=await collectionTick({readDueOriginals:async()=>[
+  {opportunityId:"a"},{opportunityId:"b"}],
+  runOriginalOnce:async()=>({status:"SOURCE_PREARMED_WAITING_FOR_PACING",
+   originalVerified:false,scientificPreVerified:false,prearmVerified:true,providerCalls:0})
+ },{limit:2,parallelism:2,signal:signal()});
+ assert.equal(verified.status,"SOURCE_WAITING_FOR_PACING");
+ assert.equal(verified.pacingDeferred,2);
+});

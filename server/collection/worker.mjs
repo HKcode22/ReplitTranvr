@@ -235,6 +235,17 @@ export async function collectionTick(port,{limit,parallelism,signal}){
    // subsequent paid groups, but retain verified peer results.
    if(result.status.startsWith("ORIGINAL_BOUND")&&result.originalVerified!==true)
     return {status:"SOURCE_ORIGINAL_UNVERIFIED_NO_REPLAY"};
+   // A text-only 'waiting for pacing' assertion is not proof that the
+   // existing V0080 one-use prearm was durably verified. Only an exact
+   // independent prearm readback can establish that state, and there can
+   // be no paid GET / provider response in an all-prearm outcome. Without
+   // this check, a malformed adapter could monopolize subsequent signed
+   // SOURCE pages while the operator falsely observes prearm progress.
+   if(result.status==="SOURCE_PREARMED_WAITING_FOR_PACING"&&
+    (result.prearmVerified!==true||result.providerCalls!==0||
+     result.originalVerified===true||result.providerResponseObserved===true||
+     result.outcomeAcknowledged===true||result.httpStatus!==undefined))
+    return {status:"SOURCE_PREARM_UNVERIFIED_NO_REPLAY"};
    return result;
   }));
   for(const result of done){
