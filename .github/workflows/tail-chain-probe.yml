@@ -1,0 +1,29 @@
+name: Pilot — bounded BTS tail-chain research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths: ['.github/workflows/tail-chain-probe.yml']
+permissions:
+  contents: read
+jobs:
+  tail_audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Rotation timestamp and leakage-scope tests
+        run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_tail_chain_audit.py' -v
+      - name: Download single public BTS month
+        run: python scripts/download_bts.py --start 2026-04 --end 2026-04 --out pilot-data
+      - name: Prior leg association and horizon-like availability gaps
+        run: python scripts/tail_chain_audit.py pilot-data/bts_2026_04.csv pilot-artifacts/tail/tail-association.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-retrospective-tail-association
+          path: pilot-artifacts/tail/tail-association.json
+          if-no-files-found: error
+          retention-days: 30
