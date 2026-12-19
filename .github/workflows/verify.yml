@@ -67,7 +67,7 @@ jobs:
           python3 -m py_compile scripts/download_bts.py scripts/compare_family_catboost.py
           # Catch syntax errors in every new research workflow BEFORE the expensive
           # real BTS downloader and CatBoost jobs begin.
-          python3 -m py_compile scripts/compare_seasonal_catboost.py scripts/compare_seasonal_transfer.py scripts/diagnose_catboost_calibration.py scripts/evaluate_catboost_transfer.py scripts/score_catboost_bundle.py scripts/test_seasonal_catboost.py scripts/test_seasonal_transfer.py scripts/test_diagnose_catboost_calibration.py
+          python3 -m py_compile scripts/compare_seasonal_catboost.py scripts/compare_seasonal_transfer.py scripts/diagnose_catboost_calibration.py scripts/evaluate_catboost_transfer.py scripts/score_catboost_bundle.py scripts/test_seasonal_catboost.py scripts/test_seasonal_transfer.py scripts/test_diagnose_catboost_calibration.py scripts/audit_seasonal_coherence.py scripts/test_seasonal_coherence.py
           node --check scripts/export-seasonal-training.mjs
           node --check scripts/export-family-transfer.mjs
           node --check scripts/export-family-cohort.mjs

@@ -155,6 +155,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I047 | VERIFIED | Actual 50484447159 hashes all 12 genuine trained CBMs, 2023/2024 sources, Feb offsets, same 120k and six metrics; technical pass but customer release refused. | T042 F010 C003 |
 
+| I048 | IN_PROGRESS | Six authentic SHA-verified 2023-season CatBoost raw conditional severity risk crossing and direct/composed material source-matched MayJune Brier, 61-day uncertainty and 5/10/20. CI pending. | T043 C003 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -233,6 +235,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T041 | VERIFIED | 50483712377 real source PASS, 50483712381 exact offline PASS, 50483712359 CI SHA PASS. Six heads, 61-date intervals and 5/10/20 quotas; no release. | I046 C003 |
 
 | T042 | VERIFIED | Real 50484447159 + offline 50484447130, metadata 50484447145 PASS; 12 SHA, six targets, month loss/uncertainty/review, 0 live early-warning proof. | I047 C003 |
+
+| T043 | IN_PROGRESS | Actual MayJune known-label per-head coherence, cancelled-not-operated, severity threshold nesting, six CBM readback, scientific no-go; source CI pending. | I048 C003 |
 
 ## Tier C
 

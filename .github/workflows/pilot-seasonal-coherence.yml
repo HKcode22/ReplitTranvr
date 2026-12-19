@@ -1,0 +1,99 @@
+name: Pilot — six authentic seasonal CBM cross-target coherence and calibration audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-seasonal-coherence.yml'
+      - 'scripts/audit_seasonal_coherence.py'
+      - 'scripts/test_seasonal_coherence.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  six-real-frozen-seasonal-models:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      OPENBLAS_NUM_THREADS: '2'
+      OMP_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile all new coherence and chronology scientific source before downloading
+        run: |
+          python -m py_compile scripts/audit_seasonal_coherence.py scripts/test_seasonal_coherence.py
+          node --check scripts/export-family-transfer.mjs
+      - name: Existing pinned ML science dependencies only
+        run: python3 -m pip install -r scripts/requirements-research.txt
+      - name: Test target nesting, contradictory labels, missingness and non-promotion
+        run: PYTHONPATH=scripts python3 -m unittest discover -s scripts -p 'test_seasonal_coherence.py' -v
+      - name: Get original immutable six actual 2023-season fitted CBMs and prior real MayJune score evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p pilot-artifacts/seasonal pilot-artifacts/prior
+          gh run download 50482298739 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-2023-seasons-six-head-matched-march -D pilot-artifacts/seasonal
+          gh run download 50483712377 -R HKcode22/ReplitTranvr \
+            -n travnr-pilot-matched-seasonal-may-june-six-head-transfer -D pilot-artifacts/prior
+      - name: Download original official May and June 2024 BTS only, never April
+        run: python3 scripts/download_bts.py --start 2024-05 --end 2024-06 --out pilot-data
+      - name: Replay the exact source-cleaned outcome-neutral 120k same-cohort MayJune identities
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-transfer.mjs \
+            pilot-artifacts/coherence-source \
+            pilot-data/bts_2024_05.csv pilot-data/bts_2024_06.csv \
+            > pilot-artifacts/source-summary.json
+      - name: SHA-verify ALL six genuine CBMs and score their conditional threshold coherence
+        run: |
+          python scripts/audit_seasonal_coherence.py \
+            pilot-artifacts/seasonal \
+            pilot-artifacts/prior/matched/seasonal-may-june-comparison.json \
+            pilot-artifacts/coherence-source > pilot-artifacts/coherence-summary.txt
+          cat pilot-artifacts/coherence-summary.txt
+      - name: Enforce source-parity, strict missingness, no model promotion and preserved test seal
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('pilot-artifacts/coherence-source/six-head-coherence.json').read_text())
+          assert r['status']=='REAL_SIX_HEAD_CATBOOST_COMPOSITION_COHERENCE_AUDIT_NO_MODEL_PROMOTION'
+          assert r['sampledSourceRows']==120000 and len(r['headObservedLabelParity'])==6
+          assert len(r['precutoffSeasonalModelSha256'])==6 and len(r['byMonth'])==2
+          assert r['originalAprilProtectedOutcomesRead'] is False
+          assert r['sourceInputsHaveTrueAsOfIssuance'] is False
+          assert r['newModelWeightsTrained'] is False
+          assert r['newThresholdLearnedFromMayJune'] is False
+          assert r['MayJunePreviouslyProjectWideExposed'] is True
+          assert r['customerReady'] is False and r['automaticPromotionAllowed'] is False
+          assert r['pairedServiceDayCompositionMinusDirectBrier']['dateBlocks']==61
+          assert len(r['dailyReviewDirectVsComposed'])==3
+          for n,x in r['headObservedLabelParity'].items():
+           assert x['eligibleRows']>1000 and len(x['sha256'])==64
+          print('REAL_CROSS_HEAD_COHERENCE_DIAGNOSTIC_NO_CUSTOMER_MODEL_PASS')
+          PY
+      - name: Source limitation and full unfavorable metrics in GitHub job summary
+        run: |
+          {
+            echo '## Authentic frozen six CBMs: conditional probability nesting / composition'
+            echo 'Measured on true source-matched 120k historical MayJune 2024 BTS services.'
+            echo 'April protected SEALED, no trained new weights, no real T-minus data.'
+            echo 'Historical already project-wide exposed, no customer forecasts authorized.'
+            cat pilot-artifacts/coherence-summary.txt
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-2024-may-june-six-head-coherence
+          path: |
+            pilot-artifacts/coherence-source/six-head-coherence.json
+            pilot-artifacts/source-summary.json
+            pilot-artifacts/coherence-summary.txt
+          retention-days: 30
+          if-no-files-found: error
