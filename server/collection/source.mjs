@@ -119,12 +119,24 @@ export async function collectOriginalOnce(opportunityId,port){
    return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
   return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:read.memberCount,enrollmentPending:true,scientificPreVerified:false};
  }
- let ack;
- try{ack=snapshotSourceEvidence(await port.bindOriginalAndEnqueueOnce(claim,originalBytes))}catch{return {status:"PERSISTENCE_UNCERTAIN_NO_REPLAY",originalVerified:false}}
- if(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||!validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack))return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
+ let ack,ackLost=false;
+ try{ack=snapshotSourceEvidence(await port.bindOriginalAndEnqueueOnce(claim,originalBytes))}
+ catch{ackLost=true}
+ // A lost COMMIT acknowledgement does not prove the database rolled back.
+ // This is one read-only recovery of the SAME reserved physical original
+ // and atomic PRE enrollment. Never issue a second GET or bind/enqueue.
+ // A returned but contradictory acknowledgement is not a lost ACK.
+ if(!ackLost&&(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||
+  !validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack)))
+  return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
  let read;
- try{read=snapshotSourceEvidence(await port.readIndependentOriginalAndEnrollment(claim))}catch{return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
- if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||read.originalId!==ack.originalId||read.originalSha256!==originalSha256||!validCounts(read)||["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k]))
-  return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
- return {status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false};
+ try{read=snapshotSourceEvidence(await port.readIndependentOriginalAndEnrollment(claim))}
+ catch{return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+ if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||
+    !validId(read.originalId)||read.originalSha256!==originalSha256||!validCounts(read)||
+    !ackLost&&(read.originalId!==ack.originalId||
+    ["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k])))
+  return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
+ return {status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false,
+  ...(ackLost?{commitAcknowledged:false,recoveredAfterUnknownCommit:true}:{})};
 }

@@ -38,7 +38,16 @@ test("F026 F048: successful HTTP with zero or partial enrollment is not a verifi
 });
 test("F048: unknown reservation, request, write and readback never retry or claim success",async()=>{
  const stages=[["reserveOriginalOnce","RESERVATION_UNKNOWN_NO_REPLAY"],["requestOriginalOnce","REQUEST_UNCERTAIN_NO_REPLAY"],["bindOriginalAndEnqueueOnce","PERSISTENCE_UNCERTAIN_NO_REPLAY"],["readIndependentOriginalAndEnrollment","ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY"]];
- for(const [method,status] of stages){const f=fixture();let calls=0;f.port[method]=async()=>{calls++;throw Error("synthetic uncertain ACK")};assert.equal((await collectOriginalOnce("q1",f.port)).status,status);assert.equal(calls,1)}
+ for(const [method,status] of stages){
+  const f=fixture();let calls=0;
+  f.port[method]=async()=>{calls++;throw Error("synthetic uncertain ACK")};
+  // A lost writer acknowledgement without a committed original must not
+  // be rescued by a fixture reader that blindly fabricates VERIFIED_COMMIT.
+  if(method==="bindOriginalAndEnqueueOnce")
+   f.port.readIndependentOriginalAndEnrollment=async()=>{throw Error("no durable original")};
+  assert.equal((await collectOriginalOnce("q1",f.port)).status,status);
+  assert.equal(calls,1);
+ }
 });
 test("F026/F048: foreign response, malformed original and mismatched independent readback stay unresolved",async()=>{
  const a=fixture();a.port.requestOriginalOnce=async()=>({...a.claim,attemptId:"other",httpStatus:200,body:Buffer.from("test")});assert.equal((await collectOriginalOnce("q1",a.port)).status,"RESPONSE_SCOPE_UNRESOLVED_NO_REPLAY");
@@ -363,4 +372,36 @@ test("F003/F048: SOURCE rejects control-byte and aliased opportunity identities 
  const r=await collectOriginalOnce("q1",f.port);
  assert.equal(r.status,"RESERVATION_UNKNOWN_NO_REPLAY");
  assert.deepEqual(f.events,[],"unknown attempt identity must not dispatch provider HTTP");
+});
+
+test("F026/F048: lost atomic SOURCE/PRE enrollment ACK recovers only through exact independent readback",async()=>{
+ const f=fixture();let writes=0,reads=0;
+ f.port.bindOriginalAndEnqueueOnce=async()=>{writes++;throw Error("lost committed ACK")};
+ f.port.readIndependentOriginalAndEnrollment=async()=>{reads++;return {...f.claim,...f.counts,status:"VERIFIED_COMMIT"}};
+ const result=await collectOriginalOnce("q1",f.port);
+ assert.equal(result.status,"ORIGINAL_BOUND_PRE_WORK_REGISTERED");
+ assert.equal(result.originalVerified,true);
+ assert.equal(result.scientificPreVerified,false);
+ assert.equal(result.commitAcknowledged,false);
+ assert.equal(result.recoveredAfterUnknownCommit,true);
+ assert.deepEqual(f.events,["reserve","request"]);
+ assert.equal(writes,1);assert.equal(reads,1);
+});
+test("F026/F048: lost atomic SOURCE ACK never qualifies absent, conflicting or malformed independent custody",async()=>{
+ for(const mismatched of [null,
+  {originalId:"other",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:8},
+  {originalId:"original1",originalSha256:"0".repeat(64),memberCount:12,eligibleCount:8,enqueuedCount:8},
+  {originalId:"original1",originalSha256:createHash("sha256").update("synthetic exact original").digest("hex"),memberCount:12,eligibleCount:8,enqueuedCount:7}
+ ]){
+  const f=fixture();let writes=0,reads=0;
+  f.port.bindOriginalAndEnqueueOnce=async()=>{writes++;throw Error("unknown COMMIT")};
+  f.port.readIndependentOriginalAndEnrollment=async()=>{
+   reads++;
+   return mismatched===null?null:{...f.claim,...mismatched,status:"VERIFIED_COMMIT"};
+  };
+  const r=await collectOriginalOnce("q1",f.port);
+  assert.equal(r.status,"PERSISTENCE_UNCERTAIN_NO_REPLAY");
+  assert.equal(r.originalVerified,false);
+  assert.equal(writes,1);assert.equal(reads,1);
+ }
 });
