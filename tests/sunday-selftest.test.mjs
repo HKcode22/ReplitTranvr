@@ -22,6 +22,8 @@ test('Sunday selftest reuses an already verified local pilot and never spawns or
   start:()=>{throw Error('Must never launch a second server')}});
  assert.equal(result.listener,'EXISTING_UNCHANGED');
  assert.equal(result.ownedProcessStoppedAfterChecks,false);
+ assert.equal(result.websiteRemainsRunningAfterCheck,true);
+ assert.equal(result.browserRequiresPersistentServer,true);
  assert.deepEqual(calls.map(x=>x[1]),['scripts/check-preview.mjs','scripts/sunday-demo-check.mjs']);
 });
 test('Sunday selftest fails closed before any launch or health check when port is foreign',async()=>{

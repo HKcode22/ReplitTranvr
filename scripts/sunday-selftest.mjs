@@ -55,7 +55,11 @@ export async function sundaySelftest({probe=diagnosePort,run=runCheck,start=spaw
   const result={status:'PILOT_SUNDAY_SELFTEST_PASS',
    listener:decision==='REUSE_EXISTING_PILOT'?'EXISTING_UNCHANGED':'TEMPORARY_OWNED_PROCESS',
    ownedProcessStoppedAfterChecks:decision==='START_TEMPORARY_PILOT',
-   realReplitBrowserVerified:false,liveData:false,customerReady:false};
+   realReplitBrowserVerified:false,liveData:false,customerReady:false,
+   websiteRemainsRunningAfterCheck:decision==='REUSE_EXISTING_PILOT',
+   browserRequiresPersistentServer:true,
+   keepBrowserServerOpenWith:'npm run demo:public (dedicated Shell; leave command running)',
+   separateShellAcceptance:'npm run preview:check && npm run sunday:check'};
   console.log(JSON.stringify(result,null,2));
   return result;
  }finally{

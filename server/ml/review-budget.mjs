@@ -41,7 +41,7 @@ export function fixedDailyReviewBudgets(rows){
    excessCaptureOverRandomExpected:caught-randomExpected,
    captureLiftOverRandomExpected:randomExpected?caught/randomExpected:null,
    uniformRandomCaptureStdDev:Math.sqrt(randomVariance),
-   rule:'Top ceil(fraction * eligible rows) PER UTC FLIGHT DATE; stable identity tie-break; no tuning',
+   rule:'Top ceil(fraction * eligible rows) PER BTS REPORTED FLIGHT/SERVICE DATE; stable identity tie-break; no tuning',
    comparison:'Uniform random daily review expected value, NOT actual competitor alerts or advisor outcomes',
    promotionAllowed:false
   };
