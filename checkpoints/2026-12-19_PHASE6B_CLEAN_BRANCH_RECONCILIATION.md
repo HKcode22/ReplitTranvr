@@ -343,3 +343,5 @@ authorized by the missing page.
 The previous exact head `d6a0aaadf348460ea085e3e4c4c5ed5bea20dcc7` passed
 all four jobs in [run 50525452336](https://github.com/HKcode22/ReplitTranvr/actions/runs/50525452336).
 The successor requires exact-head CI.
+
+2026-12-19 I385/T382 and W186/H186: preserve PostgreSQL microsecond precision in detached settlement read pagination. Add disposable SQL rotation coverage for a malformed sub-millisecond peer. Previous exact head 7754a8136657b06e30815fd4afd703c60c2f5658 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50530478389 . No live writes or commissioning.

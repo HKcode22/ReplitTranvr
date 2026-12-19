@@ -2543,3 +2543,7 @@ Wrap an exhausted detached settlement read cursor once inside the same restricte
 ### December 19 Pacific — I384/T381
 
 A successfully read but wholly missing or invalid retained PRE fragment page yields its read cursor with explicit unverified accounting. Independent signed POST approvals can proceed. A failed checkout, clock regression or commissioning hold still cannot advance the cursor. Exercise the restricted read and subsequent recovery without a marker write.
+
+### December 19 Pacific — I385/T382
+
+Keep the exact PostgreSQL microsecond expiry in the detached settlement read cursor. Verify its millisecond projection against the driver clock and exercise rotation past a sub-millisecond malformed peer in disposable PG16. No write authority changes.

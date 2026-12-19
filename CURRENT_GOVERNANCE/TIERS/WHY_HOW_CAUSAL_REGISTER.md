@@ -1374,3 +1374,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W185/H185
 
 **W185 — REPRODUCED by selector control flow:** a successful retained-PRE lookup returning no fragments threw before cursor advancement, so a permanently missing first page could starve later approvals. **H185:** distinguish a completed, explicitly unverified read from a transport or admission failure. Advance only the read cursor for the former and preserve its missingness. No production incident is asserted.
+
+### December 19 Pacific — W186/H186
+
+**W186 — REPRODUCED by PostgreSQL ordering semantics:** the JavaScript Date projection truncates sub-millisecond expiry precision, so a malformed tail row can be selected repeatedly. **H186:** retain the database's exact UTC ordering key for read pagination and verify its clock projection. No production incident is asserted.

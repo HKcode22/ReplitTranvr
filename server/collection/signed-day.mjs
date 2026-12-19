@@ -1590,7 +1590,12 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
     await c.query("SET LOCAL statement_timeout='12000ms'; SET LOCAL lock_timeout='1500ms'");
     const now=await readerClock(c,t);await checkPreReviewTransport(c);
-    const sql=packetSql.replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
+    // PostgreSQL timestamps can retain microseconds. The pg driver's Date
+    // truncates them, which would select the same tail row indefinitely.
+    // Keep the exact database ordering key solely for read pagination.
+    const sql=packetSql.replace("SELECT logical_path",
+     `SELECT to_char(retention_not_after_utc AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor_expiry_utc,logical_path`)
+     .replace("logical_path=$1 AND kind=$2","logical_path LIKE $1 AND kind=$2 AND manifest_sha256=$4 AND rights_sha256=$5 AND reviewed_code_sha=$6 AND retention_not_after_utc>clock_timestamp() AND ($7::timestamptz IS NULL OR (retention_not_after_utc,logical_path)>($7::timestamptz,$8::text)) ORDER BY retention_not_after_utc,logical_path LIMIT $9");
     const args=[settlementPathPrefix(kind)+"%","PHASE7_SIGNED_REVIEW",65000,t.manifestSha256,t.rightsSha256,t.reviewedCodeSha,cursor?.expiry??null,cursor?.path??null,limit];
     let q=await c.query(sql,args);
     // Reaching the end of the ordered inventory is not an empty study.
@@ -1617,7 +1622,11 @@ function createDetachedSettlementReviewPage(pool,compiled,signal,kind=settlement
     const final=await readerClock(c,t);need(final>=now&&final-now<=120000,"DETACHED_SETTLEMENT_PAGE_CLOCK");
     rollback=true;await c.query("ROLLBACK");
     if(signal.aborted)return {rows:[],invalidRows:0,expiredRows:0,observedAtMs:final,advance:()=>{}};
-    const last=q.rows.at(-1),next=last?{expiry:new Date(db(last.retention_not_after_utc)).toISOString(),path:last.logical_path}:null;
+    const last=q.rows.at(-1);
+    if(last)need(typeof last.cursor_expiry_utc==="string"&&
+     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(last.cursor_expiry_utc)&&
+     utc(last.cursor_expiry_utc.slice(0,23)+"Z")===db(last.retention_not_after_utc),"DETACHED_SETTLEMENT_CURSOR_CLOCK");
+    const next=last?{expiry:last.cursor_expiry_utc,path:last.logical_path}:null;
     // A successful archive snapshot is not a completed selection. Advance
     // only when its consumer finishes the subsequent read-only checks;
     // transient failures must not skip a short-lived approval.
