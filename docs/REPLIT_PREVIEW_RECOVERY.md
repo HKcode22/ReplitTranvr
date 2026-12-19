@@ -63,3 +63,6 @@ If the second-shell check passes but the Replit preview still crashes with `tsx`
 - `npm run preview:check`: actual local HTTP + model metadata + synthetic agency preview + schedule scoring, not a simulated CI-only acceptance.
 - GitHub `Pilot — registered model public preview smoke`: real registered model download, verify, launch and HTTP probes on a separate runner. A green job proves the **repository can serve**, but cannot prove this specific Replit app's selected workflow or browser Preview currently displays it.
 - The unrelated **published hamza-live / UV022 V39 pin and dependency inspection** remains outside pilot scope; no publish, migrations or production startup changes here.
+
+## Source-backed GitHub confirmation (does not touch Replit)
+The dedicated public preview CI [50462972933](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972933) passed on head `9c54b809` after actually downloading the registered historical model and exercising the running server and synthetic agency page. The matching [offline CI 50462972857](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972857) also passed. Your actual local state still needs its untracked .replit backup and fast-forward. Do not misinterpret a green GitHub runner as a repaired Replit Run dropdown or a successfully republished hamza-live deployment.

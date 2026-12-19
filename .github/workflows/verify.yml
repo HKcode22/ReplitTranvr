@@ -51,3 +51,7 @@ jobs:
           python3 -m py_compile scripts/download_bts.py
       - name: Isolated model and demo regression
         run: npm test
+      - name: Pilot canonical engineering checkpoint and TIERS
+        run: |
+          npm run tiers
+          npm run checkpoint

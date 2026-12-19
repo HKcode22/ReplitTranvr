@@ -27,3 +27,9 @@
 5. **P1 research:** NOAA source semantics and original live schedule/previous-tail receipts remain OPEN. No extra full 9GB BTS run, GPU, paid provider, production DB or main/UV022 write merely to meet sprint day.
 
 **Scientific boundary:** real T−24/T−6/T−90 input snapshots cannot be backfilled from final BTS rows. Three output families (cancellation, operated delay severity, direct material cancellation/≥60) remain the locked modeling plan. None is promoted as operational alerts. CI verifies code; Replit's selected Run workflow and browser Preview are user-workspace state.
+
+## C02 — verified registered-model preview at code 9c54b809 (2026-12-19 UTC)
+- [GitHub registered model preview CI **50462972933**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972933) **PASSED** at exact head `9c54b80969dfc59acd23a95782e46d89e58f5769`. This job downloaded signed/registered historical model and manifest from run 50011607358, verified bytes, started the actual Node service on port 8799, tested `/healthz`, `/api/model-info`, `/`, `/agency-preview`, CSS/JS and `POST /score`; asserted genuine historical model ID and no live provider.
+- [GitHub offline tests **50462972857**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972857) **PASSED** at the same head. Includes Replit `.replit` execution contract and a synthetic/mock isolated HTTP checker.
+- **NOT YET PROVEN:** the owner's existing Replit browser Preview or selected saved Run workflow. User's local checkout remains at a stale commit until the one-time untracked `.replit` backup and fast-forward. GitHub green does not change Replit Workflows state or publish the `hamza-live` deployment.
+- P0 owner action: paste exact safe recovery from [REPLIT_PREVIEW_RECOVERY.md](../docs/REPLIT_PREVIEW_RECOVERY.md), select **Run Replit App**, then in shell B run `npm run preview:check`. Report actual output rather than asking for more CI reruns if the browser's selected workflow remains `tsx`.

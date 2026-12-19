@@ -1,3 +1,6 @@
+## Verified software preview CI — not actual Replit launch
+[Registered model HTTP smoke 50462972933](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972933) and [offline validation 50462972857](https://github.com/HKcode22/ReplitTranvr/actions/runs/50462972857) passed at 9c54b809. The remaining owner's Replit workspace untracked .replit / selected tsx workflow is not resolved by those GitHub jobs.
+
 ## Current operational blocker: Replit pilot preview
 [Checkpoint ledger](CHECKPOINTS.md) and [safe Replit preview recovery](../docs/REPLIT_PREVIEW_RECOVERY.md) are current. User's pull aborted due to an **untracked local `.replit`**; old Run selected a legacy tsx command. Neither requires installing tsx, changing a production pin, or retraining ML. Local workspace success is NOT established by GitHub CI alone.
 

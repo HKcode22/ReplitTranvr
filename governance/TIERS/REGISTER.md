@@ -87,7 +87,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | I018 | VERIFIED | NOAA current KSTL/KBOS TAF/METAR bounded actual receipt CI 50459433939, with source field inventory and checksums only; not a historic T-minus feature. | T015 C005 |
 
-| I019 | IN_PROGRESS | scripts/recover-pilot-workspace.sh, check-preview.mjs, pilot-checkpoint.mjs, healthz and separately runnable registered-model smoke workflow; exact-head verification pending. | H010 T016 C010 |
+| I019 | VERIFIED | Registered-model preview smoke 50462972933 and offline config 50462972857 passed at 9c54b809; actual Replit workspace sync still outstanding. | H010 T016 C010 |
 
 ## Tier T
 
@@ -116,7 +116,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T015 | VERIFIED | Real NOAA current endpoint 50459433939 returned 2 TAF and 2 METAR rows, stored aggregate metadata and actual fetch UTC times; no qualifying historical as-of schedule. | I018 C005 |
 
-| T016 | IN_PROGRESS | Replit config, safe shell syntax, real HTTP mock fixture and real registered-model CI; owner Run workflow and browser proof pending. | I019 F015 |
+| T016 | VERIFIED | Verified real registered-model HTTP 50462972933 and offline 50462972857 at 9c54b809; owner Replit browser workflow remains unverified. | I019 F015 |
 
 ## Tier C
 
@@ -147,4 +147,4 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | S006 | OPEN | Use bounded weather prototype and compare incremental value before full archive or new providers; no mandatory optional-source dependency. | H005 I007 |
 
 | S007 | VERIFIED | Reused only agency-dashboard visual patterns from main; excluded old auth, GDS, PII and mixed legacy server; public anonymous demo isolated from private trip index. | I016 C009 |
-| S008 | IN_PROGRESS | Keep legacy .replit only as a local backup; no tsx dependency, default Replit Run task or full old main React backend in pilot. | F015 I019 |
+| S008 | VERIFIED | Node-only tracked pilot Replit config tested in 50462972857; recovery preserves local legacy config without adding tsx; owner Run selection still open. | F015 I019 |

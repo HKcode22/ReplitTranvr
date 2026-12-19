@@ -34,3 +34,6 @@ Exactly two fictional schedule legs appear after the sample import. Importing it
 
 ## Exact source and importer verification checkpoint
 [Dedicated booking run 50459586078](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459586078) PASS, [offline run 50459586077](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459586077) PASS. The synthetic ViewTrip-like fallback is verified in fixture only. Actual partner template, mailbox and vendor API credentials still OPEN. [NOAA current source probe 50459433939](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459433939) PASS; two TAF and two METAR rows from a current bounded request, not flight prediction.
+
+## Replit preview failure repair progress
+The owner's initial `git pull` was aborted by an untracked .replit and the Run UI selected an old tsx workflow. Real-model GitHub preview CI 50462972933 passed after downloading the registered historic model and testing health/model/score/agency page; offline 50462972857 passed. A branch-guarded, backup-only recovery procedure is in [REPLIT_PREVIEW_RECOVERY.md](REPLIT_PREVIEW_RECOVERY.md). Owner's actual Replit Browser preview is NOT yet independently verified. Do not publish hamza-live or change main V39 reviewed pin to fix pilot preview.
