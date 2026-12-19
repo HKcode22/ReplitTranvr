@@ -349,6 +349,76 @@ UV022_NATIVE_POST_INDEX
   exit 0
 fi
 
+
+# C+D/Amendment E: reuse signed original-aware PRE coordination for the
+# independent native T24 Stage14 + V0081 witness child, not a new scheduler.
+if [ "$#" -eq 2 ] && [ "$1" = "--connect-native-t24-source-waves" ]; then
+  DEST=$(cd "$2" && pwd -P)
+  S=scripts/v39_phase6_private_current_t24_worker_v39.mjs
+  T=tests/phase6_private_current_t24_worker_v39.test.mjs
+  test "$(git -C "$DEST" hash-object "$S")" = 6ff55a6fb89a5c10acee85032333fa3b9bd5a696
+  test "$(git -C "$DEST" hash-object "$T")" = 0d35e11088c319f89b40c9239a4c55e3135f5563
+  test -s "$DEST/server/collection/original-lanes.mjs"
+  node --input-type=module - "$DEST" "$S" "$T" <<'UV022_NATIVE_T24_WAVES'
+import {readFileSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+const [root,path,test]=process.argv.slice(2);
+let s=readFileSync(join(root,path),"utf8");
+const replace=(a,b)=>{if(s.split(a).length!==2)throw Error("EXACT_NATIVE_T24_WAVE_SOURCE_DRIFT");s=s.replace(a,b)};
+replace('import pg from "pg";','import pg from "pg";\nimport {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";');
+replace('  const result=await runP6BoundedT24Packets(selected.privatePackets,ctx.lanes,async(p,stopped)=>{',
+ '  const originalWaves=createOriginalWaveCoordinator();\n  const result=await runP6BoundedT24Packets(selected.privatePackets,ctx.lanes,async(p,stopped)=>{');
+replace('   const exact=[...b.packets.values()][0];\n   const custody=await openP6CommittedT24Custody',
+ '   const exact=[...b.packets.values()][0];\n   // Read-only lookahead and authenticated fresh signed roster are already\n   // complete. Do not hold a source wave across the clock wait, and recheck\n   // the existing STOP gate before the native V0092 claim/Stage14 mutation.\n   return originalWaves.withSourceOriginals([exact.permit],async()=>{\n    if(stopped())return "SKIPPED";\n   const custody=await openP6CommittedT24Custody');
+replace('   }finally{await custody.close();}\n  });\n  return {...result,lanes:ctx.lanes',
+ '   }finally{await custody.close();}\n   });\n  });\n  return {...result,lanes:ctx.lanes');
+let t=readFileSync(join(root,test),"utf8");
+t=t.replace('import test from "node:test";',
+ 'import test from "node:test";\nimport {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";');
+t+=`
+test("UV022 C+D/E native T24 four-shard overlap preserves unrelated original peers",async()=>{
+ const sourceA="c23e4567-e89b-42d3-a456-426614174013",sourceB="c23e4567-e89b-42d3-a456-426614174014";
+ const signed=packets(6).map((x,i)=>({...x,entry:{...x.entry,permit:{
+  horizon:"T-24h",manifestSha256:h,expectedSourcePopulationQueryId:i<3?sourceA:sourceB,
+  expectedSourceResponseSha256:(i<3?"c":"d").repeat(64)}}}));
+ const waves=createOriginalWaveCoordinator(),active=new Map(),started=[],finished=[];let concurrent=0,peak=0;
+ const result=await runP6BoundedT24Packets(signed,4,async x=>
+  waves.withSourceOriginals([x.entry.permit],async()=>{
+   const key=x.entry.permit.expectedSourcePopulationQueryId;
+   active.set(key,(active.get(key)??0)+1);
+   assert.equal(active.get(key),1,"same original must not overlap T24/V0081");
+   concurrent++;peak=Math.max(peak,concurrent);started.push(x.entry.packetSha256);
+   await new Promise(resolve=>setTimeout(resolve,5));
+   concurrent--;active.set(key,active.get(key)-1);finished.push(x.entry.packetSha256);
+   return "VERIFIED_WITH_CUSTODY";
+  }));
+ assert.equal(result.verified,6);assert.equal(result.custodied,6);assert.equal(result.held,0);
+ assert.equal(finished.length,6);assert.ok(peak>=2,"independent source originals remain parallel");
+ // The staged native T24 runner imports the same coordinator, after
+ // read-only due waiting and after the fresh authenticated packet read.
+ const source=readFileSync(new URL("../scripts/v39_phase6_private_current_t24_worker_v39.mjs",import.meta.url),"utf8");
+ assert.match(source,/originalWaves\.withSourceOriginals\(\[exact\.permit\]/);
+});
+test("UV022 C+D/E T24 conflicting source hash never enters another native Stage14 attempt",async()=>{
+ const sourceId="c23e4567-e89b-42d3-a456-426614174013";
+ const signed=packets(3).map((x,i)=>({...x,entry:{...x.entry,permit:{
+  horizon:"T-24h",manifestSha256:h,expectedSourcePopulationQueryId:sourceId,
+  expectedSourceResponseSha256:(i===1?"d":"c").repeat(64)}}}));
+ let writes=0;const wave=createOriginalWaveCoordinator();
+ const result=await runP6BoundedT24Packets(signed,1,async x=>wave.withSourceOriginals([x.entry.permit],async()=>{
+  writes++;return "VERIFIED_WITH_CUSTODY";
+ }));
+ assert.equal(writes,1);assert.equal(result.held,1);
+ assert.equal(result.deferredCount,1);
+ assert.equal(result.aggregateCountsMayExcludeUnknownCommits,true);
+});
+`;
+writeFileSync(join(root,path),s);writeFileSync(join(root,test),t);
+UV022_NATIVE_T24_WAVES
+  git -C "$DEST" add -- "$S" "$T"
+  printf '%s\n' "EXISTING_NATIVE_T24_SOURCE_WAVES_CONNECTED_NO_GO"
+  exit 0
+fi
 # Reuse the existing source-bound Stage14 fixture and the actual V0087/V0088
 # queue. This is a disposable concurrency probe, never a live lane approval.
 if [ "$#" -eq 2 ] && [ "$1" = "--connect-stage14-lane-probe" ]; then
