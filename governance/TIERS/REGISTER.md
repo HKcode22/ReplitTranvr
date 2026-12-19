@@ -147,9 +147,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I043 | VERIFIED | Authentic 50480901816 six CBMs + 120k May/June schedules, May-only intercept and June untouched evaluation. Material .095461→.094661 but Jan constant .093324 still wins; NO GO. | T038 C003 F010 |
 
-| I044 | IN_PROGRESS | Fit six genuine CatBoost models using four pre-cutoff 2023 season months and original 2024 Jan, hold Feb calibration, SAME original March cohort, April SEALED; real source CI pending. | T039 F010 C003 |
+| I044 | VERIFIED | Actual 50482298739 trained six 2023 pre-cutoff four-season + Jan24 CBMs on 100k additional source schedules; all six same-March Brier improved, material still fails expanded constant. | T039 F010 C003 |
 
-| I045 | IN_PROGRESS | Independent read-only manual schedule per-version T24/T6/T90 overlap, duplicate/synthetic exclusions, no fake airline as-of qualification, tests pending CI. | T040 C003 F008 |
+| I045 | VERIFIED | Manual exact-version T24/T6/T90 pairwise/triple overlap and duplicate/changed schedule guard, 0 qualified forecasts, passed 50482864424 regression. | T040 C003 F008 |
 
 | I046 | IN_PROGRESS | Reproduce exact original MayJune 120k source and compare frozen Jan-only vs expanded 2023-seasonal six CBMs, Feb offsets, grouped-day Brier and daily capture; real CI pending. | T041 F010 C003 |
 
@@ -224,9 +224,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T038 | VERIFIED | 50480901816 exact-source PASS and 50480901697 offline PASS: six head/offset/denominators, June-only error and identical 5/10/20 material review ranking; April SEALED. | I043 C003 |
 
-| T039 | IN_PROGRESS | Verify exact 2024 source SHA/Node baseline and archived six CBMs, original March score parity, six head matches, fixed dated reviewer budgets, older season leakage refusal. Real 8-month source run pending. | I044 C003 |
+| T039 | VERIFIED | Real 50482298739 verified original Node SHA, six CBM hashes, 2024 source/split and same March six-head Brier parity, 31 date clusters and 5/10/20 queue. April sealed. | I044 C003 |
 
-| T040 | IN_PROGRESS | Test same schedule key across 3 real-clock candidate windows, different schedule version separation, non-window/synthetic refusal and 0 qualified predictions. CI pending. | I045 C003 |
+| T040 | VERIFIED | Actual 50482864424 passed same-schedule three clocks, amended-schedule separation, synthetic/no-window exclusion, 0 source-issued qualifications. | I045 C003 |
 
 | T041 | IN_PROGRESS | Six SHA-paired CatBoost models and unchanged MayJune labels/daily caps, old Brier parity, no April leak or customer promotion. Real source CI pending. | I046 C003 |
 

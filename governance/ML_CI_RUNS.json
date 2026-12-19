@@ -184,6 +184,46 @@
       "how": "Reuses exact original CBM hashes, 1,220,875 BTS MayJune source rows, 120k schedule sample; no June fitting, April sealed",
       "why": "Material June Brier .095461→.094661 improves vs frozen Feb but remains WORSE than Jan constant .093324; calibration alone cannot establish customer quality",
       "report": "reports/BTS_2024_MAY_ONLY_JUNE_CALIBRATION.md"
+    },
+    {
+      "runId": 50482218194,
+      "sha": "54920c9fd1fe18c55f71b98c8a6669091216e275",
+      "conclusion": "failure",
+      "stage": "seasonal_missing_archive_file",
+      "what": "Initial four-season CatBoost archive-to-cohort workflow failed before seasonal fitting",
+      "how": "GitHub 2024 source downloaded but missing originally unarchived js-reference/family-models.json",
+      "why": "Repaired by deterministic same-source original Node retraining and SHA equivalence in subsequent 50482298739",
+      "report": "reports/BTS_2023_FOUR_SEASON_CATBOOST_MATCHED_MARCH.md"
+    },
+    {
+      "runId": 50482298739,
+      "sha": "d4b5c369d90b7c3d01cab5c1101fcd3603b7a9e4",
+      "conclusion": "success",
+      "stage": "matched_2023_four_seasons_catboost",
+      "what": "Real four-2023-season plus Jan 2024 six CatBoost models and exact same March cohort comparison",
+      "how": "2,249,471 additional official BTS records; sample 100k pre-cutoff; Jan 2024 original 29,428; Feb-only calibration; six original CBM SHA verified",
+      "why": "Six of six March Brier scores improved against original, but material still slightly worse than expanded-fit constant, and no independent T-minus evidence",
+      "report": "reports/BTS_2023_FOUR_SEASON_CATBOOST_MATCHED_MARCH.md"
+    },
+    {
+      "runId": 50482864424,
+      "sha": "0b4b20f91008ba7e2bea162b2051b03d0945d81f",
+      "conclusion": "success",
+      "stage": "manual_schedule_horizon_overlap_tests",
+      "what": "Offline source-contract tests for local real-clock manual T24/T6/T90 observation density",
+      "how": "Verify same exact schedule version over three windows, de-duplicate repeated captures, exclude synthetic/other version",
+      "why": "Establishes shadow capture feasibility WITHOUT false airline-issued clocks or qualified T-minus forecasts",
+      "report": "governance/DELIVERY.md"
+    },
+    {
+      "runId": 50482864451,
+      "sha": "0b4b20f91008ba7e2bea162b2051b03d0945d81f",
+      "conclusion": "success",
+      "stage": "pilot_ml_link_trace_after_horizon",
+      "what": "Online recheck of earlier source training, evaluation and failure CI links",
+      "how": "GitHub API exact run ID, SHA, branch and conclusion",
+      "why": "Explicit failures stay failures and archived experimental claims stay source-bound",
+      "report": "governance/ML_CI_EVIDENCE.md"
     }
   ]
 }
