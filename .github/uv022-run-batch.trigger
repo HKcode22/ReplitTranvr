@@ -7,3 +7,5 @@ Phase 6B F048/T332: reject hidden contradictory SOURCE prearm/HTTP evidence; exa
 UV022 Phase 6B I/F48: exact candidate bd34881ccd5a111a0f0bda0d6fc7772d92b27c07; signed SOURCE identifier parity across due selector and one-use reservation; nested irreversible unknown statuses fence only affected continuous worker. No paid operations, SQL mutation or deployment. Four independent no-provider jobs.
 
 UV022 corrected control-byte fixture, exact candidate 56d86295530ad3235664eb6d1c8254468aae4600; rerun four independently scheduled offline branches of verification, no provider or live database access.
+
+UV022 Phase 6B exact-source 12dc3615e6a644d68afac2a724a9b0fb6584b109 : verify source identity and no-replay, retained Packet B malformed-peer PG16 handling, PRE signed publication selected vs issued, and physical T6 horizon isolation. Four independent offline CI jobs; no production role/paid/provider mutations.
