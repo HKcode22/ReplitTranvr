@@ -15,7 +15,17 @@ const status=git('status','--porcelain','--','.replit');
 const entries=parseTiers(read('governance/TIERS/REGISTER.md'));
 const counts=summary(entries);
 const open=entries.filter(x=>x.status!=='VERIFIED');
+const divergence=git('rev-list','--left-right','--count','HEAD...refs/remotes/origin/pilot');
+const columns=divergence.match(/^(\d+)\s+(\d+)$/);
+const localUnique=columns?Number(columns[1]):null;
+const remoteUnique=columns?Number(columns[2]):null;
+const syncState=columns===null?'REMOTE_REF_NOT_FETCHED':
+  localUnique&&remoteUnique?'DIVERGED_KEEP_LOCAL_COMMITS':
+  remoteUnique?'FAST_FORWARD_AVAILABLE':
+  localUnique?'LOCAL_AHEAD':'ALIGNED';
 const report={dateUtc:new Date().toISOString(),project:name,branch,head,
+ sync:{localUniqueCommits:localUnique,remoteUniqueCommits:remoteUnique,state:syncState,
+ recommendedSafeCommand:'npm run pilot:sync (uses local-only .replit divergence guard)'},
  preview:{expectedRunCommand:expected,trackedReplit:tracked,localReplitStatus:status||'CLEAN',
    expectedPort:8800,healthCheckCommand:'npm run preview:check',operatorPreviewIsNotCustomerPortal:true},
  evidence:{canonicalTierCount:entries.length,counts,remainingOpenCount:open.length,
