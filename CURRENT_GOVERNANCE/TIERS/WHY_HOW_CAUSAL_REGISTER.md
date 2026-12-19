@@ -1322,3 +1322,7 @@ Run 50482641966 exposed a URL binding collision after the native writer probe. S
 ### December 19 Pacific — I372/T369
 
 The queue-only density probe and the native writer lane probe measured different workloads. Combine them using the pinned signed-roster selector and distinct synthetic original members. Report starting fixture density and total ready rows separately. No held write is replayed.
+
+### December 19 Pacific — I373/T370
+
+The concurrent fixture at e2fb2da9 verified only 6 of 31 overlapping writes in one run. Compare the existing source-aware coordinator against the same starting densities using different, unattempted synthetic members. Preserve the original concurrency results and cutoff margins.

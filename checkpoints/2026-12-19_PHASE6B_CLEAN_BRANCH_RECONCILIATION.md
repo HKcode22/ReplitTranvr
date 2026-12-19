@@ -243,3 +243,7 @@ Run [50482641966](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482641
 ## Native Stage14 density matrix
 
 Run [50482972560](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482972560) passed all four jobs at af2fe117c82115ecd3585bb1b69bf54c41dc1863. I372/T369 extends the existing disposable native writer fixture to 50/100/250/500 ready-task densities and 1/2/4/8/16 lanes. Signed-roster claims isolate the target wave from unrelated ready work. Reports distinguish fixture density from total ready rows. Native readback, held outcomes and source links are checked. No production capacity is certified. Successor hosted PG16 verification is required.
+
+## Source-aware native density comparison
+
+Run [50483442419](https://github.com/HKcode22/ReplitTranvr/actions/runs/50483442419) passed all four jobs at e2fb2da9e5fcdcd34b2ce41a826ff09d13ecf511. The native overlapping-cutoff sample verified 6/31 and held 25 writes. A separate source-aware 31-member sample verified 31/31. I373/T370 exercises the existing coordinator at 50/100/250/500 starting ready-task densities using fresh synthetic members. All outcomes settle before fixture cleanup. This is disposable evidence and provides no production capacity approval.

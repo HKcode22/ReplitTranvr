@@ -1287,3 +1287,7 @@ Repair the complete-main failure at dc24a108 in run 50482641966. Verify the succ
 ### December 19 Pacific — W173/H173
 
 Run 50482972560 passed all four jobs at af2fe117 after the fixture import repair. Verify I372/T369 with the existing authentic-main PG16 lane probe. The matrix is synthetic and confers no production capacity or authorization.
+
+### December 19 Pacific — W174/H174
+
+Run 50483442419 passed all four jobs at e2fb2da9. Verify I373/T370 through the existing authentic-main PG16 job and independent offline jobs. Source-aware fixture success cannot establish production capacity.

@@ -663,10 +663,10 @@ const [root,path]=process.argv.slice(2);
 let source=readFileSync(join(root,path),"utf8");
 const replace=(a,b)=>{if(source.split(a).length!==2)throw Error("EXACT_STAGE14_FIXTURE_DRIFT");source=source.replace(a,b)};
 replace('import {beforeAll,afterAll,describe,it,expect} from "vitest";',
- 'import {beforeAll,afterAll,describe,it,expect} from "vitest";\nimport {formatNativeStage14Lanes} from "./stage14-queue-density-report.mjs";\nimport {appendFileSync as uv022AppendSummary} from "node:fs";');
+ 'import {beforeAll,afterAll,describe,it,expect} from "vitest";\nimport {formatNativeStage14Lanes} from "./stage14-queue-density-report.mjs";\nimport {createOriginalWaveCoordinator} from "../server/collection/original-lanes.mjs";\nimport {appendFileSync as uv022AppendSummary} from "node:fs";');
 replace(' persistP5V0079SingleBoundFlightPre,\n type P5Stage14SingleFlightPrePermit',' persistP5V0079SingleBoundFlightPre,\n P5Stage14ConfirmedPrecommitSerializationAbort,P5Stage14ConfirmedCommitSerializationAbort,P5Stage14ConfirmedIdentityLockAbort,\n type P5Stage14SingleFlightPrePermit');
 replace('writer=new Pool({connectionString:LOGIN_URL,max:10});','writer=new Pool({connectionString:LOGIN_URL,max:16});');
-replace('const FLIGHTS=32;','const FLIGHTS=187;');
+replace('const FLIGHTS=32;','const FLIGHTS=311;');
 replace(' // Preserve the four original cases. T161 adds an actual restricted Day8',` // Use the other 31 original source-bound fixture flights, not duplicate
  // horizon rows or fabricated writer results. Each wave has distinct IDs.
  // The fixture's owner-side V0087 claim/ACK is intentional: the actual
@@ -843,7 +843,44 @@ source=source.slice(0,close)+`
    expect((await admin.query("SELECT count(*)::int AS n FROM clean.flight_snapshots WHERE flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
    expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[ids])).rows[0].n).toBe(verifiedTotal);
    if(process.env.GITHUB_STEP_SUMMARY)uv022AppendSummary(process.env.GITHUB_STEP_SUMMARY,"Ready fixture density "+density+", total ready "+globalReady+"\\n\\n"+formatNativeStage14Lanes(results));
-   densityReports.push({density,globalReady,lanes:results});
+   // Compare with the actual in-process original coordinator. These are
+   // distinct, previously unattempted synthetic members, never retries of
+   // the held concurrent writes above.
+   const orderedIds=Array.from({length:31},(_,i)=>"leg:ci:cd:"+String(188+(densityReports.length*31)+i).padStart(3,"0"));
+   const orderedPins=orderedIds.map(id=>sha("uv022-source-aware-density-"+id));
+   await admin.query(insert,[orderedIds,orderedPins,manifest,permit.horizon,permit.selectedTNativeUtc,new Date(cutoffMs),qid,response,rights]);
+   const orderedReady=(await admin.query("SELECT count(*)::int AS n FROM clean.phase5_cd_pre_task_v39 WHERE state='READY' AND (packet_sha256=ANY($1::text[]) OR flight_instance_id LIKE 'leg:ci:padding:%')",[orderedPins])).rows[0].n;
+   expect(orderedReady).toBe(density);
+   await admin.query("ANALYZE clean.phase5_cd_pre_task_v39");
+   const coordinator=createOriginalWaveCoordinator(),orderedStart=performance.now();
+   const outcomes=await Promise.allSettled(orderedIds.map((id,i)=>coordinator.withSourceOriginals([permit],async()=>{
+    const began=performance.now(),owner="ci-ordered-"+density;
+    const claims=(await admin.query("SELECT * FROM clean.phase5_cd_claim_signed_roster_v39($1::text[],$2::text[],$3,1,120)",[[orderedPins[i]],[permit.horizon],owner])).rows;
+    expect(claims).toHaveLength(1);
+    const t=claims[0];
+    expect(t.flight_instance_id).toBe(id);
+    expect((await admin.query("SELECT clean.phase5_cd_mark_write_started_v39($1::bigint,$2,$3::bigint) AS ok",[t.task_id,t.lease_owner,t.lease_generation])).rows[0].ok).toBe(true);
+    const saved=await persistP5V0079SingleBoundFlightPre(writer,{...permit,flightInstanceId:id},{
+     realV0088QueueFenceCi:{taskId:String(t.task_id),owner:t.lease_owner,generation:String(t.lease_generation),packetSha256:t.packet_sha256},
+     amendmentENativeRouteBoundCi:true,phase7PrePreservation:p7
+    });
+    expect(saved).toMatchObject({flightPreCommittedBeforeOwnCutoff:true,postCommitDatabaseReadbackVerified:true,phase7DerivedPreFragmentIndependentlyVerified:true,providerCalls:0});
+    expect((await admin.query("SELECT clean.phase5_cd_ack_verified_v39($1::bigint,$2,$3::bigint,$4::bigint,$5) AS ok",[t.task_id,t.lease_owner,t.lease_generation,saved.committedSnapshotId,sha(JSON.stringify(saved))])).rows[0].ok).toBe(true);
+    return {ms:performance.now()-began,margin:cutoffMs-Date.parse(saved.postCommitDbClockAtUtc)};
+   })));
+   expect(outcomes).toHaveLength(31);
+   const ordered=outcomes.map(out=>{if(out.status==="rejected")throw out.reason;return out.value});
+   expect((await admin.query("SELECT count(*)::int AS n FROM clean.phase5_cd_pre_task_v39 WHERE packet_sha256=ANY($1::text[]) AND state='VERIFIED_ON_TIME'",[orderedPins])).rows[0].n).toBe(31);
+   expect((await admin.query("SELECT count(*)::int AS n FROM phase7_private.pre_source_link_v39 l JOIN clean.flight_snapshots s ON s.id=l.snapshot_id WHERE s.flight_instance_id=ANY($1::text[])",[orderedIds])).rows[0].n).toBe(31);
+   const orderedMs=ordered.map(x=>x.ms).sort((a,b)=>a-b);
+   const orderedSummary={attempted:31,verified:31,elapsedMs:Math.round((performance.now()-orderedStart)*100)/100,
+    writerReadbackP95Ms:Math.round(orderedMs[Math.ceil(31*.95)-1]*100)/100,
+    writerReadbackP99Ms:Math.round(orderedMs[Math.ceil(31*.99)-1]*100)/100,
+    minimumCutoffMarginMs:Math.min(...ordered.map(x=>x.margin))};
+   expect(orderedSummary.minimumCutoffMarginMs).toBeGreaterThan(0);
+   if(process.env.GITHUB_STEP_SUMMARY)uv022AppendSummary(process.env.GITHUB_STEP_SUMMARY,
+    "Source-aware coordinator at density "+density+" "+JSON.stringify(orderedSummary)+"\\n\\n");
+   densityReports.push({density,globalReady,lanes:results,sourceAware:orderedSummary});
   }
   console.log("UV022_NATIVE_STAGE14_DENSITY_MATRIX "+JSON.stringify({syntheticOriginal:true,productionCapacityApproved:false,densityReports}));
  },180000);

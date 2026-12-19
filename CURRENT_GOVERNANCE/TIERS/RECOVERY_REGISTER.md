@@ -2493,3 +2493,7 @@ Repair native Stage14 report fixture imports. The exact complete-main run failed
 ### December 19 Pacific — I372/T369
 
 Extend the existing native Stage14 disposable writer fixture to 50, 100, 250 and 500 ready-task densities with 1/2/4/8/16 writer lanes. Reconcile actual snapshots, source links, held writes and independent readback for every cell.
+
+### December 19 Pacific — I373/T370
+
+Extend the disposable native Stage14 density matrix with distinct source-bound members processed through the existing original-wave coordinator. Verify each signed claim, native PRE, independent readback and Packet B link without replaying held writes.
