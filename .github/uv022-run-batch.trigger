@@ -1,3 +1,3 @@
-UV022 Phase6B I337/T334: existing ACTIVE V0080-prearmed future originals receive independent readback within one bounded GitHub SOURCE wake.
-Keep physical GETs behind signed target; max one paid page, max three signed pages, original roles and budget policies, zero new provider/scheduler.
-Four exact-head independent Node, complete-main, disposable PG16 and authentic prior-main PG16 checks. No paid collection.
+UV022 Phase6B I336/T333 and I337/T334, W137/H137 W138/H138 complete canonical governance checkpoint with pinned manifest.
+Source one-shot GitHub uses one externally admitted tick and at most three internally prearm-verified signed due pages, at most one paid final page. ACTIVE future prearm readback now included when one-shot.
+Exact-head offline Node, complete-main build, disposable and authentic PG16. No production main/pilot, paid provider, DB or role mutation.
