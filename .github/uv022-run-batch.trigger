@@ -36,3 +36,5 @@ UV022 Phase 6B exact candidate 6e55ea75471dc715dfd74f63e7122b9c808afe7b : all re
 2026-12-18 Phase7 expiry bounded no-progress and independent deletion count: 7582aab05e4fe36de50297c47bf1abf016f1feb4
 
 2026-12-18 Phase6B atomic SOURCE original/PRE enrollment unknown ACK: 232d9184138d222cebc472fef3b74bc5b02ccdf9
+
+2026-12-18 Phase6B recovered atomic original ID test correction: 1fee9518d0953341e02b0c3bacc7874b9d7f3ebc
