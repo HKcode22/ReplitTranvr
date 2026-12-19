@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {scoreBundle,verifyResearchBundle} from '../scripts/score-family-research.mjs';
+import {FAMILY_SCHEMA,FAMILY_NAMES} from '../server/ml/family-training.mjs';
+const hash=b=>createHash('sha256').update(b).digest('hex');
+const encoded=x=>Buffer.from(JSON.stringify(x));
+function fixture(){
+ const names=FAMILY_NAMES;
+ const fitted=Object.fromEntries(names.map(k=>[k,{weights:Array(8192).fill(0)}]));
+ const support={carrier:{AA:200},origin:{STL:200},dest:{BOS:200},route:{'STL-BOS':200}};
+ const q={schema:'travnr-pilot-train-only-operated-quantiles-v1',
+  status:'TRAIN_ONLY_HISTORICAL_REFERENCE_NOT_QUANTILE_REGRESSION',method:'REFERENCE',
+  trainingOnly:true,customerReady:false,asOfTMinusQualified:false,
+  minimumSupport:{carrier:30,route:20},
+  global:{n:120,q10:-3,median:12,q90:70},carriers:{},carrierRoutes:{}};
+ const m={schema:FAMILY_SCHEMA,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',
+  holdoutEvaluated:false,customerReady:false,sourceReceiptProven:false,
+  asOfHorizonQualified:false,trainRows:200,calibrationRows:100,
+  developmentRows:50,holdoutRows:50,trainThrough:'2024-02-29',
+  validationThrough:'2024-03-31',calibrationStart:'2024-02-01',
+  featureVariant:'BASELINE_9',support,
+  minimumSupport:{carrier:50,origin:25,dest:25,route:10},
+  fitted,operatedDelayQuantileBaseline:q};
+ const cohort={train:200,calibration:100,calibrationStart:'2024-02-01',
+  comparison:50,holdout:{rows:50,outcomes:'SEALED'},
+  sourceSelectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',sampledBeforeOutcomeAvailability:true};
+ const sourceAudit={parsed:400,outcomeSelectionPerformed:false,
+  selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'};
+ const targets=Object.fromEntries(names.map(k=>[k,{trainedOn:190,comparedOn:40,
+  model:{rows:40,brier:.23},trainOnlyConstant:{rows:40,brier:.21},
+  trainOnlySmoothedScheduleRate:{comparedOn:40,brier:.20}}]));
+ const report={schema:'travnr-pilot-multitarget-research-report-v1',status:m.status,
+  cohort,boundaries:{trainThrough:'2024-02-29',validationThrough:'2024-03-31'},
+  featureVariant:'BASELINE_9',
+  targets,sourceAudit,sourceSha256:Array.from({length:4},(_,i)=>({
+   filename:'pilot-data/bts_2024_0'+(i+1)+'.csv',sha256:'a'.repeat(64),rawRows:100})),
+  operatedDelayQuantileDevelopment:{schema:'travnr-pilot-operated-quantile-audit-v1',
+   eligibleOperatedRows:30,holdoutEvaluated:false,customerReady:false,promotionAllowed:false}};
+ const summary={status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_ONLY',
+  modelSha256:hash(encoded(m)),reportSha256:hash(encoded(report)),
+  sourceRows:400,sourceFileCount:4,sourceAudit,
+  sourceSelectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',featureVariant:'BASELINE_9',
+  cohort,metrics:Object.fromEntries(names.map(k=>[k,{
+   brier:.23,baselineBrier:.21,smoothedRateBrier:.20}])),
+  customerReady:false,holdoutEvaluated:false,liveForecast:false};
+ const flight={FlightDate:'2024-04-20',Reporting_Airline:'AA',
+  Flight_Number_Reporting_Airline:'1234',Origin:'STL',Dest:'BOS',
+  CRSDepTime:'0615',Distance:'1031'};
+ return {m,report,summary,flight};
+}
+const b=f=>[encoded(f.m),encoded(f.summary),encoded(f.flight),encoded(f.report)];
+test('offline scorer verifies both trained weights and original matched report; no release',()=>{
+ const f=fixture(),[m,s,flight,r]=b(f);
+ const checked=verifyResearchBundle(m,s,r);
+ assert.equal(checked.integrity,'LOCAL_MODEL_REPORT_SUMMARY_HASHES_AND_DENOMINATORS_MATCH');
+ assert.equal(checked.signatureProven,false);
+ const result=scoreBundle(m,s,flight,r);
+ assert.equal(result.artifactSha256,hash(m));
+ assert.equal(result.reportSha256,hash(r));
+ assert.equal(result.sourceSignatureVerified,false);
+ assert.equal(result.customerReady,false);
+ assert.equal(result.liveForecast,false);
+ assert.equal(result.provenanceIntegrity,checked.integrity);
+ assert.equal(result.flightDate,'2024-04-20');
+ assert.ok(result.composedMaterialProbability>=result.cancelProbability);
+});
+test('no report, broken SHA, changed cohort or metric and arbitrary personal fields refuse scoring',()=>{
+ const f=fixture();
+ assert.throws(()=>scoreBundle(...b(f).slice(0,3)),/Expected report JSON bytes/);
+ const tampered={...f,report:{...f.report,sourceSha256:[]}};
+ assert.throws(()=>scoreBundle(...b(tampered)),/hash or training summary mismatch/);
+ const changed=fixture();
+ changed.summary.reportSha256=hash(encoded(changed.report));
+ changed.report.targets.cancellation.model.brier=.01;
+ changed.summary.reportSha256=hash(encoded(changed.report));
+ assert.throws(()=>scoreBundle(...b(changed)),/summary\/metrics\/weights mismatch/);
+ const forged=fixture();
+ forged.report.cohort={...forged.report.cohort,holdout:{rows:50,outcomes:'OBSERVED'}};
+ forged.summary.reportSha256=hash(encoded(forged.report));
+ assert.throws(()=>scoreBundle(...b(forged)),/retrospective, outcome-sealed/);
+ const privateData=fixture();privateData.flight.passengerName='PRIVATE';
+ assert.throws(()=>scoreBundle(...b(privateData)),/seven anonymous schedule fields/);
+ const wrong=fixture();wrong.summary.cohort={...wrong.summary.cohort,train:201};
+ assert.throws(()=>scoreBundle(...b(wrong)),/cohort or feature mismatch/);
+});

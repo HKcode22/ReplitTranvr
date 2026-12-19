@@ -169,7 +169,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I058 | VERIFIED | Shared normalized nine-token contract for family, smoothed-rate, interactions and portable scoring; exact-head pilot CI 50489508664 PASS. Research only; no model promotion. | T053 C003 F006 |
 | I059 | VERIFIED | Matched six-head monthly Brier/logloss, two train-only references and low-support guards passed corrected exact-head CI 50489696354 (initial 50489638964 floating assertion failure documented). No model promotion. | T054 C003 C004 |
 | I060 | VERIFIED | Training-only empirical conditional operated q10/median/q90, cancellation/missing exclusion and development pinball implemented, exact-head pilot CI 50489820720 green. No real BTS quantile metrics or prospective claims yet. | T055 C003 C011 |
-| I061 | IN_PROGRESS | Bound 4-month official BTS family training workflow now triggered on scoped science code changes; schedule-first 120k sample avoids outcome availability selection and checks real six-head same-cohort monthly Brier and operated-only pinball with April sealed. Source-backed run and CI pending. | T056 C003 C004 C008 |
+| I061 | IN_PROGRESS | Exact-source 50489924170 fit/quantile execution in progress; prior offline 50489924139 passed 141/141. Scheduled-first four-month cohort and real numeric results must be read back before acceptance. | T056 C003 C004 C008 |
+| I062 | IN_PROGRESS | Family research scorer now demands original report bytes alongside model and summary, SHA-matches both artifacts, checks same 6-head metrics, source/partition/cutoff and operated-quantile audit. No claim of external signature or T-minus source. Exact-head CI pending; workflow integration next. | T057 C003 C008 |
 
 ## Tier T
 
@@ -264,7 +265,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T053 | VERIFIED | Exact-head 50489508664 passed cross-model schedule token contract, route/hourbin and injection regressions; no actual as-of parity. | I058 C003 |
 | T054 | VERIFIED | Fixed IEEE test assertion to 1e-12 and exact-head CI 50489696354 green; first failed run 50489638964 preserved for audit. | I059 C003 |
 | T055 | VERIFIED | Exact-head 50489820720 PASS on conditional-operated quantiles, train-only support fallback, pinball math, reported censoring and holdout invariance; historical outcome labels remain unqualified as T-minus. | I060 C003 |
-| T056 | IN_PROGRESS | Reproducible workflow-scoped official 2024 Jan–Apr BTS model run enforces schedule-first selection, 6 matched monthly metrics, reported conditional operated quantile baseline and sealed April outcomes. Run status/evidence pending. | I061 C003 C008 |
+| T056 | IN_PROGRESS | Four-month official source-backed run 50489924170 executing, exact-head 50489924139 offline tests PASS 141/141; model/quantile numerical result and artifact upload not yet declared. | I061 C003 C008 |
+| T057 | IN_PROGRESS | New offline family model+report+summary integrity tests bind SHA256, 6 heads, monthly cohort, source SHA/rows, holdout and operated quantiles; exact-head CI pending. | I062 C003 C008 |
 
 ## Tier C
 

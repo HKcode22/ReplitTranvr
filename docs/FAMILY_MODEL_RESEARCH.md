@@ -49,3 +49,17 @@ The original four-month experiment filters records by known 15-minute composite 
 
 ## Completed empirical schedule-first cohort and ML uncertainty
 [Exact-head source-backed CI 50475016369](https://github.com/HKcode22/ReplitTranvr/actions/runs/50475016369) passed. The new 120,000-row outcome-blind sample yields **the same empirical rows and scores** as the previous composite-selected 2024 cohort; its contribution is correct eligibility semantics and independent cancellation/operated denominators, not a measured accuracy increase. Paired day-block bootstrap for direct material vs January constant spans **[-0.001149, 0.002055]**; risk-ranking acceptance remains open. Six per-head train-only support maps and fitted research score are now exercised on real data. See full [source-backed scientific report](../reports/BTS_2024_SCHEDULE_FIRST_FAMILY.md).
+
+## Fitted model/report/summary pair integrity (December 19)
+
+The standalone offline `scripts/score-family-research.mjs` research CLI now requires four files, in order: `family-models.json`, `pilot-artifacts-family-summary.json`, an **anonymous schedule-only JSON**, and `family-report.json`. Both model and report SHA-256 bytes must match the corresponding hashes in the training summary. Cohort counts, calendar cutoffs, model feature variant, data SHA inventory, source-row audit, six binary-head denominators, per-head metrics, trained weights, and the training-only operated-quantile audit must also agree. A forged/tampered or absent report refuses scoring instead of silently allowing one matching model SHA and unrelated metrics to imply scientific provenance.
+
+Example (with actual GitHub artifact or bounded local output already present):
+
+    node scripts/score-family-research.mjs \\
+      pilot-artifacts/family-research/family-models.json \\
+      pilot-artifacts-family-summary.json \\
+      examples/family-flight-synthetic.json \\
+      pilot-artifacts/family-research/family-report.json
+
+This only confirms internal consistency of **local training artifact bytes**. The SHA is not an independent source signature, proof that a provider made a timestamped snapshot, approved model weights, evidence of beneficial advisor action, or a release authorization. Do not use these development-only weights to issue real traveler alerts. The automatic source-backed workflow is separately adjusted to provide the report argument before declaring its scorer integration verified.
