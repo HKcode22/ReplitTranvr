@@ -173,3 +173,5 @@ December 19 I356/T353: verify native historical PG16 handoff.
 December 19 I357/T354: verify production retention wake receipt binding.
 
 December 19 I358/T355: verify prospective execution-profile binding.
+
+December 19 I359/T356: verify signed conditional timing scope and custody handoff.

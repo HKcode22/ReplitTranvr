@@ -1253,3 +1253,7 @@ The production adapter's per-wake duplicate check did not cover a reused ID in t
 ### December 19 Pacific — W159/H159
 
 A truthy unbound object previously selected the wider execution window, and accessor values could change between validation and copying. I358/T355 rejects unbound profiles and snapshots validated pins without invoking getters. Actual database profile matching remains required.
+
+### December 19 Pacific — W160/H160
+
+The conditional review binder re-read caller-owned pins and custody after verification. I359/T356 binds scope and clock to verified evidence, with changing-input regressions.

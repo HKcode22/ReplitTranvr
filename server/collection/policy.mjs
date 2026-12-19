@@ -112,9 +112,13 @@ export const prospectiveExecutionProfileArgs=p=>{
 const conditionalTransitions=new WeakSet();
 export function bindConditionalReviewTiming(input,expected){
  if(input===undefined)return null;
- const p=previewP6ConditionalReviewTimingTransition(input),a=input.activePins;
- if(!expected||!["manifestSha256","rightsSha256","protocolSha256","activePolicyCommitmentSha256"].every(k=>typeof expected[k]==="string"&&sha.test(expected[k])&&a[k]===expected[k]))throw Error("CONDITIONAL_REVIEW_TIMING_ACTIVE_SCOPE");
- const c=JSON.parse(input.custodyBytes.toString("utf8"));
+ const p=previewP6ConditionalReviewTimingTransition(input);
+ // Compare the verified signed profile itself. Re-reading caller-owned
+ // activePins after verification could substitute a different scope.
+ if(!expected||!["manifestSha256","rightsSha256","protocolSha256","activePolicyCommitmentSha256"].every(k=>typeof expected[k]==="string"&&sha.test(expected[k])&&p.profile[k]===expected[k]))throw Error("CONDITIONAL_REVIEW_TIMING_ACTIVE_SCOPE");
+ const custodyBytes=Buffer.from(input.custodyBytes);
+ if(createHash("sha256").update(custodyBytes).digest("hex")!==p.futureCustodySha256)throw Error("CONDITIONAL_REVIEW_TIMING_CUSTODY_DRIFT");
+ const c=JSON.parse(custodyBytes.toString("utf8"));
  const profile=Object.freeze({...p.profile,firstRequestMs:Date.parse(c.firstRequestUtc),effectiveMs:Date.parse(p.profile.effectiveUtc),validUntilMs:Date.parse(p.profile.validUntilUtc)});
  conditionalTransitions.add(profile);return profile;
 }

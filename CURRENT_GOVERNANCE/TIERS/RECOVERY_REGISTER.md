@@ -2428,3 +2428,7 @@ Retain the preceding productive wake's verified sweep IDs in the production rete
 ### December 19 Pacific — I358/T355
 
 Capture prospective execution-profile pins from own data descriptors and require the bound profile for wider PRE windows and database arguments. The historical unconfigured window remains unchanged.
+
+### December 19 Pacific — I359/T356
+
+Bind conditional review scope to the verified signed profile and recheck the copied custody bytes against the verified digest before deriving the first request clock.

@@ -1216,3 +1216,7 @@ I357/T354 tests both primary and private sweeps across invocations, including ro
 ### December 19 Pacific — prospective profile binding
 
 I358/T355 tests forged profiles, accessor fields and proxy property reads, and preserves the existing bound profile and legacy window behavior. No timing policy, signed cutoff or production admission is changed.
+
+## Conditional timing evidence handoff
+
+I359/T356 compares the signed profile to the expected active scope and verifies the copied custody digest before deriving its clock. Proxy regressions cover substituted pins and custody. No review or timing policy is activated. Exact-head CI is pending.

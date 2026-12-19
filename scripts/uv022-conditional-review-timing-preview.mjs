@@ -37,7 +37,7 @@ export function previewP6ConditionalReviewTimingTransition({reviewBytes,signatur
     c.runDayIndex!==d.firstEligibleRunDayIndex||c.genesisAbsent!==true||c.preparedQueryCount!==0||
     ![c.observedDbClockUtc,c.preparationOpensUtc,c.firstRequestUtc,c.lastServiceWindowEndUtc].every(iso)||
     c.observedDbClockUtc>d.effectiveUtc||d.effectiveUtc>=c.preparationOpensUtc||c.preparationOpensUtc>=c.firstRequestUtc||c.firstRequestUtc>=c.lastServiceWindowEndUtc||c.lastServiceWindowEndUtc>=d.validUntilUtc)hold("FUTURE_UNSIGNED_CUSTODY");
- const profile=Object.freeze({manifestSha256:d.manifestSha256,rightsSha256:d.rightsSha256,protocolSha256:d.protocolSha256,firstEligibleRunDayIndex:d.firstEligibleRunDayIndex,effectiveUtc:d.effectiveUtc,validUntilUtc:d.validUntilUtc,minimumReviewLeadSeconds:d.minimumReviewLeadSeconds,independentTimingReviewSha256:d.independentTimingReviewSha256});
+ const profile=Object.freeze({manifestSha256:d.manifestSha256,rightsSha256:d.rightsSha256,protocolSha256:d.protocolSha256,activePolicyCommitmentSha256:d.activePolicyCommitmentSha256,firstEligibleRunDayIndex:d.firstEligibleRunDayIndex,effectiveUtc:d.effectiveUtc,validUntilUtc:d.validUntilUtc,minimumReviewLeadSeconds:d.minimumReviewLeadSeconds,independentTimingReviewSha256:d.independentTimingReviewSha256});
  return Object.freeze({status:"CONDITIONAL_REVIEW_TIMING_PREVIEW_NOT_ACTIVE",reviewSha256:hash(reviewBytes),futureCustodySha256:expectedCustodySha256,profile,profileSha256:hash(JSON.stringify(profile)),legacyReviewLeadSeconds:900,legacySignedPacketsUnchanged:true,executionEarlyWindowsChanged:false,productionActivation:false,providerCalls:0,databaseWrites:0,paidGo:false});
 }
 /** Same prospective row and same clocks for 0/90/300/600/900 comparison.

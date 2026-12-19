@@ -185,6 +185,14 @@ test("S024 W076/F033: authenticated prospective review lead is configurable; leg
   assert.throws(()=>createPreReviewIssuer({...lastConfig,...bad})(lastInput),/CONDITIONAL_TIMING_PROFILE_INVALID/);
  }
  const profile=bindConditionalReviewTiming(lastReview,lastActivePins),scope={manifestSha256:lastPermit.manifestSha256,rightsSha256:lastPermit.expectedReviewedSourceRightsSha256,protocolSha256:protocol,runDayIndex:18,reviewedAtMs:lastReviewAt,plannedRequestMs:lastPlanned};
+ const foreignPins={...lastActivePins,manifestSha256:h("foreign manifest")};
+ let pinReads=0;
+ const changingPins=new Proxy(lastReview,{get(t,k,r){return k==="activePins"&&++pinReads>1?foreignPins:Reflect.get(t,k,r)}});
+ assert.throws(()=>bindConditionalReviewTiming(changingPins,foreignPins),/CONDITIONAL_REVIEW_TIMING_ACTIVE_SCOPE/,
+  "the expected scope must match the signed profile, not a second caller-supplied pin read");
+ let custodyReads=0;
+ const changingCustody=new Proxy(lastReview,{get(t,k,r){return k==="custodyBytes"&&++custodyReads>1?Buffer.from("substituted custody"):Reflect.get(t,k,r)}});
+ assert.throws(()=>bindConditionalReviewTiming(changingCustody,lastActivePins),/CONDITIONAL_REVIEW_TIMING_CUSTODY_DRIFT/);
  assert.equal(conditionalReviewFloorMs(profile,scope),900000);
  assert.equal(conditionalReviewFloorMs(profile,{...scope,runDayIndex:17}),900000);
  assert.equal(conditionalReviewFloorMs({...profile},scope),900000);
