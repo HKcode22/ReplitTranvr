@@ -121,7 +121,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I030 | VERIFIED | 5/10/20% same-BTS-service-date material review benchmark measured on 31,917 March real BTS rows; only 1.032–1.137× uniform expected capture. Real run 50473283026; no actionable T-6 accuracy. | T025 C003 F003 |
 
-| I031 | IN_PROGRESS | Simple train-only carrier/route smoothed-rate benchmark integrated into all six head reports with matched development Brier/log loss and unseen support. Actual BTS evidence pending. | T026 C003 F003 |
+| I031 | VERIFIED | Train-only carrier/route smoothed-rate comparator fitted to genuine Jan 2024 BTS; same-row March Brier beats logistic 3/6 heads but direct material fails constant. Source-backed CI 50473390738. | T026 C003 F003 |
 
 ## Tier T
 
@@ -168,7 +168,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T025 | VERIFIED | 5/10/20% comparison and date-matched uniform expectation verified in actual source-backed run 50473283026; April outcomes SEALED and 2/6 logistic heads beat constant. No release acceptance. | I030 C003 |
 
-| T026 | IN_PROGRESS | Train-only smoothing, route/carrier fallback, zero outcome-feature input, holdout unchanged and matched logistic comparison tests; exact-head CI pending. | I031 C003 |
+| T026 | VERIFIED | Actual 4-month BTS run 50473390738 with six train-only smoothed-rate metrics and April still SEALED; direct material Brier .074474 worse than constant .073547. | I031 C003 |
 
 ## Tier C
 
