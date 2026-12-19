@@ -1,6 +1,6 @@
 # Pilot canonical tier register
 
-As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evidence links: [demo CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50225273006), [QA CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50225391827), [challenger run](https://github.com/HKcode22/ReplitTranvr/actions/runs/50224640333), [challenger report](../../reports/BTS_2024_2026_CHALLENGERS.md), [competitive strategy](../COMPETITIVE_STRATEGY.md), [sprint](../SEVEN_DAY_PILOT.md).
+As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for status semantics. Specific evidence links: [demo CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50225273006), [QA CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50225391827), [challenger run](https://github.com/HKcode22/ReplitTranvr/actions/runs/50224640333), [challenger report](../../reports/BTS_2024_2026_CHALLENGERS.md), [competitive strategy](../COMPETITIVE_STRATEGY.md), [sprint](../SEVEN_DAY_PILOT.md).
 
 ## Tier F
 
@@ -23,7 +23,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | F014 | OPEN | No actual partner-approved Travelport itinerary email template, receiving mailbox, production PII hosting, or vendor credentials; synthetic .eml import only. | I016 C009 T014 |
 
-| F015 | OPEN | User Replit git pull aborted on an untracked legacy .replit; old Run workflow still invokes absent tsx; pilot browser preview not verified in owner workspace. | W006 H010 I019 T016 C010 |
+| F015 | VERIFIED | Owner preserved original untracked .replit, fast-forwarded to f0fda808, passed 37 local tests and generated 84-tier checkpoint. New active port conflict is tracked in F016. | W006 H010 I019 T016 C010 |
+
+| F016 | OPEN | Owner Replit 8799 already occupied; new Node demo EADDRINUSE, /healthz 404 from unidentified listener; Replit node tools modified tracked .replit. Browser preview not verified. | W007 H011 I020 T017 C010 |
 
 ## Tier W
 
@@ -37,6 +39,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 
 | W006 | VERIFIED | Confirmed from owner shell: pilot .replit untracked collision stopped Git fast-forward; legacy Replit-selected Run task invokes tsx while Node server uses 8799. | F015 H010 |
+
+| W007 | VERIFIED | Local 8799 collision and HTTP 404 for current /healthz proven by owner shell; no evidence proving which process owns listener. | F016 H011 |
 
 ## Tier H
 
@@ -55,7 +59,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | H009 | VERIFIED | Strict limited email parser, ignored private index, authenticated local dashboard and synthetic main-style visual preview; actual Travelport email compatibility is still unverified. | I016 T014 F014 |
 
-| H010 | IN_PROGRESS | Backup-only preservation and branch-guarded fast-forward recovery; independent Node health endpoint and actual preview HTTP proof; owner workspace validation pending. | F015 I019 T016 |
+| H010 | VERIFIED | Backup and branch-guarded fast-forward proved in owner Replit shell; 37/37 tests and local checkpoint passed. Browser route separate F016. | F015 I019 T016 |
+
+| H011 | IN_PROGRESS | Read-only loopback port classification, safe 8800 alternate and tracked-config backup/stash; actual owner browser Preview still needs verification. | F016 I020 T017 |
 
 ## Tier I
 
@@ -67,7 +73,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | I004 | VERIFIED | Separate target code and real run 50272965698 completed; report BTS_2024_2026_SEPARATE_TARGETS.md. | C004 T004 |
 | I005 | VERIFIED | Permanent source inventory, model hashes, beginner guide and install helper; does not establish durable raw data storage. | F007 C008 |
 | I006 | VERIFIED | Portable sparse logistic JSON, real Python-to-Node synthetic parity passed 50300751124; not promoted, actual serving acceptance open. | F011 C003 |
-| I007 | IN_PROGRESS | Actual archive 50301369309: zero of 14764 strict joins; diagnostic 50433523095 remote disconnect, bounded retry repair pending verification. | H005 C005 |
+| I007 | IN_PROGRESS | Weather diagnostic 50455002018 passed: 11843/14764 bounded candidate intervals, but ZERO qualified weather model inputs. Forecast validity and as-of receipts open. | H005 C005 |
 | I008 | VERIFIED | Competitive strategy and fresh tier tracking committed; no comparative performance claim. | C007 F009 |
 
 | I009 | VERIFIED | Synthetic decision lab, competitive stop/pivot protocol, and HTTP/fixture CI 50300519425 passed; agency benefit not measured. | F009 C007 T008 |
@@ -87,7 +93,12 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | I018 | VERIFIED | NOAA current KSTL/KBOS TAF/METAR bounded actual receipt CI 50459433939, with source field inventory and checksums only; not a historic T-minus feature. | T015 C005 |
 
-| I019 | VERIFIED | Registered-model preview smoke 50462972933 and offline config 50462972857 passed at 9c54b809; actual Replit workspace sync still outstanding. | H010 T016 C010 |
+| I019 | VERIFIED | Registered-model preview smoke 50462972933 and offline 50462972857 passed; owner sync to f0fda808 verified, browser route still OPEN F016. | H010 T016 C010 |
+
+| I020 | VERIFIED | Port diagnostic and alternate 8800 checked with real registered model in CI 50464049826, no unknown process killed. | H011 T017 C010 |
+| I021 | VERIFIED | No raw email SHA in new booking index; sanitizer drops legacy custom fields and CLI acknowledges schedules remain sensitive. Booking CI 50463894162. | C009 T018 |
+| I022 | VERIFIED | Three-family research probability, nesting and quantile contract with explicit missing abstention; offline CI 50463953654. | C003 T018 |
+| I023 | VERIFIED | Public /research scoreboard of real CPU training, negative ablations and unpromoted models; preview CI 50464049826 passed. | C001 T017 |
 
 ## Tier T
 
@@ -97,7 +108,7 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 | T002 | VERIFIED | Source QA and postflight-feature invariance regression passed 50225391827. | I002 C002 |
 | T003 | VERIFIED | Real 50224640333 704018 fit, 83307 calibration, 90629 comparison, 122046 held out; model performance is development-only. | I003 C003 |
 | T004 | VERIFIED | Separate target fixture tests and empirical run 50272965698 succeeded; rare event threshold weak. | I004 C004 |
-| T005 | IN_PROGRESS | Real archive acquisition 50301369309 zero matches; diagnostic remote disconnect, retry fixture added; interval semantics remain unqualified. | I007 C005 |
+| T005 | IN_PROGRESS | Bounded archived weather diagnostic 50455002018 passed; strict valid issuer/interval/receipt evidence not established, so ZERO T-6 feature claims. | I007 C005 |
 | T006 | BLOCKED | Paired prospective lead-time, advisor effort, policy correctness and action acceptance require permitted customer shadow data. | F008 C007 |
 | T007 | OPEN | Fresh final unseen cohort, independent uncertainty, subgroup and declared decision acceptance. | F010 C003 |
 
@@ -118,6 +129,9 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | T016 | VERIFIED | Verified real registered-model HTTP 50462972933 and offline 50462972857 at 9c54b809; owner Replit browser workflow remains unverified. | I019 F015 |
 
+| T017 | VERIFIED | Actual model served on both 8799 and 8800 via GitHub CI 50464049826, with /research, scoring and agency preview; Replit browser remains open. | I020 F016 C010 |
+| T018 | VERIFIED | Booking privacy regressions 50463894179 and three-family contract fixtures 50463953654 passed; not prospective prediction acceptance. | I021 I022 C003 |
+
 ## Tier C
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -135,6 +149,8 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | C010 | IN_PROGRESS | Pilot preview server Node-only, anonymous historic model and separate synthetic agency page, with no production Replit publishing or main/UV022 changes. | F015 H010 I019 |
 
+| C011 | VERIFIED | Source-linked research scoreboard and coherent three-family output contract, without serving unpromoted models or fake T-minus data. | I022 I023 T018 |
+
 ## Tier S
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -148,3 +164,4 @@ As of 2026-12-18. Read [README.md](README.md) for status semantics. Specific evi
 
 | S007 | VERIFIED | Reused only agency-dashboard visual patterns from main; excluded old auth, GDS, PII and mixed legacy server; public anonymous demo isolated from private trip index. | I016 C009 |
 | S008 | VERIFIED | Node-only tracked pilot Replit config tested in 50462972857; recovery preserves local legacy config without adding tsx; owner Run selection still open. | F015 I019 |
+| S009 | VERIFIED | Use read-only port diagnosis and independently tested 8800 rather than kill an unidentified Replit listener or change hamza-live. | F016 I020 |
