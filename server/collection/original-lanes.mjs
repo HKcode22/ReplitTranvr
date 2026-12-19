@@ -1,3 +1,4 @@
+import {createHash} from "node:crypto";
 /** C+D bounded PRE overlap control for an existing four-shard GitHub process.
  * FIDS source identity comes exclusively from authenticated signed PRE
  * permits. No DB read, queue, extra worker, paid GET or retry.
@@ -101,4 +102,50 @@ export function spreadSignedOriginalPackets(packets,permitFor,cutoffFor){
    for(const g of groups)if(g.length){out.push(g.shift());emitted++;}
  }
  return out;
+}
+
+/** Optional existing-PG16 cross-process source fence, BEFORE queue claims.
+ * One protected restricted role session holds a standard PG advisory lock
+ * while the original unchanged Stage14 worker runs on another session.
+ * It creates no SQL schema, role, scheduler, provider call or task, and
+ * cannot make a live GO/admission decision. Busy = no PRE write attempted.
+ * The caller must be a separately reviewed native source/PRE owner.
+ */
+const fenceKey=key=>{
+ const bytes=createHash("sha256").update("TRAVNR_CD_SOURCE_PRE_V39\\0"+key,"utf8").digest();
+ return [bytes.readInt32BE(0),bytes.readInt32BE(4)];
+};
+export async function withPgOriginalSourceFence({connect,permits,stop},work){
+ const keys=keysOf(permits);
+ if(keys.length>96||typeof connect!=="function"||typeof work!=="function"||
+    typeof stop!=="function")reject();
+ if(stop())return Object.freeze({status:"STOPPED_BEFORE_SOURCE_FENCE",writeAttempted:false});
+ const session=await connect(),held=[];
+ if(typeof session?.query!=="function"||typeof session?.release!=="function"){
+  try{session?.release?.(true)}catch{}
+  reject();
+ }
+ try{
+  for(const [key] of keys){
+   if(stop())return Object.freeze({status:"STOPPED_BEFORE_SOURCE_FENCE",writeAttempted:false});
+   const [a,b]=fenceKey(key);
+   const q=await session.query("SELECT pg_try_advisory_lock($1::integer,$2::integer) AS acquired",[a,b]);
+   if(q?.rowCount!==1||q.rows?.length!==1||typeof q.rows[0]?.acquired!=="boolean")reject();
+   if(!q.rows[0].acquired)return Object.freeze({status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+   held.push([a,b]);
+  }
+  const still=keysOf(permits);
+  if(still.length!==keys.length||still.some(([key,hash],i)=>
+     key!==keys[i][0]||hash!==keys[i][1]))reject();
+  if(stop())return Object.freeze({status:"STOPPED_BEFORE_SOURCE_FENCE",writeAttempted:false});
+  return Object.freeze({status:"SOURCE_FENCE_VERIFIED_CALLBACK_FINISHED",value:await work()});
+ }finally{
+  // The native Stage28 adapter forcibly destroys checked-out sessions on
+  // release, even when COMMIT/readback is uncertain. Do not reuse a session
+  // that may still retain a backend advisory lock. Never retry work.
+  for(const [a,b] of held.reverse()){
+   try{await session.query("SELECT pg_advisory_unlock($1::integer,$2::integer)",[a,b])}catch{/* forced session destruction releases locks */}
+  }
+  session.release(true);
+ }
 }

@@ -352,3 +352,16 @@ jobs:
         run: |
           set -Eeuo pipefail
           npx --no-install vitest run tests/phase6_actual_post_outcome_real_pg16_v39.test.ts
+      - name: Cross-run same-original advisory fence on existing disposable PostgreSQL 16
+        working-directory: .uv022-main
+        env:
+          UV022_SOURCE_FENCE_PG16_FIXTURE: '1'
+          V39_PHASE6_PROCESS_ARMED: '0'
+          ADB_AUTO_COLLECT: '0'
+          P5_CD_CI_WRITER_URL: 'postgresql://phase5_fids_pre_writer_cd_ciuser01:ci-only@localhost:5432/neondb?sslmode=disable'
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_ACTIONS" = true
+          test "$V39_PHASE6_PROCESS_ARMED:$ADB_AUTO_COLLECT" = 0:0
+          test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          node --test tests/original-lanes-pg16.test.mjs

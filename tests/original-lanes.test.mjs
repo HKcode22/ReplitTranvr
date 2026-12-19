@@ -113,3 +113,50 @@ test("F005/S019: authenticated original cannot change during source-wave wait be
  const other=await wave.withSourceOriginals([p(2)],async()=>{writes++;return "independent"});
  assert.equal(other,"independent");assert.equal(writes,1);
 });
+
+test("C+D/P0 PG source fence never claims a busy original and preserves independent peers",async()=>{
+ const locked=new Set(),queries=[],started=[];let releases=0;
+ const connect=async()=>({
+  query:async(sql,ids)=>{
+   queries.push(sql);
+   const key=ids.join(":");
+   if(sql.includes("pg_try_advisory_lock")){
+    const acquired=!locked.has(key);
+    if(acquired)locked.add(key);
+    return {rowCount:1,rows:[{acquired}]};
+   }
+   if(sql.includes("pg_advisory_unlock")){locked.delete(key);return {rowCount:1,rows:[{pg_advisory_unlock:true}]}};
+   throw Error("unexpected SQL");
+  },
+  release:force=>{assert.equal(force,true);releases++;}
+ });
+ const cfg=(n,stop=()=>false)=>({connect,permits:[p(n)],stop});
+ let resume,signal;
+ const held=new Promise(resolve=>{resume=resolve});
+ const entered=new Promise(resolve=>{signal=resolve});
+ const first=withPgOriginalSourceFence(cfg(1),async()=>{started.push("A1");signal();await held;return "COMMITTED"});
+ await entered;
+ const busy=await withPgOriginalSourceFence(cfg(1),async()=>{started.push("A2");return "WRONG"});
+ assert.deepEqual(busy,{status:"BUSY_BEFORE_CLAIM_NO_WRITE",writeAttempted:false});
+ const b=await withPgOriginalSourceFence(cfg(2),async()=>{started.push("B1");return "COMMITTED"});
+ assert.equal(b.value,"COMMITTED");assert.deepEqual(started,["A1","B1"]);
+ resume();assert.equal((await first).value,"COMMITTED");
+ assert.equal((await withPgOriginalSourceFence(cfg(1),async()=>{started.push("A2");return "COMMITTED"})).value,"COMMITTED");
+ assert.equal(releases,4);
+ assert.equal(locked.size,0);
+ assert.equal(queries.filter(x=>x.includes("pg_try_advisory_lock")).length,4);
+});
+test("C+D/P0 unknown Stage14 callback is not automatically replayed after source fence release",async()=>{
+ let attempts=0,releases=0;
+ const connect=async()=>({query:async(sql)=>{
+  if(sql.includes("pg_try_advisory_lock"))return {rowCount:1,rows:[{acquired:true}]};
+  if(sql.includes("pg_advisory_unlock"))return {rowCount:1,rows:[{pg_advisory_unlock:true}]};
+  throw Error("unsupported");
+ },release:force=>{assert.equal(force,true);releases++}});
+ await assert.rejects(withPgOriginalSourceFence({connect,permits:[p(1)],stop:()=>false},async()=>{
+  attempts++;throw Error("UNKNOWN_COMMIT_NO_REPLAY");
+ }),/UNKNOWN_COMMIT_NO_REPLAY/);
+ assert.equal(attempts,1);assert.equal(releases,1);
+ const stopped=await withPgOriginalSourceFence({connect,permits:[p(1)],stop:()=>true},async()=>{attempts++});
+ assert.equal(stopped.status,"STOPPED_BEFORE_SOURCE_FENCE");assert.equal(attempts,1);
+});
