@@ -29,6 +29,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | F017 | OPEN | Real prospective T−24/T−6/T−90 source-issued receipts, independent schedule history, assignment and POST labels absent; only real manual capture timestamps recorded. | H012 I024 T019 C012 |
 
+| F018 | OPEN | Owner local branch diverged at 1142e49; old sync failed, latest npm scripts absent locally. Guarded .replit-only recovery implemented/tested; actual owner-local commit content and recovery still unverified. | W008 I025 T020 |
+
 ## Tier W
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -43,6 +45,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | W006 | VERIFIED | Confirmed from owner shell: pilot .replit untracked collision stopped Git fast-forward; legacy Replit-selected Run task invokes tsx while Node server uses 8799. | F015 H010 |
 
 | W007 | VERIFIED | Local 8799 collision and HTTP 404 for current /healthz proven by owner shell; no evidence proving which process owns listener. | F016 H011 |
+
+| W008 | VERIFIED | Owner actual logs show healthy registered model on 8800 and separate local Git divergence, not missing GitHub scripts or a failed model. | F018 I025 |
 
 ## Tier H
 
@@ -106,6 +110,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I024 | VERIFIED | Append-only local prospective manual schedule capture, no caller backdating, PII or provider; offline CI 50464991146. Two-format plus live HTTP Sunday smoke added separately. | H012 T019 C012 |
 
+| I025 | VERIFIED | Guarded pilot sync retains Replit-only divergent local commits in named backup branch, refuses any local code divergence; disposable Git CI 50466736004 passed. | F018 T020 |
+| I026 | VERIFIED | Read-only shadow journal audit rejects fabricated UTC/horizon/qualification fields, counts real capture density and exact duplicates; CI 50466784370 passed. | T021 C012 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -139,6 +146,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T018 | VERIFIED | Booking privacy regressions 50463894179 and three-family contract fixtures 50463953654 passed; not prospective prediction acceptance. | I021 I022 C003 |
 
 | T019 | VERIFIED | Tests distinguish T24/T6/T90 capture proximity, enforce system-clock UTC, reject PII/post-departure/invalid dates and symlink output. CI 50464991146. | I024 F017 |
+
+| T020 | VERIFIED | Real disposable Git graphs prove local .replit-only backup/re-sync and refusal of unrelated local source edits; offline CI 50466736004. | I025 F018 |
+| T021 | VERIFIED | Shadow audit tests for forged recorded UTC/eligibility, PII injection, duplicate and empty-denominator logic; offline CI 50466784370. | I026 C012 |
 
 ## Tier C
 
@@ -176,3 +186,4 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | S008 | VERIFIED | Node-only tracked pilot Replit config tested in 50462972857; recovery preserves local legacy config without adding tsx; owner Run selection still open. | F015 I019 |
 | S009 | VERIFIED | Use read-only port diagnosis and independently tested 8800 rather than kill an unidentified Replit listener or change hamza-live. | F016 I020 |
 | S010 | VERIFIED | Manual prospective research recorder reuses Node and ignored private storage; no new scheduler, paid data provider, GDS, database or live actor role. | I024 C012 |
+| S011 | VERIFIED | Pilot reuses Node and small local JSONL; no new Git-agent, scheduler, database, paid provider or process kill to fix sync and audit. | I025 I026 |
