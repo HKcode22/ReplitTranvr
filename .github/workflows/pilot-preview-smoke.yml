@@ -61,11 +61,11 @@ jobs:
                result.agencyPreview!=="SYNTHETIC_ONLY") process.exit(1);
             console.log("REGISTERED_MODEL_PUBLIC_PREVIEW_PASS");
           '
-      - name: Launch actual registered model on alternative 8800 without touching 8799
+      - name: Launch actual registered model using exact Replit default on 8800
         shell: bash
         run: |
           set -Eeuo pipefail
-          npm run demo:alternate > /tmp/travnr-pilot-alternate.log 2>&1 &
+          npm run demo:public > /tmp/travnr-pilot-alternate.log 2>&1 &
           ALT_PID=$!
           trap 'kill "$ALT_PID" >/dev/null 2>&1 || true' EXIT
           for i in $(seq 1 30); do
@@ -73,7 +73,7 @@ jobs:
             if ! kill -0 "$ALT_PID" 2>/dev/null; then cat /tmp/travnr-pilot-alternate.log; exit 1; fi
             sleep 1
           done
-          npm run preview:alternate > /tmp/travnr-pilot-alternate-check.txt
+          npm run preview:check > /tmp/travnr-pilot-alternate-check.txt
           cat /tmp/travnr-pilot-alternate-check.txt
           grep -q '"status": "PILOT_PREVIEW_PASS"' /tmp/travnr-pilot-alternate-check.txt
           grep -q '"origin": "http://127.0.0.1:8800"' /tmp/travnr-pilot-alternate-check.txt
