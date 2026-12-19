@@ -75,7 +75,7 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
  if(mode==="APPLY_DUE_ONLY")await transaction(writer,false,async()=>({value:undefined}));
  const before=await readP7ExpiryStatus(reader);
  if(mode==="VERIFY_ONLY")return {status:"P7_EXPIRY_VERIFY_ONLY_NO_GO",before,after:before,...deadlineEvidence(before,before),deletedLinks:0,deletedBundles:0,deletedFragments:0,providerCalls:0,phase6PaidGo:false};
- let after=before,deletedLinks=0,deletedBundles=0,deletedFragments=0;
+ let after=before,deletedLinks=0,deletedBundles=0,deletedFragments=0,stalledCensusWakes=0;
  const started=performance.now();
  for(let i=0;i<maxBatches&&!signal.aborted&&performance.now()-started<maxDurationMs&&due(after)>0;i++){
   need(after.liveLinksOnDueFragments===0,"UNEXPECTED_LIVE_LINK");
@@ -95,13 +95,17 @@ export async function runP7ExpiryOnce(reader,writer,mode,{signal=new AbortContro
    after.dueBundles-next.dueBundles>=q.bundles&&
    after.dueFragments-next.dueFragments>=q.fragments,
    "READBACK_DELETION_COUNT_UNVERIFIED");
+  // A finite wake must not repeatedly spend database transactions on
+  // unchanged due inventory. Give the opposite category its turn when a
+  // single-slot mixed sweep makes no progress; two consecutive identical,
+  // zero-delete censuses hold the remaining backlog for the next owner wake.
+  // No due SQL is retried inside an uncertain or stalled transaction.
+  const stalled=q.links+q.bundles+q.fragments===0&&
+   next.dueLinks===after.dueLinks&&next.dueBundles===after.dueBundles&&
+   next.dueFragments===after.dueFragments;
+  stalledCensusWakes=stalled?stalledCensusWakes+1:0;
   deletedLinks+=q.links;deletedBundles+=q.bundles;deletedFragments+=q.fragments;after=next;
-  // A zero-delete result may be a stale census or another worker's
-  // completed due cleanup. The independently read-back other lane may
-  // still be due. Continue only within the existing finite wake budget.
-  // Do not repeat a physical/provider action: these are due-only SQL
-  // functions under separate exact restricted actors.
-
+  if(stalledCensusWakes>=2)break;
  }
  return {status:due(after)===0?"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK":"P7_EXPIRY_BACKLOG_HOLD",before,after,...deadlineEvidence(before,after),deletedLinks,deletedBundles,deletedFragments,writerActorVerified:true,providerCalls:0,phase6PaidGo:false};
 }

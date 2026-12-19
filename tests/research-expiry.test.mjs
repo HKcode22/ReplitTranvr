@@ -2,7 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {runP7ExpiryOnce} from "../server/collection/research-expiry.mjs";
 const readerRole="phase7_expiry_reader_prod20261120",writerRole="phase7_expiry_writer_prod20261120";
-const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false,zeroLinkSweepOnce=false,overclaimResearchDeletion=false}={})=>{
+const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGrant=false,clockRegression=false,abortOnCommit=false,zeroLinkSweepOnce=false,overclaimResearchDeletion=false,noProgressResearch=false}={})=>{
  const controller=new AbortController();let due=backlog,dueLinks=links,commits=0,sweeps=0,reads=0,writerOpens=0,rollbackAttempts=0,skipFirstLinkSweep=zeroLinkSweepOnce;
  const pool=read=>({connect:async()=>{
   if(!read)writerOpens++;
@@ -15,7 +15,7 @@ const fixture=({backlog=3,links=0,unknown=false,rollbackUnknown=false,publicGran
    }
    if(sql.startsWith("SELECT phase7_private.sweep_due_pre_links")){sweeps++;const n=skipFirstLinkSweep?0:Math.min(dueLinks,args[0]);skipFirstLinkSweep=false;dueLinks-=n;return {rowCount:1,rows:[{n}]}}
    if(sql.startsWith("SELECT * FROM phase7_private.sweep_due_research")){
-    const n=Math.min(due,args[0]),actuallyDeleted=overclaimResearchDeletion?Math.max(0,n-1):n;
+    const n=noProgressResearch?0:Math.min(due,args[0]),actuallyDeleted=overclaimResearchDeletion?Math.max(0,n-1):n;
     due-=actuallyDeleted;
     return {rowCount:1,rows:[{bundle_rows:n,fragment_rows:0}]};
    }
@@ -97,4 +97,16 @@ test("F015/S040/F048: Phase7 reported deletes require independent corresponding 
  assert.equal(f.counts().commits,1,"one already committed sweep must never be replayed after contradictory readback");
  assert.equal(f.counts().reads,2,"one pre-sweep and one independent post-sweep census");
  assert.equal(f.counts().writerOpens,2,"preflight plus one bounded write, no retry");
+});
+
+test("F015/S040/W067: two unchanged zero-delete censuses hold backlog without eight wasteful commits",async()=>{
+ const f=fixture({backlog:3,noProgressResearch:true});
+ const result=await runP7ExpiryOnce(f.reader,f.writer,"APPLY_DUE_ONLY",
+  {limit:2,maxBatches:8});
+ assert.equal(result.status,"P7_EXPIRY_BACKLOG_HOLD");
+ assert.equal(result.deletedBundles,0);
+ assert.equal(result.after.dueBundles,3);
+ assert.equal(result.initialHardOverdue,3);
+ assert.equal(result.deadlineEvidenceHold,true);
+ assert.deepEqual(f.counts(),{commits:2,sweeps:0,reads:3,writerOpens:3});
 });
