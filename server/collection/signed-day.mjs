@@ -970,7 +970,26 @@ export function reconcileAuthenticatedSourcePages(results,initialClockUtc){
     !int(v.rejected??0,0,96))throw Error("SOURCE_PAGE_SHAPE");
    at=utc(v.observedDbClockUtc);
    if(at<earliest)throw Error("SOURCE_PAGE_CLOCK");
-   entries=Array.from(v.privateEntries,sourcePageChild);
+   // A signed-readback page must not be able to substitute its own
+   // Symbol.iterator (or sparse/accessor slots) before an irreversible
+   // SOURCE reservation. Inspect array slots as data descriptors only;
+   // a bad sibling is held while independently valid originals survive.
+   if(Object.getPrototypeOf(v.privateEntries)!==Array.prototype)
+    throw Error("SOURCE_PAGE_ARRAY_PROTOTYPE");
+   const d=Object.getOwnPropertyDescriptors(v.privateEntries);
+   const n=d.length?.value;
+   if(!int(n,0,96))throw Error("SOURCE_PAGE_ARRAY_LENGTH");
+   const own=Reflect.ownKeys(d);
+   const unexpected=own.filter(k=>k!=="length"&&
+    !(typeof k==="string"&&/^(0|[1-9][0-9]*)$/.test(k)&&
+      Number(k)<n&&String(Number(k))===k));
+   if(unexpected.length)rejectedMembers++;
+   entries=[];
+   for(let i=0;i<n;i++){
+    const slot=d[String(i)];
+    entries.push(slot?.enumerable===true&&Object.hasOwn(slot,"value")?
+     sourcePageChild(slot.value):null);
+   }
   }catch{unavailableDays++;continue}
   observedMs=Math.max(observedMs,at);
   heldShards+=v.heldShards;

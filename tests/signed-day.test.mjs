@@ -706,3 +706,33 @@ test("F042/F048 I276/T273: signed POST route projection preserves expired custod
  assert.equal(JSON.stringify(out).includes("unverifiedRoutes"),false);
  assert.throws(()=>projectAuthenticatedDetachedPostRouteRows(rows,0),/POST_ROUTE_SELECTED_READBACK_COUNT/);
 });
+
+test("F003/F048/S019 Phase6B: SOURCE page ignores hostile iterator and preserves independent signed originals",()=>{
+ const good=hash("signed independently reviewed primary source original");
+ let iterated=0,accessed=0;
+ const poisoned=[{opportunityId:good,binding:{physicalRequestSha256:good},
+  maxResponseAndPersistSeconds:120,reviewNotAfterMs:T+90000},null];
+ Object.defineProperty(poisoned,Symbol.iterator,{configurable:true,get(){
+  iterated++;throw Error("never evaluate untrusted SOURCE iterator");
+ }});
+ Object.defineProperty(poisoned,"1",{configurable:true,enumerable:true,get(){
+  accessed++;throw Error("never evaluate untrusted SOURCE slot");
+ }});
+ const result=reconcileAuthenticatedSourcePages([{status:"fulfilled",value:{
+  status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:iso(T+50),
+  privateEntries:poisoned,heldShards:0,conflictingMembers:0,rejected:0
+ }}],iso(T));
+ assert.equal(iterated,0);assert.equal(accessed,0);
+ assert.equal(result.unavailableDays,0);
+ assert.equal(result.verified.size,1);
+ assert.equal(result.verified.has(good),true);
+ assert.equal(result.rejectedMembers,2,"one unsafe slot and one unsafe array control");
+ const corrupt=Array(1);
+ Object.setPrototypeOf(corrupt,{});
+ const held=reconcileAuthenticatedSourcePages([{status:"fulfilled",value:{
+  status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",observedDbClockUtc:iso(T+50),
+  privateEntries:corrupt,heldShards:0,conflictingMembers:0,rejected:0
+ }}],iso(T));
+ assert.equal(held.unavailableDays,1);
+ assert.equal(held.verified.size,0);
+});

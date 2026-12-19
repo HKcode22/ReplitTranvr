@@ -1044,3 +1044,35 @@ test("F026/F048: contradictory PRE signed queue selection counts HOLD after a le
   assert.equal(claims,1);assert.equal(preserves,0);
  }
 });
+
+test("S012/S019 Phase6B: two empty PRE pages cannot suppress third-page independently eligible T6",async()=>{
+ const bytes=Buffer.from("separate signed T6 after two empty pages"),
+  packetSha256=fixtureSha256(bytes);
+ let scans=0,claims=0,preserves=0;
+ const tick=createProductionPreTick({pagesPerWake:3,
+  readReviewedEntries:async()=>++scans===3?[{bytes,packetSha256}]:[],
+  queue:{
+   claim:async entries=>{
+    claims++;
+    if(entries.length===0)return {status:"NO_DUE_WORK",selected:0,claimed:0,rejected:0,conflictingMembers:0};
+    assert.equal(entries.length,1);
+    assert.equal(entries[0].packetSha256,packetSha256);
+    return {status:"PRE_CLAIMS_COMMITTED",selected:1,claimed:1,
+     privateClaims:[{taskId:"519",packetSha256,horizon:"T-6h"}]};
+   },
+   preserve:async claim=>{
+    preserves++;assert.equal(claim.horizon,"T-6h");
+    return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,
+     queueAcknowledged:true,t24WitnessVerified:false};
+   }
+  },
+  owner:"phase6b-fixture",allowedHorizons:["T-24h","T-6h","T-90m"],
+  limit:1,leaseSeconds:60,signal:new AbortController().signal});
+ const r=await tick();
+ assert.equal(scans,3);assert.equal(claims,3);assert.equal(preserves,1);
+ assert.equal(r.pagesScanned,3);
+ assert.equal(r.status,"PRE_TICK_COMPLETE");
+ assert.equal(r.verified,1);
+ assert.equal(r.horizonCounts["T-6h"].verified,1);
+ assert.equal(r.providerCalls,0);
+});

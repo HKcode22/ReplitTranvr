@@ -757,9 +757,11 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
      Object.keys(r.outcomes??{}).some(s=>s.includes("NO_REPLAY"))){
      mutationUncertain=true;break;
     }
-    // A signed EMPTY across both currently enabled roster domains is
-    // already a complete due scan, not a reason to spin three DB reads.
-    if(i>0&&r.status==="NO_DUE_WORK"&&totals.selected===0)break;
+    // One empty or deferred roster page proves nothing about the next
+    // independently signed horizon. Always inspect the next bounded page,
+    // even after two empty pages: T-6h cannot be starved by empty T-24h
+    // or optional T-90m selections. Each page retains its own admission
+    // and one-use claim fence. pagesPerWake is hard-bounded at three.
    }
    // A stop after one otherwise successful page does not prove all
    // independently selected horizons were scanned in this wake. Preserve
