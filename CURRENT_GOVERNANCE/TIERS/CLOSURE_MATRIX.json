@@ -1919,7 +1919,22 @@
       "infrastructureRepairCommit": "7aee2909cae7643aadca8cb797288addc5eaf17b",
       "initialCiRun": 50427226684,
       "initialCiInfrastructureIssue": "disposable PostgreSQL16 service failed before checkout: ECR image data limit exceeded",
-      "ciStatus": "PENDING_VERIFIED_ON_CORRECTED_HEAD",
+      "ciStatus": "4/4 PASS",
+      "productionAdopted": false,
+      "scientificAcceptance": false,
+      "ciRun": 50427447700,
+      "verifiedHead": "52e07e093136007101620b9347de267fb997303d"
+    },
+    {
+      "implementation": "I335",
+      "regression": "T332",
+      "why": "W136",
+      "how": "H136",
+      "scope": "SOURCE pacing requires V0080 independently verified prearm evidence and zero physical GET, otherwise no-replay",
+      "commit": "44f3edf528820c10ec24adbeac95fcf600ef7876",
+      "regressionCorrectionCommit": "0b973ae7673bd0a276a51fa9f68200c0a10eac65",
+      "ciRun": 50428738935,
+      "ciStatus": "PENDING_TERMINAL_VERIFICATION",
       "productionAdopted": false,
       "scientificAcceptance": false
     }

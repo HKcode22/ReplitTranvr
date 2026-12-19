@@ -322,13 +322,13 @@
     },
     {
       "path": "TIERS/CLOSURE_MATRIX.json",
-      "blobSha1": "5d0cdb32da2c664fe08f81092ea0541343f92246",
+      "blobSha1": "5b74b26553af3e8812185e5322b95fa0c9eba13c",
       "source": "data-collection/phase5b/closure-matrix.json",
       "role": "REGISTER_OR_GUIDE"
     },
     {
       "path": "TIERS/RECOVERY_REGISTER.md",
-      "blobSha1": "802e7da7e26cc50d93222983b9d37e5e7269cfa4",
+      "blobSha1": "6b7d6a1b675fc4ec6171219bd0ecbb0581129fcb",
       "source": "data-collection/phase6/RECOVERY_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -337,7 +337,7 @@
     },
     {
       "path": "TIERS/REPAIR_RELEASE_REGISTER.md",
-      "blobSha1": "492fadb090b1fff3290b724d3df5760a04cc36d3",
+      "blobSha1": "640b71461b79890f488438953ca3fa2f2eaa2276",
       "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -346,7 +346,7 @@
     },
     {
       "path": "TIERS/SIMPLIFICATION_REGISTER.md",
-      "blobSha1": "d6c24310221d7b7bb82e2b0b608841ec800d3bc0",
+      "blobSha1": "74135deccc208b9fc2b3017fe4ec771b0982826a",
       "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -403,7 +403,7 @@
     },
     {
       "path": "TIERS/WHY_HOW_CAUSAL_REGISTER.md",
-      "blobSha1": "e740f079f4c67caf072c25e3634eeb0c6c574fc3",
+      "blobSha1": "8b71663c2f96a26f5171025fcdce65e13457a2d2",
       "source": "data-collection/phase6/WHY_HOW_CAUSAL_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
