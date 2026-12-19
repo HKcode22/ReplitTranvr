@@ -117,15 +117,19 @@ function combined(ports,aliases,original){
 }
 // Exact stored SOURCE child, after the existing protected caller's
 // admission. No arbitrary live callback or default provider authorization.
-export async function runProtectedStoredSourceChild({ports,reader,credential,pacingHeadroomSeconds,signal,requestImpl}){
+export async function runProtectedStoredSourceChild({ports,reader,credential,pacingHeadroomSeconds,signal,requestImpl,scopeStillPinned}){
  need(ports&&typeof ports.get==="function"&&typeof ports.commission==="function"&&reader&&reader.trust&&reader.scope&&typeof signal?.aborted==="boolean"&&[5,15].includes(pacingHeadroomSeconds),"STORED_SOURCE_SCOPE");
  const held=()=>({status:"HOLD_SCOPE_OR_STOP",originalVerified:false,scientificPreVerified:false});
  const names=["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"];
+ const scopeOK=()=>scopeStillPinned===undefined||scopeStillPinned()===true;
+ need(scopeStillPinned===undefined||typeof scopeStillPinned==="function","STORED_SOURCE_OWNER_SCOPE");
  const commissioned=async()=>!signal.aborted&&await ports.commission(names)===true&&!signal.aborted;
- try{if(!await commissioned())return held()}catch{return held()}
+ try{if(!scopeOK()||!await commissioned()||!scopeOK())return held()}catch{return held()}
  need(reader.trust.expectedReaderSessionLogin===ports.expectedLogin("DAY_READER"),"STORED_SOURCE_READER_LOGIN");
  const pool=ports.get("SOURCE_WRITE"),receiptReader=ports.get("HTTP_RECEIPT_READER"),dayReader=ports.get("DAY_READER");
- const liveAdmission=binding=>readProductionSourceAdmission({pool,binding,signal});
+ // Only gate new prearm/reservation/dispatch. Keep the separate already-paid
+ // outcome receipt sink available to reconcile an observed response.
+ const liveAdmission=async binding=>scopeOK()&&await readProductionSourceAdmission({pool,binding,signal})===true&&scopeOK();
  const recordOutcomeOnce=createProductionHttpOutcomeSink({kind:"SOURCE",writerPool:pool,readerPool:receiptReader,assertCommissioned:commissioned});
  return runStoredProductionSourceChild({reader:{...reader,pool:dayReader},runtime:{pool,credential,assertCommissioned:commissioned,prearmAdmission:liveAdmission,liveAdmission,recordOutcomeOnce,pacingHeadroomSeconds,signal,...(requestImpl===undefined?{}:{requestImpl})}});
 }

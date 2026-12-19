@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {spawnSync} from "node:child_process";
 import {retentionWakeExitCode,protectedRetentionApplyHostApproved} from "../scripts/uv022-retention-runtime.mjs";
-import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved,protectedStoredSourceHostApproved} from "../scripts/uv022-source-runtime.mjs";
+import {isAcknowledgedSourceNoContent,protectedSourceExecutableCodeApproved,protectedStoredSourceHostApproved,pinProtectedStoredSourceScope} from "../scripts/uv022-source-runtime.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts,snapshotProtectedCollectorInputs,matchesProtectedDetachedPostReviewSettlement,bindProtectedCollectorInputs,bindProtectedConditionalBundleRole,bindProtectedPreReviewRole,createProtectedPreReviewPublicationTick,runProtectedStoredSourceChild,runRoleBoundProductionCollector,privateRetentionAfterVerifiedPrimary,summarizeAdmittedRetentionWake} from "../server/collection/protected-runtime.mjs";
 const sha=x=>createHash("sha256").update(x).digest("hex"),H=x=>x.repeat(64),code="a".repeat(40);
 const contract={actor:"SOURCE",databaseUrlEnv:"UV022_TEST_SOURCE_URL",endpointSha256:H("1"),functions:[],tables:[{relation:"clean.flight_population",select:true,insert:true,update:false,delete:false,truncate:false}]};
@@ -745,4 +745,20 @@ test("C009/S019: concurrent rejected catalog admissions share an in-flight attem
  assert.deepEqual(await Promise.all([first,second]),[false,false]);
  await close;
  assert.equal(await ports.commission(["SOURCE_WRITE"]),false);
+});
+
+
+test("F003/F048 C009: stored SOURCE scope drift cannot cross asynchronous commissioning",async()=>{
+ const base={GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",GITHUB_REF:"refs/heads/main",
+  GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase5-one-signed-day-source-child-dispatch.yml@refs/heads/main",
+  GITHUB_SHA:code,V39_P5_APPROVED_CODE_SHA:code,GITHUB_RUN_ID:"123456",V39_P5_SOURCE_OWNER_APPROVED:"1",ADB_AUTO_COLLECT:"0"};
+ for(const [key,value] of [["GITHUB_RUN_ID","123457"],["AERODATABOX_API_KEY","different"],["V39_P5_SOURCE_OWNER_APPROVED","0"],["UV022_PROTECTED_ROLE_PLAN_SHA256",H("c")]]){
+  const env={...base},scopeStillPinned=pinProtectedStoredSourceScope(env);
+  assert.equal(scopeStillPinned(),true);
+  let commissioned=0,opened=0;
+  const result=await runProtectedStoredSourceChild({ports:{get(){opened++;throw Error("forbidden")},commission:async()=>{commissioned++;env[key]=value;return true}},
+   reader:{trust:{},scope:{}},credential:"fixture-only",pacingHeadroomSeconds:5,signal:new AbortController().signal,scopeStillPinned});
+  assert.equal(commissioned,1);assert.equal(opened,0);
+  assert.equal(result.status,"HOLD_SCOPE_OR_STOP");
+ }
 });

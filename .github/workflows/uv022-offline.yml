@@ -222,4 +222,4 @@ jobs:
           echo "COMPLETE_MAIN_BUILD_AND_UV022_NODE_REGRESSION_PASS_NO_PROVIDER"
       - name: Verify original native PRE capacity and Amendment E physical target contracts
         working-directory: .uv022-main
-        run: npm test -- tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts tests/phase7_continuous_gate_out_target_v39.test.ts
+        run: npm test -- tests/phase5_cd_github_bounded_stage14_microburst_v39.test.ts tests/phase7_continuous_gate_out_target_v39.test.ts tests/phase6_actual_post_outcome_observability_v39.test.ts tests/phase7_post_scoped_group_v39.test.ts

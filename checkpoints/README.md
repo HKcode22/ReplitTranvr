@@ -4,3 +4,4 @@ Chronological handoffs for the isolated clean restart branch. Each checkpoint re
 
 - [2026-12-18 — Phase 6B commissioning](2026-12-18_PHASE6B_COMMISSIONING.md)
 - [2026-12-18 — Phase 6B connectors and native verification](2026-12-18_PHASE6B_CONNECTORS.md)
+- [2026-12-18 — Phase 6B full completion and remaining-work audit](2026-12-18_PHASE6B_REMAINING_WORK.md)
