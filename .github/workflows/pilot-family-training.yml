@@ -23,6 +23,7 @@ jobs:
           node --check scripts/train-family-research.mjs
           node --check server/ml/family-training.mjs
           node --check server/ml/review-budget.mjs
+          node --check server/ml/rate-baseline.mjs
           node --check scripts/score-family-research.mjs
       - name: Download FOUR official BTS months only — no API key or full 34-month rerun
         run: |
@@ -55,9 +56,13 @@ jobs:
                m.calibrationStart!=="2024-02-01"||m.customerReady!==false)process.exit(1);
             for(const [key,v] of Object.entries(r.targets)) {
               if(!(v.trainedOn>0&&v.comparedOn>0&&Number.isFinite(v.model.brier)
-                &&Number.isFinite(v.trainOnlyConstant.brier)))process.exit(2);
+                &&Number.isFinite(v.trainOnlyConstant.brier)
+                &&Number.isFinite(v.trainOnlySmoothedScheduleRate?.brier)
+                &&v.trainOnlySmoothedScheduleRate.comparedOn===v.comparedOn
+                &&v.trainOnlySmoothedScheduleRate.holdoutEvaluated===false))process.exit(2);
               console.log(key+" n="+v.comparedOn+" Brier="+v.model.brier+
-                " constant="+v.trainOnlyConstant.brier);
+                " constant="+v.trainOnlyConstant.brier+
+                " trainOnlySmoothedRate="+v.trainOnlySmoothedScheduleRate.brier);
             }
             const budgets=r.directMaterialDailyReviewBudget?.fixedBudgetComparisons;
             if(!Array.isArray(budgets)||budgets.length!==3||

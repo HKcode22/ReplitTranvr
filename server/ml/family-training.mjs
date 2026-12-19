@@ -4,6 +4,7 @@
 import {datePartitions,fit,evaluate,probability} from './model.mjs';
 import {reconcileResearchTargets} from './target-family-contract.mjs';
 import {fixedDailyReviewBudgets} from './review-budget.mjs';
+import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates} from './rate-baseline.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
 const LEVELS=[15,30,60,120];
@@ -157,7 +158,11 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,calibra
   const cal=calibrationStart!==null?independentInterceptShift(weights,eligible.calibration):null;
   if(cal)weights[0]+=cal.interceptShift;
   fitted[name]={weights};
-  metrics[name]={...reportTarget(eligible.train,eligible.validation,weights),
+  const trainOnlySmoothed=evaluateTrainOnlyScheduleRates(
+   fitTrainOnlyScheduleRates(eligible.train),eligible.validation);
+  const metric=reportTarget(eligible.train,eligible.validation,weights);
+  metrics[name]={...metric,trainOnlySmoothedScheduleRate:trainOnlySmoothed,
+   brierLiftVersusSmoothedRate:trainOnlySmoothed.brier-metric.model.brier,
    ...(cal?{calibration:cal,uncalibratedMarch:{brier:uncalibrated.brier,
       logLoss:uncalibrated.logLoss,rocAuc:uncalibrated.rocAuc}}:{})};
  }

@@ -121,6 +121,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I030 | IN_PROGRESS | Integrated predeclared matched 5/10/20% same-date material-event review benchmark with analytic uniform random expectation; preserves negative excess and sealed holdout. Real-run evidence pending. | T025 C003 F003 |
 
+| I031 | IN_PROGRESS | Simple train-only carrier/route smoothed-rate benchmark integrated into all six head reports with matched development Brier/log loss and unseen support. Actual BTS evidence pending. | T026 C003 F003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -165,6 +167,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T024 | VERIFIED | Unit reuse/foreign-port tests and real registered historical model self-start + synthetic booking/HTTP checks PASSED on 5be1775 (offline 50473007840; model 50473007844). No Replit browser or customer validation. | I029 F016 C010 |
 
 | T025 | IN_PROGRESS | Negative/positive ranking, duplicate identity, daily-capacity and train-only holdout-invariance regressions plus bounded 4-month actual BTS workflow. Exact-head CI pending. | I030 C003 |
+
+| T026 | IN_PROGRESS | Train-only smoothing, route/carrier fallback, zero outcome-feature input, holdout unchanged and matched logistic comparison tests; exact-head CI pending. | I031 C003 |
 
 ## Tier C
 

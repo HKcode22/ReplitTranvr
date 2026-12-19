@@ -38,7 +38,10 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
  sourceFileCount:files.length,sourceRows:loaded.audit.parsed,
  cohort:report.cohort,admission:familyResearchAdmission(report),
  calibration:calibrationStart?'INDEPENDENT_FEB_INTERCEPT_ONLY':'NONE',metrics:Object.fromEntries(Object.entries(report.targets).map(([k,v])=>[k,{
-  brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,auc:v.model.rocAuc,ap:v.model.averagePrecision
+  brier:v.model.brier,baselineBrier:v.trainOnlyConstant.brier,
+  smoothedRateBrier:v.trainOnlySmoothedScheduleRate.brier,
+  brierLiftVersusSmoothedRate:v.brierLiftVersusSmoothedRate,
+  auc:v.model.rocAuc,ap:v.model.averagePrecision
  }])),materialBudget:report.directMaterialDailyReviewBudget,
  exampleSchedule:{status:score.status},
  liveForecast:false,customerReady:false,holdoutEvaluated:false},null,2));

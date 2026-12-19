@@ -31,6 +31,9 @@ test('real six binary heads fit only train dates and preserve sealed holdout',()
  assert.equal(a.model.holdoutEvaluated,false);
  assert.equal(a.report.cohort.holdout.outcomes,'SEALED');
  assert.equal(Object.keys(a.model.fitted).length,6);
+ assert.ok(Object.values(a.report.targets).every(x=>
+  x.trainOnlySmoothedScheduleRate.comparedOn===x.comparedOn&&
+  x.trainOnlySmoothedScheduleRate.holdoutEvaluated===false));
  assert.ok(Object.values(a.report.targets).every(x=>x.model.rows>0&&Number.isFinite(x.model.brier)));
  assert.equal(a.report.targets.operated_60.trainedOn,
    a.report.targets.cancellation.trainedOn-a.report.targets.cancellation.trainPositives);
