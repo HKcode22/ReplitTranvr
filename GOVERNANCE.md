@@ -565,3 +565,8 @@ The native independent T−24 protected owner already authenticates its original
 ### December 18 Pacific — exact native T24 shared-source deferrals cannot masquerade as complete PRE
 
 Extend the same staged native T24 worker's aggregate report to include `sourceOriginalBusyBeforeClaim` when a different GitHub process owns the new candidate source advisory lock. Such a packet was selected but **did not acquire V0092, call Stage14, or observe a COMMIT**: record it under skipped preclaim scope, not as NO_DUE, unknown COMMIT or verified scientific PRE. Preserve original T24 report status/STOP and the witness/retention paths; all original selected packets remain in the task denominator. Added original-main Node regression for three busy source packets and a source-code connection assertion. This is nonpaid candidate-only reporting and does not guarantee recovery before the original cutoff. [Checkpoint](checkpoints/2026-12-18_PHASE6B_NATIVE_T24_WAVES.md).
+
+
+### December 18 Pacific — canonical F/W/H/S/T source-race evidence synchronized
+
+Recorded actual failed Node jobs 155682923536 (invalid escaped newline), 155683656936 (missing named test import), subsequent successful corrected Node and genuine restricted PG16 original-lease collision test [50455789620](https://github.com/HKcode22/ReplitTranvr/actions/runs/50455789620), native T24 source fence staged before V0092, and unchanged source/physical/rights/cutoff boundaries. `CURRENT_GOVERNANCE/MANIFEST.json` now pins the updated canonical recovery, causal, simplification, release and regression registers. No live owner approval, production deployment or global scientific acceptance follows.

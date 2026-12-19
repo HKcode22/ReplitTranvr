@@ -1159,3 +1159,12 @@ The cross-horizon cohort routine correctly quarantined two nonidentical rows for
 ### December 18 Pacific — Phase 6B native source, PRE count and POST cutoff boundary correction
 
 F026/F027/F029/F033 boundary recurrence: native ID branch omitted the existing explicit out-of-scope check; POST comparison used > instead of >= at the PRE cutoff; optional numeric validator treated multi-record congestion count as a continuous quantity. Three focused regression failures reproduced before correction; all 19 focused cases and 817 local Node cases pass after correction. Uses existing scope and shared selector rather than another dependency.
+
+
+### December 18 Pacific — causal analysis of same-source Stage14 contention and cutoff ordering
+
+Observed original-main disposable PG16 source-bound Stage14 benchmark: 31 different flight instances on one retained synthetic FIDS original, 6 verified and 25 confirmed SQLSTATE 40001 under 1/2/4/8/16 concurrency; 31 different later members of that same synthetic original sequentially yielded 31 independently verified PRE and Packet B readbacks. This supports a *synthetic fixture source-overlap contention* hypothesis; it does not prove the exact predicate-write conflict mechanism or actual production yields.
+
+**Why**: the original V0087/V0092 queue protects flight×horizon task ownership, not other distinct flight tasks sharing one physically acquired FIDS response. Four native T24/later PRE shards and independent GitHub runs may therefore collide on source-related SERIALIZABLE reads. Source-aware in-process exclusion reduces collisions but does not coordinate separate processes; naive round-robin also risked violating the native private T24 reader's earliest-cutoff priority. **How**: preserve signed earliest-cutoff ordering; interleave source originals only within equal cutoffs; preserve standalone already-selected due priority; require signed source SHA to remain unchanged after asynchronous wait; test the existing PostgreSQL `pg_try_advisory_lock` cross-session primitive on a **restricted local PG16 actor** before any V0092 claim; stage it only for native T24 before original Stage14/V0081, returning a counted busy preclaim rather than fabricated PRE/unknown COMMIT.
+
+Scientific nonnegotiables: no later-cutoff inversion, no automatic replay, no T24 veto on independently signed T6/T90, no rights/budget/STOP weakening, no invented per-flight source or physical outcome. The actual cross-GitHub process/multi-source skip-yield/cutoff and production commissioning acceptance remain OPEN.
