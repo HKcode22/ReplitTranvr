@@ -1229,3 +1229,19 @@ test("I335/T332: missing or contradictory SOURCE prearm readback cannot pass as 
  assert.equal(verified.status,"SOURCE_WAITING_FOR_PACING");
  assert.equal(verified.pacingDeferred,2);
 });
+
+test("SOURCE pacing cannot hide contradictory evidence in non-enumerable receipt fields",async()=>{
+ for(const [key,value] of [["originalVerified",true],["providerResponseObserved",true],
+  ["outcomeAcknowledged",true],["httpStatus",204],["prearmVerified",true]]){
+  const receipt={status:"SOURCE_PREARMED_WAITING_FOR_PACING",prearmVerified:true,providerCalls:0};
+  Object.defineProperty(receipt,key,{value,enumerable:false,configurable:true});
+  let calls=0;
+  const result=await collectionTick({readDueOriginals:async()=>[
+   {opportunityId:"first"},{opportunityId:"second"}],
+   runOriginalOnce:async()=>{calls++;return receipt;}
+  },{limit:2,parallelism:1,signal:signal()});
+  assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY",key);
+  assert.equal(calls,1,`hidden ${key} must not allow another paid group`);
+  assert.equal(result.outcomes.SOURCE_EXECUTION_UNKNOWN_NO_REPLAY,1);
+ }
+});

@@ -14,6 +14,8 @@ const criticalWorkerEvidence=new Set([
  "pendingReadback","unstartedClaims","unresolvedSelections","unstartedPublications",
  "rosterRejected","rosterHeldShards","rosterConflictingMembers",
  "rosterHeldDomains","rosterUnavailableDays","providerCalls","databaseWrites",
+ "prearmVerified","originalVerified","providerResponseObserved",
+ "outcomeAcknowledged","httpStatus",
  "selected","processed","verified","removed"
 ]);
 export function snapshotWorkerReceipt(value){
