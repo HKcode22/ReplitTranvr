@@ -594,6 +594,36 @@
       "how": "Exact pilot head GitHub Actions conclusion",
       "why": "Software regression only, not prospective validation or new empirical improvement",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594286,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "material_policy_real_bts",
+      "what": "Real official BTS six-head model and new decision-curve report passed",
+      "how": "GitHub Actions exact commit status",
+      "why": "Source-bounded retrospective evidence and tests; no model promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594336,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "material_policy_evidence",
+      "what": "Exact-head immutable evidence and checkpoint passed",
+      "how": "GitHub Actions exact commit status",
+      "why": "Source-bounded retrospective evidence and tests; no model promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594237,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "material_policy_offline",
+      "what": "Exact-head offline tests passed",
+      "how": "GitHub Actions exact commit status",
+      "why": "Source-bounded retrospective evidence and tests; no model promotion",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }

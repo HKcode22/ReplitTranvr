@@ -304,3 +304,7 @@ At `a0c0f7a505d4973eede78af72ee5e0e15e72f13a`, [Offline software regression pass
 
 ## Frozen calibration replay exact-head verification
 At `118ee5bad35237ceaf55bbc1a339f8066eabddbe`, [Frozen calibration replay offline tests passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50628197690); [Immutable ML evidence trace passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50628197683). No real supported schedule inference readback or customer model promotion is claimed.
+
+
+## December 20 evidence — multi-horizon and material policy implementation
+At `310d6637b00a5215e8dfb7742173c66628bfbec4`: [real bounded model training 50630594286](https://github.com/HKcode22/ReplitTranvr/actions/runs/50630594286) SUCCESS; [offline 50630594237](https://github.com/HKcode22/ReplitTranvr/actions/runs/50630594237) SUCCESS; [governance evidence 50630594336](https://github.com/HKcode22/ReplitTranvr/actions/runs/50630594336) SUCCESS. Multi-horizon archived weather training 50630594260 was still in progress at evidence capture. No independent future validation or customer promotion.

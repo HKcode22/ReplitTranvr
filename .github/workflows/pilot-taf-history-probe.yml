@@ -1,0 +1,39 @@
+name: Pilot — bounded public historical TAF archive schema feasibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-taf-history-probe.yml'
+      - 'scripts/probe_iem_taf_archive.py'
+      - 'scripts/test_probe_iem_taf_archive.py'
+      - 'server/ml/issued-weather-asof.mjs'
+      - 'tests/issued-weather-asof.test.mjs'
+permissions:
+  contents: read
+jobs:
+  archive-schema:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Source-free as-of issuance and source response regression
+        run: |
+          node --test tests/issued-weather-asof.test.mjs
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_probe_iem_taf_archive.py -v
+      - name: Read back three-airport two-day actual historical TAF source
+        run: python scripts/probe_iem_taf_archive.py --out public-taf-probe
+      - name: Publish public original-body and schema proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-public-iowa-taf-feasibility-originals
+          path: public-taf-probe/
+          retention-days: 14
+          if-no-files-found: error
