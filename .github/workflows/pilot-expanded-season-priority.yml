@@ -16,6 +16,8 @@ on:
       - 'scripts/test_schedule_holiday_features.py'
       - 'scripts/early_calibration_selection.py'
       - 'scripts/test_early_calibration_selection.py'
+      - 'scripts/frozen_schedule_bundle.py'
+      - 'scripts/test_frozen_schedule_bundle.py'
 permissions:
   contents: read
   actions: read
@@ -44,6 +46,7 @@ jobs:
           python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py scripts/schedule_network_features.py scripts/schedule_holiday_features.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_holiday_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_early_calibration_selection.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_frozen_schedule_bundle.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
       - uses: actions/download-artifact@v4
@@ -90,6 +93,12 @@ jobs:
            assert len(v['bankMinusExpandedRawPairedDate']['interval95'])==2
            assert v['pairedDateUncertainty']['dateBlocks']>=80
            assert len(v['reviewBudget']['rates'])==3
+           assert len(v['researchPortableFeatureParity'])==5
+           assert all(x['sameSourceScoredRows']>=30 and x['maxScoreAbsDifference']<=1e-10
+             and not x['customerReady'] for x in v['researchPortableFeatureParity'].values())
+           bundle=Path('expanded-results/new')/v['researchPortableBundleFile']
+           import hashlib
+           assert bundle.is_file() and hashlib.sha256(bundle.read_bytes()).hexdigest()==v['researchPortableBundleSha256']
            early=v['frozenEarlyCalibrationMethodSelections']
            assert len(early)==5
            for model,choice in early.items():
@@ -115,5 +124,6 @@ jobs:
           path: |
             expanded-results/new/report.json
             expanded-results/new/*.cbm
+            expanded-results/new/*-frozen-feature-bundle.json
           retention-days: 30
           if-no-files-found: error

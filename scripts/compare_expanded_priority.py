@@ -15,6 +15,7 @@ from schedule_bank_features import train_only_schedule_bank
 from schedule_network_features import train_only_schedule_network
 from schedule_holiday_features import lookup as public_holiday_features
 from early_calibration_selection import choose_early_calibration
+from frozen_schedule_bundle import freeze_bundle,materialize,write_bundle
 
 EXTRA=('2024-09','2024-10','2024-11','2024-12')
 MONTHS=sorted([*OLD_MONTHS,*EXTRA])
@@ -210,6 +211,45 @@ def evaluate(cohort,prior,out):
    learned['prospectiveIndependentValidation']=False
    learned['modelNotPromoted']=True
    return learned
+  # Aggregate-only portable scientific handoff: no PNR, flight identity,
+  # outcome rows or unsafe pickle. Verify independent one-row materialization
+  # against the exact already-fitted per-flight feature vectors before saving.
+  frozen=freeze_bundle(reference,frame.loc[frame.split=='train'],head,manifest)
+  portable={name:(fitted,features,variant) for name,fitted,features,variant in [
+   ('original_frozen_history',old,history,'history'),
+   ('expanded_history',model,history,'history'),
+   ('expanded_schedule_bank',bankmodel,augmented,'bank'),
+   ('expanded_schedule_network',netmodel,network_columns,'network'),
+   ('expanded_holiday_calendar',holidaymodel,holiday_columns,'holiday')]}
+  inspected=frame.index[m['comparison']][::max(1,int(m['comparison'].sum())//31)][:31]
+  require(len(inspected)>=30,head+' portable comparison population too small')
+  checkedPortability={}
+  for name,(fitted,features,variant) in portable.items():
+   deltas=[]
+   for i in inspected:
+    schedule=frame.loc[i,['date',*FIELDS]].to_dict()
+    independent=materialize(frozen,schedule,variant)
+    referenceFeatures=features.loc[[i]].reset_index(drop=True)
+    require(list(independent.columns)==list(referenceFeatures.columns),
+     head+' '+name+' materialization feature order mismatch')
+    for key in FIELDS:
+     require(str(independent.loc[0,key])==str(referenceFeatures.loc[0,key]),
+      head+' '+name+' original static schedule value mismatch')
+    calc=independent.iloc[0,len(FIELDS):].to_numpy(dtype=float)
+    want=referenceFeatures.iloc[0,len(FIELDS):].to_numpy(dtype=float)
+    require(np.allclose(calc,want,atol=1e-6,rtol=1e-6),
+     head+' '+name+' frozen aggregate features do not reproduce fit-time features')
+    actual=float(fitted.predict_proba(independent)[:,1][0])
+    expected=float(fitted.predict_proba(referenceFeatures)[:,1][0])
+    require(abs(actual-expected)<=1e-10,
+     head+' '+name+' immutable CBM single-row score parity failed')
+    deltas.append(abs(actual-expected))
+   checkedPortability[name]={
+    'sameSourceScoredRows':len(deltas),'maxScoreAbsDifference':max(deltas),
+    'sameFeatureOrder':True,'sameCbms':True,
+    'researchOnly':True,'customerReady':False}
+  frozenPath=out/(head+'-frozen-feature-bundle.json')
+  bundleDigest=write_bundle(frozenPath,frozen)
   early_select={
    'original_frozen_history':prior_frozen_choice(old,history,oldraw),
    'expanded_history':prior_frozen_choice(model,history,newraw),
@@ -266,6 +306,9 @@ def evaluate(cohort,prior,out):
    'expandedRawMinusOldCalibratedBrier':after['brier']-oldadjusted['brier'],
    'pairedDateUncertainty':paired_day_ci(dev_dates,y['comparison'],oldraw,newraw),
    'reviewBudget':reviews,
+   'researchPortableBundleSha256':bundleDigest,
+   'researchPortableBundleFile':frozenPath.name,
+   'researchPortableFeatureParity':checkedPortability,
    'frozenEarlyCalibrationMethodSelections':early_select,
    'calibrationChoiceNotBasedOnAprJunLabels':True,
    'modelTrainingOnlyEarlierSeasons':True,
