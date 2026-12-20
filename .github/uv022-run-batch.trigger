@@ -1,2 +1,2 @@
-UV022 I405/T402 C+D abort-aware bounded worker without replay
-Parent 1645f51f33b90cad82cb0431a550f9e169e32f92; 4 offline jobs; no owner protected startup.
+UV022 I405/T402 c02 preserve same-turn primary/private retention admission
+Parent e9b00c0fb4849be81b3b99fbb58f5b8513d836c8; 4 offline jobs, no production changes.

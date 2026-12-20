@@ -118,8 +118,14 @@ export async function observeTickUntilStopped(tick,signal){
   if(signal.aborted)onAbort();
  });
  try{
-  const outcome=Promise.resolve().then(()=>
-   signal.aborted?{status:"LANE_STOPPED"}:tick());
+  // Start the already admitted callback synchronously in the caller's
+  // existing lane microtask. Deferring it another turn lets a subsequent
+  // PRIMARY retention cadence overtake an already authorized PRIVATE
+  // cleanup, violating their single-census ordering fence.
+  const outcome=new Promise((resolve,reject)=>{
+   try{resolve(signal.aborted?{status:"LANE_STOPPED"}:tick())}
+   catch(error){reject(error)}
+  });
   return await Promise.race([outcome,cancelled]);
  }finally{
   clearTimeout(timer);signal.removeEventListener("abort",onAbort);

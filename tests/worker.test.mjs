@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes,runLaneLoop} from "../server/collection/worker.mjs";
+import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes,runLaneLoop,observeTickUntilStopped} from "../server/collection/worker.mjs";
 import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 const signal=()=>new AbortController().signal;
 function port(ids,states={}){
@@ -1448,4 +1448,11 @@ test("I405/T402: cancellation preserves a prompt actual tick readback rather tha
  assert.equal(reported.length,1);
  assert.equal(reported[0].status,"RETENTION_REMAINS");
  assert.equal(reported[0].removed,1);
+});
+
+test("I405/T402 c02: abort observer starts an admitted tick in the same lane turn",async()=>{
+ const observed=[],controller=new AbortController();
+ const result=observeTickUntilStopped(()=>{observed.push("entered");return {status:"PRE_TICK_COMPLETE",verified:1}},controller.signal);
+ assert.deepEqual(observed,["entered"],"no new microtask before primary/private retention admission");
+ assert.deepEqual(await result,{status:"PRE_TICK_COMPLETE",verified:1});
 });
