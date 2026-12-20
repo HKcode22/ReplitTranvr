@@ -18,6 +18,8 @@ on:
       - 'scripts/test_early_calibration_selection.py'
       - 'scripts/frozen_schedule_bundle.py'
       - 'scripts/test_frozen_schedule_bundle.py'
+      - 'scripts/score_frozen_research.py'
+      - 'scripts/test_score_frozen_research.py'
 permissions:
   contents: read
   actions: read
@@ -47,6 +49,7 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_holiday_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_early_calibration_selection.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_frozen_schedule_bundle.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_score_frozen_research.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
       - uses: actions/download-artifact@v4
