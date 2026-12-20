@@ -31,6 +31,12 @@ test("C009/F048 I271/T268: host, database and actor drift never pass endpoint ap
  ])assert.throws(()=>parseRestrictedDatabaseUrl(invalid),/UV022_ROLE_CONNECTION_REFUSED/);
 });
 
+test("protected SOURCE refuses a correctly pinned transaction pooler for session-level SET ROLE",()=>{
+ const host="pg-pooler.reviewed-replit.example";
+ const pooledRaw=raw.replace("pg.reviewed-replit.example",host);
+ const pinned={...approved,raw:pooledRaw,endpointSha256:hash(host+":5432/travnr_live")};
+ assert.throws(()=>parseRestrictedDatabaseUrl(pinned),/UV022_ROLE_CONNECTION_REFUSED/);
+});
 test("C009/F048 I271/T268: restricted PG16 session verifies the pinned actual database before admission",async()=>{
  const group="phase7_bundle_writer_prod20261120",db="travnr_live";
  const identity={db,actor:group,login:group,ver:160000,replica:false,can_login:true,tls:true,

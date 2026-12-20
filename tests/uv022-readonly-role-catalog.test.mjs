@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {productionActors} from "../server/collection/roles.mjs";
-import {readonlyCatalogSql,readonlyMembershipSql,inspectExistingRoleCatalog,summarizeExistingRoleCatalog,compareCandidateWorkspaceEndpoint} from "../scripts/uv022-readonly-role-catalog.mjs";
+import {readonlyCatalogSql,readonlyMembershipSql,inspectExistingRoleCatalog,summarizeExistingRoleCatalog,compareCandidateWorkspaceEndpoint,conventionalPgBouncerEndpoint} from "../scripts/uv022-readonly-role-catalog.mjs";
 const all=[...new Set(Object.values(productionActors).flatMap(x=>[x.group,...(x.login?[x.login]:[])]))];
 const row=n=>({rolname:n,rolcanlogin:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false,rolbypassrls:false});
 const tls={encrypted:true,authorized:true};
@@ -127,4 +127,11 @@ test("production candidate matching workspace is flagged but does not invent ind
  assert.equal(x.backendTlsProxyOrTerminalHopUnverified,true);
  assert.equal(x.productionDatabaseIdentityIndependentlyProven,false);
  assert.equal(x.protectedStartupCommissioned,false);
+});
+
+test("known Replit/Neon transaction pooler is visible as boolean without revealing its hostname",()=>{
+ const raw="postgresql://owner:secret@ep-demo-pooler.neon.tech/travnr?sslmode=require";
+ assert.equal(conventionalPgBouncerEndpoint(raw),true);
+ assert.equal(conventionalPgBouncerEndpoint(raw.replace("-pooler","")),false);
+ assert.equal(conventionalPgBouncerEndpoint("invalid"),null);
 });

@@ -1,1 +1,1 @@
-UV022 owner read-only cutover census now includes real primary retention run disposition and owner-only production vs workspace endpoint collision without URL leaks. Preserve live late-deletion incidents. Prior e6b7736f84aa87a9e5efe6e9411977e11d92ebfb
+UV022 direct-only protected database actor session now refuses conventionally labeled PgBouncer transaction pooler, owner-only inventory emits boolean. Retention-due backups remain a separately reviewed relay PR. Previous source ab90ae257d322d161cfaecf7079068a89dfa36af

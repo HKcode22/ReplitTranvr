@@ -26,6 +26,12 @@ export function compareCandidateWorkspaceEndpoint(candidate,workspace){
  }catch{return Object.freeze({workspaceUrlPresent:true,comparable:false,identicalHostAndDb:null})}
 }
 const sql="SELECT rolname,rolcanlogin,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_catalog.pg_roles WHERE rolname=ANY($1::text[])";
+// A conventional -pooler endpoint hints at transaction-mode PgBouncer.
+// Absence of the label is not proof of a direct endpoint.
+export const conventionalPgBouncerEndpoint=url=>{
+ try{return /(?:^|[.-])pooler(?:[.-]|$)/.test(new URL(url).hostname.toLowerCase())}
+ catch{return null}
+};
 export const readonlyCatalogSql=sql;
 const expectedMemberships=Object.freeze(names.filter(x=>x.login&&x.login!==x.group));
 const membershipSql="SELECT m.rolname AS login,g.rolname AS role_group,a.set_option,a.inherit_option,a.admin_option FROM pg_catalog.pg_auth_members a JOIN pg_catalog.pg_roles m ON m.oid=a.member JOIN pg_catalog.pg_roles g ON g.oid=a.roleid WHERE m.rolname=ANY($1::text[]) AND g.rolname=ANY($2::text[])";
@@ -168,7 +174,8 @@ async function main(){
    connectionTimeoutMillis:5000,query_timeout:9000,application_name:"uv022-readonly-owner-catalog"});
   await c.connect();return c;
  }});
- console.log(JSON.stringify(result));
+ console.log(JSON.stringify({...result,conventionalTransactionPoolerEndpoint:
+  conventionalPgBouncerEndpoint(url)}));
  if(result.status==="UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO")process.exitCode=2;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))

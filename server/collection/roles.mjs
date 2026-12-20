@@ -51,6 +51,11 @@ export function parseRestrictedDatabaseUrl({actor,expectedLogin,raw,endpointSha2
    /^[a-z_][a-z0-9_-]{0,62}$/i.test(db)&&u.pathname==="/"+db&&
    /^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(hostname)&&
    !hostname.includes("..")&&hostname!=="localhost"&&
+   // Protected owner relies on session-level SET ROLE and identity checks
+   // across multiple statements. PgBouncer transaction-mode connections
+   // cannot preserve this session contract. Refuse a known "-pooler" host
+   // even if it has an exact reviewed endpoint hash.
+   !/(?:^|[.-])pooler(?:[.-]|$)/.test(hostname)&&
    !/^(?:[0-9]{1,3}\.){3}[0-9]{1,3}$/.test(hostname)&&
    !u.hash&&port===5432&&new Set(keys).size===keys.length&&
    keys.every(k=>["sslmode","channel_binding"].includes(k))&&
