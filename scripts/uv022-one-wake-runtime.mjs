@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort,openRoleBoundPreReviewPort,snapshotProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
-import {hasIndependentNonEnrichmentLane} from "../server/collection/runtime.mjs";
+import {configurationHoldBlocks} from "../server/collection/runtime.mjs";
 const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 
 // A detached caller must not use this owner bridge from the clean branch,
@@ -49,12 +49,9 @@ export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
 // *observed* reconciliation hold. It never certifies paid GO or science.
 export const uv022OneWakeExitCode=r=>{
  const held=r?.configurationHeld??[];
- const independent=hasIndependentNonEnrichmentLane(r?.lanes);
- // Optional enrichment is visible as held, but must not fail an already
- // independently admitted core. An optional-only or mandatory-role hold
- // always exits nonzero; this never asserts paid GO or scientific acceptance.
- const blocking=held.some(n=>!independent||
-  !["weather","adsb","WEATHER","ADS_B"].includes(n));
+ // The same bounded aggregate reporting rule applies to the owner exit.
+ // POST-only / mandatory role holds and all actual unknown receipts remain red.
+ const blocking=held.some(n=>configurationHoldBlocks(n,r?.lanes));
  return ["ONE_WAKE_NO_DUE_WORK_NO_GO","ONE_WAKE_EXECUTED_NO_GO"].includes(r?.status)&&!blocking?0:2;
 };
 

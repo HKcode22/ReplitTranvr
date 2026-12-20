@@ -1,7 +1,7 @@
 import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {summarizeRuntimeResult,assembleProductionRuntime,runtimeLaneNames} from "../server/collection/runtime.mjs";
+import {summarizeRuntimeResult,assembleProductionRuntime,runtimeLaneNames,configurationHoldBlocks} from "../server/collection/runtime.mjs";
 
 test("UV022 reports cannot leak flight identity, HTTP bodies, or arbitrary errors",()=>{
  const raw={status:"SOURCE_RECEIPT_VERIFIED",providerCalls:1,databaseWrites:2,selected:3,
@@ -110,4 +110,20 @@ test("F026/F048/S019: signed roster failures are visible independently of succes
  assert.equal(r.rosterElapsedOrExpired,5);assert.equal(r.rosterDeferredShards,3);assert.equal(r.rosterDeferredMembers,9);
  assert.equal(workerReceiptConcern(r),true);assert.equal(Object.hasOwn(r,"selection"),false);
  assert.equal(workerReceiptConcern({status:"PRE_TICK_COMPLETE",rosterDeferredMembers:9,rosterElapsedOrExpired:5}),false);
+});
+
+test("I410/T407: detached POST hold reporting respects independent core and POST-only failures",()=>{
+ const pre={PRE:{status:"PRE_TICK_COMPLETE"}},source={SOURCE:{status:"SOURCE_RECEIPT_VERIFIED"}},post={POST_RECOVER:{status:"POST_RECOVERY_TICK_COMPLETE"}},retention={PRIMARY_RETENTION:{status:"NO_DUE_WORK"}};
+ for(const name of ["post","postRecovery","postReview","postSettlement","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE"]){
+  assert.equal(configurationHoldBlocks(name,pre),false,name);
+  assert.equal(configurationHoldBlocks(name,source),false,name);
+  assert.equal(configurationHoldBlocks(name,retention),false,name);
+  assert.equal(configurationHoldBlocks(name,post),true,name);
+  assert.equal(configurationHoldBlocks(name,{}),true,name);
+ }
+ for(const name of ["SOURCE","PRE","PRE_REVIEW","source","pre","preReview","primary_retention"])
+  assert.equal(configurationHoldBlocks(name,pre),true,name);
+ assert.equal(configurationHoldBlocks("weather",pre),false);
+ assert.equal(configurationHoldBlocks("adsb",post),false);
+ assert.equal(configurationHoldBlocks("weather",{}),true);
 });

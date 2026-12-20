@@ -2,7 +2,7 @@
 // No cron, scheduler, new queue, authorization, paid retry or automatic
 // production promotion. Each selected lane receives at most one tick.
 // Primary retention is verified before private cleanup can be attempted.
-import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames,optionalEnrichmentLane,hasIndependentNonEnrichmentLane} from "./runtime.mjs";
+import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames,optionalEnrichmentLane,hasIndependentNonEnrichmentLane,configurationHoldBlocks} from "./runtime.mjs";
 import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern,observeTickUntilStopped} from "./worker.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
@@ -145,9 +145,7 @@ export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,
   // Optional source failures are not shared operational failure gates when
   // another independent lane was actually configured. Retain every held
   // optional name and CONFIGURATION_HELD readiness for the operator.
-  const hasNonEnrichment=hasIndependentNonEnrichmentLane(assembly.lanes);
-  const blockingConfigurationHeld=configurationHeld.some(n=>
-   !hasNonEnrichment||!["weather","adsb","WEATHER","ADS_B"].includes(n));
+  const blockingConfigurationHeld=configurationHeld.some(n=>configurationHoldBlocks(n,assembly.lanes));
   if(!configured.length)return summary(configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":"ONE_WAKE_NO_LANES",{},{
    readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)
   });

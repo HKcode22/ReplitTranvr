@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from "node:util";
 import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 import {snapshotWorkerReceipt,copyBoundedSourceBytes} from "./receipt.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
-import {runProductionCollector,summarizeRuntimeResult,optionalEnrichmentLane,hasIndependentNonEnrichmentLane} from "./runtime.mjs";
+import {runProductionCollector,summarizeRuntimeResult,optionalEnrichmentLane,hasIndependentNonEnrichmentLane,configurationHoldBlocks} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
 export {privateRetentionAfterVerifiedPrimary};
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
@@ -640,9 +640,7 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
   // A withheld optional NOAA/ADS-B connector remains a lane-local
   // configuration hold, not a veto on an independently running PRE, SOURCE
   // or retention lane. Required signer/reader/retention roles still hold.
-  const nonOptionalActive=hasIndependentNonEnrichmentLane(result.lanes);
-  const blockingHeld=bound.held.some(n=>
-   !nonOptionalActive||!["weather","adsb"].includes(n));
+  const blockingHeld=bound.held.some(n=>configurationHoldBlocks(n,result.lanes));
   const status=!blockingHeld?result.status:
    result.status==="NO_CONFIGURED_LANES"?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":
    result.status==="RUNTIME_SESSION_STOPPED"?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":

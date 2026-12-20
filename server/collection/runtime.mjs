@@ -21,6 +21,16 @@ const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST
 export const optionalEnrichmentLane=name=>name==="WEATHER"||name==="ADS_B";
 export const hasIndependentNonEnrichmentLane=lanes=>Object.keys(lanes??{}).some(n=>
  runtimeLaneNames.includes(n)&&!optionalEnrichmentLane(n));
+// An absent detached POST peer cannot veto an independently assembled
+// SOURCE/PREPARE/PRE/retention lane, but POST-only owners still fail closed.
+// This changes aggregate reporting only, not an actor's own admission.
+const baseIndependentLane=new Set(["SOURCE","PREPARE","PRE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION"]);
+const detachedPostHold=new Set(["post","postRecovery","postReview","postSettlement","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE"]);
+export const configurationHoldBlocks=(name,lanes)=>{
+ if(["weather","adsb","WEATHER","ADS_B"].includes(name)&&hasIndependentNonEnrichmentLane(lanes))return false;
+ if(detachedPostHold.has(name)&&Object.keys(lanes??{}).some(n=>baseIndependentLane.has(n)))return false;
+ return true;
+};
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
@@ -382,7 +392,7 @@ export async function runProductionCollector({configuration,signal,sessionDeadli
   // optional enrichment's failure from becoming a global collection hold.
   const independent=hasIndependentNonEnrichmentLane(plan.lanes);
   const configurationHeld=Object.entries(plan.readiness).some(([name,state])=>
-   state==="CONFIGURATION_HELD"&&(!independent||!optionalEnrichmentLane(name)));
+   state==="CONFIGURATION_HELD"&&configurationHoldBlocks(name,plan.lanes));
   if(!Object.keys(plan.lanes).length)return {status:configurationHeld?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":"NO_CONFIGURED_LANES",readiness:plan.readiness,releaseReady:false};
   const results=await runCollectorLanes({lanes:plan.lanes,signal:controller.signal,report:(n,v)=>report(summarizeRuntimeResult(n,v)),wait:wait??((ms,s)=>sleep(ms,undefined,{signal:s}))});
   const lanes=Object.fromEntries(Object.entries(results).map(([n,v])=>[n,summarizeRuntimeResult(n,v)]));

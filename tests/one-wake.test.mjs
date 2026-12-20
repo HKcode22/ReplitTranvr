@@ -835,3 +835,18 @@ test("I405/T402: an actual completed primary receipt is preserved across same-ti
  assert.equal(r.lanes.PRIVATE_RETENTION.status,"LANE_STOPPED");
  assert.equal(privateCalls,0,"parent STOP prevents a new private deletion");
 });
+
+// I410/T407: optional POST configuration may not gate base PRE/SOURCE.
+test("I410/T407: held detached POST roles do not veto independent PRE but still hold POST-only owners",async()=>{
+ const pre=await runOneWakeLanes({signal:signal(),lanes:{PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1})}}});
+ assert.equal(pre.status,"ONE_WAKE_EXECUTED_NO_GO");
+ for(const name of ["post","postRecovery","postReview","postSettlement","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE"])
+  assert.equal(uv022OneWakeExitCode({...pre,configurationHeld:[name]}),0,name);
+ for(const name of ["source","pre","preReview","primary_retention","PRIMARY_RETENTION"])
+  assert.equal(uv022OneWakeExitCode({...pre,configurationHeld:[name]}),2,name);
+ const postOnly=await runOneWakeLanes({signal:signal(),lanes:{POST_RECOVER:{tick:async()=>({status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1})}}});
+ assert.equal(postOnly.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(uv022OneWakeExitCode({...postOnly,configurationHeld:["postSettlement"]}),2);
+ assert.equal(uv022OneWakeExitCode({...postOnly,configurationHeld:["weather"]}),0);
+ assert.equal(pre.releaseReady,false);assert.equal(postOnly.scientificAcceptance,false);
+});
