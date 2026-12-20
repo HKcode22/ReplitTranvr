@@ -291,8 +291,29 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
   }
   const selectedPeers=peers.filter(([name])=>
    requested.some(f=>reviewedFamilies[name].has(f)));
-  const results=await Promise.allSettled(selectedPeers.map(async([,read])=>
-   snapshotRows(await read(readArgs))));
+  // The outer PRE owner bounds this read. Allow a small portion of that
+  // existing budget to project completed peers before the outer timeout.
+  // Each child can be stopped independently; a stalled weather read cannot
+  // discard an already authenticated ADS-B or history observation.
+  const readPeer=async read=>{
+   if(!Number.isSafeInteger(args.readUntilMs))return snapshotRows(await read(readArgs));
+   const remaining=args.readUntilMs-Date.now();
+   if(remaining<=0)throw Error("UV022_SUPPLEMENTAL_READ_TIMEOUT");
+   const child=new AbortController(),parent=readArgs.signal;
+   let timer,stop;
+   const cancelled=new Promise((_,reject)=>{
+    stop=()=>{child.abort();reject(Error("UV022_SUPPLEMENTAL_READ_TIMEOUT"))};
+    parent.addEventListener("abort",stop,{once:true});
+    timer=setTimeout(stop,Math.max(1,remaining-Math.min(50,Math.floor(remaining/10))));
+    if(parent.aborted)stop();
+   });
+   try{
+    const result=Promise.resolve().then(()=>child.signal.aborted?null:
+     read(Object.freeze({...readArgs,signal:child.signal}))).then(snapshotRows);
+    return await Promise.race([result,cancelled]);
+   }finally{clearTimeout(timer);parent.removeEventListener("abort",stop);}
+  };
+  const results=await Promise.allSettled(selectedPeers.map(async([,read])=>readPeer(read)));
   const out=[],seen=new Set();let unavailableSources=0;
   // Stable source-family selection is independent of network/DB completion
   // order. A failed optional peer counts once and never erases healthy fields.

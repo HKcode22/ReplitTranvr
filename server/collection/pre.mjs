@@ -46,8 +46,12 @@ export async function readOptionalPreSupplementalWithinWindow(read,args,deadline
   if(parent.aborted)stop();
  });
  try{
+  // Composed readers can return completed independent families before the
+  // outer deadline even when a sibling stalls. This deadline only bounds
+  // read-only work; the signed/database admission checks remain controlling.
+  const readUntilMs=Date.now()+budget;
   const result=Promise.resolve().then(()=>controller.signal.aborted?null:
-   read({...args,signal:controller.signal})).catch(()=>null);
+   read({...args,signal:controller.signal,readUntilMs})).catch(()=>null);
   return await Promise.race([result,cancelled]);
  }finally{
   clearTimeout(timer);parent.removeEventListener("abort",stop);

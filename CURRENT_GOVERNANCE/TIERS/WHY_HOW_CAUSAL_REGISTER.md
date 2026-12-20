@@ -1411,3 +1411,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W195/H195
 **W195 — REVIEW VISIBILITY GAP:** the owner-ready staging tree was reported locally without the matching hosted complete-main tree identity, leaving no straightforward SHA comparison between independently built overlays. **H195:** emit the indexed Git tree SHA immediately after the hosted disposable commit and before build/test execution, preserving the existing pinned main parent and additive path verification. No production mismatch or new scientific result asserted.
+
+### December 19 Pacific — W196/H196 and W197/H197
+**W196 — REPRODUCED:** the hosted overlay regression opened a workflow deliberately absent from the additive fixture. **H196:** use the existing workflow-presence condition for this source-only assertion.
+**W197 — REPRODUCED:** one stalled optional source held the aggregate until the outer timeout discarded successful peers. **H197:** bound each read-only family within the existing deadline and retain independently completed observations.

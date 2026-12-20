@@ -1284,3 +1284,6 @@ I391/T388 W192/H192 shared detached supplemental read budget
 
 ### December 19 Pacific — S019/S040 (I392/T389)
 Reuse the existing receipt projector across one-wake and continuous workers, rather than duplicate per-lane checking. Preserve independent peers, STOP, no replay and source rights.
+
+I396/T393 W197/H197 reuse existing PRE read deadline for independent source peers.
+I397/T394 W196/H196 use existing workflow-presence convention for source-only tests.

@@ -511,3 +511,20 @@ test("F026/S014: ADS-B position and V2 conversion decode only hash-bound bytes",
  bytes.valueOf=()=>Buffer.from("{}");
  assert.deepEqual(compileReviewedAdsbV2PositionCandidate(args),candidate);
 });
+
+test("independent PRE source timeout preserves completed reviewed families",async()=>{
+ const {readOptionalPreSupplementalWithinWindow}=await import("../server/collection/pre.mjs");
+ const parent=new AbortController();let weatherSignal;
+ const read=composeReviewedPreSupplementalReaders({
+  readWeather:async ({signal})=>{weatherSignal=signal;return new Promise((_,reject)=>signal.addEventListener("abort",()=>reject(Error("stopped")),{once:true}))},
+  readAdsb:async()=>[{field:"prior_aircraft_adsb_not_ground_reported",value:true}],
+  readHistory:async()=>[{field:"airport_congestion_1h",value:0}]
+ });
+ const result=await readOptionalPreSupplementalWithinWindow(read,{
+  claim:{},permit:{},fieldNames:["origin_metar_wind_kt","prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"],signal:parent.signal
+ },Date.now()+14600);
+ assert.ok(result);
+ assert.deepEqual(result.map(x=>x.field),["prior_aircraft_adsb_not_ground_reported","airport_congestion_1h"]);
+ assert.equal(result.unavailableSources,1);
+ assert.equal(weatherSignal.aborted,true);assert.equal(parent.signal.aborted,false);
+});

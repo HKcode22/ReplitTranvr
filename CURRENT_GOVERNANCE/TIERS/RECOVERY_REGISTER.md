@@ -2580,3 +2580,6 @@ Bind local complete-main staging to the exact reviewed candidate's integration s
 
 ### December 19 Pacific — I394/T391 (C007) exact overlay tree readback
 Expose the complete-main CI overlay Git tree SHA in the hosted log and step summary, independently of the nondeterministic disposable commit SHA. Compare against the local staging script's STAGED_COMPLETE_MAIN_TREE for the same exact pair of reviewed main and clean-candidate SHAs. T391 verifies the presence and ordering of both output paths. This is a release-review aid, not protected adoption or authorization.
+
+### December 19 Pacific — I396/T393 and I397/T394
+Bound independent optional PRE source-family reads within the existing owner read budget so a stalled family cannot discard completed peers. Repair the hosted overlay-tree regression's missing-workflow case in the additive complete-main fixture; the clean branch still checks the actual workflow.

@@ -1358,3 +1358,6 @@ Exact local staging recipe and resulting integration tree identity. Previous exa
 
 ### December 19 Pacific — I394/T391
 Publish exact hosted additive complete-main tree SHA for comparison with the existing local staging tree readback. The preceding exact candidate b3045abd52b736bcd643869ef67f3ca9ed196969 passed all four CI jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50565722110 . Successor exact-head CI still required; no protected adoption.
+
+### December 19 Pacific — I396/T393 and I397/T394
+Retain completed independent supplemental families when a peer stalls; exercise timeout and parent STOP isolation. Repair the complete-main fixture's missing workflow assertion observed in https://github.com/HKcode22/ReplitTranvr/actions/runs/50566194883 at 2f59f8dda1c037896526f652323d454c6d33bde3. The exact successor requires all four offline jobs. No protected adoption or paid execution.

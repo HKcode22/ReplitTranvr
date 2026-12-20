@@ -92,7 +92,7 @@ test("C007/C009: local staging refuses an unreviewed recipe before creating a wo
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
 
-test("C007: hosted and local complete-main overlays expose comparable Git tree identity without deployment",()=>{
+test("C007: hosted and local complete-main overlays expose comparable Git tree identity without deployment",{skip:!existsSync(workflow)},()=>{
  const local=readFileSync(new URL("../scripts/uv022-integration-plan.sh",import.meta.url),"utf8");
  const ci=readFileSync(workflow,"utf8");
  assert.match(local,/STAGED_COMPLETE_MAIN_TREE %s/);
