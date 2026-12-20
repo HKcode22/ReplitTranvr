@@ -21,14 +21,15 @@ const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST
 export const optionalEnrichmentLane=name=>name==="WEATHER"||name==="ADS_B";
 export const hasIndependentNonEnrichmentLane=lanes=>Object.keys(lanes??{}).some(n=>
  runtimeLaneNames.includes(n)&&!optionalEnrichmentLane(n));
-// An absent detached POST peer cannot veto an independently assembled
-// SOURCE/PREPARE/PRE/retention lane, but POST-only owners still fail closed.
-// This changes aggregate reporting only, not an actor's own admission.
+// Absent optional detached scientific peers (PRE review/attestation or POST)
+// cannot veto a separately assembled SOURCE/PREPARE/PRE/retention actor.
+// Their own role, custody, signing and NO_REPLAY failures remain unchanged;
+// POST-only or review-only owners still fail closed at their own boundaries.
 const baseIndependentLane=new Set(["SOURCE","PREPARE","PRE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION"]);
-const detachedPostHold=new Set(["post","postRecovery","postReview","postSettlement","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE"]);
+const optionalPeerHold=new Set(["preReview","preAttestation","PRE_REVIEW","PRE_ATTEST","post","postRecovery","postReview","postSettlement","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE"]);
 export const configurationHoldBlocks=(name,lanes)=>{
  if(["weather","adsb","WEATHER","ADS_B"].includes(name)&&hasIndependentNonEnrichmentLane(lanes))return false;
- if(detachedPostHold.has(name)&&Object.keys(lanes??{}).some(n=>baseIndependentLane.has(n)))return false;
+ if(optionalPeerHold.has(name)&&Object.keys(lanes??{}).some(n=>baseIndependentLane.has(n)))return false;
  return true;
 };
 // The adapter configs are the protected caller's existing reviewed inputs.

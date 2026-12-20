@@ -121,9 +121,25 @@ test("I410/T407: detached POST hold reporting respects independent core and POST
   assert.equal(configurationHoldBlocks(name,post),true,name);
   assert.equal(configurationHoldBlocks(name,{}),true,name);
  }
- for(const name of ["SOURCE","PRE","PRE_REVIEW","source","pre","preReview","primary_retention"])
+ for(const name of ["SOURCE","PRE","source","pre","primary_retention"])
   assert.equal(configurationHoldBlocks(name,pre),true,name);
  assert.equal(configurationHoldBlocks("weather",pre),false);
  assert.equal(configurationHoldBlocks("adsb",post),false);
  assert.equal(configurationHoldBlocks("weather",{}),true);
+});
+
+// I411/T408 — read-only aggregate status: optional PRE review/attestation
+// has its own independent role/custody and cannot veto an admitted base lane.
+test("I411/T408: PRE reviewer and attester are optional peers, not admission prerequisites",()=>{
+ const base=[{PRE:{status:"PRE_TICK_COMPLETE"}},{SOURCE:{status:"COLLECTION_TICK_COMPLETE"}},{PRIMARY_RETENTION:{status:"NO_DUE_WORK"}}];
+ for(const lanes of base){
+  for(const name of ["preReview","preAttestation","PRE_REVIEW","PRE_ATTEST"])
+   assert.equal(configurationHoldBlocks(name,lanes),false,name);
+  for(const name of ["pre","SOURCE","primary_retention"])
+   assert.equal(configurationHoldBlocks(name,lanes),true,name);
+ }
+ for(const lanes of [{},{PRE_REVIEW:{}},{PRE_ATTEST:{}},{POST_SETTLE:{}}]){
+  for(const name of ["preReview","preAttestation","PRE_REVIEW","PRE_ATTEST"])
+   assert.equal(configurationHoldBlocks(name,lanes),true,name);
+ }
 });

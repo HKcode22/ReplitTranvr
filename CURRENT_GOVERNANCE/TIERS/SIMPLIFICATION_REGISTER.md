@@ -1323,3 +1323,6 @@ Reuse the exact complete-main GitHub Actions job and full-main staged tree to as
 
 ### December 19 Pacific — S044 continuation I410/T407
 Reuse one shared runtime configuration-hold classifier for existing bounded and continuous supervisors and existing owner exit code. A detached POST configuration hold must not become a global execution prerequisite for independently assembled SOURCE/PRE/retention, but POST-only owners and actual uncertain receipts remain held. No added worker, queue, scheduler, role, provider, database, consent, approval or retry.
+
+### December 19 Pacific — S044 continuation I411/T408
+Finish the single existing configuration-hold classifier for optional PRE proof review and detached attestation, using the same bounded/continuous/owner reporting path that already recognizes optional NOAA/ADS-B and detached POST configuration. Do not add workers, schedulers, roles, replays, envelopes, approvals, databases, or more than the existing per-lane checks. Required actor holds and genuinely unknown publication remain visible.

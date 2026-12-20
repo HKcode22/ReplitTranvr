@@ -842,11 +842,33 @@ test("I410/T407: held detached POST roles do not veto independent PRE but still 
  assert.equal(pre.status,"ONE_WAKE_EXECUTED_NO_GO");
  for(const name of ["post","postRecovery","postReview","postSettlement","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE"])
   assert.equal(uv022OneWakeExitCode({...pre,configurationHeld:[name]}),0,name);
- for(const name of ["source","pre","preReview","primary_retention","PRIMARY_RETENTION"])
+ for(const name of ["source","pre","primary_retention","PRIMARY_RETENTION"])
   assert.equal(uv022OneWakeExitCode({...pre,configurationHeld:[name]}),2,name);
  const postOnly=await runOneWakeLanes({signal:signal(),lanes:{POST_RECOVER:{tick:async()=>({status:"POST_RECOVERY_TICK_COMPLETE",recoveredCaptures:1})}}});
  assert.equal(postOnly.status,"ONE_WAKE_EXECUTED_NO_GO");
  assert.equal(uv022OneWakeExitCode({...postOnly,configurationHeld:["postSettlement"]}),2);
  assert.equal(uv022OneWakeExitCode({...postOnly,configurationHeld:["weather"]}),0);
  assert.equal(pre.releaseReady,false);assert.equal(postOnly.scientificAcceptance,false);
+});
+
+// I411/T408: the governing optional PRE_REVIEW and PRE_ATTEST publishers
+// are not collection-wide gates when base PRE/SOURCE/retention is assembled.
+// This covers configuration holds only; a real uncertain publication still
+// requires local no-replay reconciliation and independent signed authority.
+test("I411/T408: optional PRE review and attestation absence never globally vetoes base collection",async()=>{
+ for(const base of ["PRE","SOURCE","PRIMARY_RETENTION"]){
+  const receipt=base==="PRE"?{status:"PRE_TICK_COMPLETE",verified:1}:
+   base==="SOURCE"?{status:"COLLECTION_TICK_COMPLETE",processed:1}:verifiedPrimaryIdle();
+  const r=await runOneWakeLanes({signal:signal(),lanes:{[base]:{tick:async()=>receipt}}});
+  assert.equal(r.status,base==="PRIMARY_RETENTION"?"ONE_WAKE_NO_DUE_WORK_NO_GO":"ONE_WAKE_EXECUTED_NO_GO",base);
+  for(const hold of ["preReview","preAttestation","PRE_REVIEW","PRE_ATTEST"])
+   assert.equal(uv022OneWakeExitCode({...r,configurationHeld:[hold]}),0,base+" "+hold);
+  assert.equal(uv022OneWakeExitCode({...r,configurationHeld:["pre"]}),2,base);
+ }
+ const reviewOnly=await runOneWakeLanes({signal:signal(),lanes:{
+  PRE_REVIEW:{tick:async()=>({status:"PRE_REVIEW_PROOFS_PUBLISHED_VERIFIED",verified:1})}
+ }});
+ assert.equal(uv022OneWakeExitCode({...reviewOnly,configurationHeld:["preAttestation"]}),2);
+ assert.equal(uv022OneWakeExitCode({...reviewOnly,configurationHeld:["post"]}),2);
+ assert.equal(reviewOnly.releaseReady,false);
 });
