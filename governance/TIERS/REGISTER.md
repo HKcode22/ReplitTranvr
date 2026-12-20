@@ -180,6 +180,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I069 | VERIFIED | Real official BTS source 50562874674 PASS, artifact SHA verified: of 31,917 March schedules 14,877 scoreable, 1,215 of 2,492 material events unscorable. At 10% all-scheduled/day budget learned score catches 343 vs train-only smoothed rate 245 with 2,864 false reviews. Same learned model Brier still worse constant; no customer ready. | T064 C003 C007 |
 | I070 | VERIFIED | Exact-head 50563132641 offline PASS 162/162 and registered-model HTTP/fictional Sunday end-to-end 50563132660 PASS; SIGTERM/port free proved before selftest PASS, no foreign process killed. Actual owner Replit Run/browser remains unverified. | T065 C001 C010 |
 
+| I071 | IN_PROGRESS | Add frozen-training-only support bottleneck counts per dimension and family, sole missing dimensions and service-day coverage; enforce canonical six target identities and strict civil dates. No threshold or weights change; exact-head CI pending. | T066 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -283,6 +285,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T063 | VERIFIED | Exact-head 50492146626 offline PASS 156/156, 50492146658 source PASS with actual original BTS train/model/report SHA and non-promoted four-file scorer, artifact 17310974827; q10 2.2457800, q50 9.1087654, q90 10.0425520, 42 crossings. | I068 C003 |
 | T064 | VERIFIED | Exact-head 50562874617 159/159 + genuine BTS 50562874674 PASS on 120k schedule-first sample: 5/10/20% support-constrained material review 143/343/701 vs Jan-smoothed 130/245/630; 1,215 known material events outside all-six training support. April SEALED. | I069 C003 C007 |
 | T065 | VERIFIED | Exact-head 50563132641 162/162 unit tests, 50563132660 actual registered historic model/synthetic local HTTP PASS, temporary owned child exit and free-port proof; owner browser/Replit Run choice still OPEN. | I070 C001 C010 |
+
+| T066 | IN_PROGRESS | Regression cases for overlapping/sole missing dimensions, daily reconciliation, label invariance, wrong six-head identities and invalid dates; existing official BTS family workflow must verify empirical readback. | I071 C003 |
 
 ## Tier C
 

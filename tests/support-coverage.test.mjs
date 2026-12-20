@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport} from '../server/ml/support-coverage.mjs';
+import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport,allSixTrainSupportEligibility} from '../server/ml/support-coverage.mjs';
 const make=(id,date,y,carrier='AA',origin='STL',dest='BOS')=>({
  identity:id,flightDate:date,label:y,
  tokens:['carrier:'+carrier,'origin:'+origin,'dest:'+dest,
@@ -57,4 +57,41 @@ test('duplicate identities, invalid known binary labels or malformed training co
   {trainPrevalence:.2}),/Malformed nonnegative/);
  assert.throws(()=>auditFamilyDevelopmentSupport([a],weights,support(),
   {...minimum,origin:0},{trainPrevalence:.2}),/Incomplete fitted/);
+});
+
+test('coverage bottlenecks count global and head-specific misses once per schedule dimension and preserve daily denominators',()=>{
+ const names=['cancellation','operated_15','operated_30','operated_60','operated_120','material_60'];
+ const g=support(),s=Object.fromEntries(names.map(n=>[n,support()]));
+ s.operated_120.route['STL-BOS']=2;
+ const rows=[make('a','2024-03-04',1),make('b','2024-03-04',null),
+  make('c','2024-03-05',0,'DL')];
+ const result=auditAllFamilyScheduleSupport(rows,g,s,minimum,names);
+ const b=result.supportBottlenecks;
+ assert.equal(b.globalMissingByDimension.carrier,1);
+ assert.equal(b.perHeadMissingByDimension.operated_120.route,3);
+ assert.equal(b.perHeadMissingByDimension.cancellation.route,0);
+ assert.equal(b.anyMissingByDimension.route,3);
+ assert.equal(b.anyMissingByDimension.carrier,1);
+ assert.equal(b.soleMissingDimension.route,2);
+ assert.equal(b.soleMissingDimension.carrier,0);
+ assert.deepEqual(b.byServiceDay,[
+  {flightDate:'2024-03-04',scheduledRows:2,qualifiedRows:0,abstainedRows:2},
+  {flightDate:'2024-03-05',scheduledRows:1,qualifiedRows:0,abstainedRows:1}
+ ]);
+ const changed=rows.map(r=>({...r,label:r.label===1?0:1}));
+ assert.deepEqual(auditAllFamilyScheduleSupport(changed,g,s,minimum,names),result);
+ assert.equal(b.soleDimensionDoesNotAuthorizeLowerSupport,true);
+ assert.equal(result.customerReady,false);
+});
+test('support census rejects invented six-head identities and normalized invalid civil dates',()=>{
+ const names=['cancellation','operated_15','operated_30','operated_60','operated_120','material_60'];
+ const row=make('a','2024-03-04',1),g=support();
+ const invalidNames=[...names.slice(0,5),'invented_material'];
+ const wrong=Object.fromEntries(invalidNames.map(n=>[n,support()]));
+ assert.throws(()=>auditAllFamilyScheduleSupport([row],g,wrong,minimum,invalidNames),/Six-head/);
+ assert.throws(()=>allSixTrainSupportEligibility(row.tokens,g,wrong,minimum,invalidNames),/All six/);
+ const s=Object.fromEntries(names.map(n=>[n,support()]));
+ const invalid={...row,flightDate:'2024-02-30'};
+ assert.throws(()=>auditAllFamilyScheduleSupport([invalid],g,s,minimum,names),/Unique scheduled/);
+ assert.throws(()=>auditFamilyDevelopmentSupport([invalid],weights,g,minimum,{trainPrevalence:.2}),/unique labeled/);
 });

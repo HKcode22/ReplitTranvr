@@ -5,6 +5,17 @@
 import {evaluate} from './model.mjs';
 import {parseFrozenScheduleTokens} from './schedule-tokens.mjs';
 const KEYS=['carrier','origin','dest','route'];
+const REQUIRED_FAMILIES=['cancellation','operated_15','operated_30','operated_60','operated_120','material_60'];
+function validDay(day){
+ if(typeof day!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(day))return false;
+ const d=new Date(day+'T00:00:00Z');
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===day;
+}
+function validFamilies(names){
+ return Array.isArray(names)&&names.length===REQUIRED_FAMILIES.length&&
+  new Set(names).size===names.length&&REQUIRED_FAMILIES.every(name=>names.includes(name));
+}
+const dimensionCounts=()=>Object.fromEntries(KEYS.map(key=>[key,0]));
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 function policyCheck(support,minimumSupport){
  if(!isObject(support)||!isObject(minimumSupport))throw Error('Incomplete fitted training support');
@@ -27,8 +38,7 @@ export function allSixTrainSupportEligibility(tokens,globalSupport,supportByFami
  minimumSupport,names){
  const f=parseFrozenScheduleTokens(tokens);
  policyCheck(globalSupport,minimumSupport);
- if(!Array.isArray(names)||names.length!==6||new Set(names).size!==6||
-    !isObject(supportByFamily))
+ if(!validFamilies(names)||!isObject(supportByFamily))
   throw Error('All six research target support maps required');
  const globalMissing=unsupported(f,globalSupport,minimumSupport);
  const missingByFamily={};
@@ -54,7 +64,7 @@ export function auditFamilyDevelopmentSupport(rows,weights,support,minimumSuppor
  for(const r of rows){
   if(!r||!Array.isArray(r.tokens)||(r.label!==0&&r.label!==1)||
      typeof r.identity!=='string'||!r.identity||seen.has(r.identity)||
-     typeof r.flightDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(r.flightDate))
+     !validDay(r.flightDate))
    throw Error('One unique labeled development identity/date required for support audit');
   seen.add(r.identity);totalPositives+=r.label;
   const f=parseFrozenScheduleTokens(r.tokens);
@@ -85,26 +95,40 @@ export function auditFamilyDevelopmentSupport(rows,weights,support,minimumSuppor
 export function auditAllFamilyScheduleSupport(rows,globalSupport,supportByFamily,
  minimumSupport,names){
  if(!Array.isArray(rows)||!rows.length||rows.length>400000||
-    !Array.isArray(names)||names.length!==6||new Set(names).size!==names.length||
-    !isObject(supportByFamily))
+    !validFamilies(names)||!isObject(supportByFamily))
   throw Error('Six-head bounded development schedule support census required');
  policyCheck(globalSupport,minimumSupport);
  for(const name of names)policyCheck(supportByFamily[name],minimumSupport);
  const abstentions=Object.fromEntries(names.map(n=>[n,0]));
+ const globalMissingByDimension=dimensionCounts();
+ const perHeadMissingByDimension=Object.fromEntries(names.map(n=>[n,dimensionCounts()]));
+ const anyMissingByDimension=dimensionCounts(),soleMissingDimension=dimensionCounts();
+ const dayCounts=new Map();
  let qualified=0;const seen=new Set();
  for(const r of rows){
   if(!r||!Array.isArray(r.tokens)||typeof r.identity!=='string'||!r.identity||
-    seen.has(r.identity)||typeof r.flightDate!=='string')
+    seen.has(r.identity)||!validDay(r.flightDate))
    throw Error('Unique scheduled development flight required');
   seen.add(r.identity);
   const f=parseFrozenScheduleTokens(r.tokens);
   const globalMisses=unsupported(f,globalSupport,minimumSupport);
-  let all=globalMisses.length===0;
+  const missingDimensions=new Set(globalMisses);
+  for(const key of globalMisses)globalMissingByDimension[key]++;
   for(const name of names){
    const missing=unsupported(f,supportByFamily[name],minimumSupport);
-   if(missing.length){abstentions[name]++;all=false;}
+   if(missing.length)abstentions[name]++;
+   for(const key of missing){
+    perHeadMissingByDimension[name][key]++;
+    missingDimensions.add(key);
+   }
   }
+  const all=missingDimensions.size===0;
+  for(const key of missingDimensions)anyMissingByDimension[key]++;
+  if(missingDimensions.size===1)soleMissingDimension[[...missingDimensions][0]]++;
   if(all)qualified++;
+  const day=dayCounts.get(r.flightDate)||{flightDate:r.flightDate,scheduledRows:0,qualifiedRows:0,abstainedRows:0};
+  day.scheduledRows++;if(all)day.qualifiedRows++;else day.abstainedRows++;
+  dayCounts.set(r.flightDate,day);
  }
  return {schema:'travnr-pilot-six-family-schedule-coverage-v1',
   status:'SCHEDULE_SUPPORT_ONLY_NOT_QUALIFIED_FOR_T_MINUS',
@@ -113,6 +137,14 @@ export function auditAllFamilyScheduleSupport(rows,globalSupport,supportByFamily
   sixFamilyScoreAbstentions:rows.length-qualified,
   allSixSupportQualifiedFraction:qualified/rows.length,
   perHeadTrainingSupportAbstentions:abstentions,
+  supportBottlenecks:{
+   globalMissingByDimension,perHeadMissingByDimension,anyMissingByDimension,
+   soleMissingDimension,
+   byServiceDay:[...dayCounts.values()].sort((a,b)=>a.flightDate.localeCompare(b.flightDate)),
+   countsOverlapAcrossDimensions:true,
+   soleDimensionDoesNotAuthorizeLowerSupport:true,
+   interpretation:'Counts use only frozen training support and schedule tokens. A sole dimension may fail multiple heads. No missing support threshold is relaxed.'
+  },
   noOutcomeFieldsInspected:true,protectedTestNotInspected:true,
   noCustomerPredictionProof:true,customerReady:false};
 }
