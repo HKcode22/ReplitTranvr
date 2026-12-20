@@ -92,9 +92,12 @@ test('wrong envelope schema and a preexisting permissive journal fail closed',()
 test('two-hour as-captured window obeys 120m +/-15m and never asserts a source-issued forecast',()=>{
  const flight=input('2026-12-20T06:00:00Z');
  const at=minutes=>new Date(Date.parse('2026-12-20T06:00:00Z')-minutes*60000);
+ // At EXACTLY 105 minutes, the closed +/-15m windows touch: both
+ // 120m and 90m are merely candidate labels, not interchangeable forecasts.
  for(const minutes of [105,120,135]){
   const r=prospectiveObservation(flight,at(minutes));
-  assert.deepEqual(r.horizonWindowCandidates,['T_MINUS_2']);
+  assert.deepEqual(r.horizonWindowCandidates,
+   minutes===105?['T_MINUS_2','T_MINUS_90']:['T_MINUS_2']);
   assert.equal(r.qualifiedTMinusForecast,false);
   assert.equal(r.sourceIssueProven,false);
   assert.equal(r.sourceReceiptProven,false);
