@@ -12,6 +12,8 @@ on:
       - 'scripts/test_schedule_bank_features.py'
       - 'scripts/schedule_network_features.py'
       - 'scripts/test_schedule_network_features.py'
+      - 'scripts/schedule_holiday_features.py'
+      - 'scripts/test_schedule_holiday_features.py'
 permissions:
   contents: read
   actions: read
@@ -37,7 +39,8 @@ jobs:
           node --check scripts/export-expanded-priority.mjs
           node --test tests/expanded-priority.test.mjs
           python -m pip install -r scripts/requirements-research.txt
-          python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py scripts/schedule_network_features.py
+          python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py scripts/schedule_network_features.py scripts/schedule_holiday_features.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_holiday_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
       - uses: actions/download-artifact@v4
@@ -77,6 +80,10 @@ jobs:
            assert v['networkTrainOnlyRows']==r['expandedTrainRows']
            assert v['expandedNetworkRaw']['rows']==v['oldRaw']['rows']
            assert v['networkMinusBankRawPairedDate']['dateBlocks']>=80
+           assert len(v['holidayFeatureColumns'])==11 and v['holidayFeaturesLabelIndependent']
+           assert v['expandedHolidayRaw']['rows']==v['oldRaw']['rows']
+           assert len(v['holidayMinusNetworkRawPairedDate']['interval95'])==2
+           assert len(v['holidayTrainOnlyTopFifteenModelImportance'])==15
            assert len(v['bankMinusExpandedRawPairedDate']['interval95'])==2
            assert v['pairedDateUncertainty']['dateBlocks']>=80
            assert len(v['reviewBudget']['rates'])==3
@@ -84,6 +91,7 @@ jobs:
              'expanded',v['expandedRaw']['brier'],
              'bank',v['expandedBankRaw']['brier'],
              'network',v['expandedNetworkRaw']['brier'],
+             'holiday',v['expandedHolidayRaw']['brier'],
              'calibrated',v['expandedJanMarCalibrated']['brier'])
           print('PILOT_EXPANDED_SCIENCE_GATE_PASS_NO_CUSTOMER_PROMOTION')
           PY

@@ -13,6 +13,7 @@ from compare_family_catboost import metrics,calibrate,paired_day_ci
 from review_budget import evaluate_review_budget
 from schedule_bank_features import train_only_schedule_bank
 from schedule_network_features import train_only_schedule_network
+from schedule_holiday_features import lookup as public_holiday_features
 
 EXTRA=('2024-09','2024-10','2024-11','2024-12')
 MONTHS=sorted([*OLD_MONTHS,*EXTRA])
@@ -71,6 +72,7 @@ def evaluate(cohort,prior,out):
  frame=df.loc[df.split!='history'].reset_index(drop=True)
  bank=train_only_schedule_bank(frame.loc[frame.split=='train',['date',*FIELDS]],frame[['date',*FIELDS]])
  network=train_only_schedule_network(frame.loc[frame.split=='train',['date',*FIELDS]],frame[['date',*FIELDS]])
+ holidays=public_holiday_features(frame[['date',*FIELDS]])
  result={'status':'PILOT_EXPANDED_2024_TRAIN_SEASON_MATCHED_RESEARCH_NO_PROMOTION',
   'originalRun':50572726947,'originalCodeSha':ORIGINAL,
   'newCodeSha':os.environ['GITHUB_SHA'],'source':manifest,
@@ -154,6 +156,27 @@ def evaluate(cohort,prior,out):
   require(loaded.feature_names_==list(network_columns.columns) and
     np.allclose(netraw,loaded.predict_proba(network_columns.loc[m['comparison']])[:,1],
      rtol=0,atol=1e-10),'network CBM immutable scoring parity failed')
+  # Entirely public, advance-known USA calendar. No outcome, operating
+  # assignment, revised forecast or retained future flight membership.
+  holiday_columns=pd.concat([network_columns,holidays],axis=1)
+  holidaymodel=CatBoostClassifier(iterations=300,depth=6,learning_rate=.06,
+   l2_leaf_reg=8,loss_function='Logloss',thread_count=2,random_seed=20261219,
+   verbose=False,allow_writing_files=False)
+  holidaymodel.fit(holiday_columns.loc[m['train']],y['train'],cat_features=list(FIELDS))
+  holidayraw=holidaymodel.predict_proba(holiday_columns.loc[m['comparison']])[:,1]
+  holidaycal=holidaymodel.predict_proba(holiday_columns.loc[m['calibration']])[:,1]
+  holidayadjusted,holidayshift=calibrate(holidaycal,y['calibration'],holidayraw)
+  holidaypath=out/(head+'-expanded-holiday.cbm')
+  holidaymodel.save_model(str(holidaypath))
+  hreload=CatBoostClassifier();hreload.load_model(str(holidaypath))
+  require(hreload.feature_names_==list(holiday_columns.columns) and
+    np.allclose(holidayraw,hreload.predict_proba(holiday_columns.loc[m['comparison']])[:,1],
+     rtol=0,atol=1e-10),'holiday model immutable scoring readback failed')
+  importances=holidaymodel.get_feature_importance()
+  importance=sorted(
+   [{'feature':str(k),'predictionFitImportance':float(v)}
+    for k,v in zip(holiday_columns.columns,importances)],
+   key=lambda x:(-x['predictionFitImportance'],x['feature']))[:15]
   newpath=out/(head+'-expanded-frozen-history.cbm')
   model.save_model(str(newpath))
   other=CatBoostClassifier();other.load_model(str(newpath))
@@ -165,7 +188,8 @@ def evaluate(cohort,prior,out):
   reviews=evaluate_review_budget(dev_dates,y['comparison'],
    {'original_raw':oldraw,'expanded_raw':newraw,
     'original_intercept':oldcal,'expanded_intercept':newadjusted,
-    'expanded_bank_raw':bankraw,'expanded_network_raw':netraw})
+    'expanded_bank_raw':bankraw,'expanded_network_raw':netraw,
+    'expanded_holiday_raw':holidayraw})
   result['heads'][head]={'trainRows':len(y['train']),
    'trainEvents':int(y['train'].sum()),'calibrationRows':len(y['calibration']),
    'calibrationEvents':int(y['calibration'].sum()),
@@ -174,6 +198,16 @@ def evaluate(cohort,prior,out):
    'expandedCbmsSha256':sha(newpath),
    'bankModelSha256':sha(bankpath),
    'networkModelSha256':sha(netpath),
+   'holidayModelSha256':sha(holidaypath),
+   'holidayFeatureColumns':list(holidays.columns),
+   'holidayFeaturesLabelIndependent':True,
+   'expandedHolidayRaw':metrics(y['comparison'],holidayraw),
+   'expandedHolidayJanMarCalibrated':metrics(y['comparison'],holidayadjusted),
+   'expandedHolidayIntercept':holidayshift,
+   'holidayMinusNetworkRawBrier':metrics(y['comparison'],holidayraw)['brier']-
+       metrics(y['comparison'],netraw)['brier'],
+   'holidayMinusNetworkRawPairedDate':paired_day_ci(dev_dates,y['comparison'],netraw,holidayraw),
+   'holidayTrainOnlyTopFifteenModelImportance':importance,
    'networkTrainOnlyRows':int(frame.split.eq('train').sum()),
    'networkFeatureColumns':list(network.columns),
    'networkReadsOutcomeLabels':False,
@@ -210,6 +244,7 @@ def evaluate(cohort,prior,out):
    'originalAUC':before['rocAuc'],'expandedAUC':after['rocAuc'],
    'bankBrier':result['heads'][head]['expandedBankRaw']['brier'],
    'networkBrier':result['heads'][head]['expandedNetworkRaw']['brier'],
+   'holidayBrier':result['heads'][head]['expandedHolidayRaw']['brier'],
    'comparisonRows':len(y['comparison']),
    'pairedInterval':result['heads'][head]['pairedDateUncertainty']['interval95'],
    'customerReady':False}),flush=True)
