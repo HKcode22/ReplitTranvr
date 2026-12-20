@@ -219,7 +219,7 @@ jobs:
           overlay_tree="$(git -C .uv022-main rev-parse 'HEAD^{tree}')"
           test "$overlay_tree" = "$(git -C .uv022-main write-tree)"
           printf 'COMPLETE_MAIN_OVERLAY_TREE %s\n' "$overlay_tree"
-          printf 'UV022 complete-main offline overlay tree: \`%s\`\n' "$overlay_tree" >> "$GITHUB_STEP_SUMMARY"
+          printf 'UV022 complete-main offline overlay tree: `%s`\n' "$overlay_tree" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' "${test_paths[@]}" > .uv022-main-test-paths
           echo "COMPLETE_MAIN_ADDITIVE_OVERLAY_CREATED_NO_DEPLOYMENT"
       - name: Install existing application dependency lock
