@@ -15,6 +15,7 @@ on:
       - 'server/ml/monthly-benchmark.mjs'
       - 'server/ml/operated-quantiles.mjs'
       - 'server/ml/support-coverage.mjs'
+      - 'server/ml/advisor-capacity.mjs'
       - 'server/ml/quantile-regression.mjs'
       - 'scripts/train-family-research.mjs'
 permissions:
@@ -39,6 +40,7 @@ jobs:
           node --check server/ml/monthly-benchmark.mjs
           node --check server/ml/operated-quantiles.mjs
           node --check server/ml/support-coverage.mjs
+          node --check server/ml/advisor-capacity.mjs
           node --check server/ml/quantile-regression.mjs
           node --check scripts/score-family-research.mjs
       - name: Download FOUR official BTS months only — no API key or full 34-month rerun
@@ -147,6 +149,31 @@ jobs:
                 x.materialEvents!==r.directMaterialDailyReviewBudget.materialEvents||
                 x.promotionAllowed!==false))process.exit(3);
             console.log("REAL_BTS_5_10_20_MATCHED_DAILY_BUDGET_BENCHMARK_PASS");
+            const a=r.supportConstrainedAdvisorCapacity;
+            if(a?.schema!=="travnr-pilot-support-constrained-review-capacity-v1"||
+               a.scheduledDevelopmentRows!==r.cohort.comparison||
+               a.supportQualifiedScheduledRows!==r.fullSixScheduleCoverage.allSixSupportQualifiedRows||
+               a.supportQualifiedScheduledRows+a.supportAbstainedScheduledRows!==a.scheduledDevelopmentRows||
+               a.observedOutcomeRows+a.unknownOutcomeRows!==a.scheduledDevelopmentRows||
+               a.byDailyCapacity.length!==3||a.customerReady!==false||
+               a.holdoutEvaluated!==false||a.supportDeterminedFromFrozenTrainOnlyMaps!==true||
+               a.unknownNotAssumedOnTime!==true||
+               a.byDailyCapacity.some(x=>
+                ![0.05,0.1,0.2].includes(x.budgetFraction)||
+                x.model.knownMaterialEventsInFullCohort!==a.knownMaterialEvents||
+                x.trainOnlySmoothedRate.knownMaterialEventsInFullCohort!==a.knownMaterialEvents||
+                x.model.eventsCaptured>a.knownMaterialEvents||
+                x.trainOnlySmoothedRate.eventsCaptured>a.knownMaterialEvents||
+                x.nominalReviewerSlots!==x.reviewedPerCandidate+x.unusedCapacityFromSupportAbstentions||
+                !x.candidateSetIdentical||x.promotionAllowed!==false))
+             process.exit(8);
+            console.log("REAL_BTS_SUPPORT_CONSTRAINED_ADVISOR_CAPACITY "+JSON.stringify({
+             total:a.scheduledDevelopmentRows,eligible:a.supportQualifiedScheduledRows,
+             abstained:a.supportAbstainedScheduledRows,missedSupportEvents:a.supportAbstainedKnownEvents,
+             daily:a.byDailyCapacity.map(x=>({f:x.budgetFraction,slots:x.nominalReviewerSlots,
+              reviews:x.reviewedPerCandidate,model:x.model.eventsCaptured,
+              trainOnlyRate:x.trainOnlySmoothedRate.eventsCaptured,
+              unused:x.unusedCapacityFromSupportAbstentions}))}));
             console.log("REAL_BTS_FAMILY_RESEARCH_TRAINED_NO_LIVE_PROMOTION");
           '
       - name: Verify executable fitted research model scoring with synthetic anonymous schedule

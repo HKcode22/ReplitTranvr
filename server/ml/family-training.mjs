@@ -11,6 +11,7 @@ import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS} from './schedule-tokens.
 import {matchedMonthlyDevelopmentBaselines} from './monthly-benchmark.mjs';
 import {fitTrainOnlyOperatedQuantiles,evaluateTrainOnlyOperatedQuantiles,scoreTrainOnlyOperatedQuantiles} from './operated-quantiles.mjs';
 import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport} from './support-coverage.mjs';
+import {auditSupportConstrainedAdvisorCapacity} from './advisor-capacity.mjs';
 import {fitOperatedQuantileRegression,evaluateOperatedQuantileRegression} from './quantile-regression.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
@@ -145,6 +146,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
    throw Error('Independent train/calibration cohorts too small');
  }
  const fitted={},metrics={},excluded={},supportByFamily={};
+ let materialTrainOnlyRateModel=null;
  for(const name of FAMILY_NAMES){
   const eligible={};
   for(const part of calibrationStart!==null?['train','calibration','validation']:['train','validation']){
@@ -170,6 +172,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   if(cal)weights[0]+=cal.interceptShift;
   fitted[name]={weights};
   const rateModel=fitTrainOnlyScheduleRates(eligible.train);
+  if(name==='material_60')materialTrainOnlyRateModel=rateModel;
   const trainOnlySmoothed=evaluateTrainOnlyScheduleRates(rateModel,eligible.validation);
   const metric=reportTarget(eligible.train,eligible.validation,weights,{featureVariant});
   const prior=metric.trainPositives/metric.trainedOn;
@@ -207,6 +210,15 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   return y===null?[]:[{tokens:row.tokens,flightDate:row.flightDate,identity:row.identity,label:y}];
  });
  const reviewed=dailyReview(directDev,fitted.material_60.weights,{featureVariant});
+ const supportConstrainedAdvisorCapacity=auditSupportConstrainedAdvisorCapacity(
+  parts.validation.map(r=>({tokens:r.tokens,identity:r.identity,
+    flightDate:r.flightDate,label:familyLabel(r,'material_60')})),{
+   weights:fitted.material_60.weights,rateModel:materialTrainOnlyRateModel,
+   globalSupport:countSupport(parts.train),supportByFamily,
+   minimumSupport:MIN_SUPPORT,familyNames:FAMILY_NAMES,featureVariant});
+ if(supportConstrainedAdvisorCapacity.supportQualifiedScheduledRows!==
+    fullSixScheduleCoverage.allSixSupportQualifiedRows)
+  throw Error('Support-qualified advisor capacity conflicts with complete six-head schedule support');
  const model={
   schema:FAMILY_SCHEMA,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',
   task:'Six fitted heads across THREE outcome families: cancellation, conditional operated severity ≥15/30/60/120, direct material cancellation-or-operated-≥60',
@@ -231,6 +243,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   targets:metrics,excludedUnknownOrIneligible:excluded,
   fullSixScheduleCoverage,operatedDelayQuantileDevelopment,
   operatedDelayQuantileRegressionDevelopment,directMaterialDailyReviewBudget:reviewed,
+  supportConstrainedAdvisorCapacity,
   limitations:['BTS final published schedules are not archived as-of T-minus evidence',
    'No independent outcome clocks, actual physical gate-out or operating-tail proof',
    'No approval to promote or serve these newly trained heads',

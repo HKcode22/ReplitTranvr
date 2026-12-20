@@ -78,5 +78,6 @@ console.log(JSON.stringify({status:'REAL_BTS_SAMPLED_MODEL_TRAINED_DEVELOPMENT_O
    quantileRegressionFitted:true,holdoutEvaluated:false,
    asOfTMinusQualified:false,customerReady:false
  },materialBudget:report.directMaterialDailyReviewBudget,
+ supportConstrainedAdvisorCapacity:report.supportConstrainedAdvisorCapacity,
  exampleSchedule:{status:score.status},
  liveForecast:false,customerReady:false,holdoutEvaluated:false},null,2));

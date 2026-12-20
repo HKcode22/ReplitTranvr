@@ -21,6 +21,26 @@ function unsupported(f,support,minimumSupport){
   return (count??0)<minimumSupport[k];
  });
 }
+// Deployment-like eligibility is computed from frozen training support ONLY.
+// No cancellation/operated delay/POST fields can change this result.
+export function allSixTrainSupportEligibility(tokens,globalSupport,supportByFamily,
+ minimumSupport,names){
+ const f=parseFrozenScheduleTokens(tokens);
+ policyCheck(globalSupport,minimumSupport);
+ if(!Array.isArray(names)||names.length!==6||new Set(names).size!==6||
+    !isObject(supportByFamily))
+  throw Error('All six research target support maps required');
+ const globalMissing=unsupported(f,globalSupport,minimumSupport);
+ const missingByFamily={};
+ for(const name of names){
+  policyCheck(supportByFamily[name],minimumSupport);
+  const absent=unsupported(f,supportByFamily[name],minimumSupport);
+  if(absent.length)missingByFamily[name]=absent;
+ }
+ return {eligible:globalMissing.length===0&&Object.keys(missingByFamily).length===0,
+  globalMissing,missingByFamily,sourceIssuedAtQualified:false,
+  outcomeNotInspected:true,customerReady:false};
+}
 export function auditFamilyDevelopmentSupport(rows,weights,support,minimumSupport,{
  featureVariant='BASELINE_9',trainPrevalence}={}){
  if(!Array.isArray(rows)||!rows.length||rows.length>400000||
