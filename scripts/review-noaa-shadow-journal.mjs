@@ -74,7 +74,7 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
    const station=parsed[i].icaoId??parsed[i].stationId;
    const expected=['KSTL','KBOS'].includes(station)?station:null;
    const row=p.rows[i];
-   const clock=originalClockProof(parsed[i],p.rows[i],p.product);
+   const clock=originalClockProof(parsed[i],p,p.product);
    if(row?.stationIcao!==expected||
      !sha.test(row?.originalRowSha256||'')||
      Object.entries(clock).some(([key,value])=>row[key]!==value)||
