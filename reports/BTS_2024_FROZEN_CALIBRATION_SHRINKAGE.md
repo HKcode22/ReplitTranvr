@@ -47,3 +47,22 @@ Additional deficiencies: February labels were used both for the intercept and al
 ## Engineering/evidence decision
 
 **SOURCE-BACKED HISTORICAL CALIBRATION RESEARCH VERIFIED; PRODUCTION / CUSTOMER MODEL RELEASE REFUSED.** Software engineering and original source execution succeeded. The observed 5/6 benchmark improvement is meaningful as a research lead, but not customer readiness. Preserve the frozen alpha grid and independent April / July–October seals; obtain future authorized source receipts and a truly fresh, chronological, group-aware external evaluation before any promotion request. No UV022 main data, paid acquisition or private traveler records were accessed.
+
+## Genuine service-date clustered paired uncertainty — second source-backed study
+
+[**Exact original-source CI 50579561292 PASS**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50579561292), job **156069454589**, code SHA `2b4b16a7d22648b3f993d6bab53c0c2132f99dce`, [artifact **17346548398**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50579561292/artifacts/17346548398). Its downloaded archived **model SHA `ed2a7061976a7aa15ae3f4dd659eb25a76813de676fd0b742c2ac6e09879cbbf` is identical to the earlier actual model binary**. New archived report SHA `57fce6b2e96c2d7174a90dbb2b4335f44140c9a61d0a192b1293e530249f2dd6` was recomputed and independently matched against the CI summary. The same 2,240,444 official BTS source rows, 120,000 schedule-first sample and sealed 31,001 April rows were preserved. All March descriptive intervals use **31 service-date blocks**, 320 deterministic bootstrap replicates and an identical observed population per head; they are NOT prospective or independent confirmation, and confidence bands reflect only retrospective day-resampling variability.
+
+| Head | α | Matched March rows | Candidate − original Brier, 95% date-bootstrap interval | Candidate − Jan-only constant Brier, 95% date-bootstrap interval |
+|---|---:|---:|---|---|
+| Cancellation | 1.00 | 31,917 | 0.000000 [0,0], no postprocessing | −0.000648 [−0.000869,−0.000412] |
+| Operated delay ≥15 | .75 | 31,647 | −0.002551 [−0.003195,−0.002077] | −0.004726 [−0.006130,−0.003152] |
+| Operated delay ≥30 | .75 | 31,647 | −0.001530 [−0.001960,−0.001169] | −0.000715 [−0.001691,+0.000429] **crosses 0** |
+| Operated delay ≥60 | .75 | 31,647 | −0.000600 [−0.000779,−0.000446] | **+0.000000238** [−0.000420,+0.000507] **crosses 0** |
+| Operated delay ≥120 | .50 | 31,647 | −0.000212 [−0.000292,−0.000137] | −0.000041 [−0.000117,+0.000034] **crosses 0** |
+| **Direct material cancel OR delay ≥60** | **.75** | **31,917** | **−0.001373 [−0.001769,−0.000968]** | **−0.000668 [−0.001762,+0.000442] crosses 0** |
+
+**Research interpretation (important):** Material-risk shrinkage improves paired March Brier over the unchanged previously calibrated model by an interval entirely below zero, but the comparison against its own **train-only prevalence baseline does not** exclude zero. It is scientifically incorrect to declare dominance over the simple constant, generalization, a new ranking advantage, or a production-ready calibration. Cancellation has α=1 so no postprocessing; all other α>0 preserve each head's score order and therefore do **not** improve advisor-review capture. The exposed March month was inspected in earlier experiments; date bootstrap does not reverse that selection history or remedy double-use of February labels for intercept and alpha.
+
+### Engineering closure and explicit external non-closure
+
+The date-bootstrap reporting code, numerical regression, full source acquisition/fit and original-binary/extended-report hash readback are **VERIFIED**; this concludes the scoped I095/T090 engineering. The original `familyResearchAdmission` remains at 2/6, the separate frozen candidate has only 5/6 point Brier heads above constant, and the direct material baseline uncertainty crosses zero. Independent fresh, qualified T-minus receipts, operating leg identity and materially better authorized advisor workflow are still absent. **No model release.**

@@ -70,3 +70,8 @@ Source-backed [50482298739](https://github.com/HKcode22/ReplitTranvr/actions/run
 ## Six frozen heads: February-fitted shrinkage without March leakage (December 20, 2026)
 
 [Actual four-month source run 50578842727 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50578842727), artifact 17346847525, exact model hash unchanged, fitted postprocessor fields in `family-report.json` (not public model scorer). All six training-head denominators source-verified; frozen Feb grid [0,.25,.5,.75,1], material alpha .75. March material Brier .074250→.072877 versus own train constant .073544; conditional operated >=60 misses constant by 0.000000238, so 5/6 not all-six pass, reviewer rank unchanged, release refused. Subsequent enhanced leakage regression [50579159396 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50579159396). [Complete artifact identities and per-head measured data](../reports/BTS_2024_FROZEN_CALIBRATION_SHRINKAGE.md).
+
+
+### 31-day paired evidence, original weights unchanged
+
+[Official four-month source 50579561292 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50579561292) at `2b4b16a7d22648b3f993d6bab53c0c2132f99dce` reproduced identical original weights, computed per-head 320 replicate, 31-service-date-block paired Brier CI. Direct material candidate versus original Brier difference −0.001373 [−0.001769,−0.000968], but candidate versus Jan-only train constant −0.000668 [−0.001762,+0.000442] **crosses zero**. Report SHA `57fce6b2e96c2d7174a90dbb2b4335f44140c9a61d0a192b1293e530249f2dd6`. This is descriptive exposed March uncertainty and no change to registered public scorer. [Complete six-head evidence](../reports/BTS_2024_FROZEN_CALIBRATION_SHRINKAGE.md).

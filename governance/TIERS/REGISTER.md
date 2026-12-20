@@ -228,7 +228,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I094 | VERIFIED | Preserved independent source-log readback of frozen Jan–Feb 2026 weather+history risk blend, March descriptive and Apr–Jun matched Brier/logloss/AUC/AP and advisor capacity: report BTS_2026_FROZEN_WEATHER_HISTORY_BLEND.md, CI 50577310250 PASS; no live model promotion. | T089 C003 C005 F009 |
 
-| I095 | IN_PROGRESS | Extend already-verified February-only six-head shrinkage with fixed-seed, matched March flight-date-clustered Brier intervals versus unshrunken and January-constant references. Source run will determine if the modest material gain is statistically distinguishable; no model refit or altered acceptance. | T090 I093 C003 |
+| I095 | VERIFIED | Genuine official BTS 50579561292 PASS on SHA 2b4b16a7: 320-replicate 31-date matched intervals for all six heads, unchanged original model SHA, source and report hashes independently read back. Material shrinkage-vs-original difference excludes zero but vs Jan constant includes zero; no ranking/customer release. | T090 I093 C003 |
 
 ## Tier T
 
@@ -382,7 +382,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T089 | VERIFIED | Actual prior source job 50577310250 completed successfully; 38,725 matched Apr–Jun 2026 known-outcome rows, selected blend Brier .088878 vs weather .089204, 91-day Brier interval crosses zero and 10%-budget capture trails combined ranker by six events. Not an independent future test. | I094 C003 C005 |
 
-| T090 | IN_PROGRESS | CI 50579411525 FAIL: test-only 6e-17 reverse-row rounding; repaired in 84dbe15, but CI 50579478638 exposed malformed progress checkpoint heading (now repaired). Source run 50579411676 also failed cheap preflight before BTS download. Newly triggered workflow logs will print all six date-clustered paired Brier intervals; no research result claimed until genuine source job PASS. | I095 T088 C003 |
+| T090 | VERIFIED | Failed jobs 50579411525 (6e-17 numeric test), 50579478638 (checkpoint headings) and 50579411676 (preflight test) repaired. 50579561322 exact code-head offline PASS and 50579561292 real BTS source PASS: 31-service-date, 320-resample date-block paired intervals 6/6 heads recorded, report/model SHA verified; no prospective admission. | I095 T088 C003 |
 
 ## Tier C
 
