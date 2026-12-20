@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-large-recalibration.yml'
       - 'scripts/export-large-recalibration.mjs'
       - 'scripts/recalibrate_large_fits.py'
+      - 'scripts/early_calibration_selection.py'
+      - 'scripts/test_early_calibration_selection.py'
       - 'tests/large-recalibration.test.mjs'
 permissions:
   contents: read
@@ -31,8 +33,9 @@ jobs:
           git diff --quiet 15776940159adfbd49e8b3b8c7e70b18c58ec111 HEAD -- server/ml/model.mjs server/ml/family-training.mjs server/ml/schedule-tokens.mjs scripts/export-large-priority.mjs scripts/compare_large_priority.py
           node --test tests/large-recalibration.test.mjs
           python -m pip install -r scripts/requirements-research.txt
-          python -m py_compile scripts/recalibrate_large_fits.py
+          python -m py_compile scripts/recalibrate_large_fits.py scripts/early_calibration_selection.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_priority_calibration.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_early_calibration_selection.py -v
       - uses: actions/download-artifact@v4
         with:
           run-id: 50572726947
@@ -45,8 +48,28 @@ jobs:
           python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
       - name: Reconstruct source-matched evaluation with no fit/holdout data
         run: node --max-old-space-size=4096 scripts/export-large-recalibration.mjs large-recal-cohort pilot-data prior-large/report.json
-      - name: Reload original four CatBoost models; compare fit-only recalibration
+      - name: Reload original four CatBoost models; compare early month-based calibration
         run: python scripts/recalibrate_large_fits.py large-recal-cohort prior-large large-recal-results
+      - name: Preserve March-preselected calibration alongside original raw and Jan-March versions
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          x=json.loads(Path('large-recal-results/report.json').read_text())
+          for name,head in x['heads'].items():
+           for model,entry in head['models'].items():
+            c=entry['janFebFitMarchSelectNoAprilJuneModelChoice']
+            assert c['status']=='RESEARCH_ONLY_JANFEB_CALIBRATION_MARCH_METHOD_SELECTION'
+            assert c['selectedWithoutAprJuneOutcomes'] and not c['customerReady']
+            assert c['marchSelectionRows']>100 and c['janFebFitRows']>100
+            assert c['methodSelectedByMarchBrier'] in c['methodList']
+            assert c['aprilJuneSelectedMetric']['rows']==head['developmentRows']
+            print('EARLY_FROZEN_CALIBRATION_DIAGNOSTIC',name,model,
+              c['methodSelectedByMarchBrier'],
+              'rawBrier',entry['originalRaw']['brier'],
+              'earlySelected',c['aprilJuneSelectedMetric']['brier'],
+              'janMarCalibrated',entry['originalIntercept']['brier'])
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-frozen-large-recalibration-diagnostic

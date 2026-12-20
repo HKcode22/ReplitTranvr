@@ -10,6 +10,7 @@ from catboost import CatBoostClassifier
 from compare_large_priority import rate_features,HEADS
 from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
 from priority_calibration import fit_slope,apply_slope
+from early_calibration_selection import choose_early_calibration
 PRIOR='15776940159adfbd49e8b3b8c7e70b18c58ec111'
 MONTHS=['2024-01','2024-02','2024-03','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06']
 def require(ok,msg):
@@ -56,6 +57,10 @@ def main():
             require(len(labels)==prev['knownRows'][scope] and int(labels.sum())==prev['events'][scope],
                 head+' '+scope+' original source/label readback mismatch')
         dates=frame.loc[masks['comparison'],'date'].to_numpy()
+        janfeb=masks['calibration'] & frame.date.le('2026-02-28')
+        march=masks['calibration'] & frame.date.ge('2026-03-01')
+        require(int(janfeb.sum())>=100 and int(march.sum())>=100,
+          head+' missing chronological early calibration partitions')
         out={'calibrationRows':len(caly),'calibrationEvents':int(caly.sum()),
              'developmentRows':len(devy),'developmentEvents':int(devy.sum()),
              'calibrationPrevalence':float(caly.mean()),'developmentPrevalence':float(devy.mean()),'models':{},
@@ -77,9 +82,24 @@ def main():
                 head+' '+name+' exact original raw/intercept model readback failed')
             pars=fit_slope(cal,caly);slope=apply_slope(dev,pars)
             sm=metrics(devy,slope)
+            earlier=choose_early_calibration(
+                clf.predict_proba(h.loc[janfeb,cols])[:,1],
+                frame.loc[janfeb,head].to_numpy(dtype=np.int8),
+                clf.predict_proba(h.loc[march,cols])[:,1],
+                frame.loc[march,head].to_numpy(dtype=np.int8),
+                dev)
+            selected=metrics(devy,earlier.pop('aprilJuneSelectedScores'))
+            selectedRaw=earlier.pop('aprilJuneRawScores')
+            require(abs(metrics(devy,selectedRaw)['brier']-raw['brier'])<1e-8,
+              head+' original raw prediction identity changed')
             out['models'][name]={'modelSha256':m['modelSha256'],'originalRaw':raw,
                 'originalIntercept':interceptMetrics,'slopeAndIntercept':sm,'calibrator':pars,
                 'slopeMinusOriginalBrier':sm['brier']-interceptMetrics['brier'],
+                'janFebFitMarchSelectNoAprilJuneModelChoice':{
+                  **earlier,'aprilJuneSelectedMetric':selected,
+                  'aprilJuneSelectedMinusOriginalRawBrier':selected['brier']-raw['brier'],
+                  'aprilJuneSelectedMinusJanMarInterceptBrier':selected['brier']-interceptMetrics['brier'],
+                  'aprilJuneSelectedMinusTrainConstantBrier':selected['brier']-out['trainConstant']['brier']},
                 'slopeMinusTrainingConstantBrier':sm['brier']-out['trainConstant']['brier'],
                 'pairedSlopeMinusOriginalIntercept':paired_day_ci(dates,devy,intercept,slope),
                 'noModelRefit':True,'developmentLabelsUsedToFitCalibrator':False}
