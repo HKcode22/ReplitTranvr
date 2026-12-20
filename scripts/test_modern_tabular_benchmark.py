@@ -31,6 +31,16 @@ class ModernInputTests(unittest.TestCase):
   got,q,_=self.run_input(m,r,rows)
   self.assertEqual(len(got),3);self.assertTrue(q['sourceLeakageGatePassed'])
   self.assertTrue(q['noProtectedAprilOutcomes'])
+ def test_actual_public_six_part_schedule_key_is_normalized_to_hash(self):
+  m,r,rows=self.valid()
+  date=rows[0]['date'];rows[0]['identity']=f'{date}|AA|124|STL|BOS|0630'
+  got,quality,_=self.run_input(m,r,rows)
+  self.assertEqual(len(got[0]['identity']),64)
+  self.assertNotIn('|',got[0]['identity'])
+  m,r,rows=self.valid();rows[0]['identity']=f'{date}|AA|124|XXX|BOS|0630'
+  with self.assertRaisesRegex(ValueError,'inconsistent'):self.run_input(m,r,rows)
+  m,r,rows=self.valid();rows[0]['identity']=f'{date}|AA|124|STL|BOS|2530'
+  with self.assertRaisesRegex(ValueError,'inconsistent'):self.run_input(m,r,rows)
  def test_reject_hidden_hindsight_future_unknown_bad_identity_and_split(self):
   for field,change in [('hindsight',lambda a:a[0]['fields'].update(actual_tail='N123')),
     ('protected',lambda a:a[2].update(date='2024-04-02')),

@@ -36,11 +36,32 @@ def verified_rows(cohort,baseline):
         need(s in SPLITS and type(date)==str and SPLITS[s][0]<=date<=SPLITS[s][1]
              and datetime.date.fromisoformat(date).isoformat()==date,
              'Invalid chronological split or protected service date')
+        # The frozen JS export uses an ephemeral six-field *public flight*
+        # schedule key, while some old fixtures use an already hashed key.
+        # Check its exact schedule-field consistency, hash it immediately in
+        # memory, and never emit raw flight numbers in our trained artifacts.
         identity=r['identity']
-        need(type(identity)==str and len(identity)==64 and all(c in '0123456789abcdef' for c in identity)
-             and identity not in seen,'Duplicate or non-anonymous source identity')
-        seen.add(identity)
         x=r['fields'];lab=r['labels']
+        raw_schedule_key=(type(identity)==str and '|' in identity)
+        if raw_schedule_key:
+            parts=identity.split('|')
+            key_valid=(len(parts)==6 and parts[0]==date and
+                parts[1]==x.get('carrier') and parts[3]==x.get('origin') and
+                parts[4]==x.get('dest') and
+                parts[2].isdigit() and 1<=len(parts[2])<=5 and
+                len(parts[5])==4 and parts[5].isdigit() and
+                0<=int(parts[5][:2])<24 and 0<=int(parts[5][2:])<60 and
+                int(parts[5][:2])==int(x.get('hour','-1')))
+            need(key_valid,'Raw public schedule key inconsistent with source feature')
+            anonymous=hashlib.sha256(identity.encode()).hexdigest()
+        else:
+            need(type(identity)==str and len(identity)==64 and
+                all(c in '0123456789abcdef' for c in identity),
+                'Invalid anonymous or source schedule identity')
+            anonymous=identity
+        need(anonymous not in seen,'Duplicate public flight schedule identity')
+        seen.add(anonymous)
+        r['identity']=anonymous
         need(type(x)==dict and set(x)==set(FIELDS)
              and all(type(v)==str and 0<len(v)<=150 for v in x.values())
              and x['route']==x['origin']+'-'+x['dest']

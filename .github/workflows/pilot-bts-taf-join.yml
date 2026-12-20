@@ -1,0 +1,66 @@
+name: Pilot — actual public BTS schedule and historical TAF cutoffs
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-bts-taf-join.yml'
+      - 'scripts/export-taf-bts-schedules.mjs'
+      - 'scripts/bts_taf_join.py'
+      - 'scripts/test_bts_taf_join.py'
+      - 'scripts/iem_taf_asof_candidates.py'
+permissions:
+  contents: read
+jobs:
+  actual-source-proxies:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Source-free privacy and as-of eligibility regression
+        run: |
+          node --check scripts/export-taf-bts-schedules.mjs
+          python -m py_compile scripts/bts_taf_join.py scripts/iem_taf_asof_candidates.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_taf_join.py -v
+          npm test
+      - name: Download only official original April 2026 BTS schedule month
+        run: python scripts/download_bts.py --year 2026 --months 4 --out pilot-data
+      - name: Read one bounded actual IEM historical original TAF response
+        run: python scripts/probe_iem_taf_archive.py --out taf-originals
+      - name: Export anonymized schedule side without any BTS outcome
+        run: node --max-old-space-size=6144 scripts/export-taf-bts-schedules.mjs pilot-data/bts_2026_04.csv private-schedule-proxies
+      - name: Audit same 2026 public flights against archived four-horizon TAF issued-source proxies
+        run: |
+          mkdir -p aggregate
+          python scripts/bts_taf_join.py \
+            --schedules private-schedule-proxies/schedule-proxies.jsonl \
+            --manifest private-schedule-proxies/schedule-proxy-manifest.json \
+            --taf taf-originals/source.csv \
+            --out aggregate/report.json
+      - name: Source/denominator/privacy/promotion checks
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('aggregate/report.json'))
+          assert r['status']=='RETROSPECTIVE_FINAL_BTS_SCHEDULE_ARCHIVED_TAF_MATCH_NO_CUSTOMER_MODEL'
+          assert r['scheduleSampleRows']>=10
+          assert set(r['horizons'])=={'1440','360','120','90'}
+          assert all(sum(v.values())==r['scheduleSampleRows'] for v in r['horizons'].values())
+          assert not r['materialOutcomesInspected'] and not r['customerReady'] and not r['holdoutEvaluated']
+          assert not r['scheduleIssueClockProven'] and not r['originalSourceReceiptProven']
+          print('ACTUAL_PUBLIC_BTS_TAF_ISSUE_PROXY_COVERAGE_NO_MODEL_RELEASE')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-real-bts-taf-aggregate-coverage
+          path: aggregate/report.json
+          retention-days: 30
+          if-no-files-found: error

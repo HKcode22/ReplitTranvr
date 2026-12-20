@@ -724,6 +724,46 @@
       "how": "Exact initiating pilot commit and GitHub job logs",
       "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632752198,
+      "stage": "taf_36_archive_proxy_success",
+      "what": "Actual IEM TAF original 36 scenario horizon source proof passed",
+      "sha": "9cf0df77e26d127981428e1bc753470e3c7c2743",
+      "conclusion": "success",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632752221,
+      "stage": "taf_36_source_free_success",
+      "what": "Exact-head original source and time-path offline regression passed",
+      "sha": "9cf0df77e26d127981428e1bc753470e3c7c2743",
+      "conclusion": "success",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632752187,
+      "stage": "taf_36_evidence_success",
+      "what": "Exact-head immutable evidence and checkpoints passed",
+      "sha": "9cf0df77e26d127981428e1bc753470e3c7c2743",
+      "conclusion": "success",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632420056,
+      "stage": "modern_tabular_prefit_failure",
+      "what": "Modern CPU model workflow stopped before fit on public BTS schedule-key contract mismatch",
+      "sha": "8d13a75b3d5bd4dde1f21f047fcb305e7489660b",
+      "conclusion": "failure",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }
