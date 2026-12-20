@@ -206,7 +206,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I083 | IN_PROGRESS | Seasonal matched static/weather conditional numerical delay CatBoost mean and quantile models, calibration-only interval widening, exact artifact reload and matched empirical baseline. | T078 C003 C005 |
 
-| I084 | IN_PROGRESS | Independent bounded readback of actual ten-month weather training artifact, SHA-256 model files, paired Brier, matched calibration denominators and fixed-review accounting. No rerun or promotion. | T079 C003 C005 |
+| I084 | VERIFIED | Independent bounded readback of actual ten-month weather training artifact, SHA-256 model files, paired Brier, matched calibration denominators and fixed-review accounting. 50576218981 PASS, model SHA/readback artifact 17346030437; no rerun or promotion. | T079 C003 C005 |
+
+| I085 | IN_PROGRESS | Independently reconcile fixed Apr/May/Jun monthly event counts and weighted Brier/log loss against aggregate fitted weather metrics. | T080 C003 C005 |
 
 ## Tier T
 
@@ -338,7 +340,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T078 | IN_PROGRESS | Known-operated outcome eligibility, negative/zero minutes, RMSE/MAE/pinball/coverage, calibration order statistic and paired day comparison tests; real source eight-model CI pending. | I083 C003 C005 |
 
-| T079 | IN_PROGRESS | Four standalone negative scientific-integrity tests and actual prior 50574096702 model/readback CI; source and future receipt remain unqualified. | I084 C003 C005 |
+| T079 | VERIFIED | Four standalone negative scientific-integrity tests and actual prior 50574096702 model/readback CI; 50576218981 PASS; source and future receipt remain unqualified. | I084 C003 C005 |
+
+| T080 | IN_PROGRESS | Negative tests reject missing months, conflicting event rows and weighted metric inconsistencies; real prior model artifact readback pending. | I085 C003 C005 |
 
 ## Tier C
 

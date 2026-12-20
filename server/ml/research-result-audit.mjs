@@ -55,6 +55,36 @@ function reviewAudit(review,n,e,names){
  }
  return output;
 }
+function monthAudit(byMonth,cohort,n,e,names,overall){
+ need(byMonth&&typeof byMonth==='object'&&!Array.isArray(byMonth),'monthly evidence missing');
+ const months=Object.keys(byMonth).sort();
+ const expected=cohort.variant==='seasonal_trends'?['2026-04','2026-05','2026-06']:['2026-04'];
+ need(months.join(',')===expected.join(','),'wrong or missing development month');
+ let rowsTotal=0,eventsTotal=0;
+ const sums=Object.fromEntries(names.map(k=>[k,{brier:0,logLoss:0}]));
+ const output={};
+ for(const month of months){
+  const record=byMonth[month]||{};
+  need(Object.keys(record).sort().join(',')===[...names].sort().join(','),'month candidate keys disagree');
+  const rows=record.constant?.rows,events=record.constant?.positives;
+  need(Number.isInteger(rows)&&Number.isInteger(events),'month denominator missing');
+  rowsTotal+=rows;eventsTotal+=events;
+  const metrics={};
+  for(const name of names){
+   metrics[name]=checkHistoricalMetric(record[name],rows,events,month+' '+name);
+   sums[name].brier+=rows*metrics[name].brier;
+   sums[name].logLoss+=rows*metrics[name].logLoss;
+  }
+  output[month]={rows,events,weatherMinusStaticBrier:metrics.weather_proxy.brier-metrics.static.brier,
+   weatherAuc:metrics.weather_proxy.rocAuc,staticAuc:metrics.static.rocAuc};
+ }
+ need(rowsTotal===n&&eventsTotal===e,'monthly totals differ from aggregate');
+ for(const name of names)need(near(sums[name].brier/n,overall[name].brier,2e-8)&&
+  near(sums[name].logLoss/n,overall[name].logLoss,2e-8),name+' weighted monthly loss mismatch');
+ return {byMonth:output,weatherLowerBrierInEachMonth:Object.values(output).every(x=>x.weatherMinusStaticBrier<0),
+  independentHoldout:false};
+}
+
 export function auditWeatherResearchReport(r){
  need(r?.status==='HISTORICAL_PRE_CUTOFF_OBSERVATION_PROXY_ONLY','unexpected report kind');
  for(const k of ['receiptVerified','holdoutEvaluated','customerReady','promotionAllowed'])
@@ -83,10 +113,11 @@ export function auditWeatherResearchReport(r){
   comparisons.pressureVsTrends=paired(r.pairedPressureMinusTrends,'weather_trends','weather_trends_pressure',m);
  }
  const reviews=reviewAudit(r.dailyReview,n,e,names);
+ const monthStability=monthAudit(r.byComparisonMonth,r.cohort,n,e,names,m);
  return {schema:'travnr-pilot-independent-research-readback-v1',
   status:'HISTORICAL_RESEARCH_VERIFIED_NO_CUSTOMER_RELEASE',
   sourceCodeSha:r.cohort.codeSha,developmentRows:n,events:e,candidates:m,
-  comparisons,workload:reviews,
+  comparisons,workload:reviews,monthStability,
   beatsOwnTrainConstant: names.filter(x=>x!=='constant'&&
    m[x].brier<m.constant.brier&&m[x].averagePrecision>m.constant.averagePrecision),
   independentProspectiveTest:false,providerReceiptQualified:false,

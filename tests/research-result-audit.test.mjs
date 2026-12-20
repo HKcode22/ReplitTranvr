@@ -9,7 +9,7 @@ const model=(brier,ap)=>({metrics:metric(brier,ap),modelSha256:h,fitSeconds:1.5,
 const paired=delta=>({status:'PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE',
  noPromotion:true,notProspective:true,dateBlocks:30,replicates:320,
  interval95:[delta-.005,delta+.005],catboostMinusNodeBrierPoint:delta});
-const sample=()=>({status:'HISTORICAL_PRE_CUTOFF_OBSERVATION_PROXY_ONLY',
+const sampleBase=()=>({status:'HISTORICAL_PRE_CUTOFF_OBSERVATION_PROXY_ONLY',
  receiptVerified:false,holdoutEvaluated:false,customerReady:false,promotionAllowed:false,
  cohort:{holdoutExported:false,receiptVerified:false,codeSha:'b'.repeat(40)},
  source:[{sha256:h,bytes:800}],knownRows:{comparison:1000},
@@ -48,4 +48,27 @@ test('source, model and feature integrity enforced',()=>{
  const a=sample();a.source[0].sha256='invalid';assert.throws(()=>audit(a),/fingerprints/);
  const b=sample();b.comparison.static.modelSha256='invalid';
  assert.throws(()=>audit(b),/model SHA/);
+});
+
+function sample(){
+ const s=sampleBase();
+ s.cohort.variant='seasonal_trends';
+ s.byComparisonMonth=Object.fromEntries(['2026-04','2026-05','2026-06'].map((month,i)=>{
+  const rows=i===2?334:333,events=i===2?68:66;
+  return [month,Object.fromEntries(Object.entries(s.comparison).map(([name,entry])=>
+   [name,{...entry.metrics,rows,positives:events,prevalence:events/rows,
+    reliabilityBins:[{rows,predicted:.21,observed:events/rows}]}]))];
+ }));
+ return s;
+}
+test('monthly metric reconciliation and cross-month weather consistency are explicit',()=>{
+ const r=audit(sample());
+ assert.equal(Object.keys(r.monthStability.byMonth).length,3);
+ assert.equal(r.monthStability.weatherLowerBrierInEachMonth,true);
+ const x=sample();x.byComparisonMonth['2026-05'].weather_proxy.brier=.5;
+ assert.throws(()=>audit(x),/weighted monthly loss/);
+ const y=sample();delete y.byComparisonMonth['2026-05'];
+ assert.throws(()=>audit(y),/development month/);
+ const z=sample();z.byComparisonMonth['2026-06'].static.rows=333;
+ assert.throws(()=>audit(z),/matched rows/);
 });
