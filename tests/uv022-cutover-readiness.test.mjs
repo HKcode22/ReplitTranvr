@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {collectCutoverSnapshot,summarizeCutoverSnapshot} from "../scripts/uv022-cutover-readiness.mjs";
+const main="7".repeat(40),clean="a".repeat(40);
+const fixture=()=>({targetMain:{object:{sha:main}},clean:{object:{sha:clean}},
+ sourceWorkflow:{state:"disabled_manually"},postWorkflow:{state:"disabled_manually"},
+ primaryRetention:{state:"active"},
+ relayRuns:{workflow_runs:[{id:11,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"failure",created_at:"2026-12-20T10:30:00Z"},
+ {id:12,name:"TRAVNR EXTERNAL CLOCK PRIMARY_BACKSTOP",status:"completed",conclusion:"success",created_at:"2026-12-20T10:40:00Z"}]},
+ offlineRuns:{workflow_runs:[{id:20,head_sha:clean,status:"completed",conclusion:"success",created_at:"2026-12-20T10:20:00Z"}]}});
+test("paid child pause preserves independent retention, never infers GO",()=>{
+ const o=summarizeCutoverSnapshot(fixture());
+ assert.equal(o.paidChildPauseObserved,true);assert.equal(o.primaryRetentionWorkflow,"ACTIVE");
+ assert.equal(o.currentHeadOfflineCiGreen,true);assert.equal(o.protectedRoleCatalogVerified,false);
+ assert.equal(o.productionCommissioned,false);assert.equal(o.providerCalls,0);
+ assert.equal(o.inFlightOrUnknownOriginalsReconciled,false);
+ assert.deepEqual(o.latestRelayRollingRoot,{id:11,status:"completed",conclusion:"failure",createdAt:"2026-12-20T10:30:00Z"});
+ assert(o.ownerReviewActions.includes("OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER"));
+});
+test("relay backstop success does not mask failed rolling root",()=>{
+ const x=fixture();x.relayRuns.workflow_runs[1]={id:14,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"success",created_at:"2026-12-20T10:00:00Z"};
+ assert.equal(summarizeCutoverSnapshot(x).latestRelayRollingRoot.conclusion,"failure");
+ assert(summarizeCutoverSnapshot(x).ownerReviewActions.includes("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS"));
+});
+test("later rolling success still cannot certify SOURCE or PRE",()=>{
+ const x=fixture();x.relayRuns.workflow_runs.unshift({id:15,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"success",created_at:"2026-12-20T11:30:00Z"});
+ const o=summarizeCutoverSnapshot(x);
+ assert.equal(o.latestRelayRollingRoot.conclusion,"success");
+ assert.equal(o.latestRollingRootProvesSourceOrPreDelivery,false);
+ assert.equal(o.actualSourcePrePostReceiptsVerified,false);
+});
+test("enabled old paid SOURCE or disabled expiry is visible",()=>{
+ const x=fixture();x.sourceWorkflow.state="active";x.primaryRetention.state="disabled_manually";
+ const o=summarizeCutoverSnapshot(x);assert.equal(o.paidChildPauseObserved,false);
+ assert.equal(o.primaryRetentionWorkflow,"DISABLED_MANUALLY");
+ assert(o.ownerReviewActions.includes("RESTORE_EXISTING_INDEPENDENT_RETENTION_OWNER_BEFORE_NEW_COLLECTION"));
+});
+test("plan configuration never certifies SQL catalog and never leaks bytes",()=>{
+ const env={UV022_PROTECTED_ROLE_PLAN_BASE64:"SECRET_DO_NOT_OUTPUT",UV022_PROTECTED_ROLE_PLAN_SHA256:"unverified"};
+ const output=JSON.stringify(summarizeCutoverSnapshot(fixture(),env));
+ assert.equal(JSON.parse(output).rolePlanNamesConfigured,true);
+ assert.equal(JSON.parse(output).protectedRoleCatalogVerified,false);
+ assert(!output.includes("SECRET_DO_NOT_OUTPUT"));
+});
+test("unrecognized workflow states fail closed and stale CI SHA is not current-head green",()=>{
+ const x=fixture();x.primaryRetention={state:"banana"};x.sourceWorkflow={};x.clean={};
+ const o=summarizeCutoverSnapshot(x);assert.equal(o.primaryRetentionWorkflow,"UNVERIFIED");
+ assert.equal(o.paidChildPauseObserved,false);assert.equal(o.currentHeadOfflineCiGreen,false);
+});
+test("only seven allowlisted read-only GitHub endpoints are inspected",()=>{
+ const calls=[];const snap=collectCutoverSnapshot(path=>{calls.push(path);return {ok:true}});
+ assert.equal(calls.length,7);assert.equal(Object.keys(snap).length,7);
+ assert(calls.every(x=>x.startsWith("repos/HKcode22/")&&!x.includes("/dispatches")&&!x.includes("/secrets/")&&!x.includes("/rerun")));
+});
+test("malformed input or CI cannot become green",()=>{
+ assert.throws(()=>summarizeCutoverSnapshot(null),/CUTOVER_INPUT_INVALID/);
+ const x=fixture();x.offlineRuns={workflow_runs:"not array"};
+ assert.equal(summarizeCutoverSnapshot(x).currentHeadOfflineCiGreen,false);
+});

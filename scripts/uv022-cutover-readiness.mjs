@@ -1,0 +1,87 @@
+/** Read-only owner diagnostic for the existing paid-child pause and UV022 adoption.
+ * SOURCE, PRE, POST, restricted actors and retention retain their own authority.
+ * No provider, SQL, workflow dispatch, secret access or GitHub mutation. */
+import {execFileSync} from "node:child_process";
+import {readFileSync} from "node:fs";
+import {fileURLToPath} from "node:url";
+const TARGET="HKcode22/ReplitTranvr",RELAY="HKcode22/TravnrClockRelay";
+const sources=Object.freeze({
+ targetMain:`repos/${TARGET}/git/ref/heads/main`,
+ clean:`repos/${TARGET}/git/ref/heads/phase6b/uv022-clean-restart`,
+ sourceWorkflow:`repos/${TARGET}/actions/workflows/phase5-one-signed-day-source-child-dispatch.yml`,
+ postWorkflow:`repos/${TARGET}/actions/workflows/phase5-one-signed-future-post-v0083-main-manual.yml`,
+ primaryRetention:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml`,
+ relayRuns:`repos/${RELAY}/actions/workflows/external-clock.yml/runs?branch=main&per_page=25`,
+ offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=phase6b/uv022-clean-restart&per_page=10`
+});
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
+const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
+const safeState=x=>x==="active"?"ACTIVE":x==="disabled_manually"?"DISABLED_MANUALLY":x==="disabled_inactivity"?"DISABLED_INACTIVITY":"UNVERIFIED";
+const safeRun=x=>({id:Number.isSafeInteger(x?.id)&&x.id>0?x.id:null,
+ status:["completed","queued","in_progress","pending","waiting","requested"].includes(x?.status)?x.status:"unknown",
+ conclusion:["success","failure","cancelled","skipped","timed_out","neutral","action_required"].includes(x?.conclusion)?x.conclusion:null,
+ createdAt:typeof x?.created_at==="string"&&/^20\d\d-\d\d-\d\dT/.test(x.created_at)?x.created_at:null});
+const validRuns=x=>obj(x)&&Array.isArray(x.workflow_runs)&&x.workflow_runs.length<=100;
+export function summarizeCutoverSnapshot(data,env={}){
+ if(!obj(data))throw Error("CUTOVER_INPUT_INVALID");
+ const main=sha(data.targetMain?.object?.sha)?data.targetMain.object.sha:null;
+ const clean=sha(data.clean?.object?.sha)?data.clean.object.sha:null;
+ const source=safeState(data.sourceWorkflow?.state),post=safeState(data.postWorkflow?.state);
+ const retention=safeState(data.primaryRetention?.state);
+ const relayList=validRuns(data.relayRuns)?data.relayRuns.workflow_runs:[];
+ const ciList=validRuns(data.offlineRuns)?data.offlineRuns.workflow_runs:[];
+ // A successful primary backstop does not rescue a failed rolling root.
+ const rolling=relayList.filter(x=>typeof x?.name==="string"&&x.name.includes("ROLLING_ROOT"))
+  .filter(x=>typeof x.created_at==="string").sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ const relay=rolling?safeRun(rolling):null;
+ const exact=clean?ciList.find(x=>x?.head_sha===clean&&x.status==="completed"&&x.conclusion==="success"):undefined;
+ const recent=ciList.filter(x=>x.status==="completed"&&x.conclusion==="success"&&sha(x.head_sha))
+  .sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ // Presence of names is not role plan validity or installed SQL proof.
+ const configured=Boolean(env.UV022_REVIEWED_ROLE_PLAN_PATH&&env.UV022_REVIEWED_ROLE_PLAN_SHA256)||
+  Boolean(env.UV022_PROTECTED_ROLE_PLAN_BASE64&&env.UV022_PROTECTED_ROLE_PLAN_SHA256);
+ const actions=[];
+ if(source!=="DISABLED_MANUALLY"||post!=="DISABLED_MANUALLY")actions.push("CHECK_OVERLAPPING_PAID_CHILD_PAUSE_AND_IN_FLIGHT_RECONCILIATION");
+ if(retention!=="ACTIVE")actions.push("RESTORE_EXISTING_INDEPENDENT_RETENTION_OWNER_BEFORE_NEW_COLLECTION");
+ actions.push(configured?"VERIFY_EXISTING_REVIEWED_ROLE_PLAN_AND_SCOPED_SQL_CATALOG_READONLY":"OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER");
+ if(!relay||relay.conclusion!=="success")actions.push("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS");
+ if(!main||!clean)actions.push("VERIFY_GITHUB_MAIN_AND_SOURCE_PIN");
+ if(!exact)actions.push("CHECK_FULL_MAIN_RELEASE_CI_AND_ARTIFACT_FOR_REVIEWED_CODE_SHA");
+ actions.push("REVIEW_EXACT_MAIN_INTEGRATION_AUTHORITY_ROLLBACK_AND_OWNER_COMMISSIONING");
+ return Object.freeze({status:"UV022_CUTOVER_READONLY_EVIDENCE_NOT_PRODUCTION_GO",
+  targetMainSha:main,cleanBranchSha:clean,
+  legacyPaidSourceWorkflow:source,legacyPaidPostWorkflow:post,
+  paidChildPauseObserved:source==="DISABLED_MANUALLY"&&post==="DISABLED_MANUALLY",
+  inFlightOrUnknownOriginalsReconciled:false,
+  primaryRetentionWorkflow:retention,independentRetentionRequired:true,
+  latestRelayRollingRoot:relay,
+  latestSuccessfulOfflineCandidate:recent?{...safeRun(recent),headSha:recent.head_sha}:null,
+  currentHeadOfflineCiGreen:!!exact,rolePlanNamesConfigured:configured,
+  protectedRoleCatalogVerified:false,productionCommissioned:false,
+  sourceRightsBudgetStopReadbackVerified:false,retentionDbDeletionVerified:false,
+  latestRollingRootProvesSourceOrPreDelivery:false,actualSourcePrePostReceiptsVerified:false,
+  ownerReviewActions:actions,providerCalls:0,databaseWrites:0,workflowDispatches:0,workflowStateMutations:0});
+}
+function liveApi(route){
+ try{
+  const raw=execFileSync("gh",["api",route],{encoding:"utf8",timeout:15000,maxBuffer:1048576,stdio:["ignore","pipe","ignore"]});
+  return JSON.parse(raw);
+ }catch{throw Error("UV022_READONLY_GITHUB_API_UNAVAILABLE")}
+}
+export function collectCutoverSnapshot(fetcher=liveApi){
+ return Object.fromEntries(Object.entries(sources).map(([key,url])=>[key,fetcher(url)]));
+}
+function main(){
+ const [mode,path]=process.argv.slice(2);
+ if(mode==="--live"&&process.argv.length===3){
+  console.log(JSON.stringify(summarizeCutoverSnapshot(collectCutoverSnapshot(),process.env)));return;
+ }
+ if(mode==="--input"&&process.argv.length===4&&typeof path==="string"&&path){
+  const s=readFileSync(path);if(s.length>262144)throw Error("UV022_READONLY_INPUT_TOO_LARGE");
+  console.log(JSON.stringify(summarizeCutoverSnapshot(JSON.parse(s.toString("utf8")))));return;
+ }
+ throw Error("UV022_READONLY_USAGE");
+}
+if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
+ try{main()}catch(e){console.error(["UV022_READONLY_USAGE","UV022_READONLY_INPUT_TOO_LARGE","UV022_READONLY_GITHUB_API_UNAVAILABLE"].includes(e?.message)?e.message:"UV022_READONLY_REFUSED");process.exitCode=2}
+}
