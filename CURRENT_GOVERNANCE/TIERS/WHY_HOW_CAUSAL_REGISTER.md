@@ -1402,3 +1402,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W192/H192
 
 **W192 — COVERAGE GAP:** detached PRE reconstruction could wait indefinitely for an optional source reader. **H192:** reuse the bounded read-only helper and refuse exact attestation when the signed fields cannot be reread.
+
+### December 19 Pacific — W193/H193
+**W193 — REPRODUCED BY STATIC CONTROL-FLOW REVIEW:** a critical count with string or negative value could bypass downstream positive-number classification. **H193:** fail closed at the single post-mutation receipt boundary; malformed evidence becomes no-replay hold before any further tick. No production incident inferred.

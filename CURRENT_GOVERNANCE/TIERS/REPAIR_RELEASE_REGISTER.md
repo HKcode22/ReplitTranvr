@@ -1349,3 +1349,6 @@ Reuse the existing PRE proof verifier and read-only archive port. Exercise expir
 ### December 19 Pacific — I391/T388
 
 Move the existing PRE supplemental read bound to the shared PRE module and apply it to detached exact reconstruction. The existing timeout and STOP tests exercise the shared helper. No scientific approval or protected execution is asserted.
+
+### December 19 Pacific — I392/T389
+Critical worker receipt evidence type correction and bounded/continuous regression tests. No production or independently accepted science claimed. Verify four existing exact-head CI jobs.

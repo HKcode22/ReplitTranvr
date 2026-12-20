@@ -51,3 +51,22 @@ test("F048: continuous loop does not retry a hidden critical PRE failure",async(
  assert.equal(result.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
  assert.equal(result.lastResult.status,"LANE_RESULT_INVALID_NO_REPLAY");
 });
+
+test("F048: malformed critical worker evidence fails closed in bounded and continuous mode",async()=>{
+ const corrupt=[["unacknowledgedOutcomes","1"],["verifiedWithoutQueueAck",-1],["pendingExactReadback",Number.MAX_SAFE_INTEGER+1],["rosterRejected","0"],["dueCount",-1],["hardOverdue","0"],["executionAdmissionHold","true"],["deadlineEvidenceHold",1],["predeadlineUnproven",null],["deletionStopUnresolved",0]];
+ for(const [key,value] of corrupt){
+  const receipt={status:"NO_DUE_WORK",[key]:value};
+  assert.equal(snapshotWorkerReceipt(receipt).status,"LANE_RESULT_INVALID_NO_REPLAY",key);
+  let boundedCalls=0;
+  const result=await runOneWakeLanes({signal:new AbortController().signal,lanes:{PRE:{tick:async()=>{boundedCalls++;return receipt;}}}});
+  assert.equal(boundedCalls,1,key);
+  assert.equal(result.lanes.PRE.status,"LANE_RESULT_INVALID_NO_REPLAY",key);
+  assert.equal(result.status,"ONE_WAKE_RECONCILIATION_REQUIRED",key);
+  let continuousCalls=0,waits=0;
+  const ongoing=await runLaneLoop({signal:new AbortController().signal,intervalMs:100,tick:async()=>{continuousCalls++;return receipt;},wait:async()=>{waits++}});
+  assert.equal(ongoing.status,"LANE_HOLD_RECONCILIATION_REQUIRED",key);
+  assert.equal(ongoing.lastResult.status,"LANE_RESULT_INVALID_NO_REPLAY",key);
+  assert.equal(continuousCalls,1,key);assert.equal(waits,0,key);
+ }
+ assert.equal(snapshotWorkerReceipt({status:"NO_DUE_WORK",dueCount:0,unacknowledgedOutcomes:0,executionAdmissionHold:false}).status,"NO_DUE_WORK");
+});

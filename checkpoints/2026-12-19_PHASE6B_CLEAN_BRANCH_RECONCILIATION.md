@@ -369,3 +369,6 @@ The preceding exact head `6e2cfef3c52bc9bb5dd8508d5e1a77cfa38ddb13` ran in [5056
 Reuse the bounded PRE supplemental reader for detached T6 reconstruction. Exact signed fields must be reread; timeout or missing evidence cannot become an attestation. Existing shared-helper tests cover timeout, STOP and successful reads.
 
 Previous exact head `4166df57ab337e4a684b6c3a853d107b979f061e` has [run 50560931528](https://github.com/HKcode22/ReplitTranvr/actions/runs/50560931528). The successor requires exact-head CI.
+
+## December 19 Pacific — I392/T389
+Critical unacknowledged, backlog, roster and deadline/STOP/admission receipt fields now require nonnegative safe-integer counts and Boolean flags before either supervisor classifies completed work. Malformed evidence is a no-replay hold, not clean idle. No provider call, protected role, scheduler, production change, rights or independent scientific evidence follows. Exact-head CI required.

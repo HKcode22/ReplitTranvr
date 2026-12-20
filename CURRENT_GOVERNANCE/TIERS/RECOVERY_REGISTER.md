@@ -2571,3 +2571,6 @@ Bound optional PRE proof archive discovery by the existing 12-second read cap an
 ### December 19 Pacific — I391/T388
 
 Bound detached T6 supplemental readback by the same signed deadline and native custody reserve as ordinary PRE. Missing or timed-out exact signed fields keep detached attestation unverified; no substitute is generated.
+
+### December 19 Pacific — I392/T389
+Harden shared worker receipt critical count/flag types so malformed unacknowledged, roster, retained backlog or hold evidence cannot be ignored by positive-count checks. T389 exercises both one-wake and continuous supervisors and healthy zero/false. No replay or additional role/scheduler; successor exact-head CI is required.

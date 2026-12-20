@@ -32,6 +32,8 @@ const criticalWorkerEvidence=new Set([
  "outcomeAcknowledged","httpStatus",
  "selected","processed","verified","removed","issued","published","insertAttempts"
 ]);
+const criticalWorkerCounters=new Set(["dueCount","hardOverdue","foreignHardOverdue","unacknowledgedOutcomes","unverified","rejected","invalid","memberHeld","conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing","verifiedWithoutQueueAck","pendingExactReadback","pendingReadback","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays"]);
+const criticalWorkerFlags=new Set(["deadlineEvidenceHold","predeadlineUnproven","deletionStopUnresolved","executionAdmissionHold"]);
 export function snapshotWorkerReceipt(value){
  const blank=()=>Object.create(null),invalid=()=>Object.freeze(Object.assign(blank(),{
   status:"LANE_RESULT_INVALID_NO_REPLAY"}));
@@ -49,6 +51,8 @@ export function snapshotWorkerReceipt(value){
     if(key!=="unverifiedStages")return invalid();
     continue;
    }
+   if(criticalWorkerCounters.has(key)&&(!Number.isSafeInteger(d.value)||d.value<0))return invalid();
+   if(criticalWorkerFlags.has(key)&&typeof d.value!=="boolean")return invalid();
    if(["outcomes","unverifiedStages","non200HttpStatusCounts","recoveredNon200HttpStatusCounts"].includes(key)){
     const optional=key==="unverifiedStages",source=d.value;
     try{
