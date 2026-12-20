@@ -96,14 +96,19 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  // and its own error in 'lanes'; optional-only wakes still fail closed.
  const operational=hasIndependentNonEnrichmentLane(safe)?
   names.filter(n=>!optionalEnrichmentLane(n)):names;
- const results=operational.map(n=>safe[n]?.status);
+ // Optional source outcomes are still real *activity*: HTTP 204 or a
+ // properly reported optional hold is not a fully empty wake. But only
+ // independently admitted non-enrichment lanes determine whether the
+ // overall wake has a critical reconciliation failure.
+ const results=names.map(n=>safe[n]?.status);
+ const criticalResults=operational.map(n=>safe[n]?.status);
  // An incomplete primary-retention census is not a clean no-work receipt,
  // even when private retention was not requested on this wake.
  const primaryCensusUnverified=names.includes("PRIMARY_RETENTION")&&
   safe.PRIMARY_RETENTION?.status==="NO_DUE_WORK"&&
   !verifiedPrimary();
  return summary(
-  primaryCensusUnverified||results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||operational.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  primaryCensusUnverified||criticalResults.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||operational.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":
   results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
   "ONE_WAKE_EXECUTED_NO_GO",

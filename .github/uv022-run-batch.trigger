@@ -1,2 +1,2 @@
-UV022 I401/T398 W201/H201 preserve signed Phase6B original, keep owner clarification in mutable guides
-Parent 4f12953ce22ae3274651d3d4ae3ced371a4c4548; four offline jobs only.
+UV022 I401/T398 distinguish optional transport activity from critical reconciliation
+Parent 6b9059b4b42779a564449a1fc4564eefc2aae996, exact offline 4-job test; no production/paid work.
