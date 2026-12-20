@@ -440,3 +440,44 @@ jobs:
           test "$V39_PHASE6_PROCESS_ARMED:$ADB_AUTO_COLLECT" = 0:0
           test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
           node --test tests/original-lanes-pg16.test.mjs
+      - name: Package exact owner-review overlay, reconstruct tree (NONDEPLOYING)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          # Reproducible application PATCH, never an adopted release.
+          # Protected roles, rights, STOP, retention and owner GO are separate.
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
+          base=7c17d960b1188ae5ef48dc0cb3021007d9402016
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .uv022-main rev-parse HEAD^)" = "$base"
+          tree="$(git -C .uv022-main rev-parse 'HEAD^{tree}')"
+          package="$RUNNER_TEMP/uv022-owner-review-overlay"
+          mkdir -p "$package"
+          git -C .uv022-main diff --binary --no-ext-diff "$base" HEAD > "$package/uv022-complete-main.patch"
+          test -s "$package/uv022-complete-main.patch"
+          # Independently reconstruct exact overlay tree on original main.
+          proof_root="$(mktemp -d "$RUNNER_TEMP/uv022-package-proof.XXXXXX")"
+          proof="$proof_root/verify"
+          cleanup(){
+            if test -e "$proof/.git"; then git -C .uv022-main worktree remove --force "$proof" >/dev/null 2>&1 || true; fi
+            rm -rf "$proof_root"
+          }
+          trap cleanup EXIT
+          git -C .uv022-main worktree add --detach "$proof" "$base"
+          git -C "$proof" apply --check --index "$package/uv022-complete-main.patch"
+          git -C "$proof" apply --index "$package/uv022-complete-main.patch"
+          test "$(git -C "$proof" write-tree)" = "$tree"
+          printf 'schema=uv022.owner-review-patch.v1\noriginal_main_sha=%s\nclean_branch_head_sha=%s\nreconstructed_overlay_tree_sha=%s\ncommissioning=NOT_AUTHORIZED_OR_PERFORMED\nproduction_cutover=NOT_PERFORMED\npaid_collection=NOT_TRIGGERED\n' "$base" "$GITHUB_SHA" "$tree" > "$package/README.txt"
+          ( cd "$package" && sha256sum uv022-complete-main.patch > uv022-complete-main.patch.sha256 && sha256sum -c uv022-complete-main.patch.sha256 )
+          echo "UV022_REVIEW_PATCH_RECONSTRUCTED_EXACT_TREE_NO_GO $tree"
+          printf 'Exact owner-review overlay patch reconstructs Git tree: `%s`. NOT deployed, no UV021 retirement.\n' "$tree" >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload exact owner-review UV022 overlay patch (NONDEPLOYING)
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: uv022-owner-review-overlay-${{ github.sha }}
+          path: ${{ runner.temp }}/uv022-owner-review-overlay/
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 6
