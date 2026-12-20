@@ -200,7 +200,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I080 | VERIFIED | Add outcome-blind full-source unique scheduled departure density at three airports to existing seasonal weather experiment; compare matched trend control, no actual congestion or as-of claim. Grouped training CI index; 50574960639 actual PASS, Brier mixed. | T075 C005 |
 
-| I081 | IN_PROGRESS | Compare bounded slope/intercept calibration to raw and intercept-only probabilities for material; separate matched cancellation static/combined/weighted fits on existing seasonal cohort. No development-label fit or release. | T076 C003 C005 |
+| I081 | VERIFIED | Compare bounded slope/intercept calibration to raw and intercept-only probabilities for material; separate matched cancellation static/combined/weighted fits on existing seasonal cohort. Actual seven fitted 50575244747 PASS; no development-label fit or release. | T076 C003 C005 |
 
 | I082 | IN_PROGRESS | Matched historical reference × latest weather factorial on existing seasonal cohort; separate frozen Jan–Mar 2024 aggregate support/rates, independent calibration, no protected outcomes or promotion. | T077 C003 C005 |
 
@@ -210,11 +210,13 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I085 | VERIFIED | Independently reconcile fixed Apr/May/Jun monthly event counts and weighted Brier/log loss against aggregate fitted weather metrics; real 50576340431 PASS. | T080 C003 C005 |
 
-| I086 | IN_PROGRESS | Extend existing as-of source evidence guard for airport observation with origin ICAO, observed/source/receipt clocks, 3h age and bounded weather values; no trust or rights asserted. | T081 C005 |
+| I086 | VERIFIED | Extend existing as-of source evidence guard for airport observation with origin ICAO, observed/source/receipt clocks, 3h age and bounded weather values; no trust or rights asserted; 50576433744 PASS. | T081 C005 |
 
 | I087 | IN_PROGRESS | Re-read actual 2m-model CBMs and pinned source subsets without refitting, reproduce original raw/intercept metrics, test independent calibration-only positive slope to address rare-event prevalence drift; no held-out outcomes. | T082 C003 |
 
 | I088 | IN_PROGRESS | Repair actual severity-export CI 50575883410 ReferenceError by validating complete canonical month manifest, source counts and SHA before attempting eight fitted regressors. | T083 I083 |
+
+| I089 | IN_PROGRESS | Independently re-read all seven real source-backed weather/cancellation CatBoost files, match cancellation metrics, bounded weighting, calibration scope, paired Brier and 5/10/20% reviews. | T084 C003 C005 |
 
 ## Tier T
 
@@ -340,7 +342,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T075 | VERIFIED | Source SHA, deduplication, schedule-only counts, missing member refusal and matched pressure ablation; source CI pending. | I080 C005 |
 
-| T076 | IN_PROGRESS | Verify calibrator strict inputs, minimum class support, monotonicity, overconfidence correction, bounded fit-only weights and actual seasonal material/cancellation comparison. | I081 C003 |
+| T076 | VERIFIED | Verify calibrator strict inputs, minimum class support, monotonicity, overconfidence correction, bounded fit-only weights and actual source 50575244747 PASS, unweighted combined cancellation AUC .70663, weighting worse. | I081 C003 |
 
 | T077 | IN_PROGRESS | Reference-only label and date isolation, unseen groups fallback, export SHA, four matched actual source fits and paired comparison. | I082 C003 C005 |
 
@@ -350,11 +352,13 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T080 | VERIFIED | Negative tests reject missing months, conflicting event rows and weighted metric inconsistencies; real prior 50576340431 PASS and offline 50576340490 PASS. | I085 C003 C005 |
 
-| T081 | IN_PROGRESS | Test valid observation, wrong station, post-issued, stale, missing/invalid weather, fraudulent receipts and extra fields; exact-head source audit pending. | I086 C005 |
+| T081 | VERIFIED | Test valid observation, wrong station, post-issued, stale, missing/invalid weather, fraudulent receipts and extra fields; 50576433744 exact-head offline PASS; independent source trust not proven. | I086 C005 |
 
 | T082 | IN_PROGRESS | Verify original source SHA/selection/loader parity, model file SHA and original prediction metrics before any recalibration comparison; actual source CI pending. | I087 C003 |
 
 | T083 | IN_PROGRESS | Test full ten-month manifest and fail-closed missing source, partition and SHA; exact-head regression and rerun source CI pending. | I088 T078 |
+
+| T084 | IN_PROGRESS | Negative tests reject false cancellation counts, development-label calibration, incorrect daily reviewer accounting and corrupted model SHA. Actual prior run readback pending. | I089 C003 C005 |
 
 ## Tier C
 
