@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {normalizeFlight} from '../server/ml/model.mjs';
 import {scoreFamilyResearch,FAMILY_SCHEMA,FAMILY_NAMES} from '../server/ml/family-training.mjs';
 import {scoreOperatedQuantileRegression,QUANTILE_REGRESSION_SCHEMA} from '../server/ml/quantile-regression.mjs';
+import {verifyFrozenShrinkageReport,replayFrozenShrinkage} from '../server/ml/frozen-shrinkage-score.mjs';
 const allowed=['FlightDate','Reporting_Airline','Flight_Number_Reporting_Airline',
  'Origin','Dest','CRSDepTime','Distance'];
 const sha256=b=>createHash('sha256').update(b).digest('hex');
@@ -102,13 +103,14 @@ export function verifyResearchBundle(modelBytes,summaryBytes,reportBytes){
    qAudit.holdoutEvaluated!==false||qAudit.customerReady!==false||
    qAudit.promotionAllowed!==false))
   throw Error('Fitted quantile model/report source and sealed cohort contract mismatch');
- return {model:m,summary,report,modelSha256,reportSha256,
+ const frozenShrinkage=verifyFrozenShrinkageReport(m,report);
+ return {model:m,summary,report,modelSha256,reportSha256,frozenShrinkage,
   integrity:'LOCAL_MODEL_REPORT_SUMMARY_HASHES_AND_DENOMINATORS_MATCH',
   signatureProven:false,sourceIssueClocksProven:false,customerReady:false};
 }
 export function scoreBundle(modelBytes,summaryBytes,flightBytes,reportBytes){
  const rawBytes=boundedBytes(flightBytes,8192,'anonymous flight');
- const {model:m,modelSha256,reportSha256,integrity}=verifyResearchBundle(
+ const {model:m,modelSha256,reportSha256,integrity,frozenShrinkage}=verifyResearchBundle(
   modelBytes,summaryBytes,reportBytes);
  const raw=JSON.parse(rawBytes);
  if(raw===null||typeof raw!=='object'||Array.isArray(raw)||
@@ -117,6 +119,8 @@ export function scoreBundle(modelBytes,summaryBytes,flightBytes,reportBytes){
   throw Error('Expected only the seven anonymous schedule fields; no PNR/outcome/PII');
  const row=normalizeFlight(raw);
  if(!row||row.tokens.length!==9)throw Error('Invalid anonymous schedule; refusing a score');
+ if(raw.FlightDate<=m.trainThrough||raw.FlightDate>m.validationThrough)
+  throw Error('Anonymous schedule outside declared development interval; protected or future dates refused');
  const scored=scoreFamilyResearch(m,row.tokens);
  // Never reveal a quantile research estimate on a historical schedule that
  // this same fitted six-head product scorer explicitly abstains from scoring.
@@ -128,6 +132,7 @@ export function scoreBundle(modelBytes,summaryBytes,flightBytes,reportBytes){
   artifactSha256:modelSha256,reportSha256,flightDate:raw.FlightDate,
   provenanceIntegrity:integrity,sourceReceiptProven:false,sourceSignatureVerified:false,
   operatedQuantileResearch,
+  frozenCalibrationResearch:replayFrozenShrinkage(frozenShrinkage,scored),
   quantileResearchAbstained:scored.status==='ABSTAIN_TRAINING_SUPPORT',
   quantileResearchScope:'OFFLINE_HISTORICAL_CONDITIONAL_ON_OPERATION_NOT_LIVE_T_MINUS',
   ...scored,
