@@ -42,7 +42,7 @@ export function featureVector(meta, input) {
     v[`${side}_cat`] = WXCAT[w.cat] ?? -1;
     for (const f of ['ts', 'fz', 'windy', 'tts', 'tifr']) if (f in w) v[`${side}_${f}`] = w[f] ? 1 : 0;
   }
-  for (const [k, x] of Object.entries(input.extra ?? {})) v[k] = x;
+  for (const [k, x] of Object.entries(input.extra ?? {})) v[k] = x ?? NaN;   // null or missing = unknown, as in training (NaN)
   v.dep_min = input.depMin;
   return meta.features.map(name => (name in v ? Math.fround(v[name]) : NaN));
 }

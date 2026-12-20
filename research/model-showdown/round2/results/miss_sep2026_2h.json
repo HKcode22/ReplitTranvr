@@ -1,0 +1,470 @@
+{
+ "month": "2026-09",
+ "flights": 570266,
+ "disrupted": 135508,
+ "flagged": 58303,
+ "precision_top10": 0.8414832855942233,
+ "recall_top10": 0.3620524249490805,
+ "groups": {
+  "cause": {
+   "LateAircraftDelay": {
+    "disrupted": 51322.0,
+    "caught": 0.6272163984256265,
+    "share_of_misses": 0.2213147940356519,
+    "flagged": 32190.0,
+    "precision": 1.0
+   },
+   "NASDelay": {
+    "disrupted": 37056.0,
+    "caught": 0.18647452504317788,
+    "share_of_misses": 0.3487223385426909,
+    "flagged": 6910.0,
+    "precision": 1.0
+   },
+   "CarrierDelay": {
+    "disrupted": 36004.0,
+    "caught": 0.15462170869903344,
+    "share_of_misses": 0.3520885629345148,
+    "flagged": 5567.0,
+    "precision": 1.0
+   },
+   "WeatherDelay": {
+    "disrupted": 4226.0,
+    "caught": 0.30454330336015145,
+    "share_of_misses": 0.03399770957927979,
+    "flagged": 1287.0,
+    "precision": 1.0
+   },
+   "cancelled:C": {
+    "disrupted": 1948.0,
+    "caught": 0.6950718685831622,
+    "share_of_misses": 0.006871262160630213,
+    "flagged": 1354.0,
+    "precision": 1.0
+   },
+   "diverted": {
+    "disrupted": 1811.0,
+    "caught": 0.15626725565985644,
+    "share_of_misses": 0.017675570002429235,
+    "flagged": 283.0,
+    "precision": 1.0
+   },
+   "cancelled:B": {
+    "disrupted": 1636.0,
+    "caught": 0.6271393643031785,
+    "share_of_misses": 0.007056346663273451,
+    "flagged": 1026.0,
+    "precision": 1.0
+   },
+   "cancelled:A": {
+    "disrupted": 1280.0,
+    "caught": 0.3265625,
+    "share_of_misses": 0.00997142757990445,
+    "flagged": 418.0,
+    "precision": 1.0
+   },
+   "SecurityDelay": {
+    "disrupted": 213.0,
+    "caught": 0.10328638497652583,
+    "share_of_misses": 0.0022094462503036544,
+    "flagged": 22.0,
+    "precision": 1.0
+   },
+   "none_recorded": {
+    "disrupted": 12.0,
+    "caught": 0.3333333333333333,
+    "share_of_misses": 9.254225132161903e-05,
+    "flagged": 9246.0,
+    "precision": 0.00043261951113995244
+   }
+  },
+  "size": {
+   "15-29": {
+    "disrupted": 43312.0,
+    "caught": 0.171315108976727,
+    "share_of_misses": 0.4151908105544438,
+    "flagged": 16662.0,
+    "precision": 0.4453246909134558
+   },
+   "30-59": {
+    "disrupted": 39601.0,
+    "caught": 0.34549632585035733,
+    "share_of_misses": 0.29982532650063043,
+    "flagged": 13682.0,
+    "precision": 1.0
+   },
+   "60-119": {
+    "disrupted": 27590.0,
+    "caught": 0.5251902863356288,
+    "share_of_misses": 0.15153793653915115,
+    "flagged": 14490.0,
+    "precision": 1.0
+   },
+   "120+": {
+    "disrupted": 18330.0,
+    "caught": 0.566721222040371,
+    "share_of_misses": 0.0918713199995373,
+    "flagged": 10388.0,
+    "precision": 1.0
+   },
+   "cancelled": {
+    "disrupted": 4864.0,
+    "caught": 0.5752467105263158,
+    "share_of_misses": 0.023899036403808114,
+    "flagged": 2798.0,
+    "precision": 1.0
+   },
+   "diverted": {
+    "disrupted": 1811.0,
+    "caught": 0.15626725565985644,
+    "share_of_misses": 0.017675570002429235,
+    "flagged": 283.0,
+    "precision": 1.0
+   }
+  },
+  "airport_size": {
+   "large 150-599": {
+    "disrupted": 70190.0,
+    "caught": 0.3622738281806525,
+    "share_of_misses": 0.5177970317072889,
+    "flagged": 30242.0,
+    "precision": 0.8408174062561999
+   },
+   "hub 600+/day": {
+    "disrupted": 29515.0,
+    "caught": 0.40108419447738436,
+    "share_of_misses": 0.20448367207653245,
+    "flagged": 13844.0,
+    "precision": 0.8550996821727824
+   },
+   "mid 40-149": {
+    "disrupted": 22538.0,
+    "caught": 0.33805129115271987,
+    "share_of_misses": 0.17257973093340429,
+    "flagged": 9099.0,
+    "precision": 0.8373447631607869
+   },
+   "small <40": {
+    "disrupted": 13265.0,
+    "caught": 0.3148134187712024,
+    "share_of_misses": 0.10513956528277442,
+    "flagged": 5118.0,
+    "precision": 0.8159437280187574
+   }
+  },
+  "hour_band": {
+   "17-20": {
+    "disrupted": 41881.0,
+    "caught": 0.5001552016427497,
+    "share_of_misses": 0.24215993614584658,
+    "flagged": 24998.0,
+    "precision": 0.837947035762861
+   },
+   "13-16": {
+    "disrupted": 40097.0,
+    "caught": 0.39903234655959297,
+    "share_of_misses": 0.2787488287621317,
+    "flagged": 19010.0,
+    "precision": 0.8416622830089426
+   },
+   "9-12": {
+    "disrupted": 29477.0,
+    "caught": 0.24856667910574345,
+    "share_of_misses": 0.2562263583467327,
+    "flagged": 8545.0,
+    "precision": 0.8574605032182563
+   },
+   "0-8": {
+    "disrupted": 16353.0,
+    "caught": 0.07075154405919404,
+    "share_of_misses": 0.17578400638541533,
+    "flagged": 1484.0,
+    "precision": 0.7796495956873315
+   },
+   "21-23": {
+    "disrupted": 7700.0,
+    "caught": 0.4714285714285714,
+    "share_of_misses": 0.04708087035987368,
+    "flagged": 4266.0,
+    "precision": 0.8509142053445851
+   }
+  },
+  "inbound_known_late": {
+   "plane on time so far": {
+    "disrupted": 64271.0,
+    "caught": 0.16701156042383034,
+    "share_of_misses": 0.6193043136256897,
+    "flagged": 14283.0,
+    "precision": 0.7515227893299727
+   },
+   "plane already 15+ late": {
+    "disrupted": 40296.0,
+    "caught": 0.7341919793527893,
+    "share_of_misses": 0.12390250673823268,
+    "flagged": 33917.0,
+    "precision": 0.8722764395435917
+   },
+   "first flight / no earlier leg": {
+    "disrupted": 30941.0,
+    "caught": 0.2825377331049417,
+    "share_of_misses": 0.2567931796360776,
+    "flagged": 10103.0,
+    "precision": 0.8652875383549441
+   }
+  },
+  "inbound_bucket": {
+   "none_known": {
+    "disrupted": 38525.0,
+    "caught": 0.29495133030499676,
+    "share_of_misses": 0.314204078799727,
+    "flagged": 13664.0,
+    "precision": 0.831601288056206
+   },
+   "left_0": {
+    "disrupted": 32469.0,
+    "caught": 0.06658659028611907,
+    "share_of_misses": 0.35058475135053846,
+    "flagged": 3111.0,
+    "precision": 0.6949533911925426
+   },
+   "left_1_15": {
+    "disrupted": 12499.0,
+    "caught": 0.12144971597727819,
+    "share_of_misses": 0.1270258077203373,
+    "flagged": 2133.0,
+    "precision": 0.7116736990154712
+   },
+   "left_30_60": {
+    "disrupted": 9354.0,
+    "caught": 0.7193713919178961,
+    "share_of_misses": 0.030365426214906243,
+    "flagged": 8204.0,
+    "precision": 0.8202096538274013
+   },
+   "left_15_30": {
+    "disrupted": 8328.0,
+    "caught": 0.3069164265129683,
+    "share_of_misses": 0.06676923432854813,
+    "flagged": 3448.0,
+    "precision": 0.7412993039443155
+   },
+   "late_30_60": {
+    "disrupted": 5573.0,
+    "caught": 0.9816974699443747,
+    "share_of_misses": 0.0011799137043506426,
+    "flagged": 5972.0,
+    "precision": 0.9161085063630274
+   },
+   "late_0_15": {
+    "disrupted": 5488.0,
+    "caught": 0.5473760932944607,
+    "share_of_misses": 0.02873436903536271,
+    "flagged": 3660.0,
+    "precision": 0.8207650273224044
+   },
+   "left_60_120": {
+    "disrupted": 5108.0,
+    "caught": 0.8792090837901331,
+    "share_of_misses": 0.007137321133179868,
+    "flagged": 4867.0,
+    "precision": 0.9227450174645572
+   },
+   "late_60p": {
+    "disrupted": 5053.0,
+    "caught": 0.9871363546408074,
+    "share_of_misses": 0.0007519057919881546,
+    "flagged": 5151.0,
+    "precision": 0.9683556590953213
+   },
+   "landed_0": {
+    "disrupted": 4450.0,
+    "caught": 0.09775280898876404,
+    "share_of_misses": 0.04644464238203755,
+    "flagged": 661.0,
+    "precision": 0.6580937972768532
+   },
+   "late_15_30": {
+    "disrupted": 4445.0,
+    "caught": 0.8893138357705287,
+    "share_of_misses": 0.00569134845627957,
+    "flagged": 4691.0,
+    "precision": 0.8426774674909401
+   },
+   "left_120p": {
+    "disrupted": 1513.0,
+    "caught": 0.8129543952412426,
+    "share_of_misses": 0.003273682140502273,
+    "flagged": 1330.0,
+    "precision": 0.924812030075188
+   },
+   "prev_cancelled": {
+    "disrupted": 1012.0,
+    "caught": 0.9021739130434783,
+    "share_of_misses": 0.0011452103601050354,
+    "flagged": 1027.0,
+    "precision": 0.8889970788704966
+   },
+   "landed_1_15": {
+    "disrupted": 769.0,
+    "caught": 0.10533159947984395,
+    "share_of_misses": 0.007958633613659236,
+    "flagged": 130.0,
+    "precision": 0.6230769230769231
+   },
+   "landed_60p": {
+    "disrupted": 344.0,
+    "caught": 0.23837209302325582,
+    "share_of_misses": 0.0030307587307830232,
+    "flagged": 126.0,
+    "precision": 0.6507936507936508
+   },
+   "landed_15_30": {
+    "disrupted": 300.0,
+    "caught": 0.13333333333333333,
+    "share_of_misses": 0.0030076231679526185,
+    "flagged": 56.0,
+    "precision": 0.7142857142857143
+   },
+   "landed_30_60": {
+    "disrupted": 278.0,
+    "caught": 0.1618705035971223,
+    "share_of_misses": 0.002695293069742154,
+    "flagged": 72.0,
+    "precision": 0.625
+   }
+  },
+  "carrier": {
+   "WN": {
+    "disrupted": 30363.0,
+    "caught": 0.40121200144913216,
+    "share_of_misses": 0.21031383390979444,
+    "flagged": 14343.0,
+    "precision": 0.8493341699783866
+   },
+   "AA": {
+    "disrupted": 21977.0,
+    "caught": 0.39946307503298906,
+    "share_of_misses": 0.152671579117841,
+    "flagged": 10340.0,
+    "precision": 0.8490328820116054
+   },
+   "UA": {
+    "disrupted": 17143.0,
+    "caught": 0.33815551537070526,
+    "share_of_misses": 0.1312480479368862,
+    "flagged": 6765.0,
+    "precision": 0.8569105691056911
+   },
+   "DL": {
+    "disrupted": 16172.0,
+    "caught": 0.27770220133564183,
+    "share_of_misses": 0.13512325471097897,
+    "flagged": 5249.0,
+    "precision": 0.8555915412459516
+   },
+   "OO": {
+    "disrupted": 14600.0,
+    "caught": 0.34506849315068494,
+    "share_of_misses": 0.11061112589216514,
+    "flagged": 6198.0,
+    "precision": 0.8128428525330752
+   },
+   "YX": {
+    "disrupted": 7457.0,
+    "caught": 0.4516561619954405,
+    "share_of_misses": 0.047300658206762526,
+    "flagged": 4085.0,
+    "precision": 0.8244798041615667
+   },
+   "AS": {
+    "disrupted": 5846.0,
+    "caught": 0.19979473144030105,
+    "share_of_misses": 0.054114081460316724,
+    "flagged": 1416.0,
+    "precision": 0.8248587570621468
+   },
+   "MQ": {
+    "disrupted": 5773.0,
+    "caught": 0.35960505802875453,
+    "share_of_misses": 0.042766087892003195,
+    "flagged": 2524.0,
+    "precision": 0.8225039619651348
+   },
+   "B6": {
+    "disrupted": 5320.0,
+    "caught": 0.33966165413533833,
+    "share_of_misses": 0.040637616111605955,
+    "flagged": 2273.0,
+    "precision": 0.7949846018477783
+   },
+   "OH": {
+    "disrupted": 4723.0,
+    "caught": 0.40609781918272286,
+    "share_of_misses": 0.03244762686964267,
+    "flagged": 2333.0,
+    "precision": 0.8221174453493356
+   },
+   "F9": {
+    "disrupted": 4603.0,
+    "caught": 0.40712578752987183,
+    "share_of_misses": 0.03156847548208729,
+    "flagged": 2145.0,
+    "precision": 0.8736596736596737
+   },
+   "G4": {
+    "disrupted": 1531.0,
+    "caught": 0.3677335075114304,
+    "share_of_misses": 0.011197612409915902,
+    "flagged": 632.0,
+    "precision": 0.8908227848101266
+   }
+  },
+  "wxo_cat": {
+   "VFR": {
+    "disrupted": 115083.0,
+    "caught": 0.3538750293266599,
+    "share_of_misses": 0.8601570904716185,
+    "flagged": 48454.0,
+    "precision": 0.8404878854170966
+   },
+   "MVFR": {
+    "disrupted": 12174.0,
+    "caught": 0.3703794972893051,
+    "share_of_misses": 0.08866704454752623,
+    "flagged": 5317.0,
+    "precision": 0.8480346059808163
+   },
+   "IFR": {
+    "disrupted": 6723.0,
+    "caught": 0.47925033467202144,
+    "share_of_misses": 0.04049880273462353,
+    "flagged": 3791.0,
+    "precision": 0.8499076760749142
+   },
+   "LIFR": {
+    "disrupted": 1398.0,
+    "caught": 0.40701001430615164,
+    "share_of_misses": 0.009589690793202772,
+    "flagged": 696.0,
+    "precision": 0.8175287356321839
+   },
+   "UNKNOWN": {
+    "disrupted": 130.0,
+    "caught": 0.27692307692307694,
+    "share_of_misses": 0.0010873714530290235,
+    "flagged": 45.0,
+    "precision": 0.8
+   }
+  }
+ },
+ "false_alarms": {
+  "count": 9242,
+  "by_inbound": {
+   "plane already 15+ late": 0.469,
+   "plane on time so far": 0.384,
+   "first flight / no earlier leg": 0.147
+  },
+  "arrived_late_but_under_15": 0.5495563730794201,
+  "departed_late_but_made_it_up": 0.38162735338671283
+ }
+}

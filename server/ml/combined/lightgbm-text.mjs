@@ -16,7 +16,8 @@ export function parseLightGbm(text) {
     if (cur) cur[k] = v; else head[k] = v;
   }
   if (!/^binary sigmoid:1/.test(head.objective || '')) throw new Error('Only binary sigmoid:1 models are supported');
-  const nums = s => (s ? s.split(' ').map(Number) : []);
+  const num = w => (w === 'inf' ? Infinity : w === '-inf' ? -Infinity : Number(w));   // LightGBM writes 'inf' thresholds
+  const nums = s => (s ? s.split(' ').map(num) : []);
   const parsed = trees.map(t => {
     if (Number(t.num_cat || 0) > 0) throw new Error('Categorical splits are not supported');
     return { numLeaves: Number(t.num_leaves), feature: nums(t.split_feature), threshold: nums(t.threshold),

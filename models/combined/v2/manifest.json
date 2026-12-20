@@ -1,0 +1,100 @@
+{
+ "version": "travnr-combined-v2",
+ "created": "2026-12-20",
+ "label": {
+  "dot": "arrived 15+ min late, cancelled or diverted",
+  "cancel": "cancelled",
+  "material": "cancelled or departed 60+ min late"
+ },
+ "trainedOn": "BTS Oct 2025 to Aug 2026; isotonic calibration on Sep 2026; graded blind on Apr and Jun 2026 (rolling origin) against v1",
+ "inputs": "v1 inputs plus round-2 inputs passed in input.extra (see research/model-showdown/round2/V2_INPUTS.md)",
+ "horizons": [
+  {
+   "hours": 2,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h2_dot_c2v2.model.json",
+      "meta": "h2_dot_c2v2.meta.json",
+      "trainingRun": "c2v2"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h2_cancel_c2v2.model.json",
+      "meta": "h2_cancel_c2v2.meta.json",
+      "trainingRun": "c2v2"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h2_material_c2v2.model.json",
+      "meta": "h2_material_c2v2.meta.json",
+      "trainingRun": "c2v2"
+     }
+    ]
+   }
+  },
+  {
+   "hours": 6,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h6_dot_c6v2.model.json",
+      "meta": "h6_dot_c6v2.meta.json",
+      "trainingRun": "c6v2"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h6_cancel_c6v2.model.json",
+      "meta": "h6_cancel_c6v2.meta.json",
+      "trainingRun": "c6v2"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h6_material_c6v2.model.json",
+      "meta": "h6_material_c6v2.meta.json",
+      "trainingRun": "c6v2"
+     }
+    ]
+   }
+  },
+  {
+   "hours": 24,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h24_dot_c24v2.model.json",
+      "meta": "h24_dot_c24v2.meta.json",
+      "trainingRun": "c24v2"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h24_cancel_c24v2.model.json",
+      "meta": "h24_cancel_c24v2.meta.json",
+      "trainingRun": "c24v2"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h24_material_c24v2.model.json",
+      "meta": "h24_material_c24v2.meta.json",
+      "trainingRun": "c24v2"
+     }
+    ]
+   }
+  }
+ ]
+}
