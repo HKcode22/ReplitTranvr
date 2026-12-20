@@ -1335,3 +1335,6 @@ One existing pure worker receipt projection already feeds the bounded one-wake a
 
 ### December 19 Pacific — S044/I414/T411 one existing main automation audit
 Extend one already integrated complete-main coverage check; do not introduce another automation monitor, watchdog, cron, provider, database, secret reader or second control plane. The existing real rolling controller and nonpaid health heartbeat are independently testable structural obligations. Their GitHub successes, enabled state, current schedule, actual workers and SOURCE/PRE/POST receipts remain separate live proof.
+
+### 2026-12-19 20:22 PST — S044/I415/T412 preserve existing separated control plane
+Reuse the existing single complete-main static coverage function for the original source-day publisher, SOURCE/POST parent and T24 witness. Reuse the one shared post-mutation receipt validator for boolean-vs-count verification. No scheduler, alternate queue, role, database, provider, independent review, parallel owner, retry or global optional peer gate. SOURCE and T−6 remain separately admissible even when T24 or POST unavailable; coverage is about integrated code paths, not a simultaneous execution admission requirement. ROLLING_ROOT failure remains an owner-only protected environment diagnosis, not an authorization to reset exact GitHub/relay pins.

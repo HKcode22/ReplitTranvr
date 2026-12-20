@@ -107,3 +107,22 @@ test("I413/T410: malformed SOURCE/PRE/POST activity evidence cannot masquerade a
   {status:"COLLECTION_TICK_COMPLETE",selected:2,processed:1,providerCalls:1,providerResponseObserved:false}
  ])assert.equal(snapshotWorkerReceipt(valid).status,valid.status);
 });
+
+test("I415/T412: boolean per-member verified cannot masquerade as selected/processed aggregate scientific rows",async()=>{
+ for(const aggregate of [
+  {status:"PRE_TICK_COMPLETE",selected:1,processed:1,verified:true},
+  {status:"POST_TICK_COMPLETE",processed:1,verified:true},
+  {status:"POST_SETTLEMENT_TICK_COMPLETE",selected:1,verified:false}
+ ]){
+  assert.equal(snapshotWorkerReceipt(aggregate).status,"LANE_RESULT_INVALID_NO_REPLAY");
+  let calls=0;
+  const wake=await runOneWakeLanes({signal:new AbortController().signal,
+   lanes:{PRE:{tick:async()=>{calls++;return aggregate}}}});
+  assert.equal(wake.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+  assert.equal(wake.lanes.PRE.status,"LANE_RESULT_INVALID_NO_REPLAY");
+  assert.equal(calls,1);
+ }
+ const member={status:"PRE_FRAGMENT_VERIFIED",verified:true,originalVerified:false};
+ assert.equal(snapshotWorkerReceipt(member).verified,true);
+ assert.equal(snapshotWorkerReceipt({status:"PRE_TICK_COMPLETE",selected:2,processed:2,verified:1}).verified,1);
+});

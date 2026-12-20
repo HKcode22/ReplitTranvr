@@ -99,6 +99,11 @@ export function snapshotWorkerReceipt(value){
     }catch{if(!optional)return invalid()}
    }else out[key]=d.value;
   }
+  // A single PRE/POST member can return verified:true; an aggregated
+  // scheduled selection with selected/processed counts cannot. Do not let
+  // a forged boolean bypass the aggregate count-bound invariants below.
+  if(typeof out.verified==="boolean"&&
+     (Number.isSafeInteger(out.selected)||Number.isSafeInteger(out.processed)))return invalid();
   // Only compare counts whose semantics have the same per-wake grain.
   // Aggregated validated PRE/POST counts cannot exceed selected/processed.
   if(Number.isSafeInteger(out.selected)&&Number.isSafeInteger(out.processed)&&out.processed>out.selected)return invalid();

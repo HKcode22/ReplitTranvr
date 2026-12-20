@@ -8,7 +8,30 @@ export const requiredUv022AutomationCoverage=Object.freeze([[".replit",["V39_CAL
 // Existing scheduled controller and nonpaid health observation are essential
 // to end-to-end continuity, but are NOT new UV022 schedulers or proof of liveness.
 [".github/workflows/phase6-rolling-controller-bounded-session.yml",["on:\n  schedule:\n    - cron: '13 */2 * * *'","node scripts/v39_phase6_bounded_rolling_session_v39.mjs","P6_ROLLING_SESSION_APPROVED","V39_PHASE6_PROCESS_ARMED"]],
-[".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",["    - cron: '7,37 * * * *'","node scripts/v39_phase6_github_controller_heartbeat_v39.mjs","P6_CONTROLLER_HEARTBEAT_CONFIRM","ADB_AUTO_COLLECT: '0'","V39_PHASE6_PROCESS_ARMED: '0'"]]]);
+[".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",["    - cron: '7,37 * * * *'","node scripts/v39_phase6_github_controller_heartbeat_v39.mjs","P6_CONTROLLER_HEARTBEAT_CONFIRM","ADB_AUTO_COLLECT: '0'","V39_PHASE6_PROCESS_ARMED: '0'"]],
+
+// Existing separated signed-day, T24-witness and SOURCE/POST parents belong
+// to the actual main control plane; omitting them makes continuity appear
+// structurally complete when the independent horizon/parent is disconnected.
+// Static code inspection never establishes that GitHub enabled or ran them.
+[".github/workflows/phase5-cd-github-one-queued-t24-witness-main-manual.yml",[
+ "    - cron: '3,8,13,18,23,28,33,38,43,48,53,58 * * * *'",
+ "P5_CD_GH_T24_SCHEDULE_ENABLED","P6_PRIVATE_T24_EXECUTION_ENABLED",
+ "node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_private_current_t24_worker_v39.mjs"
+]],
+[".github/workflows/phase5-source-upcoming-queue-main-scheduled-readonly.yml",[
+ "    - cron: '5,15,25,35,45,55 * * * *'",
+ "RUN_CURRENT_SIGNED_SOURCE_POST_CYCLE","P5_SOURCE_QUEUE_OBSERVER_ENABLED",
+ "npx --no-install tsx scripts/v39_phase6_private_source_parent_readonly_v39.mjs",
+ "npx --no-install tsx scripts/v39_phase6_stored_source_child_dispatcher_v39.mjs"
+]],
+[".github/workflows/phase6-nonpaid-source-day-prepare-publish.yml",[
+ "    - cron: '2,12,22,32,42,52 * * * *'",
+ "PREPARE_PUBLISH_NEXT_DUE_SIGNED_SOURCE_DAY_NO_PROVIDER",
+ "node scripts/v39_phase5b_conditional_derived_exec_v39.mjs npx --no-install tsx scripts/v39_phase6_nonpaid_source_day_github_runtime_v39.mjs"
+]]
+
+]);
 const deny=()=>{throw Error("UV022_OPERATIONAL_AUTOMATION_COVERAGE_REFUSED")};
 export function verifyUv022OperationalCoverage(read,workflowNames=[]){
  if(typeof read!=="function"||!Array.isArray(workflowNames))deny();
