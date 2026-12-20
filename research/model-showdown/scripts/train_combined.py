@@ -1,0 +1,140 @@
+#!/usr/bin/env python3
+"""Combined model trainer / dev evaluator.
+
+  python3 -I train_combined.py FEAT.parquet --train 2025-10:2026-07 --calib 2026-08 --eval 2026-09 \
+      --features combined --learner lgbm --out DIR [--heads dot,cancel,material] [--save-preds]
+
+Never reads the eval month's outcomes for anything but the final metrics.
+Target encodings are fit on training rows only (out-of-fold inside training).
+"""
+import argparse, json, os, sys, importlib.util, time
+import numpy as np, pandas as pd
+from sklearn.model_selection import KFold
+from sklearn.isotonic import IsotonicRegression
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import evaluate as ev
+
+ENC = {"carrier": 50.0, "origin": 50.0, "dest": 50.0, "route": 30.0, "flight": 20.0}
+LABELS = {"dot": "label", "cancel": "y_cancel", "material": "y_material", "dep15": "y_dep15"}
+WXCAT = {"UNKNOWN": -1, "VFR": 0, "MVFR": 1, "IFR": 2, "LIFR": 3}
+INB = ["none_known", "prev_cancelled", "left_0", "left_1_15", "left_15_30", "left_30_60", "left_60_120", "left_120p",
+       "late_0_15", "late_15_30", "late_30_60", "late_60p", "landed_0", "landed_1_15", "landed_15_30", "landed_30_60", "landed_60p"]
+SLK = ["unknown", "lt_0", "0_15", "15_30", "30_60", "60p"]
+
+def months(spec):
+    a, b = spec.split(":") if ":" in spec else (spec, spec)
+    return [str(p) for p in pd.period_range(a, b, freq="M")]
+
+def logit(p): p = np.clip(p, 1e-4, 1 - 1e-4); return np.log(p / (1 - p))
+
+def rate(df, n, b, prior):
+    return logit((df[b].to_numpy(np.float64) + 10 * prior) / (df[n].to_numpy(np.float64) + 10))
+
+def matrix(df, enc_vals, prior, prior_bad, fset, plane=True):
+    X = {}
+    for k in ENC: X[f"enc_{k}"] = logit(enc_vals[k])
+    X["recent_rate"] = logit((df.recent_dis.to_numpy() + 5 * prior) / (df.recent_n.to_numpy() + 5))
+    X["recent_log_n"] = np.log1p(df.recent_n.to_numpy())
+    X["log_distance"] = df.log_distance.to_numpy(); X["hour"] = df.hour.to_numpy(); X["dow"] = df.dow.to_numpy(); X["month"] = df.month.to_numpy()
+    if plane:
+        X["log_inbound_est"] = np.log1p(df.inbound_est.to_numpy())
+        X["inbound_bucket"] = pd.Categorical(df.inbound_bucket.astype(str), categories=INB).codes
+        X["slack_bucket"] = pd.Categorical(df.slack_bucket.astype(str), categories=SLK).codes
+        if "chain_delay" in df: X["log_chain_delay"] = np.log1p(df.chain_delay.to_numpy()); X["chain_canc"] = df.chain_canc.to_numpy()
+    for s in ["o_today", "d_today", "o_hour", "d_hour", "oc_today", "o_arr_today", "o_arr_hour", "d_arr_today", "d_arr_hour"]:
+        if f"{s}_n" in df:
+            X[f"{s}_rate"] = rate(df, f"{s}_n", f"{s}_bad", prior_bad if s in ("o_today", "d_today", "o_hour", "d_hour", "oc_today") else prior)
+            X[f"{s}_log_n"] = np.log1p(df[f"{s}_n"].to_numpy())
+    for side in ["o", "d"]:
+        if f"wx{side}_cat" in df:
+            X[f"wx{side}_cat"] = df[f"wx{side}_cat"].astype(str).map(WXCAT).fillna(-1).to_numpy()
+            for f in ["ts", "fz", "windy"]: X[f"wx{side}_{f}"] = df[f"wx{side}_{f}"].to_numpy()
+        if f"wxf{side}_cat" in df:
+            X[f"wxf{side}_cat"] = df[f"wxf{side}_cat"].astype(str).map(WXCAT).fillna(-1).to_numpy()
+            for f in ["ts", "fz", "windy", "tts", "tifr"]: X[f"wxf{side}_{f}"] = df[f"wxf{side}_{f}"].to_numpy()
+    if fset in ("combined", "research"):
+        for c in ["x_origin_bank", "x_dest_arr_bank", "x_origin_daily_deps", "x_o_canc_today", "x_oc_canc_today", "x_d_canc_today"]:
+            if c in df: X[c] = df[c].to_numpy()
+        X["dep_min"] = df.dep_min.to_numpy()
+    if fset == "research" and "r_carrier_net_today" in df:
+        X["r_carrier_net_today"] = df.r_carrier_net_today.to_numpy()
+    return pd.DataFrame({k: np.asarray(v, dtype=np.float32) for k, v in X.items()})
+
+def encodings(train, y, prior):
+    oof = {k: np.full(len(train), prior) for k in ENC}
+    for itr, iva in KFold(5, shuffle=True, random_state=0).split(train):
+        for k, sm in ENC.items():
+            g = pd.DataFrame({"k": train[k].astype(str).to_numpy()[itr], "y": y[itr]}).groupby("k")["y"].agg(["sum", "count"])
+            r = (g["sum"] + sm * prior) / (g["count"] + sm)
+            oof[k][iva] = pd.Series(train[k].astype(str).to_numpy()[iva]).map(r).fillna(prior).to_numpy()
+    full = {}
+    for k, sm in ENC.items():
+        g = pd.DataFrame({"k": train[k].astype(str).to_numpy(), "y": y}).groupby("k")["y"].agg(["sum", "count"])
+        full[k] = (g["sum"] + sm * prior) / (g["count"] + sm)
+    return oof, full
+
+def apply_enc(df, full, prior):
+    return {k: df[k].astype(str).map(full[k]).astype(float).fillna(prior).to_numpy() for k in ENC}
+
+def fit_learner(learner, X, y, params):
+    if learner == "hgb":
+        from sklearn.ensemble import HistGradientBoostingClassifier
+        return HistGradientBoostingClassifier(max_iter=400, learning_rate=0.08, max_leaf_nodes=63, random_state=0).fit(X, y)
+    import lightgbm as lgb
+    p = dict(objective="binary", learning_rate=0.05, num_leaves=127, min_data_in_leaf=200, feature_fraction=0.8,
+             bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, verbose=-1, num_threads=4, seed=0)
+    p.update(params.get("lgb", {}))
+    return lgb.train(p, lgb.Dataset(X, y), num_boost_round=params.get("rounds", 800))
+
+def predict(m, X):
+    return m.predict_proba(X)[:, 1] if hasattr(m, "predict_proba") else m.predict(X)
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("feat"); ap.add_argument("--train", required=True); ap.add_argument("--calib"); ap.add_argument("--eval", required=True)
+    ap.add_argument("--features", default="combined"); ap.add_argument("--learner", default="lgbm"); ap.add_argument("--out", required=True)
+    ap.add_argument("--heads", default="dot,cancel,material"); ap.add_argument("--params", default="{}"); ap.add_argument("--no-plane", action="store_true")
+    ap.add_argument("--max-fit-rows", type=int, default=4_000_000); ap.add_argument("--save-preds", action="store_true")
+    a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); params = json.loads(a.params); t0 = time.time()
+    df = pd.read_parquet(a.feat)
+    ym = df.flight_date.dt.strftime("%Y-%m")
+    tr_m, ev_m = months(a.train), months(a.eval); ca_m = months(a.calib) if a.calib else []
+    assert not (set(ev_m) & set(tr_m + ca_m)), "eval overlaps training"
+    res = {"args": vars(a), "heads": {}}
+    for head in a.heads.split(","):
+        lab = LABELS[head]
+        tr = df[ym.isin(tr_m).to_numpy()].reset_index(drop=True)
+        ytr = tr[lab].to_numpy().astype(int); prior = ytr.mean(); prior_bad = tr.dep_bad.mean()
+        oof, full = encodings(tr, ytr, prior)
+        rng = np.random.default_rng(0)
+        idx = np.sort(rng.choice(len(tr), size=min(a.max_fit_rows, len(tr)), replace=False))
+        Xtr = matrix(tr.iloc[idx], {k: v[idx] for k, v in oof.items()}, prior, prior_bad, a.features, not a.no_plane)
+        model = fit_learner(a.learner, Xtr, ytr[idx], params); del Xtr
+        cal = None
+        if ca_m:
+            ca = df[ym.isin(ca_m).to_numpy()]
+            pc = predict(model, matrix(ca, apply_enc(ca, full, prior), prior, prior_bad, a.features, not a.no_plane))
+            cal = IsotonicRegression(out_of_bounds="clip", y_min=1e-4, y_max=1 - 1e-4).fit(pc, ca[lab].to_numpy())
+        out = {}
+        for m in ev_m:
+            te = df[(ym == m).to_numpy()]
+            p_raw = predict(model, matrix(te, apply_enc(te, full, prior), prior, prior_bad, a.features, not a.no_plane))
+            p = cal.predict(p_raw) if cal is not None else p_raw
+            y = te[lab].to_numpy().astype(int); days = te.flight_date.dt.strftime("%Y-%m-%d").to_numpy()
+            out[m] = {"calibrated": ev.metrics(p, y, days, prior), "raw": ev.metrics(p_raw, y, days, prior)}
+            if a.save_preds:
+                k = te[["flight_date", "carrier", "flight", "origin", "dest", "dep_min"]].copy(); k["p"] = p; k["p_raw"] = p_raw
+                for c in ["carrier", "flight", "origin", "dest"]: k[c] = k[c].astype(str)
+                k.to_parquet(os.path.join(a.out, f"pred_{head}_{m}.parquet"), index=False)
+            print(head, m, "top10 %.4f recall %.4f auc %.4f brier_skill %.4f (raw %.4f)" % (
+                out[m]["calibrated"]["top10_precision"], out[m]["calibrated"]["top10_recall"], out[m]["calibrated"]["auc"],
+                out[m]["calibrated"]["brier_skill"], out[m]["raw"]["brier_skill"]), flush=True)
+        if hasattr(model, "feature_importance"):
+            names = model.feature_name(); imp = model.feature_importance("gain")
+            out["importance"] = dict(sorted(zip(names, map(float, imp)), key=lambda x: -x[1])[:40])
+        res["heads"][head] = out
+    res["seconds"] = time.time() - t0
+    json.dump(res, open(os.path.join(a.out, "result.json"), "w"), indent=1)
+
+if __name__ == "__main__":
+    main()
