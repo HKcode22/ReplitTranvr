@@ -394,7 +394,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T092 | VERIFIED | Five source-join fail-closed Node cases passed 50580784466 and 50580784474; real NOAA+fictional T−6 CI shows TAF=1, METAR=1 temporal research candidates and zero ML feature or passenger link. Verified only structural source path; release restrictions intact. | I097 T091 C003 |
 
-| T093 | IN_PROGRESS | Validated original private journal at 50581050115 offline PASS, registered preview 50581050151 PASS. More stringent raw-vs-manifest source clock verification revealed two engineering failures: 50581222768 escaped UTC regex and 50581267844 passed row instead of product-level HTTP start clock. Fixed both without bypassing source checks; exact-head CI pending. | I098 T092 C003 |
+| T093 | IN_PROGRESS | Validated original private journal at 50581050115 offline PASS, registered preview 50581050151 PASS. More stringent raw-vs-manifest source clock verification revealed two engineering failures: 50581222768 escaped UTC regex and 50581267844 passed row instead of product-level HTTP start clock. Fixed both without bypassing source checks; exact-head offline run 50581346648 PASS (job 156074990430). Next regression excludes post-decision capture rows before selecting the latest available schedule, so future captures cannot suppress earlier valid observations. New exact-head CI pending. | I098 T092 C003 |
 
 ## Tier C
 

@@ -100,13 +100,21 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
  if(audit.rejected)refuse('Private schedule journal has invalid evidence rows');
  // Repeated entries at several candidate horizons do not inflate the
  // current distinct-entered-schedule denominator.
- const last=new Map();let syntheticExcluded=0;
+ const last=new Map(),futureCaptureKeys=new Set();
+ let syntheticExcluded=0,futureCaptureRowsExcluded=0;
  for(const record of records){
   if(record.sourceKind!=='MANUAL_OPERATOR_ENTRY'){syntheticExcluded++;continue}
-  const key=scheduleKey(record.flight),earlier=last.get(key);
+  const key=scheduleKey(record.flight);
+  // An observation made after this decision cannot supersede an earlier
+  // available observation of the same schedule version.
+  if(new Date(record.observedAtUtc).getTime()>now.getTime()){
+   futureCaptureRowsExcluded++;futureCaptureKeys.add(key);continue
+  }
+  const earlier=last.get(key);
   if(!earlier||record.observedAtUtc>earlier.observedAtUtc)last.set(key,record);
  }
- let notFuture=0,unknownAirport=0,reviewed=0,taf=0,metar=0;
+ let notFuture=[...futureCaptureKeys].filter(key=>!last.has(key)).length,
+  unknownAirport=0,reviewed=0,taf=0,metar=0;
  const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_90:0,NO_WINDOW:0};
  for(const record of last.values()){
   const capture=new Date(record.observedAtUtc).getTime();
@@ -129,7 +137,9 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
   syntheticExcludedFromManualDenominator:syntheticExcluded,
   uniqueManualScheduleKeysHistorical:audit.uniqueManualScheduleKeys,
   currentlyDistinctScheduleVersionsReviewed:reviewed,
-  expiredOrFutureCaptureSkipped:notFuture,unsupportedOriginSkipped:unknownAirport,
+  expiredOrFutureCaptureSkipped:notFuture,
+  futureCaptureRowsExcluded,
+  unsupportedOriginSkipped:unknownAirport,
   currentWindowScheduleKeys:counts,
   tafWholeProductTimeCandidates:taf,metarObservedTimeCandidates:metar,
   reviewerOutcomeLabels:0,qualifiedDynamicModelFeatures:0,

@@ -99,3 +99,20 @@ test('already departed schedule is excluded from current time-window counts',()=
  assert.equal(a.currentlyDistinctScheduleVersionsReviewed,0);
  assert.equal(a.customerReady,false);
 });
+
+test('a future capture cannot mask an earlier available observation of the same schedule',()=>{
+ const f=fixtures(),earlier=manual(),later=manual('2026-12-20T00:01:00Z');
+ for(const records of [[earlier,later],[later,earlier]]){
+  const a=auditNoaaManualJournal(records,f.manifest,f.bodies,now);
+  assert.equal(a.currentlyDistinctScheduleVersionsReviewed,1);
+  assert.equal(a.currentWindowScheduleKeys.T_MINUS_6,1);
+  assert.equal(a.futureCaptureRowsExcluded,1);
+  assert.equal(a.expiredOrFutureCaptureSkipped,0);
+  assert.equal(a.tafWholeProductTimeCandidates,1);
+  assert.equal(a.customerReady,false);
+ }
+ const onlyFuture=auditNoaaManualJournal([later],f.manifest,f.bodies,now);
+ assert.equal(onlyFuture.currentlyDistinctScheduleVersionsReviewed,0);
+ assert.equal(onlyFuture.futureCaptureRowsExcluded,1);
+ assert.equal(onlyFuture.expiredOrFutureCaptureSkipped,1);
+});
