@@ -54,8 +54,10 @@ def lookup(frame):
    min(14,nearest_day(d,years,12,25)),
    min(14,nearest_day(d,years,1,1)),
    min(14,nearest_day(d,years,7,4)),
-   min(14,min(abs((d-weekday_in_month(y,5,calendar.MONDAY,False)).days),
-     abs((d-weekday_in_month(y,9,calendar.MONDAY,True)).days)) for y in years))
+   min(14,min(
+    min(abs((d-weekday_in_month(y,5,calendar.MONDAY,False)).days),
+     abs((d-weekday_in_month(y,9,calendar.MONDAY,True)).days))
+    for y in years)))
  datestr=frame.date.to_numpy()
  mapping={d:one(date.fromisoformat(d)) for d in set(datestr)}
  m=pd.DataFrame.from_dict(mapping,orient='index',columns=COLUMNS,dtype='float32')
