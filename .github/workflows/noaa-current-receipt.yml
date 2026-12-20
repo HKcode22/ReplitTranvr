@@ -15,6 +15,8 @@ on:
       - 'tests/taf-segment.test.mjs'
       - 'scripts/review-noaa-shadow-journal.mjs'
       - 'tests/noaa-shadow-journal.test.mjs'
+      - 'scripts/noaa-horizon-census.mjs'
+      - 'tests/noaa-horizon-census.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -32,12 +34,14 @@ jobs:
         with:
           node-version: '22'
       - name: Run fail-closed fictional schedule plus source-clock join tests
-        run: node --test tests/noaa-shadow-join.test.mjs tests/taf-segment.test.mjs tests/noaa-shadow-journal.test.mjs
+        run: node --test tests/noaa-shadow-join.test.mjs tests/taf-segment.test.mjs tests/noaa-shadow-journal.test.mjs tests/noaa-horizon-census.test.mjs
       - name: Verify bounded original NOAA receipts and real acquisition clocks
         run: |
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
           python scripts/noaa_shadow_snapshot.py --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
           python scripts/noaa_shadow_snapshot.py --verify-only --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
+      - name: Measure six fixed fictional horizons against the same genuine original NOAA bodies
+        run: node scripts/noaa-horizon-census.mjs pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals pilot-artifacts/noaa/synthetic-horizon-census.json
       - name: Demonstrate live NOAA clock metadata with a purely fictional T-6 schedule
         run: |
           node --input-type=module -e '
