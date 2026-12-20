@@ -38,6 +38,7 @@ fi
 if [ "$#" -eq 1 ] && [ "$1" = "--expected-modified-paths" ]; then
   cat <<'UV022_EXPECTED_MODIFIED_PATHS'
 .github/workflows/phase5-one-signed-day-source-child-dispatch.yml
+scripts/v39_phase6_private_source_one_original_child_github_v39.mjs
 .github/workflows/phase5-primary-fids-expiry-no-provider.yml
 scripts/v39_phase5_cd_github_lease_watchdog_once_v39.ts
 scripts/v39_phase6_private_current_later_pre_schedule_v39.ts

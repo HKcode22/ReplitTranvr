@@ -1,2 +1,2 @@
-UV022 I408/T405 signed SOURCE native one-executor restricted adapter + CI
-Parent 3be4b20a90077af7acd5194aaa01d359519d7a61. Offline only; no paid operation or production changes.
+UV022 I408/T405 c02 include one reviewed original SOURCE modified entrypoint
+Predecessor ae1a6c036b514fccd939787556c53909b8eba158; 4-job offline CI, no paid/production operations.
