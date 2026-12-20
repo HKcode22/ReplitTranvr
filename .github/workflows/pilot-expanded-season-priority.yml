@@ -34,9 +34,9 @@ jobs:
           npm test
           node --check scripts/export-expanded-priority.mjs
           node --test tests/expanded-priority.test.mjs
+          python -m pip install -r scripts/requirements-research.txt
           python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
-          python -m pip install -r scripts/requirements-research.txt
       - uses: actions/download-artifact@v4
         with:
           run-id: 50572726947
