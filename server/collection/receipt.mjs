@@ -32,7 +32,12 @@ const criticalWorkerEvidence=new Set([
  "outcomeAcknowledged","httpStatus",
  "selected","processed","verified","removed","issued","published","insertAttempts"
 ]);
-const criticalWorkerCounters=new Set(["dueCount","hardOverdue","foreignHardOverdue","unacknowledgedOutcomes","unverified","rejected","invalid","memberHeld","conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing","verifiedWithoutQueueAck","pendingExactReadback","pendingReadback","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays"]);
+const criticalWorkerCounters=new Set(["dueCount","hardOverdue","foreignHardOverdue","unacknowledgedOutcomes","unverified","rejected","invalid","memberHeld","conflictingMembers","conflicts","unavailableDays","heldShards","invalidPacing","verifiedWithoutQueueAck","pendingExactReadback","pendingReadback","unstartedClaims","unresolvedSelections","unstartedPublications","rosterRejected","rosterHeldShards","rosterConflictingMembers","rosterHeldDomains","rosterUnavailableDays",
+ // Primary SOURCE/PRE/POST/review/retention activity counters are scientific
+ // custody evidence, not arbitrary optional telemetry. Invalid numbers must
+ // never accompany a nominal COMPLETE/NO_DUE receipt into the owner report.
+ "selected","processed","removed","issued","published","insertAttempts","batches","providerCalls","databaseWrites"]);
+const criticalWorkerSuccessFlags=new Set(["prearmVerified","originalVerified","providerResponseObserved","outcomeAcknowledged"]);
 const criticalWorkerFlags=new Set(["deadlineEvidenceHold","predeadlineUnproven","deletionStopUnresolved","executionAdmissionHold"]);
 export function snapshotWorkerReceipt(value){
  const blank=()=>Object.create(null),invalid=()=>Object.freeze(Object.assign(blank(),{
@@ -56,6 +61,12 @@ export function snapshotWorkerReceipt(value){
     (!Number.isSafeInteger(d.value)||d.value<0))return invalid();
    if(criticalWorkerCounters.has(key)&&(!Number.isSafeInteger(d.value)||d.value<0))return invalid();
    if(criticalWorkerFlags.has(key)&&typeof d.value!=="boolean")return invalid();
+   // A selected/processed/verified discrepancy can masquerade as green if
+   // an untrusted adapter returns a string, negative number or NaN. Per-peer
+   // verified is boolean; aggregate verified is a nonnegative integer.
+   if(key==="verified"&&typeof d.value!=="boolean"&&
+      (!Number.isSafeInteger(d.value)||d.value<0))return invalid();
+   if(criticalWorkerSuccessFlags.has(key)&&typeof d.value!=="boolean")return invalid();
    if(["outcomes","unverifiedStages","non200HttpStatusCounts","recoveredNon200HttpStatusCounts"].includes(key)){
     const optional=key==="unverifiedStages",source=d.value;
     try{
@@ -88,6 +99,10 @@ export function snapshotWorkerReceipt(value){
     }catch{if(!optional)return invalid()}
    }else out[key]=d.value;
   }
+  // Only compare counts whose semantics have the same per-wake grain.
+  // Aggregated validated PRE/POST counts cannot exceed selected/processed.
+  if(Number.isSafeInteger(out.selected)&&Number.isSafeInteger(out.processed)&&out.processed>out.selected)return invalid();
+  if(Number.isSafeInteger(out.processed)&&Number.isSafeInteger(out.verified)&&out.verified>out.processed)return invalid();
   return Object.freeze(out);
  }catch{return invalid()}
 }

@@ -70,3 +70,40 @@ test("F048: malformed critical worker evidence fails closed in bounded and conti
  }
  assert.equal(snapshotWorkerReceipt({status:"NO_DUE_WORK",dueCount:0,unacknowledgedOutcomes:0,executionAdmissionHold:false,initialHardOverdue:null}).status,"NO_DUE_WORK");
 });
+
+test("I413/T410: malformed SOURCE/PRE/POST activity evidence cannot masquerade as verified collection",async()=>{
+ const invalid=[
+  ["selected","2"],["selected",-1],["processed",Number.POSITIVE_INFINITY],
+  ["processed",-1],["verified","1"],["verified",-1],
+  ["removed","1"],["issued",1.5],["published",Number.NaN],
+  ["insertAttempts",-1],["batches",2.5],["providerCalls","0"],
+  ["databaseWrites",-1],["prearmVerified",1],["originalVerified","true"],
+  ["providerResponseObserved","yes"],["outcomeAcknowledged",0]
+ ];
+ for(const [name,value] of invalid){
+  const receipt={status:"PRE_TICK_COMPLETE",[name]:value};
+  assert.equal(snapshotWorkerReceipt(receipt).status,"LANE_RESULT_INVALID_NO_REPLAY",name);
+  let bounded=0,continuous=0;
+  const wake=await runOneWakeLanes({signal:new AbortController().signal,
+   lanes:{PRE:{tick:async()=>{bounded++;return receipt}}}});
+  assert.equal(wake.lanes.PRE.status,"LANE_RESULT_INVALID_NO_REPLAY",name);
+  assert.equal(wake.status,"ONE_WAKE_RECONCILIATION_REQUIRED",name);
+  assert.equal(bounded,1,name);
+  const loop=await runLaneLoop({signal:new AbortController().signal,
+   intervalMs:100,tick:async()=>{continuous++;return receipt;},wait:async()=>{throw Error("must not repeat uncertain receipt")}});
+  assert.equal(loop.status,"LANE_HOLD_RECONCILIATION_REQUIRED",name);
+  assert.equal(loop.lastResult.status,"LANE_RESULT_INVALID_NO_REPLAY",name);
+  assert.equal(continuous,1,name);
+ }
+ for(const receipt of [
+  {status:"COLLECTION_TICK_COMPLETE",selected:1,processed:2},
+  {status:"PRE_TICK_COMPLETE",selected:2,processed:1,verified:2}
+ ]){
+  assert.equal(snapshotWorkerReceipt(receipt).status,"LANE_RESULT_INVALID_NO_REPLAY");
+ }
+ for(const valid of [
+  {status:"PRE_FRAGMENT_VERIFIED",verified:true,originalVerified:false},
+  {status:"PRE_TICK_COMPLETE",selected:2,processed:2,verified:1,issued:1,published:1},
+  {status:"COLLECTION_TICK_COMPLETE",selected:2,processed:1,providerCalls:1,providerResponseObserved:false}
+ ])assert.equal(snapshotWorkerReceipt(valid).status,valid.status);
+});

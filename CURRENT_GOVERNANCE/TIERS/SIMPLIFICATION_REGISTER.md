@@ -1329,3 +1329,6 @@ Finish the single existing configuration-hold classifier for optional PRE proof 
 
 ### December 19 Pacific — S044/I412/T409 scoped readiness without global optional peer gates
 Reuse the original UV022 operator catalog diagnostic, real immutable scope-to-role binding, reviewed plan loader and local endpoint check. A selected SOURCE/T6 role group can be diagnosed without treating all optional scientific/POST roles as prerequisites or requiring an owner to strip unrelated app secrets. Do not add a new role registry, scheduler, admission gate, approval, provider, database, or shell ritual. The actual scoped restricted catalog verifier remains separate and mandatory when that actor enters production.
+
+### December 19 Pacific — S044/I413/T410 shared custody receipt truth
+One existing pure worker receipt projection already feeds the bounded one-wake and continuous collector. Harden that common projection rather than adding separate validators to SOURCE, PRE, POST and retention or an extra checkpoint/scheduler. Refuse invalid essential progress counters and preserve successful independent peers and genuine boolean per-peer verified status. Do not infer scientific acceptance from numerical activity or rerun an uncertain mutation.
