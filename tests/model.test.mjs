@@ -206,17 +206,18 @@ test('family sampled identities do not change when outcomes are edited before sa
   assert.equal(b.audit.selectedBeforeReservoir,100);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
-test('family duplicate service conflicts quarantine cancellation/delay or predictor differences',async()=>{
+test('family sampled duplicate identities are quarantined regardless of outcome',async()=>{
  const d=mkdtempSync(join(tmpdir(),'pilot-family-dedupe-'));
  try{
   const csv=join(d,'bts.csv'),head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
   const row=(n,c,d15,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d15,delay,n].join(',');
   writeFileSync(csv,[head,row(100,'1','',''),row(100,'0','1','60'),
-   row(100,'1','',''),row(101,'0','0','0'),row(101,'0','0','0')].join('\n')+'\n');
+   row(100,'1','',''),row(101,'0','0','0'),row(101,'0','0','0'),row(102,'0','0','0')].join('\n')+'\n');
   const x=await loadPublicCsv([csv],{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
   assert.equal(x.rows.length,1);
-  assert.equal(x.rows[0].identity.split('|')[2],'101');
-  assert.equal(x.audit.conflictingIdentities,1);
+  assert.equal(x.rows[0].identity.split('|')[2],'102');
+  assert.equal(x.audit.conflictingIdentities,null);
+    assert.equal(x.audit.quarantinedSampledDuplicateIdentities,2);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
 
@@ -251,4 +252,144 @@ test('manifest source checksum binds byte-identical parsed CSV including BOM and
   assert.equal(result.sources[0].sha256,createHash('sha256').update(readFileSync(file)).digest('hex'));
   assert.equal(result.sources[0].rawRows,1);
  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('composite-labelled sampled conflicts are quarantined',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'travnr-duplicate-conflict-'));
+  try{
+    const file=join(d,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline,Distance';
+    const row=(n,distance,delay)=>['2024-01-05','AA','STL','BOS','0615','0','1',delay,n,distance].join(',');
+    const records=[row(100,1000,30),row(100,1000,60),row(100,1000,30),row(101,1000,30),row(101,1250,30),row(102,1000,30),row(102,1000,30)];
+    for(const selectionMode of ['COMPOSITE_LABELED']){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const result=await loadPublicCsv([file],{sampleFraction:1,maxRows:100,selectionMode});
+        assert.deepEqual(result.rows.map(r=>r.identity.split('|')[2]),['102']);
+        assert.equal(result.audit.conflictingIdentities,2);
+        assert.equal(result.audit.deduplicationScope,'SAMPLED_ROWS_ONLY');
+        assert.equal(result.audit.fullPopulationDeduplicated,false);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('research schedule differences within the same baseline bin quarantine sampled identities',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'travnr-rich-duplicate-'));
+  try{
+    const file=join(d,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline,Distance';
+    const row=(n,distance)=>['2024-01-05','AA','STL','BOS','0615','0','1','30',n,distance].join(',');
+    const records=[row(103,1000),row(103,1010),row(104,1000),row(104,1000)];
+    for(const selectionMode of ['COMPOSITE_LABELED']){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const options={sampleFraction:1,maxRows:100,selectionMode};
+        const baseline=await loadPublicCsv([file],options);
+        assert.equal(baseline.rows.length,2);
+        const rich=await loadPublicCsv([file],{...options,includeResearchFeatures:true});
+        assert.deepEqual(rich.rows.map(r=>r.identity.split('|')[2]),['104']);
+        assert.equal(rich.audit.conflictingIdentities,1);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('source reader rejects invalid reservoir sizes and impossible audit dates',async()=>{
+  for(const maxRows of [0,-1,1.5,NaN,Infinity,'100',null]){
+    await assert.rejects(()=>loadPublicCsv([],{maxRows}),/maxRows/);
+  }
+  for(const auditThrough of ['2024-02-30','2023-02-29','2024-13-01']){
+    await assert.rejects(()=>loadPublicCsv([],{auditThrough}),/audit cutoff/);
+  }
+});
+test('source reader rejects coerced fractions and repeated source bytes',async()=>{
+  for(const sampleFraction of [null,false,'0.5',NaN,Infinity,-0.1,1.1])
+    await assert.rejects(()=>loadPublicCsv([],{sampleFraction}),/sampleFraction/);
+  const d=mkdtempSync(join(tmpdir(),'pilot-duplicate-source-'));
+  try{
+    const a=join(d,'a.csv'),copy=join(d,'copy.csv'),distinct=join(d,'distinct.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(n)=>['2024-01-05','AA','STL','BOS','0615','0','1','30',n].join(',');
+    writeFileSync(a,[head,row(101)].join('\n')+'\n');
+    writeFileSync(copy,readFileSync(a));
+    writeFileSync(distinct,[head,row(102)].join('\n')+'\n');
+    for(const paths of [[a,a],[a,copy],[copy,a]])
+      await assert.rejects(()=>loadPublicCsv(paths,{sampleFraction:1,maxRows:100}),/duplicate source bytes/i);
+    const valid=await loadPublicCsv([a,distinct],{sampleFraction:1,maxRows:100});
+    assert.equal(valid.rows.length,2);
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('schedule-only sampled duplicate quarantine is outcome-blind',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'pilot-blind-dedup-'));
+  try{
+    const file=join(d,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(n,c,flag,delay)=>['2024-01-05','AA','STL','BOS','0615',c,flag,delay,n].join(',');
+    const variants=[
+      [row(100,'0','0','0'),row(100,'0','0','0'),row(101,'0','0','0')],
+      [row(100,'1','',''),row(100,'0','1','60'),row(101,'1','','')]
+    ];
+    for(const records of variants){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const x=await loadPublicCsv([file],{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+        assert.deepEqual(x.rows.map(r=>r.identity.split('|')[2]),['101']);
+        assert.equal(x.audit.conflictingIdentities,null);
+        assert.equal(x.audit.quarantinedSampledDuplicateIdentities,1);
+        assert.equal(x.audit.fullPopulationDeduplicated,false);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('schedule-only quarantine sees sampled partial overlaps across distinct sources',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'pilot-partial-overlap-'));
+  try{
+    const a=join(d,'a.csv'),b=join(d,'b.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(n,c,flag,delay)=>['2024-04-05','AA','STL','BOS','0615',c,flag,delay,n].join(',');
+    writeFileSync(a,[head,row(100,'0','0','0'),row(101,'0','0','0')].join('\n')+'\n');
+    for(const outcome of [['0','0','0'],['1','',''],['','','']]){
+      writeFileSync(b,[head,row(100,...outcome),row(102,'0','0','0')].join('\n')+'\n');
+      for(const paths of [[a,b],[b,a]]){
+        const x=await loadPublicCsv(paths,{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+        assert.deepEqual(x.rows.map(r=>r.identity.split('|')[2]).sort(),['101','102']);
+        assert.equal(x.audit.quarantinedSampledDuplicateIdentities,1);
+        assert.equal(x.audit.conflictingIdentities,null);
+        assert.equal(x.audit.sourceOutcomeAudit,null);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('schedule-only selected identity audit sees repeats outside the reservoir',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'pilot-selected-audit-'));
+  try{
+    const file=join(dir,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(c,d15,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d15,delay,'100'].join(',');
+    for(const records of [[row('0','0','0'),row('1','','')],[row('1','',''),row('0','1','60')]]){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const x=await loadPublicCsv([file],{sampleFraction:1,maxRows:1,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+        assert.equal(x.rows.length,0);
+        assert.equal(x.audit.quarantinedSelectedIdentitiesWithFullSourceRepeat,1);
+        assert.equal(x.audit.fullPopulationDeduplicated,false);
+        assert.equal(x.audit.selectedIdentityAuditScope,'SELECTED_IDENTITIES_VS_ALL_VALID_SCHEDULE_SOURCE_ROWS');
+      assert.equal(x.audit.deduplicationScope,'SELECTED_IDENTITIES_AGAINST_VALID_SOURCE_ROWS');
+      }
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('selected identity source audit spans distinct files outside the reservoir',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'pilot-source-repeat-'));
+  try{
+    const a=join(dir,'a.csv'),b=join(dir,'b.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(c,d,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d,delay,'100'].join(',');
+    writeFileSync(a,[head,row('0','0','0')].join('\n')+'\n');
+    writeFileSync(b,[head,row('1','','')].join('\n')+'\n');
+    for(const paths of [[a,b],[b,a]]){
+      const x=await loadPublicCsv(paths,{sampleFraction:1,maxRows:1,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+      assert.equal(x.rows.length,0);
+      assert.equal(x.audit.quarantinedSelectedIdentitiesWithFullSourceRepeat,1);
+      assert.equal(x.audit.fullPopulationDeduplicated,false);
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
 });

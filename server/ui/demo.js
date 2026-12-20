@@ -3,7 +3,8 @@ const pct=v=>v==null?'—':(100*v).toFixed(1)+'%';
 const num=v=>v==null?'—':Number(v).toLocaleString('en-US');
 const fixed=v=>v==null?'—':Number(v).toFixed(4);
 function cell(row,value){const td=document.createElement('td');td.textContent=String(value??'—');row.append(td);}
-const date=new Date().toISOString().slice(0,10);
+// Fixed synthetic development-date preset, not an observed flight or live forecast.
+const date='2026-05-15';
 const samples={stl:['AA','STL','BOS','0615','1031','DL'],atl:['DL','ATL','LGA','1845','762','AA'],sfo:['UA','SFO','LAX','1200','337','AA']};
 function clearResult(){
  $('score').textContent='—';$('band').textContent='Analyze the current inputs.';$('meter').hidden=true;

@@ -13,6 +13,7 @@ import {fitFrozenProbabilityShrinkage,auditFrozenProbabilityShrinkage} from './c
 import {fitTrainOnlyOperatedQuantiles,evaluateTrainOnlyOperatedQuantiles,scoreTrainOnlyOperatedQuantiles} from './operated-quantiles.mjs';
 import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport} from './support-coverage.mjs';
 import {auditSupportConstrainedAdvisorCapacity} from './advisor-capacity.mjs';
+import {auditMaterialPolicy} from './material-policy.mjs';
 import {fitOperatedQuantileRegression,evaluateOperatedQuantileRegression} from './quantile-regression.mjs';
 export const FAMILY_SCHEMA='travnr-pilot-multitarget-schedule-v1';
 export const FAMILY_NAMES=Object.freeze(['cancellation','operated_15','operated_30','operated_60','operated_120','material_60']);
@@ -231,6 +232,12 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
  if(supportConstrainedAdvisorCapacity.supportQualifiedScheduledRows!==
     fullSixScheduleCoverage.allSixSupportQualifiedRows)
   throw Error('Support-qualified advisor capacity conflicts with complete six-head schedule support');
+ const materialShrinkage=metrics.material_60.frozenCalibrationShrinkage;
+ const materialPolicySensitivity=auditMaterialPolicy(parts.validation.map(r=>({
+  tokens:r.tokens,identity:r.identity,flightDate:r.flightDate,label:familyLabel(r,'material_60')})),{
+  weights:fitted.material_60.weights,rateModel:materialTrainOnlyRateModel,
+  support:supportByFamily.material_60,minimumSupport:MIN_SUPPORT,featureVariant,
+  shrinkage:materialShrinkage?{prior:materialShrinkage.trainPrevalence,alpha:materialShrinkage.selectedAlpha}:null});
  const model={
   schema:FAMILY_SCHEMA,status:'HISTORICAL_DEVELOPMENT_ONLY_NOT_PROMOTED',
   task:'Six fitted heads across THREE outcome families: cancellation, conditional operated severity ≥15/30/60/120, direct material cancellation-or-operated-≥60',
@@ -255,7 +262,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   targets:metrics,excludedUnknownOrIneligible:excluded,
   fullSixScheduleCoverage,operatedDelayQuantileDevelopment,
   operatedDelayQuantileRegressionDevelopment,directMaterialDailyReviewBudget:reviewed,
-  supportConstrainedAdvisorCapacity,
+  supportConstrainedAdvisorCapacity,materialPolicySensitivity,
   limitations:['BTS final published schedules are not archived as-of T-minus evidence',
    'No independent outcome clocks, actual physical gate-out or operating-tail proof',
    'No approval to promote or serve these newly trained heads',

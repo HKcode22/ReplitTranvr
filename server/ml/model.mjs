@@ -110,12 +110,12 @@ export function probability(weights,tokens,{featureVariant='BASELINE_9'}={}) {
   let z=0; for(const i of ix) z+=weights[i]||0;
   return 1/(1+Math.exp(-Math.max(-30,Math.min(30,z))));
 }
-export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
   const isDate=s=>{
     if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
     const day=new Date(s+'T00:00:00Z');
     return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===s;
   };
+export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
   if(!Array.isArray(rows)||rows.some(r=>!isDate(r?.flightDate)))
     throw new Error('Invalid flight date in chronological partition');
   const dates=[...new Set(rows.map(r=>r.flightDate))].sort();
@@ -201,6 +201,34 @@ export function evaluate(rows,weights,{featureVariant='BASELINE_9'}={}) {
     rocAuc:positives&&positives<n?wins/(positives*(n-positives)):null,
     averagePrecision:positives?ap/positives:null };
 }
+
+// Audit only retained reservoir identities against all valid schedule rows.
+// Counts are bounded by maxRows; this is not full-population deduplication.
+async function selectedIdentitySourceRepeats(manifests, rows) {
+  const candidates=new Set(rows.map(r=>r.identity)), seen=new Set(), repeated=new Set();
+  if(!candidates.size)return repeated;
+  const allowed=new Set(['flightdate','flight_date','reporting_airline','uniquecarrier','operatingcarrier','origin','dest','destination','crsdeptime','scheduled_departure_local_hhmm','flight_number_reporting_airline','flightnum','flight_number']);
+  for(const manifest of manifests){
+    const sha=createHash('sha256'), input=createReadStream(manifest.filename);
+    input.on('data',chunk=>sha.update(chunk));
+    const lines=readline.createInterface({input,crlfDelay:Infinity});
+    let headers=null;
+    for await(const line of lines){
+      if(!headers){headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());continue;}
+      if(!line.trim())continue;
+      let fields;try{fields=csvFields(line);}catch{continue;}
+      if(fields.length!==headers.length)continue;
+      const raw={};
+      for(let i=0;i<headers.length;i++)if(allowed.has(headers[i].toLowerCase()))raw[headers[i]]=fields[i];
+      const row=normalizeFlight(raw);
+      if(!row||(manifest.expectedMonth&&row.flightDate.slice(0,7)!==manifest.expectedMonth)||!row.identity.split('|')[2]||!candidates.has(row.identity))continue;
+      if(seen.has(row.identity))repeated.add(row.identity);else seen.add(row.identity);
+    }
+    if(sha.digest('hex')!==manifest.sha256)throw new Error('BTS source bytes changed during selected-identity audit: '+manifest.filename);
+  }
+  if(seen.size!==candidates.size)throw new Error('Selected identity missing during source audit');
+  return repeated;
+}
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
  includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED',auditThrough=null}={}) {
   if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(selectionMode))
@@ -211,16 +239,22 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   const scheduleOnly=selectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES';
   // Development-only raw-source outcome audit: do not summarize protected
   // month labels. This census precedes the reservoir and is never a predictor.
-  if(auditThrough!==null&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(auditThrough))
+  if(auditThrough!==null&&!isDate(auditThrough))
     throw Error('Invalid development-only outcome audit cutoff');
-  if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
+  if(!Number.isSafeInteger(maxRows)||maxRows<1)
+    throw Error('maxRows must be a positive safe integer');
+  if(!Number.isFinite(sampleFraction)||sampleFraction<=0||sampleFraction>1)throw new Error('sampleFraction must be a finite number in (0, 1]');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const sourceOutcomeByMonth={};
   const manifests=[];
+  // Reject repeated complete source bytes; this is not row-overlap deduplication.
+  const sourceHashes=new Map();
   for(const path of paths) {
     const sha=createHash('sha256');
     for await (const chunk of createReadStream(path)) sha.update(chunk);
     const expectedSourceSha256=sha.digest('hex');
+    if(sourceHashes.has(expectedSourceSha256))throw new Error('Duplicate source bytes: '+path+' and '+sourceHashes.get(expectedSourceSha256));
+    sourceHashes.set(expectedSourceSha256,path);
     // The first source fingerprint alone is insufficient: the underlying
     // file could change before the second stream feeds the training parser.
     const parsedSourceHash=createHash('sha256');
@@ -307,27 +341,27 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
     if(quality.invalidSchedule+quality.malformedRows+quality.wrongSourceMonth+quality.missingFlightNumber+quality.unknownLabel+quality.eligible!==fileLines)throw Error('Source accounting mismatch '+path);
     manifests.push({filename:path,sha256:parsedSourceSha256,rawRows:fileLines,expectedMonth,quality,...(includeResearchFeatures?{columnProbeRows,columns:headers.map((name,i)=>({name,classification:classifySourceColumn(name),nonblankInPrefix:columnProbeRows?nonblank[i]:null}))}:{})});
   }
-  const dedup=new Map();let conflictingIdentities=0;
-  for(const row of rows) {
+  // This is sampled-row only, not full-population deduplication. For the
+  // schedule-only cohort quarantine every repeated sampled identity without
+  // comparing outcomes: target differences must not decide cohort membership.
+  // Legacy composite-labelled mode retains its conflict-based policy.
+  // Tombstones prevent later records from restoring a quarantined identity.
+  const dedup=new Map();let conflictingIdentities=0,quarantinedSampledDuplicateIdentities=0;
+  const signature=x=>JSON.stringify([x.tokens,x.label,x.cancelled,x.labelConflict,
+    x.delay15,x.operatedDelayMinutes,x.extremeDelayMinutes,x.rich??null]);
+  for(const row of rows){
+    if(!dedup.has(row.identity)){dedup.set(row.identity,row);continue;}
     const prior=dedup.get(row.identity);
     if(scheduleOnly){
-      // Reject an ambiguous service even if cancellation/composite flags match
-      // but reported delay or schedule predictor fields differ. Once ambiguous,
-      // later duplicate rows never restore it.
-      if(dedup.has(row.identity)){
-        if(prior===null)continue;
-        const signature=x=>JSON.stringify([x.tokens,x.cancelled,x.labelConflict,
-          x.delay15,x.operatedDelayMinutes]);
-        if(signature(prior)!==signature(row)){
-          dedup.set(row.identity,null);conflictingIdentities++;
-        }
-      }else dedup.set(row.identity,row);
-    }else{
-      if(prior&&prior.label!==row.label) {dedup.set(row.identity,null);conflictingIdentities++;}
-      else if(!dedup.has(row.identity))dedup.set(row.identity,row);
+      if(prior!==null){dedup.set(row.identity,null);quarantinedSampledDuplicateIdentities++;}
+      continue;
+    }
+    if(prior!==null&&signature(prior)!==signature(row)){
+      dedup.set(row.identity,null);conflictingIdentities++;
     }
   }
-  return {rows:[...dedup.values()].filter(Boolean),
+  const sourceRepeats=scheduleOnly?await selectedIdentitySourceRepeats(manifests,rows):new Set();
+  return {rows:[...dedup.values()].filter(Boolean).filter(r=>!sourceRepeats.has(r.identity)),
      audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,
       selectionMode,
       sourceOutcomeAudit:auditThrough===null?null:{
@@ -340,6 +374,12 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       scheduleIdentityEligible:parsed-excluded-unlabeled,
       outcomeSelectionPerformed:!scheduleOnly,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
-      duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
+      deduplicationScope:scheduleOnly?'SELECTED_IDENTITIES_AGAINST_VALID_SOURCE_ROWS':'SAMPLED_ROWS_ONLY',fullPopulationDeduplicated:false,
+      duplicatedSampledIdentities:rows.length-dedup.size,
+      conflictingIdentities:scheduleOnly?null:conflictingIdentities,
+      quarantinedSampledDuplicateIdentities:scheduleOnly?quarantinedSampledDuplicateIdentities:null,
+      selectedIdentityAuditScope:scheduleOnly?'SELECTED_IDENTITIES_VS_ALL_VALID_SCHEDULE_SOURCE_ROWS':null,
+      quarantinedSelectedIdentitiesWithFullSourceRepeat:scheduleOnly?sourceRepeats.size:null,
+      deduplicationPolicy:scheduleOnly?'QUARANTINE_REPEATED_IDENTITY_OUTCOME_BLIND':'QUARANTINE_CONFLICTING_NORMALIZED_FIELDS'},
     sources:manifests};
 }

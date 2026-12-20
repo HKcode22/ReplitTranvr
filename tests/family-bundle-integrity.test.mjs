@@ -46,7 +46,7 @@ function fixture(){
   cohort,metrics:Object.fromEntries(names.map(k=>[k,{
    brier:.23,baselineBrier:.21,smoothedRateBrier:.20}])),
   customerReady:false,holdoutEvaluated:false,liveForecast:false};
- const flight={FlightDate:'2024-04-20',Reporting_Airline:'AA',
+ const flight={FlightDate:'2024-03-20',Reporting_Airline:'AA',
   Flight_Number_Reporting_Airline:'1234',Origin:'STL',Dest:'BOS',
   CRSDepTime:'0615',Distance:'1031'};
  return {m,report,summary,flight};
@@ -64,7 +64,7 @@ test('offline scorer verifies both trained weights and original matched report; 
  assert.equal(result.customerReady,false);
  assert.equal(result.liveForecast,false);
  assert.equal(result.provenanceIntegrity,checked.integrity);
- assert.equal(result.flightDate,'2024-04-20');
+ assert.equal(result.flightDate,'2024-03-20');
  assert.ok(result.composedMaterialProbability>=result.cancelProbability);
 });
 test('no report, broken SHA, changed cohort or metric and arbitrary personal fields refuse scoring',()=>{
@@ -126,4 +126,54 @@ test('SHA-verified offline bundle scores fitted operated-delay regression only o
  forged.m.operatedDelayQuantileRegression.customerReady=true;
  forged.summary.modelSha256=hash(encoded(forged.m));
  assert.throws(()=>scoreBundle(...b(forged)),/quantile model\/report source/);
+});
+
+test('research scorer refuses dates outside the declared development interval, including sealed dates',()=>{
+ for(const date of ['2024-02-29','2024-04-01','2026-12-20']){
+  const f=fixture();f.flight.FlightDate=date;
+  assert.throws(()=>scoreBundle(...b(f)),/outside declared development interval/);
+ }
+});
+test('immutable fitted calibration report is replayed separately; missing or forged fit is refused',()=>{
+ const f=fixture();
+ for(const name of FAMILY_NAMES){
+  const t=f.report.targets[name];t.trainPositives=38;
+  t.frozenCalibrationShrinkage={
+   schema:'travnr-pilot-frozen-probability-shrinkage-v1',
+   status:'FROZEN_CALIBRATION_ONLY_RESEARCH_CHALLENGER',
+   method:'FIXED_GRID_BRIER_BLEND_TO_PRIOR_AFTER_INTERCEPT_CALIBRATION',
+   customerReady:false,promotionAllowed:false,holdoutEvaluated:false,
+   selectionMadeWithoutDevelopmentLabels:true,calibrationFitNotIndependentValidation:true,
+   calibrationThrough:'2024-02-29',calibrationRows:100,calibrationPositives:20,
+   trainPrevalence:.2,selectedAlpha:.75,
+   calibrationFitBrierByAlpha:[0,.25,.5,.75,1].map(alpha=>({alpha,brier:.2+(alpha-.75)**2}))
+  };
+  t.shrinkageDevelopment={
+   schema:'travnr-pilot-shrinkage-matched-development-audit-v1',
+   status:'RETROSPECTIVE_DEVELOPMENT_COMPARISON_NO_PROMOTION',
+   rows:40,selectedAlphaFromCalibration:.75,calibrationThrough:'2024-02-29',
+   chosenOnLaterDevelopment:false,comparisonSameObservedRows:true,
+   calibrationFitNotIndependentValidation:true,customerReady:false,
+   promotionAllowed:false,holdoutEvaluated:false,
+   originalCalibratedModel:{brier:.23},trainOnlyConstant:{brier:.21}
+  };
+ }
+ const refresh=x=>{x.summary.reportSha256=hash(encoded(x.report));};
+ refresh(f);
+ const out=scoreBundle(...b(f));
+ assert.equal(out.directMaterialProbability,.5);
+ assert.ok(Math.abs(out.frozenCalibrationResearch.rawShrinkageHeads.material_60-.425)<1e-12);
+ assert.equal(out.frozenCalibrationResearch.customerReady,false);
+ assert.equal(out.frozenCalibrationResearch.projectionIndependentlyValidated,false);
+ const unsupported=structuredClone(f);unsupported.flight.Origin='ZZZ';
+ assert.equal(scoreBundle(...b(unsupported)).frozenCalibrationResearch,null);
+ for(const edit of [
+  x=>delete x.report.targets.material_60.shrinkageDevelopment,
+  x=>x.report.targets.material_60.frozenCalibrationShrinkage.selectedAlpha=.5,
+  x=>x.report.targets.material_60.frozenCalibrationShrinkage.trainPrevalence=.3,
+  x=>x.report.targets.material_60.shrinkageDevelopment.customerReady=true
+ ]){
+  const bad=structuredClone(f);edit(bad);refresh(bad);
+  assert.throws(()=>scoreBundle(...b(bad)),/Frozen shrinkage research metadata mismatch/);
+ }
 });

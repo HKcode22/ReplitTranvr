@@ -17,6 +17,7 @@ on:
       - 'server/ml/operated-quantiles.mjs'
       - 'server/ml/support-coverage.mjs'
       - 'server/ml/advisor-capacity.mjs'
+      - 'server/ml/material-policy.mjs'
       - 'server/ml/quantile-regression.mjs'
       - 'scripts/train-family-research.mjs'
 permissions:
@@ -155,6 +156,13 @@ jobs:
             console.log("REAL_BTS_TRAIN_ONLY_SEVERITY_QUANTILES_AND_PINBALL_PASS "+
               JSON.stringify({operatedTrain:qModel.eligibleOperatedRows,operatedValidation:q.eligibleOperatedRows,
                 pinball:q.meanPinballLoss,globalReference:q.globalTrainReferencePinballLoss}));
+            const utility=r.materialPolicySensitivity;
+            if(utility?.allScheduled!==r.cohort.comparison||
+               Object.values(utility.coverage).reduce((a,b)=>a+b,0)!==utility.allScheduled||
+               utility.thresholds.length!==4||utility.customerReady!==false||
+               utility.allSixSupportPolicyUnchanged!==true||utility.holdoutEvaluated!==false)
+              process.exit(8);
+            console.log("REAL_BTS_MATERIAL_POLICY_SENSITIVITY "+JSON.stringify(utility));
             console.log("REAL_BTS_MATCHED_MONTHLY_BRIER_LOGLOSS_6_HEADS_PASS");
             const budgets=r.directMaterialDailyReviewBudget?.fixedBudgetComparisons;
             if(!Array.isArray(budgets)||budgets.length!==3||

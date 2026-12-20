@@ -1,0 +1,84 @@
+name: Pilot — matched modern tabular algorithm research (CPU, optional Colab GPU)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-modern-tabular-research.yml'
+      - 'scripts/modern_tabular_benchmark.py'
+      - 'scripts/test_modern_tabular_benchmark.py'
+permissions:
+  contents: read
+jobs:
+  matched-cpu:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Source-free pre-training feature, chronology and leakage contract
+        run: |
+          python -m py_compile scripts/modern_tabular_benchmark.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_modern_tabular_benchmark.py -v
+          npm test
+      - name: Install fixed existing research dependencies and XGBoost
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install xgboost==3.4.1
+      - name: Original official BTS Jan-Apr download (bounded public research)
+        run: python scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+      - name: Fit frozen original 6-head reference from exact same cleaned schedule-first source
+        run: |
+          mkdir -p modern-work
+          node --max-old-space-size=6144 scripts/train-family-research.mjs \
+            --out modern-work/reference \
+            --sample 0.25 --max-rows 120000 \
+            --train-through 2024-02-29 --validation-through 2024-03-31 \
+            --calibration-start 2024-02-01 \
+            --source-selection SCHEDULE_ONLY_ALL_OUTCOMES \
+            --feature-variant BASELINE_9 \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv > modern-work/reference-summary.json
+      - name: Extract protected-April-sealed identical fit/calibration/development rows
+        run: |
+          node --max-old-space-size=6144 scripts/export-family-cohort.mjs \
+            modern-work/cohort modern-work/reference/family-models.json modern-work/reference-summary.json \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv > modern-work/cohort-summary.json
+      - name: Fit CatBoost, LightGBM and XGBoost from the same validated feature matrix
+        run: python scripts/modern_tabular_benchmark.py modern-work/cohort modern-work/reference/family-report.json --out modern-work/modern-results
+      - name: Scientific source/sample/performance and no-live-promotion contract
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('modern-work/modern-results/report.json'))
+          assert r['status']=='SOURCE_MATCHED_JAN_FEB_MARCH_ALGORITHM_EXPLORATION_NO_PROMOTION'
+          assert not r['holdoutEvaluated'] and not r['promotionAllowed'] and not r['customerReady']
+          assert r['quality']['sourceLeakageGatePassed'] and r['quality']['noProtectedAprilOutcomes']
+          assert len(r['heads'])==2
+          for h,v in r['heads'].items():
+              assert set(v['variants'])=={'catboost','lightgbm','xgboost'}
+              assert v['observed']['comparison']['rows']>10000
+              for m,p in v['variants'].items():
+                  assert p['comparisonRows']==v['observed']['comparison']['rows']
+                  assert p['pairedCalibratedMinusNode']['dateBlocks']>=7
+                  assert not p['customerReady'] and not p['modelSelectionPerformed']
+                  print('MATCHED_FIT',h,m,'brier',p['raw']['brier'],'calibrated',p['febIntercept']['brier'])
+          print('MODERN_TABULAR_RESEARCH_SOURCE_MATCHED_NO_CUSTOMER_PROMOTION')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-modern-tabular-jan-feb-march-research
+          path: modern-work/modern-results/
+          retention-days: 30
+          if-no-files-found: error

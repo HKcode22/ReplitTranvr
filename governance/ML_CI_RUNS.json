@@ -424,6 +424,376 @@
       "how": "Python syntax and research model validity, no postflight/April/Pnr tests, Node regressions, TIERS and checkpoint parent SHA",
       "why": "Research scorer software and required progress archive structurally verified before source artifact job",
       "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50594708579,
+      "sha": "88c51a94b5b12a4fc27a035bc9cc7ebb11d90ca9",
+      "conclusion": "success",
+      "stage": "base_pilot_offline_before_sampled_identity_guard",
+      "what": "Pilot offline tests completed on the exact base commit before the sampled identity changes",
+      "how": "GitHub Actions run and job completed successfully on pilot, including offline tests and checkpoint/TIERS steps",
+      "why": "Prior base evidence only; it does not verify this new change or model performance",
+      "report": "checkpoints/2026-12-20T07-24-46-320Z-88c51a94b5b1.md"
+    },
+    {
+      "runId": 50596339778,
+      "sha": "d5349a047d1ab6dfcfd75cb7a6792f24f10002e3",
+      "conclusion": "success",
+      "stage": "sampled_identity_offline",
+      "what": "Pilot offline tests passed on sampled identity guard commit",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head test or documentation evidence, not model performance or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596339729,
+      "sha": "d5349a047d1ab6dfcfd75cb7a6792f24f10002e3",
+      "conclusion": "success",
+      "stage": "sampled_identity_evidence_trace",
+      "what": "Immutable ML evidence trace passed on sampled identity guard commit",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head test or documentation evidence, not model performance or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766286,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_preview",
+      "what": "Registered model public preview smoke passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766326,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_evidence",
+      "what": "Immutable evidence trace passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766295,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_offline",
+      "what": "Pilot offline tests passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766291,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_bounded_bts",
+      "what": "Bounded real BTS three-family workflow completed successfully",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597130910,
+      "sha": "dcc655c5812ee9d716aebb7b231c67c79a4049e3",
+      "conclusion": "success",
+      "stage": "demo_offline",
+      "what": "Pilot offline tests passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597130907,
+      "sha": "dcc655c5812ee9d716aebb7b231c67c79a4049e3",
+      "conclusion": "success",
+      "stage": "demo_preview",
+      "what": "Registered model public preview smoke passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597130904,
+      "sha": "dcc655c5812ee9d716aebb7b231c67c79a4049e3",
+      "conclusion": "success",
+      "stage": "demo_evidence",
+      "what": "Immutable evidence trace passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597623339,
+      "sha": "2426acc06d885727d6fb5c498e5859cae2f3145b",
+      "conclusion": "success",
+      "stage": "sampled_quarantine_offline",
+      "what": "Offline tests passed",
+      "how": "GitHub Actions exact-head run on pilot",
+      "why": "Historical engineering evidence only; no prospective validation or promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597623345,
+      "sha": "2426acc06d885727d6fb5c498e5859cae2f3145b",
+      "conclusion": "failure",
+      "stage": "sampled_quarantine_evidence_failure",
+      "what": "Evidence trace failed on manually mistyped prior SHA",
+      "how": "GitHub Actions exact-head run on pilot",
+      "why": "Historical engineering evidence only; no prospective validation or promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597911459,
+      "sha": "a0c0f7a505d4973eede78af72ee5e0e15e72f13a",
+      "conclusion": "success",
+      "stage": "selected_identity_rescan_offline",
+      "what": "Offline software regression passed",
+      "how": "Exact pilot head GitHub Actions; jobs inspected",
+      "why": "Historical research and engineering only; no live readiness or promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597911493,
+      "sha": "a0c0f7a505d4973eede78af72ee5e0e15e72f13a",
+      "conclusion": "success",
+      "stage": "selected_identity_rescan_evidence",
+      "what": "Corrected immutable evidence trace passed",
+      "how": "Exact pilot head GitHub Actions; jobs inspected",
+      "why": "Historical research and engineering only; no live readiness or promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597911499,
+      "sha": "a0c0f7a505d4973eede78af72ee5e0e15e72f13a",
+      "conclusion": "success",
+      "stage": "selected_identity_rescan_real_bts",
+      "what": "Official bounded six-head BTS and quantile training passed",
+      "how": "Exact pilot head GitHub Actions; jobs inspected",
+      "why": "Historical research and engineering only; no live readiness or promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50628197690,
+      "sha": "118ee5bad35237ceaf55bbc1a339f8066eabddbe",
+      "conclusion": "success",
+      "stage": "frozen_shrinkage_replay_offline",
+      "what": "Frozen calibration replay offline tests passed",
+      "how": "Exact pilot head GitHub Actions conclusion",
+      "why": "Software regression only, not prospective validation or new empirical improvement",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50628197683,
+      "sha": "118ee5bad35237ceaf55bbc1a339f8066eabddbe",
+      "conclusion": "success",
+      "stage": "frozen_shrinkage_replay_evidence",
+      "what": "Immutable ML evidence trace passed",
+      "how": "Exact pilot head GitHub Actions conclusion",
+      "why": "Software regression only, not prospective validation or new empirical improvement",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594286,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "material_policy_real_bts",
+      "what": "Real official BTS six-head model and new decision-curve report passed",
+      "how": "GitHub Actions exact commit status",
+      "why": "Source-bounded retrospective evidence and tests; no model promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594336,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "material_policy_evidence",
+      "what": "Exact-head immutable evidence and checkpoint passed",
+      "how": "GitHub Actions exact commit status",
+      "why": "Source-bounded retrospective evidence and tests; no model promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594237,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "material_policy_offline",
+      "what": "Exact-head offline tests passed",
+      "how": "GitHub Actions exact commit status",
+      "why": "Source-bounded retrospective evidence and tests; no model promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632162805,
+      "sha": "cb6d88e72a154c9d8e66d583bc655e42813c9108",
+      "conclusion": "failure",
+      "stage": "taf_schema_probe_initial_fail",
+      "what": "Archive TAF probe preflight failed due to erroneous date regex",
+      "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
+      "why": "Correct date parse before acquiring or qualifying archive source, no model release",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632162689,
+      "sha": "cb6d88e72a154c9d8e66d583bc655e42813c9108",
+      "conclusion": "failure",
+      "stage": "taf_schema_offline_initial_fail",
+      "what": "Offline date-validation regression failed before source acquisition",
+      "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
+      "why": "Correct date parse before acquiring or qualifying archive source, no model release",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632162701,
+      "sha": "cb6d88e72a154c9d8e66d583bc655e42813c9108",
+      "conclusion": "success",
+      "stage": "taf_schema_evidence_success",
+      "what": "Original checkpoint/evidence verifier succeeded",
+      "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
+      "why": "Correct date parse before acquiring or qualifying archive source, no model release",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632309965,
+      "sha": "8c2a454a8d1f78165ff47fbce312facf066d1943",
+      "conclusion": "success",
+      "stage": "taf_source_original_success",
+      "what": "Real 3-station archived TAF original SHA/source availability passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632310037,
+      "sha": "8c2a454a8d1f78165ff47fbce312facf066d1943",
+      "conclusion": "success",
+      "stage": "taf_date_repair_offline_success",
+      "what": "UTC date repair offline regressions passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632309963,
+      "sha": "8c2a454a8d1f78165ff47fbce312facf066d1943",
+      "conclusion": "success",
+      "stage": "taf_date_repair_evidence_success",
+      "what": "UTC repair canonical evidence passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594260,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "four_horizon_actual_weather_success",
+      "what": "Four-horizon same-source real historical weather CatBoost training passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632604602,
+      "sha": "70eb369d7dade93e99f74bcd49569f7647deef98",
+      "conclusion": "failure",
+      "stage": "taf_segment_source_preflight_failure",
+      "what": "TAF source CI failed on SyntaxError before original archived source reading",
+      "how": "Exact initiating pilot commit and GitHub job logs",
+      "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632604563,
+      "sha": "70eb369d7dade93e99f74bcd49569f7647deef98",
+      "conclusion": "success",
+      "stage": "taf_segment_offline_success",
+      "what": "Previous head source-free offline tests passed (not TAF Python tests)",
+      "how": "Exact initiating pilot commit and GitHub job logs",
+      "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632604564,
+      "sha": "70eb369d7dade93e99f74bcd49569f7647deef98",
+      "conclusion": "success",
+      "stage": "taf_segment_evidence_success",
+      "what": "Previous head immutable model evidence verifier passed",
+      "how": "Exact initiating pilot commit and GitHub job logs",
+      "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632752198,
+      "stage": "taf_36_archive_proxy_success",
+      "what": "Actual IEM TAF original 36 scenario horizon source proof passed",
+      "sha": "9cf0df77e26d127981428e1bc753470e3c7c2743",
+      "conclusion": "success",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632752221,
+      "stage": "taf_36_source_free_success",
+      "what": "Exact-head original source and time-path offline regression passed",
+      "sha": "9cf0df77e26d127981428e1bc753470e3c7c2743",
+      "conclusion": "success",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632752187,
+      "stage": "taf_36_evidence_success",
+      "what": "Exact-head immutable evidence and checkpoints passed",
+      "sha": "9cf0df77e26d127981428e1bc753470e3c7c2743",
+      "conclusion": "success",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632420056,
+      "stage": "modern_tabular_prefit_failure",
+      "what": "Modern CPU model workflow stopped before fit on public BTS schedule-key contract mismatch",
+      "sha": "8d13a75b3d5bd4dde1f21f047fcb305e7489660b",
+      "conclusion": "failure",
+      "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
+      "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50633277019,
+      "stage": "actual_bts_taf_source_853_success",
+      "what": "853 real published BTS scheduled flights joined to public IEM original archived TAF issue-time proxies over four horizons",
+      "conclusion": "success",
+      "sha": "75a49d0b8ed7af375ea8da9581ba0d27b844c5be",
+      "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
+      "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50633276861,
+      "stage": "actual_bts_taf_offline_success",
+      "what": "Exact source and BTS/TAF privacy regression passed",
+      "conclusion": "success",
+      "sha": "75a49d0b8ed7af375ea8da9581ba0d27b844c5be",
+      "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
+      "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50633276948,
+      "stage": "actual_bts_taf_evidence_success",
+      "what": "Canonical source/evidence/tracking checks passed",
+      "conclusion": "success",
+      "sha": "75a49d0b8ed7af375ea8da9581ba0d27b844c5be",
+      "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
+      "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }

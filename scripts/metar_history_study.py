@@ -16,6 +16,13 @@ NETWORKS={'STL':'MO_ASOS','ORD':'IL_ASOS','ATL':'GA_ASOS'}
 WX={'tmpf':(-100,150),'dwpf':(-100,100),'sknt':(0,200),'vsby':(0,100),'gust':(0,250)}
 BUFFER=timedelta(minutes=30)
 MAX_AGE=timedelta(hours=3)
+HORIZONS=(1440,360,120,90)
+def proxy_cutoff(scheduled,horizon_minutes):
+    if type(horizon_minutes) is not int or horizon_minutes not in HORIZONS:
+        raise ValueError('Unsupported historical proxy horizon')
+    if scheduled.tzinfo is None or scheduled.utcoffset() is None:
+        raise ValueError('Timezone-aware schedule required')
+    return scheduled-timedelta(minutes=horizon_minutes)-BUFFER
 def numeric(x,bounds):
     try:
         v=float(x)
@@ -37,9 +44,9 @@ def parse_observations(data,station):
     for t in conflict:obs[t]=None
     if not obs:raise ValueError('No usable source timestamps for '+station)
     return (sorted(obs),obs),{'invalidStationOrTime':invalid,'ambiguousTimestamps':len(conflict),'timestamps':len(obs)}
-def select_observation(index,scheduled):
+def select_observation(index,scheduled,horizon_minutes=360):
     times,obs=index
-    limit=scheduled-timedelta(hours=6)-BUFFER
+    limit=proxy_cutoff(scheduled,horizon_minutes)
     i=bisect.bisect_right(times,limit)-1
     if i<0:return None,'NO_PRE_CUTOFF_OBSERVATION'
     t=times[i]
@@ -48,13 +55,13 @@ def select_observation(index,scheduled):
     if values is None:return None,'AMBIGUOUS_LATEST_OBSERVATION'
     if all(v is None for v in values):return None,'MISSING_LATEST_VALUES'
     return dict(zip(WX,values))|{'age_minutes':(limit-t).total_seconds()/60},'MATCHED_ARCHIVE_OBSERVATION_PROXY'
-def recent_trends(index,scheduled):
+def recent_trends(index,scheduled,horizon_minutes=360):
     # Entire window ends at the SAME buffered cutoff as the latest snapshot.
     # No backward rescue when latest observation is ambiguous/stale.
-    latest,status=select_observation(index,scheduled)
+    latest,status=select_observation(index,scheduled,horizon_minutes)
     if latest is None:return None
     times,obs=index
-    limit=scheduled-timedelta(hours=6)-BUFFER
+    limit=proxy_cutoff(scheduled,horizon_minutes)
     lo=bisect.bisect_left(times,limit-MAX_AGE)
     hi=bisect.bisect_right(times,limit)
     window=[(t,obs[t]) for t in times[lo:hi] if obs[t] is not None and any(v is not None for v in obs[t])]
@@ -92,7 +99,8 @@ def main():
     from review_budget import evaluate_review_budget
     from priority_calibration import fit_slope,apply_slope,rare_positive_weight
     from collections import Counter
-    p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);p.add_argument('--variant',choices=['initial','seasonal_trends'],default='initial');p.add_argument('--density-data',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);p.add_argument('--variant',choices=['initial','seasonal_trends'],default='initial');p.add_argument('--density-data',type=Path);p.add_argument('--multi-horizon',action='store_true');a=p.parse_args()
+    if a.multi_horizon and a.variant!='seasonal_trends':raise ValueError('Multi-horizon proxy uses fixed seasonal cohort')
     a.out.mkdir()
     started=time.perf_counter()
     months=MONTHS if a.variant=='initial' else SEASONAL_MONTHS
@@ -235,6 +243,55 @@ def main():
         cancellation['dailyReview']['status']='RETROSPECTIVE_CANCELLATION_RANKING_NOT_ADVISOR_UTILITY'
         cancellation['dailyReview']['outcomeFieldMeaning']='material_outcomes key represents cancellation events in this separate task'
         report['cancellationStudy']=cancellation
+    if a.multi_horizon:
+        # Same exact BTS identities/labels/splits and source observation indexes.
+        # The T6 trend control already fitted above; no post-cutoff observations.
+        # A month-final schedule is only an anchor, NOT an archived issue-time schedule.
+        hp={'360':preds['weather_trends']}
+        horizon_result={'360':{'metrics':metrics(ye,hp['360']),
+            'coverage':{s:dict(c) for s,c in counts.items()},
+            'modelSha256':report['comparison']['weather_trends']['modelSha256'],
+            'featureMissingness':{s:{k:v for k,v in d.items() if k.startswith(('wx_','trend_'))}
+                for s,d in report['featureMissingness'].items()}}}
+        for horizon in (1440,120,90):
+            hc={s:Counter() for s in ('train','calibration','comparison')}
+            hv=[]
+            for r in df.itertuples(index=False):
+                scheduled=local_schedule_utc(r.date,f'{r.localMinute//60:02d}{r.localMinute%60:02d}',r.origin)
+                ix=indexes[r.date[:7],r.origin]
+                wxrow,status=select_observation(ix,scheduled,horizon) if scheduled else (None,'INVALID_LOCAL_CLOCK')
+                trend=recent_trends(ix,scheduled,horizon) if scheduled else None
+                hc[r.split][status]+=1
+                hv.append([wxrow.get(k) if wxrow else None for k in columns]+
+                          [trend.get(k) if trend else None for k in TREND_COLUMNS])
+            dynamic=pd.DataFrame(hv,columns=['wx_'+k for k in columns]+['trend_'+k for k in TREND_COLUMNS],dtype=float)
+            X=pd.concat([static,dynamic],axis=1)
+            fit=CatBoostClassifier(iterations=240,depth=6,learning_rate=.06,l2_leaf_reg=8,thread_count=2,random_seed=20261219,verbose=False,allow_writing_files=False)
+            fit.fit(X.loc[masks['train']],ys['train'],cat_features=list(FIELDS))
+            pc=fit.predict_proba(X.loc[masks['calibration']])[:,1]
+            raw=fit.predict_proba(X.loc[ev])[:,1]
+            pred,shift=calibrate(pc,ys['calibration'],raw)
+            key=str(horizon);hp[key]=pred
+            path=a.out/('weather-proxy-t'+key+'.cbm');fit.save_model(str(path))
+            horizon_result[key]={'metrics':metrics(ye,pred),'rawMetrics':metrics(ye,raw),
+                'calibrationIntercept':shift,'coverage':{s:dict(c) for s,c in hc.items()},
+                'modelSha256':hashlib.sha256(path.read_bytes()).hexdigest(),
+                'columns':list(X.columns),
+                'featureMissingness':{s:{k:int(dynamic.loc[df.split.eq(s),k].isna().sum()) for k in dynamic} for s in hc}}
+        report['matchedHorizonProxyStudy']={
+            'status':'MATCHED_HISTORICAL_WEATHER_TIME_PROXY_NO_LIVE_QUALIFICATION',
+            'horizonsMinutes':list(HORIZONS),'assumedAvailabilityLagMinutes':30,
+            'comparisonRows':len(ye),'sameFlightIdentitiesAndLabels':True,
+            'sameIdentitySha256':hashlib.sha256(('\n'.join(ids)).encode()).hexdigest(),
+            'horizons':horizon_result,
+            'pairedVsT6':{k:paired_day_ci(dates,ye,hp['360'],v) for k,v in hp.items() if k!='360'},
+            'pairedVsStatic':{k:paired_day_ci(dates,ye,preds['static'],v) for k,v in hp.items()},
+            'dailyReview':evaluate_review_budget(dates[order],ye[order],{'t'+k:v[order] for k,v in hp.items()}),
+            'sourceIssuedScheduleProven':False,'sourceReceiptProven':False,'holdoutEvaluated':False,
+            'customerReady':False,'promotionAllowed':False,
+            'interpretation':'Separate same-cohort historical METAR observation-time proxies, not original forecast receipts. T24 weather is an earlier observation, not a forecast of departure weather. No model selection on exposed comparison outcomes.'}
+        print('MATCHED_FOUR_HORIZON_WEATHER_PROXY',json.dumps({
+            k:{'metrics':v['metrics'],'coverage':v['coverage']} for k,v in horizon_result.items()}),flush=True)
     report['studyElapsedSeconds']=time.perf_counter()-started
     (a.out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print('WEATHER_PROXY_STUDY_COMPLETE_NO_PROMOTION',json.dumps(report),flush=True)

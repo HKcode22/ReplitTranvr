@@ -3,7 +3,7 @@ set -Eeuo pipefail
 cd "$(dirname "$0")/.."
 RUN=50300751124
 OUT="pilot-artifacts/candidates/$RUN"
-if [ -e "$OUT" ]; then
+if [ -e "$OUT" ] || [ -L "$OUT" ]; then
   node scripts/score-candidate.mjs "$RUN" "$OUT" examples/flight.json
   exit 0
 fi
@@ -16,5 +16,13 @@ if ! gh run download "$RUN" --repo HKcode22/ReplitTranvr --name travnr-pilot-cha
   exit 1
 fi
 node scripts/score-candidate.mjs "$RUN" "$TMP" examples/flight.json
-mv -T -n "$TMP" "$OUT"
+# Retain verified stage before linking: interruption must not leave a dangling published link.
+# A race or failure can leave an orphan stage; inspect before manual cleanup.
+trap - EXIT
+if node scripts/publish-artifact.mjs "$TMP" "$OUT"; then
+  :
+else
+  code=$?
+  if [ "$code" -ne 3 ]; then exit "$code"; fi
+fi
 node scripts/score-candidate.mjs "$RUN" "$OUT" examples/flight.json
