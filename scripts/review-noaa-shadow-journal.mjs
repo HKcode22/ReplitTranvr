@@ -11,6 +11,37 @@ import {reviewNoaaForSchedule} from '../server/ml/noaa-shadow-join.mjs';
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const sha=/^[0-9a-f]{64}$/;
 function refuse(s){throw Error('NOAA_SHADOW_JOURNAL_REFUSED: '+s)}
+function utcClock(v,{epoch=false}={}){
+ if(epoch&&Number.isSafeInteger(v)&&v>=1577836800&&v<=2082758400)
+  return new Date(v*1000).toISOString();
+ if(typeof v!=='string'||!/^\\d{4}-\\d\\d-\\d\\d[ T]\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?(?:Z|\\+00:00)$/.test(v))
+  return null;
+ const normalized=v.replace(' ','T').replace('+00:00','Z');
+ const d=new Date(normalized);
+ return Number.isFinite(d.getTime())&&d.toISOString().slice(0,19)===normalized.slice(0,19)?
+  d.toISOString():null;
+}
+function originalClockProof(source,report,product){
+ const station=source.icaoId??source.stationId;
+ const expectedStation=['KSTL','KBOS'].includes(station)?station:null;
+ const issued=product==='taf'?utcClock(source.issueTime):null;
+ const observed=product==='metar'?utcClock(source.obsTime,{epoch:true}):null;
+ const upstream=product==='metar'?utcClock(source.receiptTime):null;
+ const validStart=product==='taf'?utcClock(source.validTimeFrom,{epoch:true}):null;
+ const validEnd=product==='taf'?utcClock(source.validTimeTo,{epoch:true}):null;
+ const allow=expectedStation!==null;
+ const first=utcClock(report.fetchedStartedUtc);
+ const candidate=product==='taf'?
+  allow&&issued!==null&&issued<=first&&validStart!==null&&validEnd!==null&&validStart<validEnd:
+  allow&&observed!==null&&upstream!==null&&observed<=upstream&&upstream<=first;
+ const state=product==='taf'?
+  (candidate?'TAF_BOUNDED_PROVIDER_CLOCK_CANDIDATE':'TAF_UNQUALIFIED_CLOCK_OR_STATION'):
+  (candidate?'METAR_OBSERVATION_AND_UPSTREAM_RECEIPT_CANDIDATE':'METAR_UNQUALIFIED_CLOCK_OR_STATION');
+ return {stationIcao:expectedStation,sourceIssuedUtc:issued,
+  observedAtUtc:observed,upstreamReceiptUtc:upstream,
+  validFromUtc:validStart,validUntilUtc:validEnd,
+  clockAssessment:state,clockCandidate:!!candidate};
+}
 export function verifyNoaaOriginalBodies(manifest,bodies){
  if(manifest?.schema!=='travnr-pilot-noaa-research-originals-v1'||
    manifest.status!=='PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL'||
@@ -43,13 +74,15 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
    const station=parsed[i].icaoId??parsed[i].stationId;
    const expected=['KSTL','KBOS'].includes(station)?station:null;
    const row=p.rows[i];
+   const clock=originalClockProof(parsed[i],p.rows[i],p.product);
    if(row?.stationIcao!==expected||
      !sha.test(row?.originalRowSha256||'')||
+     Object.entries(clock).some(([key,value])=>row[key]!==value)||
      row?.asOfFlightEligible!==false||
      row?.airlineScheduleAuthenticated!==false||
      row?.sourceRightsCommercialVerified!==false||
      row?.externalPayloadAuthenticationVerified!==false)
-    refuse('Original row identity or release flags not verified');
+    refuse('Original row identity, issue/observation clock or release flags not verified');
   }
   originalFiles++;sourceRows+=parsed.length;totalBytes+=raw.length;
  }

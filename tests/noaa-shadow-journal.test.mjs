@@ -10,8 +10,13 @@ const manual=(time='2026-12-19T23:59:50Z',kind='MANUAL_OPERATOR_ENTRY',departure
  flight:{operatingCarrier:'AA',flightNumber:'1234',origin:'STL',dest:'BOS',
   scheduledDepartureUtc:departure}},new Date(time));
 function fixtures(){
- const taf=Buffer.from(JSON.stringify([{icaoId:'KSTL',rawTAF:'TEST ORIGINAL'}]));
- const metar=Buffer.from(JSON.stringify([{icaoId:'KSTL',obsTime:1797738840,rawOb:'TEST METAR'}]));
+ const taf=Buffer.from(JSON.stringify([{icaoId:'KSTL',
+  issueTime:'2026-12-19T23:00:00Z',
+  validTimeFrom:'2026-12-19T23:30:00Z',validTimeTo:'2026-12-20T11:00:00Z',
+  rawTAF:'TEST ORIGINAL'}]));
+ const metar=Buffer.from(JSON.stringify([{icaoId:'KSTL',
+  obsTime:'2026-12-19T22:30:00Z',receiptTime:'2026-12-19T22:31:00Z',
+  rawOb:'TEST METAR'}]));
  const start='2026-12-19T23:59:59.100Z',end='2026-12-19T23:59:59.300Z',durable='2026-12-19T23:59:59.700Z';
  const product=(name,raw,row)=>({product:name,status:'ORIGINAL_FETCHED_RESEARCH_ONLY',
   originalFile:name+'.json',originalBodySha256:sha(raw),originalBytes:raw.length,
@@ -25,11 +30,16 @@ function fixtures(){
   customerReady:false,promotionAllowed:false,flightRecordsBound:0,
   qualifiedTMinusPredictions:0,operatingFlightAssociationVerified:false,
   sourceIssueClocksAuthenticatedIndependently:false,products:[
-   product('taf',taf,{sourceIssuedUtc:'2026-12-19T23:00:00Z',
-    validFromUtc:'2026-12-19T23:30:00Z',validUntilUtc:'2026-12-20T11:00:00Z'}),
+   product('taf',taf,{sourceIssuedUtc:'2026-12-19T23:00:00.000Z',
+    observedAtUtc:null,upstreamReceiptUtc:null,
+    validFromUtc:'2026-12-19T23:30:00.000Z',
+    validUntilUtc:'2026-12-20T11:00:00.000Z',
+    clockAssessment:'TAF_BOUNDED_PROVIDER_CLOCK_CANDIDATE'}),
    product('metar',metar,{sourceIssuedUtc:null,
-    observedAtUtc:'2026-12-19T22:30:00Z',
-    upstreamReceiptUtc:'2026-12-19T22:31:00Z'})]};
+    observedAtUtc:'2026-12-19T22:30:00.000Z',
+    upstreamReceiptUtc:'2026-12-19T22:31:00.000Z',
+    validFromUtc:null,validUntilUtc:null,
+    clockAssessment:'METAR_OBSERVATION_AND_UPSTREAM_RECEIPT_CANDIDATE'})]};
  return {manifest,bodies:{taf,metar}};
 }
 test('actual-source-shape body SHA verification and current deduplicated local shadow census',()=>{
@@ -64,6 +74,18 @@ test('invalid raw body, reversed provider inventory and invented source rights f
  const forged=fixtures();forged.manifest.products[0].rows[0].sourceRightsCommercialVerified=true;
  assert.throws(()=>verifyNoaaOriginalBodies(forged.manifest,forged.bodies),/identity/);
 });
+test('manifest clock rows cannot be silently replaced while original provider JSON bytes remain fixed',()=>{
+ const forged=fixtures();
+ forged.manifest.products[0].rows[0].sourceIssuedUtc='2026-12-19T22:00:00.000Z';
+ assert.throws(()=>verifyNoaaOriginalBodies(forged.manifest,forged.bodies),/issue\/observation clock/);
+ const fake=fixtures();
+ fake.manifest.products[1].rows[0].observedAtUtc='2026-12-19T23:00:00.000Z';
+ assert.throws(()=>verifyNoaaOriginalBodies(fake.manifest,fake.bodies),/issue\/observation clock/);
+ const validFlag=fixtures();
+ validFlag.manifest.products[0].rows[0].clockCandidate=false;
+ assert.throws(()=>verifyNoaaOriginalBodies(validFlag.manifest,validFlag.bodies),/issue\/observation clock/);
+});
+
 test('false qualified manual journal and private fields never enter source review',()=>{
  const f=fixtures(),a=manual();
  assert.throws(()=>auditNoaaManualJournal([{...a,sourceReceiptProven:true}],f.manifest,f.bodies,now),/journal/);

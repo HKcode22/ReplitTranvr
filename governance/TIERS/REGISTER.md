@@ -394,7 +394,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T092 | VERIFIED | Five source-join fail-closed Node cases passed 50580784466 and 50580784474; real NOAA+fictional T−6 CI shows TAF=1, METAR=1 temporal research candidates and zero ML feature or passenger link. Verified only structural source path; release restrictions intact. | I097 T091 C003 |
 
-| T093 | IN_PROGRESS | Synthetic regression verifies original-body SHA tamper refusal, duplicate manual schedules, zero-observation semantics, expiry, forbidden PII/forged source flags and no model release. Exact-head Node CI pending; Replit private journal and actual agency permission not inspected. | I098 T092 C003 |
+| T093 | IN_PROGRESS | 50581050115 offline and 50581050151 registered preview CI PASS. Source manifest vs original raw body issue/validity/observation receipt clock reconciliation added after review: manifest values must exactly match raw NOAA JSON and recalculated candidate state; forged clock row now fails, not merely original body SHA. New exact-head test CI pending; no owner private journal inspected. | I098 T092 C003 |
 
 ## Tier C
 
