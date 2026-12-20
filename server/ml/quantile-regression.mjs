@@ -121,7 +121,12 @@ export function evaluateOperatedQuantileRegression(model,development,empirical){
  const losses={regression:{q10:0,median:0,q90:0},
   trainOnlyEmpiricalReference:{q10:0,median:0,q90:0}};
  const cdf={q10:0,median:0,q90:0};
- let rawCrossings=0;
+ let rawCrossings=0, intervalCovered=0,intervalWidth=0,referenceIntervalCovered=0,referenceIntervalWidth=0;
+ const errors={median:{absolute:0,squared:0,signed:0},reference:{absolute:0,squared:0,signed:0}};
+ function addError(acc,pred,actual){
+  const e=pred-actual;
+  acc.absolute+=Math.abs(e);acc.squared+=e*e;acc.signed+=e;
+ }
  for(const row of accepted){
   // Validate complete trained arrays once outside this loop. The same
   // prevalidated model is immutable during this audit; don't scan 3*8192
@@ -131,6 +136,12 @@ export function evaluateOperatedQuantileRegression(model,development,empirical){
   const predicted={q10:ordered[0],median:ordered[1],q90:ordered[2]};
   const ref=scoreTrainOnlyOperatedQuantiles(empirical,row.tokens).quantiles;
   rawCrossings+=Number(raw.q10>raw.median||raw.median>raw.q90);
+  addError(errors.median,predicted.median,row.minutes);
+  addError(errors.reference,ref.median,row.minutes);
+  intervalCovered+=Number(row.minutes>=predicted.q10&&row.minutes<=predicted.q90);
+  referenceIntervalCovered+=Number(row.minutes>=ref.q10&&row.minutes<=ref.q90);
+  intervalWidth+=predicted.q90-predicted.q10;
+  referenceIntervalWidth+=ref.q90-ref.q10;
   for(const k of KEYS){
    losses.regression[k]+=pinball(row.minutes,predicted[k],TAUS[k]);
    losses.trainOnlyEmpiricalReference[k]+=pinball(row.minutes,ref[k],TAUS[k]);
@@ -139,6 +150,8 @@ export function evaluateOperatedQuantileRegression(model,development,empirical){
  }
  const scaled=values=>Object.fromEntries(KEYS.map(k=>[k,values[k]/accepted.length]));
  const reg=scaled(losses.regression),ref=scaled(losses.trainOnlyEmpiricalReference);
+ const errorMetrics=e=>({maeMinutes:e.absolute/accepted.length,
+  rmseMinutes:Math.sqrt(e.squared/accepted.length),meanSignedErrorMinutes:e.signed/accepted.length});
  return {schema:'travnr-pilot-conditional-pinball-development-audit-v1',
   status:'RETROSPECTIVE_OPERATED_QUANTILE_REGRESSION_DEVELOPMENT_ONLY',
   eligibleOperatedRows:accepted.length,
@@ -147,6 +160,15 @@ export function evaluateOperatedQuantileRegression(model,development,empirical){
   meanPinballLoss:reg,trainOnlyEmpiricalReferencePinballLoss:ref,
   pinballImprovementVersusEmpirical:Object.fromEntries(KEYS.map(k=>[k,ref[k]-reg[k]])),
   observedCumulativeCoverage:scaled(cdf),
+  medianPointErrorMinutes:{model:errorMetrics(errors.median),trainOnlyEmpiricalReference:errorMetrics(errors.reference),
+   prediction:'PROJECTED_CONDITIONAL_MEDIAN_NOT_CONDITIONAL_MEAN',
+   denominator:accepted.length,sign:'PREDICTED_MINUS_OBSERVED'},
+  central80Interval:{nominalCoverage:.8,observedCoverage:intervalCovered/accepted.length,
+   meanWidthMinutes:intervalWidth/accepted.length,
+   trainOnlyEmpiricalReferenceCoverage:referenceIntervalCovered/accepted.length,
+   trainOnlyEmpiricalReferenceMeanWidthMinutes:referenceIntervalWidth/accepted.length,
+   denominator:accepted.length,coverageRule:'INCLUSIVE_Q10_TO_Q90',
+   independentlyCalibrated:false},
   conditionalOnKnownOperation:true,
   fittedOnlyOnPriorTrainingRows:true,noDevelopmentRefit:true,
   holdoutEvaluated:false,asOfTMinusQualified:false,customerReady:false,

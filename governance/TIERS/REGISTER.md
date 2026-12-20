@@ -182,13 +182,15 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I071 | VERIFIED | Add frozen-training-only support bottleneck counts per dimension and family, sole missing dimensions and service-day coverage; enforce canonical six target identities and strict civil dates. No threshold or weights change; 50564085372 source PASS and 50564085318 offline PASS, route missing 16935, sole route 13874. | T066 C003 |
 
-| I072 | IN_PROGRESS | Predeclared nested January training-size experiment: 30k identity-hash fitting subset versus larger 240k overall sampled cohort, identical February calibration and March development, April sealed. Stores separate model/report hashes; source-backed execution pending. | T067 C003 |
+| I072 | VERIFIED | Predeclared nested January training-size experiment: 30k identity-hash fitting subset versus larger 240k overall sampled cohort, identical February calibration and March development, April sealed. Separate model/report hashes; actual 50565725611 PASS, 48.52% to 71.95% support; both fail baseline. | T067 C003 |
 
 | I073 | IN_PROGRESS | Pin Node 22 explicitly in pilot Replit development configuration following owner Run npm-not-found report; document concrete nonduplicate advisor value and route-support bottleneck. Browser runtime verification remains open. | T068 F016 C007 |
 
 | I074 | IN_PROGRESS | Synthetic advisor decision lab exposes next human verification or recovery action for every case, including capacity deferral and missing evidence; explicitly retains existing monitoring. | T069 C007 |
 
-| I075 | IN_PROGRESS | Run the existing nested-size comparison in isolated GitHub Actions on pilot; manual dispatch or relevant code change only, exact SHA and artifact hashes, no scheduled collection or promotion. | T070 I072 C003 |
+| I075 | VERIFIED | Run the existing nested-size comparison in isolated GitHub Actions on pilot; manual dispatch or relevant code change only, exact SHA and artifact hashes, no scheduled collection or promotion. | T070 I072 C003 |
+
+| I076 | IN_PROGRESS | Add beginner-readable ML scorecard with exact matched training evidence; add conditional median MAE, RMSE, bias and interval coverage/width metrics on known-operated development only. | T071 C003 |
 
 ## Tier T
 
@@ -296,13 +298,15 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T066 | VERIFIED | Regression cases for overlapping/sole missing dimensions, daily reconciliation, label invariance, wrong six-head identities and invalid dates; 50564085372 and 50564085318 PASS. | I071 C003 |
 
-| T067 | IN_PROGRESS | Synthetic nested cohort identity/label-invariance and sealed-field access tests; actual matched BTS larger-fit comparison and admission metrics pending. | I072 C003 |
+| T067 | VERIFIED | Synthetic nested cohort identity/label-invariance and sealed-field access tests; actual matched BTS 50565725611 PASS, both science gates fail. | I072 C003 |
 
 | T068 | IN_PROGRESS | Static configuration regression requires Node runtime module and existing 8800 mapping; exact-head CI and owner browser check needed. | I073 F016 |
 
 | T069 | IN_PROGRESS | Regression checks all five dispositions, capacity-zero fallback and no action approval; actual browser and agency value unverified. | I074 C007 |
 
-| T070 | IN_PROGRESS | Actual official BTS nested fit CI, independently read back comparison/model/report SHA, fixed cohort and sealed outcomes; source execution pending. | I075 I072 C003 |
+| T070 | VERIFIED | Actual official BTS nested fit CI, independently read back comparison/model/report SHA, fixed cohort and sealed outcomes; 50565725611 PASS; artifact 17341680058. | I075 I072 C003 |
+
+| T071 | IN_PROGRESS | Verify point error and interval metrics against manual residual calculations, same-row empirical baseline and cancellation exclusion; new real BTS CI pending. | I076 C003 |
 
 ## Tier C
 

@@ -1,0 +1,130 @@
+# Travnr pilot ML scorecard — beginner guide and actual model evidence
+
+**As of December 19, 2026 Pacific.** Branch: `pilot`. Historical US domestic research, not an operational forecast. This document is the readable entry point; [training map](ML_TRAINING_MAP.md) is the file/CI index, [model registry](../models/REGISTRY.json) contains the original registered hashes, and [research plan](../governance/PILOT_RESEARCH_PLAN.md) governs leakage and acceptance.
+
+## 1. Executive summary: what is actually running?
+
+One registered historical logistic-regression model powers the anonymous website. Two original historical composite artifacts are listed in the registry. Zero models are approved for live customer alerts. A registered research artifact is not a production release.
+
+The current website uses [run 50011607358](https://github.com/HKcode22/ReplitTranvr/actions/runs/50011607358), whose target is cancellation OR reported departure delay >=15 minutes. Its validation ROC AUC is **0.64025**, Brier **0.17947** versus constant **0.18551** (3.26% relative Brier reduction). This is modest historical discrimination, not 64% classification accuracy or validated T-minus performance.
+
+The model processed 20,002,715 official BTS records, 34 monthly CSVs (Jan 2024–Oct 2026), 9,050,262,428 CSV bytes; capped sample 300,000 = 210,674 training + 52,778 validation + 36,548 reserved. Fit Jan 2024–Dec 2025, validation Jan–Jun 2026, reserved Jul–Oct 2026. Earlier work exposed some later dates, so the reserved partition is not pristine across the project. No current weather/aircraft/booking feed; training support not recorded for this older artifact.
+
+Runtime: Replit `pilot-artifacts/runs/50011607358/model.json` and manifest, verified by scripts/start-demo.sh and scripts/verify-model.mjs; server/demo-server.mjs serves anonymous historical scores. `npm run demo:public` may correctly report PILOT_ALREADY_RUNNING. No PostgreSQL writes, no raw dataset in Git. Artifact retention is temporary; registry metadata is durable, binary/weights preservation beyond retention remains open.
+
+## 2. How many models?
+
+Count separately, rather than adding model targets, algorithm types, versions and training runs together.
+
+| Scope | Count | What it means |
+|---|---:|---|
+| Models actually served by website | 1 | Original composite logistic research model |
+| Registered original composite artifacts | 2 | Five-month and 34-month historical versions; includes served model |
+| Outcome families in current research | 3 | Cancellation, conditional delay severity, direct material disruption |
+| Binary classifier heads per complete research bundle | 6 | Cancellation, operated >=15/30/60/120 min, cancellation OR operated >=60 min |
+| Fitted quantile regression outputs per Node research bundle | 3 | q10, q50, q90 of reported delay minutes conditional on flight operating |
+| Latest nested size comparison | 12 binary fits + 6 quantile fits | Two bundles each with six heads and three quantile regressors; includes simple reference models separately |
+| Verified CatBoost seasonal comparison | 12 fitted CBM files | Six January-only and six seasonally expanded CatBoost heads; separate experiment |
+| Algorithm families investigated | Logistic regression, histogram gradient boosting, CatBoost, LightGBM, quantile regression | Algorithm families are not artifact counts; constant and empirical-rate baselines are comparators |
+
+This is a scoped inventory, not an exhaustive lifetime count of all repeated fits, hyperparameter candidates, prior experiments or surviving files. The three quantiles are independent fitted weight vectors in the Node bundle, not three additional live services. The cancellation and operated-delay models are not mutually interchangeable. No missing outcome is treated as an on-time flight.
+
+## 3. Latest real training: increasing January fit size
+
+Owner completed the Replit experiment at code 678008ef6c8e15206e2cbd51923898c3a7989d39. Independently reproduced by [GitHub run 50565725611, job 156026108005 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50565725611) at code 3830544e1015d380056f8f0fa2b5c89c31f0dbfe. [Download both real models, reports and comparison](https://github.com/HKcode22/ReplitTranvr/actions/runs/50565725611/artifacts/17341680058) (temporary artifact, expires Jan 19, 2027). See owner-local /tmp/travnr-pilot-ml.V4NbQB/experiment if still present; not durable storage. Owner log and CI independently agree on fit counts, coverage and material metrics.
+
+Official Jan–Apr 2024 BTS: 2,240,444 source rows. One 240,000 schedule-first sample; smaller fit is an identity-hash-selected subset of the expanded fit. All nontraining identities fixed. February independently fits only the binary intercept corrections; March is exposed development, not final test. April outcomes remain sealed. Quantile models fit January only.
+
+| Partition | Smaller fit | Expanded fit |
+|---|---:|---:|
+| January fit | 30,000 | 58,523 |
+| February calibration | 55,258 | 55,258 |
+| March development | 63,667 | 63,667 |
+| April sealed | 62,552 | 62,552 |
+
+### Expanded fit: six actual classifier results
+
+Brier and log loss lower is better; AUC and AP higher is better. AP should be compared with prevalence. All-member known-label metrics below are not coverage-qualified-only metrics. 63,667 for cancellation/material; 63,141 for operated heads.
+
+| Head | Events | ROC AUC | AP | Log loss | Brier | Train constant Brier | Beat constant? |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Cancellation | 526 | .49757 | .00786 | .05414 | .008380 | .009038 | Yes |
+| Operated >=15 | 13,244 | .61806 | .27889 | .52042 | .166059 | .166250 | Yes |
+| Operated >=30 | 8,790 | .59153 | .17735 | .42083 | .121907 | .120107 | No |
+| Operated >=60 | 4,699 | .55615 | .08692 | .28142 | .070171 | .069023 | No |
+| Operated >=120 | 1,874 | .52241 | .03168 | .14373 | .029132 | .028841 | No |
+| Material cancel OR >=60 | 5,225 | .54170 | .09015 | .30459 | .077530 | .076802 | No |
+
+Both bundles fail the existing all-six baseline gate; each beats its own train constant on 2/6 heads. Cancellation AUC is effectively chance despite lower Brier: matching a rare base rate is not the same as ranking cancellations.
+
+### What increasing the training data changed
+
+| Measure | Smaller | Expanded |
+|---|---:|---:|
+| All-six training support | 30,892 / 63,667 (48.52%) | 45,811 / 63,667 (71.95%) |
+| Unsupported schedules | 32,775 | 17,856 |
+| Material AUC | .52494 | .54170 |
+| Material Brier | .077385 | .077530 |
+| Own train constant Brier | .076714 | .076802 |
+| Material log loss | .304639 | .304586 |
+| 10% daily review: events captured | 698 / 5,225 | 705 / 5,225 |
+| 10% daily review: false reviews | 5,681 | 5,674 |
+| 10% daily review: missed events | 4,527 | 4,520 |
+
+Coverage improved 23.43 percentage points, 14,919 additional supported schedules, not 71.95% accuracy. Probability quality did not consistently improve. At expanded 10% quota: 6,379 reviews, recall 13.49%, precision 11.05%; baseline rate ranking on the same expanded supported pool captured 497. Between the smaller/expanded model the supported pools differ, even though the overall scheduled denominator and daily quota match. This does not demonstrate superiority against FlightAware. At 5/20% daily quotas the expanded model captured 386/1,358 events, respectively.
+
+### Delay minutes: quantile regression, not a classifier
+
+On the same 63,141 known-operated March flights, with canceled flights excluded:
+
+| Quantile | Expanded pinball loss (minutes) | Train-only empirical reference | Actual cumulative coverage |
+|---|---:|---:|---:|
+| q10 | 2.31672 | 2.31593 | 7.14% |
+| q50 | 9.48349 | 9.45918 | 43.32% |
+| q90 | 10.73990 | 10.92087 | 86.83% |
+
+At q50 pinball = half absolute error, so expanded median MAE = **18.96697 minutes**, versus empirical reference **18.91836 minutes**, slightly worse. Smaller fit median MAE = 18.96044 minutes. RMSE in minutes cannot be reconstructed from these aggregate losses; it requires per-row squared residuals. The new audit adds explicit median MAE, RMSE, mean signed error and inclusive q10–q90 interval coverage/width for model and baseline; empirical values must be recorded from the new source CI before claiming them. 398 raw crossings occurred in the expanded model before sorting the three predicted quantiles. Quantile coverage mismatch remains; this is not a calibrated prediction interval or an actual gate-out time forecast.
+
+## 4. Other real ML benchmarks (different experiments; do not rank across different cohorts)
+
+- [One-million-record shared comparison](https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523105): 704,018 fit, 83,307 calibration reserve, 90,629 development. CatBoost base composite Brier .163130 / AUC .705194. Rich schedule feature additions did not automatically help; frozen historical rates had small matched gains.
+- [Seasonal CatBoost six-head report](../reports/BTS_2023_FOUR_SEASON_CATBOOST_MATCHED_MARCH.md): 31,917 March schedules, seasonal material Brier .072046 vs own constant .071983, AUC .54658; 413/2,492 material disruptions captured at 10% review. [CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50482298739). All six improved against original CatBoost but material fails own constant.
+- [May/June composition and calibration](../reports/BTS_2024_SEASONAL_PROBABILITY_COHERENCE.md): 120k historical observations, composed risk Brier .096462 vs .096651 constant; log loss .345214 vs .343357 and ECE .041902 vs .009321 constant. Mixed result, no release. [CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/50485955787).
+- [Conditional quantile training](../reports/BTS_2024_OPERATED_QUANTILE_REGRESSION.md) and [other algorithm/CI links](ML_TRAINING_MAP.md).
+
+## 5. Metric dictionary (what to look at first)
+
+| Metric | Meaning | Desired direction |
+|---|---|---|
+| Brier | mean (probability - actual binary label)^2 | Lower; compare train-only baseline on identical rows |
+| Log loss | penalizes wrong probabilities, especially confident wrong ones | Lower |
+| ROC AUC | probability a random positive ranks above a random negative, ties half | Higher; .5 chance, 1 perfect |
+| AP | average precision across recall levels, useful rare events | Higher; reference prevalence |
+| Precision | actual events / flagged or reviewed cases | Higher at agreed workload |
+| Recall | captured events / all known events including unsupported cases | Higher at agreed workload |
+| Accuracy | fraction correctly classified at fixed threshold | Can mislead with rare cancellations; not sufficient |
+| Calibration / ECE | agreement between probabilities and actual frequency / weighted bin mismatch | More reliable / lower ECE |
+| Coverage | proportion meeting training support; report missingness | Higher with validated support, not weaker checks |
+| MAE | mean absolute minute error for numeric delay predictions | Lower |
+| RMSE | square root of mean squared minute error; larger misses matter more | Lower; not a percentage |
+| Mean signed error | mean predicted minus actual minutes | Near zero, but opposing errors can cancel |
+| Pinball | quantile-specific loss (q50 = half MAE) | Lower on same operated rows |
+| Interval coverage and width | fraction within predicted q10–q90, and interval width | Near 80% with informative width; inclusive ties matter |
+
+Binary probability RMSE is sqrt(Brier) and dimensionless, not delay-minute RMSE. For material expanded this is about .27844 vs constant .27713. Do not use R² or plain accuracy as the primary success measure for rare binary outcomes. F1 combines precision/recall at a specified threshold; useful only with stated workload/threshold and event prevalence.
+
+## 6. Training versus calibration, validation and test
+
+Training estimates weights from earlier rows. Calibration adjusts probabilities on separate later data. Development validation compares candidates and informs engineering; repeatedly inspected validation is not an untouched final test. Test means an independent reserved cohort used only after model and thresholds are frozen. None of the displayed results proves a live future prediction. Real issue-time schedules/weather/assigned aircraft must have qualified receipts; final BTS records cannot provide those by themselves.
+
+## 7. Backend file map and how to inspect
+
+- scripts/download_bts.py: official CSV downloads and manifest. server/ml/model.mjs: normalize, clean, date split and baseline logistic weights.
+- server/ml/family-training.mjs and scripts/train-family-research.mjs: six-head fits, calibration, evaluation. server/ml/quantile-regression.mjs: delay-minute quantile regressors and error audit.
+- scripts/compare-nested-fit.mjs: fixed member training-size comparison; server/ml/support-coverage.mjs: route/airport/carrier support. scripts/compare_rich_models.py, scripts/compare_models.py, scripts/separate_targets.py: Python challenger studies.
+- models/REGISTRY.json and scripts/verify-model.mjs: registered original artifact checks. New research artifacts are not silently served.
+- Replit: `npm test` tests code, not real model accuracy; `npm run preview:check` tests HTTP; `npm run sunday:check` tests synthetic demo and registered artifact. Actual model CI and downloadable files are linked above. Read the JSON reports for complete metrics.
+
+## 8. Scientific and product decision
+
+The baseline is a usable demonstration, not sufficiently validated for live alerts. The larger fit solves part of coverage, not material probability quality or rare cancellation ranking. Next: stronger training-only historical aggregate/seasonal features and matched non-linear candidates; calibrate independently, compare full-cohort probabilities and fixed workload, preserve negative results and uncertainty. Record fresh independent assessment, then actual permissioned prospective issue-time evaluation and paired advisor value. No model should be promoted solely because software CI passes or the website opens. Keep the current working demo stable. No main/UV022, paid data, PII, production DB or booking changes.

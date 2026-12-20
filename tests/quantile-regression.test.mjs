@@ -74,3 +74,27 @@ test('one observed operated development record is enough to audit; train still n
  assert.throws(()=>fitOperatedQuantileRegression(one),/Bounded/);
  assert.throws(()=>evaluateOperatedQuantileRegression(m,[],prior),/Bounded/);
 });
+
+test('median MAE/RMSE/bias and interval coverage use same known operated rows and match manual computation',()=>{
+ const train=t(),model=fitOperatedQuantileRegression(train),ref=fitTrainOnlyOperatedQuantiles(train);
+ const dev=[mk(501,13,'AA','2024-03-09'),mk(502,61,'DL','2024-03-10'),
+  {...mk(503,999,'AA','2024-03-10'),cancelled:1},
+  {...mk(504,3,'AA','2024-03-10'),operatedDelayMinutes:null}];
+ const audit=evaluateOperatedQuantileRegression(model,dev,ref);
+ const q=dev.slice(0,2).map(r=>scoreOperatedQuantileRegression(model,r.tokens).quantiles);
+ const e=q.map((x,i)=>x.median-dev[i].operatedDelayMinutes);
+ const near=(a,b)=>assert.ok(Math.abs(a-b)<1e-9,`${a} != ${b}`);
+ const m=audit.medianPointErrorMinutes;
+ assert.equal(m.denominator,2);
+ near(m.model.maeMinutes,(Math.abs(e[0])+Math.abs(e[1]))/2);
+ near(m.model.rmseMinutes,Math.sqrt((e[0]**2+e[1]**2)/2));
+ near(m.model.meanSignedErrorMinutes,(e[0]+e[1])/2);
+ near(m.model.maeMinutes,2*audit.meanPinballLoss.median);
+ near(m.trainOnlyEmpiricalReference.maeMinutes,2*audit.trainOnlyEmpiricalReferencePinballLoss.median);
+ const i=audit.central80Interval;
+ near(i.observedCoverage,q.filter((x,j)=>x.q10<=dev[j].operatedDelayMinutes&&dev[j].operatedDelayMinutes<=x.q90).length/2);
+ near(i.meanWidthMinutes,q.reduce((s,x)=>s+x.q90-x.q10,0)/2);
+ assert.equal(i.denominator,2);
+ assert.equal(i.independentlyCalibrated,false);
+ assert.equal(audit.customerReady,false);
+});
