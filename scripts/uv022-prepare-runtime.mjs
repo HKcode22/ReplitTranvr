@@ -55,8 +55,11 @@ export function createUv022AdmittedEnrollmentPools(ctx){
  const endpoint=u=>{
   if(!["postgres:","postgresql:"].includes(u.protocol)||u.pathname!=="/neondb"||u.hash||
     (u.port!==""&&u.port!=="5432")||!/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/.test(u.hostname))return null;
-  const [label,...suffix]=u.hostname.split("."),base=label.replace(/-pooler$/,"");
-  return base.length>3&&!base.endsWith("-pooler")?[base,...suffix].join("."):null;
+  // Protected actor pools require session-local SET ROLE. The prepare
+  // credential cannot route through the PgBouncer transaction pooler
+  // while the private reader uses the reviewed direct connection.
+  const label=u.hostname.split(".")[0];
+  return label.length>3&&!label.endsWith("-pooler")?u.hostname.toLowerCase():null;
  };
  need(endpoint(a)!==null&&endpoint(a)===endpoint(z),"OWNER_ENDPOINT");
  // Exact original restricted login identity is checked by the pool.

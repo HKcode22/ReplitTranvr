@@ -1,1 +1,1 @@
-UV022 direct-only protected database actor session now refuses conventionally labeled PgBouncer transaction pooler, owner-only inventory emits boolean. Retention-due backups remain a separately reviewed relay PR. Previous source ab90ae257d322d161cfaecf7079068a89dfa36af
+UV022 fix PREPARE direct reader/role endpoint binding, rejecting PgBouncer pooler. Previous 66ff5ce1c0ec500b04df0ea40b86e344b3ce7b80.

@@ -43,10 +43,12 @@ test("S004/S010/S022: native enrollment reuses admitted role URLs without a new 
  const reader="phase6_private_reader_login_fixture",prepare="phase5_p30_prepare_login_20261107";
  const url=(login,host)=>"postgresql://"+login+":fixture@"+host+"/neondb?sslmode=require";
  const a="ep-fixture.us-east-2.aws.neon.tech",z="ep-fixture-pooler.us-east-2.aws.neon.tech";
- const ctx={readerUrl:url(reader,a),scoped:{databaseUrl:url(prepare,z)},trust:{expectedReaderSessionLogin:reader}};
+ const ctx={readerUrl:url(reader,a),scoped:{databaseUrl:url(prepare,a)},trust:{expectedReaderSessionLogin:reader}};
  const pools=createUv022AdmittedEnrollmentPools(ctx);
  assert.notEqual(pools.readerPool,pools.preparePool);await pools.close();
  assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,scoped:{databaseUrl:url(prepare,"ep-other.us-east-2.aws.neon.tech")}}),/OWNER_ENDPOINT/);
- assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,scoped:{databaseUrl:url(reader,z)}}),/ROLE_CONNECTION_REFUSED/);
+ assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,scoped:{databaseUrl:url(prepare,z)}}),/OWNER_ENDPOINT/);
+ assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,scoped:{databaseUrl:url(reader,z)}}),/OWNER_ENDPOINT/);
+ assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,readerUrl:url(reader,z),scoped:{databaseUrl:url(prepare,z)}}),/OWNER_ENDPOINT/);
  assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,readerUrl:ctx.readerUrl.replace("sslmode=require","sslmode=disable")}),/ROLE_CONNECTION_REFUSED/);
 });
