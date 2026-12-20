@@ -64,3 +64,25 @@ bash scripts/uv022-integration-plan.sh 7c17d960b1188ae5ef48dc0cb3021007d9402016 
 For this successor, use its own exact-head complete-main CI tree, never the predecessor tree. Review the current main SHA again before staging. If it has moved, review the compatible overlay against the new base rather than forcing or merging the clean tree. The existing owner-controlled promotion must retain exact target/relay/code pins, existing scoped role plans, rights, budget, STOP and expiry. Do not arm or pay by implication. Roll back through the existing owner-controlled compatible prior release and matching pins only after reconciling in-flight or uncertain originals; keep lawful retention active and never replay an unknown attempt.
 
 Earliest permissible operation is the next genuinely eligible future signed window after the selected existing actor's actual protected admission. No current reviewed role plan was configured in this workspace, so no catalog was queried and no start time can be certified. Obtain the existing independently reviewed exact-code role plan and its approved scoped configuration from its owner at startup. No Replit shell command is needed for these engineering changes. Scientific validation follows actual lawful receipts and sufficient qualified observations; Phase 7B is downstream.
+
+## Verified owner handoff — 2026-12-19 19:06 PST
+
+Candidate [82b6b7f7376488d870326fca035aca76ce7113ab](https://github.com/HKcode22/ReplitTranvr/commit/82b6b7f7376488d870326fca035aca76ce7113ab) passed [exact-head CI 50573427833](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573427833). Local full Node: 940 passed, 2 skipped, 0 failed. Governance passed.
+
+| Exact candidate job | Result |
+| --- | --- |
+| [Node regression](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573427833/job/156050341355) | Passed |
+| [Disposable PG16](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573427833/job/156050341369) | Passed |
+| [Authentic SQL contracts](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573427833/job/156050341330) | Passed |
+| [Complete-main offline](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573427833/job/156050341041) | Passed |
+
+The complete-main log reported tree `11ca3af576ea14a2f922daf3ad8f7b5a9ccb5b15` on base `7c17d960b1188ae5ef48dc0cb3021007d9402016`. This replaces the older predecessor example above. The final handoff checkpoint and CI marker are excluded from the additive application overlay. The following existing command stages locally only, subject to a fresh read-only main-base check and an authorized checkout containing these exact objects.
+
+```bash
+DEST="$(mktemp -d)/uv022-stage"
+bash scripts/uv022-integration-plan.sh 7c17d960b1188ae5ef48dc0cb3021007d9402016 82b6b7f7376488d870326fca035aca76ce7113ab --stage "$DEST" --expected-tree 11ca3af576ea14a2f922daf3ad8f7b5a9ccb5b15
+```
+
+The existing role diagnostic for the exact candidate returned `EXISTING_REVIEWED_ROLE_PLAN_NOT_CONFIGURED` without querying a catalog. The owner must supply the existing independently reviewed exact-code plan and approved scoped configuration through its protected reference. Then the authorized owner can verify actual installed roles, target/relay pins, STOP, rights, budget and retention, and make the scoped startup decision through the existing path. No new role, paid call, deployment or production write was made here. A changed main or candidate requires its own reviewed staging/pins. The earliest permissible start is the next signed eligible window after the selected actor's actual admission, if one exists; no start is certified. Scientific acceptance depends on genuine prospective observations and independent review. Phase 7B remains downstream.
+
+This handoff-only successor changes the checkpoint and explicit offline batch marker. It does not change the application overlay or canonical authority. Its own exact-head CI is reported separately.
