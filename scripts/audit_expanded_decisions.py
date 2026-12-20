@@ -37,6 +37,13 @@ def summarize(raw):
   h=raw['heads'][head];n=h.get('developmentRows');ev=h.get('developmentEvents')
   need(type(n)==int and n>200000 and type(ev)==int and 0<ev<n,
    'unmatched target denominators')
+  fit_n=h.get('trainRows');fit_ev=h.get('trainEvents')
+  need(type(fit_n)==int and 0<fit_n<=raw['expandedTrainRows'] and
+   type(fit_ev)==int and 0<fit_ev<fit_n,
+   'invalid expanded training prevalence '+head)
+  fit_rate=fit_ev/fit_n
+  constant_brier=(ev*(1-fit_rate)**2+(n-ev)*fit_rate**2)/n
+  constant_logloss=-(ev*math.log(fit_rate)+(n-ev)*math.log1p(-fit_rate))/n
   rate=h.get('reviewBudget',{}).get('rates',{}).get('0.1',{})
   review_count=rate.get('reviews')
   need(rate.get('eligible_rows')==n and rate.get('material_outcomes')==ev and
@@ -74,6 +81,10 @@ def summarize(raw):
      'invalid descriptive date-block uncertainty')
    rows.append({'name':name,'brier':m['brier'],'rocAuc':m['rocAuc'],
     'averagePrecision':m['averagePrecision'],'ece':m['ece'],
+    'logLoss':m['logLoss'],
+    'brierMinusSharedTrainConstant':m['brier']-constant_brier,
+    'belowSharedTrainConstantBrier':m['brier']<constant_brier,
+    'logLossMinusSharedTrainConstant':m['logLoss']-constant_logloss,
     'tenPercentReviews':review_count,'tenPercentCaptured':q['captured'],
     'tenPercentFalseReviews':q['false_reviews'],
     'tenPercentPrecision':q['precision'],'tenPercentRecall':q['recall'],
@@ -85,6 +96,10 @@ def summarize(raw):
    row['rawBrierMinusOriginal']=row['brier']-rows[0]['brier']
    row['rawApMinusOriginal']=row['averagePrecision']-rows[0]['averagePrecision']
   result['heads'][head]={'rows':n,'events':ev,'prevalence':ev/n,
+   'expandedTrainRows':fit_n,'expandedTrainEvents':fit_ev,
+   'sharedExpandedTrainConstantProbability':fit_rate,
+   'sharedExpandedTrainConstantBrier':constant_brier,
+   'sharedExpandedTrainConstantLogLoss':constant_logloss,
    'candidates':rows,'exposedDevelopmentOnly':True}
  return result
 def as_markdown(a):
@@ -94,14 +109,20 @@ def as_markdown(a):
   'alerts, customer-ready calibration, or live T-minus prediction is authorized.','']
  for name,r in a['heads'].items():
   lines += ['## '+('Cancellation' if name=='cancellation' else 'Cancellation OR departure delay >=60 min'),
-   f"Same-cohort flights {r['rows']:,}; known events {r['events']:,} ({r['prevalence']:.2%}).",'',
-   '| Model | Raw Brier ↓ | AUC ↑ | AP ↑ | 10% precision | 10% recall | Adjacent paired day-Brier 95% CI |',
-   '|---|---:|---:|---:|---:|---:|---|']
+   f"Same-cohort flights {r['rows']:,}; known events {r['events']:,} ({r['prevalence']:.2%}).",
+   'Shared expanded-fit prevalence constant: {:.4%} from {:,} known training rows; '
+   'development Brier {:.6f}, log loss {:.6f}. This is a common reference for '
+   'the five arms, not the original model’s own-fit constant.'.format(
+    r['sharedExpandedTrainConstantProbability'],r['expandedTrainRows'],
+    r['sharedExpandedTrainConstantBrier'],r['sharedExpandedTrainConstantLogLoss']),'',
+   '| Model | Raw Brier ↓ | Δ vs constant ↓ | Log loss ↓ | AUC ↑ | AP ↑ | 10% precision | 10% recall | Adjacent paired day-Brier 95% CI |',
+   '|---|---:|---:|---:|---:|---:|---:|---:|---|']
   for v in r['candidates']:
    ci='—' if v['adjacentPairedBrierInterval95'] is None else '[{:.6f},{:.6f}]'.format(
     *v['adjacentPairedBrierInterval95'])
-   lines.append('| {} | {:.6f} | {:.4f} | {:.4f} | {:.2%} | {:.2%} | {} |'.format(
-    v['name'],v['brier'],v['rocAuc'],v['averagePrecision'],
+   lines.append('| {} | {:.6f} | {:+.6f} | {:.6f} | {:.4f} | {:.4f} | {:.2%} | {:.2%} | {} |'.format(
+    v['name'],v['brier'],v['brierMinusSharedTrainConstant'],v['logLoss'],
+    v['rocAuc'],v['averagePrecision'],
     v['tenPercentPrecision'],v['tenPercentRecall'],ci))
   lines+=['','Calibration methods fitted using Jan-Feb 2026 and selected by March.',
    'Apr-Jun was repeatedly exposed: no independent model selection from these metrics.','']
