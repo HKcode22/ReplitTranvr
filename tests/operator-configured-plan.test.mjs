@@ -141,3 +141,54 @@ case "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo ${code};
   const invalid=run("lane:UNKNOWN");assert.equal(invalid.status,2);assert.match(invalid.stderr,/PLAN_ARGUMENTS_MISSING/);
  }finally{rmSync(dir,{recursive:true,force:true})}
 });
+
+test("I412/T409: scoped local role catalog diagnosis isolates independent actors with no SQL or leaked URLs",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"uv022-scope-diagnose-"));
+ try{
+  const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
+  writeFileSync(join(dir,"git"),'#!/bin/sh\ncase "$1" in branch) echo phase6b/uv022-clean-restart;; rev-parse) echo '+code+';; *) exit 2;; esac\n',{mode:0o755});
+  const endpoint="db.example.org:5432/study",pin=hash(endpoint);
+  const sourceUrl="postgres://phase5_p5_source_login_20261108:source-private@"+endpoint+"?sslmode=verify-full";
+  const researchUrl="postgres://phase7_expiry_reader_prod20261120:research-private@"+endpoint+"?sslmode=verify-full";
+  const role=(actor,name)=>({actor,databaseUrlEnv:name,endpointSha256:pin,functions:[],tables:[{relation:"clean.fixture",select:true}]});
+  const plan=Buffer.from(JSON.stringify({schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,roles:{
+   SOURCE_WRITE:role("SOURCE","UV022_TEST_SOURCE_URL"),
+   SOURCE_READ:role("SOURCE","UV022_TEST_SOURCE_URL"),
+   RESEARCH_EXPIRY_READER:role("RESEARCH_EXPIRY_READER","UV022_TEST_RESEARCH_URL")
+  }}));
+  const wire={UV022_PROTECTED_ROLE_PLAN_BASE64:plan.toString("base64"),UV022_PROTECTED_ROLE_PLAN_SHA256:hash(plan)};
+  const env={PATH:dir+":"+process.env.PATH,DATABASE_URL:"not-a-credential-to-echo",
+   AERODATABOX_API_KEY:"not-a-provider-token-to-echo",UV022_TEST_SOURCE_URL:sourceUrl,
+   UV022_TEST_RESEARCH_URL:researchUrl,...wire};
+  const run=(scope,more={})=>spawnSync(process.execPath,["scripts/uv022-operator-audit.mjs","--diagnose-configured-catalog-scope",scope],{env:{...env,...more},encoding:"utf8",timeout:10000});
+  let out=run("science:RESEARCH_RETENTION_VERIFY");let result=JSON.parse(out.stdout);
+  assert.equal(out.status,0,out.stderr);
+  assert.equal(result.status,"CATALOG_LOCAL_CHECKS_PASSED_NOT_COMMISSIONED");
+  assert.equal(result.scope,"science:RESEARCH_RETENTION_VERIFY");
+  assert.deepEqual(Object.keys(result.credentialShapeByAlias),["RESEARCH_EXPIRY_READER"]);
+  assert.deepEqual(result.missingRoleAliases,[]);
+  assert.equal(result.roleCatalogQueried,false);assert.equal(result.providerCalls,0);
+  assert.equal(result.databaseWrites,0);assert.equal(result.productionCommissioned,false);
+  assert.equal(result.paidGo,false);
+  assert.ok(!out.stdout.includes("source-private")&&!out.stdout.includes("research-private")&&!out.stdout.includes("db.example.org"));
+  out=run("lane:SOURCE");result=JSON.parse(out.stdout);
+  assert.equal(out.status,2,out.stderr);
+  assert.equal(result.status,"CATALOG_DIAGNOSTIC_NO_GO");
+  assert.equal(result.scope,"lane:SOURCE");
+  assert.deepEqual(result.missingRoleAliases,["DAY_READER","HTTP_RECEIPT_READER"]);
+  assert.deepEqual(Object.keys(result.credentialShapeByAlias),["SOURCE_WRITE"]);
+  assert.ok(!out.stdout.includes("RESEARCH_EXPIRY_READER")&&!out.stdout.includes("research-private"));
+  out=run("science:RESEARCH_RETENTION_VERIFY",{UV022_TEST_RESEARCH_URL:"invalid-dsn-secret"});
+  result=JSON.parse(out.stdout);assert.equal(out.status,2);
+  assert.equal(result.credentialShapeByAlias.RESEARCH_EXPIRY_READER,"LOCAL_SHAPE_OR_PIN_REFUSED");
+  assert.ok(!out.stdout.includes("invalid-dsn-secret"));
+  out=run("science:RESEARCH_RETENTION_VERIFY",{UV022_PROTECTED_ROLE_PLAN_SHA256:"f".repeat(64)});
+  result=JSON.parse(out.stdout);assert.equal(out.status,2);
+  assert.equal(result.reason,"REVIEWED_PLAN_PIN_OR_CONTRACT_REFUSED");
+  assert.equal(result.roleCatalogQueried,false);
+  const invalid=run("science:NOT_AN_APPROVED_SCOPE");
+  assert.equal(invalid.status,2);
+  assert.equal(invalid.stdout,"");
+  assert.match(invalid.stderr,/PLAN_ARGUMENTS_MISSING/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});

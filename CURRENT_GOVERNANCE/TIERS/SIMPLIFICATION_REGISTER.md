@@ -1326,3 +1326,6 @@ Reuse one shared runtime configuration-hold classifier for existing bounded and 
 
 ### December 19 Pacific — S044 continuation I411/T408
 Finish the single existing configuration-hold classifier for optional PRE proof review and detached attestation, using the same bounded/continuous/owner reporting path that already recognizes optional NOAA/ADS-B and detached POST configuration. Do not add workers, schedulers, roles, replays, envelopes, approvals, databases, or more than the existing per-lane checks. Required actor holds and genuinely unknown publication remain visible.
+
+### December 19 Pacific — S044/I412/T409 scoped readiness without global optional peer gates
+Reuse the original UV022 operator catalog diagnostic, real immutable scope-to-role binding, reviewed plan loader and local endpoint check. A selected SOURCE/T6 role group can be diagnosed without treating all optional scientific/POST roles as prerequisites or requiring an owner to strip unrelated app secrets. Do not add a new role registry, scheduler, admission gate, approval, provider, database, or shell ritual. The actual scoped restricted catalog verifier remains separate and mandatory when that actor enters production.

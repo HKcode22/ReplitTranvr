@@ -69,7 +69,9 @@ const permittedChildCredential=name=>!/^(?:NODE_|LD_|DYLD_|PG|GIT_|BASH_|PYTHON|
 // This diagnostic never opens a pool. URL parsing checks local shape and the
 // reviewed endpoint pin only. Catalog identity and privileges still require
 // the separately requested read-only database verification.
-function configuredCatalogDiagnostic(env,plan=null,reason=null){
+function configuredCatalogDiagnostic(env,plan=null,reason=null,scopeName=null){
+ const scopeAliases=scopeName===null?null:catalogScopes[scopeName];
+ if(scopeName!==null&&!scopeAliases)throw Error("PLAN_USAGE");
  const current=safeGit();
  const action={
   AUTHORIZED_BRANCH_REQUIRED:"Use the clean-restart branch without discarding local changes.",
@@ -82,7 +84,11 @@ function configuredCatalogDiagnostic(env,plan=null,reason=null){
   PLAN_ARGUMENTS_MISSING:"Check that the configured plan reference and SHA-256 pin are both present.",
   REVIEWED_PLAN_PIN_OR_CONTRACT_REFUSED:"Have the authorized owner check the plan pin and contract.",
  }[reason]??"Check the reviewed plan and scoped role configuration with the authorized owner.";
- const credentials=plan?Object.fromEntries(Object.entries(plan.roles).map(([alias,r])=>{
+ // Only inspect the requested existing actor scope. Unrelated optional
+ // scientific or POST roles are not a precondition for lawful SOURCE/T6;
+ // never print, parse or copy their credentials into this diagnostic.
+ const credentials=plan?Object.fromEntries(Object.entries(plan.roles).filter(([alias])=>
+  scopeAliases===null||scopeAliases.includes(alias)).map(([alias,r])=>{
   if(!permittedChildCredential(r.databaseUrlEnv))return [alias,"CREDENTIAL_NAME_REFUSED"];
   const raw=env[r.databaseUrlEnv];
   if(!raw)return [alias,"MISSING"];
@@ -92,13 +98,14 @@ function configuredCatalogDiagnostic(env,plan=null,reason=null){
    return [alias,"LOCAL_SHAPE_VALID_CATALOG_UNVERIFIED"];
   }catch{return [alias,"LOCAL_SHAPE_OR_PIN_REFUSED"]}
  })):null;
- const required=[...new Set([...Object.values(protectedLaneRoleAliases).flat(),
-  ...Object.values(protectedScientificRoleAliases).flat(),...Object.values(preHorizonAliases).flat()])].sort();
+ const required=(scopeAliases??[...new Set([...Object.values(protectedLaneRoleAliases).flat(),
+  ...Object.values(protectedScientificRoleAliases).flat(),...Object.values(preHorizonAliases).flat()])]).slice().sort();
  const missing=plan?required.filter(a=>!Object.hasOwn(plan.roles,a)):null;
  const held=credentials?Object.values(credentials).some(v=>v!=="LOCAL_SHAPE_VALID_CATALOG_UNVERIFIED"):true;
  const ready=!!plan&&!held&&missing.length===0;
  return {status:ready?"CATALOG_LOCAL_CHECKS_PASSED_NOT_COMMISSIONED":"CATALOG_DIAGNOSTIC_NO_GO",
-  diagnosticVersion:1,currentBranchAuthorized:current.branch===repoBranch,
+  diagnosticVersion:1,...(scopeName===null?{}:{scope:scopeName}),
+  currentBranchAuthorized:current.branch===repoBranch,
   currentCodeSha40:current.sha&&/^[a-f0-9]{40}$/.test(current.sha)?current.sha:null,
   planValidated:!!plan,reason,action:reason?action:ready?
    "The separately requested read-only catalog verification can check actual role identity and privileges.":
@@ -159,9 +166,9 @@ async function main(){
    providerCalls:0,databaseWrites:0}));
   return;
  }
- if(["--verify-plan","--verify-plan-stdin","--verify-plan-stdin-scope","--verify-configured-catalog","--verify-configured-catalog-scope","--preflight-plan","--preflight-configured-plan","--diagnose-configured-catalog"].includes(mode)){
-  const scoped=mode==="--verify-configured-catalog-scope"||mode==="--verify-plan-stdin-scope";
-  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog"||mode==="--diagnose-configured-catalog"||mode==="--verify-configured-catalog-scope";
+ if(["--verify-plan","--verify-plan-stdin","--verify-plan-stdin-scope","--verify-configured-catalog","--verify-configured-catalog-scope","--preflight-plan","--preflight-configured-plan","--diagnose-configured-catalog","--diagnose-configured-catalog-scope"].includes(mode)){
+  const scoped=mode==="--verify-configured-catalog-scope"||mode==="--diagnose-configured-catalog-scope"||mode==="--verify-plan-stdin-scope";
+  const configured=mode==="--preflight-configured-plan"||mode==="--verify-configured-catalog"||mode==="--diagnose-configured-catalog"||mode==="--diagnose-configured-catalog-scope"||mode==="--verify-configured-catalog-scope";
   const stdin=mode==="--verify-plan-stdin"||mode==="--verify-plan-stdin-scope";
   const scopeName=scoped?(configured?path:rolePlanSha):null;
   if(scoped&&(!scopeName||!Object.hasOwn(catalogScopes,scopeName)))throw Error("PLAN_USAGE");
@@ -212,8 +219,8 @@ async function main(){
   }
   const plan=loadProtectedRolePlan(bytes,pin);
   if(plan.reviewedCodeSha!==actualCodeSha)throw Error("ROLE_PLAN_CODE_DRIFT");
-  if(mode==="--diagnose-configured-catalog"){
-   const result=configuredCatalogDiagnostic(env,plan);
+  if(mode==="--diagnose-configured-catalog"||mode==="--diagnose-configured-catalog-scope"){
+   const result=configuredCatalogDiagnostic(env,plan,null,scopeName);
    console.log(JSON.stringify(result));
    if(result.status==="CATALOG_DIAGNOSTIC_NO_GO")process.exitCode=2;
    return;
@@ -354,8 +361,13 @@ async function main(){
 }
 main().catch(e=>{
  const reason=safeAuditError(e);
- if(process.argv[2]==="--diagnose-configured-catalog"){
-  console.log(JSON.stringify(configuredCatalogDiagnostic(process.env,null,reason)));
+ if(process.argv[2]==="--diagnose-configured-catalog-scope"&&!Object.hasOwn(catalogScopes,process.argv[3]??"")){
+  console.error("UV022_OPERATOR_AUDIT_REFUSED "+reason);
+ }else if(["--diagnose-configured-catalog","--diagnose-configured-catalog-scope"].includes(process.argv[2])){
+  // A configured-plan failure remains redacted even for an independently
+  // requested scoped actor. Do not infer an approved plan from a scope name.
+  const scope=process.argv[2]==="--diagnose-configured-catalog-scope"&&Object.hasOwn(catalogScopes,process.argv[3]??"")?process.argv[3]:null;
+  console.log(JSON.stringify(configuredCatalogDiagnostic(process.env,null,reason,scope)));
  }else console.error("UV022_OPERATOR_AUDIT_REFUSED "+reason);
  process.exitCode=2;
 });
