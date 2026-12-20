@@ -1,2 +1,2 @@
-UV022 I398/T395 observed HTTP200 vs one-use SOURCE custody
-Predecessor 8cdef9070fa8ea7cf83cf1633a1b28b1783c1288; four offline CI jobs, no provider requests.
+UV022 I398/T395 disposable PG16 exact receipt fixture repair
+Parent 46a1e33569f3a7200a513cdaca09d18df90a1f81; all four offline jobs, no paid calls.

@@ -81,7 +81,7 @@ try{
    }
   };
  }
- assert.deepEqual(await collectOriginalOnce("ok",port()),{status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:9,eligibleCount:9,enqueuedCount:9,scientificPreVerified:false});
+ assert.deepEqual(await collectOriginalOnce("ok",port()),{status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:9,eligibleCount:9,enqueuedCount:9,scientificPreVerified:false,httpStatus:200,providerResponseObserved:true});
  const hash=createHash("sha256").update(bytes).digest("hex");
  assert.equal(await query(reader,"select body_sha256 from uv022_test.read_source_evidence('http-fixture','ok')"),hash);
  assert.equal(await query(reader,"select * from uv022_test.read_retention_status('http-fixture','primary')"),"1|0");
