@@ -1,0 +1,104 @@
+import datetime as dt
+import io
+import json
+from pathlib import Path
+import tempfile
+import unittest
+
+from noaa_shadow_snapshot import (SCHEMA, capture_product, clock_utc,
+                                  iso_utc, verify_bundle, write_bundle)
+
+
+class Http(io.BytesIO):
+    status = 200
+
+
+def response(data):
+    return lambda req, timeout: Http(json.dumps(data).encode("utf-8"))
+
+
+class OriginalSnapshotTests(unittest.TestCase):
+    def setUp(self):
+        self.now = "2026-12-19T12:00:00.000Z"
+
+    def test_strict_utc_civil_and_naive_clock_rejection(self):
+        self.assertIsNone(iso_utc("2026-02-30T10:00:00Z"))
+        self.assertIsNone(iso_utc("2026-12-19T24:00:00Z"))
+        self.assertIsNone(iso_utc("2026-12-19 10:00:00"))
+        self.assertIsNone(iso_utc("2026-12-19T10:00:00.1234Z"))
+        self.assertEqual(iso_utc("2026-12-19 10:00:00.123Z"),
+                         "2026-12-19T10:00:00.123Z")
+
+    def test_original_file_and_row_hash_and_no_flight_prediction(self):
+        taf = [{"icaoId": "KSTL", "issueTime": "2026-12-19T11:00:00Z",
+                "validTimeFrom": "2026-12-19T11:30:00Z",
+                "validTimeTo": "2026-12-20T11:30:00Z",
+                "rawTAF": "TAF KSTL authentic-like TEST ONLY"}]
+        metar = [{"icaoId": "KBOS", "obsTime": "2026-12-19T10:59:00Z",
+                  "receiptTime": "2026-12-19T11:02:00Z",
+                  "rawOb": "KBOS realistic-like TEST ONLY"}]
+        times = ["2026-12-19T11:59:59.000Z", self.now]
+        a, raw_a = capture_product("taf", response(taf), lambda: times.pop(0))
+        times = ["2026-12-19T11:59:59.000Z", self.now]
+        b, raw_b = capture_product("metar", response(metar), lambda: times.pop(0))
+        self.assertTrue(a["rows"][0]["clockCandidate"])
+        self.assertTrue(b["rows"][0]["clockCandidate"])
+        self.assertFalse(b["rows"][0]["sourceIssuedUtc"])
+        with tempfile.TemporaryDirectory() as d:
+            manifest = Path(d) / "study" / "source.json"
+            originals = Path(d) / "originals"
+            report = write_bundle([a, b], {"taf": raw_a, "metar": raw_b},
+                                  manifest, originals,
+                                  lambda: "2026-12-19T12:00:00.050Z")
+            self.assertEqual(report["schema"], SCHEMA)
+            self.assertFalse(report["customerReady"])
+            self.assertEqual(verify_bundle(manifest, originals)["sourceRows"], 2)
+            self.assertNotIn("TEST ONLY", manifest.read_text())
+            with self.assertRaises(ValueError):
+                write_bundle([a, b], {"taf": raw_a, "metar": raw_b},
+                             manifest, originals)
+            (originals / "taf.json").write_bytes(b'[]')
+            with self.assertRaisesRegex(ValueError, "fingerprint"):
+                verify_bundle(manifest, originals)
+
+    def test_bad_station_missing_zone_and_future_issue_are_not_features(self):
+        rows = [{"icaoId": "KORD", "issueTime": "2026-12-19T11:00:00Z",
+                 "validTimeFrom": "2026-12-19T11:20:00Z",
+                 "validTimeTo": "2026-12-20T11:00:00Z"},
+                {"icaoId": "KBOS", "issueTime": "2026-12-19T13:00:00Z",
+                 "validTimeFrom": "2026-12-19T11:20:00Z",
+                 "validTimeTo": "2026-12-20T11:00:00Z"},
+                {"icaoId": "KSTL", "issueTime": "2026-12-19 11:00:00",
+                 "validTimeFrom": "2026-12-19T11:20:00Z",
+                 "validTimeTo": "2026-12-20T11:00:00Z"}]
+        times = ["2026-12-19T11:59:59.000Z", self.now]
+        a, raw = capture_product("taf", response(rows), lambda: times.pop(0))
+        self.assertEqual(len(a["rows"]), 3)
+        self.assertEqual(a["clockCandidateCount"], 0)
+        self.assertTrue(all(not x["asOfFlightEligible"] for x in a["rows"]))
+        self.assertEqual(len(raw) > 0, True)
+
+    def test_schema_bounds_and_reversed_receipt_fail(self):
+        times = ["2026-12-19T12:00:00Z", "2026-12-19T11:00:00Z"]
+        with self.assertRaisesRegex(ValueError, "Reversed"):
+            capture_product("taf", response([]), lambda: times.pop(0))
+        times = ["2026-12-19T11:00:00Z", "2026-12-19T12:00:00Z"]
+        with self.assertRaisesRegex(ValueError, "list"):
+            capture_product("metar", response({"wrong": "shape"}), lambda: times.pop(0))
+        with self.assertRaisesRegex(ValueError, "Unsupported"):
+            capture_product("other")
+
+    def test_missing_provider_is_not_manufactured_as_source(self):
+        a = {"product": "taf", "status": "SOURCE_UNAVAILABLE", "rows": []}
+        b = {"product": "metar", "status": "SOURCE_UNAVAILABLE", "rows": []}
+        with tempfile.TemporaryDirectory() as d:
+            report = write_bundle([a, b], {}, Path(d) / "out.json",
+                                  Path(d) / "raw")
+            self.assertEqual(report["flightRecordsBound"], 0)
+            self.assertFalse(report["sourceIssueClocksAuthenticatedIndependently"])
+            self.assertEqual(verify_bundle(Path(d) / "out.json", Path(d) / "raw")
+                             ["sourceRows"], 0)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -230,6 +230,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I095 | VERIFIED | Genuine official BTS 50579561292 PASS on SHA 2b4b16a7: 320-replicate 31-date matched intervals for all six heads, unchanged original model SHA, source and report hashes independently read back. Material shrinkage-vs-original difference excludes zero but vs Jan constant includes zero; no ranking/customer release. | T090 I093 C003 |
 
+| I096 | IN_PROGRESS | Public NOAA two-station real TAF/METAR source originals are now retained only as temporary CI artifacts with exact HTTP receive/start clocks, per-product and per-row SHA256, fsynced restricted originals and independent hash readback. Time-parse candidates never become a genuine flight/as-of feature. Authentic current-run CI pending. | T091 C003 C012 S010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -383,6 +385,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T089 | VERIFIED | Actual prior source job 50577310250 completed successfully; 38,725 matched Apr–Jun 2026 known-outcome rows, selected blend Brier .088878 vs weather .089204, 91-day Brier interval crosses zero and 10%-budget capture trails combined ranker by six events. Not an independent future test. | I094 C003 C005 |
 
 | T090 | VERIFIED | Failed jobs 50579411525 (6e-17 numeric test), 50579478638 (checkpoint headings) and 50579411676 (preflight test) repaired. 50579561322 exact code-head offline PASS and 50579561292 real BTS source PASS: 31-service-date, 320-resample date-block paired intervals 6/6 heads recorded, report/model SHA verified; no prospective admission. | I095 T088 C003 |
+
+| T091 | IN_PROGRESS | Test original-source mutability rejection, observed station and issue-time chronology, naive-clock refusal, missing provider and no-flight guard. Existing NOAA one-shot source workflow expanded (no scheduler or paid provider). Exact-head CI required before historical/operational claims. | I096 C003 C012 |
 
 ## Tier C
 

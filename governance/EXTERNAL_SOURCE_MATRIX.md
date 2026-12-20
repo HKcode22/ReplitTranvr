@@ -17,3 +17,8 @@
 
 ## Actually executed NOAA public-source proof
 [Run #50459433939](https://github.com/HKcode22/ReplitTranvr/actions/runs/50459433939) passed (artifact 17297504643). At 2026-12-19 07:22:56 UTC, the source returned exactly 2 current TAF and 2 current METAR records for KSTL and KBOS. The bounded script scripts/noaa_current_probe.py records real fetch start/end, body checksum and observed field names (TAF issueTime and validTimeFrom/To; METAR obsTime, receiptTime, wind/visibility/clouds) but **does not export raw forecasts**, attach to actual flights, or claim these data were available at historical T−24/T−6/T−90. This is the first independent NOAA receipt exercise, not a deployed forecast integration.
+
+
+## Pending original-byte research custody upgrade
+
+The existing bounded NOAA current proof is extended in `scripts/noaa_shadow_snapshot.py` to retain **the exact two-station original HTTP JSON bytes in ephemeral 14-day CI artifacts**, independently check raw/product-row SHA-256, classify only explicitly UTC NOAA TAF issue+validity or METAR observation+provider receipt clocks, and reject missing station/ambiguous clocks from candidate status. There is no actual operating flight, weather feature joined to schedule, licensed commercial usage verification, or proof of future availability at a customer decision time. SOURCE engineering CI is pending at the new code SHA; this does not authorize flight predictions or cloud collection automation.
