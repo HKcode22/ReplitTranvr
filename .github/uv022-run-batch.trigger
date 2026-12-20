@@ -1,2 +1,2 @@
-UV022 I410/T407 bounded and continuous detached POST peer isolation
-Parent 1c0252a318a8300ec802eaafd883f55a72d80d5d. Four offline jobs: Node, disposable PG16, authentic SQL PG16, staged complete-main. No paid operation or production deployment.
+UV022 I411/T408 optional signed PRE_REVIEW and PRE_ATTEST peer configuration isolation
+Parent 55988c48bdea55e5ba717fd91f19bf8ea90b744d. Reviewed four-job offline regression, no paid collection or production deployment.
