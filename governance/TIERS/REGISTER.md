@@ -226,6 +226,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I093 | IN_PROGRESS | Added frozen February-only five-alpha probability shrinkage to Jan-trained, Feb-intercept-calibrated six-head research. Actual March same-row Brier/log loss comparison is triggered only by the bounded official BTS source workflow; no change to public scorer or weights. | T088 C003 F003 F010 |
 
+| I094 | VERIFIED | Preserved independent source-log readback of frozen Jan–Feb 2026 weather+history risk blend, March descriptive and Apr–Jun matched Brier/logloss/AUC/AP and advisor capacity: report BTS_2026_FROZEN_WEATHER_HISTORY_BLEND.md, CI 50577310250 PASS; no live model promotion. | T089 C003 C005 F009 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -375,6 +377,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T087 | IN_PROGRESS | Negative fixture preserves month-level performance deterioration as report rather than falsely declaring failed research; new exact-head CI pending. | I092 C003 C005 |
 
 | T088 | IN_PROGRESS | Three offline positive/negative scenarios validate deterministic probability blending, March-after-Feb chronology, unique identities, proper negative gains and research-only guard. Source-backed six-head official BTS evaluation pending exact-head CI. | I093 C003 F010 |
+
+| T089 | VERIFIED | Actual prior source job 50577310250 completed successfully; 38,725 matched Apr–Jun 2026 known-outcome rows, selected blend Brier .088878 vs weather .089204, 91-day Brier interval crosses zero and 10%-budget capture trails combined ranker by six events. Not an independent future test. | I094 C003 C005 |
 
 ## Tier C
 
