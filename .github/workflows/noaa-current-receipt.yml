@@ -9,6 +9,8 @@ on:
       - 'scripts/test_noaa_current_probe.py'
       - 'scripts/noaa_shadow_snapshot.py'
       - 'scripts/test_noaa_shadow_snapshot.py'
+      - 'server/ml/noaa-shadow-join.mjs'
+      - 'tests/noaa-shadow-join.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -22,11 +24,42 @@ jobs:
           python-version: '3.12'
       - name: Strict receipt metadata regression
         run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_current_probe.py' -v
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Run fail-closed fictional schedule plus source-clock join tests
+        run: node --test tests/noaa-shadow-join.test.mjs
       - name: Verify bounded original NOAA receipts and real acquisition clocks
         run: |
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
           python scripts/noaa_shadow_snapshot.py --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
           python scripts/noaa_shadow_snapshot.py --verify-only --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
+      - name: Demonstrate live NOAA clock metadata with a purely fictional T-6 schedule
+        run: |
+          node --input-type=module -e '
+            import {readFileSync} from "node:fs";
+            import {prospectiveObservation} from "./server/ml/prospective-observation.mjs";
+            import {reviewNoaaForSchedule} from "./server/ml/noaa-shadow-join.mjs";
+            const now=new Date(),departure=new Date(now.getTime()+6*3600000);
+            const obs=prospectiveObservation({
+              schema:"travnr-pilot-schedule-capture-v1",
+              sourceKind:"SYNTHETIC_EXAMPLE",
+              flight:{operatingCarrier:"ZZ",flightNumber:"9999",
+                origin:"STL",dest:"BOS",scheduledDepartureUtc:departure.toISOString()}
+            },now);
+            const original=JSON.parse(readFileSync("pilot-artifacts/noaa/prospective-originals.json","utf8"));
+            const reviewed=reviewNoaaForSchedule(obs,original,new Date());
+            if(reviewed.customerReady!==false||
+               reviewed.genuineFlightTMinusQualified!==false||
+               reviewed.modelInferencePerformed!==false||
+               reviewed.qualifiedModelFeatureCount!==0||
+               reviewed.syntheticSchedule!==true)process.exit(4);
+            console.log("REAL_NOAA_SYNTHETIC_SCHEDULE_SOURCE_ONLY "+
+              JSON.stringify({status:reviewed.status,station:reviewed.stationIcao,
+                taf:reviewed.tafWholeProductValidityCandidates,
+                metar:reviewed.metarFreshObservationTimeCandidates,
+                noModel:true,sourceOnly:true}));
+          '
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-noaa-originals-research-only
