@@ -358,3 +358,38 @@ test('schedule-only quarantine sees sampled partial overlaps across distinct sou
     }
   }finally{rmSync(d,{recursive:true,force:true});}
 });
+test('schedule-only selected identity audit sees repeats outside the reservoir',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'pilot-selected-audit-'));
+  try{
+    const file=join(dir,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(c,d15,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d15,delay,'100'].join(',');
+    for(const records of [[row('0','0','0'),row('1','','')],[row('1','',''),row('0','1','60')]]){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const x=await loadPublicCsv([file],{sampleFraction:1,maxRows:1,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+        assert.equal(x.rows.length,0);
+        assert.equal(x.audit.quarantinedSelectedIdentitiesWithFullSourceRepeat,1);
+        assert.equal(x.audit.fullPopulationDeduplicated,false);
+        assert.equal(x.audit.selectedIdentityAuditScope,'SELECTED_IDENTITIES_VS_ALL_VALID_SCHEDULE_SOURCE_ROWS');
+      assert.equal(x.audit.deduplicationScope,'SELECTED_IDENTITIES_AGAINST_VALID_SOURCE_ROWS');
+      }
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+test('selected identity source audit spans distinct files outside the reservoir',async()=>{
+  const dir=mkdtempSync(join(tmpdir(),'pilot-source-repeat-'));
+  try{
+    const a=join(dir,'a.csv'),b=join(dir,'b.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(c,d,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d,delay,'100'].join(',');
+    writeFileSync(a,[head,row('0','0','0')].join('\n')+'\n');
+    writeFileSync(b,[head,row('1','','')].join('\n')+'\n');
+    for(const paths of [[a,b],[b,a]]){
+      const x=await loadPublicCsv(paths,{sampleFraction:1,maxRows:1,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+      assert.equal(x.rows.length,0);
+      assert.equal(x.audit.quarantinedSelectedIdentitiesWithFullSourceRepeat,1);
+      assert.equal(x.audit.fullPopulationDeduplicated,false);
+    }
+  }finally{rmSync(dir,{recursive:true,force:true});}
+});

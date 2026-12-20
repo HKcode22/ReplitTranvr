@@ -201,6 +201,34 @@ export function evaluate(rows,weights,{featureVariant='BASELINE_9'}={}) {
     rocAuc:positives&&positives<n?wins/(positives*(n-positives)):null,
     averagePrecision:positives?ap/positives:null };
 }
+
+// Audit only retained reservoir identities against all valid schedule rows.
+// Counts are bounded by maxRows; this is not full-population deduplication.
+async function selectedIdentitySourceRepeats(manifests, rows) {
+  const candidates=new Set(rows.map(r=>r.identity)), seen=new Set(), repeated=new Set();
+  if(!candidates.size)return repeated;
+  const allowed=new Set(['flightdate','flight_date','reporting_airline','uniquecarrier','operatingcarrier','origin','dest','destination','crsdeptime','scheduled_departure_local_hhmm','flight_number_reporting_airline','flightnum','flight_number']);
+  for(const manifest of manifests){
+    const sha=createHash('sha256'), input=createReadStream(manifest.filename);
+    input.on('data',chunk=>sha.update(chunk));
+    const lines=readline.createInterface({input,crlfDelay:Infinity});
+    let headers=null;
+    for await(const line of lines){
+      if(!headers){headers=csvFields(line.replace(/^\uFEFF/,'')).map(x=>x.trim());continue;}
+      if(!line.trim())continue;
+      let fields;try{fields=csvFields(line);}catch{continue;}
+      if(fields.length!==headers.length)continue;
+      const raw={};
+      for(let i=0;i<headers.length;i++)if(allowed.has(headers[i].toLowerCase()))raw[headers[i]]=fields[i];
+      const row=normalizeFlight(raw);
+      if(!row||(manifest.expectedMonth&&row.flightDate.slice(0,7)!==manifest.expectedMonth)||!row.identity.split('|')[2]||!candidates.has(row.identity))continue;
+      if(seen.has(row.identity))repeated.add(row.identity);else seen.add(row.identity);
+    }
+    if(sha.digest('hex')!==manifest.sha256)throw new Error('BTS source bytes changed during selected-identity audit: '+manifest.filename);
+  }
+  if(seen.size!==candidates.size)throw new Error('Selected identity missing during source audit');
+  return repeated;
+}
 export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
  includeResearchFeatures=false,selectionMode='COMPOSITE_LABELED',auditThrough=null}={}) {
   if(!['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES'].includes(selectionMode))
@@ -332,7 +360,8 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       dedup.set(row.identity,null);conflictingIdentities++;
     }
   }
-  return {rows:[...dedup.values()].filter(Boolean),
+  const sourceRepeats=scheduleOnly?await selectedIdentitySourceRepeats(manifests,rows):new Set();
+  return {rows:[...dedup.values()].filter(Boolean).filter(r=>!sourceRepeats.has(r.identity)),
      audit:{parsed,excluded,unlabeled,missingFlightNumber,malformedRows,labelConflicts,wrongSourceMonth,
       selectionMode,
       sourceOutcomeAudit:auditThrough===null?null:{
@@ -345,10 +374,12 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       scheduleIdentityEligible:parsed-excluded-unlabeled,
       outcomeSelectionPerformed:!scheduleOnly,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
-      deduplicationScope:'SAMPLED_ROWS_ONLY',fullPopulationDeduplicated:false,
+      deduplicationScope:scheduleOnly?'SELECTED_IDENTITIES_AGAINST_VALID_SOURCE_ROWS':'SAMPLED_ROWS_ONLY',fullPopulationDeduplicated:false,
       duplicatedSampledIdentities:rows.length-dedup.size,
       conflictingIdentities:scheduleOnly?null:conflictingIdentities,
       quarantinedSampledDuplicateIdentities:scheduleOnly?quarantinedSampledDuplicateIdentities:null,
+      selectedIdentityAuditScope:scheduleOnly?'SELECTED_IDENTITIES_VS_ALL_VALID_SCHEDULE_SOURCE_ROWS':null,
+      quarantinedSelectedIdentitiesWithFullSourceRepeat:scheduleOnly?sourceRepeats.size:null,
       deduplicationPolicy:scheduleOnly?'QUARANTINE_REPEATED_IDENTITY_OUTCOME_BLIND':'QUARANTINE_CONFLICTING_NORMALIZED_FIELDS'},
     sources:manifests};
 }

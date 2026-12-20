@@ -497,7 +497,7 @@
     },
     {
       "runId": 50597130910,
-      "sha": "dcc665c5812ee9d716aebb7b231c67c79a4049e3",
+      "sha": "dcc655c5812ee9d716aebb7b231c67c79a4049e3",
       "conclusion": "success",
       "stage": "demo_offline",
       "what": "Pilot offline tests passed",
@@ -507,7 +507,7 @@
     },
     {
       "runId": 50597130907,
-      "sha": "dcc665c5812ee9d716aebb7b231c67c79a4049e3",
+      "sha": "dcc655c5812ee9d716aebb7b231c67c79a4049e3",
       "conclusion": "success",
       "stage": "demo_preview",
       "what": "Registered model public preview smoke passed",
@@ -517,12 +517,32 @@
     },
     {
       "runId": 50597130904,
-      "sha": "dcc665c5812ee9d716aebb7b231c67c79a4049e3",
+      "sha": "dcc655c5812ee9d716aebb7b231c67c79a4049e3",
       "conclusion": "success",
       "stage": "demo_evidence",
       "what": "Immutable evidence trace passed",
       "how": "GitHub Actions completed on pilot",
       "why": "Exact-head workflow evidence only; not prospective validation, promotion or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597623339,
+      "sha": "2426acc06d885727d6fb5c498e5859cae2f3145b",
+      "conclusion": "success",
+      "stage": "sampled_quarantine_offline",
+      "what": "Offline tests passed",
+      "how": "GitHub Actions exact-head run on pilot",
+      "why": "Historical engineering evidence only; no prospective validation or promotion",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50597623345,
+      "sha": "2426acc06d885727d6fb5c498e5859cae2f3145b",
+      "conclusion": "failure",
+      "stage": "sampled_quarantine_evidence_failure",
+      "what": "Evidence trace failed on manually mistyped prior SHA",
+      "how": "GitHub Actions exact-head run on pilot",
+      "why": "Historical engineering evidence only; no prospective validation or promotion",
       "report": "governance/CHECKPOINTS.md"
     }
   ]
