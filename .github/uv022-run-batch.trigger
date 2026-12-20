@@ -1,2 +1,2 @@
-UV022 cutover readiness: read-only GitHub evidence status, disabled signed children, retention and relay independent outcomes, reviewed role-plan configuration without secrets.
-Predecessor 571995be58ea49f10e0e5ef21d6176446fb5d5ca; Node/disposable PG16/authentic PG16/complete-main exact-head batch. No main, pilot, paid, production, relay, or role writes.
+UV022 actual owner PostgreSQL role existence read-only census, retains separately reviewed exact actor-plan and source rights.
+Predecessor 5be6b94a1199e4faa754ae5ced0059be5f05960c. Exact four-job Node/PG16/complete-main offline. No production, paid, auth, main or pilot mutation.
