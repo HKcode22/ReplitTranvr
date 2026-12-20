@@ -4,6 +4,7 @@ Each report is timestamped in UTC and America/Los_Angeles and identifies the Git
 
 ## Most recent first
 
+- [2026-12-20T04-25-23-071Z-76490b76c3aa.md](2026-12-20T04-25-23-071Z-76490b76c3aa.md)
 - [2026-12-20T04-24-34-023Z-21028f3d3ea4.md](2026-12-20T04-24-34-023Z-21028f3d3ea4.md)
 - [2026-12-20T04-23-00-857Z-9d790896115f.md](2026-12-20T04-23-00-857Z-9d790896115f.md)
 - [2026-12-20T04-16-58-448Z-1c2736d0e884.md](2026-12-20T04-16-58-448Z-1c2736d0e884.md)
@@ -76,4 +77,4 @@ Each report is timestamped in UTC and America/Los_Angeles and identifies the Git
 
 Existing historical checkpoint ledger: [governance/CHECKPOINTS.md](../governance/CHECKPOINTS.md). Full original training/failed-CI links: [governance/ML_CI_EVIDENCE.md](../governance/ML_CI_EVIDENCE.md).
 
-**Create a new report with every substantive pilot engineering progress commit:** `npm run checkpoint:write -- --summary "Describe implementation" --change "Describe exact tested code change" --ci 50484447159`. Then commit the generated Markdown and index **in the same commit as the actual engineering changes**. The fast CI verifies that the latest substantive commit adds a new report.
+**Create a new report with every substantive pilot engineering progress commit:** `npm run checkpoint:write -- --summary "Describe implementation" --change "File-level change" --ci 50484447159`. Then commit the generated Markdown and index **in the same commit as the actual engineering changes**. The fast CI verifies that the latest substantive commit adds a new report.

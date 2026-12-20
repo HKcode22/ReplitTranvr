@@ -83,7 +83,7 @@ class OriginalSnapshotTests(unittest.TestCase):
         # GitHub Actions 50580474439: obsTime integer seconds, not ISO text.
         observed = 1797738840
         self.assertEqual(source_clock(observed, allow_epoch=True),
-                         "2026-12-19T23:54:00.000Z")
+                         "2026-12-20T03:54:00.000Z")
         self.assertIsNone(source_clock(observed))
         self.assertIsNone(source_clock(True, allow_epoch=True))
         self.assertIsNone(source_clock(float(observed), allow_epoch=True))
@@ -95,7 +95,7 @@ class OriginalSnapshotTests(unittest.TestCase):
         actual, raw = capture_product("metar", response(rows), lambda: times.pop(0))
         self.assertEqual(actual["clockCandidateCount"], 1)
         self.assertEqual(actual["rows"][0]["observedAtUtc"],
-                         "2026-12-19T23:54:00.000Z")
+                         "2026-12-20T03:54:00.000Z")
         self.assertFalse(actual["rows"][0]["asOfFlightEligible"])
 
     def test_documented_epoch_taf_valid_period_still_requires_explicit_issued_utc(self):

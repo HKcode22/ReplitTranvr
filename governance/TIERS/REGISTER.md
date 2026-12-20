@@ -386,7 +386,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T090 | VERIFIED | Failed jobs 50579411525 (6e-17 numeric test), 50579478638 (checkpoint headings) and 50579411676 (preflight test) repaired. 50579561322 exact code-head offline PASS and 50579561292 real BTS source PASS: 31-service-date, 320-resample date-block paired intervals 6/6 heads recorded, report/model SHA verified; no prospective admission. | I095 T088 C003 |
 
-| T091 | IN_PROGRESS | First actual NOAA original-byte source CI 50580474439 PASS: 2 METAR rows hashed and read back, TAF HTTP unavailable, but AWC obsTime is an integer UNIX-second field, not ISO; source parser now uses bounded documented seconds and strict clock test, 2 calls instead of redundant 4. Offline 50580474457 failed checkpoint index; fixed by rebuilding from Git tree. Next exact-source CI pending. | I096 C003 C012 |
+| T091 | IN_PROGRESS | Actual original-byte source 50580474439 PASS with two METAR rows, TAF unavailable. Bounded AWC Unix-seconds obsTime supported; exact-source 50580606794 failed only because synthetic fixture expected 2026-12-19T23:54Z instead of mathematically correct 2026-12-20T03:54Z for epoch 1797738840. Corrected literal, not model logic. 50580606827 offline PASS; new exact-head CI pending. | I096 C003 C012 |
 
 ## Tier C
 
