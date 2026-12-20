@@ -222,6 +222,37 @@ jobs:
           printf 'UV022 complete-main offline overlay tree: `%s`\n' "$overlay_tree" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' "${test_paths[@]}" > .uv022-main-test-paths
           echo "COMPLETE_MAIN_ADDITIVE_OVERLAY_CREATED_NO_DEPLOYMENT"
+      - name: Prove owner-local staging equals the exact hosted complete-main tree
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
+          base=7c17d960b1188ae5ef48dc0cb3021007d9402016
+          test "$(git -C .uv022-main rev-parse HEAD^)" = "$base"
+          # Only fetch the already-reviewed local fixture commit into the
+          # disposable CI checkout. No new branch, remote push or merge.
+          git fetch --quiet --no-tags .uv022-main "$base"
+          test "$(git rev-parse "$base^{commit}")" = "$base"
+          hosted_tree="$(git -C .uv022-main rev-parse 'HEAD^{tree}')"
+          dest_parent="$(mktemp -d "$RUNNER_TEMP/uv022-stage-proof.XXXXXX")"
+          dest="$dest_parent/staged"
+          cleanup(){
+            if test -d "$dest"; then git worktree remove --force "$dest" || true; fi
+            rm -rf "$dest_parent"
+          }
+          trap cleanup EXIT
+          stage_log="$dest_parent/staging.log"
+          bash scripts/uv022-integration-plan.sh "$base" "$GITHUB_SHA" --stage "$dest" --expected-tree "$hosted_tree" >"$stage_log"
+          grep -Fxq "STAGED_COMPLETE_MAIN_HOSTED_TREE_MATCH_NOT_COMMISSIONED" "$stage_log"
+          grep -Fxq "STAGED_COMPLETE_MAIN_TREE $hosted_tree" "$stage_log"
+          grep -Fxq "STAGED_COMPLETE_MAIN_NO_GO $base $GITHUB_SHA" "$stage_log"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git -C .uv022-main rev-parse HEAD^)" = "$base"
+          printf 'UV022_STAGING_AND_HOSTED_TREE_IDENTICAL_NO_DEPLOYMENT %s\n' "$hosted_tree"
+          printf 'Owner staging script and hosted build agree on exact tree: `%s` (NO DEPLOYMENT)\n' "$hosted_tree" >> "$GITHUB_STEP_SUMMARY"
       - name: Install existing application dependency lock
         working-directory: .uv022-main
         run: npm ci --include=dev --no-audit --no-fund

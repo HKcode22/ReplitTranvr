@@ -1391,3 +1391,6 @@ Node job 156049032924 of [run 50573004198](https://github.com/HKcode22/ReplitTra
 
 ### December 19 Pacific — I406/T403
 Read-only CI audit now reports exact job receipts. The predecessor 2863a6a7e9524ad76c1b793afb3a93db7276d1e5 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50572213987, with hosted tree 4242df65db8d423a769cdd6ed9e6236f246a4e8f. This successor requires its own exact-head CI and tree.
+
+### December 19 Pacific — I407/T404 owner staging command exercised inside complete-main CI
+Added a new disarmed step after the existing full-main overlay commit: fetch the already-reviewed main commit from the local offline checkout, run `scripts/uv022-integration-plan.sh --stage ... --expected-tree ...`, verify exact hosted/tree/no-GO lines and clean the disposable worktree. This avoids a separate job/provider/scheduler/production change and prevents declaring the owner handoff validated solely from string tests. Previous exact-head [CI 50573427833](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573427833) 4/4 passed on 82b6b7f7376488d870326fca035aca76ce7113ab; successor still requires its own full CI.

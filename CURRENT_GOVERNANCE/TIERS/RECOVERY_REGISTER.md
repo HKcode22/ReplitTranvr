@@ -2610,3 +2610,6 @@ One bounded owner wake or continuous worker previously awaited a tick indefinite
 
 ### December 19 Pacific — I406/T403 C007/C009: exact job evidence for owner handoff
 The existing read-only CI audit now requires the four actual latest-run job receipts on the exact SHA before reporting all observed success. It returns job links and distinguishes missing, skipped, failed and wrong-SHA receipts. The owner handoff records the prior exact tested tree and scoped workstream reconciliation. T403 covers job identity and read-only retrieval. No production authority follows.
+
+### December 19 Pacific — I407/T404 exact owner staging versus hosted complete-main proof
+The existing complete-main offline job now executes the actual owner-local `--stage` script against the exact reviewed main SHA and this exact candidate SHA, requiring staged Git tree equality with the separately generated complete-main overlay tree before the existing application build. The entire test is nonpaid, without production SQL, secrets or deployment. T404 verifies the CI step invokes the real script and retains the disarmed environment. Passing CI establishes equal Git tree bytes, not installed actor approval, signed paid GO, actual source rights or live scientific output.

@@ -146,3 +146,19 @@ test("C007 I400/T397: reviewed staging validates the exact independent hosted tr
  const compare=stage.indexOf('if [ "$STAGED_TREE" != "$EXPECTED_TREE" ]');
  assert.ok(shaCheck>=0&&mainCheck>shaCheck&&writeTree>mainCheck&&compare>writeTree);
 });
+
+test("I407/T404: hosted complete-main CI executes the real owner stage script against its tree",()=>{
+ const ci=readFileSync(workflow,"utf8");
+ const mark=ci.indexOf("- name: Prove owner-local staging equals the exact hosted complete-main tree");
+ const build=ci.indexOf("- name: Construct disposable complete-main commit");
+ const dependency=ci.indexOf("- name: Install existing application dependency lock");
+ assert.ok(mark>build&&dependency>mark,"staging parity runs after building overlay and before app build");
+ const block=ci.slice(mark,dependency);
+ assert.match(block,/git fetch --quiet --no-tags \.uv022-main "\$base"/);
+ assert.match(block,/--stage "\$dest" --expected-tree "\$hosted_tree"/);
+ assert.match(block,/STAGED_COMPLETE_MAIN_HOSTED_TREE_MATCH_NOT_COMMISSIONED/);
+ assert.match(block,/STAGED_COMPLETE_MAIN_NO_GO/);
+ assert.match(block,/UV022_STAGING_AND_HOSTED_TREE_IDENTICAL_NO_DEPLOYMENT/);
+ assert.match(block,/ADB_AUTO_COLLECT:\$V39_PHASE6_PROCESS_ARMED:\$V39_PHASE6_OWNER_APPROVED/);
+ assert.doesNotMatch(block,/git push|workflow_dispatch|gh api|curl |psql |npm run dev/);
+});

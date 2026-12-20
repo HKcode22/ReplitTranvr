@@ -1445,3 +1445,6 @@ The first cancellation wrapper added a Promise microtask before entering each pr
 
 ### December 19 Pacific — W206/H206
 **W206 — REPRODUCED REPORTING GAP:** a successful workflow could be labeled all observed success without reading the four job receipts, including skipped jobs. **H206:** read the existing exact-run jobs and require their exact SHA and successful conclusions for the audit's all-success report. This is reporting only and creates no launch gate.
+
+### December 19 Pacific — W207/H207 (I407/T404)
+**W207:** CI constructed the exact additive complete-main tree and unit-tested the script's ordered stages but did not actually execute the owner-side stage command against its own hosted tree. Local owner handoff could therefore fail after a green complete-main build despite a mismatch in script workflow, file selection or staging behavior. **H207:** run the reviewed owner staging command in the existing disposable complete-main job, fetch only the pinned main fixture locally and require matching Git tree SHA; verify NO_GO and complete cleanup. No assumption about actual Replit target, rights, role plan or signed admission.

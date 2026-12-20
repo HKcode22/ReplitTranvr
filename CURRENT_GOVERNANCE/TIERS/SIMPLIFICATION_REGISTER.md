@@ -1311,3 +1311,6 @@ Use the one existing owner AbortSignal and a single bounded final receipt grace 
 
 ### December 19 Pacific — S011 follow-up (I406/T403)
 Reuse the existing read-only CI audit and GitHub Actions job endpoint for exact job links and results. No new workflow, scheduler, credential or protected admission.
+
+### December 19 Pacific — S043 continuation (I407/T404)
+Reuse the one existing offline complete-main GitHub job, same local base fixture, same additive staging script and Git tree hash; no additional CI workflow, production host, paid API provider, scheduler or manual review ceremony. Make staged-code identity machine-verifiable before the owner spends any attention on installation.
