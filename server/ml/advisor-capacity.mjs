@@ -13,9 +13,28 @@ function validDate(s){
  const d=new Date(s+'T00:00:00Z');
  return Number.isFinite(d.getTime())&&d.toISOString().slice(0,10)===s;
 }
-const metric=(reviewed,caught,unknown,events,allEvents,randomExpected)=>({
+// All unknown outcomes remain genuinely unknown. These extreme allocations
+// are deterministic identification bounds, NOT bootstrap confidence intervals.
+const ratio=(n,d)=>d>0?n/d:null;
+const outcomeBounds=(reviewed,caught,unknown,knownEvents,unknownTotal)=>({
+ totalMaterialEvents:{lower:knownEvents,upper:knownEvents+unknownTotal},
+ eventCaptures:{lower:caught,upper:caught+unknown},
+ missedMaterialEvents:{lower:knownEvents-caught,
+  upper:knownEvents-caught+unknownTotal-unknown},
+ precisionAcrossAllReviews:{lower:ratio(caught,reviewed),
+  upper:ratio(caught+unknown,reviewed)},
+ recallAcrossAllScheduled:{lower:ratio(caught,knownEvents+unknownTotal-unknown),
+  upper:ratio(caught+unknown,knownEvents+unknown)},
+ identificationOnly:true,notStatisticalConfidenceInterval:true
+});
+const metric=(reviewed,caught,unknown,allEvents,unknownTotal,randomExpected,
+ randomExpectedUpper)=>({
  reviewed,eventsCaptured:caught,knownFalseReviews:reviewed-caught-unknown,
  unknownOutcomeReviews:unknown,knownMaterialEventsInFullCohort:allEvents,
+ unknownOutcomesInFullCohort:unknownTotal,
+ possibleTrueEventOutcomeBounds:outcomeBounds(reviewed,caught,unknown,allEvents,unknownTotal),
+ uniformRandomEligibleExpectedCaptureBounds:{
+  lower:randomExpected,upper:randomExpectedUpper},
  recallOfAllKnownMaterialEvents:allEvents?caught/allEvents:null,
  precisionAmongReviewedKnownOutcomes:reviewed>unknown?caught/(reviewed-unknown):null,
  missedKnownMaterialEvents:allEvents-caught,
@@ -63,7 +82,7 @@ export function auditSupportConstrainedAdvisorCapacity(rows,{
  const dailyBudget=PREDECLARED_DAILY_BUDGETS.map(fraction=>{
   let reviewerSlots=0,unfilledSlots=0,reviewed=0,
    modelCaptured=0,modelUnknown=0,rateCaptured=0,rateUnknown=0,
-   uniformlyExpected=0;
+   uniformlyExpected=0,uniformlyExpectedUpper=0;
   for(const [,day] of ordered){
    const slots=Math.ceil(day.length*fraction),qualified=day.filter(x=>x.eligible);
    const k=Math.min(slots,qualified.length);
@@ -74,8 +93,12 @@ export function auditSupportConstrainedAdvisorCapacity(rows,{
     modelUnknown+=Number(x.label===null);}
    for(const x of by('smoothed')){rateCaptured+=Number(x.label===1);
     rateUnknown+=Number(x.label===null);}
-   uniformlyExpected+=qualified.length?
-    k*qualified.filter(x=>x.label===1).length/qualified.length:0;
+   if(qualified.length){
+    const known=qualified.filter(x=>x.label===1).length;
+    const unknown=qualified.filter(x=>x.label===null).length;
+    uniformlyExpected+=k*known/qualified.length;
+    uniformlyExpectedUpper+=k*(known+unknown)/qualified.length;
+   }
   }
   return {budgetFraction:fraction,
    capacityScope:'ALL_SCHEDULED_FLIGHTS_PER_DAY_INCLUDING_UNKNOWN_LABELS',
@@ -84,9 +107,9 @@ export function auditSupportConstrainedAdvisorCapacity(rows,{
    actualReviewFractionOfAllScheduled:reviewed/rows.length,
    candidateSetIdentical:true,matchedDailyCapacity:true,
    model:metric(reviewed,modelCaptured,modelUnknown,observedEvents,
-    observedEvents,uniformlyExpected),
+    unknownOutcomes,uniformlyExpected,uniformlyExpectedUpper),
    trainOnlySmoothedRate:metric(reviewed,rateCaptured,rateUnknown,observedEvents,
-    observedEvents,uniformlyExpected),
+    unknownOutcomes,uniformlyExpected,uniformlyExpectedUpper),
    modelMinusSmoothedCaptured: modelCaptured-rateCaptured,
    comparison:'Fixed support-qualified pool and ALL-scheduled daily slots; uniform reference is analytical, NOT a customer status provider',
    promotionAllowed:false,customerReady:false};
@@ -102,6 +125,7 @@ export function auditSupportConstrainedAdvisorCapacity(rows,{
   byDailyCapacity:dailyBudget,allDailyCapacities:[...PREDECLARED_DAILY_BUDGETS],
   supportDeterminedFromFrozenTrainOnlyMaps:true,
   unknownNotAssumedOnTime:true,nonqualifiedNeverGivenLowRiskScore:true,
+  missingOutcomeBoundsAreIdentificationNotConfidenceIntervals:true,
   noCustomerAlerts:true,holdoutEvaluated:false,customerReady:false,
   notes:'Event capture divides by ALL known outcomes, including out-of-training-support flights; source outcome missingness never becomes a negative. Historical BTS schedules are not issued T-minus snapshots.'};
 }

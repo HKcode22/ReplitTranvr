@@ -77,3 +77,40 @@ test('missing label cannot create false flag and all-six support parser rejects 
   rows.map((r,i)=>i===0?{...r,flightDate:'2024-02-30'}:r)
  ])assert.throws(()=>auditSupportConstrainedAdvisorCapacity(bad,o));
 });
+
+test('missing-outcome advisor bounds preserve ALL scheduled labels, including unscorable cases',()=>{
+ const r=auditSupportConstrainedAdvisorCapacity(flights(),opts());
+ for(const c of r.byDailyCapacity){
+  for(const x of [c.model,c.trainOnlySmoothedRate]){
+   const b=x.possibleTrueEventOutcomeBounds;
+   assert.deepEqual(b.totalMaterialEvents,{lower:6,upper:8});
+   assert.deepEqual(b.eventCaptures,{lower:x.eventsCaptured,
+    upper:x.eventsCaptured+x.unknownOutcomeReviews});
+   assert.deepEqual(b.missedMaterialEvents,{lower:6-x.eventsCaptured,
+    upper:6-x.eventsCaptured+2-x.unknownOutcomeReviews});
+   assert.equal(b.precisionAcrossAllReviews.lower,x.eventsCaptured/c.reviewedPerCandidate);
+   assert.equal(b.precisionAcrossAllReviews.upper,
+    (x.eventsCaptured+x.unknownOutcomeReviews)/c.reviewedPerCandidate);
+   assert.ok(b.recallAcrossAllScheduled.lower<=b.recallAcrossAllScheduled.upper);
+   assert.ok(x.uniformRandomEligibleExpectedCaptureBounds.lower<=
+    x.uniformRandomEligibleExpectedCaptureBounds.upper);
+   assert.equal(b.notStatisticalConfidenceInterval,true);
+  }
+ }
+ assert.equal(r.missingOutcomeBoundsAreIdentificationNotConfidenceIntervals,true);
+});
+test('an unknown selected outcome expands precision and recall bounds but is never a confirmed event',()=>{
+ const shifted=flights().map(r=>r.label===null?{
+  ...r,identity:r.identity.slice(0,10)+'|!!UNRESOLVED'
+ }:r);
+ const out=auditSupportConstrainedAdvisorCapacity(shifted,opts());
+ const m=out.byDailyCapacity[0].model;
+ assert.equal(m.reviewed,2);
+ assert.equal(m.unknownOutcomeReviews,2);
+ assert.equal(m.eventsCaptured,0);
+ assert.deepEqual(m.possibleTrueEventOutcomeBounds.eventCaptures,{lower:0,upper:2});
+ assert.deepEqual(m.possibleTrueEventOutcomeBounds.precisionAcrossAllReviews,{lower:0,upper:1});
+ assert.deepEqual(m.possibleTrueEventOutcomeBounds.recallAcrossAllScheduled,{lower:0,upper:.25});
+ assert.equal(m.knownFalseReviews,0);
+ assert.equal(m.missedKnownMaterialEvents,6);
+});
