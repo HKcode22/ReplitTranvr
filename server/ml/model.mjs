@@ -215,14 +215,18 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
     throw Error('Invalid development-only outcome audit cutoff');
   if(!Number.isSafeInteger(maxRows)||maxRows<1)
     throw Error('maxRows must be a positive safe integer');
-  if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
+  if(!Number.isFinite(sampleFraction)||sampleFraction<=0||sampleFraction>1)throw new Error('sampleFraction must be a finite number in (0, 1]');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const sourceOutcomeByMonth={};
   const manifests=[];
+  // Reject repeated complete source bytes; this is not row-overlap deduplication.
+  const sourceHashes=new Map();
   for(const path of paths) {
     const sha=createHash('sha256');
     for await (const chunk of createReadStream(path)) sha.update(chunk);
     const expectedSourceSha256=sha.digest('hex');
+    if(sourceHashes.has(expectedSourceSha256))throw new Error('Duplicate source bytes: '+path+' and '+sourceHashes.get(expectedSourceSha256));
+    sourceHashes.set(expectedSourceSha256,path);
     // The first source fingerprint alone is insufficient: the underlying
     // file could change before the second stream feeds the training parser.
     const parsedSourceHash=createHash('sha256');

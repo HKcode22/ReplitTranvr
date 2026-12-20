@@ -299,3 +299,20 @@ test('source reader rejects invalid reservoir sizes and impossible audit dates',
     await assert.rejects(()=>loadPublicCsv([],{auditThrough}),/audit cutoff/);
   }
 });
+test('source reader rejects coerced fractions and repeated source bytes',async()=>{
+  for(const sampleFraction of [null,false,'0.5',NaN,Infinity,-0.1,1.1])
+    await assert.rejects(()=>loadPublicCsv([],{sampleFraction}),/sampleFraction/);
+  const d=mkdtempSync(join(tmpdir(),'pilot-duplicate-source-'));
+  try{
+    const a=join(d,'a.csv'),copy=join(d,'copy.csv'),distinct=join(d,'distinct.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(n)=>['2024-01-05','AA','STL','BOS','0615','0','1','30',n].join(',');
+    writeFileSync(a,[head,row(101)].join('\n')+'\n');
+    writeFileSync(copy,readFileSync(a));
+    writeFileSync(distinct,[head,row(102)].join('\n')+'\n');
+    for(const paths of [[a,a],[a,copy],[copy,a]])
+      await assert.rejects(()=>loadPublicCsv(paths,{sampleFraction:1,maxRows:100}),/duplicate source bytes/i);
+    const valid=await loadPublicCsv([a,distinct],{sampleFraction:1,maxRows:100});
+    assert.equal(valid.rows.length,2);
+  }finally{rmSync(d,{recursive:true,force:true});}
+});

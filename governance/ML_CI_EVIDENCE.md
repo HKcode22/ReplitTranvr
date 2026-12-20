@@ -148,3 +148,7 @@ All of the following GitHub Actions jobs are source-free synthetic/contract chec
 
 ## Base offline CI before sampled identity guard
 [50594708579](https://github.com/HKcode22/ReplitTranvr/actions/runs/50594708579) completed successfully on pilot at `88c51a94b5b12a4fc27a035bc9cc7ebb11d90ca9`; the offline job and checkpoint/TIERS step passed. This is prior base evidence, not verification of subsequent code or a model-performance result.
+
+## 2026-12-20 — sampled identity guard exact-head CI
+
+On pilot commit d5349a047d1ab6dfcfd75cb7a6792f24f10002e3, [offline tests 50596339778](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596339778) and [ML evidence trace 50596339729](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596339729) completed successfully. These verify test and evidence jobs, not customer performance. [Bounded three-family training 50596339736](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596339736) was in progress when recorded; do not infer its outcome. Neither verifies the later duplicate-source guard.

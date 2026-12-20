@@ -434,6 +434,26 @@
       "how": "GitHub Actions run and job completed successfully on pilot, including offline tests and checkpoint/TIERS steps",
       "why": "Prior base evidence only; it does not verify this new change or model performance",
       "report": "checkpoints/2026-12-20T07-24-46-320Z-88c51a94b5b1.md"
+    },
+    {
+      "runId": 50596339778,
+      "sha": "d5349a047d1ab6dfcfd75cb7a6792f24f10002e3",
+      "conclusion": "success",
+      "stage": "sampled_identity_offline",
+      "what": "Pilot offline tests passed on sampled identity guard commit",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head test or documentation evidence, not model performance or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596339729,
+      "sha": "d5349a047d1ab6dfcfd75cb7a6792f24f10002e3",
+      "conclusion": "success",
+      "stage": "sampled_identity_evidence_trace",
+      "what": "Immutable ML evidence trace passed on sampled identity guard commit",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head test or documentation evidence, not model performance or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }
