@@ -44,7 +44,9 @@ def train_only_schedule_bank(train,frame):
  for group in GROUPS:
   keys=list(group);code='_'.join(group)
   counts=fit.groupby(keys,sort=False).size()
-  dest=pd.MultiIndex.from_frame(target[keys])
+  # One-column groupby produces a scalar Index; a MultiIndex of
+  # one-tuples does NOT match and would silently zero the real counts.
+  dest=target[keys[0]] if len(keys)==1 else pd.MultiIndex.from_frame(target[keys])
   values=counts.reindex(dest,fill_value=0).to_numpy(dtype='float32')
   out['bank_'+code+'_log_count']=np.log1p(values)
  origin=np.expm1(out['bank_origin_log_count'].to_numpy(dtype=np.float64))
