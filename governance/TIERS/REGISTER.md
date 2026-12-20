@@ -224,7 +224,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I092 | IN_PROGRESS | Surface worst-month numerical RMSE and whether each exposed month beats static and train-only mean, without turning retrospective stability into customer acceptance. | T087 C003 C005 |
 
-| I093 | VERIFIED | Actual Jan–Apr BTS 50578842727 PASS on source SHA 48748332; frozen Feb shrinkage selected without March outcomes, changed 5/6 head Brier vs own train constant to PASS (operated >=60 still FAIL by 0.000000238); immutable report/model source SHA and evidence card. Registered public model unchanged, customer NO GO. | T088 C003 F003 F010 |
+| I093 | VERIFIED | Actual Jan–Apr BTS 50578842727 PASS on source SHA 48748332; frozen Feb shrinkage selected without March outcomes, changed candidate to 5/6 heads beating own train constants while unchanged raw-model admission remains 2/6 (operated >=60 still FAIL by 0.000000238); immutable report/model source SHA and evidence card. Registered public model unchanged, customer NO GO. | T088 C003 F003 F010 |
 
 | I094 | VERIFIED | Preserved independent source-log readback of frozen Jan–Feb 2026 weather+history risk blend, March descriptive and Apr–Jun matched Brier/logloss/AUC/AP and advisor capacity: report BTS_2026_FROZEN_WEATHER_HISTORY_BLEND.md, CI 50577310250 PASS; no live model promotion. | T089 C003 C005 F009 |
 

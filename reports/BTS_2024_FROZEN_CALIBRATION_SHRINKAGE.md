@@ -36,7 +36,7 @@ Brier is lower better. Exact report values below rounded to six decimals.
 
 For **direct material** the same March observations show absolute Brier improvement over the unchanged calibrated model **0.0013732** (1.85% relative) and over Jan constant **0.0006677** (0.91% relative skill). Observed March material **log loss fell by 0.0157405** versus the original calibrated model. Those point gains are descriptive, **not** date-cluster confidence evidence or an independent forward-time guarantee.
 
-For the nearly tied operated >=60 head, tiny below-baseline performance must not be reported as passing or rounded into success. The **original all-six train-constant gate remains FAIL (5 of 6 instead of the prior 2 of 6)**. Do not tune alpha on this exposed March month just to obtain a green gate.
+For the nearly tied operated >=60 head, tiny below-baseline performance must not be reported as passing or rounded into success. The original `familyResearchAdmission` gate remains **2/6** on unchanged raw fitted scores; only the separate frozen-shrinkage candidate is **5/6** against matched train-only constants. Both all-six gates FAIL. Do not tune alpha on this exposed March month just to obtain a green gate.
 
 ## Ranking and qualification limits
 
