@@ -1,2 +1,2 @@
-UV022 I402/T399 independent already-leased PRE horizons
-Parent 15275a284699fee323a473fd9faad325fbae9738; reviewed offline four-job batch only.
+UV022 I403/T400 bound independent PRE witness and proof discovery
+Parent 9695aaa28b9220ff6414ac5d065883b6781b39ff; reviewed offline four-job batch only.

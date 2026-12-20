@@ -2598,3 +2598,6 @@ Bounded and continuous supervisors no longer mark the entire operational wake as
 
 ### December 19 Pacific — I402/T399 C001/C005: independent leased PRE horizons
 The existing bounded two-claim PRE tick starts distinct already-leased horizons independently. A slow T24 witness or optional read no longer prevents a T6/T90 peer from starting its own preservation. Same-horizon and unidentified legacy claims remain serial. Each lease retains its own admission, cutoff, STOP, readback and no-replay rules. T399 covers a stalled T24 peer and same-horizon cancellation. Exact-head CI is required.
+
+### December 19 Pacific — I403/T400 C001/C005: bounded PRE witness discovery
+Validate the signed roster and independent T24 witness review before the separate witness catalog read. Bound the read against the existing native write reserve when an eligible T6/T90 peer is present; a failed read holds only T24. The existing detached proof archive also preserves the native write reserve for inline peers. Actual witness and write admission remain independently rechecked. T400 covers slow, cancelled, rejected and timely reads. No additional authority or replay.

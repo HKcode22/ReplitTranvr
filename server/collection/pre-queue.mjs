@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
 import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
-import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
+import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow,readPreWitnessAdmissionWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
@@ -225,10 +225,10 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
      }catch{/* Invalid inline evidence is rejected below. */}
     }
     const ends=[...valid.values()].map(x=>Math.min(x.cutoff,x.reviewNotAfterMs??Infinity)).filter(Number.isSafeInteger);
-    const deadline=inlineDeadlines.length?Math.min(...inlineDeadlines):Math.max(...ends);
+    // Preserve the existing native write reserve for an inline peer.
+    const deadline=inlineDeadlines.length?Math.min(...inlineDeadlines)-12000:Math.max(...ends);
     archived=await readPreProofBatchWithinWindow(readFieldProofBatch,missing,signal,deadline)??new Map();
    }
-   let t24Ready;
    for(const [pin,x] of valid){try{
     x.permit=x.packet.prePermit;
     // The signed registry authenticates immutable permit bytes. The
@@ -239,11 +239,25 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
     need(!signal.aborted&&wire!==null&&wire!==undefined,"FIELD_PROOF_UNAVAILABLE");
     x.proof=authenticateProof({permit:x.permit,wire,policy});
     if(x.permit.horizon==="T-24h"){
-     if(t24Ready===undefined){try{t24Ready=witnessReady&&await assertWitnessCommissioned()===true;}catch{t24Ready=false;}}
-     need(t24Ready,"T24_WITNESS_UNCOMMISSIONED");verifyT24WitnessReview(x.permit,x.packet.witnessReview);x.witnessReview=x.packet.witnessReview;
+     need(witnessReady,"T24_WITNESS_UNCOMMISSIONED");verifyT24WitnessReview(x.permit,x.packet.witnessReview);x.witnessReview=x.packet.witnessReview;
     }
     delete x.packet;
    }catch{valid.delete(pin);rejected++;}}
+   // Check the separate witness only after validating the roster. Bound its
+   // read against eligible independent horizons so an unavailable T24 actor
+   // cannot consume their native write window. A failed check removes only
+   // T24; the actual witness write still rechecks its own admission.
+   const t24=[...valid.values()].filter(x=>x.permit.horizon==="T-24h");
+   if(t24.length){
+    const now=Date.now(),end=x=>Math.min(x.cutoff,x.reviewNotAfterMs??Infinity,x.proof.validUntilMs);
+    const peers=[...valid.values()].filter(x=>x.permit.horizon!=="T-24h"&&
+     now>=x.proof.validFromMs&&now>=x.cutoff-preExecutionWindowMs(x.permit.horizon,profile)&&
+     now+2000<end(x));
+    const deadline=Math.min(Math.max(...t24.map(end)),...peers.map(end));
+    const ready=await readPreWitnessAdmissionWithinWindow(
+     ()=>assertWitnessCommissioned(),signal,deadline,peers.length?12000:0);
+    if(!ready)for(const [pin,x] of valid)if(x.permit.horizon==="T-24h"){valid.delete(pin);rejected++;}
+   }
    // All signed members may be waiting on independently issued field proof
    // or an optional T24 witness. Never report an empty scientific population.
    // Retry only read-only proof discovery on the next ordinary PRE wake.

@@ -1376,3 +1376,6 @@ Actual code repair: optional NOAA/ADS-B actor/receipt holds remain visible witho
 
 ### December 19 Pacific — I402/T399
 Existing PRE tick independently starts distinct already-leased horizons within the current two-claim limit. Focused PRE 60/60, full Node 931 passed and 2 skipped, governance passed locally. Exact successor four-job CI remains to be verified. No production adoption, provider request or scientific approval.
+
+### December 19 Pacific — I403/T400
+Bound PRE witness and detached proof discovery against eligible native peer write windows. Focused PRE 61/61; full Node 932 passed, 2 skipped; governance passed locally. Exact successor CI remains required. No protected adoption or live operation.

@@ -1262,3 +1262,20 @@ test("same-horizon PRE claims retain serial cancellation behavior",async()=>{
  const r=await tick();
  assert.deepEqual(calls,["1"]);assert.equal(r.verified,1);assert.equal(r.unstartedClaims,1);
 });
+
+test("F026/S019: witness catalog discovery yields before an independent PRE write reserve",async()=>{
+ const {readPreWitnessAdmissionWithinWindow}=await import("../server/collection/pre.mjs");
+ const parent=new AbortController();let calls=0,child;
+ const stalled=async signal=>{calls++;child=signal;return new Promise(resolve=>
+  signal.addEventListener("abort",()=>resolve(true),{once:true}))};
+ assert.equal(await readPreWitnessAdmissionWithinWindow(stalled,parent.signal,Date.now()+13999,12000),false);
+ assert.equal(calls,0);
+ assert.equal(await readPreWitnessAdmissionWithinWindow(stalled,parent.signal,Date.now()+14200,12000),false);
+ assert.equal(calls,1);assert.equal(child.aborted,true);assert.equal(parent.signal.aborted,false);
+ assert.equal(await readPreWitnessAdmissionWithinWindow(async()=>true,parent.signal,Date.now()+30000),true);
+ assert.equal(await readPreWitnessAdmissionWithinWindow(async()=>true,parent.signal,Date.now()+4000),true);
+ assert.equal(await readPreWitnessAdmissionWithinWindow(async()=>({ready:true}),parent.signal,Date.now()+30000),false);
+ const pending=readPreWitnessAdmissionWithinWindow(stalled,parent.signal,Date.now()+30000);
+ await Promise.resolve();parent.abort();
+ assert.equal(await pending,false);
+});

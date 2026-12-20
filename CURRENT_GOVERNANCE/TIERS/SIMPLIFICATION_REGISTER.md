@@ -1299,3 +1299,6 @@ Eliminate the redundant optional NOAA WEATHER/ADS-B global veto in existing boun
 
 ### December 19 Pacific — S019 follow-up (I402/T399)
 Reuse the existing bounded PRE claim limit and per-lease writer. Distinct horizons start independently; no extra scheduler, claim, role, provider, approval or replay is introduced. Same-horizon processing remains serial.
+
+### December 19 Pacific — S019 follow-up (I403/T400)
+Reuse the existing bounded read-only PRE window and native SQL budget for witness/proof discovery. No new worker, approval, role, provider, retry, scheduler or queue. T24-only reads retain their original cutoff without a peer reserve.

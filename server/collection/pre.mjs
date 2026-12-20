@@ -6,10 +6,12 @@ import {snapshotMutationAck,copyBoundedSourceBytes} from "./receipt.mjs";
 // Archive discovery is read-only, but a slow checkout or multi-statement
 // read must not consume an independently eligible inline PRE's cutoff. The
 // database and signed proof still control every actual claim and write.
-export async function readPreProofBatchWithinWindow(read,permits,parent,deadlineMs){
- if(typeof read!=="function"||!Array.isArray(permits)||!permits.length||
-    typeof parent?.aborted!=="boolean"||parent.aborted||!Number.isSafeInteger(deadlineMs))return null;
- const budget=Math.min(12000,deadlineMs-Date.now()-2000);
+// Read-only discovery can be abandoned without repeating any mutation.
+// The SQL clock and signed admission still control all actual writes.
+async function readPreWithinWindow(read,parent,deadlineMs,reserveMs=0){
+ if(typeof read!=="function"||typeof parent?.aborted!=="boolean"||parent.aborted||
+    !Number.isSafeInteger(deadlineMs))return null;
+ const budget=Math.min(12000,deadlineMs-Date.now()-2000-reserveMs);
  if(budget<=0)return null;
  const controller=new AbortController();
  let timer,stop;
@@ -21,10 +23,21 @@ export async function readPreProofBatchWithinWindow(read,permits,parent,deadline
  });
  try{
   const result=Promise.resolve().then(()=>controller.signal.aborted?null:
-   read(permits,controller.signal)).catch(()=>null);
+   read(controller.signal)).catch(()=>null);
   const value=await Promise.race([result,cancelled]);
-  return value instanceof Map?value:null;
+  return parent.aborted||controller.signal.aborted?null:value;
  }finally{clearTimeout(timer);parent.removeEventListener("abort",stop);}
+}
+export async function readPreProofBatchWithinWindow(read,permits,parent,deadlineMs){
+ if(typeof read!=="function"||!Array.isArray(permits)||!permits.length)return null;
+ const value=await readPreWithinWindow(signal=>read(permits,signal),parent,deadlineMs);
+ return value instanceof Map?value:null;
+}
+// A stalled T24 witness catalog read must not spend the native T6/T90
+// write reserve. This is a read-only scheduling bound, not witness approval.
+export async function readPreWitnessAdmissionWithinWindow(read,parent,deadlineMs,reserveMs=0){
+ if(![0,12000].includes(reserveMs))return false;
+ return await readPreWithinWindow(read,parent,deadlineMs,reserveMs)===true;
 }
 // Optional read-only enrichment must not consume the remaining claim lease
 // while the native FIDS custody and signed write still need to run. Use the

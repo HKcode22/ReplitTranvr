@@ -1430,3 +1430,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W202/H202
 **W202 — REPRODUCED IN THE PRE TICK:** sequential preservation of two distinct committed horizons can delay the primary T6 behind a T24 witness. **H202:** independently start only the two already-leased distinct horizons within the existing bound; preserve per-lease admission and serial same-horizon cancellation. This is a synthetic control-flow reproduction, with no claim of a production incident.
+
+### December 19 Pacific — W203/H203
+**W203 — CONTROL-FLOW FINDING:** before the lease, a T24 witness catalog await could delay otherwise independently eligible T6/T90 members, and a detached proof read could consume the inline member's native write reserve. **H203:** bound read-only discovery with the existing native reserve and hold only the affected T24 or missing-proof members. The existing database clock and signed write checks remain authoritative. No live incident inferred.
