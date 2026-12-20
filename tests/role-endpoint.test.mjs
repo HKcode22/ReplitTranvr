@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {parseRestrictedDatabaseUrl,verifyRestrictedSession} from "../server/collection/roles.mjs";
+import {parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const user="phase5_p5_source_login_20261108";
 const raw=`postgresql://${user}:ephemeral-fixture@pg.reviewed-replit.example:5432/travnr_live?sslmode=verify-full&channel_binding=require`;
@@ -46,4 +46,28 @@ test("C009/F048 I271/T268: restricted PG16 session verifies the pinned actual da
  const r=await verifyRestrictedSession(client,{actor:"BUNDLE_WRITER",expectedDatabase:db});
  assert.equal(r.role,group);assert.equal(r.tlsVerified,true);assert.equal(queries,4);
  await assert.rejects(verifyRestrictedSession(client,{actor:"BUNDLE_WRITER",expectedDatabase:"neondb"}),/UV022_ROLE_SESSION_IDENTITY/);
+});
+
+// I420/T417: table-denial pins are not satisfied by hidden column grants.
+test("I420/T417: restricted catalog rejects column-only SELECT/INSERT drift",async()=>{
+ const pins={relation:"clean.fixture",select:false,insert:false,update:false,delete:false,truncate:false};
+ const run=async(row,expected={})=>{
+  const client={query:async sql=>{
+   if(sql.includes("FROM unnest($1::text[]) x(sig)"))return {rows:[]};
+   if(sql.includes("FROM unnest($1::text[]) x(rel)")){
+    assert.match(sql,/has_any_column_privilege\(current_user,c\.oid,'SELECT'\) AS select_any/);
+    assert.match(sql,/has_any_column_privilege\(current_user,c\.oid,'INSERT'\) AS insert_any/);
+    return {rows:[{rel:pins.relation,select:false,insert:false,update:false,delete:false,truncate:false,select_any:false,insert_any:false,...row}]};
+   }
+   return {rows:[]};
+  },release:()=>{}};
+  return (await inspectRestrictedContracts({pool:{connect:async()=>client},tables:[{...pins,...expected}]})).status;
+ };
+ assert.equal(await run({}),"RESTRICTED_CONTRACTS_MATCH");
+ for(const flag of ["select","insert"]){
+  const any=flag+"_any";
+  assert.equal(await run({[any]:true}),"RESTRICTED_CONTRACTS_MISMATCH");
+  assert.equal(await run({[any]:true},{[flag]:true}),"RESTRICTED_CONTRACTS_MISMATCH");
+  assert.equal(await run({[flag]:true,[any]:true},{[flag]:true}),"RESTRICTED_CONTRACTS_MATCH");
+ }
 });

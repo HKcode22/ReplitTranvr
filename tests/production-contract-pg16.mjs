@@ -23,7 +23,7 @@ import {createProductionDetachedPreEvidenceReader} from "../server/collection/pr
 import {createProductionDetachedSettlementPublisher,createProductionDetachedSettlementSelector,createProductionDetachedPreAttestationPublisher,createProductionDetachedPreAttestationPresenceReader,createStoredProductionDetachedSettlementSweep} from "../server/collection/signed-day.mjs";
 import {createProtectedSignedReviewTick} from "../server/collection/review-wake.mjs";
 import {executeUv022ScientificRoleStep} from "../scripts/uv022-scientific-role-runtime.mjs";
-import {bindRestrictedRoleClientRelease} from "../server/collection/roles.mjs";
+import {bindRestrictedRoleClientRelease,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 import pg from "pg";
 import {discardedTransaction,loadProductionBinding,existingPostRequestSha,createProductionReservationPort,createProductionRetentionTick,createProductionSourcePort,readProductionSourceOriginal,executeProductionEnrollmentBatch,prearmProductionSourceOnce,runProductionSourceChild,createProductionEnrollmentTick,prepareProductionPreMaterial,readProductionPreReviewMaterial,readProductionEnrollmentPacket,readProductionDueSourceCandidates,detachedPostReviewPreimage,inspectDetachedPostReview,runProductionDetachedPostChild,readProductionDetachedPostCapture,readProductionDetachedPostDrafts,reconcileProductionDetachedPostCapture,createProductionDetachedPostLane,createProductionDetachedPostRecoveryLane,createProductionHttpOutcomeSink,readProductionHttpOutcome} from "../server/collection/production.mjs";
 if(process.env.GITHUB_ACTIONS!=="true"||process.env.PGPASSWORD!=="uv022_disposable_fixture_only"||process.env.DATABASE_URL||process.env.AERODATABOX_API_KEY||process.env.RAPIDAPI_KEY)throw Error("DISPOSABLE_CONTRACT_FIXTURE_ONLY");
@@ -123,6 +123,28 @@ try{
  const identity=await row("SELECT current_database() db,current_setting('server_version_num')::int ver");
  assert.equal(identity.db,"neondb");assert.equal(Math.floor(identity.ver/10000),16);
  const sourcePool=await makeRole(roleSource,loginSource),postPool=await makeRole(rolePost,loginPost),writer=await makeRole(writerRole),reader=await makeRole(readerRole),prepare=await makeRole("phase5_fids_prepare_prod_20261107","phase5_p30_prepare_login_20261107");
+ // I420/T417: real PostgreSQL ACLs in the same disposable DB and existing
+ // fixture SOURCE role. No permission or data changes outside this fixture.
+ const probe="clean.uv022_fixture_column_acl";
+ await q("CREATE TABLE "+probe+" (a integer,b integer)");
+ try{
+  const pins={relation:probe,select:false,insert:false,update:false,delete:false,truncate:false};
+  const inspect=overrides=>inspectRestrictedContracts({pool:sourcePool,tables:[{...pins,...overrides}]});
+  assert.equal((await inspect({})).status,"RESTRICTED_CONTRACTS_MATCH");
+  for(const verb of ["SELECT","INSERT"]){
+   const flag=verb.toLowerCase();
+   await q("GRANT "+verb+"(a) ON "+probe+" TO "+roleSource);
+   assert.equal((await inspect({})).status,"RESTRICTED_CONTRACTS_MISMATCH");
+   assert.equal((await inspect({[flag]:true})).status,"RESTRICTED_CONTRACTS_MISMATCH");
+   await q("REVOKE "+verb+"(a) ON "+probe+" FROM "+roleSource);
+   assert.equal((await inspect({})).status,"RESTRICTED_CONTRACTS_MATCH");
+   await q("GRANT "+verb+" ON "+probe+" TO "+roleSource);
+   assert.equal((await inspect({[flag]:true})).status,"RESTRICTED_CONTRACTS_MATCH");
+   assert.equal((await inspect({})).status,"RESTRICTED_CONTRACTS_MISMATCH");
+   await q("REVOKE "+verb+" ON "+probe+" FROM "+roleSource);
+  }
+  console.log("UV022_PG16_RESTRICTED_COLUMN_ACL_PIN_PARITY_PASS");
+ }finally{await q("DROP TABLE "+probe);}
  await installEnrollment();
  const privateReader=await installPrivateReader();
  const retirementReadbackPool=new pg.Pool({...config,user:"neondb_owner",password,max:1});pools.push(retirementReadbackPool);

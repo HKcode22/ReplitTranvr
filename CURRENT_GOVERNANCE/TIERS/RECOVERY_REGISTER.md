@@ -2655,3 +2655,7 @@ F026/F048, C001/C002: an exception in the selected signed-day read populated the
 
 ### December 19 Pacific — I419/T416 compatibility correction
 I419/T416 correction: preserve the existing single-page enrollment retry-before-rotation contract; only the existing bounded multi-day enrollment wrapper opts into day-local exception isolation. The existing regression must remain unchanged and pass alongside the new peer-preservation regression.
+
+
+### December 19 Pacific — I420/T417 restricted catalog column privilege parity
+F048/C005/C009: exact restricted-role table pins now distinguish a full SELECT/INSERT grant from a forbidden column-only grant. A false pin cannot pass when any column is accessible; true still requires table-level privilege. Existing UPDATE semantics and all other checks unchanged. Existing reviewed plans with intentional column-only grants need their actual contract represented by the owner, not an invented approval. T417 exercises mock and real disposable PG16 role ACLs.

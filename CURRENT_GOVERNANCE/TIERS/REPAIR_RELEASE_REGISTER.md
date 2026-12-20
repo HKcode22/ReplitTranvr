@@ -1442,3 +1442,7 @@ I419/T416 modifies `server/collection/signed-day.mjs` and `tests/signed-day.test
 
 ### December 19 Pacific — I419/T416 compatibility correction
 Exact I419 run #50582296820 regression job 156077919285 failed 1 test (957 pass, 5 skip), the existing single-page enrollment retry-before-rotation assertion. New bounded peer test passed. Correct the scope in `signed-day.mjs` rather than relax either test. Successor exact-head verification required.
+
+
+### December 19 Pacific — I420/T417 restricted catalog column privilege parity
+I420/T417 modifies roles.mjs, role-endpoint.test.mjs and production-contract-pg16.mjs. Parent 51c2d8cd7e392b832e235d2f415f13002e7c6e14. Real fixture uses the existing local SOURCE role and a transient disposable table, verifying absent, column-only, full and revoked grants for SELECT and INSERT. No actual role plan or production permissions changed. Exact-head four-job CI required.

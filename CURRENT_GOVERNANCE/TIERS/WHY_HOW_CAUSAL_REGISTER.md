@@ -1493,3 +1493,7 @@ W219/H219 (F026/F048): a selected day transport exception left enrollment's `sel
 
 ### December 19 Pacific — I419/T416 compatibility correction
 W219/H219 follow-through: the first fix generalized day-local rotation to the exported single-page enrollment reader, which retains a deliberate retry-before-rotation contract. Narrow the option to the multi-day owner and leave the original PRE behavior unchanged.
+
+
+### December 19 Pacific — I420/T417 restricted catalog column privilege parity
+W220/H220 (F048): has_table_privilege alone does not observe a column-specific SELECT or INSERT grant. The existing negative table pin could incorrectly pass a partially granted role. Match both table and any-column evidence, preserve the positive full-table contract and test with real disposable PostgreSQL.

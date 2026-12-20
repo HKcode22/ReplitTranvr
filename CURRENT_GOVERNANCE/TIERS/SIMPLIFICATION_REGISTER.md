@@ -1356,3 +1356,7 @@ S019/S044: reuse the existing day-local read disposition and four-read enrollmen
 
 ### December 19 Pacific — I419/T416 compatibility correction
 Keep one shared reader implementation and a single internal purpose-specific switch set only by the bounded enrollment owner. No new policy, worker, API, or replay mechanism.
+
+
+### December 19 Pacific — I420/T417 restricted catalog column privilege parity
+S010/S022: use two additional PostgreSQL catalog expressions in the existing restricted contract census; no new query roundtrip, role, table in production, scheduler or startup gate. False SELECT/INSERT pins mean no access, true pins mean full-table access.

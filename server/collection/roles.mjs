@@ -152,9 +152,14 @@ export async function inspectRestrictedContracts({pool,functions=[],tables=[]}){
  try{
   begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");await c.query("SET LOCAL statement_timeout='12000ms'");
   const f=await c.query("SELECT x.sig,pg_get_userbyid(p.proowner) owner,p.prosrc body,p.prosecdef definer,has_function_privilege(current_user,p.oid,'EXECUTE') execute,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_execute FROM unnest($1::text[]) x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[functions.map(x=>x.signature)]);
-  const t=await c.query("SELECT x.rel,has_table_privilege(current_user,c.oid,'SELECT') AS select,has_table_privilege(current_user,c.oid,'INSERT') AS insert,has_any_column_privilege(current_user,c.oid,'UPDATE') AS update,has_table_privilege(current_user,c.oid,'DELETE') AS delete,has_table_privilege(current_user,c.oid,'TRUNCATE') AS truncate FROM unnest($1::text[]) x(rel) JOIN pg_class c ON c.oid=to_regclass(x.rel)",[tables.map(x=>x.relation)]);
+  const t=await c.query("SELECT x.rel,has_table_privilege(current_user,c.oid,'SELECT') AS select,has_table_privilege(current_user,c.oid,'INSERT') AS insert,has_any_column_privilege(current_user,c.oid,'SELECT') AS select_any,has_any_column_privilege(current_user,c.oid,'INSERT') AS insert_any,has_any_column_privilege(current_user,c.oid,'UPDATE') AS update,has_table_privilege(current_user,c.oid,'DELETE') AS delete,has_table_privilege(current_user,c.oid,'TRUNCATE') AS truncate FROM unnest($1::text[]) x(rel) JOIN pg_class c ON c.oid=to_regclass(x.rel)",[tables.map(x=>x.relation)]);
   const functionMatches=functions.filter(x=>f.rows.some(z=>z.sig===x.signature&&z.owner===x.owner&&typeof z.body==="string"&&hash(z.body)===x.bodySha256&&z.definer===x.securityDefiner&&z.execute===x.execute&&z.public_execute===false)).length;
-  const tableMatches=tables.filter(x=>t.rows.some(z=>z.rel===x.relation&&["select","insert","update","delete","truncate"].every(k=>z[k]===x[k]))).length;
+  // A false SELECT/INSERT pin must exclude column-level access too.
+  // A true pin still requires the full table privilege, not one column.
+  // UPDATE retains the existing any-column semantics. No grant is changed.
+  const tableMatches=tables.filter(x=>t.rows.some(z=>z.rel===x.relation&&
+   ["select","insert","update","delete","truncate"].every(k=>z[k]===x[k])&&
+   z.select_any===x.select&&z.insert_any===x.insert)).length;
   rollbackAttempted=true;await c.query("ROLLBACK");begun=false;
   return freeze({status:functionMatches===functions.length&&tableMatches===tables.length?"RESTRICTED_CONTRACTS_MATCH":"RESTRICTED_CONTRACTS_MISMATCH",functionMatches,functionsExpected:functions.length,tableMatches,tablesExpected:tables.length,databaseWrites:0,providerCalls:0});
  }finally{try{if(begun&&!rollbackAttempted)await c.query("ROLLBACK")}finally{c.release(true)}}
