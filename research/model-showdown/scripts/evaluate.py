@@ -58,6 +58,14 @@ def top10_by_day_boot(p, y, days, reps=400, seed=0):
         k = int(round(len(s) * 0.1)); o = np.argsort(-pp, kind="stable")[:k]; out.append(yy[o].mean())
     return [float(np.percentile(out, 2.5)), float(np.percentile(out, 97.5))]
 
+def paired_diff_boot(pa, pb, y, days, reps=400, seed=1):
+    """95% interval of top-10% precision(A) - precision(B) on the same flights, resampling whole days."""
+    ud = np.unique(days); idx = {d: np.where(days == d)[0] for d in ud}; rng = np.random.default_rng(seed); out = []
+    for _ in range(reps):
+        s = np.concatenate([idx[d] for d in rng.choice(ud, len(ud))]); yy = y[s]; k = int(round(len(s) * 0.1))
+        a = yy[np.argsort(-pa[s], kind="stable")[:k]].mean(); b = yy[np.argsort(-pb[s], kind="stable")[:k]].mean(); out.append(a - b)
+    return [float(np.percentile(out, 2.5)), float(np.percentile(out, 97.5))]
+
 if __name__ == "__main__":
     oc, outp = sys.argv[1], sys.argv[2]
     O = load_outcomes(oc)
@@ -73,6 +81,9 @@ if __name__ == "__main__":
         p = v.set_index("key").loc[O.key, "p"].to_numpy()
         res["models"][name] = {lab: metrics(p, O[lab].to_numpy(), days) for lab in ["y_dot", "y_cancel", "y_material", "y_dep15"]}
         res["models"][name]["y_dot"]["top10_precision_ci95_day_bootstrap"] = top10_by_day_boot(p, O.y_dot.to_numpy(), days)
+    names = list(preds); P = {n: preds[n].set_index("key").loc[O.key, "p"].to_numpy() for n in names}
+    res["paired_top10_diff_ci95"] = {f"{a}-{b}": paired_diff_boot(P[a], P[b], O.y_dot.to_numpy(), days) for i, a in enumerate(names) for b in names[i+1:]}
     json.dump(res, open(outp, "w"), indent=1)
+    print(res["common_flights"], res["paired_top10_diff_ci95"])
     for name, r in res["models"].items():
         m = r["y_dot"]; print(f"{name:30s} top10 {m['top10_precision']:.3f} {m['top10_precision_ci95_day_bootstrap']} recall {m['top10_recall']:.3f} auc {m['auc']:.3f} brier_skill {m['brier_skill']:.3f}")

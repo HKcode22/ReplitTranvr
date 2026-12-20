@@ -2,7 +2,7 @@
 
 Plain-words status of the overnight test of Murtada's and Hamza's prediction models and the combined model. Updated after each step.
 
-Last update: 2026-12-20 09:05 UTC
+Last update: 2026-12-20 10:00 UTC
 
 ## Done
 - Test plan written before any scoring: [TEST_PLAN.md](TEST_PLAN.md). Emailed to the team.
@@ -13,9 +13,11 @@ Last update: 2026-12-20 09:05 UTC
 - Trial run of Murtada's pipeline without weather (2 h, October held out): tree model 78.1% hit rate in the riskiest 10%, AUC 0.806. Not the official number; the official runs include weather.
 - First combined version on the September development month (no weather yet, 2 h): 82.9% hit rate vs 82.3% for the same data run through Murtada's recipe.
 
+- Head-to-head on October 2026 done: [results/head-to-head-oct2026](results/head-to-head-oct2026/README.md). Murtada's model is stronger at every prediction time (78.4% / 56.0% / 48.8% hit rate in the riskiest 10% at 2 h / 6 h / 24 h; Hamza's 34.7%). Emailed to the team.
+
 ## In progress
-- Murtada's pipeline (unchanged, all inputs on as shipped) at 2 h, 6 h and 24 h with October 2026 held out.
-- Feature tables with weather for the combined model.
+- Feature tables with weather for the combined model (2 h, 6 h, 24 h).
+- Combined model rounds on development months (train Oct 2025 to Jul 2026, calibrate Aug, judge on Sep). October 2026 stays sealed.
 
 ## Next
 1. Retrain Murtada's v0.6 tree model (train_horizon_v3.py) at 24 h, 6 h and 2 h with October 2026 held out; save every test prediction and its fingerprint before outcomes are joined.
