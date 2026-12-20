@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
 import {checkpointFilename,renderCheckpoint,indexMarkdown} from '../scripts/write-pilot-checkpoint.mjs';
-import {verifyLatestCommit} from '../scripts/verify-pilot-checkpoints.mjs';
+import {verifyLatestCommit,verifyProgressFiles} from '../scripts/verify-pilot-checkpoints.mjs';
 const at=new Date('2026-12-19T12:09:00.000Z'),sha='a'.repeat(40),name=checkpointFilename(at,sha);
 const entry=()=>({at,baseSha:sha,summary:'Actually implemented meaningful pilot backend features',
  changes:['Added tests and research source parity without deploying anything'],
@@ -43,4 +45,18 @@ test('progress Markdown uses actual newline-separated UTC/Pacific/head fields no
  const page=renderCheckpoint(entry());
  assert.ok(page.includes('**UTC:** 2026-12-19T12:09:00.000Z  '+String.fromCharCode(10)+'**Pacific:**'));
  assert.ok(!page.includes('\\\\n**Pacific:**'));
+});
+
+test('full committed checkpoint history refuses modified heading, not just filename/CI state',()=>{
+ const root=mkdtempSync(join(tmpdir(),'travnr-checkpoint-'));
+ try{
+  mkdirSync(join(root,'checkpoints'));
+  const page=renderCheckpoint(entry());
+  writeFileSync(join(root,'checkpoints',name),page);
+  writeFileSync(join(root,'checkpoints','README.md'),indexMarkdown([name]));
+  assert.equal(verifyProgressFiles(root).files,1);
+  writeFileSync(join(root,'checkpoints',name),page.replace('## Non-negotiable scientific and branch boundaries',
+   '## Non-negotiable branch and security boundaries'));
+  assert.throws(()=>verifyProgressFiles(root),/Malformed timestamp\/source CI scope checkpoint/);
+ }finally{rmSync(root,{recursive:true,force:true})}
 });

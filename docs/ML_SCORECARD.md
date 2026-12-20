@@ -213,3 +213,15 @@ Material-disruption weather proxy Brier .089552 after intercept-only calibration
 [50575579019, job 156057091394 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575579019), [original four fitted CBMs artifact 17346047015](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575579019/artifacts/17346047015). Identical 48,072 fit / 36,795 calibration / 38,725 April–June 2026 development flights, 4,005 material events. Historic frozen 2024 carrier/route risks alone Brier .090795/AUC .63654 vs static .091712/.61208. Weather alone Brier **.089552**, AUC **.68029**, average precision .19709, **796** captured at 3,827 fixed review slots. History+weather Brier **.091317** (worse), AUC .66984 (worse), AP .20235 (better), **826** captured (30 more). Paired day Brier difference combined minus weather +.001765; interval [+0.000033,+0.003266]. Slope+intercept Brier combined .089947 vs weather .089243 (also worse). No winner across all metrics; preserve negative findings and no release.
 
 **New calibration-only blend research:** the prior weather and combined CBM weights are independently loaded with original hashes, source fingerprints and raw-score parity. Fixed five-weight grid chosen strictly from Jan–Feb 2026 calibration-only Brier; separate March checkpoint, then already-exposed Apr–Jun assessment by month, origin and same review capacity. No training refit, protected holdout, model registry change, customer predictions or automatic promotion. Exact new CI pending.
+
+## Large two-million-scale model calibration-only source re-evaluation — actual result
+[50576605401, job 156060287709 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576605401), [readback calibration artifact 17346490464](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576605401/artifacts/17346490464). Verified original four CatBoost model files SHA and reproduced their raw/intercept Brier on original identical 285,714 calibration and 285,714 Apr–Jun development flights, **without refitting**. Fixed bounded positive-slope calibration fitted strictly on earlier January–March 2026 calibration dates. Matched retrospective results:
+
+| Target/model | Original intercept-only Brier | New slope/intercept Brier | Own train-only constant Brier | AUC (unchanged) |
+|---|---:|---:|---:|---:|
+| Cancellation static | .012163 | .011619 | **.011400** | .71046 |
+| Cancellation frozen history | .011847 | .011576 | **.011400** | .73210 |
+| Material static | .082261 | .079543 | .080944 | .67709 |
+| Material frozen history | .081440 | **.079338** | .080944 | .67958 |
+
+**Material frozen-history now beats its train constant** on Brier by .001607; cancellation **still fails** constant, and calibration-only changes do not increase ranking. Paired Brier slope-minus-intercept material history -.002102, descriptive 95% interval [-.002753,-.001402]. These are already-exposed development labels and final BTS schedules, not independent prospectively issued flight predictions. No serving promotion, customer acceptance, or waiver/policy certification.

@@ -212,7 +212,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I086 | VERIFIED | Extend existing as-of source evidence guard for airport observation with origin ICAO, observed/source/receipt clocks, 3h age and bounded weather values; no trust or rights asserted; 50576433744 PASS. | T081 C005 |
 
-| I087 | IN_PROGRESS | Re-read actual 2m-model CBMs and pinned source subsets without refitting, reproduce original raw/intercept metrics, test independent calibration-only positive slope to address rare-event prevalence drift; no held-out outcomes. | T082 C003 |
+| I087 | VERIFIED | Re-read actual 2m-model CBMs and pinned source subsets without refitting, reproduce original raw/intercept metrics, test independent calibration-only positive slope to address rare-event prevalence drift; actual 50576605401 PASS, material Brier now beats constant; cancellation fails, no held-out outcomes. | T082 C003 |
 
 | I088 | IN_PROGRESS | Repair actual severity-export CI 50575883410 ReferenceError by validating complete canonical month manifest, source counts and SHA before attempting eight fitted regressors. | T083 I083 |
 
@@ -356,7 +356,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T081 | VERIFIED | Test valid observation, wrong station, post-issued, stale, missing/invalid weather, fraudulent receipts and extra fields; 50576433744 exact-head offline PASS; independent source trust not proven. | I086 C005 |
 
-| T082 | IN_PROGRESS | Verify original source SHA/selection/loader parity, model file SHA and original prediction metrics before any recalibration comparison; actual source CI pending. | I087 C003 |
+| T082 | VERIFIED | Verify original source SHA/selection/loader parity, model file SHA and original prediction metrics before any recalibration comparison; 50576605401 PASS: four original CBM SHA, original metrics, separate prior-only calibration. | I087 C003 |
 
 | T083 | IN_PROGRESS | Test full ten-month manifest and fail-closed missing source, partition and SHA; exact-head regression and rerun source CI pending. | I088 T078 |
 
