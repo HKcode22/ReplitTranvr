@@ -65,3 +65,8 @@ Source-backed [50482298739](https://github.com/HKcode22/ReplitTranvr/actions/run
 
 ## Grouped actual ML training CI
 [ML_TRAINING_CI.md](ML_TRAINING_CI.md) lists training and ablation workflows by experiment, including failures and noncompleted attempts; direct job links for major studies. Actual fitting commands and metrics are in job logs. Related evaluation and source workflows are separated.
+
+
+## Six frozen heads: February-fitted shrinkage without March leakage (December 20, 2026)
+
+[Actual four-month source run 50578842727 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50578842727), artifact 17346847525, exact model hash unchanged, fitted postprocessor fields in `family-report.json` (not public model scorer). All six training-head denominators source-verified; frozen Feb grid [0,.25,.5,.75,1], material alpha .75. March material Brier .074250→.072877 versus own train constant .073544; conditional operated >=60 misses constant by 0.000000238, so 5/6 not all-six pass, reviewer rank unchanged, release refused. Subsequent enhanced leakage regression [50579159396 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50579159396). [Complete artifact identities and per-head measured data](../reports/BTS_2024_FROZEN_CALIBRATION_SHRINKAGE.md).

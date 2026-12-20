@@ -224,7 +224,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I092 | IN_PROGRESS | Surface worst-month numerical RMSE and whether each exposed month beats static and train-only mean, without turning retrospective stability into customer acceptance. | T087 C003 C005 |
 
-| I093 | IN_PROGRESS | Added February-only five-alpha probability shrinkage to Jan-trained, Feb-intercept-calibrated six-head research. Integrated negative/positive test also re-labels March and protected April while proving Feb selected alpha remains immutable. Actual March source Brier/logloss comparison remains pending; no change to public scorer or weights. | T088 C003 F003 F010 |
+| I093 | VERIFIED | Actual Jan–Apr BTS 50578842727 PASS on source SHA 48748332; frozen Feb shrinkage selected without March outcomes, changed 5/6 head Brier vs own train constant to PASS (operated >=60 still FAIL by 0.000000238); immutable report/model source SHA and evidence card. Registered public model unchanged, customer NO GO. | T088 C003 F003 F010 |
 
 | I094 | VERIFIED | Preserved independent source-log readback of frozen Jan–Feb 2026 weather+history risk blend, March descriptive and Apr–Jun matched Brier/logloss/AUC/AP and advisor capacity: report BTS_2026_FROZEN_WEATHER_HISTORY_BLEND.md, CI 50577310250 PASS; no live model promotion. | T089 C003 C005 F009 |
 
@@ -376,7 +376,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T087 | IN_PROGRESS | Negative fixture preserves month-level performance deterioration as report rather than falsely declaring failed research; new exact-head CI pending. | I092 C003 C005 |
 
-| T088 | IN_PROGRESS | Four synthetic/unit/integration scenarios validate deterministic probability blending, immutable February alpha despite changed March and protected April outcomes, unique identities and fail-closed negative gains. Exact-head source-backed six-head official BTS evaluation pending. | I093 C003 F010 |
+| T088 | VERIFIED | Three shrinkage unit scenarios and 1 full six-family changed-development/sealed-outcome guard passed exact-head CI 50579159396; source workflow 50578842727 PASS with 6/6 denominators and immutable frozen alpha. No independent future-validity claim. | I093 C003 F010 |
 
 | T089 | VERIFIED | Actual prior source job 50577310250 completed successfully; 38,725 matched Apr–Jun 2026 known-outcome rows, selected blend Brier .088878 vs weather .089204, 91-day Brier interval crosses zero and 10%-budget capture trails combined ranker by six events. Not an independent future test. | I094 C003 C005 |
 
