@@ -1,2 +1,2 @@
-UV022 I413/T410 shared worker receipt truth and no-replay guard
-Parent a3d9883b2b190a7c04aad6f04143e84264be3c8e. Run the reviewed exact-head Node, disposable PG16, authentic SQL PG16 and complete-main CI jobs, no production/payer.
+UV022 I414/T411 existing full-main rolling + heartbeat coverage
+Parent c9eb44ace8eb35c9339d2f429b4ee7e20afe9fa0. CI only: Node, disposable PG16, authentic PG16 and complete-main. No paid source or deploy.
