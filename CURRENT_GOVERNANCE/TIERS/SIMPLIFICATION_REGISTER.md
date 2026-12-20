@@ -1317,3 +1317,6 @@ Reuse the one existing offline complete-main GitHub job, same local base fixture
 
 ### December 19 Pacific — S044 simplification I408/T405
 Reuse the original GitHub paid SOURCE child and its signed admission, timer, source query, STOP, credit reservation and one-use physical request. The new protected adapter is an *alternative selected before any read/GET*, never a second dispatcher/fallback. No additional scheduler, role, database, task queue, provider, retries, reauthorization ceremony or parallel receipt ledger is introduced. Absent scoped plan leaves the existing lawful source path unchanged while optional PRE horizons remain separately governed.
+
+### December 19 Pacific — S045 one existing automation plan verification I409/T406
+Reuse the exact complete-main GitHub Actions job and full-main staged tree to assess the already-existing operational workflow ownership. Do not build a competing scheduler, data store, watchdog, monitoring service, or duplicate deployment. A static no-scheduler test is one gate against accidental control-plane replacement, not a new release approval or an excuse to hold independently lawful current collection.

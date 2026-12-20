@@ -253,6 +253,12 @@ jobs:
           test "$(git -C .uv022-main rev-parse HEAD^)" = "$base"
           printf 'UV022_STAGING_AND_HOSTED_TREE_IDENTICAL_NO_DEPLOYMENT %s\n' "$hosted_tree"
           printf 'Owner staging script and hosted build agree on exact tree: `%s` (NO DEPLOYMENT)\n' "$hosted_tree" >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify existing production automation retained in complete-main overlay (offline)
+        run: |
+          set -Eeuo pipefail
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = 0:0:0
+          node scripts/uv022-verify-automation-coverage.mjs --main-overlay .uv022-main
       - name: Install existing application dependency lock
         working-directory: .uv022-main
         run: npm ci --include=dev --no-audit --no-fund
