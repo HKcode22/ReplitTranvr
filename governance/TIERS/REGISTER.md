@@ -182,6 +182,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I071 | IN_PROGRESS | Add frozen-training-only support bottleneck counts per dimension and family, sole missing dimensions and service-day coverage; enforce canonical six target identities and strict civil dates. No threshold or weights change; exact-head CI pending. | T066 C003 |
 
+| I072 | IN_PROGRESS | Predeclared nested January training-size experiment: 30k identity-hash fitting subset versus larger 240k overall sampled cohort, identical February calibration and March development, April sealed. Stores separate model/report hashes; source-backed execution pending. | T067 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -287,6 +289,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T065 | VERIFIED | Exact-head 50563132641 162/162 unit tests, 50563132660 actual registered historic model/synthetic local HTTP PASS, temporary owned child exit and free-port proof; owner browser/Replit Run choice still OPEN. | I070 C001 C010 |
 
 | T066 | IN_PROGRESS | Regression cases for overlapping/sole missing dimensions, daily reconciliation, label invariance, wrong six-head identities and invalid dates; existing official BTS family workflow must verify empirical readback. | I071 C003 |
+
+| T067 | IN_PROGRESS | Synthetic nested cohort identity/label-invariance and sealed-field access tests; actual matched BTS larger-fit comparison and admission metrics pending. | I072 C003 |
 
 ## Tier C
 
