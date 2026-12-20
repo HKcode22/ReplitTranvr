@@ -53,3 +53,20 @@ test('normalized nonexistent UTC dates and sub-millisecond clocks never qualify 
   receivedUtc:'2026-12-17T10:00:01.123Z',
   durableAvailableUtc:'2026-12-17T10:00:02.123Z'},ctx).eligible,true);
 });
+
+test('future airport observations require station, receipt, chronology and bounded weather values',()=>{
+ const data={...clock,kind:'airport_observation',airportIcao:'KSTL',
+  observedAtUtc:'2026-12-17T09:30:00Z',
+  values:{temperatureF:40,windSpeedKts:11,visibilityMiles:6,windGustKts:null,dewpointF:28}};
+ const good=check(data,ctx);
+ assert.equal(good.eligible,true);
+ assert.equal(good.independentPayloadAuthenticationVerifiedByThisFunction,false);
+ assert.equal(good.licensingRightsVerifiedByThisFunction,false);
+ assert.equal(check({...data,airportIcao:'KORD'},ctx).reason,'WEATHER_STATION_IDENTITY_MISMATCH');
+ assert.equal(check({...data,observedAtUtc:'2026-12-17T10:01:00Z'},ctx).reason,'WEATHER_OBSERVATION_CLOCK_UNPROVEN');
+ assert.equal(check({...data,observedAtUtc:'2026-12-17T08:59:00Z'},ctx).reason,'WEATHER_OBSERVATION_TOO_OLD');
+ assert.equal(check({...data,values:{...data.values,visibilityMiles:null}},ctx).reason,'WEATHER_VALUES_MISSING_OR_OUT_OF_RANGE');
+ assert.equal(check({...data,values:{...data.values,windSpeedKts:300}},ctx).reason,'WEATHER_VALUES_MISSING_OR_OUT_OF_RANGE');
+ assert.equal(check({...data,sourceReceiptSha256:'not-a-hash'},ctx).reason,'SOURCE_RECEIPT_NOT_PROVEN');
+ assert.equal(check({...data,traveler:'NO'},ctx).reason,'WEATHER_EVIDENCE_UNSUPPORTED_FIELDS');
+});

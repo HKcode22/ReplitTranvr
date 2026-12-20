@@ -30,6 +30,30 @@ export function qualifyPreIssueEvidence(e,ctx) {
   const start=time(e.validFromUtc),end=time(e.validUntilUtc),scheduled=time(ctx.scheduledDepartureUtc);
   if(start===null||end===null||scheduled===null||!(start<=scheduled&&scheduled<end))
    return {eligible:false,reason:'FORECAST_NOT_VALID_AT_DEPARTURE'};
+ }else if(e.kind==='airport_observation'){
+  // This only validates *caller-supplied* clock and identity claims; it is not
+  // evidence that an independent provider authenticated those claims.
+  const allowed=['kind','sourceIssuedUtc','receivedUtc','durableAvailableUtc',
+   'sourceReceiptSha256','airportIcao','observedAtUtc','values'];
+  if(Object.keys(e).some(k=>!allowed.includes(k)))
+   return {eligible:false,reason:'WEATHER_EVIDENCE_UNSUPPORTED_FIELDS'};
+  if(!/^[A-Z]{4}$/.test(ctx.airportIcao||'')||e.airportIcao!==ctx.airportIcao)
+   return {eligible:false,reason:'WEATHER_STATION_IDENTITY_MISMATCH'};
+  const observed=time(e.observedAtUtc);
+  if(observed===null||observed>issued||observed>issue)
+   return {eligible:false,reason:'WEATHER_OBSERVATION_CLOCK_UNPROVEN'};
+  if(issue-observed>3*60*60_000)
+   return {eligible:false,reason:'WEATHER_OBSERVATION_TOO_OLD'};
+  const fields=['temperatureF','windSpeedKts','visibilityMiles','dewpointF','windGustKts'];
+  const v=e.values;
+  if(!v||typeof v!=='object'||Array.isArray(v)||
+    Object.keys(v).some(k=>!fields.includes(k))||
+    !Number.isFinite(v.temperatureF)||v.temperatureF< -100||v.temperatureF>150||
+    !Number.isFinite(v.windSpeedKts)||v.windSpeedKts<0||v.windSpeedKts>200||
+    !Number.isFinite(v.visibilityMiles)||v.visibilityMiles<0||v.visibilityMiles>100||
+    ![null,undefined].includes(v.dewpointF)&&(!Number.isFinite(v.dewpointF)||v.dewpointF< -100||v.dewpointF>100)||
+    ![null,undefined].includes(v.windGustKts)&&(!Number.isFinite(v.windGustKts)||v.windGustKts<0||v.windGustKts>250))
+   return {eligible:false,reason:'WEATHER_VALUES_MISSING_OR_OUT_OF_RANGE'};
  }else if(e.kind==='tail_previous_leg'){
   // A prior leg can differ from the target, but requires independent aircraft/
   // operating-leg link proof. Callsign, carrier/date and airport co-location are insufficient.
@@ -44,5 +68,7 @@ export function qualifyPreIssueEvidence(e,ctx) {
  }else{
   return {eligible:false,reason:'UNSUPPORTED_SOURCE_KIND'};
  }
- return {eligible:true,reason:'CUTOFF_SAFE_RECEIPT_AND_IDENTITY'};
+ return {eligible:true,reason:'CUTOFF_SAFE_RECEIPT_AND_IDENTITY',
+  independentPayloadAuthenticationVerifiedByThisFunction:false,
+  licensingRightsVerifiedByThisFunction:false};
 }
