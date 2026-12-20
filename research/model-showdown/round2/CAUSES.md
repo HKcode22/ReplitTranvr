@@ -66,3 +66,9 @@ Legend for "Live": Y = a live system can know it at that horizon; P = partly; N 
 ## Plan
 
 Test the "high" rows first, one at a time and then together, on September 2026, July 2025 and January 2026. Log every try with what changed and its score in TRY_LOG.md. Grade the winner once on April 2026 and June 2026, which have not been used for any choice, and later on November 2026.
+
+## Status after round 2 (Dec 20, 21:00 UTC)
+
+Now in v2: rows 3 (SPC outlooks), 4 (NWS watches and warnings), 6 and 7 (FAA ground stops, delay programs, arrival and scheduling delays), 8 (morning operations plan), 9 (staffing named as the cause), 11 and 12 (plane type and age; at 24 h the usual plane for the flight number), 13 (plane's 7 and 30 day record), 14 (legs today), 18 (the plane's evening before), 19 (schedule padding), 20 (busier than usual), 22 and 23 (airline and airport trouble the previous day).
+
+Still out: 5 (en-route storms), 10 (shutdown cuts; not in any graded month), 21 (arrival rate vs demand), 24 (crew), 29 (events), 30 (NOTAMs; no public archive), 33 and 34 (heat and crosswind detail), 36 to 38. Sealed April/June 2026 grade and the effect by cause are in results/.
