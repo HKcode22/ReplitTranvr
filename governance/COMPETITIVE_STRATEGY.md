@@ -142,3 +142,20 @@ A partner may already own the required Travelport API contract and send itinerar
 
 ## Measured real fixed-capacity and train-only-rate research — Dec 19
 Actual BTS four-month experimental runs [50473283026](https://github.com/HKcode22/ReplitTranvr/actions/runs/50473283026) and [50473390738](https://github.com/HKcode22/ReplitTranvr/actions/runs/50473390738) demonstrate that the current retrospective **direct material model is not a strong workflow priority engine**: at 5/10/20% daily reviewer capacity, recall was 5.22/11.04/22.79% (just 1.03/1.10/1.14× uniform daily random expectation). A train-only carrier/route rate baseline also fails the direct-material constant-Brier test (.074474 vs .073547). This is negative measured evidence, **not** permission to assume agency value, recommend live alerts, or claim competitor inferiority. Defer customer model promotion; next useful tests need independent source availability and truly matched stronger historical candidates. [Fixed review report](../reports/BTS_2024_FIXED_REVIEW_BUDGET.md), [smoothed-rate report](../reports/BTS_2024_SMOOTHED_RATE_COMPARISON.md).
+
+## Plain-language buyer decision and Sunday scope (Dec 19 Pacific)
+**Do not sell a second notification system.** If the agency already receives status warnings, a duplicate alert is not worth a new subscription. A possible paid advantage is turning the same authorized flight evidence into a prioritized list of affected trips and actionable checks, using the agency's existing booking system. This is a hypothesis to test, not a claim that FlightAware or other TMC tools cannot do it.
+
+| Existing capability | Incremental job for the decision layer | Current implementation vs missing |
+|---|---|---|
+| Status and prediction feed | Identify which already-booked trip warrants intervention and why | Static historical research scorer only; no live feed |
+| Booking records | Group affected legs and passengers' permitted itinerary context; distinguish connection and arrival deadline | Synthetic schedule-only import and example queue; real approved feed absent |
+| Advisor reads alert | Separate review now, monitor, recover after missed window, verify missing evidence, or blocked option | Illustrative decision lab; real decision outcomes absent |
+| Advisor checks ticket and client rules | Show evidence checklist and alternative feasibility; no guessed waiver, fare, inventory, ticket or policy | Unknown-state checks only; external verification absent |
+| Advisor acts in existing GDS | Record approval and work saved, no automatic changes | Synthetic demonstration only |
+
+Illustrative example: a 25-minute delay with a tight connection and an imminent deadline may deserve attention ahead of a 60-minute delay on a flexible nonstop. An early flag is valuable only if it is accurate enough, changes the decision, and leaves time to act. Without qualified connection and actual flight evidence, the example is not a prediction.
+
+Pilot acceptance: demonstrate the hypothetical workflow on Sunday; ask the agency to walk through its own tools and the same fictional case first, identify the extra manual steps, and agree to compare elapsed advisor minutes, useful earlier warnings, missed/false reviews and correct verified constraints on a small permissioned shadow trial. If the existing workflow already provides these at satisfactory cost, integrate rather than duplicate, or stop. No commitment to savings, revenue or live readiness before measured evidence. No proprietary customer notes in Git.
+
+Latest measured route-support diagnosis: [official BTS job 50564085372](https://github.com/HKcode22/ReplitTranvr/actions/runs/50564085372) reports 17,040/31,917 schedules abstain across six heads; 16,935 lack route support in at least one map, 13,874 have route as their sole missing dimension; carrier 0, origin 1,606, destination 1,641 (overlapping). More fit data is a testable priority, not permission to relax support limits. The 240k schedule-first nested-fit experiment is implemented; no empirical gain claimed yet. Historical scores cannot demonstrate earlier notices against FlightAware.

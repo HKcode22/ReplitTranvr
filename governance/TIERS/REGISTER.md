@@ -180,9 +180,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I069 | VERIFIED | Real official BTS source 50562874674 PASS, artifact SHA verified: of 31,917 March schedules 14,877 scoreable, 1,215 of 2,492 material events unscorable. At 10% all-scheduled/day budget learned score catches 343 vs train-only smoothed rate 245 with 2,864 false reviews. Same learned model Brier still worse constant; no customer ready. | T064 C003 C007 |
 | I070 | VERIFIED | Exact-head 50563132641 offline PASS 162/162 and registered-model HTTP/fictional Sunday end-to-end 50563132660 PASS; SIGTERM/port free proved before selftest PASS, no foreign process killed. Actual owner Replit Run/browser remains unverified. | T065 C001 C010 |
 
-| I071 | IN_PROGRESS | Add frozen-training-only support bottleneck counts per dimension and family, sole missing dimensions and service-day coverage; enforce canonical six target identities and strict civil dates. No threshold or weights change; exact-head CI pending. | T066 C003 |
+| I071 | VERIFIED | Add frozen-training-only support bottleneck counts per dimension and family, sole missing dimensions and service-day coverage; enforce canonical six target identities and strict civil dates. No threshold or weights change; 50564085372 source PASS and 50564085318 offline PASS, route missing 16935, sole route 13874. | T066 C003 |
 
 | I072 | IN_PROGRESS | Predeclared nested January training-size experiment: 30k identity-hash fitting subset versus larger 240k overall sampled cohort, identical February calibration and March development, April sealed. Stores separate model/report hashes; source-backed execution pending. | T067 C003 |
+
+| I073 | IN_PROGRESS | Pin Node 22 explicitly in pilot Replit development configuration following owner Run npm-not-found report; document concrete nonduplicate advisor value and route-support bottleneck. Browser runtime verification remains open. | T068 F016 C007 |
 
 ## Tier T
 
@@ -288,9 +290,11 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T064 | VERIFIED | Exact-head 50562874617 159/159 + genuine BTS 50562874674 PASS on 120k schedule-first sample: 5/10/20% support-constrained material review 143/343/701 vs Jan-smoothed 130/245/630; 1,215 known material events outside all-six training support. April SEALED. | I069 C003 C007 |
 | T065 | VERIFIED | Exact-head 50563132641 162/162 unit tests, 50563132660 actual registered historic model/synthetic local HTTP PASS, temporary owned child exit and free-port proof; owner browser/Replit Run choice still OPEN. | I070 C001 C010 |
 
-| T066 | IN_PROGRESS | Regression cases for overlapping/sole missing dimensions, daily reconciliation, label invariance, wrong six-head identities and invalid dates; existing official BTS family workflow must verify empirical readback. | I071 C003 |
+| T066 | VERIFIED | Regression cases for overlapping/sole missing dimensions, daily reconciliation, label invariance, wrong six-head identities and invalid dates; 50564085372 and 50564085318 PASS. | I071 C003 |
 
 | T067 | IN_PROGRESS | Synthetic nested cohort identity/label-invariance and sealed-field access tests; actual matched BTS larger-fit comparison and admission metrics pending. | I072 C003 |
+
+| T068 | IN_PROGRESS | Static configuration regression requires Node runtime module and existing 8800 mapping; exact-head CI and owner browser check needed. | I073 F016 |
 
 ## Tier C
 

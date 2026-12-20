@@ -1,6 +1,7 @@
 # PILOT ONLY. Do not use this .replit to publish/modify hamza-live or UV022.
 # Pilot development default is 8800; port 8799 is occupied in the owner workspace. 
 # The Replit Run button must select "Run Replit App", not a legacy tsx workflow.
+modules = ["nodejs-22"]
 run = "npm run demo:public"
 entrypoint = "server/demo-server.mjs"
 

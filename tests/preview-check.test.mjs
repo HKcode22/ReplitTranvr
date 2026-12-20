@@ -9,6 +9,7 @@ import {tmpdir} from 'node:os';
 import {MODEL_SCHEMA} from '../server/ml/model.mjs';
 test('pilot Replit config is a simple Node demo, never legacy tsx or production deployment',()=>{
  const cfg=readFileSync(new URL('../.replit',import.meta.url),'utf8');
+ assert.match(cfg,/^modules = \["nodejs-22"\]$/m);
  assert.match(cfg,/^run = "npm run demo:public"$/m);
  assert.match(cfg,/^localPort = 8800$/m);
  assert.match(cfg,/^externalPort = 80$/m);
