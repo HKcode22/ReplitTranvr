@@ -1485,3 +1485,7 @@ The first cancellation wrapper added a Promise microtask before entering each pr
 
 ### December 19 Pacific — I418/T415 protected SOURCE hold reaches the real workflow result
 W218/H218 (F003/F048): adapter returned an explicit no-replay hold while original CLI success exit semantics ignored it. Propagate the existing hold through the staged native entrypoint after its redacted log; do not convert acknowledged no-content or legacy transport success into a hold.
+
+
+### December 19 Pacific — I419/T416 independent PREPARE after a scoped roster-read exception
+W219/H219 (F026/F048): a selected day transport exception left enrollment's `selectionSummary()` null, triggering the unobserved-page break. Report the already selected day and explicitly nullable shard just as PRE does, preserve unavailable-day accounting and let the existing exhausted-day selector inspect an independent day.

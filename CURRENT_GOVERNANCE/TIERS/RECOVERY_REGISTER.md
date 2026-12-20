@@ -2647,3 +2647,7 @@ The operational selector could reject a negative FIDS availability clock for ori
 
 ### December 19 Pacific — I418/T415 protected SOURCE hold reaches the real workflow result
 F003/F048, C006/C009: the staged native one-original child returned `uv022ExecutionHold:true` for scope/STOP, unknown custody and other nonverified dispositions, but its existing CLI exited zero. The same-query follow-on PRE steps require SOURCE workflow success and could therefore be entered after a hold. Reuse the existing redacted result and native process exit code 2; acknowledged original/204 outcomes and legacy path unchanged. No replay or optional peer global gate. T415 exercises the staged completion guard and dependent workflow conditions.
+
+
+### December 19 Pacific — I419/T416 independent PREPARE after a scoped roster-read exception
+F026/F048, C001/C002: an exception in the selected signed-day read populated the PRE execution page disposition but not the PREPARE one. The existing bounded enrollment wrapper treated the missing page as an unscoped read failure and broke before another independently eligible day. Preserve a selected-day hold and exact null-or-selected shard identity for both purposes; shared clock/checkout failure before selection stays unscoped. T416 exercises a real thrown fixture read and verifies peer authority, bounded count and no fabricated shard.

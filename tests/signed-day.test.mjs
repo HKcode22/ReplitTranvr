@@ -994,3 +994,24 @@ test("F026/F048 S019: failed PRE shard hydration yields to its independent same-
  assert.equal(input.selectionSummary().shardIndex,2);
  assert.equal(hydrated.length,3);
 });
+
+
+test("I419/T416: bounded PREPARE continues the independent signed day after a thrown restricted roster read",async()=>{
+ const s=laterFixture(),calendar=calendarFixture(),policy=JSON.parse(calendar.policyBytes);
+ const planned=JSON.parse(calendar.dayPlans[16]);
+ planned.templates=planned.templates.map(t=>({...t,scheduledRequestUtc:iso(T-60000),earliestPlannedCutoffUtc:iso(T+60000),serviceWindowEndUtc:iso(T+21600000+180000)}));
+ calendar.dayPlans[16]=Buffer.from(JSON.stringify(planned));policy.dayPlanSha256s[16].sha256=hash(calendar.dayPlans[16]);calendar.policyBytes=Buffer.from(JSON.stringify(policy));calendar.policySha256=hash(calendar.policyBytes);
+ const f=fixture(s),days=[];
+ const pool={connect:async()=>{const c=await f.pool.connect();return {release:x=>c.release(x),query:async(sql,args)=>{
+  if(sql.includes("ORDER BY revision DESC")){days.push(args[0]);if(args[0]===17)throw Error("restricted day read unavailable");}
+  return c.query(sql,args);
+ }}}};
+ const input=createStoredProductionEnrollmentInput({pool,trust,scope:s.scope,calendar});
+ const entries=await input.readReviewedEntries({limit:384,signal:new AbortController().signal});
+ assert.equal(entries.length,2);assert.equal(input.selectionSummary().selectedDays,2);assert.equal(input.selectionSummary().selectedShards,1);assert.equal(input.selectionSummary().unavailableDays,1);assert.deepEqual(input.selectionSummary().heldDomains,["LATER_DAY"]);
+ assert.deepEqual(days,[17,18]);
+ assert.equal(input.selectionSummary().heldShards,0,"no shard selected before the failed day read");
+ assert.equal((await input.authenticatePacket({...entries[0],scope:s.scope})).authenticated,true);
+ assert.equal(await input.authenticatePacket({...entries[0],scope:{...s.scope,manifestSha256:H("0")}}),false);
+ assert.equal(await input.authenticatePacket({...entries[0],bytes:Buffer.from("changed"),scope:s.scope}),false);
+});

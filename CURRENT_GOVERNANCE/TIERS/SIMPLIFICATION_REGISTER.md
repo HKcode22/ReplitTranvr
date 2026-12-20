@@ -1348,3 +1348,7 @@ Remove duplicated weaker raw-draft identity clock checks in the existing PRE sel
 
 ### December 19 Pacific — I418/T415 protected SOURCE hold reaches the real workflow result
 S044: reuse the existing protected runtime hold disposition and GitHub success condition, not another output registry, scheduler, actor or approval. Only that same-query child holds; separately scheduled lawful PRE and retention remain independent.
+
+
+### December 19 Pacific — I419/T416 independent PREPARE after a scoped roster-read exception
+S019/S044: reuse the existing day-local read disposition and four-read enrollment bound; no additional scheduler, retry of a mutation, reader, role, or authorization.

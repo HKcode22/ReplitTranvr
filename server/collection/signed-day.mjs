@@ -613,10 +613,11 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       };
       try{r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day),[selectedShardHint]:onSelectedShard});}
       catch(error){
-       // A failed PRE execution read cannot certify this day, but must
-       // not indefinitely starve the next independently active day.
-       // Enrollment's bounded multi-day owner handles this separately.
-       if(!signal.aborted&&stable.selectionPurpose==="PRE_EXECUTION"){
+       // A failed restricted read is local to the already selected day.
+       // Both PRE and bounded PREPARE need that exact read-only disposition
+       // to continue other independently eligible days. A clock/checkout
+       // failure before day selection still has no page and holds the wake.
+       if(!signal.aborted){
         previousDay=day;
         // A selected shard whose packet hydration failed must yield to
         // independently eligible shards on this same day. This is only a
@@ -624,7 +625,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
         // claim, publication or other mutation is retried.
         if(selectedShard!==null)previousShards.set(day,selectedShard);
         lastSelection=Object.freeze({status:"LATER_DAY_READ_UNAVAILABLE",runDayIndex:day,
-         ...(selectedShard===null?{}:{shardIndex:selectedShard,heldShards:1}),
+         shardIndex:selectedShard,...(selectedShard===null?{}:{heldShards:1}),
          activeDays,deferredDays,unavailableDays:1,heldDomains:Object.freeze(["LATER_DAY"])});
        }
        throw error;
