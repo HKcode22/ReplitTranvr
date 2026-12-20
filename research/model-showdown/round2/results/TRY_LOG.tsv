@@ -1,2 +1,15 @@
 t00_base	2	sep	2026-09	0.8459	0.356	0.8191	0.318	v1 recipe, no new inputs	DROP_FEATS=h_days_to_holiday
 x_t02_hist_before_landing_fix	2	sep	2026-09	0.8524	0.3587	0.8265	0.3269	history+plane inputs only	DROP_FEATS=h_days_to_holiday EXTRA=feat/zx_hist_2h.parquet
+t00_base	2	jul	2025-07	0.9222	0.2977	0.8218	0.3553	v1 recipe, no new inputs	DROP_FEATS=h_days_to_holiday
+t01_all	2	jul	2025-07	0.9391	0.3031	0.837	0.3829	all new inputs (history+plane+FAA+NWS)	DROP_FEATS=h_days_to_holiday EXTRA=feat/zx_hist_2h.parquet,feat/zx_live_2h.parquet
+t00_base	2	jan	2026-01	0.8936	0.3621	0.8404	0.3602	v1 recipe, no new inputs	DROP_FEATS=h_days_to_holiday
+t01_all	2	jan	2026-01	0.9067	0.3674	0.8556	0.3919	all new inputs (history+plane+FAA+NWS)	DROP_FEATS=h_days_to_holiday EXTRA=feat/zx_hist_2h.parquet,feat/zx_live_2h.parquet
+t01_all	2	sep	2026-09	0.8679	0.3653	0.8372	0.3493	all new inputs (history+plane+FAA+NWS)	DROP_FEATS=h_days_to_holiday EXTRA=feat/zx_hist_2h.parquet,feat/zx_live_2h.parquet
+t20_base	6	sep	2026-09	0.6327	0.2663	0.743	0.1588	v1 6h recipe, no new inputs	
+t21_all	6	sep	2026-09	0.6792	0.2858	0.7686	0.1919	all new inputs	EXTRA=feat/zx_hist_6h.parquet,feat/zx_live_6h.parquet
+t20_base	6	jul	2025-07	0.7152	0.2308	0.7448	0.2007	v1 6h recipe, no new inputs	
+t21_all	6	jul	2025-07	0.7612	0.2457	0.7638	0.2306	all new inputs	EXTRA=feat/zx_hist_6h.parquet,feat/zx_live_6h.parquet
+t20_base	6	jan	2026-01	0.7302	0.2959	0.7453	0.1931	v1 6h recipe, no new inputs	
+t21_all	6	jan	2026-01	0.7831	0.3173	0.7904	0.2553	all new inputs	EXTRA=feat/zx_hist_6h.parquet,feat/zx_live_6h.parquet
+t30_base	24	sep	2026-09	0.5336	0.2246	0.7132	0.1094	v1 24h combined (holiday) component, no new inputs	
+t31_all_notail	24	sep	2026-09	0.5672	0.2387	0.7273	0.1227	new inputs except plane/tail (not firm at 24h); usual plane for the flight number kept	EXTRA=feat/zx_hist_24h.parquet,feat/zx_live_24h.parquet ZDROP=z_tail,z_prev,z_legs_today,z_seats,z_age,z_eng,z_mfr,z_model,z_type60

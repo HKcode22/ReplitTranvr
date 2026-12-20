@@ -59,6 +59,13 @@ Z.loc[m.mfr.isna().to_numpy(), 'z_model'] = np.nan
 cm = pd.Series(pd.Categorical(d.carrier.astype(str) + '|' + model)).cat.codes.to_numpy()
 n, b, c = roll(np.where(m.mfr.isna().to_numpy(), -1, cm), [one, dis, canc], 60, L)
 Z['z_type60_rate'] = np.where(n > 0, (b + 2) / (n + 10), np.nan); Z['z_type60_canc'] = np.where(n > 0, (c + 0.2) / (n + 10), np.nan)
+# ---- the plane this flight number usually gets (past 28 days up to 2 days back): usable at 24 h, when the tail is not firm
+fk = pd.Series(pd.Categorical(d.carrier.astype(str) + '|' + d.flight_num.astype(str) + '|' + d.origin.astype(str))).cat.codes.to_numpy()
+L2 = np.full(len(d), 2, np.int32)
+for nm, v in [('seats', Z.z_seats.to_numpy()), ('age', Z.z_age.to_numpy()), ('type60', Z.z_type60_rate.to_numpy())]:
+    okv = ~np.isnan(v)
+    n_, s_ = roll(fk, [okv.astype(np.float32), np.nan_to_num(v).astype(np.float32)], 28, L2, outcome=False)
+    Z[f'z_ftyp_{nm}'] = np.where(n_ > 0, s_ / np.maximum(n_, 1), np.nan)
 # ---- the plane's evening before (only when the prediction time is on the flight's own day)
 s = pd.DataFrame({'tc': tc, 'di': di, 'arr': d.arr_min.to_numpy(), 'ad': d.arr_delay.to_numpy(), 'cn': canc, 'dep': d.dep_min.to_numpy(),
                   'land': d.dep_min.to_numpy() + np.nan_to_num(d.crs_elapsed.to_numpy(), nan=180)})

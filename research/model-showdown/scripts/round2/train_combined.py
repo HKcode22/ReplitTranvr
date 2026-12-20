@@ -169,12 +169,13 @@ def main():
     res = {"args": vars(a), "heads": {}}
     for head in a.heads.split(","):
         lab = LABELS[head]
-        tr = df[ym.isin(tr_m).to_numpy()].reset_index(drop=True)
-        ytr = tr[lab].to_numpy().astype(int); prior = ytr.mean(); prior_bad = tr.dep_bad.mean()
-        oof, full = encodings(tr, ytr, prior)
+        tri = np.flatnonzero(ym.isin(tr_m).to_numpy())   # row positions only: no full copy of the training months
+        tr = df[list(ENC)].iloc[tri].reset_index(drop=True)
+        ytr = df[lab].to_numpy()[tri].astype(int); prior = ytr.mean(); prior_bad = df["dep_bad"].to_numpy()[tri].mean()
+        oof, full = encodings(tr, ytr, prior); del tr
         rng = np.random.default_rng(0)
-        idx = np.sort(rng.choice(len(tr), size=min(a.max_fit_rows, len(tr)), replace=False))
-        Xtr = matrix(tr.iloc[idx], {k: v[idx] for k, v in oof.items()}, prior, prior_bad, a.features, not a.no_plane)
+        idx = np.sort(rng.choice(len(tri), size=min(a.max_fit_rows, len(tri)), replace=False))
+        Xtr = matrix(df.iloc[tri[idx]], {k: v[idx] for k, v in oof.items()}, prior, prior_bad, a.features, not a.no_plane)
         model = fit_learner(a.learner, Xtr, ytr[idx], params); del Xtr
         cal = None
         if ca_m:
