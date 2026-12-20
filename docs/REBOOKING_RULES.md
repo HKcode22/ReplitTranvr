@@ -1,12 +1,12 @@
 # How Travnr decides on rebooking
 
-For John and the TravelPlex team. The same text is on the private booking review at /rules (server/booking/rules.html).
+This describes a local research rules check. The private booking review uses manually entered facts, historical test waivers and public policy snapshots. It has no authenticated airline action, current waiver, fare, inventory or partner policy feed. Its browser result requires agent verification for every option.
 
-For each traveler on a disrupted flight, Travnr checks every rebooking option against airline rules, airline waivers, DOT refund rules and the client's travel policy. It tells the agent what each option costs, who pays and what to check. It never books, changes or cancels anything.
+For a fictional or authorized local itinerary, the engine explores how an advisor might compare options against bundled rule examples. The private browser suppresses coverage, cost, payment and PNR assertions until independently verified. It never books, changes or cancels anything.
 
 ## The answers
 
-- **Covered by a waiver.** The airline's event waiver covers the change at no cost. Travnr shows the waiver code and the box it goes in.
+- **Historical waiver match.** A bundled past waiver may match hypothetical facts. The private browser still requires the agent to verify the current bulletin and suppresses coverage and code instructions.
 - **Covered by the airline's rebooking policy.** The airline cancelled or changed the flight and rebooks on its own flights at no cost.
 - **Allowed with a fee.** Change fee and fare difference, or a new ticket on another airline and what happens to the old one: refund, credit (with its expected expiry) or nothing.
 - **Needs approval.** Allowed, but the client's travel policy says someone has to approve it, and Travnr names who.
@@ -19,14 +19,14 @@ For each traveler on a disrupted flight, Travnr checks every rebooking option ag
 2. **Check the trip is in the pilot.** Every airport must be in the 50 states or DC, and the airlines must be in Travnr's data and still flying. Anything else goes to the agent.
 3. **Build the trip.** Which flights are on the same ticket, which are already flown, where the traveler is now, and whether the ticket also holds a return flight.
 4. **Check DOT refund rights.** If the airline cancelled the flight or changed it a lot (3 hours or more, another airport, more stops, a lower cabin), the traveler can choose a refund. If the agency took the payment, the agency owes it.
-5. **Match airline waivers.** Each waiver condition is checked: airports, travel dates, ticketed-by date, ticket stock, fare type, check-in status and whether the waiver is still open. Only waivers read from the airline's own page can give a covered answer.
+5. **Explore historical waivers.** The bundled past examples test rule matching; the local check does not establish a current airline bulletin or real ticket applicability.
 6. **Check whether the airline acted.** A cancellation, an airport change or a delay past the airline's limit means the airline's own rebooking policy may apply. A prediction alone does not.
 7. **Price each option.** Same airline: waiver, then the airline's rebooking policy, then the ticket's own change rules. Another airline: a new ticket, and what the old ticket is worth.
 8. **Check the client's travel policy.** Cabin, fare limits, approval lines, preferred and banned airlines. The policy in force today is used. Breaking a policy asks for approval; it does not block.
 9. **Flag what looks unreasonable.** Much more expensive than a similar option, a short connection, arriving hours later, or another airport. These are flags for the agent, never blocks.
 10. **List the agent's tasks.** Hotel nights, rental cars, meetings, separate tickets, wheelchair and minor requests, waiver codes, cleanup after the reissue, and the unused-ticket report for credits.
 11. **Say who acts now.** From the agency's office hours: the desk if open, the after-hours line if the traveler cannot wait, the airline if it is too close to departure for an agency change.
-12. **Write the record.** Remark lines for the PNR, and an audit record with the rule and policy versions used. Where the app stores it, it is kept 39 months. Names, phone numbers and full ticket numbers are left out of the record.
+12. **Record the decision manually.** The local check stores no audit record or policy versions. A real retention period needs partner approval.
 
 When data is missing, old or unclear, Travnr says "agent must check" instead of guessing. Cost and convenience give flags, never blocks. Only a written airline rule gives "not allowed".
 
@@ -38,17 +38,17 @@ When data is missing, old or unclear, Travnr says "agent must check" instead of 
 - Rebook or cancel hotels and cars. Travnr lists the tasks and never touches them.
 - Check every answer marked "agent must check".
 - Talk to the traveler and the airline.
-- Record what they chose, so the audit record shows what happened.
+- Record what they chose in the agency's approved system; this pilot stores no advisor audit record.
 
-## Added for the paid pilot
+## Research examples and future requirements
 
 - Credit expiry: when an old ticket turns into airline credit, Travnr gives the date it expects the credit to run out (American, Delta, United, Southwest) and flags a credit that has already run out.
-- Office hours: Travnr knows TravelPlex's hours (Monday to Friday, 8:30 to 5:00 Central) and its after-hours line, and says who should act now.
-- PNR remarks: short lines with the date, the answer, the waiver code and the rule version, ready to paste into the PNR.
-- Groups: when several travelers are on the same flight, Travnr counts seats against travelers, warns when travelers get different answers, and flags 10 or more for the airline's group desk.
-- Audit record: what Travnr said, which rules and policy version it used, and what the agent chose, kept 39 months where the app stores it.
+- Office hours: a public WashU schedule is bundled as an illustration; TravelPlex hours and after-hours routing are unconfirmed, so the private browser gives no routing decision.
+- PNR remarks: the synthetic CLI illustrates remark formatting; the private browser suppresses these lines because the underlying evidence is unverified.
+- Groups: bundled logic can illustrate group constraints, but the private browser has no verified inventory or partner group-desk policy.
+- Audit record and retention: not implemented or approved; the local check stores no advisor decision.
 - Privacy: the engine does not need names, emails, phone numbers or full ticket numbers, and does not store them.
-- Policy versions: when a client changes its policy, the old version stays on file and Travnr uses the one in force on the day of the change.
+- Policy versions: the bundle contains public snapshots; partner-specific version storage and effective-date acceptance are not implemented.
 
 ## In the pilot workspace today
 
@@ -66,9 +66,9 @@ When data is missing, old or unclear, Travnr says "agent must check" instead of 
 - Each client's booking tool settings and its approval steps.
 - International trips. They go to the agent.
 
-## TravelPlex office hours on file
+## Illustrative office-hours input, not partner-confirmed
 
-Monday, Tuesday, Wednesday, Thursday, Friday, 08:30 to 17:00 Central. After-hours line: 1-800-669-1430. Groups of 10 or more by phone. Source: WashU travel services page. Holidays are not on file yet.
+The bundle contains Monday–Friday 08:30–17:00 Central and a phone number from a public WashU travel services page. This does not establish TravelPlex operating hours, its after-hours line or group handling. The private browser withholds those instructions until TravelPlex confirms them.
 
 ## Airlines in the data
 
@@ -93,7 +93,7 @@ Monday, Tuesday, Wednesday, Thursday, Friday, 08:30 to 17:00 Central. After-hour
 | Advanced Air (AN) | 0 | no | no | 0 |
 | JSX (XE) | 0 | no | no | 0 |
 
-The test waivers are past events, kept to test the matching. Live waivers are added in the app as airlines publish them.
+The test waivers are past events, kept to test matching. There is no live waiver ingestion or approval path in this pilot.
 
 ## Client policies Travnr has a copy of
 
@@ -103,7 +103,7 @@ The test waivers are past events, kept to test the matching. Live waivers are ad
 - Stanford University (version Fingate airfare 2026-10-05, lodging 2026-11-06)
 - Washington University in St. Louis (version Business Expense Policy, updated 2026-10-20)
 
-These come from public policy pages. TravelPlex can save its own version for each client in the app; Travnr then uses that one.
+These are public policy snapshots. TravelPlex has not supplied approved client-specific versions, and the app cannot save them.
 
 ## Open questions for TravelPlex
 
@@ -115,7 +115,7 @@ These come from public policy pages. TravelPlex can save its own version for eac
 6. Which holidays is the office closed?
 7. For WashU: the Concur setup, and what WashU wants for extra nights and weather cancellations.
 8. Do clients want the policy in force when the trip was booked or when it is changed? Travnr uses the day of the change.
-9. How long do you keep records today? Travnr keeps 39 months by default.
+9. What retention period and deletion process would TravelPlex approve for any future audit record? The local check stores none.
 10. Who is merchant of record on your tickets? This decides who owes a DOT refund.
 11. Four or five travelers for the pilot, so the engine can run next to your agents and the answers can be compared.
 

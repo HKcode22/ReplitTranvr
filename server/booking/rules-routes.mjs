@@ -18,10 +18,26 @@ const files={
 const cache={};
 function file(name){return cache[name]??=readFileSync(join(root,name));}
 
-/** Strip the engine's internal log from the browser answer. */
+/** The private pilot has no authenticated live waiver or airline-action feed. */
 export function publicResult(r){
  const {log:_log,...rest}=r;
- return rest;
+ return {
+  ...rest,
+  federal:{refundRight:'agent_must_verify',reason:'Verify the actual airline action and applicable refund rule with authorized sources.',refundOwedBy:null,details:[],sources:[]},
+  handoff:{route:'unknown',reason:'TravelPlex office hours and after-hours routing have not been confirmed by the partner.'},
+  hotels:[],warnings:rest.warnings.map(w=>'Illustrative input warning: '+w),
+  tasks:[{id:'VERIFY',area:'policy',priority:'now',text:'Verify the airline action, current waiver bulletin, ticket and client policy, live fare and inventory in authorized systems before advising or changing a booking.'}],
+  matchedWaiverIds:[],
+  options:rest.options.map(o=>({
+   ...o,
+   verdict:'agent_must_verify',
+   headline:'Illustrative rule check only. The airline action, waiver, fare, seat and client-policy applicability are unverified for this imported trip.',
+   whoPays:'unknown',confidence:'unverified',approver:null,waiverId:null,waiverCodes:[],codeField:null,pnrNotes:[],
+   money:{costToCompanyUsd:null,isEstimate:true,oldTicketValue:{form:'unknown'}},
+   rulesApplied:[],policyFlags:o.policyFlags.map(flag=>({...flag,message:'Illustrative flag: '+flag.message})),
+   agentChecks:['Verify current airline and client rules, exact ticket terms, fare and inventory in authorized systems.'],
+  })),
+ };
 }
 
 /** Returns true when it handled the request. reply(res,status,type,body) is booking-server's. */

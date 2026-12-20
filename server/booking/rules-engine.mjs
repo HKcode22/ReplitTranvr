@@ -2292,7 +2292,7 @@ function selectPolicyVersion(versions, date) {
 
 // rulesEngine/explain.ts
 var VERDICTS = [
-  { verdict: "covered_by_waiver", label: "Covered by a waiver", text: "The airline's event waiver covers the change at no cost. Travnr shows the waiver code and the box it goes in." },
+  { verdict: "covered_by_waiver", label: "Historical waiver match", text: "A bundled historical waiver matches the hypothetical facts. The private browser requires agent verification and suppresses coverage and waiver-code instructions." },
   { verdict: "covered_by_airline_rebooking_policy", label: "Covered by the airline's rebooking policy", text: "The airline cancelled or changed the flight and rebooks on its own flights at no cost." },
   { verdict: "allowed_with_fee", label: "Allowed with a fee", text: "Change fee and fare difference, or a new ticket on another airline and what happens to the old one: refund, credit (with its expected expiry) or nothing." },
   { verdict: "allowed_needs_approval", label: "Needs approval", text: "Allowed, but the client's travel policy says someone has to approve it, and Travnr names who." },
@@ -2311,7 +2311,7 @@ var STEPS = [
   { title: "Flag what looks unreasonable", text: "Much more expensive than a similar option, a short connection, arriving hours later, or another airport. These are flags for the agent, never blocks." },
   { title: "List the agent's tasks", text: "Hotel nights, rental cars, meetings, separate tickets, wheelchair and minor requests, waiver codes, cleanup after the reissue, and the unused-ticket report for credits." },
   { title: "Say who acts now", text: "From the agency's office hours: the desk if open, the after-hours line if the traveler cannot wait, the airline if it is too close to departure for an agency change." },
-  { title: "Write the record", text: "Remark lines for the PNR, and an audit record with the rule and policy versions used. Where the app stores it, it is kept 39 months. Names, phone numbers and full ticket numbers are left out of the record." }
+  { title: "Record the decision manually", text: "The local check stores no audit record or policy versions. A real retention period needs partner approval." }
 ];
 var AGENTS_STILL = {
   title: "What agents still do",
@@ -2322,7 +2322,7 @@ var AGENTS_STILL = {
     "Rebook or cancel hotels and cars. Travnr lists the tasks and never touches them.",
     'Check every answer marked "agent must check".',
     "Talk to the traveler and the airline.",
-    "Record what they chose, so the audit record shows what happened."
+    "Record what they chose in the agency's approved system; this pilot stores no advisor audit record."
   ]
 };
 var LIMITS = {
@@ -2337,15 +2337,15 @@ var LIMITS = {
   ]
 };
 var PILOT_ADDITIONS = {
-  title: "Added for the paid pilot",
+  title: "Research examples and future requirements",
   items: [
     "Credit expiry: when an old ticket turns into airline credit, Travnr gives the date it expects the credit to run out (American, Delta, United, Southwest) and flags a credit that has already run out.",
-    "Office hours: Travnr knows TravelPlex's hours (Monday to Friday, 8:30 to 5:00 Central) and its after-hours line, and says who should act now.",
-    "PNR remarks: short lines with the date, the answer, the waiver code and the rule version, ready to paste into the PNR.",
-    "Groups: when several travelers are on the same flight, Travnr counts seats against travelers, warns when travelers get different answers, and flags 10 or more for the airline's group desk.",
-    "Audit record: what Travnr said, which rules and policy version it used, and what the agent chose, kept 39 months where the app stores it.",
+    "Office hours: a public WashU schedule is bundled as an illustration; TravelPlex hours and routing are unconfirmed.",
+    "PNR remarks: the synthetic CLI illustrates formatting; the private browser suppresses these lines.",
+    "Groups: bundled logic illustrates group constraints without verified inventory or partner group-desk policy.",
+    "Audit record and retention: not implemented or approved; the local check stores no advisor decision.",
     "Privacy: the engine does not need names, emails, phone numbers or full ticket numbers, and does not store them.",
-    "Policy versions: when a client changes its policy, the old version stays on file and Travnr uses the one in force on the day of the change."
+    "Policy versions: the bundle contains public snapshots; partner-specific version storage is not implemented."
   ]
 };
 var QUESTIONS_FOR_JOHN = [
@@ -2357,7 +2357,7 @@ var QUESTIONS_FOR_JOHN = [
   "Which holidays is the office closed?",
   "For WashU: the Concur setup, and what WashU wants for extra nights and weather cancellations.",
   "Do clients want the policy in force when the trip was booked or when it is changed? Travnr uses the day of the change.",
-  "How long do you keep records today? Travnr keeps 39 months by default.",
+  "What retention period and deletion process would TravelPlex approve for a future audit record? The local check stores none.",
   "Who is merchant of record on your tickets? This decides who owes a DOT refund.",
   "Four or five travelers for the pilot, so the engine can run next to your agents and the answers can be compared."
 ];

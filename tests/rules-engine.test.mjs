@@ -7,6 +7,7 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {rulesCheck,ENGINE_VERSION,loadBundledRuleSet,validateRuleSet} from '../server/booking/rules-engine.mjs';
 import {importEmail,readTrips} from '../server/booking/store.mjs';
+import {publicResult} from '../server/booking/rules-routes.mjs';
 
 const example=JSON.parse(readFileSync(new URL('../examples/rules-check-synthetic.json',import.meta.url),'utf8'));
 
@@ -23,6 +24,25 @@ test('synthetic check: verified (expired) Delta waiver covers the same-cabin opt
  assert.equal(by['SAME-AIRLINE'].verdict,'covered_by_waiver');
  assert.equal(by['FIRST-CLASS'].verdict,'allowed_needs_approval');
  assert.equal(by['OTHER-AIRLINE'].verdict,'allowed_with_fee');
+});
+
+test('private browser cannot present a historical waiver match as verified coverage',()=>{
+ const out=rulesCheck(example.trip,example.check,example.asOf);
+ assert.ok(out.ok);
+ const shown=publicResult(out.result);
+ const match=shown.options.find(o=>o.optionId==='SAME-AIRLINE');
+ assert.ok(shown.options.every(o=>o.verdict==='agent_must_verify'));
+ assert.ok(shown.options.every(o=>o.pnrNotes.length===0));
+ assert.equal(match.verdict,'agent_must_verify');
+ assert.equal(match.money.costToCompanyUsd,null);
+ assert.equal(match.whoPays,'unknown');
+ assert.deepEqual(match.pnrNotes,[]);
+ assert.deepEqual(shown.matchedWaiverIds,[]);
+ assert.ok(match.rulesApplied.every(rule=>!rule.applies));
+ assert.match(match.headline,/unverified for this imported trip/);
+ assert.equal(shown.federal.refundRight,'agent_must_verify');
+ assert.equal(shown.handoff.route,'unknown');
+ assert.equal(shown.tasks.length,1);
 });
 
 test('check refuses names, PNRs, ticket numbers and other extra fields',()=>{
@@ -70,6 +90,10 @@ test('private rules check needs operator auth and same origin; answers for an im
   const data=await res.json();
   assert.equal(data.status,'ADVISOR_ONLY_AGENT_VERIFIES');
   assert.equal(data.result.options.length,1);
+  assert.equal(data.result.options[0].verdict,'agent_must_verify');
+  assert.equal(data.result.options[0].money.costToCompanyUsd,null);
+  assert.deepEqual(data.result.options[0].pnrNotes,[]);
+  assert.equal(data.result.federal.refundRight,'agent_must_verify');
   assert.ok(!('log' in data.result));
   assert.ok(data.result.handoff);
   assert.equal(readFileSync(path,'utf8'),before,'the booking index is unchanged');
