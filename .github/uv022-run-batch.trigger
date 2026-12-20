@@ -1,1 +1,1 @@
-UV022 scoped owner-only PostgreSQL catalog read now distinguishes Replit workspace development Helium from independently authenticated published production actor DB; dev backend SSL false not automatically a production security failure. Prior aebd028fc385f32654930b14123f427328d13f2b.
+UV022 owner read-only cutover census now includes real primary retention run disposition and owner-only production vs workspace endpoint collision without URL leaks. Preserve live late-deletion incidents. Prior e6b7736f84aa87a9e5efe6e9411977e11d92ebfb

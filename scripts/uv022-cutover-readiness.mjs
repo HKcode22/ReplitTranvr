@@ -11,6 +11,7 @@ const sources=Object.freeze({
  sourceWorkflow:`repos/${TARGET}/actions/workflows/phase5-one-signed-day-source-child-dispatch.yml`,
  postWorkflow:`repos/${TARGET}/actions/workflows/phase5-one-signed-future-post-v0083-main-manual.yml`,
  primaryRetention:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml`,
+ primaryRetentionRuns:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml/runs?branch=main&per_page=10`,
  relayRuns:`repos/${RELAY}/actions/workflows/external-clock.yml/runs?branch=main&per_page=25`,
  offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=phase6b/uv022-clean-restart&per_page=10`
 });
@@ -30,6 +31,10 @@ export function summarizeCutoverSnapshot(data,env={}){
  const retention=safeState(data.primaryRetention?.state);
  const relayList=validRuns(data.relayRuns)?data.relayRuns.workflow_runs:[];
  const ciList=validRuns(data.offlineRuns)?data.offlineRuns.workflow_runs:[];
+ const retentionRuns=validRuns(data.primaryRetentionRuns)?data.primaryRetentionRuns.workflow_runs:[];
+ const retentionLatest=retentionRuns.filter(x=>typeof x.created_at==="string")
+  .sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ const retained=safeRun(retentionLatest);
  // A successful primary backstop does not rescue a failed rolling root.
  const rolling=relayList.filter(x=>typeof x?.name==="string"&&x.name.includes("ROLLING_ROOT"))
   .filter(x=>typeof x.created_at==="string").sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
@@ -43,6 +48,9 @@ export function summarizeCutoverSnapshot(data,env={}){
  const actions=[];
  if(source!=="DISABLED_MANUALLY"||post!=="DISABLED_MANUALLY")actions.push("CHECK_OVERLAPPING_PAID_CHILD_PAUSE_AND_IN_FLIGHT_RECONCILIATION");
  if(retention!=="ACTIVE")actions.push("RESTORE_EXISTING_INDEPENDENT_RETENTION_OWNER_BEFORE_NEW_COLLECTION");
+ if(retentionLatest?.conclusion==="failure"||retentionLatest?.conclusion==="cancelled")
+  actions.push("REVIEW_ACTUAL_PRIMARY_RETENTION_JOB_RECEIPTS_AND_DEADLINE_INCIDENT_WITHOUT_REPLAY");
+ if(!retentionLatest)actions.push("VERIFY_RECENT_PRIMARY_RETENTION_RUN_AND_DB_READBACK");
  actions.push(configured?"VERIFY_EXISTING_REVIEWED_ROLE_PLAN_AND_SCOPED_SQL_CATALOG_READONLY":"OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER");
  if(!relay||relay.conclusion!=="success")actions.push("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS");
  if(!main||!clean)actions.push("VERIFY_GITHUB_MAIN_AND_SOURCE_PIN");
@@ -54,6 +62,13 @@ export function summarizeCutoverSnapshot(data,env={}){
   paidChildPauseObserved:source==="DISABLED_MANUALLY"&&post==="DISABLED_MANUALLY",
   inFlightOrUnknownOriginalsReconciled:false,
   primaryRetentionWorkflow:retention,independentRetentionRequired:true,
+  latestPrimaryRetentionWorkflowRun:retentionLatest?retained:null,
+  primaryRetentionRunDisposition:!retentionLatest?"NO_RUN_OBSERVATION":
+   retentionLatest.status!=="completed"?"RUN_ACTIVE_NOT_DELETION_EVIDENCE":
+   retentionLatest.conclusion==="success"?"WORKFLOW_SUCCESS_NOT_DELETION_RECEIPT":
+   "WORKFLOW_NON_SUCCESS_MAY_HAVE_COMMITTED_DELETION_REVIEW_RECEIPTS",
+  primaryDeletionDeadlineMetVerified:false,
+  primaryBackupPitrVerified:false,
   latestRelayRollingRoot:relay,
   latestSuccessfulOfflineCandidate:recent?{...safeRun(recent),headSha:recent.head_sha}:null,
   currentHeadOfflineCiGreen:!!exact,rolePlanNamesConfigured:configured,

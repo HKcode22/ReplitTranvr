@@ -11,12 +11,26 @@ const names=Object.freeze(Object.entries(productionActors).map(([actor,p])=>Obje
  actor,group:p.group,login:p.login??null
 })));
 const allowed=Object.freeze([...new Set(names.flatMap(x=>[x.group,...(x.login?[x.login]:[])]))].sort());
+// A production URL typed into the Replit editor can mistakenly be its own
+// development DATABASE_URL. Compare endpoint identity without exposing URL,
+// database name, password, username, hostname, or their hashes.
+export function compareCandidateWorkspaceEndpoint(candidate,workspace){
+ if(!candidate||typeof candidate!=="string"||!workspace||typeof workspace!=="string")
+  return Object.freeze({workspaceUrlPresent:Boolean(workspace),comparable:false,identicalHostAndDb:null});
+ try{
+  const a=new URL(candidate),b=new URL(workspace);
+  if(!["postgres:","postgresql:"].includes(a.protocol)||!["postgres:","postgresql:"].includes(b.protocol))
+   return Object.freeze({workspaceUrlPresent:true,comparable:false,identicalHostAndDb:null});
+  const exact=x=>[x.hostname.toLowerCase(),x.port||"5432",decodeURIComponent(x.pathname)].join("|");
+  return Object.freeze({workspaceUrlPresent:true,comparable:true,identicalHostAndDb:exact(a)===exact(b)});
+ }catch{return Object.freeze({workspaceUrlPresent:true,comparable:false,identicalHostAndDb:null})}
+}
 const sql="SELECT rolname,rolcanlogin,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_catalog.pg_roles WHERE rolname=ANY($1::text[])";
 export const readonlyCatalogSql=sql;
 const expectedMemberships=Object.freeze(names.filter(x=>x.login&&x.login!==x.group));
 const membershipSql="SELECT m.rolname AS login,g.rolname AS role_group,a.set_option,a.inherit_option,a.admin_option FROM pg_catalog.pg_auth_members a JOIN pg_catalog.pg_roles m ON m.oid=a.member JOIN pg_catalog.pg_roles g ON g.oid=a.roleid WHERE m.rolname=ANY($1::text[]) AND g.rolname=ANY($2::text[])";
 export const readonlyMembershipSql=membershipSql;
-export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={},catalogScope="DEVELOPMENT"){
+export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={},catalogScope="DEVELOPMENT",workspaceComparison=null){
  if(!Array.isArray(membershipRows)||membershipRows.length>100||!clientTls||typeof clientTls!=="object")
   hold("MEMBERSHIP_SHAPE");
  if(!["DEVELOPMENT","PRODUCTION"].includes(catalogScope))hold("CATALOG_SCOPE");
@@ -68,6 +82,9 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
     "UV022_PRODUCTION_ROLE_CATALOG_READONLY_NOT_COMMISSIONED":
     "UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO",
   catalogScope,productionDatabaseIdentityIndependentlyProven:false,
+  workspaceEndpointComparison:workspaceComparison&&typeof workspaceComparison==="object"?workspaceComparison:
+   {workspaceUrlPresent:false,comparable:false,identicalHostAndDb:null},
+  workspaceEndpointCollisionRequiresOwnerReview:catalogScope==="PRODUCTION"&&workspaceComparison?.identicalHostAndDb===true,
   // pg_stat_ssl reports the PostgreSQL backend hop, not proof that a
   // separately terminating proxy preserved transport security to the backend.
   // Replit's workspace DATABASE_URL typically names a separate development
@@ -75,6 +92,8 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
   connectedViaTls:tls,dbBackendTlsObserved:tls,
   clientTlsEncrypted:clientEncrypted,clientCertificateAuthorized:clientAuthorized,
   tlsDisposition,
+  backendSslFalseWithVerifiedClient:clientEncrypted&&clientAuthorized&&!tls,
+  backendTlsProxyOrTerminalHopUnverified:clientEncrypted&&clientAuthorized&&!tls,
   postgresql16:major>=160000&&major<170000,
   rolesExpected:allowed.length,rolesObserved:seen.size,
   actorGroupsFound:groups,actorGroupsMissing:missingGroups,
@@ -93,7 +112,7 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
   reviewedRolePlanConfigured:false,protectedStartupCommissioned:false,
   paidGoGranted:false,providerCalls:0,databaseWrites:0});
 }
-export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPMENT"}){
+export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPMENT",workspaceComparison=null}){
  if(typeof connect!=="function")hold("OWNER_CONNECTOR_REQUIRED");
  const client=await connect();let started=false;
  try{
@@ -107,7 +126,7 @@ export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPM
   if(!Array.isArray(m.rows)||m.rows.length!==m.rowCount)hold("MEMBERSHIP_SHAPE");
   const stream=client.connection?.stream;
   return summarizeExistingRoleCatalog(r.rows,{versionNum:session.rows[0].version_num,tls:session.rows[0].tls},
-   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true},catalogScope);
+   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true},catalogScope,workspaceComparison);
  }finally{
   if(started)try{await client.query("ROLLBACK")}catch{}
   try{await client.end()}catch{}
@@ -129,7 +148,8 @@ function ownerScope(env){
 async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--inspect")hold("USAGE_INSPECT_ONLY");
  const {url,catalogScope}=ownerScope(process.env);
- const result=await inspectExistingRoleCatalog({catalogScope,connect:async()=>{
+ const workspaceComparison=compareCandidateWorkspaceEndpoint(url,process.env.DATABASE_URL);
+ const result=await inspectExistingRoleCatalog({catalogScope,workspaceComparison,connect:async()=>{
   const u=new URL(url);
   let pgUrl=url,ssl;
   if(catalogScope==="PRODUCTION"){

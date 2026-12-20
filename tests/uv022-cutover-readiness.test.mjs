@@ -5,6 +5,7 @@ const main="7".repeat(40),clean="a".repeat(40);
 const fixture=()=>({targetMain:{object:{sha:main}},clean:{object:{sha:clean}},
  sourceWorkflow:{state:"disabled_manually"},postWorkflow:{state:"disabled_manually"},
  primaryRetention:{state:"active"},
+ primaryRetentionRuns:{workflow_runs:[{id:30,status:"completed",conclusion:"failure",created_at:"2026-12-20T21:23:29Z"}]},
  relayRuns:{workflow_runs:[{id:11,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"failure",created_at:"2026-12-20T10:30:00Z"},
  {id:12,name:"TRAVNR EXTERNAL CLOCK PRIMARY_BACKSTOP",status:"completed",conclusion:"success",created_at:"2026-12-20T10:40:00Z"}]},
  offlineRuns:{workflow_runs:[{id:20,head_sha:clean,status:"completed",conclusion:"success",created_at:"2026-12-20T10:20:00Z"}]}});
@@ -13,6 +14,8 @@ test("paid child pause preserves independent retention, never infers GO",()=>{
  assert.equal(o.paidChildPauseObserved,true);assert.equal(o.primaryRetentionWorkflow,"ACTIVE");
  assert.equal(o.currentHeadOfflineCiGreen,true);assert.equal(o.protectedRoleCatalogVerified,false);
  assert.equal(o.productionCommissioned,false);assert.equal(o.providerCalls,0);
+ assert.equal(o.primaryRetentionRunDisposition,"WORKFLOW_NON_SUCCESS_MAY_HAVE_COMMITTED_DELETION_REVIEW_RECEIPTS");
+ assert(o.ownerReviewActions.includes("REVIEW_ACTUAL_PRIMARY_RETENTION_JOB_RECEIPTS_AND_DEADLINE_INCIDENT_WITHOUT_REPLAY"));
  assert.equal(o.inFlightOrUnknownOriginalsReconciled,false);
  assert.deepEqual(o.latestRelayRollingRoot,{id:11,status:"completed",conclusion:"failure",createdAt:"2026-12-20T10:30:00Z"});
  assert(o.ownerReviewActions.includes("OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER"));
@@ -47,9 +50,24 @@ test("unrecognized workflow states fail closed and stale CI SHA is not current-h
  const o=summarizeCutoverSnapshot(x);assert.equal(o.primaryRetentionWorkflow,"UNVERIFIED");
  assert.equal(o.paidChildPauseObserved,false);assert.equal(o.currentHeadOfflineCiGreen,false);
 });
-test("only seven allowlisted read-only GitHub endpoints are inspected",()=>{
+test("retention success, cancelled, missing or in-progress are never deletion-timeliness proof",()=>{
+ for(const [s,c,want] of [
+  ["completed","success","WORKFLOW_SUCCESS_NOT_DELETION_RECEIPT"],
+  ["completed","failure","WORKFLOW_NON_SUCCESS_MAY_HAVE_COMMITTED_DELETION_REVIEW_RECEIPTS"],
+  ["in_progress",null,"RUN_ACTIVE_NOT_DELETION_EVIDENCE"]
+ ]){
+  const f=fixture();f.primaryRetentionRuns.workflow_runs[0]={id:31,status:s,conclusion:c,created_at:"2026-12-20T22:00:00Z"};
+  const v=summarizeCutoverSnapshot(f);
+  assert.equal(v.primaryRetentionRunDisposition,want);
+  assert.equal(v.primaryDeletionDeadlineMetVerified,false);
+  assert.equal(v.primaryBackupPitrVerified,false);
+ }
+ const f=fixture();f.primaryRetentionRuns={workflow_runs:"garbled"};
+ assert.equal(summarizeCutoverSnapshot(f).primaryRetentionRunDisposition,"NO_RUN_OBSERVATION");
+});
+test("only eight allowlisted read-only GitHub endpoints are inspected",()=>{
  const calls=[];const snap=collectCutoverSnapshot(path=>{calls.push(path);return {ok:true}});
- assert.equal(calls.length,7);assert.equal(Object.keys(snap).length,7);
+ assert.equal(calls.length,8);assert.equal(Object.keys(snap).length,8);
  assert(calls.every(x=>x.startsWith("repos/HKcode22/")&&!x.includes("/dispatches")&&!x.includes("/secrets/")&&!x.includes("/rerun")));
 });
 test("malformed input or CI cannot become green",()=>{

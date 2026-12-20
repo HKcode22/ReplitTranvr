@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {productionActors} from "../server/collection/roles.mjs";
-import {readonlyCatalogSql,readonlyMembershipSql,inspectExistingRoleCatalog,summarizeExistingRoleCatalog} from "../scripts/uv022-readonly-role-catalog.mjs";
+import {readonlyCatalogSql,readonlyMembershipSql,inspectExistingRoleCatalog,summarizeExistingRoleCatalog,compareCandidateWorkspaceEndpoint} from "../scripts/uv022-readonly-role-catalog.mjs";
 const all=[...new Set(Object.values(productionActors).flatMap(x=>[x.group,...(x.login?[x.login]:[])]))];
 const row=n=>({rolname:n,rolcanlogin:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false,rolbypassrls:false});
 const tls={encrypted:true,authorized:true};
@@ -101,4 +101,30 @@ test("production TLS + named membership are still just read-only evidence, not p
 });
 test("unsupported catalog scope never falls back to development or commissioned",()=>{
  assert.throws(()=>summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:true},exactMembers,tls,"OTHER"),/CATALOG_SCOPE/);
+});
+
+test("owner typed production URL is privately compared to Replit workspace URL, no contents leak",()=>{
+ const prod="postgresql://operator:top-secret@production.example.net:5432/fids?sslmode=require";
+ const other="postgresql://other:different@production.example.net:5432/fids?sslmode=verify-full";
+ const diff="postgresql://operator:top-secret@another.example.net:5432/fids?sslmode=require";
+ const same=compareCandidateWorkspaceEndpoint(prod,other);
+ assert.equal(same.comparable,true);
+ assert.equal(same.identicalHostAndDb,true);
+ const redacted=JSON.stringify(same);
+ assert(!redacted.includes("operator"));assert(!redacted.includes("top-secret"));
+ assert(!redacted.includes("production.example.net"));
+ assert.equal(compareCandidateWorkspaceEndpoint(prod,diff).identicalHostAndDb,false);
+ const unknown=compareCandidateWorkspaceEndpoint(prod,"");
+ assert.equal(unknown.comparable,false);
+ assert.equal(unknown.identicalHostAndDb,null);
+});
+test("production candidate matching workspace is flagged but does not invent independent identity",()=>{
+ const same=compareCandidateWorkspaceEndpoint(
+  "postgresql://u:p@example.net/database?sslmode=require",
+  "postgresql://u:different@example.net/database?sslmode=require");
+ const x=summarizeExistingRoleCatalog(all.map(row),{versionNum:160000,tls:false},exactMembers,tls,"PRODUCTION",same);
+ assert.equal(x.workspaceEndpointCollisionRequiresOwnerReview,true);
+ assert.equal(x.backendTlsProxyOrTerminalHopUnverified,true);
+ assert.equal(x.productionDatabaseIdentityIndependentlyProven,false);
+ assert.equal(x.protectedStartupCommissioned,false);
 });
