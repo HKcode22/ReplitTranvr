@@ -38,7 +38,19 @@ jobs:
           python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
       - run: node --max-old-space-size=4096 scripts/export-weather-study.mjs weather-cohort pilot-data seasonal_trends
       - name: Acquire bounded weather archive and fit matched material and cancellation models with calibration comparisons
-        run: python scripts/metar_history_study.py weather-cohort weather-results --variant seasonal_trends --density-data pilot-data
+        run: python scripts/metar_history_study.py weather-cohort weather-results --variant seasonal_trends --density-data pilot-data --multi-horizon
+      - name: Verify all four matched historical horizon proxies without live qualification
+        run: |
+          python - <<'PY'
+          import json
+          r=json.load(open('weather-results/report.json'))
+          h=r['matchedHorizonProxyStudy']
+          assert h['horizonsMinutes']==[1440,360,120,90]
+          assert set(h['horizons'])=={'1440','360','120','90'}
+          assert h['sameFlightIdentitiesAndLabels'] and not h['sourceReceiptProven'] and not h['customerReady'] and not h['holdoutEvaluated']
+          assert all(sum(x['coverage']['comparison'].values())==r['cohort']['parts']['comparison'] for x in h['horizons'].values())
+          print('FOUR_HORIZON_HISTORICAL_PROXY_VERIFIED_NO_LIVE_PROMOTION')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-seasonal-priority-calibration-research

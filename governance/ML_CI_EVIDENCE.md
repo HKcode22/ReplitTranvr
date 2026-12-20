@@ -164,3 +164,7 @@ At `2426acc06d885727d6fb5c498e5859cae2f3145b`, [offline tests passed](https://gi
 
 ## December 20 Pacific — exact-head bounded BTS verification and calibration replay
 At `a0c0f7a505d4973eede78af72ee5e0e15e72f13a`, [Offline software regression passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50597911459); [Corrected immutable evidence trace passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50597911493); [Official bounded six-head BTS and quantile training passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50597911499). The source run evaluated 31,917 March schedules: material shrinkage Brier .0728767522 versus .0735444762 constant; paired date interval versus constant crosses zero. The support-constrained model captured 343/2,492 material events at 10% daily reviews; 17,040 schedules abstained. No new ranking advantage from positive affine shrinkage. The subsequent offline scorer replay is separate, preserves the original scores, and has not yet passed exact-head CI. No protected labels or live promotion.
+
+
+## Frozen calibration replay exact-head verification
+At `118ee5bad35237ceaf55bbc1a339f8066eabddbe`, [Frozen calibration replay offline tests passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50628197690); [Immutable ML evidence trace passed](https://github.com/HKcode22/ReplitTranvr/actions/runs/50628197683). No real supported schedule inference readback or customer model promotion is claimed.

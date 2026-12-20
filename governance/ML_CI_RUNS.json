@@ -574,6 +574,26 @@
       "how": "Exact pilot head GitHub Actions; jobs inspected",
       "why": "Historical research and engineering only; no live readiness or promotion",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50628197690,
+      "sha": "118ee5bad35237ceaf55bbc1a339f8066eabddbe",
+      "conclusion": "success",
+      "stage": "frozen_shrinkage_replay_offline",
+      "what": "Frozen calibration replay offline tests passed",
+      "how": "Exact pilot head GitHub Actions conclusion",
+      "why": "Software regression only, not prospective validation or new empirical improvement",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50628197683,
+      "sha": "118ee5bad35237ceaf55bbc1a339f8066eabddbe",
+      "conclusion": "success",
+      "stage": "frozen_shrinkage_replay_evidence",
+      "what": "Immutable ML evidence trace passed",
+      "how": "Exact pilot head GitHub Actions conclusion",
+      "why": "Software regression only, not prospective validation or new empirical improvement",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }

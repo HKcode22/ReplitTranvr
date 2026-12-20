@@ -1,6 +1,6 @@
 import unittest
 from datetime import datetime,timezone
-from metar_history_study import parse_observations,select_observation,recent_trends
+from metar_history_study import parse_observations,select_observation,recent_trends,proxy_cutoff
 HEADER=b'station,valid,tmpf,dwpf,sknt,vsby,gust\n'
 class MetarTests(unittest.TestCase):
     def test_pre_cutoff_only_and_missing_not_zero(self):
@@ -31,4 +31,13 @@ class MetarTests(unittest.TestCase):
         d=HEADER+b'STL,2026-04-01 15:30,40,30,10,8,M\nSTL,2026-04-01 16:00,80,60,99,2,30\nSTL,2026-04-01 16:00,81,60,99,2,30\n'
         idx,_=parse_observations(d,'STL')
         self.assertIsNone(recent_trends(idx,datetime(2026,4,1,23,tzinfo=timezone.utc)))
+    def test_four_distinct_horizon_cutoffs_and_later_observation_exclusion(self):
+        d=HEADER+b'STL,2026-03-31 22:00,10,5,1,8,M\nSTL,2026-04-01 16:00,40,30,2,8,M\nSTL,2026-04-01 20:00,50,30,3,8,M\nSTL,2026-04-01 21:00,60,30,4,8,M\nSTL,2026-04-01 21:01,90,60,99,2,30\n'
+        idx,_=parse_observations(d,'STL')
+        scheduled=datetime(2026,4,1,23,tzinfo=timezone.utc)
+        self.assertEqual([select_observation(idx,scheduled,h)[0]['sknt'] for h in (1440,360,120,90)],[1,2,3,4])
+        for h in (1440,360,120,90):
+            self.assertLessEqual(recent_trends(idx,scheduled,h)['max_wind'],4)
+        with self.assertRaises(ValueError):proxy_cutoff(scheduled,105)
+        with self.assertRaises(ValueError):proxy_cutoff(datetime(2026,4,1,23),90)
 if __name__=='__main__':unittest.main()
