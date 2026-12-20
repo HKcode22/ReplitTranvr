@@ -131,7 +131,7 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
  }
  let notFuture=[...futureCaptureKeys].filter(key=>!last.has(key)).length,
   unknownAirport=0,reviewed=0,taf=0,metar=0;
- const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_90:0,NO_WINDOW:0};
+ const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_2:0,T_MINUS_90:0,NO_WINDOW:0};
  for(const record of last.values()){
   const capture=new Date(record.observedAtUtc).getTime();
   const departure=new Date(record.flight.scheduledDepartureUtc).getTime();

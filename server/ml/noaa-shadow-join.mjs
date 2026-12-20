@@ -8,7 +8,8 @@ export const WEATHER_JOIN_SCHEMA='travnr-pilot-shadow-noaa-time-window-v1';
 const SHA=/^[0-9a-f]{64}$/;
 const AIRPORTS=Object.freeze({STL:'KSTL',BOS:'KBOS'});
 const WINDOWS=Object.freeze([
- ['T_MINUS_24',24*3600000],['T_MINUS_6',6*3600000],['T_MINUS_90',90*60000]
+ ['T_MINUS_24',24*3600000],['T_MINUS_6',6*3600000],
+ ['T_MINUS_2',2*3600000],['T_MINUS_90',90*60000]
 ]);
 function instant(value){
  if(typeof value!=='string'||!/^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.\d{1,3})?Z$/.test(value))

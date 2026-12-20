@@ -23,6 +23,7 @@ test('T-24 and T-90 windows are independent candidate windows, not final model l
  const flight=input('2026-12-21T06:00:00Z');
  assert.deepEqual(prospectiveObservation(flight,new Date('2026-12-20T06:00:00Z')).horizonWindowCandidates,['T_MINUS_24']);
  assert.deepEqual(prospectiveObservation(flight,new Date('2026-12-21T04:30:00Z')).horizonWindowCandidates,['T_MINUS_90']);
+ assert.deepEqual(prospectiveObservation(flight,new Date('2026-12-21T04:00:00Z')).horizonWindowCandidates,['T_MINUS_2']);
  assert.deepEqual(prospectiveObservation(flight,new Date('2026-12-20T12:00:00Z')).horizonWindowCandidates,[]);
 });
 test('reject PII, booking locators, false source receipt, bad dates and post-departure capture',()=>{
@@ -86,4 +87,18 @@ test('wrong envelope schema and a preexisting permissive journal fail closed',()
   appendProspectiveObservation(good,{file});
   assert.equal(readFileSync(file,'utf8').trim().split('\n').length,2);
  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test('two-hour as-captured window obeys 120m +/-15m and never asserts a source-issued forecast',()=>{
+ const flight=input('2026-12-20T06:00:00Z');
+ const at=minutes=>new Date(Date.parse('2026-12-20T06:00:00Z')-minutes*60000);
+ for(const minutes of [105,120,135]){
+  const r=prospectiveObservation(flight,at(minutes));
+  assert.deepEqual(r.horizonWindowCandidates,['T_MINUS_2']);
+  assert.equal(r.qualifiedTMinusForecast,false);
+  assert.equal(r.sourceIssueProven,false);
+  assert.equal(r.sourceReceiptProven,false);
+ }
+ for(const minutes of [104.9,135.1])
+  assert.deepEqual(prospectiveObservation(flight,at(minutes)).horizonWindowCandidates,[]);
 });

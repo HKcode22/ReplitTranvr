@@ -43,14 +43,16 @@ function fixture({unbounded=false}={}){
   ]};
  return {manifest,bodies};
 }
-test('strict six-synthetic-horizon census retains full denominator and no real flight',()=>{
+test('strict eight-synthetic-horizon census retains full denominator and no real flight',()=>{
  const f=fixture(),r=censusNoaaTafHorizons(f.manifest,f.bodies,now);
- assert.equal(r.total.syntheticProbes,6);
- assert.equal(r.total.wholeProductTimeCandidates,3);
- assert.equal(r.total.boundedDecodedSegments,3);
- assert.equal(r.total.tafSegmentAbstentions,3);
- assert.equal(r.total.metarTimeCandidates,3);
+ assert.equal(r.total.syntheticProbes,8);
+ assert.equal(r.total.wholeProductTimeCandidates,4);
+ assert.equal(r.total.boundedDecodedSegments,4);
+ assert.equal(r.total.tafSegmentAbstentions,4);
+ assert.equal(r.total.metarTimeCandidates,4);
  assert.equal(r.byHorizon.T_MINUS_6.syntheticProbes,2);
+ assert.equal(r.byHorizon.T_MINUS_2.syntheticProbes,2);
+ assert.equal(r.byHorizon.T_MINUS_2.boundedDecodedSegments,1);
  assert.equal(r.byHorizon.T_MINUS_24.boundedDecodedSegments,1);
  assert.equal(r.probes.filter(x=>x.stationIcao==='KBOS'&&x.boundedDecodedSegment).length,0);
  assert.equal(r.actualFlights,0);assert.equal(r.actualPredictionLabels,0);
@@ -59,9 +61,9 @@ test('strict six-synthetic-horizon census retains full denominator and no real f
 test('missing forecast segment yields explicit abstentions without losing NOAA source receipt evidence',()=>{
  const f=fixture({unbounded:true});
  const r=censusNoaaTafHorizons(f.manifest,f.bodies,now);
- assert.equal(r.total.wholeProductTimeCandidates,3);
+ assert.equal(r.total.wholeProductTimeCandidates,4);
  assert.equal(r.total.boundedDecodedSegments,0);
- assert.equal(r.total.tafSegmentAbstentions,6);
+ assert.equal(r.total.tafSegmentAbstentions,8);
  assert.equal(r.status,'REAL_SOURCE_RESEARCH_ONLY_FICTIONAL_SCHEDULES_NO_ML');
 });
 test('tampered original bytes and invalid decision clock cannot create coverage',()=>{

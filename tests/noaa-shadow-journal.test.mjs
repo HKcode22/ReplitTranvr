@@ -149,3 +149,15 @@ test('bounded TAF decoding is bound to original HTTP body and existing temporal 
  f.manifest.products[0].durableReadbackUtc='2026-12-20T00:00:01Z';
  assert.equal(reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now).values,null);
 });
+
+test('private two-hour manual NOAA review does not turn stale METAR into a forecast',()=>{
+ const f=fixtures();
+ const record=manual('2026-12-20T03:59:50Z','MANUAL_OPERATOR_ENTRY','2026-12-20T06:00:00Z');
+ const r=auditNoaaManualJournal([record],f.manifest,f.bodies,new Date('2026-12-20T04:00:00Z'));
+ assert.equal(r.currentWindowScheduleKeys.T_MINUS_2,1);
+ assert.equal(r.currentWindowScheduleKeys.T_MINUS_6,0);
+ assert.equal(r.tafWholeProductTimeCandidates,1);
+ assert.equal(r.metarObservedTimeCandidates,0);
+ assert.equal(r.qualifiedDynamicModelFeatures,0);
+ assert.equal(r.modelScoringPerformed,false);
+});

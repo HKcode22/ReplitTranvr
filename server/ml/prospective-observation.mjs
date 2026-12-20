@@ -7,7 +7,8 @@ import {constants} from 'node:fs';
 const UTC=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const IATA=/^[A-Z]{3}$/;
 const WINDOWS=Object.freeze([{name:'T_MINUS_24',ms:24*3600_000},
- {name:'T_MINUS_6',ms:6*3600_000},{name:'T_MINUS_90',ms:90*60_000}]);
+ {name:'T_MINUS_6',ms:6*3600_000},
+ {name:'T_MINUS_2',ms:2*3600_000},{name:'T_MINUS_90',ms:90*60_000}]);
 function exactKeys(obj,allowed,name){
  if(!obj||typeof obj!=='object'||Array.isArray(obj)||
     Object.keys(obj).some(key=>!allowed.includes(key)))

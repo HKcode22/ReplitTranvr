@@ -45,7 +45,7 @@ test('deduplicated manual horizon coverage does not count repeated captures or s
  assert.equal(report.duplicateExact,1);
  assert.equal(report.uniqueManualScheduleKeys,2);
  assert.deepEqual(report.manualCandidateScheduleKeys,
-  {T_MINUS_24:1,T_MINUS_6:1,T_MINUS_90:0});
+  {T_MINUS_24:1,T_MINUS_6:1,T_MINUS_2:0,T_MINUS_90:0});
  assert.equal(report.horizonCandidateCounts.T_MINUS_6,4);
  assert.equal(report.qualifiedTMinusObservations,0);
  assert.equal(report.independentlyVerifiedSourceReceipts,0);
@@ -125,4 +125,21 @@ test('equivalent UTC fractional spellings do not inflate schedule identity',()=>
  assert.equal(r.duplicateExact,1);
  assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,1);
  assert.equal(r.qualifiedTMinusObservations,0);
+});
+
+test('all four manual T24/T6/T2/T90 clock candidates use one flight schedule key without live qualification',()=>{
+ const flight={...sample().flight};
+ const at=t=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight},new Date(t));
+ const r=auditProspectiveObservations([at('2026-12-19T06:00:00Z'),
+  at('2026-12-20T00:00:00Z'),at('2026-12-20T04:00:00Z'),
+  at('2026-12-20T04:30:00Z'),at('2026-12-20T04:00:00Z')]);
+ assert.equal(r.uniqueManualScheduleKeys,1);
+ assert.equal(r.duplicateExact,1);
+ assert.equal(r.horizonCandidateCounts.T_MINUS_2,2);
+ assert.equal(r.manualCandidateScheduleKeys.T_MINUS_2,1);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithAllFour,1);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithT6AndT2,1);
+ assert.equal(r.qualifiedTMinusObservations,0);
+ assert.equal(r.customerReady,false);
 });

@@ -11,9 +11,9 @@ export function scheduleKey(f){
 }
 export function auditProspectiveObservations(records){
  if(!Array.isArray(records)||records.length>10000)throw Error('Bounded journal array required');
- const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_90:0,NO_WINDOW:0},sources={SYNTHETIC_EXAMPLE:0,MANUAL_OPERATOR_ENTRY:0};
+ const counts={T_MINUS_24:0,T_MINUS_6:0,T_MINUS_2:0,T_MINUS_90:0,NO_WINDOW:0},sources={SYNTHETIC_EXAMPLE:0,MANUAL_OPERATOR_ENTRY:0};
  const errors=[],seen=new Set(),uniqueManualSchedules=new Set();
- const manualWindowSchedules={T_MINUS_24:new Set(),T_MINUS_6:new Set(),T_MINUS_90:new Set()};
+ const manualWindowSchedules={T_MINUS_24:new Set(),T_MINUS_6:new Set(),T_MINUS_2:new Set(),T_MINUS_90:new Set()};
  // A schedule key includes scheduledDepartureUtc. An amended schedule becomes
  // a different key; do not claim that two versions prove the SAME flight watch.
  const manualWindowsBySchedule=new Map();
@@ -47,8 +47,11 @@ export function auditProspectiveObservations(records){
    scheduleKeysOutsideAllWindows:withAll.filter(set=>set.size===0).length,
    scheduleKeysWithT24AndT6:combination('T_MINUS_24','T_MINUS_6'),
    scheduleKeysWithT6AndT90:combination('T_MINUS_6','T_MINUS_90'),
+   scheduleKeysWithT6AndT2:combination('T_MINUS_6','T_MINUS_2'),
+   scheduleKeysWithT2AndT90:combination('T_MINUS_2','T_MINUS_90'),
    scheduleKeysWithT24AndT90:combination('T_MINUS_24','T_MINUS_90'),
    scheduleKeysWithAllThree:combination('T_MINUS_24','T_MINUS_6','T_MINUS_90'),
+   scheduleKeysWithAllFour:combination('T_MINUS_24','T_MINUS_6','T_MINUS_2','T_MINUS_90'),
    interpretation:'MANUAL_SCHEDULE_KEY_CAPTURE_DENSITY_ONLY_NOT_SOURCE_VERIFIED',
    actualQualifiedPredictionCount:0,
    proofOfUnchangedAirlineScheduleVersion:false,

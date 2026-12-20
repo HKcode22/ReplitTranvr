@@ -129,3 +129,18 @@ test('unresolved source clock at selected station cannot establish latest produc
  assert.equal(r.latestStationRowSelection.taf,'UNRESOLVED_STATION_ROW_CLOCK');
  assert.equal(r.tafWholeProductValidityCandidates,0);
 });
+
+test('T minus two hours checks existing NOAA receipt at actual decision time, not a claimed live prediction',()=>{
+ const decision=new Date('2026-12-20T04:00:00.000Z');
+ const obs=prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'SYNTHETIC_EXAMPLE',flight:{operatingCarrier:'ZZ',flightNumber:'9999',
+  origin:'STL',dest:'BOS',scheduledDepartureUtc:'2026-12-20T06:00:00.000Z'}},
+  new Date('2026-12-20T03:59:50.000Z'));
+ const r=reviewNoaaForSchedule(obs,source(),decision);
+ assert.deepEqual(r.horizonWindowCandidates,['T_MINUS_2']);
+ assert.equal(r.tafWholeProductValidityCandidates,1);
+ assert.equal(r.metarFreshObservationTimeCandidates,0);
+ assert.equal(r.qualifiedModelFeatureCount,0);
+ assert.equal(r.genuineFlightTMinusQualified,false);
+ assert.equal(r.customerReady,false);
+});

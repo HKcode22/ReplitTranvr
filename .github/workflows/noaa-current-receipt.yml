@@ -40,7 +40,7 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
           python scripts/noaa_shadow_snapshot.py --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
           python scripts/noaa_shadow_snapshot.py --verify-only --out pilot-artifacts/noaa/prospective-originals.json --originals-dir pilot-artifacts/noaa/originals
-      - name: Measure six fixed fictional horizons against the same genuine original NOAA bodies
+      - name: Measure eight fixed fictional horizons including two hours against the same genuine original NOAA bodies
         run: node scripts/noaa-horizon-census.mjs pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals pilot-artifacts/noaa/synthetic-horizon-census.json
       - name: Demonstrate live NOAA clock metadata with a purely fictional T-6 schedule
         run: |

@@ -1,4 +1,4 @@
-// A fixed-denominator, fictional six-probe census of real bounded NOAA
+// A fixed-denominator, fictional eight-probe census of real bounded NOAA
 // original-source research. Source identity/receipt are checked by the shared
 // journal audit; this does not establish a forecast for a genuine flight.
 import {readFileSync,writeFileSync} from 'node:fs';
@@ -10,7 +10,7 @@ import {verifyNoaaOriginalBodies,reviewVerifiedTafSegment} from './review-noaa-s
 
 const HORIZONS=Object.freeze([
  {name:'T_MINUS_24',minutes:1440},{name:'T_MINUS_6',minutes:360},
- {name:'T_MINUS_90',minutes:90}
+ {name:'T_MINUS_2',minutes:120},{name:'T_MINUS_90',minutes:90}
 ]);
 const STATIONS=Object.freeze([{origin:'STL',dest:'BOS',station:'KSTL'},
  {origin:'BOS',dest:'STL',station:'KBOS'}]);
@@ -51,7 +51,7 @@ export function censusNoaaTafHorizons(manifest,bodies,at=new Date()){
   boundedDecodedSegments:0,tafSegmentAbstentions:0,metarTimeCandidates:0};
  for(const group of Object.values(byHorizon))for(const k of Object.keys(total).filter(x=>x!=='syntheticProbes'))
   total[k]+=group[k];
- return {schema:'travnr-pilot-public-noaa-six-synthetic-horizon-census-v1',
+ return {schema:'travnr-pilot-public-noaa-eight-synthetic-horizon-census-v2',
   status:'REAL_SOURCE_RESEARCH_ONLY_FICTIONAL_SCHEDULES_NO_ML',
   decisionUtc:at.toISOString(),source,
   sourceBodySha256:manifest.products.filter(p=>p.status==='ORIGINAL_FETCHED_RESEARCH_ONLY')
@@ -60,7 +60,7 @@ export function censusNoaaTafHorizons(manifest,bodies,at=new Date()){
   actualFlights:0,actualAirlineScheduleReceipts:0,actualPredictionLabels:0,
   qualifiedModelFeatures:0,modelInferencePerformed:false,
   independentCommercialRightsVerified:false,customerReady:false,
-  note:'Exactly two fixed public-source stations times three hypothetical predeparture horizons. No real flight, airline schedule, passenger, outcome, licensed provider approval or material-risk estimate. The decoded segment is an as-received *research feasibility* result, not a deployable forecast feature.'};
+  note:'Exactly two fixed public-source stations times four hypothetical predeparture horizons including T-minus 120 minutes. No real flight, airline schedule, passenger, outcome, licensed provider approval or material-risk estimate. The decoded segment is an as-received *research feasibility* result, not a deployable forecast feature.'};
 }
 function main(){
  const args=process.argv.slice(2);
@@ -76,7 +76,7 @@ function main(){
  }
  const result=censusNoaaTafHorizons(manifest,bodies);
  writeFileSync(outFile,JSON.stringify(result,null,2)+'\n',{flag:'wx',mode:0o600});
- console.log('REAL_NOAA_SIX_HORIZON_CENSUS '+JSON.stringify({
+ console.log('REAL_NOAA_EIGHT_HORIZON_CENSUS '+JSON.stringify({
   decisionUtc:result.decisionUtc,total:result.total,byHorizon:result.byHorizon,
   status:result.status,customerReady:result.customerReady}));
 }
