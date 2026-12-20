@@ -87,58 +87,80 @@ export function createReviewedNoaaMetarSupplementalReader({readReviewedMetar}){
 // independently authenticated NOAA sources. One optional peer failure must
 // not lose a valid counterpart. Only a bounded count, never source material,
 // is returned as diagnostic metadata for the existing PRE worker receipt.
+// A bounded sub-reader reuses the PRE owner's existing read-until instant.
+// Do not let a stalled origin/destination METAR/TAF query discard a sibling's
+// already-reviewed as-of field. A timeout cancels only that read-only child;
+// no source request, authority, replay or additional worker is created.
+async function readNoaaPeerWithinExistingWindow(read,args){
+ const deadline=Object.getOwnPropertyDescriptor(args,"readUntilMs");
+ if(deadline===undefined)return read(args);
+ need(deadline.enumerable===true&&Object.hasOwn(deadline,"value")&&
+  Number.isSafeInteger(deadline.value),"COMBINED_READER_DEADLINE");
+ const budget=deadline.value-Date.now()-125;
+ if(budget<=0)throw Error("UV022_NOAA_PEER_DEADLINE");
+ const child=new AbortController(),parent=args.signal;
+ let timeout,stop;
+ const cancelled=new Promise((_,reject)=>{
+  stop=()=>{child.abort();reject(Error("UV022_NOAA_PEER_DEADLINE"))};
+  parent.addEventListener("abort",stop,{once:true});
+  timeout=setTimeout(stop,Math.min(budget,2147483647));
+  if(parent.aborted)stop();
+ });
+ try{
+  const observed=Promise.resolve().then(()=>child.signal.aborted?
+   Promise.reject(Error("UV022_NOAA_PEER_DEADLINE")):
+   read({...args,signal:child.signal}));
+  return await Promise.race([observed,cancelled]);
+ }finally{clearTimeout(timeout);parent.removeEventListener("abort",stop)}
+}
 export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,readReviewedTaf,readReviewedDestinationTaf}={}){
  need((readReviewedMetar===undefined||typeof readReviewedMetar==="function")&&
   (readReviewedTaf===undefined||typeof readReviewedTaf==="function")&&
   (readReviewedDestinationTaf===undefined||typeof readReviewedDestinationTaf==="function")&&
   (readReviewedMetar!==undefined||readReviewedTaf!==undefined||readReviewedDestinationTaf!==undefined),"COMBINED_READER_CONFIG");
- // A single-station acquisition has its own independently reviewed
- // original. Keep origin and destination TAF separate when configured,
- // without creating another source family, worker or signed schema.
  const tafReaders=[
   ...(readReviewedTaf?[{read:createReviewedNoaaTafSupplementalReader({readReviewedTaf}),field:readReviewedDestinationTaf?"origin_taf_flight_category":null}]:[]),
   ...(readReviewedDestinationTaf?[{read:createReviewedNoaaTafSupplementalReader({readReviewedTaf:readReviewedDestinationTaf}),field:"destination_taf_flight_category"}]:[])
  ];
  const readTaf=async args=>{
-  const results=await Promise.allSettled(tafReaders.map(({read,field})=>read(field?{...args,fieldNames:args.fieldNames.filter(f=>f===field)}:args)));
+  const applicable=tafReaders.filter(({field})=>!field||args.fieldNames.includes(field));
+  const results=await Promise.allSettled(applicable.map(({read,field})=>
+   readNoaaPeerWithinExistingWindow(read,field?
+    {...args,fieldNames:args.fieldNames.filter(f=>f===field)}:args)));
   const out=[];let failed=false;
-  for(const x of results){if(x.status==="fulfilled")out.push(...x.value);else failed=true}
-  // Legacy single reader retains its existing failure contract.
-  if(failed&&tafReaders.length===1)throw Error("UV022_TAF_READER_UNAVAILABLE");
+  for(const result of results){if(result.status==="fulfilled")out.push(...result.value);else failed=true}
+  if(failed&&applicable.length===1)throw Error("UV022_TAF_READER_UNAVAILABLE");
   Object.defineProperty(out,"unavailableSources",{value:failed?1:0,enumerable:false});
   return out;
  };
  const readers=[
-  ...(readReviewedMetar?[createReviewedNoaaMetarSupplementalReader({readReviewedMetar})]:[]),
-  ...(tafReaders.length?[readTaf]:[])
+  ...(readReviewedMetar?[{read:createReviewedNoaaMetarSupplementalReader({readReviewedMetar}),
+   fields:["origin_metar_visibility_m","origin_metar_wind_kt"],bounded:true}]:[]),
+  ...(tafReaders.length?[{read:readTaf,
+   fields:["origin_taf_flight_category","destination_taf_flight_category"],bounded:false}]:[])
  ];
  return async args=>{
   need(Array.isArray(args?.fieldNames)&&typeof args.signal?.aborted==="boolean","COMBINED_READER_SCOPE");
-  // NOAA's independently reviewed METAR and TAF sources must not wait for
-  // each other near a signed PRE cutoff. Run only the already requested
-  // families under the existing owner signal, not another worker/GET.
   if(args.signal.aborted){
    const empty=[];
-   Object.defineProperty(empty,"unavailableSources",{
-    value:0,enumerable:false,writable:false,configurable:false
-   });
+   Object.defineProperty(empty,"unavailableSources",{value:0,enumerable:false,writable:false,configurable:false});
    return empty;
   }
-  const results=await Promise.allSettled(readers.map(async read=>{
-   const got=await read(args);
+  // Selection must originate with the immutable signed PRE feature roster.
+  // Do not call even a read-only sibling when no field from it was selected.
+  const selectedReaders=readers.filter(x=>x.fields.some(f=>args.fieldNames.includes(f)));
+  const results=await Promise.allSettled(selectedReaders.map(async({read,bounded})=>{
+   const got=await (bounded?readNoaaPeerWithinExistingWindow(read,args):read(args));
    need(Array.isArray(got)&&got.length<=16,"COMBINED_READER_RESULT");
-   // Authored NOAA adapters return exact compiled observations. Copy their
-   // ordinary array at resolution time, before slower sibling completion.
+   // Snapshot a completed sibling before awaiting the slower peer.
    const local=new Set(),copied=[];
    for(const v of got){
-    need(v&&typeof v.field==="string"&&!local.has(v.field),
-     "COMBINED_READER_DUPLICATE");
+    need(v&&typeof v.field==="string"&&!local.has(v.field),"COMBINED_READER_DUPLICATE");
     local.add(v.field);copied.push(v);
    }
    return {copied,failed:got.unavailableSources===1};
   }));
-  const values=[],selected=new Set();
-  let unavailableSources=0;
+  const values=[],selected=new Set();let unavailableSources=0;
   for(const result of results){
    if(result.status!=="fulfilled"){unavailableSources++;continue}
    const {copied:got,failed}=result.value;
@@ -146,7 +168,7 @@ export function createReviewedNoaaWeatherSupplementalReader({readReviewedMetar,r
    if(got.some(v=>selected.has(v.field))){if(!failed)unavailableSources++;continue}
    for(const v of got){values.push(v);selected.add(v.field)}
   }
-  Object.defineProperty(values,"unavailableSources",{value:unavailableSources,
+  Object.defineProperty(values,"unavailableSources",{value:Math.min(unavailableSources,2),
    enumerable:false,writable:false,configurable:false});
   return values;
  };

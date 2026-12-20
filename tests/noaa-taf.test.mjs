@@ -2,6 +2,7 @@ import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {compileReviewedDurableNoaaTaf,createReviewedNoaaTafSupplementalReader,acquireReviewedNoaaTafOriginalOnce} from "../server/collection/noaa-taf.mjs";
+import {createReviewedNoaaWeatherSupplementalReader} from "../server/collection/noaa-metar.mjs";
 import {selectBoundPreFeatures} from "../server/collection/pre.mjs";
 const H=s=>createHash("sha256").update(s).digest("hex");
 const iso=x=>new Date(x).toISOString(),issue="2026-12-17T05:30:00.000Z",
@@ -292,4 +293,24 @@ test("F026/S014: TAF parses the reviewed bytes even when a caller overrides Buff
  const input=fixture(),expected=compileReviewedDurableNoaaTaf(input);
  input.responseBytes.toString=()=>JSON.stringify([taf("WSSS","6+","SCT",5000)]);
  assert.deepEqual(compileReviewedDurableNoaaTaf(input),expected);
+});
+
+test("I399/T396: independently reviewed origin TAF survives stalled destination TAF within one PRE deadline",async()=>{
+ const src=fixture(),claim={flightInstanceId:src.memberKey,selectedNativeTUtc:native,
+  manifestSha256:H("manifest"),rightsSha256:H("rights")},permit={airportIcao:"WSSS"};
+ const parent=new AbortController();let destinationSignal,originReads=0,destinationReads=0;
+ const reader=createReviewedNoaaWeatherSupplementalReader({
+  readReviewedTaf:async()=>{originReads++;return {...src,independentlyAuthenticated:true,
+   reviewedStationIcao:"WSSS",manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}},
+  readReviewedDestinationTaf:async({signal})=>{destinationSignal=signal;destinationReads++;
+   return new Promise((_,reject)=>signal.addEventListener("abort",
+    ()=>reject(Error("destination held")),{once:true}))}
+ });
+ const rows=await reader({claim,permit,
+  fieldNames:["origin_taf_flight_category","destination_taf_flight_category"],
+  signal:parent.signal,readUntilMs:Date.now()+340});
+ assert.deepEqual(rows.map(x=>x.field),["origin_taf_flight_category"]);
+ assert.equal(rows[0].value,"IFR");assert.equal(rows.unavailableSources,1);
+ assert.equal(originReads,1);assert.equal(destinationReads,1);
+ assert.equal(destinationSignal.aborted,true);assert.equal(parent.signal.aborted,false);
 });

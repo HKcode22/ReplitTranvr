@@ -291,6 +291,12 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
   }
   const selectedPeers=peers.filter(([name])=>
    requested.some(f=>reviewedFamilies[name].has(f)));
+  // The PRE owner's own deadline is projected into the NOAA child. This
+  // cannot extend the source cutoff or authorize a new retrieval. Preserve
+  // legacy direct readers that are not running under a bounded PRE wake.
+  const until=Object.getOwnPropertyDescriptor(args,"readUntilMs");
+  if(until)need(until.enumerable===true&&Object.hasOwn(until,"value")&&
+   Number.isSafeInteger(until.value),"COMPOSE_SCOPE");
   // The outer PRE owner bounds this read. Allow a small portion of that
   // existing budget to project completed peers before the outer timeout.
   // Each child can be stopped independently; a stalled weather read cannot
@@ -309,7 +315,7 @@ export function composeReviewedPreSupplementalReaders({readWeather,readAdsb,read
    });
    try{
     const result=Promise.resolve().then(()=>child.signal.aborted?null:
-     read(Object.freeze({...readArgs,signal:child.signal}))).then(snapshotRows);
+     read(Object.freeze({...readArgs,signal:child.signal,readUntilMs:until.value}))).then(snapshotRows);
     return await Promise.race([result,cancelled]);
    }finally{clearTimeout(timer);parent.removeEventListener("abort",stop);}
   };

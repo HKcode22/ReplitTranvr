@@ -1418,3 +1418,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W198/H198
 **W198 — REPRODUCED IN SOURCE CONTROL-FLOW REVIEW:** after an observed HTTP 200, a malformed original or unavailable post-COMMIT independent readback returned a NO_REPLAY outcome without retaining the HTTP200 status in the normalized receipt. This omitted known responses from the operational acquisition denominator. **H198:** carry transport evidence into every 200 terminal outcome, then count it independently of committed custody, PRE, POST, Packet B or labels. No historical or live incident asserted.
+
+### December 19 Pacific — W199/H199
+**W199 — CONTROL-FLOW GAP:** optional NOAA METAR and TAF can start concurrently, but a never-resolving sibling inside the combined weather reader leaves all completed NOAA observations behind the single outer cutoff timeout. Origin/destination TAF behave similarly. **H199:** thread the existing PRE read-until bound into independent NOAA sub-reads; cancel only their local read-only signals early enough to return sound sibling fields before the outer boundary. No historical incident, new authorization, network provider or scientific acceptance claimed.

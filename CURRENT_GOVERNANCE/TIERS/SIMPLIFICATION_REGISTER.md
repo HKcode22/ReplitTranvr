@@ -1287,3 +1287,6 @@ Reuse the existing receipt projector across one-wake and continuous workers, rat
 
 I396/T393 W197/H197 reuse existing PRE read deadline for independent source peers.
 I397/T394 W196/H196 use existing workflow-presence convention for source-only tests.
+
+### December 19 Pacific — S042 (I399/T396)
+Reuse the one existing PRE optional-read deadline and existing AbortSignal; no new scheduler, worker, provider, queue, database, role, signer, or source rights. Move only bounded timeout cancellation into the already configured NOAA sibling readers to avoid losing independently successful as-of evidence.

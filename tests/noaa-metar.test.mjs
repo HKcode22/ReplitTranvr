@@ -359,3 +359,24 @@ test("F026/S014: METAR parses the reviewed bytes even when a caller overrides Bu
  input.responseBytes.toString=()=>JSON.stringify([row({wspd:99})]);
  assert.deepEqual(compileReviewedDurableNoaaMetar(input),expected);
 });
+
+test("I399/T396: a timed-out TAF read cannot erase independently authenticated METAR PRE fields",async()=>{
+ const {composeReviewedPreSupplementalReaders}=await import("../server/collection/adsb-pre.mjs");
+ const r=receipt(),claim={flightInstanceId:r.memberKey,selectedNativeTUtc:native,
+  manifestSha256:h("manifest"),rightsSha256:h("rights")},permit={airportIcao:"WSSS"};
+ const controller=new AbortController();let blockedSignal,metarReads=0,tafReads=0;
+ const weather=createReviewedNoaaWeatherSupplementalReader({
+  readReviewedMetar:async()=>{metarReads++;return {...r,independentlyAuthenticated:true,
+   manifestSha256:claim.manifestSha256,rightsSha256:claim.rightsSha256}},
+  readReviewedTaf:async({signal})=>{tafReads++;blockedSignal=signal;return new Promise((_,reject)=>
+   signal.addEventListener("abort",()=>reject(Error("source stopped")),{once:true}))}
+ });
+ const read=composeReviewedPreSupplementalReaders({readWeather:weather});
+ const result=await read({claim,permit,fieldNames:["origin_metar_wind_kt","origin_taf_flight_category"],
+  signal:controller.signal,readUntilMs:Date.now()+350});
+ assert.deepEqual(result.map(x=>x.field),["origin_metar_wind_kt"]);
+ assert.equal(result[0].value,12);
+ assert.equal(result.unavailableSources,1);
+ assert.equal(metarReads,1);assert.equal(tafReads,1);
+ assert.equal(blockedSignal.aborted,true);assert.equal(controller.signal.aborted,false);
+});

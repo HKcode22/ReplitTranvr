@@ -1364,3 +1364,6 @@ Retain completed independent supplemental families when a peer stalls; exercise 
 
 ### December 19 Pacific — I398/T395
 Source observation versus original-custody denominator, using existing one-use adapters and redacted worker receipt. The preceding 8cdef9070fa8ea7cf83cf1633a1b28b1783c1288 passed all four exact-head CI jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50566644225 . New head requires its own CI; no paid or protected commissioning change.
+
+### December 19 Pacific — I399/T396
+Preserve already-authenticated NOAA METAR/TAF source field proofs when an independent NOAA sibling misses the existing PRE optional-read deadline. Provenance/rights/issue clocks and no-replay unchanged. Predecessor [CI #50568885511](https://github.com/HKcode22/ReplitTranvr/actions/runs/50568885511) passed four jobs at d95392f18eff514d8683cfdc2253b1205d2b820e; successor requires exact-head CI.

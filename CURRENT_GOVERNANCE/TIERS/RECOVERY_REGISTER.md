@@ -2586,3 +2586,6 @@ Bound independent optional PRE source-family reads within the existing owner rea
 
 ### December 19 Pacific — I398/T395, C001/C008: separate actual HTTP 200 response from SOURCE custody
 The one-use SOURCE adapter retains observed HTTP200 evidence on every transport-success path, including malformed original and unknown restricted readback. The shared worker counts bounded HTTP200 observations, separately from acknowledged non-200 responses, verified original receipts and PRE. The count is redacted and read-only: it never admits a request or asserts a scientific outcome. T395 covers 200, 204, uncertain custody and no replay. Exact-head CI required.
+
+### December 19 Pacific — I399/T396: independent optional NOAA peer deadline (C008)
+The existing optional PRE outer reader deadline is now passed to NOAA and independently bounds METAR, origin TAF and destination TAF temporary read-only callbacks. An unavailable or stalled sibling stays explicit missingness without suppressing already reviewed as-of fields. The native signed cutoff, source rights, no-replay, original custody and independent T6 admission remain unchanged. T396 exercises stalled TAF versus actual METAR and stalled destination TAF versus actual origin TAF. Exact-head CI required.
