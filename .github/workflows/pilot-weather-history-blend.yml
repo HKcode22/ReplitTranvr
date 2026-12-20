@@ -1,0 +1,57 @@
+name: Pilot — frozen historical-weather calibration-only blend
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-weather-history-blend.yml'
+      - 'scripts/calibration_blend.py'
+      - 'scripts/test_calibration_blend.py'
+      - 'scripts/blend_weather_history.py'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  blend:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Protect source and feature identities, test calibration grid
+        run: |
+          git diff --quiet 13c507a29cf771599fbbacbf8669e294dec56df4 HEAD -- server/ml/model.mjs server/ml/family-training.mjs server/ml/schedule-tokens.mjs scripts/export-weather-study.mjs scripts/export-weather-reference.mjs scripts/compare_history_weather.py
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_calibration_blend.py -v
+          python -m py_compile scripts/blend_weather_history.py
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50575579019
+          name: travnr-pilot-history-weather-factorial
+          path: frozen-factorial
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Acquire only predeclared public BTS source months
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+      - name: Rebuild source-matched reference and weather cohort
+        run: |
+          node --max-old-space-size=4096 scripts/export-weather-reference.mjs frozen-reference pilot-data
+          node --max-old-space-size=4096 scripts/export-weather-study.mjs frozen-weather pilot-data seasonal_trends
+      - name: Check source and model SHA; Jan-Feb fit only; March and Apr-Jun diagnostics
+        run: python scripts/blend_weather_history.py frozen-weather frozen-reference frozen-factorial blend-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-frozen-weather-history-blend
+          path: blend-results/report.json
+          retention-days: 30
+          if-no-files-found: error
