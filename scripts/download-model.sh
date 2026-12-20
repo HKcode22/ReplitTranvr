@@ -17,7 +17,7 @@ if [ "$STATE" != "success" ]; then
 fi
 OUT="pilot-artifacts/runs/$RUN_ID"
 # Only install a known, registered research artifact. Verify actual bytes before moving.
-if [ -e "$OUT" ]; then
+if [ -e "$OUT" ] || [ -L "$OUT" ]; then
   test -s "$OUT/model.json" && test -s "$OUT/manifest.json" || {
     echo "Existing incomplete directory preserved: $OUT" >&2; exit 1;
   }
@@ -36,8 +36,15 @@ else
     echo "Downloaded archive did not include model.json and manifest.json" >&2; exit 1;
   }
   node scripts/verify-model.mjs "$RUN_ID" "$TMP/model.json" "$TMP/manifest.json"
-  # Never overwrite a concurrent install. -T prevents nesting under an existing directory.
-  mv -T -n "$TMP" "$OUT"
+  # Retain verified stage before linking: interruption must not leave a dangling published link.
+  # A race or failure can leave an orphan stage; inspect before manual cleanup.
+  trap - EXIT
+  if node scripts/publish-artifact.mjs "$TMP" "$OUT"; then
+    :
+  else
+    code=$?
+    if [ "$code" -ne 3 ]; then exit "$code"; fi
+  fi
   node scripts/verify-model.mjs "$RUN_ID" "$OUT/model.json" "$OUT/manifest.json"
 fi
 echo "MODEL=$PWD/$OUT/model.json"
