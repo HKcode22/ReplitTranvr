@@ -206,17 +206,18 @@ test('family sampled identities do not change when outcomes are edited before sa
   assert.equal(b.audit.selectedBeforeReservoir,100);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
-test('family duplicate service conflicts quarantine cancellation/delay or predictor differences',async()=>{
+test('family sampled duplicate identities are quarantined regardless of outcome',async()=>{
  const d=mkdtempSync(join(tmpdir(),'pilot-family-dedupe-'));
  try{
   const csv=join(d,'bts.csv'),head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
   const row=(n,c,d15,delay)=>['2024-01-05','AA','STL','BOS','0615',c,d15,delay,n].join(',');
   writeFileSync(csv,[head,row(100,'1','',''),row(100,'0','1','60'),
-   row(100,'1','',''),row(101,'0','0','0'),row(101,'0','0','0')].join('\n')+'\n');
+   row(100,'1','',''),row(101,'0','0','0'),row(101,'0','0','0'),row(102,'0','0','0')].join('\n')+'\n');
   const x=await loadPublicCsv([csv],{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
   assert.equal(x.rows.length,1);
-  assert.equal(x.rows[0].identity.split('|')[2],'101');
-  assert.equal(x.audit.conflictingIdentities,1);
+  assert.equal(x.rows[0].identity.split('|')[2],'102');
+  assert.equal(x.audit.conflictingIdentities,null);
+    assert.equal(x.audit.quarantinedSampledDuplicateIdentities,2);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
 
@@ -252,14 +253,14 @@ test('manifest source checksum binds byte-identical parsed CSV including BOM and
   assert.equal(result.sources[0].rawRows,1);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
-test('sampled duplicate conflicts are quarantined for both selection modes',async()=>{
+test('composite-labelled sampled conflicts are quarantined',async()=>{
   const d=mkdtempSync(join(tmpdir(),'travnr-duplicate-conflict-'));
   try{
     const file=join(d,'bts.csv');
     const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline,Distance';
     const row=(n,distance,delay)=>['2024-01-05','AA','STL','BOS','0615','0','1',delay,n,distance].join(',');
     const records=[row(100,1000,30),row(100,1000,60),row(100,1000,30),row(101,1000,30),row(101,1250,30),row(102,1000,30),row(102,1000,30)];
-    for(const selectionMode of ['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES']){
+    for(const selectionMode of ['COMPOSITE_LABELED']){
       for(const order of [records,[...records].reverse()]){
         writeFileSync(file,[head,...order].join('\n')+'\n');
         const result=await loadPublicCsv([file],{sampleFraction:1,maxRows:100,selectionMode});
@@ -278,7 +279,7 @@ test('research schedule differences within the same baseline bin quarantine samp
     const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline,Distance';
     const row=(n,distance)=>['2024-01-05','AA','STL','BOS','0615','0','1','30',n,distance].join(',');
     const records=[row(103,1000),row(103,1010),row(104,1000),row(104,1000)];
-    for(const selectionMode of ['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES']){
+    for(const selectionMode of ['COMPOSITE_LABELED']){
       for(const order of [records,[...records].reverse()]){
         writeFileSync(file,[head,...order].join('\n')+'\n');
         const options={sampleFraction:1,maxRows:100,selectionMode};
@@ -314,5 +315,46 @@ test('source reader rejects coerced fractions and repeated source bytes',async()
       await assert.rejects(()=>loadPublicCsv(paths,{sampleFraction:1,maxRows:100}),/duplicate source bytes/i);
     const valid=await loadPublicCsv([a,distinct],{sampleFraction:1,maxRows:100});
     assert.equal(valid.rows.length,2);
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('schedule-only sampled duplicate quarantine is outcome-blind',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'pilot-blind-dedup-'));
+  try{
+    const file=join(d,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(n,c,flag,delay)=>['2024-01-05','AA','STL','BOS','0615',c,flag,delay,n].join(',');
+    const variants=[
+      [row(100,'0','0','0'),row(100,'0','0','0'),row(101,'0','0','0')],
+      [row(100,'1','',''),row(100,'0','1','60'),row(101,'1','','')]
+    ];
+    for(const records of variants){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const x=await loadPublicCsv([file],{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+        assert.deepEqual(x.rows.map(r=>r.identity.split('|')[2]),['101']);
+        assert.equal(x.audit.conflictingIdentities,null);
+        assert.equal(x.audit.quarantinedSampledDuplicateIdentities,1);
+        assert.equal(x.audit.fullPopulationDeduplicated,false);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('schedule-only quarantine sees sampled partial overlaps across distinct sources',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'pilot-partial-overlap-'));
+  try{
+    const a=join(d,'a.csv'),b=join(d,'b.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline';
+    const row=(n,c,flag,delay)=>['2024-04-05','AA','STL','BOS','0615',c,flag,delay,n].join(',');
+    writeFileSync(a,[head,row(100,'0','0','0'),row(101,'0','0','0')].join('\n')+'\n');
+    for(const outcome of [['0','0','0'],['1','',''],['','','']]){
+      writeFileSync(b,[head,row(100,...outcome),row(102,'0','0','0')].join('\n')+'\n');
+      for(const paths of [[a,b],[b,a]]){
+        const x=await loadPublicCsv(paths,{sampleFraction:1,maxRows:100,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES'});
+        assert.deepEqual(x.rows.map(r=>r.identity.split('|')[2]).sort(),['101','102']);
+        assert.equal(x.audit.quarantinedSampledDuplicateIdentities,1);
+        assert.equal(x.audit.conflictingIdentities,null);
+        assert.equal(x.audit.sourceOutcomeAudit,null);
+      }
+    }
   }finally{rmSync(d,{recursive:true,force:true});}
 });

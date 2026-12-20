@@ -313,16 +313,21 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
     if(quality.invalidSchedule+quality.malformedRows+quality.wrongSourceMonth+quality.missingFlightNumber+quality.unknownLabel+quality.eligible!==fileLines)throw Error('Source accounting mismatch '+path);
     manifests.push({filename:path,sha256:parsedSourceSha256,rawRows:fileLines,expectedMonth,quality,...(includeResearchFeatures?{columnProbeRows,columns:headers.map((name,i)=>({name,classification:classifySourceColumn(name),nonblankInPrefix:columnProbeRows?nonblank[i]:null}))}:{})});
   }
-  // Only sampled records are available here. Preserve the tombstone after any
-  // conflict so later duplicates cannot restore an ambiguous service.
-  // Compare every normalized field used by downstream targets or predictors,
-  // including optional research schedule fields (not merely the composite label).
-  const dedup=new Map();let conflictingIdentities=0;
+  // This is sampled-row only, not full-population deduplication. For the
+  // schedule-only cohort quarantine every repeated sampled identity without
+  // comparing outcomes: target differences must not decide cohort membership.
+  // Legacy composite-labelled mode retains its conflict-based policy.
+  // Tombstones prevent later records from restoring a quarantined identity.
+  const dedup=new Map();let conflictingIdentities=0,quarantinedSampledDuplicateIdentities=0;
   const signature=x=>JSON.stringify([x.tokens,x.label,x.cancelled,x.labelConflict,
     x.delay15,x.operatedDelayMinutes,x.extremeDelayMinutes,x.rich??null]);
   for(const row of rows){
     if(!dedup.has(row.identity)){dedup.set(row.identity,row);continue;}
     const prior=dedup.get(row.identity);
+    if(scheduleOnly){
+      if(prior!==null){dedup.set(row.identity,null);quarantinedSampledDuplicateIdentities++;}
+      continue;
+    }
     if(prior!==null&&signature(prior)!==signature(row)){
       dedup.set(row.identity,null);conflictingIdentities++;
     }
@@ -341,6 +346,9 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       outcomeSelectionPerformed:!scheduleOnly,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
       deduplicationScope:'SAMPLED_ROWS_ONLY',fullPopulationDeduplicated:false,
-      duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
+      duplicatedSampledIdentities:rows.length-dedup.size,
+      conflictingIdentities:scheduleOnly?null:conflictingIdentities,
+      quarantinedSampledDuplicateIdentities:scheduleOnly?quarantinedSampledDuplicateIdentities:null,
+      deduplicationPolicy:scheduleOnly?'QUARANTINE_REPEATED_IDENTITY_OUTCOME_BLIND':'QUARANTINE_CONFLICTING_NORMALIZED_FIELDS'},
     sources:manifests};
 }
