@@ -16,7 +16,18 @@ VARIANTS=('history','bank','network','holiday')
 def need(ok,why):
  if not ok:raise ValueError('FROZEN_RESEARCH_SCORE_REFUSED: '+why)
 def digest(path):
- with path.open('rb') as f:return hashlib.sha256(f.read()).hexdigest()
+ with path.open('rb') as f:
+  h=hashlib.sha256()
+  for chunk in iter(lambda:f.read(1048576),b''):h.update(chunk)
+ return h.hexdigest()
+def verify_local_artifact(path,expected_sha,kind):
+ need(isinstance(expected_sha,str) and len(expected_sha)==64 and
+  all(v in '0123456789abcdef' for v in expected_sha),
+  kind+' requires exact lowercase SHA-256')
+ need(isinstance(path,Path) and path.is_file() and not path.is_symlink(),
+  kind+' must be a local regular artifact')
+ need(digest(path)==expected_sha,kind+' immutable SHA mismatch')
+ return path
 def read_json(path):
  def reject_duplicates(pairs):
   d={}
@@ -25,13 +36,17 @@ def read_json(path):
    d[k]=v
   return d
  return json.loads(path.read_text(),object_pairs_hook=reject_duplicates)
+def read_verified_bundle(path,expected_sha):
+ verify_local_artifact(path,expected_sha,'feature bundle')
+ need(path.stat().st_size<=100_000_000,
+  'frozen bundle exceeds bounded research size')
+ obj=read_json(path)
+ need(isinstance(obj,dict) and obj.get('schema')==SCHEMA,
+  'unrecognized frozen source bundle schema')
+ return obj
 def score(bundle,model_file,expected_sha,schedule,variant):
  need(variant in VARIANTS,'unapproved model feature variant')
- need(isinstance(expected_sha,str) and len(expected_sha)==64 and
-  all(v in '0123456789abcdef' for v in expected_sha),'invalid expected model SHA')
- need(isinstance(model_file,Path) and model_file.is_file() and not model_file.is_symlink(),
-  'model file not local immutable research artifact')
- need(digest(model_file)==expected_sha,'immutable CBM SHA mismatch')
+ verify_local_artifact(model_file,expected_sha,'CatBoost model')
  need(isinstance(bundle,dict) and bundle.get('schema')==SCHEMA and
   bundle.get('head') in ('cancellation','material_60') and
   bundle.get('customerReady') is False and
@@ -68,14 +83,13 @@ def score(bundle,model_file,expected_sha,schedule,variant):
 def main():
  ap=argparse.ArgumentParser()
  ap.add_argument('--bundle',type=Path,required=True)
+ ap.add_argument('--bundle-sha256',required=True)
  ap.add_argument('--model',type=Path,required=True)
  ap.add_argument('--model-sha256',required=True)
  ap.add_argument('--variant',choices=VARIANTS,required=True)
  ap.add_argument('--anonymous-schedule',type=Path,required=True)
  args=ap.parse_args()
- need(args.bundle.is_file() and not args.bundle.is_symlink(),
-  'source bundle must be local regular file')
- b=read_json(args.bundle)
+ b=read_verified_bundle(args.bundle,args.bundle_sha256)
  # Refuse arbitrary passenger/customer/booking fields and unreviewed PNR.
  f=read_json(args.anonymous_schedule)
  print(json.dumps(score(b,args.model,args.model_sha256,f,args.variant),

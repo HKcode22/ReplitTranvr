@@ -18,8 +18,9 @@ on:
       - 'scripts/test_early_calibration_selection.py'
       - 'scripts/frozen_schedule_bundle.py'
       - 'scripts/test_frozen_schedule_bundle.py'
-      - 'scripts/score_frozen_research.py'
-      - 'scripts/test_score_frozen_research.py'
+      # The bounded offline research scorer has a separate fast Python CI.
+      # Re-running 25 BTS monthly official downloads on scorer-only edits
+      # wastes time and does not change the trained CatBoost study.
 permissions:
   contents: read
   actions: read

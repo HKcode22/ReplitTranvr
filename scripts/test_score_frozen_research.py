@@ -1,9 +1,9 @@
-import unittest,tempfile,hashlib
+import unittest,tempfile,hashlib,json
 from pathlib import Path
 import numpy as np
 from catboost import CatBoostClassifier
 from frozen_schedule_bundle import freeze_bundle,materialize
-from score_frozen_research import score
+from score_frozen_research import score,read_verified_bundle
 from test_schedule_bank_features import cohort
 from compare_large_priority import FIELDS
 class ScorerTests(unittest.TestCase):
@@ -44,6 +44,16 @@ class ScorerTests(unittest.TestCase):
    with self.assertRaises(ValueError):score({**frozen,'customerReady':True},path,sha,f,'history')
    with self.assertRaises(ValueError):score(frozen,path,sha,{**f,'pnr':'REDACT'},'history')
    with self.assertRaises(ValueError):score(frozen,path,sha,{**f,'date':'2026-09-01'},'history')
+   bundlePath=Path(d)/'frozen.json'
+   bundlePath.write_text(json.dumps(frozen,sort_keys=True,separators=(',',':'))+'\n')
+   bundleSha=hashlib.sha256(bundlePath.read_bytes()).hexdigest()
+   self.assertEqual(read_verified_bundle(bundlePath,bundleSha),frozen)
+   with self.assertRaises(ValueError):read_verified_bundle(bundlePath,'0'*64)
+   bundlePath.write_text(json.dumps({**frozen,'prior':.98})+'\n')
+   with self.assertRaises(ValueError):read_verified_bundle(bundlePath,bundleSha)
+   bundlePath.write_text('{"schema":"one","schema":"two"}')
+   changedSha=hashlib.sha256(bundlePath.read_bytes()).hexdigest()
+   with self.assertRaises(ValueError):read_verified_bundle(bundlePath,changedSha)
  def test_unknown_route_abstains_not_a_low_probability(self):
   frozen,train,model=self.fixture()
   with tempfile.TemporaryDirectory() as d:
