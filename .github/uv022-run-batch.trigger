@@ -1,2 +1,2 @@
-UV022 I412/T409 scoped operator role-plan readiness diagnostic
-Parent 974b54103369bf4f6d5cedb704932619fae6c9cb. Four offline jobs; no provider, paid execution, or production deployment.
+UV022 I413/T410 shared worker receipt truth and no-replay guard
+Parent a3d9883b2b190a7c04aad6f04143e84264be3c8e. Run the reviewed exact-head Node, disposable PG16, authentic SQL PG16 and complete-main CI jobs, no production/payer.
