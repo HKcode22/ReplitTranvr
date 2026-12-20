@@ -189,3 +189,17 @@ Separate Jan–Mar 2024 reference, capped 285,714 sampled records, same seasonal
 
 ## Independent weather model readback and monthly check
 [50576218981, job 156059088985 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576218981) downloaded actual prior seasonal CatBoost models and checked SHA-256 files, reported source metadata, matched denominators, probability calibration bins, paired Brier and fixed review accounting without retraining. [JSON artifact 17346030437](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576218981/artifacts/17346030437). The extended audit additionally reconciles each exposed April–June monthly Brier/log loss with aggregate metrics and reports whether latest weather improves Brier month-by-month. Source receipts and untouched future validation are still outstanding.
+
+## Source-backed larger CatBoost study — actual completed results and drift
+[Actual 50572726947, job 156048154799 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50572726947), [four fitted models/report artifact 17345835775](https://github.com/HKcode22/ReplitTranvr/actions/runs/50572726947/artifacts/17345835775). Training = 1,142,856 scheduled Jan–Dec 2025 flights; separate 285,714 Jan–Mar 2026 calibration and 285,714 Apr–Jun 2026 development records (material each one fewer). Original source Jan–Mar 2024 supplied frozen history; no protected outcomes.
+
+| Head/candidate | AUC | AP | Brier | Own train constant Brier | 10%-daily captures |
+|---|---:|---:|---:|---:|---:|
+| Cancellation static | .71046 | .02985 | .012163 | .011400 | 918/3,292 |
+| Cancellation frozen history | .73210 | .03280 | .011847 | .011400 | 994/3,292 |
+| Material static | .67709 | .16604 | .082261 | .080944 | 5,036/25,375 |
+| Material frozen history | .67958 | .16723 | .081440 | .080944 | 5,096/25,375 |
+
+Frozen history improves matched Brier, AUC and review captures relative to static, but **both targets still fail their own train-constant Brier**. Cancellation calibration prevalence 9,344/285,714 = 3.270%, April–June development 3,292/285,714 = 1.152%; material 31,213/285,713 = 10.925% versus 25,375/285,713 = 8.881%. The stark probability-base-rate drift may explain much of the Brier weakness, not model ranking alone. This is a hypothesis, not proven cause. At 10% review budget, frozen-history cancellation precision 3.48% and recall 30.19%; material precision 17.86% and recall 20.08%; false reviews remain high.
+
+[New source-pinned recalibration workflow](../.github/workflows/pilot-large-recalibration.yml) reuses the **actual four saved CBM files without retraining**, downloads only the prior reference/calibration/exposed-development months, proves their official SHA and identical sampler/features, reproduces original raw and intercept-only Brier and then compares calibration-only positive-slope logistic correction. It never reads 2025 training or protected holdout outcomes, cannot improve intrinsic AUC, and cannot approve a customer release. No calibrated improvement claimed until actual result.

@@ -192,13 +192,13 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I076 | VERIFIED | Add beginner-readable ML scorecard with exact matched training evidence; add conditional median MAE, RMSE, bias and interval coverage/width metrics on known-operated development only. | T071 C003 |
 
-| I077 | IN_PROGRESS | Bounded 21-month schedule-first 2m-scale cancellation/material comparison with disjoint 2024 history reference, 2025 fit, 2026 calibration/development, static vs history CatBoost, no protected months or promotion. | T072 C003 |
+| I077 | VERIFIED | Bounded 21-month schedule-first 2m-scale cancellation/material comparison with disjoint 2024 history reference, 2025 fit, 2026 calibration/development, static vs history CatBoost, no protected months or promotion; actual 50572726947 PASS, both models fail constant Brier. | T072 C003 |
 
 | I078 | VERIFIED | Bounded IEM observed-weather proxy joins only pre-cutoff origin observations; matched static vs weather CatBoost material prediction at three airports with explicit missingness and separate calibration. No receipt or TAF qualification. | T073 C005 |
 
 | I079 | VERIFIED | Extend observed-weather matched comparison to 10 months, four fit seasons, three calibration and three development months; add cutoff-safe recent trend features, month metrics, missingness and per-model fit seconds. | T074 C005 |
 
-| I080 | IN_PROGRESS | Add outcome-blind full-source unique scheduled departure density at three airports to existing seasonal weather experiment; compare matched trend control, no actual congestion or as-of claim. Grouped training CI index added. | T075 C005 |
+| I080 | VERIFIED | Add outcome-blind full-source unique scheduled departure density at three airports to existing seasonal weather experiment; compare matched trend control, no actual congestion or as-of claim. Grouped training CI index; 50574960639 actual PASS, Brier mixed. | T075 C005 |
 
 | I081 | IN_PROGRESS | Compare bounded slope/intercept calibration to raw and intercept-only probabilities for material; separate matched cancellation static/combined/weighted fits on existing seasonal cohort. No development-label fit or release. | T076 C003 C005 |
 
@@ -211,6 +211,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I085 | VERIFIED | Independently reconcile fixed Apr/May/Jun monthly event counts and weighted Brier/log loss against aggregate fitted weather metrics; real 50576340431 PASS. | T080 C003 C005 |
 
 | I086 | IN_PROGRESS | Extend existing as-of source evidence guard for airport observation with origin ICAO, observed/source/receipt clocks, 3h age and bounded weather values; no trust or rights asserted. | T081 C005 |
+
+| I087 | IN_PROGRESS | Re-read actual 2m-model CBMs and pinned source subsets without refitting, reproduce original raw/intercept metrics, test independent calibration-only positive slope to address rare-event prevalence drift; no held-out outcomes. | T082 C003 |
 
 ## Tier T
 
@@ -328,13 +330,13 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T071 | VERIFIED | Verify point error and interval metrics against manual residual calculations, same-row empirical baseline and cancellation exclusion; 50571437927 actual source PASS and 50571437929 offline PASS. | I076 C003 |
 
-| T072 | IN_PROGRESS | Large-priority month/target export tests, actual four-model source CI, matching denominators and train-only baseline/paired review evidence pending. | I077 C003 |
+| T072 | VERIFIED | Large-priority month/target export tests, actual 50572726947 PASS, full denominators, Brier/paired review and model SHA. | I077 C003 |
 
 | T073 | VERIFIED | Verify weather source station/time, ambiguous latest observations, no post-cutoff join, stale and missingness; actual 50572916143 PASS, weather Brier .088362 vs static .100095 and constant .091339. | I078 C005 |
 
 | T074 | VERIFIED | Test trend window cutoff, missing gust and ambiguous latest; actual 50574096702 PASS; latest Brier .089552 vs static .091712, trends .090154. | I079 C005 |
 
-| T075 | IN_PROGRESS | Source SHA, deduplication, schedule-only counts, missing member refusal and matched pressure ablation; source CI pending. | I080 C005 |
+| T075 | VERIFIED | Source SHA, deduplication, schedule-only counts, missing member refusal and matched pressure ablation; source CI pending. | I080 C005 |
 
 | T076 | IN_PROGRESS | Verify calibrator strict inputs, minimum class support, monotonicity, overconfidence correction, bounded fit-only weights and actual seasonal material/cancellation comparison. | I081 C003 |
 
@@ -347,6 +349,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T080 | VERIFIED | Negative tests reject missing months, conflicting event rows and weighted metric inconsistencies; real prior 50576340431 PASS and offline 50576340490 PASS. | I085 C003 C005 |
 
 | T081 | IN_PROGRESS | Test valid observation, wrong station, post-issued, stale, missing/invalid weather, fraudulent receipts and extra fields; exact-head source audit pending. | I086 C005 |
+
+| T082 | IN_PROGRESS | Verify original source SHA/selection/loader parity, model file SHA and original prediction metrics before any recalibration comparison; actual source CI pending. | I087 C003 |
 
 ## Tier C
 

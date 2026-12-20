@@ -1,0 +1,55 @@
+name: Pilot — frozen 2m model calibration-only repair
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-large-recalibration.yml'
+      - 'scripts/export-large-recalibration.mjs'
+      - 'scripts/recalibrate_large_fits.py'
+      - 'tests/large-recalibration.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  calibration:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Prove unchanged original loader, sampler, labels and feature identity
+        run: |
+          git diff --quiet 15776940159adfbd49e8b3b8c7e70b18c58ec111 HEAD -- server/ml/model.mjs server/ml/family-training.mjs server/ml/schedule-tokens.mjs scripts/export-large-priority.mjs scripts/compare_large_priority.py
+          node --test tests/large-recalibration.test.mjs
+          python -m pip install -r scripts/requirements-research.txt
+          python -m py_compile scripts/recalibrate_large_fits.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_priority_calibration.py -v
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50572726947
+          name: travnr-pilot-large-priority-research
+          path: prior-large
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download only reference, calibration and exposed development months
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+      - name: Reconstruct source-matched evaluation with no fit/holdout data
+        run: node --max-old-space-size=4096 scripts/export-large-recalibration.mjs large-recal-cohort pilot-data prior-large/report.json
+      - name: Reload original four CatBoost models; compare fit-only recalibration
+        run: python scripts/recalibrate_large_fits.py large-recal-cohort prior-large large-recal-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-frozen-large-recalibration-diagnostic
+          path: large-recal-results/report.json
+          retention-days: 30
+          if-no-files-found: error
