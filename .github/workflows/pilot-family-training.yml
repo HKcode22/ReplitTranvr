@@ -95,7 +95,14 @@ jobs:
                 &&v.frozenCalibrationShrinkage.calibrationFitNotIndependentValidation===true
                 &&v.shrinkageDevelopment?.rows===v.comparedOn
                 &&v.shrinkageDevelopment.chosenOnLaterDevelopment===false
-                &&v.shrinkageDevelopment.holdoutEvaluated===false))process.exit(2);
+                &&v.shrinkageDevelopment.holdoutEvaluated===false
+                &&v.shrinkageDevelopment.pairedShrinkageMinusOriginal?.dateBlocks>=20
+                &&v.shrinkageDevelopment.pairedShrinkageMinusOriginal?.rows===v.comparedOn
+                &&v.shrinkageDevelopment.pairedShrinkageMinusOriginal?.interval95?.length===2
+                &&v.shrinkageDevelopment.pairedShrinkageMinusOriginal?.noPromotion===true
+                &&v.shrinkageDevelopment.pairedShrinkageMinusTrainConstant?.rows===v.comparedOn
+                &&v.shrinkageDevelopment.pairedShrinkageMinusTrainConstant?.interval95?.length===2
+                &&v.shrinkageDevelopment.pairedShrinkageMinusTrainConstant?.noPromotion===true))process.exit(2);
               console.log(key+" n="+v.comparedOn+" Brier="+v.model.brier+
                 " constant="+v.trainOnlyConstant.brier+
                 " trainOnlySmoothedRate="+v.trainOnlySmoothedScheduleRate.brier);

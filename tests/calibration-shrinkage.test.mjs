@@ -38,3 +38,24 @@ test('chronological leakage, identity repetition, unobserved labels, probability
  assert.throws(()=>auditFrozenProbabilityShrinkage({...fit,customerReady:true},devRows),/Unapproved/);
  assert.throws(()=>auditFrozenProbabilityShrinkage(fit,[devRows[0],devRows[0]]),/duplicate/);
 });
+
+test('paired-date bootstrap preserves signed same-row Brier and input-order reproducibility',()=>{
+ const fit=fitFrozenProbabilityShrinkage(fitRows,{trainPrevalence:.2,calibrationThrough:'2024-02-29'});
+ const march=Array.from({length:60},(_,i)=>row('2024-03-'+String(i%20+1).padStart(2,'0'),
+   i,Number(i%7===0),i%9===0?.95:.13));
+ const a=auditFrozenProbabilityShrinkage(fit,march);
+ const b=auditFrozenProbabilityShrinkage(fit,march.slice().reverse());
+ for(const key of ['pairedShrinkageMinusOriginal','pairedShrinkageMinusTrainConstant']){
+  assert.deepEqual(a[key],b[key],'same matched flight/date population must be order invariant');
+  assert.equal(a[key].status,'DESCRIPTIVE_PAIRED_DEVELOPMENT_ONLY');
+  assert.equal(a[key].dateBlocks,20);
+  assert.equal(a[key].replicates,320);
+  assert.equal(a[key].rows,60);
+  assert.equal(a[key].noPromotion,true);
+  assert.equal(a[key].interval95.length,2);
+  const target=key==='pairedShrinkageMinusOriginal'?
+   a.frozenShrinkage.brier-a.originalCalibratedModel.brier:
+   a.frozenShrinkage.brier-a.trainOnlyConstant.brier;
+  assert.ok(Math.abs(a[key].pointDifference-target)<1e-10);
+ }
+});

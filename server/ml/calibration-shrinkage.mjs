@@ -1,6 +1,7 @@
 // Frozen posterior-risk shrinkage challenger, NOT a promoted prediction.
 // A fixed alpha grid is selected on the calibration month, never on
 // the later development/holdout outcomes. No new provider or live score.
+import {pairedDayBlockBrierDifference} from './audit.mjs';
 export const SHRINKAGE_SCHEMA='travnr-pilot-frozen-probability-shrinkage-v1';
 export const SHRINKAGE_ALPHAS=Object.freeze([0,0.25,0.5,0.75,1]);
 const finite=x=>typeof x==='number'&&Number.isFinite(x);
@@ -72,6 +73,23 @@ export function auditFrozenProbabilityShrinkage(fit,rows){
  const selected=metrics(rows,fit.trainPrevalence,fit.selectedAlpha);
  const raw=metrics(rows,fit.trainPrevalence,1);
  const constant=metrics(rows,fit.trainPrevalence,0);
+ // Paired comparison on EXACT same flight outcome and date. This is only
+ // DESCRIPTIVE grouped uncertainty over already exposed March 2024 days;
+ // it may cross zero even if aggregate Brier improved. No refit or alpha
+ // selection is permitted on these labels.
+ const paired=(referenceAlpha)=>pairedDayBlockBrierDifference(rows.map(r=>({
+  flightDate:r.flightDate,identity:r.identity,label:r.label,
+  candidateScore:mix(fit.trainPrevalence,r.score,fit.selectedAlpha),
+  referenceScore:mix(fit.trainPrevalence,r.score,referenceAlpha)
+ })));
+ const pairedShrinkageMinusOriginal=paired(1);
+ const pairedShrinkageMinusTrainConstant=paired(0);
+ const near=(a,b)=>Math.abs(a-b)<=1e-9;
+ if(!near(pairedShrinkageMinusOriginal.pointDifference,
+          selected.brier-raw.brier)||
+    !near(pairedShrinkageMinusTrainConstant.pointDifference,
+          selected.brier-constant.brier))
+  throw Error('Paired-date Brier and aggregate Brier are inconsistent');
  return {schema:'travnr-pilot-shrinkage-matched-development-audit-v1',
   status:'RETROSPECTIVE_DEVELOPMENT_COMPARISON_NO_PROMOTION',
   rows:rows.length,positives,observedPrevalence:positives/rows.length,
@@ -80,6 +98,7 @@ export function auditFrozenProbabilityShrinkage(fit,rows){
   brierImprovementOverOriginal:raw.brier-selected.brier,
   brierImprovementOverTrainConstant:constant.brier-selected.brier,
   logLossImprovementOverOriginal:raw.logLoss-selected.logLoss,
+  pairedShrinkageMinusOriginal,pairedShrinkageMinusTrainConstant,
   comparisonSameObservedRows:true,chosenOnLaterDevelopment:false,
   calibrationFitNotIndependentValidation:true,holdoutEvaluated:false,
   customerReady:false,promotionAllowed:false,

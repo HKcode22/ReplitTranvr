@@ -228,6 +228,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I094 | VERIFIED | Preserved independent source-log readback of frozen Jan–Feb 2026 weather+history risk blend, March descriptive and Apr–Jun matched Brier/logloss/AUC/AP and advisor capacity: report BTS_2026_FROZEN_WEATHER_HISTORY_BLEND.md, CI 50577310250 PASS; no live model promotion. | T089 C003 C005 F009 |
 
+| I095 | IN_PROGRESS | Extend already-verified February-only six-head shrinkage with fixed-seed, matched March flight-date-clustered Brier intervals versus unshrunken and January-constant references. Source run will determine if the modest material gain is statistically distinguishable; no model refit or altered acceptance. | T090 I093 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -379,6 +381,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T088 | VERIFIED | Three shrinkage unit scenarios and 1 full six-family changed-development/sealed-outcome guard passed exact-head CI 50579159396; source workflow 50578842727 PASS with 6/6 denominators and immutable frozen alpha. No independent future-validity claim. | I093 C003 F010 |
 
 | T089 | VERIFIED | Actual prior source job 50577310250 completed successfully; 38,725 matched Apr–Jun 2026 known-outcome rows, selected blend Brier .088878 vs weather .089204, 91-day Brier interval crosses zero and 10%-budget capture trails combined ranker by six events. Not an independent future test. | I094 C003 C005 |
+
+| T090 | IN_PROGRESS | Pair point difference with exact same-row empirical Brier and enforce 320-replicate date-block resampling order invariance; synthetic tests added, source-backed 31-day intervals pending new exact-head CI. | I095 T088 C003 |
 
 ## Tier C
 
