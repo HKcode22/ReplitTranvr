@@ -2583,3 +2583,6 @@ Expose the complete-main CI overlay Git tree SHA in the hosted log and step summ
 
 ### December 19 Pacific — I396/T393 and I397/T394
 Bound independent optional PRE source-family reads within the existing owner read budget so a stalled family cannot discard completed peers. Repair the hosted overlay-tree regression's missing-workflow case in the additive complete-main fixture; the clean branch still checks the actual workflow.
+
+### December 19 Pacific — I398/T395, C001/C008: separate actual HTTP 200 response from SOURCE custody
+The one-use SOURCE adapter retains observed HTTP200 evidence on every transport-success path, including malformed original and unknown restricted readback. The shared worker counts bounded HTTP200 observations, separately from acknowledged non-200 responses, verified original receipts and PRE. The count is redacted and read-only: it never admits a request or asserts a scientific outcome. T395 covers 200, 204, uncertain custody and no replay. Exact-head CI required.

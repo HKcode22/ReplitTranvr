@@ -1361,3 +1361,6 @@ Publish exact hosted additive complete-main tree SHA for comparison with the exi
 
 ### December 19 Pacific — I396/T393 and I397/T394
 Retain completed independent supplemental families when a peer stalls; exercise timeout and parent STOP isolation. Repair the complete-main fixture's missing workflow assertion observed in https://github.com/HKcode22/ReplitTranvr/actions/runs/50566194883 at 2f59f8dda1c037896526f652323d454c6d33bde3. The exact successor requires all four offline jobs. No protected adoption or paid execution.
+
+### December 19 Pacific — I398/T395
+Source observation versus original-custody denominator, using existing one-use adapters and redacted worker receipt. The preceding 8cdef9070fa8ea7cf83cf1633a1b28b1783c1288 passed all four exact-head CI jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50566644225 . New head requires its own CI; no paid or protected commissioning change.

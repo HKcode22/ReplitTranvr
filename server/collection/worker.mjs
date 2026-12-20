@@ -219,7 +219,7 @@ function snapshotScientificDueRows(rows,limit,spec){
 }
 export async function collectionTick(port,{limit,parallelism,signal}){
  if(!positive(limit)||!positive(parallelism)||parallelism>limit||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_COLLECTION_CONFIG");
- const stopped=()=>({status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},non200HttpStatusCounts:{},unacknowledgedOutcomes:0});
+ const stopped=()=>({status:"COLLECTION_STOPPED",selected:0,processed:0,outcomes:{},non200HttpStatusCounts:{},http200Observed:0,unacknowledgedOutcomes:0});
  if(signal.aborted)return stopped();
  let rows;
  try{rows=await port.readDueOriginals(limit)}catch{return signal.aborted?stopped():{status:"DUE_SELECTION_UNAVAILABLE",selected:0,processed:0,outcomes:{}}}
@@ -229,7 +229,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  let captured;try{captured=snapshotSourceDueRows(rows,limit)}catch{captured=null}
  if(!captured)return {status:"DUE_SELECTION_INVALID_NO_REPLAY",selected:0,processed:0,outcomes:{}};
  rows=captured;
- const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0,preAdmissionHolds=0;
+ const outcomes={},non200HttpStatusCounts={};let processed=0,uncertain=false,sourceUncertain=false,unacknowledgedOutcomes=0,preAdmissionHolds=0,http200Observed=0;
  // Only statuses emitted before any reservation are independently retryable
  // on a later *fresh* wake; an attempted paid operation remains NO_REPLAY.
  const knownPreAdmissionHold=new Set(["SOURCE_ADAPTER_UNAVAILABLE_NO_REPLAY","ORIGINAL_BINDING_UNAVAILABLE_NO_REPLAY"]);
@@ -289,6 +289,9 @@ export async function collectionTick(port,{limit,parallelism,signal}){
   for(const result of done){
    if(!result)continue;
    processed++;const key=result.status;
+   // Observed HTTP 200 is neither a verified original nor a PRE; unknown
+   // custody still holds this one-use lane and all later paid groups.
+   if(result.providerResponseObserved===true&&result.httpStatus===200)http200Observed++;
    if(result.providerResponseObserved===true&&Number.isInteger(result.httpStatus)&&result.httpStatus>=100&&result.httpStatus<=599&&result.httpStatus!==200){
     non200HttpStatusCounts[result.httpStatus]=(non200HttpStatusCounts[result.httpStatus]??0)+1;
     if(result.outcomeAcknowledged!==true){
@@ -307,7 +310,7 @@ export async function collectionTick(port,{limit,parallelism,signal}){
  // protocol, but cannot be reported as a completed source acquisition.
  const onlyPacingDeferred=rows.length>0&&processed===rows.length&&
   pacingDeferred===processed;
- return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted&&processed>0&&processed<rows.length?"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED":signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":onlyPacingDeferred?"SOURCE_WAITING_FOR_PACING":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,unacknowledgedOutcomes,...(pacingDeferred?{pacingDeferred}:{}),...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
+ return {status:uncertain?(sourceUncertain?"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY":"PAID_LANE_RESERVATION_UNKNOWN_NO_REPLAY"):signal.aborted&&processed>0&&processed<rows.length?"COLLECTION_TICK_PARTIAL_RECONCILIATION_REQUIRED":signal.aborted?"COLLECTION_STOPPED":preAdmissionHolds?"COLLECTION_TICK_PARTIAL_ADMISSION_HOLD":onlyPacingDeferred?"SOURCE_WAITING_FOR_PACING":rows.length?"COLLECTION_TICK_COMPLETE":"NO_DUE_WORK",selected:rows.length,processed,outcomes,non200HttpStatusCounts,http200Observed,unacknowledgedOutcomes,...(pacingDeferred?{pacingDeferred}:{}),...(preAdmissionHolds?{executionAdmissionHold:true}:{})};
 }
 export function runCollectionWorker({port,intervalMs,limit,parallelism,signal,report}){
  return runLaneLoop({tick:()=>collectionTick(port,{limit,parallelism,signal}),intervalMs,signal,report,wait:(ms,signal)=>sleep(ms,undefined,{signal})});

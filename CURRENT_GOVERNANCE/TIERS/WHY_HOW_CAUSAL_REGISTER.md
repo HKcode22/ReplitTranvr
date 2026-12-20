@@ -1415,3 +1415,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W196/H196 and W197/H197
 **W196 — REPRODUCED:** the hosted overlay regression opened a workflow deliberately absent from the additive fixture. **H196:** use the existing workflow-presence condition for this source-only assertion.
 **W197 — REPRODUCED:** one stalled optional source held the aggregate until the outer timeout discarded successful peers. **H197:** bound each read-only family within the existing deadline and retain independently completed observations.
+
+### December 19 Pacific — W198/H198
+**W198 — REPRODUCED IN SOURCE CONTROL-FLOW REVIEW:** after an observed HTTP 200, a malformed original or unavailable post-COMMIT independent readback returned a NO_REPLAY outcome without retaining the HTTP200 status in the normalized receipt. This omitted known responses from the operational acquisition denominator. **H198:** carry transport evidence into every 200 terminal outcome, then count it independently of committed custody, PRE, POST, Packet B or labels. No historical or live incident asserted.

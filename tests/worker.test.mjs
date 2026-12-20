@@ -1,5 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {collectionTick,runCollectionWorker,preservationTick,newPreScan,settlementTick,runPostWorker,runCollectorLanes,runLaneLoop} from "../server/collection/worker.mjs";
 import {verifiedPrimaryIdle} from "./primary-idle-fixture.mjs";
 const signal=()=>new AbortController().signal;
@@ -20,7 +21,7 @@ test("F003/F010/F034 S019: bounded due originals process valid peers even if ano
  const f=port(["expired","good","other"],{expired:"OUTSIDE_ORIGINAL_WINDOW"});
  const x=await collectionTick(f.port,{limit:3,parallelism:1,signal:signal()});
  assert.deepEqual(f.reserved,["expired","good","other"]);assert.deepEqual(f.requested,["good","other"]);
- assert.deepEqual(x,{status:"COLLECTION_TICK_COMPLETE",selected:3,processed:3,outcomes:{OUTSIDE_ORIGINAL_WINDOW:1,PROVIDER_NO_CONTENT:2},non200HttpStatusCounts:{204:2},unacknowledgedOutcomes:0});
+ assert.deepEqual(x,{status:"COLLECTION_TICK_COMPLETE",selected:3,processed:3,outcomes:{OUTSIDE_ORIGINAL_WINDOW:1,PROVIDER_NO_CONTENT:2},non200HttpStatusCounts:{204:2},http200Observed:0,unacknowledgedOutcomes:0});
 });
 test("F048 S019: unknown reservation halts only subsequent paid groups, no replay",async()=>{
  const f=port(["unknown","peer","later"],{unknown:"unknown"});
@@ -1394,4 +1395,30 @@ test("F003/F048: named SOURCE provider outcome must match observed HTTP evidence
   assert.equal(r.outcomes.PROVIDER_NO_CONTENT,1);
   assert.deepEqual(r.non200HttpStatusCounts,{204:1});
  }
+});
+
+test("I398/T395: SOURCE HTTP200/204 response counts do not certify custody or permit replay",async()=>{
+ const {summarizeRuntimeResult}=await import("../server/collection/runtime.mjs");
+ const body=Buffer.from("synthetic transport original"),ids=["ok","missing","malformed","later"];
+ const sha=b=>createHash("sha256").update(b).digest("hex");let gets=0,writes=0;
+ const port={readDueOriginals:async()=>ids.map(opportunityId=>({opportunityId})),
+  forOpportunity:async({opportunityId})=>{
+   const claim={opportunityId,attemptId:"attempt-"+opportunityId,status:"RESERVED_COMMITTED"};
+   const counts={originalId:"original-"+opportunityId,originalSha256:sha(body),memberCount:1,eligibleCount:1,enqueuedCount:1};
+   return {reserveOriginalOnce:async()=>claim,
+    requestOriginalOnce:async()=>{gets++;return {...claim,httpStatus:opportunityId==="missing"?204:200,
+     ...(opportunityId==="missing"?{}:{body:opportunityId==="malformed"?Buffer.alloc(0):body})}},
+    recordOutcomeOnce:async(c,v)=>({...c,...v,status:"COMMITTED"}),
+    bindOriginalAndEnqueueOnce:async()=>{writes++;return {...claim,...counts,status:"COMMITTED"}},
+    readIndependentOriginalAndEnrollment:async()=>({...claim,...counts,status:"VERIFIED_COMMIT"})
+   };
+  }};
+ const result=await collectionTick(port,{limit:4,parallelism:1,signal:signal()});
+ assert.equal(result.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+ assert.equal(result.selected,4);assert.equal(result.processed,3);
+ assert.equal(result.http200Observed,2);assert.equal(gets,3);assert.equal(writes,1);
+ assert.deepEqual(result.non200HttpStatusCounts,{"204":1});
+ assert.deepEqual(result.outcomes,{ORIGINAL_BOUND_PRE_WORK_REGISTERED:1,PROVIDER_NO_CONTENT:1,MALFORMED_ORIGINAL_NO_REPLAY:1});
+ assert.equal(summarizeRuntimeResult("SOURCE",result).http200Observed,2);
+ assert.equal(summarizeRuntimeResult("SOURCE",{status:"NO_DUE_WORK",http200Observed:-1}).http200Observed,undefined);
 });

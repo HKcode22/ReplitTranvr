@@ -87,15 +87,18 @@ export async function collectOriginalOnce(opportunityId,port){
   // verified durable database evidence, provider billing or a PRE.
   return {...observation,status:classification,outcomeAcknowledged:true};
  }
+ // HTTP 200 is transport evidence, NOT independently committed source custody.
+ // Retain it even when parsing or post-COMMIT readback fails; no new attempt.
+ const observed200=receipt=>({...receipt,httpStatus:200,providerResponseObserved:true});
  if(response.bodyFailure!==undefined||!Buffer.isBuffer(response.body)||!response.body.length)
-  return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
+  return observed200({status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false});
  // One atomic commit of the exact original and its eligible PRE candidate
  // work. A queue descriptor is not a verified PRE or a scientific fragment.
  // The transport may retain its original Buffer and mutate it after the
  // request resolves. Freeze custody bytes by value BEFORE any awaited writer.
  // A subsequent owner-side write/readback still authenticates that exact SHA.
  const originalBytes=copyBoundedSourceBytes(response.body,4194304);
- if(!originalBytes)return {status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false};
+ if(!originalBytes)return observed200({status:"MALFORMED_ORIGINAL_NO_REPLAY",originalVerified:false});
  const originalSha256=createHash("sha256").update(originalBytes).digest("hex");
  // The deployed roles separate SOURCE custody from PREPARE registration.
  // An exact bound original is useful evidence even if registration is not
@@ -111,15 +114,15 @@ export async function collectOriginalOnce(opportunityId,port){
      !["COMMITTED","COMMIT_UNCERTAIN"].includes(ack.status)||
      !validId(ack.originalId)||ack.originalSha256!==originalSha256||
      !safeCount(ack.memberCount)||ack.enrollmentPending!==true))
-   return {status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
+   return observed200({status:"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false});
   try{read=snapshotSourceEvidence(await port.readIndependentOriginal(claim))}
-  catch{return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+  catch{return observed200({status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false})}
   if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||
      !validId(read.originalId)||read.originalSha256!==originalSha256||
      !safeCount(read.memberCount)||read.enrollmentPending!==true||
      (!ackLost&&(read.originalId!==ack.originalId||read.memberCount!==ack.memberCount)))
-   return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
-  return {status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:read.memberCount,enrollmentPending:true,scientificPreVerified:false};
+   return observed200({status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false});
+  return observed200({status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:read.memberCount,enrollmentPending:true,scientificPreVerified:false});
  }
  let ack,ackLost=false;
  try{ack=snapshotSourceEvidence(await port.bindOriginalAndEnqueueOnce(claim,originalBytes))}
@@ -130,15 +133,15 @@ export async function collectOriginalOnce(opportunityId,port){
  // A returned but contradictory acknowledgement is not a lost ACK.
  if(!ackLost&&(!sameClaim(ack,claim)||ack.status!=="COMMITTED"||
   !validId(ack.originalId)||ack.originalSha256!==originalSha256||!validCounts(ack)))
-  return {status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false};
+  return observed200({status:"ORIGINAL_OR_ENROLLMENT_UNVERIFIED_NO_REPLAY",originalVerified:false});
  let read;
  try{read=snapshotSourceEvidence(await port.readIndependentOriginalAndEnrollment(claim))}
- catch{return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false}}
+ catch{return observed200({status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false})}
  if(!sameClaim(read,claim)||read.status!=="VERIFIED_COMMIT"||
     !validId(read.originalId)||read.originalSha256!==originalSha256||!validCounts(read)||
     !ackLost&&(read.originalId!==ack.originalId||
     ["memberCount","eligibleCount","enqueuedCount"].some(k=>read[k]!==ack[k])))
-  return {status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false};
- return {status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false,
-  ...(ackLost?{commitAcknowledged:false,recoveredAfterUnknownCommit:true}:{})};
+  return observed200({status:ackLost?"PERSISTENCE_UNCERTAIN_NO_REPLAY":"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY",originalVerified:false});
+ return observed200({status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:read.memberCount,eligibleCount:read.eligibleCount,enqueuedCount:read.enqueuedCount,scientificPreVerified:false,
+  ...(ackLost?{commitAcknowledged:false,recoveredAfterUnknownCommit:true}:{})});
 }

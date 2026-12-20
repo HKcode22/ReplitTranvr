@@ -17,7 +17,7 @@ function fixture(overrides={}){
 test("F026 W064/W066: one SOURCE request atomically registers every eligible PRE candidate, not scientific completion",async()=>{
  const {port,events}=fixture();const result=await collectOriginalOnce("q1",port);
  assert.deepEqual(events,["reserve","request","atomic bind+enqueue","independent readback"]);
- assert.deepEqual(result,{status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:12,eligibleCount:8,enqueuedCount:8,scientificPreVerified:false});
+ assert.deepEqual(result,{status:"ORIGINAL_BOUND_PRE_WORK_REGISTERED",originalVerified:true,memberCount:12,eligibleCount:8,enqueuedCount:8,scientificPreVerified:false,httpStatus:200,providerResponseObserved:true});
 });
 test("F003 F010 F015: overdue retention, budget, STOP and prior claims never reach a provider",async()=>{
  for(const status of ["HOLD_OVERDUE_RETENTION","HOLD_BUDGET","HOLD_SCOPE_OR_STOP","HOLD_NO_REPLAY","OUTSIDE_ORIGINAL_WINDOW","HOLD_POST_SCOPE","RESERVATION_PREFLIGHT_UNAVAILABLE"]){
@@ -113,7 +113,7 @@ test("F026/F048: split-role SOURCE verifies an uncertain commit by independent e
   return {...c,status:"VERIFIED_COMMIT",originalId:f.counts.originalId,originalSha256:f.counts.originalSha256,memberCount:12,enrollmentPending:true};
  };
  const result=await collectOriginalOnce("q1",f.port);
- assert.deepEqual(result,{status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:12,enrollmentPending:true,scientificPreVerified:false});
+ assert.deepEqual(result,{status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",originalVerified:true,memberCount:12,enrollmentPending:true,scientificPreVerified:false,httpStatus:200,providerResponseObserved:true});
  assert.deepEqual(f.events,["reserve","request","split bind","split readback"]);
 });
 
@@ -300,7 +300,7 @@ test("F003/F026/F048 I272/T269: thrown split SOURCE COMMIT ACK recovers only by 
  };
  const result=await collectOriginalOnce("q1",f.port);
  assert.deepEqual(result,{status:"ORIGINAL_BOUND_ENROLLMENT_PENDING",
-  originalVerified:true,memberCount:12,enrollmentPending:true,scientificPreVerified:false});
+  originalVerified:true,memberCount:12,enrollmentPending:true,scientificPreVerified:false,httpStatus:200,providerResponseObserved:true});
  assert.deepEqual(events,["one original write attempted","independent verified read"]);
  assert.deepEqual([gets,binds,reads],[1,1,1]);
 });
@@ -416,4 +416,15 @@ test("SOURCE binds the actual received bytes without invoking Buffer.valueOf",as
  };
  assert.equal((await collectOriginalOnce("q1",f.port)).status,"ORIGINAL_BOUND_PRE_WORK_REGISTERED");
  assert.equal(calls,0);
+});
+
+test("I398/T395 HTTP200 observation stays distinct from custody after malformed or unknown original",async()=>{
+ const malformed=fixture({requestOriginalOnce:async claim=>({...claim,httpStatus:200,body:Buffer.alloc(0)})});
+ const a=await collectOriginalOnce("q1",malformed.port);
+ assert.equal(a.status,"MALFORMED_ORIGINAL_NO_REPLAY");
+ assert.equal(a.httpStatus,200);assert.equal(a.providerResponseObserved,true);assert.equal(a.originalVerified,false);
+ const pending=fixture({readIndependentOriginalAndEnrollment:async()=>{throw Error("unavailable readback")}});
+ const b=await collectOriginalOnce("q1",pending.port);
+ assert.equal(b.status,"ORIGINAL_READBACK_UNVERIFIED_NO_REPLAY");
+ assert.equal(b.httpStatus,200);assert.equal(b.providerResponseObserved,true);assert.equal(b.originalVerified,false);
 });
