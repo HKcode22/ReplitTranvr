@@ -209,6 +209,38 @@ test('real family trainer keeps per-head scored support denominators separate fr
  assert.equal(g.noOutcomeFieldsInspected,true);
 });
 
+test('February-frozen shrinkage cannot select from March changes or protected April outcomes',()=>{
+ const input=rows();
+ const opts={trainThrough:'2024-02-29',validationThrough:'2024-03-17',
+  calibrationStart:'2024-02-01',epochs:1};
+ const reference=trainFamilyResearch(input,opts);
+ // Dramatically modify development outcomes, but keep both classes so a
+ // scientific metric change cannot be confused with fit/cohort rejection.
+ const changed=input.map((r,i)=>{
+  if(r.flightDate>'2024-03-17')
+   return {...r,cancelled:1,operatedDelayMinutes:null};
+  if(r.flightDate>='2024-03-01'&&i%3===0&&r.cancelled===0)
+   return {...r,operatedDelayMinutes:220};
+  return r;
+ });
+ const rerun=trainFamilyResearch(changed,opts);
+ let outcomeDifference=false;
+ for(const head of FAMILY_NAMES){
+  const before=reference.report.targets[head];
+  const after=rerun.report.targets[head];
+  assert.deepEqual(before.frozenCalibrationShrinkage,after.frozenCalibrationShrinkage,
+   'Feb-only shrinkage weight, grid and label denominator must ignore later outcomes');
+  assert.equal(before.frozenCalibrationShrinkage.selectionMadeWithoutDevelopmentLabels,true);
+  assert.equal(before.shrinkageDevelopment.chosenOnLaterDevelopment,false);
+  assert.equal(after.shrinkageDevelopment.holdoutEvaluated,false);
+  assert.equal(after.shrinkageDevelopment.customerReady,false);
+  assert.equal(before.shrinkageDevelopment.rows,after.shrinkageDevelopment.rows);
+  if(before.shrinkageDevelopment.frozenShrinkage.brier!==
+      after.shrinkageDevelopment.frozenShrinkage.brier)outcomeDifference=true;
+ }
+ assert.equal(outcomeDifference,true,'March comparison labels actually changed');
+});
+
 test('integrated six-head research also fits genuine operated quantile regression strictly on Jan train rows',()=>{
  const source=rows(),opts={trainThrough:'2024-02-29',validationThrough:'2024-03-17',
   calibrationStart:'2024-02-01',epochs:1};
