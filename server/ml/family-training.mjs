@@ -9,6 +9,7 @@ import {fitTrainOnlyScheduleRates,evaluateTrainOnlyScheduleRates,scheduleRatePre
 import {pairedDayBlockBrierDifference,calibrationAudit,monthlyAudit,subgroupAudit} from './audit.mjs';
 import {parseFrozenScheduleTokens,FROZEN_SCHEDULE_KEYS} from './schedule-tokens.mjs';
 import {matchedMonthlyDevelopmentBaselines} from './monthly-benchmark.mjs';
+import {fitFrozenProbabilityShrinkage,auditFrozenProbabilityShrinkage} from './calibration-shrinkage.mjs';
 import {fitTrainOnlyOperatedQuantiles,evaluateTrainOnlyOperatedQuantiles,scoreTrainOnlyOperatedQuantiles} from './operated-quantiles.mjs';
 import {auditFamilyDevelopmentSupport,auditAllFamilyScheduleSupport} from './support-coverage.mjs';
 import {auditSupportConstrainedAdvisorCapacity} from './advisor-capacity.mjs';
@@ -181,6 +182,16 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
    candidateScore:probability(weights,r.tokens,{featureVariant}),
    constant:prior,smoothed:scheduleRatePrediction(rateModel,r.tokens).score
   }));
+  // Extra frozen challenger: February controls shrinkage to JANUARY train
+  // prevalence; March observes its later-date loss but CANNOT select alpha.
+  // February also fitted the intercept, so its own Brier is fit-only evidence.
+  const shrinkageFit=cal?fitFrozenProbabilityShrinkage(
+    eligible.calibration.map(r=>({flightDate:r.flightDate,identity:r.identity,
+      label:r.label,score:probability(weights,r.tokens,{featureVariant})})),
+    {trainPrevalence:prior,calibrationThrough:trainThrough}):null;
+  const shrinkageDevelopment=shrinkageFit?auditFrozenProbabilityShrinkage(
+    shrinkageFit,devScores.map(r=>({flightDate:r.flightDate,identity:r.identity,
+      label:r.label,score:r.candidateScore}))):null;
   const pairedDevelopmentDayBlock={
    modelMinusTrainConstant:pairedDayBlockBrierDifference(devScores.map(
     r=>({...r,referenceScore:r.constant}))),
@@ -190,6 +201,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
   metrics[name]={...metric,trainOnlySmoothedScheduleRate:trainOnlySmoothed,
    brierLiftVersusSmoothedRate:trainOnlySmoothed.brier-metric.model.brier,
    pairedDevelopmentDayBlock,
+   ...(shrinkageFit?{frozenCalibrationShrinkage:shrinkageFit,shrinkageDevelopment}:{}),
    matchedDevelopmentMonths:matchedMonthlyDevelopmentBaselines(devScores),
    trainingSupportDevelopmentCoverage:auditFamilyDevelopmentSupport(
     eligible.validation,weights,supportByFamily[name],MIN_SUPPORT,
@@ -250,6 +262,7 @@ export function trainFamilyResearch(rows,{trainThrough,validationThrough,
    'Development comparison is neither independent future test nor calibration guarantee',
    ...(sourceSelectionMode==='COMPOSITE_LABELED'?['Original BTS composite-eligible cohort may omit other cancellation population']:['Schedule-first sampling includes unknown outcomes; per-head label denominators must be audited and reported separately']),
    'Intercept-only calibration uses February rows when configured; March comparison not used to select the correction',
+   'Optional frozen probability shrinkage selects from a predeclared five-alpha grid using the same February calibration outcomes that fitted intercepts. February loss is IN-SAMPLE; March is research-exposed, never promotion.',
    'Empirical operated-delay quantiles are training-only descriptive reference; a separately fitted pinball-SGD quantile challenger is historical and NOT an authenticated T-minus forecast or independently calibrated interval']};
  return {model,report};
 }

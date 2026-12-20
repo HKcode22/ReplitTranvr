@@ -224,6 +224,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I092 | IN_PROGRESS | Surface worst-month numerical RMSE and whether each exposed month beats static and train-only mean, without turning retrospective stability into customer acceptance. | T087 C003 C005 |
 
+| I093 | IN_PROGRESS | Added frozen February-only five-alpha probability shrinkage to Jan-trained, Feb-intercept-calibrated six-head research. Actual March same-row Brier/log loss comparison is triggered only by the bounded official BTS source workflow; no change to public scorer or weights. | T088 C003 F003 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -371,6 +373,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T086 | VERIFIED | Four negative/positive fixture scenarios and real eight-CBM SHA readback; 50578333205 real model-file readback PASS; no promotion. | I091 C003 C005 |
 
 | T087 | IN_PROGRESS | Negative fixture preserves month-level performance deterioration as report rather than falsely declaring failed research; new exact-head CI pending. | I092 C003 C005 |
+
+| T088 | IN_PROGRESS | Three offline positive/negative scenarios validate deterministic probability blending, March-after-Feb chronology, unique identities, proper negative gains and research-only guard. Source-backed six-head official BTS evaluation pending exact-head CI. | I093 C003 F010 |
 
 ## Tier C
 
