@@ -73,3 +73,8 @@ For a genuinely matched **different** four-month 2024 cancellation/material CPU 
 - [Model improvement decision register](../governance/PILOT_MODEL_IMPROVEMENT_DECISIONS.md), [pilot governing contract](../governance/PILOT_CONTRACT.md), [canonical TIERS](../governance/TIERS/REGISTER.md), [immutable checkpoints](../checkpoints/README.md).
 
 **Bottom line:** New data and richer historical feature engineering **did improve the peer's reported DOT models**. Our primary material/cancellation customer prediction and actual T−2 commercial readiness remain unproved; next progress requires source-before-cutoff authenticity, target-aligned grading, and genuinely new prospective observations, not simply another training algorithm.
+
+
+## Automated actual v2 model feature provenance inventory
+
+New read-only [nine-head v2 metadata audit](../scripts/audit-pilot-v2-feature-provenance.mjs) examines each packaged cancellation, material and DOT feature list at 2h/6h/24h, counts FAA issued advisory, NWS/SPC, weather, aircraft/tail assignment, recent outcomes, current operator status, timetable and static fields, and records unclassified names. It does not read private customers, train a model, claim historical non-null rates or authenticate original source issue/receipt/durable. The separate [source-free regression](../tests/pilot-v2-feature-provenance.test.mjs) checks all nine packaged heads and the distinct absence of an independent 90-minute model. The prior owner/co-author audit code [CI 50696441528](https://github.com/HKcode22/ReplitTranvr/actions/runs/50696441528) PASSED. Feature inventory exact-head CI pending at authoring.
