@@ -1481,3 +1481,7 @@ The first cancellation wrapper added a Promise microtask before entering each pr
 
 ### December 19 Pacific — W217/H217 (I417/T414)
 **W217:** the as-of FIDS base selector rejected negative availability timestamps, while downstream supplemental station/route joins repeated a weaker draft identity test that omitted the nonnegative availability constraint. An optional feature could therefore appear observed even when its required original identity was missing from the same PRE vector. **H217:** use the already validated base FIDS candidates as the common binding keys. Preserve source-specific syntax and all existing timing/rights checks; do not invalidate independent peers or change cutoff, source clock, approved feature dictionary or provider scope. T414 checks the exact discrepancy, separate origin/destination missingness, and unchanged valid full-16 fixture.
+
+
+### December 19 Pacific — I418/T415 protected SOURCE hold reaches the real workflow result
+W218/H218 (F003/F048): adapter returned an explicit no-replay hold while original CLI success exit semantics ignored it. Propagate the existing hold through the staged native entrypoint after its redacted log; do not convert acknowledged no-content or legacy transport success into a hold.

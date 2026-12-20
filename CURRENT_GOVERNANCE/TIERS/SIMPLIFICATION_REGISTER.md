@@ -1344,3 +1344,7 @@ Use the existing main SOURCE child's own `P6_SOURCE_DIAG` labels; do not add ano
 
 ### December 19 Pacific — S044/I417/T414 one native identity admission for supplemental joins
 Remove duplicated weaker raw-draft identity clock checks in the existing PRE selector. Reuse the admitted native candidate values for the four supplemental source families, retaining all original per-family station/route/validity and rights fences. No new reader, scheduler, queue, source, signer, schema or cross-lane approval; no dependence on missing optional peers. The 16-slot representation retains genuine local missingness.
+
+
+### December 19 Pacific — I418/T415 protected SOURCE hold reaches the real workflow result
+S044: reuse the existing protected runtime hold disposition and GitHub success condition, not another output registry, scheduler, actor or approval. Only that same-query child holds; separately scheduled lawful PRE and retention remain independent.

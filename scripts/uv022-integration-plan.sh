@@ -87,6 +87,8 @@ import {join} from "node:path";
 const [root,s,w]=process.argv.slice(2);
 const replace=(src,a,b)=>{if(src.split(a).length!==2)throw Error("EXACT_SOURCE_INTEGRATION_DRIFT");return src.replace(a,b)};
 let source=readFileSync(join(root,s),"utf8"),workflow=readFileSync(join(root,w),"utf8");
+// Propagate the existing protected hold, not a new approval or retry.
+source=replace(source,'  console.log(JSON.stringify(out));','  console.log(JSON.stringify(out));\n  if(out.uv022ExecutionHold===true)process.exitCode=2;');
 source=replace(source,'import pg from "pg";','import pg from "pg";\nimport {selectUv022StoredSourceRoute,runUv022StoredSourceChild} from "./uv022-source-runtime.mjs";');
 source=replace(source,' let admittedEnv=env;',
  ' if(selectUv022StoredSourceRoute(env,gate)==="UV022_PROTECTED_SOURCE"){\n  stage="UV022_PROTECTED_SOURCE";\n  try{return await runUv022StoredSourceChild(env,gate)}\n  catch(error){report(error);fail("UV022_PROTECTED_SOURCE_HOLD_NO_REPLAY")}\n }\n let admittedEnv=env;');
