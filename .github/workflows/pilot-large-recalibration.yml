@@ -9,6 +9,8 @@ on:
       - 'scripts/recalibrate_large_fits.py'
       - 'scripts/early_calibration_selection.py'
       - 'scripts/test_early_calibration_selection.py'
+      - 'scripts/verify-frozen-label-identity.mjs'
+      - 'tests/frozen-label-identity.test.mjs'
       - 'tests/large-recalibration.test.mjs'
 permissions:
   contents: read
@@ -30,7 +32,9 @@ jobs:
           python-version: '3.12'
       - name: Prove unchanged original loader, sampler, labels and feature identity
         run: |
-          git diff --quiet 15776940159adfbd49e8b3b8c7e70b18c58ec111 HEAD -- server/ml/model.mjs server/ml/family-training.mjs server/ml/schedule-tokens.mjs scripts/export-large-priority.mjs scripts/compare_large_priority.py
+          git diff --quiet 15776940159adfbd49e8b3b8c7e70b18c58ec111 HEAD -- server/ml/model.mjs server/ml/schedule-tokens.mjs scripts/export-large-priority.mjs scripts/compare_large_priority.py
+          node scripts/verify-frozen-label-identity.mjs
+          node --test tests/frozen-label-identity.test.mjs
           node --test tests/large-recalibration.test.mjs
           python -m pip install -r scripts/requirements-research.txt
           python -m py_compile scripts/recalibrate_large_fits.py scripts/early_calibration_selection.py
