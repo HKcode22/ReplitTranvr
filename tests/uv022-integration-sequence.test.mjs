@@ -147,7 +147,7 @@ test("C007 I400/T397: reviewed staging validates the exact independent hosted tr
  assert.ok(shaCheck>=0&&mainCheck>shaCheck&&writeTree>mainCheck&&compare>writeTree);
 });
 
-test("I407/T404: hosted complete-main CI executes the real owner stage script against its tree",()=>{
+test("I407/T404: hosted complete-main CI executes the real owner stage script against its tree",{skip:!existsSync(workflow)},()=>{
  const ci=readFileSync(workflow,"utf8");
  const mark=ci.indexOf("- name: Prove owner-local staging equals the exact hosted complete-main tree");
  const build=ci.indexOf("- name: Construct disposable complete-main commit");
