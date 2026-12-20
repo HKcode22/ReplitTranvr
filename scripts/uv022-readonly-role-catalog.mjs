@@ -16,9 +16,10 @@ export const readonlyCatalogSql=sql;
 const expectedMemberships=Object.freeze(names.filter(x=>x.login&&x.login!==x.group));
 const membershipSql="SELECT m.rolname AS login,g.rolname AS role_group,a.set_option,a.inherit_option,a.admin_option FROM pg_catalog.pg_auth_members a JOIN pg_catalog.pg_roles m ON m.oid=a.member JOIN pg_catalog.pg_roles g ON g.oid=a.roleid WHERE m.rolname=ANY($1::text[]) AND g.rolname=ANY($2::text[])";
 export const readonlyMembershipSql=membershipSql;
-export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={}){
+export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={},catalogScope="DEVELOPMENT"){
  if(!Array.isArray(membershipRows)||membershipRows.length>100||!clientTls||typeof clientTls!=="object")
   hold("MEMBERSHIP_SHAPE");
+ if(!["DEVELOPMENT","PRODUCTION"].includes(catalogScope))hold("CATALOG_SCOPE");
  const members=new Map();
  const authorizedLogins=new Set(expectedMemberships.map(x=>x.login));
  const authorizedGroups=new Set(expectedMemberships.map(x=>x.group));
@@ -60,11 +61,17 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
   const r=seen.get(x.group);
   return r?.rolsuper||r?.rolcreaterole||r?.rolcreatedb||r?.rolreplication||r?.rolbypassrls;
  }).map(x=>x.actor);
- return Object.freeze({status:secure&&major>=160000&&major<170000?
-   "UV022_EXISTING_ROLE_CATALOG_READONLY_NOT_COMMISSIONED":
-   "UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO",
+ const isProduction=catalogScope==="PRODUCTION";
+ return Object.freeze({
+  status:!isProduction?"UV022_WORKSPACE_ROLE_CATALOG_NOT_PRODUCTION_PROOF":
+    secure&&major>=160000&&major<170000?
+    "UV022_PRODUCTION_ROLE_CATALOG_READONLY_NOT_COMMISSIONED":
+    "UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO",
+  catalogScope,productionDatabaseIdentityIndependentlyProven:false,
   // pg_stat_ssl reports the PostgreSQL backend hop, not proof that a
   // separately terminating proxy preserved transport security to the backend.
+  // Replit's workspace DATABASE_URL typically names a separate development
+  // Helium database and is not a production identity even if every role exists.
   connectedViaTls:tls,dbBackendTlsObserved:tls,
   clientTlsEncrypted:clientEncrypted,clientCertificateAuthorized:clientAuthorized,
   tlsDisposition,
@@ -86,7 +93,7 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
   reviewedRolePlanConfigured:false,protectedStartupCommissioned:false,
   paidGoGranted:false,providerCalls:0,databaseWrites:0});
 }
-export async function inspectExistingRoleCatalog({connect}){
+export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPMENT"}){
  if(typeof connect!=="function")hold("OWNER_CONNECTOR_REQUIRED");
  const client=await connect();let started=false;
  try{
@@ -100,7 +107,7 @@ export async function inspectExistingRoleCatalog({connect}){
   if(!Array.isArray(m.rows)||m.rows.length!==m.rowCount)hold("MEMBERSHIP_SHAPE");
   const stream=client.connection?.stream;
   return summarizeExistingRoleCatalog(r.rows,{versionNum:session.rows[0].version_num,tls:session.rows[0].tls},
-   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true});
+   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true},catalogScope);
  }finally{
   if(started)try{await client.query("ROLLBACK")}catch{}
   try{await client.end()}catch{}
@@ -115,27 +122,34 @@ function ownerScope(env){
  if(!["postgres:","postgresql:"].includes(u.protocol)||!u.hostname||!u.username||!u.password||
    !u.pathname||u.pathname==="/"||!["require","verify-full"].includes(u.searchParams.get("sslmode"))||
    u.hostname==="localhost"||u.hostname==="127.0.0.1")hold("TLS_URL_REQUIRED");
- return env.UV022_OWNER_READONLY_CATALOG_URL;
+ const catalogScope=env.UV022_OWNER_CATALOG_SCOPE??"DEVELOPMENT";
+ if(!["DEVELOPMENT","PRODUCTION"].includes(catalogScope))hold("CATALOG_SCOPE");
+ return {url:env.UV022_OWNER_READONLY_CATALOG_URL,catalogScope};
 }
 async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--inspect")hold("USAGE_INSPECT_ONLY");
- const url=ownerScope(process.env);
- const result=await inspectExistingRoleCatalog({connect:async()=>{
-  // node-postgres replaces the explicit ssl object when sslmode appears
-  // in connectionString. Remove that parser option (after validation) so
-  // explicit certificate/hostname verification cannot be overwritten.
-  // This affects this read-only owner diagnostic only; production callers
-  // continue using their independently pinned restricted login config.
-  const u=new URL(url);u.searchParams.delete("sslmode");
-  if([...u.searchParams.keys()].some(k=>!["channel_binding"].includes(k)))
-   hold("UNREVIEWED_CONNECTION_STRING_OPTION");
-  const c=new pg.Client({connectionString:u.toString(),
-   ssl:{rejectUnauthorized:true,servername:u.hostname},
+ const {url,catalogScope}=ownerScope(process.env);
+ const result=await inspectExistingRoleCatalog({catalogScope,connect:async()=>{
+  const u=new URL(url);
+  let pgUrl=url,ssl;
+  if(catalogScope==="PRODUCTION"){
+   // node-postgres silently overwrites explicit SSL config when the URL has
+   // sslmode. Remove only that validated URL option before passing explicit
+   // verified certificate/hostname TLS options. No production write occurs.
+   u.searchParams.delete("sslmode");
+   if([...u.searchParams.keys()].some(k=>!["channel_binding"].includes(k)))
+    hold("UNREVIEWED_CONNECTION_STRING_OPTION");
+   pgUrl=u.toString();ssl={rejectUnauthorized:true,servername:u.hostname};
+  }
+  // Replit workspace/Helium development PostgreSQL may legitimately have no
+  // backend TLS. Preserve its supplied URL exactly for a *development-only*
+  // role-existence inventory; it is never production commissioning evidence.
+  const c=new pg.Client({connectionString:pgUrl,...(ssl?{ssl}:{}),
    connectionTimeoutMillis:5000,query_timeout:9000,application_name:"uv022-readonly-owner-catalog"});
   await c.connect();return c;
  }});
  console.log(JSON.stringify(result));
- if(result.status==="UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO")process.exitCode=2;
+ if(result.status==="UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO")process.exitCode=2;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  main().catch(e=>{const msg=String(e?.message??"");

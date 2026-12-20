@@ -1,2 +1,1 @@
-UV022 refine real PostgreSQL role discovery: TLS false now NO_GO, distinct client/backend TLS and expected 16.0 SET membership observability, no grants or change in production protected roles.
-Owner Cron token rotation independently observed, actual wake to be rechecked. Prior head 8c34106bcf35d3544865483049b0e824380c5459.
+UV022 scoped owner-only PostgreSQL catalog read now distinguishes Replit workspace development Helium from independently authenticated published production actor DB; dev backend SSL false not automatically a production security failure. Prior aebd028fc385f32654930b14123f427328d13f2b.

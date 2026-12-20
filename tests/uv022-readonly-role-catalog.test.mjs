@@ -11,7 +11,8 @@ test("actual allowlisted production roles are reported by names only",()=>{
  assert.equal(r.postgresql16,true);assert.equal(r.connectedViaTls,true);
  assert.equal(r.clientTlsEncrypted,true);assert.equal(r.clientCertificateAuthorized,true);
  assert.equal(r.tlsDisposition,"END_TO_END_TLS_OBSERVED");
- assert.equal(r.status,"UV022_EXISTING_ROLE_CATALOG_READONLY_NOT_COMMISSIONED");
+ assert.equal(r.status,"UV022_WORKSPACE_ROLE_CATALOG_NOT_PRODUCTION_PROOF");
+ assert.equal(r.catalogScope,"DEVELOPMENT");
  assert.equal(r.expectedLoginGroupSetMembershipFound.length,exactMembers.length);
  assert.deepEqual(r.expectedLoginGroupSetMembershipMissingOrInvalid,[]);
  assert.equal(r.rolesObserved,all.length);assert.deepEqual(r.actorGroupsMissing,[]);
@@ -35,15 +36,22 @@ test("elevated observed group attributes flagged, not misclassified as launch au
  assert(r.elevatedGroupAttributesObserved.includes("SOURCE"));
  assert.equal(r.protectedStartupCommissioned,false);
 });
-test("TLS false is a clear NO GO despite all existing role groups; proxy case is not signed approval",()=>{
- const plain=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,{encrypted:false,authorized:false});
- assert.equal(plain.status,"UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO");
+test("development Helium may show backend TLS false; cannot be treated as a production security failure or proof",()=>{
+ const dev=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,{encrypted:false,authorized:false});
+ assert.equal(dev.catalogScope,"DEVELOPMENT");
+ assert.equal(dev.status,"UV022_WORKSPACE_ROLE_CATALOG_NOT_PRODUCTION_PROOF");
+ assert.equal(dev.rolesObserved,all.length);
+ assert.equal(dev.productionDatabaseIdentityIndependentlyProven,false);
+});
+test("explicit production scope fails closed on TLS or intermediate proxy ambiguity despite all existing groups",()=>{
+ const plain=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,{encrypted:false,authorized:false},"PRODUCTION");
+ assert.equal(plain.status,"UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO");
  assert.equal(plain.connectedViaTls,false);
  assert.equal(plain.tlsDisposition,"TRANSPORT_TLS_NOT_PROVEN");
  assert.equal(plain.rolesObserved,all.length);
- const proxied=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,tls);
+ const proxied=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,tls,"PRODUCTION");
  assert.equal(proxied.tlsDisposition,"CLIENT_TLS_DATABASE_BACKEND_UNVERIFIED_POSSIBLE_PROXY");
- assert.equal(proxied.status,"UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO");
+ assert.equal(proxied.status,"UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO");
  assert.equal(proxied.protectedStartupCommissioned,false);
 });
 test("malformed, contradictory and unexpected catalog memberships are rejected or reported without grant",()=>{
@@ -82,4 +90,15 @@ test("catalog failures still rollback, close, and never grant or write",async()=
  await assert.rejects(inspectExistingRoleCatalog({connect}),/fixture private credential/);
  assert(calls.includes("ROLLBACK"));assert(calls.includes("CLOSE"));
  assert(!calls.some(x=>/\b(?:CREATE|GRANT|INSERT|UPDATE|DELETE|ALTER)\b/.test(x)));
+});
+
+test("production TLS + named membership are still just read-only evidence, not production admission",()=>{
+ const r=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:true},exactMembers,tls,"PRODUCTION");
+ assert.equal(r.status,"UV022_PRODUCTION_ROLE_CATALOG_READONLY_NOT_COMMISSIONED");
+ assert.equal(r.productionDatabaseIdentityIndependentlyProven,false);
+ assert.equal(r.roleMembershipVerified,false);
+ assert.equal(r.protectedStartupCommissioned,false);
+});
+test("unsupported catalog scope never falls back to development or commissioned",()=>{
+ assert.throws(()=>summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:true},exactMembers,tls,"OTHER"),/CATALOG_SCOPE/);
 });
