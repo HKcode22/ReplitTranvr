@@ -1,10 +1,12 @@
 import importlib.util
 import hashlib
+import io
 import json
 import pathlib
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest.mock import patch
 
 SOURCE = pathlib.Path(__file__).resolve().parents[1] / "scripts" / "download_bts.py"
@@ -70,6 +72,32 @@ class BTSCatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_with([entry], source="https://example.invalid/")
             self.assertEqual(csv.read_bytes(), b"valid local csv\n")
+
+    def test_only_selected_csv_is_extracted_and_its_crc_is_required(self):
+        csv_bytes = b"FlightDate,Cancelled\n2024-01-01,0\n"
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_STORED) as z:
+            z.writestr("nested/month.csv", csv_bytes)
+            z.writestr("unused-large-member.bin", b"x" * (2 * 1024 * 1024))
+        data = archive.getvalue()
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d)
+            with patch.object(MODULE.urllib.request, "urlopen", side_effect=lambda *_args, **_kw: io.BytesIO(data)), \
+                    patch.object(MODULE.zipfile.ZipFile, "testzip", side_effect=AssertionError("unrelated member read")):
+                result = MODULE.fetch(2024, 1, out)
+            self.assertEqual((out / "bts_2024_01.csv").read_bytes(), csv_bytes)
+            self.assertEqual(result["csv_sha256"], hashlib.sha256(csv_bytes).hexdigest())
+            self.assertEqual(result["zip_sha256"], hashlib.sha256(data).hexdigest())
+
+            corrupted = bytearray(data)
+            position = corrupted.find(csv_bytes)
+            self.assertGreater(position, 0)
+            corrupted[position] ^= 1
+            with patch.object(MODULE.urllib.request, "urlopen", side_effect=lambda *_args, **_kw: io.BytesIO(corrupted)), \
+                    patch.object(MODULE.time, "sleep", return_value=None):
+                with self.assertRaises(RuntimeError):
+                    MODULE.fetch(2024, 1, out)
+            self.assertEqual((out / "bts_2024_01.csv").read_bytes(), csv_bytes)
 
 
 if __name__ == "__main__":

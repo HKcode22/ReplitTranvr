@@ -11,7 +11,6 @@ import io
 import json
 import pathlib
 import re
-import shutil
 import time
 import urllib.error
 import urllib.request
@@ -90,16 +89,22 @@ def fetch(year: int, month: int, out: pathlib.Path):
             with zipfile.ZipFile(io.BytesIO(data)) as archive:
                 csvs = [x for x in archive.infolist()
                         if x.filename.lower().endswith(".csv") and not x.is_dir()]
-                if len(csvs) != 1 or csvs[0].file_size > MAX_CSV:
+                if len(csvs) != 1 or not 0 < csvs[0].file_size <= MAX_CSV:
                     raise ValueError("BTS ZIP missing unique valid-sized CSV")
-                if not archive.testzip() is None:
-                    raise ValueError("Invalid ZIP checksum")
                 out.mkdir(parents=True, exist_ok=True)
                 target = out / f"bts_{year}_{month:02d}.csv"
                 tmp = target.with_suffix(".csv.part")
                 try:
                     with archive.open(csvs[0]) as original, tmp.open("wb") as output:
-                        shutil.copyfileobj(original, output, length=1024 * 1024)
+                        written = 0
+                        for chunk in iter(lambda: original.read(1024 * 1024), b""):
+                            written += len(chunk)
+                            if written > MAX_CSV:
+                                raise ValueError("BTS CSV exceeded bounded extraction size")
+                            output.write(chunk)
+                        # Reading the selected entry to EOF verifies its ZIP CRC.
+                        if written != csvs[0].file_size:
+                            raise ValueError("BTS CSV size differs from ZIP metadata")
                     tmp.replace(target)
                 finally:
                     tmp.unlink(missing_ok=True)

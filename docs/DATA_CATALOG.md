@@ -20,7 +20,7 @@
     python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
     npm run inspect
 
-The downloader validates ZIP size/CRC, extracts only one CSV, writes an atomic local `pilot-data/download-manifest.json` with original ZIP/CSV SHA-256 and source URL, and resumes only SHA-verified cached files. If source returns unexpected or absent month data it fails rather than substituting a fabricated record. Do not commit CSVs or raw provider responses. Compute and inspect exact source SHA per run; the catalog is a plan, **not** proof all 34 files downloaded yet.
+The downloader bounds the ZIP download and the selected CSV extraction, verifies that CSV member's CRC while reading it to EOF, writes an atomic local `pilot-data/download-manifest.json` with original ZIP/CSV SHA-256 and source URL, and resumes only SHA-verified cached files. Other ZIP members are not extracted or decompressed. If source returns unexpected or absent month data it fails rather than substituting a fabricated record. Do not commit CSVs or raw provider responses. Compute and inspect exact source SHA per run; the catalog is a plan, **not** proof all 34 files downloaded yet.
 
 The resume path also checks the manifest schema, official base URL, exact URL and CSV name for every listed month, SHA-256 syntax, bounded CSV size and duplicate months before trusting cached metadata. An invalid manifest fails before reuse and leaves local CSVs intact for operator inspection. A cached CSV hash proves the local bytes match the saved manifest; without the original ZIP, it cannot independently recheck the ZIP bytes or publisher custody. For a fresh source proof, retain the originally downloaded manifest and compare its digests with the recorded research run.
 
