@@ -1,12 +1,19 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {productionActors} from "../server/collection/roles.mjs";
-import {readonlyCatalogSql,inspectExistingRoleCatalog,summarizeExistingRoleCatalog} from "../scripts/uv022-readonly-role-catalog.mjs";
+import {readonlyCatalogSql,readonlyMembershipSql,inspectExistingRoleCatalog,summarizeExistingRoleCatalog} from "../scripts/uv022-readonly-role-catalog.mjs";
 const all=[...new Set(Object.values(productionActors).flatMap(x=>[x.group,...(x.login?[x.login]:[])]))];
 const row=n=>({rolname:n,rolcanlogin:true,rolsuper:false,rolcreaterole:false,rolcreatedb:false,rolreplication:false,rolbypassrls:false});
+const tls={encrypted:true,authorized:true};
+const exactMembers=Object.entries(productionActors).filter(([_,x])=>x.login&&x.login!==x.group).map(([actor,x])=>({actor,login:x.login,role_group:x.group,set_option:true,inherit_option:false,admin_option:false}));
 test("actual allowlisted production roles are reported by names only",()=>{
- const r=summarizeExistingRoleCatalog(all.map(row),{versionNum:160012,tls:true});
+ const r=summarizeExistingRoleCatalog(all.map(row),{versionNum:160012,tls:true},exactMembers,tls);
  assert.equal(r.postgresql16,true);assert.equal(r.connectedViaTls,true);
+ assert.equal(r.clientTlsEncrypted,true);assert.equal(r.clientCertificateAuthorized,true);
+ assert.equal(r.tlsDisposition,"END_TO_END_TLS_OBSERVED");
+ assert.equal(r.status,"UV022_EXISTING_ROLE_CATALOG_READONLY_NOT_COMMISSIONED");
+ assert.equal(r.expectedLoginGroupSetMembershipFound.length,exactMembers.length);
+ assert.deepEqual(r.expectedLoginGroupSetMembershipMissingOrInvalid,[]);
  assert.equal(r.rolesObserved,all.length);assert.deepEqual(r.actorGroupsMissing,[]);
  assert.deepEqual(r.requiredNamedLoginsMissing,[]);
  assert.equal(r.roleMembershipVerified,false);assert.equal(r.reviewedRolePlanConfigured,false);
@@ -28,18 +35,43 @@ test("elevated observed group attributes flagged, not misclassified as launch au
  assert(r.elevatedGroupAttributesObserved.includes("SOURCE"));
  assert.equal(r.protectedStartupCommissioned,false);
 });
-test("only one read-only transaction, two catalog SELECTs and explicit rollback",async()=>{
- const calls=[],connect=async()=>({query:async(sql,params)=>{calls.push([sql,params]);
+test("TLS false is a clear NO GO despite all existing role groups; proxy case is not signed approval",()=>{
+ const plain=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,{encrypted:false,authorized:false});
+ assert.equal(plain.status,"UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO");
+ assert.equal(plain.connectedViaTls,false);
+ assert.equal(plain.tlsDisposition,"TRANSPORT_TLS_NOT_PROVEN");
+ assert.equal(plain.rolesObserved,all.length);
+ const proxied=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:false},exactMembers,tls);
+ assert.equal(proxied.tlsDisposition,"CLIENT_TLS_DATABASE_BACKEND_UNVERIFIED_POSSIBLE_PROXY");
+ assert.equal(proxied.status,"UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO");
+ assert.equal(proxied.protectedStartupCommissioned,false);
+});
+test("malformed, contradictory and unexpected catalog memberships are rejected or reported without grant",()=>{
+ const foreign={...exactMembers[0],role_group:"not_reviewed_group"};
+ assert.throws(()=>summarizeExistingRoleCatalog([], {versionNum:160009,tls:true},[foreign],tls),/MEMBERSHIP_SHAPE/);
+ assert.throws(()=>summarizeExistingRoleCatalog([], {versionNum:160009,tls:true},
+  [exactMembers[0],exactMembers[0]],tls),/MEMBERSHIP_DUPLICATE/);
+ const malformed={...exactMembers[0],set_option:"true"};
+ assert.throws(()=>summarizeExistingRoleCatalog([], {versionNum:160009,tls:true},[malformed],tls),/MEMBERSHIP_SHAPE/);
+ const bad=summarizeExistingRoleCatalog(all.map(row),{versionNum:160009,tls:true},
+  [{...exactMembers[0],inherit_option:true}],tls);
+ assert(bad.expectedLoginGroupSetMembershipMissingOrInvalid.includes(exactMembers[0].actor));
+ assert.equal(bad.roleMembershipVerified,false);
+});
+test("only one read-only transaction, three catalog SELECTs and explicit rollback",async()=>{
+ const calls=[],connect=async()=>({connection:{stream:{encrypted:true,authorized:true}},query:async(sql,params)=>{calls.push([sql,params]);
   if(sql.startsWith("SELECT current_setting"))return {rowCount:1,rows:[{version_num:160004,tls:true}]};
-  if(sql===readonlyCatalogSql)return {rowCount:0,rows:[]};
+  if(sql===readonlyCatalogSql||sql===readonlyMembershipSql)return {rowCount:0,rows:[]};
   return {rowCount:0,rows:[]};
  },end:async()=>{calls.push(["CLOSE"])}});
  const r=await inspectExistingRoleCatalog({connect});
  assert.equal(r.rolesObserved,0);
  assert.deepEqual(calls.map(x=>x[0]),["BEGIN TRANSACTION READ ONLY","SET LOCAL statement_timeout='8000ms'",
   "SELECT current_setting('server_version_num')::int AS version_num, EXISTS (SELECT 1 FROM pg_catalog.pg_stat_ssl WHERE pid=pg_backend_pid() AND ssl) AS tls",
-  readonlyCatalogSql,"ROLLBACK","CLOSE"]);
+  readonlyCatalogSql,readonlyMembershipSql,"ROLLBACK","CLOSE"]);
  assert.equal(calls[3][1].length,1);
+ assert.equal(calls[4][1].length,2);
+ assert.equal(r.clientTlsEncrypted,true);
 });
 test("catalog failures still rollback, close, and never grant or write",async()=>{
  const calls=[],connect=async()=>({query:async(sql)=>{calls.push(sql);

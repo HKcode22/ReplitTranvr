@@ -1,2 +1,2 @@
-UV022 actual owner PostgreSQL role existence read-only census, retains separately reviewed exact actor-plan and source rights.
-Predecessor 5be6b94a1199e4faa754ae5ced0059be5f05960c. Exact four-job Node/PG16/complete-main offline. No production, paid, auth, main or pilot mutation.
+UV022 refine real PostgreSQL role discovery: TLS false now NO_GO, distinct client/backend TLS and expected 16.0 SET membership observability, no grants or change in production protected roles.
+Owner Cron token rotation independently observed, actual wake to be rechecked. Prior head 8c34106bcf35d3544865483049b0e824380c5459.

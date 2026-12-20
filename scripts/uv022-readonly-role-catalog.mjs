@@ -13,7 +13,23 @@ const names=Object.freeze(Object.entries(productionActors).map(([actor,p])=>Obje
 const allowed=Object.freeze([...new Set(names.flatMap(x=>[x.group,...(x.login?[x.login]:[])]))].sort());
 const sql="SELECT rolname,rolcanlogin,rolsuper,rolcreaterole,rolcreatedb,rolreplication,rolbypassrls FROM pg_catalog.pg_roles WHERE rolname=ANY($1::text[])";
 export const readonlyCatalogSql=sql;
-export function summarizeExistingRoleCatalog(rows,session){
+const expectedMemberships=Object.freeze(names.filter(x=>x.login&&x.login!==x.group));
+const membershipSql="SELECT m.rolname AS login,g.rolname AS role_group,a.set_option,a.inherit_option,a.admin_option FROM pg_catalog.pg_auth_members a JOIN pg_catalog.pg_roles m ON m.oid=a.member JOIN pg_catalog.pg_roles g ON g.oid=a.roleid WHERE m.rolname=ANY($1::text[]) AND g.rolname=ANY($2::text[])";
+export const readonlyMembershipSql=membershipSql;
+export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={}){
+ if(!Array.isArray(membershipRows)||membershipRows.length>100||!clientTls||typeof clientTls!=="object")
+  hold("MEMBERSHIP_SHAPE");
+ const members=new Map();
+ const authorizedLogins=new Set(expectedMemberships.map(x=>x.login));
+ const authorizedGroups=new Set(expectedMemberships.map(x=>x.group));
+ for(const r of membershipRows){
+  if(!r||!authorizedLogins.has(r.login)||!authorizedGroups.has(r.role_group)||
+   ["set_option","inherit_option","admin_option"].some(k=>typeof r[k]!=="boolean"))
+   hold("MEMBERSHIP_SHAPE");
+  const key=r.login+"|"+r.role_group;
+  if(members.has(key))hold("MEMBERSHIP_DUPLICATE");
+  members.set(key,r);
+ }
  if(!Array.isArray(rows)||rows.length>allowed.length||!session||typeof session!=="object")hold("RESULT_SHAPE");
  const seen=new Map();
  for(const r of rows){
@@ -24,6 +40,17 @@ export function summarizeExistingRoleCatalog(rows,session){
  }
  const major=Number(session.versionNum);
  const tls=session.tls===true;
+ const clientEncrypted=clientTls.encrypted===true,clientAuthorized=clientTls.authorized===true;
+ const secure=tls&&clientEncrypted&&clientAuthorized;
+ const tlsDisposition=secure?"END_TO_END_TLS_OBSERVED":
+   clientEncrypted&&clientAuthorized&&!tls?"CLIENT_TLS_DATABASE_BACKEND_UNVERIFIED_POSSIBLE_PROXY":
+   "TRANSPORT_TLS_NOT_PROVEN";
+ const roleMembershipExpectedFound=expectedMemberships.filter(x=>{
+  const row=members.get(x.login+"|"+x.group);
+  return row?.set_option===true&&row.inherit_option===false&&row.admin_option===false;
+ }).map(x=>x.actor);
+ const roleMembershipExpectedMissingOrInvalid=expectedMemberships.filter(x=>!roleMembershipExpectedFound.includes(x.actor)).map(x=>x.actor);
+ const unexpectedInScopeMemberships=[...members.keys()].filter(k=>!expectedMemberships.some(x=>k===x.login+"|"+x.group)).length;
  const groups=names.map(x=>x.actor).filter((actor,i)=>seen.has(names[i].group));
  const missingGroups=names.filter(x=>!seen.has(x.group)).map(x=>x.actor);
  const presentLogins=names.filter(x=>x.login&&seen.has(x.login)).map(x=>x.actor);
@@ -33,13 +60,27 @@ export function summarizeExistingRoleCatalog(rows,session){
   const r=seen.get(x.group);
   return r?.rolsuper||r?.rolcreaterole||r?.rolcreatedb||r?.rolreplication||r?.rolbypassrls;
  }).map(x=>x.actor);
- return Object.freeze({status:"UV022_EXISTING_ROLE_CATALOG_READONLY_NOT_COMMISSIONED",
-  connectedViaTls:tls,postgresql16:major>=160000&&major<170000,
+ return Object.freeze({status:secure&&major>=160000&&major<170000?
+   "UV022_EXISTING_ROLE_CATALOG_READONLY_NOT_COMMISSIONED":
+   "UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO",
+  // pg_stat_ssl reports the PostgreSQL backend hop, not proof that a
+  // separately terminating proxy preserved transport security to the backend.
+  connectedViaTls:tls,dbBackendTlsObserved:tls,
+  clientTlsEncrypted:clientEncrypted,clientCertificateAuthorized:clientAuthorized,
+  tlsDisposition,
+  postgresql16:major>=160000&&major<170000,
   rolesExpected:allowed.length,rolesObserved:seen.size,
   actorGroupsFound:groups,actorGroupsMissing:missingGroups,
   requiredNamedLoginsFound:presentLogins,requiredNamedLoginsMissing:missingLogins,
   ownerSpecificLoginUnresolved:unknownLogins,
   elevatedGroupAttributesObserved:unexpectedPrivilegeActors,
+  expectedLoginGroupSetMembershipFound:roleMembershipExpectedFound,
+  expectedLoginGroupSetMembershipMissingOrInvalid:roleMembershipExpectedMissingOrInvalid,
+  unexpectedInScopeMembershipCount:unexpectedInScopeMemberships,
+  loginGroupMembershipCatalogRead:true,
+  // Role membership still needs the actual distinct role session and SET ROLE
+  // verification; this owner census cannot approve a group merely by reading
+  // pg_auth_members under a generic workspace connection.
   roleMembershipVerified:false,exactEndpointPinVerified:false,
   functionGrantsVerified:false,tableGrantsVerified:false,retentionDueDeletionVerified:false,
   reviewedRolePlanConfigured:false,protectedStartupCommissioned:false,
@@ -55,7 +96,11 @@ export async function inspectExistingRoleCatalog({connect}){
   if(session.rowCount!==1||session.rows.length!==1)hold("SESSION_UNVERIFIED");
   const r=await client.query(sql,[allowed]);
   if(!Array.isArray(r.rows)||r.rows.length!==r.rowCount)hold("CATALOG_SHAPE");
-  return summarizeExistingRoleCatalog(r.rows,{versionNum:session.rows[0].version_num,tls:session.rows[0].tls});
+  const m=await client.query(membershipSql,[expectedMemberships.map(x=>x.login),expectedMemberships.map(x=>x.group)]);
+  if(!Array.isArray(m.rows)||m.rows.length!==m.rowCount)hold("MEMBERSHIP_SHAPE");
+  const stream=client.connection?.stream;
+  return summarizeExistingRoleCatalog(r.rows,{versionNum:session.rows[0].version_num,tls:session.rows[0].tls},
+   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true});
  }finally{
   if(started)try{await client.query("ROLLBACK")}catch{}
   try{await client.end()}catch{}
@@ -76,11 +121,21 @@ async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--inspect")hold("USAGE_INSPECT_ONLY");
  const url=ownerScope(process.env);
  const result=await inspectExistingRoleCatalog({connect:async()=>{
-  const c=new pg.Client({connectionString:url,ssl:{rejectUnauthorized:true},
+  // node-postgres replaces the explicit ssl object when sslmode appears
+  // in connectionString. Remove that parser option (after validation) so
+  // explicit certificate/hostname verification cannot be overwritten.
+  // This affects this read-only owner diagnostic only; production callers
+  // continue using their independently pinned restricted login config.
+  const u=new URL(url);u.searchParams.delete("sslmode");
+  if([...u.searchParams.keys()].some(k=>!["channel_binding"].includes(k)))
+   hold("UNREVIEWED_CONNECTION_STRING_OPTION");
+  const c=new pg.Client({connectionString:u.toString(),
+   ssl:{rejectUnauthorized:true,servername:u.hostname},
    connectionTimeoutMillis:5000,query_timeout:9000,application_name:"uv022-readonly-owner-catalog"});
   await c.connect();return c;
  }});
  console.log(JSON.stringify(result));
+ if(result.status==="UV022_ROLE_CATALOG_TLS_OR_VERSION_UNVERIFIED_NO_GO")process.exitCode=2;
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  main().catch(e=>{const msg=String(e?.message??"");
