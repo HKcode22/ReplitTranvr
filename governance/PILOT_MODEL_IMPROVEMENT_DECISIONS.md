@@ -1,0 +1,17 @@
+# Travnr pilot — five-factor ML improvement decisions, December 20, 2026
+
+**Source:** [Team evidence audit](../reports/2026-12-20-pilot-team-model-audit.md). This is a research engineering plan, not a customer-release authorization.
+
+| Factor / decision | Engineering now | Acceptance before advancement |
+| --- | --- | --- |
+| **P0 missing operational information** | Add verified FAA/NWS/TAF and previous-leg status receipts at each horizon; source-free [recent operator network-pressure primitive](../server/ml/combined/research-pressure.mjs) excludes late, uncertain, duplicated and own-flight events. Preserve teammate v2. | Original flight, operating tail and source issue ≤ receipt ≤ durable ≤ cutoff; live rights confirmed; matched source-specific feature lift. |
+| **P0 rare-event and target mismatch** | Benchmark peer v2 cancellation and direct material ≥60 separately from DOT arrival-15; compare direct/composed material, precision/recall/AUPRC/Brier/calibration and all-flight unknown denominators. | Same exact operating flights/horizon/labels; no postflight tail exclusion in primary study; no material-accuracy claim based on DOT precision. |
+| **P0 drift** | Monthly/seasonal/airport/carrier/routing and source-freshness scorecards; chronological calibration and date-block intervals; abstention rather than made-up forecasts. | Future independent observation month, no retrospective selection on previous development. |
+| **P0 incomplete historical sources** | Continue IEM/FAA original issuance + validity/revision quality. Current real 853-schedule BTS–TAF proxy recovered only 88 strict T24 segments because of unknown final validity/temporary groups as well as missing source; do not treat all as unavailable TAF. | Qualified product amendment, valid target, original issue/receive/durable and approved commercial use; prove temporal reconstruction on matched same-schedule cohort. |
+| **P0 fresh prospective evidence** | Design immutable paired shadow receipts and real advisor decision log without PII/purchases; existing anonymous preview remains research. | Owner approves customer and provider scope; later truly fresh outcomes, false-review cost, actual advisor comparisons. |
+
+**Model direction:** strongest peer historical DOT candidate is combined LightGBM v2; owner XGBoost, CatBoost and six-head models remain target-specific benchmarks. The real four-month owner CPU matched [CI 50633276911](https://github.com/HKcode22/ReplitTranvr/actions/runs/50633276911) succeeded with a **small** numerical XGBoost Brier edge for different cancellation/material targets. The 2026 TabICLv2 and Mitra-v2 GPU paths are optional; more complex math cannot repair missing original T-minus inputs.
+
+**No-go gates:** no customer model release, new paid provider, PostgreSQL migration/write, copying UV022 paid original data, third-party partner records to hosted inference, or declared T−90 validation from a T−2 model. The team's [PRs #1097](https://github.com/HKcode22/ReplitTranvr/pull/1097) and [#1098](https://github.com/HKcode22/ReplitTranvr/pull/1098) stay preserved; no force push, no change of teammate model files from this engineering batch.
+
+**Done this cycle:** independent grade/source/claim audit, bounded prospective network-pressure primitive and negative tests, source-lift research report. **Still open:** material/cancel original-source grade for v2, actual tail/source receipt, T90 independent model, source rights, clean future prospective split and TravelPlex advisor benefit.

@@ -1,5 +1,7 @@
 ## PILOT PROGRESS — START HERE
 
+**December 20 collaborative model audit:** [Owner + Mahid/Claude consolidated report](../reports/2026-12-20-pilot-team-model-audit.md) audits historical combined v2 DOT improvement, actual source/target/holdout limitations, owner BTS/weather/modern CPU studies and outstanding customer readiness. [Five-factor decision record](PILOT_MODEL_IMPROVEMENT_DECISIONS.md) documents corrective model/source engineering. Green retrospective CI does not qualify customer alerts.
+
 **[NEW timestamped chronological checkpoint folder](../checkpoints/README.md)** contains one UTC/Pacific date-stamped Markdown report per substantive engineering progress commit, exact previous Git SHA, earlier source CI links, actual changed work and remaining pilot governance/ML blockers. Every substantive commit must create a new file via `npm run checkpoint:write` and pass the checkpoint CI gate. The existing large [historical ledger](CHECKPOINTS.md) is preserved as a read-only history, not where future standalone progress reports should accumulate. Actual [GitHub training and failed-workflow log](ML_CI_EVIDENCE.md) remains the immutable evidence index.
 
 ## Current owner divergence recovery
