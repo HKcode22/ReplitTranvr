@@ -1,0 +1,44 @@
+name: Pilot — matched weather delay severity regression
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-weather-severity.yml'
+      - 'scripts/export-weather-severity.mjs'
+      - 'scripts/compare_weather_severity.py'
+      - 'scripts/test_weather_severity.py'
+      - 'tests/weather-severity.test.mjs'
+permissions:
+  contents: read
+jobs:
+  severity:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Verify eligibility and numerical metrics
+        run: |
+          node --test tests/weather-severity.test.mjs
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_weather_severity.py -v
+      - name: Download only ten approved seasonal months
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+      - run: node --max-old-space-size=4096 scripts/export-weather-severity.mjs severity-cohort pilot-data
+      - name: Fit and reload eight mean and quantile CatBoost regressors
+        run: python scripts/compare_weather_severity.py severity-cohort severity-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-weather-severity-research
+          path: severity-results/
+          retention-days: 30
+          if-no-files-found: error

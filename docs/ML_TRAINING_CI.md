@@ -146,3 +146,5 @@ Snapshot 2026-12-20T03:19:17.188Z: 320 visible pilot Actions runs, 40 training/a
 - [50574096702](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574096702) job 156052453011 PASS: seasonal weather Brier .089552 vs static .091712; trends .090154. See scorecard.
 - [50575244747](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575244747) job 156056047310: material/cancellation calibration and class-weight study in progress, exact SHA `edd0dae0afb9891b518ed15f4824372cd066c1e9`.
 - [50575244756](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575244756) job 156056047121 PASS, offline not training.
+
+- [50575579019 — historical risk and weather factorial](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575579019), job 156057091394, exact `13c507a29cf771599fbbacbf8669e294dec56df4`, last observed acquiring data. [50575578899](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575578899), job 156057091008, offline PASS; not a fit.

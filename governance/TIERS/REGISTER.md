@@ -204,6 +204,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I082 | IN_PROGRESS | Matched historical reference × latest weather factorial on existing seasonal cohort; separate frozen Jan–Mar 2024 aggregate support/rates, independent calibration, no protected outcomes or promotion. | T077 C003 C005 |
 
+| I083 | IN_PROGRESS | Seasonal matched static/weather conditional numerical delay CatBoost mean and quantile models, calibration-only interval widening, exact artifact reload and matched empirical baseline. | T078 C003 C005 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -331,6 +333,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T076 | IN_PROGRESS | Verify calibrator strict inputs, minimum class support, monotonicity, overconfidence correction, bounded fit-only weights and actual seasonal material/cancellation comparison. | I081 C003 |
 
 | T077 | IN_PROGRESS | Reference-only label and date isolation, unseen groups fallback, export SHA, four matched actual source fits and paired comparison. | I082 C003 C005 |
+
+| T078 | IN_PROGRESS | Known-operated outcome eligibility, negative/zero minutes, RMSE/MAE/pinball/coverage, calibration order statistic and paired day comparison tests; real source eight-model CI pending. | I083 C003 C005 |
 
 ## Tier C
 

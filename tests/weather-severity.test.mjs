@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {severityRow,MONTHS} from '../scripts/export-weather-severity.mjs';
+const row={identity:'leg',flightDate:'2025-01-02',tokens:['carrier:AA','origin:STL','dest:BOS','route:STL-BOS','month:1','dow:4','hour:6','hourbin:1','distancebin:4'],cancelled:0,operatedDelayMinutes:-7,rich:{scheduled_departure_minute:370}};
+test('conditional minutes retain negative delays and never impute cancellation or unknown',()=>{
+ assert.equal(severityRow(row,'2025-01').at(-1),-7);
+ for(const r of [{...row,cancelled:1},{...row,cancelled:null},{...row,operatedDelayMinutes:null},{...row,operatedDelayMinutes:9999}])assert.equal(severityRow(r,'2025-01').at(-1),'');
+ assert.equal(severityRow({...row,operatedDelayMinutes:0},'2025-01').at(-1),0);
+ assert.throws(()=>severityRow({...row,rich:{}},'2025-01'),/local minute/);
+ assert.ok(!MONTHS.includes('2024-04')&&!MONTHS.includes('2026-07'));
+});
