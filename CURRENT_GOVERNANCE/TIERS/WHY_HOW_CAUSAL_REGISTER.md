@@ -1421,3 +1421,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W199/H199
 **W199 — CONTROL-FLOW GAP:** optional NOAA METAR and TAF can start concurrently, but a never-resolving sibling inside the combined weather reader leaves all completed NOAA observations behind the single outer cutoff timeout. Origin/destination TAF behave similarly. **H199:** thread the existing PRE read-until bound into independent NOAA sub-reads; cancel only their local read-only signals early enough to return sound sibling fields before the outer boundary. No historical incident, new authorization, network provider or scientific acceptance claimed.
+
+### December 19 Pacific — W200/H200
+**W200 — REVIEW HANDOFF GAP:** the read-only candidate script allowed staging on any base with package.json and expected patched predecessor files, and its printed local tree was not required to match the separately verified hosted overlay tree. **H200:** keep its base identity locked to the original main SHA explicitly reviewed in the hosted workflow; allow the owner to supply that exact candidate's hosted tree SHA for a strict local comparison. A different base/tree requires fresh review, not a fuzzy merge or production fallback. No live incident inferred.

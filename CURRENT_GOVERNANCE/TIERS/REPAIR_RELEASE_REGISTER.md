@@ -1367,3 +1367,6 @@ Source observation versus original-custody denominator, using existing one-use a
 
 ### December 19 Pacific — I399/T396
 Preserve already-authenticated NOAA METAR/TAF source field proofs when an independent NOAA sibling misses the existing PRE optional-read deadline. Provenance/rights/issue clocks and no-replay unchanged. Predecessor [CI #50568885511](https://github.com/HKcode22/ReplitTranvr/actions/runs/50568885511) passed four jobs at d95392f18eff514d8683cfdc2253b1205d2b820e; successor requires exact-head CI.
+
+### December 19 Pacific — I400/T397
+Pin owner-local complete-main additive stage to the original independently reviewed main baseline, and compare final staged Git tree SHA against the explicit hosted exact-head value when supplied. Previous CI [50569951177](https://github.com/HKcode22/ReplitTranvr/actions/runs/50569951177) passed 4/4 at 802619c61a31726ddabcf644e089564ffb3b3e97 with hosted overlay tree aab12cf1470f4508c16c12a083fa9277b93f6bae; this SHA applies to that predecessor only, not this successor. Exact-head CI required.

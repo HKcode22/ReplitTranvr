@@ -2589,3 +2589,6 @@ The one-use SOURCE adapter retains observed HTTP200 evidence on every transport-
 
 ### December 19 Pacific — I399/T396: independent optional NOAA peer deadline (C008)
 The existing optional PRE outer reader deadline is now passed to NOAA and independently bounds METAR, origin TAF and destination TAF temporary read-only callbacks. An unavailable or stalled sibling stays explicit missingness without suppressing already reviewed as-of fields. The native signed cutoff, source rights, no-replay, original custody and independent T6 admission remain unchanged. T396 exercises stalled TAF versus actual METAR and stalled destination TAF versus actual origin TAF. Exact-head CI required.
+
+### December 19 Pacific — I400/T397 C007: exact main tree adoption fence
+The local reviewed complete-main staging recipe now refuses a main predecessor that is not the exact SHA pinned by offline complete-main CI. When the owner supplies that same candidate's hosted overlay tree SHA, the local staged tree must match before even an owner-reviewed NO_GO handoff is printed. This is staging only: no main mutation, protected process arm, deployed workflow, database/role change, provider operation, scientific approval or paid GO. T397 tests mismatch refusal before worktree creation and exact comparison ordering. Hosted successor CI required.

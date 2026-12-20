@@ -1086,8 +1086,8 @@ UV022_PHYSICAL_TARGET
   exit 0
 fi
 
-if [ "$#" -ne 2 ] && [ "$#" -ne 4 ]; then
-  echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path>]" >&2
+if [ "$#" -ne 2 ] && [ "$#" -ne 4 ] && [ "$#" -ne 6 ]; then
+  echo "usage: $0 <reviewed-complete-main-sha> <reviewed-uv022-sha> [--stage <new-worktree-path> [--expected-tree <hosted-overlay-tree-sha>]]" >&2
   exit 2
 fi
 BASE=$1
@@ -1110,6 +1110,14 @@ if [ "$#" -eq 2 ]; then
 fi
 test "$3" = "--stage"
 test -n "$4"
+EXPECTED_TREE=""
+if [ "$#" -eq 6 ]; then
+  if [ "$5" != "--expected-tree" ] || [[ ! "$6" =~ ^[a-f0-9]{40}$ ]]; then
+    echo "UV022_STAGE_EXPECTED_TREE_INVALID" >&2
+    exit 2
+  fi
+  EXPECTED_TREE="$6"
+fi
 DEST=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$4")
 test ! -e "$DEST" && test ! -L "$DEST"
 ROOT=$(git rev-parse --show-toplevel)
@@ -1118,6 +1126,13 @@ ROOT=$(git rev-parse --show-toplevel)
 SCRIPT_PATH=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
 if [ "$(git -C "$ROOT" hash-object --no-filters "$SCRIPT_PATH")" != "$(git -C "$ROOT" rev-parse "$CANDIDATE:scripts/uv022-integration-plan.sh")" ]; then
   echo "UV022_STAGE_RECIPE_SHA_MISMATCH" >&2
+  exit 2
+fi
+# The protected main baseline was independently pinned in the hosted
+# complete-main job. A different main commit needs its own review and CI
+# artifact, not a best-effort overlay against a shifting production tree.
+if [ "$BASE" != "7c17d960b1188ae5ef48dc0cb3021007d9402016" ]; then
+  echo "UV022_STAGE_UNREVIEWED_MAIN_BASE_NO_GO" >&2
   exit 2
 fi
 # Use the same reviewed additive allowlist as complete-main offline CI.
@@ -1179,5 +1194,14 @@ echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog 
 git -C "$DEST" diff --cached --stat
 STAGED_TREE=$(git -C "$DEST" write-tree)
 printf 'STAGED_COMPLETE_MAIN_TREE %s\n' "$STAGED_TREE"
+# Only the actual hosted complete-main CI for THIS exact candidate can
+# supply this SHA. A mismatch is not permission to use either tree.
+if [ -n "$EXPECTED_TREE" ]; then
+  if [ "$STAGED_TREE" != "$EXPECTED_TREE" ]; then
+    echo "UV022_STAGE_HOSTED_TREE_MISMATCH_NO_GO" >&2
+    exit 2
+  fi
+  echo "STAGED_COMPLETE_MAIN_HOSTED_TREE_MATCH_NOT_COMMISSIONED"
+fi
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."

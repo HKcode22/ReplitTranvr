@@ -1290,3 +1290,6 @@ I397/T394 W196/H196 use existing workflow-presence convention for source-only te
 
 ### December 19 Pacific — S042 (I399/T396)
 Reuse the one existing PRE optional-read deadline and existing AbortSignal; no new scheduler, worker, provider, queue, database, role, signer, or source rights. Move only bounded timeout cancellation into the already configured NOAA sibling readers to avoid losing independently successful as-of evidence.
+
+### December 19 Pacific — S043 (I400/T397)
+Reuse the existing reviewed additive staging script and hosted Git tree, rather than building a separate adoption tool or merge bot. The new check is local-only and optional strict tree comparison, with main baseline fixed. No additional worker, source, queue, credential, role, deployment or scheduler.

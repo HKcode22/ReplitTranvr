@@ -1,2 +1,2 @@
-UV022 I399/T396 NOAA independently bound sub-read deadlines
-Parent d95392f18eff514d8683cfdc2253b1205d2b820e; four offline jobs, no paid/source or production write.
+UV022 I400/T397 reviewed main base + hosted exact-tree comparison
+Parent 802619c61a31726ddabcf644e089564ffb3b3e97; 4 offline jobs only, no protected adoption or paid provider request.

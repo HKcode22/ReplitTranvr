@@ -105,3 +105,44 @@ test("C007: hosted and local complete-main overlays expose comparable Git tree i
  const install=ci.indexOf('Install existing application dependency lock');
  assert.ok(before>=0&&tree>before&&install>tree);
 });
+
+test("C007 I400/T397: local staging rejects an unreviewed main SHA before creating a worktree",()=>{
+ const {execFileSync,spawnSync}=process.getBuiltinModule("node:child_process");
+ const {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync}=process.getBuiltinModule("node:fs");
+ const {tmpdir}=process.getBuiltinModule("node:os");
+ const {join}=process.getBuiltinModule("node:path");
+ const dir=mkdtempSync(join(tmpdir(),"uv022-stage-main-pin-"));
+ const recipe=readFileSync(new URL("../scripts/uv022-integration-plan.sh",import.meta.url),"utf8");
+ const git=(...args)=>execFileSync("git",args,{cwd:dir,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+ try{
+  git("init","-q");git("config","user.name","UV022 fixture");git("config","user.email","fixture@example.invalid");
+  mkdirSync(join(dir,"scripts"));mkdirSync(join(dir,"server","collection"),{recursive:true});
+  const script=join(dir,"scripts","uv022-integration-plan.sh"),dest=join(dir,"staged");
+  writeFileSync(script,recipe);writeFileSync(join(dir,"package.json"),"{}");
+  writeFileSync(join(dir,"server","collection","runtime.mjs"),"export {};\n");
+  git("add",".");git("commit","-qm","fictional unreviewed main");const sha=git("rev-parse","HEAD");
+  const result=spawnSync("bash",[script,sha,sha,"--stage",dest],{cwd:dir,encoding:"utf8"});
+  assert.equal(result.status,2,result.stderr);
+  assert.match(result.stderr,/UV022_STAGE_UNREVIEWED_MAIN_BASE_NO_GO/);
+  assert.equal(existsSync(dest),false);
+  assert.equal(git("rev-parse","HEAD"),sha);
+  const invalid=spawnSync("bash",[script,sha,sha,"--stage",dest,"--expected-tree","x".repeat(40)],{cwd:dir,encoding:"utf8"});
+  assert.equal(invalid.status,2,invalid.stderr);
+  assert.match(invalid.stderr,/UV022_STAGE_EXPECTED_TREE_INVALID/);
+  assert.equal(existsSync(dest),false);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
+test("C007 I400/T397: reviewed staging validates the exact independent hosted tree before handoff",()=>{
+ const script=readFileSync(new URL("../scripts/uv022-integration-plan.sh",import.meta.url),"utf8");
+ const stage=script.slice(script.lastIndexOf("ROOT=$(git rev-parse --show-toplevel)"));
+ assert.match(stage,/UV022_STAGE_UNREVIEWED_MAIN_BASE_NO_GO/);
+ assert.match(stage,/7c17d960b1188ae5ef48dc0cb3021007d9402016/);
+ assert.match(stage,/STAGED_COMPLETE_MAIN_TREE %s/);
+ assert.match(stage,/UV022_STAGE_HOSTED_TREE_MISMATCH_NO_GO/);
+ assert.match(stage,/STAGED_COMPLETE_MAIN_HOSTED_TREE_MATCH_NOT_COMMISSIONED/);
+ const shaCheck=stage.indexOf("UV022_STAGE_RECIPE_SHA_MISMATCH");
+ const mainCheck=stage.indexOf("UV022_STAGE_UNREVIEWED_MAIN_BASE_NO_GO");
+ const writeTree=stage.indexOf("STAGED_TREE=$(git");
+ const compare=stage.indexOf('if [ "$STAGED_TREE" != "$EXPECTED_TREE" ]');
+ assert.ok(shaCheck>=0&&mainCheck>shaCheck&&writeTree>mainCheck&&compare>writeTree);
+});
