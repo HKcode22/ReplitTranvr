@@ -55,6 +55,23 @@ cd_key = df["carrier"].astype(str) + "|" + date
 n, b = v3.window_count(df, cd_key, cd_key, np.full(len(df), -999.0), hi_o)
 df["r_carrier_net_today"] = (b + 2) / (n + 10)
 
+# ---- v2: where the inbound plane is now. For the plane's previous leg, how its departure airport is doing
+# (departures 15+ late or cancelled) so far today and in the last hour, on that airport's clock, as of T-15.
+# Live: one more airport board (the inbound's origin), which the live scorer already knows from the plane lookup.
+s = df[["tail_key", "flight_date", "dep_min", "origin", "dest", "tzdiff"]].sort_values(["tail_key", "flight_date", "dep_min"], na_position="last")
+same = (s["tail_key"].notna() & (s["tail_key"] == s["tail_key"].shift(1)) & (s["flight_date"] == s["flight_date"].shift(1))
+        & (s["dest"].shift(1) == s["origin"]))
+p_origin = s["origin"].shift(1).where(same); p_tz = s["tzdiff"].shift(1).where(same)
+df["u_origin"] = p_origin.reindex(df.index); df["u_tz"] = p_tz.reindex(df.index)
+has_u = df["u_origin"].notna().to_numpy()
+u_key = np.where(has_u, df["u_origin"].astype(str) + "|" + date, "none|0")
+hi_u = hi_o - np.nan_to_num(df["u_tz"].to_numpy(dtype=float))
+n, b = v3.window_count(df, o_key, pd.Series(u_key, index=df.index), np.full(len(df), -999.0), hi_u)
+df["x_up_today_n"], df["x_up_today_bad"] = np.where(has_u, n, 0), np.where(has_u, b, 0)
+n, b = v3.window_count(df, o_key, pd.Series(u_key, index=df.index), hi_u - 60, hi_u)
+df["x_up_hour_n"], df["x_up_hour_bad"] = np.where(has_u, n, 0), np.where(has_u, b, 0)
+df = df.drop(columns=["u_origin", "u_tz"])
+
 keep_drop = ["tail", "tail_key", "crs_arr_time", "crs_elapsed", "p_dest", "arr_del15", "dep_ontime", "diverted",
              "arr_delay", "p_arr_delay", "p_elapsed", "slack", "dep_delay", "p_dep_delay", "p_cancelled", "p_arr_min", "arr_min"]
 df = df.drop(columns=[x for x in keep_drop if x in df.columns])

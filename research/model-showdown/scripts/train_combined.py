@@ -35,7 +35,8 @@ def matrix(df, enc_vals, prior, prior_bad, fset, plane=True):
     for k in ENC: X[f"enc_{k}"] = logit(enc_vals[k])
     X["recent_rate"] = logit((df.recent_dis.to_numpy() + 5 * prior) / (df.recent_n.to_numpy() + 5))
     X["recent_log_n"] = np.log1p(df.recent_n.to_numpy())
-    X["log_distance"] = df.log_distance.to_numpy(); X["hour"] = df.hour.to_numpy(); X["dow"] = df.dow.to_numpy(); X["month"] = df.month.to_numpy()
+    X["log_distance"] = df.log_distance.to_numpy(); X["hour"] = df.hour.to_numpy(); X["dow"] = df.dow.to_numpy()
+    if os.environ.get("NO_MONTH") != "1": X["month"] = df.month.to_numpy()
     if plane:
         X["log_inbound_est"] = np.log1p(df.inbound_est.to_numpy())
         X["inbound_bucket"] = pd.Categorical(df.inbound_bucket.astype(str), categories=INB).codes
@@ -56,9 +57,32 @@ def matrix(df, enc_vals, prior, prior_bad, fset, plane=True):
         for c in ["x_origin_bank", "x_dest_arr_bank", "x_origin_daily_deps", "x_o_canc_today", "x_oc_canc_today", "x_d_canc_today"]:
             if c in df: X[c] = df[c].to_numpy()
         X["dep_min"] = df.dep_min.to_numpy()
+        if plane and "x_up_today_n" in df:
+            X["x_up_today_rate"] = rate(df, "x_up_today_n", "x_up_today_bad", prior_bad); X["x_up_today_log_n"] = np.log1p(df.x_up_today_n.to_numpy())
+            X["x_up_hour_rate"] = rate(df, "x_up_hour_n", "x_up_hour_bad", prior_bad); X["x_up_hour_log_n"] = np.log1p(df.x_up_hour_n.to_numpy())
+        for c in ["h_origin_hour_deps", "h_carrier_origin_hour_deps", "h_route_day_deps", "h_days_to_holiday"]:
+            if c in df: X[c] = df[c].to_numpy()
     if fset == "research" and "r_carrier_net_today" in df:
         X["r_carrier_net_today"] = df.r_carrier_net_today.to_numpy()
     return pd.DataFrame({k: np.asarray(v, dtype=np.float32) for k, v in X.items()})
+
+def add_schedule_features(df):
+    """Hamza's schedule-pressure and holiday inputs (pilot scripts/schedule_pressure.py, schedule_holiday_features.py):
+    counts from the published timetable and the public holiday calendar only, so known before departure."""
+    from pandas.tseries.holiday import USFederalHolidayCalendar
+    d = df.flight_date
+    for name, keys in [("h_origin_hour_deps", ["flight_date", "origin", "hour"]),
+                       ("h_carrier_origin_hour_deps", ["flight_date", "origin", "carrier", "hour"]),
+                       ("h_route_day_deps", ["flight_date", "route"])]:
+        df[name] = np.log1p(df.groupby(keys, observed=True)["hour"].transform("size").to_numpy()).astype(np.float32)
+    hol = USFederalHolidayCalendar().holidays(start="2023-01-01", end="2028-12-31")
+    extra = [pd.Timestamp(y, 12, 24) for y in range(2023, 2029)] + [pd.Timestamp(y, 12, 31) for y in range(2023, 2029)]
+    hd = np.array(sorted(set(hol.tolist() + extra)), dtype="datetime64[ns]")
+    dv = d.to_numpy().astype("datetime64[ns]")
+    pos = np.searchsorted(hd, dv)
+    nxt = (hd[np.clip(pos, 0, len(hd) - 1)] - dv) / np.timedelta64(1, "D")
+    prv = (dv - hd[np.clip(pos - 1, 0, len(hd) - 1)]) / np.timedelta64(1, "D")
+    df["h_days_to_holiday"] = np.minimum(np.abs(nxt), np.abs(prv)).clip(0, 30).astype(np.float32)
 
 def encodings(train, y, prior):
     oof = {k: np.full(len(train), prior) for k in ENC}
@@ -98,6 +122,7 @@ def main():
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); params = json.loads(a.params); t0 = time.time()
     df = pd.read_parquet(a.feat)
     ym = df.flight_date.dt.strftime("%Y-%m")
+    add_schedule_features(df)
     tr_m, ev_m = months(a.train), months(a.eval); ca_m = months(a.calib) if a.calib else []
     assert not (set(ev_m) & set(tr_m + ca_m)), "eval overlaps training"
     res = {"args": vars(a), "heads": {}}

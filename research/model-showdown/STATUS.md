@@ -2,7 +2,7 @@
 
 Plain-words status of the overnight test of Murtada's and Hamza's prediction models and the combined model. Updated after each step.
 
-Last update: 2026-12-20 10:00 UTC
+Last update: 2026-12-20 10:35 UTC
 
 ## Done
 - Test plan written before any scoring: [TEST_PLAN.md](TEST_PLAN.md). Emailed to the team.
@@ -15,9 +15,11 @@ Last update: 2026-12-20 10:00 UTC
 
 - Head-to-head on October 2026 done: [results/head-to-head-oct2026](results/head-to-head-oct2026/README.md). Murtada's model is stronger at every prediction time (78.4% / 56.0% / 48.8% hit rate in the riskiest 10% at 2 h / 6 h / 24 h; Hamza's 34.7%). Emailed to the team.
 
+- Combined model round 1 on September (development): beats Murtada's recipe at 2 h, 6 h and 24 h by 0.6 to 1.2 points. [results/dev-rounds](results/dev-rounds/README.md). Emailed.
+
 ## In progress
-- Feature tables with weather for the combined model (2 h, 6 h, 24 h).
-- Combined model rounds on development months (train Oct 2025 to Jul 2026, calibrate Aug, judge on Sep). October 2026 stays sealed.
+- Round 2: inbound plane's current airport, no month input, larger model, airline-wide input test.
+- Downloading Jan to Sep 2025 flights and weather for winter and summer checks.
 
 ## Next
 1. Retrain Murtada's v0.6 tree model (train_horizon_v3.py) at 24 h, 6 h and 2 h with October 2026 held out; save every test prediction and its fingerprint before outcomes are joined.
