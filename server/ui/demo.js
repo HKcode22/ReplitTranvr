@@ -73,7 +73,7 @@ async function decisionLab(){
   const d=await res.json();
   $('risk-queue').textContent=d.riskOnly.join(' → ')||'None';$('decision-queue').textContent=d.reviewQueue.join(' → ')||'None';
   $('decision-rows').replaceChildren();
-  for(const c of d.cases){const tr=document.createElement('tr');[c.id,c.description,pct(c.probability),c.impact,c.windowMinutes,c.estimatedReviewValue===null?'Unknown':c.estimatedReviewValue.toFixed(1),c.selected?'REVIEW EXAMPLE ONLY':c.reason.replaceAll('_',' ')].forEach(x=>cell(tr,x));$('decision-rows').append(tr);}
+  for(const c of d.cases){const tr=document.createElement('tr');[c.id,c.description,pct(c.probability),c.impact,c.windowMinutes,c.estimatedReviewValue===null?'Unknown':c.estimatedReviewValue.toFixed(1),c.nextStep.replaceAll('_',' '),c.nextCheck].forEach(x=>cell(tr,x));$('decision-rows').append(tr);}
   $('decision-assumptions').textContent=d.assumptions+' No action is authorized.';
  }catch(e){$('decision-assumptions').textContent=e.message;}
 }

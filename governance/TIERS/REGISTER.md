@@ -186,6 +186,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I073 | IN_PROGRESS | Pin Node 22 explicitly in pilot Replit development configuration following owner Run npm-not-found report; document concrete nonduplicate advisor value and route-support bottleneck. Browser runtime verification remains open. | T068 F016 C007 |
 
+| I074 | IN_PROGRESS | Synthetic advisor decision lab exposes next human verification or recovery action for every case, including capacity deferral and missing evidence; explicitly retains existing monitoring. | T069 C007 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -295,6 +297,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T067 | IN_PROGRESS | Synthetic nested cohort identity/label-invariance and sealed-field access tests; actual matched BTS larger-fit comparison and admission metrics pending. | I072 C003 |
 
 | T068 | IN_PROGRESS | Static configuration regression requires Node runtime module and existing 8800 mapping; exact-head CI and owner browser check needed. | I073 F016 |
+
+| T069 | IN_PROGRESS | Regression checks all five dispositions, capacity-zero fallback and no action approval; actual browser and agency value unverified. | I074 C007 |
 
 ## Tier C
 
