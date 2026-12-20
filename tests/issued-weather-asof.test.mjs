@@ -25,6 +25,7 @@ test('refuses invented receipt, unknown field, bad source clock and impossible v
  assert.throws(()=>score([{...early,receiptAtUtc:'2026-04-01T01:00:00Z'}]),/exact permitted/);
  assert.throws(()=>score([{...early,source:'RECEIPT_PROVEN'}]),/Unknown TAF/);
  assert.throws(()=>score([taf('2026-02-30T00:00:00Z')]),/Invalid UTC/);
+ assert.throws(()=>score([taf('2026-04-31T00:00:00Z')]),/Invalid UTC/);
  assert.throws(()=>score([taf('2026-04-01T15:00:00Z','a'.repeat(64),'2026-04-02T02:00:00Z','2026-04-01T01:00:00Z')]),/Impossible TAF/);
  assert.throws(()=>auditArchivedTafAtHorizon({...flight,PNR:'X'},[],{horizonMinutes:90}),/exact permitted/);
  assert.throws(()=>auditArchivedTafAtHorizon(flight,[],{horizonMinutes:105}),/research scope/);

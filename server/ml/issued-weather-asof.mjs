@@ -3,10 +3,11 @@
 export const TAF_HORIZONS=Object.freeze([1440,360,120,90]);
 const SHA=/^[0-9a-f]{64}$/;
 function clock(x){
- if(typeof x!=='string'||!/^\d{4}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(x))
+ if(typeof x!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/.test(x))
   throw Error('Canonical UTC source clock required');
  const d=new Date(x);
- if(!Number.isFinite(d.getTime())||d.toISOString().slice(0,19)!==x.slice(0,19))
+ if(!Number.isFinite(d.getTime())||d.toISOString()!==
+  (x.length===20?x.slice(0,-1)+'.000Z':x))
   throw Error('Invalid UTC source clock');
  return d.getTime();
 }

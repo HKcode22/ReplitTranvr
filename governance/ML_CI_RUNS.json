@@ -624,6 +624,36 @@
       "how": "GitHub Actions exact commit status",
       "why": "Source-bounded retrospective evidence and tests; no model promotion",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632162805,
+      "sha": "cb6d88e72a154c9d8e66d583bc655e42813c9108",
+      "conclusion": "failure",
+      "stage": "taf_schema_probe_initial_fail",
+      "what": "Archive TAF probe preflight failed due to erroneous date regex",
+      "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
+      "why": "Correct date parse before acquiring or qualifying archive source, no model release",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632162689,
+      "sha": "cb6d88e72a154c9d8e66d583bc655e42813c9108",
+      "conclusion": "failure",
+      "stage": "taf_schema_offline_initial_fail",
+      "what": "Offline date-validation regression failed before source acquisition",
+      "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
+      "why": "Correct date parse before acquiring or qualifying archive source, no model release",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632162701,
+      "sha": "cb6d88e72a154c9d8e66d583bc655e42813c9108",
+      "conclusion": "success",
+      "stage": "taf_schema_evidence_success",
+      "what": "Original checkpoint/evidence verifier succeeded",
+      "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
+      "why": "Correct date parse before acquiring or qualifying archive source, no model release",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }

@@ -172,3 +172,7 @@ At `118ee5bad35237ceaf55bbc1a339f8066eabddbe`, [Frozen calibration replay offlin
 
 ## December 20 evidence — multi-horizon and material policy implementation
 At `310d6637b00a5215e8dfb7742173c66628bfbec4`: [real bounded model training 50630594286](https://github.com/HKcode22/ReplitTranvr/actions/runs/50630594286) SUCCESS; [offline 50630594237](https://github.com/HKcode22/ReplitTranvr/actions/runs/50630594237) SUCCESS; [governance evidence 50630594336](https://github.com/HKcode22/ReplitTranvr/actions/runs/50630594336) SUCCESS. Multi-horizon archived weather training 50630594260 was still in progress at evidence capture. No independent future validation or customer promotion.
+
+
+## December 20 historical TAF source preflight failure and repair
+At `cb6d88e72a154c9d8e66d583bc655e42813c9108`: [source run 50632162805](https://github.com/HKcode22/ReplitTranvr/actions/runs/50632162805) FAILURE and [offline regression 50632162689](https://github.com/HKcode22/ReplitTranvr/actions/runs/50632162689) FAILURE, both caused by a newly introduced UTC regex omitting the day component in YYYY-MM-DD; no source acquisition was run. [Evidence 50632162701](https://github.com/HKcode22/ReplitTranvr/actions/runs/50632162701) SUCCESS. Fixed the input validation in the next commit; corrected exact-head CI pending. This was an engineering test failure, not a failed model accuracy experiment.
