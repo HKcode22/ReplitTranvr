@@ -1,0 +1,46 @@
+name: Pilot — large multi-season cancellation and material risk study
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-large-priority.yml'
+      - 'scripts/export-large-priority.mjs'
+      - 'scripts/compare_large_priority.py'
+permissions:
+  contents: read
+jobs:
+  large-priority:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Regression and Python syntax
+        run: |
+          node --test tests/large-priority.test.mjs
+          python -m py_compile scripts/compare_large_priority.py
+          python -m pip install -r scripts/requirements-research.txt
+      - name: Download explicit disjoint historical month ranges
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --start 2025-01 --end 2026-06 --out pilot-data
+      - name: Export schedule-first samples month by month
+        run: node --max-old-space-size=4096 scripts/export-large-priority.mjs large-cohort pilot-data
+      - name: Fit four genuine models on the identical known-label cohort per target
+        run: python scripts/compare_large_priority.py large-cohort large-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-large-priority-research
+          path: large-results/
+          retention-days: 30
+          if-no-files-found: error

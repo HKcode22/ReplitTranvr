@@ -59,3 +59,6 @@ Source-backed [50482298739](https://github.com/HKcode22/ReplitTranvr/actions/run
 
 ## Beginner-readable ML scorecard and latest matched fit
 [ML_SCORECARD.md](ML_SCORECARD.md) explains model inventory, the served vs experimental distinction, metric definitions, real nested-fit results and limitations. [Actual nested fit run 50565725611](https://github.com/HKcode22/ReplitTranvr/actions/runs/50565725611) PASS; matched 63,667 March schedules, coverage 48.52%→71.95%, material Brier .077385→.077530, both fail own constant. The owner local run independently completed. No promotion.
+
+## Complete visible run snapshot
+[ML_RUN_HISTORY.md](ML_RUN_HISTORY.md) lists all retrieved pilot Actions run metadata at the snapshot date, including failures and nontraining jobs. [ML_SCORECARD.md](ML_SCORECARD.md) explains the raw/sample/fit distinction and latest numeric errors.

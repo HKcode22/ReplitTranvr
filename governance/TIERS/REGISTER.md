@@ -190,7 +190,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I075 | VERIFIED | Run the existing nested-size comparison in isolated GitHub Actions on pilot; manual dispatch or relevant code change only, exact SHA and artifact hashes, no scheduled collection or promotion. | T070 I072 C003 |
 
-| I076 | IN_PROGRESS | Add beginner-readable ML scorecard with exact matched training evidence; add conditional median MAE, RMSE, bias and interval coverage/width metrics on known-operated development only. | T071 C003 |
+| I076 | VERIFIED | Add beginner-readable ML scorecard with exact matched training evidence; add conditional median MAE, RMSE, bias and interval coverage/width metrics on known-operated development only. | T071 C003 |
+
+| I077 | IN_PROGRESS | Bounded 21-month schedule-first 2m-scale cancellation/material comparison with disjoint 2024 history reference, 2025 fit, 2026 calibration/development, static vs history CatBoost, no protected months or promotion. | T072 C003 |
 
 ## Tier T
 
@@ -306,7 +308,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T070 | VERIFIED | Actual official BTS nested fit CI, independently read back comparison/model/report SHA, fixed cohort and sealed outcomes; 50565725611 PASS; artifact 17341680058. | I075 I072 C003 |
 
-| T071 | IN_PROGRESS | Verify point error and interval metrics against manual residual calculations, same-row empirical baseline and cancellation exclusion; new real BTS CI pending. | I076 C003 |
+| T071 | VERIFIED | Verify point error and interval metrics against manual residual calculations, same-row empirical baseline and cancellation exclusion; 50571437927 actual source PASS and 50571437929 offline PASS. | I076 C003 |
+
+| T072 | IN_PROGRESS | Large-priority month/target export tests, actual four-model source CI, matching denominators and train-only baseline/paired review evidence pending. | I077 C003 |
 
 ## Tier C
 
