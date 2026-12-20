@@ -220,7 +220,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I090 | IN_PROGRESS | No-refit prior weather/history CBM blend, fixed Jan–Feb-only weight/calibration, separate March guard, development month/airport and advisor-capacity comparison. | T085 C003 C005 |
 
-| I091 | IN_PROGRESS | Independent readback of actual eight CatBoost conditional-delay files, matched RMSE/MAE, quantile intervals and by-month error reconciliation. | T086 C003 C005 |
+| I091 | VERIFIED | Independent readback of actual eight CatBoost conditional-delay files, matched RMSE/MAE, quantile intervals and by-month error reconciliation; source CI 50578333205 PASS. | T086 C003 C005 |
+
+| I092 | IN_PROGRESS | Surface worst-month numerical RMSE and whether each exposed month beats static and train-only mean, without turning retrospective stability into customer acceptance. | T087 C003 C005 |
 
 ## Tier T
 
@@ -366,7 +368,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T085 | IN_PROGRESS | Test fixed-grid bounded probabilities, model & source SHA parity, independent early calibration, unchanged protected outcomes; real prior source CI pending. | I090 C003 C005 |
 
-| T086 | IN_PROGRESS | Four negative/positive fixture scenarios and real eight-CBM SHA readback; exact-head CI pending, no promotion. | I091 C003 C005 |
+| T086 | VERIFIED | Four negative/positive fixture scenarios and real eight-CBM SHA readback; 50578333205 real model-file readback PASS; no promotion. | I091 C003 C005 |
+
+| T087 | IN_PROGRESS | Negative fixture preserves month-level performance deterioration as report rather than falsely declaring failed research; new exact-head CI pending. | I092 C003 C005 |
 
 ## Tier C
 

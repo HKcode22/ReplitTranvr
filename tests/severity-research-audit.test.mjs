@@ -52,3 +52,22 @@ test('paired RMSE differences must agree with all matched errors',()=>{
  const a=sample();a.pairedWeatherMinusStaticMeanRMSE.candidateMinusControlMinutes=1;
  assert.throws(()=>audit(a),/paired RMSE/);
 });
+
+test('exposed monthly stability is reported and negative month remains visible without blocking report',()=>{
+ const good=audit(sample());
+ assert.equal(good.allReportedMonthsWeatherBeatsStatic,true);
+ assert.equal(good.allReportedMonthsWeatherBeatsTrainMean,true);
+ assert.equal(good.worstReportedMonthWeatherRmseMinutes,49);
+ const bad=sample();
+ // Negate the monthly comparison while keeping whole-population arithmetic consistent
+ bad.byMonth['2026-04'].weather.rmseMinutes=60;
+ bad.byMonth['2026-05'].weather.rmseMinutes=60;
+ bad.byMonth['2026-06'].weather.rmseMinutes=60;
+ bad.variants.weather.meanPoint.rmseMinutes=60;
+ bad.pairedWeatherMinusStaticMeanRMSE.candidateMinusControlMinutes=10;
+ bad.pairedWeatherMinusConstantMeanRMSE.candidateMinusControlMinutes=8;
+ const x=audit(bad);
+ assert.equal(x.allReportedMonthsWeatherBeatsStatic,false);
+ assert.equal(x.worstReportedMonthWeatherRmseMinutes,60);
+ assert.equal(x.customerReady,false);
+});

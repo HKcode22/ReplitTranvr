@@ -91,9 +91,20 @@ export function auditSeverityResearch(r){
   near(Math.sqrt(sums[name].sq/n),p[name].rmseMinutes)&&
   near(sums[name].abs/n,p[name].maeMinutes)&&
   near(sums[name].bias/n,p[name].meanSignedErrorMinutes),'month loss '+name);
+ const byDevelopmentMonth=Object.fromEntries(Object.entries(by).map(([month,group])=>[month,{
+   operatedRows:group.weather.rows,weatherRmseMinutes:group.weather.rmseMinutes,
+   staticRmseMinutes:group.static.rmseMinutes,trainMeanRmseMinutes:group.constant.rmseMinutes,
+   weatherMinusStaticRmseMinutes:group.weather.rmseMinutes-group.static.rmseMinutes,
+   weatherMinusTrainMeanRmseMinutes:group.weather.rmseMinutes-group.constant.rmseMinutes
+ }]));
+ const monthly=Object.values(byDevelopmentMonth);
  return {status:'EIGHT_HISTORICAL_CATBOOST_MODELS_VERIFIED_NO_LIVE_RELEASE',
   sourceHead:c.codeSha,operatedDevelopmentRows:n,excludedDevelopmentRows:excluded.comparison,
-  mean:p,quantile:q,fittedModelSha256:cbms,
+  mean:p,quantile:q,fittedModelSha256:cbms,byDevelopmentMonth,
+  allReportedMonthsWeatherBeatsStatic:monthly.every(m=>m.weatherMinusStaticRmseMinutes<0),
+  allReportedMonthsWeatherBeatsTrainMean:monthly.every(m=>m.weatherMinusTrainMeanRmseMinutes<0),
+  worstReportedMonthWeatherRmseMinutes:Math.max(...monthly.map(m=>m.weatherRmseMinutes)),
+  monthlyConsistencyNotIndependentFutureProof:true,
   weatherMinusStaticRmseMinutes:pair.candidateMinusControlMinutes,
   weatherMinusConstantRmseMinutes:constant.candidateMinusControlMinutes,
   actualWeatherProviderReceiptVerified:false,independentFutureEvaluation:false,
