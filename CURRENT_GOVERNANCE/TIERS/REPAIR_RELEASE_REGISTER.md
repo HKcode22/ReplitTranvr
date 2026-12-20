@@ -1446,3 +1446,7 @@ Exact I419 run #50582296820 regression job 156077919285 failed 1 test (957 pass,
 
 ### December 19 Pacific — I420/T417 restricted catalog column privilege parity
 I420/T417 modifies roles.mjs, role-endpoint.test.mjs and production-contract-pg16.mjs. Parent 51c2d8cd7e392b832e235d2f415f13002e7c6e14. Real fixture uses the existing local SOURCE role and a transient disposable table, verifying absent, column-only, full and revoked grants for SELECT and INSERT. No actual role plan or production permissions changed. Exact-head four-job CI required.
+
+
+### December 19 Pacific — I420/T417 exact CI regression fixture repair
+I420/T417 exact-head #50586477504: Node 958 passed / 1 failed / 5 skipped (job 156090734721), complete-main failed the same assertion (156090734983), disposable PG16 and authentic historical SQL both passed (156090734961, 156090734931). The failing C009 positive mock missed both new catalog booleans. Fix only the fixture; corrected successor CI pending.

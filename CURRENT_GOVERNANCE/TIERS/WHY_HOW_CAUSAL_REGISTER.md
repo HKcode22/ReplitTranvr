@@ -1497,3 +1497,7 @@ W219/H219 follow-through: the first fix generalized day-local rotation to the ex
 
 ### December 19 Pacific — I420/T417 restricted catalog column privilege parity
 W220/H220 (F048): has_table_privilege alone does not observe a column-specific SELECT or INSERT grant. The existing negative table pin could incorrectly pass a partially granted role. Match both table and any-column evidence, preserve the positive full-table contract and test with real disposable PostgreSQL.
+
+
+### December 19 Pacific — I420/T417 exact CI regression fixture repair
+W220/H220 addendum: the real catalog now returns the new select_any/insert_any columns. The inherited C009 fixture returned only table-level booleans, making a valid pin fail under strict missing-data handling. Supply truthful mock values; do not default missing catalog evidence to approval.

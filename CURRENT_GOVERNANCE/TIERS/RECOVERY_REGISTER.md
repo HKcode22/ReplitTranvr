@@ -2659,3 +2659,7 @@ I419/T416 correction: preserve the existing single-page enrollment retry-before-
 
 ### December 19 Pacific — I420/T417 restricted catalog column privilege parity
 F048/C005/C009: exact restricted-role table pins now distinguish a full SELECT/INSERT grant from a forbidden column-only grant. A false pin cannot pass when any column is accessible; true still requires table-level privilege. Existing UPDATE semantics and all other checks unchanged. Existing reviewed plans with intentional column-only grants need their actual contract represented by the owner, not an invented approval. T417 exercises mock and real disposable PG16 role ACLs.
+
+
+### December 19 Pacific — I420/T417 exact CI regression fixture repair
+CI #50586477504 exposed an I420/T417 fixture omission: `tests/runtime.test.mjs` mocked the previous catalog result and omitted the newly explicit `select_any`/`insert_any` columns. A valid full-table grant was therefore falsely reported as MISMATCH. Add the real catalog equivalents to the mock; do not weaken the checked runtime predicate or the new disposable PG16 negative tests.

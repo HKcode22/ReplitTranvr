@@ -103,7 +103,7 @@ test("C009: contract proof checks exact function body, security and role ACL wit
  const calls=[],signature="clean.fixture(text)",body="SELECT 1",relation="clean.fixture",owner="fixture_owner";
  const pool={connect:async()=>({release:x=>assert.equal(x,true),query:async(sql)=>{
   calls.push(sql);if(sql.includes("pg_proc"))return {rows:[{sig:signature,owner,body,definer:true,execute:true,public_execute:false}]};
-  if(sql.includes("pg_class"))return {rows:[{rel:relation,select:true,insert:false,update:false,delete:false,truncate:false}]};return {};
+  if(sql.includes("pg_class"))return {rows:[{rel:relation,select:true,select_any:true,insert:false,insert_any:false,update:false,delete:false,truncate:false}]};return {};
  }})};
  const cfg={pool,functions:[{signature,bodySha256:hash(body),securityDefiner:true,execute:true,owner}],tables:[{relation,select:true,insert:false,update:false,delete:false,truncate:false}]};
  assert.equal((await inspectRestrictedContracts(cfg)).status,"RESTRICTED_CONTRACTS_MATCH");

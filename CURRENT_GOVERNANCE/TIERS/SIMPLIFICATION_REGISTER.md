@@ -1360,3 +1360,7 @@ Keep one shared reader implementation and a single internal purpose-specific swi
 
 ### December 19 Pacific — I420/T417 restricted catalog column privilege parity
 S010/S022: use two additional PostgreSQL catalog expressions in the existing restricted contract census; no new query roundtrip, role, table in production, scheduler or startup gate. False SELECT/INSERT pins mean no access, true pins mean full-table access.
+
+
+### December 19 Pacific — I420/T417 exact CI regression fixture repair
+S010/S022: preserve a single catalog read and the strict optional peer admission. The old regression fixture must model both full-table and per-column privilege values. Reuse the test; no new runtime or startup gate.

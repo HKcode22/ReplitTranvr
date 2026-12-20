@@ -17,3 +17,7 @@ F048/C005/C009, W220/H220, S010/S022. All four canonical append-only registers a
 The corrected I419 batch [50586163001](https://github.com/HKcode22/ReplitTranvr/actions/runs/50586163001) passed its Node regression job 156089796474 with 958 passed, 5 skipped, zero failures, including both the original single-page recovery and new bounded PREPARE regressions. Its other jobs were still in progress during I420 work. Exact successor CI is required; no full local suite executed here. Actual startup role plan/catalog and prospective observations remain separately outstanding.
 
 No production change, paid request, new provider, database, scheduler or production role. No main/pilot changes.
+
+## Corrective CI disposition — real preceding batch
+
+[CI #50586477504](https://github.com/HKcode22/ReplitTranvr/actions/runs/50586477504) completed with Node regression and complete-main failing the same inherited C009 mock positive assertion: the test returned `select:true` without the new catalog booleans `select_any:true` and `insert_any:false`. Node: 958 passed, 1 failed, 5 skipped. Disposable PG16 and authentic original-main SQL jobs passed. Correct the inherited fixture only; maintain strict runtime role-denial semantics and actual PG16 role tests. Full corrected exact-head CI required. The prior release must not be marked green.
