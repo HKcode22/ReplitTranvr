@@ -1,2 +1,2 @@
-UV022 I411/T408 optional signed PRE_REVIEW and PRE_ATTEST peer configuration isolation
-Parent 55988c48bdea55e5ba717fd91f19bf8ea90b744d. Reviewed four-job offline regression, no paid collection or production deployment.
+UV022 I412/T409 scoped operator role-plan readiness diagnostic
+Parent 974b54103369bf4f6d5cedb704932619fae6c9cb. Four offline jobs; no provider, paid execution, or production deployment.
