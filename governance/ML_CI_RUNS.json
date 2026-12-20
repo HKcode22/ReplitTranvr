@@ -20,7 +20,7 @@
       "sha": "e7df6321e988674e018f30d589c03c1f16b323b4",
       "conclusion": "success",
       "stage": "family_source_first",
-      "what": "Real 2024 Jan–Apr six-target source-eligibility study",
+      "what": "Real 2024 Jan\u2013Apr six-target source-eligibility study",
       "how": "2,240,444 records parsed; 120k sampled before outcome filtering; April SEALED",
       "why": "Corrects per-head population/denominator evidence, not a model lift",
       "report": "reports/BTS_2024_SCHEDULE_FIRST_FAMILY.md"
@@ -30,7 +30,7 @@
       "sha": "b9f2c8c721fd21de39d7294b68bea798d9559209",
       "conclusion": "success",
       "stage": "clean_feature_ablation",
-      "what": "Clean BTS source → matched 9 vs 14 schedule-feature experiment",
+      "what": "Clean BTS source \u2192 matched 9 vs 14 schedule-feature experiment",
       "how": "Six-head Brier/AUC/AP/ECE/log loss and 5/10/20 review, 6 extreme delay values",
       "why": "Added interactions worse 6/6 Brier; do not adopt",
       "report": "reports/BTS_2024_CLEANED_FEATURE_ABLATION.md"
@@ -60,7 +60,7 @@
       "sha": "1a3c49ddb57cd4a9e129ee78f9265efa969eda8c",
       "conclusion": "success",
       "stage": "may_june_temporal_transfer",
-      "what": "Unchanged Jan-fit/Feb-calibrated CatBoost applied to May–Jun 2024",
+      "what": "Unchanged Jan-fit/Feb-calibrated CatBoost applied to May\u2013Jun 2024",
       "how": "1,220,875 source rows; 120k sample; six targets; 61 service-day uncertainty",
       "why": "Material Brier .099199 > Jan constant .096651; project-wide pristine test not claimed",
       "report": "reports/BTS_2024_CATBOOST_MAY_JUNE_TRANSFER.md"
@@ -130,7 +130,7 @@
       "sha": "2c288aed79b649fecf5c48c7017e482e99178c9e",
       "conclusion": "failure",
       "stage": "transfer_python_syntax_failure",
-      "what": "Initial May–Jun transfer Python syntax preflight",
+      "what": "Initial May\u2013Jun transfer Python syntax preflight",
       "how": "Invalid multiple assignment count=0,caught=0,expected=0.",
       "why": "Corrected initializers; not a failed ML metric",
       "report": "governance/CHECKPOINTS.md"
@@ -140,7 +140,7 @@
       "sha": "8b8f02f2e96d5a748a27b8fdfb102f908887e9f0",
       "conclusion": "failure",
       "stage": "transfer_basename_failure",
-      "what": "May–Jun transfer file-name callback failure",
+      "what": "May\u2013Jun transfer file-name callback failure",
       "how": "Array.map passed index to path.basename optional suffix",
       "why": "Fixed via files.map(p=>basename(p)); real transfer later passed",
       "report": "governance/CHECKPOINTS.md"
@@ -182,7 +182,7 @@
       "stage": "may_fit_june_calibration_diagnostic",
       "what": "Original six real CatBoost models with May-only intercept fit, June-only evaluation",
       "how": "Reuses exact original CBM hashes, 1,220,875 BTS MayJune source rows, 120k schedule sample; no June fitting, April sealed",
-      "why": "Material June Brier .095461→.094661 improves vs frozen Feb but remains WORSE than Jan constant .093324; calibration alone cannot establish customer quality",
+      "why": "Material June Brier .095461\u2192.094661 improves vs frozen Feb but remains WORSE than Jan constant .093324; calibration alone cannot establish customer quality",
       "report": "reports/BTS_2024_MAY_ONLY_JUNE_CALIBRATION.md"
     },
     {
@@ -272,7 +272,7 @@
       "stage": "frozen_six_head_2023_seasons_on_identical_2024_may_june",
       "what": "Six genuine frozen seasonally expanded CatBoost models versus Jan-only on EXACT same MayJune 2024 source records",
       "how": "Re-download original 1.22m BTS MayJune, match original SHA/120k sample, verify 12 CBM SHA256s and Feb shifts; metrics Brier/AUC/AP/ECE and 5/10/20 review",
-      "why": "Six of six Brier improve vs Jan-only, material .099199→.098238, AUC .579→.600, 10% capture 1663→2220; still fails original Jan constant .096651",
+      "why": "Six of six Brier improve vs Jan-only, material .099199\u2192.098238, AUC .579\u2192.600, 10% capture 1663\u21922220; still fails original Jan constant .096651",
       "report": "reports/BTS_2023_SEASONAL_MAY_JUNE_TRANSFER.md"
     },
     {
@@ -453,6 +453,46 @@
       "what": "Immutable ML evidence trace passed on sampled identity guard commit",
       "how": "GitHub Actions completed on pilot",
       "why": "Exact-head test or documentation evidence, not model performance or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766286,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_preview",
+      "what": "Registered model public preview smoke passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766326,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_evidence",
+      "what": "Immutable evidence trace passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766295,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_offline",
+      "what": "Pilot offline tests passed",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50596766291,
+      "sha": "5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4",
+      "conclusion": "success",
+      "stage": "portable_bounded_bts",
+      "what": "Bounded real BTS three-family workflow completed successfully",
+      "how": "GitHub Actions completed on pilot",
+      "why": "Exact-head workflow evidence only; not prospective validation, promotion, or verification of later code",
       "report": "governance/CHECKPOINTS.md"
     }
   ]

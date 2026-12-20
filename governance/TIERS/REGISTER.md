@@ -78,7 +78,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | ID | Status | Scope and evidence | Related IDs |
 |---|---|---|---|
-| I001 | VERIFIED | Anonymous demo, score explanation, metadata validation, hypothetical schedule comparison and startup helper implemented; CI 50225273006. | C001 T001 |
+| I001 | VERIFIED | Anonymous demo, score explanation, metadata validation, hypothetical schedule comparison and startup helper implemented; CI 50225273006. Local browser exercise of synthetic preset and keyboard-scroll decision table; this working-tree change needs exact-head CI. Actual Replit browser verification remains OPEN. | C001 T001 |
 | I002 | VERIFIED | Shared BTS QA and leakage regression revision f95f58b; CI 50225391827 passed. | C002 T002 |
 | I003 | VERIFIED | One-million sample Python challenger run 50224640333 completed; aggregate report retained in reports/BTS_2024_2026_CHALLENGERS.md. | C003 T003 |
 | I004 | VERIFIED | Separate target code and real run 50272965698 completed; report BTS_2024_2026_SEPARATE_TARGETS.md. | C004 T004 |

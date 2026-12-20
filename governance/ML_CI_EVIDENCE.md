@@ -152,3 +152,7 @@ All of the following GitHub Actions jobs are source-free synthetic/contract chec
 ## 2026-12-20 — sampled identity guard exact-head CI
 
 On pilot commit d5349a047d1ab6dfcfd75cb7a6792f24f10002e3, [offline tests 50596339778](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596339778) and [ML evidence trace 50596339729](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596339729) completed successfully. These verify test and evidence jobs, not customer performance. [Bounded three-family training 50596339736](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596339736) was in progress when recorded; do not infer its outcome. Neither verifies the later duplicate-source guard.
+
+## 2026-12-20 portable artifact publication exact-head CI
+
+At `5c5ed2e407f160b2e456fcb4ccef239b5eee9ec4`, these workflows completed successfully: [registered preview smoke](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596766286), [immutable evidence trace](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596766326), [offline tests](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596766295), [bounded BTS three-family workflow](https://github.com/HKcode22/ReplitTranvr/actions/runs/50596766291). Workflow success is not prospective validation, model promotion, or verification of later UI changes. Protected holdout remains sealed; no new metrics are claimed here.
