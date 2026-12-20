@@ -55,3 +55,10 @@ Scientific promotion: any exposed historical benchmark is experiment selection o
 ## Collaboration and branch protection
 
 Other contributors can push to `pilot`. Never force-push, reset, amend teammates' commits, rewrite their files or merge without authorization. Fetch head, work on distinct files, atomic Git update with expected head and non-force; if head changes, inspect diff, reconcile changes before retry. Preserve CI, checkpoint index, source evidence and canonical TIERS together. Scripts, storage and model releases remain research-only. User's Replit connection and team may require explicit owner interaction for GPU allocation, data credentials or approved database schema, but no shell step is currently necessary.
+
+
+## Executable chronological benchmark beyond CatBoost
+
+The new `scripts/modern_tabular_benchmark.py` consumes the **already-approved** source-cleaned January 2024 train, February calibration and March development JSONL bridge. It rejects missing manifests/April outcomes/duplicates and reconstructs a train-only nine-feature matrix before any model fit. A new independent GitHub Actions workflow fits CatBoost, LightGBM, XGBoost on exactly identical target-specific rows (cancellation and direct material), with February-only intercept calibration and same-row paired-date uncertainty; it never selects the winner from March and never changes registered models. CPU source-backed result is pending.
+
+For a **user-allocated Google Colab GPU**, the same script supports `--device gpu`, optionally `--tabiclv2 --tabicl-fit-rows 8000` using the official 2026 TabICLv2 checkpoint. TabICL downloads third-party public checkpoint weights on initial run; **do not supply customer or private flight data**. Source-cleaned Jan/Feb/Mar cohort is required and cannot be invented by simply downloading a model report. GPU numerical reproducibility and commercial rights still require verification. Current Colab GPU is not connected to this assistant and no results are claimed.
