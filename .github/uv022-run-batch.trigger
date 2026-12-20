@@ -241,3 +241,5 @@ I388/T385 W189/H189 retirement readback uncertainty
 I389/T386 W190/H190 staged governance inventory verification
 
 I390/T387 W191/H191 bounded PRE proof discovery
+
+I391/T388 W192/H192 shared detached supplemental read budget

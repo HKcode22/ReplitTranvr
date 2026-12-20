@@ -26,6 +26,35 @@ export async function readPreProofBatchWithinWindow(read,permits,parent,deadline
   return value instanceof Map?value:null;
  }finally{clearTimeout(timer);parent.removeEventListener("abort",stop);}
 }
+// Optional read-only enrichment must not consume the remaining claim lease
+// while the native FIDS custody and signed write still need to run. Use the
+// existing 12s SQL statement budget as a conservative reserve and cap.
+// The host clock is only a scheduling hint. Database clocks and the signed
+// proof recheck every actual write boundary independently.
+export async function readOptionalPreSupplementalWithinWindow(read,args,deadlineMs){
+ const parent=args?.signal;
+ if(typeof read!=="function"||typeof parent?.aborted!=="boolean"||
+  !Number.isSafeInteger(deadlineMs)||parent.aborted)return null;
+ const budget=Math.min(12000,deadlineMs-Date.now()-12000-2000);
+ if(budget<=0)return null;
+ const controller=new AbortController();
+ let timer,stop;
+ const cancelled=new Promise(resolve=>{
+  stop=()=>{controller.abort();resolve(null)};
+  parent.addEventListener("abort",stop,{once:true});
+  timer=setTimeout(stop,budget);
+  if(parent.aborted)stop();
+ });
+ try{
+  const result=Promise.resolve().then(()=>controller.signal.aborted?null:
+   read({...args,signal:controller.signal})).catch(()=>null);
+  return await Promise.race([result,cancelled]);
+ }finally{
+  clearTimeout(timer);parent.removeEventListener("abort",stop);
+  // A timed-out reader can only perform read-only work. Its eventual result
+  // is ignored and its rejection is already handled.
+ }
+}
 export const FEATURE_NAMES=Object.freeze([
  "origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc",
  "provider_revised_departure_utc","reported_pre_departure_status",

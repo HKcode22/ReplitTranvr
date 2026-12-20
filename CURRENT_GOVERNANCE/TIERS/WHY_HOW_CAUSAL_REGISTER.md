@@ -1398,3 +1398,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W191/H191
 
 **W191 — COVERAGE GAP:** an unbounded read-only archive lookup can delay an unrelated inline PRE proof past its cutoff. **H191:** bound discovery using signed deadlines and the existing SQL read cap; keep database clocks and proof checks authoritative at mutation.
+
+### December 19 Pacific — W192/H192
+
+**W192 — COVERAGE GAP:** detached PRE reconstruction could wait indefinitely for an optional source reader. **H192:** reuse the bounded read-only helper and refuse exact attestation when the signed fields cannot be reread.

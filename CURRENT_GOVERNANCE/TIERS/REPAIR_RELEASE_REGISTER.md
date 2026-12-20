@@ -1345,3 +1345,7 @@ Use the existing integration script for a read-only staged inventory check in lo
 ### December 19 Pacific — I390/T387
 
 Reuse the existing PRE proof verifier and read-only archive port. Exercise expired windows, slow reads, healthy reads and parent STOP. No claim, write, provider call or new approval is introduced by the timeout. Exact-head offline CI is required.
+
+### December 19 Pacific — I391/T388
+
+Move the existing PRE supplemental read bound to the shared PRE module and apply it to detached exact reconstruction. The existing timeout and STOP tests exercise the shared helper. No scientific approval or protected execution is asserted.

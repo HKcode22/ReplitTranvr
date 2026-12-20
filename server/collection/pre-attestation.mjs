@@ -3,7 +3,7 @@
 // task/fragment read. No historical read after cutoff or source expiry.
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
-import {createPreFieldProofVerifier,readPreProofBatchWithinWindow} from "./pre.mjs";
+import {createPreFieldProofVerifier,readPreProofBatchWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
@@ -94,7 +94,11 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
     cutoffUtc:iso(checked.cutoff)});
    const wanted=[...proof.reviewedSupplementalFields];
    try{
-    const got=await supplementalReader({claim,permit:structuredClone(p),fieldNames:wanted,signal});
+    const got=await readOptionalPreSupplementalWithinWindow(supplementalReader,
+     {claim,permit:structuredClone(p),fieldNames:wanted,signal},Math.min(deadline,proof.validUntilMs));
+    // Detached attestation must reconstruct the exact committed packet.
+    // Unlike ordinary PRE, a missing signed field cannot be substituted.
+    if(!got)return null;
     supplemental=captureReviewedPreSupplementalRows(got,wanted).receipts;
    }catch{return null}
    if(!await admitted())return null;

@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
 import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
-import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow} from "./pre.mjs";
+import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
@@ -15,35 +15,7 @@ const WITNESS="phase5_fids_t24_witness_prod_20261107",WLOGIN="phase5_p30_witness
 const CLAIM="clean.phase5_cd_claim_signed_roster_v39(text[],text[],text,integer,integer)",START="clean.phase5_cd_mark_write_started_v39(bigint,text,bigint)",ACK="clean.phase5_cd_ack_verified_v39(bigint,text,bigint,bigint,text)",GENERIC="clean.phase5_cd_claim_due_v39(text,integer,integer)";
 const PROSPECTIVE="clean.phase5_cd_claim_signed_roster_prospective_v39(text[],text[],text,text,text,text,text,text,integer,integer)",MATCH="clean.phase5_cd_pre_timing_profile_matches_v39(text,text,text,text,text)";
 const horizons=["T-24h","T-6h","T-90m"],sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x),id=x=>typeof x==="string"&&/^[1-9][0-9]{0,18}$/.test(x);
-// Optional read-only enrichment must not consume the remaining claim lease
-// while the native FIDS custody and signed write still need to run. Use the
-// existing 12s SQL statement budget as a conservative reserve and cap.
-// The host clock is only a scheduling hint. Database clocks and the signed
-// proof recheck every actual write boundary independently.
-export async function readOptionalPreSupplementalWithinWindow(read,args,deadlineMs){
- const parent=args?.signal;
- if(typeof read!=="function"||typeof parent?.aborted!=="boolean"||
-  !Number.isSafeInteger(deadlineMs)||parent.aborted)return null;
- const budget=Math.min(12000,deadlineMs-Date.now()-12000-2000);
- if(budget<=0)return null;
- const controller=new AbortController();
- let timer,stop;
- const cancelled=new Promise(resolve=>{
-  stop=()=>{controller.abort();resolve(null)};
-  parent.addEventListener("abort",stop,{once:true});
-  timer=setTimeout(stop,budget);
-  if(parent.aborted)stop();
- });
- try{
-  const result=Promise.resolve().then(()=>controller.signal.aborted?null:
-   read({...args,signal:controller.signal})).catch(()=>null);
-  return await Promise.race([result,cancelled]);
- }finally{
-  clearTimeout(timer);parent.removeEventListener("abort",stop);
-  // A timed-out reader can only perform read-only work. Its eventual result
-  // is ignored and its rejection is already handled.
- }
-}
+export {readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
 // Only exact readback-source counts from a verified 16-slot vector qualify.
 // Invalid, inherited, hidden or accessor-backed telemetry is unreported,
 // never invented as observed coverage or a reason to replay PRE.

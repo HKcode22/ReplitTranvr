@@ -363,3 +363,9 @@ Previous exact head `03af3cfbdefc5d165db959d85ec5102710815110` passed all four j
 Bound read-only proof discovery without holding independent inline PRE proofs behind a stalled archive. Detached T6 discovery uses the same bounded read. Tests cover expired windows, timeout, parent STOP and a healthy read. Database clocks and signed proof remain authoritative for actual claims and writes.
 
 The preceding exact head `6e2cfef3c52bc9bb5dd8508d5e1a77cfa38ddb13` ran in [50560634979](https://github.com/HKcode22/ReplitTranvr/actions/runs/50560634979). The successor requires exact-head CI.
+
+## December 19 Pacific — detached PRE supplemental read budget (I391/T388)
+
+Reuse the bounded PRE supplemental reader for detached T6 reconstruction. Exact signed fields must be reread; timeout or missing evidence cannot become an attestation. Existing shared-helper tests cover timeout, STOP and successful reads.
+
+Previous exact head `4166df57ab337e4a684b6c3a853d107b979f061e` has [run 50560931528](https://github.com/HKcode22/ReplitTranvr/actions/runs/50560931528). The successor requires exact-head CI.

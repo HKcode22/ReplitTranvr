@@ -2567,3 +2567,7 @@ Verify every pinned governance blob in the staged complete-main overlay before c
 ### December 19 Pacific — I390/T387
 
 Bound optional PRE proof archive discovery by the existing 12-second read cap and signed cutoff reserve. Preserve independently valid inline proofs when archive reads stall, and bound detached T6 proof discovery too. STOP cancels the child signal without cancelling other lanes.
+
+### December 19 Pacific — I391/T388
+
+Bound detached T6 supplemental readback by the same signed deadline and native custody reserve as ordinary PRE. Missing or timed-out exact signed fields keep detached attestation unverified; no substitute is generated.
