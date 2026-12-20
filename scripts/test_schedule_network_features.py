@@ -20,6 +20,11 @@ class NetworkTests(unittest.TestCase):
   pd.testing.assert_frame_equal(x,train_only_schedule_network(labeled.iloc[:3],labeled))
   expanded=pd.concat([f,f.iloc[[3]]],ignore_index=True)
   pd.testing.assert_frame_equal(x,train_only_schedule_network(f.iloc[:3],expanded).iloc[:4])
+ def test_sunday_zero_source_date_is_supported_by_network(self):
+  f=cohort();sunday=f.iloc[[0]].copy()
+  sunday.loc[0,'date']='2025-06-01';sunday.loc[0,'dow']='0'
+  q=train_only_schedule_network(sunday,sunday)
+  self.assertEqual(q.shape,(1,11))
  def test_unseen_route_still_has_population_safe_fallback_and_protected_days_fail(self):
   f=cohort();new=f.iloc[[3]].copy();new.loc[3,'route']='STL-MIA';new.loc[3,'dest']='MIA'
   v=train_only_schedule_network(f.iloc[:3],new)

@@ -25,11 +25,14 @@ def safe(frame):
  need(f[list(FIELDS)].apply(lambda x:x.map(lambda v:isinstance(v,str) and bool(v))).all().all(),
   'invalid normalized schedule tokens')
  need(f.route.eq(f.origin+'-'+f.dest).all(),'route identity mismatch')
- for field,lo,hi in [('month',1,12),('dow',1,7),('hour',0,23),('hourbin',0,5)]:
+ for field,lo,hi in [('month',1,12),('dow',0,6),('hour',0,23),('hourbin',0,5)]:
   v=pd.to_numeric(f[field],errors='coerce')
   need(v.notna().all() and v.between(lo,hi).all(),'invalid '+field)
  need(pd.to_numeric(f.month).eq(dates.dt.month).all(),'wrong month')
- need(pd.to_numeric(f.dow).eq(dates.dt.dayofweek+1).all(),'wrong weekday')
+ # Original BTS normalizeFlight uses JavaScript UTC getUTCDay(): Sunday=0,
+ # Monday=1, ... Saturday=6. pandas dt.dayofweek instead uses Monday=0.
+ need(pd.to_numeric(f.dow).eq((dates.dt.dayofweek+1)%7).all(),
+  'wrong weekday: JS Sunday-zero source encoding required')
  return f,dates
 
 def train_only_schedule_bank(train,frame):

@@ -30,6 +30,20 @@ class BankTests(unittest.TestCase):
   pd.testing.assert_frame_equal(a,train_only_schedule_bank(train,larger).iloc[:4])
   new=f.iloc[[3]].copy();new.loc[3,'dest']='MIA';new.loc[3,'route']='STL-MIA'
   self.assertEqual(train_only_schedule_bank(train,new).loc[3,'bank_route_hourbin_log_count'],0.)
+ def test_sunday_zero_and_saturday_six_match_original_bts_source(self):
+  f=cohort()
+  sunday=f.iloc[[0]].copy();sunday.loc[0,'date']='2025-06-01'
+  sunday.loc[0,'dow']='0'
+  saturday=f.iloc[[1]].copy();saturday.loc[1,'date']='2025-05-31'
+  saturday.loc[1,'dow']='6';saturday.loc[1,'month']='5'
+  fit=pd.concat([sunday,saturday],ignore_index=True)
+  out=train_only_schedule_bank(fit,fit)
+  self.assertEqual(len(out),2)
+  self.assertTrue(np.isfinite(out.to_numpy()).all())
+  bad=fit.copy();bad.loc[0,'dow']='7'
+  with self.assertRaises(ValueError):train_only_schedule_bank(bad,fit)
+  bad=fit.copy();bad.loc[0,'dow']='1'
+  with self.assertRaises(ValueError):train_only_schedule_bank(bad,fit)
  def test_protected_dates_and_inconsistent_schedules_rejected(self):
   f=cohort()
   for bad in [f.assign(month='13'),f.assign(dow='9'),f.assign(route='BOS-STL'),
