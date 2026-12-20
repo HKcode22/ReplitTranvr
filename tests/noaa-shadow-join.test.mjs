@@ -89,3 +89,43 @@ test('forged receipt rights, PII, missing originals or backwards clocks fail clo
  assert.throws(()=>reviewNoaaForSchedule(e,source(),now),/unsupported fields/);
  assert.throws(()=>reviewNoaaForSchedule(input(),source(),new Date('2026-12-19T23:00:00Z')),/Decision clock/);
 });
+
+test('duplicate original row counts once; conflicting latest rows abstain',()=>{
+ const a=source();a.products[0].rows.push({...a.products[0].rows[0]});
+ const dup=reviewNoaaForSchedule(input(),a,now);
+ assert.equal(dup.tafWholeProductValidityCandidates,1);
+ assert.equal(dup.originalSourceRowsInventoried,3);
+ const b=source();b.products[0].rows.push({...b.products[0].rows[0],originalRowSha256:'b'.repeat(64)});
+ const ambiguous=reviewNoaaForSchedule(input(),b,now);
+ assert.equal(ambiguous.tafWholeProductValidityCandidates,0);
+ assert.equal(ambiguous.latestStationRowSelection.taf,'AMBIGUOUS_LATEST_STATION_ROW');
+ assert.equal(ambiguous.metarFreshObservationTimeCandidates,1);
+});
+test('newer forecast that no longer covers departure cannot fall back to older forecast',()=>{
+ const a=source();a.products[0].rows.push({...a.products[0].rows[0],
+  originalRowSha256:'b'.repeat(64),sourceIssuedUtc:'2026-12-19T23:30:00.000Z',
+  validUntilUtc:'2026-12-20T05:30:00.000Z'});
+ for(const rows of [a.products[0].rows,[...a.products[0].rows].reverse()]){
+  a.products[0].rows=rows;
+  const r=reviewNoaaForSchedule(input(),a,now);
+  assert.equal(r.tafWholeProductValidityCandidates,0);
+  assert.equal(r.metarFreshObservationTimeCandidates,1);
+ }
+});
+test('latest observation with unqualified upstream clock cannot be replaced by older weather',()=>{
+ const a=source();a.products[1].rows.push({...a.products[1].rows[0],
+  originalRowSha256:'b'.repeat(64),observedAtUtc:'2026-12-19T23:30:00.000Z',
+  upstreamReceiptUtc:null,clockCandidate:false});
+ const r=reviewNoaaForSchedule(input(),a,now);
+ assert.equal(r.metarFreshObservationTimeCandidates,0);
+ assert.equal(r.latestStationRowSelection.metar,'LATEST_ROW_CLOCK_UNQUALIFIED');
+ assert.equal(r.tafWholeProductValidityCandidates,1);
+ assert.equal(r.customerReady,false);
+});
+test('unresolved source clock at selected station cannot establish latest product',()=>{
+ const a=source();a.products[0].rows.push({...a.products[0].rows[0],
+  originalRowSha256:'b'.repeat(64),sourceIssuedUtc:null,clockCandidate:false});
+ const r=reviewNoaaForSchedule(input(),a,now);
+ assert.equal(r.latestStationRowSelection.taf,'UNRESOLVED_STATION_ROW_CLOCK');
+ assert.equal(r.tafWholeProductValidityCandidates,0);
+});

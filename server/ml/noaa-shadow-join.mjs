@@ -61,6 +61,29 @@ export function validateNoaaSourceReport(r){
   }
  }
 }
+// Select latest identifiable clock before validity/freshness checks. Never
+// rescue a newer invalid product with older weather. Conflicting latest
+// originals (including unresolved corrections) abstain.
+function latestStationRow(product,station,start){
+ const field=product.product==='taf'?'sourceIssuedUtc':'observedAtUtc';
+ const rows=product.rows.filter(r=>r.stationIcao===station);
+ if(!rows.length)return {row:null,status:'NO_STATION_ROWS'};
+ const timed=rows.map(row=>({row,clock:instant(row[field])}));
+ if(timed.some(x=>x.clock===null))
+  return {row:null,status:'UNRESOLVED_STATION_ROW_CLOCK'};
+ const available=timed.filter(x=>x.clock<=start);
+ if(!available.length)return {row:null,status:'NO_PRE_FETCH_ROW_CLOCK'};
+ const latest=Math.max(...available.map(x=>x.clock));
+ const tied=available.filter(x=>x.clock===latest).map(x=>x.row);
+ const key=r=>JSON.stringify([r.originalRowSha256,r.clockCandidate,
+  r.sourceIssuedUtc??null,r.observedAtUtc??null,r.upstreamReceiptUtc??null,
+  r.validFromUtc??null,r.validUntilUtc??null]);
+ if(new Set(tied.map(key)).size!==1)
+  return {row:null,status:'AMBIGUOUS_LATEST_STATION_ROW'};
+ const row=tied[0];
+ return row.clockCandidate===true?{row,status:'LATEST_ROW_SELECTED'}:
+  {row:null,status:'LATEST_ROW_CLOCK_UNQUALIFIED'};
+}
 export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new Date()){
  const capture=validateProspectiveObservation(observation);
  validateNoaaSourceReport(sourceReport);
@@ -74,18 +97,23 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
  const horizonCandidates=WINDOWS.filter(([,ms])=>Math.abs(leadMs-ms)<=15*60000).map(([name])=>name);
  const station=AIRPORTS[capture.flight.origin]||null;
  let tafCandidates=0,metarCandidates=0,sourceOriginalRows=0;
- const unavailable=[];
+ const unavailable=[],selection={};
  for(const product of sourceReport.products){
   if(product.status!=='ORIGINAL_FETCHED_RESEARCH_ONLY'){
-   unavailable.push(product.product);continue;
+   unavailable.push(product.product);selection[product.product]='SOURCE_UNAVAILABLE';continue;
   }
   sourceOriginalRows+=product.rows.length;
   const start=instant(product.fetchedStartedUtc);
   const finished=instant(product.fetchedFinishedUtc);
   const durable=instant(product.durableReadbackUtc);
-  if(station===null||start>now||finished>now||durable>now)continue;
-  for(const row of product.rows){
-   if(row.stationIcao!==station||row.clockCandidate!==true)continue;
+  if(station===null||start>now||finished>now||durable>now){
+   selection[product.product]=station===null?'UNSUPPORTED_STATION':'BODY_NOT_AVAILABLE_AT_DECISION';
+   continue;
+  }
+  const selected=latestStationRow(product,station,start);
+  selection[product.product]=selected.status;
+  if(!selected.row)continue;
+  for(const row of [selected.row]){
    if(product.product==='taf'){
     if(instant(row.sourceIssuedUtc)===null||instant(row.sourceIssuedUtc)>start||
        instant(row.validFromUtc)===null||instant(row.validUntilUtc)===null)
@@ -122,6 +150,7 @@ export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new 
   horizonWindowCandidates:horizonCandidates,
   originalSourceRowsInventoried:sourceOriginalRows,
   unavailableProducts:unavailable.sort(),
+  latestStationRowSelection:selection,
   tafWholeProductValidityCandidates:tafCandidates,
   metarFreshObservationTimeCandidates:metarCandidates,
   weatherDecodedFeatureCount:0,qualifiedModelFeatureCount:0,
