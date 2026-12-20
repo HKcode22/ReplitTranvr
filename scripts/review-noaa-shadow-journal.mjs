@@ -6,7 +6,8 @@ import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
 import {auditProspectiveObservations,scheduleKey} from '../server/ml/prospective-audit.mjs';
-import {reviewNoaaForSchedule,validateNoaaSourceReport} from '../server/ml/noaa-shadow-join.mjs';
+import {reviewNoaaForSchedule,validateNoaaSourceReport,latestStationRow} from '../server/ml/noaa-shadow-join.mjs';
+import {decodeBoundedTafSegment} from '../server/ml/taf-segment.mjs';
 
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const sha=/^[0-9a-f]{64}$/;
@@ -92,6 +93,20 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
  return {status:'ORIGINAL_HTTP_BODY_SHA256_REVERIFIED_RESEARCH_ONLY',
   originalFiles,sourceRows,totalBytes,customerReady:false,
   independentlySignedProviderPayload:false};
+}
+// Same original-body verification and latest-row selection as the journal.
+// Returns research diagnostics, never a forecast feature or a risk score.
+export function reviewVerifiedTafSegment(observation,manifest,bodies,now=new Date()){
+ verifyNoaaOriginalBodies(manifest,bodies);
+ const review=reviewNoaaForSchedule(observation,manifest,now);
+ const absent={status:'NO_WHOLE_PRODUCT_TIME_CANDIDATE',values:null,
+  qualifiedModelFeatureCount:0,customerReady:false};
+ if(review.tafWholeProductValidityCandidates!==1)return absent;
+ const product=manifest.products.find(p=>p.product==='taf');
+ const {row}=latestStationRow(product,review.stationIcao,Date.parse(product.fetchedStartedUtc));
+ if(!row)return absent;
+ const raw=JSON.parse(bodies.taf.toString('utf8'))[product.rows.indexOf(row)];
+ return decodeBoundedTafSegment(raw,new Date(observation.flight.scheduledDepartureUtc));
 }
 export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
  const source=verifyNoaaOriginalBodies(manifest,bodies);

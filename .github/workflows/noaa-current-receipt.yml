@@ -11,6 +11,10 @@ on:
       - 'scripts/test_noaa_shadow_snapshot.py'
       - 'server/ml/noaa-shadow-join.mjs'
       - 'tests/noaa-shadow-join.test.mjs'
+      - 'server/ml/taf-segment.mjs'
+      - 'tests/taf-segment.test.mjs'
+      - 'scripts/review-noaa-shadow-journal.mjs'
+      - 'tests/noaa-shadow-journal.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -28,7 +32,7 @@ jobs:
         with:
           node-version: '22'
       - name: Run fail-closed fictional schedule plus source-clock join tests
-        run: node --test tests/noaa-shadow-join.test.mjs
+        run: node --test tests/noaa-shadow-join.test.mjs tests/taf-segment.test.mjs tests/noaa-shadow-journal.test.mjs
       - name: Verify bounded original NOAA receipts and real acquisition clocks
         run: |
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
@@ -40,6 +44,7 @@ jobs:
             import {readFileSync} from "node:fs";
             import {prospectiveObservation} from "./server/ml/prospective-observation.mjs";
             import {reviewNoaaForSchedule} from "./server/ml/noaa-shadow-join.mjs";
+            import {reviewVerifiedTafSegment} from "./scripts/review-noaa-shadow-journal.mjs";
             const now=new Date(),departure=new Date(now.getTime()+6*3600000);
             const obs=prospectiveObservation({
               schema:"travnr-pilot-schedule-capture-v1",
@@ -48,7 +53,12 @@ jobs:
                 origin:"STL",dest:"BOS",scheduledDepartureUtc:departure.toISOString()}
             },now);
             const original=JSON.parse(readFileSync("pilot-artifacts/noaa/prospective-originals.json","utf8"));
-            const reviewed=reviewNoaaForSchedule(obs,original,new Date());
+            const decision=new Date();
+            const reviewed=reviewNoaaForSchedule(obs,original,decision);
+            const bodies=Object.fromEntries(original.products.filter(p=>p.status==="ORIGINAL_FETCHED_RESEARCH_ONLY").map(p=>[p.product,readFileSync("pilot-artifacts/noaa/originals/"+p.originalFile)]));
+            const segment=reviewVerifiedTafSegment(obs,original,bodies,decision);
+            if(segment.customerReady!==false||segment.qualifiedModelFeatureCount!==0)process.exit(5);
+            console.log("REAL_NOAA_TAF_SEGMENT_DIAGNOSTIC "+JSON.stringify({status:segment.status,decoded:segment.values!==null,sourceOnly:true}));
             if(reviewed.customerReady!==false||
                reviewed.genuineFlightTMinusQualified!==false||
                reviewed.modelInferencePerformed!==false||

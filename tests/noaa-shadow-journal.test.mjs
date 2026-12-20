@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
-import {auditNoaaManualJournal,verifyNoaaOriginalBodies} from '../scripts/review-noaa-shadow-journal.mjs';
+import {auditNoaaManualJournal,verifyNoaaOriginalBodies,reviewVerifiedTafSegment} from '../scripts/review-noaa-shadow-journal.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const H='a'.repeat(64),now=new Date('2026-12-20T00:00:00Z');
 const manual=(time='2026-12-19T23:59:50Z',kind='MANUAL_OPERATOR_ENTRY',departure='2026-12-20T06:00:00Z')=>
@@ -131,4 +131,21 @@ test('equivalent departure clock spellings use one NOAA journal review slot',()=
  assert.equal(a.uniqueManualScheduleKeysHistorical,1);
  assert.equal(a.currentlyDistinctScheduleVersionsReviewed,1);
  assert.equal(a.tafWholeProductTimeCandidates,1);
+});
+
+test('bounded TAF decoding is bound to original HTTP body and existing temporal review',()=>{
+ const f=fixtures(),raw=JSON.parse(f.bodies.taf.toString('utf8'));
+ const start=Date.parse(raw[0].validTimeFrom)/1000,end=Date.parse(raw[0].validTimeTo)/1000;
+ // Actual AWC segment clock representation is Unix seconds.
+ raw[0].validTimeFrom=start;raw[0].validTimeTo=end;
+ raw[0].fcsts=[{timeFrom:start,timeTo:end,fcstChange:null,wspd:12,visib:'6+'}];
+ f.bodies.taf=Buffer.from(JSON.stringify(raw));
+ f.manifest.products[0].originalBytes=f.bodies.taf.length;
+ f.manifest.products[0].originalBodySha256=sha(f.bodies.taf);
+ const r=reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now);
+ assert.equal(r.status,'BOUNDED_PREVAILING_SEGMENT_RESEARCH_ONLY');
+ assert.equal(r.values.windSpeedKts,12);assert.equal(r.qualifiedModelFeatureCount,0);
+ assert.throws(()=>reviewVerifiedTafSegment(manual(),f.manifest,{...f.bodies,taf:Buffer.from('[]')},now),/SHA/);
+ f.manifest.products[0].durableReadbackUtc='2026-12-20T00:00:01Z';
+ assert.equal(reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now).values,null);
 });

@@ -64,7 +64,7 @@ export function validateNoaaSourceReport(r){
 // Select latest identifiable clock before validity/freshness checks. Never
 // rescue a newer invalid product with older weather. Conflicting latest
 // originals (including unresolved corrections) abstain.
-function latestStationRow(product,station,start){
+export function latestStationRow(product,station,start){
  const field=product.product==='taf'?'sourceIssuedUtc':'observedAtUtc';
  const rows=product.rows.filter(r=>r.stationIcao===station);
  if(!rows.length)return {row:null,status:'NO_STATION_ROWS'};
