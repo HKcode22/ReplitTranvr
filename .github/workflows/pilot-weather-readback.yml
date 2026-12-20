@@ -1,0 +1,42 @@
+name: Pilot — readback real prior fitted weather artifacts
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-weather-readback.yml'
+      - 'server/ml/research-result-audit.mjs'
+      - 'scripts/audit-weather-result.mjs'
+      - 'tests/research-result-audit.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate mismatch and release-refusal tests
+        run: node --test tests/research-result-audit.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50574096702
+          name: travnr-pilot-seasonal-weather-trends-research
+          path: prior-weather
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Independently check actual model SHA, cohort and paired metrics
+        run: node scripts/audit-weather-result.mjs prior-weather/report.json > audit.json
+      - name: Confirm research remains unpromoted
+        run: |
+          node -e 'const f=require("./audit.json");if(f.customerReady!==false||f.productionReadiness!==false||f.developmentRows!==38725||f.events!==4005)process.exit(1)'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-prior-weather-independent-readback
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error

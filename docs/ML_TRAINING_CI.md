@@ -148,3 +148,6 @@ Snapshot 2026-12-20T03:19:17.188Z: 320 visible pilot Actions runs, 40 training/a
 - [50575244756](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575244756) job 156056047121 PASS, offline not training.
 
 - [50575579019 — historical risk and weather factorial](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575579019), job 156057091394, exact `13c507a29cf771599fbbacbf8669e294dec56df4`, last observed acquiring data. [50575578899](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575578899), job 156057091008, offline PASS; not a fit.
+
+## Independent readback (not a new fit)
+- [50574096702 actual ten-month seasonal models](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574096702) are re-read in a standalone workflow using the artifact's model SHA and report evidence; link to the new readback run is attached once completed. Do not count readback as training.
