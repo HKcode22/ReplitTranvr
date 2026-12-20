@@ -28,6 +28,10 @@ class BTSCatalogTests(unittest.TestCase):
         for start, end in [("2025-13", "2026-01"), ("2026-10", "2026-01"), ("2023-01", "2027-01")]:
             with self.assertRaises(ValueError):
                 list(MODULE.months_inclusive(start, end))
+        with patch.object(sys, "argv", ["download_bts.py", "--year", "2024", "--months", "1", "1"]), \
+                patch.object(MODULE, "fetch", side_effect=AssertionError("network attempted")):
+            with self.assertRaisesRegex(ValueError, "Duplicate selected BTS month"):
+                MODULE.main()
 
     def test_sha_has_stable_bytes(self):
         with tempfile.TemporaryDirectory() as d:
@@ -72,6 +76,49 @@ class BTSCatalogTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 run_with([entry], source="https://example.invalid/")
             self.assertEqual(csv.read_bytes(), b"valid local csv\n")
+
+    def test_manifest_does_not_retain_unverified_unselected_month(self):
+        with tempfile.TemporaryDirectory() as d:
+            out = pathlib.Path(d)
+            entries = []
+            for month in (1, 2):
+                csv = out / f"bts_2024_{month:02d}.csv"
+                csv.write_bytes(f"month,{month}\n".encode())
+                entries.append({
+                    "month": f"2024-{month:02d}",
+                    "source_url": MODULE.BASE + MODULE.PREFIX + f"2024_{month}.zip",
+                    "zip_sha256": "a" * 64,
+                    "csv_file": csv.name,
+                    "csv_sha256": MODULE.sha_file(csv),
+                    "csv_size_bytes": csv.stat().st_size,
+                })
+            manifest = out / "download-manifest.json"
+            original = json.dumps({
+                "schema": MODULE.MANIFEST_SCHEMA, "source": MODULE.BASE,
+                "sources": entries,
+            })
+            manifest.write_text(original)
+            args = ["download_bts.py", "--start", "2024-01", "--end", "2024-01",
+                    "--out", str(out)]
+            with patch.object(sys, "argv", args), \
+                    patch.object(MODULE, "fetch", side_effect=AssertionError("network attempted")):
+                MODULE.main()
+            self.assertEqual(len(json.loads(manifest.read_text())["sources"]), 2)
+
+            previous = manifest.read_text()
+            (out / "bts_2024_02.csv").write_bytes(b"changed\n")
+            with patch.object(sys, "argv", args), \
+                    patch.object(MODULE, "fetch", side_effect=AssertionError("network attempted")):
+                with self.assertRaisesRegex(ValueError, "Unselected BTS cache is missing or changed for 2024-02"):
+                    MODULE.main()
+            self.assertEqual(manifest.read_text(), previous)
+
+            (out / "bts_2024_02.csv").unlink()
+            with patch.object(sys, "argv", args), \
+                    patch.object(MODULE, "fetch", side_effect=AssertionError("network attempted")):
+                with self.assertRaisesRegex(ValueError, "Unselected BTS cache is missing or changed for 2024-02"):
+                    MODULE.main()
+            self.assertEqual(manifest.read_text(), previous)
 
     def test_only_selected_csv_is_extracted_and_its_crc_is_required(self):
         csv_bytes = b"FlightDate,Cancelled\n2024-01-01,0\n"

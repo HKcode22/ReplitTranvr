@@ -73,6 +73,12 @@ def validate_cached_source(entry: dict, year: int, month: int):
         raise ValueError(f"Invalid official BTS cache provenance for {key}")
 
 
+def cached_csv_matches(entry: dict, out: pathlib.Path):
+    target = out / entry["csv_file"]
+    return target.is_file() and entry["csv_size_bytes"] == target.stat().st_size \
+        and entry["csv_sha256"] == sha_file(target)
+
+
 def fetch(year: int, month: int, out: pathlib.Path):
     if not (1987 <= year <= 2100 and 1 <= month <= 12):
         raise ValueError("Invalid month")
@@ -136,6 +142,8 @@ def main():
     selected = list(months_inclusive(args.start, args.end)) if args.start else [
         (args.year, month) for month in args.months
     ]
+    if len(set(selected)) != len(selected):
+        raise ValueError("Duplicate selected BTS month")
     if args.list_months:
         print("\n".join(f"{year}-{month:02d}" for year, month in selected))
         return
@@ -156,13 +164,18 @@ def main():
             if item["month"] in old:
                 raise ValueError(f"Duplicate BTS source month {item['month']}")
             old[item["month"]] = item
+    selected_keys = {f"{year}-{month:02d}" for year, month in selected}
+    # Every retained manifest entry must still describe local bytes. A selected
+    # stale entry is re-fetched below; an unselected one cannot be repaired here.
+    for key, entry in old.items():
+        if key not in selected_keys and not cached_csv_matches(entry, out):
+            raise ValueError(f"Unselected BTS cache is missing or changed for {key}")
     sources = []
     for year, month in selected:
         key = f"{year}-{month:02d}"
         target = out / f"bts_{year}_{month:02d}.csv"
         entry = old.get(key)
-        if entry and target.is_file() and entry.get("csv_size_bytes") == target.stat().st_size \
-                and entry.get("csv_sha256") == sha_file(target):
+        if entry and cached_csv_matches(entry, out):
             print(f"VERIFIED_CACHE {key}: {target}", flush=True)
             sources.append(entry)
         else:
