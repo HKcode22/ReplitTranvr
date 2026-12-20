@@ -46,7 +46,12 @@ test('paired-date bootstrap preserves signed same-row Brier and input-order repr
  const a=auditFrozenProbabilityShrinkage(fit,march);
  const b=auditFrozenProbabilityShrinkage(fit,march.slice().reverse());
  for(const key of ['pairedShrinkageMinusOriginal','pairedShrinkageMinusTrainConstant']){
-  assert.deepEqual(a[key],b[key],'same matched flight/date population must be order invariant');
+  // Floating-point accumulation of same-date rows can differ below 1e-15
+  // under reversal; grouped resampling endpoints and metadata must match.
+  const {pointDifference:pa,...ma}=a[key];
+  const {pointDifference:pb,...mb}=b[key];
+  assert.deepEqual(ma,mb,'same date blocks must resample identically');
+  assert.ok(Math.abs(pa-pb)<=1e-12,'point change from row order must be rounding-only');
   assert.equal(a[key].status,'DESCRIPTIVE_PAIRED_DEVELOPMENT_ONLY');
   assert.equal(a[key].dateBlocks,20);
   assert.equal(a[key].replicates,320);

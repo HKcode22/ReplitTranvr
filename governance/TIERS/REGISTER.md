@@ -382,7 +382,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T089 | VERIFIED | Actual prior source job 50577310250 completed successfully; 38,725 matched Apr–Jun 2026 known-outcome rows, selected blend Brier .088878 vs weather .089204, 91-day Brier interval crosses zero and 10%-budget capture trails combined ranker by six events. Not an independent future test. | I094 C003 C005 |
 
-| T090 | IN_PROGRESS | Pair point difference with exact same-row empirical Brier and enforce 320-replicate date-block resampling order invariance; synthetic tests added, source-backed 31-day intervals pending new exact-head CI. | I095 T088 C003 |
+| T090 | IN_PROGRESS | Exact-head CI 50579411525 exposed a test-only 6e-17 false failure from reverse-row floating-point summation; repaired to preserve exact resampled intervals/metadata and bound point difference by 1e-12. Real 31-day source intervals pending separate CI. | I095 T088 C003 |
 
 ## Tier C
 
