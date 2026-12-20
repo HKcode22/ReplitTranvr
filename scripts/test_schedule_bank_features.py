@@ -14,7 +14,10 @@ class BankTests(unittest.TestCase):
   f=cohort();r=train_only_schedule_bank(f.iloc[:3],f)
   self.assertEqual(r.shape,(4,16))
   self.assertAlmostEqual(float(r.loc[3,'bank_origin_log_count']),np.log1p(3),places=5)
-  self.assertAlmostEqual(float(r.loc[3,'bank_dest_hour_log_count']),np.log1p(2),places=5)
+  # Only one BOS destination flight leaves at 08:00; the other departs 09:00.
+  self.assertAlmostEqual(float(r.loc[3,'bank_dest_hour_log_count']),np.log1p(1),places=5)
+  # Both STL-BOS flights share the same four-hour bank despite different hours.
+  self.assertAlmostEqual(float(r.loc[3,'bank_route_hourbin_log_count']),np.log1p(2),places=5)
   self.assertAlmostEqual(float(r.loc[3,'bank_origin_hour_log_count']),np.log1p(2),places=5)
   self.assertEqual(r.loc[3,'calendar_day_of_month'],1.)
   self.assertTrue(np.isfinite(r.to_numpy()).all())
