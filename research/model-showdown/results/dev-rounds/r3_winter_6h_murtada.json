@@ -1,0 +1,95 @@
+{
+ "args": {
+  "feat": "feat/early_6h.parquet,feat/wx2_6h.parquet",
+  "train": "2025-01:2025-11",
+  "calib": "2025-12",
+  "eval": "2026-01",
+  "features": "murtada",
+  "learner": "hgb",
+  "out": "out/dev/r3_winter_6h_murtada",
+  "heads": "dot",
+  "params": "{}",
+  "no_plane": false,
+  "max_fit_rows": 3000000,
+  "save_preds": false
+ },
+ "heads": {
+  "dot": {
+   "2026-01": {
+    "calibrated": {
+     "n": 544003,
+     "rate": 0.24679275665759196,
+     "top10_precision": 0.7237316176470588,
+     "top10_recall": 0.2932531879394589,
+     "auc": 0.7458688389783917,
+     "avg_precision": 0.5664467017638445,
+     "brier": 0.1515098657862367,
+     "brier_const": 0.1860868797203319,
+     "brier_skill": 0.18581113287546458,
+     "ece": 0.02183733293196313,
+     "accuracy_at_0_5": 0.7935011387804847,
+     "accuracy_do_nothing": 0.7532072433424081,
+     "high_confidence": {
+      "0.6": {
+       "share_of_flights": 0.04523320643452334,
+       "precision": 0.866989068151339,
+       "share_of_disruptions_caught": 0.15890537480634012
+      },
+      "0.8": {
+       "share_of_flights": 0.0193528344512806,
+       "precision": 0.9450987841945289,
+       "share_of_disruptions_caught": 0.07411214396377071
+      },
+      "0.9": {
+       "share_of_flights": 0.010814278597728322,
+       "precision": 0.9724630290668026,
+       "share_of_disruptions_caught": 0.04261262066499821
+      },
+      "0.95": {
+       "share_of_flights": 0.00024632217101743924,
+       "precision": 1.0,
+       "share_of_disruptions_caught": 0.0009980931950899774
+      }
+     }
+    },
+    "raw": {
+     "n": 544003,
+     "rate": 0.24679275665759196,
+     "top10_precision": 0.7247794117647058,
+     "top10_recall": 0.2936777499702062,
+     "auc": 0.7459606926735011,
+     "avg_precision": 0.571184956248627,
+     "brier": 0.1505931054773384,
+     "brier_const": 0.1860868797203319,
+     "brier_skill": 0.19073765058738545,
+     "ece": 0.025731501731620327,
+     "accuracy_at_0_5": 0.7975415576752334,
+     "accuracy_do_nothing": 0.7532072433424081,
+     "high_confidence": {
+      "0.6": {
+       "share_of_flights": 0.06079378238722948,
+       "precision": 0.823566763425254,
+       "share_of_disruptions_caught": 0.20287361458705755
+      },
+      "0.8": {
+       "share_of_flights": 0.024016411674200325,
+       "precision": 0.9299655568312285,
+       "share_of_disruptions_caught": 0.0904987486592778
+      },
+      "0.9": {
+       "share_of_flights": 0.011387804846664448,
+       "precision": 0.9707828894269572,
+       "share_of_disruptions_caught": 0.044795018472172564
+      },
+      "0.95": {
+       "share_of_flights": 0.005319823603913949,
+       "precision": 0.9906703524533518,
+       "share_of_disruptions_caught": 0.02135472530091765
+      }
+     }
+    }
+   }
+  }
+ },
+ "seconds": 227.44067525863647
+}

@@ -2,7 +2,7 @@
 
 Plain-words status of the overnight test of Murtada's and Hamza's prediction models and the combined model. Updated after each step.
 
-Last update: 2026-12-20 10:35 UTC
+Last update: 2026-12-20 12:55 UTC
 
 ## Done
 - Test plan written before any scoring: [TEST_PLAN.md](TEST_PLAN.md). Emailed to the team.
@@ -17,9 +17,11 @@ Last update: 2026-12-20 10:35 UTC
 
 - Combined model round 1 on September (development): beats Murtada's recipe at 2 h, 6 h and 24 h by 0.6 to 1.2 points. [results/dev-rounds](results/dev-rounds/README.md). Emailed.
 
+- Rounds 2 to 5 on development months, including July 2025 and January 2026: see [results/dev-rounds](results/dev-rounds/README.md). Combined model ahead of Murtada's recipe in 8 of 9 checks; the miss (January, 24 h) traced to the timetable-count and holiday inputs.
+
 ## In progress
-- Round 2: inbound plane's current airport, no month input, larger model, airline-wide input test.
-- Downloading Jan to Sep 2025 flights and weather for winter and summer checks.
+- Round 6: which timetable input causes the January miss, and what dropping them costs elsewhere.
+- Then: final candidate frozen, scored once on sealed October 2026, compared with both models on the same flights; Murtada's model also scored without plane inputs (live floor).
 
 ## Next
 1. Retrain Murtada's v0.6 tree model (train_horizon_v3.py) at 24 h, 6 h and 2 h with October 2026 held out; save every test prediction and its fingerprint before outcomes are joined.

@@ -64,6 +64,8 @@ def matrix(df, enc_vals, prior, prior_bad, fset, plane=True):
             if c in df: X[c] = df[c].to_numpy()
     if fset == "research" and "r_carrier_net_today" in df:
         X["r_carrier_net_today"] = df.r_carrier_net_today.to_numpy()
+    for k in [x for x in os.environ.get("DROP_FEATS", "").split(",") if x]:
+        X.pop(k, None)
     return pd.DataFrame({k: np.asarray(v, dtype=np.float32) for k, v in X.items()})
 
 def add_schedule_features(df):
@@ -119,8 +121,24 @@ def main():
     ap.add_argument("--features", default="combined"); ap.add_argument("--learner", default="lgbm"); ap.add_argument("--out", required=True)
     ap.add_argument("--heads", default="dot,cancel,material"); ap.add_argument("--params", default="{}"); ap.add_argument("--no-plane", action="store_true")
     ap.add_argument("--max-fit-rows", type=int, default=4_000_000); ap.add_argument("--save-preds", action="store_true")
+    ap.add_argument("--blind", action="store_true", help="sealed month: save and hash predictions only, never read outcomes here")
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); params = json.loads(a.params); t0 = time.time()
-    df = pd.read_parquet(a.feat)
+    need = set(months(a.train) + months(a.eval) + (months(a.calib) if a.calib else []))
+    parts = []
+    for f in a.feat.split(","):
+        x = pd.read_parquet(f); x = x[x.flight_date.dt.strftime("%Y-%m").isin(need).to_numpy()].reset_index(drop=True); parts.append(x)
+    if len(parts) > 1:
+        for c in set().union(*[set(x.columns) for x in parts]):
+            for x in parts:
+                if c not in x: x[c] = np.nan
+        cats = [c for c in parts[0].columns if str(parts[0][c].dtype) == "category"]
+        for x in parts:
+            for c in cats: x[c] = x[c].astype(str)
+        df = pd.concat(parts, ignore_index=True); del parts
+        for c in cats: df[c] = df[c].astype("category")
+        df = df.drop_duplicates(subset=["flight_date", "carrier", "flight", "origin", "dest", "dep_min"], keep="last").reset_index(drop=True)
+    else:
+        df = parts[0]; del parts
     ym = df.flight_date.dt.strftime("%Y-%m")
     add_schedule_features(df)
     tr_m, ev_m = months(a.train), months(a.eval); ca_m = months(a.calib) if a.calib else []
@@ -145,15 +163,24 @@ def main():
             te = df[(ym == m).to_numpy()]
             p_raw = predict(model, matrix(te, apply_enc(te, full, prior), prior, prior_bad, a.features, not a.no_plane))
             p = cal.predict(p_raw) if cal is not None else p_raw
-            y = te[lab].to_numpy().astype(int); days = te.flight_date.dt.strftime("%Y-%m-%d").to_numpy()
-            out[m] = {"calibrated": ev.metrics(p, y, days, prior), "raw": ev.metrics(p_raw, y, days, prior)}
-            if a.save_preds:
+            if a.save_preds or a.blind:
                 k = te[["flight_date", "carrier", "flight", "origin", "dest", "dep_min"]].copy(); k["p"] = p; k["p_raw"] = p_raw
                 for c in ["carrier", "flight", "origin", "dest"]: k[c] = k[c].astype(str)
-                k.to_parquet(os.path.join(a.out, f"pred_{head}_{m}.parquet"), index=False)
+                pth = os.path.join(a.out, f"pred_{head}_{m}.parquet"); k.to_parquet(pth, index=False)
+                import hashlib
+                with open(os.path.join(a.out, "frozen_hashes.txt"), "a") as fh:
+                    fh.write(hashlib.sha256(open(pth, "rb").read()).hexdigest() + "  " + os.path.basename(pth) + "\n")
+            if a.blind:
+                print(head, m, "predictions saved and hashed (blind)", flush=True); continue
+            y = te[lab].to_numpy().astype(int); days = te.flight_date.dt.strftime("%Y-%m-%d").to_numpy()
+            out[m] = {"calibrated": ev.metrics(p, y, days, prior), "raw": ev.metrics(p_raw, y, days, prior)}
             print(head, m, "top10 %.4f recall %.4f auc %.4f brier_skill %.4f (raw %.4f)" % (
                 out[m]["calibrated"]["top10_precision"], out[m]["calibrated"]["top10_recall"], out[m]["calibrated"]["auc"],
                 out[m]["calibrated"]["brier_skill"], out[m]["raw"]["brier_skill"]), flush=True)
+        if hasattr(model, "save_model"):
+            model.save_model(os.path.join(a.out, f"model_{head}.txt"))
+            json.dump({"prior": prior, "prior_bad": prior_bad, "encodings": {k: v.to_dict() for k, v in full.items()},
+                       "features": list(model.feature_name())}, open(os.path.join(a.out, f"meta_{head}.json"), "w"))
         if hasattr(model, "feature_importance"):
             names = model.feature_name(); imp = model.feature_importance("gain")
             out["importance"] = dict(sorted(zip(names, map(float, imp)), key=lambda x: -x[1])[:40])
