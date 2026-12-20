@@ -14,7 +14,7 @@ function refuse(s){throw Error('NOAA_SHADOW_JOURNAL_REFUSED: '+s)}
 function utcClock(v,{epoch=false}={}){
  if(epoch&&Number.isSafeInteger(v)&&v>=1577836800&&v<=2082758400)
   return new Date(v*1000).toISOString();
- if(typeof v!=='string'||!/^\\d{4}-\\d\\d-\\d\\d[ T]\\d\\d:\\d\\d:\\d\\d(?:\\.\\d{1,3})?(?:Z|\\+00:00)$/.test(v))
+ if(typeof v!=='string'||!/^\d{4}-\d\d-\d\d[ T]\d\d:\d\d:\d\d(?:\.\d{1,3})?(?:Z|\+00:00)$/.test(v))
   return null;
  const normalized=v.replace(' ','T').replace('+00:00','Z');
  const d=new Date(normalized);
