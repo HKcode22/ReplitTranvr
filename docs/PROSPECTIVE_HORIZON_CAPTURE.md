@@ -85,7 +85,7 @@ Added `T_MINUS_2` to the independent T−24h/T−6h/T−90m prospectively record
 
 
 ### Strict T−2 versus T−90 boundary semantics
-The ±15-minute clock candidate bands touch at **105 minutes before scheduled departure**: T−2 lower bound and T−90 upper bound. This exact point is intentionally *dual-listed* in `horizonWindowCandidates` rather than inventing uniqueness or erasing raw observed coverage. Both are **nonqualifying capture-density labels only**; an eventual operational issue-time policy must predeclare deterministic mutually exclusive ownership or abstain at that boundary before assigning a model release to a horizon. `tests/prospective-observation.test.mjs` now explicitly asserts both candidates at 105 minutes, only T−2 at 120/135, neither at 104.9/135.1, and zero independent original source proofs. No underlying clocks, historical records or production predictions are adjusted.
+The ±15-minute clock candidate bands touch at **105 minutes before scheduled departure**: T−2 lower bound and T−90 upper bound. This exact point is intentionally *dual-listed* in `horizonWindowCandidates` rather than inventing uniqueness or erasing raw observed coverage. Both are **nonqualifying capture-density labels only**; an eventual operational issue-time policy must predeclare deterministic mutually exclusive ownership or abstain at that boundary before assigning a model release to a horizon. `tests/prospective-observation.test.mjs` now explicitly asserts both candidates at 105 minutes, only T−2 at 120/135, only T−90 at 104.9 and neither at 135.1, and zero independent original source proofs. No underlying clocks, historical records or production predictions are adjusted.
 
 
 ## Fixed-pair T−2h versus T−6h prospective *research* evaluation (December 19 Pacific)

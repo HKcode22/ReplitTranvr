@@ -102,6 +102,9 @@ test('two-hour as-captured window obeys 120m +/-15m and never asserts a source-i
   assert.equal(r.sourceIssueProven,false);
   assert.equal(r.sourceReceiptProven,false);
  }
- for(const minutes of [104.9,135.1])
-  assert.deepEqual(prospectiveObservation(flight,at(minutes)).horizonWindowCandidates,[]);
+ // At 104.9 minutes T-minus-2 is outside its 105-minute lower
+ // bound, but the independent T-minus-90 window still includes it.
+ assert.deepEqual(prospectiveObservation(flight,at(104.9)).horizonWindowCandidates,
+  ['T_MINUS_90']);
+ assert.deepEqual(prospectiveObservation(flight,at(135.1)).horizonWindowCandidates,[]);
 });
