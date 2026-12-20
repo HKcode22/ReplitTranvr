@@ -1,0 +1,22 @@
+{
+ "note": "SYNTHETIC. No real traveler. A past trip (Nov 2025) chosen so the check meets a real, now expired, Delta winter weather waiver read on Delta's agency site.",
+ "asOf": "2025-11-28T20:00:00Z",
+ "trip": {
+  "id": "0123456789abcdef01234567",
+  "flights": [
+   {"carrier": "DL", "flightNumber": "1820", "date": "2025-11-29", "origin": "STL", "dest": "ATL", "departureLocal": "07:00", "arrivalLocal": "09:45"}
+  ]
+ },
+ "check": {
+  "affectedFlight": 0,
+  "disruption": {"kind": "predicted_disruption", "status": "predicted", "cause": "weather"},
+  "ticket": {"validatingCarrier": "DL", "ticketStock": "006", "issueDate": "2025-10-01", "fareBrand": "Delta Main Classic", "cabin": "economy", "ticketType": "published", "totalPaidUsd": 320, "merchantOfRecord": "airline"},
+  "client": "washu",
+  "agency": "travelplex",
+  "options": [
+   {"id": "SAME-AIRLINE", "priceUsd": 410, "segments": [{"carrier": "DL", "flightNumber": "1822", "date": "2025-12-01", "origin": "STL", "dest": "ATL", "departureLocal": "07:00", "arrivalLocal": "09:45"}]},
+   {"id": "FIRST-CLASS", "priceUsd": 690, "segments": [{"carrier": "DL", "flightNumber": "1822", "date": "2025-11-30", "origin": "STL", "dest": "ATL", "departureLocal": "07:00", "arrivalLocal": "09:45", "cabin": "first"}]},
+   {"id": "OTHER-AIRLINE", "priceUsd": 380, "segments": [{"carrier": "WN", "flightNumber": "2100", "date": "2025-11-29", "origin": "STL", "dest": "ATL", "departureLocal": "10:05", "arrivalLocal": "12:50"}]}
+  ]
+ }
+}
