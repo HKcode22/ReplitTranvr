@@ -764,6 +764,36 @@
       "how": "Exact originating pilot commit and GitHub workflow/job log inspected",
       "why": "Track verified source evidence and fail-closed prefit contract repair; no new model quality claim",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50633277019,
+      "stage": "actual_bts_taf_source_853_success",
+      "what": "853 real published BTS scheduled flights joined to public IEM original archived TAF issue-time proxies over four horizons",
+      "conclusion": "success",
+      "sha": "75a49d0b8ed7af375ea8da9581ba0d27b844c5be",
+      "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
+      "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50633276861,
+      "stage": "actual_bts_taf_offline_success",
+      "what": "Exact source and BTS/TAF privacy regression passed",
+      "conclusion": "success",
+      "sha": "75a49d0b8ed7af375ea8da9581ba0d27b844c5be",
+      "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
+      "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50633276948,
+      "stage": "actual_bts_taf_evidence_success",
+      "what": "Canonical source/evidence/tracking checks passed",
+      "conclusion": "success",
+      "sha": "75a49d0b8ed7af375ea8da9581ba0d27b844c5be",
+      "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
+      "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }

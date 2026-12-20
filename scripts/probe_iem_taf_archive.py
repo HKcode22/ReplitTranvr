@@ -5,6 +5,11 @@ from pathlib import Path
 from urllib.parse import urlencode
 from urllib.request import Request,urlopen
 STATIONS=('STL','ORD','ATL')
+# Historical TWO service days need preceding archive context for T24 and later
+# issued products for T2/T90. Do not mistake query-window truncation for
+# actual missing forecasts.
+WINDOW_START='2026-03-30T00:00Z'
+WINDOW_END='2026-04-03T12:00Z'
 BASE='https://mesonet.agron.iastate.edu/cgi-bin/request/taf.py'
 def inspect(raw):
     if not raw or len(raw)>2_000_000 or b'\0' in raw:raise ValueError('Unbounded/nontext historical TAF original')
@@ -32,9 +37,10 @@ def inspect(raw):
 def main():
     p=argparse.ArgumentParser();p.add_argument('--out',type=Path,required=True)
     a=p.parse_args()
-    # Fixed two days / three airports; no API key, tail, private flights, labels.
-    q=urlencode({'station':','.join(STATIONS),'sts':'2026-04-01T00:00Z',
-       'ets':'2026-04-03T00:00Z','fmt':'csv','tz':'UTC'})
+    # Fixed 4.5-day ORIGINAL TAF acquisition around two scheduled service days,
+    # three airports; no API key, tail, private flights or outcome labels.
+    q=urlencode({'station':','.join(STATIONS),'sts':WINDOW_START,
+       'ets':WINDOW_END,'fmt':'csv','tz':'UTC'})
     request=Request(BASE+'?'+q,headers={'User-Agent':'Travnr pilot bounded public source feasibility research'})
     with urlopen(request,timeout=30) as response:
         if response.status!=200:raise ValueError('TAF source HTTP status not 200')

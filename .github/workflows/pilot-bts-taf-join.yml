@@ -9,6 +9,8 @@ on:
       - 'scripts/bts_taf_join.py'
       - 'scripts/test_bts_taf_join.py'
       - 'scripts/iem_taf_asof_candidates.py'
+      - 'scripts/probe_iem_taf_archive.py'
+      - 'scripts/test_probe_iem_taf_archive.py'
 permissions:
   contents: read
 jobs:
