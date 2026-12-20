@@ -10,6 +10,8 @@ on:
       - 'tests/expanded-priority.test.mjs'
       - 'scripts/schedule_bank_features.py'
       - 'scripts/test_schedule_bank_features.py'
+      - 'scripts/schedule_network_features.py'
+      - 'scripts/test_schedule_network_features.py'
 permissions:
   contents: read
   actions: read
@@ -35,7 +37,8 @@ jobs:
           node --check scripts/export-expanded-priority.mjs
           node --test tests/expanded-priority.test.mjs
           python -m pip install -r scripts/requirements-research.txt
-          python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py
+          python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py scripts/schedule_network_features.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
       - uses: actions/download-artifact@v4
         with:
@@ -70,12 +73,17 @@ jobs:
            assert v['calibrationChoiceNotBasedOnAprJunLabels'] and v['noCustomerPromotion']
            assert not v['bankReadsOutcomeLabels'] and v['bankTrainOnlyRows']==r['expandedTrainRows']
            assert len(v['bankFeatureColumns'])==16 and v['expandedBankRaw']['rows']==v['oldRaw']['rows']
+           assert len(v['networkFeatureColumns'])==11 and not v['networkReadsOutcomeLabels']
+           assert v['networkTrainOnlyRows']==r['expandedTrainRows']
+           assert v['expandedNetworkRaw']['rows']==v['oldRaw']['rows']
+           assert v['networkMinusBankRawPairedDate']['dateBlocks']>=80
            assert len(v['bankMinusExpandedRawPairedDate']['interval95'])==2
            assert v['pairedDateUncertainty']['dateBlocks']>=80
            assert len(v['reviewBudget']['rates'])==3
            print('MATCHED_EXPANDED_PRIOR',name,'old',v['oldRaw']['brier'],
              'expanded',v['expandedRaw']['brier'],
              'bank',v['expandedBankRaw']['brier'],
+             'network',v['expandedNetworkRaw']['brier'],
              'calibrated',v['expandedJanMarCalibrated']['brier'])
           print('PILOT_EXPANDED_SCIENCE_GATE_PASS_NO_CUSTOMER_PROMOTION')
           PY

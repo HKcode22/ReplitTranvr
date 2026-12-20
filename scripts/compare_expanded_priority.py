@@ -12,6 +12,7 @@ from compare_large_priority import FIELDS,HEADS,MONTHS as OLD_MONTHS,rate_featur
 from compare_family_catboost import metrics,calibrate,paired_day_ci
 from review_budget import evaluate_review_budget
 from schedule_bank_features import train_only_schedule_bank
+from schedule_network_features import train_only_schedule_network
 
 EXTRA=('2024-09','2024-10','2024-11','2024-12')
 MONTHS=sorted([*OLD_MONTHS,*EXTRA])
@@ -69,6 +70,7 @@ def evaluate(cohort,prior,out):
  reference=df.loc[df.split=='history']
  frame=df.loc[df.split!='history'].reset_index(drop=True)
  bank=train_only_schedule_bank(frame.loc[frame.split=='train',['date',*FIELDS]],frame[['date',*FIELDS]])
+ network=train_only_schedule_network(frame.loc[frame.split=='train',['date',*FIELDS]],frame[['date',*FIELDS]])
  result={'status':'PILOT_EXPANDED_2024_TRAIN_SEASON_MATCHED_RESEARCH_NO_PROMOTION',
   'originalRun':50572726947,'originalCodeSha':ORIGINAL,
   'newCodeSha':os.environ['GITHUB_SHA'],'source':manifest,
@@ -136,6 +138,22 @@ def evaluate(cohort,prior,out):
   require(bankreloaded.feature_names_==list(augmented.columns) and
     np.allclose(bankraw,bankreloaded.predict_proba(augmented.loc[m['comparison']])[:,1],
      rtol=0,atol=1e-10),'bank model serialization/readback failed')
+  # Topology and route concentration from EARLIER training schedules only;
+  # compare independently against the same bank-augmented cohort.
+  network_columns=pd.concat([augmented,network],axis=1)
+  netmodel=CatBoostClassifier(iterations=300,depth=6,learning_rate=.06,
+   l2_leaf_reg=8,loss_function='Logloss',thread_count=2,random_seed=20261219,
+   verbose=False,allow_writing_files=False)
+  netmodel.fit(network_columns.loc[m['train']],y['train'],cat_features=list(FIELDS))
+  netraw=netmodel.predict_proba(network_columns.loc[m['comparison']])[:,1]
+  netcal=netmodel.predict_proba(network_columns.loc[m['calibration']])[:,1]
+  netadjusted,netshift=calibrate(netcal,y['calibration'],netraw)
+  netpath=out/(head+'-expanded-schedule-network.cbm')
+  netmodel.save_model(str(netpath))
+  loaded=CatBoostClassifier();loaded.load_model(str(netpath))
+  require(loaded.feature_names_==list(network_columns.columns) and
+    np.allclose(netraw,loaded.predict_proba(network_columns.loc[m['comparison']])[:,1],
+     rtol=0,atol=1e-10),'network CBM immutable scoring parity failed')
   newpath=out/(head+'-expanded-frozen-history.cbm')
   model.save_model(str(newpath))
   other=CatBoostClassifier();other.load_model(str(newpath))
@@ -146,7 +164,8 @@ def evaluate(cohort,prior,out):
   dev_dates=frame.loc[m['comparison'],'date'].to_numpy()
   reviews=evaluate_review_budget(dev_dates,y['comparison'],
    {'original_raw':oldraw,'expanded_raw':newraw,
-    'original_intercept':oldcal,'expanded_intercept':newadjusted})
+    'original_intercept':oldcal,'expanded_intercept':newadjusted,
+    'expanded_bank_raw':bankraw,'expanded_network_raw':netraw})
   result['heads'][head]={'trainRows':len(y['train']),
    'trainEvents':int(y['train'].sum()),'calibrationRows':len(y['calibration']),
    'calibrationEvents':int(y['calibration'].sum()),
@@ -154,6 +173,16 @@ def evaluate(cohort,prior,out):
    'sourceMatchedOriginalCbmsSha256':oldmeta['modelSha256'],
    'expandedCbmsSha256':sha(newpath),
    'bankModelSha256':sha(bankpath),
+   'networkModelSha256':sha(netpath),
+   'networkTrainOnlyRows':int(frame.split.eq('train').sum()),
+   'networkFeatureColumns':list(network.columns),
+   'networkReadsOutcomeLabels':False,
+   'expandedNetworkRaw':metrics(y['comparison'],netraw),
+   'expandedNetworkJanMarCalibrated':metrics(y['comparison'],netadjusted),
+   'expandedNetworkIntercept':netshift,
+   'networkMinusBankRawBrier':metrics(y['comparison'],netraw)['brier']-
+       metrics(y['comparison'],bankraw)['brier'],
+   'networkMinusBankRawPairedDate':paired_day_ci(dev_dates,y['comparison'],bankraw,netraw),
    'bankTrainOnlyRows':int(frame.split.eq('train').sum()),
    'bankFeatureColumns':list(bank.columns),
    'bankReadsOutcomeLabels':False,
@@ -180,6 +209,7 @@ def evaluate(cohort,prior,out):
    'expandedCalibratedBrier':result['heads'][head]['expandedJanMarCalibrated']['brier'],
    'originalAUC':before['rocAuc'],'expandedAUC':after['rocAuc'],
    'bankBrier':result['heads'][head]['expandedBankRaw']['brier'],
+   'networkBrier':result['heads'][head]['expandedNetworkRaw']['brier'],
    'comparisonRows':len(y['comparison']),
    'pairedInterval':result['heads'][head]['pairedDateUncertainty']['interval95'],
    'customerReady':False}),flush=True)
