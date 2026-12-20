@@ -1,0 +1,797 @@
+{
+ "common_flights": 623037,
+ "models": {
+  "hamza": {
+   "y_dot": {
+    "n": 623037,
+    "rate": 0.20541637174036212,
+    "top10_precision": 0.3472489727786338,
+    "top10_recall": 0.16904720976387305,
+    "auc": 0.6332789258134062,
+    "avg_precision": 0.29423957776911724,
+    "brier": 0.15950855260294794,
+    "brier_const": 0.16322048596138747,
+    "brier_skill": 0.022741834988272536,
+    "ece": 0.029688454297256812,
+    "accuracy_at_0_5": 0.7883881695629633,
+    "accuracy_do_nothing": 0.7945836282596379,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.004343241252124673,
+      "precision": 0.39948263118994826,
+      "share_of_disruptions_caught": 0.008446500289103155
+     },
+     "0.8": {
+      "share_of_flights": 5.457139784635583e-05,
+      "precision": 0.4411764705882353,
+      "share_of_disruptions_caught": 0.00011720398180994202
+     },
+     "0.9": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     },
+     "0.95": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     }
+    },
+    "top10_precision_ci95_day_bootstrap": [
+     0.3082944755820083,
+     0.39228878295281294
+    ]
+   },
+   "y_cancel": {
+    "n": 623037,
+    "rate": 0.0047910477226874165,
+    "top10_precision": 0.00579417051874679,
+    "top10_recall": 0.12093802345058627,
+    "auc": 0.525005122226686,
+    "avg_precision": 0.0052735499700564984,
+    "brier": 0.06374357000319864,
+    "brier_const": 0.004768093584406346,
+    "brier_skill": -12.36877493589192,
+    "ece": 0.21216890815794248,
+    "accuracy_at_0_5": 0.9718138730123572,
+    "accuracy_do_nothing": 0.9952089522773125,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.004343241252124673,
+      "precision": 0.0033259423503325942,
+      "share_of_disruptions_caught": 0.003015075376884422
+     },
+     "0.8": {
+      "share_of_flights": 5.457139784635583e-05,
+      "precision": 0.0,
+      "share_of_disruptions_caught": 0.0
+     },
+     "0.9": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     },
+     "0.95": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     }
+    }
+   },
+   "y_material": {
+    "n": 623037,
+    "rate": 0.07559904146944724,
+    "top10_precision": 0.1441801489470981,
+    "top10_recall": 0.19071781915458272,
+    "auc": 0.6369889151899804,
+    "avg_precision": 0.11874228697285638,
+    "brier": 0.09586936270571872,
+    "brier_const": 0.06988382639834805,
+    "brier_skill": -0.37183905985984955,
+    "ece": 0.14136091441118265,
+    "accuracy_at_0_5": 0.9080616399989085,
+    "accuracy_do_nothing": 0.9244009585305528,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.004343241252124673,
+      "precision": 0.15927568366592756,
+      "share_of_disruptions_caught": 0.00915054882061952
+     },
+     "0.8": {
+      "share_of_flights": 5.457139784635583e-05,
+      "precision": 0.17647058823529413,
+      "share_of_disruptions_caught": 0.00012738583044945967
+     },
+     "0.9": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     },
+     "0.95": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     }
+    }
+   },
+   "y_dep15": {
+    "n": 623037,
+    "rate": 0.21934170843786163,
+    "top10_precision": 0.40807973805855163,
+    "top10_recall": 0.18604838355603037,
+    "auc": 0.6622390947629744,
+    "avg_precision": 0.3412535446683648,
+    "brier": 0.16216071145065683,
+    "brier_const": 0.17123092337742174,
+    "brier_skill": 0.05297064191362588,
+    "ece": 0.015028396313541576,
+    "accuracy_at_0_5": 0.7780196039721557,
+    "accuracy_do_nothing": 0.7806582915621384,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.004343241252124673,
+      "precision": 0.4955654101995565,
+      "share_of_disruptions_caught": 0.009812817398176469
+     },
+     "0.8": {
+      "share_of_flights": 5.457139784635583e-05,
+      "precision": 0.6764705882352942,
+      "share_of_disruptions_caught": 0.00016830335582256436
+     },
+     "0.9": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     },
+     "0.95": {
+      "share_of_flights": 0.0,
+      "precision": null,
+      "share_of_disruptions_caught": 0.0
+     }
+    }
+   }
+  },
+  "murtada": {
+   "y_dot": {
+    "n": 623037,
+    "rate": 0.20541637174036212,
+    "top10_precision": 0.5601085002568054,
+    "top10_recall": 0.27267115688143645,
+    "auc": 0.7313572161858888,
+    "avg_precision": 0.4586720319820151,
+    "brier": 0.141312221445776,
+    "brier_const": 0.16322048596138747,
+    "brier_skill": 0.13422496806432893,
+    "ece": 0.023066670117207654,
+    "accuracy_at_0_5": 0.810144501851415,
+    "accuracy_do_nothing": 0.7945836282596379,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.0393828937928245,
+      "precision": 0.6867995272445694,
+      "share_of_disruptions_caught": 0.1316747667640762
+     },
+     "0.8": {
+      "share_of_flights": 0.006508441713734497,
+      "precision": 0.8695437731196054,
+      "share_of_disruptions_caught": 0.027550749324123706
+     },
+     "0.9": {
+      "share_of_flights": 0.0013835454395164331,
+      "precision": 0.9408352668213457,
+      "share_of_disruptions_caught": 0.006336828616524199
+     },
+     "0.95": {
+      "share_of_flights": 0.000312983017059982,
+      "precision": 0.9794871794871794,
+      "share_of_disruptions_caught": 0.0014923973683799285
+     }
+    },
+    "top10_precision_ci95_day_bootstrap": [
+     0.48258438622526234,
+     0.6280936490853518
+    ]
+   },
+   "y_cancel": {
+    "n": 623037,
+    "rate": 0.0047910477226874165,
+    "top10_precision": 0.018008474576271187,
+    "top10_recall": 0.3758793969849246,
+    "auc": 0.7080781186115681,
+    "avg_precision": 0.028254889700524963,
+    "brier": 0.07740000118422055,
+    "brier_const": 0.004768093584406346,
+    "brier_skill": -15.232903111916851,
+    "ece": 0.22359216165547902,
+    "accuracy_at_0_5": 0.9242613199537106,
+    "accuracy_do_nothing": 0.9952089522773125,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.0393828937928245,
+      "precision": 0.02975098830337857,
+      "share_of_disruptions_caught": 0.24455611390284757
+     },
+     "0.8": {
+      "share_of_flights": 0.006508441713734497,
+      "precision": 0.08261405672009864,
+      "share_of_disruptions_caught": 0.11222780569514237
+     },
+     "0.9": {
+      "share_of_flights": 0.0013835454395164331,
+      "precision": 0.14269141531322505,
+      "share_of_disruptions_caught": 0.04120603015075377
+     },
+     "0.95": {
+      "share_of_flights": 0.000312983017059982,
+      "precision": 0.05128205128205128,
+      "share_of_disruptions_caught": 0.0033500837520938024
+     }
+    }
+   },
+   "y_material": {
+    "n": 623037,
+    "rate": 0.07559904146944724,
+    "top10_precision": 0.258025166923472,
+    "top10_recall": 0.3413091017175856,
+    "auc": 0.7330416798163899,
+    "avg_precision": 0.24321462742964198,
+    "brier": 0.09486019680766795,
+    "brier_const": 0.06988382639834805,
+    "brier_skill": -0.35739843818727013,
+    "ece": 0.1527841679087192,
+    "accuracy_at_0_5": 0.8933418079504106,
+    "accuracy_do_nothing": 0.9244009585305528,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.0393828937928245,
+      "precision": 0.3591718629009251,
+      "share_of_disruptions_caught": 0.1871085539585147
+     },
+     "0.8": {
+      "share_of_flights": 0.006508441713734497,
+      "precision": 0.5913686806411838,
+      "share_of_disruptions_caught": 0.05091187023630071
+     },
+     "0.9": {
+      "share_of_flights": 0.0013835454395164331,
+      "precision": 0.7645011600928074,
+      "share_of_disruptions_caught": 0.013991210377698987
+     },
+     "0.95": {
+      "share_of_flights": 0.000312983017059982,
+      "precision": 0.7948717948717948,
+      "share_of_disruptions_caught": 0.003290800619944375
+     }
+    }
+   },
+   "y_dep15": {
+    "n": 623037,
+    "rate": 0.21934170843786163,
+    "top10_precision": 0.6019998715973293,
+    "top10_recall": 0.2744588681233444,
+    "auc": 0.7420224262117713,
+    "avg_precision": 0.49069501265231324,
+    "brier": 0.14495381169608307,
+    "brier_const": 0.17123092337742174,
+    "brier_skill": 0.1534600828112075,
+    "ece": 0.011028943801391546,
+    "accuracy_at_0_5": 0.8023889431927799,
+    "accuracy_do_nothing": 0.7806582915621384,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.0393828937928245,
+      "precision": 0.7255165668174594,
+      "share_of_disruptions_caught": 0.1302667974066648
+     },
+     "0.8": {
+      "share_of_flights": 0.006508441713734497,
+      "precision": 0.8769420468557336,
+      "share_of_disruptions_caught": 0.026021162317610386
+     },
+     "0.9": {
+      "share_of_flights": 0.0013835454395164331,
+      "precision": 0.9443155452436195,
+      "share_of_disruptions_caught": 0.005956475288676843
+     },
+     "0.95": {
+      "share_of_flights": 0.000312983017059982,
+      "precision": 0.9897435897435898,
+      "share_of_disruptions_caught": 0.0014122846814676052
+     }
+    }
+   }
+  },
+  "combined": {
+   "y_dot": {
+    "n": 623037,
+    "rate": 0.20541637174036212,
+    "top10_precision": 0.5767847971237802,
+    "top10_recall": 0.28078948602147175,
+    "auc": 0.7404844813377484,
+    "avg_precision": 0.4709074323767441,
+    "brier": 0.1391903958214548,
+    "brier_const": 0.16322048596138747,
+    "brier_skill": 0.14722471875017817,
+    "ece": 0.021025933689628674,
+    "accuracy_at_0_5": 0.8123257527241561,
+    "accuracy_do_nothing": 0.7945836282596379,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.045111285525578734,
+      "precision": 0.6955454351384046,
+      "share_of_disruptions_caught": 0.15274804269350378
+     },
+     "0.8": {
+      "share_of_flights": 0.0083012726370986,
+      "precision": 0.8720030935808198,
+      "share_of_disruptions_caught": 0.0352393305308559
+     },
+     "0.9": {
+      "share_of_flights": 0.0010914279569271166,
+      "precision": 0.9691176470588235,
+      "share_of_disruptions_caught": 0.00514916160085012
+     },
+     "0.95": {
+      "share_of_flights": 0.00021989063249855146,
+      "precision": 0.9854014598540146,
+      "share_of_disruptions_caught": 0.0010548358362894783
+     }
+    },
+    "top10_precision_ci95_day_bootstrap": [
+     0.5009994369301752,
+     0.6451948530784282
+    ]
+   },
+   "y_cancel": {
+    "n": 623037,
+    "rate": 0.0047910477226874165,
+    "top10_precision": 0.022085259373394967,
+    "top10_recall": 0.4609715242881072,
+    "auc": 0.7372442878055043,
+    "avg_precision": 0.046407533059569635,
+    "brier": 0.07782355987425615,
+    "brier_const": 0.004768093584406346,
+    "brier_skill": -15.32173498623677,
+    "ece": 0.22124219555712815,
+    "accuracy_at_0_5": 0.9186709617566854,
+    "accuracy_do_nothing": 0.9952089522773125,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.045111285525578734,
+      "precision": 0.03657582010958514,
+      "share_of_disruptions_caught": 0.3443886097152429
+     },
+     "0.8": {
+      "share_of_flights": 0.0083012726370986,
+      "precision": 0.09648105181747874,
+      "share_of_disruptions_caught": 0.16716917922948074
+     },
+     "0.9": {
+      "share_of_flights": 0.0010914279569271166,
+      "precision": 0.21176470588235294,
+      "share_of_disruptions_caught": 0.04824120603015075
+     },
+     "0.95": {
+      "share_of_flights": 0.00021989063249855146,
+      "precision": 0.17518248175182483,
+      "share_of_disruptions_caught": 0.008040201005025126
+     }
+    }
+   },
+   "y_material": {
+    "n": 623037,
+    "rate": 0.07559904146944724,
+    "top10_precision": 0.2746212121212121,
+    "top10_recall": 0.36326192649837585,
+    "auc": 0.7466663024113308,
+    "avg_precision": 0.26267499248893966,
+    "brier": 0.09343169733964897,
+    "brier_const": 0.06988382639834805,
+    "brier_skill": -0.3369573784794584,
+    "ece": 0.15043420181036832,
+    "accuracy_at_0_5": 0.89204332968989,
+    "accuracy_do_nothing": 0.9244009585305528,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.045111285525578734,
+      "precision": 0.3703123888137764,
+      "share_of_disruptions_caught": 0.22097195388632937
+     },
+     "0.8": {
+      "share_of_flights": 0.0083012726370986,
+      "precision": 0.6030549110595514,
+      "share_of_disruptions_caught": 0.06621940086197746
+     },
+     "0.9": {
+      "share_of_flights": 0.0010914279569271166,
+      "precision": 0.8338235294117647,
+      "share_of_disruptions_caught": 0.012037960977473939
+     },
+     "0.95": {
+      "share_of_flights": 0.00021989063249855146,
+      "precision": 0.8467153284671532,
+      "share_of_disruptions_caught": 0.002462792722022887
+     }
+    }
+   },
+   "y_dep15": {
+    "n": 623037,
+    "rate": 0.21934170843786163,
+    "top10_precision": 0.6167661787365177,
+    "top10_recall": 0.281191002356247,
+    "auc": 0.7493191084802695,
+    "avg_precision": 0.5015678775983815,
+    "brier": 0.14296375836011696,
+    "brier_const": 0.17123092337742174,
+    "brier_skill": 0.16508212687143664,
+    "ece": 0.009615034182006994,
+    "accuracy_at_0_5": 0.8047692191635488,
+    "accuracy_do_nothing": 0.7806582915621384,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.045111285525578734,
+      "precision": 0.7326905287127303,
+      "share_of_disruptions_caught": 0.15069004375887252
+     },
+     "0.8": {
+      "share_of_flights": 0.0083012726370986,
+      "precision": 0.894431554524362,
+      "share_of_disruptions_caught": 0.03385092713196446
+     },
+     "0.9": {
+      "share_of_flights": 0.0010914279569271166,
+      "precision": 0.9705882352941176,
+      "share_of_disruptions_caught": 0.004829574558386629
+     },
+     "0.95": {
+      "share_of_flights": 0.00021989063249855146,
+      "precision": 0.9927007299270073,
+      "share_of_disruptions_caught": 0.0009951850605160327
+     }
+    }
+   }
+  },
+  "murtada_noplane": {
+   "y_dot": {
+    "n": 623037,
+    "rate": 0.20541637174036212,
+    "top10_precision": 0.5455508474576272,
+    "top10_recall": 0.26558422278132865,
+    "auc": 0.7280996775523312,
+    "avg_precision": 0.4435575880520113,
+    "brier": 0.14250858310401138,
+    "brier_const": 0.16322048596138747,
+    "brier_skill": 0.12689524072533298,
+    "ece": 0.01856392300878874,
+    "accuracy_at_0_5": 0.8074993940969798,
+    "accuracy_do_nothing": 0.7945836282596379,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.029118655874370222,
+      "precision": 0.6782603902546577,
+      "share_of_disruptions_caught": 0.0961463330780891
+     },
+     "0.8": {
+      "share_of_flights": 0.003311199816383297,
+      "precision": 0.8613669413475521,
+      "share_of_disruptions_caught": 0.013884765045084464
+     },
+     "0.9": {
+      "share_of_flights": 0.0008298062554872343,
+      "precision": 0.9400386847195358,
+      "share_of_disruptions_caught": 0.0037974090106421216
+     },
+     "0.95": {
+      "share_of_flights": 4.012602782820282e-05,
+      "precision": 0.92,
+      "share_of_disruptions_caught": 0.00017971277210857776
+     }
+    },
+    "top10_precision_ci95_day_bootstrap": [
+     0.4668067084509452,
+     0.6101919190990326
+    ]
+   },
+   "y_cancel": {
+    "n": 623037,
+    "rate": 0.0047910477226874165,
+    "top10_precision": 0.018714689265536724,
+    "top10_recall": 0.39061976549413735,
+    "auc": 0.7101313024365028,
+    "avg_precision": 0.04570638237769405,
+    "brier": 0.07273524798730406,
+    "brier_const": 0.004768093584406346,
+    "brier_skill": -14.254576425508644,
+    "ece": 0.21916142849754258,
+    "accuracy_at_0_5": 0.9350086752472164,
+    "accuracy_do_nothing": 0.9952089522773125,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.029118655874370222,
+      "precision": 0.039962517914232165,
+      "share_of_disruptions_caught": 0.24288107202680068
+     },
+     "0.8": {
+      "share_of_flights": 0.003311199816383297,
+      "precision": 0.15753756665050897,
+      "share_of_disruptions_caught": 0.10887772194304858
+     },
+     "0.9": {
+      "share_of_flights": 0.0008298062554872343,
+      "precision": 0.23404255319148937,
+      "share_of_disruptions_caught": 0.04053601340033501
+     },
+     "0.95": {
+      "share_of_flights": 4.012602782820282e-05,
+      "precision": 0.4,
+      "share_of_disruptions_caught": 0.0033500837520938024
+     }
+    }
+   },
+   "y_material": {
+    "n": 623037,
+    "rate": 0.07559904146944724,
+    "top10_precision": 0.24991974833076527,
+    "top10_recall": 0.33058746098808944,
+    "auc": 0.7278891997895167,
+    "avg_precision": 0.22716060813054767,
+    "brier": 0.09316294462636474,
+    "brier_const": 0.06988382639834805,
+    "brier_skill": -0.33311167158080757,
+    "ece": 0.14835343475078272,
+    "accuracy_at_0_5": 0.898156931289795,
+    "accuracy_do_nothing": 0.9244009585305528,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.029118655874370222,
+      "precision": 0.364292801234704,
+      "share_of_disruptions_caught": 0.14031549224007983
+     },
+     "0.8": {
+      "share_of_flights": 0.003311199816383297,
+      "precision": 0.6204556471158507,
+      "share_of_disruptions_caught": 0.02717564382921806
+     },
+     "0.9": {
+      "share_of_flights": 0.0008298062554872343,
+      "precision": 0.7794970986460348,
+      "share_of_disruptions_caught": 0.008556081611855374
+     },
+     "0.95": {
+      "share_of_flights": 4.012602782820282e-05,
+      "precision": 0.92,
+      "share_of_disruptions_caught": 0.000488312350056262
+     }
+    }
+   },
+   "y_dep15": {
+    "n": 623037,
+    "rate": 0.21934170843786163,
+    "top10_precision": 0.5847136620441705,
+    "top10_recall": 0.2665778805485226,
+    "auc": 0.7378972823401417,
+    "avg_precision": 0.4724470210570685,
+    "brier": 0.14679561722322654,
+    "brier_const": 0.17123092337742174,
+    "brier_skill": 0.1427038158308338,
+    "ece": 0.011424409919911806,
+    "accuracy_at_0_5": 0.7982254665453256,
+    "accuracy_do_nothing": 0.7806582915621384,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.029118655874370222,
+      "precision": 0.7060412302943446,
+      "share_of_disruptions_caught": 0.093730334118749
+     },
+     "0.8": {
+      "share_of_flights": 0.003311199816383297,
+      "precision": 0.8492486669898206,
+      "share_of_disruptions_caught": 0.012820325191353598
+     },
+     "0.9": {
+      "share_of_flights": 0.0008298062554872343,
+      "precision": 0.9032882011605415,
+      "share_of_disruptions_caught": 0.003417289876919024
+     },
+     "0.95": {
+      "share_of_flights": 4.012602782820282e-05,
+      "precision": 0.96,
+      "share_of_disruptions_caught": 0.00017562089303224107
+     }
+    }
+   }
+  },
+  "combined_noplane": {
+   "y_dot": {
+    "n": 623037,
+    "rate": 0.20541637174036212,
+    "top10_precision": 0.5417790190035953,
+    "top10_recall": 0.2637480270663062,
+    "auc": 0.7293190783412623,
+    "avg_precision": 0.44023998763298267,
+    "brier": 0.1426141006447288,
+    "brier_const": 0.16322048596138747,
+    "brier_skill": 0.12624876831657916,
+    "ece": 0.021608775800078882,
+    "accuracy_at_0_5": 0.8068140415416741,
+    "accuracy_do_nothing": 0.7945836282596379,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.03567845890372482,
+      "precision": 0.6635026316973324,
+      "share_of_disruptions_caught": 0.11524276851432233
+     },
+     "0.8": {
+      "share_of_flights": 0.0024797885197829343,
+      "precision": 0.8925566343042072,
+      "share_of_disruptions_caught": 0.010774952727727336
+     },
+     "0.9": {
+      "share_of_flights": 7.062180897763697e-05,
+      "precision": 0.9772727272727273,
+      "share_of_disruptions_caught": 0.0003359847478551671
+     },
+     "0.95": {
+      "share_of_flights": 1.6050411131281126e-05,
+      "precision": 1.0,
+      "share_of_disruptions_caught": 7.813598787329468e-05
+     }
+    },
+    "top10_precision_ci95_day_bootstrap": [
+     0.4669857609354266,
+     0.610114998548945
+    ]
+   },
+   "y_cancel": {
+    "n": 623037,
+    "rate": 0.0047910477226874165,
+    "top10_precision": 0.019485105290190034,
+    "top10_recall": 0.4067001675041876,
+    "auc": 0.713239189773039,
+    "avg_precision": 0.047185927008304734,
+    "brier": 0.07520470258051862,
+    "brier_const": 0.004768093584406346,
+    "brier_skill": -14.772488783875666,
+    "ece": 0.22199579484478818,
+    "accuracy_at_0_5": 0.9259867391503234,
+    "accuracy_do_nothing": 0.9952089522773125,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.03567845890372482,
+      "precision": 0.03679877637320617,
+      "share_of_disruptions_caught": 0.27403685092127306
+     },
+     "0.8": {
+      "share_of_flights": 0.0024797885197829343,
+      "precision": 0.1941747572815534,
+      "share_of_disruptions_caught": 0.10050251256281408
+     },
+     "0.9": {
+      "share_of_flights": 7.062180897763697e-05,
+      "precision": 0.29545454545454547,
+      "share_of_disruptions_caught": 0.004355108877721943
+     },
+     "0.95": {
+      "share_of_flights": 1.6050411131281126e-05,
+      "precision": 0.5,
+      "share_of_disruptions_caught": 0.0016750418760469012
+     }
+    }
+   },
+   "y_material": {
+    "n": 623037,
+    "rate": 0.07559904146944724,
+    "top10_precision": 0.24746404725218285,
+    "top10_recall": 0.3273391223116282,
+    "auc": 0.7285979709771873,
+    "avg_precision": 0.2240621491918599,
+    "brier": 0.09479111582979569,
+    "brier_const": 0.06988382639834805,
+    "brier_skill": -0.35640992651822523,
+    "ece": 0.15118780109802832,
+    "accuracy_at_0_5": 0.8921300019099989,
+    "accuracy_do_nothing": 0.9244009585305528,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.03567845890372482,
+      "precision": 0.34504476134778894,
+      "share_of_disruptions_caught": 0.16284155325789262
+     },
+     "0.8": {
+      "share_of_flights": 0.0024797885197829343,
+      "precision": 0.6906148867313916,
+      "share_of_disruptions_caught": 0.022653446848262246
+     },
+     "0.9": {
+      "share_of_flights": 7.062180897763697e-05,
+      "precision": 0.8636363636363636,
+      "share_of_disruptions_caught": 0.0008067769261799112
+     },
+     "0.95": {
+      "share_of_flights": 1.6050411131281126e-05,
+      "precision": 1.0,
+      "share_of_disruptions_caught": 0.0002123097174157661
+     }
+    }
+   },
+   "y_dep15": {
+    "n": 623037,
+    "rate": 0.21934170843786163,
+    "top10_precision": 0.5781972265023112,
+    "top10_recall": 0.26360696044139387,
+    "auc": 0.7374593094984236,
+    "avg_precision": 0.46643044155341395,
+    "brier": 0.14704677806861471,
+    "brier_const": 0.17123092337742174,
+    "brier_skill": 0.14123701976132608,
+    "ece": 0.010149685345379474,
+    "accuracy_at_0_5": 0.797629996292355,
+    "accuracy_do_nothing": 0.7806582915621384,
+    "high_confidence": {
+     "0.6": {
+      "share_of_flights": 0.03567845890372482,
+      "precision": 0.6859507850105718,
+      "share_of_disruptions_caught": 0.1115778073731505
+     },
+     "0.8": {
+      "share_of_flights": 0.0024797885197829343,
+      "precision": 0.8789644012944984,
+      "share_of_disruptions_caught": 0.009937215530740973
+     },
+     "0.9": {
+      "share_of_flights": 7.062180897763697e-05,
+      "precision": 0.9318181818181818,
+      "share_of_disruptions_caught": 0.00030001902559674516
+     },
+     "0.95": {
+      "share_of_flights": 1.6050411131281126e-05,
+      "precision": 1.0,
+      "share_of_disruptions_caught": 7.317537209676711e-05
+     }
+    }
+   }
+  }
+ },
+ "paired_top10_diff_ci95": {
+  "hamza-murtada": [
+   -0.2458976280271064,
+   -0.17322849595670925
+  ],
+  "hamza-combined": [
+   -0.2623893552894638,
+   -0.19267570975558893
+  ],
+  "hamza-murtada_noplane": [
+   -0.23150801893784725,
+   -0.15781344206802206
+  ],
+  "hamza-combined_noplane": [
+   -0.22812227739844237,
+   -0.15718364673961885
+  ],
+  "murtada-combined": [
+   -0.021440906298860828,
+   -0.011470952208222307
+  ],
+  "murtada-murtada_noplane": [
+   0.01038367186991106,
+   0.02012682521011962
+  ],
+  "murtada-combined_noplane": [
+   0.010668534115127196,
+   0.025228470839376446
+  ],
+  "combined-murtada_noplane": [
+   0.0245609089578637,
+   0.039164635327977405
+  ],
+  "combined-combined_noplane": [
+   0.028441928834177895,
+   0.04031459093824085
+  ],
+  "murtada_noplane-combined_noplane": [
+   -0.002929520951001682,
+   0.008850089002691859
+  ]
+ }
+}

@@ -1,0 +1,75 @@
+{
+ "horizonHours": 2.0,
+ "split": "trained on 2025-10 to 2026-09; tested on 2026-10",
+ "trainRows": 7057696,
+ "testRows": 623037,
+ "testDisruptionRate": 0.20541637174036212,
+ "coverage": {
+  "share_with_prev_leg": 0.7345663259164383,
+  "share_inbound_known_late_15p": 0.11568654831093499
+ },
+ "results": [
+  {
+   "name": "Current rule-based score (short horizon weights)",
+   "auc": 0.7129332332378481,
+   "top10": {
+    "flagged": 62304,
+    "precision": 0.588276836158192,
+    "recall": 0.2863840227531997
+   },
+   "top20": {
+    "flagged": 124607,
+    "precision": 0.4401277616827305,
+    "recall": 0.42852119829351004
+   }
+  },
+  {
+   "name": "Model, same information as the current score",
+   "auc": 0.7890601299970427,
+   "brier": 0.12172241646972111,
+   "log_loss": 0.3977206436272419,
+   "top10": {
+    "flagged": 62304,
+    "precision": 0.7279628916281459,
+    "recall": 0.35438577299932805
+   },
+   "top20": {
+    "flagged": 124607,
+    "precision": 0.5550490742895664,
+    "recall": 0.540411932928068
+   }
+  },
+  {
+   "name": "Model plus airport today so far",
+   "auc": 0.8021415267404532,
+   "brier": 0.11769035460287701,
+   "log_loss": 0.3868039349885074,
+   "top10": {
+    "flagged": 62304,
+    "precision": 0.7594054956343091,
+    "recall": 0.3696926130237065
+   },
+   "top20": {
+    "flagged": 124607,
+    "precision": 0.5733706774097763,
+    "recall": 0.5582503789595412
+   }
+  },
+  {
+   "name": "Gradient boosted, same inputs",
+   "auc": 0.8142785491796517,
+   "brier": 0.11393385691621052,
+   "log_loss": 0.37540290031835255,
+   "top10": {
+    "flagged": 62304,
+    "precision": 0.7839304057524397,
+    "recall": 0.38163179197074587
+   },
+   "top20": {
+    "flagged": 124607,
+    "precision": 0.5882173553652684,
+    "recall": 0.5727055367161007
+   }
+  }
+ ]
+}

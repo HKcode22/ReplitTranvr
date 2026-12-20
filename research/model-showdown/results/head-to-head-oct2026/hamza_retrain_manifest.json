@@ -1,0 +1,900 @@
+{
+  "schema": "travnr-public-bts-static-v1",
+  "createdAtUtc": "2026-12-20T07:58:24.981Z",
+  "task": "US domestic flight cancellation OR gate-departure delay >=15 min (historical proxy)",
+  "timing": "BTS historical static schedule features only, NOT T-6h as-of snapshots",
+  "forecastNotVerified": true,
+  "customerDeploymentApproved": false,
+  "rights": "BTS public-source training; review commercial downstream reuse and customer-data terms separately",
+  "features": [
+    "carrier",
+    "origin",
+    "destination",
+    "route",
+    "month",
+    "day of week",
+    "scheduled local departure hour",
+    "published distance bin"
+  ],
+  "excludedLeakyFeatures": [
+    "DepDelay",
+    "DepDel15",
+    "Cancelled",
+    "ActualDepTime",
+    "WheelsOff",
+    "DepTime",
+    "ArrDelay",
+    "postdeparture conditions"
+  ],
+  "asOfLimitation": "BTS published historical scheduled fields are not archived prediction-time snapshots",
+  "split": "Predeclared fixed UTC flight-date cutoffs (training/validation/sealed test)",
+  "boundaries": {
+    "method": "FIXED_PROSPECTIVE_CUTOFFS",
+    "trainThrough": "2026-08-31",
+    "validationThrough": "2026-09-30",
+    "trainStart": "2025-10-01",
+    "trainEnd": "2026-08-31",
+    "validationStart": "2026-09-01",
+    "validationEnd": "2026-09-30",
+    "testStart": "2026-10-01",
+    "testEnd": "2026-10-31",
+    "days": 396,
+    "partitionDays": {
+      "train": 335,
+      "validation": 30,
+      "test": 31
+    }
+  },
+  "partitionCounts": {
+    "train": {
+      "rows": 253334,
+      "positives": 63324
+    },
+    "validation": {
+      "rows": 22338,
+      "positives": 5295
+    },
+    "test": {
+      "rows": 24328,
+      "positives": "SEALED"
+    }
+  },
+  "audit": {
+    "parsed": 7680733,
+    "excluded": 0,
+    "unlabeled": 0,
+    "missingFlightNumber": 0,
+    "malformedRows": 0,
+    "labelConflicts": 0,
+    "wrongSourceMonth": 0,
+    "selectionMode": "COMPOSITE_LABELED",
+    "sourceOutcomeAudit": null,
+    "eligibleWithObservedLabel": 7680733,
+    "scheduleIdentityEligible": 7680733,
+    "outcomeSelectionPerformed": true,
+    "selectedBeforeReservoir": 921283,
+    "sampledBeforeDedup": 300000,
+    "duplicatedSampledIdentities": 0,
+    "conflictingIdentities": 0
+  },
+  "sources": [
+    {
+      "filename": "/home/user/work/data/csv/bts_2025_10.csv",
+      "sha256": "1162446fa628fd43729e28f5741bd1ad5b2a8012deace8efff6595c69f1b3070",
+      "rawRows": 605844,
+      "expectedMonth": "2025-10",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 605844,
+        "selectedBeforeReservoir": 72624,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2025_11.csv",
+      "sha256": "6d6d63f3bb312a6695d4a8b17958bc47e4e71fdf7396ec882c9c9a61faa6efc2",
+      "rawRows": 570550,
+      "expectedMonth": "2025-11",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 570550,
+        "selectedBeforeReservoir": 68153,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2025_12.csv",
+      "sha256": "ed0a645562652fe2d816fbcb13ba46df6e3306344d9c4728c7ce5fe57bbd0db5",
+      "rawRows": 582304,
+      "expectedMonth": "2025-12",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 582304,
+        "selectedBeforeReservoir": 69951,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_01.csv",
+      "sha256": "1eee85bd4987075472df721c6f97e11c68d8db5b8af3a81179afb8f95a06111e",
+      "rawRows": 544003,
+      "expectedMonth": "2026-01",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 544003,
+        "selectedBeforeReservoir": 65283,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_02.csv",
+      "sha256": "c499d998f6feaf27c6a23a8e1111ba84610e9eddb9ac110af965967f60f52647",
+      "rawRows": 515037,
+      "expectedMonth": "2026-02",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 515037,
+        "selectedBeforeReservoir": 61974,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_03.csv",
+      "sha256": "3909fa18d3a8f7eee680b5065eae3776007692ee9175cfccc2c53ae37adac4cc",
+      "rawRows": 612102,
+      "expectedMonth": "2026-03",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 612102,
+        "selectedBeforeReservoir": 73447,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_04.csv",
+      "sha256": "71b1ac148bb7a344161b5eeb846aa662fae8d986b37025f8d8d92383b8c13ee7",
+      "rawRows": 597919,
+      "expectedMonth": "2026-04",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 597919,
+        "selectedBeforeReservoir": 71524,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_05.csv",
+      "sha256": "12470de43703fe0c23e25510b5af6e6e4e1d5d0aa55818dcc7d0f0b407801be8",
+      "rawRows": 611735,
+      "expectedMonth": "2026-05",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 611735,
+        "selectedBeforeReservoir": 73433,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_06.csv",
+      "sha256": "caf8ac533822bc40c11a3c56501ae95dfcba6aa0dde377637b8724cba5cb2aab",
+      "rawRows": 607577,
+      "expectedMonth": "2026-06",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 607577,
+        "selectedBeforeReservoir": 72926,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_07.csv",
+      "sha256": "8bfb524f10ae2c30048e91f4cf1e4910dadca217eb68b9b12b5ac16ab3bf4c34",
+      "rawRows": 631970,
+      "expectedMonth": "2026-07",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 631970,
+        "selectedBeforeReservoir": 75513,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_08.csv",
+      "sha256": "a5e1f6db4d53d5c924edc4e75d0b5615e101bf7b8dfc64ba832e4901968bd2e6",
+      "rawRows": 608389,
+      "expectedMonth": "2026-08",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 608389,
+        "selectedBeforeReservoir": 72919,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_09.csv",
+      "sha256": "9bcf78608eb40b96a91385903183184bdd07aef5ffe233ea83bf286e7aa59253",
+      "rawRows": 570266,
+      "expectedMonth": "2026-09",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 570266,
+        "selectedBeforeReservoir": 68627,
+        "missingDistance": 0
+      }
+    },
+    {
+      "filename": "/home/user/work/data/csv/bts_2026_10.csv",
+      "sha256": "49e1a4d7aaa61d283aa4061954f854a41e5b88c457401df5257a95618eab00b4",
+      "rawRows": 623037,
+      "expectedMonth": "2026-10",
+      "quality": {
+        "invalidSchedule": 0,
+        "malformedRows": 0,
+        "wrongSourceMonth": 0,
+        "missingFlightNumber": 0,
+        "unknownLabel": 0,
+        "conflictingLabel": 0,
+        "eligible": 623037,
+        "selectedBeforeReservoir": 74909,
+        "missingDistance": 0
+      }
+    }
+  ],
+  "trainingSupportPolicy": {
+    "carrier": 50,
+    "origin": 25,
+    "dest": 25,
+    "route": 10
+  },
+  "trainingSupportCounts": {
+    "carrier": 14,
+    "origin": 357,
+    "dest": 358,
+    "route": 6509
+  },
+  "modelCodeSha": null,
+  "scientificAudit": {
+    "calibration": {
+      "n": 22338,
+      "expectedCalibrationError": 0.045896199703982316,
+      "maxBinGap": 0.17915860094842206,
+      "bins": [
+        {
+          "rangeStart": 0,
+          "rangeEnd": 0.1,
+          "count": 1390,
+          "meanPredicted": 0.077103683184045,
+          "observedRate": 0.09496402877697842,
+          "absoluteGap": 0.017860345592933424
+        },
+        {
+          "rangeStart": 0.1,
+          "rangeEnd": 0.2,
+          "count": 5874,
+          "meanPredicted": 0.15302935113828037,
+          "observedRate": 0.13568266939053455,
+          "absoluteGap": 0.017346681747745812
+        },
+        {
+          "rangeStart": 0.2,
+          "rangeEnd": 0.3,
+          "count": 6114,
+          "meanPredicted": 0.24816009075566658,
+          "observedRate": 0.21050049067713444,
+          "absoluteGap": 0.03765960007853214
+        },
+        {
+          "rangeStart": 0.3,
+          "rangeEnd": 0.4,
+          "count": 4577,
+          "meanPredicted": 0.3460730610300566,
+          "observedRate": 0.29538999344548833,
+          "absoluteGap": 0.05068306758456825
+        },
+        {
+          "rangeStart": 0.4,
+          "rangeEnd": 0.5,
+          "count": 2727,
+          "meanPredicted": 0.4458911153778943,
+          "observedRate": 0.3582691602493583,
+          "absoluteGap": 0.08762195512853599
+        },
+        {
+          "rangeStart": 0.5,
+          "rangeEnd": 0.6,
+          "count": 1207,
+          "meanPredicted": 0.5425102772225192,
+          "observedRate": 0.43579121789560893,
+          "absoluteGap": 0.10671905932691028
+        },
+        {
+          "rangeStart": 0.6,
+          "rangeEnd": 0.7,
+          "count": 389,
+          "meanPredicted": 0.6377344001033701,
+          "observedRate": 0.4884318766066838,
+          "absoluteGap": 0.14930252349668632
+        },
+        {
+          "rangeStart": 0.7,
+          "rangeEnd": 0.8,
+          "count": 56,
+          "meanPredicted": 0.7327300295198507,
+          "observedRate": 0.5535714285714286,
+          "absoluteGap": 0.17915860094842206
+        },
+        {
+          "rangeStart": 0.8,
+          "rangeEnd": 0.9,
+          "count": 4,
+          "meanPredicted": 0.8538213189962643,
+          "observedRate": 0.75,
+          "absoluteGap": 0.10382131899626434
+        },
+        {
+          "rangeStart": 0.9,
+          "rangeEnd": 1,
+          "count": 0,
+          "meanPredicted": null,
+          "observedRate": null,
+          "absoluteGap": null
+        }
+      ],
+      "note": "Equal-width reliability bins on validation only; ECE is descriptive, not a proof of calibration. Rare bins may be unstable."
+    },
+    "thresholdTradeoffs": [
+      {
+        "threshold": 0.25,
+        "tp": 3750,
+        "fp": 8099,
+        "tn": 8944,
+        "fn": 1545,
+        "alertFraction": 0.530441400304414,
+        "precision": 0.31648240357836105,
+        "recall": 0.7082152974504249,
+        "falsePositiveRate": 0.475209763539283,
+        "note": "Research threshold only. False alarms, misses and advisor costs are not yet approved."
+      },
+      {
+        "threshold": 0.35,
+        "tp": 2331,
+        "fp": 4056,
+        "tn": 12987,
+        "fn": 2964,
+        "alertFraction": 0.2859253290357239,
+        "precision": 0.36496007515265383,
+        "recall": 0.44022662889518416,
+        "falsePositiveRate": 0.2379862700228833,
+        "note": "Research threshold only. False alarms, misses and advisor costs are not yet approved."
+      },
+      {
+        "threshold": 0.5,
+        "tp": 750,
+        "fp": 906,
+        "tn": 16137,
+        "fn": 4545,
+        "alertFraction": 0.07413376309427881,
+        "precision": 0.4528985507246377,
+        "recall": 0.141643059490085,
+        "falsePositiveRate": 0.053159654990318606,
+        "note": "Research threshold only. False alarms, misses and advisor costs are not yet approved."
+      },
+      {
+        "threshold": 0.55,
+        "tp": 443,
+        "fp": 480,
+        "tn": 16563,
+        "fn": 4852,
+        "alertFraction": 0.041319724236726654,
+        "precision": 0.4799566630552546,
+        "recall": 0.08366383380547686,
+        "falsePositiveRate": 0.028164055624009858,
+        "note": "Research threshold only. False alarms, misses and advisor costs are not yet approved."
+      }
+    ],
+    "subgroup": {
+      "carriers": {
+        "dimension": "carrier",
+        "minimumGroupRows": 200,
+        "reported": [
+          {
+            "group": "WN",
+            "rows": 4195,
+            "positives": 1360,
+            "prevalence": 0.32419547079856975,
+            "brier": 0.19620310012649306,
+            "rocAuc": 0.7031653957879448,
+            "averagePrecision": 0.49784233049863236
+          },
+          {
+            "group": "DL",
+            "rows": 3336,
+            "positives": 618,
+            "prevalence": 0.18525179856115107,
+            "brier": 0.15726763146503364,
+            "rocAuc": 0.6273655672003258,
+            "averagePrecision": 0.2606087550265867
+          },
+          {
+            "group": "AA",
+            "rows": 3136,
+            "positives": 879,
+            "prevalence": 0.28029336734693877,
+            "brier": 0.19079824285256114,
+            "rocAuc": 0.6706494722776265,
+            "averagePrecision": 0.42253920957579694
+          },
+          {
+            "group": "OO",
+            "rows": 2904,
+            "positives": 556,
+            "prevalence": 0.19146005509641872,
+            "brier": 0.1594496927034928,
+            "rocAuc": 0.5991897282855146,
+            "averagePrecision": 0.2471981984138569
+          },
+          {
+            "group": "UA",
+            "rows": 2851,
+            "positives": 580,
+            "prevalence": 0.20343739038933709,
+            "brier": 0.1586631470958398,
+            "rocAuc": 0.6367812295965624,
+            "averagePrecision": 0.2907093329535727
+          },
+          {
+            "group": "YX",
+            "rows": 1168,
+            "positives": 251,
+            "prevalence": 0.2148972602739726,
+            "brier": 0.16442705689820022,
+            "rocAuc": 0.6328014007220844,
+            "averagePrecision": 0.3055330232752814
+          },
+          {
+            "group": "AS",
+            "rows": 1116,
+            "positives": 237,
+            "prevalence": 0.21236559139784947,
+            "brier": 0.17305848240060168,
+            "rocAuc": 0.5704770956639449,
+            "averagePrecision": 0.2633979731692845
+          },
+          {
+            "group": "MQ",
+            "rows": 1110,
+            "positives": 224,
+            "prevalence": 0.2018018018018018,
+            "brier": 0.15801313014409107,
+            "rocAuc": 0.6354930869074492,
+            "averagePrecision": 0.28166728684007586
+          },
+          {
+            "group": "OH",
+            "rows": 792,
+            "positives": 174,
+            "prevalence": 0.2196969696969697,
+            "brier": 0.17625403498824302,
+            "rocAuc": 0.6237213108656028,
+            "averagePrecision": 0.31251646288880053
+          },
+          {
+            "group": "F9",
+            "rows": 724,
+            "positives": 170,
+            "prevalence": 0.23480662983425415,
+            "brier": 0.17463667956394238,
+            "rocAuc": 0.6530314291781695,
+            "averagePrecision": 0.3729492172824681
+          },
+          {
+            "group": "B6",
+            "rows": 715,
+            "positives": 183,
+            "prevalence": 0.25594405594405595,
+            "brier": 0.19434237671641083,
+            "rocAuc": 0.6563385923825958,
+            "averagePrecision": 0.3654947480068412
+          },
+          {
+            "group": "G4",
+            "rows": 291,
+            "positives": 63,
+            "prevalence": 0.21649484536082475,
+            "brier": 0.16749746991395548,
+            "rocAuc": 0.6576858813700919,
+            "averagePrecision": 0.3437284456723914
+          }
+        ],
+        "totalGroups": 12,
+        "unreportedGroups": 0,
+        "note": "Operational-carrier/airport/route coverage audit, NOT protected-class fairness testing. Small groups suppressed; cross-group differences are descriptive."
+      },
+      "origins": {
+        "dimension": "origin",
+        "minimumGroupRows": 200,
+        "reported": [
+          {
+            "group": "ORD",
+            "rows": 1262,
+            "positives": 393,
+            "prevalence": 0.3114104595879556,
+            "brier": 0.20270077876810458,
+            "rocAuc": 0.6427776655334874,
+            "averagePrecision": 0.44945146416416665
+          },
+          {
+            "group": "DFW",
+            "rows": 1067,
+            "positives": 282,
+            "prevalence": 0.2642924086223055,
+            "brier": 0.1859530869929195,
+            "rocAuc": 0.68529611058409,
+            "averagePrecision": 0.41303380549095553
+          },
+          {
+            "group": "DEN",
+            "rows": 1053,
+            "positives": 292,
+            "prevalence": 0.27730294396961064,
+            "brier": 0.1815701577729033,
+            "rocAuc": 0.689022195020971,
+            "averagePrecision": 0.4650988242573057
+          },
+          {
+            "group": "ATL",
+            "rows": 997,
+            "positives": 212,
+            "prevalence": 0.21263791374122368,
+            "brier": 0.17298937004896467,
+            "rocAuc": 0.6157012378319914,
+            "averagePrecision": 0.27976102292624083
+          },
+          {
+            "group": "LAX",
+            "rows": 613,
+            "positives": 115,
+            "prevalence": 0.18760195758564438,
+            "brier": 0.15956243929234565,
+            "rocAuc": 0.601615156277283,
+            "averagePrecision": 0.25301811257500867
+          },
+          {
+            "group": "PHX",
+            "rows": 591,
+            "positives": 132,
+            "prevalence": 0.2233502538071066,
+            "brier": 0.1737493256206146,
+            "rocAuc": 0.6446326005149534,
+            "averagePrecision": 0.3250569065075605
+          },
+          {
+            "group": "SEA",
+            "rows": 568,
+            "positives": 105,
+            "prevalence": 0.18485915492957747,
+            "brier": 0.15720118853836262,
+            "rocAuc": 0.6006685179471356,
+            "averagePrecision": 0.2517809645025857
+          },
+          {
+            "group": "CLT",
+            "rows": 558,
+            "positives": 137,
+            "prevalence": 0.24551971326164876,
+            "brier": 0.17866443738441004,
+            "rocAuc": 0.6438961804532136,
+            "averagePrecision": 0.35980852899840315
+          },
+          {
+            "group": "LAS",
+            "rows": 508,
+            "positives": 136,
+            "prevalence": 0.2677165354330709,
+            "brier": 0.17796040939528252,
+            "rocAuc": 0.7101814516129032,
+            "averagePrecision": 0.48846166438600847
+          },
+          {
+            "group": "SFO",
+            "rows": 478,
+            "positives": 130,
+            "prevalence": 0.2719665271966527,
+            "brier": 0.1845471079696162,
+            "rocAuc": 0.6609084880636604,
+            "averagePrecision": 0.4703327760561306
+          },
+          {
+            "group": "DCA",
+            "rows": 465,
+            "positives": 122,
+            "prevalence": 0.2623655913978495,
+            "brier": 0.18980817320588286,
+            "rocAuc": 0.6537900874635568,
+            "averagePrecision": 0.38585169580374007
+          },
+          {
+            "group": "BOS",
+            "rows": 464,
+            "positives": 149,
+            "prevalence": 0.32112068965517243,
+            "brier": 0.20532900363604328,
+            "rocAuc": 0.6714818365825077,
+            "averagePrecision": 0.4596784102024675
+          }
+        ],
+        "totalGroups": 332,
+        "unreportedGroups": 320,
+        "note": "Operational-carrier/airport/route coverage audit, NOT protected-class fairness testing. Small groups suppressed; cross-group differences are descriptive."
+      },
+      "destinations": {
+        "dimension": "dest",
+        "minimumGroupRows": 200,
+        "reported": [
+          {
+            "group": "ORD",
+            "rows": 1297,
+            "positives": 329,
+            "prevalence": 0.2536622976098689,
+            "brier": 0.18662145733394314,
+            "rocAuc": 0.6023857670376046,
+            "averagePrecision": 0.3436907226075536
+          },
+          {
+            "group": "DFW",
+            "rows": 1061,
+            "positives": 201,
+            "prevalence": 0.18944392082940623,
+            "brier": 0.15878115495909192,
+            "rocAuc": 0.649638435728335,
+            "averagePrecision": 0.3157401215957099
+          },
+          {
+            "group": "DEN",
+            "rows": 1061,
+            "positives": 215,
+            "prevalence": 0.20263901979264845,
+            "brier": 0.14974690397570953,
+            "rocAuc": 0.7082494914508769,
+            "averagePrecision": 0.36810164216752356
+          },
+          {
+            "group": "ATL",
+            "rows": 997,
+            "positives": 187,
+            "prevalence": 0.18756268806419257,
+            "brier": 0.14754900221202907,
+            "rocAuc": 0.6548920578332343,
+            "averagePrecision": 0.31977400920637805
+          },
+          {
+            "group": "LAX",
+            "rows": 596,
+            "positives": 105,
+            "prevalence": 0.1761744966442953,
+            "brier": 0.17616888026113478,
+            "rocAuc": 0.6223353699932112,
+            "averagePrecision": 0.29990549557395524
+          },
+          {
+            "group": "SEA",
+            "rows": 574,
+            "positives": 111,
+            "prevalence": 0.19337979094076654,
+            "brier": 0.14703147365875555,
+            "rocAuc": 0.6995116066390364,
+            "averagePrecision": 0.3761630149214781
+          },
+          {
+            "group": "PHX",
+            "rows": 545,
+            "positives": 123,
+            "prevalence": 0.22568807339449543,
+            "brier": 0.16447752286763545,
+            "rocAuc": 0.6731495395522675,
+            "averagePrecision": 0.36142662049473756
+          },
+          {
+            "group": "CLT",
+            "rows": 533,
+            "positives": 87,
+            "prevalence": 0.16322701688555347,
+            "brier": 0.14931824739614225,
+            "rocAuc": 0.6625560538116592,
+            "averagePrecision": 0.2551846543343427
+          },
+          {
+            "group": "LAS",
+            "rows": 526,
+            "positives": 134,
+            "prevalence": 0.25475285171102663,
+            "brier": 0.1786011642909441,
+            "rocAuc": 0.6799135699055742,
+            "averagePrecision": 0.41749652754481054
+          },
+          {
+            "group": "SFO",
+            "rows": 519,
+            "positives": 183,
+            "prevalence": 0.35260115606936415,
+            "brier": 0.23087547429379685,
+            "rocAuc": 0.5985802107728337,
+            "averagePrecision": 0.4613129636483948
+          },
+          {
+            "group": "BOS",
+            "rows": 504,
+            "positives": 213,
+            "prevalence": 0.4226190476190476,
+            "brier": 0.22885598627672496,
+            "rocAuc": 0.6773470145039769,
+            "averagePrecision": 0.5877478624457
+          },
+          {
+            "group": "DCA",
+            "rows": 474,
+            "positives": 122,
+            "prevalence": 0.25738396624472576,
+            "brier": 0.18219677455687774,
+            "rocAuc": 0.6563897168405365,
+            "averagePrecision": 0.4138046447097283
+          }
+        ],
+        "totalGroups": 332,
+        "unreportedGroups": 320,
+        "note": "Operational-carrier/airport/route coverage audit, NOT protected-class fairness testing. Small groups suppressed; cross-group differences are descriptive."
+      },
+      "routes": {
+        "dimension": "route",
+        "minimumGroupRows": 100,
+        "reported": [],
+        "totalGroups": 4522,
+        "unreportedGroups": 4522,
+        "note": "Operational-carrier/airport/route coverage audit, NOT protected-class fairness testing. Small groups suppressed; cross-group differences are descriptive."
+      }
+    },
+    "calendarMonth": [
+      {
+        "month": "2026-09",
+        "rows": 22338,
+        "prevalence": 0.2370400214880473,
+        "brier": 0.17350505914822686,
+        "rocAuc": 0.6597726175811369
+      }
+    ],
+    "dayBlockBrier": {
+      "status": "DESCRIPTIVE",
+      "dayClusters": 30,
+      "rows": 22338,
+      "pointBrier": 0.17350505914822686,
+      "replicates": 160,
+      "noPromotion": true,
+      "interval95": [
+        0.163367949567206,
+        0.18196016354377403
+      ],
+      "note": "Fixed-seed chronological date-block bootstrap Brier interval, conditional on sampled retrospective development only; not independent-flight or prospective uncertainty."
+    },
+    "labelBreakdown": {
+      "training": {
+        "rows": 253334,
+        "cancelledConfirmed": 5095,
+        "delay15Confirmed": 58337,
+        "bothReported": 108,
+        "unknownCancellation": 0,
+        "unknownDelay15": 4919
+      },
+      "validation": {
+        "rows": 22338,
+        "cancelledConfirmed": 207,
+        "delay15Confirmed": 5093,
+        "bothReported": 5,
+        "unknownCancellation": 0,
+        "unknownDelay15": 197
+      }
+    },
+    "populationShift": {
+      "trainPrevalence": 0.24996250009868395,
+      "validationPrevalence": 0.2370400214880473
+    },
+    "customerReady": false,
+    "reason": "BTS retrospective static fields are not prediction-time snapshots; score is not calibrated or validated for prospective customer outcomes."
+  },
+  "metrics": {
+    "train": {
+      "rows": 253334,
+      "positives": 63324,
+      "prevalence": 0.24996250009868395,
+      "brier": 0.1722625002482328,
+      "logLoss": 0.521387560460018,
+      "accuracy05": 0.7533809121554943,
+      "rocAuc": 0.6870837700658471,
+      "averagePrecision": 0.4134491011362055
+    },
+    "validation": {
+      "rows": 22338,
+      "positives": 5295,
+      "prevalence": 0.2370400214880473,
+      "brier": 0.17350505914822686,
+      "logLoss": 0.5257085528162395,
+      "accuracy05": 0.7559763631479989,
+      "rocAuc": 0.6597726175811369,
+      "averagePrecision": 0.36546993524992877
+    },
+    "naiveBaseline": {
+      "method": "constant training-partition positive prevalence",
+      "probability": 0.24996250009868395,
+      "brier": 0.18101904015443576,
+      "logLoss": 0.5480945645964371,
+      "rocAuc": 0.5,
+      "averagePrecision": 0.2370400214880473
+    },
+    "comparison": {
+      "brierImprovement": 0.007513981006208897,
+      "logLossImprovement": 0.022386011780197612,
+      "averagePrecisionLift": 0.12842991376188148
+    }
+  },
+  "sealedTest": true,
+  "test": "NOT EVALUATED; reserved for declared final assessment"
+}

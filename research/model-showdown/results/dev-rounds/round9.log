@@ -1,0 +1,19 @@
+== r9_w24_murtada 13:52
+dot 2026-01 top10 0.5892 recall 0.2388 auc 0.6927 brier_skill 0.1116 (raw 0.1036)
+== r9_w24_hol 13:56
+dot 2026-01 top10 0.5523 recall 0.2238 auc 0.6682 brier_skill 0.0861 (raw 0.0784)
+== r9_w24_nohol 14:01
+dot 2026-01 top10 0.5997 recall 0.2430 auc 0.6957 brier_skill 0.1173 (raw 0.1099)
+== r9_s24_murtada 14:05
+dot 2025-07 top10 0.6055 recall 0.1954 auc 0.7121 brier_skill 0.1499 (raw 0.1209)
+== r9_s24_hol 14:08
+dot 2025-07 top10 0.6266 recall 0.2022 auc 0.7171 brier_skill 0.1569 (raw 0.1282)
+== r9_s24_nohol 14:11
+dot 2025-07 top10 0.5918 recall 0.1910 auc 0.7091 brier_skill 0.1462 (raw 0.1150)
+== r9_sep24_murtada 14:14
+dot 2026-09 top10 0.5243 recall 0.2206 auc 0.7102 brier_skill 0.1024 (raw 0.1041)
+== r9_sep24_hol 14:18
+dot 2026-09 top10 0.5336 recall 0.2246 auc 0.7132 brier_skill 0.1094 (raw 0.1104)
+== r9_sep24_nohol 14:22
+dot 2026-09 top10 0.5345 recall 0.2249 auc 0.7165 brier_skill 0.1098 (raw 0.1120)
+ALLDONE

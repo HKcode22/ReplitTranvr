@@ -1,0 +1,11 @@
+== r5_w24_comb_hgb 12:30
+dot 2026-01 top10 0.5494 recall 0.2226 auc 0.6690 brier_skill 0.0868 (raw 0.0803)
+== r5_w24_murtada_lgbm 12:34
+dot 2026-01 top10 0.5863 recall 0.2376 auc 0.6906 brier_skill 0.1090 (raw 0.1008)
+== r5_w24_comb_nomonth 12:38
+dot 2026-01 top10 0.5731 recall 0.2322 auc 0.6864 brier_skill 0.1022 (raw 0.1017)
+== r5_w24_comb_nohamzasched 12:43
+dot 2026-01 top10 0.5955 recall 0.2413 auc 0.6955 brier_skill 0.1166 (raw 0.1100)
+== r5_w24_comb_nobank 12:47
+dot 2026-01 top10 0.5365 recall 0.2174 auc 0.6639 brier_skill 0.0817 (raw 0.0729)
+ALLDONE
