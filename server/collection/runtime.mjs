@@ -14,6 +14,13 @@ const need=(v,c)=>{if(!v)throw Error("UV022_RUNTIME_"+c)};
 const int=(v,a,b)=>Number.isSafeInteger(v)&&v>=a&&v<=b;
 export const runtimeLaneNames=Object.freeze(["SOURCE","PREPARE","PRE","PRE_REVIEW","PRE_ATTEST","POST_ACQUIRE","POST_RECOVER","POST_REVIEW","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION","RESEARCH_RETENTION","WEATHER","ADS_B"]);
 const core=new Set(["SOURCE","PREPARE","PRE","POST_ACQUIRE","POST_RECOVER","POST_SETTLE","PRIMARY_RETENTION","PRIVATE_RETENTION"]);
+// Supplemental WEATHER and ADS-B are independently reviewed optional sources.
+// Their unavailability remains visible per-lane but must not veto an
+// independently completed SOURCE/PRE/retention wake. An optional-only run
+// still reports its own hold. Never use this for signed/paid/retention lanes.
+export const optionalEnrichmentLane=name=>name==="WEATHER"||name==="ADS_B";
+export const hasIndependentNonEnrichmentLane=lanes=>Object.keys(lanes??{}).some(n=>
+ runtimeLaneNames.includes(n)&&!optionalEnrichmentLane(n));
 // The adapter configs are the protected caller's existing reviewed inputs.
 // They are never substituted with permissive dummy callbacks. Incompatible
 // config is reported at lane scope and does not suppress other retention.
@@ -371,11 +378,20 @@ export async function runProductionCollector({configuration,signal,sessionDeadli
  const timeout=setTimeout(stop,sessionDeadlineMs);
  try{
   const plan=assembleProductionRuntime({...configuration,signal:controller.signal});
-  const configurationHeld=Object.values(plan.readiness).includes("CONFIGURATION_HELD");
+  // Only a selected independent, successfully assembled peer can keep
+  // optional enrichment's failure from becoming a global collection hold.
+  const independent=hasIndependentNonEnrichmentLane(plan.lanes);
+  const configurationHeld=Object.entries(plan.readiness).some(([name,state])=>
+   state==="CONFIGURATION_HELD"&&(!independent||!optionalEnrichmentLane(name)));
   if(!Object.keys(plan.lanes).length)return {status:configurationHeld?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":"NO_CONFIGURED_LANES",readiness:plan.readiness,releaseReady:false};
   const results=await runCollectorLanes({lanes:plan.lanes,signal:controller.signal,report:(n,v)=>report(summarizeRuntimeResult(n,v)),wait:wait??((ms,s)=>sleep(ms,undefined,{signal:s}))});
   const lanes=Object.fromEntries(Object.entries(results).map(([n,v])=>[n,summarizeRuntimeResult(n,v)]));
-  const terminal=Object.values(lanes),deadlineEvidenceHold=terminal.some(v=>v.deadlineEvidenceHold===true),predeadlineUnproven=terminal.some(v=>v.predeadlineUnproven===true),executionAdmissionHold=terminal.some(v=>v.executionAdmissionHold===true);
+  const terminal=Object.entries(lanes).filter(([name])=>!independent||!optionalEnrichmentLane(name)).map(([,v])=>v),
+   deadlineEvidenceHold=terminal.some(v=>v.deadlineEvidenceHold===true),
+   predeadlineUnproven=terminal.some(v=>v.predeadlineUnproven===true),
+   executionAdmissionHold=terminal.some(v=>v.executionAdmissionHold===true);
+  // Full 'lanes' and 'readiness' still expose every optional failure; this
+  // affects only the aggregate verdict for separately admitted peers.
   // A healthy independent lane may finish while another requested lane was
   // never assembled. Keep its verified progress, but never report the whole
   // requested runtime as a clean stop when configuration was rejected.

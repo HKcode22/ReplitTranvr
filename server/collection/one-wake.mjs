@@ -2,7 +2,7 @@
 // No cron, scheduler, new queue, authorization, paid retry or automatic
 // production promotion. Each selected lane receives at most one tick.
 // Primary retention is verified before private cleanup can be attempted.
-import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames} from "./runtime.mjs";
+import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames,optionalEnrichmentLane,hasIndependentNonEnrichmentLane} from "./runtime.mjs";
 import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
@@ -91,14 +91,19 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
  };
  await Promise.all([...independent.map(x=>x.done),
   ...(names.includes("PRIVATE_RETENTION")?[privateWork()]:[])]);
- const results=names.map(n=>safe[n]?.status);
+ // A missing optional NOAA/ADS-B producer cannot veto an independently
+ // completed PRE, SOURCE, POST or retention lane. Keep each optional result
+ // and its own error in 'lanes'; optional-only wakes still fail closed.
+ const operational=hasIndependentNonEnrichmentLane(safe)?
+  names.filter(n=>!optionalEnrichmentLane(n)):names;
+ const results=operational.map(n=>safe[n]?.status);
  // An incomplete primary-retention census is not a clean no-work receipt,
  // even when private retention was not requested on this wake.
  const primaryCensusUnverified=names.includes("PRIMARY_RETENTION")&&
   safe.PRIMARY_RETENTION?.status==="NO_DUE_WORK"&&
   !verifiedPrimary();
  return summary(
-  primaryCensusUnverified||results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||names.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
+  primaryCensusUnverified||results.some(s=>s!=="LANE_STOPPED"&&unresolvedWorkerStatus(s))||operational.some(n=>workerReceiptConcern(safe[n]))?"ONE_WAKE_RECONCILIATION_REQUIRED":
   signal.aborted?"ONE_WAKE_STOPPED":
   results.every(s=>s==="NO_DUE_WORK")?"ONE_WAKE_NO_DUE_WORK_NO_GO":
   "ONE_WAKE_EXECUTED_NO_GO",
@@ -132,6 +137,12 @@ export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,
   const assembly=assembleProductionRuntime({...bound.configuration,signal:controller.signal});
   const configured=Object.keys(assembly.lanes);
   const configurationHeld=[...bound.held,...Object.entries(assembly.readiness).filter(([,v])=>v==="CONFIGURATION_HELD").map(([n])=>n)];
+  // Optional source failures are not shared operational failure gates when
+  // another independent lane was actually configured. Retain every held
+  // optional name and CONFIGURATION_HELD readiness for the operator.
+  const hasNonEnrichment=hasIndependentNonEnrichmentLane(assembly.lanes);
+  const blockingConfigurationHeld=configurationHeld.some(n=>
+   !hasNonEnrichment||!["weather","adsb","WEATHER","ADS_B"].includes(n));
   if(!configured.length)return summary(configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":"ONE_WAKE_NO_LANES",{},{
    readiness:assembly.readiness,configurationHeld:Object.freeze(configurationHeld)
   });
@@ -141,7 +152,7 @@ export async function runRoleBoundOneWake({plan,env,actualCodeSha,inputs,signal,
   const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postReview:"POST_REVIEW",postSettlement:"POST_SETTLE",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION",weather:"WEATHER",adsb:"ADS_B"};
   const readiness={...assembly.readiness};
   for(const n of bound.held)if(heldLane[n])readiness[heldLane[n]]="CONFIGURATION_HELD";
-  return Object.freeze({...out,status:configurationHeld.length?"ONE_WAKE_CONFIGURATION_HELD":out.status,
+  return Object.freeze({...out,status:blockingConfigurationHeld?"ONE_WAKE_CONFIGURATION_HELD":out.status,
    readiness:Object.freeze(readiness),configurationHeld:Object.freeze(configurationHeld)});
  }finally{
   clearTimeout(timer);signal.removeEventListener("abort",abort);

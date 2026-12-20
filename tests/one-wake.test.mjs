@@ -763,3 +763,40 @@ test("F048/C009: bounded PRE and POST owner refuses credential or valid run iden
  const run=spawnSync(process.execPath,["--input-type=module","-e",source],{encoding:"utf8",env:{PATH:process.env.PATH,HOME:process.env.HOME}});
  assert.equal(run.status,0,run.stderr);
 });
+
+// I401/T398: optional source failures never veto independently admitted PRE,
+// but they remain explicit in every per-lane and protected-role diagnostic.
+test("I401/T398: failed optional NOAA/ADS-B do not block independent PRE custody or hide failed peers",async()=>{
+ const calls=[];
+ const out=await runOneWakeLanes({signal:signal(),lanes:{
+  PRE:{tick:async()=>{calls.push("pre");return {status:"PRE_TICK_COMPLETE",verified:1}}},
+  WEATHER:{tick:async()=>{calls.push("weather");return {status:"WEATHER_COMMISSIONING_REQUIRED"}}},
+  ADS_B:{tick:async()=>{calls.push("adsb");throw Error("optional source unavailable")}}
+ }});
+ assert.equal(out.status,"ONE_WAKE_EXECUTED_NO_GO");
+ assert.equal(out.lanes.PRE.verified,1);
+ assert.equal(out.lanes.WEATHER.status,"WEATHER_COMMISSIONING_REQUIRED");
+ assert.equal(out.lanes.ADS_B.status,"LANE_EXECUTION_UNKNOWN_NO_REPLAY");
+ assert.deepEqual(calls.sort(),["adsb","pre","weather"]);
+ assert.equal(out.releaseReady,false);
+ assert.equal(out.scientificAcceptance,false);
+ assert.equal(uv022OneWakeExitCode(out),0);
+ assert.equal(uv022OneWakeExitCode({...out,configurationHeld:["weather","adsb"]}),0);
+ assert.equal(uv022OneWakeExitCode({...out,configurationHeld:["pre","weather"]}),2);
+});
+test("I401/T398: optional-only holds and actual SOURCE/retention uncertainty still fail closed",async()=>{
+ const alone=await runOneWakeLanes({signal:signal(),lanes:{
+  WEATHER:{tick:async()=>({status:"WEATHER_COMMISSIONING_REQUIRED"})}
+ }});
+ assert.equal(alone.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(uv022OneWakeExitCode(alone),2);
+ assert.equal(uv022OneWakeExitCode({...alone,status:"ONE_WAKE_EXECUTED_NO_GO",configurationHeld:["weather"]}),2);
+ const critical=await runOneWakeLanes({signal:signal(),lanes:{
+  SOURCE:{tick:async()=>({status:"RESERVATION_UNKNOWN_NO_REPLAY"})},
+  PRE:{tick:async()=>({status:"PRE_TICK_COMPLETE",verified:1})},
+  WEATHER:{tick:async()=>({status:"WEATHER_COMMISSIONING_REQUIRED"})}
+ }});
+ assert.equal(critical.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(critical.lanes.PRE.verified,1);
+ assert.equal(uv022OneWakeExitCode(critical),2);
+});

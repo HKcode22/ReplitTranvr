@@ -1293,3 +1293,6 @@ Reuse the one existing PRE optional-read deadline and existing AbortSignal; no n
 
 ### December 19 Pacific — S043 (I400/T397)
 Reuse the existing reviewed additive staging script and hosted Git tree, rather than building a separate adoption tool or merge bot. The new check is local-only and optional strict tree comparison, with main baseline fixed. No additional worker, source, queue, credential, role, deployment or scheduler.
+
+### December 19 Pacific — S044, I401/T398
+Eliminate the redundant optional NOAA WEATHER/ADS-B global veto in existing bounded and continuous supervisors, reusing current per-lane telemetry and runtime; no new scheduler, framework, review role, provider, database, branch or control plane. The owner also clarified engineering A, protected startup B and first-run scientific evidence C must never be reported as one undifferentiated prelaunch blocker.

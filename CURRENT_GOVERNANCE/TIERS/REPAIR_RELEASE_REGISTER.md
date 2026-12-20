@@ -1370,3 +1370,6 @@ Preserve already-authenticated NOAA METAR/TAF source field proofs when an indepe
 
 ### December 19 Pacific — I400/T397
 Pin owner-local complete-main additive stage to the original independently reviewed main baseline, and compare final staged Git tree SHA against the explicit hosted exact-head value when supplied. Previous CI [50569951177](https://github.com/HKcode22/ReplitTranvr/actions/runs/50569951177) passed 4/4 at 802619c61a31726ddabcf644e089564ffb3b3e97 with hosted overlay tree aab12cf1470f4508c16c12a083fa9277b93f6bae; this SHA applies to that predecessor only, not this successor. Exact-head CI required.
+
+### December 19 Pacific — I401/T398/S044
+Actual code repair: optional NOAA/ADS-B actor/receipt holds remain visible without globally vetoing a separately running core in one-wake, protected owner exit and continuous collector. Test favorable and hostile peer cases. Previous exact HEAD d505050b8d3a31b19ac6fbeff1fbc5adf062a43c passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50570456985. New head must pass its own hosted CI. No paid dispatch, SQL grant, live adoption or scientific acceptance.

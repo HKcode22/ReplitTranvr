@@ -26,6 +26,10 @@ Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence, including the scope-sp
 - [REFERENCE — actual scoped approvals, provider rights/budget, STOP, 16-field parity NO-GO and owner guides](REFERENCE/README.md). A dated prior approval is not proof of today's arm, remaining quota, or prospective new scope.
 - [HISTORY — Amendments A/B/C/D1/D2, old E drafts, old status snapshots and implementation log](HISTORY/README.md). Retained intact, **not competing active instructions**. B's precise correction of A's Gate 5 downgrade and the adopted C/D2 scope remain binding within their exact original scope; D1 is separate from physical outcomes.
 
+## Finish engineering without demanding future observations
+
+The [December 19 three-stage Phase 6B clarification](PHASE_6B.md) separates software/CI readiness, real selected-actor startup admission, and SOURCE/PRE/POST/label/scientific observations that **cannot exist before a genuine operational run**. Read it before calling any item a launch blocker or asking the owner to run Replit Shell. Existing signed rights/STOP/budget, restricted roles, original cutoff and retention remain applicable at the true action boundary. Optional peers do not veto independently eligible current collection.
+
 ## Non-negotiable distinctions
 
 The original signed 31-day 20/5/6 study and actual rights/STOP/budget/retention remain binding in their applicable scope. Prospective extension requires its own exact authorization. T−6 can be independent when actually reviewed; optional T−24/T−90/weather/ADS-B cannot silently veto an eligible independently admitted observation. Physical gate-out is **not** a provider schedule revision, and unavailable labels remain unavailable. Packet B is a separate independently reviewed derived representation; Packet A is temporary. Never replay unknown irreversible SOURCE/PRE/POST writes or treat green CI as real scientific acceptance.

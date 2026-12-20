@@ -636,3 +636,46 @@ test("I333/T330: pacing deferrals are visible as non-paid progress without imply
  assert.equal(r.selected,2);
  assert.equal(r.processed,2);
 });
+
+// I401/T398: continuous native supervisor has the same optional-source
+// independence as the bounded wake. One failed optional probe is visible,
+// never a synthetic PRE/SOURCE/retention reconciliation incident.
+test("I401/T398: continuous core PRE-review survives held optional enrichment assembly",async()=>{
+ const stop=new AbortController();
+ const result=await runProductionCollector({
+  configuration:{
+   preReview:{intervalMs:100,createTick:()=>async()=>({status:"NO_DUE_WORK"})},
+   weather:{intervalMs:100,createTick:()=>{throw Error("optional assembly unavailable")}}
+  },
+  signal:stop.signal,sessionDeadlineMs:2000,
+  wait:async()=>{stop.abort()}
+ });
+ assert.equal(result.status,"RUNTIME_SESSION_STOPPED");
+ assert.equal(result.readiness.WEATHER,"CONFIGURATION_HELD");
+ assert.equal(result.lanes.PRE_REVIEW.status,"LANE_STOPPED");
+ assert.equal(result.releaseReady,false);
+});
+
+test("I401/T398: continuous optional runtime refusal is lane-local beside a clean independent PRE review",async()=>{
+ const controller=new AbortController();let pre=0,weather=0;
+ const outcome=await runProductionCollector({
+  configuration:{
+   preReview:{intervalMs:100,createTick:()=>async()=>{pre++;return {status:"NO_DUE_WORK",providerCalls:0}}},
+   weather:{intervalMs:100,createTick:()=>async()=>{weather++;return {status:"WEATHER_COMMISSIONING_REQUIRED",providerCalls:0}}}
+  },
+  signal:controller.signal,sessionDeadlineMs:1500,
+  wait:async()=>{controller.abort()}
+ });
+ assert.equal(pre,1);assert.equal(weather,1);
+ assert.equal(outcome.lanes.PRE_REVIEW.status,"LANE_STOPPED");
+ assert.equal(outcome.lanes.WEATHER.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(outcome.status,"RUNTIME_SESSION_STOPPED");
+ assert.equal(outcome.releaseReady,false);
+ const optionalOnly=new AbortController();
+ const isolated=await runProductionCollector({
+  configuration:{weather:{intervalMs:100,createTick:()=>async()=>({status:"WEATHER_COMMISSIONING_REQUIRED"})}},
+  signal:optionalOnly.signal,sessionDeadlineMs:1500,wait:async()=>{optionalOnly.abort()}
+ });
+ assert.equal(isolated.status,"RUNTIME_LANE_RECONCILIATION_REQUIRED");
+ assert.equal(isolated.lanes.WEATHER.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+});

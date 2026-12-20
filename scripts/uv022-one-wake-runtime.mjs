@@ -7,6 +7,7 @@ import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {loadProtectedRolePlan,openRoleBoundConditionalBundlePort,openRoleBoundPreReviewPort,snapshotProtectedCollectorInputs} from "../server/collection/protected-runtime.mjs";
 import {runRoleBoundOneWake} from "../server/collection/one-wake.mjs";
+import {hasIndependentNonEnrichmentLane} from "../server/collection/runtime.mjs";
 const need=(x,s)=>{if(!x)throw Error("UV022_ONE_WAKE_"+s)};
 
 // A detached caller must not use this owner bridge from the clean branch,
@@ -46,9 +47,16 @@ export const protectedOneWakeHostApproved=(env,code,laneInputs={})=>{
 
 // A zero exit code means only that the bounded operational wake has no
 // *observed* reconciliation hold. It never certifies paid GO or science.
-export const uv022OneWakeExitCode=r=>
- ["ONE_WAKE_NO_DUE_WORK_NO_GO","ONE_WAKE_EXECUTED_NO_GO"].includes(r?.status)&&
- (!r.configurationHeld||r.configurationHeld.length===0)?0:2;
+export const uv022OneWakeExitCode=r=>{
+ const held=r?.configurationHeld??[];
+ const independent=hasIndependentNonEnrichmentLane(r?.lanes);
+ // Optional enrichment is visible as held, but must not fail an already
+ // independently admitted core. An optional-only or mandatory-role hold
+ // always exits nonzero; this never asserts paid GO or scientific acceptance.
+ const blocking=held.some(n=>!independent||
+  !["weather","adsb","WEATHER","ADS_B"].includes(n));
+ return ["ONE_WAKE_NO_DUE_WORK_NO_GO","ONE_WAKE_EXECUTED_NO_GO"].includes(r?.status)&&!blocking?0:2;
+};
 
 export async function executeUv022ProtectedOneWake({planBase64,planSha256,actualCodeSha,env,inputs,signal,sessionDeadlineMs,report,ownerAdmission}){
  need(typeof planBase64==="string"&&planBase64.length>=136&&planBase64.length<=350000&&/^[A-Za-z0-9+/]+={0,2}$/.test(planBase64)&&/^[a-f0-9]{64}$/.test(planSha256??"")&&/^[a-f0-9]{40}$/.test(actualCodeSha??"")&&env&&typeof env==="object"&&inputs&&typeof inputs==="object"&&typeof signal?.aborted==="boolean","PINNED_INPUT");

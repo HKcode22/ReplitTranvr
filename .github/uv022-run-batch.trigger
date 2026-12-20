@@ -1,2 +1,3 @@
-UV022 I400/T397 reviewed main base + hosted exact-tree comparison
-Parent 802619c61a31726ddabcf644e089564ffb3b3e97; 4 offline jobs only, no protected adoption or paid provider request.
+UV022 I401/T398 S044 optional enrichment independence and three-stage owner correction
+Parent d505050b8d3a31b19ac6fbeff1fbc5adf062a43c
+Four offline verification jobs; no producer/paid/production writes.

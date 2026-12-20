@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from "node:util";
 import {createProtectedSignedReviewTick} from "./review-wake.mjs";
 import {snapshotWorkerReceipt,copyBoundedSourceBytes} from "./receipt.mjs";
 import {createRestrictedRolePool,inspectRestrictedContracts} from "./roles.mjs";
-import {runProductionCollector,summarizeRuntimeResult} from "./runtime.mjs";
+import {runProductionCollector,summarizeRuntimeResult,optionalEnrichmentLane,hasIndependentNonEnrichmentLane} from "./runtime.mjs";
 import {privateRetentionAfterVerifiedPrimary} from "./worker.mjs";
 export {privateRetentionAfterVerifiedPrimary};
 import {createStoredProductionPreReviewSweep,createProductionPreReviewPublisher,createProductionPreReviewPublicationBatch,createProductionDetachedSettlementSelector,createProductionDetachedSettlementPublisher,createProductionDetachedPostRoutePublisher,createProductionDetachedPostRouteReader,createStoredProductionDetachedPreAttestationSweep,createProductionDetachedPreAttestationPublisher,createStoredProductionDetachedSettlementSweep,runStoredProductionSourceChild} from "./signed-day.mjs";
@@ -637,7 +637,13 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
   // A missing protected role is not a successful no-work session. The
   // independently bound lanes retain their original results; this only
   // prevents a false clean aggregate when a requested role was refused.
-  const status=bound.held.length===0?result.status:
+  // A withheld optional NOAA/ADS-B connector remains a lane-local
+  // configuration hold, not a veto on an independently running PRE, SOURCE
+  // or retention lane. Required signer/reader/retention roles still hold.
+  const nonOptionalActive=hasIndependentNonEnrichmentLane(result.lanes);
+  const blockingHeld=bound.held.some(n=>
+   !nonOptionalActive||!["weather","adsb"].includes(n));
+  const status=!blockingHeld?result.status:
    result.status==="NO_CONFIGURED_LANES"?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":
    result.status==="RUNTIME_SESSION_STOPPED"?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":
    result.status;
