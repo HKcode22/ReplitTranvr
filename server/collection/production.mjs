@@ -1291,7 +1291,11 @@ export async function runProductionDetachedPostChild({input,trust,reviewPool,res
    return out(classification,{httpStatus,providerResponseObserved:true,outcomeAcknowledged:true});
   }catch{return out("OUTCOME_ACK_UNKNOWN_NO_REPLAY",{httpStatus,providerResponseObserved:true,outcomeAcknowledged:false})}
  }
- if(!Buffer.isBuffer(response.body)||!response.body.length||dispatchedAt===null)return out("MALFORMED_ORIGINAL_NO_REPLAY");
+ // Distinguish actual observed provider HTTP 200 from verified original
+ // custody. A malformed body or an uncertain COMMIT still consumed a real
+ // provider response; neither counts as an independently stored original.
+ const observed200=(status,extra={})=>out(status,{httpStatus:200,providerResponseObserved:true,...extra});
+ if(!Buffer.isBuffer(response.body)||!response.body.length||dispatchedAt===null)return observed200("MALFORMED_ORIGINAL_NO_REPLAY");
  let expected=null,commitAcknowledged=false;
  try{
   await transaction(sourcePool,{kind:"SOURCE"},false,async(c,at)=>{
@@ -1308,11 +1312,11 @@ export async function runProductionDetachedPostChild({input,trust,reviewPool,res
    const final=dbMs(one(await c.query("SELECT clock_timestamp() AS now")).now);
    if(final<saved.availableMs||final>=scope.retention||final>=scope.rightsEnd)fail("DETACHED_POST_CUSTODY_CLOCK");
   });commitAcknowledged=true;
- }catch{if(!expected)return out("POST_CAPTURE_UNKNOWN_NO_REPLAY")}
+ }catch{if(!expected)return observed200("POST_CAPTURE_UNKNOWN_NO_REPLAY")}
  let read;
- try{read=await readDetachedPost(sourcePool,p,scope,expected)}catch{return out("POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY")}
- if(!read)return out("POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY");
- const result=out("DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED",{originalVerified:true,memberCount:read.memberCount,commitAcknowledged,providerResponseObserved:true,originalPreRead:false});
+ try{read=await readDetachedPost(sourcePool,p,scope,expected)}catch{return observed200("POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY")}
+ if(!read)return observed200("POST_ORIGINAL_READBACK_UNKNOWN_NO_REPLAY");
+ const result=observed200("DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED",{originalVerified:true,memberCount:read.memberCount,commitAcknowledged,originalPreRead:false});
  detachedCaptures.set(result,{p,scope,expected});
  return result;
 }
@@ -1445,7 +1449,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
  const handled=new Map();let running=false;
  return Object.freeze({intervalMs,tick:async()=>{
   if(running)fail("DETACHED_LANE_OVERLAP");running=true;
-  const empty=status=>({status,selected:0,processed:0,captured:0,outcomes:{}});
+  const empty=status=>({status,selected:0,processed:0,captured:0,http200Observed:0,outcomes:{}});
   try{
    const wake=await detachedPostWakeClock({sourcePool,assertCommissioned,signal,prefix:"POST"});
    if(wake.status)return empty(wake.status);
@@ -1485,7 +1489,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
     eligible.set(id,{id,input,trust,context:z.p.contextSha256,end:z.p.end,copies:1});
    }
    const due=[...eligible.values()].sort((a,b)=>a.end-b.end||a.id.localeCompare(b.id));
-   let processed=0,captured=0,recoveredCaptures=0,uncertain=false,unacknowledgedOutcomes=0;const outcomes={},non200HttpStatusCounts={},recoveredNon200HttpStatusCounts={};
+   let processed=0,captured=0,recoveredCaptures=0,uncertain=false,unacknowledgedOutcomes=0,http200Observed=0;const outcomes={},non200HttpStatusCounts={},recoveredNon200HttpStatusCounts={};
    for(let i=0;i<due.length&&!signal.aborted&&!uncertain;i+=parallelism){
     const group=due.slice(i,i+parallelism);
     const results=await Promise.all(group.map(async e=>{
@@ -1513,6 +1517,9 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      processed++;if(out.originalVerified===true){if(out.recoveredCapture===true)recoveredCaptures++;else captured++;}
      const key=typeof out.status==="string"?out.status:"POST_EXECUTION_UNKNOWN_NO_REPLAY";
      outcomes[key]=(outcomes[key]??0)+1;
+     // Count actual HTTP 200 before checking whether Packet A custody
+     // subsequently succeeded. Recovery cannot fabricate a fresh response.
+     if(out.providerResponseObserved===true&&out.httpStatus===200)http200Observed++;
      if(Number.isInteger(out.httpStatus)&&out.httpStatus>=100&&out.httpStatus<=599&&out.httpStatus!==200){
       if(out.providerResponseObserved===true){
        non200HttpStatusCounts[out.httpStatus]=(non200HttpStatusCounts[out.httpStatus]??0)+1;
@@ -1528,7 +1535,7 @@ export function createProductionDetachedPostLane({readReviewedRoutes,sourcePool,
      if(detachedPostOutcomeNeedsReconciliation(key))uncertain=true;
     }
    }
-   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rejected||conflicts.size||unverified?"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":page.selected?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:page.selected,processed,captured,recoveredCaptures,rejected,unverified,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
+   return {status:uncertain?"POST_ACQUISITION_UNCERTAIN_NO_REPLAY":signal.aborted?"COLLECTION_STOPPED":rejected||conflicts.size||unverified?"POST_ACQUISITION_PARTIAL_RECONCILIATION_REQUIRED":pending&&!processed?"POST_ACQUISITION_AWAITING_DUE":page.selected?"POST_ACQUISITION_TICK_COMPLETE":"NO_DUE_WORK",selected:page.selected,processed,captured,recoveredCaptures,http200Observed,rejected,unverified,duplicate,expired,locallyHeld,pending,conflicts:conflicts.size,outcomes,non200HttpStatusCounts,recoveredNon200HttpStatusCounts,unacknowledgedOutcomes,...(nextTarget===null?{}:{nextWakeMs:Math.max(1,nextTarget-now)})};
   }finally{running=false}
  }});
 }

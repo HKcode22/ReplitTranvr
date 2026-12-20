@@ -1433,3 +1433,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W203/H203
 **W203 — CONTROL-FLOW FINDING:** before the lease, a T24 witness catalog await could delay otherwise independently eligible T6/T90 members, and a detached proof read could consume the inline member's native write reserve. **H203:** bound read-only discovery with the existing native reserve and hold only the affected T24 or missing-proof members. The existing database clock and signed write checks remain authoritative. No live incident inferred.
+
+### December 19 Pacific — W204/H204 (I404/T401)
+**W204:** the native POST success path could independently verify a source original, but its result lacked an HTTP 200 code and the bounded acquisition summary tracked only non-200 receipts. Thus the first prospective operating audit could not separate observed 200 bodies from actual durable Packet A originals or custody failures. The future signed route also returned a generic acquisition completion before its clock opened. **H204:** propagate the actual transport 200 through the existing post-transport paths and count it once per attempted child; distinguish future not-due from completed physical acquisition. This is an identified implementation accounting gap, not evidence of historic lost provider responses or live acceptance.

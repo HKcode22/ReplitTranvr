@@ -915,6 +915,9 @@ try{
  const acquired=await automaticPost.tick();
  assert.equal(acquired.captured,1,JSON.stringify(acquired));assert.equal(acquired.processed,1);
  assert.equal(acquired.outcomes.DETACHED_POST_ORIGINAL_VERIFIED_SETTLEMENT_REQUIRED,1);assert.equal(postCalls,1);
+ assert.equal(acquired.http200Observed,1,"one real POST HTTP 200 response, not a synthetic custody count");
+ assert.equal(acquired.unacknowledgedOutcomes,0);
+ assert.deepEqual(acquired.non200HttpStatusCounts,{});
  assert.ok(detachedSourceSelects.length>=2);
  const detachedPostReservation=await row("SELECT reservation_sha256 FROM clean.phase5_other_rest_physical_reservation_v39 WHERE request_sha256=$1",[postRoute.requestSha256]);
  assert.match(detachedPostReservation.reservation_sha256,/^[a-f0-9]{64}$/);

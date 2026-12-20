@@ -1379,3 +1379,6 @@ Existing PRE tick independently starts distinct already-leased horizons within t
 
 ### December 19 Pacific — I403/T400
 Bound PRE witness and detached proof discovery against eligible native peer write windows. Focused PRE 61/61; full Node 932 passed, 2 skipped; governance passed locally. Exact successor CI remains required. No protected adoption or live operation.
+
+### December 19 Pacific — I404/T401
+The POST acquisition observer now reports genuine HTTP 200 separately from original readback, preserves observed-200 on failed processing/unknown original custody with strict NO_REPLAY, and emits a precise wait-for-due status for a future authenticated route. Regression in `tests/production.test.mjs`; one actual source-backed PG16 fixture assertion in `tests/production-contract-pg16.mjs` on synthetic local original. Predecessor [CI 50572213987](https://github.com/HKcode22/ReplitTranvr/actions/runs/50572213987) 4/4 green at 2863a6a7e9524ad76c1b793afb3a93db7276d1e5; successor exact-head CI pending. No production grant, role, quota, owner activation, provider request, Packet B license or physical gate-out certification follows.

@@ -566,3 +566,21 @@ test("Pinned production binding decodes the authenticated bytes without caller m
  assert.deepEqual(fixture("SOURCE",{},hostile),fixture());
  assert.deepEqual(fixture("POST",{},hostile),fixture("POST"));
 });
+
+test("I404/T401: future signed POST acquisition remains not-due with zero provider requests",async()=>{
+ const {input,trust}=detachedFixture({dispatchStartUtc:iso(T+5000)});
+ const clock=db(fixture("SOURCE"));let paid=0,reads=0;
+ const rejectPaid={connect:async()=>{paid++;throw Error("future POST not paid")}};
+ const lane=createProductionDetachedPostLane({sourcePool:{connect:async()=>{reads++;return clock.pool.connect()}},
+  reviewPool:rejectPaid,reservePool:{connect:rejectPaid.connect},credential:"offline-only",
+  assertCommissioned:async()=>true,liveAdmission:async()=>{paid++;throw Error("not due")},
+  recordOutcomeOnce:async()=>{paid++;throw Error("not due")},
+  signal:new AbortController().signal,intervalMs:60000,limit:2,parallelism:1,
+  githubRunId:input.githubRunId,readReviewedRoutes:async()=>[{input,trust}]});
+ const receipt=await lane.tick();
+ assert.equal(receipt.status,"POST_ACQUISITION_AWAITING_DUE");
+ assert.equal(receipt.selected,1);assert.equal(receipt.processed,0);
+ assert.equal(receipt.pending,1);assert.equal(receipt.nextWakeMs,4000);
+ assert.equal(receipt.http200Observed,0);assert.equal(receipt.captured,0);
+ assert.equal(paid,0);assert.equal(reads,1);
+});

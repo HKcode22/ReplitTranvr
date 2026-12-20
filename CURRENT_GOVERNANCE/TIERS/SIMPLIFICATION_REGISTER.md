@@ -1302,3 +1302,6 @@ Reuse the existing bounded PRE claim limit and per-lease writer. Distinct horizo
 
 ### December 19 Pacific — S019 follow-up (I403/T400)
 Reuse the existing bounded read-only PRE window and native SQL budget for witness/proof discovery. No new worker, approval, role, provider, retry, scheduler or queue. T24-only reads retain their original cutoff without a peer reserve.
+
+### December 19 Pacific — S019/S039 follow-up I404/T401
+Reuse the same admitted detached POST one-use child, the existing route archive and the existing single bounded acquisition wake: no extra HTTP census query, scheduler, worker, database role, retry, approval or duplicate state machine. Expose the already-known transport 200 and next signed due time in the existing status vocabulary while preserving separate custody certification.
