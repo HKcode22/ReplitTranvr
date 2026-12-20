@@ -1,0 +1,2 @@
+t00_base	2	sep	2026-09	0.8459	0.356	0.8191	0.318	v1 recipe, no new inputs	DROP_FEATS=h_days_to_holiday
+x_t02_hist_before_landing_fix	2	sep	2026-09	0.8524	0.3587	0.8265	0.3269	history+plane inputs only	DROP_FEATS=h_days_to_holiday EXTRA=feat/zx_hist_2h.parquet
