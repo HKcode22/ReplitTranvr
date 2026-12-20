@@ -1408,3 +1408,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W194/H194
 **W194 — STATIC CONTROL-FLOW FINDING:** the local staging command could read candidate blobs from one commit while executing the integration recipe from another checkout or a locally edited file. **H194:** compare the running recipe's exact Git blob to the reviewed candidate before any detached worktree is created; emit the resulting tree SHA after the existing staged-path checks. No production incident is asserted.
+
+### December 19 Pacific — W195/H195
+**W195 — REVIEW VISIBILITY GAP:** the owner-ready staging tree was reported locally without the matching hosted complete-main tree identity, leaving no straightforward SHA comparison between independently built overlays. **H195:** emit the indexed Git tree SHA immediately after the hosted disposable commit and before build/test execution, preserving the existing pinned main parent and additive path verification. No production mismatch or new scientific result asserted.

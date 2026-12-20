@@ -2577,3 +2577,6 @@ Harden shared worker receipt critical count/flag types so malformed unacknowledg
 
 ### December 19 Pacific — I393/T390 (C007/C009)
 Bind local complete-main staging to the exact reviewed candidate's integration script before creating a detached worktree. Emit the staged Git tree hash for owner review; this is not an adoption or release receipt. T390 exercises a changed recipe against a reviewed commit and requires refusal before worktree creation. Exact-head CI required.
+
+### December 19 Pacific — I394/T391 (C007) exact overlay tree readback
+Expose the complete-main CI overlay Git tree SHA in the hosted log and step summary, independently of the nondeterministic disposable commit SHA. Compare against the local staging script's STAGED_COMPLETE_MAIN_TREE for the same exact pair of reviewed main and clean-candidate SHAs. T391 verifies the presence and ordering of both output paths. This is a release-review aid, not protected adoption or authorization.

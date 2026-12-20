@@ -1355,3 +1355,6 @@ Critical worker receipt evidence type correction and bounded/continuous regressi
 
 ### December 19 Pacific — I393/T390
 Exact local staging recipe and resulting integration tree identity. Previous exact head 0930f0b2cb43e1626dd1189e5404425c5dd8434d passed four hosted jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50563510128 . Successor CI required; no protected adoption or paid authorization follows.
+
+### December 19 Pacific — I394/T391
+Publish exact hosted additive complete-main tree SHA for comparison with the existing local staging tree readback. The preceding exact candidate b3045abd52b736bcd643869ef67f3ca9ed196969 passed all four CI jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50565722110 . Successor exact-head CI still required; no protected adoption.

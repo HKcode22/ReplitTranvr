@@ -1,3 +1,3 @@
-UV022 I393/T390 reviewed exact staging handoff batch
-Parent 0930f0b2cb43e1626dd1189e5404425c5dd8434d
-Four existing offline jobs; no protected adoption.
+UV022 I394/T391 hosted exact overlay tree CI
+Parent b3045abd52b736bcd643869ef67f3ca9ed196969
+No paid collection or protected adoption.

@@ -213,6 +213,13 @@ jobs:
           test "$(git -C .uv022-main diff --cached --name-only --diff-filter=M | LC_ALL=C sort)" = "$(bash scripts/uv022-integration-plan.sh --expected-modified-paths | LC_ALL=C sort)"
           git -C .uv022-main -c user.name='UV022 offline fixture' -c user.email='uv022-fixture@example.invalid' -c commit.gpgsign=false commit -m "Disposable UV022 compatibility overlay and exact SOURCE/retention/PREPARE/watchdog connections"
           test "$(git -C .uv022-main rev-parse HEAD^)" = 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          # Export the exact complete-main overlay tree, not the CI commit SHA
+          # (whose author/message/timestamp differ from owner local staging).
+          # The reviewed owner's --stage command emits STAGED_COMPLETE_MAIN_TREE.
+          overlay_tree="$(git -C .uv022-main rev-parse 'HEAD^{tree}')"
+          test "$overlay_tree" = "$(git -C .uv022-main write-tree)"
+          printf 'COMPLETE_MAIN_OVERLAY_TREE %s\n' "$overlay_tree"
+          printf 'UV022 complete-main offline overlay tree: \`%s\`\n' "$overlay_tree" >> "$GITHUB_STEP_SUMMARY"
           printf '%s\n' "${test_paths[@]}" > .uv022-main-test-paths
           echo "COMPLETE_MAIN_ADDITIVE_OVERLAY_CREATED_NO_DEPLOYMENT"
       - name: Install existing application dependency lock

@@ -91,3 +91,17 @@ test("C007/C009: local staging refuses an unreviewed recipe before creating a wo
   assert.equal(git("rev-parse","HEAD"),sha);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("C007: hosted and local complete-main overlays expose comparable Git tree identity without deployment",()=>{
+ const local=readFileSync(new URL("../scripts/uv022-integration-plan.sh",import.meta.url),"utf8");
+ const ci=readFileSync(workflow,"utf8");
+ assert.match(local,/STAGED_COMPLETE_MAIN_TREE %s/);
+ assert.match(local,/git -C "\\$DEST" write-tree/);
+ assert.match(ci,/COMPLETE_MAIN_OVERLAY_TREE %s/);
+ assert.match(ci,/rev-parse 'HEAD\\^\\{tree\\}'/);
+ assert.match(ci,/GITHUB_STEP_SUMMARY/);
+ const before=ci.indexOf('git -C .uv022-main -c user.name=');
+ const tree=ci.indexOf('COMPLETE_MAIN_OVERLAY_TREE');
+ const install=ci.indexOf('Install existing application dependency lock');
+ assert.ok(before>=0&&tree>before&&install>tree);
+});
