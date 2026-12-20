@@ -11,7 +11,10 @@ mkdir -p pilot-artifacts/candidates
 TMP="$(mktemp -d "pilot-artifacts/candidates/.download-$RUN.XXXXXX")"
 trap 'rm -rf -- "$TMP"' EXIT
 test "$(gh run view "$RUN" --repo HKcode22/ReplitTranvr --json conclusion --jq .conclusion)" = success
-gh run download "$RUN" --repo HKcode22/ReplitTranvr --name travnr-pilot-challenger-evidence --dir "$TMP"
+if ! gh run download "$RUN" --repo HKcode22/ReplitTranvr --name travnr-pilot-challenger-evidence --dir "$TMP" >/dev/null 2>&1; then
+  echo "Candidate artifact download failed for successful run $RUN; check GitHub access, storage reachability and artifact retention." >&2
+  exit 1
+fi
 node scripts/score-candidate.mjs "$RUN" "$TMP" examples/flight.json
 mv -T -n "$TMP" "$OUT"
 node scripts/score-candidate.mjs "$RUN" "$OUT" examples/flight.json

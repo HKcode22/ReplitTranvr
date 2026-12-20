@@ -10,6 +10,7 @@ import hashlib
 import io
 import json
 import pathlib
+import re
 import shutil
 import time
 import urllib.error
@@ -21,6 +22,8 @@ BASE = "https://transtats.bts.gov/PREZIP/"
 PREFIX = "On_Time_Reporting_Carrier_On_Time_Performance_1987_present_"
 MAX_ZIP = 120 * 1024 * 1024
 MAX_CSV = 800 * 1024 * 1024
+MANIFEST_SCHEMA = "travnr-bts-official-source-manifest-v1"
+SHA256_RE = re.compile(r"[0-9a-f]{64}\Z")
 
 
 def months_inclusive(start: str, end: str):
@@ -50,6 +53,25 @@ def sha_file(path: pathlib.Path):
         for chunk in iter(lambda: source.read(1024 * 1024), b""):
             digest.update(chunk)
     return digest.hexdigest()
+
+
+def validate_cached_source(entry: dict, year: int, month: int):
+    """Refuse a cache whose metadata no longer identifies the official archive."""
+    if not (1987 <= year <= 2100 and 1 <= month <= 12):
+        raise ValueError("Invalid BTS cache month")
+    key = f"{year}-{month:02d}"
+    expected_url = BASE + f"{PREFIX}{year}_{month}.zip"
+    expected_csv = f"bts_{year}_{month:02d}.csv"
+    if not isinstance(entry, dict) or entry.get("month") != key \
+            or entry.get("source_url") != expected_url \
+            or entry.get("csv_file") != expected_csv \
+            or not isinstance(entry.get("zip_sha256"), str) \
+            or not SHA256_RE.fullmatch(entry["zip_sha256"]) \
+            or not isinstance(entry.get("csv_sha256"), str) \
+            or not SHA256_RE.fullmatch(entry["csv_sha256"]) \
+            or type(entry.get("csv_size_bytes")) is not int \
+            or not 0 < entry["csv_size_bytes"] <= MAX_CSV:
+        raise ValueError(f"Invalid official BTS cache provenance for {key}")
 
 
 def fetch(year: int, month: int, out: pathlib.Path):
@@ -117,7 +139,18 @@ def main():
     manifest_path = out / "download-manifest.json"
     old = {}
     if manifest_path.is_file():
-        old = {x["month"]: x for x in json.loads(manifest_path.read_text()).get("sources", [])}
+        previous = json.loads(manifest_path.read_text())
+        if previous.get("schema") != MANIFEST_SCHEMA or previous.get("source") != BASE \
+                or not isinstance(previous.get("sources"), list):
+            raise ValueError("Invalid official BTS source manifest")
+        for item in previous["sources"]:
+            if not isinstance(item, dict) or not re.fullmatch(r"\d{4}-\d{2}", str(item.get("month"))):
+                raise ValueError("Invalid BTS source month in manifest")
+            year, month = map(int, item["month"].split("-"))
+            validate_cached_source(item, year, month)
+            if item["month"] in old:
+                raise ValueError(f"Duplicate BTS source month {item['month']}")
+            old[item["month"]] = item
     sources = []
     for year, month in selected:
         key = f"{year}-{month:02d}"
@@ -134,7 +167,7 @@ def main():
         # Write metadata atomically after every confirmed month, allowing verified resume.
         tmp = manifest_path.with_suffix(".json.part")
         tmp.write_text(json.dumps({
-            "schema": "travnr-bts-official-source-manifest-v1",
+            "schema": MANIFEST_SCHEMA,
             "updated_at_utc": datetime.now(timezone.utc).isoformat(),
             "source": BASE, "sources": sorted(sources + [
                 x for k, x in old.items() if k not in {s["month"] for s in sources}

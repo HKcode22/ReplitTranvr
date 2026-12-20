@@ -26,7 +26,12 @@ else
   mkdir -p pilot-artifacts/runs
   TMP="$(mktemp -d "pilot-artifacts/runs/.download-$RUN_ID.XXXXXX")"
   trap 'rm -rf -- "$TMP"' EXIT
-  gh run download "$RUN_ID" --repo HKcode22/ReplitTranvr --name "$ARTIFACT" --dir "$TMP"
+  # GitHub may include a signed storage URL in a failed download error.
+  # Never echo that short-lived credential into CI, checkpoints or a terminal log.
+  if ! gh run download "$RUN_ID" --repo HKcode22/ReplitTranvr --name "$ARTIFACT" --dir "$TMP" >/dev/null 2>&1; then
+    echo "Artifact download failed for successful run $RUN_ID; check GitHub access, storage reachability and artifact retention." >&2
+    exit 1
+  fi
   test -s "$TMP/model.json" && test -s "$TMP/manifest.json" || {
     echo "Downloaded archive did not include model.json and manifest.json" >&2; exit 1;
   }

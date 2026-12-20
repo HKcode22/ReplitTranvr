@@ -22,6 +22,8 @@
 
 The downloader validates ZIP size/CRC, extracts only one CSV, writes an atomic local `pilot-data/download-manifest.json` with original ZIP/CSV SHA-256 and source URL, and resumes only SHA-verified cached files. If source returns unexpected or absent month data it fails rather than substituting a fabricated record. Do not commit CSVs or raw provider responses. Compute and inspect exact source SHA per run; the catalog is a plan, **not** proof all 34 files downloaded yet.
 
+The resume path also checks the manifest schema, official base URL, exact URL and CSV name for every listed month, SHA-256 syntax, bounded CSV size and duplicate months before trusting cached metadata. An invalid manifest fails before reuse and leaves local CSVs intact for operator inspection. A cached CSV hash proves the local bytes match the saved manifest; without the original ZIP, it cannot independently recheck the ZIP bytes or publisher custody. For a fresh source proof, retain the originally downloaded manifest and compare its digests with the recorded research run.
+
 ### Model data contract
 Input feature families currently used: `FlightDate`, `Reporting_Airline`, `Origin`, `Dest`, `CRSDepTime`, `Distance`. `Cancelled`, `DepDel15` and optionally `DepDelay` are POST-outcome **labels only**. Flight number is used for identity/dedup only, never prediction input. Source columns can vary between years; the parser fails closed on absent mandatory columns. Never use actual departure, cause-of-delay, prior-tail outcome or revised schedule that only became available after prediction time.
 
