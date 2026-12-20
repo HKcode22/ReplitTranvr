@@ -1,0 +1,41 @@
+name: Pilot — pre-cutoff airport weather proxy research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-metar-history.yml'
+      - 'scripts/metar_history_study.py'
+      - 'scripts/export-weather-study.mjs'
+permissions:
+  contents: read
+jobs:
+  weather-study:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: |
+          python -m py_compile scripts/metar_history_study.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_metar_history_study.py -v
+          python -m pip install -r scripts/requirements-research.txt
+      - name: Download only approved historical months
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 7 --out pilot-data
+          python scripts/download_bts.py --year 2026 --months 1 4 --out pilot-data
+      - run: node --max-old-space-size=4096 scripts/export-weather-study.mjs weather-cohort pilot-data
+      - name: Acquire bounded weather archive and fit two matched historical models
+        run: python scripts/metar_history_study.py weather-cohort weather-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-weather-proxy-research
+          path: weather-results/
+          retention-days: 30
+          if-no-files-found: error

@@ -194,6 +194,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I077 | IN_PROGRESS | Bounded 21-month schedule-first 2m-scale cancellation/material comparison with disjoint 2024 history reference, 2025 fit, 2026 calibration/development, static vs history CatBoost, no protected months or promotion. | T072 C003 |
 
+| I078 | IN_PROGRESS | Bounded IEM observed-weather proxy joins only pre-cutoff origin observations; matched static vs weather CatBoost material prediction at three airports with explicit missingness and separate calibration. No receipt or TAF qualification. | T073 C005 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -311,6 +313,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T071 | VERIFIED | Verify point error and interval metrics against manual residual calculations, same-row empirical baseline and cancellation exclusion; 50571437927 actual source PASS and 50571437929 offline PASS. | I076 C003 |
 
 | T072 | IN_PROGRESS | Large-priority month/target export tests, actual four-model source CI, matching denominators and train-only baseline/paired review evidence pending. | I077 C003 |
+
+| T073 | IN_PROGRESS | Verify weather source station/time, ambiguous latest observations, no post-cutoff join, stale and missingness; actual matched proxy weather CI pending. | I078 C005 |
 
 ## Tier C
 
