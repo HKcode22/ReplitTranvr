@@ -1341,3 +1341,7 @@ Exercise post-commit readback checkout failure and lost terminal acknowledgement
 ### December 19 Pacific — I389/T386
 
 Use the existing integration script for a read-only staged inventory check in local and hosted overlay construction. Test changed and missing nested files. Previous exact head 03af3cfbdefc5d165db959d85ec5102710815110 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50554723143 . The successor requires its own CI.
+
+### December 19 Pacific — I390/T387
+
+Reuse the existing PRE proof verifier and read-only archive port. Exercise expired windows, slow reads, healthy reads and parent STOP. No claim, write, provider call or new approval is introduced by the timeout. Exact-head offline CI is required.

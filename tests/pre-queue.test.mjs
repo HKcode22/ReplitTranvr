@@ -1200,3 +1200,21 @@ test("Optional PRE read yields before the native custody reserve and cancels a s
  await Promise.resolve();parent.abort();
  assert.equal(await pending,null);assert.equal(child.aborted,true);
 });
+
+test("PRE proof archive read cannot exhaust the native cutoff or cancel an independent lane",async()=>{
+ const {readPreProofBatchWithinWindow}=await import("../server/collection/pre.mjs");
+ const parent=new AbortController();let child,reads=0;
+ const stalled=async (_,signal)=>{
+  reads++;child=signal;
+  return new Promise((resolve,reject)=>signal.addEventListener("abort",()=>reject(Error("late")), {once:true}));
+ };
+ assert.equal(await readPreProofBatchWithinWindow(stalled,[{}],parent.signal,Date.now()+1999),null);
+ assert.equal(reads,0);
+ assert.equal(await readPreProofBatchWithinWindow(stalled,[{}],parent.signal,Date.now()+2200),null);
+ assert.equal(child.aborted,true);assert.equal(parent.signal.aborted,false);
+ const good=new Map([["proof",1]]);
+ assert.equal(await readPreProofBatchWithinWindow(async()=>good,[{}],parent.signal,Date.now()+30000),good);
+ const pending=readPreProofBatchWithinWindow(stalled,[{}],parent.signal,Date.now()+30000);
+ await Promise.resolve();parent.abort();
+ assert.equal(await pending,null);assert.equal(child.aborted,true);
+});

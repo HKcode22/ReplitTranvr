@@ -1394,3 +1394,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W190/H190
 
 **W190 — COVERAGE GAP:** source-checkout verification alone does not establish that the staged overlay retained all nested governance pins. **H190:** verify the staged inventory in both local staging and offline CI before runtime connections. No production operation is asserted.
+
+### December 19 Pacific — W191/H191
+
+**W191 — COVERAGE GAP:** an unbounded read-only archive lookup can delay an unrelated inline PRE proof past its cutoff. **H191:** bound discovery using signed deadlines and the existing SQL read cap; keep database clocks and proof checks authoritative at mutation.

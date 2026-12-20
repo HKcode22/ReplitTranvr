@@ -357,3 +357,9 @@ The successor requires exact-head CI.
 Local staging and complete-main CI now verify all manifest-pinned governance blobs before runtime connections. The regression checks both changed and missing nested registers. This is an offline overlay integrity safeguard, with no production authority or deployment.
 
 Previous exact head `03af3cfbdefc5d165db959d85ec5102710815110` passed all four jobs in [run 50554723143](https://github.com/HKcode22/ReplitTranvr/actions/runs/50554723143). The successor requires exact-head CI.
+
+## December 19 Pacific — PRE proof archive cutoff (I390/T387)
+
+Bound read-only proof discovery without holding independent inline PRE proofs behind a stalled archive. Detached T6 discovery uses the same bounded read. Tests cover expired windows, timeout, parent STOP and a healthy read. Database clocks and signed proof remain authoritative for actual claims and writes.
+
+The preceding exact head `6e2cfef3c52bc9bb5dd8508d5e1a77cfa38ddb13` ran in [50560634979](https://github.com/HKcode22/ReplitTranvr/actions/runs/50560634979). The successor requires exact-head CI.

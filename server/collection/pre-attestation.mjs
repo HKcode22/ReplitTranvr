@@ -3,7 +3,7 @@
 // task/fragment read. No historical read after cutoff or source expiry.
 import {createHash} from "node:crypto";
 import {readProductionEnrollmentPacket,readProductionPreReviewMaterial} from "./production.mjs";
-import {createPreFieldProofVerifier} from "./pre.mjs";
+import {createPreFieldProofVerifier,readPreProofBatchWithinWindow} from "./pre.mjs";
 import {bindReviewedPreSupplementalConnection} from "./adsb-pre.mjs";
 import {captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {buildCanonicalPreFragment,validateCanonicalPreFragment,researchDigest} from "./packet.mjs";
@@ -80,7 +80,7 @@ export function createProductionDetachedPreEvidenceReader({sourcePool,scopedPool
    if(presence!=="ABSENT")return null;
   }else if(shouldIssue&&await shouldIssue(ref,scopedAt)!==true)return null;
   if(!await admitted())return null;
-  const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readFieldProofBatch([p],signal)).get(researchDigest(p));
+  const wire=Object.hasOwn(packet,"phase7FieldProof")?packet.phase7FieldProof:(await readPreProofBatchWithinWindow(readFieldProofBatch,[p],signal,deadline))?.get(researchDigest(p));
   if(!wire||!await admitted())return null;
   const proof=verifyProof({permit:p,wire,policy:packetPolicy});
   // Only exact signed fields may be reread. The original scoped committed

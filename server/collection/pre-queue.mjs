@@ -7,7 +7,7 @@ import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
 import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
-import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS} from "./pre.mjs";
+import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow} from "./pre.mjs";
 import {bindProspectiveExecutionProfile,preExecutionWindowMs,prospectiveExecutionProfileArgs} from "./policy.mjs";
 import {loadPacketBPolicy,buildCanonicalPreFragment,validateSelectedPreVector,writeClaimedCanonicalPreInTransaction,readClaimedCanonicalSnapshot,readCanonicalCommittedPre,researchDigest} from "./packet.mjs";
 const PRE="phase5_fids_pre_writer_prod_20261107",LOGIN="phase5_p30_pre_login_20261107",P7="phase7_pre_reader_prod20261120",QOWNER="phase5_cd_queue_function_owner_v39";
@@ -242,7 +242,19 @@ export function createProductionPreQueue({pool,fragmentReader,fragmentReaderLogi
    let archived=new Map();
    const missing=[...valid.values()].filter(x=>!Object.hasOwn(x.packet,"phase7FieldProof")).map(x=>structuredClone(x.packet.prePermit));
    if(missing.length&&typeof readFieldProofBatch==="function"&&!signal.aborted){
-    try{const got=await readFieldProofBatch(missing,signal);if(got instanceof Map)archived=got}catch{/* Inline proofs remain independently eligible. */}
+    // Prefer the earliest still-eligible inline proof deadline when bounding
+    // this optional archive read. An invalid inline proof cannot hold peers.
+    const inlineDeadlines=[];
+    for(const x of valid.values())if(Object.hasOwn(x.packet,"phase7FieldProof")){
+     try{
+      const proof=authenticateProof({permit:x.packet.prePermit,wire:x.packet.phase7FieldProof,policy});
+      const end=Math.min(x.cutoff,x.reviewNotAfterMs??Infinity,proof.validUntilMs);
+      if(Number.isSafeInteger(end)&&end>Date.now()+2000)inlineDeadlines.push(end);
+     }catch{/* Invalid inline evidence is rejected below. */}
+    }
+    const ends=[...valid.values()].map(x=>Math.min(x.cutoff,x.reviewNotAfterMs??Infinity)).filter(Number.isSafeInteger);
+    const deadline=inlineDeadlines.length?Math.min(...inlineDeadlines):Math.max(...ends);
+    archived=await readPreProofBatchWithinWindow(readFieldProofBatch,missing,signal,deadline)??new Map();
    }
    let t24Ready;
    for(const [pin,x] of valid){try{

@@ -3,6 +3,29 @@
 // authenticated field evidence and a pinned, prospectively approved dictionary.
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {snapshotMutationAck,copyBoundedSourceBytes} from "./receipt.mjs";
+// Archive discovery is read-only, but a slow checkout or multi-statement
+// read must not consume an independently eligible inline PRE's cutoff. The
+// database and signed proof still control every actual claim and write.
+export async function readPreProofBatchWithinWindow(read,permits,parent,deadlineMs){
+ if(typeof read!=="function"||!Array.isArray(permits)||!permits.length||
+    typeof parent?.aborted!=="boolean"||parent.aborted||!Number.isSafeInteger(deadlineMs))return null;
+ const budget=Math.min(12000,deadlineMs-Date.now()-2000);
+ if(budget<=0)return null;
+ const controller=new AbortController();
+ let timer,stop;
+ const cancelled=new Promise(resolve=>{
+  stop=()=>{controller.abort();resolve(null)};
+  parent.addEventListener("abort",stop,{once:true});
+  timer=setTimeout(stop,budget);
+  if(parent.aborted)stop();
+ });
+ try{
+  const result=Promise.resolve().then(()=>controller.signal.aborted?null:
+   read(permits,controller.signal)).catch(()=>null);
+  const value=await Promise.race([result,cancelled]);
+  return value instanceof Map?value:null;
+ }finally{clearTimeout(timer);parent.removeEventListener("abort",stop);}
+}
 export const FEATURE_NAMES=Object.freeze([
  "origin_icao","destination_icao","operating_carrier","scheduled_arrival_utc",
  "provider_revised_departure_utc","reported_pre_departure_status",

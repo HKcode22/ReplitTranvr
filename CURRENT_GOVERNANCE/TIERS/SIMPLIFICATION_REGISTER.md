@@ -1277,3 +1277,5 @@ I342/T339 reuses the existing read-only catalog verifier and approved plan. The 
 I376/T373 reuses the existing source-fence helper and reports only that the callback did not run while the fence was busy. Existing callers continue to report their own claim order: T24 before claim; T6/T90 after claim. No new framework, permission, role plan, scheduler, wait, retry, stricter gate, or production action is added. Optional protected catalog verification is not required for offline engineering or CI.
 
 I389/T386 W190/H190 staged governance inventory verification
+
+I390/T387 W191/H191 bounded PRE proof discovery

@@ -2563,3 +2563,7 @@ Preserve unknown retirement outcomes when the independent readback connection ca
 ### December 19 Pacific — I389/T386
 
 Verify every pinned governance blob in the staged complete-main overlay before connecting runtime code. Exercise missing and modified nested register refusal in the shared staging regression.
+
+### December 19 Pacific — I390/T387
+
+Bound optional PRE proof archive discovery by the existing 12-second read cap and signed cutoff reserve. Preserve independently valid inline proofs when archive reads stall, and bound detached T6 proof discovery too. STOP cancels the child signal without cancelling other lanes.
