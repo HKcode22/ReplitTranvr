@@ -204,7 +204,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I082 | VERIFIED | Matched historical reference × latest weather factorial on existing seasonal cohort; separate frozen Jan–Mar 2024 aggregate support/rates, independent calibration, 50575579019 PASS; combo worse Brier despite more capture, no promotion. | T077 C003 C005 |
 
-| I083 | IN_PROGRESS | Seasonal matched static/weather conditional numerical delay CatBoost mean and quantile models, calibration-only interval widening, exact artifact reload and matched empirical baseline. | T078 C003 C005 |
+| I083 | VERIFIED | Seasonal matched static/weather conditional numerical delay CatBoost mean and quantile models, calibration-only interval widening, eight fitted 50576685579 PASS; weather RMSE 52.556, static 53.025; no release. | T078 C003 C005 |
 
 | I084 | VERIFIED | Independent bounded readback of actual ten-month weather training artifact, SHA-256 model files, paired Brier, matched calibration denominators and fixed-review accounting. 50576218981 PASS, model SHA/readback artifact 17346030437; no rerun or promotion. | T079 C003 C005 |
 
@@ -214,11 +214,13 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I087 | VERIFIED | Re-read actual 2m-model CBMs and pinned source subsets without refitting, reproduce original raw/intercept metrics, test independent calibration-only positive slope to address rare-event prevalence drift; actual 50576605401 PASS, material Brier now beats constant; cancellation fails, no held-out outcomes. | T082 C003 |
 
-| I088 | IN_PROGRESS | Repair actual severity-export CI 50575883410 ReferenceError by validating complete canonical month manifest, source counts and SHA before attempting eight fitted regressors. | T083 I083 |
+| I088 | VERIFIED | Repair actual severity-export CI 50575883410 ReferenceError by validating complete canonical month manifest, source counts and SHA repair 50576685566 PASS, real eight fits 50576685579 PASS. | T083 I083 |
 
 | I089 | VERIFIED | Independently re-read all seven real source-backed weather/cancellation CatBoost files, match cancellation metrics, bounded weighting, calibration scope, paired Brier and 5/10/20% reviews; 50576827189 PASS. | T084 C003 C005 |
 
 | I090 | IN_PROGRESS | No-refit prior weather/history CBM blend, fixed Jan–Feb-only weight/calibration, separate March guard, development month/airport and advisor-capacity comparison. | T085 C003 C005 |
+
+| I091 | IN_PROGRESS | Independent readback of actual eight CatBoost conditional-delay files, matched RMSE/MAE, quantile intervals and by-month error reconciliation. | T086 C003 C005 |
 
 ## Tier T
 
@@ -348,7 +350,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T077 | VERIFIED | Reference-only label and date isolation, unseen groups fallback, export SHA, 50575579019 four genuine fits PASS; paired result mixed. | I082 C003 C005 |
 
-| T078 | IN_PROGRESS | Known-operated outcome eligibility, negative/zero minutes, RMSE/MAE/pinball/coverage, calibration order statistic and paired day comparison tests; real source eight-model CI pending. | I083 C003 C005 |
+| T078 | VERIFIED | Known-operated outcome eligibility, negative/zero minutes, RMSE/MAE/pinball/coverage, calibration order statistic and paired day comparison tests; real 50576685579 PASS, interval observed 82.05% coverage; retrospective only. | I083 C003 C005 |
 
 | T079 | VERIFIED | Four standalone negative scientific-integrity tests and actual prior 50574096702 model/readback CI; 50576218981 PASS; source and future receipt remain unqualified. | I084 C003 C005 |
 
@@ -358,11 +360,13 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T082 | VERIFIED | Verify original source SHA/selection/loader parity, model file SHA and original prediction metrics before any recalibration comparison; 50576605401 PASS: four original CBM SHA, original metrics, separate prior-only calibration. | I087 C003 |
 
-| T083 | IN_PROGRESS | Test full ten-month manifest and fail-closed missing source, partition and SHA; exact-head regression and rerun source CI pending. | I088 T078 |
+| T083 | VERIFIED | Test full ten-month manifest and fail-closed missing source, partition and SHA; 50576685566 tests PASS, 50576685579 real fitted rerun PASS. | I088 T078 |
 
 | T084 | VERIFIED | Negative tests reject false cancellation counts, development-label calibration, incorrect daily reviewer accounting and corrupted model SHA. Actual CBM readback 50576827189 PASS; no future release. | I089 C003 C005 |
 
 | T085 | IN_PROGRESS | Test fixed-grid bounded probabilities, model & source SHA parity, independent early calibration, unchanged protected outcomes; real prior source CI pending. | I090 C003 C005 |
+
+| T086 | IN_PROGRESS | Four negative/positive fixture scenarios and real eight-CBM SHA readback; exact-head CI pending, no promotion. | I091 C003 C005 |
 
 ## Tier C
 

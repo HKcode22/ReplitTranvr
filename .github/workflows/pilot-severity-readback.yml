@@ -1,0 +1,37 @@
+name: Pilot — independently verify eight numerical delay CatBoost models
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-severity-readback.yml'
+      - 'server/ml/severity-research-audit.mjs'
+      - 'tests/severity-research-audit.test.mjs'
+      - 'scripts/audit-severity-result.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test tests/severity-research-audit.test.mjs
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50576685579
+          name: travnr-pilot-weather-severity-research
+          path: prior-severity
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - run: node scripts/audit-severity-result.mjs prior-severity/report.json > audit.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-independent-severity-readback
+          path: audit.json
+          retention-days: 30
+          if-no-files-found: error

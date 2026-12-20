@@ -225,3 +225,17 @@ Material-disruption weather proxy Brier .089552 after intercept-only calibration
 | Material frozen history | .081440 | **.079338** | .080944 | .67958 |
 
 **Material frozen-history now beats its train constant** on Brier by .001607; cancellation **still fails** constant, and calibration-only changes do not increase ranking. Paired Brier slope-minus-intercept material history -.002102, descriptive 95% interval [-.002753,-.001402]. These are already-exposed development labels and final BTS schedules, not independent prospectively issued flight predictions. No serving promotion, customer acceptance, or waiver/policy certification.
+
+## Eight-source CatBoost numerical delay training: observed source-backed results
+
+The repaired historical experiment [CI 50576685579](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576685579), [job 156060549791](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576685579/job/156060549791) **PASSED** and fitted/reloaded eight CatBoost models; [actual model/report artifact 17346610397](https://github.com/HKcode22/ReplitTranvr/actions/runs/50576685579/artifacts/17346610397). Its 2026 Apr–Jun development population has 38,007 *known operated* departure-delay minutes, not cancellations (718 canceled/unknown comparison members excluded); 47,282 known operated training and 35,615 calibration. This cohort is different from other historical studies with ~56.88 min RMSE, so do not compare their RMSE directly.
+
+| Same-cohort *conditional operated departure delay* | MAE minutes ↓ | RMSE minutes ↓ | Signed error minutes |
+|---|---:|---:|---:|
+| Train-only mean | 26.586 | 53.735 | +0.539 |
+| Static-schedule CatBoost mean | 25.238 | 53.025 | −0.183 |
+| Latest observed-weather CatBoost mean | **23.947** | **52.556** | −1.766 |
+
+Paired weather minus static RMSE = −0.469 minutes, 91-day descriptive bootstrap 95% interval [−0.695,−0.265]; versus train-only mean −1.179 minutes [−1.468,−0.918]. Mean forecast RMSE improvement does not imply actionable disruption warnings. For the calibrated 80% operated delay q10–q90 interval, weather achieved **82.05%** observed coverage and **52.60-minute** mean interval width; static 80.65% and 55.77-minute width, train-only 82.28% and 59.00-minute width. Weather q10–q90 raw predictions crossed in 501 of 38,007 rows and were ordered before evaluation. Median MAE: weather 20.094, static **19.980** minutes (static slightly better).
+
+An additional independent eight-CatBoost-file SHA and monthly error reconciliation workflow is at [pilot-severity-readback.yml](../.github/workflows/pilot-severity-readback.yml). Its success is separate from the training job. Historical IEM observations are not authenticated prediction-time receipts; conditional delay excludes cancellation, and independent prospective performance is not established. No customer model promotion.
