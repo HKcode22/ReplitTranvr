@@ -116,3 +116,19 @@ test('a future capture cannot mask an earlier available observation of the same 
  assert.equal(onlyFuture.futureCaptureRowsExcluded,1);
  assert.equal(onlyFuture.expiredOrFutureCaptureSkipped,1);
 });
+
+test('an empty journal cannot bypass source receipt ordering or release flags',()=>{
+ const f=fixtures();
+ f.manifest.products[0].durableReadbackUtc='2026-12-19T23:59:59.200Z';
+ assert.throws(()=>auditNoaaManualJournal([],f.manifest,f.bodies,now),/custody\/timestamps/);
+ const g=fixtures();g.manifest.qualifiedTMinusPredictions=1;
+ assert.throws(()=>auditNoaaManualJournal([],g.manifest,g.bodies,now),/Unknown\/forged/);
+});
+test('equivalent departure clock spellings use one NOAA journal review slot',()=>{
+ const f=fixtures();
+ const a=auditNoaaManualJournal([manual(),manual('2026-12-19T23:59:55Z',
+  'MANUAL_OPERATOR_ENTRY','2026-12-20T06:00:00.000Z')],f.manifest,f.bodies,now);
+ assert.equal(a.uniqueManualScheduleKeysHistorical,1);
+ assert.equal(a.currentlyDistinctScheduleVersionsReviewed,1);
+ assert.equal(a.tafWholeProductTimeCandidates,1);
+});

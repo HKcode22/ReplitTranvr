@@ -5,8 +5,8 @@ import {readFileSync,lstatSync} from 'node:fs';
 import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {createHash} from 'node:crypto';
-import {auditProspectiveObservations} from '../server/ml/prospective-audit.mjs';
-import {reviewNoaaForSchedule} from '../server/ml/noaa-shadow-join.mjs';
+import {auditProspectiveObservations,scheduleKey} from '../server/ml/prospective-audit.mjs';
+import {reviewNoaaForSchedule,validateNoaaSourceReport} from '../server/ml/noaa-shadow-join.mjs';
 
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const sha=/^[0-9a-f]{64}$/;
@@ -86,12 +86,13 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
   }
   originalFiles++;sourceRows+=parsed.length;totalBytes+=raw.length;
  }
+ // Verify product chronology and research-only envelope even if the local
+ // journal is empty or every schedule is outside the supported station scope.
+ validateNoaaSourceReport(manifest);
  return {status:'ORIGINAL_HTTP_BODY_SHA256_REVERIFIED_RESEARCH_ONLY',
   originalFiles,sourceRows,totalBytes,customerReady:false,
   independentlySignedProviderPayload:false};
 }
-const scheduleKey=f=>[f.operatingCarrier,f.flightNumber,f.origin,
- f.dest,f.scheduledDepartureUtc].join('|');
 export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
  const source=verifyNoaaOriginalBodies(manifest,bodies);
  if(!(now instanceof Date)||!Number.isFinite(now.getTime()))

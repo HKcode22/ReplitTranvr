@@ -18,7 +18,7 @@ function instant(value){
   date.getTime():null;
 }
 function refuse(message){throw Error('NOAA_SHADOW_JOIN_REFUSED: '+message);}
-function checkReport(r){
+export function validateNoaaSourceReport(r){
  if(r?.schema!=='travnr-pilot-noaa-research-originals-v1'||
     r.status!=='PROSPECTIVE_PUBLIC_SOURCE_CUSTODY_ONLY_NO_MODEL'||
     r.provider!=='NOAA_AWC_EXISTING_PUBLIC_SOURCE'||
@@ -63,7 +63,7 @@ function checkReport(r){
 }
 export function reviewNoaaForSchedule(observation,sourceReport,decisionTime=new Date()){
  const capture=validateProspectiveObservation(observation);
- checkReport(sourceReport);
+ validateNoaaSourceReport(sourceReport);
  if(!(decisionTime instanceof Date)||!Number.isFinite(decisionTime.getTime()))
   refuse('Invalid decision clock');
  const decision=decisionTime.toISOString(),now=decisionTime.getTime();

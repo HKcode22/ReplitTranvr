@@ -3,8 +3,11 @@
 import {validateProspectiveObservation} from './prospective-observation.mjs';
 // JSON object key order is not a flight identity. A reordered but identical
 // schedule payload must not inflate distinct manual schedules or hide repeats.
-function scheduleKey(f){
- return [f.operatingCarrier,f.flightNumber,f.origin,f.dest,f.scheduledDepartureUtc].join('|');
+// Input has already passed validateProspectiveObservation. Canonicalize only
+// the key, not the historical original: Z and .000Z are the same instant.
+export function scheduleKey(f){
+ return [f.operatingCarrier,f.flightNumber,f.origin,f.dest,
+  new Date(f.scheduledDepartureUtc).toISOString()].join('|');
 }
 export function auditProspectiveObservations(records){
  if(!Array.isArray(records)||records.length>10000)throw Error('Bounded journal array required');

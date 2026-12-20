@@ -158,7 +158,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | I048 | VERIFIED | Actual 50485955787: six original SHA-bound CBMs, 120k MayJune; 2366 raw severity cross, material direct .098238/composed .096462/Jan constant .096651; research only. | T043 C003 F010 |
 
 | I049 | VERIFIED | Actual 50486512593 downloaded and SHA-verified all six 2023-season CBMs, applied frozen Feb offsets, scored fictional March24 only, enforced research-only/PII/live date refusal. | T044 F010 C003 |
-| I050 | VERIFIED | Paired advisor/comparator evaluator rejects extra/private fields, reports known-outcome fully monitored rates and scales to 130k matched pairs; exact pilot offline CI 50488275483 passed. Synthetic only; partner comparison remains unproven. | T045 C007 F009 |
+| I050 | IN_PROGRESS | Paired advisor/comparator evaluator rejects extra/private fields, reports known-outcome fully monitored rates and scales to 130k matched pairs; exact pilot offline CI 50488275483 passed. Added matched discordance and deterministic unknown-monitoring bounds by known outcome; CI pending. Synthetic only; partner comparison remains unproven. | T045 C007 F009 |
 | I051 | VERIFIED | Strict research candidate schedule token consistency, explicit inadequate-support override label and 2/2 local regressions verified by exact-head pilot CI 50488407889; no model promotion. | T046 C003 F011 |
 | I052 | VERIFIED | Fixed reviewer capacity accounting exposes actual fraction/rounding and invalid dates; exact-head 50488511711 green with 120 offline tests. No customer workload evidence claimed. | T047 C007 F009 |
 | I053 | VERIFIED | Validation now fail-closes unknown train labels, impossible days and train/validation chronology, with deterministic bounded Brier bootstrap; exact-head CI 50488741802 passed. No new data/model claims. | T048 C003 F010 |
@@ -318,7 +318,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T043 | VERIFIED | Real 50485955787 six-head source label/coherence audit, per-month Brier/ROC/AP/ECE/logloss, 61-date paired interval and 5/10/20 review; no customer model. | I048 C003 |
 
 | T044 | VERIFIED | Exact real 50486512593 six model readbacks, nine features, monotone delay and direct/composed probabilities, no customer forecast; offline 50486512561. | I049 C003 |
-| T045 | VERIFIED | Exact-head pilot offline CI 50488275483 PASS on f2b65178a60e: paired notice denominator, private-field/UTC rejection and 130k pair regression. Synthetic only, no customer win claim. | I050 C007 |
+| T045 | IN_PROGRESS | Exact-head pilot offline CI 50488275483 PASS on f2b65178a60e: paired notice denominator, private-field/UTC rejection and 130k pair regression. Added paired outcome discordance and all-known-outcome missing-monitoring bounds; new regression CI pending. Synthetic only, no customer win claim. | I050 C007 |
 | T046 | VERIFIED | Exact-head CI 50488407889 passed strict schedule features, support abstention and unsupported research override tests; this is synthetic input integrity, not live performance. | I051 C003 |
 | T047 | VERIFIED | Exact-head pilot offline 50488511711 PASS, 120 tests / 0 failures, including 5 reviewer-budget tests and checkpoint gate. No live advisor metrics. | I052 C007 |
 | T048 | VERIFIED | Exact-head pilot CI 50488741802 passed the chronology, observed labels, true date and deterministic bootstrap regressions; still retrospective and no customer model. | I053 C003 |
@@ -394,7 +394,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T092 | VERIFIED | Five source-join fail-closed Node cases passed 50580784466 and 50580784474; real NOAA+fictional T−6 CI shows TAF=1, METAR=1 temporal research candidates and zero ML feature or passenger link. Verified only structural source path; release restrictions intact. | I097 T091 C003 |
 
-| T093 | IN_PROGRESS | Validated original private journal at 50581050115 offline PASS, registered preview 50581050151 PASS. More stringent raw-vs-manifest source clock verification revealed two engineering failures: 50581222768 escaped UTC regex and 50581267844 passed row instead of product-level HTTP start clock. Fixed both without bypassing source checks; exact-head offline run 50581346648 PASS (job 156074990430). Next regression excludes post-decision capture rows before selecting the latest available schedule, so future captures cannot suppress earlier valid observations. New exact-head CI pending. | I098 T092 C003 |
+| T093 | IN_PROGRESS | Validated original private journal at 50581050115 offline PASS, registered preview 50581050151 PASS. More stringent raw-vs-manifest source clock verification revealed two engineering failures: 50581222768 escaped UTC regex and 50581267844 passed row instead of product-level HTTP start clock. Fixed both without bypassing source checks; exact-head offline run 50581346648 PASS (job 156074990430). Next regression excludes post-decision capture rows before selecting the latest available schedule, so future captures cannot suppress earlier valid observations. Exact-head 50581595379 PASS (job 156075742891). Added canonical UTC schedule-key deduplication and source-envelope validation even with empty journal; new CI pending. | I098 T092 C003 |
 
 ## Tier C
 

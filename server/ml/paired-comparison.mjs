@@ -32,6 +32,10 @@ function leadSummary(values){
 export function pairedComparison(rows){
  if(!Array.isArray(rows)||!rows.length)throw Error('Nonempty case array required');
  const ids=new Set(),paired=[];
+ const newContrast=()=>({knownOutcomes:0,bothComplete:0,bothNotice:0,
+  travnrOnly:0,incumbentOnly:0,neither:0,unknownMonitoring:0,
+  lowerDifferenceCount:0,upperDifferenceCount:0});
+ const contrasts={MATERIAL:newContrast(),NOT_MATERIAL:newContrast()};
  const counts={total:0,bothComparable:0,travnrOnly:0,incumbentOnly:0,neither:0,unknownMonitoring:0,
   earlier:0,tied:0,later:0,materialObserved:0,materialUnknown:0,materialTravnrNotice:0,materialIncumbentNotice:0,
   materialTravnrUnknownMonitoring:0,materialIncumbentUnknownMonitoring:0,
@@ -70,6 +74,17 @@ export function pairedComparison(rows){
    }
   }
   if(r.outcome==='UNKNOWN'){counts.materialUnknown++;continue;}
+  const c=contrasts[r.outcome];
+  c.knownOutcomes++;
+  const aYes=Number(a.status===yes),bYes=Number(b.status===yes);
+  // For unknown monitoring, do not pretend that a notice was absent.
+  // Bound the within-case Travnr minus incumbent notice indicator in [-1,1].
+  c.lowerDifferenceCount+=aYes-(b.status===unknown?1:bYes);
+  c.upperDifferenceCount+=(a.status===unknown?1:aYes)-bYes;
+  if(bothComplete){
+   c.bothComplete++;
+   c[aYes&&bYes?'bothNotice':aYes?'travnrOnly':bYes?'incumbentOnly':'neither']++;
+  }else c.unknownMonitoring++;
   const prefix=r.outcome==='MATERIAL'?'material':'nonmaterial';
   counts[prefix+'Observed']++;
   if(a.status===yes)counts[prefix+'TravnrNotice']++;
@@ -78,11 +93,22 @@ export function pairedComparison(rows){
   if(b.status===unknown)counts[prefix+'IncumbentUnknownMonitoring']++;
  }
  const rate=(numerator,denominator)=>denominator?numerator/denominator:null;
+ const contrastReport=Object.fromEntries(Object.entries(contrasts).map(([key,c])=>[key,{
+  ...c,completePairNoticeRateDifference:rate(c.travnrOnly-c.incumbentOnly,c.bothComplete),
+  allKnownOutcomeNoticeRateDifferenceBounds:{
+   lower:rate(c.lowerDifferenceCount,c.knownOutcomes),
+   upper:rate(c.upperDifferenceCount,c.knownOutcomes)
+  }
+ }]));
  return {status:'RESEARCH_PAIRED_DESCRIPTIVE_ONLY',counts,pairedLeadMinutes:leadSummary(paired),
   matchedKnownOutcome:{...matched,
    travnrMaterialNoticeRate:rate(matched.travnrMaterialNotices,matched.materialCases),
    incumbentMaterialNoticeRate:rate(matched.incumbentMaterialNotices,matched.materialCases),
    travnrNonmaterialNoticeRate:rate(matched.travnrNonmaterialNotices,matched.nonmaterialCases),
    incumbentNonmaterialNoticeRate:rate(matched.incumbentNonmaterialNotices,matched.nonmaterialCases)},
+  pairedOutcomeNoticeContrast:{
+   byOutcome:contrastReport,
+   interpretation:'Travnr minus incumbent notice rate. Bounds assign all possible notice statuses to incomplete monitoring on known outcomes; they are NOT confidence intervals, causal estimates or evidence of qualified monitoring. Positive for nonmaterial outcomes indicates more false-review notices, not benefit.'
+  },
   interpretation:'Positive paired lead means earlier comparable notice. Only cases with two actual comparable timestamps enter lead-time statistics. Descriptive notice rates use only cases with both monitoring records complete and known outcomes; one-sided and unknown monitoring are separate. This does not establish causal savings, actual policy eligibility or customer readiness.'};
 }

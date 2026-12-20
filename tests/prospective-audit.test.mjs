@@ -111,3 +111,18 @@ test('identical schedule with reordered JSON fields remains one key and one exac
  assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,1);
  assert.equal(r.qualifiedTMinusObservations,0);
 });
+
+test('equivalent UTC fractional spellings do not inflate schedule identity',()=>{
+ const f=sample().flight;
+ const capture=(departure,at)=>prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',
+  sourceKind:'MANUAL_OPERATOR_ENTRY',flight:{...f,scheduledDepartureUtc:departure}},new Date(at));
+ const a=capture('2026-12-20T06:00:00Z','2026-12-20T00:00:00Z');
+ const b=capture('2026-12-20T06:00:00.000Z','2026-12-20T00:00:00Z');
+ const c=capture('2026-12-20T06:00:00.0Z','2026-12-19T06:00:00Z');
+ const d=capture('2026-12-20T06:00:00.001Z','2026-12-20T00:00:00Z');
+ const r=auditProspectiveObservations([a,b,c,d]);
+ assert.equal(r.uniqueManualScheduleKeys,2);
+ assert.equal(r.duplicateExact,1);
+ assert.equal(r.manualOverlapCandidateCoverage.scheduleKeysWithT24AndT6,1);
+ assert.equal(r.qualifiedTMinusObservations,0);
+});

@@ -55,3 +55,23 @@ test('long paired samples calculate median and bounds without spreading huge arr
  assert.deepEqual(result.pairedLeadMinutes,{n:130000,median:60,min:60,max:60});
  assert.equal(result.matchedKnownOutcome.materialCases,130000);
 });
+
+test('paired discordance and missing-monitoring bounds cannot turn unknown into a win',()=>{
+ const [a]=fixture.cases;
+ const yes=a.travnr,no={status:'NO_NOTICE_COMPLETE_MONITORING',noticeUtc:null},
+  unknown={status:'UNKNOWN_MONITORING',noticeUtc:null};
+ const row=(n,outcome,travnr,incumbent)=>({...a,caseId:'CASE-BND-'+n,outcome,travnr,incumbent});
+ const r=pairedComparison([row(1,'MATERIAL',yes,no),row(2,'MATERIAL',no,yes),
+  row(3,'MATERIAL',yes,unknown),row(4,'MATERIAL',unknown,unknown),
+  row(5,'NOT_MATERIAL',no,yes),row(6,'UNKNOWN',yes,no)]);
+ const m=r.pairedOutcomeNoticeContrast.byOutcome.MATERIAL;
+ assert.equal(m.knownOutcomes,4);assert.equal(m.bothComplete,2);
+ assert.equal(m.travnrOnly,1);assert.equal(m.incumbentOnly,1);
+ assert.equal(m.unknownMonitoring,2);assert.equal(m.completePairNoticeRateDifference,0);
+ assert.deepEqual(m.allKnownOutcomeNoticeRateDifferenceBounds,{lower:-.25,upper:.5});
+ const n=r.pairedOutcomeNoticeContrast.byOutcome.NOT_MATERIAL;
+ assert.deepEqual(n.allKnownOutcomeNoticeRateDifferenceBounds,{lower:-1,upper:-1});
+ const only=pairedComparison([row(7,'UNKNOWN',yes,no)]).pairedOutcomeNoticeContrast.byOutcome.MATERIAL;
+ assert.deepEqual(only.allKnownOutcomeNoticeRateDifferenceBounds,{lower:null,upper:null});
+ assert.equal(only.completePairNoticeRateDifference,null);
+});
