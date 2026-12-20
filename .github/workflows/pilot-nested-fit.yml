@@ -1,0 +1,62 @@
+name: Pilot — nested training-size public BTS comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-nested-fit.yml'
+      - 'scripts/compare-nested-fit.mjs'
+      - 'server/ml/nested-fit-cohort.mjs'
+permissions:
+  contents: read
+jobs:
+  nested-fit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact branch and nested selection regression
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          if [ -z "$(git branch --show-current)" ]; then git switch -c pilot; fi
+          test "$(git branch --show-current)" = pilot
+          node --test tests/nested-fit-cohort.test.mjs
+      - name: Acquire only four official BTS historical months
+        run: python3 scripts/download_bts.py --start 2024-01 --end 2024-04 --out pilot-data
+      - name: Fit both candidates and compare fixed development membership
+        run: |
+          node --max-old-space-size=6144 scripts/compare-nested-fit.mjs --out nested-fit-results \
+            pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
+            pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv
+      - name: Independently verify artifacts and no promotion
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          p=Path('nested-fit-results')
+          r=json.loads((p/'comparison.json').read_text())
+          assert r['codeSha']==os.environ['GITHUB_SHA']
+          assert r['holdoutEvaluated'] is False and r['customerReady'] is False and r['promotionAllowed'] is False
+          c=r['cohort']
+          assert c['smallTrainRows']==30000 < c['expandedTrainRows']
+          for name in ('small','expanded'):
+              entry=r['results'][name]
+              for file,key in ((name+'-model.json','modelSha256'),(name+'-report.json','reportSha256')):
+                  assert hashlib.sha256((p/file).read_bytes()).hexdigest()==entry[key]
+              report=json.loads((p/(name+'-report.json')).read_text())
+              assert report['cohort']['holdout']['outcomes']=='SEALED'
+              assert report['cohortIdentityManifest']==c
+              assert report['cohort']['comparison']==c['developmentRows']
+              assert report['cohort']['calibration']==c['calibrationRows']
+              print(name,'fit',entry['train'],'coverage',entry['coverage']['allSixSupportQualifiedFraction'],'material',entry['targets']['material_60'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-nested-fit-research
+          path: nested-fit-results/*.json
+          retention-days: 30
+          if-no-files-found: error

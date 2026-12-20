@@ -188,6 +188,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I074 | IN_PROGRESS | Synthetic advisor decision lab exposes next human verification or recovery action for every case, including capacity deferral and missing evidence; explicitly retains existing monitoring. | T069 C007 |
 
+| I075 | IN_PROGRESS | Run the existing nested-size comparison in isolated GitHub Actions on pilot; manual dispatch or relevant code change only, exact SHA and artifact hashes, no scheduled collection or promotion. | T070 I072 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -299,6 +301,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T068 | IN_PROGRESS | Static configuration regression requires Node runtime module and existing 8800 mapping; exact-head CI and owner browser check needed. | I073 F016 |
 
 | T069 | IN_PROGRESS | Regression checks all five dispositions, capacity-zero fallback and no action approval; actual browser and agency value unverified. | I074 C007 |
+
+| T070 | IN_PROGRESS | Actual official BTS nested fit CI, independently read back comparison/model/report SHA, fixed cohort and sealed outcomes; source execution pending. | I075 I072 C003 |
 
 ## Tier C
 
