@@ -137,3 +137,23 @@ The 2,240,444 figure was raw Jan-Apr 2024 source records, not a 2m sample. The s
 **New predeclared 2m-scale priority study:** [workflow](../.github/workflows/pilot-large-priority.yml), cap 1,999,998 schedule-first sampled rows before sampled dedup, 21 months. Jan-Mar 2024 reference only (~285,714); Jan-Dec 2025 fitting (~1,142,856); Jan-Mar 2026 calibration (~285,714); Apr-Jun 2026 exposed comparison (~285,714). Counts are design caps, not results. Train four CatBoost models (cancellation/material, each with/without frozen historical rates) on identical per-target members, independent intercept calibration, constant/reference baseline, Brier/log loss/AUC/AP/ECE, fixed review and paired day-block uncertainty. Exclude April 2024 and July-Oct 2026 entirely. Model quality and execution pending; neither live model readiness nor new source rights implied. Raw flight CSVs remain out of Git.
 
 **Independent dynamic-feature research:** the bounded pre-cutoff IEM METAR/ASOS observation proxy study ([workflow](../.github/workflows/pilot-metar-history.yml)) tests whether early observed origin weather adds material-event skill relative to the same static schedule cohort at three airports. This is distinct from the unresolved TAF validity study and not proof of actual receipt, departure-time weather, or live T−6 prediction. Actual results pending.
+
+
+## Real first weather study completed — December 19 Pacific
+[50572916143, job 156048748405 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50572916143), exact code `24937f3540ab1dd239ff0b2de74f17eac66c6b96`. IEM ASOS historical observations (12 station-month acquisitions, STL/ORD/ATL). 23,596 fit, 12,018 calibration, 13,017 April 2026 historical development; 1,308 material events. All sampled schedules had a matched proxy observation under the fixed buffered cutoff; three required fields complete for all 13,017 evaluation rows. Not original receipt proof. Same evaluation members and February-independent (here January 2026) intercept calibration protocol. Lower Brier/log loss/ECE is better.
+
+| Metric | Static CatBoost | Weather-added CatBoost | Train constant |
+|---|---:|---:|---:|
+| Brier | .100095 | .088362 | .091339 |
+| ROC AUC | .648371 | .676181 | .500000 |
+| Average precision | .163389 | .180853 | .100484 |
+| Log loss | .346567 | .313417 | .330633 |
+| ECE | .080170 | .029801 | .030852 |
+| Captures at matched 10% daily quota (1,288 reviews) | 247 | 262 | 139 |
+| Recall | 18.88% | 20.03% | 10.63% |
+| Precision | 19.18% | 20.34% | 10.79% |
+
+Paired day-bootstrap Brier difference weather minus static = -.0117333, descriptive 95% interval [-.015709,-.007076], 30 days. Weather beats the constant on Brier and log loss, but 1,046 material events remain missed at 10% quota and there are 1,026 false reviews. These are exposed historical development results for three airports, not live qualification or an incumbent comparison. Static vs weather Brier reduction 11.72%; relative to constant 3.26%. Observed workflow duration ~6m11s; weather retrieval plus both fits and metrics ~74s (not isolated pure fitting time). Source data is IEM ASOS/METAR, not ADB, and historical archived records do not prove arrival before the original real-world decision time.
+
+## Next predeclared seasonal weather trend comparison
+Reuse the same pipeline; fit Jan/Apr/Jul/Oct 2025, calibrate Jan–Mar 2026, compare Apr–Jun 2026. STL/ORD/ATL only; all three candidates have identical known-label members: static, latest pre-cutoff observation, and latest plus recent pre-cutoff weather trends. Fixed cutoff = schedule minus six hours minus 30 min assumed availability lag, prior three-hour window only. Trend count/span, min visibility, max wind/gust, first-to-last temperature/visibility/wind change; unknown values stay missing, no fallback on ambiguous latest observation. Reports monthly metrics, missingness and per-model fit seconds, and paired Brier difference against latest observation. Does not use later observations or holdout data. No outcome-directed model selection or live release. New real CI pending.

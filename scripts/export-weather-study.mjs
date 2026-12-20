@@ -6,9 +6,11 @@ import {join} from 'node:path';
 import {loadPublicCsv} from '../server/ml/model.mjs';
 import {compactRow,role} from './export-large-priority.mjs';
 import {FROZEN_SCHEDULE_KEYS as KEYS} from '../server/ml/schedule-tokens.mjs';
-const months=['2025-01','2025-07','2026-01','2026-04'],airports=new Set(['STL','ORD','ATL']);
-const [out,data]=process.argv.slice(2);
-if(!out||!data)throw Error('Usage: export-weather-study.mjs OUT BTS_DATA');
+const [out,data,variant='initial']=process.argv.slice(2);
+if(!out||!data||!['initial','seasonal_trends'].includes(variant))throw Error('Usage: export-weather-study.mjs OUT BTS_DATA [initial|seasonal_trends]');
+const months=variant==='initial'?['2025-01','2025-07','2026-01','2026-04']:
+ ['2025-01','2025-04','2025-07','2025-10','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06'];
+const airports=new Set(['STL','ORD','ATL']);
 mkdirSync(out);
 const manifest=JSON.parse(readFileSync(join(data,'download-manifest.json'),'utf8'));
 const sources=[],parts={train:0,calibration:0,comparison:0};
@@ -29,5 +31,5 @@ for(const month of months){
  sources.push({month,sha256:files[0].sha256,rawRows:files[0].rawRows,sampledRows:rows.length,airportRows:count,audit});
 }
 stream.end();await once(stream,'finish');
-writeFileSync(join(out,'manifest.json'),JSON.stringify({status:'RETROSPECTIVE_WEATHER_STUDY_ONLY',months,sources,parts,codeSha:process.env.GITHUB_SHA||null,holdoutExported:false,receiptVerified:false},null,2)+'\n',{flag:'wx'});
+writeFileSync(join(out,'manifest.json'),JSON.stringify({status:'RETROSPECTIVE_WEATHER_STUDY_ONLY',variant,months,sources,parts,codeSha:process.env.GITHUB_SHA||null,holdoutExported:false,receiptVerified:false},null,2)+'\n',{flag:'wx'});
 console.log('WEATHER_COHORT',JSON.stringify(parts));

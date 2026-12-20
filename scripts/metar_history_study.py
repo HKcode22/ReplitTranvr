@@ -2,7 +2,7 @@
 """Pre-cutoff observed airport weather proxy, NOT a forecast/receipt-qualified model.
 Compare identical material-disruption members, using original schedule-like clocks.
 """
-import argparse, bisect, csv, hashlib, io, json, math, os
+import argparse, bisect, csv, hashlib, io, json, math, os, time
 from datetime import date, timedelta
 from pathlib import Path
 from urllib.parse import urlencode
@@ -10,6 +10,8 @@ from urllib.request import Request
 from weather_archive_probe import local_schedule_utc,parse_utc,retrieve
 
 MONTHS=['2025-01','2025-07','2026-01','2026-04']
+SEASONAL_MONTHS=['2025-01','2025-04','2025-07','2025-10','2026-01','2026-02','2026-03','2026-04','2026-05','2026-06']
+TREND_COLUMNS=['obs_count','min_visibility','max_wind','max_gust','temp_change','visibility_change','wind_change','span_minutes']
 NETWORKS={'STL':'MO_ASOS','ORD':'IL_ASOS','ATL':'GA_ASOS'}
 WX={'tmpf':(-100,150),'dwpf':(-100,100),'sknt':(0,200),'vsby':(0,100),'gust':(0,250)}
 BUFFER=timedelta(minutes=30)
@@ -46,6 +48,30 @@ def select_observation(index,scheduled):
     if values is None:return None,'AMBIGUOUS_LATEST_OBSERVATION'
     if all(v is None for v in values):return None,'MISSING_LATEST_VALUES'
     return dict(zip(WX,values))|{'age_minutes':(limit-t).total_seconds()/60},'MATCHED_ARCHIVE_OBSERVATION_PROXY'
+def recent_trends(index,scheduled):
+    # Entire window ends at the SAME buffered cutoff as the latest snapshot.
+    # No backward rescue when latest observation is ambiguous/stale.
+    latest,status=select_observation(index,scheduled)
+    if latest is None:return None
+    times,obs=index
+    limit=scheduled-timedelta(hours=6)-BUFFER
+    lo=bisect.bisect_left(times,limit-MAX_AGE)
+    hi=bisect.bisect_right(times,limit)
+    window=[(t,obs[t]) for t in times[lo:hi] if obs[t] is not None and any(v is not None for v in obs[t])]
+    if not window:return None
+    def field(k):
+        i=list(WX).index(k)
+        return [(t,v[i]) for t,v in window if v[i] is not None]
+    def extremum(k,fn):
+        v=field(k)
+        return fn(x for _,x in v) if v else None
+    def change(k):
+        v=field(k)
+        return v[-1][1]-v[0][1] if len(v)>=2 else None
+    return dict(obs_count=len(window),min_visibility=extremum('vsby',min),
+        max_wind=extremum('sknt',max),max_gust=extremum('gust',max),
+        temp_change=change('tmpf'),visibility_change=change('vsby'),wind_change=change('sknt'),
+        span_minutes=(window[-1][0]-window[0][0]).total_seconds()/60)
 def fetch(station,month):
     first=date.fromisoformat(month+'-01');start=first-timedelta(days=1)
     end=date(first.year+(first.month==12),1 if first.month==12 else first.month+1,1)+timedelta(days=1)
@@ -65,28 +91,30 @@ def main():
     from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
     from review_budget import evaluate_review_budget
     from collections import Counter
-    p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);p.add_argument('--variant',choices=['initial','seasonal_trends'],default='initial');a=p.parse_args()
     a.out.mkdir()
+    started=time.perf_counter()
+    months=MONTHS if a.variant=='initial' else SEASONAL_MONTHS
     manifest=json.loads((a.cohort/'manifest.json').read_text())
-    if manifest['months']!=MONTHS or manifest['holdoutExported'] is not False or manifest['receiptVerified'] is not False or manifest['codeSha']!=os.environ.get('GITHUB_SHA'):
+    if manifest['months']!=months or manifest.get('variant','initial')!=a.variant or manifest['holdoutExported'] is not False or manifest['receiptVerified'] is not False or manifest['codeSha']!=os.environ.get('GITHUB_SHA'):
         raise ValueError('Wrong cohort manifest')
     expected=['split','date','identity',*FIELDS,'cancellation','material_60','localMinute']
     df=pd.read_csv(a.cohort/'flights.csv',dtype={k:str for k in ['split','date','identity',*FIELDS]},keep_default_na=False)
     if list(df.columns)!=expected or df.identity.duplicated().any() or not df.identity.str.fullmatch('[0-9a-f]{64}').all():
         raise ValueError('Invalid export or duplicate identity')
     if df.groupby('split').size().to_dict()!=manifest['parts']:raise ValueError('Partition mismatch')
-    roles={'2025-01':'train','2025-07':'train','2026-01':'calibration','2026-04':'comparison'}
+    roles={m:('train' if m.startswith('2025') else 'calibration' if m<='2026-03' else 'comparison') for m in months}
     if not df.date.str.slice(0,7).map(roles).eq(df.split).all() or not df.origin.isin(NETWORKS).all():
         raise ValueError('Protected or wrong source member')
     if not df.material_60.astype(str).isin(['','0','1']).all():raise ValueError('Invalid material label')
     df['material_60']=pd.to_numeric(df.material_60,errors='coerce')
     if not df.localMinute.between(0,1439).all():raise ValueError('Invalid schedule minute')
     indexes={};source=[]
-    for month in MONTHS:
+    for month in months:
         for airport in NETWORKS:
             indexes[month,airport],receipt=fetch(airport,month);source.append(receipt)
     counts={s:Counter() for s in roles.values()}
-    values=[];complete=[]
+    values=[];complete=[];trends=[]
     columns=[*WX,'age_minutes']
     for r in df.itertuples(index=False):
         hhmm=f'{r.localMinute//60:02d}{r.localMinute%60:02d}'
@@ -95,9 +123,15 @@ def main():
         counts[r.split][status]+=1
         complete.append(bool(result and all(result.get(k) is not None for k in ('tmpf','sknt','vsby'))))
         values.append([result.get(k) if result else None for k in columns])
+        if a.variant=='seasonal_trends':
+            trend=recent_trends(indexes[r.date[:7],r.origin],scheduled) if scheduled else None
+            trends.append([trend.get(k) if trend else None for k in TREND_COLUMNS])
     wx=pd.DataFrame(values,columns=['wx_'+k for k in columns],dtype=float)
     static=df[list(FIELDS)].copy();static['scheduled_local_minute']=df.localMinute
     features=pd.concat([static,wx],axis=1)
+    latest_columns=list(features.columns)
+    if a.variant=='seasonal_trends':
+        features=pd.concat([features,pd.DataFrame(trends,columns=['trend_'+k for k in TREND_COLUMNS],dtype=float)],axis=1)
     labels=df.material_60
     masks={s:df.split.eq(s)&labels.notna() for s in ('train','calibration','comparison')}
     ys={s:labels[m].to_numpy(dtype=np.int8) for s,m in masks.items()}
@@ -105,20 +139,30 @@ def main():
     report={'status':'HISTORICAL_PRE_CUTOFF_OBSERVATION_PROXY_ONLY','source':source,'cohort':manifest,'coverage':{s:dict(c) for s,c in counts.items()},'knownRows':{s:len(y) for s,y in ys.items()},'receiptVerified':False,'holdoutEvaluated':False,'customerReady':False,'promotionAllowed':False,'comparison':{},'limits':['Observed weather before proxy cutoff, not actual weather at departure, not TAF','No independently verified original receipt or schedule version','Assume 30-minute publication lag, max age 3h before buffered cutoff','Three origin airports only; not global','No retrospective output approved for live decisions']}
     preds={};ev=masks['comparison'];ye=ys['comparison'];dates=df.loc[ev,'date'].to_numpy();ids=df.loc[ev,'identity'].to_numpy()
     preds['constant']=np.full(len(ye),ys['train'].mean())
-    for name,cols in [('static',list(static.columns)),('weather_proxy',list(features.columns))]:
+    report['variant']=a.variant
+    report['featureMissingness']={s:{k:int(features.loc[df.split.eq(s),k].isna().sum()) for k in features.columns} for s in roles.values()}
+    candidates=[('static',list(static.columns)),('weather_proxy',latest_columns)]
+    if a.variant=='seasonal_trends':candidates.append(('weather_trends',list(features.columns)))
+    for name,cols in candidates:
         model=CatBoostClassifier(iterations=240,depth=6,learning_rate=.06,l2_leaf_reg=8,thread_count=2,random_seed=20261219,verbose=False,allow_writing_files=False)
+        fit_start=time.perf_counter()
         model.fit(features.loc[masks['train'],cols],ys['train'],cat_features=list(FIELDS))
+        fit_seconds=time.perf_counter()-fit_start
         pcal=model.predict_proba(features.loc[masks['calibration'],cols])[:,1]
         pdev=model.predict_proba(features.loc[ev,cols])[:,1]
         pred,shift=calibrate(pcal,ys['calibration'],pdev);preds[name]=pred
         path=a.out/(name+'.cbm');model.save_model(str(path))
-        report['comparison'][name]={'metrics':metrics(ye,pred),'calibrationIntercept':shift,'modelSha256':hashlib.sha256(path.read_bytes()).hexdigest(),'columns':cols}
+        report['comparison'][name]={'metrics':metrics(ye,pred),'calibrationIntercept':shift,'modelSha256':hashlib.sha256(path.read_bytes()).hexdigest(),'columns':cols,'fitSeconds':fit_seconds}
     report['comparison']['constant']={'metrics':metrics(ye,preds['constant'])}
     report['pairedWeatherMinusStatic']=paired_day_ci(dates,ye,preds['static'],preds['weather_proxy'])
+    if 'weather_trends' in preds:
+        report['pairedTrendsMinusLatest']=paired_day_ci(dates,ye,preds['weather_proxy'],preds['weather_trends'])
+    report['byComparisonMonth']={m:{k:metrics(ye[mask],v[mask]) for k,v in preds.items()} for m in sorted(set(d[:7] for d in dates)) if (mask:=np.array([d[:7]==m for d in dates])).any()}
     subset=np.asarray(complete,dtype=bool)[ev.to_numpy()]
     report['completeWeatherSubset']={'rows':int(subset.sum()),'metrics':{k:metrics(ye[subset],v[subset]) for k,v in preds.items()} if subset.any() else None}
     order=np.lexsort((ids,dates))
     report['dailyReview']=evaluate_review_budget(dates[order],ye[order],{k:v[order] for k,v in preds.items()})
+    report['studyElapsedSeconds']=time.perf_counter()-started
     (a.out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print('WEATHER_PROXY_STUDY_COMPLETE_NO_PROMOTION',json.dumps(report),flush=True)
 if __name__=='__main__':main()

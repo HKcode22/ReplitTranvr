@@ -194,7 +194,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I077 | IN_PROGRESS | Bounded 21-month schedule-first 2m-scale cancellation/material comparison with disjoint 2024 history reference, 2025 fit, 2026 calibration/development, static vs history CatBoost, no protected months or promotion. | T072 C003 |
 
-| I078 | IN_PROGRESS | Bounded IEM observed-weather proxy joins only pre-cutoff origin observations; matched static vs weather CatBoost material prediction at three airports with explicit missingness and separate calibration. No receipt or TAF qualification. | T073 C005 |
+| I078 | VERIFIED | Bounded IEM observed-weather proxy joins only pre-cutoff origin observations; matched static vs weather CatBoost material prediction at three airports with explicit missingness and separate calibration. No receipt or TAF qualification. | T073 C005 |
+
+| I079 | IN_PROGRESS | Extend observed-weather matched comparison to 10 months, four fit seasons, three calibration and three development months; add cutoff-safe recent trend features, month metrics, missingness and per-model fit seconds. | T074 C005 |
 
 ## Tier T
 
@@ -314,7 +316,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T072 | IN_PROGRESS | Large-priority month/target export tests, actual four-model source CI, matching denominators and train-only baseline/paired review evidence pending. | I077 C003 |
 
-| T073 | IN_PROGRESS | Verify weather source station/time, ambiguous latest observations, no post-cutoff join, stale and missingness; actual matched proxy weather CI pending. | I078 C005 |
+| T073 | VERIFIED | Verify weather source station/time, ambiguous latest observations, no post-cutoff join, stale and missingness; actual 50572916143 PASS, weather Brier .088362 vs static .100095 and constant .091339. | I078 C005 |
+
+| T074 | IN_PROGRESS | Test trend window cutoff, missing gust and ambiguous latest; run actual seasonal static/latest/trends CatBoost and paired review metrics. | I079 C005 |
 
 ## Tier C
 
