@@ -22,3 +22,8 @@
 ## Pending original-byte research custody upgrade
 
 The existing bounded NOAA current proof is extended in `scripts/noaa_shadow_snapshot.py` to retain **the exact two-station original HTTP JSON bytes in ephemeral 14-day CI artifacts**, independently check raw/product-row SHA-256, classify only explicitly UTC NOAA TAF issue+validity or METAR observation+provider receipt clocks, and reject missing station/ambiguous clocks from candidate status. There is no actual operating flight, weather feature joined to schedule, licensed commercial usage verification, or proof of future availability at a customer decision time. SOURCE engineering CI is pending at the new code SHA; this does not authorize flight predictions or cloud collection automation.
+
+
+## Actual completed NOAA original-source verification (Dec 20 UTC)
+
+[Exact public NOAA source CI 50580784474 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50580784474), [two real original-byte/clock rows each for TAF and METAR](../reports/NOAA_2026_12_20_REAL_PROSPECTIVE_SOURCE.md), [14-day artifact 17347766141](https://github.com/HKcode22/ReplitTranvr/actions/runs/50580784474/artifacts/17347766141). Source body hashes independently match. Only the existing public NOAA provider was used. The single fictional T−6 schedule joined structurally to one KSTL TAF-validity and one KSTL METAR-clock candidate; zero qualified risk features or customer flight identities. Current commercial rights and operational forecast segment parsing remain unverified; source-only software verification is not model admission.

@@ -230,9 +230,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I095 | VERIFIED | Genuine official BTS 50579561292 PASS on SHA 2b4b16a7: 320-replicate 31-date matched intervals for all six heads, unchanged original model SHA, source and report hashes independently read back. Material shrinkage-vs-original difference excludes zero but vs Jan constant includes zero; no ranking/customer release. | T090 I093 C003 |
 
-| I096 | IN_PROGRESS | Public NOAA two-station real TAF/METAR source originals are now retained only as temporary CI artifacts with exact HTTP receive/start clocks, per-product and per-row SHA256, fsynced restricted originals and independent hash readback. Time-parse candidates never become a genuine flight/as-of feature. Authentic current-run CI pending. | T091 C003 C012 S010 |
+| I096 | VERIFIED | 50580784474 real original NOAA TAF 2/2 + METAR 2/2: 4 source rows, both products SHA256/length independently read back from 17347766141 archive, actual fetch/durable/issued/observed UTC. Entire scope source-only; airline as-of/rights/customer model not proven. | T091 C003 C012 S010 |
 
-| I097 | IN_PROGRESS | Added standalone bounded source-manifest plus time-stamped manual/synthetic schedule review. Reuses existing prospective schedule validator, explicit STL/BOS→ICAO whitelist and TAF preissue receipt contract; METAR observation time is NOT fabricated issuance, and structural candidates do not become model features. No private customer or real flight joined. | T092 I096 C003 C012 |
+| I097 | VERIFIED | 50580784474 real NOAA originals plus explicitly fictional T−6 STL/BOS schedule produced one KSTL TAF full-product-clock candidate and one independent METAR observation-clock candidate; 0 qualified model features/predictions. Source join preserves manual/airline-rights uncertainty and no promotion. | T092 I096 C003 C012 |
 
 ## Tier T
 
@@ -388,9 +388,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T090 | VERIFIED | Failed jobs 50579411525 (6e-17 numeric test), 50579478638 (checkpoint headings) and 50579411676 (preflight test) repaired. 50579561322 exact code-head offline PASS and 50579561292 real BTS source PASS: 31-service-date, 320-resample date-block paired intervals 6/6 heads recorded, report/model SHA verified; no prospective admission. | I095 T088 C003 |
 
-| T091 | IN_PROGRESS | Actual original-byte source 50580474439 PASS with two METAR rows, TAF unavailable. Bounded AWC Unix-seconds obsTime supported; exact-source 50580606794 failed only because synthetic fixture expected 2026-12-19T23:54Z instead of mathematically correct 2026-12-20T03:54Z for epoch 1797738840. Corrected literal, not model logic. 50580606827 offline PASS; new exact-head CI pending. | I096 C003 C012 |
+| T091 | VERIFIED | Actual source 50580784474 PASS: 7 Python original-source negative/positive tests and real 2 TAF/2 METAR originals with 2 valid clock candidates each; 50580784466 separate offline PASS. Earlier failed 50580606794 from incorrect fixture UTC expectation repaired without relaxing chronology. No commercial or flight inference. | I096 C003 C012 |
 
-| T092 | IN_PROGRESS | Source join unit cases reject late durable receipts, future issue, invalid station/forecast validity, forged rights, private traveler fields and backward clock. Existing NOAA workflow adds purely fictional T−6 source smoke; honest 0 features and no customer scoring. Exact-head CI pending. | I097 T091 C003 |
+| T092 | VERIFIED | Five source-join fail-closed Node cases passed 50580784466 and 50580784474; real NOAA+fictional T−6 CI shows TAF=1, METAR=1 temporal research candidates and zero ML feature or passenger link. Verified only structural source path; release restrictions intact. | I097 T091 C003 |
 
 ## Tier C
 
