@@ -91,7 +91,7 @@ def main():
     from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
     from review_budget import evaluate_review_budget
     from collections import Counter
-    p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);p.add_argument('--variant',choices=['initial','seasonal_trends'],default='initial');a=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);p.add_argument('--variant',choices=['initial','seasonal_trends'],default='initial');p.add_argument('--density-data',type=Path);a=p.parse_args()
     a.out.mkdir()
     started=time.perf_counter()
     months=MONTHS if a.variant=='initial' else SEASONAL_MONTHS
@@ -132,6 +132,23 @@ def main():
     latest_columns=list(features.columns)
     if a.variant=='seasonal_trends':
         features=pd.concat([features,pd.DataFrame(trends,columns=['trend_'+k for k in TREND_COLUMNS],dtype=float)],axis=1)
+    pressure_columns=[]
+    if a.density_data:
+        if a.variant!='seasonal_trends':raise ValueError('Pressure ablation uses the fixed seasonal cohort')
+        from schedule_pressure import source_census,features as pressure_features,FEATURES
+        pressure=pd.DataFrame(index=df.index,columns=['pressure_'+k for k in FEATURES],dtype=float)
+        census_counts={}
+        for source_month in manifest['sources']:
+            month=source_month['month']
+            census=source_census(a.density_data/('bts_'+month.replace('-','_')+'.csv'),month,source_month['sha256'])
+            census_counts[month]=len(census[-1])
+            selected=df.loc[df.date.str.startswith(month+'-')]
+            values=[list(pressure_features(census,r.date,r.carrier,r.origin,r.dest,int(r.hour)).values()) for r in selected.itertuples(index=False)]
+            pressure.loc[selected.index,:]=np.asarray(values,dtype=float)
+            del census
+        if pressure.isna().any().any():raise ValueError('Incomplete pressure census join')
+        pressure_columns=list(pressure.columns)
+        features=pd.concat([features,pressure],axis=1)
     labels=df.material_60
     masks={s:df.split.eq(s)&labels.notna() for s in ('train','calibration','comparison')}
     ys={s:labels[m].to_numpy(dtype=np.int8) for s,m in masks.items()}
@@ -142,7 +159,10 @@ def main():
     report['variant']=a.variant
     report['featureMissingness']={s:{k:int(features.loc[df.split.eq(s),k].isna().sum()) for k in features.columns} for s in roles.values()}
     candidates=[('static',list(static.columns)),('weather_proxy',latest_columns)]
-    if a.variant=='seasonal_trends':candidates.append(('weather_trends',list(features.columns)))
+    if a.variant=='seasonal_trends':candidates.append(('weather_trends',[k for k in features.columns if k not in pressure_columns]))
+    if pressure_columns:
+        candidates.append(('weather_trends_pressure',list(features.columns)))
+        report['schedulePressure']={'sourceUniqueSchedulesByMonth':census_counts,'features':pressure_columns,'finalScheduleOnly':True,'asOfQualified':False,'note':'Unique BTS reporting-carrier final published scheduled departures, including canceled services; not actual airport traffic or capacity. Same-day final schedules may be revised after issue time.'}
     for name,cols in candidates:
         model=CatBoostClassifier(iterations=240,depth=6,learning_rate=.06,l2_leaf_reg=8,thread_count=2,random_seed=20261219,verbose=False,allow_writing_files=False)
         fit_start=time.perf_counter()
@@ -157,6 +177,8 @@ def main():
     report['pairedWeatherMinusStatic']=paired_day_ci(dates,ye,preds['static'],preds['weather_proxy'])
     if 'weather_trends' in preds:
         report['pairedTrendsMinusLatest']=paired_day_ci(dates,ye,preds['weather_proxy'],preds['weather_trends'])
+    if 'weather_trends_pressure' in preds:
+        report['pairedPressureMinusTrends']=paired_day_ci(dates,ye,preds['weather_trends'],preds['weather_trends_pressure'])
     report['byComparisonMonth']={m:{k:metrics(ye[mask],v[mask]) for k,v in preds.items()} for m in sorted(set(d[:7] for d in dates)) if (mask:=np.array([d[:7]==m for d in dates])).any()}
     subset=np.asarray(complete,dtype=bool)[ev.to_numpy()]
     report['completeWeatherSubset']={'rows':int(subset.sum()),'metrics':{k:metrics(ye[subset],v[subset]) for k,v in preds.items()} if subset.any() else None}

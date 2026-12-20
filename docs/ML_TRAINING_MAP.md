@@ -62,3 +62,6 @@ Source-backed [50482298739](https://github.com/HKcode22/ReplitTranvr/actions/run
 
 ## Complete visible run snapshot
 [ML_RUN_HISTORY.md](ML_RUN_HISTORY.md) lists all retrieved pilot Actions run metadata at the snapshot date, including failures and nontraining jobs. [ML_SCORECARD.md](ML_SCORECARD.md) explains the raw/sample/fit distinction and latest numeric errors.
+
+## Grouped actual ML training CI
+[ML_TRAINING_CI.md](ML_TRAINING_CI.md) lists training and ablation workflows by experiment, including failures and noncompleted attempts; direct job links for major studies. Actual fitting commands and metrics are in job logs. Related evaluation and source workflows are separated.

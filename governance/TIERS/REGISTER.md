@@ -198,6 +198,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I079 | IN_PROGRESS | Extend observed-weather matched comparison to 10 months, four fit seasons, three calibration and three development months; add cutoff-safe recent trend features, month metrics, missingness and per-model fit seconds. | T074 C005 |
 
+| I080 | IN_PROGRESS | Add outcome-blind full-source unique scheduled departure density at three airports to existing seasonal weather experiment; compare matched trend control, no actual congestion or as-of claim. Grouped training CI index added. | T075 C005 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -319,6 +321,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T073 | VERIFIED | Verify weather source station/time, ambiguous latest observations, no post-cutoff join, stale and missingness; actual 50572916143 PASS, weather Brier .088362 vs static .100095 and constant .091339. | I078 C005 |
 
 | T074 | IN_PROGRESS | Test trend window cutoff, missing gust and ambiguous latest; run actual seasonal static/latest/trends CatBoost and paired review metrics. | I079 C005 |
+
+| T075 | IN_PROGRESS | Source SHA, deduplication, schedule-only counts, missing member refusal and matched pressure ablation; source CI pending. | I080 C005 |
 
 ## Tier C
 

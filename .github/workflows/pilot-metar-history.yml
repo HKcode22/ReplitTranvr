@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-metar-history.yml'
       - 'scripts/metar_history_study.py'
       - 'scripts/export-weather-study.mjs'
+      - 'scripts/schedule_pressure.py'
+      - 'scripts/test_schedule_pressure.py'
 permissions:
   contents: read
 jobs:
@@ -25,17 +27,18 @@ jobs:
       - run: |
           python -m py_compile scripts/metar_history_study.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_metar_history_study.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_schedule_pressure.py -v
           python -m pip install -r scripts/requirements-research.txt
       - name: Download only approved historical months
         run: |
           python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
           python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
       - run: node --max-old-space-size=4096 scripts/export-weather-study.mjs weather-cohort pilot-data seasonal_trends
-      - name: Acquire bounded weather archive and fit three matched historical models
-        run: python scripts/metar_history_study.py weather-cohort weather-results --variant seasonal_trends
+      - name: Acquire bounded weather archive and fit four matched historical models
+        run: python scripts/metar_history_study.py weather-cohort weather-results --variant seasonal_trends --density-data pilot-data
       - uses: actions/upload-artifact@v4
         with:
-          name: travnr-pilot-seasonal-weather-trends-research
+          name: travnr-pilot-seasonal-weather-pressure-research
           path: weather-results/
           retention-days: 30
           if-no-files-found: error
