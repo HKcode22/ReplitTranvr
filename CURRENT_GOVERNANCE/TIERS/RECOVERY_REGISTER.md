@@ -2607,3 +2607,6 @@ The existing one-use detached POST child now retains an observed HTTP 200 flag/s
 
 ### December 19 Pacific — I405/T402: bounded cancellation of an in-flight C+D lane
 One bounded owner wake or continuous worker previously awaited a tick indefinitely even when the protected session signal was aborted. Both supervisors now reuse one cancellation-aware wrapper: allow the already admitted callback a brief final ACK/readback opportunity, otherwise return `LANE_EXECUTION_UNKNOWN_NO_REPLAY` without starting a replacement or changing other actors. Before-start cancellation is `LANE_STOPPED`. SOURCE/POST/PRE original scope, signed admission and retention rights remain unchanged. T402 tests a hung lane, preservation of prompt actual evidence, independent PRE peer and primary-before-private STOP.
+
+### December 19 Pacific — I406/T403 C007/C009: exact job evidence for owner handoff
+The existing read-only CI audit now requires the four actual latest-run job receipts on the exact SHA before reporting all observed success. It returns job links and distinguishes missing, skipped, failed and wrong-SHA receipts. The owner handoff records the prior exact tested tree and scoped workstream reconciliation. T403 covers job identity and read-only retrieval. No production authority follows.

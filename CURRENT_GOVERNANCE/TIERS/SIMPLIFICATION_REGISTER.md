@@ -1308,3 +1308,6 @@ Reuse the same admitted detached POST one-use child, the existing route archive 
 
 ### December 19 Pacific — S019/S040 follow-up I405/T402
 Use the one existing owner AbortSignal and a single bounded final receipt grace across both C+D supervisor types. Do not introduce a watchdog thread, polling supervisor, additional worker/scheduler/role, or retry to resolve the uncertain operation; preserve independent peers and private-expiry dependency on genuinely verified primary custody.
+
+### December 19 Pacific — S011 follow-up (I406/T403)
+Reuse the existing read-only CI audit and GitHub Actions job endpoint for exact job links and results. No new workflow, scheduler, credential or protected admission.

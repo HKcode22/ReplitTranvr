@@ -1388,3 +1388,6 @@ Bound both continuous and one-wake C+D supervisors when a genuine owner STOP hap
 
 ### December 19 Pacific — I405/T402 c02 deterministic original lane ordering
 Node job 156049032924 of [run 50573004198](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573004198) failed 1/939 tests: `S040: continuous primary and private expiry cannot overlap or reuse a prior clean primary readback` observed a second PRIMARY invocation before PRIVATE completed. This is a true test failure introduced by the I405 wrapper's extra microtask. The repair starts the admitted tick synchronously in the existing lane turn, without removing the abort listener, changing primary/private custody ordering, or weakening the original test. Added explicit same-turn test; exact successor CI required. No production adoption or physical original/role change.
+
+### December 19 Pacific — I406/T403
+Read-only CI audit now reports exact job receipts. The predecessor 2863a6a7e9524ad76c1b793afb3a93db7276d1e5 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50572213987, with hosted tree 4242df65db8d423a769cdd6ed9e6236f246a4e8f. This successor requires its own exact-head CI and tree.

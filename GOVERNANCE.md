@@ -605,3 +605,7 @@ The native original Stage14 microburst stopped its entire shard on any `HOLD_UNS
 ### December 18 Pacific — canonical source-fence and uncertainty evidence synchronized
 
 The canonical W/H/S and release registers now record actual T24/T6/T90 staged integration, PG16 proof boundaries, [50457563692](https://github.com/HKcode22/ReplitTranvr/actions/runs/50457563692) TS2305 failure, and current candidate compile/unknown-custody repair with matching `CURRENT_GOVERNANCE/MANIFEST.json` pins. Frozen Tier F/T/I/C guide mirrors remain unchanged; production commissioning, prospective continuity and scientific dataset/labels remain open.
+
+## UV022 exact CI job evidence
+
+The existing read-only CI audit checks the four primary job receipts for the exact run and HEAD. A successful workflow alone is reported as job evidence unverified. Saved API exports may include a `jobEvidence` jobs response alongside `workflow_runs`. This reporting change grants no production or scientific authority.

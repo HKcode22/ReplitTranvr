@@ -1442,3 +1442,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W205/H205 correction (I405/T402 c02)
 The first cancellation wrapper added a Promise microtask before entering each previously admitted tick. Exact Node [CI 50573004198](https://github.com/HKcode22/ReplitTranvr/actions/runs/50573004198) exposed an existing primary/private retention test where PRIMARY started a second mutation during in-flight PRIVATE. The corrected observer synchronously enters the already-admitted tick, then awaits its result while keeping abort reconciliation bounded. This is a reproduced successor timing regression, not evidence of a live retention race.
+
+### December 19 Pacific — W206/H206
+**W206 — REPRODUCED REPORTING GAP:** a successful workflow could be labeled all observed success without reading the four job receipts, including skipped jobs. **H206:** read the existing exact-run jobs and require their exact SHA and successful conclusions for the audit's all-success report. This is reporting only and creates no launch gate.
