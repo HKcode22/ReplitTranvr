@@ -1,0 +1,138 @@
+{
+ "args": {
+  "feat": "feat/early_2h.parquet",
+  "train": "2025-01:2025-05",
+  "calib": "2025-06",
+  "eval": "2025-07",
+  "features": "combined",
+  "learner": "lgbm",
+  "out": "out/dev/r7_s2",
+  "heads": "dot",
+  "params": "{}",
+  "no_plane": false,
+  "max_fit_rows": 3000000,
+  "save_preds": false,
+  "blind": false
+ },
+ "heads": {
+  "dot": {
+   "2025-07": {
+    "calibrated": {
+     "n": 631428,
+     "rate": 0.30981996363797615,
+     "top10_precision": 0.9221766466591704,
+     "top10_recall": 0.2976501438948213,
+     "auc": 0.8218277389220573,
+     "avg_precision": 0.7379202066346995,
+     "brier": 0.1431799487072901,
+     "brier_const": 0.22209444122125604,
+     "brier_skill": 0.35531953019638773,
+     "ece": 0.004924788327821781,
+     "accuracy_at_0_5": 0.8017081915911236,
+     "accuracy_do_nothing": 0.6901800363620239,
+     "high_confidence": {
+      "0.6": {
+       "share_of_flights": 0.16765648656695617,
+       "precision": 0.8239328188318865,
+       "share_of_disruptions_caught": 0.44586436571265
+      },
+      "0.8": {
+       "share_of_flights": 0.09478832107540369,
+       "precision": 0.9299772772839672,
+       "share_of_disruptions_caught": 0.2845232557545149
+      },
+      "0.9": {
+       "share_of_flights": 0.06629734506547065,
+       "precision": 0.9662223496249582,
+       "share_of_disruptions_caught": 0.2067587116429568
+      },
+      "0.95": {
+       "share_of_flights": 0.04647719138207365,
+       "precision": 0.9831328585545371,
+       "share_of_disruptions_caught": 0.14748324634895643
+      }
+     }
+    },
+    "raw": {
+     "n": 631428,
+     "rate": 0.30981996363797615,
+     "top10_precision": 0.9220182759767512,
+     "top10_recall": 0.29759902672916594,
+     "auc": 0.8218688849508639,
+     "avg_precision": 0.7411777848047025,
+     "brier": 0.14335688458904172,
+     "brier_const": 0.22209444122125604,
+     "brier_skill": 0.3545228606319507,
+     "ece": 0.01356184077239293,
+     "accuracy_at_0_5": 0.8017066078792832,
+     "accuracy_do_nothing": 0.6901800363620239,
+     "high_confidence": {
+      "0.6": {
+       "share_of_flights": 0.16396960540235783,
+       "precision": 0.8287728787366591,
+       "share_of_disruptions_caught": 0.43862106333927997
+      },
+      "0.8": {
+       "share_of_flights": 0.09636569806850503,
+       "precision": 0.9276557980541678,
+       "share_of_disruptions_caught": 0.2885359532584637
+      },
+      "0.9": {
+       "share_of_flights": 0.06306815662276617,
+       "precision": 0.9689877708861713,
+       "share_of_disruptions_caught": 0.19725091883105267
+      },
+      "0.95": {
+       "share_of_flights": 0.042497323526989615,
+       "precision": 0.9861742565402102,
+       "share_of_disruptions_caught": 0.1352713554738817
+      }
+     }
+    }
+   },
+   "importance": {
+    "log_inbound_est": 1841557.0917861462,
+    "inbound_bucket": 840642.2143428326,
+    "slack_bucket": 506887.1567604542,
+    "o_hour_rate": 385312.8692712784,
+    "oc_today_rate": 316664.6163647175,
+    "d_arr_hour_rate": 279184.6000881195,
+    "d_hour_rate": 226735.6317536831,
+    "enc_flight": 220825.7814733982,
+    "log_chain_delay": 205252.93381214142,
+    "o_arr_hour_rate": 190041.19832754135,
+    "d_arr_today_rate": 146991.8600847721,
+    "wxo_fz": 143476.2216949463,
+    "enc_route": 138071.744243145,
+    "enc_carrier": 136939.2136466503,
+    "dep_min": 128067.31206011772,
+    "o_today_rate": 122388.17309737206,
+    "log_distance": 118957.68423247337,
+    "x_origin_daily_deps": 115737.0095653534,
+    "enc_dest": 111247.35156035423,
+    "month": 104845.01128053665,
+    "wxfd_cat": 99533.5373916626,
+    "o_arr_today_log_n": 92828.59436917305,
+    "x_dest_arr_bank": 85688.60295081139,
+    "wxfo_fz": 82247.07665348053,
+    "x_up_today_log_n": 79322.72986197472,
+    "enc_origin": 77306.13085722923,
+    "o_today_log_n": 76912.59972500801,
+    "wxfd_tts": 75211.37063884735,
+    "wxfo_tts": 71882.41223430634,
+    "dow": 69426.65985059738,
+    "x_d_canc_today": 66909.6863386631,
+    "wxo_cat": 64849.477566719055,
+    "wxd_cat": 63563.28437280655,
+    "x_o_canc_today": 62762.095651865005,
+    "recent_rate": 62711.49122738838,
+    "d_today_rate": 53874.72485303879,
+    "d_arr_today_log_n": 48919.29534673691,
+    "o_arr_today_rate": 48192.42177963257,
+    "wxfo_cat": 48117.100767850876,
+    "d_today_log_n": 43167.90262389183
+   }
+  }
+ },
+ "seconds": 255.39114236831665
+}

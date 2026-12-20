@@ -84,7 +84,12 @@ def add_schedule_features(df):
     pos = np.searchsorted(hd, dv)
     nxt = (hd[np.clip(pos, 0, len(hd) - 1)] - dv) / np.timedelta64(1, "D")
     prv = (dv - hd[np.clip(pos - 1, 0, len(hd) - 1)]) / np.timedelta64(1, "D")
-    df["h_days_to_holiday"] = np.minimum(np.abs(nxt), np.abs(prv)).clip(0, 30).astype(np.float32)
+    dist = np.minimum(np.abs(nxt), np.abs(prv))
+    if os.environ.get("HOLIDAY_MODE") == "window":
+        # coarse flag: within 2 days of a federal holiday, Christmas Eve or New Year's Eve (cannot pin a calendar date)
+        df["h_days_to_holiday"] = (dist <= 2).astype(np.float32)
+    else:
+        df["h_days_to_holiday"] = dist.clip(0, 30).astype(np.float32)
 
 def encodings(train, y, prior):
     oof = {k: np.full(len(train), prior) for k in ENC}
@@ -165,6 +170,7 @@ def main():
             p = cal.predict(p_raw) if cal is not None else p_raw
             if a.save_preds or a.blind:
                 k = te[["flight_date", "carrier", "flight", "origin", "dest", "dep_min"]].copy(); k["p"] = p; k["p_raw"] = p_raw
+                if not a.blind: k["y"] = te[lab].to_numpy().astype(np.int8)
                 for c in ["carrier", "flight", "origin", "dest"]: k[c] = k[c].astype(str)
                 pth = os.path.join(a.out, f"pred_{head}_{m}.parquet"); k.to_parquet(pth, index=False)
                 import hashlib
@@ -177,10 +183,25 @@ def main():
             print(head, m, "top10 %.4f recall %.4f auc %.4f brier_skill %.4f (raw %.4f)" % (
                 out[m]["calibrated"]["top10_precision"], out[m]["calibrated"]["top10_recall"], out[m]["calibrated"]["auc"],
                 out[m]["calibrated"]["brier_skill"], out[m]["raw"]["brier_skill"]), flush=True)
-        if hasattr(model, "save_model"):
-            model.save_model(os.path.join(a.out, f"model_{head}.txt"))
+        if hasattr(model, "save_model") or hasattr(model, "_predictors"):
+            if hasattr(model, "save_model"):
+                model.save_model(os.path.join(a.out, f"model_{head}.txt")); feat_names = list(model.feature_name())
+            else:  # sklearn HistGradientBoosting, exported in the same plain-array form as Murtada's gbm-*.json
+                trees = []
+                for it in model._predictors:
+                    nd = it[0].nodes
+                    trees.append({"f": nd["feature_idx"].astype(int).tolist(), "t": [float(x) for x in nd["num_threshold"]],
+                                  "m": nd["missing_go_to_left"].astype(int).tolist(), "l": nd["left"].astype(int).tolist(),
+                                  "r": nd["right"].astype(int).tolist(), "leaf": nd["is_leaf"].astype(int).tolist(),
+                                  "v": [float(x) for x in nd["value"]]})
+                feat_names = list(model.feature_names_in_)
+                json.dump({"type": "sklearn-hgb", "baseline": float(np.ravel(model._baseline_prediction)[0]), "trees": trees},
+                          open(os.path.join(a.out, f"model_{head}.hgb.json"), "w"), separators=(",", ":"))
             json.dump({"prior": prior, "prior_bad": prior_bad, "encodings": {k: v.to_dict() for k, v in full.items()},
-                       "features": list(model.feature_name())}, open(os.path.join(a.out, f"meta_{head}.json"), "w"))
+                       "features": feat_names, "label": lab, "train_months": tr_m, "calib_months": ca_m,
+                       "drop_feats": os.environ.get("DROP_FEATS", ""), "holiday_mode": os.environ.get("HOLIDAY_MODE", ""),
+                       "isotonic": ({"x": [float(v) for v in cal.X_thresholds_], "y": [float(v) for v in cal.y_thresholds_]} if cal is not None else None)},
+                      open(os.path.join(a.out, f"meta_{head}.json"), "w"))
         if hasattr(model, "feature_importance"):
             names = model.feature_name(); imp = model.feature_importance("gain")
             out["importance"] = dict(sorted(zip(names, map(float, imp)), key=lambda x: -x[1])[:40])
