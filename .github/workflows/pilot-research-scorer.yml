@@ -9,6 +9,8 @@ on:
       - 'scripts/test_score_frozen_research.py'
       - 'scripts/score_frozen_pair.py'
       - 'scripts/test_score_frozen_pair.py'
+      - 'scripts/audit_expanded_decisions.py'
+      - 'scripts/test_audit_expanded_decisions.py'
       - 'scripts/frozen_schedule_bundle.py'
       - 'scripts/test_frozen_schedule_bundle.py'
 permissions:
@@ -33,6 +35,7 @@ jobs:
           python -m py_compile scripts/score_frozen_research.py scripts/frozen_schedule_bundle.py scripts/schedule_bank_features.py scripts/schedule_network_features.py scripts/schedule_holiday_features.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_score_frozen_research.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_score_frozen_pair.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_audit_expanded_decisions.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_frozen_schedule_bundle.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v

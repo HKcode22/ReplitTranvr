@@ -121,12 +121,16 @@ jobs:
              'calibrated',v['expandedJanMarCalibrated']['brier'])
           print('PILOT_EXPANDED_SCIENCE_GATE_PASS_NO_CUSTOMER_PROMOTION')
           PY
+      - name: Publish two-head five-arm descriptive owner-model scorecard
+        run: python scripts/audit_expanded_decisions.py expanded-results/new/report.json expanded-results/new
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: travnr-pilot-matched-expanded-2024-seasons
           path: |
             expanded-results/new/report.json
+            expanded-results/new/owner-model-audit.md
+            expanded-results/new/owner-model-audit.json
             expanded-results/new/*.cbm
             expanded-results/new/*-frozen-feature-bundle.json
           retention-days: 30
