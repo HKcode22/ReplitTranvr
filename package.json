@@ -42,6 +42,7 @@
     "shadow:audit": "node scripts/audit-prospective-observations.mjs",
     "shadow:weather:audit": "node scripts/review-noaa-shadow-journal.mjs",
     "shadow:weather:census": "node scripts/noaa-horizon-census.mjs",
-    "shadow:compare:t2": "node scripts/audit-t2-comparison.mjs"
+    "shadow:compare:t2": "node scripts/audit-t2-comparison.mjs",
+    "rules:example": "node scripts/rules-check.mjs examples/rules-check-synthetic.json"
   }
 }

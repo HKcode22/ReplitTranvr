@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Travnr · Rebooking rules check</title><link rel="stylesheet" href="/booking.css"><link rel="stylesheet" href="/rules.css"></head>
+<body><div class="shell"><aside class="nav"><div class="brand">travnr<span>.</span></div><div class="workspace">PILOT / OPERATOR</div><a class="navlink" href="/">Imported itineraries</a><a class="navlink" href="/rules-check"><strong>Rebooking rules check</strong></a><a class="navlink" href="/rules">How Travnr decides</a><div class="bottom">LOCAL ONLY · NOTHING STORED</div></aside>
+<main><div class="top"><span>TRAVNR / PRIVATE RESEARCH</span><span class="badge">ADVISOR ONLY · AGENT VERIFIES</span></div>
+<h1>Rebooking rules check</h1>
+<p class="subtitle">Pick an imported trip, type the ticket facts from the GDS and the options you are looking at. Travnr checks each option against airline rules, waivers, DOT refund rules and the client's policy. Nothing you type here is saved.</p>
+<div class="notice">Do not type names, PNRs, full ticket numbers, emails or phone numbers; the check refuses extra fields. Travnr never books or changes anything, and every answer is for the agent to confirm in the GDS.</div>
+<form class="form" id="form">
+ <div class="wide"><label for="trip">Imported trip</label><select id="trip" required></select></div>
+ <div><label for="affected">Disrupted flight</label><select id="affected"></select></div>
+ <div><label for="same">Other flights on the same ticket (numbers, for example 2,3)</label><input id="same" maxlength="30" placeholder="leave empty if separate"></div>
+ <div><label for="kind">What happened</label><select id="kind"><option value="predicted_disruption">Predicted (airline has said nothing)</option><option value="cancellation">Cancellation</option><option value="delay">Delay</option><option value="schedule_change">Schedule change</option><option value="misconnect">Missed connection</option><option value="diversion">Diversion</option></select></div>
+ <div><label for="status">Status</label><select id="status"><option value="predicted">Predicted</option><option value="confirmed">Confirmed by the airline</option></select></div>
+ <div><label for="cause">Cause</label><select id="cause"><option value="unknown">Unknown</option><option value="weather">Weather</option><option value="airline_controllable">Airline's fault</option><option value="air_traffic_control">Air traffic control</option></select></div>
+ <div><label for="newdep">New departure (if the airline gave one)</label><input id="newdep" type="datetime-local"></div>
+ <div><label for="vc">Validating airline</label><input id="vc" maxlength="2" placeholder="DL" required></div>
+ <div><label for="stock">Ticket stock (first 3 digits)</label><input id="stock" maxlength="3" placeholder="006"></div>
+ <div><label for="issue">Issue date</label><input id="issue" type="date" required></div>
+ <div><label for="orig">Original issue date (if exchanged)</label><input id="orig" type="date"></div>
+ <div><label for="brand">Fare brand</label><input id="brand" maxlength="40" placeholder="Main Classic"></div>
+ <div><label for="cabin">Cabin</label><select id="cabin"><option value="economy">Economy</option><option value="premium_economy">Premium economy</option><option value="business">Business</option><option value="first">First</option></select></div>
+ <div><label for="ttype">Ticket type</label><select id="ttype"><option value="published">Published fare</option><option value="corporate_negotiated">Corporate negotiated</option><option value="award">Award</option><option value="group">Group</option><option value="companion">Companion</option><option value="unknown">Not sure</option></select></div>
+ <div><label for="paid">Total paid (USD)</label><input id="paid" inputmode="decimal"></div>
+ <div><label for="merchant">Merchant of record</label><select id="merchant"><option value="unknown">Not sure</option><option value="airline">Airline</option><option value="agency">Agency</option></select></div>
+ <div><label for="client">Client policy</label><select id="client"><option value="">None</option><option value="washu">WashU</option><option value="slu">SLU</option><option value="stanford">Stanford</option><option value="gsa-ftr">Federal travel rules</option><option value="jpmc-supplier">JPMorgan supplier</option></select></div>
+ <div><label for="agency">Agency hours</label><select id="agency"><option value="travelplex">TravelPlex</option><option value="">None</option></select></div>
+ <div class="wide"><label for="options">Options, one per line: flights joined by "+", then the price. Example: DL 1822 2025-12-01 STL 07:00 ATL 09:45 economy $410</label><textarea id="options" rows="5" required></textarea></div>
+ <button type="submit" id="go">Check options</button>
+ <p id="status-line" class="wide small" role="status"></p>
+</form>
+<section id="out"></section>
+<footer>Engine and rule data built from the Travnr rules engine. Waivers in the data are past events used for testing; a live waiver needs the airline's own bulletin.</footer>
+</main></div><script src="/rules-check.js" defer></script></body></html>

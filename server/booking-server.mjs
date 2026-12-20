@@ -7,6 +7,7 @@ import {readFileSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {readTrips,importEmail} from './booking/store.mjs';
+import {handleRulesRequest} from './booking/rules-routes.mjs';
 const secret=process.env.PILOT_BOOKING_TOKEN||'';
 const importSecret=process.env.BOOKING_IMPORT_KEY||'';
 if(secret.length<24)throw Error('PILOT_BOOKING_TOKEN must be at least 24 chars');
@@ -51,6 +52,7 @@ const app=createServer(async(req,res)=>{
   }catch(e){reply(res,422,'application/json',JSON.stringify({error:String(e.message).slice(0,160)}));}
   return;
  }
+ if(await handleRulesRequest(req,res,{reply,port,readTrips}))return;
  reply(res,404,'application/json',JSON.stringify({error:'Not found'}));
 });
 app.listen(port,'127.0.0.1',()=>console.log('Private booking review on http://127.0.0.1:'+port+' (token required; never public preview)'));

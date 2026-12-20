@@ -31,6 +31,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | F018 | OPEN | Owner local branch diverged at 1142e49; old sync failed, latest npm scripts absent locally. Guarded .replit-only recovery implemented/tested; actual owner-local commit content and recovery still unverified. | W008 I025 T020 |
 
+| F019 | IN_PROGRESS | Advisor-only rebooking rules check (airline rules, waivers, DOT refunds, client policy) added on the private booking review; operator-typed ticket facts, nothing stored, PNR/name fields refused; no live waiver feed or GDS link. | F008 C006 |
+
 ## Tier W
 
 | ID | Status | Scope and evidence | Related IDs |
