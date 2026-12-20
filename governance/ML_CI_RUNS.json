@@ -694,6 +694,36 @@
       "how": "Exact GitHub Actions job conclusion and real source logs read back",
       "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632604602,
+      "sha": "70eb369d7dade93e99f74bcd49569f7647deef98",
+      "conclusion": "failure",
+      "stage": "taf_segment_source_preflight_failure",
+      "what": "TAF source CI failed on SyntaxError before original archived source reading",
+      "how": "Exact initiating pilot commit and GitHub job logs",
+      "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632604563,
+      "sha": "70eb369d7dade93e99f74bcd49569f7647deef98",
+      "conclusion": "success",
+      "stage": "taf_segment_offline_success",
+      "what": "Previous head source-free offline tests passed (not TAF Python tests)",
+      "how": "Exact initiating pilot commit and GitHub job logs",
+      "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632604564,
+      "sha": "70eb369d7dade93e99f74bcd49569f7647deef98",
+      "conclusion": "success",
+      "stage": "taf_segment_evidence_success",
+      "what": "Previous head immutable model evidence verifier passed",
+      "how": "Exact initiating pilot commit and GitHub job logs",
+      "why": "Ensure source parser and fail-closed overlay order before authentic feasibility; never claim model readiness",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }

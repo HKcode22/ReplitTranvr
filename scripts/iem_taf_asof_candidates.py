@@ -36,11 +36,11 @@ def archive(raw):
   check(None not in r and all(v is not None and len(v)<=10000 for v in r.values()),'CSV row shape')
   station=r['station'];issued=issue_time(r['valid']);start=issue_time(r['fx_valid'])
   end=issue_time(r['fx_valid_end']) if r['fx_valid_end'] else None
-  if station not in STATIONS or not issued or not start or r['ftype'] not in KINDS or
-     (end is not None and end<=start) or
-     r['is_amendment'] not in ('True','False') or
-     r['is_tempo'] not in ('True','False') or
-     not r['product_id'].startswith(issued.strftime('%Y%m%d%H%M')+'-'):
+  if (station not in STATIONS or not issued or not start or
+      r['ftype'] not in KINDS or (end is not None and end<=start) or
+      r['is_amendment'] not in ('True','False') or
+      r['is_tempo'] not in ('True','False') or
+      not r['product_id'].startswith(issued.strftime('%Y%m%d%H%M')+'-')):
    invalid['INVALID_OR_UNAPPROVED_SEGMENT']+=1;continue
   groups[(station,issued,r['product_id'])].append((start,end,r))
  check(groups,'No usable source products')
@@ -77,6 +77,11 @@ def select(groups,station,depart,horizon,buffer_minutes=30):
  newest=[(id,rows) for issue,id,rows in candidates if issue==latest]
  if len(newest)!=1:return result|{'status':'CONFLICTING_LATEST_PRODUCT'}
  pid,rows=newest[0]
+ overlays=[r['ftype'] for start,end,r in rows
+  if r['ftype'] not in ('Observation','Forecast') and start<=depart and end is not None and depart<end]
+ if overlays:
+  return result|{'status':'ACTIVE_TEMPORARY_OR_PROBABILITY_OVERLAY_UNRESOLVED',
+    'overlayKinds':sorted(set(overlays))}
  prevailing=sorted([(t,r) for t,_,r in rows if r['ftype'] in ('Observation','Forecast')],
                   key=lambda x:x[0])
  if len({t for t,_ in prevailing})!=len(prevailing):
@@ -90,11 +95,6 @@ def select(groups,station,depart,horizon,buffer_minutes=30):
    if end is None:return result|{'status':'NO_EXPLICIT_SEGMENT_END_NO_BACKFILL'}
    active.append((start,r))
  if len(active)!=1:return result|{'status':'NO_UNAMBIGUOUS_VALID_PREVAILING_BLOCK'}
- overlays=[r['ftype'] for start,end,r in rows
-  if r['ftype'] not in ('Observation','Forecast') and start<=depart and end is not None and depart<end]
- if overlays:
-  return result|{'status':'ACTIVE_TEMPORARY_OR_PROBABILITY_OVERLAY_UNRESOLVED',
-    'overlayKinds':sorted(set(overlays))}
  start,r=active[0]
  try:feat=data_value(r)
  except (ValueError,SyntaxError,TypeError):
