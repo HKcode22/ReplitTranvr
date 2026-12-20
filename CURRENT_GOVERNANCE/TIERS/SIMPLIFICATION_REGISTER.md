@@ -1296,3 +1296,6 @@ Reuse the existing reviewed additive staging script and hosted Git tree, rather 
 
 ### December 19 Pacific — S044, I401/T398
 Eliminate the redundant optional NOAA WEATHER/ADS-B global veto in existing bounded and continuous supervisors, reusing current per-lane telemetry and runtime; no new scheduler, framework, review role, provider, database, branch or control plane. The owner also clarified engineering A, protected startup B and first-run scientific evidence C must never be reported as one undifferentiated prelaunch blocker.
+
+### December 19 Pacific — S019 follow-up (I402/T399)
+Reuse the existing bounded PRE claim limit and per-lease writer. Distinct horizons start independently; no extra scheduler, claim, role, provider, approval or replay is introduced. Same-horizon processing remains serial.

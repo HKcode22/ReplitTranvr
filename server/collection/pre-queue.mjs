@@ -670,11 +670,26 @@ export function createProductionPreTick({queue,readReviewedEntries,owner,allowed
     const horizon=claimHorizons.get(claim);
     if(horizon!==undefined&&horizon!==null)horizonCounts[horizon].claimed++;
    }
-   for(const claim of privateClaims){
-    if(signal.aborted)break;
-    let r;
-    try{r=snapshotWorkerReceipt(await queue.preserve(claim))}
-    catch{r=hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}
+   // Distinct horizons have independent cutoff and witness obligations.
+   // The existing claim limit is at most two. Start those two already leased
+   // members independently so a slow T24 witness or optional read cannot
+   // consume the T6/T90 member's cutoff. Same-horizon and legacy unidentified
+   // claims retain their serial execution. No claim or write is retried.
+   const distinctHorizons=privateClaims.length===2&&
+    horizons.includes(claimHorizons.get(privateClaims[0]))&&
+    horizons.includes(claimHorizons.get(privateClaims[1]))&&
+    claimHorizons.get(privateClaims[0])!==claimHorizons.get(privateClaims[1]);
+   const preserveOne=async claim=>{
+    if(signal.aborted)return {started:false};
+    try{return {started:true,receipt:snapshotWorkerReceipt(await queue.preserve(claim))}}
+    catch{return {started:true,receipt:hold("PRE_EXECUTION_UNKNOWN_NO_REPLAY")}}
+   };
+   const independentResults=distinctHorizons?await Promise.all(privateClaims.map(preserveOne)):null;
+   for(let i=0;i<privateClaims.length;i++){
+    const claim=privateClaims[i];
+    const r0=independentResults?independentResults[i]:await preserveOne(claim);
+    if(!r0.started)break;
+    let r=r0.receipt;
     if(!validWorkerStatus(r?.status)||r.status==="LANE_RESULT_INVALID_NO_REPLAY"||
      (r?.scientificPreVerified===true)!==verifiedPreStatuses.has(r?.status)||
      (r?.queueAcknowledged===true&&r?.status!=="PRE_FRAGMENT_VERIFIED")||

@@ -1373,3 +1373,6 @@ Pin owner-local complete-main additive stage to the original independently revie
 
 ### December 19 Pacific — I401/T398/S044
 Actual code repair: optional NOAA/ADS-B actor/receipt holds remain visible without globally vetoing a separately running core in one-wake, protected owner exit and continuous collector. Test favorable and hostile peer cases. Previous exact HEAD d505050b8d3a31b19ac6fbeff1fbc5adf062a43c passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50570456985. New head must pass its own hosted CI. No paid dispatch, SQL grant, live adoption or scientific acceptance.
+
+### December 19 Pacific — I402/T399
+Existing PRE tick independently starts distinct already-leased horizons within the current two-claim limit. Focused PRE 60/60, full Node 931 passed and 2 skipped, governance passed locally. Exact successor four-job CI remains to be verified. No production adoption, provider request or scientific approval.

@@ -1218,3 +1218,47 @@ test("PRE proof archive read cannot exhaust the native cutoff or cancel an indep
  await Promise.resolve();parent.abort();
  assert.equal(await pending,null);assert.equal(child.aborted,true);
 });
+
+test("F026/F027 S019: distinct leased PRE horizons do not wait on a slow witness peer",async()=>{
+ const signal=new AbortController().signal;
+ const claims=[{taskId:"1",horizon:"T-24h"},{taskId:"2",horizon:"T-6h"}];
+ let releaseWitness,primaryStarted;
+ const witness=new Promise(resolve=>{releaseWitness=resolve});
+ const primary=new Promise(resolve=>{primaryStarted=resolve});
+ const calls=[];
+ const queue={
+  claim:async()=>({status:"PRE_CLAIMS_COMMITTED",selected:2,claimed:2,privateClaims:claims}),
+  preserve:async claim=>{
+   calls.push(claim.horizon);
+   if(claim.horizon==="T-24h")await witness;
+   else primaryStarted();
+   return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true};
+  }
+ };
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",
+  allowedHorizons:["T-24h","T-6h"],limit:2,leaseSeconds:120,signal});
+ const result=tick();
+ let timer;
+ try{
+  await Promise.race([primary,new Promise((_,reject)=>{
+   timer=setTimeout(()=>reject(Error("primary blocked by witness")),1000);
+  })]);
+  assert.deepEqual(calls,["T-24h","T-6h"]);
+ }finally{clearTimeout(timer);releaseWitness()}
+ const r=await result;
+ assert.equal(r.verified,2);
+ assert.equal(r.horizonCounts["T-6h"].verified,1);
+ assert.equal(r.horizonCounts["T-24h"].verified,1);
+});
+
+test("same-horizon PRE claims retain serial cancellation behavior",async()=>{
+ const controller=new AbortController(),calls=[];
+ const claims=[{taskId:"1",horizon:"T-6h"},{taskId:"2",horizon:"T-6h"}];
+ const queue={claim:async()=>({status:"PRE_CLAIMS_COMMITTED",selected:2,claimed:2,privateClaims:claims}),
+  preserve:async claim=>{calls.push(claim.taskId);controller.abort();
+   return {status:"PRE_FRAGMENT_VERIFIED",scientificPreVerified:true,queueAcknowledged:true}}};
+ const tick=createProductionPreTick({queue,readReviewedEntries:async()=>[],owner:"ci-owner",
+  allowedHorizons:["T-6h"],limit:2,leaseSeconds:120,signal:controller.signal});
+ const r=await tick();
+ assert.deepEqual(calls,["1"]);assert.equal(r.verified,1);assert.equal(r.unstartedClaims,1);
+});

@@ -1427,3 +1427,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W201/H201
 **W201 — REPRODUCED AGGREGATE FAILURE CLASSIFICATION:** one-wake and continuous collector supervisors included optional WEATHER and ADS-B failures in a global reconciliation status even when separately admitted PRE/SOURCE or retention work completed. This falsely promoted optional source missingness into a whole-wake gate. **H201:** keep optional source evidence and configuration holds locally visible while calculating the aggregate result solely from independently admitted non-enrichment lanes when such a lane ran; optional-only operation remains blocked, and actual paid NO_REPLAY, signed PRE/POST, restricted role, deadline and primary-before-private retirement never become optional. This is an offline code-path finding; no live production incident is inferred.
+
+### December 19 Pacific — W202/H202
+**W202 — REPRODUCED IN THE PRE TICK:** sequential preservation of two distinct committed horizons can delay the primary T6 behind a T24 witness. **H202:** independently start only the two already-leased distinct horizons within the existing bound; preserve per-lease admission and serial same-horizon cancellation. This is a synthetic control-flow reproduction, with no claim of a production incident.

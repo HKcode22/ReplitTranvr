@@ -1,2 +1,2 @@
-UV022 I401/T398 distinguish optional transport activity from critical reconciliation
-Parent 6b9059b4b42779a564449a1fc4564eefc2aae996, exact offline 4-job test; no production/paid work.
+UV022 I402/T399 independent already-leased PRE horizons
+Parent 15275a284699fee323a473fd9faad325fbae9738; reviewed offline four-job batch only.
