@@ -1,0 +1,82 @@
+name: Pilot — 2024 extra seasons matched original 2m CBMs (research only)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-expanded-season-priority.yml'
+      - 'scripts/export-expanded-priority.mjs'
+      - 'scripts/compare_expanded_priority.py'
+      - 'tests/expanded-priority.test.mjs'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  expanded-season-matched:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Protected calendar, data scope and code preflight
+        run: |
+          npm test
+          node --check scripts/export-expanded-priority.mjs
+          node --test tests/expanded-priority.test.mjs
+          python -m py_compile scripts/compare_expanded_priority.py
+          python -m pip install -r scripts/requirements-research.txt
+      - uses: actions/download-artifact@v4
+        with:
+          run-id: 50572726947
+          name: travnr-pilot-large-priority-research
+          path: expanded-results/original
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+      - name: Download only official eligible earlier seasons, calendar and development months
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --start 2024-09 --end 2026-06 --out pilot-data
+      - name: Original 2m per-month source SHA readback and added seasons export
+        run: |
+          node --max-old-space-size=4096 scripts/export-expanded-priority.mjs expanded-cohort pilot-data
+      - name: Fit expanded static-plus-history CatBoost and match immutable prior CBMs
+        run: |
+          python scripts/compare_expanded_priority.py expanded-cohort expanded-results/original/report.json expanded-results/new
+      - name: Scientific non-promotion and source matched comparator gate
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          r=json.loads(Path('expanded-results/new/report.json').read_text())
+          assert r['status']=='PILOT_EXPANDED_2024_TRAIN_SEASON_MATCHED_RESEARCH_NO_PROMOTION'
+          assert r['originalCbmsShaVerified'] and not r['customerReady'] and not r['promotionAllowed']
+          assert r['april2024Protected'] and r['julyOctober2026Excluded'] and not r['holdoutEvaluated']
+          assert r['expandedTrainRows']>r['oldTrainRows']
+          assert set(r['heads'])=={'cancellation','material_60'}
+          for name,v in r['heads'].items():
+           assert v['developmentRows']>200000
+           assert v['oldRaw']['rows']==v['expandedRaw']['rows']==v['expandedJanMarCalibrated']['rows']
+           assert v['calibrationChoiceNotBasedOnAprJunLabels'] and v['noCustomerPromotion']
+           assert v['pairedDateUncertainty']['dateBlocks']>=80
+           assert len(v['reviewBudget']['rates'])==3
+           print('MATCHED_EXPANDED_PRIOR',name,'old',v['oldRaw']['brier'],
+             'expanded',v['expandedRaw']['brier'],'calibrated',v['expandedJanMarCalibrated']['brier'])
+          print('PILOT_EXPANDED_SCIENCE_GATE_PASS_NO_CUSTOMER_PROMOTION')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-matched-expanded-2024-seasons
+          path: |
+            expanded-results/new/report.json
+            expanded-results/new/*.cbm
+          retention-days: 30
+          if-no-files-found: error
