@@ -100,3 +100,40 @@ test("F026: history congestion is a nonnegative integer count at selection and S
  supplements.find(x=>x.field===field).value=0;
  assert.equal(choose(supplements).features.find(x=>x.featureName===field).value,0);
 });
+
+test("I417/T414: optional station and route evidence must join the same admitted FIDS identity as the native PRE vector",()=>{
+ const select=(draft)=>selectBoundPreFeatures({
+  memberKey,horizon:"T-6h",selectedNativeTUtc:native,cutoffUtc:cutoff,
+  issuedAtUtc:issued,sourceDraft:draft,sourceRecordId,supplemental:optional()
+ });
+ const val=(result,field)=>result.features.find(f=>f.featureName===field).value;
+ const originDependent=["origin_metar_visibility_m","origin_metar_wind_kt","origin_taf_flight_category",
+  "prior_aircraft_adsb_not_ground_reported","prior_aircraft_adsb_position_age_seconds",
+  "prior_aircraft_turnaround_minutes","prior_route_departure_delay_median_minutes",
+  "prior_airport_departure_delay_median_minutes","airport_congestion_1h"];
+ for(const availability of [-1,-0,Date.parse(issued)+1]){
+  const draft=sourceDraft();
+  draft.temporaryFields.origin_icao.availableMs=availability;
+  const result=select(draft);
+  assert.equal(val(result,"origin_icao"),null);
+  for(const field of originDependent)assert.equal(val(result,field),null,field);
+  assert.equal(val(result,"destination_icao"),"OMAA");
+  assert.equal(val(result,"destination_taf_flight_category"),"IFR");
+  assert.equal(val(result,"operating_carrier"),"SQ");
+  assert.equal(result.features.length,16);
+ }
+ const invalidDestination=sourceDraft();
+ invalidDestination.temporaryFields.destination_icao.availableMs=-1;
+ const selected=select(invalidDestination);
+ for(const field of ["destination_icao","destination_taf_flight_category",
+  "prior_aircraft_turnaround_minutes","prior_route_departure_delay_median_minutes"])
+  assert.equal(val(selected,field),null,field);
+ assert.equal(val(selected,"origin_icao"),"WSSS");
+ assert.equal(val(selected,"origin_metar_wind_kt"),12);
+ assert.equal(val(selected,"prior_airport_departure_delay_median_minutes"),8);
+ assert.equal(val(selected,"airport_congestion_1h"),14);
+ const boundary=sourceDraft();
+ boundary.temporaryFields.origin_icao.availableMs=Date.parse(issued);
+ boundary.temporaryFields.destination_icao.availableMs=Date.parse(issued);
+ assert.equal(select(boundary).features.filter(x=>x.value!==null).length,16);
+});

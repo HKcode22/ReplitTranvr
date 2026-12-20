@@ -1341,3 +1341,6 @@ Reuse the existing single complete-main static coverage function for the origina
 
 ### December 19 20:37 PST — S044/I416/T413 one forensic log classification without a new operations service
 Use the existing main SOURCE child's own `P6_SOURCE_DIAG` labels; do not add another provider connector, live observer, scheduler, database, production worker, auto-replay, secret or long-term raw log store. A single pure source-outcome parser plus CLI on stdin and one focused regression provide inspectable distinctions between 200 persisted, 204 absent and unverified. This does not add an approval/global gate or alter any SOURCE/T6/PRE/POST/retention operational admission. Retain real evidence references by GitHub job ID, not copied source-content, flight identifiers or credentials.
+
+### December 19 Pacific — S044/I417/T414 one native identity admission for supplemental joins
+Remove duplicated weaker raw-draft identity clock checks in the existing PRE selector. Reuse the admitted native candidate values for the four supplemental source families, retaining all original per-family station/route/validity and rights fences. No new reader, scheduler, queue, source, signer, schema or cross-lane approval; no dependence on missing optional peers. The 16-slot representation retains genuine local missingness.

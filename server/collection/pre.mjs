@@ -463,6 +463,12 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   }
   candidates.get(field).push({value,source:"AERODATABOX_FIDS",sourceVersion:sourceRecordId,at:e.availableMs});
  }
+ // Supplemental station and route joins must use the SAME admitted FIDS
+ // identity as the PRE vector, not a second, weaker read of the raw draft.
+ // A malformed or negative availability clock may already have made a
+ // FIDS identity missing; it must not still authorize a supplemental join.
+ const boundOrigin=candidates.get("origin_icao")[0]?.value;
+ const boundDestination=candidates.get("destination_icao")[0]?.value;
  for(const x of snapshotOptionalSelection(supplemental)){
   const field=x.field;
   if(!FEATURE_NAMES.includes(field)||fidsNames.includes(field))continue;
@@ -476,10 +482,8 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // identity, observation age and distance for METAR; an as-of receipt
   // alone is insufficient proof of weather at the flight's origin.
   if(x.source==="NOAA_METAR"){
-   const bound=sourceDraft.temporaryFields?.origin_icao;
-   if(bound?.state!=="observed"||!/^[A-Z]{4}$/.test(bound.value??"")||
-      !integer(bound.availableMs)||bound.availableMs>issued||
-      x.airportIcao!==bound.value||x.stationIcao!==bound.value||
+   if(!/^[A-Z]{4}$/.test(boundOrigin??"")||
+      x.airportIcao!==boundOrigin||x.stationIcao!==boundOrigin||
       typeof x.stationDistanceKm!=="number"||!Number.isFinite(x.stationDistanceKm)||
       x.stationDistanceKm<0||x.stationDistanceKm>30){
     diagnostics[field]="METAR_STATION_UNVERIFIED";continue;
@@ -492,10 +496,8 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // bound to this original origin airport. A position age is calculated
   // from the actual PRE issue clock, never accepted as an arbitrary claim.
   if(x.source==="ADSB_LOL"){
-   const bound=sourceDraft.temporaryFields?.origin_icao;
-   if(bound?.state!=="observed"||!/^[A-Z]{4}$/.test(bound.value??"")||
-      !integer(bound.availableMs)||bound.availableMs>issued||
-      x.airportIcao!==bound.value||!sha.test(x.reviewedPhysicalAircraftLinkSha256??"")||
+   if(!/^[A-Z]{4}$/.test(boundOrigin??"")||
+      x.airportIcao!==boundOrigin||!sha.test(x.reviewedPhysicalAircraftLinkSha256??"")||
       !sha.test(x.reviewedODbLUseReviewSha256??"")){
     diagnostics[field]="ADSB_LINK_OR_RIGHTS_UNVERIFIED";continue;
    }
@@ -512,12 +514,9 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // An old optional row with no authenticated history receipt must remain
   // missing; a rightsDispostion string alone is not history authority.
   if(x.source==="REVIEWED_HISTORIC_CONTEXT"){
-   const origin=sourceDraft.temporaryFields?.origin_icao,destination=sourceDraft.temporaryFields?.destination_icao;
    const routeBound=field==="prior_route_departure_delay_median_minutes"||field==="prior_aircraft_turnaround_minutes";
-   if(!sha.test(x.reviewedHistorySha256)||origin?.state!=="observed"||
-      !integer(origin.availableMs)||origin.availableMs>issued||origin.value!==x.airportIcao||
-      routeBound&&(destination?.state!=="observed"||!integer(destination.availableMs)||
-       destination.availableMs>issued||destination.value!==x.destinationIcao)){
+   if(!sha.test(x.reviewedHistorySha256)||boundOrigin===undefined||boundOrigin!==x.airportIcao||
+      routeBound&&(boundDestination===undefined||boundDestination!==x.destinationIcao)){
     diagnostics[field]="HISTORY_ROUTE_UNVERIFIED";continue;
    }
    const from=utcMs(x.validFromUtc),to=x.validToUtc==null?null:utcMs(x.validToUtc);
@@ -530,11 +529,8 @@ export function selectBoundPreFeatures({memberKey,horizon,selectedNativeTUtc,cut
   // wrong airport or a forecast period covering a different time is missing,
   // independently of otherwise eligible FIDS/METAR/POST work.
   if(x.source==="NOAA_TAF"){
-   const airport=field==="origin_taf_flight_category"?"origin_icao":"destination_icao";
-   const bound=sourceDraft.temporaryFields?.[airport];
-   if(bound?.state!=="observed"||!/^[A-Z]{4}$/.test(bound.value??"")||
-      !integer(bound.availableMs)||bound.availableMs>issued||
-      x.airportIcao!==bound.value||x.stationIcao!==bound.value){
+   const bound=field==="origin_taf_flight_category"?boundOrigin:boundDestination;
+   if(!/^[A-Z]{4}$/.test(bound??"")||x.airportIcao!==bound||x.stationIcao!==bound){
     diagnostics[field]="TAF_AIRPORT_UNVERIFIED";continue;
    }
    const from=utcMs(x.validFromUtc),to=utcMs(x.validToUtc);
