@@ -1337,3 +1337,7 @@ Compare the prior unbounded optional wait with a bounded read using the existing
 ### December 19 Pacific — I388/T385
 
 Exercise post-commit readback checkout failure and lost terminal acknowledgement in the existing retirement fixtures. Previous exact head 98e00a0595a38885a5b9215d83d7a9c779c8b034 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50548906594 . No production deletion is authorized.
+
+### December 19 Pacific — I389/T386
+
+Use the existing integration script for a read-only staged inventory check in local and hosted overlay construction. Test changed and missing nested files. Previous exact head 03af3cfbdefc5d165db959d85ec5102710815110 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50554723143 . The successor requires its own CI.

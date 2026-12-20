@@ -194,6 +194,7 @@ jobs:
           done
           test "${#added[@]}" -gt 0 && test "${#test_paths[@]}" -gt 0
           git -C .uv022-main add -- "${added[@]}"
+          bash scripts/uv022-integration-plan.sh --verify-staged-governance .uv022-main
           test -z "$(git -C .uv022-main diff --cached --name-only --diff-filter=CDMRTUXB)"
           bash scripts/uv022-integration-plan.sh --connect-source .uv022-main
           bash scripts/uv022-integration-plan.sh --connect-retention .uv022-main

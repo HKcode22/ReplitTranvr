@@ -1390,3 +1390,7 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 ### December 19 Pacific — W189/H189
 
 **W189 — REPRODUCED in the offline retirement owner:** a readback checkout failure after COMMIT escaped to the pre-write error handler and could report no deletion. **H189:** handle checkout within the post-commit reconciliation boundary. A lost read-only COMMIT acknowledgement also cannot authorize another command on that session. No production incident is asserted.
+
+### December 19 Pacific — W190/H190
+
+**W190 — COVERAGE GAP:** source-checkout verification alone does not establish that the staged overlay retained all nested governance pins. **H190:** verify the staged inventory in both local staging and offline CI before runtime connections. No production operation is asserted.

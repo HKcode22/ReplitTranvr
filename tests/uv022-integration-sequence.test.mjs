@@ -35,3 +35,34 @@ test("complete-main modified paths have one shared, bounded source for staging a
   assert.match(ci,/uv022-integration-plan\.sh --expected-modified-paths/);
  }
 });
+
+test("complete-main overlay verifies nested governance pins before connecting runtime",()=>{
+ const {execFileSync,spawnSync}=process.getBuiltinModule("node:child_process");
+ const {cpSync,mkdtempSync,rmSync,appendFileSync}=process.getBuiltinModule("node:fs");
+ const {tmpdir}=process.getBuiltinModule("node:os");
+ const {join}=process.getBuiltinModule("node:path");
+ const script="scripts/uv022-integration-plan.sh";
+ const dir=mkdtempSync(join(tmpdir(),"uv022-governance-"));
+ try {
+  cpSync("CURRENT_GOVERNANCE",join(dir,"CURRENT_GOVERNANCE"),{recursive:true});
+  const count=JSON.parse(readFileSync(join(dir,"CURRENT_GOVERNANCE","MANIFEST.json"),"utf8")).files.length;
+  assert.match(execFileSync("bash",[script,"--verify-staged-governance",dir],{encoding:"utf8"}),new RegExp("STAGED_GOVERNANCE_PINNED_PASS "+count+"\\b"));
+  const nested=join(dir,"CURRENT_GOVERNANCE","TIERS","RECOVERY_REGISTER.md");
+  appendFileSync(nested,"\nfixture drift\n");
+  let result=spawnSync("bash",[script,"--verify-staged-governance",dir],{encoding:"utf8"});
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/STAGED_GOVERNANCE_BLOB_TIERS\/RECOVERY_REGISTER.md/);
+  rmSync(nested);
+  result=spawnSync("bash",[script,"--verify-staged-governance",dir],{encoding:"utf8"});
+  assert.notEqual(result.status,0);
+  assert.match(result.stderr,/ENOENT/);
+ } finally {rmSync(dir,{recursive:true,force:true});}
+ const stage=readFileSync(script,"utf8").split('ROOT=$(git rev-parse --show-toplevel)').at(-1);
+ assert.ok(stage.indexOf('--verify-staged-governance')>=0);
+ assert.ok(stage.indexOf('--verify-staged-governance')<stage.indexOf('--connect-source'));
+ if(existsSync(workflow)){
+  const ci=readFileSync(workflow,"utf8");
+  assert.ok(ci.indexOf('--verify-staged-governance')>=0);
+  assert.ok(ci.indexOf('--verify-staged-governance')<ci.indexOf('--connect-source'));
+ }
+});

@@ -2559,3 +2559,7 @@ Bound optional PRE read-only enrichment by the existing 12-second SQL budget and
 ### December 19 Pacific — I388/T385
 
 Preserve unknown retirement outcomes when the independent readback connection cannot be opened after COMMIT. A lost read-only terminal acknowledgement must not trigger a second terminal command. Discard the affected sessions through the existing owner.
+
+### December 19 Pacific — I389/T386
+
+Verify every pinned governance blob in the staged complete-main overlay before connecting runtime code. Exercise missing and modified nested register refusal in the shared staging regression.

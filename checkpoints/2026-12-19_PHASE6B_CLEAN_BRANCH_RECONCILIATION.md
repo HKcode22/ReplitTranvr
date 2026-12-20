@@ -351,3 +351,9 @@ The successor requires exact-head CI.
 2026-12-19 I387/T384 and W188/H188: bound optional PRE reads using the existing SQL timeout and a native-custody reserve. A slow optional reader is cancelled independently; signed proof and database write checks remain controlling. Test timeout, STOP and successful reads. Previous exact head 788a99545ac5a5273ded3bc4dec1cd6c975c8eb2 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50543006160 .
 
 2026-12-19 I388/T385 and W189/H189: preserve unknown retirement status after a failed post-COMMIT readback checkout and avoid a second terminal command after a lost read-only COMMIT acknowledgement. The offline owner fixture exercises the failure after one COMMIT. Previous exact head 98e00a0595a38885a5b9215d83d7a9c779c8b034 passed all four jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50548906594 .
+
+## December 19 Pacific — staged governance integrity (I389/T386)
+
+Local staging and complete-main CI now verify all manifest-pinned governance blobs before runtime connections. The regression checks both changed and missing nested registers. This is an offline overlay integrity safeguard, with no production authority or deployment.
+
+Previous exact head `03af3cfbdefc5d165db959d85ec5102710815110` passed all four jobs in [run 50554723143](https://github.com/HKcode22/ReplitTranvr/actions/runs/50554723143). The successor requires exact-head CI.

@@ -237,3 +237,5 @@ I386/T383 W187/H187 primitive POST boundaries
 I387/T384 W188/H188 optional PRE read budget
 
 I388/T385 W189/H189 retirement readback uncertainty
+
+I389/T386 W190/H190 staged governance inventory verification

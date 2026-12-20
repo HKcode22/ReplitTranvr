@@ -3,6 +3,36 @@
 # in a new local detached worktree, with no push, DDL, startup or deployment.
 set -Eeuo pipefail
 set +x
+# Verify the staged governance inventory independently of the source checkout.
+# The application overlay must carry the nested original sources and live
+# tier registers as well as the root manifest. This performs no writes.
+if [ "$#" -eq 2 ] && [ "$1" = "--verify-staged-governance" ]; then
+  node --input-type=module - "$2" <<'UV022_STAGED_GOVERNANCE'
+import {readFileSync,lstatSync} from "node:fs";
+import {join} from "node:path";
+import {createHash} from "node:crypto";
+const root=join(process.argv[2],"CURRENT_GOVERNANCE");
+const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
+if(manifest.schema!=="uv022.current-governance.frozen-blob-inventory.v1"||
+   !Array.isArray(manifest.files)||manifest.files.length<55)
+ throw Error("STAGED_GOVERNANCE_MANIFEST");
+const seen=new Set();
+for(const {path,blobSha1} of manifest.files){
+ if(typeof path!=="string"||!/^[A-Za-z0-9_./-]+\.(md|json)$/.test(path)||
+    path.includes("..")||path.startsWith("/")||seen.has(path)||
+    typeof blobSha1!=="string"||!/^[a-f0-9]{40}$/.test(blobSha1))
+  throw Error("STAGED_GOVERNANCE_PIN");
+ seen.add(path);
+ const file=join(root,path);
+ if(!lstatSync(file).isFile())throw Error("STAGED_GOVERNANCE_FILE_"+path);
+ const bytes=readFileSync(file);
+ const actual=createHash("sha1").update("blob "+bytes.length+"\0").update(bytes).digest("hex");
+ if(actual!==blobSha1)throw Error("STAGED_GOVERNANCE_BLOB_"+path);
+}
+console.log("STAGED_GOVERNANCE_PINNED_PASS "+seen.size);
+UV022_STAGED_GOVERNANCE
+  exit 0
+fi
 # Exact existing-main files changed by the reviewed connection steps.
 # Both local staging and hosted complete-main CI compare against this list.
 if [ "$#" -eq 1 ] && [ "$1" = "--expected-modified-paths" ]; then
@@ -1114,6 +1144,7 @@ for p in "${added[@]}"; do
   test "$(git -C "$DEST" rev-parse ":$p")" = "$(git -C "$ROOT" rev-parse "$CANDIDATE:$p")"
 done
 test -z "$(git -C "$DEST" diff --cached --name-only --diff-filter=CDMRTUXB)"
+bash "$SCRIPT_PATH" --verify-staged-governance "$DEST"
 bash "$SCRIPT_PATH" --connect-source "$DEST"
 bash "$SCRIPT_PATH" --connect-retention "$DEST"
 bash "$SCRIPT_PATH" --connect-prepare "$DEST"
