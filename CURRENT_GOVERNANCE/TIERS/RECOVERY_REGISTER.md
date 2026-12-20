@@ -2574,3 +2574,6 @@ Bound detached T6 supplemental readback by the same signed deadline and native c
 
 ### December 19 Pacific — I392/T389
 Harden shared worker receipt critical count/flag types so malformed unacknowledged, roster, retained backlog or hold evidence cannot be ignored by positive-count checks. T389 exercises both one-wake and continuous supervisors and healthy zero/false. No replay or additional role/scheduler; successor exact-head CI is required.
+
+### December 19 Pacific — I393/T390 (C007/C009)
+Bind local complete-main staging to the exact reviewed candidate's integration script before creating a detached worktree. Emit the staged Git tree hash for owner review; this is not an adoption or release receipt. T390 exercises a changed recipe against a reviewed commit and requires refusal before worktree creation. Exact-head CI required.

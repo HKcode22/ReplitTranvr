@@ -1352,3 +1352,6 @@ Move the existing PRE supplemental read bound to the shared PRE module and apply
 
 ### December 19 Pacific — I392/T389
 Critical worker receipt evidence type correction and bounded/continuous regression tests. No production or independently accepted science claimed. Verify four existing exact-head CI jobs.
+
+### December 19 Pacific — I393/T390
+Exact local staging recipe and resulting integration tree identity. Previous exact head 0930f0b2cb43e1626dd1189e5404425c5dd8434d passed four hosted jobs in https://github.com/HKcode22/ReplitTranvr/actions/runs/50563510128 . Successor CI required; no protected adoption or paid authorization follows.

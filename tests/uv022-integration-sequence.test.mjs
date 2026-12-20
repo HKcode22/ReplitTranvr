@@ -66,3 +66,28 @@ test("complete-main overlay verifies nested governance pins before connecting ru
   assert.ok(ci.indexOf('--verify-staged-governance')<ci.indexOf('--connect-source'));
  }
 });
+
+test("C007/C009: local staging refuses an unreviewed recipe before creating a worktree",()=>{
+ const {execFileSync,spawnSync}=process.getBuiltinModule("node:child_process");
+ const {mkdtempSync,mkdirSync,writeFileSync,rmSync,existsSync}=process.getBuiltinModule("node:fs");
+ const {tmpdir}=process.getBuiltinModule("node:os");
+ const {join}=process.getBuiltinModule("node:path");
+ const dir=mkdtempSync(join(tmpdir(),"uv022-stage-recipe-"));
+ const recipe=readFileSync(new URL("../scripts/uv022-integration-plan.sh",import.meta.url),"utf8");
+ const git=(...args)=>execFileSync("git",args,{cwd:dir,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+ try{
+  git("init","-q");git("config","user.name","UV022 fixture");git("config","user.email","fixture@example.invalid");
+  mkdirSync(join(dir,"scripts"));mkdirSync(join(dir,"server","collection"),{recursive:true});
+  const script=join(dir,"scripts","uv022-integration-plan.sh");
+  writeFileSync(script,recipe);writeFileSync(join(dir,"package.json"),"{}");
+  writeFileSync(join(dir,"server","collection","runtime.mjs"),"export {};\n");
+  git("add",".");git("commit","-qm","reviewed recipe");const sha=git("rev-parse","HEAD");
+  writeFileSync(script,recipe+"\n# unreviewed local edit\n");
+  const dest=join(dir,"staged");
+  const result=spawnSync("bash",[script,sha,sha,"--stage",dest],{cwd:dir,encoding:"utf8"});
+  assert.equal(result.status,2,result.stderr);
+  assert.match(result.stderr,/UV022_STAGE_RECIPE_SHA_MISMATCH/);
+  assert.equal(existsSync(dest),false);
+  assert.equal(git("rev-parse","HEAD"),sha);
+ }finally{rmSync(dir,{recursive:true,force:true});}
+});

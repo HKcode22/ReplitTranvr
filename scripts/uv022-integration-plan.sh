@@ -1113,6 +1113,13 @@ test -n "$4"
 DEST=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$4")
 test ! -e "$DEST" && test ! -L "$DEST"
 ROOT=$(git rev-parse --show-toplevel)
+# The executable integration recipe is part of the reviewed candidate.
+# Refuse a stale or locally edited recipe before creating a worktree.
+SCRIPT_PATH=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
+if [ "$(git -C "$ROOT" hash-object --no-filters "$SCRIPT_PATH")" != "$(git -C "$ROOT" rev-parse "$CANDIDATE:scripts/uv022-integration-plan.sh")" ]; then
+  echo "UV022_STAGE_RECIPE_SHA_MISMATCH" >&2
+  exit 2
+fi
 # Use the same reviewed additive allowlist as complete-main offline CI.
 # Read Git paths without mapfile, which is unavailable in macOS system Bash.
 # The reviewed allowlist below admits only repository paths without newlines.
@@ -1120,7 +1127,6 @@ paths=()
 while IFS= read -r p; do
   paths+=("$p")
 done < <(git -C "$ROOT" ls-tree -r --name-only "$CANDIDATE" -- server/collection tests scripts migrations GOVERNANCE.md CURRENT_GOVERNANCE)
-SCRIPT_PATH=$(python3 -c 'import os,sys; print(os.path.realpath(sys.argv[1]))' "$0")
 added=()
 for p in "${paths[@]}"; do
   case "$p" in
@@ -1171,5 +1177,7 @@ test -z "$(git -C "$DEST" diff --name-only)"
 test "$(git -C "$DEST" rev-parse HEAD)" = "$BASE"
 echo "=== Exact staged additions and existing SOURCE/retention/PREPARE/watchdog connections (uncommitted, no deployment) ==="
 git -C "$DEST" diff --cached --stat
+STAGED_TREE=$(git -C "$DEST" write-tree)
+printf 'STAGED_COMPLETE_MAIN_TREE %s\n' "$STAGED_TREE"
 printf 'STAGED_COMPLETE_MAIN_NO_GO %s %s\n' "$BASE" "$CANDIDATE"
 echo "Review the staged tree and actual protected caller integration before adoption."

@@ -1405,3 +1405,6 @@ Check the same proof in the recurring worker and one-wake paths, including refus
 
 ### December 19 Pacific — W193/H193
 **W193 — REPRODUCED BY STATIC CONTROL-FLOW REVIEW:** a critical count with string or negative value could bypass downstream positive-number classification. **H193:** fail closed at the single post-mutation receipt boundary; malformed evidence becomes no-replay hold before any further tick. No production incident inferred.
+
+### December 19 Pacific — W194/H194
+**W194 — STATIC CONTROL-FLOW FINDING:** the local staging command could read candidate blobs from one commit while executing the integration recipe from another checkout or a locally edited file. **H194:** compare the running recipe's exact Git blob to the reviewed candidate before any detached worktree is created; emit the resulting tree SHA after the existing staged-path checks. No production incident is asserted.
