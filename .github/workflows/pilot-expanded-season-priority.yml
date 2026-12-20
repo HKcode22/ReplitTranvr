@@ -14,6 +14,8 @@ on:
       - 'scripts/test_schedule_network_features.py'
       - 'scripts/schedule_holiday_features.py'
       - 'scripts/test_schedule_holiday_features.py'
+      - 'scripts/early_calibration_selection.py'
+      - 'scripts/test_early_calibration_selection.py'
 permissions:
   contents: read
   actions: read
@@ -41,6 +43,7 @@ jobs:
           python -m pip install -r scripts/requirements-research.txt
           python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py scripts/schedule_network_features.py scripts/schedule_holiday_features.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_holiday_features.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_early_calibration_selection.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
       - uses: actions/download-artifact@v4
@@ -87,6 +90,16 @@ jobs:
            assert len(v['bankMinusExpandedRawPairedDate']['interval95'])==2
            assert v['pairedDateUncertainty']['dateBlocks']>=80
            assert len(v['reviewBudget']['rates'])==3
+           early=v['frozenEarlyCalibrationMethodSelections']
+           assert len(early)==5
+           for model,choice in early.items():
+            assert choice['selectedWithoutAprJuneOutcomes'] and not choice['customerReady']
+            assert choice['developmentOutcomesUsedForMethodChoice'] is False
+            assert choice['exposedDevelopmentSelected']['rows']==v['developmentRows']
+            assert choice['exposedDevelopmentSelectedMinusRawPairedDate']['dateBlocks']>=80
+            print('RESEARCH_EARLY_MONTH_TARGET_CALIBRATION',name,model,
+              choice['methodSelectedByMarchBrier'],
+              'exposedDevelopmentBrier',choice['exposedDevelopmentSelected']['brier'])
            print('MATCHED_EXPANDED_PRIOR',name,'old',v['oldRaw']['brier'],
              'expanded',v['expandedRaw']['brier'],
              'bank',v['expandedBankRaw']['brier'],

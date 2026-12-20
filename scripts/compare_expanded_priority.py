@@ -14,6 +14,7 @@ from review_budget import evaluate_review_budget
 from schedule_bank_features import train_only_schedule_bank
 from schedule_network_features import train_only_schedule_network
 from schedule_holiday_features import lookup as public_holiday_features
+from early_calibration_selection import choose_early_calibration
 
 EXTRA=('2024-09','2024-10','2024-11','2024-12')
 MONTHS=sorted([*OLD_MONTHS,*EXTRA])
@@ -185,6 +186,37 @@ def evaluate(cohort,prior,out):
   before=metrics(y['comparison'],oldraw)
   after=metrics(y['comparison'],newraw)
   dev_dates=frame.loc[m['comparison'],'date'].to_numpy()
+  janfeb=m['calibration'] & frame.date.str.slice(0,7).isin(['2026-01','2026-02'])
+  march=m['calibration'] & frame.date.str.slice(0,7).eq('2026-03')
+  require(int(janfeb.sum())>100 and int(march.sum())>100 and
+    int(janfeb.sum()+march.sum())==len(y['calibration']),
+    head+' month-separated calibration coverage mismatch')
+  janfeb_y=frame.loc[janfeb,head].to_numpy(dtype=np.int8)
+  march_y=frame.loc[march,head].to_numpy(dtype=np.int8)
+  def prior_frozen_choice(fitted,feature_table,predictions):
+   learned=choose_early_calibration(
+    fitted.predict_proba(feature_table.loc[janfeb])[:,1],janfeb_y,
+    fitted.predict_proba(feature_table.loc[march])[:,1],march_y,predictions)
+   selected=learned.pop('aprilJuneSelectedScores')
+   untouched=learned.pop('aprilJuneRawScores')
+   require(np.allclose(untouched,predictions,rtol=0,atol=1e-12),
+    head+' early calendar must not change matched original score')
+   learned['exposedDevelopmentSelected']=metrics(y['comparison'],selected)
+   learned['exposedDevelopmentMinusRawBrier']=(learned[
+    'exposedDevelopmentSelected']['brier']-metrics(y['comparison'],predictions)['brier'])
+   learned['exposedDevelopmentSelectedMinusRawPairedDate']=paired_day_ci(
+    dev_dates,y['comparison'],predictions,selected)
+   learned['developmentOutcomesUsedForMethodChoice']=False
+   learned['prospectiveIndependentValidation']=False
+   learned['modelNotPromoted']=True
+   return learned
+  early_select={
+   'original_frozen_history':prior_frozen_choice(old,history,oldraw),
+   'expanded_history':prior_frozen_choice(model,history,newraw),
+   'expanded_schedule_bank':prior_frozen_choice(bankmodel,augmented,bankraw),
+   'expanded_schedule_network':prior_frozen_choice(netmodel,network_columns,netraw),
+   'expanded_holiday_calendar':prior_frozen_choice(holidaymodel,holiday_columns,holidayraw)
+  }
   reviews=evaluate_review_budget(dev_dates,y['comparison'],
    {'original_raw':oldraw,'expanded_raw':newraw,
     'original_intercept':oldcal,'expanded_intercept':newadjusted,
@@ -234,6 +266,7 @@ def evaluate(cohort,prior,out):
    'expandedRawMinusOldCalibratedBrier':after['brier']-oldadjusted['brier'],
    'pairedDateUncertainty':paired_day_ci(dev_dates,y['comparison'],oldraw,newraw),
    'reviewBudget':reviews,
+   'frozenEarlyCalibrationMethodSelections':early_select,
    'calibrationChoiceNotBasedOnAprJunLabels':True,
    'modelTrainingOnlyEarlierSeasons':True,
    'noCustomerPromotion':True}
@@ -245,6 +278,10 @@ def evaluate(cohort,prior,out):
    'bankBrier':result['heads'][head]['expandedBankRaw']['brier'],
    'networkBrier':result['heads'][head]['expandedNetworkRaw']['brier'],
    'holidayBrier':result['heads'][head]['expandedHolidayRaw']['brier'],
+   'earlyMethodChoices':{k:v['methodSelectedByMarchBrier']
+     for k,v in early_select.items()},
+   'earlySelectedBrier':{k:v['exposedDevelopmentSelected']['brier']
+     for k,v in early_select.items()},
    'comparisonRows':len(y['comparison']),
    'pairedInterval':result['heads'][head]['pairedDateUncertainty']['interval95'],
    'customerReady':False}),flush=True)
