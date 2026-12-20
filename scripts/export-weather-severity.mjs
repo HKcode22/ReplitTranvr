@@ -15,6 +15,19 @@ export function severityRow(row,month){
  const delay=row.cancelled===0&&Number.isFinite(row.operatedDelayMinutes)&&row.operatedDelayMinutes>=-1440&&row.operatedDelayMinutes<=2880?row.operatedDelayMinutes:'';
  return [...compactRow(row,month),minute,delay];
 }
+export function makeSeverityManifest({sources,parts,codeSha,exportSha256}){
+ const roles=['train','calibration','comparison'];
+ if(!Array.isArray(sources)||sources.length!==MONTHS.length||
+   sources.map(x=>x.month).join(',')!==MONTHS.join(',')||
+   !parts||roles.some(k=>!Number.isInteger(parts[k])||parts[k]<0)||
+   roles.reduce((n,k)=>n+parts[k],0)!==sources.reduce((n,x)=>n+x.airportRows,0)||
+   typeof codeSha!=='string'||!/^[a-f0-9]{40}$/.test(codeSha)||
+   !/^[a-f0-9]{64}$/.test(exportSha256||''))
+  throw Error('SEVERITY_MANIFEST_REFUSED: missing source, partition or SHA proof');
+ return {status:'RETROSPECTIVE_SEVERITY_RESEARCH_ONLY',
+  months:MONTHS,sources,parts,codeSha,holdoutExported:false,
+  receiptVerified:false,exportSha256};
+}
 async function main(){
  const [out,data]=process.argv.slice(2);
  if(!out||!data)throw Error('Usage: export-weather-severity.mjs OUT BTS_DATA');
@@ -36,7 +49,7 @@ async function main(){
   sources.push({month,sha256:files[0].sha256,rawRows:files[0].rawRows,sampledRows:rows.length,airportRows:count,audit});
  }
  stream.end();await once(stream,'finish');
- writeFileSync(join(out,'manifest.json'),JSON.stringify({status:'RETROSPECTIVE_SEVERITY_RESEARCH_ONLY',months,sources,parts,codeSha:process.env.GITHUB_SHA||null,holdoutExported:false,receiptVerified:false,exportSha256:createHash('sha256').update(readFileSync(csv)).digest('hex')},null,2)+'\n',{flag:'wx'});
+ writeFileSync(join(out,'manifest.json'),JSON.stringify(makeSeverityManifest({sources,parts,codeSha:process.env.GITHUB_SHA||null,exportSha256:createHash('sha256').update(readFileSync(csv)).digest('hex')}),null,2)+'\n',{flag:'wx'});
  console.log('SEVERITY_SCHEDULE_COHORT',JSON.stringify(parts));
 }
 if(process.argv[1]&&new URL('file://'+process.argv[1]).href===import.meta.url)await main();

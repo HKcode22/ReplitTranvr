@@ -214,6 +214,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I087 | IN_PROGRESS | Re-read actual 2m-model CBMs and pinned source subsets without refitting, reproduce original raw/intercept metrics, test independent calibration-only positive slope to address rare-event prevalence drift; no held-out outcomes. | T082 C003 |
 
+| I088 | IN_PROGRESS | Repair actual severity-export CI 50575883410 ReferenceError by validating complete canonical month manifest, source counts and SHA before attempting eight fitted regressors. | T083 I083 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -351,6 +353,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T081 | IN_PROGRESS | Test valid observation, wrong station, post-issued, stale, missing/invalid weather, fraudulent receipts and extra fields; exact-head source audit pending. | I086 C005 |
 
 | T082 | IN_PROGRESS | Verify original source SHA/selection/loader parity, model file SHA and original prediction metrics before any recalibration comparison; actual source CI pending. | I087 C003 |
+
+| T083 | IN_PROGRESS | Test full ten-month manifest and fail-closed missing source, partition and SHA; exact-head regression and rerun source CI pending. | I088 T078 |
 
 ## Tier C
 
