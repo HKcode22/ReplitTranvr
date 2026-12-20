@@ -28,7 +28,7 @@ Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence, including the scope-sp
 
 ## Finish engineering without demanding future observations
 
-The [December 19 three-stage Phase 6B clarification](PHASE_6B.md) separates software/CI readiness, real selected-actor startup admission, and SOURCE/PRE/POST/label/scientific observations that **cannot exist before a genuine operational run**. Read it before calling any item a launch blocker or asking the owner to run Replit Shell. Existing signed rights/STOP/budget, restricted roles, original cutoff and retention remain applicable at the true action boundary. Optional peers do not veto independently eligible current collection.
+The [December 19 owner interpretation in the precedence guide](CONFLICTS_AND_PRECEDENCE.md) applies the signed [Phase 6B rules](PHASE_6B.md) by separating software/CI readiness, real selected-actor startup admission, and SOURCE/PRE/POST/label/scientific observations that **cannot exist before a genuine operational run**. Read it before calling any item a launch blocker or asking the owner to run Replit Shell. Existing signed rights/STOP/budget, restricted roles, original cutoff and retention remain applicable at the true action boundary. Optional peers do not veto independently eligible current collection.
 
 ## Non-negotiable distinctions
 
