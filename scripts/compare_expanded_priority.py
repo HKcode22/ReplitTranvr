@@ -11,6 +11,7 @@ from scipy.special import expit,logit
 from compare_large_priority import FIELDS,HEADS,MONTHS as OLD_MONTHS,rate_features
 from compare_family_catboost import metrics,calibrate,paired_day_ci
 from review_budget import evaluate_review_budget
+from schedule_bank_features import train_only_schedule_bank
 
 EXTRA=('2024-09','2024-10','2024-11','2024-12')
 MONTHS=sorted([*OLD_MONTHS,*EXTRA])
@@ -67,6 +68,7 @@ def evaluate(cohort,prior,out):
  df,manifest=load(cohort,prior)
  reference=df.loc[df.split=='history']
  frame=df.loc[df.split!='history'].reset_index(drop=True)
+ bank=train_only_schedule_bank(frame.loc[frame.split=='train',['date',*FIELDS]],frame[['date',*FIELDS]])
  result={'status':'PILOT_EXPANDED_2024_TRAIN_SEASON_MATCHED_RESEARCH_NO_PROMOTION',
   'originalRun':50572726947,'originalCodeSha':ORIGINAL,
   'newCodeSha':os.environ['GITHUB_SHA'],'source':manifest,
@@ -118,6 +120,22 @@ def evaluate(cohort,prior,out):
   newcal=model.predict_proba(history.loc[m['calibration'],columns])[:,1]
   newraw=model.predict_proba(history.loc[m['comparison'],columns])[:,1]
   newadjusted,newshift=calibrate(newcal,y['calibration'],newraw)
+  # Independent static schedule exposure / calendar ablation, with the same
+  # source, per-family eligible rows, previous model, fixed tree parameters.
+  augmented=pd.concat([history,bank],axis=1)
+  bankmodel=CatBoostClassifier(iterations=300,depth=6,learning_rate=.06,
+   l2_leaf_reg=8,loss_function='Logloss',thread_count=2,random_seed=20261219,
+   verbose=False,allow_writing_files=False)
+  bankmodel.fit(augmented.loc[m['train']],y['train'],cat_features=list(FIELDS))
+  bankraw=bankmodel.predict_proba(augmented.loc[m['comparison']])[:,1]
+  bankcal=bankmodel.predict_proba(augmented.loc[m['calibration']])[:,1]
+  bankadjusted,bankshift=calibrate(bankcal,y['calibration'],bankraw)
+  bankpath=out/(head+'-expanded-schedule-bank.cbm')
+  bankmodel.save_model(str(bankpath))
+  bankreloaded=CatBoostClassifier();bankreloaded.load_model(str(bankpath))
+  require(bankreloaded.feature_names_==list(augmented.columns) and
+    np.allclose(bankraw,bankreloaded.predict_proba(augmented.loc[m['comparison']])[:,1],
+     rtol=0,atol=1e-10),'bank model serialization/readback failed')
   newpath=out/(head+'-expanded-frozen-history.cbm')
   model.save_model(str(newpath))
   other=CatBoostClassifier();other.load_model(str(newpath))
@@ -135,6 +153,17 @@ def evaluate(cohort,prior,out):
    'developmentRows':len(y['comparison']),'developmentEvents':int(y['comparison'].sum()),
    'sourceMatchedOriginalCbmsSha256':oldmeta['modelSha256'],
    'expandedCbmsSha256':sha(newpath),
+   'bankModelSha256':sha(bankpath),
+   'bankTrainOnlyRows':int(frame.split.eq('train').sum()),
+   'bankFeatureColumns':list(bank.columns),
+   'bankReadsOutcomeLabels':False,
+   'expandedBankRaw':metrics(y['comparison'],bankraw),
+   'expandedBankJanMarCalibrated':metrics(y['comparison'],bankadjusted),
+   'expandedBankIntercept':bankshift,
+   'bankMinusExpandedRawBrier':metrics(y['comparison'],bankraw)['brier']-
+       metrics(y['comparison'],newraw)['brier'],
+   'bankMinusExpandedRawPairedDate':paired_day_ci(
+       frame.loc[m['comparison'],'date'].to_numpy(),y['comparison'],newraw,bankraw),
    'oldRaw':before,'oldJanMarCalibrated':oldadjusted,
    'expandedRaw':after,'expandedJanMarCalibrated':metrics(y['comparison'],newadjusted),
    'expandedIntercept':newshift,
@@ -150,6 +179,7 @@ def evaluate(cohort,prior,out):
    'originalCalibratedBrier':oldadjusted['brier'],
    'expandedCalibratedBrier':result['heads'][head]['expandedJanMarCalibrated']['brier'],
    'originalAUC':before['rocAuc'],'expandedAUC':after['rocAuc'],
+   'bankBrier':result['heads'][head]['expandedBankRaw']['brier'],
    'comparisonRows':len(y['comparison']),
    'pairedInterval':result['heads'][head]['pairedDateUncertainty']['interval95'],
    'customerReady':False}),flush=True)
