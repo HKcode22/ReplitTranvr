@@ -1,0 +1,57 @@
+// Combined Travnr disruption model (Murtada's as-of inputs + Hamza's heads, calibration and support checks).
+// Research artifact: historical BTS backtest only; not approved for customer alerts (see research/model-showdown).
+import { readFileSync, existsSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
+import { join } from 'node:path';
+import { fromCompact, probability as lgbProbability, isotonic } from './lightgbm-text.mjs';
+import { hgbProbability } from './hgb-json.mjs';
+import { featureVector } from './features.mjs';
+
+const readJson = p => JSON.parse((p.endsWith('.gz') ? gunzipSync(readFileSync(p)) : readFileSync(p)).toString('utf8'));
+const pick = (dir, base) => [base + '.gz', base].map(f => join(dir, f)).find(existsSync);
+
+/** Loads models/combined/<version>/manifest.json and every component it lists. */
+export function loadCombined(dir) {
+  const manifest = readJson(join(dir, 'manifest.json'));
+  const support = readJson(pick(dir, 'support.json'));
+  const horizons = manifest.horizons.map(h => ({
+    hours: h.hours,
+    heads: Object.fromEntries(Object.entries(h.heads).map(([head, comps]) => [head, comps.map(c => ({
+      kind: c.kind, meta: readJson(pick(dir, c.meta)),
+      model: c.kind === 'lgbm' ? fromCompact(readJson(pick(dir, c.model))) : readJson(pick(dir, c.model)),
+    }))])),
+  })).sort((a, b) => a.hours - b.hours);
+  return { manifest, support, horizons };
+}
+
+/** Same rule as Murtada's pickModel: the smallest horizon at or beyond the time left, else the largest. */
+export function pickHorizon(bundle, hoursUntilDeparture) {
+  const h = hoursUntilDeparture ?? Infinity;
+  return bundle.horizons.find(x => x.hours >= h) ?? bundle.horizons[bundle.horizons.length - 1];
+}
+
+function headProbability(comps, input) {
+  let s = 0;
+  for (const c of comps) {
+    const x = featureVector(c.meta, input);
+    const raw = c.kind === 'lgbm' ? lgbProbability(c.model, x) : hgbProbability(c.model, x);
+    s += isotonic(c.meta.isotonic, raw);
+  }
+  return s / comps.length;
+}
+
+/** Hamza's out-of-support check: inputs seen too rarely in training are flagged, not silently scored as low risk. */
+export function outOfSupport(bundle, input) {
+  const { support, minimumSupport } = bundle.support;
+  const keys = { carrier: input.carrier, origin: input.origin, dest: input.dest, route: `${input.origin}-${input.dest}` };
+  return Object.entries(keys).filter(([k, v]) => (support[k][v] ?? 0) < minimumSupport[k]).map(([k]) => k);
+}
+
+/** Scores one flight. Returns calibrated probabilities per head and the support check. */
+export function scoreCombined(bundle, input, hoursUntilDeparture) {
+  const hz = pickHorizon(bundle, hoursUntilDeparture);
+  const out = { modelVersion: bundle.manifest.version, horizonHours: hz.hours, outOfSupport: outOfSupport(bundle, input) };
+  for (const [head, comps] of Object.entries(hz.heads)) out[head] = headProbability(comps, input);
+  out.abstain = out.outOfSupport.length > 0;
+  return out;
+}

@@ -2,7 +2,7 @@
 
 Plain-words status of the overnight test of Murtada's and Hamza's prediction models and the combined model. Updated after each step.
 
-Last update: 2026-12-20 12:55 UTC
+Last update: 2026-12-20 16:30 UTC
 
 ## Done
 - Test plan written before any scoring: [TEST_PLAN.md](TEST_PLAN.md). Emailed to the team.
@@ -19,15 +19,14 @@ Last update: 2026-12-20 12:55 UTC
 
 - Rounds 2 to 5 on development months, including July 2025 and January 2026: see [results/dev-rounds](results/dev-rounds/README.md). Combined model ahead of Murtada's recipe in 8 of 9 checks; the miss (January, 24 h) traced to the timetable-count and holiday inputs.
 
-## In progress
-- Round 6: which timetable input causes the January miss, and what dropping them costs elsewhere.
-- Then: final candidate frozen, scored once on sealed October 2026, compared with both models on the same flights; Murtada's model also scored without plane inputs (live floor).
+- Final grade on sealed October 2026: [results/final-oct2026](results/final-oct2026/README.md). Combined 80.9% / 57.7% / 49.0% hit rate at 2 h / 6 h / 24 h vs Murtada 78.4% / 56.0% / 48.8% and Hamza 34.7%. Acceptance rule met at 2 h and 6 h; 24 h is a tie.
+- Combined model added as new files: server/ml/combined/, models/combined/v1/, tests/combined-disruption-model.test.mjs. Model card: [combined/README.md](combined/README.md). Pilot test suite: 255 of 255 pass.
 
-## Next
-1. Retrain Murtada's v0.6 tree model (train_horizon_v3.py) at 24 h, 6 h and 2 h with October 2026 held out; save every test prediction and its fingerprint before outcomes are joined.
-2. Score both on the same October flights; leak checks; results table.
-3. Build and test the combined model; add it here as new files.
+## Next (needs a person)
+- Live test: score real flights prospectively with AeroDataBox inputs (in Replit, key stays in Replit Secrets) and compare with outcomes, to measure the plane gap.
+- FAA advisory archive as a training input (www.fly.faa.gov is reachable).
+- November 2026 BTS (about mid January 2027): score the frozen v1 once, unchanged.
 
 ## Where things live
-- This folder only. Nothing outside research/model-showdown/ is changed on this branch.
+- This folder, plus new files server/ml/combined/, models/combined/v1/, tests/combined-disruption-model.test.mjs, and the checkpoint index. No existing file of anyone else is changed.
 - Raw flight and weather files are not in Git (too large; public sources).

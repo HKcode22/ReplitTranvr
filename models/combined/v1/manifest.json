@@ -1,0 +1,123 @@
+{
+ "version": "travnr-combined-v1",
+ "created": "2026-12-20",
+ "label": {
+  "dot": "arrived 15+ min late, cancelled or diverted",
+  "cancel": "cancelled",
+  "material": "cancelled or departed 60+ min late"
+ },
+ "trainedOn": "BTS Oct 2025 to Aug 2026; isotonic calibration on Sep 2026; graded once on sealed Oct 2026",
+ "horizons": [
+  {
+   "hours": 2,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h2_dot_c2.model.json",
+      "meta": "h2_dot_c2.meta.json",
+      "trainingRun": "c2"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h2_cancel_c2.model.json",
+      "meta": "h2_cancel_c2.meta.json",
+      "trainingRun": "c2"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h2_material_c2.model.json",
+      "meta": "h2_material_c2.meta.json",
+      "trainingRun": "c2"
+     }
+    ]
+   }
+  },
+  {
+   "hours": 6,
+   "heads": {
+    "dot": [
+     {
+      "kind": "lgbm",
+      "model": "h6_dot_c6.model.json",
+      "meta": "h6_dot_c6.meta.json",
+      "trainingRun": "c6"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h6_cancel_c6.model.json",
+      "meta": "h6_cancel_c6.meta.json",
+      "trainingRun": "c6"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h6_material_c6.model.json",
+      "meta": "h6_material_c6.meta.json",
+      "trainingRun": "c6"
+     }
+    ]
+   }
+  },
+  {
+   "hours": 24,
+   "heads": {
+    "dot": [
+     {
+      "kind": "hgb",
+      "model": "h24_dot_c24_murtada.model.json",
+      "meta": "h24_dot_c24_murtada.meta.json",
+      "trainingRun": "c24_murtada"
+     },
+     {
+      "kind": "lgbm",
+      "model": "h24_dot_c24_hol.model.json",
+      "meta": "h24_dot_c24_hol.meta.json",
+      "trainingRun": "c24_hol"
+     },
+     {
+      "kind": "lgbm",
+      "model": "h24_dot_c24_nohol.model.json",
+      "meta": "h24_dot_c24_nohol.meta.json",
+      "trainingRun": "c24_nohol"
+     }
+    ],
+    "cancel": [
+     {
+      "kind": "lgbm",
+      "model": "h24_cancel_c24_hol.model.json",
+      "meta": "h24_cancel_c24_hol.meta.json",
+      "trainingRun": "c24_hol"
+     },
+     {
+      "kind": "lgbm",
+      "model": "h24_cancel_c24_nohol.model.json",
+      "meta": "h24_cancel_c24_nohol.meta.json",
+      "trainingRun": "c24_nohol"
+     }
+    ],
+    "material": [
+     {
+      "kind": "lgbm",
+      "model": "h24_material_c24_hol.model.json",
+      "meta": "h24_material_c24_hol.meta.json",
+      "trainingRun": "c24_hol"
+     },
+     {
+      "kind": "lgbm",
+      "model": "h24_material_c24_nohol.model.json",
+      "meta": "h24_material_c24_nohol.meta.json",
+      "trainingRun": "c24_nohol"
+     }
+    ]
+   }
+  }
+ ]
+}
