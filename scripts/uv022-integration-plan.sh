@@ -86,12 +86,15 @@ import {join} from "node:path";
 const [root,s,w]=process.argv.slice(2);
 const replace=(src,a,b)=>{if(src.split(a).length!==2)throw Error("EXACT_SOURCE_INTEGRATION_DRIFT");return src.replace(a,b)};
 let source=readFileSync(join(root,s),"utf8"),workflow=readFileSync(join(root,w),"utf8");
-// Keep the original, independently commissioned one-original SOURCE
-// executor as the sole production-shaped path. Do not require the
-// experimental alternate role-plan format or fall back after a paid attempt.
-// UV022's standalone SOURCE adapter stays available for offline tests.
-// PRE-only readiness is not paid SOURCE authorization. Keep explicit
-// preflight and enabled same-runner PRE checks AFTER verified SOURCE.
+source=replace(source,'import pg from "pg";','import pg from "pg";\nimport {selectUv022StoredSourceRoute,runUv022StoredSourceChild} from "./uv022-source-runtime.mjs";');
+source=replace(source,' let admittedEnv=env;',
+ ' if(selectUv022StoredSourceRoute(env,gate)==="UV022_PROTECTED_SOURCE"){\n  stage="UV022_PROTECTED_SOURCE";\n  try{return await runUv022StoredSourceChild(env,gate)}\n  catch(error){report(error);fail("UV022_PROTECTED_SOURCE_HOLD_NO_REPLAY")}\n }\n let admittedEnv=env;');
+source=replace(source,'if(process.env.GITHUB_OUTPUT)\n   appendFileSync(process.env.GITHUB_OUTPUT,"source_no_content="+String(out.providerNoContent)+"\\n");',
+ 'if(process.env.GITHUB_OUTPUT&&out.githubOutputWritten!==true)\n   appendFileSync(process.env.GITHUB_OUTPUT,"source_no_content="+String(out.providerNoContent)+"\\n");');
+// One GitHub SOURCE child, one original request path. Select the already
+// reviewed UV022 restricted adapter only with a complete protected plan;
+// otherwise keep the existing signed P5 child. Never fall back after
+// refusal or a possibly irreversible attempt. PRE is separately admitted.
 workflow=replace(workflow,`            # Production stored SOURCE must preserve PRE, never fall back to audit-only.\n            test "$P6_NATIVE_LATER_RUNTIME_ENABLED" = 1\n            test "$P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED" = 1\n`,'');
 const preStart='      # Separate step-scoped secrets, exact pinned code and one ephemeral';
 const sourceStart='      - name: Authenticate real private PG16 signed index and query, then ORIGINAL one-physical-GET child';
@@ -104,7 +107,10 @@ pre=replace(pre,'      - name: Preflight independent PRE lane role (no provider,
 pre=pre.replaceAll("inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1'","inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true'");
 pre=replace(pre,'Validate native PRE publication readiness BEFORE SOURCE (NONPAID)','Validate native PRE publication readiness before PRE work (NONPAID)');
 pre=replace(pre,"|| inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET') }}","|| (inputs.confirm == 'ONE_SIGNED_SOURCE_CHILD_MAX_ONE_PAID_GET' && vars.P6_NATIVE_LATER_RUNTIME_ENABLED == '1' && vars.P6_STORED_SOURCE_NATIVE_AUDIT_ENABLED == '1' && steps.original_source.outputs.source_no_content != 'true')) }}");
-workflow=workflow.slice(0,i)+workflow.slice(j,k)+pre+workflow.slice(k);
+let sourceStep=workflow.slice(j,k);
+sourceStep=replace(sourceStep,'          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}',
+ '          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}\n          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}\n          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}');
+workflow=workflow.slice(0,i)+sourceStep+pre+workflow.slice(k);
 workflow=replace(workflow,`steps.pre_actor_dependencies.outcome == 'success' && inputs.private_transport == 'stored'`,`steps.pre_actor_dependencies.outcome == 'success' && (steps.pre_lane_started.outcome == 'success' || steps.pre_lane_started.outcome == 'failure') && inputs.private_transport == 'stored'`);
 writeFileSync(join(root,s),source);writeFileSync(join(root,w),workflow);
 UV022_CONNECT_SOURCE

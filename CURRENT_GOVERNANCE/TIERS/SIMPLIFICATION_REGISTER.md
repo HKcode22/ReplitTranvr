@@ -1314,3 +1314,6 @@ Reuse the existing read-only CI audit and GitHub Actions job endpoint for exact 
 
 ### December 19 Pacific — S043 continuation (I407/T404)
 Reuse the one existing offline complete-main GitHub job, same local base fixture, same additive staging script and Git tree hash; no additional CI workflow, production host, paid API provider, scheduler or manual review ceremony. Make staged-code identity machine-verifiable before the owner spends any attention on installation.
+
+### December 19 Pacific — S044 simplification I408/T405
+Reuse the original GitHub paid SOURCE child and its signed admission, timer, source query, STOP, credit reservation and one-use physical request. The new protected adapter is an *alternative selected before any read/GET*, never a second dispatcher/fallback. No additional scheduler, role, database, task queue, provider, retries, reauthorization ceremony or parallel receipt ledger is introduced. Absent scoped plan leaves the existing lawful source path unchanged while optional PRE horizons remain separately governed.

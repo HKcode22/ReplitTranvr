@@ -32,3 +32,19 @@ test("F048: exact, additional ordinary diagnostic fields do not invalidate ackno
   providerResponseObserved:true,scientificPreVerified:false};
  assert.equal(isAcknowledgedSourceNoContent(sample),true);
 });
+
+test("I408/T405: an optional UV022 source binding selects a single executor before any paid attempt",async()=>{
+ const {selectUv022StoredSourceRoute}=await import("../scripts/uv022-source-runtime.mjs");
+ const body=Buffer.from('{"reviewed":true}').toString('base64');
+ const full={UV022_PROTECTED_ROLE_PLAN_BASE64:body,UV022_PROTECTED_ROLE_PLAN_SHA256:'a'.repeat(64)};
+ assert.equal(selectUv022StoredSourceRoute({}, {stored:true}),"EXISTING_SIGNED_SOURCE");
+ assert.equal(selectUv022StoredSourceRoute({UV022_PROTECTED_ROLE_PLAN_BASE64:'',UV022_PROTECTED_ROLE_PLAN_SHA256:''},{stored:true}),"EXISTING_SIGNED_SOURCE");
+ assert.equal(selectUv022StoredSourceRoute(full,{stored:true}),"UV022_PROTECTED_SOURCE");
+ for(const [config,gate] of [
+  [{UV022_PROTECTED_ROLE_PLAN_BASE64:body},{stored:true}],
+  [{UV022_PROTECTED_ROLE_PLAN_SHA256:full.UV022_PROTECTED_ROLE_PLAN_SHA256},{stored:true}],
+  [full,{stored:false}],[full,{}],
+  [{...full,UV022_PROTECTED_ROLE_PLAN_SHA256:'wrong'},{stored:true}],
+  [{...full,UV022_PROTECTED_ROLE_PLAN_BASE64:'!invalid!'},{stored:true}]
+ ])assert.throws(()=>selectUv022StoredSourceRoute(config,gate),/PROTECTED_SOURCE_PLAN_INCOMPLETE_NO_FALLBACK/);
+});

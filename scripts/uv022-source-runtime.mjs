@@ -55,6 +55,20 @@ export const isAcknowledgedSourceNoContent=x=>{
  return v.status==="PROVIDER_NO_CONTENT"&&v.httpStatus===204&&
   v.outcomeAcknowledged===true&&v.originalVerified===false;
 };
+// Decide on one SOURCE executor BEFORE opening any legacy source reader or
+// reserving a paid original. Absent configuration keeps the existing signed
+// one-use child; partial/invalid configuration must never fall back after a
+// failed or uncertain protected attempt.
+export function selectUv022StoredSourceRoute(env,gate){
+ const body=env?.UV022_PROTECTED_ROLE_PLAN_BASE64;
+ const pin=env?.UV022_PROTECTED_ROLE_PLAN_SHA256;
+ const hasBody=typeof body==="string"&&body.length>0;
+ const hasPin=typeof pin==="string"&&pin.length>0;
+ if(!hasBody&&!hasPin)return "EXISTING_SIGNED_SOURCE";
+ need(hasBody&&hasPin&&sha(pin)&&/^[A-Za-z0-9+/]+={0,2}$/.test(body)&&
+  body.length<=350000&&gate?.stored===true,"PROTECTED_SOURCE_PLAN_INCOMPLETE_NO_FALLBACK");
+ return "UV022_PROTECTED_SOURCE";
+}
 export async function runUv022StoredSourceChild(env,gate){
  need(env===process.env&&gate?.stored===true&&protectedStoredSourceHostApproved(env),"PROTECTED_MAIN_REQUIRED");
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"]}).trim()===env.GITHUB_SHA,"EXECUTABLE_DRIFT");
@@ -81,6 +95,6 @@ export async function runUv022StoredSourceChild(env,gate){
   // The PRE-only steps already consult this exact GitHub output. Do not
   // issue a second paid GET or manufacture an original for HTTP 204.
   if(providerNoContent)appendFileSync(outputPath,"source_no_content=true\n",{encoding:"utf8"});
-  return Object.freeze({status:result.status,originalVerified:result.originalVerified===true,scientificPreVerified:false,providerNoContent,...(Number.isInteger(result.httpStatus)?{httpStatus:result.httpStatus,outcomeAcknowledged:result.outcomeAcknowledged===true}:{}),...(Number.isSafeInteger(result.memberCount)?{memberCount:result.memberCount}:{}),uv022ExecutionHold:result.originalVerified!==true&&!providerNoContent,phase6PaidGoCertifiedHere:false});
+  return Object.freeze({status:result.status,originalVerified:result.originalVerified===true,scientificPreVerified:false,providerNoContent,githubOutputWritten:providerNoContent,...(Number.isInteger(result.httpStatus)?{httpStatus:result.httpStatus,outcomeAcknowledged:result.outcomeAcknowledged===true}:{}),...(Number.isSafeInteger(result.memberCount)?{memberCount:result.memberCount}:{}),uv022ExecutionHold:result.originalVerified!==true&&!providerNoContent,phase6PaidGoCertifiedHere:false});
  }finally{process.removeListener("SIGINT",stop);process.removeListener("SIGTERM",stop);await ports.close()}
 }
