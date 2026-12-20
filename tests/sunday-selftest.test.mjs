@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {startupDecision,sundaySelftest} from '../scripts/sunday-selftest.mjs';
+import {startupDecision,sundaySelftest,stopOnlyOwnedPreview} from '../scripts/sunday-selftest.mjs';
+import {EventEmitter} from 'node:events';
 test('Sunday startup refuses a stranger or unverified listener without killing anything',()=>{
  for(const status of ['HTTP_LISTENER_WITHOUT_CURRENT_HEALTH_ROUTE',
   'OTHER_OR_UNHEALTHY_HTTP_LISTENER','UNRESPONSIVE_OR_NON_HTTP_LISTENER'])
@@ -34,4 +35,45 @@ test('Sunday selftest fails closed before any launch or health check when port i
   start:()=>launches++
  }),/UNVERIFIED_OR_OCCUPIED/);
  assert.equal(launches,0);assert.equal(checks,0);
+});
+
+test('owned preview launch must acknowledge exit and yield empty port before PASS',async()=>{
+ const child=new EventEmitter();
+ child.stdout=new EventEmitter();child.stderr=new EventEmitter();
+ child.exitCode=null;child.signalCode=null;
+ const calls=[];
+ child.kill=s=>{calls.push(s);queueMicrotask(()=>{child.signalCode='SIGTERM';
+  child.emit('exit',null,s)});return true;};
+ let probes=0;
+ const probe=async port=>{
+  assert.equal(port,8800);probes++;
+  return {port,status:probes===1||child.signalCode==='SIGTERM'?
+   'NO_LOCAL_TCP_LISTENER':'CURRENT_PILOT_HEALTH_ENDPOINT',modelVerified:true};
+ };
+ const result=await sundaySelftest({probe,
+  run:(label,path)=>calls.push(path),start:()=>child});
+ assert.equal(result.status,'PILOT_SUNDAY_SELFTEST_PASS');
+ assert.equal(result.listener,'TEMPORARY_OWNED_PROCESS');
+ assert.equal(result.ownedProcessStoppedAfterChecks,true);
+ assert.equal(result.websiteRemainsRunningAfterCheck,false);
+ assert.deepEqual(calls.slice(0,2),['scripts/check-preview.mjs','scripts/sunday-demo-check.mjs']);
+ assert.equal(calls.at(-1),'SIGTERM');
+});
+test('owned server that refuses termination cannot report successful Sunday proof',async()=>{
+ const child=new EventEmitter();
+ child.stdout=new EventEmitter();child.stderr=new EventEmitter();
+ child.exitCode=null;child.signalCode=null;child.kill=()=>false;
+ let probes=0;
+ const probe=async port=>(probes++===0?
+  {port,status:'NO_LOCAL_TCP_LISTENER'}:
+  {port,status:'CURRENT_PILOT_HEALTH_ENDPOINT',modelVerified:true});
+ await assert.rejects(()=>sundaySelftest({probe,run:()=>{},start:()=>child}),
+  /Cannot signal only owned pilot preview/);
+});
+test('already exited child is never signaled',async()=>{
+ const child=new EventEmitter();
+ let killed=0;child.exitCode=0;child.signalCode=null;
+ child.kill=()=>{killed++;return false;};
+ await stopOnlyOwnedPreview(child);
+ assert.equal(killed,0);
 });
