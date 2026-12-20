@@ -43,6 +43,18 @@ def iso_utc(value):
         return None
 
 
+def source_clock(value, *, allow_epoch=False):
+    """AWC obsTime/TAF validity use documented integer Unix seconds.
+
+    No float, millisecond guess, boolean or broad date conversion is admitted.
+    The derived UTC is a format conversion, not an independent source signature.
+    """
+    if allow_epoch and type(value) is int and 1577836800 <= value <= 2082758400:
+        return dt.datetime.fromtimestamp(value, tz=dt.timezone.utc).isoformat(
+            timespec="milliseconds").replace("+00:00", "Z")
+    return iso_utc(value)
+
+
 def ordered(a, b):
     return a is not None and b is not None and a <= b
 
@@ -91,10 +103,10 @@ def capture_product(product, fetcher=urllib.request.urlopen, clock=clock_utc):
         # These field names come from NOAA AWC JSON, but their CLOCK SEMANTICS
         # remain a source-specific contract, not independent UTC authentication.
         issued = iso_utc(r.get("issueTime")) if product == "taf" else None
-        observed = iso_utc(r.get("obsTime")) if product == "metar" else None
+        observed = source_clock(r.get("obsTime"), allow_epoch=True) if product == "metar" else None
         upstream_receipt = iso_utc(r.get("receiptTime")) if product == "metar" else None
-        start = iso_utc(r.get("validTimeFrom")) if product == "taf" else None
-        end = iso_utc(r.get("validTimeTo")) if product == "taf" else None
+        start = source_clock(r.get("validTimeFrom"), allow_epoch=True) if product == "taf" else None
+        end = source_clock(r.get("validTimeTo"), allow_epoch=True) if product == "taf" else None
         if product == "taf":
             chronology = (valid_station and ordered(issued, began)
                           and ordered(start, end) and start != end)

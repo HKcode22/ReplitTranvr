@@ -6,7 +6,7 @@ import tempfile
 import unittest
 
 from noaa_shadow_snapshot import (SCHEMA, capture_product, clock_utc,
-                                  iso_utc, verify_bundle, write_bundle)
+                                  iso_utc, source_clock, verify_bundle, write_bundle)
 
 
 class Http(io.BytesIO):
@@ -77,6 +77,38 @@ class OriginalSnapshotTests(unittest.TestCase):
         self.assertEqual(a["clockCandidateCount"], 0)
         self.assertTrue(all(not x["asOfFlightEligible"] for x in a["rows"]))
         self.assertEqual(len(raw) > 0, True)
+
+    def test_real_observed_awc_unix_seconds_and_validity_are_not_guessed_milliseconds(self):
+        # Exact original KSTL/KBOS AWC source JSON actually observed in
+        # GitHub Actions 50580474439: obsTime integer seconds, not ISO text.
+        observed = 1797738840
+        self.assertEqual(source_clock(observed, allow_epoch=True),
+                         "2026-12-19T23:54:00.000Z")
+        self.assertIsNone(source_clock(observed))
+        self.assertIsNone(source_clock(True, allow_epoch=True))
+        self.assertIsNone(source_clock(float(observed), allow_epoch=True))
+        self.assertIsNone(source_clock(observed * 1000, allow_epoch=True))
+        self.assertIsNone(source_clock(1, allow_epoch=True))
+        rows = [{"icaoId": "KBOS", "obsTime": observed,
+                 "receiptTime": "2026-12-20T03:58:30.921Z"}]
+        times = ["2026-12-20T04:23:30.000Z", "2026-12-20T04:23:31.000Z"]
+        actual, raw = capture_product("metar", response(rows), lambda: times.pop(0))
+        self.assertEqual(actual["clockCandidateCount"], 1)
+        self.assertEqual(actual["rows"][0]["observedAtUtc"],
+                         "2026-12-19T23:54:00.000Z")
+        self.assertFalse(actual["rows"][0]["asOfFlightEligible"])
+
+    def test_documented_epoch_taf_valid_period_still_requires_explicit_issued_utc(self):
+        bounds = [{"icaoId": "KSTL",
+                   "issueTime": "2026-12-20T03:00:00Z",
+                   "validTimeFrom": 1797735600,
+                   "validTimeTo": 1797822000}]
+        times = ["2026-12-20T04:23:30.000Z", "2026-12-20T04:23:31.000Z"]
+        actual, _ = capture_product("taf", response(bounds), lambda: times.pop(0))
+        self.assertTrue(actual["rows"][0]["clockCandidate"])
+        self.assertEqual(actual["clockCandidateCount"], 1)
+        self.assertTrue(actual["rows"][0]["validFromUtc"].endswith("Z"))
+        self.assertFalse(actual["rows"][0]["sourceRightsCommercialVerified"])
 
     def test_schema_bounds_and_reversed_receipt_fail(self):
         times = ["2026-12-19T12:00:00Z", "2026-12-19T11:00:00Z"]

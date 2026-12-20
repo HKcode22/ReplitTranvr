@@ -22,8 +22,6 @@ jobs:
           python-version: '3.12'
       - name: Strict receipt metadata regression
         run: PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_current_probe.py' -v
-      - name: Two-station NOAA TAF and METAR current receipt
-        run: python scripts/noaa_current_probe.py --out pilot-artifacts/noaa/current-receipt.json
       - name: Verify bounded original NOAA receipts and real acquisition clocks
         run: |
           PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_noaa_shadow_snapshot.py' -v
@@ -35,11 +33,5 @@ jobs:
           path: |
             pilot-artifacts/noaa/prospective-originals.json
             pilot-artifacts/noaa/originals/
-          if-no-files-found: error
-          retention-days: 14
-      - uses: actions/upload-artifact@v4
-        with:
-          name: travnr-noaa-current-receipt-only
-          path: pilot-artifacts/noaa/current-receipt.json
           if-no-files-found: error
           retention-days: 14
