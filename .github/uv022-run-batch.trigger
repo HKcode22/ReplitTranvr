@@ -1,2 +1,2 @@
-UV022 I420/T417 restricted column-level SELECT/INSERT catalog parity
-Engineering parent 2ac43621c94259696b8c2d4eea34c85264f4e1b5. Exact-head Node, disposable PG16, authentic SQL and complete-main offline. Corrected I419 four jobs passed. No deployment, provider call or paid operation.
+UV022 I420/T417 corrected inherited contract-catalog fixture
+Engineering parent 0d25c0a484a3ce3de56a80405f84f2717a6b8759. Exact-head Node, disposable PG16, authentic SQL and complete-main offline. Previous I420 CI had Node and complete-main fixture mismatch, both PG16 jobs passed; all previous jobs completed. No deployment, provider call or paid operation.
