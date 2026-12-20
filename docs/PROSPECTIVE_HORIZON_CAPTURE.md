@@ -61,3 +61,14 @@ Evidence paths: `pilot-artifacts/noaa/prospective-originals.json` and `pilot-art
 ## Completed genuine NOAA two-product/source-and-shadow evidence
 
 [Actual CI **50580784474 PASS**](https://github.com/HKcode22/ReplitTranvr/actions/runs/50580784474) on exact source SHA `2be64abb5c488c7297d9d41de0aa68ee2dd903d8` preserved original two KSTL/KBOS TAF + two METAR rows, actual readback bytes and source/receipt clocks. Both HTTP-body SHA256 hashes were recomputed from the saved [artifact 17347766141](https://github.com/HKcode22/ReplitTranvr/actions/runs/50580784474/artifacts/17347766141), not simply accepted from CI logs. [Exact original bytes/checksums/source UTC report](../reports/NOAA_2026_12_20_REAL_PROSPECTIVE_SOURCE.md). The same job proved **one issued-TAF full-product time candidate and one METAR time candidate** for a **fictional** current-clock T−6 schedule. All source, flight and scientific qualifications correctly remained false, with zero actual dynamic model features. [Node offline 50580784466 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50580784466). Do NOT interpret this as a genuine issued-at-six-hours flight forecast, customer readiness or a historical model lift; next true operational requirements are actual permissioned as-of schedules and real future labels.
+
+
+## Owner-local, private schedule × real NOAA original source review (no live forecast)
+
+The existing manual capture remains `npm run shadow:capture -- /path/to/approved-anonymous-schedule.json`. After the owner downloads a valid 14-day NOAA originals artifact and extracts `prospective-originals.json` and `originals/{taf,metar}.json` into a restricted local directory, execute:
+
+```bash
+npm run shadow:weather:audit -- pilot-artifacts/noaa/prospective-originals.json pilot-artifacts/noaa/originals
+```
+
+This **read-only** command (`scripts/review-noaa-shadow-journal.mjs`) hashes/reverifies BOTH actual original HTTP body files, checks row counts/station tags, and compares an actual current system decision clock with **preexisting private** journal entries. It never accepts a caller-created earlier issue timestamp. It deduplicates manually entered schedule versions, excludes synthetic flights and already departed schedules from current operational counts, and reports only aggregate candidate T−24/T−6/T−90 density and whole-TAF/METAR clock feasibility. No passenger, PNR, raw flight code, customer identity or original source bytes are printed or committed. Refuses a world/group-readable journal or tampered provenance. Missing owner-local observations yield `NO_CURRENT_VERIFIABLE_MANUAL_SCHEDULES_NOT_ZERO_DISRUPTIONS`, not an invented on-time negative or proof of model accuracy. All model feature, booking/alert, source-rights and customer-ready flags remain zero/false.

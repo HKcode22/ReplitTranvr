@@ -234,6 +234,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I097 | VERIFIED | 50580784474 real NOAA originals plus explicitly fictional T−6 STL/BOS schedule produced one KSTL TAF full-product-clock candidate and one independent METAR observation-clock candidate; 0 qualified model features/predictions. Source join preserves manual/airline-rights uncertainty and no promotion. | T092 I096 C003 C012 |
 
+| I098 | IN_PROGRESS | Added actual-private-journal to saved-NOAA original-body hash readback and current decision-time audit using existing local manual schedule writer. It deduplicates schedule keys, excludes synthetic/expired, enforces original bytes and preserves 0 model features/customer scores. Owner-local inputs only, no external API in audit. | T093 I096 I097 C003 C012 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -391,6 +393,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T091 | VERIFIED | Actual source 50580784474 PASS: 7 Python original-source negative/positive tests and real 2 TAF/2 METAR originals with 2 valid clock candidates each; 50580784466 separate offline PASS. Earlier failed 50580606794 from incorrect fixture UTC expectation repaired without relaxing chronology. No commercial or flight inference. | I096 C003 C012 |
 
 | T092 | VERIFIED | Five source-join fail-closed Node cases passed 50580784466 and 50580784474; real NOAA+fictional T−6 CI shows TAF=1, METAR=1 temporal research candidates and zero ML feature or passenger link. Verified only structural source path; release restrictions intact. | I097 T091 C003 |
+
+| T093 | IN_PROGRESS | Synthetic regression verifies original-body SHA tamper refusal, duplicate manual schedules, zero-observation semantics, expiry, forbidden PII/forged source flags and no model release. Exact-head Node CI pending; Replit private journal and actual agency permission not inspected. | I098 T092 C003 |
 
 ## Tier C
 
