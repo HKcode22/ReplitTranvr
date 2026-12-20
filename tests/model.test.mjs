@@ -252,3 +252,50 @@ test('manifest source checksum binds byte-identical parsed CSV including BOM and
   assert.equal(result.sources[0].rawRows,1);
  }finally{rmSync(d,{recursive:true,force:true});}
 });
+test('sampled duplicate conflicts are quarantined for both selection modes',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'travnr-duplicate-conflict-'));
+  try{
+    const file=join(d,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline,Distance';
+    const row=(n,distance,delay)=>['2024-01-05','AA','STL','BOS','0615','0','1',delay,n,distance].join(',');
+    const records=[row(100,1000,30),row(100,1000,60),row(100,1000,30),row(101,1000,30),row(101,1250,30),row(102,1000,30),row(102,1000,30)];
+    for(const selectionMode of ['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES']){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const result=await loadPublicCsv([file],{sampleFraction:1,maxRows:100,selectionMode});
+        assert.deepEqual(result.rows.map(r=>r.identity.split('|')[2]),['102']);
+        assert.equal(result.audit.conflictingIdentities,2);
+        assert.equal(result.audit.deduplicationScope,'SAMPLED_ROWS_ONLY');
+        assert.equal(result.audit.fullPopulationDeduplicated,false);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('research schedule differences within the same baseline bin quarantine sampled identities',async()=>{
+  const d=mkdtempSync(join(tmpdir(),'travnr-rich-duplicate-'));
+  try{
+    const file=join(d,'bts.csv');
+    const head='FlightDate,Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Flight_Number_Reporting_Airline,Distance';
+    const row=(n,distance)=>['2024-01-05','AA','STL','BOS','0615','0','1','30',n,distance].join(',');
+    const records=[row(103,1000),row(103,1010),row(104,1000),row(104,1000)];
+    for(const selectionMode of ['COMPOSITE_LABELED','SCHEDULE_ONLY_ALL_OUTCOMES']){
+      for(const order of [records,[...records].reverse()]){
+        writeFileSync(file,[head,...order].join('\n')+'\n');
+        const options={sampleFraction:1,maxRows:100,selectionMode};
+        const baseline=await loadPublicCsv([file],options);
+        assert.equal(baseline.rows.length,2);
+        const rich=await loadPublicCsv([file],{...options,includeResearchFeatures:true});
+        assert.deepEqual(rich.rows.map(r=>r.identity.split('|')[2]),['104']);
+        assert.equal(rich.audit.conflictingIdentities,1);
+      }
+    }
+  }finally{rmSync(d,{recursive:true,force:true});}
+});
+test('source reader rejects invalid reservoir sizes and impossible audit dates',async()=>{
+  for(const maxRows of [0,-1,1.5,NaN,Infinity,'100',null]){
+    await assert.rejects(()=>loadPublicCsv([],{maxRows}),/maxRows/);
+  }
+  for(const auditThrough of ['2024-02-30','2023-02-29','2024-13-01']){
+    await assert.rejects(()=>loadPublicCsv([],{auditThrough}),/audit cutoff/);
+  }
+});

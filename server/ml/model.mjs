@@ -110,12 +110,12 @@ export function probability(weights,tokens,{featureVariant='BASELINE_9'}={}) {
   let z=0; for(const i of ix) z+=weights[i]||0;
   return 1/(1+Math.exp(-Math.max(-30,Math.min(30,z))));
 }
-export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
   const isDate=s=>{
     if(typeof s!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(s))return false;
     const day=new Date(s+'T00:00:00Z');
     return Number.isFinite(day.getTime())&&day.toISOString().slice(0,10)===s;
   };
+export function datePartitions(rows,{trainThrough=null,validationThrough=null}={}) {
   if(!Array.isArray(rows)||rows.some(r=>!isDate(r?.flightDate)))
     throw new Error('Invalid flight date in chronological partition');
   const dates=[...new Set(rows.map(r=>r.flightDate))].sort();
@@ -211,8 +211,10 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
   const scheduleOnly=selectionMode==='SCHEDULE_ONLY_ALL_OUTCOMES';
   // Development-only raw-source outcome audit: do not summarize protected
   // month labels. This census precedes the reservoir and is never a predictor.
-  if(auditThrough!==null&&!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(auditThrough))
+  if(auditThrough!==null&&!isDate(auditThrough))
     throw Error('Invalid development-only outcome audit cutoff');
+  if(!Number.isSafeInteger(maxRows)||maxRows<1)
+    throw Error('maxRows must be a positive safe integer');
   if(!(sampleFraction>0&&sampleFraction<=1))throw new Error('sampleFraction must be between 0 and 1');
   const rng=seeded(20261216), rows=[]; let seen=0, parsed=0, excluded=0, unlabeled=0, missingFlightNumber=0,malformedRows=0,labelConflicts=0,wrongSourceMonth=0;
   const sourceOutcomeByMonth={};
@@ -307,24 +309,18 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
     if(quality.invalidSchedule+quality.malformedRows+quality.wrongSourceMonth+quality.missingFlightNumber+quality.unknownLabel+quality.eligible!==fileLines)throw Error('Source accounting mismatch '+path);
     manifests.push({filename:path,sha256:parsedSourceSha256,rawRows:fileLines,expectedMonth,quality,...(includeResearchFeatures?{columnProbeRows,columns:headers.map((name,i)=>({name,classification:classifySourceColumn(name),nonblankInPrefix:columnProbeRows?nonblank[i]:null}))}:{})});
   }
+  // Only sampled records are available here. Preserve the tombstone after any
+  // conflict so later duplicates cannot restore an ambiguous service.
+  // Compare every normalized field used by downstream targets or predictors,
+  // including optional research schedule fields (not merely the composite label).
   const dedup=new Map();let conflictingIdentities=0;
-  for(const row of rows) {
+  const signature=x=>JSON.stringify([x.tokens,x.label,x.cancelled,x.labelConflict,
+    x.delay15,x.operatedDelayMinutes,x.extremeDelayMinutes,x.rich??null]);
+  for(const row of rows){
+    if(!dedup.has(row.identity)){dedup.set(row.identity,row);continue;}
     const prior=dedup.get(row.identity);
-    if(scheduleOnly){
-      // Reject an ambiguous service even if cancellation/composite flags match
-      // but reported delay or schedule predictor fields differ. Once ambiguous,
-      // later duplicate rows never restore it.
-      if(dedup.has(row.identity)){
-        if(prior===null)continue;
-        const signature=x=>JSON.stringify([x.tokens,x.cancelled,x.labelConflict,
-          x.delay15,x.operatedDelayMinutes]);
-        if(signature(prior)!==signature(row)){
-          dedup.set(row.identity,null);conflictingIdentities++;
-        }
-      }else dedup.set(row.identity,row);
-    }else{
-      if(prior&&prior.label!==row.label) {dedup.set(row.identity,null);conflictingIdentities++;}
-      else if(!dedup.has(row.identity))dedup.set(row.identity,row);
+    if(prior!==null&&signature(prior)!==signature(row)){
+      dedup.set(row.identity,null);conflictingIdentities++;
     }
   }
   return {rows:[...dedup.values()].filter(Boolean),
@@ -340,6 +336,7 @@ export async function loadPublicCsv(paths,{sampleFraction=0.2,maxRows=150000,
       scheduleIdentityEligible:parsed-excluded-unlabeled,
       outcomeSelectionPerformed:!scheduleOnly,
       selectedBeforeReservoir:seen,sampledBeforeDedup:rows.length,
+      deduplicationScope:'SAMPLED_ROWS_ONLY',fullPopulationDeduplicated:false,
       duplicatedSampledIdentities:rows.length-dedup.size,conflictingIdentities},
     sources:manifests};
 }

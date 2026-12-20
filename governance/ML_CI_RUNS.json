@@ -424,6 +424,16 @@
       "how": "Python syntax and research model validity, no postflight/April/Pnr tests, Node regressions, TIERS and checkpoint parent SHA",
       "why": "Research scorer software and required progress archive structurally verified before source artifact job",
       "report": "checkpoints/README.md"
+    },
+    {
+      "runId": 50594708579,
+      "sha": "88c51a94b5b12a4fc27a035bc9cc7ebb11d90ca9",
+      "conclusion": "success",
+      "stage": "base_pilot_offline_before_sampled_identity_guard",
+      "what": "Pilot offline tests completed on the exact base commit before the sampled identity changes",
+      "how": "GitHub Actions run and job completed successfully on pilot, including offline tests and checkpoint/TIERS steps",
+      "why": "Prior base evidence only; it does not verify this new change or model performance",
+      "report": "checkpoints/2026-12-20T07-24-46-320Z-88c51a94b5b1.md"
     }
   ]
 }
