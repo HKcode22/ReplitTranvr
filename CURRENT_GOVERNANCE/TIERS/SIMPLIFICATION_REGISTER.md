@@ -1305,3 +1305,6 @@ Reuse the existing bounded read-only PRE window and native SQL budget for witnes
 
 ### December 19 Pacific — S019/S039 follow-up I404/T401
 Reuse the same admitted detached POST one-use child, the existing route archive and the existing single bounded acquisition wake: no extra HTTP census query, scheduler, worker, database role, retry, approval or duplicate state machine. Expose the already-known transport 200 and next signed due time in the existing status vocabulary while preserving separate custody certification.
+
+### December 19 Pacific — S019/S040 follow-up I405/T402
+Use the one existing owner AbortSignal and a single bounded final receipt grace across both C+D supervisor types. Do not introduce a watchdog thread, polling supervisor, additional worker/scheduler/role, or retry to resolve the uncertain operation; preserve independent peers and private-expiry dependency on genuinely verified primary custody.

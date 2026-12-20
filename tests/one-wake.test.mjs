@@ -800,3 +800,38 @@ test("I401/T398: optional-only holds and actual SOURCE/retention uncertainty sti
  assert.equal(critical.lanes.PRE.verified,1);
  assert.equal(uv022OneWakeExitCode(critical),2);
 });
+
+test("I405/T402: a stalled paid owner cannot prevent bounded one-wake return after STOP",async()=>{
+ const stop=new AbortController();let markStart,markPre,sourceCalls=0,preCalls=0;
+ const started=new Promise(resolve=>{markStart=resolve});
+ const preStarted=new Promise(resolve=>{markPre=resolve});
+ const work=runOneWakeLanes({signal:stop.signal,lanes:{
+  SOURCE:{tick:async()=>{sourceCalls++;markStart();return new Promise(()=>{})}},
+  PRE:{tick:async()=>{preCalls++;markPre();return {status:"PRE_TICK_COMPLETE",verified:1}}}
+ }});
+ await Promise.all([started,preStarted]);stop.abort();
+ const out=await Promise.race([work,new Promise((_,reject)=>setTimeout(
+  ()=>reject(Error("bounded owner hung after cancellation")),3500))]);
+ assert.equal(out.status,"ONE_WAKE_RECONCILIATION_REQUIRED");
+ assert.equal(out.lanes.SOURCE.status,"LANE_EXECUTION_UNKNOWN_NO_REPLAY");
+ assert.equal(out.lanes.PRE.status,"PRE_TICK_COMPLETE");
+ assert.equal(out.lanes.PRE.verified,1);
+ assert.equal(sourceCalls,1);assert.equal(preCalls,1);
+ assert.equal(out.scientificAcceptance,false);
+});
+test("I405/T402: an actual completed primary receipt is preserved across same-tick abort",async()=>{
+ const stop=new AbortController();let primaryStarted,finish;
+ const started=new Promise(resolve=>{primaryStarted=resolve});
+ const completed=new Promise(resolve=>{finish=resolve});
+ let privateCalls=0;
+ const work=runOneWakeLanes({signal:stop.signal,lanes:{
+  PRIMARY_RETENTION:{tick:async()=>{primaryStarted();return completed}},
+  PRIVATE_RETENTION:{tick:async()=>{privateCalls++;return retention()}}
+ }});
+ await started;stop.abort();finish(verifiedPrimaryIdle());
+ const r=await work;
+ assert.equal(r.status,"ONE_WAKE_STOPPED");
+ assert.equal(r.lanes.PRIMARY_RETENTION.status,"NO_DUE_WORK");
+ assert.equal(r.lanes.PRIVATE_RETENTION.status,"LANE_STOPPED");
+ assert.equal(privateCalls,0,"parent STOP prevents a new private deletion");
+});

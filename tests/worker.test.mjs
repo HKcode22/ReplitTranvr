@@ -1422,3 +1422,30 @@ test("I398/T395: SOURCE HTTP200/204 response counts do not certify custody or pe
  assert.equal(summarizeRuntimeResult("SOURCE",result).http200Observed,2);
  assert.equal(summarizeRuntimeResult("SOURCE",{status:"NO_DUE_WORK",http200Observed:-1}).http200Observed,undefined);
 });
+
+test("I405/T402: cancelled continuous worker cannot hang indefinitely on an unresponsive in-flight tick",async()=>{
+ const abort=new AbortController();let signalStarted;
+ const started=new Promise(resolve=>{signalStarted=resolve});let ticks=0;
+ const work=runLaneLoop({tick:async()=>{ticks++;signalStarted();return new Promise(()=>{})},
+  intervalMs:1000,signal:abort.signal,wait:async()=>{}});
+ await started;abort.abort();
+ const status=await Promise.race([work,new Promise((_,reject)=>setTimeout(
+  ()=>reject(Error("C+D cancelled lane hung despite owner STOP")),3500))]);
+ assert.equal(status.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(status.lastResult.status,"LANE_EXECUTION_UNKNOWN_NO_REPLAY");
+ assert.equal(ticks,1,"unknown custody must not retry the tick");
+});
+test("I405/T402: cancellation preserves a prompt actual tick readback rather than inventing unknown custody",async()=>{
+ const abort=new AbortController();let began,complete;
+ const started=new Promise(resolve=>{began=resolve});
+ const existing=new Promise(resolve=>{complete=resolve});
+ const reported=[];
+ const work=runLaneLoop({tick:async()=>{began();return existing},
+  intervalMs:100,signal:abort.signal,wait:async()=>{},report:r=>reported.push(r)});
+ await started;abort.abort();complete({status:"RETENTION_REMAINS",removed:1,dueCount:1});
+ const r=await work;
+ assert.equal(r.status,"LANE_HOLD_RECONCILIATION_REQUIRED");
+ assert.equal(reported.length,1);
+ assert.equal(reported[0].status,"RETENTION_REMAINS");
+ assert.equal(reported[0].removed,1);
+});

@@ -1,2 +1,2 @@
-UV022 I404/T401 POST 200 original-denominator + due pacing
-Parent 2863a6a7e9524ad76c1b793afb3a93db7276d1e5; 4 offline jobs; no live provider or production SQL.
+UV022 I405/T402 C+D abort-aware bounded worker without replay
+Parent 1645f51f33b90cad82cb0431a550f9e169e32f92; 4 offline jobs; no owner protected startup.

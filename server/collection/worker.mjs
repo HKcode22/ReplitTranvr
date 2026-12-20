@@ -101,6 +101,30 @@ async function retentionTickWithHistory(port,lane,{limit,maxBatches,signal},prev
 // sibling cannot delay another tick. Uncertain mutation stops the affected
 // loop instead of automatically reissuing a transaction. A durable production
 // reconciliation fence is required before restarting an uncertain lane.
+// C+D bounded owner shutdown: a lane may have entered an irreversible
+// operation before its abort signal fired. Give an in-flight callback one
+// brief chance to return its exact ACK/readback. If it remains unresolved,
+// report UNKNOWN_NO_REPLAY and terminate only this supervised process lane;
+// do NOT issue a replacement tick, infer missing custody or certify idle.
+// A never-aborted healthy tick has no extra deadline or polling overhead.
+export async function observeTickUntilStopped(tick,signal){
+ if(typeof tick!=="function"||typeof signal?.aborted!=="boolean")
+  throw Error("INVALID_OBSERVED_TICK_CONFIG");
+ if(signal.aborted)return {status:"LANE_STOPPED"};
+ let onAbort,timer;
+ const cancelled=new Promise(resolve=>{
+  onAbort=()=>{timer=setTimeout(()=>resolve({status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}),1000)};
+  signal.addEventListener("abort",onAbort,{once:true});
+  if(signal.aborted)onAbort();
+ });
+ try{
+  const outcome=Promise.resolve().then(()=>
+   signal.aborted?{status:"LANE_STOPPED"}:tick());
+  return await Promise.race([outcome,cancelled]);
+ }finally{
+  clearTimeout(timer);signal.removeEventListener("abort",onAbort);
+ }
+}
 export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  if(!positive(intervalMs)||intervalMs>2147483647||typeof tick!=="function"||typeof wait!=="function"||!signal||typeof signal.aborted!=="boolean")throw Error("INVALID_WORKER_CONFIG");
  // Retain observed deadline evidence across this process, even if the
@@ -117,7 +141,7 @@ export async function runLaneLoop({tick,intervalMs,signal,wait,report=()=>{}}){
  const finish=(status,extra={})=>({status:status==="LANE_STOPPED"&&(pendingResultHold||signedEnrollmentRejected)?"LANE_HOLD_RECONCILIATION_REQUIRED":status,...extra,...evidence});
  while(!signal.aborted){
   let result;
-  try{result=await tick()}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
+  try{result=await observeTickUntilStopped(tick,signal)}catch{return finish("LANE_FAILED_RECONCILIATION_REQUIRED")}
   result=snapshotWorkerReceipt(result);
   if(!validWorkerStatus(result.status))
    return finish("LANE_HOLD_RECONCILIATION_REQUIRED",{lastResult:{status:"LANE_RESULT_INVALID_NO_REPLAY"}});

@@ -3,7 +3,7 @@
 // production promotion. Each selected lane receives at most one tick.
 // Primary retention is verified before private cleanup can be attempted.
 import {assembleProductionRuntime,summarizeRuntimeResult,runtimeLaneNames,optionalEnrichmentLane,hasIndependentNonEnrichmentLane} from "./runtime.mjs";
-import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern} from "./worker.mjs";
+import {validWorkerStatus,unresolvedWorkerStatus,workerReceiptConcern,observeTickUntilStopped} from "./worker.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
 import {createProtectedRuntimePorts,bindProtectedCollectorInputs,privateRetentionAfterVerifiedPrimary} from "./protected-runtime.mjs";
 
@@ -43,7 +43,7 @@ export async function runOneWakeLanes({lanes,signal,report=()=>{}}){
   if(signal.aborted){
    actual[name]={status:"LANE_STOPPED"};
   }else{
-   try{actual[name]=await admittedTicks[name]()}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
+   try{actual[name]=await observeTickUntilStopped(admittedTicks[name],signal)}catch{actual[name]={status:"LANE_EXECUTION_UNKNOWN_NO_REPLAY"}}
    const raw=actual[name],captured=snapshotWorkerReceipt(raw);
    actual[name]=validWorkerStatus(captured.status)?captured:{status:"LANE_RESULT_INVALID_NO_REPLAY"};
    // Compute the custody decision before invoking any observational report
