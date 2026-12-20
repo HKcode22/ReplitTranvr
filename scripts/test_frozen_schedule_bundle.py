@@ -35,6 +35,16 @@ class FrozenBundleTests(unittest.TestCase):
   altered=train.assign(cancelled=1,material_60=0,actualTail='X')
   frozen=freeze_bundle(ref.assign(Cancelled=1),altered,'material_60',manifest)
   self.assertEqual(b['bank'],frozen['bank'])
+  self.assertEqual(b['referenceRows'],3)
+  self.assertEqual(b['trainSchedules'],3)
+  self.assertAlmostEqual(b['prior'],1/3)
+  # A change to the earlier reference target must not contaminate the
+  # training-only frequency network, but must alter historical risk tables.
+  changed_ref=ref.copy();changed_ref.loc[0,'material_60']=1
+  altered_ref=freeze_bundle(changed_ref,train,'material_60',manifest)
+  self.assertEqual(b['bank'],altered_ref['bank'])
+  self.assertEqual(b['networkCounts'],altered_ref['networkCounts'])
+  self.assertNotEqual(b['prior'],altered_ref['prior'])
   self.assertEqual(b['networkCounts'],frozen['networkCounts'])
  def test_release_and_source_forgery_are_rejected(self):
   f=cohort();train=f.iloc[:3]

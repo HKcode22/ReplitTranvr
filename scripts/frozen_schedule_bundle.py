@@ -50,7 +50,10 @@ def freeze_bundle(ref,train,head,manifest):
   and manifest.get('holdoutExported') is False and
   manifest.get('protectedApril2024Excluded') is True and
   manifest.get('julyOctober2026Excluded') is True,'source/protected cohort')
- a,ta=safe(train);source,tref=safe(ref)
+ # The group counts MUST come from historical train rows; per-head
+ # cancellation/material rate counts MUST come from older reference rows.
+ # This role distinction is a scientific contract, not interchangeable.
+ source,ta=safe(train);a,tref=safe(ref)
  require(ta.min()>=pd.Timestamp('2024-09-01') and ta.max()<=pd.Timestamp('2025-12-31')
   and tref.min()>=pd.Timestamp('2024-01-01') and tref.max()<=pd.Timestamp('2024-03-31'),
   'reference or fitting calendar')
