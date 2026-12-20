@@ -1,0 +1,46 @@
+name: Pilot — frozen historical risk and weather factorial research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-history-weather.yml'
+      - 'scripts/export-weather-reference.mjs'
+      - 'scripts/compare_history_weather.py'
+      - 'scripts/test_history_weather.py'
+permissions:
+  contents: read
+jobs:
+  factorial:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate reference feature construction
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_history_weather.py -v
+      - name: Download only predeclared source months
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+      - name: Export separate reference and matched weather cohort
+        run: |
+          node --max-old-space-size=4096 scripts/export-weather-reference.mjs reference pilot-data
+          node --max-old-space-size=4096 scripts/export-weather-study.mjs weather-cohort pilot-data seasonal_trends
+      - name: Train four matched material disruption candidates
+        run: python scripts/compare_history_weather.py weather-cohort reference factorial-results
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-history-weather-factorial
+          path: factorial-results/
+          retention-days: 30
+          if-no-files-found: error

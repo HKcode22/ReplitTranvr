@@ -165,3 +165,18 @@ Reuse the same pipeline; fit Jan/Apr/Jul/Oct 2025, calibrate Jan–Mar 2026, com
 
 ## New priority-target calibration and rare-event experiment
 Fixed ten-month three-airport seasonal cohort. Material candidates retain the previously declared intercept-only results; additionally compare raw probabilities and a bounded positive-slope logistic calibrator (slope 0.05–5, intercept -20–20, fixed 0.001 slope penalty, at least 20 events/non-events). Fitted using only Jan–Mar 2026 calibration, never Apr–Jun evaluation labels. Calibration can correct overconfidence, but monotone recalibration alone cannot improve raw ranking apart from clipping/ties. The separate cancellation task compares static, all combined weather/pressure features and the same combined features with training-only sqrt imbalance positive weights capped at 12; identical known-label members, no resampling, unweighted later calibration. Four material fits and three cancellation fits, same source acquisition. Reports raw/intercept/slope metrics, paired day uncertainty, rare-event AP, review workload, explicit missingness and exact model hashes. No automatic selection or release. Source CI pending.
+
+## Completed ten-month seasonal weather experiment
+[50574096702 — PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574096702), [job 156052453011](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574096702/job/156052453011), exact code a41087c4deac0e6bce08145e384c39949634fefa. 48,072 fit, 36,795 calibration, 38,725 Apr–Jun 2026 exposed development, 4,005 material events. Matched 3,827 reviews at 10% daily capacity.
+
+| Candidate | Brier | AUC | AP | ECE | Captures | Fit seconds |
+|---|---:|---:|---:|---:|---:|---:|
+| Constant | .092730 | .500000 | .103422 | .002219 | 397 | — |
+| Static | .091712 | .612076 | .150850 | .014036 | 647 | 5.77 |
+| Latest weather | .089552 | .680287 | .197089 | .017394 | 796 | 6.51 |
+| Weather trends | .090154 | .663476 | .198952 | .023633 | 795 | 6.68 |
+
+Latest weather vs static Brier difference -.002161, descriptive paired 95% interval [-.004479,-.000116]. Trends vs latest +.000602, interval [-.000688,.001542]; no overall improvement established. Latest weather captures 149 more events at same quota but misses 3,209; precision 20.80%, recall 19.88%. Constant is better calibrated by ECE; do not assert universal improvement. No actual receipts or customer readiness.
+
+## New matched historical risk × weather study
+Separate Jan–Mar 2024 reference, capped 285,714 sampled records, same seasonal fit/calibration/development cohort as above. Four CatBoost fits (static, history, latest weather, history+latest weather), fixed reference smoothing and support counts; no target-population labels used for historical features. Compare raw/intercept/slope calibration, matched Brier, AUC, AP, ECE, daily budget, month-level results and paired uncertainty. Latest observations rather than trends chosen for the primary hypothesis based on exposed development; not a pristine test. New source results pending; no live release.

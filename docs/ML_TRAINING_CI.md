@@ -141,3 +141,8 @@ Snapshot 2026-12-20T03:19:17.188Z: 320 visible pilot Actions runs, 40 training/a
 ## Subsequent exact-head attempts (append-only after snapshot)
 - [50574960639 — seasonal weather and schedule pressure](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574960639), [job 156055160792](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574960639/job/156055160792), exact head `71ee19031f9f8996dcb876412af3ebb242d07994`, observed in progress; four material fits intended, no results yet.
 - [50574960654 — exact-head offline tests](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574960654), job 156055160695, PASS; not an ML fit.
+
+## Subsequent observed outcomes and runs
+- [50574096702](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574096702) job 156052453011 PASS: seasonal weather Brier .089552 vs static .091712; trends .090154. See scorecard.
+- [50575244747](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575244747) job 156056047310: material/cancellation calibration and class-weight study in progress, exact SHA `edd0dae0afb9891b518ed15f4824372cd066c1e9`.
+- [50575244756](https://github.com/HKcode22/ReplitTranvr/actions/runs/50575244756) job 156056047121 PASS, offline not training.
