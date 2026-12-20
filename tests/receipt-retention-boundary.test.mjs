@@ -53,7 +53,7 @@ test("F048: continuous loop does not retry a hidden critical PRE failure",async(
 });
 
 test("F048: malformed critical worker evidence fails closed in bounded and continuous mode",async()=>{
- const corrupt=[["unacknowledgedOutcomes","1"],["verifiedWithoutQueueAck",-1],["pendingExactReadback",Number.MAX_SAFE_INTEGER+1],["rosterRejected","0"],["dueCount",-1],["hardOverdue","0"],["executionAdmissionHold","true"],["deadlineEvidenceHold",1],["predeadlineUnproven",null],["deletionStopUnresolved",0]];
+ const corrupt=[["unacknowledgedOutcomes","1"],["verifiedWithoutQueueAck",-1],["pendingExactReadback",Number.MAX_SAFE_INTEGER+1],["rosterRejected","0"],["dueCount",-1],["hardOverdue","0"],["initialHardOverdue","1"],["initialHardOverdue",-1],["executionAdmissionHold","true"],["deadlineEvidenceHold",1],["predeadlineUnproven",null],["deletionStopUnresolved",0]];
  for(const [key,value] of corrupt){
   const receipt={status:"NO_DUE_WORK",[key]:value};
   assert.equal(snapshotWorkerReceipt(receipt).status,"LANE_RESULT_INVALID_NO_REPLAY",key);
@@ -68,5 +68,5 @@ test("F048: malformed critical worker evidence fails closed in bounded and conti
   assert.equal(ongoing.lastResult.status,"LANE_RESULT_INVALID_NO_REPLAY",key);
   assert.equal(continuousCalls,1,key);assert.equal(waits,0,key);
  }
- assert.equal(snapshotWorkerReceipt({status:"NO_DUE_WORK",dueCount:0,unacknowledgedOutcomes:0,executionAdmissionHold:false}).status,"NO_DUE_WORK");
+ assert.equal(snapshotWorkerReceipt({status:"NO_DUE_WORK",dueCount:0,unacknowledgedOutcomes:0,executionAdmissionHold:false,initialHardOverdue:null}).status,"NO_DUE_WORK");
 });

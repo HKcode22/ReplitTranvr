@@ -327,6 +327,10 @@ export function prepareReviewedPhysicalTargetObservation({candidate,mapping,deri
   expires-created<=86400000,"CUSTODY_WINDOW");
  need(Number.isSafeInteger(m.sourceObservationCount)&&m.sourceObservationCount>=1&&m.sourceObservationCount<=64,"OBSERVATION_COUNT");
  const status=assessment.status,observed=status==="MATCHED_ACTUAL_GATE_OUT_CANDIDATE";
+ // A reviewed recovery-grace assertion cannot logically be mature before
+ // the original scheduled gate-out. Do not invent or change the signed
+ // grace length; the independent reviewer still owns that later boundary.
+ need(status!=="CENSORED_GATE_OUT_EVIDENCE_MISSING"||now>=gateClock(p.selectedNativeTUtc),"PREMATURE_CENSORING");
  const expected=observed?"observed":status==="PENDING_GATE_OUT_EVIDENCE"?"not_due":
   ["CENSORED_GATE_OUT_EVIDENCE_MISSING","CANCELLATION_SEPARATE_OUTCOME"].includes(status)?"censored":"missing";
  // The existing strict caller may bind a target-specific packet disposition.

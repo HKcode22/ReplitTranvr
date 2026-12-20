@@ -448,3 +448,17 @@ test("F029/F048: physical gate-out rejects a proxy with a substituted own-key se
  assert.throws(()=>assessPhysicalGateOut({...good,scheduled:nested}),/UV022_GATEOUT_SHAPE/);
  assert.doesNotThrow(()=>assessPhysicalGateOut(good));
 });
+
+test("F029/Amendment E: no-event recovery cannot be censored before scheduled gate-out",()=>{
+ const h=x=>createHash("sha256").update(x).digest("hex");
+ const a=gateFixture("T-6h");
+ const p={...a,frozenSourceOriginalSha256:h("original"),scheduled:{...a.scheduled,evidenceSha256:h("scheduled")},outcome:{...a.outcome,event:"NO_EVENT",actualUtc:null,firstAvailableAtUtc:null,evidenceSha256:null,recoveryGraceElapsed:true}};
+ const derivedPacketSha256=h("derived");
+ const mapping={releaseRowId:"11111111-1111-4111-8111-111111111111",derivedPacketSha256,flightInstanceId:p.flightInstanceId,frozenSourceOriginalSha256:p.frozenSourceOriginalSha256,selectedNativeTUtc:p.selectedNativeTUtc,preIssuedAtUtc:p.preIssuedAtUtc,horizon:p.horizon,mappingCreatedAtUtc:gateIso(gT-600000),mappingExpiresAtUtc:gateIso(gT+3600000),sourceExpiresAtUtc:gateIso(gT+7200000),outcomeExpiresAtUtc:gateIso(gT+7200000),scheduleObservedAtUtc:p.originalSourceAvailableAtUtc,sourceObservationCount:1};
+ const args={candidate:p,mapping,derivedPacketSha256,observedAtUtc:gateIso(gT-1),censoring:"censored"};
+ assert.throws(()=>prepareReviewedPhysicalTargetObservation(args),/PREMATURE_CENSORING/);
+ const pending=prepareReviewedPhysicalTargetObservation({...args,candidate:{...p,outcome:{...p.outcome,recoveryGraceElapsed:false}},censoring:"not_due"});
+ assert.equal(pending.censoring,"not_due");assert.equal(pending.actualGateOutUtc,null);
+ const mature=prepareReviewedPhysicalTargetObservation({...args,observedAtUtc:gateIso(gT+1800000)});
+ assert.equal(mature.censoring,"censored");assert.equal(mature.actualGateOutUtc,null);
+});

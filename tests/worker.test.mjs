@@ -238,7 +238,7 @@ test("F003/F048: uncertain paid SOURCE transport stops later paid groups without
    readDueOriginals:async()=>["uncertain","peer","later"].map(opportunityId=>({opportunityId})),
    runOriginalOnce:async x=>{
     called.push(x.opportunityId);
-    return {status:x.opportunityId==="uncertain"?status:"PROVIDER_NO_CONTENT"};
+    return x.opportunityId==="uncertain"?{status}:{status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,outcomeAcknowledged:true};
    }
   },{limit:3,parallelism:2,signal:signal()});
   assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
@@ -250,7 +250,8 @@ test("F003/F048: uncertain paid SOURCE transport stops later paid groups without
   readDueOriginals:async()=>["no-content","rate-limit","server","later"].map(opportunityId=>({opportunityId})),
   runOriginalOnce:async x=>{
    called.push(x.opportunityId);
-   return {status:x.opportunityId==="no-content"?"PROVIDER_NO_CONTENT":x.opportunityId==="rate-limit"?"PROVIDER_RATE_LIMITED":"PROVIDER_SERVER_ERROR"};
+   const httpStatus=x.opportunityId==="no-content"?204:x.opportunityId==="rate-limit"?429:503;
+   return {status:httpStatus===204?"PROVIDER_NO_CONTENT":httpStatus===429?"PROVIDER_RATE_LIMIT":"PROVIDER_SERVER_ERROR",httpStatus,providerResponseObserved:true,outcomeAcknowledged:true};
   }
  },{limit:4,parallelism:1,signal:signal()});
  assert.equal(known.status,"COLLECTION_TICK_COMPLETE");
@@ -1369,4 +1370,28 @@ test("Amendment E/S024: standalone PRE never leaps past earlier due members to f
  assert.equal(result.status,"PRE_TICK_COMPLETE");assert.equal(result.verified,5);
  assert.deepEqual(started.slice(0,3),["a1","a2","a3"]);
  assert.deepEqual(started.slice(3),["b1","c1"]);
+});
+
+test("F003/F048: named SOURCE provider outcome must match observed HTTP evidence",async()=>{
+ const valid={status:"PROVIDER_NO_CONTENT",providerResponseObserved:true,httpStatus:204,outcomeAcknowledged:true};
+ const malformed=[
+  {status:"PROVIDER_NO_CONTENT"},
+  {...valid,httpStatus:503},
+  {...valid,httpStatus:"204"},
+  {...valid,providerResponseObserved:false},
+  {status:"SOURCE_CALLBACK_COMPLETE",providerResponseObserved:true},
+  {...valid,status:"PROVIDER_AUTH_REJECTION"}
+ ];
+ for(const bad of malformed){
+  const calls=[];
+  const r=await collectionTick({
+   readDueOriginals:async()=>["bad","peer","later"].map(opportunityId=>({opportunityId})),
+   runOriginalOnce:async row=>{calls.push(row.opportunityId);return row.opportunityId==="bad"?bad:valid;}
+  },{limit:3,parallelism:2,signal:signal()});
+  assert.deepEqual(calls,["bad","peer"]);
+  assert.equal(r.status,"PAID_LANE_SOURCE_UNCERTAIN_NO_REPLAY");
+  assert.equal(r.outcomes.SOURCE_HTTP_EVIDENCE_UNVERIFIED_NO_REPLAY,1);
+  assert.equal(r.outcomes.PROVIDER_NO_CONTENT,1);
+  assert.deepEqual(r.non200HttpStatusCounts,{204:1});
+ }
 });

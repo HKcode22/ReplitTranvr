@@ -51,6 +51,9 @@ export function snapshotWorkerReceipt(value){
     if(key!=="unverifiedStages")return invalid();
     continue;
    }
+   // null is the genuine sentinel for no observed deletion attempt.
+   if(key==="initialHardOverdue"&&d.value!==null&&
+    (!Number.isSafeInteger(d.value)||d.value<0))return invalid();
    if(criticalWorkerCounters.has(key)&&(!Number.isSafeInteger(d.value)||d.value<0))return invalid();
    if(criticalWorkerFlags.has(key)&&typeof d.value!=="boolean")return invalid();
    if(["outcomes","unverifiedStages","non200HttpStatusCounts","recoveredNon200HttpStatusCounts"].includes(key)){

@@ -4,6 +4,7 @@
 import {setTimeout as sleep} from "node:timers/promises";
 import {collectOriginalOnce,validSourceOpportunityId} from "./source.mjs";
 import {snapshotWorkerReceipt} from "./receipt.mjs";
+import {classifySource} from "./policy.mjs";
 import {preserveReviewedPreOnce,reconcileReviewedPreOnce} from "./pre.mjs";
 import {settleConditionalPostOnce,reconcileConditionalPostOnce} from "./post.mjs";
 import {hasVerifiedPrimaryBoundedBacklog,hasVerifiedPrimaryIdle} from "./production.mjs";
@@ -273,6 +274,16 @@ export async function collectionTick(port,{limit,parallelism,signal}){
      result.originalVerified===true||result.providerResponseObserved===true||
      result.outcomeAcknowledged===true||result.httpStatus!==undefined))
     return {status:"SOURCE_PREARM_UNVERIFIED_NO_REPLAY"};
+   // A named provider disposition must match an actual HTTP observation;
+   // otherwise the callback could advertise known missingness while losing
+   // the original attempt receipt. Preserve valid already-started peers.
+   const namedProviderOutcome=["PROVIDER_NO_CONTENT","PROVIDER_RATE_LIMIT","PROVIDER_AUTH_REJECTION","PROVIDER_SERVER_ERROR"].includes(result.status);
+   const observedHttp=result.providerResponseObserved===true;
+   const validHttp=Number.isInteger(result.httpStatus)&&result.httpStatus>=100&&result.httpStatus<=599;
+   if((namedProviderOutcome&&(!observedHttp||!validHttp||
+      classifySource({reserved:true,httpStatus:result.httpStatus})!==result.status))||
+      (observedHttp&&!validHttp)||(result.httpStatus!==undefined&&!observedHttp))
+    return {status:"SOURCE_HTTP_EVIDENCE_UNVERIFIED_NO_REPLAY"};
    return result;
   }));
   for(const result of done){
