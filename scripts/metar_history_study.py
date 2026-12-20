@@ -90,6 +90,7 @@ def main():
     from catboost import CatBoostClassifier
     from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
     from review_budget import evaluate_review_budget
+    from priority_calibration import fit_slope,apply_slope,rare_positive_weight
     from collections import Counter
     p=argparse.ArgumentParser();p.add_argument('cohort',type=Path);p.add_argument('out',type=Path);p.add_argument('--variant',choices=['initial','seasonal_trends'],default='initial');p.add_argument('--density-data',type=Path);a=p.parse_args()
     a.out.mkdir()
@@ -108,6 +109,8 @@ def main():
         raise ValueError('Protected or wrong source member')
     if not df.material_60.astype(str).isin(['','0','1']).all():raise ValueError('Invalid material label')
     df['material_60']=pd.to_numeric(df.material_60,errors='coerce')
+    if not df.cancellation.astype(str).isin(['','0','1']).all():raise ValueError('Invalid cancellation label')
+    df['cancellation']=pd.to_numeric(df.cancellation,errors='coerce')
     if not df.localMinute.between(0,1439).all():raise ValueError('Invalid schedule minute')
     indexes={};source=[]
     for month in months:
@@ -163,6 +166,7 @@ def main():
     if pressure_columns:
         candidates.append(('weather_trends_pressure',list(features.columns)))
         report['schedulePressure']={'sourceUniqueSchedulesByMonth':census_counts,'features':pressure_columns,'finalScheduleOnly':True,'asOfQualified':False,'note':'Unique BTS reporting-carrier final published scheduled departures, including canceled services; not actual airport traffic or capacity. Same-day final schedules may be revised after issue time.'}
+    report['calibrationComparison']={}
     for name,cols in candidates:
         model=CatBoostClassifier(iterations=240,depth=6,learning_rate=.06,l2_leaf_reg=8,thread_count=2,random_seed=20261219,verbose=False,allow_writing_files=False)
         fit_start=time.perf_counter()
@@ -171,6 +175,9 @@ def main():
         pcal=model.predict_proba(features.loc[masks['calibration'],cols])[:,1]
         pdev=model.predict_proba(features.loc[ev,cols])[:,1]
         pred,shift=calibrate(pcal,ys['calibration'],pdev);preds[name]=pred
+        slope=fit_slope(pcal,ys['calibration'])
+        slope_pred=apply_slope(pdev,slope)
+        report['calibrationComparison'][name]={'raw':metrics(ye,pdev),'interceptOnly':metrics(ye,pred),'slopeAndIntercept':metrics(ye,slope_pred),'parameters':slope,'pairedSlopeMinusIntercept':paired_day_ci(dates,ye,pred,slope_pred)}
         path=a.out/(name+'.cbm');model.save_model(str(path))
         report['comparison'][name]={'metrics':metrics(ye,pred),'calibrationIntercept':shift,'modelSha256':hashlib.sha256(path.read_bytes()).hexdigest(),'columns':cols,'fitSeconds':fit_seconds}
     report['comparison']['constant']={'metrics':metrics(ye,preds['constant'])}
@@ -184,6 +191,50 @@ def main():
     report['completeWeatherSubset']={'rows':int(subset.sum()),'metrics':{k:metrics(ye[subset],v[subset]) for k,v in preds.items()} if subset.any() else None}
     order=np.lexsort((ids,dates))
     report['dailyReview']=evaluate_review_budget(dates[order],ye[order],{k:v[order] for k,v in preds.items()})
+    # A separate cancellation task, not an imputation from material risk.
+    if pressure_columns:
+        labels=df.cancellation
+        cm={s:df.split.eq(s)&labels.notna() for s in ('train','calibration','comparison')}
+        cy={s:labels[m].to_numpy(dtype=np.int8) for s,m in cm.items()}
+        if any(len(y)<100 or len(np.unique(y))!=2 for y in cy.values()):
+            raise ValueError('Insufficient known cancellation outcomes')
+        ce=cm['comparison'];y=cy['comparison']
+        cd=df.loc[ce,'date'].to_numpy();ci=df.loc[ce,'identity'].to_numpy()
+        cp={'train_constant':np.full(len(y),cy['train'].mean())}
+        cancellation={'knownRows':{s:len(v) for s,v in cy.items()},
+            'positives':{s:int(v.sum()) for s,v in cy.items()},
+            'unknownRows':{s:int(df.split.eq(s).sum()-cm[s].sum()) for s in cm},
+            'trainConstant':metrics(y,cp['train_constant']),
+            'variants':{},'customerReady':False}
+        weight=rare_positive_weight(cy['train'])
+        for name,cols,w in [('static',list(static.columns),1.),
+                            ('combined',list(features.columns),1.),
+                            ('combined_weighted',list(features.columns),weight)]:
+            model=CatBoostClassifier(iterations=240,depth=6,learning_rate=.06,l2_leaf_reg=8,
+                class_weights=[1.,w],thread_count=2,random_seed=20261219,
+                verbose=False,allow_writing_files=False)
+            start=time.perf_counter()
+            model.fit(features.loc[cm['train'],cols],cy['train'],cat_features=list(FIELDS))
+            fit_seconds=time.perf_counter()-start
+            pc=model.predict_proba(features.loc[cm['calibration'],cols])[:,1]
+            raw=model.predict_proba(features.loc[ce,cols])[:,1]
+            offset,shift=calibrate(pc,cy['calibration'],raw)
+            params=fit_slope(pc,cy['calibration'])
+            slope=apply_slope(raw,params)
+            cp[name]=slope
+            path=a.out/('cancellation-'+name+'.cbm');model.save_model(str(path))
+            cancellation['variants'][name]={'raw':metrics(y,raw),'interceptOnly':metrics(y,offset),
+                'slopeAndIntercept':metrics(y,slope),'calibrationIntercept':shift,
+                'calibrationParameters':params,'fitPositiveWeight':w,'fitSeconds':fit_seconds,
+                'columns':cols,'modelSha256':hashlib.sha256(path.read_bytes()).hexdigest(),
+                'pairedSlopeMinusIntercept':paired_day_ci(cd,y,offset,slope)}
+        cancellation['pairedCombinedMinusStatic']=paired_day_ci(cd,y,cp['static'],cp['combined'])
+        cancellation['pairedWeightedMinusCombined']=paired_day_ci(cd,y,cp['combined'],cp['combined_weighted'])
+        co=np.lexsort((ci,cd))
+        cancellation['dailyReview']=evaluate_review_budget(cd[co],y[co],{k:v[co] for k,v in cp.items()})
+        cancellation['dailyReview']['status']='RETROSPECTIVE_CANCELLATION_RANKING_NOT_ADVISOR_UTILITY'
+        cancellation['dailyReview']['outcomeFieldMeaning']='material_outcomes key represents cancellation events in this separate task'
+        report['cancellationStudy']=cancellation
     report['studyElapsedSeconds']=time.perf_counter()-started
     (a.out/'report.json').write_text(json.dumps(report,indent=2)+'\n')
     print('WEATHER_PROXY_STUDY_COMPLETE_NO_PROMOTION',json.dumps(report),flush=True)

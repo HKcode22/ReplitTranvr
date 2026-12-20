@@ -200,6 +200,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I080 | IN_PROGRESS | Add outcome-blind full-source unique scheduled departure density at three airports to existing seasonal weather experiment; compare matched trend control, no actual congestion or as-of claim. Grouped training CI index added. | T075 C005 |
 
+| I081 | IN_PROGRESS | Compare bounded slope/intercept calibration to raw and intercept-only probabilities for material; separate matched cancellation static/combined/weighted fits on existing seasonal cohort. No development-label fit or release. | T076 C003 C005 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -323,6 +325,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T074 | IN_PROGRESS | Test trend window cutoff, missing gust and ambiguous latest; run actual seasonal static/latest/trends CatBoost and paired review metrics. | I079 C005 |
 
 | T075 | IN_PROGRESS | Source SHA, deduplication, schedule-only counts, missing member refusal and matched pressure ablation; source CI pending. | I080 C005 |
+
+| T076 | IN_PROGRESS | Verify calibrator strict inputs, minimum class support, monotonicity, overconfidence correction, bounded fit-only weights and actual seasonal material/cancellation comparison. | I081 C003 |
 
 ## Tier C
 

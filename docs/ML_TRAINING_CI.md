@@ -137,3 +137,7 @@ Snapshot 2026-12-20T03:19:17.188Z: 320 visible pilot Actions runs, 40 training/a
 | [50433523095](https://github.com/HKcode22/ReplitTranvr/actions/runs/50433523095) | Pilot — bounded archive weather coverage | failure |
 | [50301369309](https://github.com/HKcode22/ReplitTranvr/actions/runs/50301369309) | Pilot — bounded archive weather coverage | success |
 | [50301013545](https://github.com/HKcode22/ReplitTranvr/actions/runs/50301013545) | Pilot — bounded archive weather coverage | failure |
+
+## Subsequent exact-head attempts (append-only after snapshot)
+- [50574960639 — seasonal weather and schedule pressure](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574960639), [job 156055160792](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574960639/job/156055160792), exact head `71ee19031f9f8996dcb876412af3ebb242d07994`, observed in progress; four material fits intended, no results yet.
+- [50574960654 — exact-head offline tests](https://github.com/HKcode22/ReplitTranvr/actions/runs/50574960654), job 156055160695, PASS; not an ML fit.
