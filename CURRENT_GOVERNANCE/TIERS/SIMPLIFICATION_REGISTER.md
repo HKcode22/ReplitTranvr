@@ -1352,3 +1352,7 @@ S044: reuse the existing protected runtime hold disposition and GitHub success c
 
 ### December 19 Pacific — I419/T416 independent PREPARE after a scoped roster-read exception
 S019/S044: reuse the existing day-local read disposition and four-read enrollment bound; no additional scheduler, retry of a mutation, reader, role, or authorization.
+
+
+### December 19 Pacific — I419/T416 compatibility correction
+Keep one shared reader implementation and a single internal purpose-specific switch set only by the bounded enrollment owner. No new policy, worker, API, or replay mechanism.

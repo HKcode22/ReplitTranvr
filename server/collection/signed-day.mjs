@@ -583,7 +583,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
   return makeLaterPreInput(rest,calendar===undefined?null:compileLaterCalendar(calendar,rest.trust));
  }
  function makeLaterPreInput(config,calendar,readRoster=readProductionSignedLaterPreRoster,successStatus="SIGNED_LATER_PRE_ROSTER_VERIFIED_NO_GO"){
-  const {pool,maxActiveDays=31,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
+  const {pool,maxActiveDays=31,isolateEnrollmentReadFailure=false,...plain}=config,stable=structuredClone(plain),automatic=calendar!==null;
   need(int(maxActiveDays,1,31),"LATER_ACTIVE_DAY_BOUND");
   need(!automatic||(stable.runDayIndex===undefined&&stable.shardIndex===undefined&&["ENROLLMENT","PRE_EXECUTION"].includes(stable.selectionPurpose)),"CALENDAR_INPUT_SCOPE");
   let allowed=new Map(),running=false,previousDay,lastSelection=null;const previousShards=new Map(),memberCursors=new Map();
@@ -613,11 +613,11 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
       };
       try{r=await readRoster({pool,...stable,runDayIndex:day,afterShardIndex:previousShards.get(day),[selectedShardHint]:onSelectedShard});}
       catch(error){
-       // A failed restricted read is local to the already selected day.
-       // Both PRE and bounded PREPARE need that exact read-only disposition
-       // to continue other independently eligible days. A clock/checkout
-       // failure before day selection still has no page and holds the wake.
-       if(!signal.aborted){
+       // PRE and the bounded multi-day PREPARE owner can preserve a
+       // selected-day hold and continue independent work. The original
+       // single-page enrollment reader retains its retry-before-rotation
+       // contract. A shared clock failure before selection stays unscoped.
+       if(!signal.aborted&&(stable.selectionPurpose==="PRE_EXECUTION"||isolateEnrollmentReadFailure)){
         previousDay=day;
         // A selected shard whose packet hydration failed must yield to
         // independently eligible shards on this same day. This is only a
@@ -678,7 +678,7 @@ async function readT24WithCompiledPolicy({pool,trust,runDayIndex,scope,selection
  }
  function makeEnrollmentInput({scope,...rest},compiled){
   const stableScope=structuredClone(scope);
-  const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2},compiled);
+  const reader=makeLaterPreInput({...rest,scope:stableScope,selectionPurpose:"ENROLLMENT",maxActiveDays:2,isolateEnrollmentReadFailure:true},compiled);
   let allowed=new Map(),running=false,last=null;
   return Object.freeze({
    async readReviewedEntries({limit,signal}){

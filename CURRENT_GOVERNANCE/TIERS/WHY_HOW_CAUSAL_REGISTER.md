@@ -1489,3 +1489,7 @@ W218/H218 (F003/F048): adapter returned an explicit no-replay hold while origina
 
 ### December 19 Pacific — I419/T416 independent PREPARE after a scoped roster-read exception
 W219/H219 (F026/F048): a selected day transport exception left enrollment's `selectionSummary()` null, triggering the unobserved-page break. Report the already selected day and explicitly nullable shard just as PRE does, preserve unavailable-day accounting and let the existing exhausted-day selector inspect an independent day.
+
+
+### December 19 Pacific — I419/T416 compatibility correction
+W219/H219 follow-through: the first fix generalized day-local rotation to the exported single-page enrollment reader, which retains a deliberate retry-before-rotation contract. Narrow the option to the multi-day owner and leave the original PRE behavior unchanged.

@@ -15,3 +15,7 @@ Files: `server/collection/signed-day.mjs`, `tests/signed-day.test.mjs`, four can
 ## Verification
 
 Predecessor [I418 CI #50581992021](https://github.com/HKcode22/ReplitTranvr/actions/runs/50581992021) was running during implementation. No local full-suite execution is available in this editing session. Successor exact-head CI must verify this repair. Do not cancel the preceding required run or claim its result as successor evidence.
+
+## Exact-head CI failure and compatibility correction
+
+[Run 50582296820](https://github.com/HKcode22/ReplitTranvr/actions/runs/50582296820), regression job 156077919285: 957 passed, 1 failed, 5 skipped. The new bounded PREPARE test passed; the existing single-page retry-before-rotation regression failed because the initial implementation changed both reader contracts. Keep that existing test unchanged, and scope isolation to the internal bounded multi-day owner. PRE execution retains its prior independent rotation behavior. No changed scientific policy or live action. Full corrected CI required; the previous batch is not cancelled.
