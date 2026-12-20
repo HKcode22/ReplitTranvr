@@ -189,6 +189,16 @@ jobs:
               reviews:x.reviewedPerCandidate,model:x.model.eventsCaptured,
               trainOnlyRate:x.trainOnlySmoothedRate.eventsCaptured,
               unused:x.unusedCapacityFromSupportAbstentions}))}));
+            console.log("REAL_BTS_FROZEN_CALIBRATION_PAIRED_DATE_UNCERTAINTY "+JSON.stringify(
+             Object.fromEntries(Object.entries(r.targets).map(([head,v])=>[head,{
+              alpha:v.frozenCalibrationShrinkage.selectedAlpha,
+              rows:v.shrinkageDevelopment.rows,
+              frozenBrier:v.shrinkageDevelopment.frozenShrinkage.brier,
+              originalBrier:v.shrinkageDevelopment.originalCalibratedModel.brier,
+              trainConstantBrier:v.shrinkageDevelopment.trainOnlyConstant.brier,
+              shrinkageMinusOriginal:v.shrinkageDevelopment.pairedShrinkageMinusOriginal,
+              shrinkageMinusConstant:v.shrinkageDevelopment.pairedShrinkageMinusTrainConstant
+             }]))));
             console.log("REAL_BTS_FAMILY_RESEARCH_TRAINED_NO_LIVE_PROMOTION");
           '
       - name: Verify executable fitted research model scoring with synthetic anonymous schedule
