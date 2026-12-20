@@ -9,6 +9,8 @@ on:
       - 'scripts/test_probe_iem_taf_archive.py'
       - 'server/ml/issued-weather-asof.mjs'
       - 'tests/issued-weather-asof.test.mjs'
+      - 'scripts/iem_taf_asof_candidates.py'
+      - 'scripts/test_iem_taf_asof_candidates.py'
 permissions:
   contents: read
 jobs:
@@ -28,8 +30,20 @@ jobs:
         run: |
           node --test tests/issued-weather-asof.test.mjs
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_probe_iem_taf_archive.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_iem_taf_asof_candidates.py -v
       - name: Read back three-airport two-day actual historical TAF source
         run: python scripts/probe_iem_taf_archive.py --out public-taf-probe
+      - name: Audit actual archived issued TAF segment reachability on 3-station×3-fictional-time×4-horizon grid
+        run: |
+          python scripts/iem_taf_asof_candidates.py --source public-taf-probe/source.csv --out public-taf-probe/tminus-candidates.json
+          python - <<'PY'
+          import json
+          r=json.load(open('public-taf-probe/tminus-candidates.json'))
+          assert r['scenarios']==36 and len(r['horizonsMinutes'])==4
+          assert not r['modelTrained'] and not r['customerReady'] and not r['asOfHorizonQualified']
+          assert all(sum(x.values())==9 for x in r['scenarioStatusByHorizon'].values())
+          print('REAL_TAF_TIME_PROXY_SOURCE_CENSUS_PASS_NO_LIVE_FORECAST')
+          PY
       - name: Publish public original-body and schema proof
         uses: actions/upload-artifact@v4
         with:

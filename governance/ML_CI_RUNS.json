@@ -654,6 +654,46 @@
       "how": "Exact initiating commit workflow conclusion and failed test logs inspected",
       "why": "Correct date parse before acquiring or qualifying archive source, no model release",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632309965,
+      "sha": "8c2a454a8d1f78165ff47fbce312facf066d1943",
+      "conclusion": "success",
+      "stage": "taf_source_original_success",
+      "what": "Real 3-station archived TAF original SHA/source availability passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632310037,
+      "sha": "8c2a454a8d1f78165ff47fbce312facf066d1943",
+      "conclusion": "success",
+      "stage": "taf_date_repair_offline_success",
+      "what": "UTC date repair offline regressions passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50632309963,
+      "sha": "8c2a454a8d1f78165ff47fbce312facf066d1943",
+      "conclusion": "success",
+      "stage": "taf_date_repair_evidence_success",
+      "what": "UTC repair canonical evidence passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50630594260,
+      "sha": "310d6637b00a5215e8dfb7742173c66628bfbec4",
+      "conclusion": "success",
+      "stage": "four_horizon_actual_weather_success",
+      "what": "Four-horizon same-source real historical weather CatBoost training passed",
+      "how": "Exact GitHub Actions job conclusion and real source logs read back",
+      "why": "Scientific source and preflight evidence, no licensed as-of model or customer validation",
+      "report": "governance/CHECKPOINTS.md"
     }
   ]
 }
