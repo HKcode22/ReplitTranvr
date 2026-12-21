@@ -73,3 +73,8 @@ Optional settings: `LIVE_WATCHLIST` (schedule-only watch file), `LIVE_CYCLE_MINU
 ## Files
 
 `server/live/` (feed, sources, inputs, scoring, alerts, grading, advisor page), `server/advisor-server.mjs`, `scripts/live-feed.mjs`, `tests/live-feed.test.mjs`, `examples/live-watchlist-synthetic.json`. Data stays in `pilot-private/live` (git-ignored) or Replit Object Storage: public flight facts and scores only, no traveler names, PNRs, ticket numbers or contact details.
+
+
+## December 21, 2026 — policy audit, not new paid activation
+
+Original advisor ACT/WATCH probability numbers are unvalidated, manually selected **research queue bands**, not an empirical TravelPlex recommendation algorithm. [Beginner-readable evaluation guide and offline script](PILOT_ADVISOR_THRESHOLD_AUDIT.md) separates three trained outcome heads from manual intervention tiers; incomplete or NaN probability outputs now surface **UNSCORED**, not silently NORMAL. This change leaves all thresholds, source rights, safety controls and send/paid authorization flags unchanged. Independent labeled future validation and permitted source qualification remain open.

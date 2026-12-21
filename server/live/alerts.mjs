@@ -14,7 +14,9 @@ export const THRESHOLDS = {
 const PRECISION_AT_0_6 = { 2: 0.84, 6: 0.70, 24: 0.65 };
 
 export function levelOf(s, th = THRESHOLDS) {
-  if (!s || s.abstain) return 'unscored';
+  // A missing, NaN or invalid trained probability must never masquerade as ordinary low risk.
+  if (!s || s.abstain || ['dot', 'material', 'cancel'].some(k =>
+    typeof s[k] !== 'number' || !Number.isFinite(s[k]) || s[k] < 0 || s[k] > 1)) return 'unscored';
   const hit = t => s.material >= t.material || s.cancel >= t.cancel || s.dot >= t.dot;
   return hit(th.act) ? 'act' : hit(th.watch) ? 'watch' : 'normal';
 }
@@ -70,7 +72,9 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
   const pct = p => p >= 0.995 ? 'over 99%' : p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`;
   const H = score?.horizonHours;
   const headline = level === 'unscored'
-    ? 'Not scored: this route, airport or airline was too rare in the training data. Check the flight by hand.'
+    ? (score?.abstain
+      ? 'Not scored: this route, airport or airline was too rare in the training data. Check the flight by hand.'
+      : 'Not scored: one or more model probabilities were missing or invalid. Check the flight by hand.')
     : `${pct(score.dot)} chance of 15+ minutes late, cancelled or diverted; ${pct(score.material)} of cancelled or 60+ minutes late; ${pct(score.cancel)} of cancelled.`;
   const cause = input ? suggestedCause(input) : 'unknown';
   return {

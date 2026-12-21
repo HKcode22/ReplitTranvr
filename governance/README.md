@@ -1,6 +1,6 @@
-## Pilot Phase 5B and model/feature transparency — read first
+## Pilot 5B and model/feature transparency — read first
 
-The owner directs **data improvement, teamwork and simplification over arbitrary strictness**. [PILOT-ONLY Phase 5B](PHASE_5B_PILOT.md) applies the previous general simplicity principle without importing UV022 authority, workflows or signoffs. The new [beginner-friendly team scoring/data/feature map](../docs/PILOT_TEAM_SCORING_FEATURES_AND_PEER_CHANGES.md) explains exact model versus hand-picked alert thresholds, peer PR #1102 v3 and open rules/mailbox PRs. [Original compressed v2/v3 saved feature atlas](../scripts/report-combined-feature-atlas.mjs) and [CI report generator](../.github/workflows/pilot-feature-atlas.yml) enumerate actual input columns (not source receipt/feature population fit claims).
+The owner directs **data improvement, teamwork and simplification over arbitrary strictness**. [PILOT-ONLY 5B](5B.md) applies the previous general simplicity principle without importing UV022 authority, workflows or signoffs. The new [beginner-friendly team scoring/data/feature map](../docs/PILOT_TEAM_SCORING_FEATURES_AND_PEER_CHANGES.md) explains exact model versus hand-picked alert thresholds, peer PR #1102 v3 and open rules/mailbox PRs. [Original compressed v2/v3 saved feature atlas](../scripts/report-combined-feature-atlas.mjs) and [CI report generator](../.github/workflows/pilot-feature-atlas.yml) enumerate actual input columns (not source receipt/feature population fit claims).
 
 ## PILOT PROGRESS — START HERE
 
@@ -109,3 +109,8 @@ New [weather source feasibility](WEATHER_SOURCE_FEASIBILITY.md) defines the boun
 
 ## Original ML model runs, exact CI and failed-job diagnosis
 Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data experiment, Jan–Mar six-head training, source cleaning/feature ablation, six trained CatBoost artifacts, May–June frozen evaluation, model integrity, and all failed engineering runs with fixes. [CHECKPOINTS.md](CHECKPOINTS.md) has a prominent clickable CI-first table; [ML_CI_RUNS.json](ML_CI_RUNS.json) is the machine-checkable exact SHA/status registry. Run `npm run evidence:check`; CI rechecks IDs/conclusions through GitHub API rather than trusting documentation. Completed training is not a qualified customer T−6 model.
+
+
+## Pilot 5B — current advisor policy evidence
+
+[Plain-language advisor risk thresholds and their offline evaluation](../docs/PILOT_ADVISOR_THRESHOLD_AUDIT.md) distinguishes learned LightGBM probabilities from hand-picked ACT/WATCH bands. Current values remain unvalidated for TravelPlex; offline validation script and aggregate-only tests do **not** activate paid data, customer booking or email. [Full original seven-day source run #50761869787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761869787) **PASSED**, confirming 14,764 original research flight rows ×4=59,056 local-only 26-column source-feature vectors, **not labeled model training or accurate live prediction**.

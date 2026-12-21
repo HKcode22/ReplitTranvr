@@ -308,7 +308,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I142 | VERIFIED | Original 18 saved v2/v3 model metadata heads actually SHA-audited, all 163 distinct feature names with plain English saved in docs/PILOT_ALL_163_SAVED_FEATURES.md, downloadable complete by-head Markdown/JSON CI artifact 17420072389; pilot Phase 5B and teammate score layers documented. Exact CI 50761198156 PASS, not trained-data rows, fitted challenger or customer forecast. | F011 T137 |
 
-| I143 | IN_PROGRESS | Full 7-day actual 14,764-source-row BTS×FAA×IEM 26-column numeric matrices now optionally materialize locally across four horizon proxies (59,056 source vectors), with private-only SHA/count; original final schedule and source issued clocks still research-only, exact real CI pending. | F007 T138 |
+| I143 | VERIFIED | Full original seven-day 14,764 BTS source rows x4 horizons = 59,056 private-only FAA/IEM 26-column proxy source feature vectors verified in genuine source job [50761869787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761869787), original SHA, runner-only vectors and aggregate-only artifact 17421092673. NOT labeled ML training, original receiver clocks or customer prediction. | F007 T138 |
+
+| I144 | IN_PROGRESS | Inspectable, source-free advisor ACT/WATCH/UNSCORED policy audit for three separately defined outcomes and per-horizon known/unknown confusion tradeoffs; missing/NaN trained score cannot silently label NORMAL. Synthetic regression provided; exact new-head CI pending. Hand-chosen thresholds not tuned/promoted and real validation outcomes not provided. Pilot-only [5B](../5B.md). | F003 F010 T139 C007 |
 
 ## Tier T
 
@@ -535,7 +537,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T137 | VERIFIED | Exact 44249f59 GitHub source-only feature atlas CI 50761198156 PASS 3/3: 18 real metadata heads, 163 distinct named columns, v3 +15 predecessor columns at 2/6h, T24 metadata equality, downloadable aggregate Markdown/JSON artifact #17420072389 with no source flight rows. | I142 F011 |
 
-| T138 | IN_PROGRESS | Synthetic 105×4 matrix materialization and original SHA/outcome privacy tests added; full 14,764×4 true multi-source matrix execution/aggregate SHA with raw flight file not uploaded requires new exact-head GitHub source CI. | I143 F007 |
+| T138 | VERIFIED | Original complete seven-day 59,056 local-only horizon source vector execution and original source/26-feature aggregate privacy assertions PASSED on exact SHA 1d7e0067 GitHub CI [50761869787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761869787), job 156642991951, together with offline CI 50761869714. Does NOT prove independent flight count, trained model, genuine before-cutoff received sources or customer readiness. | I143 F007 |
+
+| T139 | IN_PROGRESS | Pure offline advisor policy diagnostic synthetic tests: fixed hand-selected thresholds, 2/6/24 horizon grouping, unknown outcomes, no double-counted flight IDs, score-invalid UNSCORED, aggregate-only counts and no commercial promotion. Exact new-head CI pending; independent real labeled TravelPlex cohort not established. | I144 F003 |
 
 ## Tier C
 

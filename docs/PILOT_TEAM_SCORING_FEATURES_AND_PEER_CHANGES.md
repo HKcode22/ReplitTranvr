@@ -1,5 +1,5 @@
 # What Travnr scores, what the features mean, and what the team actually built
-**Beginner-accessible joint-team engineering report · December 21, 2026.** This is a readable audit of existing code and December 20–21 commits, **not** a claim that any 2026 training data were recovered or that the model is production-ready. Scope is `pilot` only; see [pilot Phase 5B simplification](../governance/PHASE_5B_PILOT.md) and [scientific standard](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md).
+**Beginner-accessible joint-team engineering report · December 21, 2026.** This is a readable audit of existing code and December 20–21 commits, **not** a claim that any 2026 training data were recovered or that the model is production-ready. Scope is `pilot` only; see [Pilot 5B simplification](../governance/5B.md) and [scientific standard](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md).
 
 **NEW PERMANENT ORIGINAL FEATURE DICTIONARY:** [Read all 163 exact saved model feature names with plain-English categories](PILOT_ALL_163_SAVED_FEATURES.md); [download full by-head atlas](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761198156/artifacts/17420072389) generated from authentic 18 original metadata files, 3/3 CI tests green. This is distinct from the newer 26 FAA/TAF research proxy features.
 
@@ -72,3 +72,8 @@ The separate **seven-day April 2026 source experiment** is valuable because it r
 5. **Recover the peer's original fit evidence once:** only from the actual `/home/user/work` environment if it survives. `data/raw_all.parquet`, `feat/`, `out/prod_v2/c*/result.json` and v3 fit logs may be there, but GitHub's absence does **not** prove Claude deleted them. See [owner recovery guide](OWNER_PEER_WORKSPACE_RECOVERY.md).
 
 **Current transparency contract:** Each completed experiment must say the genuine source population, what was filtered, exact train/validation/calibration/test rows when known, every feature group and missingness, original/fitted model weight hash, code SHA, CI link, measured before/after metrics, and anything not independently proven. Do not invent those fields.
+
+
+## Advisor-action rules — do not confuse with ML learning
+
+[Read the complete beginner advisor-threshold example and measured-evaluation design](PILOT_ADVISOR_THRESHOLD_AUDIT.md). The three LightGBM probability heads are trained estimates for different outcomes; the ACT/WATCH/UNSCORED bands are **hand-picked** rules over them. Source-time research checks examine claimed evidence cutoffs rather than compute disruption risk. We did not 'improve accuracy' by modifying the hand-picked thresholds: the new offline audit makes their tradeoffs testable on future separately labeled data; incomplete/nonfinite model results are now shown as UNSCORED rather than normal.
