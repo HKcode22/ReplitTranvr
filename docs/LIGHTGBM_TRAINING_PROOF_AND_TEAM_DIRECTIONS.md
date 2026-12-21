@@ -76,3 +76,8 @@ Keep combined LightGBM v2 as a *leading historical DOT candidate*. Demand **same
 
 
 **CI repair disclosure:** [offline exact-head 50698966805](https://github.com/HKcode22/ReplitTranvr/actions/runs/50698966805) failed only strict checkpoint formatting AFTER 294 Node tests passed; specifically the earlier two new checkpoints used a noncanonical progress header and missing required canonical section/state syntax. The two historical files were corrected **only in heading/CI metadata**, preserving their recorded factual work and predecessor SHAs. No verifier bypass; a further canonical checkpoint records the repair. The new exact-head offline test result is pending.
+
+
+## Fail-closed original source-clock-gated combined-v2 research integration
+
+The existing nine real frozen LightGBM v2 heads are callable using [source-clock research score gate](../scripts/research-score-combined-asof.mjs) without changing the team's weights/scorer. An original schedule must carry an eligible **self-declared research** source original SHA and observed/published/received/durable clock envelope; missing or late dynamic FAA/NWS/TAF/tail/recent carrier/airport features are masked to missing before frozen scoring. Reject malformed timestamps, nonresearch rights and PII. No genuine T90 trained model is invented. [Source-free proof tests](../tests/research-score-combined-asof.test.mjs) exercise actual frozen model weights on synthetic receipt envelopes. **Self-declared proof is NOT independently verified original-source custody**; outputs always say no customer/operational readiness. No new accuracy claim until matched real source research. Exact-head CI pending.
