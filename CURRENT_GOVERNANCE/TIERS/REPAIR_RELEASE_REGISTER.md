@@ -1558,3 +1558,6 @@ I444/T441 S058 refinement: branch PRE reuses original scoped standalone-later wa
 
 
 S058 I444/T441 adjusted independent T6: disabled optional standalone key ignores stale unused digest, enabled=1 still demands valid reviewed pin. This avoids a new global optional-peer gate without changing signed cutoff and Packet B field proof.
+
+
+S055 I440/T437 follow-up: nonpaid separately reviewed PREPARE can run with paid Phase6 off if original specific policy commitment exists; paid collection remains STOP and separate. Remove false unconditional paid-arm requirement and run code/approval JS check after npm ci, before DB. T437 negative/positive tests, no new TIERS class/approval. [Checkpoint](../../checkpoints/2026-12-21_S055_I440_T437_NATIVE_BRANCH_PREPARE_OWNER.md).
