@@ -1,1 +1,1 @@
-I430/T427 final accurate GH branch workflow STOP DEFAULT metadata distinguishing four no-provider diagnostic jobs vs exact approved single paid SOURCE candidate; I428/429 live source independent signed child, exact code d925c059d0567bba12355bfd9ea34b5992114e9d
+S046/I431/T428 Dec20 23:15PST: native restricted retention reader with approved existing endpoint pin; no duplicate SHA-specific role JSON plan in read-only job; Packet A/B not paid SOURCE gate; tests, authentic PG16, complete main CI 27274957aa926c0ccdc651c9afb9c347c1f8b4bf
