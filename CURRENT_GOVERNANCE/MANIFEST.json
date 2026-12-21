@@ -192,7 +192,7 @@
     },
     {
       "path": "PHASE_5B.md",
-      "blobSha1": "4cb917cc603b62e1d813120e9db9e5e6f88ad877",
+      "blobSha1": "a7dc568dc8cec2942e014439e2918fb4c169871a",
       "source": "data-collection/CURRENT_GOVERNANCE/PHASE_5B.md",
       "role": "CORE",
       "linkAdjustedFrom": "HISTORY/ORIGINAL_SOURCE_PHASE_5B.md",
@@ -337,7 +337,7 @@
     },
     {
       "path": "TIERS/REPAIR_RELEASE_REGISTER.md",
-      "blobSha1": "0f2d38110315bfd412483adda2b7ab345dc793f5",
+      "blobSha1": "5b83223cd7f7aefed0569e6e4cf19e2e4b103272",
       "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -346,7 +346,7 @@
     },
     {
       "path": "TIERS/SIMPLIFICATION_REGISTER.md",
-      "blobSha1": "209da39f65807fdefcc149e9b9049a2bda34ea71",
+      "blobSha1": "d66a38dfc0c2bff6b174e56c20f8b4dea7bb7669",
       "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -952,6 +952,12 @@
       "sourceCommit": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
       "role": "MAIN_SOURCE_REFERENCE",
       "note": "Historical authorization index, not fresh authority; exact main Git blob, no new authorization"
+    },
+    {
+      "path": "REFERENCE/S046_OWNER_COLLECTION_SIMPLIFICATION.md",
+      "blobSha1": "014770d61b55addd086744704d266cbc28075417",
+      "source": "2026-12-20 owner prospective Phase5B S046 correction",
+      "role": "OWNER_DIRECTION"
     }
   ]
 }
