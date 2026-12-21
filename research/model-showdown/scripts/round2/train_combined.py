@@ -133,8 +133,13 @@ def main():
     a = ap.parse_args(); os.makedirs(a.out, exist_ok=True); params = json.loads(a.params); t0 = time.time()
     need = set(months(a.train) + months(a.eval) + (months(a.calib) if a.calib else []))
     parts = []
+    lo = pd.Timestamp(min(need) + "-01"); hi = pd.Timestamp(max(need) + "-01") + pd.offsets.MonthBegin(1)
+    rng_f = [("flight_date", ">=", lo), ("flight_date", "<", hi)]   # read only the needed months from disk
     for f in a.feat.split(","):
-        x = pd.read_parquet(f); x = x[x.flight_date.dt.strftime("%Y-%m").isin(need).to_numpy()].reset_index(drop=True); parts.append(x)
+        x = pd.read_parquet(f, filters=rng_f); x = x[x.flight_date.dt.strftime("%Y-%m").isin(need).to_numpy()].reset_index(drop=True)
+        x = x.drop(columns=[c for c in ["crs_dep_time", "cancelled", "distance", "elapsed", "tzdiff", "asof", "leg", "has_prev", "turn_buffer",
+                                         "leg_bucket", "chain_lag", "chain_lag_bucket", "wxo_rc", "wxd_rc", "r_carrier_net_today"] if c in x.columns and a.features != "research"])
+        if len(x): parts.append(x)
     if len(parts) > 1:
         for c in set().union(*[set(x.columns) for x in parts]):
             for x in parts:
@@ -149,20 +154,30 @@ def main():
         df = parts[0]; del parts
     KEY = ["flight_date", "carrier", "flight_num", "origin", "dest", "dep_min"]
     for f in [x for x in os.environ.get("EXTRA", "").split(",") if x]:
-        z = pd.read_parquet(f); z = z[z.flight_date.dt.strftime("%Y-%m").isin(need).to_numpy()]
+        import pyarrow.parquet as _pq
+        allc = _pq.ParquetFile(f).schema_arrow.names
+        z = pd.read_parquet(f, filters=rng_f, columns=KEY); zm = z.flight_date.dt.strftime("%Y-%m").isin(need).to_numpy(); z = z[zm]
         sel = [x for x in os.environ.get("ZSEL", "").split(",") if x]
         zd = [x for x in os.environ.get("ZDROP", "").split(",") if x]
-        zc = [c for c in z.columns if c.startswith("z_") and (not sel or any(c.startswith(p) for p in sel)) and not any(c.startswith(p) for p in zd)]
+        zc = [c for c in allc if c.startswith("z_") and (not sel or any(c.startswith(p) for p in sel)) and not any(c.startswith(p) for p in zd)]
         def hkey(x):
             k = pd.DataFrame({"a": x["flight_date"].values.astype("datetime64[ns]").astype(np.int64), "b": x["carrier"].astype(str).values,
                               "c": x["flight_num"].astype(np.int64).values, "d": x["origin"].astype(str).values,
                               "e": x["dest"].astype(str).values, "f": x["dep_min"].astype(np.int64).values})
             return pd.util.hash_pandas_object(k, index=False).to_numpy()
         pos = pd.Index(hkey(z)).get_indexer(hkey(df)); hit = pos >= 0; pp = np.where(hit, pos, 0)
-        for c in zc:
-            v = z[c].to_numpy(np.float32)[pp]; v[~hit] = np.nan; df[c] = v
+        for c in zc:   # one column at a time, as float32, to keep peak memory down (same values as before)
+            col = pd.read_parquet(f, filters=rng_f, columns=[c])[c].to_numpy(np.float32)[zm]
+            v = col[pp]; v[~hit] = np.nan; df[c] = v; del col
         print("extra", f, len(zc), "cols, matched %.4f" % hit.mean(), flush=True); del z
+    if os.environ.get("LOWMEM", "1") == "1":   # float64 -> float32 (matrix() casts to float32 anyway); halves the frame
+        for c in df.columns:
+            if df[c].dtype == np.float64: df[c] = df[c].astype(np.float32)
+        for c in df.columns:   # repeated strings -> category codes (values unchanged)
+            if df[c].dtype == object: df[c] = df[c].astype("category")
+        import gc; gc.collect()
     ym = df.flight_date.dt.strftime("%Y-%m")
+    if os.environ.get("LOWMEM", "1") == "1": ym = ym.astype("category")
     add_schedule_features(df)
     tr_m, ev_m = months(a.train), months(a.eval); ca_m = months(a.calib) if a.calib else []
     assert not (set(ev_m) & set(tr_m + ca_m)), "eval overlaps training"
