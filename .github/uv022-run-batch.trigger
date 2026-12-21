@@ -1,1 +1,1 @@
-S048/I433/T430 owner one-command relay retention backup cutover script and branch CI regression; exact code-parent 8ad33afd17494e992cd6e6ec3753bad1429277b9; no deployed/paid operation
+S049/I434/T431: actual relay PR 46 head ad1235958a53c1c54018badddafb3e0386c25734 and four exact green new CI, full mocked gh merge+pin rollback recovery, owner single command, parent 439de93bc91916c83347230b0834867ab5d3e39c
