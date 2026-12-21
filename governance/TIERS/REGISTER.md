@@ -35,6 +35,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | F020 | IN_PROGRESS | Archived teammate v3 predecessor fields can be individually plausible yet internally contradictory. Research-only arithmetic/status guard added; exact-head CI and real aircraft assignment remain open. | I140 T135 |
 
+| F021 | IN_PROGRESS | Original IEM TAF temporary/probability overlays with missing end times previously vanished from prevailing-only selection. Fail-closed source treatment implemented; exact-head tests and full-week impact pending. | I141 T136 |
+
 ## Tier W
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -302,6 +304,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I140 | IN_PROGRESS | Tightened v3 research scoring to abstain on incompatible inbound delayed/waiting states and inaccurate derived late-minus-turn; optional separately sourced FAA/NWS predecessor peers now mask if missing. No model fit or commercial release. | F020 T135 |
 
+| I141 | IN_PROGRESS | Historical TAF selector now treats unbounded begun TEMPO/PROB overlay as unknown instead of a valid prevailing forecast, preserving original indexed/linear parity; source-only, no customer issuance claim. | F021 T136 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -522,6 +526,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T134 | VERIFIED | **Source-free actual new v3 nine-model audit/grade and research scorer protection:** inspect/checksum all 9 real original LightGBM v3 heads, 40 genuine original parity input rows/head, source-group attribution FAA/NWS vs operating-tail predecessor, strict v3 T24 original v2 gzip meta/weight/scores parity, mask only `z_in_*` to measure score sensitivity **not outcome accuracy**, check archived April/June DOT top10/Brier daily confidence claims only, record June equal 2M cap versus April 3M as cap not measured fit counts. Negative tests reject unproven/future original operating tail, missing critical inbound timing, internally contradictory departed+overdue, T90 surrogate; v2 legacy gating remains. Source evidence CI configured, result PENDING; no customer readiness. Exact first run [50751541438](https://github.com/HKcode22/ReplitTranvr/actions/runs/50751541438) FAILED 26/29 PASS with 3 duplicate failures from one new audit incorrectly expecting eight pair grade groups **per month**; original grade has four per month (eight across Apr+Jun). Source-safe proof/abstention tests and genuine original v3 archived Python/Node parity PASS; corrected code to four per month, **new successor CI PENDING**. Keep authentic source clocks and no customer claims; no CI gate bypass. **Actual CI #50751760546 SUCCESS** 29/29 tests, after earlier #50751541438 failed 26/29 due new audit's four-vs-eight per-month sealed DOT cohort counting error; fixed with no safety/source gate bypass. Artifact 17416986839 genuine saved nine model weights, T24 model exact v2, source-group 5 aircraft/6 FAA/4 NWS, two horizons' 40 archived rows feature masking sensitivity only, archived April/June original DOT outcome reports not independently rerun. Source-clock original operating tail/timely FAA/NWS, rights, customer acceptance remain OPEN. | I139 T133 S006 C003 |
 
 | T135 | IN_PROGRESS | New positive/negative tests exercise departed/waiting predecessor arithmetic, nonbinary status, missing observed delays, and optional FAA/NWS masking. No new exact-head CI verified at checkpoint authoring. | F020 I140 |
+
+| T136 | IN_PROGRESS | Unit regressions exercise old false-prevailing forecast, indexed/linear equivalence, eligible prevailing only, and future-starting overlay; full-source actual weather census awaits exact commit CI. | F021 I141 |
 
 ## Tier C
 

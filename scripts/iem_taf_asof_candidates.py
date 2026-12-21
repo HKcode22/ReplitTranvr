@@ -102,8 +102,17 @@ def select(groups,station,depart,horizon,buffer_minutes=30,issued_index=None):
  newest=[(id,rows) for issue,id,rows in candidates if issue==latest]
  if len(newest)!=1:return result|{'status':'CONFLICTING_LATEST_PRODUCT'}
  pid,rows=newest[0]
+ # A TAF TEMPO/PROB overlay with no original end must NOT disappear:
+ # its unknown validity is material uncertainty, not evidence of no hazard.
+ uncertain_overlays=[r['ftype'] for start,end,r in rows
+  if r['ftype'] not in ('Observation','Forecast') and
+     start<=depart and end is None]
+ if uncertain_overlays:
+  return result|{'status':'UNBOUNDED_TEMPORARY_OR_PROBABILITY_OVERLAY_UNRESOLVED',
+    'overlayKinds':sorted(set(uncertain_overlays))}
  overlays=[r['ftype'] for start,end,r in rows
-  if r['ftype'] not in ('Observation','Forecast') and start<=depart and end is not None and depart<end]
+  if r['ftype'] not in ('Observation','Forecast') and
+     start<=depart and end is not None and depart<end]
  if overlays:
   return result|{'status':'ACTIVE_TEMPORARY_OR_PROBABILITY_OVERLAY_UNRESOLVED',
     'overlayKinds':sorted(set(overlays))}
