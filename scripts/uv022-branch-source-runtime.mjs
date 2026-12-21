@@ -219,7 +219,8 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
   if(!stable()||signal.aborted)fail("PREARM_OWNER_DRIFT_NO_REPLAY");
   const candidate=selection.kind==="due-one"?
    selectEarliestDueSignedQuery(due):selectExactDueSignedQuery(due,selection.digest);
-  if(!candidate)return Object.freeze({status:"SIGNED_SOURCE_NO_ELIGIBLE_DUE_QUERY_NO_GET",
+  if(!candidate)return Object.freeze({status:selection.kind==="due-one"?
+   "SOURCE_AUTO_NO_DUE_READONLY_NO_GET":"EXACT_SIGNED_QUERY_NOT_CURRENTLY_DUE_NO_GET",
    originalVerified:false,providerCalls:0,phase6PaidGoCertifiedHere:false});
   const digest=candidate.queryDigestSha256;
   const signed=await readProductionSignedSourceBatch({pool:reader,trust,
@@ -264,11 +265,20 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
   process.removeListener("SIGINT",abort);abort();await ports.close();
  }
 }
+// Idle automatic selection is an expected no-work tick, not an incident.
+// Explicitly requested missing digest, incomplete custody, provider HTTP204,
+// unknown writes, STOP and authorizer failures remain nonzero/no-replay.
+export function protectedBranchSourceExitCode(r){
+ if(r?.originalVerified===true)return 0;
+ return r?.status==="SOURCE_AUTO_NO_DUE_READONLY_NO_GET"&&
+  r?.originalVerified===false&&r?.providerCalls===0&&
+  r?.phase6PaidGoCertifiedHere===false?0:2;
+}
 async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--once-signed-source")fail("USAGE_NO_GO");
  const r=await runProtectedBranchSignedSourceOnce();
  console.log(JSON.stringify(r));
- if(r.originalVerified!==true)process.exitCode=2;
+ process.exitCode=protectedBranchSourceExitCode(r);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
  main().catch(()=>{console.error("UV022_BRANCH_SIGNED_SOURCE_REFUSED_NO_REPLAY");
