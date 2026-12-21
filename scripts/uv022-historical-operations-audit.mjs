@@ -13,9 +13,10 @@ import {summarizeRetentionReceipts} from "./uv022-retention-receipt-audit.mjs";
 const REPO="HKcode22/ReplitTranvr", MAIN="7c17d960b1188ae5ef48dc0cb3021007d9402016";
 const MAIN_BRANCH="main", OWN_BRANCH="phase6b/uv022-clean-restart";
 const HEAD_RE=/^[a-f0-9]{40}$/, ID_RE=/^[1-9][0-9]{0,14}$/;
-// Live main produces many scheduled workflow runs per hour. Sixty pages
-// cover only a few days; page to a genuine window boundary or report truncation.
-const MAX_PAGES=320, PAGE_SIZE=100, MAX_JOB_PROBES=120, MAX_LOG_PROBES=28;
+// GitHub repository-run pagination can cap search responses at 1,000.
+// Search independent UTC calendar windows, subdividing when >=1,000.
+// Never call page 11 of an unfiltered search "complete history".
+const MAX_PAGES=640, MAX_SEGMENTS=256, PAGE_SIZE=100, MAX_JOB_PROBES=120, MAX_LOG_PROBES=28;
 const UV020_DEPLOYED_AT_UTC="2026-12-14T03:55:20Z";
 const cats=Object.freeze({
  SOURCE:"F003/F005/F010/F016/F017; W063/H063; C006",
@@ -84,6 +85,64 @@ export function normalizeRun(r){
   observedRunElapsedSec:ended!==null&&started!==null&&ended>=started&&r.status==="completed"?
    Math.round((ended-started)/1000):null,url:url(r.id)});
 }
+
+/** Exact created-at interval census. The API caps broad result windows
+ * at 1000, even when the repository has thousands of additional runs.
+ * Every leaf has total_count <1000 and is fully paged, otherwise refuse.
+ * Split by whole UTC seconds; never overlap or invent missing runs.
+ * If the terminal has interrupted the call, onProgress retains evidence
+ * of work already inspected but never marks unscanned intervals complete. */
+export function scanHistoricalCreatedIntervals(fetchRuns,{cutoffMs,nowMs,onProgress=()=>{},maxPages=MAX_PAGES}={}){
+ if(typeof fetchRuns!=="function"||typeof onProgress!=="function"||
+  !Number.isSafeInteger(cutoffMs)||!Number.isSafeInteger(nowMs)||
+  cutoffMs>=nowMs||!boundedInt(maxPages,1,MAX_PAGES))fail();
+ const step=86400000;let pages=0,segments=0;const raw=[];
+ const start=Math.floor(cutoffMs/step)*step;
+ const end=Math.floor(nowMs/1000)*1000;
+ const stamp=x=>new Date(x).toISOString().replace(".000Z","Z");
+ const query=(from,to,page)=>{
+  if(++pages>maxPages)fail();
+  const created=encodeURIComponent(stamp(from)+".."+stamp(to));
+  const route="repos/"+REPO+"/actions/runs?branch=main&created="+created+
+   "&per_page="+PAGE_SIZE+"&page="+page;
+  const data=fetchRuns(route);
+  if(!data||!Number.isSafeInteger(data.total_count)||data.total_count<0||
+   !Array.isArray(data.workflow_runs)||data.workflow_runs.length>PAGE_SIZE)fail();
+  onProgress({pagesFetched:pages,rowsSeen:raw.length,jobProbesCompleted:0});
+  return data;
+ };
+ const interval=(from,to)=>{
+  if(++segments>MAX_SEGMENTS||to<from)fail();
+  const first=query(from,to,1),total=first.total_count;
+  if(total>=1000){
+   if(to-from<1000)fail();
+   const midpoint=from+Math.floor((to-from)/2000)*1000;
+   if(midpoint<from||midpoint>=to)fail();
+   interval(from,midpoint);
+   interval(midpoint+1000,to);
+   return;
+  }
+  const count=Math.max(1,Math.ceil(total/PAGE_SIZE));
+  const records=[...first.workflow_runs];
+  if(records.length!==Math.min(PAGE_SIZE,total))fail();
+  for(let p=2;p<=count;p++){
+   const page=query(from,to,p);
+   if(page.total_count!==total||page.workflow_runs.length!==
+     Math.min(PAGE_SIZE,total-(p-1)*PAGE_SIZE))fail();
+   records.push(...page.workflow_runs);
+  }
+  if(records.length!==total||records.some(x=>{
+   const t=utc(x?.created_at);
+   return t===null||t<from||t>to+999||x.head_branch!==MAIN_BRANCH;
+  }))fail();
+  raw.push(...records);
+  onProgress({pagesFetched:pages,rowsSeen:raw.length,jobProbesCompleted:0});
+ };
+ for(let from=start;from<=end;from+=step)
+  interval(from,Math.min(from+step-1000,end));
+ return Object.freeze({raw,pages,segments,createdWindowFullyScanned:true});
+}
+
 export function censusRuns(raw,{cutoffMs,nowMs,maxPagesReached=false}){
  if(!Array.isArray(raw)||!Number.isFinite(cutoffMs)||!Number.isFinite(nowMs)||cutoffMs>=nowMs)fail();
  const seen=new Set(),runs=[],invalid=[];
@@ -266,8 +325,9 @@ export function renderMarkdown(result){
   "## Coverage warnings","",
   "- Sampled jobs "+result.probes.length+" / observed failures "+result.probePlan.failedTotal+
    "; unsampled failures "+result.probePlan.unsampledFailures+".",
-  "- Pages requested "+result.pagesRequested+" of maximum "+MAX_PAGES+
-   "; last-page older-than-window reached: "+result.olderBoundaryReached+".",
+  "- Authenticated created-time partition GET pages "+result.pagesRequested+" (max "+MAX_PAGES+
+   "); complete UTC interval coverage "+result.createdWindowFullyScanned+
+   ". GitHub's broad query caps at 1,000; the collector subdivides until every interval is below that cap.",
   "- Job metadata failures "+result.jobErrors+
    "; log metadata failures "+result.logErrors+
    "; invalid run records "+c.invalidRecords+".",
@@ -323,22 +383,11 @@ async function main(){
   !/^([1-9]|[1-7][0-9]|80)$/.test(process.argv[3]))fail();
  const days=Number(process.argv[3]),output=process.argv[4];
  const nowMs=Date.now(),cutoffMs=nowMs-days*86400000;
- let raw=[],olderBoundaryReached=false,pages=0,maxPagesReached=false;
  persistUv022AuditProgress(output,{phase:"FETCHING_METADATA",pagesFetched:0,rowsSeen:0,jobProbesCompleted:0});
- // GitHub latest-first. Fail closed on missing pages or malformed ordering.
- for(let p=1;p<=MAX_PAGES;p++){
-  const v=api("repos/"+REPO+"/actions/runs?branch=main&per_page="+PAGE_SIZE+"&page="+p);
-  if(!v||!Array.isArray(v.workflow_runs)||v.workflow_runs.length>PAGE_SIZE)fail();
-  pages++;
-  raw.push(...v.workflow_runs);
-  persistUv022AuditProgress(output,{phase:"FETCHING_METADATA",pagesFetched:pages,
-   rowsSeen:raw.length,jobProbesCompleted:0});
-  if(v.workflow_runs.length<PAGE_SIZE){olderBoundaryReached=true;break}
-  const last=v.workflow_runs.at(-1);
-  if(utc(last?.created_at)===null)fail();
-  if(utc(last.created_at)<cutoffMs){olderBoundaryReached=true;break}
-  if(p===MAX_PAGES)maxPagesReached=true;
- }
+ const scan=scanHistoricalCreatedIntervals(api,{cutoffMs,nowMs,onProgress:progress=>
+  persistUv022AuditProgress(output,{phase:"FETCHING_METADATA",...progress})});
+ const {raw,pages,createdWindowFullyScanned}=scan;
+ const olderBoundaryReached=createdWindowFullyScanned,maxPagesReached=false;
  const census=censusRuns(raw,{cutoffMs,nowMs,maxPagesReached});
  const plan=pickProbes(census.runs),probes=[],jobErrors=0,logErrors=0;
  let logs=0;
@@ -364,7 +413,7 @@ async function main(){
   status:complete?"GITHUB_RETROSPECTIVE_METADATA_COMPLETE_SAMPLED_LOGS_NOT_SCIENCE":"PARTIAL_RETROSPECTIVE_CAUSAL_EVIDENCE_NO_GO",
   fullLiveRunObservations:false,sourceRightsVerified:false,protectedDatabaseQueried:false,
   uv020OnlyAttributionVerified:false,paidGo:false,productionMutated:false,providerCalls:0,
-  ghGetOnly:true,complete,census,pagesRequested:pages,olderBoundaryReached,probePlan:plan&&{
+  ghGetOnly:true,complete,census,pagesRequested:pages,olderBoundaryReached,createdWindowFullyScanned,createdIntervalsInspected:scan.segments,probePlan:plan&&{
    failedTotal:plan.failedTotal,unsampledFailures:plan.unsampledFailures,
    failedJobProbesBudget:plan.failedJobProbesBudget,logsSampleCap:plan.logsSampleCap},
   jobErrors,logErrors,probes};
