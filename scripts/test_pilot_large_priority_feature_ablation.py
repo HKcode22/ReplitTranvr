@@ -47,4 +47,20 @@ class MultiSeasonFeatureSourceFirstTests(unittest.TestCase):
    schedule_input(r.assign(month='12'))
   with self.assertRaisesRegex(ValueError,'Sunday=0'):
    schedule_input(r.assign(dow='1'))
+
+ def test_original_frozen_history_is_fourteen_extra_numeric_columns_not_duplicate_nine_static(self):
+  from compare_large_priority import rate_features
+  ref=pd.DataFrame([
+   self.row('2024-01-01'),self.row('2024-02-01'),
+   self.row('2024-03-02','ORD-BOS')]).assign(
+     material_60=[1,0,0])
+  target=pd.DataFrame([
+   self.row('2025-01-02'),
+   self.row('2026-04-02','ORD-BOS')])
+  history,prior=rate_features(ref,target,'material_60')
+  self.assertEqual(len(history.columns),23)
+  original=history.drop(columns=list(FIELDS))
+  self.assertEqual(len(original.columns),14)
+  self.assertTrue(set(original).isdisjoint(FIELDS))
+  self.assertTrue(pd.concat([target[list(FIELDS)],original],axis=1).columns.is_unique)
 if __name__=='__main__':unittest.main()

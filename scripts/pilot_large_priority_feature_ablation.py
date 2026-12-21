@@ -150,8 +150,19 @@ def run_feature_study(cohort,original_path,audit_path,out):
   'customerReady':False,'promotionAllowed':False}
  for head in HEADS:
   hist,_=rate_features(history,dev,head) # Original separately older labeled history.
+  # Existing rate_features returns nine static predictor columns PLUS the
+  # older 2024 history rates. The current dev schedule already has nine static
+  # columns: never concatenate the nine again as duplicate feature names.
+  old_only=hist.drop(columns=list(FIELDS))
+  require(len(old_only.columns)==14 and
+    set(old_only).isdisjoint(FIELDS) and
+    old_only.index.equals(dev.index),
+    'Actual original frozen historical source has 14 disjoint numeric columns')
   full=pd.concat([dev.loc[:,list(FIELDS)].reset_index(drop=True),
-    hist.reset_index(drop=True),cal,bank],axis=1)
+    old_only.reset_index(drop=True),cal,bank],axis=1)
+  require(full.columns.is_unique and
+    len(full.columns)==9+14+15+13 and
+    len(full)==len(dev),'Duplicate or unmatched original feature names / rows')
   masks={part:((dev.split==part)&dev[head].notna()).to_numpy()
     for part in ('train','calibration','comparison')}
   y={part:dev.loc[mask,head].to_numpy(dtype=np.int8) for part,mask in masks.items()}
@@ -166,7 +177,7 @@ def run_feature_study(cohort,original_path,audit_path,out):
   preds={};entries={}
   for group in GROUPS:
    columns=list(FIELDS)+list(cal)
-   if 'HIST' in group:columns.extend(hist.columns)
+   if 'HIST' in group:columns.extend(old_only.columns)
    if 'BANK' in group:columns.extend(bank.columns)
    require(len(columns)==len(set(columns)) and
      columns[:len(FIELDS)]==list(FIELDS),
