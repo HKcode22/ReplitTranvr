@@ -1,6 +1,9 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown} from "../scripts/uv022-historical-operations-audit.mjs";
+import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown,persistUv022AuditProgress} from "../scripts/uv022-historical-operations-audit.mjs";
+import {mkdtempSync,readFileSync,statSync,symlinkSync,rmSync} from "node:fs";
+import {tmpdir} from "node:os";
+import {join} from "node:path";
 const sha="7c17d960b1188ae5ef48dc0cb3021007d9402016";
 const run=(id,path,conclusion="success",o={})=>({id,path,head_sha:sha,head_branch:"main",status:"completed",conclusion,created_at:"2026-12-20T12:00:00Z",run_started_at:"2026-12-20T12:01:00Z",updated_at:"2026-12-20T12:02:00Z",event:"schedule",...o});
 const seen=(items,opts={})=>censusRuns(items,{cutoffMs:Date.parse("2026-12-19T00:00:00Z"),
