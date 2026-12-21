@@ -173,3 +173,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Real six-hub FAA feature/model pipeline added (not hypothetical source):** original [FAA Parquet 25,225 events and 59,555 plans #50796950689 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689), 2024 Dec–2026 Dec historical signatures, 2025 original source per hub uneven; now [original BTS six hub 10-month matched 12 FAA input columns + T2/T6 two-target six real model fitting](../docs/PILOT_SIX_HUB_FAA_SOURCE_AND_MODELS.md) runs separately with original source-only QA and unknown-safe signed cutoff. New exact full CI pending, commercial receiver clock not qualified.
+
+
+**Measured source outcome shift across validation months:** [actual per-month 34-month BTS event-rate evidence](../docs/PILOT_REAL_34MONTH_TARGET_DRIFT.md) on genuine 139,710 validation records: Jan26 4.659% cancellation, May26 .886%, 5.26× change, not verified per-month model AUC. Official BTS newest flight-level source still Oct26 (released Dec15). Supports testing real season/FAA/weather feature improvements, not a claim we can access newer November outcomes.
