@@ -28,6 +28,20 @@ if (args.includes('--dry-run')) {
   process.exit(report.errors.length ? 1 : 0);
 }
 
+// The newly merged feed can incur paid AeroDataBox units and send advisor email.
+// A configured Replit secret is NOT owner authorization to commission paid/live
+// activity. Dry run and read-only status continue to work without approval.
+if (!args.includes('--dry-run') && !args.includes('--status') && !args.includes('--grade')) {
+  if (process.env.PILOT_LIVE_PAID_AUTHORIZED !== 'YES') {
+    console.error('PILOT_LIVE_PAID_NOT_AUTHORIZED: research-only pilot. No paid calls, no scoring loop. Explicitly approved owner-controlled commissioning required.');
+    process.exit(2);
+  }
+  if (process.env.ALERT_EMAIL_MODE === 'send' &&
+      process.env.PILOT_ADVISOR_EMAIL_SEND_AUTHORIZED !== 'YES') {
+    console.error('PILOT_ADVISOR_EMAIL_NOT_AUTHORIZED: outbound advisor email is disabled until a separate approved shadow-delivery scope.');
+    process.exit(2);
+  }
+}
 const store = await openStore();
 if (args.includes('--status')) {
   const day = new Date().toISOString().slice(0, 10);

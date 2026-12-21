@@ -1,5 +1,7 @@
 # Live flight feed and advisor alerts (TravelPlex shadow pilot)
 
+> **PILOT SAFETY STATUS — RESEARCH ONLY / NO PAID COLLECTION OR OUTBOUND EMAIL AUTHORIZED:** This merged team live-feed code is currently only synthetic/tested. The script's existence and an existing Replit AeroDataBox secret are **not authorization** to pay for requests, schedule a live loop, deploy an advisor page, send real email or treat DOT/cancellation/material v2 probabilities as operationally calibrated. The CLI now refuses any real feed cycle/loop without the explicit separately approved `PILOT_LIVE_PAID_AUTHORIZED=YES` commissioning control. It separately refuses `ALERT_EMAIL_MODE=send` without `PILOT_ADVISOR_EMAIL_SEND_AUTHORIZED=YES`, even if paid collection is approved. **Do not set either flag before the actual owner, provider-rights, partner scope, original schedule/aircraft/source receipt, alert/PII and budget review is documented.** The `--dry-run` synthetic mode and read-only `--status` remain usable without any authorization. No paid/live action was taken by the science team. Original live source/input adaptation has not yet been scientifically proven equivalent to training as-of features; strict research T−2/T−6 aircraft abstention and separate 90-minute untrained horizon remain.
+
 Written 2026-12-21. Owner request: Karim (Travnr), Dec 20, 2026: build the live feed for model v2 and design how TravelPlex advisors get alerts. New files only; nothing existing was changed.
 
 ## What it does
