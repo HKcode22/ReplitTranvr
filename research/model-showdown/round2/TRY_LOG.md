@@ -22,3 +22,36 @@ Every try, in order. Hit rate = share of the riskiest 10% of flights each day th
 | t31_all_notail | 24 h | 2025-07 | 64.7% | +2.0 | 0.722 | 0.165 | new inputs except plane/tail (not firm at 24h); usual plane for the flight number kept |
 | t30_base | 24 h | 2026-01 | 55.2% | +0.0 | 0.668 | 0.086 | v1 24h combined (holiday) component, no new inputs |
 | t31_all_notail | 24 h | 2026-01 | 60.9% | +5.7 | 0.718 | 0.132 | new inputs except plane/tail (not firm at 24h); usual plane for the flight number kept |
+| t02_hist | 2 h | 2026-09 | 85.2% | +0.6 | 0.826 | 0.326 | history+plane inputs only |
+| t03_live | 2 h | 2026-09 | 86.2% | +1.7 | 0.831 | 0.341 | FAA+NWS inputs only |
+| t02_hist | 2 h | 2025-07 | 93.1% | +0.9 | 0.830 | 0.367 | history+plane inputs only |
+| t03_live | 2 h | 2025-07 | 93.3% | +1.1 | 0.831 | 0.372 | FAA+NWS inputs only |
+| t02_hist | 2 h | 2026-01 | 90.4% | +1.0 | 0.853 | 0.386 | history+plane inputs only |
+| t03_live | 2 h | 2026-01 | 89.9% | +0.6 | 0.844 | 0.372 | FAA+NWS inputs only |
+| t10_nofaa | 2 h | 2026-09 | 85.1% | +0.5 | 0.828 | 0.328 | all minus FAA programs |
+| t11_nonws | 2 h | 2026-09 | 86.8% | +2.2 | 0.837 | 0.349 | all minus NWS outlooks/warnings |
+| t04_noplane | 2 h | 2026-09 | 86.6% | +2.0 | 0.837 | 0.348 | all minus plane type/age/model record |
+| t05_notail | 2 h | 2026-09 | 86.7% | +2.1 | 0.837 | 0.349 | all minus this plane's 7/30-day record |
+| t06_noprev | 2 h | 2026-09 | 86.5% | +1.9 | 0.834 | 0.344 | all minus plane's evening before + legs today |
+| t07_noyday | 2 h | 2026-09 | 86.9% | +2.3 | 0.837 | 0.350 | all minus airline/airport yesterday |
+| t08_nopad | 2 h | 2026-09 | 86.5% | +1.9 | 0.836 | 0.346 | all minus schedule padding + taxi |
+| t09_nobusy | 2 h | 2026-09 | 86.7% | +2.1 | 0.837 | 0.350 | all minus busier-than-usual |
+| t10_nofaa | 2 h | 2025-07 | 93.4% | +1.2 | 0.832 | 0.371 | all minus FAA programs |
+| t11_nonws | 2 h | 2025-07 | 93.9% | +1.7 | 0.836 | 0.380 | all minus NWS outlooks/warnings |
+| t04_noplane | 2 h | 2025-07 | 93.9% | +1.7 | 0.837 | 0.383 | all minus plane type/age/model record |
+| t05_notail | 2 h | 2025-07 | 94.1% | +1.9 | 0.837 | 0.384 | all minus this plane's 7/30-day record |
+| t06_noprev | 2 h | 2025-07 | 93.9% | +1.7 | 0.833 | 0.378 | all minus plane's evening before + legs today |
+| t07_noyday | 2 h | 2025-07 | 94.1% | +1.9 | 0.838 | 0.384 | all minus airline/airport yesterday |
+| t08_nopad | 2 h | 2025-07 | 93.7% | +1.5 | 0.836 | 0.381 | all minus schedule padding + taxi |
+| t09_nobusy | 2 h | 2025-07 | 94.0% | +1.8 | 0.837 | 0.384 | all minus busier-than-usual |
+| t10_nofaa | 2 h | 2026-01 | 90.3% | +0.9 | 0.854 | 0.385 | all minus FAA programs |
+| t11_nonws | 2 h | 2026-01 | 90.6% | +1.2 | 0.855 | 0.391 | all minus NWS outlooks/warnings |
+| t04_noplane | 2 h | 2026-01 | 90.6% | +1.3 | 0.855 | 0.391 | all minus plane type/age/model record |
+| t05_notail | 2 h | 2026-01 | 90.5% | +1.2 | 0.855 | 0.390 | all minus this plane's 7/30-day record |
+| t07_noyday | 2 h | 2026-01 | 90.6% | +1.3 | 0.853 | 0.387 | all minus airline/airport yesterday |
+| t50_inbound | 2 h | 2026-09 | 88.6% | +4.0 | 0.847 | 0.371 | all + inbound leg as of T (left yet, delay, overdue, turn, FAA/storm at its origin) |
+| t50_inbound | 2 h | 2025-07 | 95.3% | +3.1 | 0.847 | 0.406 | all + inbound leg as of T (left yet, delay, overdue, turn, FAA/storm at its origin) |
+| t50_inbound | 2 h | 2026-01 | 91.6% | +2.2 | 0.862 | 0.408 | all + inbound leg as of T (left yet, delay, overdue, turn, FAA/storm at its origin) |
+| t52_now | 2 h | 2026-09 | 88.6% | +4.0 | 0.847 | 0.370 | all + inbound + system right now (airline/airport departures in last 2 h) |
+| t52_now | 2 h | 2025-07 | 95.5% | +3.2 | 0.848 | 0.407 | all + inbound + system right now (airline/airport departures in last 2 h) |
+| t52_now | 2 h | 2026-01 | 91.9% | +2.6 | 0.863 | 0.410 | all + inbound + system right now (airline/airport departures in last 2 h) |
