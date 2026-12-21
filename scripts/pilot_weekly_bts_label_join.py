@@ -11,8 +11,11 @@ from pilot_weekly_bts_schedule_cohort import START,END,AIRPORTS,digest,require
 from weather_archive_probe import local_schedule_utc
 HORIZONS=(1440,360,120,90)
 def binary(x):
- x=(x or "").strip()
- return 0 if x in ("0","0.0") else 1 if x in ("1","1.0") else None
+ # Official BTS PREZIP represents indicator fields as decimal floats: 0.00/1.00.
+ # A brittle text equality quietly made ALL 14,764 real labels UNKNOWN in CI
+ # 50771611980, despite the source actually having valid outcome information.
+ v=finite(x)
+ return int(v) if v in (0.0,1.0) else None
 def finite(x):
  try:
   v=float((x or "").strip())
@@ -99,6 +102,10 @@ def join(bts,down_path,schedule_path,schedule_meta_path,feature_path,feature_met
   raise
  counts={t:Counter("EVENT" if row[t]==1 else "NONEVENT" if row[t]==0 else "UNKNOWN"
   for row in labelrows) for t in ("cancel","material","dot")}
+ # Do not let a technically green source join silently masquerade as usable
+ # supervised training inputs when official outcome fields were all unparsed.
+ require(all(counts[t]["EVENT"]+counts[t]["NONEVENT"]>0 for t in counts),
+   "All real BTS labels are unknown: inspect original source decimal schema")
  return {"schema":"travnr-pilot-private-seven-day-BTS-labeled-source-v1",
   "sourceRole":"RETROSPECTIVE_FUTURE_OUTCOME_NOT_PREDICTOR","originalBtsSha256":sha,
   "privateSchedulesSha256":digest(schedule_path),"privateSourceVectorSha256":digest(feature_path),

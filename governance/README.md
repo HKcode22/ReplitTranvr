@@ -117,3 +117,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Engineering step toward actual matched labeled aviation data:** [private original BTS cancellation/material/DOT outcome-to-FAA/IEM four-horizon alignment](../scripts/pilot_weekly_bts_label_join.py) in the existing entire-April-source workflow. New exact source CI pending. It does not change the original outcome-blind source report or train a new LightGBM model; only aggregate label counts are publishable.
+
+
+**Original BTS target content-quality diagnosis:** The structurally green original label/source run [#50771611980](https://github.com/HKcode22/ReplitTranvr/actions/runs/50771611980) yielded 59,056 joined source vectors but *all* selected outcomes UNKNOWN due overly narrow binary decoding. This is a data engineering defect, not a measured all-unknown flight population. New numeric-decimal decoder and nonempty target proof have source CI pending; no retrospective training accuracy or label readiness claimed before real class counts are measured.

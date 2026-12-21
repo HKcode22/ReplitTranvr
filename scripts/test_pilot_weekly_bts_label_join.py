@@ -1,8 +1,20 @@
 import hashlib,json,tempfile,unittest
 from pathlib import Path
 from pilot_weekly_bts_schedule_cohort import extract
-from pilot_weekly_bts_label_join import join
+from pilot_weekly_bts_label_join import join,binary,truth
 class PrivateBTSLabelAlignmentTests(unittest.TestCase):
+ def test_official_bts_decimal_binary_indicators_never_turn_all_unknown(self):
+  for v in ("0","0.0","0.00","0.000"," 0.00 "):
+   self.assertEqual(binary(v),0)
+  for v in ("1","1.0","1.00","1.000"," 1.00 "):
+   self.assertEqual(binary(v),1)
+  for v in ("","NA","2","-1","nan","inf","0.1"):
+   self.assertIsNone(binary(v))
+  self.assertEqual(truth({'Cancelled':'1.00','Diverted':'','ArrDel15':'','DepDelay':''}),
+    {'cancel':1,'material':1,'dot':1})
+  self.assertEqual(truth({'Cancelled':'0.00','Diverted':'0.00','ArrDel15':'0.00','DepDelay':'0.00'}),
+    {'cancel':0,'material':0,'dot':0})
+
  def setUp(self):
   d=tempfile.TemporaryDirectory();self.addCleanup(d.cleanup);self.root=Path(d.name)
   p=self.root;self.bts=p/'bts_2026_04.csv'
