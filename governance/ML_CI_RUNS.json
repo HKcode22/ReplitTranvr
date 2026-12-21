@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T00:59:20.504Z",
+  "verifiedThroughUtc": "2026-12-21T01:02:54.901Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1004,6 +1004,36 @@
       "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
       "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
       "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
+    },
+    {
+      "runId": 50704504413,
+      "stage": "actual_outcome_blind_853_x_four_horizon_bts_faa_iem_numeric_feature_matrix_source_success",
+      "what": "True public original BTS + actual teammate FAA Parquet + original archived IEM issued TAF generated 4 local private numeric tables of 853 rows (3412) at 1440/360/120/90 minute horizon proxies; source SHAs and feature present/missing counts uploaded only; 17398175430. No flight identities/labels, original receiver rights, training or accuracy proven.",
+      "sha": "268460d4f2b025b14f8251cfeb9c255446a492b0",
+      "conclusion": "success",
+      "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
+      "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50704504459,
+      "stage": "pilot_multisource_original_source_feature_materialization_fast_offline_pass",
+      "what": "Exact head Node/source-free Python regression and strict checkpoint/TIERS passed with explicit missing NOAA/FAA source feature preservation and no customer model promotion.",
+      "sha": "268460d4f2b025b14f8251cfeb9c255446a492b0",
+      "conclusion": "success",
+      "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
+      "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50704504421,
+      "stage": "pilot_multisource_feature_research_immutable_evidence_sha_online_pass",
+      "what": "Exact head immutable pinned prior historical Github ML/aviation source evidence run IDs, SHA and statuses rechecked by the repository validator after numeric source engineering.",
+      "sha": "268460d4f2b025b14f8251cfeb9c255446a492b0",
+      "conclusion": "success",
+      "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
+      "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
     }
   ]
 }
