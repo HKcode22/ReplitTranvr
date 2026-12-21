@@ -70,3 +70,23 @@ test("unrecognized branch/credential/provider never required for metadata or F/W
  const p=pickProbes(c.runs,{maxJobs:0,maxLogs:0});
  assert.equal(p.unsampledFailures,1);
 });
+
+test("actual recorded UV020 main deployment exact-SHA period is not older-version workflow history",()=>{
+ const items=[
+  run(41,".github/workflows/phase5-cd-github-bounded-pre-tick.yml","success",
+   {created_at:"2026-12-14T04:00:00Z"}),
+  run(42,".github/workflows/phase5-primary-fids-expiry-no-provider.yml","failure",
+   {created_at:"2026-12-14T02:59:00Z"}),
+  run(43,".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","success",
+   {created_at:"2026-12-20T10:00:00Z",head_sha:"a".repeat(40)})
+ ];
+ const c=censusRuns(items,{cutoffMs:Date.parse("2026-12-13T00:00:00Z"),
+  nowMs:Date.parse("2026-12-21T00:00:00Z")});
+ assert.equal(c.runCount,3);
+ assert.equal(c.exactUv020WorkflowPeriod.pinnedWorkflowRuns,1);
+ assert.equal(c.exactUv020WorkflowPeriod.green,1);
+ assert.equal(c.exactUv020WorkflowPeriod.red,0);
+ assert.equal(c.exactUv020WorkflowPeriod.recordedDeploymentAtUtc,"2026-12-14T03:55:20Z");
+ assert.equal(c.versionsObserved.length,2);
+ assert.equal(c.exactUv020WorkflowPeriod.evidenceLimit.includes("NOT_VERIFIED_DATABASE_EXECUTION"),true);
+});
