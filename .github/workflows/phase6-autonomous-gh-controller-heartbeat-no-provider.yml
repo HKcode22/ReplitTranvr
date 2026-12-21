@@ -284,3 +284,95 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
           node scripts/uv022-primary-retention-inventory.mjs --once-readonly
           echo 'UV022_ACTUAL_PRIMARY_RETENTION_STATUS_OBSERVED_NOT_PAID_GO'
+
+  protected-branch-signed-source-one-get:
+    # ONE exact existing signed source query digest supplied as a selector in
+    # the already-default-registered "confirm" input. Not a new approval,
+    # scheduler, query generator or retry. SOURCE has independent externally
+    # reviewed signed packet, existing atomic DB reservation and STOP/budget.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') }}
+    # Reuse the existing explicitly protected Phase6 runtime environment.
+    # Branch restrictions/owner review may refuse; no fallback deployment.
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV022_SOURCE_SIGNED_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Pre-secret one-use branch dispatch and scientific test admission
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-signed-source-one-get'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          [[ "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}$ ]]
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_BRANCH_SIGNED_SOURCE_ONE_QUERY_HOST_PRECHECK_NO_GO'
+      - name: Install existing locked dependencies without provider or restricted credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-source-runtime.test.mjs
+      - name: One signed original only after real source rights, STOP, budget and role commissioning
+        shell: bash
+        # Only this step holds existing approved scoped credentials.
+        # The provider can be called at most once, by the existing native
+        # one-use physical source worker after DB prearm and reservation.
+        env:
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_P5_REST_UNIT_PRICE_APPROVED: ${{ secrets.V39_P5_REST_UNIT_PRICE_APPROVED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          P6_PRIVATE_SOURCE_TRANSPORT_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+          V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256: ${{ secrets.V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256 }}
+          V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES: ${{ secrets.V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "$V39_P5_SOURCE_DATABASE_URL$P6_PRIVATE_READER_DATABASE_URL"
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-source-runtime.mjs --once-signed-source
+          echo 'UV022_BRANCH_SOURCE_EXACT_ONE_GET_WORKER_RETURNED_NOT_SCIENCE_GO'

@@ -73,7 +73,7 @@ test("I426/T423: independent PRIMARY retention role catalog is scoped, no provid
  if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
  const sections=full.split("\n  protected-primary-retention-catalog-readonly:");
  assert.equal(sections.length,2);
- const retention=sections[1];
+ const retention=sections[1].split("\n  protected-primary-retention-inventory-readonly:")[0];
  assert.match(retention,/inputs\.confirm == 'UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID'/);
  assert.match(retention,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
  assert.match(retention,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
@@ -94,7 +94,7 @@ test("I427/T424: live primary inventory is distinct from catalog and uses only t
  if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
  const chunks=full.split("\n  protected-primary-retention-inventory-readonly:");
  assert.equal(chunks.length,2);
- const job=chunks[1];
+ const job=chunks[1].split("\n  protected-branch-signed-source-one-get:")[0];
  assert.match(job,/inputs\.confirm == 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID'/);
  assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
  assert.match(job,/test "\$GITHUB_JOB" = 'protected-primary-retention-inventory-readonly'/);
@@ -119,4 +119,34 @@ test("I427/T424: independently dispatched read-only diagnostics do not evict eac
   assert.ok(s.includes("inputs.confirm == '"+name+"'"));
  assert.match(s,/cancel-in-progress: false/);
  assert.doesNotMatch(s,/schedule:|cron:/m);
+});
+
+test("I428/T425: branch-paid SOURCE uses only one previously signed physical original, no new scheduler or main identity",()=>{
+ const s=f();
+ if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
+ const parts=s.split("\n  protected-branch-signed-source-one-get:");
+ assert.equal(parts.length,2);
+ const job=parts[1];
+ assert.match(job,/startsWith\(inputs\.confirm, 'UV022_ONE_SIGNED_SOURCE_'\)/);
+ assert.match(job,/environment: phase6-protected-runtime/);
+ assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(job,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
+ assert.match(job,/test "\$GITHUB_RUN_ATTEMPT" = '1'/);
+ assert.match(job,/node scripts\/uv022-branch-source-runtime\.mjs --once-signed-source/);
+ assert.match(job,/secrets\.V39_P5_APPROVED_CODE_SHA/);
+ assert.match(job,/secrets\.V39_P5_SOURCE_OWNER_APPROVED/);
+ assert.match(job,/secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64/);
+ assert.match(job,/secrets\.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64/);
+ assert.match(job,/secrets\.V39_P5_SEVEN_REST_BUDGET_SIGNED/);
+ assert.match(job,/secrets\.AERODATABOX_API_KEY/);
+ assert.match(job,/V39_P5_SOURCE_DATABASE_URL: \$\{\{ secrets\.V39_P5_SOURCE_DATABASE_URL \}\}/);
+ assert.match(job,/P6_PRIVATE_READER_DATABASE_URL: \$\{\{ secrets\.P6_PRIVATE_READER_DATABASE_URL \}\}/);
+ assert.match(job,/npm ci --ignore-scripts/);
+ assert.match(job,/persist-credentials: false/);
+ assert.match(job,/UV022_BRANCH_SOURCE_EXACT_ONE_GET_WORKER_RETURNED_NOT_SCIENCE_GO/);
+ assert.doesNotMatch(job,/schedule:|cron:|gh workflow run|gh api -X POST|migrate deploy|npm run deploy/);
+ assert.doesNotMatch(job,/secrets\.DATABASE_URL|secrets\.RAPIDAPI_KEY|secrets\.AERODATABOX_WEBHOOK_SECRET/);
+ // Provider and private role variables must be step-local, not in global
+ // workflow or nonpaid branch/census/catalog jobs.
+ assert.doesNotMatch(parts[0],/secrets\.AERODATABOX_API_KEY/);
 });

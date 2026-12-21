@@ -1,0 +1,106 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync} from "node:crypto";
+import {spawnSync} from "node:child_process";
+import {readFileSync} from "node:fs";
+import {
+ exactSourceDigestFromConfirm,protectedBranchSourceHostApproved,
+ readBranchPinnedSignedSourceTrust,selectExactDueSignedQuery
+} from "../scripts/uv022-branch-source-runtime.mjs";
+const code="a".repeat(40),digest="b".repeat(64);
+const env=()=>({
+ GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+ GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_JOB:"protected-branch-signed-source-one-get",GITHUB_EVENT_NAME:"workflow_dispatch",
+ GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50722907050",GITHUB_SHA:code,
+ UV022_SOURCE_SIGNED_CONFIRM:"UV022_ONE_SIGNED_SOURCE_"+digest,
+ V39_P5_APPROVED_CODE_SHA:code,V39_P5_SOURCE_OWNER_APPROVED:"1",
+ P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_SOURCE_TRANSPORT_APPROVED:"1",
+ V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",
+ V39_P5_SEVEN_REST_BUDGET_SIGNED:"1",V39_P5_REST_UNIT_PRICE_APPROVED:"1",
+ V39_P5_SOURCE_DB_ROLE_REVIEWED:"1",V39_PHASE6_PROCESS_ARMED:"1",ADB_AUTO_COLLECT:"0",
+ DATABASE_URL:"",V39_DATABASE_RUNTIME_URL:"",AERODATABOX_WEBHOOK_SECRET:"",
+ RAPIDAPI_KEY:"",GITHUB_TOKEN:"",GH_TOKEN:""
+});
+test("I428/T425: strict exact branch-owned paid host, no main-identity spoof, reviewed SHA, first attempt and no auto-collect",()=>{
+ assert.equal(protectedBranchSourceHostApproved(env(),code),true);
+ assert.equal(exactSourceDigestFromConfirm(env().UV022_SOURCE_SIGNED_CONFIRM),digest);
+ for(const [name,value] of [
+  ["GITHUB_REF","refs/heads/main"],["GITHUB_WORKFLOW_REF","other"],
+  ["GITHUB_JOB","clean-branch-readonly-probe"],["GITHUB_EVENT_NAME","schedule"],
+  ["GITHUB_RUN_ATTEMPT","2"],["GITHUB_RUN_ID","00000"],
+  ["GITHUB_SHA","c".repeat(40)],["V39_P5_APPROVED_CODE_SHA","c".repeat(40)],
+  ["UV022_SOURCE_SIGNED_CONFIRM","UV022_ONE_SIGNED_SOURCE_other"],
+  ["P6_PRIVATE_SOURCE_TRANSPORT_APPROVED","0"],
+  ["V39_P5_SOURCE_OWNER_APPROVED","0"],["V39_PHASE5_FREEZE_SIGNED","0"],
+  ["V39_PHASE5_SOURCE_RIGHTS_APPROVED","0"],["V39_P5_SEVEN_REST_BUDGET_SIGNED","0"],
+  ["V39_P5_REST_UNIT_PRICE_APPROVED","0"],["V39_P5_SOURCE_DB_ROLE_REVIEWED","0"],
+  ["V39_PHASE6_PROCESS_ARMED","0"],["ADB_AUTO_COLLECT","1"],
+  ["DATABASE_URL","postgresql://other"],["AERODATABOX_WEBHOOK_SECRET","value"],
+  ["RAPIDAPI_KEY","value"],["NODE_TLS_REJECT_UNAUTHORIZED","0"]
+ ]){
+  assert.equal(protectedBranchSourceHostApproved({...env(),[name]:value},code),false,name);
+ }
+ for(const x of ["UV022_ONE_SIGNED_SOURCE_","UV022_ONE_SIGNED_SOURCE_"+digest+"0",
+  "UV022_ONE_SIGNED_SOURCE_"+digest.toUpperCase(),"UV022_SOURCE_ROLE_CATALOG_NO_PAID"])
+  assert.equal(exactSourceDigestFromConfirm(x),null);
+});
+test("I428/T425: independently pinned public Ed25519 day/query trust cannot be forged by code SHA or rights drift",()=>{
+ const day=generateKeyPairSync("ed25519").publicKey,query=generateKeyPairSync("ed25519").publicKey;
+ const sha=x=>createHash("sha256").update(x).digest("hex");
+ const pem=k=>k.export({type:"spki",format:"pem"});
+ const pin=k=>sha(k.export({type:"spki",format:"der"}));
+ const t={independentStudyTrustPinsApproved:true,
+  expectedReaderSessionLogin:"phase6_private_reader_login_20261116",
+  reviewedCodeSha:code,manifestSha256:"1".repeat(64),calendarSha256:"2".repeat(64),
+  releaseSha256:"3".repeat(64),rightsSha256:"4".repeat(64),
+  dayReviewerFingerprintSha256:pin(day),dayReviewerPublicKeyPem:pem(day),
+  queryReviewerFingerprintSha256:pin(query),queryReviewerPublicKeyPem:pem(query)};
+ const e={...env(),V39_P5_MANIFEST_SHA256:t.manifestSha256,
+  V39_P5_RELEASE_SHA256:t.releaseSha256,V39_P5_RIGHTS_SHA256:t.rightsSha256,
+  P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(t)).toString("base64")};
+ assert.deepEqual(readBranchPinnedSignedSourceTrust(e,code),t);
+ assert.throws(()=>readBranchPinnedSignedSourceTrust(e,"b".repeat(40)),/UV022_BRANCH_SOURCE/);
+ assert.throws(()=>readBranchPinnedSignedSourceTrust({...e,V39_P5_RIGHTS_SHA256:"a".repeat(64)},code));
+ for(const value of [{...t,independentStudyTrustPinsApproved:false},
+  {...t,dayReviewerFingerprintSha256:"c".repeat(64)},
+  {...t,reviewedCodeSha:"c".repeat(40)},
+  {...t,unapprovedSourceProvider:true}]){
+  const x={...e,P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(value)).toString("base64")};
+  assert.throws(()=>readBranchPinnedSignedSourceTrust(x,code),/UV022_BRANCH_SOURCE/);
+ }
+});
+test("I428/T425: single due digest from existing unspent source ledger, never pick an unrelated or repeated physical query",()=>{
+ const due={status:"SOURCE_DUE_SELECTION_READ_ONLY",selected:2,providerCalls:0,
+  databaseWrites:0,privateCandidates:[
+   {queryDigestSha256:digest,runDayIndex:6,plannedStartMs:1,hardLatestMs:2},
+   {queryDigestSha256:"c".repeat(64),runDayIndex:6,plannedStartMs:1,hardLatestMs:2}]};
+ assert.equal(selectExactDueSignedQuery(due,digest),due.privateCandidates[0]);
+ assert.equal(selectExactDueSignedQuery(due,"d".repeat(64)),null);
+ assert.throws(()=>selectExactDueSignedQuery({...due,selected:3},digest));
+ assert.throws(()=>selectExactDueSignedQuery({...due,providerCalls:1},digest));
+ assert.throws(()=>selectExactDueSignedQuery({...due,
+  privateCandidates:[due.privateCandidates[0],due.privateCandidates[0]]},digest),/DUPLICATE/);
+});
+test("I428/T425: branch single-original paid entry cannot start outside GH protected host",()=>{
+ const r=spawnSync(process.execPath,["scripts/uv022-branch-source-runtime.mjs","--once-signed-source"],{
+  env:{PATH:process.env.PATH,HOME:process.env.HOME,...env(),GITHUB_SHA:"c".repeat(40)},
+  encoding:"utf8",timeout:6000});
+ assert.equal(r.status,2);assert.equal(r.stdout,"");
+ assert.match(r.stderr,/UV022_BRANCH_SIGNED_SOURCE_REFUSED_NO_REPLAY/);
+ assert.doesNotMatch(r.stderr,/postgres:\/\/|DATABASE_URL|AERODATABOX_API_KEY/);
+});
+test("I428/T425: new exact-source adapter has one signed-child selection and physical source execution, no duplicate queue/GET",()=>{
+ const s=readFileSync("scripts/uv022-branch-source-runtime.mjs","utf8");
+ assert.match(s,/readProductionDueSourceCandidates\(/);
+ assert.match(s,/selectExactDueSignedQuery\(due,digest\)/);
+ assert.match(s,/readProductionSignedSourceBatch\(/);
+ assert.match(s,/candidates:\[candidate\]/);
+ assert.match(s,/signed\.privateEntries\?\.length!==1/);
+ assert.match(s,/runProductionSourceChild\(/);
+ assert.match(s,/readProductionSourceAdmission\(/);
+ assert.match(s,/createProductionHttpOutcomeSink\(/);
+ assert.doesNotMatch(s,/workflow_dispatch\(|gh workflow run|\bfetch\(/);
+ assert.doesNotMatch(s,/\bINSERT INTO |\bCREATE TABLE |\bGRANT /);
+});
