@@ -93,7 +93,7 @@ def features_only(ref,frame):
  # Deliberately separate from target/cancel/delay. No model label is accepted.
  reference,rd=schedule_input(ref)
  target,td=schedule_input(frame)
- require(rd.max()<td.min(),'Historical schedule bank contains future flights')
+ require(rd.max()<td.min(),'Historical reference source must be strictly before every target flight (future flights forbidden)')
  cal=public_calendar_features(target)
  bank=bank_from_earlier_schedules(reference,target)
  require(set(cal).isdisjoint(FIELDS) and set(bank).isdisjoint(FIELDS) and

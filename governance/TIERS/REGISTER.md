@@ -567,7 +567,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T145 | VERIFIED | Full 34 original BTS sources SHA/provenance, 800k deterministic outcome-independent selection, **Jul-Oct26 outcome fields blanked before normalizeFlight**, unobserved protected events not trained/scored/uploaded, distinct cancellation and material >=60 target metrics/known counts, 2024–25 vs Jan–Jun26 disjoint chronology, holdout schedule only and actual model fingerprint all PASS [CI 50782161757](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757); original [artifact 17434651430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757/artifacts/17434651430). Earlier intermediate test failures resolved, no sealed performance claim. | I150 F010 |
 
-| T146 | IN_PROGRESS | Synthetic source-before-fit feature audit: fail on postflight target/extra field, revised route/month/weekday, wrong 2024 history dates and protected Jul-Oct 2026 source; only pre-2025 history scheduled counts + public 2025-26 holiday features, train-only category map, identical source SHA and original baseline population. Full original long-running source CI pending. | I151 F010 |
+| T146 | IN_PROGRESS | New source-first 21-month feature QA tests surfaced only a deliberate negative-case regex mismatch on exact #50795300117: refusal correctly rejected future history, but test expected phrase 'strictly before'. Updated useful refusal to say 'strictly before' while preserving strong chronology rejection and existing source/label gates. New exact full-source CI pending. | I151 F010 |
 
 ## Tier C
 
