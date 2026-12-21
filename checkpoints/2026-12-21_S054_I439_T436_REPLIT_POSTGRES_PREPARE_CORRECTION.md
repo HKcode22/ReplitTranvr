@@ -20,3 +20,6 @@ The adapter also required the original 31 signed historical plan JSON files unde
 - **Stage C (postdeployment, NOT a deployment gate):** real SOURCE/PRE/POST evidence, independent physical labels, authentic 16-feature coverage, Packet B/Phase7 yield and due-deletion observations.
 
 No runtime PostgreSQL connections, new roles, provider costs, production deployment, main/pilot edits, or relay mutations were performed in this engineering batch.
+
+## Exact-head evidence (read-only verification)
+Four jobs passed for I439/T436 on exact SHA `4899e6408af929b2ca4193cb335c28af16fc4dbd`: [GitHub CI #50771009091](https://github.com/HKcode22/ReplitTranvr/actions/runs/50771009091). This is **offline Node / disposable PG16 / authentic SQL fixture / complete-main integration** proof, not production Replit actor commissioning or successful prospective enrollment.
