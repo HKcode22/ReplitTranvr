@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T04:03:45.446Z",
+  "verifiedThroughUtc": "2026-12-21T07:32:03.811Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1224,6 +1224,36 @@
       "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
       "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
       "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50725983981,
+      "sha": "71d86a7a35650102aece7c458180ce04570a9d21",
+      "conclusion": "success",
+      "stage": "verified_public_BTS_FAA_IEM_original_seven_day_26_feature_aggregate_markdown_and_JSON_source_card",
+      "what": "Real full official BTS Apr 597919 monthly source records and 14764 Apr1-7 source report rows combined with existing team 25225 FAA event/59555 plan Parquet and 316 IEM issued TAF original products, aggregate-only readable Markdown 3209 bytes plus JSON 26 distinct source-feature fields at four issue-time proxies. Actual original source artifact 17406403163; not trained model or source received/licensed proof.",
+      "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
+      "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
+      "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
+    },
+    {
+      "runId": 50751760546,
+      "sha": "32b9c857a4e32d40f1ad5bdb1c9981b7e5a1d6d9",
+      "conclusion": "success",
+      "stage": "independent_real_original_teammate_v3_nine_head_inbound_shas_parity_research_asof_gate_and_DOT_claims_audit_pass",
+      "what": "Original new teammate v3 combined nine saved LightGBM heads, 29/29 genuine existing v3 Python/Node archival parity and new research original tail/source-clock refusal tests PASS, true v2 T24 saved weight/meta/probability exact parity, original April/June 8 retrospective DOT pair grade cohort claims checked from archived JSON, no original outcomes independently retrained or regraded; archived frozen 40 parity samples T2/T6 15 predecessor source fields (5 aircraft, 6 FAA, 4 NWS), 39/40 rows have finite original predecessor value, mean absolute material score delta when all predecessor input masked T2 .06804/T6 .07164, not accuracy. Auth artifact 17416986839, source receiver/rights and customer model readiness UNVERIFIED.",
+      "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
+      "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
+      "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
+    },
+    {
+      "runId": 50751760507,
+      "sha": "32b9c857a4e32d40f1ad5bdb1c9981b7e5a1d6d9",
+      "conclusion": "success",
+      "stage": "v3_original_model_asof_tail_safety_upgrade_exact_head_pilot_offline_success",
+      "what": "Exact HEAD pilot Node and Python integration/demos/checkout strict canonical TIERS and pilot timestamped checkpoint pass after new v3 receipt-gated research score source assertions. No live scoring, paid data, production DB or traveler release.",
+      "how": "Actual GitHub Actions job completed/conclusion verified at exact GitHub commit, true aggregate original-source and original-v3-model evidence artifact downloaded, parsed and enumerated",
+      "why": "Keep distinct genuine archived model inference/peer retrospective DOT grade, original aircraft/FAA/NWS source pre-cutoff custody, original training logs and future live customer release; make exact evidence accessible to owner",
+      "report": "docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md"
     }
   ]
 }
