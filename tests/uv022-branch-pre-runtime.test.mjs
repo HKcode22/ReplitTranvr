@@ -6,7 +6,7 @@ import {spawnSync} from "node:child_process";
 import {cfg as fixture} from "./packet-fixture.mjs";
 import {researchDigest} from "../server/collection/packet.mjs";
 import {protectedBranchNativePreHostApproved,nativePreModeApproved,
- parseReviewedNativePrePolicy,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
+ parseReviewedNativePrePolicy,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
  runProtectedBranchNativePre} from "../scripts/uv022-branch-pre-runtime.mjs";
 const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
 const successor=hash("signed successor daily policy");
@@ -141,4 +141,26 @@ test("I444/T441: same registered branch workflow has exactly one native PRE job 
  assert.match(job,/RAPIDAPI_KEY: ''/);
  assert.doesNotMatch(job,/secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY|secrets\.P5_V39_T24_WITNESS_DATABASE_URL/);
  assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
+});
+
+test("I444/T441: existing independent T6/T90 standalone signed waiver is optional and exact scoped",()=>{
+ assert.equal(nativeStandaloneLaterProtocol({}),null);
+ assert.equal(nativeStandaloneLaterProtocol({P5_CD_GH_STANDALONE_LATER_APPROVED:"0"}),null);
+ assert.equal(nativeStandaloneLaterProtocol({P5_CD_GH_STANDALONE_LATER_APPROVED:"",
+  P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:""}),null);
+ const pin=hash("independently signed real standalone-later protocol fixture");
+ assert.equal(nativeStandaloneLaterProtocol({
+  P5_CD_GH_STANDALONE_LATER_APPROVED:"1",
+  P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:pin
+ }),pin);
+ for(const e of [
+  {P5_CD_GH_STANDALONE_LATER_APPROVED:"1"},
+  {P5_CD_GH_STANDALONE_LATER_APPROVED:"1",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:"b"},
+  {P5_CD_GH_STANDALONE_LATER_APPROVED:"0",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:pin},
+  {P5_CD_GH_STANDALONE_LATER_APPROVED:"2",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:pin}
+ ])assert.throws(()=>nativeStandaloneLaterProtocol(e),/UV022_BRANCH_PRE_STANDALONE/);
+ const work=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ assert.match(work,/P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: \$\{\{ secrets\.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 \}\}/);
+ const worker=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
+ assert.match(worker,/independentlyApprovedStandaloneProtocolSha256:standalone/);
 });
