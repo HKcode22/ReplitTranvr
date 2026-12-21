@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-peer-workspace-inventory.yml'
       - 'scripts/inventory_pilot_peer_workspace.py'
       - 'scripts/test_inventory_pilot_peer_workspace.py'
+      - 'scripts/audit_peer_original_training_population.py'
+      - 'scripts/test_audit_peer_original_training_population.py'
 permissions:
   contents: read
 jobs:
@@ -19,10 +21,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
+      - name: Install Parquet date-column-only source auditor dependency
+        run: python -m pip install pyarrow==23.0.0
       - name: Test owner workspace inventory never returns source rows, secrets, or false deletion
         run: |
           python -m py_compile scripts/inventory_pilot_peer_workspace.py scripts/test_inventory_pilot_peer_workspace.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_inventory_pilot_peer_workspace.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_peer_original_training_population.py -v
+          python scripts/audit_peer_original_training_population.py --root /tmp/this-is-not-the-peer-workspace > /tmp/peer-population-smoke.jsonl
+          grep -q '"missingFileHereDoesNotProveOriginalDataDeleted": true' /tmp/peer-population-smoke.jsonl
           python scripts/inventory_pilot_peer_workspace.py --root /tmp/this-is-not-the-peer-workspace > /tmp/inventory-smoke.jsonl
           grep -q '"missingHereDoesNotProveAnyDeletion": true' /tmp/inventory-smoke.jsonl
           grep -q '"workspacePresent": false' /tmp/inventory-smoke.jsonl
