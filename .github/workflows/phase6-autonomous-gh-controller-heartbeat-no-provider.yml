@@ -1,14 +1,16 @@
-# UV022 nonpaid branch identity probe at an ALREADY DEFAULT-REGISTERED
-# workflow path. GitHub schedule executes only on default main; existing
-# clock/relay, not this file, must remain owner of any future dispatch.
-# This is a manual, read-only proof of workflow_dispatch(ref=clean-branch).
-# NO paid collection, no database, no role admission, no deployment.
-name: UV022 clean-branch dispatch identity probe (NONPAID NO GO)
+# UV022 scoped manual clean-branch operations at an EXISTING DEFAULT-
+# REGISTERED GitHub workflow path; no native branch cron is installed.
+# The four diagnostics are nonpaid/read-only. The FIFTH mutually exclusive
+# job is an actual one-original SOURCE paid candidate, only on exact signed
+# scope + reviewed code/trust/roles + provider rights/budget/STOP/retention.
+# There is NO global paid GO and no automatic branch SOURCE dispatcher.
+# Existing main/pilot/relay are not changed by this workflow file.
+name: UV022 clean-branch scoped operations (STOP DEFAULT)
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Nonpaid branch identity probe or restricted SOURCE role-catalog readback; neither authorizes collection'
+        description: 'Exact selected operation: nonpaid diagnostics or already-authorized one signed SOURCE original'
         required: true
         type: string
 permissions:

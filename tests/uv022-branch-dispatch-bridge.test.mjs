@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const path=".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 const f=()=>readFileSync(path,"utf8");
-const isCleanProbe=s=>/^name: UV022 clean-branch dispatch identity probe \(NONPAID NO GO\)$/m.test(s);
+const isCleanProbe=s=>/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(s);
 const assertRegisteredMainHeartbeat=s=>{
  // The hosted complete-main overlay intentionally retains the protected
  // original DEFAULT workflow. This is necessary for future dispatch by
@@ -149,4 +149,23 @@ test("I428/T425: branch-paid SOURCE uses only one previously signed physical ori
  // Provider and private role variables must be step-local, not in global
  // workflow or nonpaid branch/census/catalog jobs.
  assert.doesNotMatch(parts[0],/secrets\.AERODATABOX_API_KEY/);
+});
+
+test("I430/T427: workflow advertises mutually exclusive paid candidate honestly, without claiming paid GO",()=>{
+ const s=f();
+ if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
+ assert.match(s,/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m);
+ assert.match(s,/The four diagnostics are nonpaid\/read-only/);
+ assert.match(s,/FIFTH mutually exclusive/);
+ assert.match(s,/NO global paid GO/);
+ assert.match(s,/already-authorized one signed SOURCE original/);
+ const parts=s.split("\n  protected-branch-signed-source-one-get:");
+ assert.equal(parts.length,2);
+ assert.match(parts[1],/environment: phase6-protected-runtime/);
+ for(const label of ["clean-branch-readonly-probe","protected-source-catalog-readonly",
+  "protected-primary-retention-catalog-readonly","protected-primary-retention-inventory-readonly"]){
+  const group=parts[0].split("\n  "+label+":");
+  assert.equal(group.length,2,label);
+ }
+ assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
 });
