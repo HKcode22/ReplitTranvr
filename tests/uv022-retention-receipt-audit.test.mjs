@@ -1,0 +1,70 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {summarizeRetentionReceipts,latestRetentionRunMetadata} from "../scripts/uv022-retention-receipt-audit.mjs";
+const pin="7c17d960b1188ae5ef48dc0cb3021007d9402016";
+const primary=(p={})=>({status:"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",providerCalls:0,phase6PaidGo:false,
+ backupOrPitrVerified:false,reviewedMainSha:pin,
+ before:{liveOriginals:4,eligibleOriginals:2,hardDueOriginals:2},
+ after:{liveOriginals:2,eligibleOriginals:0,hardDueOriginals:0,deletionStopUnresolved:false,observedAtUtc:"2026-12-21T00:17:37.412Z"},
+ receipts:[{originalsCleared:2,populationCleared:698,tombstones:700,remainingEligibleAtCutoff:0,remainingHardDueAtCutoff:0,commitAck:true,independentReadback:true}],
+ deadlineEvidenceHold:true,...p});
+const priv=(p={})=>({status:"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",providerCalls:0,phase6PaidGo:false,
+ backupOrPitrVerified:false,reviewedMainSha:pin,
+ before:{duePackets:230},after:{duePackets:0,dueIndexes:0,expiredHeads:0,deletionStopUnresolved:false,observedAtUtc:"2026-12-21T00:39:17.272Z"},
+ receipts:[{packets:128,indexRevisions:0,remainingDuePackets:102,commitAck:true,independentAggregateReceiptVerified:true},
+ {packets:102,indexRevisions:0,remainingDuePackets:0,commitAck:true,independentAggregateReceiptVerified:true}],...p});
+const log=x=>"2026-12-21T00:39:17.900Z "+JSON.stringify(x);
+const summarize=(a,b)=>summarizeRetentionReceipts({runId:50702197562,workflowConclusion:"failure",primaryLog:a,phase7Log:b??""});
+test("red retention job verified zero original backlog and 230 physically cleared private packets without SLA",()=>{
+ const v=summarize(log(primary({before:{liveOriginals:2,eligibleOriginals:0,hardDueOriginals:0},receipts:[],deadlineEvidenceHold:false}))+"\n"+log(priv()));
+ assert.equal(v.status,"UV022_REAL_RETENTION_READBACK_OBSERVED_NOT_SLA_GO");
+ assert.equal(v.primary.verifiedReadback,true);assert.equal(v.primary.originalsClearedInRun,0);
+ assert.equal(v.private.verifiedReadback,true);assert.equal(v.private.packetsClearedInRun,230);
+ assert.equal(v.private.duePacketsAtInitialReadback,230);assert.equal(v.private.duePacketsAtFinalReadback,0);
+ assert.equal(v.private.expiredAtStart,true);
+ assert.equal(v.historicalDeletionDeadlineComplianceProven,false);
+ assert.equal(v.backupOrPitrVerified,false);assert.equal(v.productionCommissioned,false);
+ assert.equal(v.workflowConclusion,"failure");assert.equal(v.sqlStatements,0);
+});
+test("prior primary COMMIT 2/698/700 with deadline hold retains historical miss",()=>{
+ const v=summarize(log(primary()));
+ assert.equal(v.primary.verifiedReadback,true);assert.equal(v.primary.originalsClearedInRun,2);
+ assert.equal(v.primary.historicalDeadlineHold,true);assert.equal(v.private.verifiedReadback,false);
+});
+test("invalid independent readback, wrong SHA, positive due, provider calls are not SQL proof",()=>{
+ for(const x of [
+  primary({receipts:[{...primary().receipts[0],independentReadback:false}]}),
+  primary({after:{...primary().after,eligibleOriginals:1}}),
+  primary({reviewedMainSha:"a".repeat(40)}),
+  primary({providerCalls:1}),
+  primary({receipts:[{...primary().receipts[0],remainingHardDueAtCutoff:1}]}),
+  primary({backupOrPitrVerified:true})
+ ])assert.equal(summarize(log(x)).primary.verifiedReadback,false);
+ for(const x of [
+  priv({receipts:[{...priv().receipts[0],commitAck:false}]}),
+  priv({after:{...priv().after,duePackets:1}}),
+  priv({providerCalls:1})
+ ])assert.equal(summarize(log(x)).private.verifiedReadback,false);
+});
+test("untrusted log never leaks bytes; incorrect main pin and oversized log are rejected",()=>{
+ const v=summarize("API_TOKEN=supersecret\n{\"status\":\"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED\"}");
+ assert.equal(v.status,"UV022_RETENTION_READBACK_UNVERIFIED_NO_GO");
+ assert(!JSON.stringify(v).includes("supersecret"));
+ assert.throws(()=>summarizeRetentionReceipts({runId:1,workflowConclusion:"success",mainSha:"a".repeat(40),primaryLog:""}),/READONLY_UNAVAILABLE/);
+ assert.throws(()=>summarizeRetentionReceipts({runId:1,workflowConclusion:"success",primaryLog:"a".repeat(2097153)}),/READONLY_UNAVAILABLE/);
+});
+test("P7 independent zero due readback does not establish primary or private collection",()=>{
+ const v=summarize("",log({status:"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK",
+  after:{dueLinks:0,dueBundles:0,dueFragments:0},writerActorVerified:true,providerCalls:0}));
+ assert.equal(v.research.verifiedReadback,true);
+ assert.equal(v.primary.verifiedReadback,false);assert.equal(v.private.verifiedReadback,false);
+});
+test("workflow metadata scoped to original main can be red despite successful physical SQL receipts",()=>{
+ const runs={workflow_runs:[{id:22,head_sha:pin,status:"completed",conclusion:"failure"},
+  {id:21,head_sha:pin,status:"completed",conclusion:"success"},
+  {id:23,head_sha:"a".repeat(40),status:"completed",conclusion:"success"}]};
+ const jobs={runId:22,jobs:[{id:44,name:"primary-fids-expiry",status:"completed"},
+  {id:45,name:"phase7-expiry",status:"completed"}]};
+ assert.deepEqual(latestRetentionRunMetadata(runs,jobs),{runId:22,conclusion:"failure",primaryJobId:44,phase7JobId:45});
+ assert.throws(()=>latestRetentionRunMetadata(runs,{...jobs,runId:21}),/READONLY_UNAVAILABLE/);
+});

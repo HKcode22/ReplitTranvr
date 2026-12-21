@@ -12,6 +12,7 @@ test("Replit owner review is a valid single shell process with no external mutat
  assert.equal(shell(script),0);
  const src=readFileSync(script,"utf8");
  assert.match(src,/--review-only/);
+ assert.match(src,/uv022-retention-receipt-audit\.mjs --latest/);
  assert.match(src,/trap finish EXIT/);
  assert.match(src,/REPORT_DIR=.*UV022_READONLY_REVIEWS/);
  assert.match(src,/STAGING_MATCHES_HOSTED_EXACT_TREE_NOT_DEPLOYED/);
@@ -63,6 +64,7 @@ if [ "$1" = '-e' ]; then exec '${process.execPath}' "$@"; fi
 case "$1" in
  scripts/uv022-verify-governance.mjs) echo 'UV022_GOVERNANCE_PINNED_PASS';;
  scripts/uv022-cutover-readiness.mjs) echo '{"status":"UV022_CUTOVER_READONLY_EVIDENCE_NOT_PRODUCTION_GO"}';;
+ scripts/uv022-retention-receipt-audit.mjs) echo '{"status":"UV022_REAL_RETENTION_READBACK_OBSERVED_NOT_SLA_GO","primary":{"verifiedReadback":true}}';;
  scripts/uv022-operator-audit.mjs) echo '{"status":"UV022_PREFLIGHT_DIAGNOSTIC_NO_GO","planConfigured":false}';;
  scripts/uv022-verify-automation-coverage.mjs) echo 'UV022_COMPLETE_MAIN_AUTOMATION_STRUCTURALLY_VERIFIED_NO_DEPLOYMENT';;
  *) exit 9;;

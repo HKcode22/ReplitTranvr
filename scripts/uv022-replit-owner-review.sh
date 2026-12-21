@@ -115,6 +115,10 @@ printf '%s\n' '=== OWNER-SIDE GITHUB METADATA (READ ONLY) ==='
 if ! node scripts/uv022-cutover-readiness.mjs --live; then
   echo 'UV022_GITHUB_CUTOVER_READONLY_UNAVAILABLE_OR_HELD'
 fi
+printf '%s\n' '=== ACTUAL PRIMARY/PRIVATE/P7 RETENTION GITHUB SQL RECEIPTS (READ ONLY) ==='
+if ! node scripts/uv022-retention-receipt-audit.mjs --latest; then
+  echo 'UV022_RETENTION_RECEIPT_GITHUB_LOG_UNAVAILABLE_NOT_A_NEW_RELEASE_GATE'
+fi
 printf '%s\n' '=== EXISTING REPLIT PROTECTED PLAN STATUS (NO SQL) ==='
 node scripts/uv022-operator-audit.mjs --diagnose-preflight
 if [ -n "${UV022_REVIEWED_ROLE_PLAN_PATH:-}${UV022_PROTECTED_ROLE_PLAN_BASE64:-}" ]; then
