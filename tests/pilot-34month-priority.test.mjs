@@ -52,9 +52,11 @@ test('reserved original BTS month strips cancellation/delay outcomes before the 
  const dir=mkdtempSync(join(tmpdir(),'pilot-34month-sealed-'));
  try{
   const path=join(dir,'bts_2026_07.csv');
-  writeFileSync(path,'FlightDate,Reporting_Airline,Flight_Number_Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Distance\\n'+
-   '2026-07-01,AA,123,STL,BOS,0800,1,1,95,1200\\n'+
-   '2026-07-02,UA,456,ORD,SFO,0930,0,1,78,1600\\n');
+  writeFileSync(path,[
+   'FlightDate,Reporting_Airline,Flight_Number_Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Distance',
+   '2026-07-01,AA,123,STL,BOS,0800,1,1,95,1200',
+   '2026-07-02,UA,456,ORD,SFO,0930,0,1,78,1600'
+  ].join(String.fromCharCode(10))+String.fromCharCode(10));
   const x=await loadPublicCsv([path],{sampleFraction:1,maxRows:10,
     selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',auditThrough:'2026-06-30',
     sealedOutcomeFrom:'2026-07-01'});
