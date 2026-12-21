@@ -14,8 +14,9 @@ const assertRegisteredMainHeartbeat=s=>{
  assert.match(s,/^  schedule:/m);
 };
 test("I425/T422: only existing default-registered workflow path may host a clean-branch nonpaid probe",()=>{
- const s=f();
- if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
+ const full=f();
+ if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
+ const s=full.split("\n  protected-source-catalog-readonly:")[0];
  assert.match(s,/^on:\n  workflow_dispatch:/m);
  assert.doesNotMatch(s,/^\s*schedule:/m);
  assert.doesNotMatch(s,/^\s*cron:/m);
@@ -28,8 +29,9 @@ test("I425/T422: only existing default-registered workflow path may host a clean
  assert.doesNotMatch(s,/refs\/heads\/main/);
 });
 test("I425/T422: branch identity probe has no provider, paid, DB, role-grant or deployment action",()=>{
- const s=f();
- if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
+ const full=f();
+ if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
+ const s=full.split("\n  protected-source-catalog-readonly:")[0];
  for(const name of ["ADB_AUTO_COLLECT","V39_PHASE6_PROCESS_ARMED","V39_PHASE6_OWNER_APPROVED"])
   assert.match(s,new RegExp("^      "+name+": '0'$","m"));
  for(const name of ["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY",
@@ -42,4 +44,47 @@ test("I425/T422: branch identity probe has no provider, paid, DB, role-grant or 
  assert.match(s,/cancel-in-progress: false/);
  assert.doesNotMatch(s,/secrets\.|npm run deploy|npx prisma migrate|gh workflow run|gh api -X POST|curl -X POST/);
  assert.match(s,/NOT_COLLECTOR_NOT_DEPLOYED_NOT_PAID_GO/);
+});
+
+test("I426/T423: SOURCE role catalog is read-only, scope-bound, disarmed and isolated from branch probe",()=>{
+ const full=f();
+ if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
+ const sections=full.split("\n  protected-source-catalog-readonly:");
+ assert.equal(sections.length,2);
+ const probe=sections[0],catalog=sections[1].split("\n  protected-primary-retention-catalog-readonly:")[0];
+ assert.doesNotMatch(probe,/secrets\./);
+ assert.match(catalog,/inputs\.confirm == 'UV022_SOURCE_ROLE_CATALOG_NO_PAID'/);
+ assert.match(catalog,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(catalog,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
+ assert.match(catalog,/node scripts\/uv022-operator-audit\.mjs --verify-configured-catalog-scope lane:SOURCE/);
+ assert.match(catalog,/UV022_PROTECTED_ROLE_PLAN_BASE64: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64 \}\}/);
+ assert.match(catalog,/UV022_PROTECTED_ROLE_PLAN_SHA256: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_SHA256 \}\}/);
+ assert.match(catalog,/V39_P5_SOURCE_DATABASE_URL: \$\{\{ secrets\.V39_P5_SOURCE_DATABASE_URL \}\}/);
+ assert.match(catalog,/P6_PRIVATE_READER_DATABASE_URL: \$\{\{ secrets\.P6_PRIVATE_READER_DATABASE_URL \}\}/);
+ assert.doesNotMatch(catalog,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
+ assert.match(catalog,/npm ci --ignore-scripts/);
+ assert.match(catalog,/persist-credentials: false/);
+ assert.doesNotMatch(catalog,/gh workflow run|gh api -X POST|npm run deploy|migrate deploy|schedule:|cron:|queryDigest|HTTP_STARTED/);
+ assert.match(catalog,/READONLY_MATCH_NO_PAID_NO_SOURCE_NO_DEPLOY/);
+});
+
+test("I426/T423: independent PRIMARY retention role catalog is scoped, no provider or deletion",()=>{
+ const full=f();
+ if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
+ const sections=full.split("\n  protected-primary-retention-catalog-readonly:");
+ assert.equal(sections.length,2);
+ const retention=sections[1];
+ assert.match(retention,/inputs\.confirm == 'UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID'/);
+ assert.match(retention,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(retention,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
+ assert.match(retention,/UV022_PROTECTED_ROLE_PLAN_BASE64: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64 \}\}/);
+ assert.match(retention,/P5_PRIMARY_FIDS_SWEEP_DATABASE_URL: \$\{\{ secrets\.P5_PRIMARY_FIDS_SWEEP_DATABASE_URL \}\}/);
+ assert.match(retention,/P5_RETENTION_READER_DATABASE_URL: \$\{\{ secrets\.P5_RETENTION_READER_DATABASE_URL \}\}/);
+ assert.match(retention,/node scripts\/uv022-operator-audit\.mjs --verify-configured-catalog-scope lane:PRIMARY_RETENTION/);
+ assert.match(retention,/npm ci --ignore-scripts/);
+ assert.match(retention,/persist-credentials: false/);
+ assert.match(retention,/NO_DELETION_NO_PAID/);
+ assert.doesNotMatch(retention,/secrets\.V39_P5_SOURCE_DATABASE_URL|secrets\.P6_PRIVATE_READER_DATABASE_URL/);
+ assert.doesNotMatch(retention,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
+ assert.doesNotMatch(retention,/gh workflow run|gh api -X POST|npm run deploy|migrate deploy|schedule:|cron:|sweep\(/);
 });
