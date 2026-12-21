@@ -1,0 +1,19 @@
+# UV022 Stage A — S053 / I438 / T435 native due-one SOURCE selection (December 21, 2026 Pacific)
+
+## Why this change is release-critical
+The branch-owned paid SOURCE entrypoint previously required an operator to inspect current signed SQL queue state, find a precise private query digest, then manually dispatch `confirm=UV022_ONE_SIGNED_SOURCE_<64-hex>` for each individual physical original. This is unnecessary manual ceremony and prevents the existing relay from dispatching the same one-child worker repeatedly as autonomous work. It is NOT extra scientific protection: live SQL already checks one-use reservation, STOP, budget, rights, original cutoff and current signed source packet.
+
+## Implemented on the authorized branch, without changing other branches
+I438 extends the *same* existing registered `.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml` protected paid job with an optional **exact, constant** selector: `UV022_DUE_SIGNED_SOURCE_ONE_AUTO`. The old exact-digest selector is still accepted for scoped recovery/inspection. This is a **workflow_dispatch input**, not a new scheduler, permission, source signer or provider. The workflow still uses the same `phase6-protected-runtime` environment, strict branch/code SHA/first-run identity, scoped role-plan/trust, rights/STOP/budget and one-use physical source SQL. An existing authorized caller can dispatch it once per lawful opportunity; this change does NOT create an automatic caller or authorize paying for one.
+
+`scripts/uv022-branch-source-runtime.mjs` consumes the existing DB-backed `readProductionDueSourceCandidates`, which searches not-yet-reserved original requests ordered by hard deadline. The new `selectEarliestDueSignedQuery` rejects invalid counters, duplicate/invalid physical digests, malformed row states or deadline fields, and deterministically chooses the earliest deadline even if response array order changes. It then passes **exactly that one original** through the existing independently signed packet readback, live source admission, atomic existing reservation, protected at-most-one provider GET and durable HTTP outcome sink. A zero-due DB query produces a truthful no-GET disposition; invalid/ambiguous queue evidence makes zero provider calls. No paging or multi-source scanning expanded the physical work per run.
+
+T435 covers both selector forms, due ordering, empty queue, corrupted/duplicated queue, wrong rights/STOP/budget, wrong branch/attempt, unchanged protected trust and static no-second-provider/no-cron invariants. Packet A temporary custody, Packet B downstream independence and optional T24/T90/weather/ADS-B cannot become paid SOURCE preconditions.
+
+## Tiers and acceptance boundary
+Classify as S053 (remove one manual digest lookup/dispatch ceremony), I438 (branch-native due-one selection), T435 (adversarial regression). Reuse existing F015/F048 for retention/commissioning causal risk, C006 SOURCE and C007 protected adoption; **no new F/W/H** necessary. P1 scientific yield, actual 16-slot provenance and field coverage, physical labels, Packet B population or Phase7 dataset eligibility are **AFTER LAWFUL DEPLOYMENT**, not prerequisites for completed Stage A code/CI or a nonpaid branch preflight.
+
+**Not yet claimed:** automatic relay-to-clean-branch forwarding, protected role/rights/signed future scope commissioning on the final executable, paid GO or prospective flight receipts. Those are separately scoped Stage B. No new database, scheduler, provider, paid request, secrets or main/pilot edits were made.
+
+## Verification pointers
+Previous exact-head [four green CI jobs #50762193270](https://github.com/HKcode22/ReplitTranvr/actions/runs/50762193270) apply only to the prior `f1534767bb8d8eef612e8c4add0c2211074a025e` commit. The exact I438/T435 successor must pass its **own** Node, disposable PG16, authentic SQL and complete-main offline checks before calling this engineered route CI-verified.
