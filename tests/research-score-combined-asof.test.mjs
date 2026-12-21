@@ -36,7 +36,9 @@ test('actual v2 2h/6h model with future or unproven aircraft facts abstains rath
  assert.equal(a.noModelScore,true);
  assert.equal(a.rejectedAircraftFeaturePaths[0].reason,'NOT_DURABLE_BY_ISSUE_CUTOFF');
  const b=researchScoreCombinedAsOf(model,{...input,extra:{z_o_gs:1}},
-  {schedule:valid(),'extra.z_o_gs':valid()}, {...cfg,horizonMinutes:360});
+  {schedule:valid('2026-12-20T19:00:00Z'),
+    'extra.z_o_gs':valid('2026-12-20T19:00:00Z')},
+  {...cfg,horizonMinutes:360});
  assert.equal(b.status,'CRITICAL_AIRCRAFT_PROVENANCE_MISSING_RESEARCH_ABSTAIN');
  assert.equal(b.noModelScore,true);
 });
