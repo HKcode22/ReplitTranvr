@@ -1,0 +1,144 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {createHash,generateKeyPairSync} from "node:crypto";
+import {readFileSync} from "node:fs";
+import {spawnSync} from "node:child_process";
+import {cfg as fixture} from "./packet-fixture.mjs";
+import {researchDigest} from "../server/collection/packet.mjs";
+import {protectedBranchNativePreHostApproved,nativePreModeApproved,
+ parseReviewedNativePrePolicy,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
+ runProtectedBranchNativePre} from "../scripts/uv022-branch-pre-runtime.mjs";
+const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
+const successor=hash("signed successor daily policy");
+const commitment=hash(JSON.stringify({schema:"v39.phase5b.conditional-derived-policy-commitment.v1",
+ kind:"daily",side:"successor",digest:successor}));
+const env=()=>({
+ GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+ GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_JOB:"protected-branch-current-later-pre",
+ GITHUB_EVENT_NAME:"workflow_dispatch",GITHUB_RUN_ATTEMPT:"1",
+ GITHUB_RUN_ID:"50776000011",GITHUB_SHA:code,
+ UV022_BRANCH_PRE_CONFIRM:CURRENT_LATER_PRE_CONFIRM,
+ P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",
+ P5_CD_GH_PRE_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_ARMED:"1",
+ P5_CD_GH_PRE_STOP:"0",V39_PHASE6_PROCESS_ARMED:"1",
+ V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",
+ P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",
+ P6_NONPAID_DAILY_POLICY_SHA256:successor,
+ ADB_AUTO_COLLECT:"0"
+});
+test("I444/T441: original approved paid Phase6 PRE or independently signed nonpaid PRE, without inheriting a global optional peer gate",()=>{
+ const armed=env();
+ assert.equal(nativePreModeApproved(armed,code),true);
+ assert.equal(protectedBranchNativePreHostApproved(armed,code),true);
+ const paused={...armed,V39_PHASE6_PROCESS_ARMED:"0"};
+ assert.equal(nativePreModeApproved(paused,code),false);
+ for(const approval of [
+  "v39.nonpaid-pre-preservation.v1:"+code+":"+successor,
+  "v39.nonpaid-pre-preservation.commitment.v1:"+code+":"+commitment,
+  "v39.nonpaid-pre-preservation.commitment.v2:"+commitment
+ ]){
+  assert.equal(nativePreModeApproved({...paused,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:approval},code),true);
+  assert.equal(protectedBranchNativePreHostApproved({...paused,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:approval},code),true);
+ }
+ assert.equal(nativePreModeApproved({...paused,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+successor},code),false);
+ for(const [key,value] of [
+  ["GITHUB_REF","refs/heads/main"],
+  ["GITHUB_WORKFLOW_REF","other"],
+  ["GITHUB_JOB","protected-branch-signed-source-one-get"],
+  ["GITHUB_EVENT_NAME","schedule"],
+  ["GITHUB_RUN_ATTEMPT","2"],
+  ["GITHUB_SHA","b".repeat(40)],
+  ["P5_CD_GH_PRE_APPROVED_CODE_SHA","b".repeat(40)],
+  ["P5_CD_GH_PRE_STOP","1"],
+  ["P5_CD_GH_PRE_ARMED","0"],
+  ["P5_CD_GH_PRE_MODE","OTHER"],
+  ["V39_PHASE5_FREEZE_SIGNED","0"],
+  ["V39_PHASE5_SOURCE_RIGHTS_APPROVED","0"],
+  ["P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","0"],
+  ["ADB_AUTO_COLLECT","1"],
+  ["AERODATABOX_API_KEY","paid"],
+  ["RAPIDAPI_KEY","paid"],
+  ["DATABASE_URL","admin"],
+  ["P5_V39_T24_WITNESS_DATABASE_URL","unrelated"],
+  ["P6_PRIVATE_PUBLISHER_DATABASE_URL","unrelated"],
+  ["NODE_TLS_REJECT_UNAUTHORIZED","0"],
+  ["UV022_BRANCH_PRE_CONFIRM","UV022_DUE_SIGNED_SOURCE_ONE_AUTO"]
+ ])assert.equal(protectedBranchNativePreHostApproved({...armed,[key]:value},code),false,key);
+});
+test("I444/T441: independent existing review and authentic Ed25519 field-proof key are required; no long-term unlicensed raw fields",()=>{
+ const existing=structuredClone(fixture);
+ existing.dispositions=existing.dispositions.map(x=>x.disposition==="LONG_TERM_RIGHTS_REQUIRED"?
+  {...x,disposition:"PURPOSE_BOUND_REFERENCE_LANE"}:x);
+ existing.review.dispositionsSha256=researchDigest(existing.dispositions);
+ existing.reviewSha256=researchDigest(existing.review);
+ const {publicKey}=generateKeyPairSync("ed25519");
+ const pem=publicKey.export({type:"spki",format:"pem"});
+ const t={manifestSha256:existing.review.manifestSha256,rightsSha256:existing.review.rightsSha256};
+ const e={P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify(existing)).toString("base64"),
+  P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:existing.reviewSha256,
+  P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from(pem).toString("base64"),
+  P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:hash(publicKey.export({type:"spki",format:"der"}))};
+ const verified=parseReviewedNativePrePolicy(e,t);
+ assert.equal(verified.policySha256,existing.reviewSha256);
+ assert.equal(verified.reviewerPublicKeyPem,pem);
+ for(const change of [
+  {P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:"b".repeat(64)},
+  {P6_PHASE7_PRE_POLICY_BASE64:"not-base64"},
+  {P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256:"b".repeat(64)},
+  {P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64:Buffer.from("fake").toString("base64")}
+ ])assert.throws(()=>parseReviewedNativePrePolicy({...e,...change},t),/UV022_(?:BRANCH_PRE|PACKET_B)/);
+ assert.throws(()=>parseReviewedNativePrePolicy(e,{...t,rightsSha256:"b".repeat(64)}),/UNCOMMISSIONED_PACKET_B_POLICY/);
+ const forbidden=structuredClone(existing);
+ forbidden.dispositions[4].disposition="LONG_TERM_RIGHTS_REQUIRED";
+ forbidden.review.dispositionsSha256=researchDigest(forbidden.dispositions);
+ forbidden.reviewSha256=researchDigest(forbidden.review);
+ assert.throws(()=>parseReviewedNativePrePolicy({
+  ...e,P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify(forbidden)).toString("base64"),
+  P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:forbidden.reviewSha256},t),/UNCOMMISSIONED_PACKET_B_POLICY/);
+});
+test("I444/T441: only verified PRE/idle status with zero paid calls exits normally",()=>{
+ assert.equal(nativePreExitCode({status:"NO_DUE_WORK",providerCalls:0}),0);
+ assert.equal(nativePreExitCode({status:"PRE_TICK_COMPLETE",providerCalls:0,verified:1}),0);
+ for(const r of [
+  {status:"PRE_TICK_COMPLETE",providerCalls:1},
+  {status:"PRE_TICK_COMPLETE"},
+  {status:"PRE_ROSTER_PARTIAL_RECONCILIATION_REQUIRED",providerCalls:0},
+  {status:"PRE_CLAIM_UNKNOWN_NO_REPLAY",providerCalls:0},
+  {status:"PRE_TICK_COMPLETE",providerCalls:0,rosterHeldDomains:2},
+  {status:"NO_DUE_WORK",providerCalls:0,deadlineEvidenceHold:true},
+  null
+ ])assert.equal(nativePreExitCode(r),2);
+});
+test("I444/T441: branch worker cannot run from CLI without protected owner; no independent T24/paid-GET fallback",async()=>{
+ const s=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
+ assert.match(s,/createProductionLaterPreLanes\(/);
+ assert.match(s,/\["PRE"\]\)\.PRE/);
+ assert.match(s,/allowedHorizons|T-6h\/T-90m|T-6h\/T-90m/i);
+ assert.doesNotMatch(s,/gh workflow run|gh api -X POST|CREATE ROLE|DROP TABLE/);
+ const r=spawnSync(process.execPath,["scripts/uv022-branch-pre-runtime.mjs","--once"],{
+  encoding:"utf8",timeout:9000,env:{PATH:process.env.PATH,HOME:process.env.HOME}});
+ assert.equal(r.status,2);
+ assert.equal(r.stdout,"");
+ assert.match(r.stderr,/UV022_BRANCH_PRE_REFUSED_NO_REPLAY/);
+ await assert.rejects(runProtectedBranchNativePre(env()),/UV022_BRANCH_PRE_PROTECTED_PROCESS/);
+});
+test("I444/T441: same registered branch workflow has exactly one native PRE job with independent protected original signed calendar and no new scheduler",()=>{
+ const s=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ if(!/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(s))return;
+ const split=s.split("\n  protected-branch-current-later-pre:\n");
+ assert.equal(split.length,2);
+ const job=split[1];
+ assert.match(job,/inputs\.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER'/);
+ assert.match(job,/environment: phase6-protected-runtime/);
+ assert.match(job,/ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016/);
+ assert.match(job,/sparse-checkout: data-collection\/phase5\/planning/);
+ assert.match(job,/node scripts\/uv022-branch-pre-runtime\.mjs --once/);
+ assert.match(job,/P6_PHASE7_PRE_POLICY_BASE64: \$\{\{ secrets\.P6_PHASE7_PRE_POLICY_BASE64 \}\}/);
+ assert.match(job,/P5_V39_PRE_DATABASE_URL: \$\{\{ secrets\.P5_V39_PRE_DATABASE_URL \}\}/);
+ assert.match(job,/AERODATABOX_API_KEY: ''/);
+ assert.match(job,/RAPIDAPI_KEY: ''/);
+ assert.doesNotMatch(job,/secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY|secrets\.P5_V39_T24_WITNESS_DATABASE_URL/);
+ assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
+});
