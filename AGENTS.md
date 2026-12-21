@@ -16,3 +16,6 @@ Read [binding pilot coauthor model directions](governance/TEAM_COMBINED_MODEL_DI
 
 
 **Before changing FAA/NWS/aircraft or combined models:** read [the binding original aviation source provenance and source-access research plan](governance/AVIATION_DATA_PROVENANCE.md). Do not turn historical FAA advisory claimed SIGNATURE into a proven receiver clock, NWS VTEC event-start into issuance, or final BTS tail into a live assigned aircraft. One-shot old-date FAA original HTML source/peer Parquet comparisons are research-only, bounded and no secrets/paid/production data.
+
+
+Pilot data-first engineering: [same-flight FAA + archived TAF + BTS four-horizon source joins](scripts/bts_faa_horizon_join.py) preserve unknown FAA program intervals and source received/durable uncertainty. [Temporary historical data provenance questions](governance/AVIATION_DATA_PROVENANCE.md) must not be interpreted as deletion without original external workstation evidence. Do not read raw/paid UV022 provider data into pilot.
