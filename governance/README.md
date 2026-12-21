@@ -160,3 +160,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Implementation beyond previous 9/23 static/history features:** [new BEFORE-FIT audit and 28 outcome-blind US holiday/cyclic season + 2024 Jan-Mar old scheduled-flight network columns](../docs/PILOT_21MONTH_SOURCE_FIRST_FEATURE_EXPERIMENT.md), tested as 4 incremental 24/37/38/51-column groups × 2 targets with exact 21-month original training cohort in the existing workflow. Source receipt/cutoff for original BTS timetable remains retrospective only. New real CI pending; no premature customer promotion.
+
+
+**New actual aviation-source integration (not another static-only model):** [six U.S. hubs original BTS × IEM archived METAR T2/T6 source-first research](../docs/PILOT_SIX_HUB_METAR_SOURCE_EXPANSION.md), expanding original three airports to ATL/ORD/STL + DEN/DFW/LAX across 10 source months and 60 bounded IEM original airport/month requests. Before-fit 18-column real weather feature coverage/receipt/missingness audit, then six genuine CatBoost models on matched cancellation/material60 and same-flight static comparison. It uses existing free IEM public archives only; new exact source CI pending, no invented live receiver timestamps or model uplift.

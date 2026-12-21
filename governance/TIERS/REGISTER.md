@@ -326,6 +326,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I151 | IN_PROGRESS | Actual feature upgrade on the original completed 21-month 1,142,856 train BTS source population: add 28 independently known static/public-calendar/earlier-reference schedule-bank features (11 federal holidays, 4 cyclic schedule clocks, 13 2024-JanMar old airline/airport/route service counts and shares), train 8 new LightGBM cancellation/material60 candidates with 24/37/38/51 predictors, exactly same source SHA/split/known rows and 5/10/20% advisor burden. New before-fit source-only feature QA and full source CI pending. No weather/FAA live receipt or customer-ready claims. | F003 F010 I149 T146 |
 
+| I152 | IN_PROGRESS | Actually extend existing original public IEM ASOS historical METAR source on BTS to six airports (ATL/ORD/STL + DEN/DFW/LAX), ten selected 2025/2026 months, **60 bounded original IEM station-months**, SHA+original scheduled flight cohort; 18 real observed/pre-cutoff weather/trend/severe flag numeric features at T6/T2, missingness/source receipt audit first, then six genuine CatBoost static-vs-weather matched models on separately observed cancel/material60. New original-source/fit CI pending; no claimed 20m weather join or actual live receiver clock. | F003 F010 I151 T147 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -568,6 +570,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T145 | VERIFIED | Full 34 original BTS sources SHA/provenance, 800k deterministic outcome-independent selection, **Jul-Oct26 outcome fields blanked before normalizeFlight**, unobserved protected events not trained/scored/uploaded, distinct cancellation and material >=60 target metrics/known counts, 2024–25 vs Jan–Jun26 disjoint chronology, holdout schedule only and actual model fingerprint all PASS [CI 50782161757](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757); original [artifact 17434651430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757/artifacts/17434651430). Earlier intermediate test failures resolved, no sealed performance claim. | I150 F010 |
 
 | T146 | IN_PROGRESS | New source-first 21-month feature QA tests surfaced only a deliberate negative-case regex mismatch on exact #50795300117: refusal correctly rejected future history, but test expected phrase 'strictly before'. Updated useful refusal to say 'strictly before' while preserving strong chronology rejection and existing source/label gates. New exact full-source CI pending. | I151 F010 |
+
+| T147 | IN_PROGRESS | Six-airport original weather source feature checks added before any fit: local timezone DST/horizon cutoff 30min buffer, stale/duplicate METAR refusal and missingness; first source-free tests for six airport row/target separation, 10 source months and 18 real weather fields. Full original IEM acquisition, 60-source SHA and matched fit CI pending; no paid provider/partner live source. | I152 F010 |
 
 ## Tier C
 

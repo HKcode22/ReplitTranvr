@@ -1,0 +1,101 @@
+name: Pilot — six US hub original IEM METAR × BTS 2h/6h source feature research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-six-hub-weather.yml'
+      - 'scripts/export-six-hub-weather.mjs'
+      - 'scripts/pilot_six_hub_methistory.py'
+      - 'scripts/test_pilot_six_hub_methistory.py'
+permissions:
+  contents: read
+jobs:
+  public-six-hub-source-first:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 115
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Offline source schema, six-hub clocks, unknown-source and leakage tests BEFORE downloading/training
+        run: |
+          test "$GITHUB_REF" = refs/heads/pilot
+          node --check scripts/export-six-hub-weather.mjs
+          node --test tests/large-priority.test.mjs
+          python -m py_compile scripts/pilot_six_hub_methistory.py
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
+      - name: Download ten original BTS monthly archives only, all outcomes after source selection
+        run: |
+          python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
+          python scripts/download_bts.py --start 2026-01 --end 2026-06 --out pilot-data
+      - name: Export six-airport full original same-flight source cohort and per-month SHA audit
+        run: node --max-old-space-size=4096 scripts/export-six-hub-weather.mjs six-hub-cohort pilot-data
+      - name: Acquire and inspect real public IEM METAR 60 airport-month originals at T6/T2 before fit
+        run: |
+          python scripts/pilot_six_hub_methistory.py six-hub-cohort \
+            --source-dir six-hub-original-weather --audit-only
+      - name: Validate original airport/month coverage, missingness, SHA, time and no received-asof claims
+        run: |
+          python - <<'PY'
+          import json,os
+          r=json.load(open('six-hub-original-weather/source-feature-audit.json'))
+          c=json.load(open('six-hub-cohort/manifest.json'))
+          assert r['schema']=='travnr-pilot-six-hub-iem-metar-original-source-audit-v1'
+          assert r['codeSha']==os.environ['GITHUB_SHA']
+          assert r['sourceShaOfJoinedOriginalBts']==c['originalFlightCohortSha256']
+          assert set(r['airports'])=={'STL','ORD','ATL','DEN','DFW','LAX'}
+          assert r['originalObservedAirportMonths']==60 and len(r['sourceRecords'])==60
+          assert r['sourceFeatureCount']==18 and r['horizonsMinutes']==[360,120]
+          assert r['customerReady'] is False and not r['realOriginalProviderObservedIssuedTimeReceiptVerified']
+          assert not r['modelTrainedAtAuditStage']
+          for h in ('360','120'):
+           for role,n in c['parts'].items():
+            assert sum(r['coverage'][h]['roles'][role].values())==n
+          assert all(x['sourceSha256'] and x['timestamps']>0 for x in r['sourceRecords'])
+          print('PILOT_REAL_SIX_HUB_PUBLIC_IEM_SOURCE_QA_BEFORE_FITS_PASS')
+          PY
+      - name: Actual six-hub same-original-BTS static versus authentic observed-METAR models
+        run: |
+          python scripts/pilot_six_hub_methistory.py six-hub-cohort \
+            --source-dir six-hub-original-weather --fit-out six-hub-aggregate
+      - name: Verify all six genuine fits, four comparison heads, source-time limitations
+        run: |
+          python - <<'PY'
+          import json
+          q=json.load(open('six-hub-aggregate/report.json'))
+          assert q['schema']=='travnr-pilot-six-hub-actual-metar-2h-6h-matched-model-v1'
+          assert q['actualFits']==6 and set(q['heads'])=={'cancellation','material_60'}
+          assert not q['customerReady'] and not q['modelWeightsUploaded']
+          assert not q['currentLiveWeatherReceiverOrBtsScheduleVersionVerified']
+          assert q['sourceAudit']['originalObservedAirportMonths']==60
+          for target,hs in q['heads'].items():
+           assert set(hs)=={'360','120'}
+           for h,x in hs.items():
+            assert x['scheduleOnly']['inputColumns']==9
+            assert x['withArchiveMETAR']['inputColumns']==27
+            assert x['sourceSameFlightKnownRows']['comparison']>100
+            assert x['dailyReviewBudgetOnIdenticalKnownRows']['same_population']
+          assert 'NOT customer-ready' in open('six-hub-aggregate/report.md').read()
+          print('PILOT_SIX_HUB_ACTUAL_METAR_18_SOURCE_COLUMNS_6_MATCHED_FITS_PASS')
+          PY
+      - name: Archive only aggregate source custody/coverage, experimental metrics and feature names
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-six-hub-public-iem-metar-real-source-and-ml-research
+          path: |
+            six-hub-original-weather/source-feature-audit.json
+            six-hub-aggregate/report.json
+            six-hub-aggregate/report.md
+          retention-days: 30
+          if-no-files-found: error
