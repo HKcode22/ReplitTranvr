@@ -14,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Nonpaid diagnostics, signed PREPARE, or signed SOURCE: one exact digest or native one-due selection (protected paid admission)'
+        description: 'Nonpaid diagnostics, signed PREPARE or protected SOURCE: one digest, one due, or bounded due batch (paid child admission)'
         required: true
         type: string
 permissions:
@@ -349,3 +349,90 @@ jobs:
           set +x
           node scripts/uv022-branch-prepare-runtime.mjs --once-current
           echo 'UV022_BRANCH_PREPARE_ONE_NATIVE_TICK_RETURNED_NOT_PRE_NOT_PAID_NOT_SCIENCE_GO'
+
+  protected-branch-source-batch-no-provider:
+    # ONE existing-clock dispatch, max FOUR already signed one-GET children.
+    # This coordinator has no ADB/API credential and no data writer.
+    # Every child independently reviews signed scope, roles, STOP, budget,
+    # physical one-use reservation and original custody before any GET.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER' }}
+    permissions:
+      contents: read
+      actions: write
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_SOURCE_BATCH_CONFIRM: ${{ inputs.confirm }}
+      V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
+      V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+      V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+      V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify exact clean-branch actor and separate paid child before opening restricted reader
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-source-batch-no-provider'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$UV022_SOURCE_BATCH_CONFIRM" = 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER'
+          test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          test "$V39_P5_SOURCE_OWNER_APPROVED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED:$V39_P5_SEVEN_REST_BUDGET_SIGNED" = '1:1:1'
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_P5_SOURCE_DB_ROLE_REVIEWED:$V39_PHASE6_PROCESS_ARMED" = '1:1:1'
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_SOURCE_BATCH_PARENT_NOT_PROVIDER_NOT_PAID_GO'
+      - name: Lock dependency graph and verify governance + bounded dispatch tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-source-batch.test.mjs
+      - name: Read existing signed due queries and dispatch up to four exact SOURCE children, no provider
+        shell: bash
+        env:
+          UV022_SOURCE_CHILD_DISPATCH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-source-batch.mjs --once
+          echo 'UV022_BRANCH_SOURCE_BATCH_DISPATCH_ACK_NOT_PHYSICAL_NOT_SCIENCE_GO'
