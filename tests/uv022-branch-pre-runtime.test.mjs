@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
-import {cfg as fixture} from "./packet-fixture.mjs";
-import {researchDigest} from "../server/collection/packet.mjs";
+import {cfg as fixture,scope as packetScope} from "./packet-fixture.mjs";
+import {researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {protectedBranchNativePreHostApproved,nativePreModeApproved,
  parseReviewedNativePrePolicy,reviewedNativePreProofArchive,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
  runProtectedBranchNativePre} from "../scripts/uv022-branch-pre-runtime.mjs";
@@ -103,6 +103,20 @@ test("I444/T441: independent existing review and authentic Ed25519 field-proof k
  assert.equal(unresolved.policy.dispositions[4].disposition,"LONG_TERM_RIGHTS_REQUIRED");
  assert.equal(unresolved.policy.reviewSha256,forbidden.reviewSha256);
  assert.equal(unresolved.policy.dispositions[4].outputField,null);
+ const deniedField=unresolved.policy.dispositions[4].field;
+ const rawSensitive="UNLICENSED_SOURCE_CONTENT_SHOULD_NEVER_APPEAR_IN_PACKET_B_9421";
+ const sc=packetScope("T-6h");
+ const derived=buildCanonicalPreFragment(unresolved.policy,sc,[{
+  featureName:deniedField,value:rawSensitive,source:"AERODATABOX_FIDS",
+  sourceVersion:"original-source-content",informationAvailableAt:new Date(Date.parse(sc.issuedAtUtc)-1000)
+ }]);
+ assert.equal(derived.diagnostics[deniedField],"LONG_TERM_RIGHTS_REQUIRED");
+ assert.ok(derived.fieldsRequiringRights>=1);
+ assert.equal(derived.fullParityCandidate,false);
+ assert.equal(derived.scientificLabelQualified,false);
+ assert.equal(derived.bytes.toString("utf8").includes(rawSensitive),false,
+  "rights-unresolved provider data may not be retained in Packet B");
+ assert.equal(JSON.stringify(derived.packet).includes(rawSensitive),false);
  const unapproved=structuredClone(forbidden);
  unapproved.dispositions[4].disposition="RAW_ALWAYS_ALLOWED";
  unapproved.review.dispositionsSha256=researchDigest(unapproved.dispositions);
