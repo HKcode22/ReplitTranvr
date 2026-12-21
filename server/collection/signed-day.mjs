@@ -3,6 +3,7 @@
 // One restricted repeatable-read snapshot for the current and prior index.
 import {createHash,createPublicKey,verify} from "node:crypto";
 import {copyBoundedSourceBytes} from "./receipt.mjs";
+import {restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {translateSignedSourceChild} from "./signed-source.mjs";
 import {runProductionSourceChild,createProductionEnrollmentTick,readProductionDueSourceCandidates,planProductionSourceWake,detachedPostReviewPreimage,inspectDetachedPostReviewForCustody,reconcileProductionDetachedPostCapture} from "./production.mjs";
@@ -77,7 +78,7 @@ const identitySql="SELECT current_database() AS db,current_setting('server_versi
  [INDEX,PACKET,CLAIM].map((name,i)=>["SELECT","INSERT","UPDATE","DELETE","TRUNCATE"].map(priv=>"has_table_privilege(current_user,'"+name+"','"+priv+"') AS acl_"+i+"_"+priv.toLowerCase()).join(",")).join(",")+" FROM pg_roles login,pg_roles grp WHERE login.rolname=session_user AND grp.rolname=current_user";
 async function readerClock(c,t,publisher=false){
  const a=one(await c.query(identitySql)),label=publisher?"PUBLISHER":"READER";
- need(a.db==="neondb"&&int(a.ver,160000,169999)&&a.ro===(publisher?"off":"on")&&a.replica===false&&a.actor===(publisher?"phase6_private_frozen_publisher_v39":ROLE)&&a.login===(publisher?t.expectedPublisherSessionLogin:t.expectedReaderSessionLogin)&&a.login_enabled===true&&[a.login_super,a.login_createrole,a.login_createdb,a.login_bypass,a.group_login,a.group_super,a.group_bypass].every(v=>v===false),label+"_ROLE");
+ need(restrictedSessionDatabaseMatches(c,a.db)&&int(a.ver,160000,169999)&&a.ro===(publisher?"off":"on")&&a.replica===false&&a.actor===(publisher?"phase6_private_frozen_publisher_v39":ROLE)&&a.login===(publisher?t.expectedPublisherSessionLogin:t.expectedReaderSessionLogin)&&a.login_enabled===true&&[a.login_super,a.login_createrole,a.login_createdb,a.login_bypass,a.group_login,a.group_super,a.group_bypass].every(v=>v===false),label+"_ROLE");
  for(let i=0;i<3;i++)need(a["acl_"+i+"_select"]===true&&a["acl_"+i+"_insert"]===(publisher&&i<2)&&["update","delete","truncate"].every(k=>a["acl_"+i+"_"+k]===false),label+"_ACL");return db(a.now);
 }
 const metadata="run_day_index,revision,previous_index_sha256,content_sha256,reviewed_code_sha,manifest_sha256,calendar_sha256,release_sha256,rights_sha256,external_review_sha256,externally_reviewed_at_utc,retention_not_after_utc,committed_at_utc";
