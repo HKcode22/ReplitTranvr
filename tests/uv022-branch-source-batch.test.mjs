@@ -146,3 +146,30 @@ test("I441/T438: existing registered workflow batch has no cron/paid source cred
  assert.doesNotMatch(job,/secrets\.AERODATABOX_API_KEY|secrets\.DATABASE_URL|secrets\.RAPIDAPI_KEY/);
  assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
 });
+
+test("I441/T438: coordinator exit is ACK-and-count bound, never a bare status label",()=>{
+ const ack={status:"SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION",
+  selected:3,acknowledged:3,unknown:0,providerCalls:0,databaseWrites:0,paidGo:false};
+ const idle={...ack,status:"SOURCE_BATCH_NO_DUE_NO_GET",selected:0,acknowledged:0};
+ assert.equal(sourceBatchExitCode(ack),0);
+ assert.equal(sourceBatchExitCode(idle),0);
+ const wrong=[
+  {...ack,acknowledged:2,unknown:1},
+  {...ack,acknowledged:2},
+  {...ack,unknown:1},
+  {...ack,selected:0,acknowledged:0},
+  {...ack,selected:5,acknowledged:5},
+  {...ack,selected:3.1},
+  {...ack,providerCalls:1},
+  {...ack,databaseWrites:1},
+  {...ack,paidGo:true},
+  {...ack,paidGo:undefined},
+  {...ack,acknowledged:undefined},
+  {...idle,selected:1,acknowledged:1},
+  {...idle,unknown:1},
+  {...idle,status:"SOURCE_BATCH_CHILD_ACK_UNKNOWN_NO_REPLAY"},
+  {status:"SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION"},
+  undefined
+ ];
+ for(const w of wrong)assert.equal(sourceBatchExitCode(w),2,JSON.stringify(w));
+});
