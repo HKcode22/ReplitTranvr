@@ -143,3 +143,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Multi-season experiment launched:** [8 genuine 21-month LightGBM regularized/class-balanced vs schedule/frozen 2024 history candidates](../docs/PILOT_21MONTH_MODEL_ALTERNATIVES.md) run inside the existing large-priority matched public BTS pipeline alongside prior CatBoost static/history comparisons. No protected later labels read. Exact source CI pending; original 7-day 64-candidate FAA/TAF experiment runs independently. Neither study authorizes new live provider or customer release.
+
+
+**64 real matched historical model methods now inspected:** [all actual 64 candidate metrics and limits](../docs/PILOT_REAL_64_MODEL_RESULTS.md), [source CI #50779070366](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779070366) SUCCESS, [aggregate artifact 17428552401](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779070366/artifacts/17428552401). Exploratory ExtraTrees FAA+TAF T6 material caught 47/256 known events in 428 reviews (381 false), vs old LGBM 31; AUC still ~0.506, exposed two-day grade and no provider receiver clocks. **No ML model selected for commercial use**. The separate genuine 21-month experiment #50779565314 failed at float32 strict-equality synthetic test before source acquisition; corrected with numerical tolerance and exact CI pending.

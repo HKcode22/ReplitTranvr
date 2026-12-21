@@ -25,3 +25,8 @@ The earlier seven-day April FAA/TAF test had only 8,325 training rows, and the e
 Existing workflow [`pilot-large-priority.yml`](../.github/workflows/pilot-large-priority.yml) will run original paired CatBoost and this added LightGBM experiment in one runner and publish `large-results/report-lgbm-alternatives.json` and `.md`. It must preserve the same original source SHA, train/calibration/comparison denominators and zero protected future data. The existing source tests and actual future separated period remain independent.
 
 **No paid AeroDataBox, customer email, GDS booking, approved live schedule or model promotion.**
+
+
+## Initial larger-source CI failure, test correction
+
+[First 21-month candidate-source run #50779565314](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779565314) **FAILED before downloading original months** because a test compared a float32 value exactly against a Python decimal float (`0.029999999329447746 != 0.03`). This is a floating-point unit-test issue, not training-result or leakage evidence. Corrected the assertion to use `assertAlmostEqual(..., places=7)` while preserving train-only categorical source parsing, future unseen categories and all subsequent real-data checks. New original-source CI pending.

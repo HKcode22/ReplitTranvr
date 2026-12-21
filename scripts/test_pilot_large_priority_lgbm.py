@@ -13,7 +13,7 @@ class MultiSeasonLightGBMSourceTests(unittest.TestCase):
   y=encoded(frame,test,list(FIELDS)+['hist_carrier_route_risk'],cat)
   self.assertEqual(len(x),3);self.assertEqual(len(y),1)
   self.assertTrue(pd.isna(y.iloc[0]['carrier']))
-  self.assertEqual(float(x['hist_carrier_route_risk'].iloc[0]),.03)
+  self.assertAlmostEqual(float(x['hist_carrier_route_risk'].iloc[0]),.03,places=7)
   self.assertEqual(y['hist_carrier_route_risk'].dtype.name,'float32')
  def test_lgbm_models_have_fixed_research_conservatism(self):
   for name in ('LGBM_REGULARIZED','LGBM_CLASS_BALANCED'):
