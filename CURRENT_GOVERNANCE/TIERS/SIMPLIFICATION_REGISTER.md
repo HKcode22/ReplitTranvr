@@ -1424,3 +1424,6 @@ S058/I444/T441 refinement: the native T6/T90 owner now **optionally** reuses `P5
 
 
 S058 optional-peer correction: with standalone waiver unset/0, any obsolete unrelated protocol hash is **ignored**, not a global T6 rejection and never treated as standalone approval. Only enabled waiver=1 requires the exact valid independently approved pin; T441 tests this. No new S/F/W/H or approval.
+
+
+S055/I440/T437 follow-up: remove unconditional `V39_PHASE6_PROCESS_ARMED=1` prerequisite from independently signed **nonpaid PREPARE**. Preserve either original armed mode or the existing specific `P6_INDEPENDENT_NONPAID_PRE_APPROVAL` bound to current code and signed daily-policy SHA/commitment when paid arm=0, with STOP/rights/role still enforced. Host check runs after locked npm install, before any DB session. No new approval/clock or blanket paid GO; no new S/F/W/H. [S055 checkpoint](../../checkpoints/2026-12-21_S055_I440_T437_NATIVE_BRANCH_PREPARE_OWNER.md).
