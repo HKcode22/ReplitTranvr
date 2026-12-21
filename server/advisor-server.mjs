@@ -1,0 +1,80 @@
+#!/usr/bin/env node
+// Advisor alert screen for the live feed (private, token required). Shows watched flights that look risky,
+// why, what to do, and hands the flight to the rebooking rules check with the disruption already filled in.
+// Advisor-only: it never contacts a traveler and never books or changes a ticket.
+//   ADVISOR_TOKEN   required, 24+ characters (Basic auth, user "advisor")
+//   ADVISOR_PORT    default 8810;  ADVISOR_HOST default 127.0.0.1 (set 0.0.0.0 only behind Replit's HTTPS)
+import { createServer } from 'node:http';
+import { timingSafeEqual } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { openStore, readJson } from './live/store.mjs';
+import { verifyChain } from './live/scoring.mjs';
+import { LEVELS } from './live/alerts.mjs';
+import { readTrips } from './booking/store.mjs';
+import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
+import { publicResult } from './booking/rules-routes.mjs';
+
+const token = process.env.ADVISOR_TOKEN || '';
+if (token.length < 24) throw Error('ADVISOR_TOKEN must be at least 24 characters (add it in Replit Secrets)');
+const port = Number(process.env.ADVISOR_PORT || 8810);
+const host = process.env.ADVISOR_HOST || '127.0.0.1';
+const root = join(dirname(fileURLToPath(import.meta.url)), 'live');
+const files = {
+  '/': ['text/html; charset=utf-8', 'advisor.html'], '/advisor.js': ['text/javascript; charset=utf-8', 'advisor.js'],
+  '/advisor.css': ['text/css; charset=utf-8', 'advisor.css'],
+};
+const common = { 'x-content-type-options': 'nosniff', 'cache-control': 'no-store', 'referrer-policy': 'no-referrer',
+  'content-security-policy': "default-src 'none'; style-src 'self'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'" };
+const reply = (res, status, type, body) => { res.writeHead(status, { ...common, 'content-type': type }); res.end(body); };
+const json = (res, status, v) => reply(res, status, 'application/json; charset=utf-8', JSON.stringify(v));
+
+function authorized(req) {
+  const h = String(req.headers.authorization || '');
+  if (!h.startsWith('Basic ')) return false;
+  const [user, ...pw] = Buffer.from(h.slice(6), 'base64').toString('utf8').split(':');
+  const a = Buffer.from(pw.join(':')), b = Buffer.from(token);
+  return user === 'advisor' && a.length === b.length && timingSafeEqual(a, b);
+}
+
+const store = await openStore();
+
+/** Advisor screen data: alerts sorted by level, then departure. */
+export async function alertList() {
+  const cur = await readJson(store, 'alerts/current.json', {});
+  return Object.values(cur).sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
+}
+
+const server = createServer(async (req, res) => {
+  if (!authorized(req)) { res.writeHead(401, { ...common, 'www-authenticate': 'Basic realm="Travnr advisor alerts", charset="UTF-8"' }); res.end(); return; }
+  const url = String(req.url || '').split('?')[0];
+  try {
+    if (req.method === 'GET' && files[url]) { const [type, name] = files[url]; reply(res, 200, type, readFileSync(join(root, name))); return; }
+    if (req.method === 'GET' && url === '/api/alerts') { json(res, 200, { status: 'ADVISOR_ONLY_SHADOW_PILOT', alerts: await alertList() }); return; }
+    if (req.method === 'GET' && url === '/api/status') {
+      const last = await readJson(store, 'status/last-cycle.json', null);
+      const day = new Date().toISOString().slice(0, 10);
+      json(res, 200, { lastCycle: last, unitsToday: (await readJson(store, `ledger/units-${day}.json`, { units: 0 })).units,
+        grades: await readJson(store, 'grades/summary.json', null), chain: await verifyChain(store), rulesEngine: ENGINE_VERSION });
+      return;
+    }
+    if (req.method === 'POST' && url === '/api/rules-check') {
+      if (req.headers['x-travnr-local'] !== '1' || !String(req.headers['content-type'] || '').startsWith('application/json')) { json(res, 403, { error: 'Same-page JSON request required' }); return; }
+      let size = 0; const chunks = [];
+      for await (const c of req) { size += c.length; if (size > 65536) throw Error('Request exceeds 64 KiB'); chunks.push(c); }
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      const alert = (await alertList()).find(a => a.id === body.alertId);
+      if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
+      const trip = readTrips().find(t => t.id === alert.rulesCheck.tripId);
+      if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
+      const check = { ...alert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
+      const out = rulesCheck(trip, check);
+      if (!out.ok) { json(res, 422, { error: 'Check refused', details: out.errors.slice(0, 20) }); return; }
+      json(res, 200, { status: out.status, engineVersion: ENGINE_VERSION, result: publicResult(out.result) });
+      return;
+    }
+    json(res, 404, { error: 'Not found' });
+  } catch (e) { json(res, 422, { error: String(e.message).slice(0, 160) }); }
+});
+server.listen(port, host, () => console.log(`Travnr advisor alerts on http://${host}:${port} (token required; advisor-only)`));
