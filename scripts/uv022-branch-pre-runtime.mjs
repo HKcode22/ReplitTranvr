@@ -120,6 +120,10 @@ export function reviewedNativePreProofArchive(e,trust,calendar,fieldProofTrust){
  let p;try{p=JSON.parse(calendar.policyBytes.toString("utf8"))}catch{need(false,"FIELD_ARCHIVE_CALENDAR")}
  const later=p?.nativeLaterReview?.laterReviewerFingerprintSha256,
   post=e?.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256;
+ // An otherwise valid inline signed PRE does NOT depend on the optional
+ // archive's peer signer pins. If missing, leave the archive unconfigured
+ // and allow the native queue to independently validate inline field proof.
+ if(!sha64(later)||!sha64(post))return undefined;
  const forbidden=[trust?.dayReviewerFingerprintSha256,
   trust?.queryReviewerFingerprintSha256,later,post];
  need(forbidden.every(sha64)&&fieldProofTrust?.reviewerFingerprintSha256&&
