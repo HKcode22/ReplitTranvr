@@ -575,7 +575,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T147 | IN_PROGRESS | First six-hub source-free original METAR #50795801895 FAILED because synthetic post-cutoff station observation at 19:05 UTC was actually *before* T2 proxy cutoff 19:30 UTC; selector correctly returned it. Moved synthetic future sample to 19:45 UTC to test cutoff rejection without modifying correct source selection. Full 60 original IEM station/month source QA and six fitted models not yet run. New exact CI pending. | I152 F010 |
 
-| T148 | IN_PROGRESS | Source-only original 163-name readiness regression: SHA-verified v2/v3 18 head metadata, exact 163 distinct source names and group counts, all non-qualified T2 producer sources clearly marked, refusal on unclassified/missing metadata; source-only CI pending. | I153 F010 |
+| T148 | IN_PROGRESS | First exact new saved-163 source readiness CI #50796266896 and offline #50796266665 failed at a single JavaScript syntax error in the Markdown renderer (second out.push closed by ];, not );). Corrected the parser token without altering original metadata scope or qualifying any live receiver; exact re-run and artifact audit pending. | I153 F010 |
 
 ## Tier C
 

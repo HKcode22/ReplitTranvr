@@ -125,7 +125,7 @@ export function readinessMarkdown(q){
   '',
   '## Each of the 163 model features, grouped by recorded source origin','',
   '| Exact original field | Original source group | Included in archived heads | Qualified as true live T2 source? |',
-  '|---|---|---|---|'];
+  '|---|---|---|---|');
  for(const x of q.allFields)
   out.push('| `'+x.name+'` | `'+x.group+'` | '+x.usedBy.join(', ')+' | **No original receiver proof** |');
  out.push('','No original source flight rows, personal customer records, trained weights, new paid provider calls or future outcomes were read to compile this inventory. The original published model feature metadata is the only source.');
