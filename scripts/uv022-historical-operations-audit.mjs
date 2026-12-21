@@ -22,6 +22,8 @@ const cats=Object.freeze({
  PRE:"F026/F027/F033; W075/H075; C001/C002",
  POST:"F042/F048; C003",
  RETENTION:"F015/F041/F048; W067/H067; C010; S040",
+ EARLY_DRAW:"F003/F016; source calendar/draw scope; C009",
+ ADS_B:"F029/F048; independent source/rights; C008",
  CONTROLLER:"F034/F041; W074/H074; C009/C010",
  PREPARE:"F026/F033/F048; C001/C002",
  OBSERVER:"F034/F041/F048; C009",
@@ -32,6 +34,9 @@ const workflows=Object.freeze({
  "phase5-one-signed-future-post-v0083-main-manual.yml":"POST",
  "phase6-stored-post-recovery-no-provider.yml":"POST",
  "phase5-primary-fids-expiry-no-provider.yml":"RETENTION",
+ "phase5-private-blob-retention-readonly-sentinel-no-provider.yml":"RETENTION",
+ "phase5-six-slot-approved-early-four-airport-draw.yml":"EARLY_DRAW",
+ "phase6-adsb-study-flight-collection.yml":"ADS_B",
  "phase5-cd-github-bounded-pre-tick.yml":"PRE",
  "phase6-private-later-enrollment.yml":"PRE",
  "phase5-cd-github-one-queued-t24-witness-main-manual.yml":"PRE",
@@ -39,7 +44,9 @@ const workflows=Object.freeze({
  "phase5-cd-github-existing-queue-lease-watchdog.yml":"CONTROLLER",
  "phase6-rolling-controller-bounded-session.yml":"CONTROLLER",
  "phase6-autonomous-gh-controller-heartbeat-no-provider.yml":"CONTROLLER",
- "phase5-source-upcoming-queue-main-scheduled-readonly.yml":"OBSERVER"
+ "phase5-source-upcoming-queue-main-scheduled-readonly.yml":"OBSERVER",
+ "phase5-phase6-append-only-day-shard-dbclock-readonly.yml":"OBSERVER",
+ "phase5-autonomous-clock-canary-no-provider.yml":"OBSERVER"
 });
 const statuses=new Set(["queued","in_progress","requested","pending","waiting","completed"]);
 const conclusions=new Set(["success","failure","cancelled","skipped","timed_out","action_required","neutral","stale",null]);
@@ -160,11 +167,19 @@ const normalizeGithubLog=x=>x.split(/\r?\n/).map(l=>{
 }).join("\n");
 export function inspectKnownLog(run,jobs,loadLog){
  const results=[];
- for(const j of jobs.filter(j=>Number.isSafeInteger(j.id)&&j.id>0&&j.status==="completed").slice(0,2)){
+ for(const j of jobs.filter(j=>Number.isSafeInteger(j.id)&&j.id>0&&j.status==="completed"&&j.conclusion!=="skipped").slice(0,2)){
   let log;try{log=normalizeGithubLog(loadLog(j.id))}catch{continue}
   if(run.kind==="SOURCE"){
    const r=classifyRedactedSourceChildLog(log);
-   results.push({jobId:j.id,evidenceClass:r.status});
+   // Actual historical Dec18 failures explicitly reached reservation,
+   // then refused on the existing primary FIDS hard-due/invalid guard.
+   // This is a redacted *observed status*, not license to bypass expiry.
+   const dueHold=log.split(/\r?\n/).some(x=>
+    /(?:^|\s)P6_SOURCE_DIAG SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID(?:\s|$)/.test(x));
+   results.push({jobId:j.id,evidenceClass:r.status,
+    primaryHardDueOrInvalidReservationHoldObserved:dueHold,
+    ...(dueHold?{diagnosticCause:"SOURCE_RESERVATION_REFUSED_PRIMARY_FIDS_HARD_DUE_OR_INVALID",
+      remediationLead:"F015/W067/H067_RETENTION_PREFLIGHT_NOT_SOURCE_REPLAY"}:{})});
   }else if(run.kind==="RETENTION"&&run.sha===MAIN){
    // The actual classifier refuses stale or inconsistent SQL chain claims.
    const other=jobs.find(x=>x.name==="phase7-expiry");
@@ -228,13 +243,14 @@ export function renderMarkdown(result){
  }
  lines.push("","## Structured real-log observations (bounded sample; never raw logs)","");
  for(const p of result.probes.filter(x=>x.signals?.length)){
-  const labels=p.signals.map(x=>x.evidenceClass).join(", ");
+  const labels=p.signals.map(x=>x.evidenceClass+
+   (x.primaryHardDueOrInvalidReservationHoldObserved?" / PRIMARY_HARD_DUE_RESERVATION_HOLD":"")).join(", ");
   lines.push("- ["+p.run.id+"]("+p.run.url+"): "+p.run.kind+" — "+labels+
    (p.signals.some(x=>x.privateInitialDuePackets!==null&&x.privateInitialDuePackets!==undefined)?
      "; private initial due "+p.signals.find(x=>x.privateInitialDuePackets!==null)?.privateInitialDuePackets:"")+".");
  }
  lines.push("","## UV022 actions tied to observed F/W/H evidence","",
-  "1. **F015 / W067/H067 — retention:** a red job can have acknowledged deletions and still represent a hard deadline incident. Require independent due-only expiry cadence, durable readback, exact deadline clocks and separate backup/PITR evidence; do not replay or restore expired originals.",
+  "1. **F015 / W067/H067 — retention:** a red job can have acknowledged deletions and still represent a hard deadline incident. Actual Dec18 SOURCE child logs also show reservation refusal PRIMARY_FIDS_HARD_DUE_OR_INVALID. Require independent due-only expiry cadence, durable readback, exact deadline clocks and separate backup/PITR evidence; do not bypass the SOURCE guard, replay or restore expired originals.",
   "2. **F026/F027/F033 — PRE:** verify genuinely timely T−6, independent of optional T−24/T−90/weather/ADS-B; measure signed roster denominator, candidate/claim/commit/readback at cutoff, unknown COMMIT holds and missed queue pages.",
   "3. **F003/F010/F016 — SOURCE:** distinguish HTTP 204 (no source original) from HTTP 200 with original-persistence log; only actual independent custody receipt proves preservation. One physical GET per signed opportunity; no replay unknown outcomes.",
   "4. **F042/F048 — POST:** separate actual acquisition, independent review/settlement and physical gate-out from schedule-revision proxies, censored rows and NO_DUE statuses.",
