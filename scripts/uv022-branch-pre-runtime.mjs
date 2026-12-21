@@ -141,6 +141,20 @@ export function reviewedNativePreProofArchive(e,trust,calendar,fieldProofTrust){
   authorityFingerprintSha256:expected,
   forbiddenSignerFingerprints:Object.freeze(forbidden)});
 }
+// Optional archive discovery is a distinct source lane. Malformed or
+// unavailable archive-public-key configuration must never suppress a
+// separately signed *inline* T-6h/T-90m proof; those are verified by
+// the existing canonical independent field-proof verifier. Preserve an
+// explicit operational HELD flag, not fabricated archived proof or a
+// second signer. Invalid archive scope still refuses inside the helper.
+export function selectOptionalNativePreProofArchive(e,trust,calendar,fieldProofTrust){
+ try{
+  return Object.freeze({archive:reviewedNativePreProofArchive(e,trust,calendar,fieldProofTrust),
+   archiveConfigurationHeld:false});
+ }catch{
+  return Object.freeze({archive:undefined,archiveConfigurationHeld:true});
+ }
+}
 export function nativePreExitCode(r){
  return ["PRE_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&
   r?.providerCalls!==undefined&&r.providerCalls===0&&
@@ -177,7 +191,8 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
  const trust=readBranchPinnedSignedSourceTrust(env,code);
  const fieldProofTrust=parseReviewedNativePrePolicy(env,trust);
  const calendar=loadUv022EnrollmentCalendar(env,loadOriginalSignedDayPlans(readOriginal));
- const fieldProofArchive=reviewedNativePreProofArchive(env,trust,calendar,fieldProofTrust);
+ const optionalProofArchive=selectOptionalNativePreProofArchive(env,trust,calendar,fieldProofTrust);
+ const fieldProofArchive=optionalProofArchive.archive;
  const raw=parseRaw(env.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha64(env.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(raw)===env.UV022_PROTECTED_ROLE_PLAN_SHA256,"ROLE_PLAN_PIN");
  const plan=loadProtectedRolePlan(raw,env.UV022_PROTECTED_ROLE_PLAN_SHA256);
@@ -232,7 +247,8 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   },["PRE"]).PRE;
   const result=summarizeRuntimeResult("PRE",await lane.tick());
   need(stable(),"POST_TICK_SCOPE_DRIFT_NO_REPLAY");
-  return result;
+  return Object.freeze({...result,
+   optionalPreProofArchiveConfigurationHeld:optionalProofArchive.archiveConfigurationHeld});
  }finally{
   clearTimeout(timer);process.removeListener("SIGTERM",abort);
   process.removeListener("SIGINT",abort);await ports.close();
