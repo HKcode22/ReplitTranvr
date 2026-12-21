@@ -92,10 +92,11 @@ export function parseReviewedNativePrePolicy(e,trust){
 export function nativeStandaloneLaterProtocol(e){
  const flag=e?.P5_CD_GH_STANDALONE_LATER_APPROVED;
  const pin=e?.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256;
- if(flag===undefined||flag===""||flag==="0"){
-  need(pin===undefined||pin==="","STANDALONE_PARTIAL_AUTHORITY");
-  return null;
- }
+ // A disabled optional peer can carry an obsolete pin. Ignore it:
+ // it never grants standalone authority and cannot hold valid separately
+ // reviewed paired or base PRE. Only an explicitly ARMED standalone
+ // option with missing/wrong pin is an actual scope-integrity violation.
+ if(flag===undefined||flag===""||flag==="0")return null;
  need(flag==="1"&&sha64(pin),"STANDALONE_SCOPE");
  return pin;
 }
