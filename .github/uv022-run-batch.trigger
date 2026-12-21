@@ -1,1 +1,1 @@
-2026-12-21T02:41 PST S061 I448 T444 optional PRE_PROOF archive corrupt config held not global T6, S060 canonical rights-safe Packet B branded regression, CI ECR fallback PG16, full 4 jobs
+2026-12-21 S061/T444 optional PRE_PROOF archive isolation plus repaired T442 native V0106 wiring static test, S060 canonical branded legal PacketB, S057 PG16, four exact-head jobs
