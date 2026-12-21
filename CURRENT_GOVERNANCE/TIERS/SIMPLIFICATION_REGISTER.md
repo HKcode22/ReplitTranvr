@@ -1421,3 +1421,6 @@ The fully implemented and tested native signed roster, PRE queue, source-origina
 
 
 S058/I444/T441 refinement: the native T6/T90 owner now **optionally** reuses `P5_CD_GH_STANDALONE_LATER_APPROVED` + exact reviewed standalone-protocol SHA so a lawful separately reviewed T6 with T24 missing isn't rejected by missing scope projection. Both absent retains paired processing; partial/mismatched keys refuse. This reuses the original existing waiver, not new paperwork or T24 global gate. [S058 checkpoint](../../checkpoints/2026-12-21_0200_PST_S058_I444_T441_NATIVE_T6_T90_PRE.md).
+
+
+S058 optional-peer correction: with standalone waiver unset/0, any obsolete unrelated protocol hash is **ignored**, not a global T6 rejection and never treated as standalone approval. Only enabled waiver=1 requires the exact valid independently approved pin; T441 tests this. No new S/F/W/H or approval.
