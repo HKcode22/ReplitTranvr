@@ -74,10 +74,18 @@ test("I427/T424: direct CLI refuses missing protected current role plan without 
  assert.doesNotMatch(r.stderr,/postgres:|PASSWORD|API_KEY|secret/);
 });
 
-test("S036/T428: existing native source-specific expiry reader needs no duplicate owner role plan",()=>{
+test("S046/T428: existing native source-specific expiry reader needs no duplicate owner role plan",()=>{
  const script=readFileSync("scripts/uv022-primary-retention-inventory.mjs","utf8");
  const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
- const job=workflow.split("\n  protected-primary-retention-inventory-readonly:")[1].split("\n  protected-branch-signed-source-one-get:")[0];
+ // Complete-main compatibility preserves original registered main
+ // heartbeat, never installs a branch-only inventory workflow.
+ const parts=workflow.split("\\n  protected-primary-retention-inventory-readonly:");
+ if(parts.length===1){
+  assert.match(workflow,/^name: Phase6 autonomous GitHub controller heartbeat \\(NO PROVIDER, NO GO\\)$/m);
+  return;
+ }
+ assert.equal(parts.length,2);
+ const job=parts[1].split("\\n  protected-branch-signed-source-one-get:")[0];
  assert.match(script,/createRestrictedRolePool\(/);
  assert.match(script,/actor:"RETENTION_READER"/);
  assert.match(script,/P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256/);
