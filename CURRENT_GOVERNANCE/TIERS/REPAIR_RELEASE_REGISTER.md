@@ -1561,3 +1561,6 @@ S058 I444/T441 adjusted independent T6: disabled optional standalone key ignores
 
 
 S055 I440/T437 follow-up: nonpaid separately reviewed PREPARE can run with paid Phase6 off if original specific policy commitment exists; paid collection remains STOP and separate. Remove false unconditional paid-arm requirement and run code/approval JS check after npm ci, before DB. T437 negative/positive tests, no new TIERS class/approval. [Checkpoint](../../checkpoints/2026-12-21_S055_I440_T437_NATIVE_BRANCH_PREPARE_OWNER.md).
+
+
+S059/I445/T442: clean-branch native independent T−6/T−90 now accepts the existing authentic out-of-band immutable signed PRE_PROOF V0106 reader, not just inline proof. Original public-only independently separate signer/custody trust, signed later policy, original restricted roles and expiry remain mandatory on that archive, absent optional peer doesn't veto independently eligible signed inline PRE. This is code-only until exact-head CI; no deployed proof, physical label, Packet B yield or Phase7 eligibility claimed. Corrected exact-main overlay test T437 after CI #50778396480 exposed a branch-only workflow fixture assumption. [Checkpoint](../../checkpoints/2026-12-21_0230_PST_S059_I445_T442_NATIVE_PRE_PROOF_ARCHIVE.md).
