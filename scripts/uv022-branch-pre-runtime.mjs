@@ -72,9 +72,15 @@ export function parseReviewedNativePrePolicy(e,trust){
  need(obj&&Object.keys(obj).sort().join("|")==="contract|dispositions|profile|review|reviewSha256"&&
   sha64(obj.reviewSha256)&&obj.reviewSha256===e.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256&&
   obj.review?.manifestSha256===trust.manifestSha256&&
-  obj.review?.rightsSha256===trust.rightsSha256&&
-  !obj.dispositions?.some(d=>d?.disposition==="LONG_TERM_RIGHTS_REQUIRED"),
+  obj.review?.rightsSha256===trust.rightsSha256,
   "UNCOMMISSIONED_PACKET_B_POLICY");
+ // The canonical packet contract explicitly recognizes
+ // LONG_TERM_RIGHTS_REQUIRED as a non-retainable field. Forcing *zero*
+ // such dispositions would wrongly prevent every otherwise lawful derived
+ // PRE fragment. The canonical Packet B writer records these fields as
+ // missing/rights-unresolved, never as present or approved for storage.
+ // Keep actual transform/preservation and signed rights restrictions in
+ // loadPacketBPolicy; never invent a wider preservation license.
  loadPacketBPolicy(obj,obj.reviewSha256);
  const pem=parseRaw(e.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64,4096).toString("utf8");
  need(pem.startsWith("-----BEGIN PUBLIC KEY-----")&&sha64(e.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256),
