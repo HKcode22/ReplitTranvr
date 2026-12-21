@@ -53,10 +53,9 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        # Independent official Docker Hub mirror for this disposable job.
-        # Public ECR hit "toomanyrequests: Data limit exceeded" before
-        # checkout in run 50427226684. Keep authentic PG16 on ECR so one
-        # registry throttle cannot suppress both independent SQL suites.
+        # Both prior official-image mirrors have at times throttled hosted
+        # anonymous pulls. For this batch use the registry that most recently
+        # succeeded; keep all PG16 suites isolated, never share a live DB.
         image: postgres:16
         env:
           POSTGRES_DB: uv022_offline
@@ -91,8 +90,12 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        # Docker Official Images mirror; avoids the observed hosted-runner Docker Hub pull throttle.
-        image: public.ecr.aws/docker/library/postgres:16
+        # S060/T443: ECR returned `toomanyrequests: Data limit exceeded`
+        # before checkout in CI #50781021779, so use the same official PG16
+        # image and registry that the independent disposable / complete-main
+        # lanes successfully pulled. A registry pre-job failure is not code
+        # or SQL evidence; never misclassify it as a PostgreSQL contract bug.
+        image: postgres:16
         env:
           POSTGRES_DB: uv022_offline
           POSTGRES_USER: postgres
