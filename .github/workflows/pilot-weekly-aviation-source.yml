@@ -107,12 +107,21 @@ jobs:
           assert all(set(x['featurePresent'])==set(c['features']) for x in c['horizons'].values())
           assert not c['customerReady'] and not c['modelTrainingPerformed']
           assert not c['actualOutcomesRead'] and not c['originalSourceReceiverDurableRightsVerified']
+          from pathlib import Path
+          readable=Path('aggregate/readable-feature-coverage.md')
+          assert readable.is_file() and readable.stat().st_size>500
+          md=readable.read_text()
+          assert '14,764' in md and 'FAA' in md and 'TAF' in md
+          assert 'NOT accuracy' in md and 'original airline-issued timetable' in md
+          print('PILOT_ORIGINAL_AIR_SOURCE_26_FEATURE_MARKDOWN_CARD_PRESENT_NO_RAW_UPLOAD')
           print('BTS_COMPLETE_7DAY_TEAM_FAA_IEM_TAF_SOURCE_FEATURE_DENSITY_PASS_RESEARCH_ONLY')
           PY
       - uses: actions/upload-artifact@v4
         if: success()
         with:
           name: travnr-pilot-entire-seven-day-aviation-three-way-source-quality
-          path: aggregate/*.json
+          path: |
+            aggregate/*.json
+            aggregate/readable-feature-coverage.md
           retention-days: 30
           if-no-files-found: error
