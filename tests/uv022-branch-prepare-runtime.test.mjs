@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {protectedMainLaterEnrollmentHostApproved,protectedLaterEnrollmentHostApproved,
- protectedBranchLaterEnrollmentHostApproved} from "../scripts/uv022-prepare-runtime.mjs";
+ protectedBranchLaterEnrollmentHostApproved,existingBranchPrepareModeApproved} from "../scripts/uv022-prepare-runtime.mjs";
 import {loadOriginalSignedDayPlans,branchEnrollmentStartupScope,
  runProtectedBranchCurrentEnrollment} from "../scripts/uv022-branch-prepare-runtime.mjs";
 
@@ -120,4 +120,44 @@ test("I440/T437: clean-branch uses the existing registered workflow and one nonp
  assert.doesNotMatch(j,/secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY|secrets\.DATABASE_URL/);
  assert.doesNotMatch(j,/\bgh workflow run\b|\bnpx prisma migrate\b|\bCREATE ROLE\b|\bschedule:\b|\bcron:\b/);
  assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
+});
+
+test("I440/T437: existing independently approved nonpaid PREPARE works when paid collection is OFF without a global Phase6 paid GO",()=>{
+ const original=env();
+ assert.equal(existingBranchPrepareModeApproved(original),true);
+ assert.equal(protectedBranchLaterEnrollmentHostApproved(original),true);
+ const nonpaid={...original,V39_PHASE6_PROCESS_ARMED:"0",P5_CD_GH_PRE_MODE:"PHASE6_APPROVED"};
+ const daily=nonpaid.P6_NONPAID_DAILY_POLICY_SHA256;
+ const digest=createHash("sha256").update(JSON.stringify({
+  schema:"v39.phase5b.conditional-derived-policy-commitment.v1",
+  kind:"daily",side:"successor",digest:daily})).digest("hex");
+ assert.equal(protectedBranchLaterEnrollmentHostApproved(nonpaid),false);
+ for(const permit of [
+  "v39.nonpaid-pre-enroll.v1:"+code+":"+daily,
+  "v39.nonpaid-pre-preservation.v1:"+code+":"+daily,
+  "v39.nonpaid-pre-enroll.commitment.v1:"+code+":"+digest,
+  "v39.nonpaid-pre-preservation.commitment.v1:"+code+":"+digest,
+  "v39.nonpaid-pre-enroll.commitment.v2:"+digest,
+  "v39.nonpaid-pre-preservation.commitment.v2:"+digest
+ ]){
+  const configured={...nonpaid,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:permit};
+  assert.equal(existingBranchPrepareModeApproved(configured),true,permit);
+  assert.equal(protectedBranchLaterEnrollmentHostApproved(configured),true,permit);
+  assert.equal(protectedMainLaterEnrollmentHostApproved(configured),false);
+ }
+ for(const broken of [
+  {...nonpaid,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"unreviewed"},
+  {...nonpaid,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+daily,
+   P6_NONPAID_DAILY_POLICY_SHA256:"wrong"},
+  {...nonpaid,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+"b".repeat(40)+":"+daily},
+  {...nonpaid,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+daily,
+   P5_CD_GH_PRE_STOP:"1"},
+  {...nonpaid,P6_INDEPENDENT_NONPAID_PRE_APPROVAL:"v39.nonpaid-pre-enroll.v1:"+code+":"+daily,
+   P5_CD_GH_PRE_MODE:"UNREVIEWED"}
+ ])assert.equal(protectedBranchLaterEnrollmentHostApproved(broken),false);
+ const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ const job=workflow.split("\n  protected-branch-current-pre-enrollment:\n")[1].split("\n  protected-branch-source-batch-no-provider:\n")[0];
+ assert.match(job,/P6_INDEPENDENT_NONPAID_PRE_APPROVAL: \$\{\{ secrets\.P6_INDEPENDENT_NONPAID_PRE_APPROVAL \}\}/);
+ assert.match(job,/protectedBranchLaterEnrollmentHostApproved as ok/);
+ assert.doesNotMatch(job,/V39_PHASE6_PROCESS_ARMED:\$\{\{ secrets\.V39_PHASE6_PROCESS_ARMED \}\}.*required_paid_go/s);
 });
