@@ -100,6 +100,35 @@ export function nativeStandaloneLaterProtocol(e){
  need(flag==="1"&&sha64(pin),"STANDALONE_SCOPE");
  return pin;
 }
+// The signer and the publisher remain independent, and only their
+// already-reviewed PUBLIC key and current signed calendar identities enter
+// this native PRE process. The field proof may be inline or stored later in
+// the existing V0106 immutable PRE_PROOF archive; absence is member-local
+// missingness, not permission to forge a proof or wait for optional T24.
+export function reviewedNativePreProofArchive(e,trust,calendar,fieldProofTrust){
+ const raw=e?.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64,
+  expected=e?.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256;
+ const nonempty=Boolean(raw||expected);
+ if(!nonempty)return undefined;
+ need(sha64(expected)&&typeof raw==="string"&&Buffer.isBuffer(calendar?.policyBytes),
+  "FIELD_ARCHIVE_PARTIAL_CONFIG");
+ const pem=parseRaw(raw,4096).toString("utf8");
+ need(pem.startsWith("-----BEGIN PUBLIC KEY-----"),"FIELD_ARCHIVE_KEY");
+ let key;try{key=createPublicKey(pem)}catch{need(false,"FIELD_ARCHIVE_KEY")}
+ need(key.asymmetricKeyType==="ed25519"&&
+  hash(key.export({type:"spki",format:"der"}))===expected,"FIELD_ARCHIVE_KEY");
+ let p;try{p=JSON.parse(calendar.policyBytes.toString("utf8"))}catch{need(false,"FIELD_ARCHIVE_CALENDAR")}
+ const later=p?.nativeLaterReview?.laterReviewerFingerprintSha256,
+  post=e?.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256;
+ const forbidden=[trust?.dayReviewerFingerprintSha256,
+  trust?.queryReviewerFingerprintSha256,later,post];
+ need(forbidden.every(sha64)&&fieldProofTrust?.reviewerFingerprintSha256&&
+  new Set([...forbidden,expected,fieldProofTrust.reviewerFingerprintSha256]).size===6,
+  "FIELD_ARCHIVE_SIGNER_SEPARATION");
+ return Object.freeze({authorityPublicKeyPem:pem,
+  authorityFingerprintSha256:expected,
+  forbiddenSignerFingerprints:Object.freeze(forbidden)});
+}
 export function nativePreExitCode(r){
  return ["PRE_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&
   r?.providerCalls!==undefined&&r.providerCalls===0&&
@@ -120,6 +149,9 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   "P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256",
   "P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64",
   "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256",
+  "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64",
+  "P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256",
+  "P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256",
   "V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256",
   "V39_P5_RIGHTS_SHA256","V39_P5_PROVIDER_CONTRACT_SHA256",
   "P5_CD_GH_STANDALONE_LATER_APPROVED","P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256",
@@ -133,6 +165,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
  const trust=readBranchPinnedSignedSourceTrust(env,code);
  const fieldProofTrust=parseReviewedNativePrePolicy(env,trust);
  const calendar=loadUv022EnrollmentCalendar(env,loadOriginalSignedDayPlans(readOriginal));
+ const fieldProofArchive=reviewedNativePreProofArchive(env,trust,calendar,fieldProofTrust);
  const raw=parseRaw(env.UV022_PROTECTED_ROLE_PLAN_BASE64,262144);
  need(sha64(env.UV022_PROTECTED_ROLE_PLAN_SHA256)&&hash(raw)===env.UV022_PROTECTED_ROLE_PLAN_SHA256,"ROLE_PLAN_PIN");
  const plan=loadProtectedRolePlan(raw,env.UV022_PROTECTED_ROLE_PLAN_SHA256);
@@ -179,7 +212,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
    readerPool:ports.get("DAY_READER"),prePool:ports.get("PRE_WRITER"),
    sourcePool:ports.get("SOURCE_READ"),fragmentReader:ports.get("FRAGMENT_READER"),
    fragmentReaderLogin:ports.expectedLogin("FRAGMENT_READER"),
-   trust,scope,calendar,fieldProofTrust,sourceReadTrust,signal:ctrl.signal,
+   trust,scope,calendar,fieldProofTrust,fieldProofArchive,sourceReadTrust,signal:ctrl.signal,
    assertPreCommissioned:admitted,
    livePreAdmission:async()=>await admitted(),
    preIntervalMs:1000,owner:"uv022-gh-"+env.GITHUB_RUN_ID,
