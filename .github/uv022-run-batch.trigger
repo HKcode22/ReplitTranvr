@@ -1,1 +1,1 @@
-UV022 correct self-indexing README assertion, not scientific authority change. I/T/C/S/F/W/H existing coverage tests; predecessor 69301d3b26b42e9c978e23543a7203277e22bced; earlier exact regression #50698744378 showed only this read-only test failure.
+UV022 canonical tier F62 W/H220 I263 canonical rows / I420 append-only T260 rows / T417 append-only S40/C10 complete index tests. Prior f9943c5ae46fe042e956f58eb5b9499cb2b2350c.

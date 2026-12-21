@@ -62,3 +62,30 @@ test("UV022 source authority: one current tier location and no invented acceptan
  // inventory; independent CI and prospective protected receipts still apply.
  assert(read("TIER_C_COMPONENTS.md").includes("Actual active execution"));
 });
+
+test("UV022 canonical tier ledger retains all 263 I and 260 T historical rows, not just shortened teaching guides",()=>{
+ const recovery=read("RECOVERY_REGISTER.md");
+ const realI=rows(recovery,"I"),realT=rows(recovery,"T"),realC=rows(recovery,"C");
+ contiguous(realI,"I",263);
+ contiguous(realT,"T",260);
+ contiguous(realC,"C",10);
+ assert.equal(realI.length,263);
+ assert.equal(realT.length,260);
+ assert.equal(realC.length,10);
+ const explanations=rows(read("TIER_I_IMPLEMENTATIONS.md"),"I");
+ const regressions=rows(read("TIER_T_REGRESSIONS.md"),"T");
+ assert.deepEqual(realI.filter(x=>!explanations.includes(x)).slice(0,3),["I228","I229","I230"]);
+ assert.deepEqual(realT.filter(x=>!regressions.includes(x)).slice(0,3),["T225","T226","T227"]);
+ // Later append-only scoped fixes are present in the SAME canonical register,
+ // not a competing mutable tier index. Their IDs are not table rows.
+ assert(recovery.includes("I420"));
+ assert(recovery.includes("T417"));
+});
+test("UV022 W/H appendix records subsequent distinct causes beyond the 62 original F-linked pairs",()=>{
+ const body=read("WHY_HOW_CAUSAL_REGISTER.md");
+ for(const label of ["W063","H063","W220","H220"])
+  assert(body.includes(label),"missing documented distinct cause "+label);
+ // No result of a cause inventory is an executable test or legal approval.
+ assert(body.includes("REPRODUCED"));
+ assert(body.includes("UNKNOWN"));
+});
