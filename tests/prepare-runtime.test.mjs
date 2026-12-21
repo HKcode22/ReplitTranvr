@@ -18,6 +18,12 @@ test("F026/F033: current calendar loads exactly 31 existing independently pinned
  const b=Buffer.from(JSON.stringify({dayPlanSha256s:plans.map((x,i)=>({runDayIndex:i+1,sha256:hash(x)}))})),env={P6_NONPAID_DAILY_POLICY_BASE64:b.toString("base64"),P6_NONPAID_DAILY_POLICY_SHA256:hash(b)};
  const seen=[],read=path=>{seen.push(path);return plans[Number(path.slice(-7,-5))-1]};
  assert.deepEqual(loadUv022EnrollmentCalendar(env,read).dayPlans,plans);
+ assert.deepEqual(loadUv022EnrollmentCalendar(env,plans).dayPlans,plans,
+  "reviewed owner can supply original pinned bytes without checking out old main");
+ assert.throws(()=>loadUv022EnrollmentCalendar(env,plans.slice(0,30)),/CALENDAR_SOURCE/);
+ assert.throws(()=>loadUv022EnrollmentCalendar(env,plans.map((x,i)=>i===20?
+  Buffer.from("mutated original"):x)),/CALENDAR_DAY_PIN/);
+ assert.throws(()=>loadUv022EnrollmentCalendar(env,Array(31).fill(null)),/CALENDAR_DAY_PIN/);
  assert.equal(seen.length,31);assert.match(seen[0],/phase6-source-day-01.json$/);
  assert.throws(()=>loadUv022EnrollmentCalendar(env,()=>Buffer.from("changed")),/CALENDAR_DAY_PIN/);
  assert.throws(()=>loadUv022EnrollmentCalendar({...env,P6_NONPAID_DAILY_POLICY_SHA256:"b".repeat(64)},read),/CALENDAR_BYTES/);
