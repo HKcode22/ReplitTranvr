@@ -302,6 +302,7 @@ jobs:
           repository: HKcode22/ReplitTranvr
           ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
           path: .uv022-original-reviewed-day-plans
+          sparse-checkout: data-collection/phase5/planning
           persist-credentials: false
           fetch-depth: 1
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
