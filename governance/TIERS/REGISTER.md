@@ -316,7 +316,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I146 | IN_PROGRESS | The same original LightGBM cancel/material60 T24/T6/T2/T90 static vs 26-source research experiment additionally compares predeclared 5/10/20%-per-service-day risk-ranking review capacity on the **entire scheduled two-day evaluation cohort**, counting missing target labels, actual known captures, known false reviews, and uniform expected capture. No real TravelPlex action effect, incumbent FlightAware comparison, or commercial readiness inferred. Genuine new exact-head source CI pending. | F003 F010 I145 T141 C003 |
 
-| I147 | IN_PROGRESS | Unified existing synthetic private email intake, genuine historical model localhost preview, five fictional advisor review dispositions, actual bundled expired synthetic ticket rules and human-only waiver/fare public display into one `sunday:selftest` proof. No real TravelPlex traveler, live paid ADB, GDS or customer-approval implied. Exact browser preview CI pending. | F008 F014 T142 C009 |
+| I147 | VERIFIED | **Actual registered historical model localhost and five-case safe TravelPlex synthetic workflow CI #50775331026 SUCCESS** SHA 125396f2, job 156687914886. Real model training artifact 50011607358 loaded; 5 fictional prioritization scenarios, 1 synthetic review, 3 synthetic booking rules checks with all waiver/seat/fare outcomes `agent_must_verify` and no PNR/email/booking. Verified **only synthetic demo**, not real customer source or partner authorization. | F008 F014 T142 C009 |
 
 ## Tier T
 
@@ -551,7 +551,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T141 | IN_PROGRESS | Real 16 LightGBM fits of original BTS static vs source model cancellation/material60 on four horizons executed successfully in #50774550402, but source CI FAILED **after model fitting** because workflow accidentally executed the aggregate Markdown filename as a shell command (exit 126); artifact not published, hence original Brier/AP/decision burden unknown. The true source workflow now fixes shell and explicit uploads Markdown; new exact-head CI pending. Synthetic tests cover full-day 5/10/20% review workload. | I146 F010 |
 
-| T142 | IN_PROGRESS | Complete historical preview smoke now includes source-free five synthetic case advisor review and private rules verifier: selected-for-review queue, recovery, missing evidence, prohibition and no automatic rebooking. Browser run must return explicit synthetic-only handoff evidence; exact preview workflow CI pending. | I147 F008 |
+| T142 | VERIFIED | Original registered historical HTTP model preview, `sunday:selftest`, synthetic bookings and exact five-case advisor/rules human verification all **PASS** GitHub CI #50775331026; output `PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY`, `customerReady:false`; production live TravelPlex vendor/provider/PII/rights and real 2h baseline still OPEN. | I147 F008 |
 
 ## Tier C
 

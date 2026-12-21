@@ -129,3 +129,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **TravelPlex research demonstration scenario:** [customer-demo readiness and honest actual-versus-missing capability guide](../docs/PILOT_TRAVELPLEX_SHADOW_DEMO_READINESS.md) plus expanded `npm run sunday:selftest` now verify fictional five-case advisor triage and that private rules results still require operator verification, alongside real registered historical model preview. New preview smoke CI pending; no paid flight feed, partner source, customer email or fare guarantee.
+
+
+**VERIFIED end-to-end research preview:** [GitHub preview smoke #50775331026](https://github.com/HKcode22/ReplitTranvr/actions/runs/50775331026) **PASS**: original registered historical model 50011607358 actually loaded on localhost, synthetic email intake/dedup, 5 fictional advisor triage cases, 3 real execution of synthetic ticket-rule checks shown with `agent_must_verify`. Internal [partner readiness walkthrough](../docs/PILOT_TRAVELPLEX_SHADOW_DEMO_READINESS.md) shows exact proof and all remaining authentic customer source/rights/consent/waiver and prospective evidence. This marks **synthetic demo engineering** only, not a live partner go-live.

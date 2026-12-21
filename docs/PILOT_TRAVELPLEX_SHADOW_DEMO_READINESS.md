@@ -37,3 +37,8 @@ Expected report `travelplexShadow.status=PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_O
 **Working demo ≠ deployed customer system.** This report is a learner-friendly navigation point into actual code, CI and finite completed checks, not an arbitrary additional approval gate.
 
 Read [Pilot 5B](../governance/5B.md), [real model features](PILOT_ALL_163_SAVED_FEATURES.md), [model training handbook](PILOT_ML_DATA_TRAINING_HANDBOOK.md), [genuine seven-day current data experiment](PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md) and [timestamped checkpoints](../checkpoints/README.md).
+
+
+## Verified GitHub CI for the real registered model and five-case synthetic TravelPlex workflow
+
+[Complete **actual** registered historical pilot preview #50775331026](https://github.com/HKcode22/ReplitTranvr/actions/runs/50775331026) **SUCCESS**, exact commit `125396f2d502b7f12137b9a16ad77248f5c389ad`, job 156687914886. The workflow downloaded original registered historical research model artifact from training run **#50011607358**, launched the actual localhost Node preview on 8799 and 8800, passed HTTP/health/model checks and ran the verified `sunday:selftest`. Actual logs contained `PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY` for **5 fictional cases**, **1 case selected for advisor review**, and **3 synthetic ticket option rules checks**, each still `agent_must_verify`. The partner demo explicitly reported `realPartnerConsentOrDataConnected:false`, `incumbentStatusFeedCompared:false` and `customerReady:false`. This is **demo engineering verification, NOT original live TravelPlex production acceptance**.
