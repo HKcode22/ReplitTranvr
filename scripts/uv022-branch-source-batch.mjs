@@ -123,7 +123,14 @@ export async function runProtectedBranchSourceBatch(env=process.env,{fetcher=fet
  const bytes=Buffer.from(raw,"base64");
  if(bytes.toString("base64")!==raw||hash(bytes)!==pin)fail("ROLE_PIN");
  const plan=loadProtectedRolePlan(bytes,pin),role=plan.roles?.SOURCE_WRITE;
- if(plan.reviewedCodeSha!==code||!role||
+ const limits=plan.sourceLimits;
+ // Reuse the child owner's existing signed paid scope: do not queue
+ // doomed child jobs for an expired rights review or a mismatched plan.
+ // The child independently repeats these and all live SQL STOP checks.
+ if(plan.reviewedCodeSha!==code||!role||!limits||
+  limits.manifestSha256!==trust.manifestSha256||
+  limits.rightsSha256!==trust.rightsSha256||
+  Date.parse(limits.rightsNotAfterUtc)<=Date.now()||
   role.databaseUrlEnv!=="V39_P5_SOURCE_DATABASE_URL"||
   !env.V39_P5_SOURCE_DATABASE_URL||!stable())fail("RESTRICTED_READER_SCOPE");
  const ports=createProtectedRuntimePorts({plan,
