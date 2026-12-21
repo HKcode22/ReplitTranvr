@@ -28,10 +28,10 @@ class PrivateBTSLabelAlignmentTests(unittest.TestCase):
    'finalSourceScheduleProxyPopulation':105,
    'privateSourceFeatureVectors':{'generated':True,'numericFeatureColumns':26,
       'rows':420,'sha256':hashlib.sha256(raw.encode()).hexdigest()}}))
- def run(self):
+ def do_join(self):
   return join(self.bts,self.down,self.sch,self.sm,self.vec,self.fm,self.root/'joined.jsonl')
  def test_real_targets_and_exact_ordinal_horizons_without_leaking_tail(self):
-  x=self.run();self.assertEqual(x['distinctBtsSelectedFlightReportRows'],105)
+  x=self.do_join();self.assertEqual(x['distinctBtsSelectedFlightReportRows'],105)
   self.assertEqual(x['privateFourHorizonRows'],420)
   self.assertEqual(x['targetClassCounts']['cancel']['EVENT'],21)
   self.assertEqual(x['targetClassCounts']['material']['EVENT'],42)
@@ -48,8 +48,8 @@ class PrivateBTSLabelAlignmentTests(unittest.TestCase):
  def test_wrong_original_source_or_matrix_SHA_is_not_silently_joined(self):
   self.vec.write_text(self.vec.read_text().replace('foo_0','foo_z',1))
   with self.assertRaisesRegex(ValueError,'matrix SHA'):
-   self.run()
+   self.do_join()
   self.bts.write_text(self.bts.read_text().replace('2026-04-01,STL,930','2026-04-01,STL,1000',1))
   with self.assertRaisesRegex(ValueError,'source fingerprint'):
-   self.run()
+   self.do_join()
 if __name__=='__main__':unittest.main()
