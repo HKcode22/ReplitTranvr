@@ -1,1 +1,1 @@
-S047/I432/T429 branch only remove two duplicate failing role-plan preflight jobs, no new owner secrets, actual primary status native reader + independently protected signed SOURCE intact. Commit 750ee9ba4d37702e57461526b7e41d963c90da37
+S048/I433/T430 owner one-command relay retention backup cutover script and branch CI regression; exact code-parent 8ad33afd17494e992cd6e6ec3753bad1429277b9; no deployed/paid operation
