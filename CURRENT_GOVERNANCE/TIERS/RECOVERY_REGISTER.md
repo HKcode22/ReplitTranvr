@@ -2714,3 +2714,6 @@ I444/T441 S058 refinement (same identifiers): preserve optional existing standal
 
 
 I444/T441 S058 optional-peer correction: disabled/unset standalone-later review + stale optional hash cannot hold otherwise eligible signed T6/T90 PRE; it grants no waived T24 authority. Enabled approval=1 still requires valid exact protocol SHA and every member's original signed proof. Avoid unnecessary global optional-peer HOLD.
+
+
+I440/T437 S055 correction: clean branch native PREPARE must reuse already reviewed independent nonpaid enrollment while the paid Phase6 arm is 0. Exact `P6_INDEPENDENT_NONPAID_PRE_APPROVAL` direct or commitment v1/v2, matching signed daily SHA and current code, is necessary in this separate mode; missing/wrong authorization/STOP denies. No paid GET, broad permission, fallback, new actor or scheduler. Earlier branch host arm=1 remains valid. Move JS preflight after installed dependencies to avoid an artificial import failure before SQL. T437 extends positive and refusal cases. [Checkpoint](../../checkpoints/2026-12-21_S055_I440_T437_NATIVE_BRANCH_PREPARE_OWNER.md).
