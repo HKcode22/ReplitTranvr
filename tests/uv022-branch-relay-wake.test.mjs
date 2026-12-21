@@ -148,3 +148,31 @@ test("I450/T446 branch owner uses existing registered workflow only; full-main o
  assert.doesNotMatch(part,/secrets\.AERODATABOX_API_KEY|secrets\.DATABASE_URL|secrets\.V39_P5_SOURCE_DATABASE_URL/);
  assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
 });
+
+test("I451 T447 independent signed POST recovery does not veto source or PRE",async()=>{
+ const x={...env(),P6_PHASE7_POST_RECOVERY_APPROVED:"1",
+  P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",
+  P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",
+  V39_P5_POST_APPROVED_CODE_SHA:code,
+  UV022_POST_RECOVERY_REFERENCES_SHA256:daily};
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),
+  ["SOURCE_BATCH","PREPARE","PRE","POST_RECOVER"]);
+ const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(out.selected,4);assert.equal(out.unknown,0);assert.equal(branchWakeExitCode(out),0);
+ assert.equal(JSON.parse(m.requests.at(-1).body).inputs.confirm,
+  "UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER");
+ x.V39_PHASE6_PROCESS_ARMED="0";x.P5_CD_GH_PRE_STOP="1";
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["POST_RECOVER"]);
+ x.P6_PHASE7_POST_RECOVERY_APPROVED="0";
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code),[]);
+});
+test("I451 T447 absent or malformed external POST locator never dispatches unreviewed route",()=>{
+ const x={...env(),P6_PHASE7_POST_RECOVERY_APPROVED:"1",
+  P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",
+  P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",
+  V39_P5_POST_APPROVED_CODE_SHA:code,UV022_POST_RECOVERY_REFERENCES_SHA256:"bad"};
+ assert.equal(selectIndependentBranchWakeModes(x,code).length,3);
+ x.UV022_POST_RECOVERY_REFERENCES_SHA256=daily;
+ x.V39_P5_POST_APPROVED_CODE_SHA="b".repeat(40);
+ assert.equal(selectIndependentBranchWakeModes(x,code).length,3);
+});

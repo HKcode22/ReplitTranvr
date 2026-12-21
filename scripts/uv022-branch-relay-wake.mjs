@@ -17,6 +17,7 @@ const SHA40=/^[a-f0-9]{40}$/,SHA64=/^[a-f0-9]{64}$/;
 const need=(v,c)=>{if(!v)throw Error("UV022_BRANCH_WAKE_"+c)};
 const modes=Object.freeze({
  SOURCE_BATCH:"UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER",
+ POST_RECOVER:"UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER",
  PREPARE:"UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER",
  PRE:"UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER"
 });
@@ -48,8 +49,7 @@ export function selectIndependentBranchWakeModes(e,code){
  const activePre=e.P5_CD_GH_PRE_ARMED==="1"&&e.P5_CD_GH_PRE_STOP==="0"&&
   e.P5_CD_GH_PRE_APPROVED_CODE_SHA===code;
  const paidArmed=e.V39_PHASE6_PROCESS_ARMED==="1";
- const nonpaid=!!e.P6_INDEPENDENT_NONPAID_PRE_APPROVAL&&
-  SHA64.test(e.P6_NONPAID_DAILY_POLICY_SHA256??"");
+ const nonpaid=nativePreModeApproved(e,code);
  const selected=[];
  if(signed&&paidArmed&&e.V39_P5_APPROVED_CODE_SHA===code&&
    ["V39_P5_SOURCE_OWNER_APPROVED","V39_P5_SEVEN_REST_BUDGET_SIGNED",
@@ -62,6 +62,13 @@ export function selectIndependentBranchWakeModes(e,code){
   selected.push(Object.freeze({lane:"PREPARE",confirm:modes.PREPARE}));
  if(signed&&activePre&&nativePreModeApproved(e,code))
   selected.push(Object.freeze({lane:"PRE",confirm:modes.PRE}));
+ // Read-only POST is separate: no paid-POST admission or physical-label grant.
+ if(e.P6_PHASE7_POST_RECOVERY_APPROVED==="1"&&
+  e.P6_PRIVATE_POST_STORED_REVIEW_APPROVED==="1"&&
+  e.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED==="1"&&
+  e.V39_P5_POST_APPROVED_CODE_SHA===code&&
+  SHA64.test(e.UV022_POST_RECOVERY_REFERENCES_SHA256??""))
+  selected.push(Object.freeze({lane:"POST_RECOVER",confirm:modes.POST_RECOVER}));
  return Object.freeze(selected);
 }
 const headers=t=>({Authorization:"Bearer "+t,Accept:"application/vnd.github+json",
@@ -75,7 +82,7 @@ const result=(status,selected=0,acknowledged=0,unknown=0,children=[])=>Object.fr
 });
 export function branchWakeExitCode(r){
  if(r?.paidGo!==false||r.providerCalls!==0||r.databaseWrites!==0||
-   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>3||
+   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>4||
    !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
    !Number.isSafeInteger(r.unknown)||r.unknown<0||
    r.acknowledged+r.unknown!==r.selected||!Array.isArray(r.children)||
@@ -103,7 +110,10 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
   "P5_CD_GH_PRE_ARMED","P5_CD_GH_PRE_STOP","P5_CD_GH_PRE_MODE",
   "P5_CD_GH_PREPARE_ARMED","P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED",
   "P6_PRIVATE_LATER_ENROLL_ENABLED","P6_NONPAID_DAILY_POLICY_SHA256",
-  "P6_INDEPENDENT_NONPAID_PRE_APPROVAL"];
+  "P6_INDEPENDENT_NONPAID_PRE_APPROVAL",
+ "P6_PHASE7_POST_RECOVERY_APPROVED","P6_PRIVATE_POST_STORED_REVIEW_APPROVED",
+ "P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED","V39_P5_POST_APPROVED_CODE_SHA",
+ "UV022_POST_RECOVERY_REFERENCES_SHA256"];
  const pinned=keys.map(k=>e[k]),token=e.UV022_BRANCH_WAKE_DISPATCH_TOKEN;
  const stable=()=>protectedBranchWakeHostApproved(e,code)&&
   keys.every((k,i)=>e[k]===pinned[i])&&
