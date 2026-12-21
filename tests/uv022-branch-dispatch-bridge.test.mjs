@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 const path=".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 const f=()=>readFileSync(path,"utf8");
-const isCleanProbe=s=>s.startsWith("name: UV022 clean-branch dispatch identity probe (NONPAID NO GO)");
+const isCleanProbe=s=>/^name: UV022 clean-branch dispatch identity probe \(NONPAID NO GO\)$/m.test(s);
 const assertRegisteredMainHeartbeat=s=>{
  // The hosted complete-main overlay intentionally retains the protected
  // original DEFAULT workflow. This is necessary for future dispatch by
