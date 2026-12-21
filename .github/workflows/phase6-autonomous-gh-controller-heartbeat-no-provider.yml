@@ -15,7 +15,9 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: uv022-clean-branch-readonly-probe-${{ github.ref }}
+  # Read-only lanes cannot evict another type's queued diagnostic.
+  # Per-confirm grouping preserves independent SOURCE vs retention evidence.
+  group: uv022-clean-branch-readonly-probe-${{ github.ref }}-${{ inputs.confirm }}
   cancel-in-progress: false
 jobs:
   clean-branch-readonly-probe:

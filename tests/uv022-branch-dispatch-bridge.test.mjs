@@ -109,3 +109,14 @@ test("I427/T424: live primary inventory is distinct from catalog and uses only t
  assert.doesNotMatch(job,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
  assert.doesNotMatch(job,/schedule:|cron:|gh workflow run|gh api -X POST|npm run deploy|migrate deploy|sweep\(/);
 });
+
+test("I427/T424: independently dispatched read-only diagnostics do not evict each other from one GitHub pending slot",()=>{
+ const s=f();
+ if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
+ assert.match(s,/group: uv022-clean-branch-readonly-probe-\$\{\{ github\.ref \}\}-\$\{\{ inputs\.confirm \}\}/);
+ for(const name of ["UV022_NONPAID_BRANCH_PROBE_NO_GO","UV022_SOURCE_ROLE_CATALOG_NO_PAID",
+  "UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID","UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID"])
+  assert.ok(s.includes("inputs.confirm == '"+name+"'"));
+ assert.match(s,/cancel-in-progress: false/);
+ assert.doesNotMatch(s,/schedule:|cron:/m);
+});
