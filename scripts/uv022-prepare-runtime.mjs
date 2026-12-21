@@ -28,8 +28,16 @@ export function loadUv022EnrollmentCalendar(env,read=readFileSync){
  const policyBytes=Buffer.from(wire,"base64");need(policyBytes.toString("base64")===wire&&hash(policyBytes)===env.P6_NONPAID_DAILY_POLICY_SHA256,"CALENDAR_BYTES");
  const policy=JSON.parse(policyBytes.toString("utf8"));
  need(Array.isArray(policy.dayPlanSha256s)&&policy.dayPlanSha256s.length===31&&policy.dayPlanSha256s.every((d,i)=>d?.runDayIndex===i+1&&sha(d.sha256)),"CALENDAR_DAYS");
+ // On the clean restart branch the old main branch's original 31 files
+ // are not checked out. The already authenticated owner may pass the
+ // original raw day bytes instead, with the *same* independently pinned
+ // SHA256 policy. No second calendar, copied signer, DB or network fetch.
+ // Never silently reconstruct a missing old cohort or recompute the draw.
+ const embedded=Array.isArray(read);
+ need(embedded?read.length===31:typeof read==="function","CALENDAR_SOURCE");
  const dayPlans=policy.dayPlanSha256s.map(d=>{
-  const bytes=read("data-collection/phase5/planning/phase6-source-day-"+String(d.runDayIndex).padStart(2,"0")+".json");
+  const bytes=embedded?read[d.runDayIndex-1]:
+   read("data-collection/phase5/planning/phase6-source-day-"+String(d.runDayIndex).padStart(2,"0")+".json");
   need(Buffer.isBuffer(bytes)&&bytes.length>=100&&bytes.length<=500000&&hash(bytes)===d.sha256,"CALENDAR_DAY_PIN");
   return bytes;
  });
@@ -89,7 +97,10 @@ export async function runUv022CurrentLaterEnrollment(env,ctx){
  const g=ctx.scoped.gate,t=ctx.trust;
  need(g.approvedCodeSha===t?.reviewedCodeSha&&g.manifestSha256===t.manifestSha256&&g.rightsSha256===t.rightsSha256&&ctx.readerUrl===env.P6_PRIVATE_READER_DATABASE_URL&&ctx.scoped.databaseUrl===env.P5_V39_PREPARE_DATABASE_URL,"OWNER_SCOPE");
  const scope={approvedCodeSha:g.approvedCodeSha,manifestSha256:g.manifestSha256,rightsSha256:g.rightsSha256,...(g.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:g.independentlyApprovedStandaloneProtocolSha256}:{}),...(g.conditionalPreScope?{conditionalPreScope:g.conditionalPreScope}:{})};
- const calendar=loadUv022EnrollmentCalendar(env);
+ // Original main-file read remains supported for the existing owner,
+ // while a branch-owned caller can project those very same signed and
+ // hashed raw day bytes from its reviewed read-only source.
+ const calendar=loadUv022EnrollmentCalendar(env,ctx.calendar.dayPlans??readFileSync);
  const pinNames=["GITHUB_RUN_ID","GITHUB_SHA","GITHUB_WORKFLOW_REF","GITHUB_EVENT_NAME",
   "P6_PRIVATE_READER_DATABASE_URL","P5_V39_PREPARE_DATABASE_URL",
   "P6_NONPAID_DAILY_POLICY_BASE64","P6_NONPAID_DAILY_POLICY_SHA256"];
