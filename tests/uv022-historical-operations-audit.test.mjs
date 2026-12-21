@@ -107,3 +107,22 @@ test("Dec18 real SOURCE reservation hard-due guard is actionable F015 evidence, 
  assert.equal(observed[0].remediationLead,"F015/W067/H067_RETENTION_PREFLIGHT_NOT_SOURCE_REPLAY");
  assert.equal(observed[0].evidenceClass,"SOURCE_LOG_DIAGNOSTIC_UNVERIFIED_NO_REPLAY");
 });
+
+test("Replit Shell refresh leaves private progress and refuses unsafe path",()=>{
+ const dir=mkdtempSync(join(tmpdir(),"uv022-ops-progress-"));
+ try{
+  const state={phase:"FETCHING_METADATA",pagesFetched:6,rowsSeen:600,jobProbesCompleted:0};
+  persistUv022AuditProgress(dir,state);
+  let v=JSON.parse(readFileSync(join(dir,"PROGRESS.json"),"utf8"));
+  assert.equal(v.completedReports,false);
+  assert.equal(v.rowsSeen,600);
+  assert.equal(statSync(join(dir,"PROGRESS.json")).mode&0o077,0);
+  persistUv022AuditProgress(dir,{...state,phase:"DONE",jobProbesCompleted:3});
+  v=JSON.parse(readFileSync(join(dir,"PROGRESS.json"),"utf8"));
+  assert.equal(v.completedReports,true);
+  assert.equal(v.providerCalls,0);
+  symlinkSync(dir,join(dir,"link"));
+  assert.throws(()=>persistUv022AuditProgress(join(dir,"link"),{...state,phase:"DONE"}),/REFUSED/);
+  assert.throws(()=>persistUv022AuditProgress(dir,{...state,pagesFetched:321}),/REFUSED/);
+ }finally{rmSync(dir,{recursive:true,force:true})}
+});
