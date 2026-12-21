@@ -25,7 +25,7 @@ export function summarizeRetentionReceipts({runId,workflowConclusion,mainSha=MAI
  const p=extract(primaryLog,"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED");
  const v=extract(primaryLog,"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED");
  const q=extract(phase7Log,"P7_EXPIRY_DUE_ONLY_INDEPENDENT_READBACK");
- const primaryValid=!!p&&p.reviewedMainSha===mainSha&&p.providerCalls===0&&
+ const primaryValid=!!p&&(p.before?.eligibleOriginals===0||(Array.isArray(p.receipts)&&p.receipts.length>0))&&p.reviewedMainSha===mainSha&&p.providerCalls===0&&
   p.backupOrPitrVerified===false&&p.phase6PaidGo===false&&own(p.before)&&own(p.after)&&
   safeInt(p.before.liveOriginals)!==null&&safeInt(p.before.eligibleOriginals)!==null&&
   safeInt(p.after.liveOriginals)!==null&&safeInt(p.after.eligibleOriginals)===0&&
@@ -34,8 +34,31 @@ export function summarizeRetentionReceipts({runId,workflowConclusion,mainSha=MAI
   p.receipts.every(r=>own(r)&&r.commitAck===true&&r.independentReadback===true&&
    safeInt(r.originalsCleared)!==null&&safeInt(r.populationCleared)!==null&&
    safeInt(r.tombstones)!==null&&r.remainingEligibleAtCutoff===0&&r.remainingHardDueAtCutoff===0);
- const primaryCleared=primaryValid?p.receipts.reduce((a,r)=>a+r.originalsCleared,0):null;
- const privateValid=!!v&&v.reviewedMainSha===mainSha&&v.providerCalls===0&&v.phase6PaidGo===false&&
+ // A zero-due independent readback cannot prove an unacknowledged
+ // deletion when eligible originals existed at the initial reading.
+ const primaryReceiptComplete=!!p&&own(p.before)&&safeInt(p.before.eligibleOriginals)!==null&&
+  (p.before.eligibleOriginals===0||(Array.isArray(p.receipts)&&p.receipts.length>0));
+ const primaryCleared=primaryValid&&primaryReceiptComplete?
+  p.receipts.reduce((a,r)=>a+r.originalsCleared,0):null;
+ // An independent aggregate readback of zero due is not itself evidence
+ // that *every* earlier due packet was committed by this job. Reconcile
+ // each acknowledged deletion batch against the preceding remaining count.
+ // Refuse a truncated or contradictory chain instead of claiming verified
+ // physical packet deletion. Zero initial dues needs no mutation receipt.
+ const privateBatchChain=(()=>{
+  if(!v||!own(v.before)||!Array.isArray(v.receipts)||v.receipts.length>128)return false;
+  let remaining=safeInt(v.before.duePackets);
+  if(remaining===null)return false;
+  for(const r of v.receipts){
+   if(!own(r)||r.commitAck!==true||r.independentAggregateReceiptVerified!==true)return false;
+   const n=safeInt(r.packets),idx=safeInt(r.indexRevisions),rest=safeInt(r.remainingDuePackets);
+   if(n===null||idx===null||rest===null||n>remaining||
+      (n===0&&idx===0)||rest!==remaining-n)return false;
+   remaining=rest;
+  }
+  return remaining===0;
+ })();
+ const privateValid=!!v&&privateBatchChain&&v.reviewedMainSha===mainSha&&v.providerCalls===0&&v.phase6PaidGo===false&&
   v.backupOrPitrVerified===false&&own(v.before)&&own(v.after)&&
   safeInt(v.before.duePackets)!==null&&safeInt(v.after.duePackets)===0&&
   safeInt(v.after.dueIndexes)===0&&safeInt(v.after.expiredHeads)===0&&

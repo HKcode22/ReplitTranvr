@@ -75,3 +75,32 @@ test("newer in-progress retention run forbids presenting stale completed readbac
  const jobs={runId:24,jobs:[{id:48,name:"primary-fids-expiry",status:"completed"}]};
  assert.throws(()=>latestRetentionRunMetadata(recent,jobs),/READONLY_UNAVAILABLE/);
 });
+
+test("private receipts require a continuous acknowledged deletion chain, not just a final zero",()=>{
+ const cases=[
+  priv({receipts:[priv().receipts[0]]}),
+  priv({receipts:[{...priv().receipts[0],remainingDuePackets:0},priv().receipts[1]]}),
+  priv({receipts:[{...priv().receipts[0],packets:129},priv().receipts[1]]}),
+  priv({receipts:[priv().receipts[0],{...priv().receipts[1],packets:103}]}),
+  priv({receipts:[]}),
+  priv({receipts:[{...priv().receipts[0],packets:0,indexRevisions:0},priv().receipts[1]]}),
+ ];
+ for(const x of cases){
+  const r=summarize(log(x));
+  assert.equal(r.private.verifiedReadback,false);
+  assert.equal(r.private.packetsClearedInRun,null);
+  assert.equal(r.status,"UV022_RETENTION_READBACK_UNVERIFIED_NO_GO");
+ }
+ const correct=summarize(log(priv()));
+ assert.equal(correct.private.verifiedReadback,true);
+ assert.equal(correct.private.packetsClearedInRun,230);
+});
+test("zero initial private due may have no write; initial due without receipts may not",()=>{
+ const zero=priv({before:{...priv().before,duePackets:0},receipts:[]});
+ const r=summarize(log(zero));
+ assert.equal(r.private.verifiedReadback,true);
+ assert.equal(r.private.packetsClearedInRun,0);
+ const disputed=summarize(log(primary({receipts:[]})));
+ assert.equal(disputed.primary.verifiedReadback,false);
+ assert.equal(disputed.primary.originalsClearedInRun,null);
+});
