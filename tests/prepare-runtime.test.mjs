@@ -52,3 +52,31 @@ test("S004/S010/S022: native enrollment reuses admitted role URLs without a new 
  assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,readerUrl:url(reader,z),scoped:{databaseUrl:url(prepare,z)}}),/OWNER_ENDPOINT/);
  assert.throws(()=>createUv022AdmittedEnrollmentPools({...ctx,readerUrl:ctx.readerUrl.replace("sslmode=require","sslmode=disable")}),/ROLE_CONNECTION_REFUSED/);
 });
+
+test("I439/T436: PREPARE reuses existing Replit-managed restricted PostgreSQL endpoint, not Neon-only infrastructure",async()=>{
+ const reader="phase6_private_reader_login_fixture",prepare="phase5_p30_prepare_login_20261107";
+ const url=(login,host,db="travnr",query="?sslmode=require")=>
+  "postgresql://"+login+":fixture@"+host+"/"+db+query;
+ const host="postgres.travnr-replit.example.com",other="postgres-other.travnr-replit.example.com";
+ const ctx={readerUrl:url(reader,host),scoped:{databaseUrl:url(prepare,host)},
+  trust:{expectedReaderSessionLogin:reader}};
+ const pools=createUv022AdmittedEnrollmentPools(ctx);
+ assert.notEqual(pools.readerPool,pools.preparePool);
+ await pools.close();
+ // Different server and different database are BOTH real credential drift.
+ for(const bad of [
+  {...ctx,scoped:{databaseUrl:url(prepare,other)}},
+  {...ctx,scoped:{databaseUrl:url(prepare,host,"anotherdb")}},
+  {...ctx,readerUrl:url(reader,host,"anotherdb")},
+  {...ctx,scoped:{databaseUrl:url(prepare,"localhost")}},
+  {...ctx,scoped:{databaseUrl:url(prepare,"127.0.0.1")}},
+  {...ctx,scoped:{databaseUrl:url(prepare,"pg-pooler.travnr.example.com")}},
+  {...ctx,scoped:{databaseUrl:url(prepare,host,"travnr")+ "#altered"}},
+  {...ctx,scoped:{databaseUrl:url(prepare,host,"travnr","?sslmode=disable")}},
+  {...ctx,scoped:{databaseUrl:url(prepare,host,"travnr","?sslmode=require&sslmode=disable")}}
+ ])assert.throws(()=>createUv022AdmittedEnrollmentPools(bad),/UV022_(?:PREPARE_RUNTIME_OWNER_ENDPOINT|ROLE_CONNECTION_REFUSED)/);
+ const alternative={...ctx,readerUrl:url(reader,host,"other_database"),
+  scoped:{databaseUrl:url(prepare,host,"other_database")}};
+ const valid=createUv022AdmittedEnrollmentPools(alternative);
+ await valid.close();
+});
