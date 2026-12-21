@@ -123,6 +123,37 @@ export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartur
    apply('extra.'+key,value,v=>{masked.extra[key]=v;});
   }
  }
+ // Actual saved team LightGBM tree tests on 40 original parity rows show
+ // strong dependence on exact-aircraft / previous-leg features at T2/T6:
+ // simulating those inputs missing moved material probability by mean ~0.87
+ // and ~0.92, respectively (research sensitivity, not accuracy). Therefore
+ // it is unsafe to publish a *v2 T2/T6 score* when any supplied aircraft
+ // feature lacks timely source proof, or when zero aircraft facts are proven.
+ // A separately fitted static baseline may remain available elsewhere;
+ // do NOT silently use the T24 model as a new T90/T2 calibrated release.
+ if(horizonMinutes===120||horizonMinutes===360){
+   const aircraft=x=>x.startsWith('inbound.')||
+     x.startsWith('extra.z_tail')||x.startsWith('extra.z_prev')||
+     x.startsWith('extra.z_type60')||x.startsWith('extra.z_legs_today')||
+     x.startsWith('extra.z_seats')||x.startsWith('extra.z_age')||
+     x.startsWith('extra.z_eng')||x.startsWith('extra.z_mfr')||
+     x.startsWith('extra.z_model');
+   const lateAircraft=ignored.filter(x=>aircraft(x.path));
+   const provedAircraft=included.filter(aircraft);
+   if(lateAircraft.length||provedAircraft.length===0){
+     return {status:'CRITICAL_AIRCRAFT_PROVENANCE_MISSING_RESEARCH_ABSTAIN',
+       modelVersion:bundle.manifest.version,horizonMinutes,
+       requestedCutoffUtc:new Date(cutoff).toISOString(),
+       provedAircraftFeaturePaths:provedAircraft,
+       rejectedAircraftFeaturePaths:lateAircraft,
+       ignoredInputPaths:ignored,
+       noModelScore:true,
+       sourceProvenanceIndependentlyVerified:false,
+       originalAirlineIssuedScheduleVerified:false,
+       qualifiedLivePrediction:false,customerReady:false,
+       commercialUseAuthorized:false};
+   }
+ }
  // Reusing historical weights with a self-declared source envelope is *never*
  // production / operational proof, even if the envelope chronology is coherent.
  const score=scoreCombined(bundle,masked,H.get(horizonMinutes));

@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-19",
+  "verifiedThroughUtc": "2026-12-21T00:18:21.855Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -794,6 +794,76 @@
       "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
       "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50698966940,
+      "stage": "verified_real_public_bts_lightgbm_fit_seconds_2024",
+      "sha": "ace6e2da17a420f7db716c7daabd2868feb5ddeb",
+      "conclusion": "success",
+      "what": "Actual official BTS Jan/Feb/Mar 2024 LightGBM trained: cancellation 29428 rows fit 0.194719928 sec SHA 5a1cf25d; material-60 29427 rows fit 0.197912512 sec SHA bbca19f3; full comparison 14.48953919 sec, artifacts 17395113471/17395796731. NOT combined v2 retraining.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50698967012,
+      "stage": "peer_nine_lightgbm_saved_weights_sha_parity",
+      "sha": "ace6e2da17a420f7db716c7daabd2868feb5ddeb",
+      "conclusion": "success",
+      "what": "Nine genuine combined v2 800-tree compressed LightGBM heads verified with model SHA/feature count/40-row Python-Node saved parity, artifact 17395591314; NOT original 2026 source fitting duration.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50698966805,
+      "stage": "checkpoint_title_metadata_ci_failure",
+      "sha": "ace6e2da17a420f7db716c7daabd2868feb5ddeb",
+      "conclusion": "failure",
+      "what": "Fast offline 294 Node tests passed but two older progress reports lacked required canonical headings; metadata repaired in next commit.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699268453,
+      "stage": "checkpoint_metadata_repaired_offline",
+      "sha": "cd85356f28df2507c4e1d7d16eea03351ccd571b",
+      "conclusion": "success",
+      "what": "Strict original immutable checkpoint heading and source SHA guard passed after document-only format repair.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699520711,
+      "stage": "combined_v2_asof_source_research_gate_offline",
+      "sha": "c108141b7c8339adad7abe670e1fe3148182712c",
+      "conclusion": "success",
+      "what": "Existing real combined v2 weights used in source-clock-gated synthetic proof, no live source/rights or paid collection.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699719934,
+      "stage": "peer_combined_v2_frozen_tail_sensitivity_ci",
+      "sha": "4d03c304a82d3970d6f379d374f0c39cc1202d52",
+      "conclusion": "success",
+      "what": "Actual nine genuine frozen LightGBM model head coherence and 40 saved rows/horizon aircraft-missing sensitivity: T2 material abs delta .8697, T6 .9249, sample no event nesting violations, artifact 17395209880; no accuracy outcome regrade.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699719277,
+      "stage": "peer_combined_v2_coherence_offline",
+      "sha": "4d03c304a82d3970d6f379d374f0c39cc1202d52",
+      "conclusion": "success",
+      "what": "Exact pilot offline regression passed with real archived LightGBM coherence/sensitivity on source-free original parity fixtures.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
     }
   ]
 }

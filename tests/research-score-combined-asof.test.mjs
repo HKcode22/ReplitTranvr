@@ -15,19 +15,30 @@ const valid=(time='2026-12-20T21:00:00Z')=>({
 const cfg={scheduledDepartureUtc:'2026-12-21T02:00:00Z',horizonMinutes:120};
 test('genuine 9-head frozen model scored only as research with original schedule envelope',()=>{
  const p={schedule:valid(),'extra.z_o_gs':valid(),
-  'extra.z_tail30_rate':valid('2026-12-21T00:01:00Z')};
+  'extra.z_tail30_rate':valid()};
  const r=researchScoreCombinedAsOf(model,input,p,cfg);
  assert.equal(r.status,'SOURCE_CLOCK_GATED_RESEARCH_SCORE_ONLY');
  assert.equal(r.customerReady,false);
  assert.equal(r.qualifiedLivePrediction,false);
  assert.equal(r.sourceProvenanceIndependentlyVerified,false);
  assert.ok(r.includedInputPaths.includes('extra.z_o_gs'));
- assert.ok(r.maskedInputPaths.some(x=>x.path==='extra.z_tail30_rate'&&
-    x.reason==='NOT_DURABLE_BY_ISSUE_CUTOFF'));
+ assert.ok(r.includedInputPaths.includes('extra.z_tail30_rate'));
  assert.ok(r.maskedInputPaths.some(x=>x.path==='extra.z_o_nws_wind'&&
     x.reason==='NO_ORIGINAL_SOURCE_PROOF'));
  assert.ok([r.score.dot,r.score.cancel,r.score.material].every(p=>p>=0&&p<=1));
  assert.equal(r.score.horizonHours,2);
+});
+test('actual v2 2h/6h model with future or unproven aircraft facts abstains rather than inventing a calibrated forecast',()=>{
+ const future={schedule:valid(),'extra.z_o_gs':valid(),
+   'extra.z_tail30_rate':valid('2026-12-21T00:01:00Z')};
+ const a=researchScoreCombinedAsOf(model,input,future,cfg);
+ assert.equal(a.status,'CRITICAL_AIRCRAFT_PROVENANCE_MISSING_RESEARCH_ABSTAIN');
+ assert.equal(a.noModelScore,true);
+ assert.equal(a.rejectedAircraftFeaturePaths[0].reason,'NOT_DURABLE_BY_ISSUE_CUTOFF');
+ const b=researchScoreCombinedAsOf(model,{...input,extra:{z_o_gs:1}},
+  {schedule:valid(),'extra.z_o_gs':valid()}, {...cfg,horizonMinutes:360});
+ assert.equal(b.status,'CRITICAL_AIRCRAFT_PROVENANCE_MISSING_RESEARCH_ABSTAIN');
+ assert.equal(b.noModelScore,true);
 });
 test('unproven final BTS schedule and untrained genuine T90 cannot claim prediction',()=>{
  const a=researchScoreCombinedAsOf(model,input,{},cfg);
