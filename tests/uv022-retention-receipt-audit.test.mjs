@@ -140,3 +140,24 @@ test("I436/T433: real rolling-root ACK must link the exact existing-main primary
  assert.equal(ackOnly.automaticRetentionCadenceProven,false);
  assert(!JSON.stringify(ackOnly).includes("postgresql"));
 });
+
+test("T433 follow-up: latest merged relay may intentionally defer a recent primary child without SQL or GO claims",()=>{
+ const relayRun={id:50761907002,path:".github/workflows/external-clock.yml",
+  status:"completed",conclusion:"success",
+  head_sha:"540fddfdee5615ea0348da5a4aa893482bfbd08e",
+  created_at:"2026-12-21T08:38:18Z"};
+ const receipt={status:"INDEPENDENT_WAKE_COMPLETE_NOT_COLLECTION_PROOF",
+  relayRunId:relayRun.id,targetSha:pin,paidAuthorityGranted:false,providerCalls:0,databaseWrites:0,
+  lanes:[{lane:"PRIMARY_RETENTION",status:"RETENTION_RECENT_EXISTING_RUN_DEFERRED"}]};
+ const good=summarizeRelayPrimaryRetention({relayRun,relayLog:log(receipt),
+  childRun:null,primaryLog:""});
+ assert.equal(good.status,"UV022_RELAY_RETENTION_RECENT_CHILD_DEFERRED_NOT_SQL_PROOF");
+ assert.equal(good.relayRunId,relayRun.id);assert.equal(good.childRunId,null);
+ assert.equal(good.childReadbackVerified,false);assert.equal(good.automaticRetentionCadenceProven,false);
+ for(const change of [{relayRun:{...relayRun,head_sha:"0".repeat(40)}},
+   {relayLog:log({...receipt,targetSha:"0".repeat(40)})},
+   {relayLog:log({...receipt,providerCalls:1})}]){
+  const result=summarizeRelayPrimaryRetention({...{relayRun,relayLog:log(receipt),childRun:null,primaryLog:""},...change});
+  assert.equal(result.status,"UV022_RELAY_RETENTION_CHAIN_UNVERIFIED_NO_GO");
+ }
+});
