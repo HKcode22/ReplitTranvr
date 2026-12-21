@@ -213,7 +213,9 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
    sourceNoContentAcknowledged:noContent,
    missingOriginal:result?.originalVerified!==true,
    physicalSourceResultReadbackNotScientificAcceptance:true,
-   packetAAndCutoffStillIndependentlyRequired:true,
+   temporarySourceCustodyFollowsExistingExpiry:true,
+   packetBRequiredForPaidSource:false,
+   cutoffRequiredForScientificPre:true,
    providerCallsObserved:typeof result?.providerCalls==="number"?result.providerCalls:null,
    phase6PaidGoCertifiedHere:false
   });

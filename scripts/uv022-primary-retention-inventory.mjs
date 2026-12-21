@@ -3,9 +3,8 @@
 // This cannot delete an original, change a deadline, admit paid SOURCE,
 // substitute a signed SOURCE scope, or run on main. No new database/clock.
 import {execFileSync} from "node:child_process";
-import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
-import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
+import {createRestrictedRolePool} from "../server/collection/roles.mjs";
 import {readProductionRetentionStatus} from "../server/collection/production.mjs";
 
 const branch="refs/heads/phase6b/uv022-clean-restart";
@@ -74,37 +73,33 @@ export async function readUv022CurrentPrimaryInventory(env=process.env){
   "ADB_AUTO_COLLECT","V39_PHASE6_PROCESS_ARMED","V39_PHASE6_OWNER_APPROVED",
   "DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY",
   "RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET","NODE_TLS_REJECT_UNAUTHORIZED",
-  "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
+  "P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256",
   "P5_RETENTION_READER_DATABASE_URL"];
  const pinned=names.map(k=>env[k]);
- const body=env.UV022_PROTECTED_ROLE_PLAN_BASE64,pin=env.UV022_PROTECTED_ROLE_PLAN_SHA256;
- if(typeof body!=="string"||body.length<136||body.length>350000||
-    !/^[A-Za-z0-9+/]+={0,2}$/.test(body)||!hex64(pin))
-  code("REVIEWED_PLAN_REQUIRED_NO_GO");
- const raw=Buffer.from(body,"base64");
- if(raw.toString("base64")!==body||createHash("sha256").update(raw).digest("hex")!==pin)
-  code("PLAN_PIN_REFUSED_NO_GO");
- const plan=loadProtectedRolePlan(raw,pin);
- if(plan.reviewedCodeSha!==codeSha||
-    plan.roles?.PRIMARY_READER?.databaseUrlEnv!=="P5_RETENTION_READER_DATABASE_URL"||
+ // Phase 5B owner simplification: do NOT require a second per-commit
+ // approved JSON role plan merely to read an existing due-status function.
+ // Reuse the already provisioned native main retention endpoint pin and
+ // the existing restricted RETENTION_READER (no writer credentials).
+ // Actual TLS, login/membership/ACL role boundary, PostgreSQL 16 and
+ // server-side READ ONLY transactions are still independently checked.
+ if(!hex64(env.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256)||
     !env.P5_RETENTION_READER_DATABASE_URL)
-  code("RESTRICTED_READER_SCOPE_HOLD_NO_GO");
- // Only the one scoped existing reader credential enters the role pools.
- // Never pass generic DATABASE_URL or the expiry writer credential.
- const ports=createProtectedRuntimePorts({plan,actualCodeSha:codeSha,
-  env:{P5_RETENTION_READER_DATABASE_URL:env.P5_RETENTION_READER_DATABASE_URL}});
+   code("EXISTING_READER_OR_ENDPOINT_PIN_REQUIRED_NO_GO");
+ const reader=createRestrictedRolePool({
+  actor:"RETENTION_READER",raw:env.P5_RETENTION_READER_DATABASE_URL,
+  endpointSha256:env.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256,
+  maxConnections:1
+ });
  try{
   if(!approvedPrimaryInventoryHost(env,codeSha)||
-     !names.every((k,i)=>env[k]===pinned[i])||
-     !await ports.commission(["PRIMARY_READER"]))
-   code("RESTRICTED_READER_CATALOG_HOLD_NO_GO");
-  const rawStatus=await readProductionRetentionStatus({
-   lane:"primary",reader:ports.get("PRIMARY_READER")});
+     !names.every((k,i)=>env[k]===pinned[i]))
+   code("RESTRICTED_READER_SCOPE_HOLD_NO_GO");
+  const rawStatus=await readProductionRetentionStatus({lane:"primary",reader});
   if(!approvedPrimaryInventoryHost(env,codeSha)||
      !names.every((k,i)=>env[k]===pinned[i]))
    code("OWNER_SCOPE_DRIFT_NO_GO");
   return projectPrimaryRetentionInventory(rawStatus);
- }finally{await ports.close()}
+ }finally{await reader.end()}
 }
 async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--once-readonly")

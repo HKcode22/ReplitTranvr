@@ -1,6 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {spawnSync} from "node:child_process";
+import {readFileSync} from "node:fs";
 import {
  approvedPrimaryInventoryHost,projectPrimaryRetentionInventory
 } from "../scripts/uv022-primary-retention-inventory.mjs";
@@ -71,4 +72,18 @@ test("I427/T424: direct CLI refuses missing protected current role plan without 
  assert.equal(r.stdout,"");
  assert.match(r.stderr,/UV022_PRIMARY_RETENTION_READONLY_REFUSED_NO_GO/);
  assert.doesNotMatch(r.stderr,/postgres:|PASSWORD|API_KEY|secret/);
+});
+
+test("S036/T428: existing native source-specific expiry reader needs no duplicate owner role plan",()=>{
+ const script=readFileSync("scripts/uv022-primary-retention-inventory.mjs","utf8");
+ const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ const job=workflow.split("\n  protected-primary-retention-inventory-readonly:")[1].split("\n  protected-branch-signed-source-one-get:")[0];
+ assert.match(script,/createRestrictedRolePool\(/);
+ assert.match(script,/actor:"RETENTION_READER"/);
+ assert.match(script,/P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256/);
+ assert.match(script,/readProductionRetentionStatus\(\{lane:"primary",reader\}\)/);
+ assert.doesNotMatch(script,/UV022_PROTECTED_ROLE_PLAN_(BASE64|SHA256)|loadProtectedRolePlan/);
+ assert.match(job,/P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: \$\{\{ vars\.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 \}\}/);
+ assert.doesNotMatch(job,/UV022_PROTECTED_ROLE_PLAN_|P5_PRIMARY_FIDS_SWEEP_DATABASE_URL:/);
+ assert.match(job,/secrets\.P5_RETENTION_READER_DATABASE_URL/);
 });

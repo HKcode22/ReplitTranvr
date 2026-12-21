@@ -271,17 +271,15 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-primary-retention-inventory.test.mjs
-      - name: Query current source expiry due/STOP inventory via existing restricted read-only actor
+      - name: Read live primary due/STOP using existing native reader and endpoint, no duplicate plan
         shell: bash
         env:
-          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
-          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
           P5_RETENTION_READER_DATABASE_URL: ${{ secrets.P5_RETENTION_READER_DATABASE_URL }}
         run: |
           set -Eeuo pipefail
           set +x
-          test -n "$UV022_PROTECTED_ROLE_PLAN_BASE64"
-          test -n "$UV022_PROTECTED_ROLE_PLAN_SHA256"
+          test -n "$P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256"
           test -n "$P5_RETENTION_READER_DATABASE_URL"
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
           node scripts/uv022-primary-retention-inventory.mjs --once-readonly
