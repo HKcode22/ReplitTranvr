@@ -51,13 +51,14 @@ export function summarizeCutoverSnapshot(data,env={}){
  if(retentionLatest?.conclusion==="failure"||retentionLatest?.conclusion==="cancelled")
   actions.push("REVIEW_ACTUAL_PRIMARY_RETENTION_JOB_RECEIPTS_AND_DEADLINE_INCIDENT_WITHOUT_REPLAY");
  if(!retentionLatest)actions.push("VERIFY_RECENT_PRIMARY_RETENTION_RUN_AND_DB_READBACK");
- actions.push(configured?"VERIFY_EXISTING_REVIEWED_ROLE_PLAN_AND_SCOPED_SQL_CATALOG_READONLY":"OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER");
+ actions.push(configured?"VERIFY_EXISTING_PAID_SOURCE_ACTOR_AT_ACTUAL_PROTECTED_ADMISSION":"REUSE_EXISTING_SOURCE_ACTOR_OR_MINIMIZE_SOURCE_PLAN_ONLY_AT_PAID_STAGE_B");
  if(!relay||relay.conclusion!=="success")actions.push("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS");
  if(!main||!clean)actions.push("VERIFY_GITHUB_MAIN_AND_SOURCE_PIN");
  if(!exact)actions.push("CHECK_FULL_MAIN_RELEASE_CI_AND_ARTIFACT_FOR_REVIEWED_CODE_SHA");
- actions.push("REVIEW_EXACT_MAIN_INTEGRATION_AUTHORITY_ROLLBACK_AND_OWNER_COMMISSIONING");
+ actions.push("REVIEW_CLEAN_BRANCH_ONLY_PROTECTED_SOURCE_PRE_POST_ADOPTION_AND_ROLLBACK_NO_MAIN_MERGE");
  return Object.freeze({status:"UV022_CUTOVER_READONLY_EVIDENCE_NOT_PRODUCTION_GO",
   targetMainSha:main,cleanBranchSha:clean,
+  uv022ReleaseSource:"phase6b/uv022-clean-restart",mainMergeRequired:false,
   legacyPaidSourceWorkflow:source,legacyPaidPostWorkflow:post,
   paidChildPauseObserved:source==="DISABLED_MANUALLY"&&post==="DISABLED_MANUALLY",
   inFlightOrUnknownOriginalsReconciled:false,
