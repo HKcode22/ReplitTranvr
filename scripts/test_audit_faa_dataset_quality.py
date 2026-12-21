@@ -24,6 +24,21 @@ class TeamFAADataQualityTests(unittest.TestCase):
     self.assertTrue(r['missingEventIsNotProofOfNoNASConstraint'])
     self.assertFalse(r['historicalOriginalReceptionBeforePredictionTimeProved'])
     self.assertFalse(r['modelQualityLiftCalculated'])
+ def test_same_signature_conflicting_actions_and_exact_duplicates_distinguished(self):
+    import pandas as pd
+    common=dict(apt='AUS',fam='GDP',sig='2026-07-23 22:16:00',
+                start=None,end=None,avg=None,mx=None,staff=1,wx=1,vol=0)
+    E=pd.DataFrame([dict(common,kind='on'),dict(common,kind='cnx'),
+                    dict(common,kind='cnx')])
+    P=pd.DataFrame([dict(sig='2026-07-23 23:31:00',apt='LAX',lvl=1,after=0)])
+    with tempfile.TemporaryDirectory() as d:
+      e=Path(d)/'events';p=Path(d)/'plans'
+      e.write_bytes(b'original records mocked');p.write_bytes(b'plans mocked')
+      report=audit(E,P,e,p)
+    self.assertEqual(report['events']['ambiguousAirportFamilyClaimedIssueMinuteGroups'],1)
+    self.assertEqual(report['events']['repeatedIdenticalDerivedActionRows'],1)
+    self.assertTrue(report['ambiguousSameMinuteFAAAdvisoryMustNotBeSilentlyChosen'])
+
  def test_empty_original_or_schema_refuses(self):
     try: import pandas as pd
     except ImportError: self.skipTest('Source workflow installs pandas')

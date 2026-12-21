@@ -27,6 +27,7 @@ STATE_CANCELED="LATEST_SIGNED_CANCELLATION_ADVISORY"
 STATE_UNKNOWN="UNKNOWN_ORIGINAL_PROGRAM_BOUNDS"
 STATE_INVALID="INVALID_ORIGINAL_PROGRAM_BOUNDS"
 STATE_PROPOSED="PROPOSED_NOT_CONFIRMED_ACTIVE"
+STATE_CONFLICT="CONFLICTING_LATEST_SIGNED_ADVISORIES"
 TAF_OK="HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY"
 
 def numeric_features(states,plan,taf):
@@ -38,7 +39,7 @@ def numeric_features(states,plan,taf):
         s=states[family]
         require(isinstance(s,str) and s in (
             STATE_ACTIVE,STATE_NOT,STATE_CANCELED,STATE_UNKNOWN,
-            STATE_INVALID,STATE_PROPOSED,
+            STATE_INVALID,STATE_PROPOSED,STATE_CONFLICT,
             "NO_RECORDED_SIGNED_ADVISORY_IN_36H","UNRECOGNIZED_PROGRAM_KIND"),
             "Unknown FAA historical program class; never normalize to no delay")
         # A program with explicitly bounded/deactivated original evidence may
@@ -49,6 +50,9 @@ def numeric_features(states,plan,taf):
         f["faa_"+name+"_bounds_unknown"]=(
             1 if s in (STATE_UNKNOWN,STATE_INVALID) else
             0 if s in (STATE_ACTIVE,STATE_NOT,STATE_PROPOSED) else None)
+        f["faa_"+name+"_same_signature_conflict"]=(1 if s==STATE_CONFLICT
+            else 0 if s in (STATE_ACTIVE,STATE_NOT,STATE_CANCELED,STATE_PROPOSED,
+                             STATE_UNKNOWN,STATE_INVALID) else None)
         f["faa_"+name+"_proposed"]=1 if s==STATE_PROPOSED else (
             0 if s in (STATE_ACTIVE,STATE_NOT) else None)
         f["faa_"+name+"_cancel_advisory"]=1 if s==STATE_CANCELED else (
@@ -96,6 +100,7 @@ def materialize(schedules,manifest,taf_bytes,outdir):
        "teamFAAOriginalDerivedPlanSha256":qa["teammateFAAPlansSha256"],
        "iemArchivedTAFOriginalSha256":qa["iemTAFOriginalSourceSha256"],
        "sourceUnknownAnomalies":invalid,
+       "ambiguousSameSignatureFAAAdvisoriesNeverArbitrarilyChosen":True,
        "horizons":{},
        "originalCommercialRightsVerified":False,
        "originalAirlineScheduleVersionVerified":False,

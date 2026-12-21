@@ -1,5 +1,7 @@
 ## PILOT PROGRESS — START HERE
 
+**Data-integrity engineering:** FAA source rows can share a signed UTC minute but disagree on whether a program was active or cancelled. [Binding scientific source standard](SCIENTIFIC_DATA_AND_ML_STANDARD.md) and [beginner handbook](../docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md) require distinguishing contradictory advisory sources from missing program intervals. New conflict-robust source joins, nullable engineered features, full original-derived FAA Parquet collision census and source CI are research-only, no live model release.
+
 **Start with the binding [Scientific Data & ML Standard](SCIENTIFIC_DATA_AND_ML_STANDARD.md)** for as-of timing, source/label data leakage, train/calibration/test, calibrated metrics, rights, reproducibility and release. The [beginner training/data handbook](../docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md) shows exact known vs unknown original train rows, train months, 2024 small fast LightGBM fit vs original peer v2, file storage paths, model feature examples and CI. This is one team; no deleted external datasets should be inferred from GitHub absence.
 
 

@@ -71,7 +71,15 @@ def event_state(entries, cutoff, depart):
     """
     eligible=[r for r in entries if cutoff-LOOKBACK<=r[0]<=cutoff]
     if not eligible:return "NO_RECORDED_SIGNED_ADVISORY_IN_36H"
-    issued,kind,start,end=max(eligible,key=lambda r:r[0])
+    latest=max(r[0] for r in eligible)
+    same_signature=[r for r in eligible if r[0]==latest]
+    # Advisory IDs are NOT retained in the original team's derived Parquet.
+    # Two distinct actions in the same minute must not acquire an arbitrary
+    # truth value from Parquet row order (e.g. "on" versus "cnx"). Exact
+    # duplicated derived rows are benign; contradictory rows fail closed.
+    if len({(r[1],r[2],r[3]) for r in same_signature})>1:
+        return "CONFLICTING_LATEST_SIGNED_ADVISORIES"
+    issued,kind,start,end=same_signature[0]
     if kind=="cnx":return "LATEST_SIGNED_CANCELLATION_ADVISORY"
     if kind not in ("on","prop"):return "UNRECOGNIZED_PROGRAM_KIND"
     if start is None or end is None:return "UNKNOWN_ORIGINAL_PROGRAM_BOUNDS"
@@ -131,18 +139,21 @@ def audit(schedule_file,manifest_file,event_path,plan_path,taf_source_bytes=None
         for h in HORIZONS:
             cutoff=utc-timedelta(minutes=h)-BUFFER
             hs=horizons[str(h)]
-            any_active=False;any_unknown=False
+            any_active=False;any_unknown=False;any_conflict=False
             for family in FAMILIES:
                 state=event_state(groups.get((airport,family),[]),cutoff,utc)
                 hs["programStates"][family+":"+state]+=1
                 if state=="SIGNED_ACTIVE_EXPLICIT_ORIGINAL_BOUNDS_PROXY_ONLY":any_active=True
                 if state in ("UNKNOWN_ORIGINAL_PROGRAM_BOUNDS","INVALID_ORIGINAL_PROGRAM_BOUNDS"):
                     any_unknown=True
+                if state=="CONFLICTING_LATEST_SIGNED_ADVISORIES":
+                    any_conflict=True
             ps=plan_state(pgroup,plan_times,airport,cutoff)
             hs["planStates"][ps]+=1
             hs["airport"][airport]["scheduledProxyCount"]+=1
             hs["airport"][airport]["anyExplicitSignedApplicableProgram"]+=int(any_active)
             hs["airport"][airport]["anyUnknownOriginalProgramBounds"]+=int(any_unknown)
+            hs["airport"][airport]["anyConflictingLatestSignedAdvisories"]+=int(any_conflict)
             hs["airport"][airport]["planNamedAirport"]+=int(ps=="PLAN_NAMES_AIRPORT")
             if taf_groups is not None:
                 taf=select(taf_groups,taf_code[airport],utc,h)
@@ -153,6 +164,7 @@ def audit(schedule_file,manifest_file,event_path,plan_path,taf_source_bytes=None
                 key=("TAF_EXPLICIT_BOUNDED_PROXY" if has_taf
                      else "TAF_MISSING_OR_AMBIGUOUS")+(
                      "__FAA_EXPLICIT_ACTIVE_SIGNED" if any_active else
+                     "__FAA_CONFLICTING_LATEST_SIGNED" if any_conflict else
                      "__FAA_UNKNOWN_BOUNDS" if any_unknown else
                      "__FAA_NO_EXPLICIT_ACTIVE_SOURCE")
                 joint[str(h)][key]+=1
@@ -181,6 +193,7 @@ def audit(schedule_file,manifest_file,event_path,plan_path,taf_source_bytes=None
                      "airport":{a:dict(sorted(v.items())) for a,v in sorted(s["airport"].items())}}
                    for h,s in horizons.items()},
       "sourceParseAnomalies":invalid,
+      "sameMinuteConflictingFAAAdvisoryStateIsUnknown":True,
       "jointFAATafSameScheduledFlightSourceCensus":{
           h:dict(sorted(c.items())) for h,c in joint.items()} if taf_groups is not None else None,
       "iemTAFOriginalSourceSha256":taf_meta["originalSha256"] if taf_meta else None,

@@ -21,6 +21,15 @@ def audit(events, plans, event_path, plan_path):
     end=pd.to_datetime(events['end'],utc=True,errors='coerce')
     psig=pd.to_datetime(plans['sig'],utc=True,errors='coerce')
     event_src=events[['apt','fam','kind','sig']].astype(str)
+    # The derived team Parquet has no original advisory ID. Two different
+    # actions/start/end intervals at the same airport, family and signed minute
+    # cannot be deterministically ordered. Count conflicting groups instead
+    # of silently picking the last Parquet row as the latest truth.
+    action=events[['apt','fam','sig','kind','start','end']].astype('string').fillna('<MISSING>')
+    distinct_actions=action.drop_duplicates()
+    per_signed_minute=distinct_actions.groupby(['apt','fam','sig'],dropna=False).size()
+    ambiguous_minutes=int((per_signed_minute>1).sum())
+    exact_repeated_actions=int(len(action)-len(distinct_actions))
     isknown=start.notna()&end.notna()
     impossible=(isknown&(end<start))
     claimed_before_valid=(sig.notna()&start.notna()&(sig<=start))
@@ -42,6 +51,9 @@ def audit(events, plans, event_path, plan_path):
         "missingAverageDelay":int(pd.to_numeric(events['avg'],errors='coerce').isna().sum()),
         "missingMaximumDelay":int(pd.to_numeric(events['mx'],errors='coerce').isna().sum()),
         "repeatAirportFamilyKindSignature":int(event_src.duplicated().sum()),
+        "ambiguousAirportFamilyClaimedIssueMinuteGroups":ambiguous_minutes,
+        "repeatedIdenticalDerivedActionRows":exact_repeated_actions,
+        "sourceAdvisoryIdMissingSoSameMinuteCannotBeOrdered":True,
         "monthlyClaimedSignatureRows":{str(k):int(v) for k,v in
           sig.dt.strftime('%Y-%m').value_counts().sort_index().items()}},
       "plans":{"path":str(plan_path),"sha256":sha(plan_path),"rows":int(len(plans)),
@@ -53,6 +65,7 @@ def audit(events, plans, event_path, plan_path):
       "originalFAAArchiveCoverageForEveryFlightNotVerified":True,
       "missingEventIsNotProofOfNoNASConstraint":True,
       "missingProgramBoundsShouldNotBeSilentlyImputedAsThreeHourRealEvent":True,
+      "ambiguousSameMinuteFAAAdvisoryMustNotBeSilentlyChosen":True,
       "historicalOriginalReceptionBeforePredictionTimeProved":False,
       "historicalCustomerCommercialRightsVerified":False,
       "sourceJoinedToActualPassengerRecord":False,
@@ -81,6 +94,10 @@ def main():
         'fam':result['events']['families'],'missingProgramBounds':
         result['events']['missingEitherOriginalProgramBound'],
         'duplicateAirportFamilyIssue':result['events']['repeatAirportFamilyKindSignature'],
+        'ambiguousAirportFamilyClaimedIssueMinuteGroups':
+           result['events']['ambiguousAirportFamilyClaimedIssueMinuteGroups'],
+        'repeatedIdenticalDerivedActionRows':
+           result['events']['repeatedIdenticalDerivedActionRows'],
         'eventSha256':result['events']['sha256'],
         'planSha256':result['plans']['sha256'],
         'originalHistoricalReceiptQualified':False,'actualModelLiftCalculated':False
