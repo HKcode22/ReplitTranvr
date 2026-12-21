@@ -306,6 +306,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I141 | IN_PROGRESS | Historical TAF selector now treats unbounded begun TEMPO/PROB overlay as unknown instead of a valid prevailing forecast, preserving original indexed/linear parity; source-only, no customer issuance claim. | F021 T136 |
 
+| I142 | IN_PROGRESS | New actual nine-head v2 plus nine-head v3 learner feature atlas and pilot Phase 5B data-first science/report navigation added; source metadata SHA, full feature family lists and teammate merged/open PR map. Exact-head CI pending at authoring, no fitted challenger or original training count recovered. | F011 T137 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -528,6 +530,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T135 | IN_PROGRESS | New positive/negative tests exercise departed/waiting predecessor arithmetic, nonbinary status, missing observed delays, and optional FAA/NWS masking. No new exact-head CI verified at checkpoint authoring. | F020 I140 |
 
 | T136 | IN_PROGRESS | Unit regressions exercise old false-prevailing forecast, indexed/linear equivalence, eligible prevailing only, and future-starting overlay; full-source actual weather census awaits exact commit CI. | F021 I141 |
+
+| T137 | IN_PROGRESS | Offline source-free tests and feature atlas workflow check 18 archived head schemas, T24 original v2-v3 parity, v3 added inbound columns, markdown report/no flight source upload; exact-head runner pending. | I142 F011 |
 
 ## Tier C
 
