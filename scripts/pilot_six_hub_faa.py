@@ -26,11 +26,14 @@ FEATURES=('faa_signed_all_events24','faa_signed_gs24','faa_signed_gdp24',
 def need(c,s):
  if not c:raise ValueError('PILOT_SIX_HUB_FAA_REFUSED: '+s)
 def epoch(dt):
- if dt is None:return None
- if isinstance(dt,pd.Timestamp):
-  if pd.isna(dt):return None
-  return float(dt.timestamp())
- if dt.tzinfo is None or dt.utcoffset() is None:raise ValueError('Source clock must be tz-aware')
+ # Original FAA Parquet has legitimate missing validity endpoints. pandas
+ # may represent them as NaTType (NOT a pd.Timestamp), so inspect
+ # missingness before dereferencing tzinfo or manufacturing a clock.
+ if dt is None or pd.isna(dt):return None
+ if not isinstance(dt,(pd.Timestamp,datetime)):
+  raise ValueError('FAA source clock must be an aware datetime, never a guessed epoch')
+ if dt.tzinfo is None or dt.utcoffset() is None:
+  raise ValueError('Source clock must be tz-aware')
  return float(dt.timestamp())
 def original_faa_index(events,plans):
  ev,es=audit_frame(events,'events')

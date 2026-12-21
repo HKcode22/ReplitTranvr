@@ -38,4 +38,27 @@ class SixHubFaaResearchTests(unittest.TestCase):
   self.assertEqual(s,'NO_RECENT_ARCHIVED_NOTICE_UNKNOWN_RESTRICTIONS')
   with self.assertRaisesRegex(ValueError,'Unknown source'):
    signed_airport_features(index,'FAKE',datetime(2026,3,1,22,tzinfo=timezone.utc),120)
+
+ def test_missing_original_validity_end_is_unknown_not_a_fake_date(self):
+  ev=pd.DataFrame([
+   dict(apt='LAX',fam='GS',kind='on',sig='2026-04-01T15:00:00Z',
+    start='2026-04-01T10:00:00Z',end=None,
+    avg=30,mx=50,staff=0,wx=0,vol=0)])
+  pl=pd.DataFrame([dict(apt='LAX',sig='2026-04-01T12:00:00Z',lvl=1,after=0)])
+  index,census=original_faa_index(ev,pl)
+  values,status=signed_airport_features(index,'LAX',
+    datetime(2026,4,1,22,tzinfo=timezone.utc),360)
+  self.assertEqual(status,'SIGNED_ARCHIVE_NOTICE_WITHIN_24H')
+  self.assertEqual(values[FEATURES.index('faa_signed_gs24')],1.)
+  self.assertTrue(math.isnan(values[FEATURES.index('faa_active_valid_gs_proxy')]))
+  self.assertTrue(math.isnan(values[FEATURES.index('faa_latest_valid_avg_delay_minutes')]))
+  # A missing interval cannot justify an active stop nor an observed no-stop.
+ def test_aware_source_clock_only(self):
+  from pilot_six_hub_faa import epoch
+  self.assertIsNone(epoch(pd.NaT))
+  self.assertIsNone(epoch(None))
+  self.assertEqual(epoch(pd.Timestamp('2026-04-01T15:00:00Z')),
+   datetime(2026,4,1,15,tzinfo=timezone.utc).timestamp())
+  with self.assertRaisesRegex(ValueError,'tz-aware'):
+   epoch(datetime(2026,4,1,15))
 if __name__=='__main__':unittest.main()

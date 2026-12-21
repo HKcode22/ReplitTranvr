@@ -15,3 +15,8 @@ We proved that teammate's archived original FAA ATCSCC data do exist on disk: **
 **Research limit:** FAA signature is not our **historical original receiver timestamp**, and BTS original final-published schedule may have been revised. This is strict retrospective T-minus research, not verified production real-time predictions, real FlightAware head-to-head, license for commercial provider redistribution, or automatic traveler actions. Existing peer v2/v3 LightGBM original 163 feature names and weights are never replaced.
 
 [Source training workflow](../.github/workflows/pilot-six-hub-faa.yml) · [Real FAA source audit](PILOT_REAL_FAA_SOURCE_CENSUS.md) · [IEM six-hub weather study](PILOT_SIX_HUB_METAR_SOURCE_EXPANSION.md) · [Simple pilot four-step plan](../governance/PILOT_FOUR_STEP_TRAVELPLEX_EXECUTION.md) · [Current checkpoint index](../checkpoints/README.md).
+
+
+## Actual first long original FAA CI failure and fail-closed correction
+
+[Original first genuine FAA×BTS source run #50797367036](https://github.com/HKcode22/ReplitTranvr/actions/runs/50797367036) **FAILED at original source pre-fit QA**, not after a failed model fit. Actual original event `end` has a missing validity timestamp represented by pandas `NaTType`; the `epoch()` helper assumed only `pd.Timestamp` or datetime. It raised `ValueError: Source clock must be tz-aware` before fitting. The remedy is to return `None` for `pd.isna(dt)` and preserve UNKNOWN program validity, while still rejecting invalid naive timestamps. Regression test adds an event with a missing `end` to prove no fake active GS or false no-GS. New full-source CI must pass before updating model performance; do not claim models ran successfully in failed original job.
