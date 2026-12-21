@@ -1,1 +1,1 @@
-UV022 owner evidence first directive, exact actual latest primary expiry 2 hard due, F/W/H/I/T/C/S canonical crosswalk in scoped offline Node tests. Prior c8afc9d24f49d3c7324a5967594e405cc4362028.
+UV022 correct self-indexing README assertion, not scientific authority change. I/T/C/S/F/W/H existing coverage tests; predecessor 69301d3b26b42e9c978e23543a7203277e22bced; earlier exact regression #50698744378 showed only this read-only test failure.

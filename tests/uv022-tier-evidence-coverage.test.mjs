@@ -55,7 +55,7 @@ test("UV022 source authority: one current tier location and no invented acceptan
   agents=readFileSync("AGENTS.md","utf8");
  for(const s of ["RECOVERY_REGISTER.md","WHY_HOW_CAUSAL_REGISTER.md","SIMPLIFICATION_REGISTER.md","CLOSURE_MATRIX.json","REPAIR_RELEASE_REGISTER.md"])
   assert(guide.includes(s),"canonical tier source not linked "+s);
- assert(root.includes("CURRENT_GOVERNANCE"));
+ assert(root.includes("This is the only current governing-document folder"));
  assert(agents.includes("CHECK EXISTING GITHUB EVIDENCE BEFORE ASKING THE OWNER"));
  assert(agents.includes("Do not assume an approval is current"));
  // Physical/rights/retention admission cannot be proved by a document
