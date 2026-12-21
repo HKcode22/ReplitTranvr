@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown,persistUv022AuditProgress} from "../scripts/uv022-historical-operations-audit.mjs";
+import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown,persistUv022AuditProgress,scanHistoricalCreatedIntervals} from "../scripts/uv022-historical-operations-audit.mjs";
 import {mkdtempSync,readFileSync,statSync,symlinkSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -123,6 +123,34 @@ test("Replit Shell refresh leaves private progress and refuses unsafe path",()=>
   assert.equal(v.providerCalls,0);
   symlinkSync(dir,join(dir,"link"));
   assert.throws(()=>persistUv022AuditProgress(join(dir,"link"),{...state,phase:"DONE"}),/REFUSED/);
-  assert.throws(()=>persistUv022AuditProgress(dir,{...state,pagesFetched:321}),/REFUSED/);
+  assert.throws(()=>persistUv022AuditProgress(dir,{...state,pagesFetched:641}),/REFUSED/);
  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test("GitHub 1000-result search cap is resolved by disjoint UTC windows, never false complete",()=>{
+ const mainRun=(id,created_at)=>run(id,".github/workflows/phase5-cd-github-bounded-pre-tick.yml","success",{created_at});
+ const all=Array.from({length:1100},(_,i)=>mainRun(i+100,i<550?"2026-12-14T09:00:00Z":"2026-12-14T15:00:00Z"));
+ const routes=[];
+ const fetcher=route=>{
+  routes.push(route);
+  const q=new URL("https://api.github.com/"+route);
+  const [a,b]=q.searchParams.get("created").split("..").map(Date.parse);
+  const page=Number(q.searchParams.get("page"));
+  const selected=all.filter(x=>Date.parse(x.created_at)>=a&&Date.parse(x.created_at)<=b+999);
+  // Simulate real GitHub 1,000 result search cap.
+  return {total_count:Math.min(1000,selected.length),workflow_runs:selected.slice((page-1)*100,page*100)};
+ };
+ const observed=scanHistoricalCreatedIntervals(fetcher,{cutoffMs:Date.parse("2026-12-14T00:01:00Z"),
+  nowMs:Date.parse("2026-12-14T23:59:59Z"),maxPages:50});
+ assert.equal(observed.raw.length,1100);
+ assert.equal(new Set(observed.raw.map(x=>x.id)).size,1100);
+ assert.equal(observed.segments,3);
+ assert.equal(observed.pages,13);
+ assert(routes.every(x=>x.includes("created=")));
+ assert.equal(observed.createdWindowFullyScanned,true);
+ assert.equal(censusRuns(observed.raw,{cutoffMs:Date.parse("2026-12-14T00:01:00Z"),
+  nowMs:Date.parse("2026-12-14T23:59:59Z")}).runCount,1100);
+ const allOneSecond=()=>({total_count:1000,workflow_runs:Array.from({length:100},(_,i)=>mainRun(i+1,"2026-12-14T00:00:00Z"))});
+ assert.throws(()=>scanHistoricalCreatedIntervals(allOneSecond,{cutoffMs:Date.parse("2026-12-14T00:00:00Z"),
+  nowMs:Date.parse("2026-12-14T23:59:59Z"),maxPages:50}),/REFUSED/);
 });
