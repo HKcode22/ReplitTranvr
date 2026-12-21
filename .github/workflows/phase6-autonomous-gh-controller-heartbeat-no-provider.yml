@@ -4,6 +4,8 @@
 # job is an actual one-original SOURCE paid candidate, optionally selecting
 # the earliest existing due signed query without manual digest, only on exact signed
 # scope + reviewed code/trust/roles + provider rights/budget/STOP/retention.
+# The FOURTH mutually exclusive job is nonpaid original signed PREPARE,
+# reusing the existing PostgreSQL actors. Neither job adds a schedule.
 # There is NO global paid GO, new schedule, or standing auto-dispatcher.
 # An existing authorized caller can select one already-due candidate per dispatch.
 # Existing main/pilot/relay are not changed by this workflow file.
@@ -12,7 +14,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Nonpaid diagnostics or signed SOURCE: one exact digest or native one-due selection (protected paid admission)'
+        description: 'Nonpaid diagnostics, signed PREPARE, or signed SOURCE: one exact digest or native one-due selection (protected paid admission)'
         required: true
         type: string
 permissions:
@@ -20,7 +22,8 @@ permissions:
   actions: read
 concurrency:
   # Independent diagnostics cannot evict each other's queued work.
-  # The paid candidate is also uniquely grouped by exact query digest.
+  # Exact digest SOURCE and mode-scoped one-due SOURCE/PREPARE cannot evict
+  # or overlap another same-input run. No lane cancellation or replay.
   group: uv022-clean-branch-readonly-probe-${{ github.ref }}-${{ inputs.confirm }}
   cancel-in-progress: false
 jobs:
