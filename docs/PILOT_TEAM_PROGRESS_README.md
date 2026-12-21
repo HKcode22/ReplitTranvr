@@ -35,3 +35,8 @@ The previously pending [34-month 68-minute actual two-target study #50782161757]
 **Contributor tracking:** Mahid's [rules-source PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) and Almurtada's (`raya-media`) [booking inbox PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) both still **OPEN/unmerged**; do not activate actual inbox/PII collection, mail automation or bookings just because a branch exists. Our original combined v2/v3 18 model heads and 163 archived names remain intact. Exact GitHub `pilot` branch HEAD at this snapshot base: `7ef307d88b69649560649e21b47d8cb3dcca2be1`.
 
 **No owner action needed for these public BTS/FAA/IEM historical experiments; no Colab/GPU needed for the actual observed CPU fitting duration.** BTS source CSV acquisition, cross-file dedup and genuine per-cutoff joins are consuming most CI wall clock. Wednesday Dec 23 is an evidence and safe synthetic-demo milestone, not a fictitious proof of live T2 rights or future unseen outcomes.
+
+
+### Latest real local saved-model demo receipt (December 21)
+
+[Exact-head registered model and TravelPlex fictional shadow CI #50803062027 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027) and original two-JSON downloadable proof artifact [17438563173](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027/artifacts/17438563173). 2 fictional itineraries, 3 legs, 5 decision cases, 3 fictional rules options; never live forecast, real email, customer readiness or actual agency permission. This was performed on our pilot branch while separate original FAA and 21-month feature CI run.
