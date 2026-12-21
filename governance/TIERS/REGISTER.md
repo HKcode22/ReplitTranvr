@@ -320,6 +320,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I148 | IN_PROGRESS | Matched genuine original April BTS seven-day 26-feature research expands weak LightGBM reference into **64 distinct offline fitted candidates**, 4 algorithms (logistic L2/balanced, regularized shallow LGBM, ExtraTrees) x 4 static/FAA/TAF/both source ablations x T6/T2 x cancel/material. Identical SHA, 4-day fit/1-day calibration/2-day exposed test, original model paired metrics, aggregate-only Brier/AP/AUC and reviewer workload; exact new-source CI pending. Research-only nonpromotable, independently sealed future dates absent. | F003 F010 I146 T143 |
 
+| I149 | IN_PROGRESS | Larger source-data experiment: reuse existing 21 BTS original source months with 2024 Jan-Mar historical propensities, 2025 train, 2026 Jan-Mar calibrate, 2026 Apr-Jun previously exposed comparison and Jul-Oct excluded; add 8 regularized/class-balanced LightGBM fits on same known-label static/frozen-history cohort as original CatBoost, real per-head Brier/AP/AUC reviewer workload and SHA. Actual full CI pending. No live partner claim. | F003 F010 T144 I148 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -556,6 +558,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T142 | VERIFIED | Original registered historical HTTP model preview, `sunday:selftest`, synthetic bookings and exact five-case advisor/rules human verification all **PASS** GitHub CI #50775331026; output `PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY`, `customerReady:false`; production live TravelPlex vendor/provider/PII/rights and real 2h baseline still OPEN. | I147 F008 |
 
 | T143 | IN_PROGRESS | First full original #50778852882 stopped before actual original download/models: negative original-report schema test surfaced KeyError instead of explicit refusals. Fixed missing reference data handling to fail with proper source/chronology error, preserving SHA/matched outcomes. New exact-head source/synthetic CI pending. | I148 F010 |
+
+| T144 | IN_PROGRESS | Multi-season LGBM category encoder frozen to training-only vocabulary; source-free tests reject unknown later categories, bad models and overclaim. Actual original 21-month source and same-cohort static/frozen-history fitted trial not yet CI verified. | I149 F010 |
 
 ## Tier C
 

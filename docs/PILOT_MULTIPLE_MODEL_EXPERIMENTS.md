@@ -32,3 +32,8 @@ A candidate may be *selected for diagnosis* using the April 5 validation Brier s
 ## First exact-head synthetic data contract CI failure and repair
 
 Original [full-source workflow #50778852882](https://github.com/HKcode22/ReplitTranvr/actions/runs/50778852882) **failed early** on the new negative test, before downloading or fitting real data. When deliberately handed an incomplete reference report, our new `sweep()` raised an unhelpful Python `KeyError` instead of the explicit `PILOT_ALTERNATIVE_MODEL_RESEARCH_REFUSED` error required by the negative test. Updated the schema guard to use safe `.get()` and a clear source/chronology mismatch diagnosis. We did **not** weaken the original data/source identity, split, customer-ready or aggregate-privacy rules. New CI must pass before any real candidate accuracy can be claimed.
+
+
+## Separate, larger time-period experiment
+
+The original 7-day 64-experiment FAA/TAF source comparison is complemented by a [new 21-month multi-season eight-LightGBM-candidate trial](PILOT_21MONTH_MODEL_ALTERNATIVES.md), reusing original public 2024 Jan-Mar frozen historical rates, 2025 training, 2026 Jan-Mar calibration, and April-Jun *already-exposed* later evaluation. Original CatBoost static/frozen-history results remain in the same existing workflow. No claim of improvement or customer readiness before actual CI output.

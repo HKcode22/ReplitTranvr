@@ -140,3 +140,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Next original-source multi-experiment ML implementation**: [64 matched alternatives on actual already-labeled BTS/FAA/TAF original schedules](../docs/PILOT_MULTIPLE_MODEL_EXPERIMENTS.md) (2 horizon cutoffs, separate cancellation/material60, FAA/TAF ablation, logistic L2 vs class-balanced, regularized LightGBM and ExtraTrees). Uses identical original SHA and train/val/test, public aggregate-only scorecard and explicit high false-review baseline. New source CI pending; not a genuinely new sealed test, no model release.
+
+
+**Multi-season experiment launched:** [8 genuine 21-month LightGBM regularized/class-balanced vs schedule/frozen 2024 history candidates](../docs/PILOT_21MONTH_MODEL_ALTERNATIVES.md) run inside the existing large-priority matched public BTS pipeline alongside prior CatBoost static/history comparisons. No protected later labels read. Exact source CI pending; original 7-day 64-candidate FAA/TAF experiment runs independently. Neither study authorizes new live provider or customer release.

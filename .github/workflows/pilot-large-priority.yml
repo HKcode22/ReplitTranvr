@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-large-priority.yml'
       - 'scripts/export-large-priority.mjs'
       - 'scripts/compare_large_priority.py'
+      - 'scripts/pilot_large_priority_lgbm.py'
+      - 'scripts/test_pilot_large_priority_lgbm.py'
 permissions:
   contents: read
 jobs:
@@ -28,8 +30,9 @@ jobs:
       - name: Regression and Python syntax
         run: |
           node --test tests/large-priority.test.mjs
-          python -m py_compile scripts/compare_large_priority.py
+          python -m py_compile scripts/compare_large_priority.py scripts/pilot_large_priority_lgbm.py
           python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_large_priority_lgbm.py -v
       - name: Download explicit disjoint historical month ranges
         run: |
           python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
@@ -38,6 +41,31 @@ jobs:
         run: node --max-old-space-size=4096 scripts/export-large-priority.mjs large-cohort pilot-data
       - name: Fit four genuine models on the identical known-label cohort per target
         run: python scripts/compare_large_priority.py large-cohort large-results
+      - name: Eight additional LightGBM multi-season source-matched alternatives
+        run: |
+          python scripts/pilot_large_priority_lgbm.py \
+            large-cohort large-results/report.json large-results
+      - name: Verify real 21-month alternate fits, identical source rows and no protected periods
+        run: |
+          python - <<'PY'
+          import json,os
+          q=json.load(open('large-results/report-lgbm-alternatives.json'))
+          r=json.load(open('large-results/report.json'))
+          assert q['schema']=='travnr-pilot-21month-source-matched-LGBM-alternatives-v1'
+          assert q['source']==r['source'] and q['source']['codeSha']==os.environ['GITHUB_SHA']
+          assert q['fitCount']==8 and set(q['heads'])=={'cancellation','material_60'}
+          assert q['protectedLaterHoldoutRead'] is False and not q['customerReady']
+          assert not q['modelPromotionAuthorized'] and not q['candidateWeightsUploaded']
+          for head,t in q['heads'].items():
+            assert set(t['candidates'])=={
+              'LGBM_REGULARIZED__STATIC','LGBM_CLASS_BALANCED__STATIC',
+              'LGBM_REGULARIZED__FROZEN_HISTORY','LGBM_CLASS_BALANCED__FROZEN_HISTORY'}
+            assert all(x['trainRows']==r['heads'][head]['knownRows']['train'] and
+              x['comparisonRows']==r['heads'][head]['knownRows']['comparison'] and
+              not x['customerReady'] for x in t['candidates'].values())
+          assert 'NOT CUSTOMER READY' in open('large-results/report-lgbm-alternatives.md').read()
+          print('PILOT_21MONTH_LIGHTGBM_BTS_MATCHED_SOURCE_FIT_AND_ALTERNATIVES_PASS')
+          PY
       - uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-large-priority-research
