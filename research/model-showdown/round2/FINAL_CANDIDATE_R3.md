@@ -12,3 +12,9 @@ of v3 minus v2. v3 replaces v2 at a horizon only if the interval's lower end is 
 
 Note: April and June were already used once to grade v2 against v1. Nothing about v3 was tuned on them.
 November 2026 (BTS publishes about mid-January) stays untouched as the next fresh check.
+
+## Addendum, Dec 21 04:45 UTC (before any June result was seen)
+
+The v3 June runs ran out of memory at 3M fit rows (machine limit 14 GB), even after loader changes that leave results identical
+(checked on September to the last digit). For June only, both v2 and v3 are rerun blind at 2M fit rows with the same seed and
+windows, and v3 is compared with that v2 run. April stays at 3M for both.
