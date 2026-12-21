@@ -1,0 +1,72 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown} from "../scripts/uv022-historical-operations-audit.mjs";
+const sha="7c17d960b1188ae5ef48dc0cb3021007d9402016";
+const run=(id,path,conclusion="success",o={})=>({id,path,head_sha:sha,head_branch:"main",status:"completed",conclusion,created_at:"2026-12-20T12:00:00Z",run_started_at:"2026-12-20T12:01:00Z",updated_at:"2026-12-20T12:02:00Z",event:"schedule",...o});
+const seen=(items,opts={})=>censusRuns(items,{cutoffMs:Date.parse("2026-12-19T00:00:00Z"),
+ nowMs:Date.parse("2026-12-21T00:00:00Z"),...opts});
+test("main-only chronological workflow census preserves runner success != scientific evidence",()=>{
+ const c=seen([run(1,".github/workflows/phase5-one-signed-day-source-child-dispatch.yml"),
+  run(2,".github/workflows/phase5-primary-fids-expiry-no-provider.yml","failure"),
+  run(3,".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","success"),
+  run(4,".github/workflows/phase5-cd-github-bounded-pre-tick.yml","cancelled"),
+  run(5,".github/workflows/phase5-cd-github-bounded-pre-tick.yml","success",{head_branch:"pilot"}),
+  run(6,".github/workflows/phase5-cd-github-bounded-pre-tick.yml","success",{created_at:"2026-12-01T01:00:00Z"})]);
+ assert.equal(c.runCount,4);assert.equal(c.versionsObserved.length,1);
+ assert.equal(c.categories.find(x=>x.kind==="RETENTION").failure,1);
+ assert.equal(c.categories.find(x=>x.kind==="SOURCE").p95GithubQueueDelaySeconds,60);
+ assert.equal(c.categories.find(x=>x.kind==="PRE").cancelled,1);
+ assert.equal(c.versionAttribution,"MAIN_WORKFLOW_SHA_ONLY_UV020_NOT_ASSUMED");
+ assert(!renderMarkdown({census:c,complete:true,pagesRequested:1,olderBoundaryReached:true,
+  probes:[],probePlan:{failedTotal:1,unsampledFailures:0},jobErrors:0,logErrors:0,status:"PASS"}).includes("proves physical"));
+});
+test("partial pagination, duplicates and misreported job metadata remain incomplete",()=>{
+ assert.equal(seen([run(1,".github/workflows/a.yml"),run(1,".github/workflows/a.yml")]).invalidRecords,1);
+ assert.equal(seen([run(1,".github/workflows/a.yml")],{maxPagesReached:true}).status,"PARTIAL_GITHUB_METADATA_CENSUS");
+ assert.deepEqual(summarizeJobMetadata({total_count:2,jobs:[{id:1,run_id:1}]},1),{status:"JOBS_INCOMPLETE"});
+ assert.equal(normalizeRun(run(1,"evil/../RUN")),null===undefined?null:normalizeRun(run(1,"evil/../RUN")));
+});
+test("failed steps sampled separately; no conflation of passed workflow and genuine SOURCE",()=>{
+ const c=seen([run(4,".github/workflows/phase5-primary-fids-expiry-no-provider.yml","failure"),
+ run(5,".github/workflows/phase5-one-signed-day-source-child-dispatch.yml","success"),
+ run(6,".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","failure")]);
+ const p=pickProbes(c.runs,{maxJobs:3,maxLogs:2});
+ assert.equal(p.failedTotal,2);
+ assert(p.selected.some(x=>x.run.kind==="SOURCE"&&x.needLogs));
+ const j=summarizeJobMetadata({total_count:1,jobs:[{id:21,run_id:4,status:"completed",conclusion:"failure",name:"primary-fids-expiry",steps:[{name:"Primary retention read",conclusion:"failure"}]}]},4);
+ assert.equal(j.jobs[0].failedStep[0],"Primary retention read");
+ const signal=inspectKnownLog({id:6,sha,kind:"CONTROLLER",conclusion:"failure"},[
+  {id:17,name:"heartbeat",status:"completed"}],()=>'2026-12-20T12:00:00Z {"status":"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO"}');
+ assert.equal(signal[0].evidenceClass,"HEARTBEAT_NEEDS_ATTENTION");
+});
+test("retention anchored receipt chain rejects private partial/unknown and recognizes actual complete red deletion",()=>{
+ const p={status:"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",reviewedMainSha:sha,
+  providerCalls:0,phase6PaidGo:false,backupOrPitrVerified:false,
+  before:{liveOriginals:2,eligibleOriginals:0,hardDueOriginals:0},
+  after:{liveOriginals:2,eligibleOriginals:0,hardDueOriginals:0,deletionStopUnresolved:false},
+  receipts:[]};
+ const v={status:"PRIVATE_EXPIRY_DUE_AT_READBACK_CLEARED",reviewedMainSha:sha,
+  providerCalls:0,phase6PaidGo:false,backupOrPitrVerified:false,
+  before:{duePackets:230},
+  after:{duePackets:0,dueIndexes:0,expiredHeads:0,deletionStopUnresolved:false},
+  receipts:[{packets:128,indexRevisions:0,remainingDuePackets:102,commitAck:true,independentAggregateReceiptVerified:true},
+   {packets:102,indexRevisions:0,remainingDuePackets:0,commitAck:true,independentAggregateReceiptVerified:true}]};
+ const log=(x)=>'2026-12-21T00:39:17Z '+JSON.stringify(x)+"\n";
+ const signal=inspectKnownLog({id:50702197562,sha,kind:"RETENTION",conclusion:"failure"},
+  [{id:44,name:"primary-fids-expiry",status:"completed"},{id:45,name:"phase7-expiry",status:"completed"}],
+  id=>id===44?log(p)+log(v):"");
+ assert.equal(signal[0].privateIndependentReadback,true);
+ assert.equal(signal[0].privateDeletedPackets,230);
+ assert.equal(signal[0].deadlineComplianceVerified,false);
+ const shortened=inspectKnownLog({id:50702197562,sha,kind:"RETENTION",conclusion:"failure"},
+  [{id:44,name:"primary-fids-expiry",status:"completed"}],()=>log(p)+log({...v,receipts:[v.receipts[0]]}));
+ assert.equal(shortened[0].privateIndependentReadback,false);
+});
+test("unrecognized branch/credential/provider never required for metadata or F/W/H inference",()=>{
+ assert.equal(normalizeRun(run(11,".github/workflows/a.yml","success",{head_branch:"pilot"})),null);
+ assert.equal(normalizeRun(run(12,".github/workflows/a.yml","success",{head_sha:"notasha"})),null);
+ const c=seen([run(13,".github/workflows/unknown.yml","failure")]);
+ assert.equal(c.categories.find(x=>x.kind==="OTHER").failure,1);
+ const p=pickProbes(c.runs,{maxJobs:0,maxLogs:0});
+ assert.equal(p.unsampledFailures,1);
+});
