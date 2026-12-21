@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T03:47:49.514Z",
+  "verifiedThroughUtc": "2026-12-21T03:58:11.279Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1134,6 +1134,36 @@
       "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
       "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
       "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50724212704,
+      "conclusion": "success",
+      "stage": "memoized_genuine_full_original_BTS_14764_team_FAA_IEM_source_population_parity_success",
+      "what": "Actual official full April BTS 597919 original month rows, 14764 eligible 7day 3airport source rows joined to same team original FAA 25225 events/59555 plans and original IEM 316 issued products at 4 research horizons. Memoized 28620 airport/UTC/horizon source select decisions reused 30436 times over 59056 per-flight/horizon accounting operations. Exact source SHA, original cohort/airport and every horizon feature/source missingness aggregate is IDENTICAL to uncached original successful CI #50723707403. Artifact 17406030570, no new model, labels, live source rights.",
+      "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
+      "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
+      "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724212665,
+      "conclusion": "success",
+      "stage": "seven_day_complete_team_faa_iem_source_memoization_offline_success",
+      "what": "GitHub pilot offline Node/Python, full population source cache unit tests, no postflight source leakage, canonical register/checkpoint passed at memoized original source HEAD.",
+      "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
+      "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
+      "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724212724,
+      "conclusion": "success",
+      "stage": "original_peer_nine_head_lightgbm_saved_weight_parity_unchanged_after_fullweek_source_memoization",
+      "what": "True original frozen nine-head LightGBM weight SHA/feature parity Python/Node CI passed, original weights untouched after full-week source quality code optimization.",
+      "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
+      "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
+      "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
     }
   ]
 }

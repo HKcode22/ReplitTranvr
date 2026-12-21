@@ -14,7 +14,7 @@ from bts_faa_horizon_join import (
   AIRPORTS,FAMILIES,HORIZONS,BUFFER,prepare,event_state,plan_state,require
 )
 from materialize_pilot_multisource_proxy_features import numeric_features
-from iem_taf_asof_candidates import archive,select
+from iem_taf_asof_candidates import archive,select,index_archive_issues
 from weather_archive_probe import local_schedule_utc
 CODE={"STL":"KSTL","ORD":"KORD","ATL":"KATL"}
 
@@ -43,6 +43,7 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
  events=pd.read_parquet(events_path);plans=pd.read_parquet(plans_path)
  e,p,plan_times,anomalies=prepare(events,plans)
  taf,original=archive(taf_bytes)
+ taf_issue_index=index_archive_issues(taf)
  counters={str(h):{
    "tafSourceStatuses":Counter(),
    "faaLatestOriginalByFamily":Counter(),
@@ -83,7 +84,7 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
                        "INVALID_ORIGINAL_PROGRAM_BOUNDS") for v in states.values())
      conflict=any(v=="CONFLICTING_LATEST_SIGNED_ADVISORIES" for v in states.values())
      plan=plan_state(p,plan_times,origin,cutoff)
-     t=select(taf,CODE[origin],dep,h)
+     t=select(taf,CODE[origin],dep,h,issued_index=taf_issue_index)
      bounded=t["status"]=="HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY"
      v=numeric_features(states,plan,t)
      selected=(states,active,unknown,conflict,plan,t["status"],bounded,v)
@@ -155,6 +156,7 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
   "ambiguousFAAOriginalMinuteNotChosenArbitrarily":True,
   "missingOriginalFAAProgramBoundsNeverImputedAsThreeHours":True,
   "strictTAFUnknownIsNotClearWeather":True,
+  "archiveForecastSelectionUsesIndexedLatestIssuePreservingConflicts":True,
   "absenceOfFAAAdvisoryDoesNotMeanNoNAS":True,
   "actualFlightOutcomeLabelsRead":False,
   "perFlightFeaturesOrOriginalSourceRecordsExported":False,

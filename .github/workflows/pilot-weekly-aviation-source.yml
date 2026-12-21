@@ -13,6 +13,7 @@ on:
       - 'scripts/bts_faa_horizon_join.py'
       - 'scripts/materialize_pilot_multisource_proxy_features.py'
       - 'scripts/iem_taf_asof_candidates.py'
+      - 'scripts/test_iem_taf_asof_candidates.py'
       - 'research/model-showdown/round2/data/faa_events.parquet'
       - 'research/model-showdown/round2/data/faa_plans.parquet'
 permissions:
@@ -36,6 +37,7 @@ jobs:
             scripts/probe_iem_taf_week.py \
             scripts/pilot_weekly_aviation_source_census.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_schedule_cohort.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_iem_taf_asof_candidates.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_aviation_source_census.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_faa_horizon_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_materialize_pilot_multisource_proxy_features.py -v
@@ -81,6 +83,7 @@ jobs:
                      sum(h['faaLatestOriginalByFamily'].values())==4*a['finalSourceScheduleProxyPopulation']
                      for h in a['horizons'].values())
           assert a['ambiguousFAAOriginalMinuteNotChosenArbitrarily']
+          assert a['archiveForecastSelectionUsesIndexedLatestIssuePreservingConflicts']
           assert a['missingOriginalFAAProgramBoundsNeverImputedAsThreeHours']
           assert not a['actualFlightOutcomeLabelsRead']
           assert not a['perFlightFeaturesOrOriginalSourceRecordsExported']

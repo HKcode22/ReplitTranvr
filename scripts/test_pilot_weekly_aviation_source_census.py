@@ -73,6 +73,7 @@ class SevenDayTrueSourceCohortContractTests(unittest.TestCase):
   self.assertTrue(r["fullOriginalAprilMonthWasStreamedBeforeSelection"])
   self.assertTrue(r["missingOriginalFAAProgramBoundsNeverImputedAsThreeHours"])
   self.assertTrue(r["ambiguousFAAOriginalMinuteNotChosenArbitrarily"])
+  self.assertTrue(r["archiveForecastSelectionUsesIndexedLatestIssuePreservingConflicts"])
   self.assertFalse(r["trainingPerformed"])
   self.assertFalse(r["actualFlightOutcomeLabelsRead"])
   self.assertFalse(r["realReceiverDurableOrCommercialSourceRightsVerified"])

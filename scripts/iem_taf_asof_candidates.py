@@ -3,6 +3,7 @@
 No model is trained or forecast claims made. All scenario flights are fictional.
 """
 import argparse,ast,csv,hashlib,json,math
+from bisect import bisect_right
 from collections import defaultdict,Counter
 from datetime import datetime,timedelta,timezone
 from pathlib import Path
@@ -61,13 +62,37 @@ def data_value(row):
          'ceilingFeetProxy':min(ceiling) if ceiling else None,
          'rawSixPlusVisibility':bool('P6SM' in raw),
          'weatherFeatureValuesFromParsedArchiveOnly':True}
-def select(groups,station,depart,horizon,buffer_minutes=30):
+def index_archive_issues(groups):
+ # Source-only immutable-by-convention lookup: preserve ALL separate products at
+ # one issue minute so a conflicting update remains a conflict, not a winner.
+ # Builds from the already bounded/strict original-TAF parser's records.
+ by_station=defaultdict(lambda:defaultdict(list))
+ for (station,issued,pid),rows in groups.items():
+  check(station in STATIONS and isinstance(issued,datetime) and issued.tzinfo is UTC,
+        'Unexpected archived weather product issue key')
+  by_station[station][issued].append((pid,rows))
+ return {station:(tuple(sorted(issues)),issues)
+         for station,issues in by_station.items()}
+
+def select(groups,station,depart,horizon,buffer_minutes=30,issued_index=None):
  check(station in STATIONS and horizon in HORIZONS and
   isinstance(depart,datetime) and depart.tzinfo is UTC and
   isinstance(buffer_minutes,int) and 0<=buffer_minutes<=180,'Scenario contract')
  cutoff=depart-timedelta(minutes=horizon+buffer_minutes)
- candidates=[(issue,product,rows) for (s,issue,product),rows in groups.items()
-             if s==station and issue<=cutoff]
+ if issued_index is None:
+  # Original slower reference path kept for exact parity tests/reproducibility.
+  candidates=[(issue,product,rows) for (s,issue,product),rows in groups.items()
+              if s==station and issue<=cutoff]
+ else:
+  check(isinstance(issued_index,dict),'Indexed TAF source mapping')
+  entries=issued_index.get(station)
+  if entries is None:
+   candidates=[]
+  else:
+   times,products=entries
+   k=bisect_right(times,cutoff)-1
+   candidates=[] if k<0 else [
+       (times[k],pid,rows) for pid,rows in products[times[k]] ]
  result={'station':station,'horizonMinutes':horizon,
    'decisionCutoffProxyUtc':cutoff.isoformat().replace('+00:00','Z'),
    'modelTrained':False,'sourceReceiptProven':False,

@@ -32,3 +32,6 @@ Source coverage before retraining: read [complete seven-day BTS×FAA×IEM source
 
 
 Seven-day public source coverage is full-row census (not 120k first-month-row sampling). Repeated BTS rows with equal airport/scheduled UTC/minute and horizon may reuse one *source-only* FAA/TAF snapshot, but all original flight rows must remain in every denominator and no tail/flight identity/outcome can enter the cache key. Never mistake cache keys for independent flight samples or as-of originally received sources.
+
+
+7-day verified original source census [CI 50723707403](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723707403) read all 597919 original BTS April monthly report rows and selected 14764 genuine 3-airport 7date outcome-blind source rows (ATL6082/ORD7475/STL1207), 316 IEM archive issued product groups. Source coverage is NOT actual qualified cutoff receiver proof/model fitting or 14764 independent labeled ML training flights. Future source optimization must preserve entire original per-row denominators and same-minute products/TAF overlays rather than arbitrary selection.
