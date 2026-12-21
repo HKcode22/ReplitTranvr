@@ -547,7 +547,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T140 | IN_PROGRESS | Real first full-population source join was structurally successful but label content all UNKNOWN (CI 50771611980). New regression covers BTS decimal binary encodings and refuses empty labeled cohort; new exact-head CI pending. Do not claim fit-ready data until outcome prevalence verified. | I145 F007 |
 
-| T141 | IN_PROGRESS | Positive/negative tests now include same scheduled review-capacity 5/10/20%, full day population denominators, missing unknown selected outcomes, invalid risk refusal, and exact paired static vs original-source Brier/AUC/AP. New exact-head original-source CI pending; no live commercial release. | I146 F010 |
+| T141 | IN_PROGRESS | Real 16 LightGBM fits of original BTS static vs source model cancellation/material60 on four horizons executed successfully in #50774550402, but source CI FAILED **after model fitting** because workflow accidentally executed the aggregate Markdown filename as a shell command (exit 126); artifact not published, hence original Brier/AP/decision burden unknown. The true source workflow now fixes shell and explicit uploads Markdown; new exact-head CI pending. Synthetic tests cover full-day 5/10/20% review workload. | I146 F010 |
 
 ## Tier C
 

@@ -100,7 +100,6 @@ jobs:
             --source aggregate/seven-day-multisource-feature-census.json \
             --out-json aggregate/readable-feature-coverage.json \
             --out-md aggregate/readable-feature-coverage.md
-          aggregate/exploratory-lgbm-challenger.md
       - name: Verify full-source denominators, SHA provenance and no flight source/label/model uploads
         run: |
           python - <<'PY'
@@ -193,5 +192,6 @@ jobs:
           path: |
             aggregate/*.json
             aggregate/readable-feature-coverage.md
+            aggregate/exploratory-lgbm-challenger.md
           retention-days: 30
           if-no-files-found: error
