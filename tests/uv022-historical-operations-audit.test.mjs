@@ -24,7 +24,7 @@ test("partial pagination, duplicates and misreported job metadata remain incompl
  assert.equal(seen([run(1,".github/workflows/a.yml"),run(1,".github/workflows/a.yml")]).invalidRecords,1);
  assert.equal(seen([run(1,".github/workflows/a.yml")],{maxPagesReached:true}).status,"PARTIAL_GITHUB_METADATA_CENSUS");
  assert.deepEqual(summarizeJobMetadata({total_count:2,jobs:[{id:1,run_id:1}]},1),{status:"JOBS_INCOMPLETE"});
- assert.equal(normalizeRun(run(1,"evil/../RUN")),null===undefined?null:normalizeRun(run(1,"evil/../RUN")));
+ assert.equal(normalizeRun(run(1,"evil/../RUN")).workflow,"UNCLASSIFIED_WORKFLOW");
 });
 test("failed steps sampled separately; no conflation of passed workflow and genuine SOURCE",()=>{
  const c=seen([run(4,".github/workflows/phase5-primary-fids-expiry-no-provider.yml","failure"),
