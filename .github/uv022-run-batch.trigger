@@ -1,1 +1,1 @@
-2026-12-21 S060 T443 canonical branded Packet B policy fix (no blanket rights veto), S059 I445 archived exact PRE_PROOF, fixed ECR PG16 rate limit and original-main fixture, four CI lanes
+2026-12-21T02:41 PST S061 I448 T444 optional PRE_PROOF archive corrupt config held not global T6, S060 canonical rights-safe Packet B branded regression, CI ECR fallback PG16, full 4 jobs
