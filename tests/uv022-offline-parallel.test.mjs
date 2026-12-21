@@ -29,8 +29,12 @@ test("S009/S011: source/PG16/authentic-main/complete-main CI are independent fau
  assert.doesNotMatch(workflow,/^\s+needs:\s*/m,"jobs must not serialize or cancel peers");
  const disposable=section("pg16-disposable","pg16-authentic-sql-contracts");
  const authentic=section("pg16-authentic-sql-contracts","complete-main-offline");
- assert.match(disposable,/image: postgres:16/,"disposable job uses the independently rate-limited official registry");
- assert.match(authentic,/image: public\.ecr\.aws\/docker\/library\/postgres:16/);
+ assert.match(disposable,/image: postgres:16/,"disposable job uses the official PostgreSQL16 image");
+ // The previously used public ECR image was rate-limited before checkout
+ // (real CI #50781021779). Image source is operationally replaceable;
+ // SQL pin/fixtures, separate runners and complete 4-job coverage are not.
+ assert.match(authentic,/image: postgres:16/);
+ assert.doesNotMatch(authentic,/image: public\.ecr\.aws\/docker\/library\/postgres:16/);
  assert.match(disposable,/bash tests\/pg16\.sh/);
  assert.doesNotMatch(disposable,/production-contract-pg16\.sh/);
  assert.match(authentic,/bash tests\/production-contract-pg16\.sh/);
