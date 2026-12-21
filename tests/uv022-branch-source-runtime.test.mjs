@@ -7,6 +7,7 @@ import {
  exactSourceDigestFromConfirm,protectedBranchSourceHostApproved,
  AUTO_DUE_SIGNED_SOURCE_CONFIRM,signedSourceSelectionFromConfirm,
  readBranchPinnedSignedSourceTrust,selectExactDueSignedQuery,selectEarliestDueSignedQuery,
+ protectedBranchSourceExitCode,
  selectExactAuthenticatedSourceBatch
 } from "../scripts/uv022-branch-source-runtime.mjs";
 const code="a".repeat(40),digest="b".repeat(64);
@@ -174,4 +175,23 @@ test("I438/T435: one-due SOURCE selects the earliest existing signed query, no m
  assert.match(src,/selectExactAuthenticatedSourceBatch\(signed,digest\)/);
  assert.match(src,/runProductionSourceChild\(/);
  assert.doesNotMatch(src,/gh workflow run|gh api -X POST|\bsetInterval\(/);
+});
+
+test("I438/T435: empty automatic SOURCE wake exits normally, but explicit missing/unknown/HTTP204 never masquerade as no work",()=>{
+ assert.equal(protectedBranchSourceExitCode({status:"SOURCE_AUTO_NO_DUE_READONLY_NO_GET",
+  originalVerified:false,providerCalls:0,phase6PaidGoCertifiedHere:false}),0);
+ assert.equal(protectedBranchSourceExitCode({status:"SOURCE_ORIGINAL_VERIFIED",
+  originalVerified:true}),0);
+ for(const bad of [
+  {status:"EXACT_SIGNED_QUERY_NOT_CURRENTLY_DUE_NO_GET",originalVerified:false,
+   providerCalls:0,phase6PaidGoCertifiedHere:false},
+  {status:"SOURCE_AUTO_NO_DUE_READONLY_NO_GET",originalVerified:false,
+   providerCalls:1,phase6PaidGoCertifiedHere:false},
+  {status:"SOURCE_AUTO_NO_DUE_READONLY_NO_GET",originalVerified:false,
+   providerCalls:0,phase6PaidGoCertifiedHere:true},
+  {status:"SOURCE_HTTP204_NO_ORIGINAL",originalVerified:false,providerCallsObserved:1},
+  {status:"SOURCE_RESERVATION_UNKNOWN_NO_REPLAY",originalVerified:false},
+  {status:"HOLD_SCOPE_OR_STOP",originalVerified:false},
+  undefined
+ ])assert.equal(protectedBranchSourceExitCode(bad),2);
 });
