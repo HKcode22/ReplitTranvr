@@ -267,6 +267,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I123 | IN_PROGRESS | Team combined v2 frozen LightGBM source-clock research integration masks unqualified dynamic FAA/NWS/TAF/tail/airline/airport predictors per original SHA and pre-cutoff self-declared observed≤published≤received≤durable; refuses missing schedule and untrained T90, no real source custody/live release. Source-free actual weight smoke tests and exact-head CI pending; original feature rights/quantitative lift remain OPEN. | I122 T118 C003 |
 
+| I124 | IN_PROGRESS | Added actual combined LightGBM v2 nine-weight calibrated head consistency and aircraft/tail-source sensitivity replay on frozen real historical parity samples; measures cancellation≤DOT/material violations and sensitivity to missing potentially retrospective original tail facts. Does not apply model correction or infer accuracy; exact-head proof CI pending. | I123 T119 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -454,6 +456,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T117 | IN_PROGRESS | New source-free nine compressed peer LightGBM weight SHA/model feature-order/split-node integrity test, nine actual 30+-row saved parity fixtures missingness/feature group evidence; new isolated frozen model parity workflow. Actual official BTS CPU LightGBM trainer adds real per-head monotonic fit seconds, UTC, rows, source SHA, model SHA and CI artifact assertions. Neither offline proof nor 2024 source-fit is original 2026 peer v2 retraining. Exact-head CI pending. New exact-head 02dd5f CI #50698809033 (peer weight proof) FAILED one test that expected numeric horizon order [2,6,24] but real valid fixture order was [24,2,6]; source/parser and nine frozen weights were not at fault. #50698809015 (real public BTS fit) also FAILED at prefit npm test because it runs the same test; no model fit occurred. Corrected only test sorting, strengthened actual source model evidence timing+SHA checks and restarted exact-head CI; new status pending. Corrected CI 50698967012 SUCCESS: independently read all 9 authentic compressed v2 800-tree LightGBM heads, 2h 144/6h 148/24h 118 source features, verified model/metadata SHA and saved Python/Node 40-row parity/sample-missingness; downloadable artifact 17395591314. Original peer fitting duration still UNVERIFIED. Corrected offline 50698966805 FAILED only old checkpoint heading format after all 294 Node tests PASS; older checkpoint titles/required scope metadata repaired without changing facts, new exact-head CI pending. Actual source-fitted LightGBM 50698966940 still running when this checkpoint authored, no seconds fabricated. | I122 T116 C003 |
 
 | T118 | IN_PROGRESS | Synthetic source proof + genuine frozen v2 scorer regression: timely FAA retained, future tail and missing NWS masked, missing schedule abstains, independently untrained T90 refuses, invalid clock/rights/PNR refused. No real source custody; no new numerical model accuracy shown. New exact-head CI pending. | I123 T117 C003 |
+
+| T119 | IN_PROGRESS | Saved genuine LightGBM frozen parity row source-free test verifies 3 horizons x 3 outcome heads, finite probabilities, explicit cancellation subset incoherence/airport previous-tail removal sensitivity counts; model weights unchanged, no real prospectively qualified source or Brier improvement. CI pending. | I124 T118 C003 |
 
 ## Tier C
 

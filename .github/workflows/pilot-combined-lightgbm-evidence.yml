@@ -13,6 +13,8 @@ on:
       - 'tests/pilot-v2-feature-provenance.test.mjs'
       - 'scripts/audit-combined-v2-parity-feature-health.mjs'
       - 'tests/combined-v2-parity-feature-health.test.mjs'
+      - 'scripts/audit-combined-v2-head-coherence.mjs'
+      - 'tests/combined-v2-head-coherence.test.mjs'
 permissions:
   contents: read
 jobs:
@@ -34,6 +36,8 @@ jobs:
           node scripts/audit-pilot-v2-feature-provenance.mjs > lightgbm-evidence/v2-feature-provenance.json
           node --test tests/combined-v2-parity-feature-health.test.mjs
           node scripts/audit-combined-v2-parity-feature-health.mjs --out lightgbm-evidence/v2-parity-feature-health.json
+          node --test tests/combined-v2-head-coherence.test.mjs
+          node scripts/audit-combined-v2-head-coherence.mjs --out lightgbm-evidence/v2-head-coherence.json
       - name: Run actual 9 head model scoring against genuine saved training parity fixtures
         run: |
           node --test tests/combined-disruption-model-v2.test.mjs
