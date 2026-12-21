@@ -1,1 +1,1 @@
-S046 I431 T428 corrected Phase5B link mirror original unchanged, prospective owner simplification pinned in REFERENCE; production native retention restricted reader/no redundant plan, stop/expiry retained. exact-head d1a56497d261bfd82de6c600823ff7d7d7550bd7
+S046/T428 fix complete-main retains registered original workflow; assert branch-only inventory only when branch workflow present, native direct source-specific retention actor independent of optional plan. parent f14f111e536a8473a0841c920bd06fa6497b0da5
