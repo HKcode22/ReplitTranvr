@@ -6,7 +6,7 @@ import {spawnSync} from "node:child_process";
 import {cfg as fixture,scope as packetScope} from "./packet-fixture.mjs";
 import {researchDigest,loadPacketBPolicy,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {protectedBranchNativePreHostApproved,nativePreModeApproved,
- parseReviewedNativePrePolicy,reviewedNativePreProofArchive,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
+ parseReviewedNativePrePolicy,reviewedNativePreProofArchive,selectOptionalNativePreProofArchive,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
  runProtectedBranchNativePre} from "../scripts/uv022-branch-pre-runtime.mjs";
 const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
 const successor=hash("signed successor daily policy");
@@ -276,4 +276,43 @@ test("I445/T442: unconfigured optional archive does not veto lawful inline-proof
   assert.doesNotMatch(j,/P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64: \$\{\{ secrets\./);
   assert.doesNotMatch(j,/P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64: \$\{\{ secrets\./);
  }
+});
+
+test("S061/T444: disabled/invalid optional signed archive cannot veto a correctly reviewed inline T6; no forged archive",()=>{
+ const {publicKey:lane}=generateKeyPairSync("ed25519");
+ const fp=k=>hash(k.export({type:"spki",format:"der"}));
+ const publicBase64=Buffer.from(lane.export({type:"spki",format:"pem"})).toString("base64");
+ const nowReview={dayReviewerFingerprintSha256:hash("day"),
+  queryReviewerFingerprintSha256:hash("query")};
+ const field={reviewerFingerprintSha256:hash("independent proof")};
+ const calendar={policyBytes:Buffer.from(JSON.stringify({
+  nativeLaterReview:{laterReviewerFingerprintSha256:hash("later")}}))};
+ const approved={P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:publicBase64,
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:fp(lane),
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:hash("post")};
+ const valid=selectOptionalNativePreProofArchive(approved,nowReview,calendar,field);
+ assert.equal(valid.archiveConfigurationHeld,false);
+ assert.ok(valid.archive);
+ const missing=selectOptionalNativePreProofArchive({},nowReview,calendar,field);
+ assert.deepEqual(missing,{archive:undefined,archiveConfigurationHeld:false});
+ const invalid=selectOptionalNativePreProofArchive({
+  ...approved,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:"f".repeat(64)
+ },nowReview,calendar,field);
+ assert.deepEqual(invalid,{archive:undefined,archiveConfigurationHeld:true});
+ const malformed=selectOptionalNativePreProofArchive({
+  ...approved,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:"not-base64"
+ },nowReview,calendar,field);
+ assert.deepEqual(malformed,{archive:undefined,archiveConfigurationHeld:true});
+ for(const result of [
+  {status:"PRE_TICK_COMPLETE",providerCalls:0,optionalPreProofArchiveConfigurationHeld:true},
+  {status:"NO_DUE_WORK",providerCalls:0,optionalPreProofArchiveConfigurationHeld:true}
+ ])assert.equal(nativePreExitCode(result),0,
+  "optional unrelated archive unavailability cannot veto separately authenticated inline proof");
+ assert.equal(nativePreExitCode({status:"PRE_PROOF_SELECTION_HELD",
+  providerCalls:0,optionalPreProofArchiveConfigurationHeld:true}),2,
+  "no archive/inline signed proof still cannot silently become a verified PRE");
+ const worker=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
+ assert.match(worker,/const optionalProofArchive=selectOptionalNativePreProofArchive\(/);
+ assert.match(worker,/optionalPreProofArchiveConfigurationHeld:optionalProofArchive.archiveConfigurationHeld/);
+ assert.doesNotMatch(worker,/P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64:/);
 });
