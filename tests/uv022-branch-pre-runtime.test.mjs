@@ -91,7 +91,14 @@ test("I444/T441: independent existing review and authentic Ed25519 field-proof k
  ])assert.throws(()=>parseReviewedNativePrePolicy({...e,...change},t),/UV022_(?:BRANCH_PRE|PACKET_B)/);
  assert.throws(()=>parseReviewedNativePrePolicy(e,{...t,rightsSha256:"b".repeat(64)}),/UNCOMMISSIONED_PACKET_B_POLICY/);
  const forbidden=structuredClone(existing);
- forbidden.dispositions[4].disposition="LONG_TERM_RIGHTS_REQUIRED";
+ // Preserve the canonical disposition's outputField=null. Turning an
+ // adopted derived-bucket field into a rights-unknown field without also
+ // changing the signed transform would be an INVALID POLICY, not a test
+ // of legitimate rights-missingness.
+ const deniedIndex=forbidden.dispositions.findIndex(x=>
+  x.disposition==="PURPOSE_BOUND_REFERENCE_LANE"&&x.outputField===null);
+ assert.ok(deniedIndex>=0);
+ forbidden.dispositions[deniedIndex].disposition="LONG_TERM_RIGHTS_REQUIRED";
  forbidden.review.dispositionsSha256=researchDigest(forbidden.dispositions);
  forbidden.reviewSha256=researchDigest(forbidden.review);
  // Canonical Packet B lawfully encodes fields with unresolved long-term
@@ -100,10 +107,10 @@ test("I444/T441: independent existing review and authentic Ed25519 field-proof k
  const unresolved=parseReviewedNativePrePolicy({
   ...e,P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify(forbidden)).toString("base64"),
   P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:forbidden.reviewSha256},t);
- assert.equal(unresolved.policy.dispositions[4].disposition,"LONG_TERM_RIGHTS_REQUIRED");
+ assert.equal(unresolved.policy.dispositions[deniedIndex].disposition,"LONG_TERM_RIGHTS_REQUIRED");
  assert.equal(unresolved.policy.reviewSha256,forbidden.reviewSha256);
- assert.equal(unresolved.policy.dispositions[4].outputField,null);
- const deniedField=unresolved.policy.dispositions[4].field;
+ assert.equal(unresolved.policy.dispositions[deniedIndex].outputField,null);
+ const deniedField=unresolved.policy.dispositions[deniedIndex].field;
  const rawSensitive="UNLICENSED_SOURCE_CONTENT_SHOULD_NEVER_APPEAR_IN_PACKET_B_9421";
  const sc=packetScope("T-6h");
  const derived=buildCanonicalPreFragment(unresolved.policy,sc,[{
@@ -118,7 +125,7 @@ test("I444/T441: independent existing review and authentic Ed25519 field-proof k
   "rights-unresolved provider data may not be retained in Packet B");
  assert.equal(JSON.stringify(derived.packet).includes(rawSensitive),false);
  const unapproved=structuredClone(forbidden);
- unapproved.dispositions[4].disposition="RAW_ALWAYS_ALLOWED";
+ unapproved.dispositions[deniedIndex].disposition="RAW_ALWAYS_ALLOWED";
  unapproved.review.dispositionsSha256=researchDigest(unapproved.dispositions);
  unapproved.reviewSha256=researchDigest(unapproved.review);
  assert.throws(()=>parseReviewedNativePrePolicy({
