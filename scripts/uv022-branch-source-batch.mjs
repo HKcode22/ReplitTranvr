@@ -90,8 +90,21 @@ export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetc
   selected:digests.length,acknowledged,unknown,providerCalls:0,
   databaseWrites:0,paidGo:false});
 }
-export const sourceBatchExitCode=r=>r?.status==="SOURCE_BATCH_NO_DUE_NO_GET"||
- r?.status==="SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION"?0:2;
+// Never return a green coordinator result from a bare status label.
+// Unknown child dispatch may have created a paid original; exact counts
+// must be internally consistent before the owner reports ACK-only or idle.
+export const sourceBatchExitCode=r=>{
+ if(r?.paidGo!==false||r?.providerCalls!==0||r?.databaseWrites!==0||
+  !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>4||
+  !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
+  !Number.isSafeInteger(r.unknown)||r.unknown<0||
+  r.acknowledged+r.unknown!==r.selected)return 2;
+ if(r.status==="SOURCE_BATCH_NO_DUE_NO_GET")
+  return r.selected===0&&r.acknowledged===0&&r.unknown===0?0:2;
+ if(r.status==="SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION")
+  return r.selected>0&&r.acknowledged===r.selected&&r.unknown===0?0:2;
+ return 2;
+};
 
 export async function runProtectedBranchSourceBatch(env=process.env,{fetcher=fetch}={}){
  if(env!==process.env)fail("PROTECTED_PROCESS_REQUIRED");
