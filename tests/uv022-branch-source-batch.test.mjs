@@ -95,6 +95,7 @@ test("I441/T438: existing GitHub route creates at most four exact one-signed chi
  assert.equal(r.status,"SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION");
  assert.deepEqual([r.selected,r.acknowledged,r.unknown],[4,4,0]);
  assert.equal(r.providerCalls,0);assert.equal(r.databaseWrites,0);assert.equal(r.paidGo,false);
+ assert.deepEqual(r.childRunIds,[500000,500001,500002,500003]);
  assert.equal(sourceBatchExitCode(r),0);
  assert.equal(f.calls.filter(x=>x.init.method==="POST").length,4);
  const inputs=f.calls.filter(x=>x.init.method==="POST").map(x=>JSON.parse(x.init.body).inputs.confirm);
@@ -108,6 +109,7 @@ test("I441/T438: missing/different HEAD refuses before ANY dispatch, and uncerta
  const r=await requestSourceChildrenOnce({token:"valid-token-1234567890",code,digests:[digest(0),digest(1),digest(2)],fetcher:g.fetcher});
  assert.equal(r.status,"SOURCE_BATCH_CHILD_ACK_UNKNOWN_NO_REPLAY");
  assert.deepEqual([r.selected,r.acknowledged,r.unknown],[3,1,2]);
+ assert.deepEqual(r.childRunIds,[500002]);
  assert.equal(sourceBatchExitCode(r),2);
  assert.equal(g.calls.filter(x=>x.init.method==="POST").length,3);
 });
@@ -149,12 +151,17 @@ test("I441/T438: existing registered workflow batch has no cron/paid source cred
 
 test("I441/T438: coordinator exit is ACK-and-count bound, never a bare status label",()=>{
  const ack={status:"SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION",
-  selected:3,acknowledged:3,unknown:0,providerCalls:0,databaseWrites:0,paidGo:false};
- const idle={...ack,status:"SOURCE_BATCH_NO_DUE_NO_GET",selected:0,acknowledged:0};
+  selected:3,acknowledged:3,unknown:0,childRunIds:[500000,500001,500002],
+  providerCalls:0,databaseWrites:0,paidGo:false};
+ const idle={...ack,status:"SOURCE_BATCH_NO_DUE_NO_GET",selected:0,acknowledged:0,childRunIds:[]};
  assert.equal(sourceBatchExitCode(ack),0);
  assert.equal(sourceBatchExitCode(idle),0);
  const wrong=[
   {...ack,acknowledged:2,unknown:1},
+  {...ack,childRunIds:[]},
+  {...ack,childRunIds:[500000,500000,500002]},
+  {...ack,childRunIds:[500000,500001,-1]},
+  {...ack,childRunIds:[500000,500001,"500002"]},
   {...ack,acknowledged:2},
   {...ack,unknown:1},
   {...ack,selected:0,acknowledged:0},
@@ -172,4 +179,45 @@ test("I441/T438: coordinator exit is ACK-and-count bound, never a bare status la
   undefined
  ];
  for(const w of wrong)assert.equal(sourceBatchExitCode(w),2,JSON.stringify(w));
+});
+
+test("I442/T439: child GitHub run receipt is truthful even when HTTP 200 contains bad run ID/URL",async()=>{
+ const token="valid-token-1234567890",ids=[digest(0),digest(1)];
+ let calls=0;
+ const fetcher=async(url,init)=>{
+  if(init.method==="GET")return Response.json({object:{sha:code}});
+  calls++;
+  if(calls===1)return Response.json({workflow_run_id:500001,
+   run_url:"https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/500001",
+   html_url:"https://github.com/HKcode22/ReplitTranvr/actions/runs/WRONG"});
+  return Response.json({workflow_run_id:500002,
+   run_url:"https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/500002",
+   html_url:"https://github.com/HKcode22/ReplitTranvr/actions/runs/500002"});
+ };
+ const r=await requestSourceChildrenOnce({token,code,digests:ids,fetcher});
+ assert.deepEqual([r.selected,r.acknowledged,r.unknown],[2,1,1]);
+ assert.deepEqual(r.childRunIds,[500002]);
+ assert.equal(r.status,"SOURCE_BATCH_CHILD_ACK_UNKNOWN_NO_REPLAY");
+ assert.equal(sourceBatchExitCode(r),2);
+ assert.equal(calls,2);
+ const json=JSON.stringify(r);
+ assert.ok(!json.includes(ids[0])&&!json.includes(ids[1]));
+ assert.ok(!json.includes(token));
+});
+test("I442/T439: duplicate child run ID readback cannot masquerade as two independently dispatched workers",async()=>{
+ let calls=0;
+ const fetcher=async(url,init)=>{
+  if(init.method==="GET")return Response.json({object:{sha:code}});
+  calls++;
+  return Response.json({workflow_run_id:600001,
+   run_url:"https://api.github.com/repos/HKcode22/ReplitTranvr/actions/runs/600001",
+   html_url:"https://github.com/HKcode22/ReplitTranvr/actions/runs/600001"});
+ };
+ const r=await requestSourceChildrenOnce({token:"valid-token-1234567890",code,
+  digests:[digest(0),digest(1)],fetcher});
+ assert.equal(calls,2);
+ assert.equal(r.status,"SOURCE_BATCH_CHILD_ACK_UNKNOWN_NO_REPLAY");
+ assert.equal(r.acknowledged,0);assert.equal(r.unknown,2);
+ assert.deepEqual(r.childRunIds,[600001]);
+ assert.equal(sourceBatchExitCode(r),2);
 });
