@@ -98,6 +98,9 @@ jobs:
           assert not f['jointFeatureSourceReceiptQualified']
           assert f['unknownBoundsNeverImputedAsRealThreeHourFAAProgram']
           assert f['missingAdvisoryNotAssertedAsNoRestriction']
+          assert f['sameMinuteConflictingFAAAdvisoryStateIsUnknown']
+          assert all('anyConflictingLatestSignedAdvisories' in v
+                     for x in f['horizons'].values() for v in x['airport'].values())
           assert not f['modelTrainingPerformed'] and not f['customerReady']
           assert not f['sourceCommercialUseRightsVerified'] and not f['modelPromotionAllowed']
           v=json.load(open('aggregate/private-feature-matrix-audit.json'))
@@ -110,6 +113,7 @@ jobs:
           assert v['officialBtsFinalScheduleProxySha256']==f['btsProxySha256']
           assert v['teamFAAOriginalDerivedEventSha256']==f['teammateFAAEventsSha256']
           assert v['iemArchivedTAFOriginalSha256']==f['iemTAFOriginalSourceSha256']
+          assert v['ambiguousSameSignatureFAAAdvisoriesNeverArbitrarilyChosen']
           assert not v['perFlightSourceVectorsUploadedToGithubActionsArtifacts']
           assert not v['modelFitPerformed'] and not v['modelPromotionAllowed'] and not v['customerReady']
           print('ACTUAL_853_FAA_TAF_BTS_FOUR_HORIZON_OUTCOME_BLIND_FEATURE_MATRIX_PASS_NO_LIVE_RECEIPT')

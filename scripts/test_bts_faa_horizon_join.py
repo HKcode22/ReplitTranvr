@@ -26,6 +26,24 @@ class HistoricalFAAFeatureCoverageTests(unittest.TestCase):
     proposed=[(T("2026-04-01T18:00:00Z"),"prop",
                T("2026-04-01T21:00:00Z"),T("2026-04-01T23:00:00Z"))]
     self.assertEqual(event_state(proposed,t,t),"PROPOSED_NOT_CONFIRMED_ACTIVE")
+  def test_same_minute_original_faa_contradiction_refused_instead_of_parquet_order(self):
+    cutoff=T("2026-04-01T20:00:00Z")
+    depart=T("2026-04-01T22:00:00Z")
+    on=(T("2026-04-01T19:00:00Z"),"on",
+        T("2026-04-01T21:00:00Z"),T("2026-04-01T23:00:00Z"))
+    cancel=(T("2026-04-01T19:00:00Z"),"cnx",None,None)
+    conflict="CONFLICTING_LATEST_SIGNED_ADVISORIES"
+    self.assertEqual(event_state([on,cancel],cutoff,depart),conflict)
+    self.assertEqual(event_state([cancel,on],cutoff,depart),conflict)
+    self.assertEqual(event_state([on,on],cutoff,depart),
+                     "SIGNED_ACTIVE_EXPLICIT_ORIGINAL_BOUNDS_PROXY_ONLY")
+    future_cancel=(T("2026-04-01T21:00:00Z"),"cnx",None,None)
+    self.assertEqual(event_state([on,future_cancel],cutoff,depart),
+                     "SIGNED_ACTIVE_EXPLICIT_ORIGINAL_BOUNDS_PROXY_ONLY")
+    earlier=(T("2026-04-01T18:00:00Z"),"cnx",None,None)
+    self.assertEqual(event_state([earlier,on],cutoff,depart),
+                     "SIGNED_ACTIVE_EXPLICIT_ORIGINAL_BOUNDS_PROXY_ONLY")
+
   def test_future_advisory_or_unknown_archive_not_false_no_restriction(self):
     future=[(T("2026-04-01T23:00:00Z"),"on",
              T("2026-04-01T22:00:00Z"),T("2026-04-01T23:30:00Z"))]
@@ -42,6 +60,8 @@ class HistoricalFAAFeatureCoverageTests(unittest.TestCase):
       dict(apt="STL",fam="GDP",kind="cnx",
         sig="2026-04-01T17:00:00Z",start=None,end=None),
       dict(apt="ATL",fam="ARR",kind="prop",
+        sig="2026-04-01T17:00:00Z",start="2026-04-01T21:00:00Z",end="2026-04-01T23:00:00Z"),
+      dict(apt="ATL",fam="ARR",kind="on",
         sig="2026-04-01T17:00:00Z",start="2026-04-01T21:00:00Z",end="2026-04-01T23:00:00Z"),
     ])
     plans=pd.DataFrame([
@@ -86,6 +106,10 @@ class HistoricalFAAFeatureCoverageTests(unittest.TestCase):
       self.assertFalse(r["modelTrainingPerformed"])
       self.assertFalse(r["customerReady"])
       self.assertTrue(r["unknownBoundsNeverImputedAsRealThreeHourFAAProgram"])
+      self.assertTrue(r["sameMinuteConflictingFAAAdvisoryStateIsUnknown"])
+      self.assertEqual(r["horizons"]["90"]["airport"]["ATL"]["anyConflictingLatestSignedAdvisories"],4)
+      self.assertEqual(r["horizons"]["90"]["airport"]["ATL"]["anyUnknownOriginalProgramBounds"],0)
+      self.assertEqual(r["horizons"]["90"]["programStates"]["ARR:CONFLICTING_LATEST_SIGNED_ADVISORIES"],4)
   def test_unsafe_postflight_fields_and_wrong_digest_rejected(self):
     with tempfile.TemporaryDirectory() as temp:
       path=Path(temp);schedule=path/"proxy";meta=path/"meta"

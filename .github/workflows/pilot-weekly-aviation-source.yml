@@ -1,0 +1,98 @@
+name: Pilot — full 7-day public BTS + team FAA + issued IEM TAF original source census
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-weekly-aviation-source.yml'
+      - 'scripts/pilot_weekly_bts_schedule_cohort.py'
+      - 'scripts/test_pilot_weekly_bts_schedule_cohort.py'
+      - 'scripts/probe_iem_taf_week.py'
+      - 'scripts/pilot_weekly_aviation_source_census.py'
+      - 'scripts/test_pilot_weekly_aviation_source_census.py'
+      - 'scripts/bts_faa_horizon_join.py'
+      - 'scripts/materialize_pilot_multisource_proxy_features.py'
+      - 'scripts/iem_taf_asof_candidates.py'
+      - 'research/model-showdown/round2/data/faa_events.parquet'
+      - 'research/model-showdown/round2/data/faa_plans.parquet'
+permissions:
+  contents: read
+jobs:
+  seven-day-complete-population-public-source-audit:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pinned original team Parquet readers
+        run: python -m pip install pandas==2.3.3 pyarrow==23.0.0
+      - name: Source-free entire-month / private-row / time-travel and no-model negative tests
+        run: |
+          python -m py_compile \
+            scripts/pilot_weekly_bts_schedule_cohort.py \
+            scripts/probe_iem_taf_week.py \
+            scripts/pilot_weekly_aviation_source_census.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_schedule_cohort.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_aviation_source_census.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_faa_horizon_join.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_materialize_pilot_multisource_proxy_features.py -v
+      - name: Acquire once official US BTS entire April 2026 original CSV (private runner only)
+        run: python scripts/download_bts.py --year 2026 --months 4 --out pilot-data
+      - name: Stream all 7 days and 3 airports without any outcome selection / 120k cap
+        run: |
+          mkdir -p aggregate seven
+          python scripts/pilot_weekly_bts_schedule_cohort.py \
+            --bts pilot-data/bts_2026_04.csv \
+            --download-manifest pilot-data/download-manifest.json \
+            --private-out seven/schedules-private.jsonl \
+            --aggregate-out aggregate/complete-original-source-seven-day-cohort.json
+      - name: Retrieve only one bounded established public IEM TAF original archive response
+        run: |
+          python scripts/probe_iem_taf_week.py \
+            --private-dir seven/taf \
+            --aggregate-out aggregate/iem-issued-originals-seven-day.json
+      - name: Join entire 7-day BTS cohort with actual team FAA operations and IEM issued TAF
+        run: |
+          python scripts/pilot_weekly_aviation_source_census.py \
+            --private-schedules seven/schedules-private.jsonl \
+            --source-manifest aggregate/complete-original-source-seven-day-cohort.json \
+            --taf seven/taf/source.csv \
+            --out aggregate/seven-day-multisource-feature-census.json
+      - name: Verify full-source denominators, SHA provenance and no flight source/label/model uploads
+        run: |
+          python - <<'PY'
+          import json
+          x=json.load(open('aggregate/complete-original-source-seven-day-cohort.json'))
+          w=json.load(open('aggregate/iem-issued-originals-seven-day.json'))
+          a=json.load(open('aggregate/seven-day-multisource-feature-census.json'))
+          assert x['schema']=='travnr-pilot-bts-2026-apr-seven-service-day-source-proxy-v1'
+          assert x['didNotLimitRowsTo120kSample'] and x['originalSourceCsvRowsRead']>10000
+          assert len(x['eligibleByServiceDate'])==7 and x['eligibleThreeAirportSevenServiceDaySchedules']>=100
+          assert a['finalSourceScheduleProxyPopulation']==x['eligibleThreeAirportSevenServiceDaySchedules']
+          assert a['originalBtsMonthSha256']==x['originalBtsCsvSha256']
+          assert a['btsLocalOnly7dScheduleProxySha256']==x['privateSelectedProxySha256']
+          assert a['originalArchivedIEMTAFBytesSha256']==w['sourceOriginalSha256']
+          assert set(a['horizons'])=={'1440','360','120','90'}
+          assert all(sum(h['sourceIntersections'].values())==a['finalSourceScheduleProxyPopulation'] and
+                     sum(h['tafSourceStatuses'].values())==a['finalSourceScheduleProxyPopulation'] and
+                     sum(h['faaLatestOriginalByFamily'].values())==4*a['finalSourceScheduleProxyPopulation']
+                     for h in a['horizons'].values())
+          assert a['ambiguousFAAOriginalMinuteNotChosenArbitrarily']
+          assert a['missingOriginalFAAProgramBoundsNeverImputedAsThreeHours']
+          assert not a['actualFlightOutcomeLabelsRead']
+          assert not a['perFlightFeaturesOrOriginalSourceRecordsExported']
+          assert not a['realReceiverDurableOrCommercialSourceRightsVerified']
+          assert not a['trainingPerformed'] and not a['modelComparedOrLiftMeasured'] and not a['customerReady']
+          assert not w['historicalReceiverOrDurableAtCutoffVerified']
+          print('BTS_COMPLETE_7DAY_TEAM_FAA_IEM_TAF_SOURCE_FEATURE_DENSITY_PASS_RESEARCH_ONLY')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-entire-seven-day-aviation-three-way-source-quality
+          path: aggregate/*.json
+          retention-days: 30
+          if-no-files-found: error

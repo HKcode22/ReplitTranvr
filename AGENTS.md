@@ -23,3 +23,12 @@ Pilot data-first engineering: [same-flight FAA + archived TAF + BTS four-horizon
 
 ## Binding learning-friendly pilot scientific engineering
 The owner is learning advanced ML engineering from a bachelor's-level data-science background; proactively investigate and implement sound software/science decisions, run code and CI, and explain source/training/validation concepts with real counts, meaningful paths and evidence. Never assume they know model leakage, forecasting as-of clocks or CI storage. [Scientific standard](governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md) and [beginner handbook](docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md) are required reading for pilot changes. Distinguish original combined v2 3m **per-head cap** from measured count (unknown), separate public BTS static 300k split, small 2024 timed LightGBM fit and 3412 research source features. Preserve one team and actual original scripts/weights; never invent deleted data, source rights, precision or customer-ready gates.
+
+
+Original team FAA derived event source rows have only *minute precision* without immutable advisory IDs. Source integration MUST refuse conflicting same airport/program/claimed-issue-minute actions rather than choose Parquet row order. Keep absent, unknown original interval, contradictory actions, proposed, cancelled and confirmed-active distinct. Preserve source-bound feature vector NULL and no-customer flags and give beginner-readable actual CI evidence.
+
+
+Source coverage before retraining: read [complete seven-day BTS×FAA×IEM source experiment](docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md). The earlier 853 two-day samples came from a **120k first-source-record cap**, not the complete two-day airport population; do not equate 3,412 4-horizon feature vectors to 3,412 independent flights. New pipeline streams the full April BTS month with official SHA and analyses all eligible April 1–7 ATL/ORD/STL flights, with raw files runner-local, aggregated records only, no labels/accuracy/cutoff promotion.
+
+
+Seven-day public source coverage is full-row census (not 120k first-month-row sampling). Repeated BTS rows with equal airport/scheduled UTC/minute and horizon may reuse one *source-only* FAA/TAF snapshot, but all original flight rows must remain in every denominator and no tail/flight identity/outcome can enter the cache key. Never mistake cache keys for independent flight samples or as-of originally received sources.

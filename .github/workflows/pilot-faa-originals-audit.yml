@@ -71,6 +71,10 @@ jobs:
           assert q['plans']['rows']==m['committedPeerDerivedFAAPlans']['rows']
           assert q['missingEventIsNotProofOfNoNASConstraint']
           assert q['missingProgramBoundsShouldNotBeSilentlyImputedAsThreeHourRealEvent']
+          assert q['ambiguousSameMinuteFAAAdvisoryMustNotBeSilentlyChosen']
+          assert type(q['events']['ambiguousAirportFamilyClaimedIssueMinuteGroups']) is int
+          assert q['events']['ambiguousAirportFamilyClaimedIssueMinuteGroups'] >= 0
+          assert q['events']['sourceAdvisoryIdMissingSoSameMinuteCannotBeOrdered']
           assert not q['historicalOriginalReceptionBeforePredictionTimeProved']
           assert not q['modelQualityLiftCalculated'] and not q['customerReady']
           print('PILOT_REAL_FAA_ATCSCC_ORIGINAL_SHA_CLOCK_AND_COMMITTED_PARQUET_READBACK_AND_QUALITY_PASS_NO_ASOF_RECEIPT')
