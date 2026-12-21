@@ -94,9 +94,22 @@ test("I444/T441: independent existing review and authentic Ed25519 field-proof k
  forbidden.dispositions[4].disposition="LONG_TERM_RIGHTS_REQUIRED";
  forbidden.review.dispositionsSha256=researchDigest(forbidden.dispositions);
  forbidden.reviewSha256=researchDigest(forbidden.review);
- assert.throws(()=>parseReviewedNativePrePolicy({
+ // Canonical Packet B lawfully encodes fields with unresolved long-term
+ // rights as non-retained/missing. It must not be globally vetoed before
+ // independent T6 can preserve its *other* reviewed derived buckets.
+ const unresolved=parseReviewedNativePrePolicy({
   ...e,P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify(forbidden)).toString("base64"),
-  P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:forbidden.reviewSha256},t),/UNCOMMISSIONED_PACKET_B_POLICY/);
+  P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:forbidden.reviewSha256},t);
+ assert.equal(unresolved.policy.dispositions[4].disposition,"LONG_TERM_RIGHTS_REQUIRED");
+ assert.equal(unresolved.policy.reviewSha256,forbidden.reviewSha256);
+ assert.equal(unresolved.policy.dispositions[4].outputField,null);
+ const unapproved=structuredClone(forbidden);
+ unapproved.dispositions[4].disposition="RAW_ALWAYS_ALLOWED";
+ unapproved.review.dispositionsSha256=researchDigest(unapproved.dispositions);
+ unapproved.reviewSha256=researchDigest(unapproved.review);
+ assert.throws(()=>parseReviewedNativePrePolicy({
+  ...e,P6_PHASE7_PRE_POLICY_BASE64:Buffer.from(JSON.stringify(unapproved)).toString("base64"),
+  P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256:unapproved.reviewSha256},t),/UV022_PACKET_B_/);
 });
 test("I444/T441: only verified PRE/idle status with zero paid calls exits normally",()=>{
  assert.equal(nativePreExitCode({status:"NO_DUE_WORK",providerCalls:0}),0);
