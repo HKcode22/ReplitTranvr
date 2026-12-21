@@ -1,0 +1,44 @@
+# Travnr Pilot 5B: four steps to the TravelPlex shadow demonstration
+
+**Owner-facing practical execution plan · December 21–23, 2026**  
+**Scope:** only GitHub `pilot`; preserve all original team work. This is a concise execution navigation page under binding [pilot 5B](5B.md), [pilot scientific standard](SCIENTIFIC_DATA_AND_ML_STANDARD.md), [pilot contract](PILOT_CONTRACT.md) and canonical [TIERS](TIERS/REGISTER.md). It does not create a new governance hierarchy, independent owner signatures or UV022-style gates.
+
+**Current objective:** Credible, human-supervised TravelPlex advisor disruption-risk shadow demonstration for US flights, emphasizing cancellation and departure material disruption (cancellation OR operated departure≥60 minutes), including T−2h research horizon but never inventing original source receipt. Actual service must remain OFF until existing source rights, partner scope and human-only ticket policies are verified. No paid AeroDataBox, database migration, actual itinerary mail, fare/waiver issuance, or automatic rebooking.
+
+## Step 1. What data and features do we really have?
+
+**Now confirmed:** 34 official original BTS months Jan2024–Oct2026, 20,002,715 rows scanned; [genuine source-capped 800k experiment](../docs/PILOT_GENUINE_MULTIYEAR_RESULTS_AND_CI_TRIAGE.md) with cancellation/material60 training per head 563k. Original 21-month studies fit 1.14M known 2025 flights. The old combined v2/v3 18 saved heads have 163 **distinct schema names**, *not* 163 feature values proven present for all source flights.
+
+Before any new large training, run original-source SHA and time/label audit; check all candidate inputs are known before decision time or explicitly marked retrospective proxy; report missingness by airport/month/horizon and reject postdeparture fields. [New 163-field qualification inventory](../docs/PILOT_163_FEATURE_SOURCE_QUALIFICATION.md) and [six-hub actual IEM weather expansion](../docs/PILOT_SIX_HUB_METAR_SOURCE_EXPANSION.md) are the source map. Use existing FAA, NOAA/IEM METAR/TAF and BTS original providers first. Do NOT purchase an unrelated provider until documented missing coverage shows it is needed.
+
+## Step 2. Train two useful targets and experiment with genuine source features
+
+- Keep **cancellation** and **material60** distinct; mark unknown outcomes unknown, not on-time.
+- Train using original source rows with a historical chronological split, never 20M data reported as 20M fitted.
+- Use [one comparative new 21-month feature study](../docs/PILOT_21MONTH_SOURCE_FIRST_FEATURE_EXPERIMENT.md) with 28 publicly predictable/strictly old BTS schedule-bank/calendar features, comparing 24/37/38/51 columns **on the same actual 1.14M train cohort**. Its actual feature-QA step MUST pass before fit.
+- Separately fit six-hub T6/T2 real archived METAR weather source-ablation with per-flight source missingness and same-calendar comparators; this is a retrospective **proxy**, not a qualified paid airline feed.
+- No one should swap out Mahid's existing combined v2/v3 weights based on a single lucky 7-day April AUC result or a false "163 columns always known" assumption.
+
+## Step 3. Verify predictive benefit at advisor capacity
+
+Required per candidate/source: exact head/source SHA/flight population, train/calibrate/test dates, cancellation/material event support and unknowns, log-loss/Brier, ROC AUC, average precision, actual per-date top 5/10/20% advisor review burden, false warnings and captured true disruptions. Selection on calibration only; **April–June 2026 has already been inspected repeatedly and is not a fresh untouched project-wide holdout**. Use newly available genuinely later official month or prospectively recorded shadow cohort to establish fresh generalization, not a handpicked best algorithm among hundreds of exposed tries.
+
+A model is not automatically useful because the training job took over an hour. Latest real source measurements: 34-month source CI took 68.5min, only ~6.4 seconds per independent static CPU model.fit; no Colab/GPU is urgently required. If a genuine model-fitting stage or CPU/RAM upper bound approaches two hours, compare Colab GPU economics/rights and implement a reproducible GPU experiment rather than assuming it is faster.
+
+## Step 4. Prove the advisor-only demo and human next action
+
+**Already passed:** original historical trained-model HTTP preview and five fictional TravelPlex itinerary/waiver examples, each clearly synthetic and human-reviewed, [CI #50775331026](https://github.com/HKcode22/ReplitTranvr/actions/runs/50775331026). Preserve safe ACT/WATCH/UNSCORED, unknown sources and booking rules checking. For any future live partner shadow: separately obtain authorized real source use and partner trial scope and real PNR handling, a verified fare/seat/airline waiver from human agent, and no outgoing email/booking without owner approval.
+
+## Milestones and owner-only decisions
+
+**December 21:** verify both genuinely completed 34-month/21-month big-source jobs and their artifact/feature performance, fix new feature/source CI failures, preserve checkpoints.  
+**December 22:** inspect actual new calendar/old network and expanded six-hub weather source feature coverage, reviewer tradeoffs and all team PR CI; do not promote from exposed periods.  
+**Wednesday, December 23:** engineering acceptance/readout: working synthetic advisor workflow, chosen research candidates clearly benchmarked, exact source and cutoff caveats, full team changes and remaining owner/partner decision list. This is an engineering checkpoint, **not a fabricated customer-ready live deadline**.
+
+**Owner decisions genuinely needed only when reached:** approve specific TravelPlex partner access/opt-in for real traveler shadow and any data-source commercial terms; confirm operationally permitted booking-system actions and human approvals. No owner action needed now for existing public historical BTS/FAA/IEM source feature research or the successful CPU historical experiments.
+
+## One project, one team, no concurrent branch collision
+
+`pilot` receives only reviewed exact-head changes. Mahid (GitHub `mahidbma`) current [rules review PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) remains OPEN, and Almurtada (owner-confirmed `raya-media`) current [mailbox PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) remains OPEN at this checkpoint. An unmerged PR does not imply active customer mailbox access. No auto-merge or unreviewed branch overwrite.
+
+**Every substantive `pilot` engineering commit has its own [UTC+Pacific checkpoint in the folder](../checkpoints/README.md), indexed most recent first.** CI source checks must report exact run ID, head SHA, pass/fail and what they measured. Failures remain visible; don't require the owner to click every old failed intermediate run to infer project status.

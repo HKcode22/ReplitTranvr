@@ -328,6 +328,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I152 | IN_PROGRESS | Actually extend existing original public IEM ASOS historical METAR source on BTS to six airports (ATL/ORD/STL + DEN/DFW/LAX), ten selected 2025/2026 months, **60 bounded original IEM station-months**, SHA+original scheduled flight cohort; 18 real observed/pre-cutoff weather/trend/severe flag numeric features at T6/T2, missingness/source receipt audit first, then six genuine CatBoost static-vs-weather matched models on separately observed cancel/material60. New original-source/fit CI pending; no claimed 20m weather join or actual live receiver clock. | F003 F010 I151 T147 |
 
+| I153 | IN_PROGRESS | Explicit 163 real saved combined v2/v3 LightGBM feature source-readiness and data-quality BEFORE-FIT audit: derives 18 original heads and 163 actual names from immutable metadata, source family and receipt/missingness needed per field, refuses any unknown group and no proof of 20m×163 receiver-qualified matrix. New source-free CI and aggregate 163 names report pending. | F003 F010 I142 T148 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -572,6 +574,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T146 | IN_PROGRESS | New source-first 21-month feature QA tests surfaced only a deliberate negative-case regex mismatch on exact #50795300117: refusal correctly rejected future history, but test expected phrase 'strictly before'. Updated useful refusal to say 'strictly before' while preserving strong chronology rejection and existing source/label gates. New exact full-source CI pending. | I151 F010 |
 
 | T147 | IN_PROGRESS | First six-hub source-free original METAR #50795801895 FAILED because synthetic post-cutoff station observation at 19:05 UTC was actually *before* T2 proxy cutoff 19:30 UTC; selector correctly returned it. Moved synthetic future sample to 19:45 UTC to test cutoff rejection without modifying correct source selection. Full 60 original IEM station/month source QA and six fitted models not yet run. New exact CI pending. | I152 F010 |
+
+| T148 | IN_PROGRESS | Source-only original 163-name readiness regression: SHA-verified v2/v3 18 head metadata, exact 163 distinct source names and group counts, all non-qualified T2 producer sources clearly marked, refusal on unclassified/missing metadata; source-only CI pending. | I153 F010 |
 
 ## Tier C
 
