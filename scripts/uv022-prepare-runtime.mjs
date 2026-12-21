@@ -52,22 +52,30 @@ export function createUv022AdmittedEnrollmentPools(ctx){
  const readerUrl=ctx?.readerUrl,prepareUrl=ctx?.scoped?.databaseUrl;
  let a,z;
  try{a=new URL(readerUrl);z=new URL(prepareUrl)}catch{throw Error("UV022_PREPARE_RUNTIME_OWNER_SCOPE")}
+ // Match the exact *already admitted* host, port AND database. The
+ // existing restricted pool validates session TLS, actual login, role
+ // membership, ACL and the same SHA256 endpoint pin. Replit-managed
+ // PostgreSQL does not promise Neon DNS or a database named "neondb".
+ // The path remains an immutable equality boundary, not a second
+ // operator-issued endpoint approval or a generic DATABASE_URL fallback.
  const endpoint=u=>{
-  if(!["postgres:","postgresql:"].includes(u.protocol)||u.pathname!=="/neondb"||u.hash||
-    (u.port!==""&&u.port!=="5432")||!/^ep-[a-z0-9-]+(?:\.[a-z0-9-]+)*\.neon\.tech$/.test(u.hostname))return null;
-  // Protected actor pools require session-local SET ROLE. The prepare
-  // credential cannot route through the PgBouncer transaction pooler
-  // while the private reader uses the reviewed direct connection.
-  const label=u.hostname.split(".")[0];
-  return label.length>3&&!label.endsWith("-pooler")?u.hostname.toLowerCase():null;
+  const db=u.pathname.slice(1),host=u.hostname.toLowerCase();
+  if(!["postgres:","postgresql:"].includes(u.protocol)||
+   !/^[a-z_][a-z0-9_-]{0,62}$/i.test(db)||u.pathname!=="/"+db||
+   !/^[a-z0-9](?:[a-z0-9.-]{0,251}[a-z0-9])?$/.test(host)||
+   host.includes("..")||host==="localhost"||
+   /(?:^|[.-])pooler(?:[.-]|$)/.test(host)||
+   /^(?:[0-9]{1,3}\\.){3}[0-9]{1,3}$/.test(host)||
+   u.hash||(u.port!==""&&u.port!=="5432"))return null;
+  return u.host.toLowerCase()+u.pathname;
  };
  need(endpoint(a)!==null&&endpoint(a)===endpoint(z),"OWNER_ENDPOINT");
  // Exact original restricted login identity is checked by the pool.
  // Do not use DATABASE_URL, create a role or open a different endpoint.
  let readerPool,preparePool;
  try{
-  readerPool=createRestrictedRolePool({actor:"PRIVATE_READER",expectedLogin:ctx.trust.expectedReaderSessionLogin,raw:readerUrl,endpointSha256:hash(a.host.toLowerCase()+a.pathname),maxConnections:1});
-  preparePool=createRestrictedRolePool({actor:"PREPARE",raw:prepareUrl,endpointSha256:hash(z.host.toLowerCase()+z.pathname),maxConnections:1});
+  readerPool=createRestrictedRolePool({actor:"PRIVATE_READER",expectedLogin:ctx.trust.expectedReaderSessionLogin,raw:readerUrl,endpointSha256:hash(endpoint(a)),maxConnections:1});
+  preparePool=createRestrictedRolePool({actor:"PREPARE",raw:prepareUrl,endpointSha256:hash(endpoint(z)),maxConnections:1});
  }catch(e){if(readerPool)void readerPool.end().catch(()=>{});throw e}
  return Object.freeze({readerPool,preparePool,close:()=>Promise.allSettled([readerPool.end(),preparePool.end()])});
 }
