@@ -1555,3 +1555,6 @@ New `protected-branch-current-later-pre` in the existing clean-branch default-re
 
 
 I444/T441 S058 refinement: branch PRE reuses original scoped standalone-later waiver for lawful independently signed T−6/T−90 without imposing T24 witness. Missing/partial/revoked waiver cannot be used as standalone evidence; paired mode remains unchanged and requires its authentic review. No new approval; test T441. [Checkpoint](../../checkpoints/2026-12-21_0200_PST_S058_I444_T441_NATIVE_T6_T90_PRE.md).
+
+
+S058 I444/T441 adjusted independent T6: disabled optional standalone key ignores stale unused digest, enabled=1 still demands valid reviewed pin. This avoids a new global optional-peer gate without changing signed cutoff and Packet B field proof.
