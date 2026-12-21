@@ -79,13 +79,13 @@ test("S046/T428: existing native source-specific expiry reader needs no duplicat
  const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
  // Complete-main compatibility preserves original registered main
  // heartbeat, never installs a branch-only inventory workflow.
- const parts=workflow.split("\\n  protected-primary-retention-inventory-readonly:");
+ const parts=workflow.split("\n  protected-primary-retention-inventory-readonly:");
  if(parts.length===1){
-  assert.match(workflow,/^name: Phase6 autonomous GitHub controller heartbeat \\(NO PROVIDER, NO GO\\)$/m);
+  assert.match(workflow,/^name: Phase6 autonomous GitHub controller heartbeat \(NO PROVIDER, NO GO\)$/m);
   return;
  }
  assert.equal(parts.length,2);
- const job=parts[1].split("\\n  protected-branch-signed-source-one-get:")[0];
+ const job=parts[1].split("\n  protected-branch-signed-source-one-get:")[0];
  assert.match(script,/createRestrictedRolePool\(/);
  assert.match(script,/actor:"RETENTION_READER"/);
  assert.match(script,/P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256/);
