@@ -1,1 +1,1 @@
-I424/T421 2026-12-20 rigorous 21-day UV020 actual-main read-only operational audit with page durability, exact real SOURCE primary retention cause, full 4-job CI source 94e70ae1de4f342182cd4c7c765b0c26c9a47817
+I424/T421 2026-12-20 exact UV020 21-day real main causal audit after GitHub created-at 1000-result cap repair, segmented pagination tests, progress, F/W/H logs; source ee4f6aefff600799b731a08644ce6070b44f7999
