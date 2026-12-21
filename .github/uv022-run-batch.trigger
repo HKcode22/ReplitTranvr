@@ -1,1 +1,1 @@
-2026-12-21T02:33-08:00 S060 I446 T443 rights-safe Packet B without false global rights gate, I447 official PG16 image after Amazon ECR throttle, S059 T442 archive key failures fixed, T437 complete-main fixture; full four offline jobs
+2026-12-21 S060 corrected T443 null-output rights fixture and official PG16 image regression, T442 archived PRE_PROOF reader, T437 original-main compatibility; 4 exact-head tests (S060 follow-up)
