@@ -1,1 +1,1 @@
-I427/T424 exact protected primary retention read-only inventory and four independent clean-branch Github evidence-mode concurrency groups; F015/W067/H067 no guard changes; SHA 57b2b224fcabf256a986923816444e194093c03a
+I428/T425 branch-own exact signed one-original protected SOURCE paid candidate existing active default-registered workflow, externally signed day/rights/budget/STOP/one-use no-replay, 4 CI jobs SHA a5f4036e9704e783ff22cc3788a9cc305804abba
