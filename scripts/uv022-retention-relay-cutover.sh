@@ -60,12 +60,17 @@ test "$forward_ready" = 1 || stop 'FORWARD_ENV_NOT_READY'
 # We never create new secrets, variables, environments, schedulers or roles.
 env_list="$(gh api --paginate "repos/$RELAY/environments?per_page=100" --jq '.environments[].name')" || stop 'RELAY_ENVIRONMENT_LIST_UNAVAILABLE'
 [[ -n "$env_list" ]] || stop 'NO_RELAY_ENVIRONMENTS'
-mapfile -t env_names <<<"$env_list"
-printf '%s\n' "${env_names[@]}" | grep -Fxq 'travnr-target-forward' || stop 'TARGET_FORWARD_ENV_MISSING'
+# Only the existing relay runtime's four known protected pin scopes matter.
+# Unrelated GH deployment environments with spaces are not a launch gate.
+contains_env(){
+  [[ $'\n'"$env_list"$'\n' == *$'\n'"$1"$'\n'* ]]
+}
+contains_env 'travnr-target-forward' || stop 'TARGET_FORWARD_ENV_MISSING'
 scopes=("repos/$RELAY/actions/variables")
-for env in "${env_names[@]}"; do
-  [[ "$env" =~ ^[a-zA-Z0-9_-]{3,100}$ ]] || stop 'UNEXPECTED_ENV_NAME'
-  scopes+=("repos/$RELAY/environments/$env/variables")
+for env in travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal; do
+  if contains_env "$env"; then
+    scopes+=("repos/$RELAY/environments/$env/variables")
+  fi
 done
 pins=()
 for scope in "${scopes[@]}"; do

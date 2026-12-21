@@ -49,6 +49,8 @@ test("S049/T431: bash syntax and actual current exact-head PR plus its four gree
  "NEXT rolling-root retention receipt"])assert.ok(s.includes(key),"missing "+key);
  assert.doesNotMatch(s,/gh workflow run|gh run cancel|gh run rerun|--force|CREATE ROLE|TRUNCATE|DATABASE_URL|AERODATABOX_API_KEY/);
  assert.ok(existsSync("tests/fixtures/uv022-relay-cutover-gh.mock.mjs"));
+ assert.match(s,/for env in travnr-target-forward travnr-cron-audit travnr-cron-management travnr-cron-lease-renewal/);
+ assert.doesNotMatch(s,/UNEXPECTED_ENV_NAME/);
 });
 test("S049/T431: exact merge and both existing executable pin scopes, second run idempotent",()=>{
  if(!valid())return;

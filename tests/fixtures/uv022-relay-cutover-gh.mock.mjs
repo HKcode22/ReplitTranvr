@@ -64,7 +64,7 @@ else if(path===a+"/actions/variables/TRAVNR_RELAY_ROLLING_ROUTE"&&query===".valu
 else if(path===a+"/actions/variables/TRAVNR_APPROVED_TARGET_MAIN_SHA"&&query===".value")v=TARGET;
 else if(path===a+"/environments/travnr-target-forward/variables/TRAVNR_TARGET_FORWARD_ENV_READY"&&query===".value")v="1";
 else if(path===a+"/actions/variables/TRAVNR_TARGET_FORWARD_ENV_READY"&&query===".value")v="1";
-else if(path===a+"/environments?per_page=100"&&query===".environments[].name")v="travnr-target-forward\ntravnr-cron-audit";
+else if(path===a+"/environments?per_page=100"&&query===".environments[].name")v="travnr-target-forward\ntravnr-cron-audit\nProduction unrelated work (ignore)";
 else if(path.endsWith("/variables?per_page=30")&&query==='.variables[] | select(.name=="P6_RELAY_APPROVED_EXECUTABLE_SHA") | .value'){
  if(path===a+"/actions/variables?per_page=30")v=data.pins.repository;
  else if(path===a+"/environments/travnr-target-forward/variables?per_page=30")v=data.pins["travnr-target-forward"];
