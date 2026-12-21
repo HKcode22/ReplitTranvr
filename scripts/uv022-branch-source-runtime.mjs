@@ -20,13 +20,22 @@ const sha64=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const fail=c=>{throw Error("UV022_BRANCH_SOURCE_"+c)};
 export const exactSourceDigestFromConfirm=x=>
  typeof x==="string"&&new RegExp("^"+GATE+"([0-9a-f]{64})$").test(x)?x.slice(GATE.length):null;
+// The existing workflow can request ONE earliest already-due signed query
+// without requiring an operator to manually look up an opaque digest.
+// This is a selector only, never an extra approval, scheduler or provider.
+export const AUTO_DUE_SIGNED_SOURCE_CONFIRM="UV022_DUE_SIGNED_SOURCE_ONE_AUTO";
+export const signedSourceSelectionFromConfirm=x=>
+ x===AUTO_DUE_SIGNED_SOURCE_CONFIRM?
+  Object.freeze({kind:"due-one"}):
+  exactSourceDigestFromConfirm(x)!==null?
+   Object.freeze({kind:"exact",digest:exactSourceDigestFromConfirm(x)}):null;
 export const protectedBranchSourceHostApproved=(e,sha)=>!!e&&sha40(sha)&&
  e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
  e.GITHUB_REF===BRANCH&&e.GITHUB_WORKFLOW_REF===WORKFLOW&&
  e.GITHUB_JOB==="protected-branch-signed-source-one-get"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
  e.GITHUB_SHA===sha&&e.V39_P5_APPROVED_CODE_SHA===sha&&
- exactSourceDigestFromConfirm(e.UV022_SOURCE_SIGNED_CONFIRM)!==null&&
+ signedSourceSelectionFromConfirm(e.UV022_SOURCE_SIGNED_CONFIRM)!==null&&
  e.V39_P5_SOURCE_OWNER_APPROVED==="1"&&
  e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1"&&e.P6_PRIVATE_SOURCE_TRANSPORT_APPROVED==="1"&&
  e.V39_PHASE5_FREEZE_SIGNED==="1"&&e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&
@@ -79,6 +88,34 @@ export function readBranchPinnedSignedSourceTrust(e,sha){
 // one-physical-GET entries under already-approved manifest/rights/budget.
 // The GitHub confirm is ONLY a selector, never proof of paid authority.
 // A missing, duplicated or wrong digest is a hold, not a new query to create.
+
+// The underlying SQL gives this bounded page in hard-deadline order.
+// Verify its rows again in the protected JS caller and choose the minimum
+// deterministically, even if a future SQL change changes row order.
+// A duplicate digest is an integrity hold, not permission to use first-match.
+export function selectEarliestDueSignedQuery(due){
+ if(due?.status!=="SOURCE_DUE_SELECTION_READ_ONLY"||
+  due.providerCalls!==0||due.databaseWrites!==0||
+  !Number.isSafeInteger(due.selected)||due.selected<0||due.selected>96||
+  !Array.isArray(due.privateCandidates)||
+  due.privateCandidates.length!==due.selected)
+  fail("DUE_READBACK_INVALID");
+ const seen=new Set();
+ for(const q of due.privateCandidates){
+  if(!sha64(q?.queryDigestSha256)||seen.has(q.queryDigestSha256)||
+   !Number.isSafeInteger(q.runDayIndex)||q.runDayIndex<1||q.runDayIndex>31||
+   !Number.isSafeInteger(q.plannedStartMs)||q.plannedStartMs<0||
+   !Number.isSafeInteger(q.hardLatestMs)||q.hardLatestMs<=q.plannedStartMs||
+   !["PREPARED","ACTIVE"].includes(q.state))
+   fail("DUE_QUERY_AMBIGUOUS_NO_REPLAY");
+  seen.add(q.queryDigestSha256);
+ }
+ return [...due.privateCandidates].sort((a,b)=>
+  a.hardLatestMs-b.hardLatestMs||
+  a.plannedStartMs-b.plannedStartMs||
+  a.queryDigestSha256.localeCompare(b.queryDigestSha256))[0]??null;
+}
+
 export function selectExactDueSignedQuery(due,digest){
  if(!sha64(digest)||due?.status!=="SOURCE_DUE_SELECTION_READ_ONLY"||
     due.providerCalls!==0||due.databaseWrites!==0||
@@ -172,16 +209,19 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
   if(!await commissioned())fail("RESTRICTED_ROLE_COMMISSION_HOLD");
   const source=ports.get("SOURCE_WRITE"),reader=ports.get("DAY_READER"),
    receipt=ports.get("HTTP_RECEIPT_READER");
-  const digest=exactSourceDigestFromConfirm(env.UV022_SOURCE_SIGNED_CONFIRM);
+  const selection=signedSourceSelectionFromConfirm(env.UV022_SOURCE_SIGNED_CONFIRM);
+  if(!selection)fail("SOURCE_SELECTION_SCOPE");
   const due=await readProductionDueSourceCandidates({pool:source,
    manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
    releaseSha256:trust.releaseSha256,
    providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
    githubRunId:env.GITHUB_RUN_ID,prearmLeadSeconds:0,limit:96});
   if(!stable()||signal.aborted)fail("PREARM_OWNER_DRIFT_NO_REPLAY");
-  const candidate=selectExactDueSignedQuery(due,digest);
-  if(!candidate)return Object.freeze({status:"EXACT_SIGNED_QUERY_NOT_CURRENTLY_DUE_NO_GET",
+  const candidate=selection.kind==="due-one"?
+   selectEarliestDueSignedQuery(due):selectExactDueSignedQuery(due,selection.digest);
+  if(!candidate)return Object.freeze({status:"SIGNED_SOURCE_NO_ELIGIBLE_DUE_QUERY_NO_GET",
    originalVerified:false,providerCalls:0,phase6PaidGoCertifiedHere:false});
+  const digest=candidate.queryDigestSha256;
   const signed=await readProductionSignedSourceBatch({pool:reader,trust,
    runDayIndex:candidate.runDayIndex,scope,candidates:[candidate]});
   // ReadSignedDay authenticates the entire current signed index. Its
