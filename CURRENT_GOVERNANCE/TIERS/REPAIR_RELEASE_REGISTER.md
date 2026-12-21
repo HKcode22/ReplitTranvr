@@ -1534,3 +1534,6 @@ Engineering-only authorized branch `phase6b/uv022-clean-restart`: preserve exist
 
 
 S053/I438/T435 final semantic correction: automatic one-due branch SOURCE can finish **idle without a red deployment status** only when protected DB scan found zero candidates, zero provider calls and zero GO. Explicit digest not found or any unresolved committed/paid outcome still fails. No paid production deployment or new clock dispatched by this change.
+
+### 2026-12-21 — S054/I439/T436: PREPARE's real host/calendar deployment assumptions corrected
+Removed Neon-only host/database assertion and absent-original-main-local-file dependency from reusable clean-branch PREPARE adapter. Existing restricted Replit PG login and exact host/database SHA verification, TLS and ACL, signed policy and 31 immutable original day digests remain required. No new PostgreSQL, copied permission, calendar rewrite, provider or production mutation. T436 regression supplied. This is not evidence of protected branch PREPARE automation deployed, T−6 execution or real observations. [Checkpoint](../../checkpoints/2026-12-21_S054_I439_T436_REPLIT_POSTGRES_PREPARE_CORRECTION.md).
