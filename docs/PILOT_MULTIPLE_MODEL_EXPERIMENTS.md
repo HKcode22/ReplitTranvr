@@ -27,3 +27,8 @@ Aggregate-only GitHub artifact `algorithm-ablation-64-candidates.json` and human
 A candidate may be *selected for diagnosis* using the April 5 validation Brier score, but the April 6–7 results are already exposed and **cannot justify promoting a model**. Try original-source feature ablations to discover whether FAA vs issued TAF signals are informative, then validate the most sensible candidate on truly later disjoint monthly/seasonal records and prospective prediction-time receipts. Existing original Mahid/Claude v2/v3 model weights remain untouched.
 
 **This does not activate a paid flight API, real TravelPlex customer communications or booking.** A genuinely useful model should outperform simple constant/static baselines, capture more disruptions under a realistic advisor workload and work reliably on future verified as-of data.
+
+
+## First exact-head synthetic data contract CI failure and repair
+
+Original [full-source workflow #50778852882](https://github.com/HKcode22/ReplitTranvr/actions/runs/50778852882) **failed early** on the new negative test, before downloading or fitting real data. When deliberately handed an incomplete reference report, our new `sweep()` raised an unhelpful Python `KeyError` instead of the explicit `PILOT_ALTERNATIVE_MODEL_RESEARCH_REFUSED` error required by the negative test. Updated the schema guard to use safe `.get()` and a clear source/chronology mismatch diagnosis. We did **not** weaken the original data/source identity, split, customer-ready or aggregate-privacy rules. New CI must pass before any real candidate accuracy can be claimed.

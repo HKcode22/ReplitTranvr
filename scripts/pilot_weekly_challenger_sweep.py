@@ -116,11 +116,13 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
    ('algorithms',algorithms,ALGORITHMS)]:
   require(bool(opts) and len(set(opts))==len(opts) and
      set(opts).issubset(allowed),'Unexpected/duplicate '+name)
- require(original['originalDistinctBtsReportRows']==len(schedules) and
-   original['originalJoinedPrivateSha256']==m['privateJoinedVectorSha256'] and
-   original['trainDates']==list(FIT_DAYS) and original['validationDate']==CAL_DAY
-   and original['historicalTestDates']==list(TEST_DAYS) and
-   original['customerReady'] is False,'Genuine original same source/chronology baseline required')
+ require(isinstance(original,dict) and isinstance(m,dict) and
+   original.get('originalDistinctBtsReportRows')==len(schedules) and
+   original.get('originalJoinedPrivateSha256')==m.get('privateJoinedVectorSha256') and
+   original.get('trainDates')==list(FIT_DAYS) and original.get('validationDate')==CAL_DAY
+   and original.get('historicalTestDates')==list(TEST_DAYS) and
+   original.get('customerReady') is False,
+   'Genuine original same source/chronology baseline required')
  dates=Counter(r['flightDate'] for r in schedules)
  require(set(dates)==set((*FIT_DAYS,CAL_DAY,*TEST_DAYS)),'Seven date strata')
  out={'schema':'travnr-pilot-seven-day-alternative-model-and-source-ablation-v1',

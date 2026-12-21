@@ -555,7 +555,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T142 | VERIFIED | Original registered historical HTTP model preview, `sunday:selftest`, synthetic bookings and exact five-case advisor/rules human verification all **PASS** GitHub CI #50775331026; output `PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY`, `customerReady:false`; production live TravelPlex vendor/provider/PII/rights and real 2h baseline still OPEN. | I147 F008 |
 
-| T143 | IN_PROGRESS | Source-free synthetic contract for 4 algorithm/feature ablations, 2 distinct targets and chronological groups, train-only one-hot/scaling, label and SHA parity, finite probability and no promotion; original 64 real fits exact-head CI pending. | I148 F010 |
+| T143 | IN_PROGRESS | First full original #50778852882 stopped before actual original download/models: negative original-report schema test surfaced KeyError instead of explicit refusals. Fixed missing reference data handling to fail with proper source/chronology error, preserving SHA/matched outcomes. New exact-head source/synthetic CI pending. | I148 F010 |
 
 ## Tier C
 
