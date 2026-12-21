@@ -1,6 +1,6 @@
 import json,tempfile,unittest
 from pathlib import Path
-from pilot_weekly_multisource_challenger import experiment,render,feats,safe_metric,HORIZONS
+from pilot_weekly_multisource_challenger import experiment,render,feats,safe_metric,workload,HORIZONS
 class MatchedResearchLightGBMTests(unittest.TestCase):
  def test_matched_april_date_split_two_targets_four_horizons_and_baseline(self):
   dates=[f'2026-04-{i:02d}' for i in range(1,8)]
@@ -36,7 +36,14 @@ class MatchedResearchLightGBMTests(unittest.TestCase):
     self.assertTrue(a['candidates'][1]['inputColumns']>a['candidates'][0]['inputColumns'])
     self.assertEqual(a['candidates'][1]['sourceFeatureClockProof'],
       'HISTORICAL_ISSUED_PROXY_ONLY_NOT_ORIGINAL_RECEIPT')
+    for cand in a['candidates']:
+     self.assertEqual([x['reviewCapacityFractionOfAllScheduled'] for x in cand['testAllScheduledDailyReviewBudget']],[.05,.1,.2])
+     reviews=cand['testAllScheduledDailyReviewBudget'][1]
+     self.assertEqual(reviews['reviewed'],14)
+     self.assertEqual(reviews['reviewed'],reviews['knownDisruptionsCaught']+reviews['knownFalseReviews']+reviews['unknownOutcomeReviews'])
+     self.assertFalse(reviews['incumbentFlightAwareOrTravelPlexStatusFeedCompared'])
   self.assertIn('NOT customer ready',render(report))
+  self.assertIn('Advisor daily review workload',render(report))
  def test_missing_data_and_invalid_probabilities_not_turned_into_negative_outcomes(self):
   s={'origin':'STL'};row={'scheduleStatic':{'carrier':None,'destination':None,
     'distanceMiles':None,'scheduledLocalHour':9,'dayOfWeek':4,'month':4},
@@ -48,4 +55,13 @@ class MatchedResearchLightGBMTests(unittest.TestCase):
   self.assertEqual(safe_metric([0,1],[.1,.8])['events'],1)
   with self.assertRaisesRegex(ValueError,'finite probability'):
    safe_metric([0,1],[0.5,float('nan')])
+  sample=[{'date':'2026-04-06','ordinal':i,'labels':{'material':None if i==0 else int(i==1)}} for i in range(20)]
+  w=workload(sample,[1-i/21 for i in range(20)],{'2026-04-06':20},
+   ('2026-04-06',),'material',.10)
+  self.assertEqual(w['reviewed'],2)
+  self.assertEqual(w['unknownOutcomeReviews'],1)
+  self.assertEqual(w['knownDisruptionsCaught'],1)
+  self.assertEqual(w['knownFalseReviews'],0)
+  with self.assertRaisesRegex(ValueError,'review-ranking probability'):
+   workload(sample,[float('nan')]*20,{'2026-04-06':20},('2026-04-06',),'material',.1)
 if __name__=='__main__':unittest.main()

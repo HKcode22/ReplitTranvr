@@ -314,7 +314,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I145 | IN_PROGRESS | Original source CI 50771611980 SUCCESS produced 14,764 original BTS x4=59,056 private joined vectors, but **all three labels were UNKNOWN** due brittle 0/1 string parsing on decimal-indicator source values. Repaired binary decoder with numeric 0.00/1.00, unit regression and all-unknown research refusal; must re-execute exact-head original outcome census to establish genuine class counts. | F003 F007 T140 |
 
-| I146 | IN_PROGRESS | Original real BTS 7-day/3-airport labeled schedule-source dataset trains research-only fixed train April 1–4 / calibration Apr 5 / historical evaluation Apr 6–7 LightGBM static vs static+26 issued FAA/TAF research proxy features for distinct cancellation and material60. Four source horizons and constant baseline; per-outcome class, Brier/AP/AUC, calibration and source fingerprints in aggregate-only artifact. Exact original fit CI pending; not full-season/truly timed/customer release. | F003 F010 I145 T141 C003 |
+| I146 | IN_PROGRESS | The same original LightGBM cancel/material60 T24/T6/T2/T90 static vs 26-source research experiment additionally compares predeclared 5/10/20%-per-service-day risk-ranking review capacity on the **entire scheduled two-day evaluation cohort**, counting missing target labels, actual known captures, known false reviews, and uniform expected capture. No real TravelPlex action effect, incumbent FlightAware comparison, or commercial readiness inferred. Genuine new exact-head source CI pending. | F003 F010 I145 T141 C003 |
 
 ## Tier T
 
@@ -547,7 +547,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T140 | IN_PROGRESS | Real first full-population source join was structurally successful but label content all UNKNOWN (CI 50771611980). New regression covers BTS decimal binary encodings and refuses empty labeled cohort; new exact-head CI pending. Do not claim fit-ready data until outcome prevalence verified. | I145 F007 |
 
-| T141 | IN_PROGRESS | Small synthetic 7-day 455-flights/4-horizon x cancellation/material regression tests for real model execution, exact split, explicit source missing indicator, class support, 2 candidate comparators, metrics and NOT-ready flags. Genuine entire-source model fit and measured before/after quality pending exact-head GitHub CI. | I146 F010 |
+| T141 | IN_PROGRESS | Positive/negative tests now include same scheduled review-capacity 5/10/20%, full day population denominators, missing unknown selected outcomes, invalid risk refusal, and exact paired static vs original-source Brier/AUC/AP. New exact-head original-source CI pending; no live commercial release. | I146 F010 |
 
 ## Tier C
 

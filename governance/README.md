@@ -123,3 +123,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **First research LightGBM feature experiment:** the existing original full-week BTS+teammate FAA+issued IEM workflow now fits separate cancellation/material60 LightGBM challengers on identical 4-day fit / 1-day calibration / 2-day historical test splits, compares static vs 26 FAA/TAF inputs against constant reference, publishes only aggregate Brier/AUC/AP/coverage/no-customer proof. New exact fit CI pending; full seasonal and source receipt qualification NOT achieved.
+
+
+**Measured advisor-capacity research added to the first real source challenger:** same original test-day scheduled denominator and 5/10/20% daily hypothetical reviewer capacity for cancellation/material60, output counts of caught known events, known false reviews and unknown reviewed outcomes. No real agency saved time, real incumbent FlightAware comparison, policy/waiver approval or operational alert release. New exact-head CI pending.

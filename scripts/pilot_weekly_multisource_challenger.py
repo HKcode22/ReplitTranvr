@@ -54,22 +54,38 @@ def safe_metric(y,p):
    'rocAuc':float(roc_auc_score(y,p)) if len(set(y))==2 else None,
    'averagePrecision':float(average_precision_score(y,p)) if y.sum()>0 else None}
  return metrics
-def workload(rows,pred,all_rows,day_names):
- # Select top 10% of ALL scheduled flights per day, including unknown outcomes.
+def workload(rows,pred,all_rows,day_names,target,fraction):
+ # Rank ALL scheduled flights (not just already-labeled survivors); always
+ # count unobserved outcome reviews as unknown, never a clean negative.
+ ensure(fraction in (.05,.10,.20) and len(rows)==len(pred),
+    'Predeclared reviewer fraction and complete schedule probabilities')
  groups=defaultdict(list)
- for i,r in enumerate(rows):groups[r['date']].append((float(pred[i]),r['ordinal'],r['outcomes']))
- reviewed=tp=fp=unknown=total_slots=0
+ for i,r in enumerate(rows):
+  prob=float(pred[i])
+  ensure(math.isfinite(prob) and 0<=prob<=1,'Valid review-ranking probability')
+  groups[r['date']].append((prob,r['ordinal'],r['labels'][target]))
+ reviewed=tp=fp=unknown=total_slots=0;uniform_expected=0.0
  for day in day_names:
-  dayitems=groups[day];slots=math.ceil(.1*all_rows[day]);total_slots+=slots
+  dayitems=groups[day]
+  ensure(len(dayitems)==all_rows[day],'All original scheduled test-day rows present')
+  slots=math.ceil(fraction*all_rows[day]);total_slots+=slots
   take=sorted(dayitems,key=lambda x:(-x[0],x[1]))[:slots]
   reviewed+=len(take)
+  uniform_expected+=slots*sum(int(x[2]==1) for x in dayitems)/len(dayitems)
   for _,_,truth in take:
    if truth==1:tp+=1
    elif truth==0:fp+=1
    else:unknown+=1
- return {'reviewCapacityFractionOfAllScheduled':.1,'nominalSlots':total_slots,
-   'reviewed':reviewed,'knownDisruptionsCaught':tp,'knownFalseReviews':fp,
-   'unknownOutcomeReviews':unknown,'actionEffectNeverMeasured':True}
+ known_events=sum(int(r['labels'][target]==1) for r in rows)
+ return {'reviewCapacityFractionOfAllScheduled':fraction,
+   'nominalSlots':total_slots,'reviewed':reviewed,
+   'knownDisruptionsCaught':tp,'knownFalseReviews':fp,'unknownOutcomeReviews':unknown,
+   'precisionAmongKnownReviews':tp/(tp+fp) if tp+fp else None,
+   'recallOfAllKnownEvents':tp/known_events if known_events else None,
+   'knownEventsInAllScheduledTestDays':known_events,
+   'uniformRandomExpectedKnownCapture':uniform_expected,
+   'incumbentFlightAwareOrTravelPlexStatusFeedCompared':False,
+   'measuredPreventedDisruptions':False,'actionEffectNeverMeasured':True}
 def load(schedules_path,joined_path,manifest_path):
  m=json.loads(manifest_path.read_text());ensure(
   m.get('schema')=='travnr-pilot-private-seven-day-BTS-labeled-source-v1' and
@@ -104,12 +120,13 @@ def load(schedules_path,joined_path,manifest_path):
  ensure(count==n*4 and all(len(v)==n for v in groups.values()),
    'Original all-four-horizon complete cohort')
  return s,groups,m
-def fit_and_grade(train,cal,test,h,target,variant,all_days):
+def fit_and_grade(train,cal,test,all_test,h,target,variant,all_days):
  with_source=variant=='STATIC_PLUS_FAA_TAF_26'
  vec=DictVectorizer(sparse=True,sort=True)
  xtr=vec.fit_transform([feats(x['schedule'],x['source'],with_source) for x in train])
  xcal=vec.transform([feats(x['schedule'],x['source'],with_source) for x in cal])
  xte=vec.transform([feats(x['schedule'],x['source'],with_source) for x in test])
+ xall=vec.transform([feats(x['schedule'],x['source'],with_source) for x in all_test])
  ytr=np.array([x['labels'][target] for x in train],dtype=int)
  ycal=np.array([x['labels'][target] for x in cal],dtype=int)
  yte=np.array([x['labels'][target] for x in test],dtype=int)
@@ -121,6 +138,7 @@ def fit_and_grade(train,cal,test,h,target,variant,all_days):
  elapsed=time.perf_counter()-start
  pred_val=model.predict_proba(xcal)[:,1]
  pred_test=model.predict_proba(xte)[:,1]
+ pred_all=model.predict_proba(xall)[:,1]
  calibration=None;cal_test=pred_test
  if np.sum(ycal)>=5 and len(ycal)-np.sum(ycal)>=5:
   calibrator=IsotonicRegression(out_of_bounds='clip',y_min=0,y_max=1)
@@ -136,6 +154,9 @@ def fit_and_grade(train,cal,test,h,target,variant,all_days):
   'testUncalibrated':safe_metric(yte,pred_test),
   'calibration':calibration,
   'testCalibrated':safe_metric(yte,cal_test),
+  'testAllScheduledDailyReviewBudget':[
+   workload(all_test,pred_all,all_days,TEST_DAYS,target,fraction)
+   for fraction in (.05,.10,.20)],
   'sourceFeatureClockProof':'HISTORICAL_ISSUED_PROXY_ONLY_NOT_ORIGINAL_RECEIPT'}
  # One-day validation calibrator was not tuned on two later test days.
  return result
@@ -163,6 +184,7 @@ def experiment(schedules,groups,m):
     return [r for r in data if r['date'] in days and
       r['labels'][target] in (0,1)]
    tr=eligible(FIT_DAYS);cal=eligible((CAL_DAY,));test=eligible(TEST_DAYS)
+   all_test=[r for r in data if r['date'] in TEST_DAYS]
    count=Counter('EVENT' if r['labels'][target]==1 else
      'NONEVENT' if r['labels'][target]==0 else 'UNKNOWN' for r in data)
    detail={'knownEventAndUnknownCounts':dict(count),'trainKnownRows':len(tr),
@@ -180,7 +202,7 @@ def experiment(schedules,groups,m):
      'testMetrics':safe_metric([r['labels'][target] for r in test],
        np.full(len(test),constprob))}
     for variant in ('STATIC_SCHEDULE_ONLY','STATIC_PLUS_FAA_TAF_26'):
-     detail['candidates'].append(fit_and_grade(tr,cal,test,h,target,variant,population))
+     detail['candidates'].append(fit_and_grade(tr,cal,test,all_test,h,target,variant,population))
    section[target]=detail
   report['outcomes'][str(h)]=section
  return report
@@ -205,6 +227,18 @@ def render(report):
    for c in r['candidates']:
     t=c['testUncalibrated'];cal=c['testCalibrated']
     lines.append(f"| {h} min | {target} | {c['model']} | {c['fittedTrainRows']} | {t['rows']} | {t['events']} | {fmt(t['brier'])} | {fmt(cal['brier'])} | {fmt(cal['rocAuc'])} | {fmt(cal['averagePrecision'])} |")
+ lines.extend(['',
+  '## Advisor daily review workload: same original scheduled test population',
+  '',
+  'Predicted-score top 5/10/20% per service day, not manually chosen ACT/WATCH probability cutoffs. Every scheduled flight uses a reviewer slot denominator, including unknown outcomes. Baseline is expected capture from uniform random selection, not a FlightAware or agency status-feed comparison.',
+  '',
+  '| Horizon | Target | Candidate | Daily capacity | Reviewed | Caught (known) | False reviews (known) | Outcome unknown | Random expected caught |',
+  '|---|---|---|---:|---:|---:|---:|---:|---:|'])
+ for h,section in report['outcomes'].items():
+  for target,r in section.items():
+   for candidate in r.get('candidates',[]):
+    for v in candidate['testAllScheduledDailyReviewBudget']:
+     lines.append(f"| {h} min | {target} | {candidate['model']} | {int(v['reviewCapacityFractionOfAllScheduled']*100)}% | {v['reviewed']} | {v['knownDisruptionsCaught']} | {v['knownFalseReviews']} | {v['unknownOutcomeReviews']} | {v['uniformRandomExpectedKnownCapture']:.2f} |")
  lines.extend(['','## What this is **not**','','The test period is two days in one already explored month and is too narrow for seasonal/independent customer acceptance. The original FAA issued-time data and BTS final schedules are not established provider records received at that T-minus moment; the model may cheat if interpreted as a true operational lead-time prediction. Dynamic feature gain is exploratory, not proof of benefit. No model weights are released and no advisor threshold is automatically selected.'])
  return '\n'.join(lines)+'\n'
 def main():
