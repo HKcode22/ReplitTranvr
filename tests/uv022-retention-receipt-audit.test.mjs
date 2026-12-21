@@ -68,3 +68,10 @@ test("workflow metadata scoped to original main can be red despite successful ph
  assert.deepEqual(latestRetentionRunMetadata(runs,jobs),{runId:22,conclusion:"failure",primaryJobId:44,phase7JobId:45});
  assert.throws(()=>latestRetentionRunMetadata(runs,{...jobs,runId:21}),/READONLY_UNAVAILABLE/);
 });
+
+test("newer in-progress retention run forbids presenting stale completed readback as current",()=>{
+ const recent={workflow_runs:[{id:25,head_sha:pin,status:"in_progress",conclusion:null},
+  {id:24,head_sha:pin,status:"completed",conclusion:"success"}]};
+ const jobs={runId:24,jobs:[{id:48,name:"primary-fids-expiry",status:"completed"}]};
+ assert.throws(()=>latestRetentionRunMetadata(recent,jobs),/READONLY_UNAVAILABLE/);
+});

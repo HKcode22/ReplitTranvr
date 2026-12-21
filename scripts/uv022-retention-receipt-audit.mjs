@@ -76,11 +76,13 @@ const log=(run,job)=>{try{
 export function latestRetentionRunMetadata(runs,jobs){
  if(!own(runs)||!Array.isArray(runs.workflow_runs)||runs.workflow_runs.length>20||!own(jobs)||
    !Array.isArray(jobs.jobs)||jobs.jobs.length>50)deny();
- const run=[...runs.workflow_runs].filter(x=>Number.isSafeInteger(x?.id)&&
-  x.head_sha===MAIN&&x.status==="completed"&&
-  ["success","failure","cancelled","skipped","timed_out"].includes(x.conclusion))
+ // A newer active child means the last completed readback is historical.
+ // Do not silently select an older green/red run as today's current census.
+ const run=[...runs.workflow_runs].filter(x=>Number.isSafeInteger(x?.id)&&x.head_sha===MAIN)
   .sort((a,b)=>b.id-a.id)[0];
- if(!run||jobs.runId!==run.id)deny();
+ if(!run||run.status!=="completed"||
+   !["success","failure","cancelled","skipped","timed_out"].includes(run.conclusion)||
+   jobs.runId!==run.id)deny();
  const pick=name=>jobs.jobs.find(x=>x.name===name&&x.status==="completed"&&Number.isSafeInteger(x.id))?.id??null;
  return {runId:run.id,conclusion:run.conclusion,primaryJobId:pick("primary-fids-expiry"),phase7JobId:pick("phase7-expiry")};
 }
@@ -89,9 +91,9 @@ function main(){
  const ref=api("repos/"+REPO+"/git/ref/heads/main");
  if(ref?.object?.sha!==MAIN)deny();
  const runs=api("repos/"+REPO+"/actions/workflows/"+WORKFLOW+"/runs?branch=main&per_page=10");
- const latest=[...runs.workflow_runs??[]].filter(x=>x.head_sha===MAIN&&x.status==="completed")
+ const latest=[...(runs.workflow_runs??[])].filter(x=>x.head_sha===MAIN&&Number.isSafeInteger(x?.id))
   .sort((a,b)=>b.id-a.id)[0];
- if(!latest||!Number.isSafeInteger(latest.id))deny();
+ if(!latest||latest.status!=="completed")deny();
  const jobs=api("repos/"+REPO+"/actions/runs/"+latest.id+"/jobs?per_page=50");
  const m=latestRetentionRunMetadata(runs,{...jobs,runId:latest.id});
  console.log(JSON.stringify(summarizeRetentionReceipts({runId:m.runId,workflowConclusion:m.conclusion,
