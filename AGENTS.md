@@ -26,3 +26,6 @@ The owner is learning advanced ML engineering from a bachelor's-level data-scien
 
 
 Original team FAA derived event source rows have only *minute precision* without immutable advisory IDs. Source integration MUST refuse conflicting same airport/program/claimed-issue-minute actions rather than choose Parquet row order. Keep absent, unknown original interval, contradictory actions, proposed, cancelled and confirmed-active distinct. Preserve source-bound feature vector NULL and no-customer flags and give beginner-readable actual CI evidence.
+
+
+Source coverage before retraining: read [complete seven-day BTS×FAA×IEM source experiment](docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md). The earlier 853 two-day samples came from a **120k first-source-record cap**, not the complete two-day airport population; do not equate 3,412 4-horizon feature vectors to 3,412 independent flights. New pipeline streams the full April BTS month with official SHA and analyses all eligible April 1–7 ATL/ORD/STL flights, with raw files runner-local, aggregated records only, no labels/accuracy/cutoff promotion.

@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T02:31:42.338Z",
+  "verifiedThroughUtc": "2026-12-21T03:47:49.514Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1094,6 +1094,46 @@
       "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
       "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
       "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50723155003,
+      "stage": "actual_team_faa_25225_original_events_same_minute_action_collision_quality_success",
+      "conclusion": "success",
+      "what": "Real exact original historical FAA archive source+authentic peer derived 25225 events/59555 plan Parquet quality: 7 distinct conflicting same-airport/family/source-claimed-minute action groups, 6 identical repeated actions; 1418 missing program intervals. Fail-closed original-source parser, no original receiver rights, no new accuracy. Artifact 17404294958.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50723155156,
+      "stage": "four_horizon_853_bts_team_faa_iem_source_conflict_null_feature_verified",
+      "conclusion": "success",
+      "what": "Real April 1-2 2026 source outcome-blind BTS+original team FAA+IEM source join and four 853-row feature matrices, no ambiguous latest signed FAA action in limited cohort, new same-minute conflict source-state and nullable source feature tests PASS. Artifact 17405536833, no original receiver or model lift.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50723154963,
+      "stage": "team_faa_same_minute_conflict_future_message_source_tests_pilot_offline_success",
+      "conclusion": "success",
+      "what": "Exact pilot Node/Python/tiers/checkpoint regression passed after source data latest-signed-minute conflict refusal and original FAA quality audit enhancement; no customer model deployment.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50723154985,
+      "stage": "real_original_nine_head_lightgbm_parity_unmodified_after_data_integrity_fix_success",
+      "conclusion": "success",
+      "what": "Genuine saved teammate nine-head LightGBM weight/checksum/Node Python parity CI passed at the FAA-only source integrity correction; original weights preserved and not retrained.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
     }
   ]
 }
