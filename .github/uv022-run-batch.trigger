@@ -1,1 +1,1 @@
-I424/T421 2026-12-20 exact UV020 21-day real main causal audit after GitHub created-at 1000-result cap repair, segmented pagination tests, progress, F/W/H logs; source ee4f6aefff600799b731a08644ce6070b44f7999
+I424/T421 2026-12-20 complete UV020 real 21-day 19432-run causal evidence, two-tab GitHub SOURCE log classification, red/green sampling, release SHA strata, heartbeat stale/roles, 4-job CI for 2ae9cdb54dc0d57cbd02788a8fa1110d5b52dcd7
