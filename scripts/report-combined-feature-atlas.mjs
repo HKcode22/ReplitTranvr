@@ -25,7 +25,7 @@ const human={
  NWS_SPC_INBOUND_ORIGIN_ISSUED_SOURCE_NEEDS_RECEIPT:'NWS/SPC alert for preceding aircraft leg origin',
  TAF_ISSUANCE_VALIDITY_AND_RECEIPT:'Issued aerodrome forecast (TAF), including weather category and hazards',
  METAR_OBSERVATION_RECEIPT:'Observed aerodrome report (METAR), only when reported before prediction',
- TRAIN_ONLY_HISTORICAL_FLEET_PROXY:'Historical fleet tendency; training data alone does not authenticate today's assigned plane',
+ TRAIN_ONLY_HISTORICAL_FLEET_PROXY:'Historical fleet tendency; training data alone does not authenticate the aircraft assigned today',
  SCHEDULE_SNAPSHOT_OR_TRAIN_HISTORY_PROXY:'Published schedule, schedule-derived pressure or historical lookup',
  UNCLASSIFIED_SOURCE_PROVENANCE_BLOCKER:'Not mapped to a trustworthy origin by current pattern catalogue; investigate source builder before live use'
 };
