@@ -232,7 +232,8 @@ test("I445/T442: authenticate the previously independent V0106 out-of-band PRE_P
   P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:post};
  const archive=reviewedNativePreProofArchive(v,tr,cal,field);
  const runtimeSource=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
- assert.match(runtimeSource,/const fieldProofArchive=reviewedNativePreProofArchive\(/);
+ assert.match(runtimeSource,/const optionalProofArchive=selectOptionalNativePreProofArchive\(/);
+ assert.match(runtimeSource,/const fieldProofArchive=optionalProofArchive\.archive/);
  assert.match(runtimeSource,/trust,scope,calendar,fieldProofTrust,fieldProofArchive,sourceReadTrust/);
  assert.match(readFileSync("server/collection/signed-day.mjs","utf8"),
   /createProductionPreProofBatchReader\(\{\.\.\.fieldProofArchive,pool:readerPool/);
