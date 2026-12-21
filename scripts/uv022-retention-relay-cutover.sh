@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Owner-operated, one-command adoption of existing tested relay PR #46.
+# Owner-operated, one-command adoption of exact-head green relay PR #46.
+# S049: pin actual current PR head, not its outdated December 20 CI comment.
 # Does not affect Travnr main/pilot, PostgreSQL, paid jobs, or external cron config.
 # Idempotent: if merge succeeds but pin update fails, rerun exactly this script.
 set -Eeuo pipefail
@@ -11,7 +12,7 @@ RELAY='HKcode22/TravnrClockRelay'
 TARGET_SHA='7c17d960b1188ae5ef48dc0cb3021007d9402016'
 RELAY_BASE='e22cd1bca36a93bbb46bc22962a13b982b01ffec'
 RELAY_LEGACY_PIN='2d96b22345908aa4334335aa899aec71b2fec2cb'
-PR_HEAD='4e01eb2cbc3b3f021124ffca899126c51c141301'
+PR_HEAD='ad1235958a53c1c54018badddafb3e0386c25734'
 PR=46
 PIN='P6_RELAY_APPROVED_EXECUTABLE_SHA'
 stop(){ printf 'UV022_RETENTION_CUTOVER_REFUSED %s\n' "$1" >&2; exit 2; }
@@ -24,7 +25,7 @@ pr_head_now="$(gh api "repos/$RELAY/pulls/$PR" --jq '.head.sha')"
 test "$pr_head_now" = "$PR_HEAD" || stop 'EXACT_PR_HEAD_DRIFT'
 test "$(gh api "repos/$RELAY/pulls/$PR" --jq '.base.ref')" = main || stop 'PR_NOT_FOR_RELAY_MAIN'
 test "$(gh api "repos/$RELAY/pulls/$PR" --jq '.head.repo.full_name')" = "$RELAY" || stop 'UNEXPECTED_PR_SOURCE_REPO'
-for run in 50696116863 50696116870 50696116861 50696116869; do
+for run in 50700148882 50700148935 50700149004 50700148847; do
   result="$(gh api "repos/$RELAY/actions/runs/$run" --jq '[.head_sha,.conclusion,.event,.run_attempt|tostring] | join("|")')"
   test "$result" = "$PR_HEAD|success|pull_request|1" || stop "PR_CI_${run}_UNVERIFIED"
 done
