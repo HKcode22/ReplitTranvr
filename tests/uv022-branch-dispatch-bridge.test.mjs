@@ -88,3 +88,24 @@ test("I426/T423: independent PRIMARY retention role catalog is scoped, no provid
  assert.doesNotMatch(retention,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
  assert.doesNotMatch(retention,/gh workflow run|gh api -X POST|npm run deploy|migrate deploy|schedule:|cron:|sweep\(/);
 });
+
+test("I427/T424: live primary inventory is distinct from catalog and uses only the restricted reader",()=>{
+ const full=f();
+ if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
+ const chunks=full.split("\n  protected-primary-retention-inventory-readonly:");
+ assert.equal(chunks.length,2);
+ const job=chunks[1];
+ assert.match(job,/inputs\.confirm == 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID'/);
+ assert.match(job,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
+ assert.match(job,/test "\$GITHUB_JOB" = 'protected-primary-retention-inventory-readonly'/);
+ assert.match(job,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
+ assert.match(job,/node scripts\/uv022-primary-retention-inventory\.mjs --once-readonly/);
+ assert.match(job,/UV022_PROTECTED_ROLE_PLAN_BASE64: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64 \}\}/);
+ assert.match(job,/P5_RETENTION_READER_DATABASE_URL: \$\{\{ secrets\.P5_RETENTION_READER_DATABASE_URL \}\}/);
+ assert.match(job,/npm ci --ignore-scripts/);
+ assert.match(job,/persist-credentials: false/);
+ assert.match(job,/NOT_PAID_GO/);
+ assert.doesNotMatch(job,/secrets\.P5_PRIMARY_FIDS_SWEEP_DATABASE_URL|secrets\.V39_P5_SOURCE_DATABASE_URL/);
+ assert.doesNotMatch(job,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
+ assert.doesNotMatch(job,/schedule:|cron:|gh workflow run|gh api -X POST|npm run deploy|migrate deploy|sweep\(/);
+});

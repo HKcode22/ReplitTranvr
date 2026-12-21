@@ -212,3 +212,73 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
           node scripts/uv022-operator-audit.mjs --verify-configured-catalog-scope lane:PRIMARY_RETENTION
           echo 'UV022_PRIMARY_RETENTION_ACTOR_CATALOG_READONLY_MATCH_NO_DELETION_NO_PAID'
+
+  protected-primary-retention-inventory-readonly:
+    # Observational current primary due/deadline status via the EXISTING
+    # restricted reader; not a sweep, GO token, replacement scheduler or
+    # approval of paid SOURCE. No writer credentials in any step.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify current exact branch, confirm and entirely disarmed inputs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_JOB" = 'protected-primary-retention-inventory-readonly'
+          test "$UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM" = 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID'
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = '0:0:0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_PRIMARY_RETENTION_READONLY_BRANCH_ADMITTED_NOT_PAID_GO'
+      - name: Install lock and test immutable retention observer without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-primary-retention-inventory.test.mjs
+      - name: Query current source expiry due/STOP inventory via existing restricted read-only actor
+        shell: bash
+        env:
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P5_RETENTION_READER_DATABASE_URL: ${{ secrets.P5_RETENTION_READER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "$UV022_PROTECTED_ROLE_PLAN_BASE64"
+          test -n "$UV022_PROTECTED_ROLE_PLAN_SHA256"
+          test -n "$P5_RETENTION_READER_DATABASE_URL"
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
+          node scripts/uv022-primary-retention-inventory.mjs --once-readonly
+          echo 'UV022_ACTUAL_PRIMARY_RETENTION_STATUS_OBSERVED_NOT_PAID_GO'
