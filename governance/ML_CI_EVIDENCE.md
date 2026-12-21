@@ -248,3 +248,25 @@ This exact-SHA history preserves failed tests and independently observed histori
 - [Actual CI 50701708759](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701708759) — **SUCCESS**, SHA `1c54959e0c21efa4d96c82733b2ccf281bd6c19e`, `pilot_faa_source_archive_denied_fixture_offline_success`: Pilot offline test/checkpoint passed after size guard expected refusal correction; this was not real FAA HTTP readback
 - [Actual CI 50701708775](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701708775) — **FAILURE**, SHA `1c54959e0c21efa4d96c82733b2ccf281bd6c19e`, `pilot_faa_source_archive_header_literal_prefetch_failure`: FAA original-source CI stopped before fetch because denied original header error message test expected reversed word order; actual strict refusal was correct
 - [Actual CI 50701834149](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701834149) — **SUCCESS**, SHA `7da6b6d35440b0d18e001146e71fca8d2627d86e`, `pilot_faa_real_original_source_full_offline_success`: Full pilot offline regression and canonical signed-free pilot governance passed at exact source audit head; no customer model promotion
+
+
+## Full 25,225-event actual FAA operational-source quality measured — CI success, December 20 PST
+
+[Source-backed archival QA CI #50702159138](https://github.com/HKcode22/ReplitTranvr/actions/runs/50702159138) **SUCCESS** at exact `abacf9d4fa16ba30fac69f9cec5a30277a4e78b4`, job 156453298616, [30-day full original SHA/quality artifact #17396871560](https://github.com/HKcode22/ReplitTranvr/actions/runs/50702159138/artifacts/17396871560). It downloaded **real archived FAA source originals again**, joined their UTC-claimed send signatures to actual teammate Parquets and read **all** 25,225 FAA event records and 59,555 plans, not a synthetic fixture.
+
+| Full genuine teammate FAA Parquet result | Measured count |
+| --- | ---: |
+| Ground delay programs (GDP) | **9,205** |
+| Ground stops (GS) | **9,089** |
+| Airport arrival delay advisories (ARR) | **4,610** |
+| Scheduling delay advisories (SCH) | **1,369** |
+| Diversion advisories (DIV) | **948** |
+| Airspace flow advisories (AFP) | **4** |
+| Total FAA event rows | **25,225** |
+| FAA operations plan-airport rows | **59,555** |
+| Events missing original start or end program bound | **1,418 / 25,225 = 5.62%** |
+| Repeated airport+advisory-family+kind+signature keys | **12** (investigate updates; not automatically erroneous duplicates) |
+
+The 1,418 missing original program bounds are **not proof of a zero-delay/no-constraint condition**. The existing teammate `build_extra_live.py` historically substitutes missing FAA program start with signed issue time and missing end with a **three-hour heuristic**. A derived program status based on those invented intervals must be flagged `UNKNOWN_BOUNDS` (or excluded in a matched ablation) before treating it as an original FAA-verified operational signal; this is an identified engineering decision, not a new live implementation or measured model uplift. Original FAA issue time is still not our real-time provider receiver/durable time.
+
+**New provenance subtlety:** Raw HTML SHA-256 for the **same three FAA advisory IDs and identical claimed send times** differed between original fetches [50701834066](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701834066) and [50702159138](https://github.com/HKcode22/ReplitTranvr/actions/runs/50702159138). This could be webpage layout/form metadata or actual content revision. The body was not independently semantically diffed, so do **not** assume raw HTML byte hash proves unchanged/changed aviation message contents. The authentic derived Parquet binary SHA-256 remained unchanged between runs; original semantic advisory body canonicalization and version drift must be checked in future. Never reclassify a historical FAA archive retrieval as contemporaneous pilot receipt based solely on a signature or changing webpage hash. The two other exact-head jobs [offline #50702159105](https://github.com/HKcode22/ReplitTranvr/actions/runs/50702159105) and [immutable ML evidence #50702159399](https://github.com/HKcode22/ReplitTranvr/actions/runs/50702159399) **also passed**. This is verified source-data quality work, **not** a new LightGBM fit, prospective flight-grade or permission to sell airline operational predictions.

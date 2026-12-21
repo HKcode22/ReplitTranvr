@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T00:37:19.290Z",
+  "verifiedThroughUtc": "2026-12-21T00:39:58.509Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -923,6 +923,36 @@
       "what": "Actual official FAA July 23 2026 original archive readback 3 advisories and SHA signatures: SAN GDP 22:02, AUS GDP 22:16, DCC operations plan 23:31; matched actual peer 25225 event and 59555 plan Parquet rows, artifact 17396179524. Historical receiver/cutoff and commercial rights remain unverified.",
       "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
       "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50702159138,
+      "stage": "actual_committed_mahid_faa_full_quality_missing_1418_bound_real_source_success",
+      "what": "Actual NOAA/FAA teammate source audit: real official FAA original dated advisory retrieval and SHA, 25225 actual committed FAA event Parquet rows, 59555 plan rows, GDP 9205, GS 9089, ARR 4610, missing start/end 1418 (5.62%), 12 repeated program keys; artifact 17396871560. Source-original issued clock NOT as-of receiver proof.",
+      "conclusion": "success",
+      "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
+      "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
+      "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50702159105,
+      "stage": "faa_derived_quality_full_pilot_offline_success",
+      "what": "Exact pilot Python/Node engineering/checkpoint/tiers offline validation passed on full original FAA Parquet data-quality and source provenance engineering; not a new LightGBM fitting or live receipt.",
+      "conclusion": "success",
+      "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
+      "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
+      "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50702159399,
+      "stage": "faa_derived_quality_immutable_ml_evidence_gh_online_success",
+      "what": "GitHub Actions immutable ML evidence verified all prior source/training run IDs, exact SHA and conclusion through GitHub API after new genuine FAA original/derived source runs were registered; no model promotion.",
+      "conclusion": "success",
+      "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
+      "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
+      "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
       "report": "governance/AVIATION_DATA_PROVENANCE.md"
     }
   ]
