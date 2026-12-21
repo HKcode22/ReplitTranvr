@@ -18,7 +18,7 @@ test("paid child pause preserves independent retention, never infers GO",()=>{
  assert(o.ownerReviewActions.includes("REVIEW_ACTUAL_PRIMARY_RETENTION_JOB_RECEIPTS_AND_DEADLINE_INCIDENT_WITHOUT_REPLAY"));
  assert.equal(o.inFlightOrUnknownOriginalsReconciled,false);
  assert.deepEqual(o.latestRelayRollingRoot,{id:11,status:"completed",conclusion:"failure",createdAt:"2026-12-20T10:30:00Z"});
- assert(o.ownerReviewActions.includes("OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER"));
+ assert(o.ownerReviewActions.includes("REUSE_EXISTING_SOURCE_ACTOR_OR_MINIMIZE_SOURCE_PLAN_ONLY_AT_PAID_STAGE_B"));
 });
 test("relay backstop success does not mask failed rolling root",()=>{
  const x=fixture();x.relayRuns.workflow_runs[1]={id:14,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"success",created_at:"2026-12-20T10:00:00Z"};
@@ -74,4 +74,18 @@ test("malformed input or CI cannot become green",()=>{
  assert.throws(()=>summarizeCutoverSnapshot(null),/CUTOVER_INPUT_INVALID/);
  const x=fixture();x.offlineRuns={workflow_runs:"not array"};
  assert.equal(summarizeCutoverSnapshot(x).currentHeadOfflineCiGreen,false);
+});
+
+test("S052/I437/T434: owner-selected clean release never demands main merge or new role-plan ceremony just for read-only checks",()=>{
+ const o=summarizeCutoverSnapshot(fixture());
+ assert.equal(o.uv022ReleaseSource,"phase6b/uv022-clean-restart");
+ assert.equal(o.mainMergeRequired,false);
+ assert(o.ownerReviewActions.includes("REVIEW_CLEAN_BRANCH_ONLY_PROTECTED_SOURCE_PRE_POST_ADOPTION_AND_ROLLBACK_NO_MAIN_MERGE"));
+ assert(!o.ownerReviewActions.some(x=>x.includes("MAIN_INTEGRATION")||x.includes("OBTAIN_EXISTING_REVIEWED_EXACT_CODE_ROLE_PLAN_FROM_OWNER")));
+ assert(o.ownerReviewActions.includes("REUSE_EXISTING_SOURCE_ACTOR_OR_MINIMIZE_SOURCE_PLAN_ONLY_AT_PAID_STAGE_B"));
+ const configured=summarizeCutoverSnapshot(fixture(),{
+  UV022_PROTECTED_ROLE_PLAN_BASE64:"REDACTED",UV022_PROTECTED_ROLE_PLAN_SHA256:"configured"});
+ assert(configured.ownerReviewActions.includes("VERIFY_EXISTING_PAID_SOURCE_ACTOR_AT_ACTUAL_PROTECTED_ADMISSION"));
+ assert.equal(configured.protectedRoleCatalogVerified,false);
+ assert.equal(configured.productionCommissioned,false);
 });
