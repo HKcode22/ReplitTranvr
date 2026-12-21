@@ -328,7 +328,7 @@
     },
     {
       "path": "TIERS/RECOVERY_REGISTER.md",
-      "blobSha1": "4c463ad99274d1e4392f6fcfc592f391c1b8dc47",
+      "blobSha1": "1f906ce29e0b2630d176ed07c2f93780fc643482",
       "source": "data-collection/phase6/RECOVERY_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -337,7 +337,7 @@
     },
     {
       "path": "TIERS/REPAIR_RELEASE_REGISTER.md",
-      "blobSha1": "20fba22993fc3f635ae7aba8ebfb91529a41167a",
+      "blobSha1": "1c022dffb217d5f7a5dfe254c0c5d4c13cff2329",
       "source": "data-collection/phase6b/REPAIR_RELEASE_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
@@ -346,7 +346,7 @@
     },
     {
       "path": "TIERS/SIMPLIFICATION_REGISTER.md",
-      "blobSha1": "0058f90921209dc5e4cc66d28a56e89f9d5783b2",
+      "blobSha1": "323a6e0f83d6412bf9368874469cbe989a056f8b",
       "source": "data-collection/phase5b/SIMPLIFICATION_REGISTER.md",
       "role": "REGISTER_OR_GUIDE",
       "canonicalRegister": true,
