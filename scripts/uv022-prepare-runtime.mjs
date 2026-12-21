@@ -11,7 +11,7 @@ import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/
 const need=(ok,s)=>{if(!ok)throw Error("UV022_PREPARE_RUNTIME_"+s)};
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
-export function protectedLaterEnrollmentHostApproved(e){
+export function protectedMainLaterEnrollmentHostApproved(e){
  return !!e&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_REF==="refs/heads/main"&&
   e.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase6-private-later-enrollment.yml@refs/heads/main"&&e.GITHUB_JOB==="enroll-current-signed-day"&&
   e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&/^[a-f0-9]{40}$/.test(e.GITHUB_SHA??"")&&
@@ -22,6 +22,36 @@ export function protectedLaterEnrollmentHostApproved(e){
   e.ADB_AUTO_COLLECT==="0"&&e.P5_CD_GH_PRE_STOP==="0"&&e.P5_CD_GH_PREPARE_ARMED==="1"&&e.P5_CD_GH_PRE_ARMED==="1"&&
   !["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY","RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET","V39_P5_SOURCE_DATABASE_URL","P5_V39_PRE_DATABASE_URL","P5_V39_T24_WITNESS_DATABASE_URL","P6_PRIVATE_PUBLISHER_DATABASE_URL","P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL"].some(k=>e[k]);
 }
+// The branch's existing default-registered workflow may run the original
+// nonpaid PREPARE logic under its own scoped protected child. No schedule,
+// main ref spoof, provider key, arbitrary day selection or second approval.
+export function protectedBranchLaterEnrollmentHostApproved(e){
+ return !!e&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
+  e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
+  e.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart"&&
+  e.GITHUB_JOB==="protected-branch-current-pre-enrollment"&&
+  e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
+  /^[a-f0-9]{40}$/.test(e.GITHUB_SHA??"")&&
+  e.UV022_BRANCH_PREPARE_CONFIRM==="UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER"&&
+  e.P6_PRIVATE_LATER_ENROLL_ENTRYPOINT==="1"&&e.P6_PRIVATE_LATER_ENROLL_ENABLED==="1"&&
+  e.P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM==="ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER"&&
+  e.P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED==="1"&&
+  e.P5_CD_GH_PREPARE_ARMED==="1"&&e.P5_CD_GH_PRE_ARMED==="1"&&
+  e.P5_CD_GH_PRE_STOP==="0"&&e.V39_PHASE5_FREEZE_SIGNED==="1"&&
+  e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&
+  e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1"&&
+  e.P5_CD_GH_PRE_APPROVED_CODE_SHA===e.GITHUB_SHA&&
+  e.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&e.ADB_AUTO_COLLECT==="0"&&
+  !e.P6_PRIVATE_LATER_RUN_DAYS&&!e.P6_PRIVATE_T24_RUN_DAYS&&
+  !["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY",
+    "RAPIDAPI_KEY","AERODATABOX_WEBHOOK_SECRET","V39_P5_SOURCE_DATABASE_URL",
+    "P5_V39_PRE_DATABASE_URL","P5_V39_T24_WITNESS_DATABASE_URL",
+    "P6_PRIVATE_PUBLISHER_DATABASE_URL","P5_V39_OTHER_REST_REVIEW_DATABASE_URL",
+    "P5_V39_OTHER_REST_RESERVE_DATABASE_URL","GH_TOKEN","GITHUB_TOKEN"].some(k=>e[k]);
+}
+export const protectedLaterEnrollmentHostApproved=e=>
+ protectedMainLaterEnrollmentHostApproved(e)||protectedBranchLaterEnrollmentHostApproved(e);
 export function loadUv022EnrollmentCalendar(env,read=readFileSync){
  const wire=env.P6_NONPAID_DAILY_POLICY_BASE64;
  need(typeof wire==="string"&&wire.length<=46668&&/^[A-Za-z0-9+/]+={0,2}$/.test(wire)&&sha(env.P6_NONPAID_DAILY_POLICY_SHA256),"CALENDAR_PIN");
