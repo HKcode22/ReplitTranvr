@@ -90,3 +90,17 @@ test("actual recorded UV020 main deployment exact-SHA period is not older-versio
  assert.equal(c.versionsObserved.length,2);
  assert.equal(c.exactUv020WorkflowPeriod.evidenceLimit.includes("NOT_VERIFIED_DATABASE_EXECUTION"),true);
 });
+
+test("Dec18 real SOURCE reservation hard-due guard is actionable F015 evidence, not successful HTTP or replay license",()=>{
+ const run={id:50269890762,kind:"SOURCE",sha,conclusion:"failure"};
+ const steps=[{id:155049274163,status:"completed",name:"exact-private-source-existing-one-get-child",conclusion:"failure"}];
+ const log="2026-12-18T11:15:00.9082844Z P6_SOURCE_DIAG SOURCE_DB_RESERVATION_PRIMARY_FIDS_HARD_DUE_OR_INVALID\n"+
+  "2026-12-18T11:15:00.9086175Z P6_SOURCE_DIAG INNER_FAILED\n"+
+  "2026-12-18T11:15:00.9528895Z HOLD_P6_REAL_PRIVATE_SOURCE_CHILD_NO_RETRY_NO_GO_REDACTED";
+ const observed=inspectKnownLog(run,steps,()=>log);
+ assert.equal(observed.length,1);
+ assert.equal(observed[0].primaryHardDueOrInvalidReservationHoldObserved,true);
+ assert.equal(observed[0].diagnosticCause,"SOURCE_RESERVATION_REFUSED_PRIMARY_FIDS_HARD_DUE_OR_INVALID");
+ assert.equal(observed[0].remediationLead,"F015/W067/H067_RETENTION_PREFLIGHT_NOT_SOURCE_REPLAY");
+ assert.equal(observed[0].evidenceClass,"SOURCE_LOG_DIAGNOSTIC_UNVERIFIED_NO_REPLAY");
+});
