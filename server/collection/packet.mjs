@@ -3,6 +3,7 @@
 // authoritative for source custody. This module never writes or grants
 // rights. Only the independently reviewed derived representation leaves it.
 import {createHash,randomUUID} from "node:crypto";
+import {restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {FEATURE_NAMES,PRE_FEATURE_SOURCES,PRE_SOURCE_SLOT_COUNTS,validSelectedPreValue,selectedPreFeatureDigest} from "./pre.mjs";
 const fail=s=>{throw Error("UV022_PACKET_B_"+s)};
 const need=(v,s)=>{if(!v)fail(s)};
@@ -265,7 +266,7 @@ function validateRetainedRow(policy,ref,v){
 async function retainedFragmentClock(c,expectedLogin,expiry){
   const a=one(await c.query("SELECT current_database() AS db,current_user AS actor,session_user AS login,current_setting('transaction_read_only') AS ro,current_setting('server_version_num')::int AS ver,pg_is_in_recovery() AS replica,clock_timestamp() AS at,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,r.rolinherit,has_table_privilege(current_user,'phase7_private.pre_fragment_v39','SELECT') AS can_read,has_any_column_privilege(current_user,'phase7_private.pre_fragment_v39','INSERT,UPDATE') OR has_table_privilege(current_user,'phase7_private.pre_fragment_v39','DELETE,TRUNCATE') AS can_mutate FROM pg_roles r WHERE r.rolname=session_user"));
   const at=dbClock(a.at);
-  need(a.db==="neondb"&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
+  need(restrictedSessionDatabaseMatches(c,a.db)&&a.actor==="phase7_pre_reader_prod20261120"&&a.login===expectedLogin&&a.ro==="on"&&a.ver>=160000&&a.ver<170000&&a.can_read===true&&[a.replica,a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolreplication,a.rolinherit,a.can_mutate].every(v=>v===false)&&at<expiry,"RETAINED_FRAGMENT_ACTOR_OR_EXPIRY");
  return at;
 }
 // One bounded read of exact opaque references, no source-link read or
@@ -672,7 +673,7 @@ const bundleRoles={writer:"phase7_bundle_writer_prod20261120",reader:"phase7_bun
 async function bundleActor(c,readOnly,expiry){
  const row=one(await c.query("SELECT clock_timestamp() AS at,current_user actor,session_user login,current_setting('transaction_read_only') ro,current_database() db,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolreplication,EXISTS(SELECT 1 FROM pg_auth_members m WHERE m.member=r.oid) AS member,has_schema_privilege(current_user,'phase7_private','USAGE') AS can_use,has_schema_privilege(current_user,'phase7_private','CREATE') AS can_create,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','SELECT') AS can_read,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','INSERT') AS can_write,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','SELECT') AS can_read_any,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','INSERT') AS can_write_any,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','UPDATE') AS can_update,has_any_column_privilege(current_user,'phase7_private.derived_release_bundle_v39','REFERENCES') AS can_reference,has_table_privilege(current_user,'phase7_private.derived_release_bundle_v39','DELETE,TRUNCATE,TRIGGER') AS can_mutate FROM pg_catalog.pg_roles r WHERE r.rolname=current_user"));
  const expected=readOnly?bundleRoles.reader:bundleRoles.writer,at=dbClock(row.at);
- need(row.actor===expected&&row.login===expected&&row.db==="neondb"&&row.ro===(readOnly?"on":"off")&&row.can_use===true&&["replica","rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_create","can_update","can_reference","can_mutate"].every(k=>row[k]===false)&&row.can_read===readOnly&&row.can_read_any===readOnly&&row.can_write===!readOnly&&row.can_write_any===!readOnly&&at<expiry,"BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY");
+ need(row.actor===expected&&row.login===expected&&restrictedSessionDatabaseMatches(c,row.db)&&row.ro===(readOnly?"on":"off")&&row.can_use===true&&["replica","rolsuper","rolcreaterole","rolcreatedb","rolbypassrls","rolreplication","member","can_create","can_update","can_reference","can_mutate"].every(k=>row[k]===false)&&row.can_read===readOnly&&row.can_read_any===readOnly&&row.can_write===!readOnly&&row.can_write_any===!readOnly&&at<expiry,"BUNDLE_RESTRICTED_ACTOR_OR_EXPIRY");
  return at;
 }
 async function readExactBundle(pool,v,allowAbsent,notBefore=-Infinity){
