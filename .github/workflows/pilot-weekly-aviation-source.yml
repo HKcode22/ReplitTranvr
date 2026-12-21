@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/pilot-weekly-aviation-source.yml'
       - 'scripts/pilot_weekly_bts_schedule_cohort.py'
+      - 'scripts/pilot_weekly_bts_label_join.py'
+      - 'scripts/test_pilot_weekly_bts_label_join.py'
       - 'scripts/test_pilot_weekly_bts_schedule_cohort.py'
       - 'scripts/probe_iem_taf_week.py'
       - 'scripts/pilot_weekly_aviation_source_census.py'
@@ -36,9 +38,11 @@ jobs:
         run: |
           python -m py_compile \
             scripts/pilot_weekly_bts_schedule_cohort.py \
+            scripts/pilot_weekly_bts_label_join.py \
             scripts/probe_iem_taf_week.py \
             scripts/pilot_weekly_aviation_source_census.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_schedule_cohort.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_label_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_iem_taf_asof_candidates.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_aviation_source_census.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_feature_coverage_card.py -v
@@ -67,6 +71,17 @@ jobs:
             --taf seven/taf/source.csv \
             --private-feature-out seven/four-horizon-source-features-private.jsonl \
             --out aggregate/seven-day-multisource-feature-census.json
+      - name: Private labeled original BTS outcomes aligned to original four-horizon source vectors
+        run: |
+          python scripts/pilot_weekly_bts_label_join.py \
+            --bts pilot-data/bts_2026_04.csv \
+            --download-manifest pilot-data/download-manifest.json \
+            --private-schedules seven/schedules-private.jsonl \
+            --schedule-manifest aggregate/complete-original-source-seven-day-cohort.json \
+            --private-features seven/four-horizon-source-features-private.jsonl \
+            --feature-manifest aggregate/seven-day-multisource-feature-census.json \
+            --private-out seven/label-aligned-source-features-private.jsonl \
+            --aggregate-out aggregate/private-bts-outcome-join-summary.json
       - name: Produce readable original FAA and archived TAF feature completeness card (aggregate only)
         run: |
           python scripts/pilot_source_feature_coverage_card.py \
@@ -118,6 +133,16 @@ jobs:
                 x is None or isinstance(x,(int,float)) for x in obj['features'].values())
               per_horizon[obj['horizonMinutes']]+=1
           assert per_horizon=={1440:14764,360:14764,120:14764,90:14764}
+          lab=json.load(open('aggregate/private-bts-outcome-join-summary.json'))
+          assert lab['distinctBtsSelectedFlightReportRows']==14764
+          assert lab['privateFourHorizonRows']==59056
+          assert lab['horizonCopiesNotIndependentFlights'] and lab['privateLabeledRowsNotUploaded']
+          assert all(sum(c.values())==14764 for c in lab['targetClassCounts'].values())
+          assert not lab['trainedModel'] and not lab['customerReady']
+          private_join=Path('seven/label-aligned-source-features-private.jsonl')
+          assert private_join.is_file() and hashlib.sha256(private_join.read_bytes()).hexdigest()==lab['privateJoinedVectorSha256']
+          assert len(private_join.read_text().splitlines())==59056
+          print('PILOT_ORIGINAL_BTS_59056_PRIVATE_LABELED_SOURCE_FEATURES_VERIFIED')
           print('PILOT_59056_PRIVATE_ORIGINAL_AIR_SOURCE_VECTORS_VERIFIED_NEVER_UPLOADED')
           assert not a['realReceiverDurableOrCommercialSourceRightsVerified']
           assert not a['trainingPerformed'] and not a['modelComparedOrLiftMeasured'] and not a['customerReady']

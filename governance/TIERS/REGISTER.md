@@ -312,6 +312,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I144 | IN_PROGRESS | Inspectable, source-free advisor ACT/WATCH/UNSCORED policy audit for three separately defined outcomes and per-horizon known/unknown confusion tradeoffs; missing/NaN trained score cannot silently label NORMAL. Synthetic regression provided; exact new-head CI pending. Hand-chosen thresholds not tuned/promoted and real validation outcomes not provided. Pilot-only [5B](../5B.md). | F003 F010 T139 C007 |
 
+| I145 | IN_PROGRESS | Privately align three nullable original later BTS targets (cancel, material60, DOT) to all seven-day outcome-blind original FAA/IEM source vectors and safe static schedule fields by unchanged same-official-month SHA and exact row order. Whole-source 14,764 x4 true execution CI pending; no postflight predictor/customer feed. | F003 F007 T140 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -540,6 +542,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T138 | VERIFIED | Original complete seven-day 59,056 local-only horizon source vector execution and original source/26-feature aggregate privacy assertions PASSED on exact SHA 1d7e0067 GitHub CI [50761869787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761869787), job 156642991951, together with offline CI 50761869714. Does NOT prove independent flight count, trained model, genuine before-cutoff received sources or customer readiness. | I143 F007 |
 
 | T139 | IN_PROGRESS | Pure offline advisor policy diagnostic synthetic tests: fixed hand-selected thresholds, 2/6/24 horizon grouping, unknown outcomes, no double-counted flight IDs, score-invalid UNSCORED, aggregate-only counts and no commercial promotion. Exact new-head CI pending; independent real labeled TravelPlex cohort not established. | I144 F003 |
+
+| T140 | IN_PROGRESS | Synthetic original BTS whole-month 10k+ source and 105 flight rows x4 horizon negative/positive data tests: source SHA, no outcome selection, cancellation/material/DOT nullable truth, no tail, no missing horizon, aggregate-only publication. Real full-source exact-head CI pending. | I145 F007 |
 
 ## Tier C
 

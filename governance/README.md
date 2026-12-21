@@ -114,3 +114,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## Pilot 5B — current advisor policy evidence
 
 [Plain-language advisor risk thresholds and their offline evaluation](../docs/PILOT_ADVISOR_THRESHOLD_AUDIT.md) distinguishes learned LightGBM probabilities from hand-picked ACT/WATCH bands. Current values remain unvalidated for TravelPlex; offline validation script and aggregate-only tests do **not** activate paid data, customer booking or email. [Full original seven-day source run #50761869787](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761869787) **PASSED**, confirming 14,764 original research flight rows ×4=59,056 local-only 26-column source-feature vectors, **not labeled model training or accurate live prediction**.
+
+
+**Engineering step toward actual matched labeled aviation data:** [private original BTS cancellation/material/DOT outcome-to-FAA/IEM four-horizon alignment](../scripts/pilot_weekly_bts_label_join.py) in the existing entire-April-source workflow. New exact source CI pending. It does not change the original outcome-blind source report or train a new LightGBM model; only aggregate label counts are publishable.
