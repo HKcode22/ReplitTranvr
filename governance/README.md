@@ -176,3 +176,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Measured source outcome shift across validation months:** [actual per-month 34-month BTS event-rate evidence](../docs/PILOT_REAL_34MONTH_TARGET_DRIFT.md) on genuine 139,710 validation records: Jan26 4.659% cancellation, May26 .886%, 5.26× change, not verified per-month model AUC. Official BTS newest flight-level source still Oct26 (released Dec15). Supports testing real season/FAA/weather feature improvements, not a claim we can access newer November outcomes.
+
+
+**Current evidence owner snapshot:** [team-by-team open PRs, exact completed CI and three genuine original-data/source-feature model jobs currently running](../docs/PILOT_TEAM_PROGRESS_README.md). Read [timestamped checkpoints latest first](../checkpoints/README.md); each commit binds source parent SHA, authoring UTC/Pacific and CI evidence, so finished research is never confused with running tests.
