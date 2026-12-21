@@ -6,6 +6,17 @@ const need=(v,c)=>{if(!v)throw Error("UV022_ROLE_"+c)};
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const roleName=x=>typeof x==="string"&&/^[a-z][a-z0-9_]{5,62}$/.test(x);
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+// Reuse the exact host+database already bound and checked by the
+// restricted PG16 pool. The SQL actor must report the SAME database as
+// the authenticated connection; no hardcoded vendor/database name.
+// Legacy no-connectionParameters synthetic clients remain limited to the
+// original 'neondb' fixture and cannot authorize an arbitrary database.
+export function restrictedSessionDatabaseMatches(client,observed){
+ if(typeof observed!=="string"||
+  !/^[a-z_][a-z0-9_-]{0,62}$/i.test(observed))return false;
+ const endpoint=client?.connectionParameters?.database;
+ return typeof endpoint==="string"?endpoint===observed:observed==="neondb";
+}
 export const isVerifiedNeonDirectHost=host=>typeof host==="string"&&
  /^ep-[a-z0-9-]+(?:\.[a-z0-9-]+){2,}\.neon\.tech$/.test(host.toLowerCase())&&
  !/(?:^|[.-])pooler(?:[.-]|$)/.test(host.toLowerCase());
