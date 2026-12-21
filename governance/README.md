@@ -1,5 +1,8 @@
 ## PILOT PROGRESS — START HERE
 
+**Start with the binding [Scientific Data & ML Standard](SCIENTIFIC_DATA_AND_ML_STANDARD.md)** for as-of timing, source/label data leakage, train/calibration/test, calibrated metrics, rights, reproducibility and release. The [beginner training/data handbook](../docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md) shows exact known vs unknown original train rows, train months, 2024 small fast LightGBM fit vs original peer v2, file storage paths, model feature examples and CI. This is one team; no deleted external datasets should be inferred from GitHub absence.
+
+
 [**Verified one-team original FAA+IEM TAF+BTS same-flight multi-source feature coverage**](AVIATION_DATA_PROVENANCE.md): [real source CI 50703876414](https://github.com/HKcode22/ReplitTranvr/actions/runs/50703876414) PASS on 853 official final-schedule proxies across 2/6/24h/90min; actual FAA complement and unknown intervals quantified, **not historical receiver/customer accuracy**. [Owner original source-workspace read-only guide](../docs/OWNER_PEER_WORKSPACE_RECOVERY.md) checks whether local source/fit logs still exist, no deletion claim.
 
 

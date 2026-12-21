@@ -1,0 +1,115 @@
+# Travnr ML explained: data, training sizes, feature examples, timing and where files live
+
+**Beginner-friendly one-team reference · December 20, 2026.** Start here before reading Python/JavaScript. This is evidence about **the code we actually have**, not a claim that any missing 2026 training records have been recovered. Governing science: [SCIENTIFIC_DATA_AND_ML_STANDARD](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md). Technical source details: [AVIATION_DATA_PROVENANCE](../governance/AVIATION_DATA_PROVENANCE.md). Team code/proof map: [LightGBM training evidence](LIGHTGBM_TRAINING_PROOF_AND_TEAM_DIRECTIONS.md).
+
+## 1. Five simple definitions
+
+**Row**: one flight example, with its time/airline/origin/destination and usable facts. **Feature**: an input column the model may learn from, e.g., an FAA ground stop or predicted wind. **Label**: what really happened afterward, e.g., cancelled or delayed by ≥60 minutes. **Training**: the algorithm learns patterns from known features and labels. **Validation/calibration**: later observations are used to choose model settings and to align scores like 0.7 with observed frequencies. **Test/holdout**: a still-later population not used for fitting/tuning; measuring results repeatedly on the same test invalidates the claim it is untouched.
+
+A 0.8 score means an estimated **80% probability**, not 80% of all flights classified correctly. AUC measures how well risky flights rank above safe flights; average precision and top-decile precision are different. A tree booster such as LightGBM learns many decision rules efficiently using numerical tables, not hours of neural-network GPU training. A small 29,000-row dataset may fit in under a second **for the fitting step alone**. See [LightGBM official training API](https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.train.html).
+
+## 2. One team — three different studies that MUST NOT be mixed up
+
+| Study | Train / calibration / validation | True **observed** size and what is missing | What was demonstrated |
+| --- | --- | --- | --- |
+| **Original combined team LightGBM v2** (Mahid/Claude merged PR [#1098](https://github.com/HKcode22/ReplitTranvr/pull/1098)) | [Queue code](../research/model-showdown/scripts/round2/queue_prod_v2.sh): **train Oct 2025–Aug 2026 (11 calendar months); calibrate Sep 2026; generate Oct 2026 predictions with outcomes hidden**. Three targets × 2h,6h,24h = **nine LightGBM heads**, configured **800 trees/head**. | `--max-fit-rows 3000000` is a **cap applied separately to each target's fit**, not proof that 3,000,000 flights were actually fitted per head, and NOT a total dataset count. **Actual per-head training rows, original September calibration rows, October blind prediction rows and original run seconds are not recorded in GitHub.** | Nine compressed trained weights/meta/parity fixtures exist. [Weights + parity CI #50698967012](https://github.com/HKcode22/ReplitTranvr/actions/runs/50698967012) passed; **it didn't retrain those originals**. |
+| **Separate public BTS static pilot comparison**, Oct 2025–Oct 2026 | [Actual saved source/model manifest](../research/model-showdown/results/head-to-head-oct2026/hamza_retrain_manifest.json): Oct 2025–Aug 2026 **253,334 training rows**; Sep 2026 **22,338 validation rows**; Oct 2026 **24,328 sealed test rows**; **300,000 sampled records total** from an originally parsed **7,680,733 historical BTS rows**. | These **are measured for this particular static public BTS model**, not the original multi-source nine-head v2. Static pilot label here is cancellation OR departure delay ≥15 minutes. Validation/test label access and the exact separate head matter. | Real source/model manifest retained. This is NOT the original team's FAA+NWS+aircraft LightGBM training population. |
+| **Actually executed CPU LightGBM/CatBoost/XGBoost benchmark**, different original BTS **2024** sample | [CI #50698966940](https://github.com/HKcode22/ReplitTranvr/actions/runs/50698966940): Jan fit, Feb probability calibration, Mar development evaluation; April label period held out from that specific study. Cancellation fit **29,428 rows**; material60 fit **29,427 rows**. | Actual isolated LightGBM `clf.fit` elapsed **0.194719928 sec cancellation**, **0.197912512 sec material60**; whole Python post-cleaning comparison/evaluation (incl. other algorithms) **14.48953919 sec**. Package installation, downloading monthly BTS ZIPs and feature preparation are not part of the ~0.2-second fit timing. | [True weights/timing artifact #17395113471](https://github.com/HKcode22/ReplitTranvr/actions/runs/50698966940/artifacts/17395113471). **This is a small, fast, separately trained 2024 experiment, not the original team's full 2026 v2 fit**. |
+
+**Why it feels inconsistent:** The previous 0.2-second number was from the **29k-row 2024 side experiment**, whereas the original team's **3m cap × nine 800-tree models** describes a much larger training recipe whose wall-clock was **not saved to this repository**. The largest possible model size, elapsed time, or hardware cannot be inferred from the frozen weight file. **There is no evidence in Git that the original 2026 models trained in 0.2 seconds.**
+
+## 3. What counts as train, calibration, and blind evaluation?
+
+```text
+REAL ORIGINAL COMBINED V2, FROM queue_prod_v2.sh
+Oct 2025 ----- Aug 2026 | Sep 2026          | Oct 2026
+      TRAIN (11 months) | CALIBRATE (1 mo.) | BLIND PREDICTIONS (1 mo.)
+      LightGBM trees    | isotonic mapping  | saved prediction Parquet
+      cap 3m / head     | row count unknown | row count/outcome grade unknown in Git
+
+SEPARATE STATIC BTS PILOT (actual saved manifest, different dataset/model)
+Oct 2025 ----- Aug 2026 | Sep 2026 | Oct 2026
+      253,334 train     | 22,338   | 24,328 sealed test
+
+SEPARATE 2024 FASTER EXPERIMENT (actual CI, different dates/model)
+Jan fit (~29k/head) | Feb calibrate | March development grade | April protected
+```
+
+The team's published **April and June 2026 DOT grades** used **separate rolling-origin experiments**, not the October 2026 blind predictions of the final trained v2. April 2026 DOT historical grade contains **597,919 flights** at T−2 on the full cohort and June similarly >600k; these numbers are **scored flight populations, not training or calibration counts**. April/June outcomes had been seen elsewhere in pilot research, so they are not pristine project-wide untouched tests. Their DOT label (arrival ≥15m OR cancellation OR diversion) is not the primary cancellation/material60 customer target. [Actual historical grade JSON](../research/model-showdown/round2/results/sealed-apr-jun-2026/grade.json).
+
+## 4. What happened to the original downloads and 2026 fitting data?
+
+Original scripts actually run from **`/home/user/work`**, an external working directory named in [queue_prod_v2.sh](../research/model-showdown/scripts/round2/queue_prod_v2.sh). The original machine type/owner is not proven from the scripts alone.
+
+| Original relative working path | What it held | Status today |
+| --- | --- | --- |
+| `data/bts_early/*.zip` and `data/csv/bts_*.csv` | BTS raw flight ZIP/CSV | Original external files **not included** in complete Git checkout |
+| `data/raw_all.parquet` | Parsed BTS history/cancel/delay cache | External original, Git presence not established |
+| `data/faa_adv/YYYY-MM-DD.jsonl` | Scraped FAA advisory originals | External archive, not all Git-tracked |
+| `data/faa_events.parquet`, `data/faa_plans.parquet` | Parsed original FAA operational messages | **Real copies of derived Parquets ARE in Git** under [round2/data](../research/model-showdown/round2/data/) |
+| `data/nws/<airport>.json`, `data/faa/tails.parquet` | NWS/SPC historical warnings, aircraft registry | Original external working inputs, not fully Git-tracked |
+| `feat/wx*.parquet`, `feat/zx_hist_*.parquet`, `feat/zx_live_*.parquet` | Intermediate merged features for each 2h/6h/24h | Not included as complete input matrices in Git |
+| `out/prod_v2/c2/`, `out/prod_v2/c6/`, `out/prod_v2/c24/` | `model_*.txt`, `meta_*.json`, `pred_*.parquet`, **`result.json` with original wall `seconds`** | The saved [nine compact serialized weights](../models/combined/v2/) were committed, but the original `result.json` clocks, full prediction Parquets and source population audits are not all present |
+
+**Did Claude delete it?** Unknown. Neither the hardcoded working path nor absence from GitHub proves deletion. It may still exist on the original machine, or may have been ephemeral. [Safe owner/teammate read-only inspection steps](OWNER_PEER_WORKSPACE_RECOVERY.md) check files and fit seconds without printing raw data or private customer information. Do **not** create a new Neon/database to look for these: original files were local Parquets, not necessarily Replit PostgreSQL tables.
+
+## 5. What do feature-engineered records ACTUALLY look like?
+
+These are **illustrative, explicitly fictional examples of the real implemented column schemas**, not real customer data and not rows extracted from the original uncommitted 3m training matrix.
+
+**Original team v2 `input.extra` feature example at T−2:**
+
+```json
+{
+  "z_o_gs": 1,
+  "z_o_gdp_avg": 45,
+  "z_d_spc": 3,
+  "z_o_nws_wind": 2,
+  "z_tail30_rate": 0.31,
+  "z_prev_last_arrdelay": 28,
+  "z_seats": 170,
+  "z_pad": -8
+}
+```
+
+An FAA ground stop, average GDP delay of 45 minutes, an issued convective-weather category, warning severity, historical tail disruption rate and preceding-aircraft arrival are examples of *different source types* the original algorithm combined. Their **actual historical timestamp qualification remains disputed**; these numbers are **not proof the airline or original receiver knew them at T−2**. [Original feature definitions](../research/model-showdown/round2/V2_INPUTS.md), [actual original builders](../research/model-showdown/scripts/round2/build_extra_live.py) and [aircraft builder](../research/model-showdown/scripts/round2/build_extra_hist.py).
+
+**New shared team source-only FAA + TAF 853-flight research example (fictional values):**
+
+```json
+{
+  "faa_gs_signed_active_proxy": 1,
+  "faa_gs_bounds_unknown": 0,
+  "faa_gdp_signed_active_proxy": null,
+  "faa_gdp_bounds_unknown": 1,
+  "faa_plan_named_origin_proxy": 1,
+  "taf_wind_knots": 21,
+  "taf_gust_knots": 37,
+  "taf_visibility_miles_lower_bound": 4,
+  "taf_ceiling_ft_proxy": 600
+}
+```
+
+The new `null` is **important**: it means this feature couldn't be confirmed, **not that there was no delay or no FAA restriction**. Actual source code is [multi-source matrix materializer](../scripts/materialize_pilot_multisource_proxy_features.py) and [feature mapping regression tests](../scripts/test_materialize_pilot_multisource_proxy_features.py). The job **really generated 3,412 numerical research feature rows** from 853 official BTS sampled final schedules × four cutoffs, with real FAA archived programs and issued IEM TAF. Individual source rows were **job-local and not uploaded**; [actual CI #50704504413 and aggregate row-count, original SHA and missingness artifact](https://github.com/HKcode22/ReplitTranvr/actions/runs/50704504413), [artifact #17398175430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50704504413/artifacts/17398175430). It does not mean a new LightGBM was fitted or that customer data is available.
+
+[**Actual full nine-head saved LightGBM feature-schema audit**](../scripts/audit-pilot-original-training-lineage.mjs) now reads **the real `*.meta.json.gz` model files** and produces per-model number of columns, examples by FAA/NWS/TAF/METAR/aircraft/static historical provenance, train/calibration months, and null/unknown original training row counts. Its independent [GitHub Actions workflow](../.github/workflows/pilot-combined-lightgbm-evidence.yml) publishes this aggregate JSON, **never source flight rows**. Before actual CI verification, do not claim any particular original model has a specific feature count.
+
+## 6. How could training data give the model an unfair advantage?
+
+Suppose an airline flight departed at 3:00 PM. You want a real prediction at **1:00 PM**. Using its **actual 3:30 PM departure delay** or a final monthly BTS aircraft assignment as an input is cheating, even if the historical table contains that value later.
+
+Another common case: the FAA warning says **issued 10:00 AM**, but your system only downloaded it at **2:00 PM**. It was **not available to your 1:00 PM model**, regardless of its source issue timestamp. The same caution applies to NWS VTEC event-start versus actual issued/received time.
+
+A subtler case: when creating a “past 30 days carrier cancellation rate,” the monthly BTS source file with those cancellation outcomes may not have been published until weeks afterward. A one- or two-day lag by flight date is **not automatically enough** to prove a label was available.
+
+The original team's trainer uses shuffled K-fold **training-only** target encodings. This avoids using *a row's own* label, but an older training row can still be encoded with **later training-month labels**. We preserve the original research and make this risk explicit rather than incorrectly calling it chronological. A new [publication-time-safe reference encoder](../scripts/pilot_causal_target_encoding.py) and [negative tests](../scripts/test_pilot_causal_target_encoding.py) refuse future labels and unverified publication clocks; it is a **future challenger building block**, not evidence of model improvement yet.
+
+## 7. The shortest sequence that can actually improve customer predictions
+
+1. **Preserve the original data and prove counts:** run the safe original-workspace audit on the actual teammate research machine. Recover only permitted source manifests, train/calibration/Oct prediction counts, the source identity/row SHA and `result.json.seconds`, never raw private provider/customer data in Git.
+2. **Build trustworthy features** on a properly documented population: same originally issued airline flight-schedule version, FAA source admitted only with original signature+received+durable, issued/valid TAF/NWS, actual independently assigned tail or explicit UNKNOWN, no final BTS outcomes as predictors, no invented FAA program ends. Check source missingness and matching by flight and horizon.
+3. **Train a new candidate with real frozen labels** on chronological groups. Keep old v2 as the comparison baseline; use static-only, static+weather/FAA, +genuine aircraft variants with explicit missingness and fair source-eligible denominators.
+4. **Calibrate and evaluate** cancellation and material60 separately using Brier, average precision, AUC, top-decile review precision **and recall**, coverage, confidence intervals and actual advisor action cost. Never call model parity or source-only CI a performance gain.
+5. **Hold the customer release** until authorized rights/consent, genuine prospective prediction-time evidence and independent shadow-trial benefit. The user-facing anonymous pilot remains synthetic/historical research.
+
+We should not prematurely download another tens of millions of BTS records, launch UV022 paid collection for the pilot, or spend on GPUs before repairing source timing, labels and provenance. These are engineering priorities from the actual observed code, not a requirement that junior researchers already know how to implement them.

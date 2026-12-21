@@ -15,6 +15,16 @@ on:
       - 'tests/combined-v2-parity-feature-health.test.mjs'
       - 'scripts/audit-combined-v2-head-coherence.mjs'
       - 'tests/combined-v2-head-coherence.test.mjs'
+      - 'scripts/audit-pilot-original-training-lineage.mjs'
+      - 'tests/pilot-original-training-lineage.test.mjs'
+      - 'research/model-showdown/scripts/round2/train_combined.py'
+      - 'research/model-showdown/scripts/round2/build_extra_hist.py'
+      - 'research/model-showdown/scripts/round2/build_extra_live.py'
+      - 'research/model-showdown/scripts/round2/queue_prod_v2.sh'
+      - 'scripts/pilot_causal_target_encoding.py'
+      - 'scripts/test_pilot_causal_target_encoding.py'
+      - 'governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md'
+      - 'docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md'
 permissions:
   contents: read
 jobs:
@@ -27,6 +37,14 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test strict publication-time-causal encoding for future research (never re-fit original teammate weights)
+        run: |
+          python -m py_compile scripts/pilot_causal_target_encoding.py scripts/test_pilot_causal_target_encoding.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_pilot_causal_target_encoding.py' -v
+          echo PILOT_CAUSAL_PUBLICATION_TIME_TRAINING_ENCODER_SYNTHETIC_ONLY_PASS
       - name: Verify nine real frozen LightGBM weight artifacts and original training provenance missingness
         run: |
           node --check scripts/verify-combined-lightgbm-artifacts.mjs
@@ -38,6 +56,8 @@ jobs:
           node scripts/audit-combined-v2-parity-feature-health.mjs --out lightgbm-evidence/v2-parity-feature-health.json
           node --test tests/combined-v2-head-coherence.test.mjs
           node scripts/audit-combined-v2-head-coherence.mjs --out lightgbm-evidence/v2-head-coherence.json
+          node --test tests/pilot-original-training-lineage.test.mjs
+          node scripts/audit-pilot-original-training-lineage.mjs --out lightgbm-evidence/original-training-split-and-feature-lineage.json
       - name: Run actual 9 head model scoring against genuine saved training parity fixtures
         run: |
           node --test tests/combined-disruption-model-v2.test.mjs

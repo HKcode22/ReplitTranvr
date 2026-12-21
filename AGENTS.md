@@ -19,3 +19,7 @@ Read [binding pilot coauthor model directions](governance/TEAM_COMBINED_MODEL_DI
 
 
 Pilot data-first engineering: [same-flight FAA + archived TAF + BTS four-horizon source joins](scripts/bts_faa_horizon_join.py) preserve unknown FAA program intervals and source received/durable uncertainty. [Temporary historical data provenance questions](governance/AVIATION_DATA_PROVENANCE.md) must not be interpreted as deletion without original external workstation evidence. Do not read raw/paid UV022 provider data into pilot.
+
+
+## Binding learning-friendly pilot scientific engineering
+The owner is learning advanced ML engineering from a bachelor's-level data-science background; proactively investigate and implement sound software/science decisions, run code and CI, and explain source/training/validation concepts with real counts, meaningful paths and evidence. Never assume they know model leakage, forecasting as-of clocks or CI storage. [Scientific standard](governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md) and [beginner handbook](docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md) are required reading for pilot changes. Distinguish original combined v2 3m **per-head cap** from measured count (unknown), separate public BTS static 300k split, small 2024 timed LightGBM fit and 3412 research source features. Preserve one team and actual original scripts/weights; never invent deleted data, source rights, precision or customer-ready gates.
