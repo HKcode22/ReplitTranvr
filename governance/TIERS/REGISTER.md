@@ -563,7 +563,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T144 | IN_PROGRESS | First larger 21-month original BTS LightGBM #50779565314 failed in synthetic train-only categorical test due binary float32 representation .0299999993 != literal .03; fix uses proper small numerical tolerance, preserves train-only category missingness and protected future exclusion. Original multiseason source download/model fit NOT reached; corrected exact-head CI pending. | I149 F010 |
 
-| T145 | IN_PROGRESS | New source-free tests for exactly 34 months sorted, original SHA, distinct cancel/material60 outcomes, unknown operated delay, sealed 2026 July-Aug protected getters never accessed, and nine clean static feature families. New long-running original-data CPU training CI pending. | I150 F010 |
+| T145 | IN_PROGRESS | Revised full 34-month pilot selector now masks Jul–Oct 2026 actual outcome/postdeparture columns BEFORE row normalization, not just before training: original source calendar/identity retained, final labels null for protected dates. New synthetic 2026-07 BTS full CSV test and explicit refusal on wrong selection mode added, plus repaired real-data verification conjunction. Separate complete source+CPU CI pending; earlier CI #50781590941 used prior raw parse and cannot establish literal masked-at-ingestion holdout. | I150 F010 |
 
 ## Tier C
 

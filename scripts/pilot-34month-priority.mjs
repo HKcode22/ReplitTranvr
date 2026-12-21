@@ -120,13 +120,15 @@ async function main(){
  const t=performance.now();
  const loaded=await loadPublicCsv(inputs,{sampleFraction:SAMPLE_FRACTION,
   maxRows:MAX_SAMPLE_ROWS,selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',
-  auditThrough:VALIDATE_THROUGH});
+  auditThrough:VALIDATE_THROUGH,sealedOutcomeFrom:'2026-07-01'});
  const dataSeconds=(performance.now()-t)/1000;
  refuse(loaded.sources.length===34&&loaded.rows.length>1000&&
   loaded.rows.length<=MAX_SAMPLE_ROWS&&
   loaded.audit.outcomeSelectionPerformed===false&&
-  loaded.audit.sourceOutcomeAudit?.protectedHoldoutOutcomesAudited===false,
-  'All months, outcome-independent sampling, no test outcome audit');
+  loaded.audit.sourceOutcomeAudit?.protectedHoldoutOutcomesAudited===false&&
+  loaded.rows.filter(r=>r.flightDate>='2026-07-01').every(r=>
+   r.cancelled===null&&r.operatedDelayMinutes===null&&r.label===null),
+  'All months, outcome-independent sampling and truly suppressed holdout source outcomes');
  for(let i=0;i<34;i++)refuse(loaded.sources[i].expectedMonth===SOURCE_MONTHS[i]&&
   loaded.sources[i].sha256===sourceManifest.sources[i].csv_sha256,
   'Original source SHA changed before training '+SOURCE_MONTHS[i]);
@@ -166,6 +168,7 @@ async function main(){
   headMetrics:full,
   trulyNewFutureHoldoutEvaluated:false,
   julyOctober2026HoldoutOutcomesRead:false,
+  holdoutOutcomeColumnsExcludedBeforeRowNormalization:true,
   dynamicPredictionTimeSourcesUsed:false,
   actualOriginalPublishedScheduleVersionVerified:false,
   weatherOrFAAInputsUsed:false,

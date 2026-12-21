@@ -41,7 +41,7 @@ The prior genuine [34-month BTS training CI #50011607358](https://github.com/HKc
 
 The new [`scripts/pilot-34month-priority.mjs`](../scripts/pilot-34month-priority.mjs) and existing-GitHub-runners-only [workflow](../.github/workflows/pilot-34month-priority.yml) will scan **all 34** original BTS source files again, sample up to **800,000** schedule-eligible rows (not misrepresent them as 20M fitted), train **two genuinely distinct CPU models** (cancellation and cancellation/operated departure ≥60min), and measure validation-only prevalence, Brier, ROC AUC, average precision, 5/10/20% advisor review burden and **real fit seconds** with a dated original source-manifest SHA.
 
-**Grouping:** 2024–2025 train, Jan–Jun 2026 validation, Jul–Oct 2026 **sealed**. Month-level class counts report TRAIN/VALIDATION only. July–October reserved labels are not accessed; the sampler must be independent of outcome availability. Source features are a **schedule-only research reference**, not a claim of live T−2 predictions or replacement of Mahid's v2/v3.
+**Grouping:** 2024–2025 train, Jan–Jun 2026 validation, Jul–Oct 2026 **sealed**. Month-level class counts report TRAIN/VALIDATION only. July–October reserved outcomes are deliberately **blanked BEFORE normalization** of source rows: the loader keeps only scheduled identity/flight fields for these protected dates, doesn't normalize actual cancellation/flight-delay outcomes, and doesn't use them for sampling, training, metrics or upload. This is stronger than merely hiding labels in the report. Source features are a **schedule-only research reference**, not a claim of live T−2 predictions or replacement of Mahid's v2/v3.
 
 The new workflow is automated by changes to its code. The first full 34-month run is pending, and no result is claimed until its real original-source CI finishes and artifact is inspected.
 
@@ -60,3 +60,8 @@ The new workflow is automated by changes to its code. The first full 34-month ru
 ## 7. Immediate goal versus actual finish
 
 Today's priority is to execute data quality checks, the bigger 34-month baseline, the 21-month CatBoost/LightGBM source study and the verified synthetic TravelPlex demonstration, making every result visible in GitHub. **Wednesday, December 23, 2026** is a reasonable engineering milestone to measure and report work, not a promise that live rights/waiver/GDS/traveler and future prospective truth can be manufactured by that date.
+
+
+### Reserved holdout implementation strengthened after first CI was launched
+
+The first version of the 34-month research runner excluded Jul–Oct 2026 *after* a generic cleaner had already parsed all original BTS outcome columns into transient rows. That was insufficient to call original held-out labels literally uninspected, even though they were excluded from fit and metric reports. The revised implementation now passes `sealedOutcomeFrom='2026-07-01'` to the shared loader, which **strips all actual outcome and postdeparture fields before normalizing any reserved July–October row**. Source-only calendar identity remains for selected population counts; prospective time accuracy still not proven. A new source-free synthetic original CSV regression proves the protected month's canceled/delayed entries become `null` rather than reaching model fitting. No previous CI may be relabeled as possessing this stronger property. New exact-head 34-month original run is required.

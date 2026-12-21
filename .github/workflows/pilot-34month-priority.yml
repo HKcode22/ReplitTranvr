@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/pilot-34month-priority.yml'
       - 'scripts/pilot-34month-priority.mjs'
+      - 'server/ml/model.mjs'
       - 'tests/pilot-34month-priority.test.mjs'
 concurrency:
   group: pilot-34month-separate-targets-${{ github.ref }}
@@ -52,6 +53,7 @@ jobs:
              !report.sourceSelectionWithoutOutcomeFiltering||
              report.trulyNewFutureHoldoutEvaluated!==false||
              report.julyOctober2026HoldoutOutcomesRead!==false||
+             !report.holdoutOutcomeColumnsExcludedBeforeRowNormalization||
              report.customerReady!==false||report.modelPromotionAllowed!==false)
               throw Error('Original 34 months sample, scope or holdout contract broken');
           if(JSON.stringify(report.originalSourceMonths)!==JSON.stringify(
@@ -62,8 +64,10 @@ jobs:
              if(!(result.trainRows>100000&&result.validationRows>10000&&
                result.trainEvents>100&&result.validationEvents>100&&
                result.holdoutScheduleRowsWithoutReadbackOfOutcomes>10000&&
-               result.trainFitSecondsMeasured>0)&&
-               !Number.isFinite(result.validation.brier))
+               result.trainFitSecondsMeasured>0&&
+               Number.isFinite(result.validation.brier)&&
+               Number.isFinite(result.validation.rocAuc)&&
+               Number.isFinite(result.validation.averagePrecision)))
                   throw Error('Invalid true training/evaluation head '+name);
              if(model.heads[name].weights.length!==8192||
                 model.heads[name].sha256!==result.frozenWeightsSha256)

@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {checkOriginals,SOURCE_MONTHS,FEATURE_TOKENS,HEADS,splitLabelsByScope,modelToConstantImprovement,TRAIN_THROUGH,VALIDATE_THROUGH} from '../scripts/pilot-34month-priority.mjs';
+import {loadPublicCsv} from '../server/ml/model.mjs';
+import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 const baseTokens=['carrier:AA','origin:STL','dest:BOS','route:STL-BOS','month:1','dow:1','hour:10','hourbin:2','distancebin:4'];
 const record=(date,id,cancelled,delay)=>({flightDate:date,identity:id,tokens:baseTokens,
  cancelled,operatedDelayMinutes:delay});
@@ -42,4 +46,24 @@ test('true sealed Jul-Oct test date may not touch a label getter or final tail',
  assert.equal(r.holdoutRows,1);
  assert.equal(r.train.length,1);
  assert.equal(r.train[0].label,1);
+});
+
+test('reserved original BTS month strips cancellation/delay outcomes before the cleaner can see them',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'pilot-34month-sealed-'));
+ try{
+  const path=join(dir,'bts_2026_07.csv');
+  writeFileSync(path,'FlightDate,Reporting_Airline,Flight_Number_Reporting_Airline,Origin,Dest,CRSDepTime,Cancelled,DepDel15,DepDelay,Distance\\n'+
+   '2026-07-01,AA,123,STL,BOS,0800,1,1,95,1200\\n'+
+   '2026-07-02,UA,456,ORD,SFO,0930,0,1,78,1600\\n');
+  const x=await loadPublicCsv([path],{sampleFraction:1,maxRows:10,
+    selectionMode:'SCHEDULE_ONLY_ALL_OUTCOMES',auditThrough:'2026-06-30',
+    sealedOutcomeFrom:'2026-07-01'});
+  assert.equal(x.rows.length,2);
+  assert.ok(x.rows.every(r=>r.cancelled===null&&r.delay15===null&&
+    r.operatedDelayMinutes===null&&r.label===null));
+  assert.ok(x.rows.every(r=>r.tokens.length===9));
+  assert.equal(x.audit.sourceOutcomeAudit.protectedHoldoutOutcomesAudited,false);
+  await assert.rejects(()=>loadPublicCsv([path],{sampleFraction:1,maxRows:10,
+    selectionMode:'COMPOSITE_LABELED',sealedOutcomeFrom:'2026-07-01'}),/Masked outcomes/);
+ }finally{rmSync(dir,{recursive:true,force:true});}
 });
