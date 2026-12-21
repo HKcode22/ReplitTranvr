@@ -1569,3 +1569,6 @@ S060/I446/I447/T443 (2026-12-21): align branch PRE with canonical lawful rights-
 
 
 S060/T443 exact failed [CI #50781543420](https://github.com/HKcode22/ReplitTranvr/actions/runs/50781543420) Node job 156708916545: corrected test fixture's invalid derived-bucket `outputField` after genuine canonical `FIELD_INVENTORY` refusal; corrected test hardcode to throttled ECR image following I447 switch to official PG16. Earlier outcome is **failed**, new exact-head CI required; real protected commissioning and scientific observation still independently pending. [S060 checkpoint](../../checkpoints/2026-12-21_0233_PST_S060_I446_I447_T443_PACKETB_CI_REPAIR.md).
+
+
+S061/I448/T444 repairs an actual overstrict optional-archive preflight in clean-branch PRE: malformed optional public reviewer configuration cannot veto independently signed valid inline T−6/T−90. Missing all proofs remains a real PRE hold. Existing code-owned V0106 signer, persisted SQL and source role protections unchanged. Exact-head CI and protected startup still required; no postdeploy physical or 16-feature yield claimed. [Checkpoint](../../checkpoints/2026-12-21_0241_PST_S061_I448_T444_OPTIONAL_PRE_PROOF_ARCHIVE_INDEPENDENCE.md).
