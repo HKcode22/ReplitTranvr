@@ -5,7 +5,7 @@ import {readFileSync} from "node:fs";
 import {protectedBranchSourceBatchHostApproved,chooseBoundedSourceChildren,
  requestSourceChildrenOnce,sourceBatchExitCode} from "../scripts/uv022-branch-source-batch.mjs";
 
-const code="a".repeat(40),digest=i=>String.fromCharCode(98+i).repeat(64),
+const code="a".repeat(40),digest=i=>"bcdefa0123456789"[i].repeat(64),
  ref="phase6b/uv022-clean-restart";
 const env=()=>({
  GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
