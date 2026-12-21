@@ -1,1 +1,1 @@
-I425/T422 2026-12-20 corrected clean-branch vs untouched registered-main heartbeat path during exact complete-main overlay tests; I424 UV020 19432 real run history; source b4976ac78637bc5a2d0355415483a844abd8759b
+I426/T423 2026-12-20 19:40 PDT? Pacific exact verified branch-only nonpaid SOURCE and primary retention restricted catalog actual scoped read-only commissioned preflight; branch c89018326e65685edab1910a8851ca295dd59d4d, 4 full CI jobs
