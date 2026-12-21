@@ -25,6 +25,24 @@ export function protectedMainLaterEnrollmentHostApproved(e){
 // The branch's existing default-registered workflow may run the original
 // nonpaid PREPARE logic under its own scoped protected child. No schedule,
 // main ref spoof, provider key, arbitrary day selection or second approval.
+// Reuse the original independently signed no-provider enrollment scope
+// when paid Phase6 is STOPPED. This is not a new review or blanket paid GO.
+// No approval is inferred from a daily-policy digest alone.
+export function existingBranchPrepareModeApproved(e){
+ if(e?.V39_PHASE6_PROCESS_ARMED==="1")return true;
+ if(e?.V39_PHASE6_PROCESS_ARMED!=="0"||e.P5_CD_GH_PRE_MODE!=="PHASE6_APPROVED")return false;
+ const digest=e.P6_NONPAID_DAILY_POLICY_SHA256,code=e.GITHUB_SHA,
+  approval=e.P6_INDEPENDENT_NONPAID_PRE_APPROVAL;
+ if(!sha(digest)||!/^[a-f0-9]{40}$/.test(code??"")||typeof approval!=="string")return false;
+ const commitment=hash(JSON.stringify({schema:"v39.phase5b.conditional-derived-policy-commitment.v1",
+  kind:"daily",side:"successor",digest}));
+ return ["v39.nonpaid-pre-enroll.v1:"+code+":"+digest,
+  "v39.nonpaid-pre-preservation.v1:"+code+":"+digest,
+  "v39.nonpaid-pre-enroll.commitment.v1:"+code+":"+commitment,
+  "v39.nonpaid-pre-preservation.commitment.v1:"+code+":"+commitment,
+  "v39.nonpaid-pre-enroll.commitment.v2:"+commitment,
+  "v39.nonpaid-pre-preservation.commitment.v2:"+commitment].includes(approval);
+}
 export function protectedBranchLaterEnrollmentHostApproved(e){
  return !!e&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
   e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
@@ -38,7 +56,7 @@ export function protectedBranchLaterEnrollmentHostApproved(e){
   e.P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM==="ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER"&&
   e.P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED==="1"&&
   e.P5_CD_GH_PREPARE_ARMED==="1"&&e.P5_CD_GH_PRE_ARMED==="1"&&
-  e.P5_CD_GH_PRE_STOP==="0"&&e.V39_PHASE6_PROCESS_ARMED==="1"&&
+  e.P5_CD_GH_PRE_STOP==="0"&&existingBranchPrepareModeApproved(e)&&
   e.V39_PHASE5_FREEZE_SIGNED==="1"&&
   e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&
   e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1"&&
