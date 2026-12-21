@@ -45,7 +45,7 @@ function grade(gradeFile,month){
      cancellationMaterialGradeFromThisFile:false};
   }
  }
- fail(Object.keys(obj).length===8,'sealed grade has expected eight paired cohorts');
+ fail(Object.keys(obj).length===4,'each month has exactly 2 horizons x all/known-tail = four paired DOT cohorts');
  return ret;
 }
 function hashRead(path){return sha256(readFileSync(path));}
