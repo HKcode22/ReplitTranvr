@@ -1364,3 +1364,6 @@ S010/S022: use two additional PostgreSQL catalog expressions in the existing res
 
 ### December 19 Pacific — I420/T417 exact CI regression fixture repair
 S010/S022: preserve a single catalog read and the strict optional peer admission. The old regression fixture must model both full-table and per-column privilege values. Reuse the test; no new runtime or startup gate.
+
+### 2026-12-20 Pacific — S010/S022/S044, I421/T418: same restricted actor transport verifier, no new role system
+Reuse the already installed direct PostgreSQL actor pool, exact pinned session/privilege readback and its current disarmed catalog diagnostic. Recognize the documented Neon client TLS proxy at this **single existing** boundary rather than adding a second SSL checker, an opaque manual role exception list, another review gate, a new database or duplicate worker. Do not falsely equate `pg_stat_ssl=false` with insecure client TLS: require the pinned direct Neon host, verified encrypted/certificate-authorized Node socket, exact login/group/session switch and all original ACL/STOP/rights/retention gates. No broad TLS downgrade. Actual production role commission remains separate from bounded offline tests. Preserve existing F015 independent primary/private expiry and red late-deletion evidence; merely adding an external draft backstop is not a timely-expiry acceptance.

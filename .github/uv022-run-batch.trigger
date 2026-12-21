@@ -1,1 +1,1 @@
-UV022 F015/C005 direct Neon proxy TLS fix; actual production sockets authenticated at pinned host, backend pg_stat_ssl false expected for Neon, strict for any other host. Exact source 0d8214f314cb791a9ffc7b3c5624cf46d89b2b61.
+UV022 tier F/W/H/I/T/C/S cross-links: I421 T418 W221 H221. Manifest 4 live register pins synchronized; historical sources retained, no operational changes. Parent 87562741c68654073242ac268b08665f9933fba8.
