@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {cfg as fixture,scope as packetScope} from "./packet-fixture.mjs";
-import {researchDigest,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
+import {researchDigest,loadPacketBPolicy,buildCanonicalPreFragment} from "../server/collection/packet.mjs";
 import {protectedBranchNativePreHostApproved,nativePreModeApproved,
  parseReviewedNativePrePolicy,reviewedNativePreProofArchive,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
  runProtectedBranchNativePre} from "../scripts/uv022-branch-pre-runtime.mjs";
@@ -113,7 +113,11 @@ test("I444/T441: independent existing review and authentic Ed25519 field-proof k
  const deniedField=unresolved.policy.dispositions[deniedIndex].field;
  const rawSensitive="UNLICENSED_SOURCE_CONTENT_SHOULD_NEVER_APPEAR_IN_PACKET_B_9421";
  const sc=packetScope("T-6h");
- const derived=buildCanonicalPreFragment(unresolved.policy,sc,[{
+ // The protected policy parser intentionally returns serializable policy
+ // bytes. The canonical writer accepts only the separately branded,
+ // independently verified policy from loadPacketBPolicy.
+ const reviewed=loadPacketBPolicy(unresolved.policy,unresolved.policySha256);
+ const derived=buildCanonicalPreFragment(reviewed,sc,[{
   featureName:deniedField,value:rawSensitive,source:"AERODATABOX_FIDS",
   sourceVersion:"original-source-content",informationAvailableAt:new Date(Date.parse(sc.issuedAtUtc)-1000)
  }]);
