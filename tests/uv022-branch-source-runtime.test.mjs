@@ -124,7 +124,7 @@ test("I428/T425: new exact-source adapter has one signed-child selection and phy
  assert.match(s,/selectExactAuthenticatedSourceBatch\(signed,digest\)/);
  assert.doesNotMatch(s,/signed\.heldShards!==0/);
  assert.match(s,/candidates:\[candidate\]/);
- assert.match(s,/signed\.privateEntries\?\.length!==1/);
+ assert.match(s,/signed\.privateEntries\.length!==1/);
  assert.match(s,/runProductionSourceChild\(/);
  assert.match(s,/readProductionSourceAdmission\(/);
  assert.match(s,/createProductionHttpOutcomeSink\(/);
