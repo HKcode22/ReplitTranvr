@@ -1,1 +1,1 @@
-UV022 tier F/W/H/I/T/C/S cross-links: I421 T418 W221 H221. Manifest 4 live register pins synchronized; historical sources retained, no operational changes. Parent 87562741c68654073242ac268b08665f9933fba8.
+uv022-replit-owner-readonly-one-shot exact-head staged main and persistent report regression 2026-12-20
