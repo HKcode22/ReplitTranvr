@@ -196,3 +196,6 @@ From the already verified original memoized full-week [CI 50724212704](https://g
 ## Owner requested clarification: 64 fit configurations vs 34-month training, with measured facts
 
 [Read the complete owner guide](PILOT_34MONTH_OWNER_EXPLAINER.md) for the exact original 34-month `20,002,715 parsed → 300,000 sampled → 210,674 actual fitted` row chain, why 64 small 8,325-row research fits together took 9.964 **model.fit seconds** (not 64 big 20M-row experiments), the 9 static token families/26 numeric source fields/163 union saved teammates' features, correct UTC-to-Pacific checkpoint times and new separate cancel/material60 CPU experiment.
+
+
+**Exact successfully finished larger-source CI (Dec 21):** [34-month 800k sampled 563k fitted-per-head study](PILOT_GENUINE_MULTIYEAR_RESULTS_AND_CI_TRIAGE.md) gives real source/fit/evaluation denominators, 68-minute source workflow vs 6s model fits, two independent risk targets, all original source SHA, 97,032 protected future schedules, true grade; also [21-month 1.14m train CatBoost+LGBM](PILOT_GENUINE_MULTIYEAR_RESULTS_AND_CI_TRIAGE.md) with 9 vs 23 actual feature columns, all 12 saved/evaluated candidate metrics and known uncertainties.

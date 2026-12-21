@@ -1,3 +1,7 @@
+## VERIFIED actual 34-month and 21-month results — December 21, pilot
+
+**[Open the owner-readable actual SOURCE ARTIFACT comparison, exact 34-month 68-minute CI and earlier failure triage](../docs/PILOT_GENUINE_MULTIYEAR_RESULTS_AND_CI_TRIAGE.md).** Real [34-month two-head model #50782161757 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757) scanned 20,002,715 original rows, trained on 563,258 distinct 2024–25 rows per head and validated 139,710 Jan–Jun26 rows; 97,032 Jul–Oct26 reserved rows were masked at ingestion. [21-month CatBoost + 8 LGBM #50779982662 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779982662) trained 1,142,856 2025 rows per target, AUC cancellation .74 and material .684 best inspected LGBM. **Only experimental training engineering and retrospective tests passed; not live T2/24 source accuracy or verified all-163-field coverage.** [New dated checkpoints latest first](../checkpoints/README.md).
+
 ## OWNER QUICK LINKS — December 21 research/engineering evidence (Pacific)
 
 - **[Current pilot checkpoints, latest first](../checkpoints/README.md)** — filenames UTC; `2026-12-21T10-25Z` was **2:25 AM Pacific**, not yesterday. Each meaningful `pilot` engineering commit adds a new dated checkpoint. A pending CI does not create a new commit automatically.

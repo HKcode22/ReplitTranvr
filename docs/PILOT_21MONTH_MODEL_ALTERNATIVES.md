@@ -30,3 +30,8 @@ Existing workflow [`pilot-large-priority.yml`](../.github/workflows/pilot-large-
 ## Initial larger-source CI failure, test correction
 
 [First 21-month candidate-source run #50779565314](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779565314) **FAILED before downloading original months** because a test compared a float32 value exactly against a Python decimal float (`0.029999999329447746 != 0.03`). This is a floating-point unit-test issue, not training-result or leakage evidence. Corrected the assertion to use `assertAlmostEqual(..., places=7)` while preserving train-only categorical source parsing, future unseen categories and all subsequent real-data checks. New original-source CI pending.
+
+
+## Exact source research completed — updated from pending
+
+The full original **[21-month 12-fit workflow #50779982662 SUCCEEDED](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779982662)** at head `de7f47343d39a05c8787b2bbd88dd60449993bba`, 35.8 minutes, artifact [17431086393](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779982662/artifacts/17431086393), now actually downloaded and examined. **1,142,856 train / 285,714 calibration / 285,714 exposed Apr-Jun development**. Cancellation regularized LGBM+history AUC **.73999**, calibrated Brier **.011453**, AP .04077; material .68399, Brier .079509; class-balanced+hist material calibrated Brier .079245 and AP .17206. Original CatBoost+hist cancellation AUC .73210, Brier .011847 and material AUC .67958, Brier .081440. Static baseline 9 vs frozen-history 23 columns. [Detailed full table and limitations](PILOT_GENUINE_MULTIYEAR_RESULTS_AND_CI_TRIAGE.md). Model fits *and source job* complete, **still retrospective exposed comparison, no live customer-prediction release**.
