@@ -1,0 +1,57 @@
+name: Pilot — original archived FAA ATCSCC source reality and gap audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-faa-source-census.yml'
+      - 'scripts/pilot_original_faa_census.py'
+      - 'scripts/test_pilot_original_faa_census.py'
+permissions:
+  contents: read
+jobs:
+  original-faa-parquet-source-only:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pinned original-source audit tools without new FAA API/provider
+        run: python -m pip install pandas==2.2.3 pyarrow==18.1.0
+      - name: Negative original FAA time-travel and schema tests before source grade
+        run: |
+          python -m py_compile scripts/pilot_original_faa_census.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_original_faa_census.py -v
+      - name: Inspect authentic teammate-provided FAA events and plans Parquet source bytes
+        run: |
+          python scripts/pilot_original_faa_census.py \
+            --events research/model-showdown/round2/data/faa_events.parquet \
+            --plans research/model-showdown/round2/data/faa_plans.parquet \
+            --out original-faa-source-census
+      - name: Reject ungrounded all-month receiver-qualified claims
+        run: |
+          python - <<'PY'
+          import json
+          a=json.load(open('original-faa-source-census/faa-source-census.json'))
+          assert a['schema']=='travnr-pilot-original-peer-FAA-source-census-v1'
+          assert a['source']['events']['rawRows']>0
+          assert a['source']['plans']['rawRows']>0
+          assert a['auditedMonths'][-1]=='2026-06'
+          assert a['hubSet']==['ATL','ORD','STL','DEN','DFW','LAX']
+          assert set(a['sourceSha256'])=={'events','plans'}
+          assert not a['realTimeATCSCCFeedAvailable']
+          assert not a['signedFaaOriginalDataAtT2SourceReceiverVerified']
+          assert not a['modelTrained'] and not a['customerReady']
+          assert a['cannotInterpretNoArchiveEventAsNoFAARestriction']
+          assert 'NO claim' in open('original-faa-source-census/faa-source-census.md').read()
+          print('PILOT_REAL_FAA_ORIGINAL_PARQUET_SOURCE_PROVENANCE_VERIFIED_NO_MODEL_PROMOTION')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-original-faa-time-and-coverage-census
+          path: original-faa-source-census/
+          retention-days: 30
+          if-no-files-found: error

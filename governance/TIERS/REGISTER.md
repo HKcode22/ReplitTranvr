@@ -328,7 +328,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I152 | IN_PROGRESS | Actually extend existing original public IEM ASOS historical METAR source on BTS to six airports (ATL/ORD/STL + DEN/DFW/LAX), ten selected 2025/2026 months, **60 bounded original IEM station-months**, SHA+original scheduled flight cohort; 18 real observed/pre-cutoff weather/trend/severe flag numeric features at T6/T2, missingness/source receipt audit first, then six genuine CatBoost static-vs-weather matched models on separately observed cancel/material60. New original-source/fit CI pending; no claimed 20m weather join or actual live receiver clock. | F003 F010 I151 T147 |
 
-| I153 | IN_PROGRESS | Explicit 163 real saved combined v2/v3 LightGBM feature source-readiness and data-quality BEFORE-FIT audit: derives 18 original heads and 163 actual names from immutable metadata, source family and receipt/missingness needed per field, refuses any unknown group and no proof of 20m×163 receiver-qualified matrix. New source-free CI and aggregate 163 names report pending. | F003 F010 I142 T148 |
+| I153 | VERIFIED | **18 genuine v2/v3 archived saved LightGBM head metadata** and all 163 exact names/13 source groups inspected in [CI #50796551312](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312) SUCCESS, [artifact #17434284478](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312/artifacts/17434284478) downloaded and verified group counts 10+15+25+21+5+27+6+16+4+8+12+11+3 = 163. Explicit per-field source family/missing 20m×163 actual receiver proof audit, no claim live T2 coverage, no model weights modified. Prior bad JS syntax #50796266896 repaired. Narrow source-metadata inventory verification ONLY, not live prediction time proof. | F003 F010 I142 T148 |
+
+| I154 | IN_PROGRESS | Actual teammate original FAA ATCSCC event/plan Parquet availability and original-file SHA census, per-airport/month bounded by 2024 Jan-Mar, 2025 train and Jan-Jun26 comparison; source-only 33 saved combined FAA names vs actual data source types; test separate original signature <= cutoff and valid program interval, UNKNOWN when no advisory, not a live receiver proof or model. Original exact source CI pending. | F003 F010 I153 T149 |
 
 ## Tier T
 
@@ -575,7 +577,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T147 | IN_PROGRESS | First six-hub source-free original METAR #50795801895 FAILED because synthetic post-cutoff station observation at 19:05 UTC was actually *before* T2 proxy cutoff 19:30 UTC; selector correctly returned it. Moved synthetic future sample to 19:45 UTC to test cutoff rejection without modifying correct source selection. Full 60 original IEM station/month source QA and six fitted models not yet run. New exact CI pending. | I152 F010 |
 
-| T148 | IN_PROGRESS | First exact new saved-163 source readiness CI #50796266896 and offline #50796266665 failed at a single JavaScript syntax error in the Markdown renderer (second out.push closed by ];, not );). Corrected the parser token without altering original metadata scope or qualifying any live receiver; exact re-run and artifact audit pending. | I153 F010 |
+| T148 | VERIFIED | Source-free original 18-head/163-field inventory contract, original saved manifest hashes, saved field grouping, refusal on unknown metadata, no fabricated 20m receiver/real T2 coverage all PASS [CI #50796551312](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312) plus [offline #50796551236](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551236). Aggregate source-readiness report [artifact 17434284478](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312/artifacts/17434284478). This does not verify real source receiver, as-of matched rows or predictive value. | I153 F010 |
+
+| T149 | IN_PROGRESS | New original team FAA Parquet source-only schema/signature/airport/missingness test and source CI; negative future FAA advisory and no-recipient/UNKNOWN checks, original SHA. Exact original-source CI not yet VERIFIED, 2025/2026 coverage must be read before any attempt at all-month FAA/BTS model join. | I154 F010 |
 
 ## Tier C
 

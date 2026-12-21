@@ -167,3 +167,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **New actual aviation-source integration (not another static-only model):** [six U.S. hubs original BTS × IEM archived METAR T2/T6 source-first research](../docs/PILOT_SIX_HUB_METAR_SOURCE_EXPANSION.md), expanding original three airports to ATL/ORD/STL + DEN/DFW/LAX across 10 source months and 60 bounded IEM original airport/month requests. Before-fit 18-column real weather feature coverage/receipt/missingness audit, then six genuine CatBoost models on matched cancellation/material60 and same-flight static comparison. It uses existing free IEM public archives only; new exact source CI pending, no invented live receiver timestamps or model uplift.
+
+
+**FAA original teammate source QA now actually implemented:** [original saved FAA event/plan Parquet source timestamp, source-byte SHA and per-2024/25/26-six-hub coverage census](../docs/PILOT_REAL_FAA_SOURCE_CENSUS.md) will run in source-only CI BEFORE claiming 20m BTS flights have FAA fields. Explicit fail-closed original signature-after-cutoff exclusion and no FAA original ≠ no restrictions. Source CI pending. Original archived 163 column source-readiness actual [CI #50796551312 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312), artifact 17434284478, no real live source clock proof.
