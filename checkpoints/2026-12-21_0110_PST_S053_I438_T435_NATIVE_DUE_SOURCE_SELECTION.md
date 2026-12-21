@@ -17,3 +17,7 @@ Classify as S053 (remove one manual digest lookup/dispatch ceremony), I438 (bran
 
 ## Verification pointers
 Previous exact-head [four green CI jobs #50762193270](https://github.com/HKcode22/ReplitTranvr/actions/runs/50762193270) apply only to the prior `f1534767bb8d8eef612e8c4add0c2211074a025e` commit. The exact I438/T435 successor must pass its **own** Node, disposable PG16, authentic SQL and complete-main offline checks before calling this engineered route CI-verified.
+
+
+## I438/T435 follow-up: idle is not a failed paid observation
+An automatically triggered due-one scan that authenticates the protected host and reads **zero due unreserved originals** returns `SOURCE_AUTO_NO_DUE_READONLY_NO_GET`, `providerCalls=0`, and a normal exit code. This is not a SOURCE scientific observation or paid GO. An explicit missing digest still exits nonzero (the operator requested one exact item); malformed signed authority, missing original/HTTP204, invalid actual commit, STOP, unknown reservation or provider outcome also still exit nonzero and **never retry**. No second monitoring workflow or artificial new release gate; unit T435 distinguishes positive idle and every adverse result.
