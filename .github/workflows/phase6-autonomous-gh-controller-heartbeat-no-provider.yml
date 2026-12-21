@@ -240,3 +240,108 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           node scripts/uv022-branch-source-runtime.mjs --once-signed-source
           echo 'UV022_BRANCH_SOURCE_EXACT_ONE_GET_WORKER_RETURNED_NOT_SCIENCE_GO'
+
+  protected-branch-current-pre-enrollment:
+    # Same existing default-registered workflow_dispatch path; independent
+    # nonpaid PREPARE only, no SOURCE/POST credentials, cron or paid request.
+    # Original main commit provides RAW historic day-plan bytes only:
+    # every one is checked against the separately reviewed original policy.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER' &&
+          vars.P6_PRIVATE_LATER_ENROLL_ENABLED == '1' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_BRANCH_PREPARE_CONFIRM: ${{ inputs.confirm }}
+      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'
+      P6_PRIVATE_LATER_ENROLL_ENABLED: ${{ vars.P6_PRIVATE_LATER_ENROLL_ENABLED }}
+      P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM: 'ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'
+      P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED: ${{ secrets.P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED }}
+      P5_CD_GH_PREPARE_ARMED: ${{ secrets.P5_CD_GH_PREPARE_ARMED }}
+      P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+      P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+      P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.P5_CD_GH_PRE_APPROVED_CODE_SHA }}
+      V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+      P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      V39_P5_SOURCE_DATABASE_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_T24_WITNESS_DATABASE_URL: ''
+      P6_PRIVATE_PUBLISHER_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          # Immutable, read-only ORIGINAL signed source day-plan bytes. Only
+          # these JSON files are read by this job. No main executable runs.
+          repository: HKcode22/ReplitTranvr
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-original-reviewed-day-plans
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Exact existing branch, authorized original day sources and no provider
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-current-pre-enrollment'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$UV022_BRANCH_PREPARE_CONFIRM" = 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          test "$P5_CD_GH_PRE_STOP:$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PREPARE_ARMED" = '0:1:1'
+          test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = '1'
+          test "$V39_PHASE6_PROCESS_ARMED:$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1:1'
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
+          test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = '1'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016'
+          echo 'UV022_BRANCH_PREPARE_HOST_PINNED_NO_PROVIDER_NO_NEW_CALENDAR'
+      - name: Install exact original locked dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/prepare-runtime.test.mjs tests/uv022-branch-prepare-runtime.test.mjs
+      - name: Run existing native restricted PREPARE against exact reviewed 31 signed days
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-prepare-runtime.mjs --once-current
+          echo 'UV022_BRANCH_PREPARE_ONE_NATIVE_TICK_RETURNED_NOT_PRE_NOT_PAID_NOT_SCIENCE_GO'
