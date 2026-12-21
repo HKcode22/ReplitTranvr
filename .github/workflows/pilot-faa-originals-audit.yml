@@ -1,0 +1,69 @@
+name: Pilot — original FAA operational advisories source readback (no model training)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-faa-originals-audit.yml'
+      - 'scripts/audit_faa_advisory_originals.py'
+      - 'scripts/test_audit_faa_advisory_originals.py'
+      - 'scripts/reconcile_faa_original_to_derived.py'
+      - 'scripts/test_reconcile_faa_original_to_derived.py'
+permissions:
+  contents: read
+jobs:
+  original-faa-archive:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Original FAA date/advisory identity and source-issue clock unit tests
+        run: |
+          python -m py_compile scripts/audit_faa_advisory_originals.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_faa_advisory_originals.py -v
+      - name: Verify committed Mahid FAA Parquet readback dependencies
+        run: |
+          python -m pip install pandas==2.3.3 pyarrow==23.0.0
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_reconcile_faa_original_to_derived.py -v
+      - name: Fetch only three historical original FAA advisories from existing team source
+        run: |
+          python scripts/audit_faa_advisory_originals.py --out faa-originals/2026-07-23-research-readback.json
+      - name: Compare original FAA signatures against actual teammate committed FAA events and plans
+        run: |
+          python scripts/reconcile_faa_original_to_derived.py \
+            --originals faa-originals/2026-07-23-research-readback.json \
+            --out faa-originals/2026-07-23-derived-parquet-crosscheck.json
+      - name: Explicit original-vs-live and no-promotion contract
+        run: |
+          python - <<'PY'
+          import json,hashlib
+          r=json.load(open('faa-originals/2026-07-23-research-readback.json'))
+          assert r['sourceOriginalsParsed']==3
+          assert r['status']=='REAL_FAA_ARCHIVE_ORIGINALS_RETRIEVED_NOW_NOT_ASOF_RECEIPTS'
+          assert not r['actualIssueTimeNetworkReceivedAtHistoricalCutoff']
+          assert not r['sourceRightsForCommercialUseApproved']
+          assert not r['usedAsActualPredepartureModelFeatures']
+          assert not r['actualTrainingPerformed']
+          assert not r['modelPromotionAllowed'] and not r['customerReady']
+          assert all(x['originalSourceBodyParsed'] and
+            len(x['originalHtmlSha256'])==64 and
+            not x['historicalOriginalReceivedByForecastCutoffVerified'] for x in r['originals'])
+          m=json.load(open('faa-originals/2026-07-23-derived-parquet-crosscheck.json'))
+          assert m['sourceOriginalsChecked']==3
+          assert m['committedPeerDerivedFAAEvents']['rows']>0
+          assert m['committedPeerDerivedFAAPlans']['rows']>0
+          assert not m['historicalArchiveBodyToTrainingFeatureJoinReproducibleFromCommittedRepo']
+          assert not m['historicalOriginalNetworkReceivedAtCutoff'] and not m['customerReady']
+          print('PILOT_REAL_FAA_ATCSCC_ORIGINAL_SHA_CLOCK_AND_COMMITTED_PARQUET_READBACK_PASS_NO_ASOF_RECEIPT')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-public-faa-three-original-advisories-original-sha-issue-research
+          path: faa-originals/*.json
+          retention-days: 30
+          if-no-files-found: error
