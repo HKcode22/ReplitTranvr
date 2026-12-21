@@ -1,1 +1,1 @@
-I424/T421 2026-12-20 complete UV020 real 21-day 19432-run causal evidence, two-tab GitHub SOURCE log classification, red/green sampling, release SHA strata, heartbeat stale/roles, 4-job CI for 2ae9cdb54dc0d57cbd02788a8fa1110d5b52dcd7
+I424/T421 final UV020 19432 real workflow release evidence and cause-balanced SOURCE / PRE / T24 / OBSERVER / PREPARE / heartbeat and retention hold tests, source 6b9f9a61de99b018ed4313e4a7646be6df852f8c
