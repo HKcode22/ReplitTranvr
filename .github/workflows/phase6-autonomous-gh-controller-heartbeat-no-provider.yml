@@ -1,0 +1,76 @@
+# UV022 nonpaid branch identity probe at an ALREADY DEFAULT-REGISTERED
+# workflow path. GitHub schedule executes only on default main; existing
+# clock/relay, not this file, must remain owner of any future dispatch.
+# This is a manual, read-only proof of workflow_dispatch(ref=clean-branch).
+# NO paid collection, no database, no role admission, no deployment.
+name: UV022 clean-branch dispatch identity probe (NONPAID NO GO)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Exact nonpaid clean-branch readiness probe only'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: uv022-clean-branch-readonly-probe-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  clean-branch-readonly-probe:
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_NONPAID_BRANCH_PROBE_NO_GO' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Refuse any unexpected owner, ref, credentials or worktree
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$ADB_AUTO_COLLECT" = '0'
+          test "$V39_PHASE6_PROCESS_ARMED" = '0'
+          test "$V39_PHASE6_OWNER_APPROVED" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_BRANCH_IDENTITY_PINNED_NONPAID_NO_GO'
+      - name: Existing dependency graph without install scripts
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+      - name: Verify current governance, bounded actor inventory and bridge regression
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node scripts/uv022-verify-governance.mjs
+          node scripts/uv022-operator-audit.mjs --inventory >/dev/null
+          node --test tests/uv022-branch-dispatch-bridge.test.mjs
+          echo 'UV022_CLEAN_BRANCH_NONPAID_PROBE_PASS_NOT_COLLECTOR_NOT_DEPLOYED_NOT_PAID_GO'
