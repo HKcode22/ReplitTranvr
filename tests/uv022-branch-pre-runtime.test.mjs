@@ -146,6 +146,11 @@ test("I444/T441: same registered branch workflow has exactly one native PRE job 
 test("I444/T441: existing independent T6/T90 standalone signed waiver is optional and exact scoped",()=>{
  assert.equal(nativeStandaloneLaterProtocol({}),null);
  assert.equal(nativeStandaloneLaterProtocol({P5_CD_GH_STANDALONE_LATER_APPROVED:"0"}),null);
+ assert.equal(nativeStandaloneLaterProtocol({P5_CD_GH_STANDALONE_LATER_APPROVED:"0",
+  P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:"an old unrelated pin"}),null,
+  "disabled optional standalone waiver cannot veto independent paired/base T6");
+ assert.equal(nativeStandaloneLaterProtocol({P5_CD_GH_STANDALONE_LATER_APPROVED:"",
+  P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:"obsolete"}),null);
  assert.equal(nativeStandaloneLaterProtocol({P5_CD_GH_STANDALONE_LATER_APPROVED:"",
   P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:""}),null);
  const pin=hash("independently signed real standalone-later protocol fixture");
@@ -156,7 +161,7 @@ test("I444/T441: existing independent T6/T90 standalone signed waiver is optiona
  for(const e of [
   {P5_CD_GH_STANDALONE_LATER_APPROVED:"1"},
   {P5_CD_GH_STANDALONE_LATER_APPROVED:"1",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:"b"},
-  {P5_CD_GH_STANDALONE_LATER_APPROVED:"0",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:pin},
+
   {P5_CD_GH_STANDALONE_LATER_APPROVED:"2",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:pin}
  ])assert.throws(()=>nativeStandaloneLaterProtocol(e),/UV022_BRANCH_PRE_STANDALONE/);
  const work=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
