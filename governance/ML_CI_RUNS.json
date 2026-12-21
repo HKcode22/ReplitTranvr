@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T01:02:54.901Z",
+  "verifiedThroughUtc": "2026-12-21T02:26:12.351Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1034,6 +1034,36 @@
       "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
       "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
       "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50714002674,
+      "stage": "genuine_original_peer_nine_saved_lightgbm_meta_train_month_and_features_source_evidence",
+      "sha": "0d10375ff7db93270e0bc072d335745ff66bd81b",
+      "conclusion": "success",
+      "what": "Nine original zipped combined v2 LightGBM metadata files independently verified: T2 144 features each, T6 148, T24 118; 11 Oct25-Aug26 training months, Sep26 calibration, actual original per-head train/calib/October prediction rows and original fitting time unavailable. Original historical leakage risk recorded; strict publication-time causal encoding synthetic unit tests pass. Artifact 17401496540; no full multi-source original training performed.",
+      "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
+      "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714002679,
+      "stage": "new_pilot_science_governance_first_checkpoint_format_failure",
+      "sha": "0d10375ff7db93270e0bc072d335745ff66bd81b",
+      "conclusion": "failure",
+      "what": "Actual model and Node scientific regressions passed; CI refused new scientific documentation checkpoint due noncanonical required heading/source metadata text. Corrected checkpoint-only, code and model artifacts unchanged.",
+      "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
+      "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714128355,
+      "stage": "corrected_scientific_checkpoint_strict_fast_offline_success",
+      "sha": "ec9c485d1da6a1c71ae3b3bf82d63a8b62ca6362",
+      "conclusion": "success",
+      "what": "Exact-head pilot offline model/science/governance/checkpoint passed after correcting required historical checkpoint heading/CI state; all genuine prior row and model source claims preserved.",
+      "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
+      "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
     }
   ]
 }

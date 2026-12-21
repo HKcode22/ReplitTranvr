@@ -77,3 +77,19 @@ Update [TIERS](TIERS/REGISTER.md), the source and [training evidence handbook](.
 - [scikit-learn: time-ordered cross-validation](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.TimeSeriesSplit.html)
 - [LightGBM: Python training and boosting rounds](https://lightgbm.readthedocs.io/en/stable/pythonapi/lightgbm.train.html)
 - [Google: training-serving skew and point-in-time consistency](https://developers.google.com/machine-learning/guides/rules-of-ml/)
+
+
+
+## Latest executable proof: exact real original feature counts (not invented training populations)
+
+**Independent actual frozen model metadata CI [#50714002674](https://github.com/HKcode22/ReplitTranvr/actions/runs/50714002674) PASS**, exact originating source SHA `0d10375ff7db93270e0bc072d335745ff66bd81b`, [downloadable human-readable per-head/source-group audit artifact #17401496540](https://github.com/HKcode22/ReplitTranvr/actions/runs/50714002674/artifacts/17401496540). It parsed the **real compressed `*.meta.json.gz` files** for each combined v2 trained LightGBM head, rather than guessing from old training scripts:
+
+| Real model prediction horizon | DOT target feature columns | Cancellation feature columns | Material60 feature columns | Training months stored in each model | Calibration months stored |
+| --- | ---: | ---: | ---: | --- | --- |
+| **T−2 hours** | **144** | **144** | **144** | Oct 2025–Aug 2026 (11) | Sep 2026 (1) |
+| **T−6 hours** | **148** | **148** | **148** | Oct 2025–Aug 2026 (11) | Sep 2026 (1) |
+| **T−24 hours** | **118** | **118** | **118** | Oct 2025–Aug 2026 (11) | Sep 2026 (1) |
+
+These are **number of columns/features**, not rows/flights and not the number of raw sources. The CI lists real column names by static schedule, mature prior outcomes, original aircraft/tail/inbound, FAA advisories, NWS/SPC, historical TAF/METAR and schedule count groups. **Actual per-head 2026 fitting rows, actual September calibrated rows, October prediction rows and original peer fit time remain NULL/UNKNOWN even after the audit**: the saved metadata does not contain them, and the original external local `out/prod_v2/c*/result.json` and intermediate population census are not Git-tracked. The CI's **synthetic strict mature-publication-time encoding tests passed**, but this did **not re-train**, improve accuracy, or qualify the frozen 2026 model's actual past issue/receiver clocks. [Model source audit](../scripts/audit-pilot-original-training-lineage.mjs), [causal encoder](../scripts/pilot_causal_target_encoding.py), [original technical governance](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md).
+
+**Historical CI failure handled transparently:** On the same substantive commit, [fast CI #50714002679](https://github.com/HKcode22/ReplitTranvr/actions/runs/50714002679) failed **only** the mandatory checkpoint heading/metadata, while the actual model/feature tests passed. The metadata was repaired in a **checkpoint-only** follow-up, and [exact-head fast CI #50714128355](https://github.com/HKcode22/ReplitTranvr/actions/runs/50714128355) **PASSED**; original model weights and source code were unchanged by this formatting repair.
