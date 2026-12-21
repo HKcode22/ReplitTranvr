@@ -150,7 +150,7 @@ export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartur
  // do NOT silently use the T24 model as a new T90/T2 calibrated release.
  if(horizonMinutes===120||horizonMinutes===360){
    const aircraft=x=>x.startsWith('inbound.')||
-     x.startsWith('extra.z_in_')||
+     (x.startsWith('extra.z_in_')&&!x.startsWith('extra.z_in_o_'))||
      x.startsWith('extra.z_tail')||x.startsWith('extra.z_prev')||
      x.startsWith('extra.z_type60')||x.startsWith('extra.z_legs_today')||
      x.startsWith('extra.z_seats')||x.startsWith('extra.z_age')||
@@ -180,16 +180,33 @@ export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartur
    const required=['z_in_turn','z_in_left','z_in_late_vs_turn'];
    const missing=required.filter(k=>!included.includes('extra.'+k));
    const left=masked.extra?.z_in_left;
+   const turn=masked.extra?.z_in_turn;
+   const depdelay=masked.extra?.z_in_depdelay;
+   const overdue=masked.extra?.z_in_overdue;
+   const lateVsTurn=masked.extra?.z_in_late_vs_turn;
    const departed=left===1,waiting=left===0;
-   const contradictory=(departed&&
-         Number.isFinite(masked.extra?.z_in_overdue)) ||
-       (waiting&&Number.isFinite(masked.extra?.z_in_depdelay));
-   if(missing.length||(!departed&&!waiting)||contradictory){
+   // These original v3 predecessor features are algebraically coupled.
+   // Per-field source timestamps alone cannot make contradictory values true.
+   const invalidDeparted=departed&&
+     (!Number.isFinite(depdelay)||Number.isFinite(overdue));
+   const invalidWaiting=waiting&&
+     (!Number.isFinite(overdue)||overdue<0||Number.isFinite(depdelay));
+   const contradictory=invalidDeparted||invalidWaiting;
+   const expectedLate=departed?depdelay-turn:waiting?overdue-turn:NaN;
+   const arithmeticMismatch=(departed||waiting)&&
+     Number.isFinite(turn)&&Number.isFinite(lateVsTurn)&&
+     Number.isFinite(expectedLate)&&Math.abs(expectedLate-lateVsTurn)>1e-6;
+   const incomplete=missing.length||(!departed&&!waiting)||
+     !Number.isFinite(turn)||!Number.isFinite(lateVsTurn)||
+     !Number.isFinite(expectedLate)||contradictory||arithmeticMismatch;
+   if(incomplete){
      return {status:'V3_INBOUND_ORIGINAL_STATUS_OR_CLOCK_NOT_QUALIFIED',
        modelVersion:bundle.manifest.version,horizonMinutes,
        requestedCutoffUtc:new Date(cutoff).toISOString(),
        missingCoreInboundPaths:missing.map(k=>'extra.'+k),
        inconsistentDepartedAndOverdueState:contradictory,
+       inboundDerivedArithmeticMismatch:arithmeticMismatch,
+       inboundStateNotBinary:!departed&&!waiting,
        noModelScore:true,customerReady:false,qualifiedLivePrediction:false,
        originalOperatingTailAssignmentIndependentlyVerified:false,
        sourceProvenanceIndependentlyVerified:false,commercialUseAuthorized:false};

@@ -81,3 +81,49 @@ test('24h v3 uses the original v2 model, and 90min remains genuinely untrained',
  assert.equal(untrained.status,'UNTRAINED_INDEPENDENT_HORIZON');
  assert.equal(untrained.noModelScore,true);
 });
+
+test('v3 predecessor-derived values must satisfy observed delay arithmetic',()=>{
+ const mismatch={...input,extra:{...input.extra,z_in_late_vs_turn:99}};
+ const a=researchScoreCombinedAsOf(model,mismatch,witnesses(),config);
+ assert.equal(a.status,'V3_INBOUND_ORIGINAL_STATUS_OR_CLOCK_NOT_QUALIFIED');
+ assert.equal(a.inboundDerivedArithmeticMismatch,true);
+ assert.equal(a.noModelScore,true);
+ const neg={...input,extra:{...input.extra,z_in_overdue:-4}};
+ const b=researchScoreCombinedAsOf(model,neg,witnesses(),config);
+ assert.equal(b.inconsistentDepartedAndOverdueState,true);
+ assert.equal(b.noModelScore,true);
+ const partial={...input,extra:{...input.extra,z_in_left:0.5}};
+ const c=researchScoreCombinedAsOf(model,partial,witnesses(),config);
+ assert.equal(c.inboundStateNotBinary,true);
+ assert.equal(c.noModelScore,true);
+});
+test('v3 departed inbound needs original departure delay and no stale overdue flag',()=>{
+ const departed={...input,extra:{...input.extra,z_in_left:1,z_in_depdelay:12,z_in_late_vs_turn:-30}};
+ delete departed.extra.z_in_overdue;
+ const p=witnesses();delete p['extra.z_in_overdue'];
+ p['extra.z_in_depdelay']=valid();
+ const permitted=researchScoreCombinedAsOf(model,departed,p,config);
+ assert.equal(permitted.status,'SOURCE_CLOCK_GATED_RESEARCH_SCORE_ONLY');
+ assert.equal(permitted.customerReady,false);
+ const absent={...departed,extra:{...departed.extra}};
+ delete absent.extra.z_in_depdelay;
+ const withheld=researchScoreCombinedAsOf(model,absent,p,config);
+ assert.equal(withheld.status,'V3_INBOUND_ORIGINAL_STATUS_OR_CLOCK_NOT_QUALIFIED');
+ assert.equal(withheld.noModelScore,true);
+ const stale={...input,extra:{...input.extra,z_in_left:1,z_in_depdelay:12,z_in_late_vs_turn:-30}};
+ const contradictory=researchScoreCombinedAsOf(model,stale,
+    {...witnesses(),'extra.z_in_depdelay':valid()},config);
+ assert.equal(contradictory.inconsistentDepartedAndOverdueState,true);
+ assert.equal(contradictory.noModelScore,true);
+});
+test('absent optional predecessor FAA/NWS original receipts mask, not block core inbound',()=>{
+ const p=witnesses();
+ delete p['extra.z_in_o_gdp'];delete p['extra.z_in_o_nws_winter'];
+ const r=researchScoreCombinedAsOf(model,input,p,config);
+ assert.equal(r.status,'SOURCE_CLOCK_GATED_RESEARCH_SCORE_ONLY');
+ assert.ok(r.maskedInputPaths.some(x=>x.path==='extra.z_in_o_gdp'&&
+    x.reason==='NO_ORIGINAL_SOURCE_PROOF'));
+ assert.ok(r.maskedInputPaths.some(x=>x.path==='extra.z_in_o_nws_winter'));
+ assert.ok(!r.includedInputPaths.includes('extra.z_in_o_gdp'));
+ assert.equal(r.customerReady,false);
+});
