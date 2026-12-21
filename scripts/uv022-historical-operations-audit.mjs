@@ -146,11 +146,17 @@ export function scanHistoricalCreatedIntervals(fetchRuns,{cutoffMs,nowMs,onProgr
 export function censusRuns(raw,{cutoffMs,nowMs,maxPagesReached=false}){
  if(!Array.isArray(raw)||!Number.isFinite(cutoffMs)||!Number.isFinite(nowMs)||cutoffMs>=nowMs)fail();
  const seen=new Set(),runs=[],invalid=[];
+ const invalidEvidence=(r,reason)=>Object.freeze({
+  runId:boundedInt(r?.id,1,Number.MAX_SAFE_INTEGER)?r.id:null,
+  reason
+ });
  for(const r of raw){
-  if(utc(r?.created_at)===null||r.created_at&&utc(r.created_at)>=nowMs+300000){invalid.push("MALFORMED_RUN");continue}
+  if(utc(r?.created_at)===null||r.created_at&&utc(r.created_at)>=nowMs+300000){
+   invalid.push(invalidEvidence(r,"MALFORMED_OR_FUTURE_RUN_CLOCK"));continue
+  }
   if(utc(r.created_at)<cutoffMs||r.head_branch!==MAIN_BRANCH)continue;
-  const n=normalizeRun(r);if(!n){invalid.push("UNRECOGNIZED_MAIN_RUN");continue}
-  if(seen.has(n.id)){invalid.push("DUPLICATE_RUN");continue}
+  const n=normalizeRun(r);if(!n){invalid.push(invalidEvidence(r,"UNRECOGNIZED_MAIN_RUN_FIELDS"));continue}
+  if(seen.has(n.id)){invalid.push(invalidEvidence(r,"DUPLICATE_RUN_ID"));continue}
   seen.add(n.id);runs.push(n);
  }
  runs.sort((a,b)=>b.id-a.id);
@@ -176,11 +182,19 @@ export function censusRuns(raw,{cutoffMs,nowMs,maxPagesReached=false}){
   red:uv020PinnedRuns.filter(x=>x.conclusion==="failure").length,
   cancelled:uv020PinnedRuns.filter(x=>x.conclusion==="cancelled").length,
   queuedOrActive:uv020PinnedRuns.filter(x=>x.status!=="completed").length,
-  evidenceLimit:"WORKFLOW_GIT_SHA_AND_HISTORICAL_DEPLOYMENT_CHECKPOINT_ONLY_NOT_VERIFIED_DATABASE_EXECUTION"
+  evidenceLimit:"WORKFLOW_GIT_SHA_AND_HISTORICAL_DEPLOYMENT_CHECKPOINT_ONLY_NOT_VERIFIED_DATABASE_EXECUTION",
+  byFamily:Object.freeze(Object.keys(cats).map(kind=>{
+   const a=uv020PinnedRuns.filter(x=>x.kind===kind);
+   return Object.freeze({kind,total:a.length,green:a.filter(x=>x.conclusion==="success").length,
+    red:a.filter(x=>x.conclusion==="failure").length,skipped:a.filter(x=>x.conclusion==="skipped").length,
+    cancelled:a.filter(x=>x.conclusion==="cancelled").length,
+    active:a.filter(x=>x.status!=="completed").length});
+  }))
  });
  return Object.freeze({status:invalid.length||maxPagesReached?"PARTIAL_GITHUB_METADATA_CENSUS":"GITHUB_METADATA_CENSUS",
   mainShaAtAudit:MAIN,windowStartUtc:new Date(cutoffMs).toISOString(),observedAtUtc:new Date(nowMs).toISOString(),
-  runCount:runs.length,invalidRecords:invalid.length,maxPagesReached,versionsObserved:olderSha,
+  runCount:runs.length,invalidRecords:invalid.length,invalidRunEvidence:invalid.slice(0,16),
+  maxPagesReached,versionsObserved:olderSha,
   versionAttribution:"MAIN_WORKFLOW_SHA_ONLY_UV020_NOT_ASSUMED",exactUv020WorkflowPeriod,categories,runs});
 }
 export function pickProbes(runs,{maxJobs=MAX_JOB_PROBES,maxLogs=MAX_LOG_PROBES}={}){
@@ -191,21 +205,46 @@ export function pickProbes(runs,{maxJobs=MAX_JOB_PROBES,maxLogs=MAX_LOG_PROBES}=
  while(picks.length<maxJobs&&[...byKind.values()].some(x=>x.length))
   for(const v of byKind.values()){if(picks.length>=maxJobs)break;if(v.length)picks.push(v.shift())}
  const selected=new Map(picks.map(x=>[x.id,{run:x,needLogs:false}]));
- // Sample SOURCE green outcomes, and real RETENTION and CONTROLLER
- // job logs. Green workflows alone never imply a physical original or deadline.
- const sample=runs.filter(x=>["SOURCE","RETENTION","CONTROLLER","POST","PRE"].includes(x.kind)&&x.status==="completed");
- const per={SOURCE:0,RETENTION:0,CONTROLLER:0,POST:0,PRE:0};
- const limits={SOURCE:12,RETENTION:8,CONTROLLER:4,POST:2,PRE:2};
- for(const r of sample){
-  if(Object.values(per).reduce((a,b)=>a+b,0)>=maxLogs)break;
-  if(per[r.kind]>=limits[r.kind])continue;
-  per[r.kind]++;
-  if(!selected.has(r.id))selected.set(r.id,{run:r,needLogs:true});
-  else selected.get(r.id).needLogs=true;
+ // Real causal sampling must include failures AND successes for SOURCE,
+ // retention and heartbeat; a newest-green-only selection hid recurring
+ // hard-due SOURCE refusals. Prefer exact UV020 deployed SHA and date, then
+ // older evidence if a class has no recent candidate. All failures remain
+ // counted in the census even when only some job logs can be sampled.
+ const deployedAt=Date.parse(UV020_DEPLOYED_AT_UTC);
+ const budget=[
+  {kind:"SOURCE",conclusion:"failure",limit:6},
+  {kind:"SOURCE",conclusion:"success",limit:6},
+  {kind:"RETENTION",conclusion:"failure",limit:5},
+  {kind:"RETENTION",conclusion:"success",limit:3},
+  {kind:"CONTROLLER",conclusion:"failure",limit:3},
+  {kind:"CONTROLLER",conclusion:"success",limit:1},
+  {kind:"PRE",conclusion:"failure",limit:1},
+  {kind:"PRE",conclusion:"success",limit:1},
+  {kind:"POST",conclusion:"failure",limit:1},
+  {kind:"POST",conclusion:"success",limit:1}
+ ];
+ let slots=0;
+ const sampledByClass={};
+ for(const {kind,conclusion,limit} of budget){
+  const matching=runs.filter(x=>x.kind===kind&&x.conclusion===conclusion&&x.status==="completed")
+   .sort((a,b)=>{
+    const ap=a.sha===MAIN&&utc(a.createdAtUtc)>=deployedAt?1:0;
+    const bp=b.sha===MAIN&&utc(b.createdAtUtc)>=deployedAt?1:0;
+    return bp-ap||b.id-a.id;
+   });
+  let observed=0;
+  for(const r of matching){
+   if(observed>=limit||slots>=maxLogs)break;
+   if(!selected.has(r.id))selected.set(r.id,{run:r,needLogs:true});
+   else selected.get(r.id).needLogs=true;
+   observed++;slots++;
+  }
+  sampledByClass[kind+":"+conclusion]=observed;
  }
  const array=[...selected.values()];
  return {selected:array.slice(0,maxJobs+maxLogs),failedTotal:failed.length,
-  failedJobProbesBudget:maxJobs,logsSampleCap:maxLogs,unsampledFailures:Math.max(0,failed.length-picks.length)};
+  failedJobProbesBudget:maxJobs,logsSampleCap:maxLogs,sampledByClass,
+  unsampledFailures:Math.max(0,failed.length-picks.length)};
 }
 export function summarizeJobMetadata(x,runId){
  if(!x||!Array.isArray(x.jobs)||!Number.isSafeInteger(x.total_count)||
@@ -219,10 +258,14 @@ export function summarizeJobMetadata(x,runId){
  if(!jobs.length)return {status:"JOBS_UNVERIFIED"};
  return {status:"JOB_METADATA_OBSERVED",jobs};
 }
-const normalizeGithubLog=x=>x.split(/\r?\n/).map(l=>{
- // GitHub CLI prints job_name<TAB>runner timestamp / message.
- // Strip the untrusted job prefix but never log the underlying line.
- const n=l.indexOf("\t");return n<0?l:l.slice(n+1);
+// gh run view --job --log prefixes *both* the job and step columns.
+// Removing one tab leaves the step name before the timestamp and destroys
+// genuine, otherwise-valid SOURCE/retention receipts. Consume only 1..4
+// bounded tab-separated headers when followed by an exact runner UTC clock.
+// Never interpret arbitrary echoed shell source as a protected receipt.
+export const normalizeGithubLog=x=>x.split(/\r?\n/).map(l=>{
+ const match=/^(?:[^\t\r\n]{1,240}\t){1,4}(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z .*)$/.exec(l);
+ return match?match[1]:l;
 }).join("\n");
 export function inspectKnownLog(run,jobs,loadLog){
  const results=[];
@@ -257,11 +300,28 @@ export function inspectKnownLog(run,jobs,loadLog){
      deadlineComplianceVerified:false,backupOrPitrVerified:false});
    }catch{results.push({jobId:j.id,evidenceClass:"RETENTION_LOG_UNVERIFIED"})}
   }else if(run.kind==="CONTROLLER"){
-   const signal=log.includes('"status":"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO"')?
-    "HEARTBEAT_NEEDS_ATTENTION":
-    log.includes('"status":"AUTONOMOUS_GITHUB_CONTROLLERS_HEALTHY_NO_GO"')?
+   // Real heartbeat logging contains redacted JSON: it may be unparsable
+   // because GitHub masks digits in timestamp fields. Extract ONLY known
+   // lane/state tokens from the actual result line, never raw identities or
+   // the nested controller JSON, and never call a stale read "paid failed".
+   const line=log.split(/\r?\n/).find(x=>/^\d{4}-\d{2}-\d{2}T[^\s]+Z \{"status":"AUTONOMOUS_GITHUB_CONTROLLERS_/.test(x));
+   const attention=line?.includes('"status":"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO"')===true;
+   const healthy=line?.includes('"status":"AUTONOMOUS_GITHUB_CONTROLLERS_HEALTHY_NO_GO"')===true;
+   const signal=attention?"HEARTBEAT_NEEDS_ATTENTION":healthy?
     "HEARTBEAT_HEALTHY_NOT_COLLECTION_PROOF":"CONTROLLER_LOG_UNCLASSIFIED";
-   results.push({jobId:j.id,evidenceClass:signal});
+   const laneSet=new Set(["EARLY_DRAW","SOURCE","PRE","PRE_RECOVERY","DAY_SHARD_SELECTOR",
+    "DAILY_PREPARE","PRE_ENROLLMENT","T24","RETENTION","POST_CHILD","PRIVATE_SOURCE_PUBLISHER"]);
+   const allowed=/^[A-Z][A-Z0-9_]{0,90}$/;
+   const states=[...(line??"").matchAll(/"lane":"([A-Z][A-Z0-9_]{0,45})","state":"([A-Z][A-Z0-9_]{0,90})"/g)]
+    .map(m=>({lane:m[1],state:m[2]}))
+    .filter(x=>laneSet.has(x.lane)&&allowed.test(x.state));
+   const distinct=new Set(states.map(x=>x.lane));
+   results.push({jobId:j.id,evidenceClass:signal,controllerStatesPartiallyObserved:
+    states.length>0&&distinct.size===states.length,
+    staleScheduleLanes:[...new Set(states.filter(x=>x.state==="SCHEDULE_OBSERVATION_STALE").map(x=>x.lane))],
+    unverifiedWorkerProofLanes:[...new Set(states.filter(x=>
+     x.state==="WORKFLOW_SUCCESS_NOT_PROOF_COLLECTION"||x.state.includes("ACTUAL_RELEASE_UNVERIFIED")).map(x=>x.lane))],
+    heartbeatObservationDoesNotProvePhysicalWorkerFailure:true});
   }
  }
  return results;
@@ -275,7 +335,8 @@ export function renderMarkdown(result){
  "",
  "**Coverage:** "+c.windowStartUtc+" to "+c.observedAtUtc+" UTC; "+
  c.runCount+" workflow run records; SHA count "+c.versionsObserved.length+".",
- "**Completeness:** "+(result.complete?"Bounded metadata census complete":"PARTIAL; see limitations")+".",
+ "**Completeness:** "+(result.metadataComplete?"Created-at metadata fully covered":"PARTIAL metadata — inspect invalid records")+
+ "; causal job/log samples always partial until independently reviewed, and no physical/source acceptance is inferred.",
  "**Recorded UV020 deployment:** December 14, 2026 at 03:55:20Z on main SHA "+MAIN+
  ". Main run records at that SHA since this timestamp: "+
  c.exactUv020WorkflowPeriod.pinnedWorkflowRuns+
@@ -284,6 +345,15 @@ export function renderMarkdown(result){
  "**Version attribution:** these are main-branch workflow records, NOT independently proved to all be UV020. "+
  "The active code SHA and true production receipts matter. Do not sum successes as flight originals.",
  "**Collector:** authenticated GitHub GET only, no production SQL, provider, API spending, workflow dispatch or mutation.",
+ "",
+ "## UV020 exact deployed-SHA operational breakdown (NOT source yield)",
+ "| Family | GitHub runs | Green | Red | Skipped | Cancelled | Active |",
+ "|---|---:|---:|---:|---:|---:|---:|",
+ ...c.exactUv020WorkflowPeriod.byFamily.map(r=>"| "+r.kind+" | "+r.total+" | "+r.green+
+  " | "+r.red+" | "+r.skipped+" | "+r.cancelled+" | "+r.active+" |"),
+ "",
+ "## All versions in the 21-day window (NOT UV020-only)",
+ "The following all-version table includes older/review branches and must not be used as the UV020 release failure rate.",
  "",
  "## Workflow-level census (not scientific yield)",
  "| Family | Runs | Green | Red | Skipped | Cancelled | Timed out | Active | GH queue p95 (s) | Tier leads |",
@@ -303,7 +373,8 @@ export function renderMarkdown(result){
  lines.push("","## Structured real-log observations (bounded sample; never raw logs)","");
  for(const p of result.probes.filter(x=>x.signals?.length)){
   const labels=p.signals.map(x=>x.evidenceClass+
-   (x.primaryHardDueOrInvalidReservationHoldObserved?" / PRIMARY_HARD_DUE_RESERVATION_HOLD":"")).join(", ");
+   (x.primaryHardDueOrInvalidReservationHoldObserved?" / PRIMARY_HARD_DUE_RESERVATION_HOLD":"")+
+   (x.staleScheduleLanes?.length?" / STALE_SCHEDULE:"+x.staleScheduleLanes.join(","):"")).join(", ");
   lines.push("- ["+p.run.id+"]("+p.run.url+"): "+p.run.kind+" — "+labels+
    (p.signals.some(x=>x.privateInitialDuePackets!==null&&x.privateInitialDuePackets!==undefined)?
      "; private initial due "+p.signals.find(x=>x.privateInitialDuePackets!==null)?.privateInitialDuePackets:"")+".");
@@ -324,13 +395,17 @@ export function renderMarkdown(result){
   "",
   "## Coverage warnings","",
   "- Sampled jobs "+result.probes.length+" / observed failures "+result.probePlan.failedTotal+
-   "; unsampled failures "+result.probePlan.unsampledFailures+".",
+   "; unsampled failures "+result.probePlan.unsampledFailures+
+   " (intentional bounded log sampling; not missing workflow metadata).",
+  "- Cause-balanced log sample "+JSON.stringify(result.probePlan.sampledByClass)+
+   "; all non-sampled outcomes remain visible in immutable GitHub run IDs.",
   "- Authenticated created-time partition GET pages "+result.pagesRequested+" (max "+MAX_PAGES+
    "); complete UTC interval coverage "+result.createdWindowFullyScanned+
    ". GitHub's broad query caps at 1,000; the collector subdivides until every interval is below that cap.",
   "- Job metadata failures "+result.jobErrors+
    "; log metadata failures "+result.logErrors+
-   "; invalid run records "+c.invalidRecords+".",
+   "; invalid run records "+c.invalidRecords+
+   " (safe run IDs/reasons "+JSON.stringify(c.invalidRunEvidence)+").",
   "- Status: "+result.status+"."
  );
  return lines.join("\n")+"\n";
@@ -407,15 +482,17 @@ async function main(){
   persistUv022AuditProgress(output,{phase:"PROBING_JOBS",pagesFetched:pages,
    rowsSeen:raw.length,jobProbesCompleted:probes.length});
  }
- const complete=olderBoundaryReached&&!maxPagesReached&&census.invalidRecords===0&&
-  plan.unsampledFailures===0&&jobErrors===0;
+ const metadataComplete=olderBoundaryReached&&!maxPagesReached&&census.invalidRecords===0;
+ const complete=metadataComplete&&plan.unsampledFailures===0&&jobErrors===0&&logErrors===0;
  const result={schema:"uv022.real-main-retrospective-readonly.v1",
-  status:complete?"GITHUB_RETROSPECTIVE_METADATA_COMPLETE_SAMPLED_LOGS_NOT_SCIENCE":"PARTIAL_RETROSPECTIVE_CAUSAL_EVIDENCE_NO_GO",
+  status:metadataComplete?"GITHUB_CREATED_AT_METADATA_COMPLETE_CAUSAL_SAMPLE_PARTIAL_NOT_SCIENCE":
+   "PARTIAL_RETROSPECTIVE_METADATA_OR_CAUSAL_EVIDENCE_NO_GO",
   fullLiveRunObservations:false,sourceRightsVerified:false,protectedDatabaseQueried:false,
   uv020OnlyAttributionVerified:false,paidGo:false,productionMutated:false,providerCalls:0,
-  ghGetOnly:true,complete,census,pagesRequested:pages,olderBoundaryReached,createdWindowFullyScanned,createdIntervalsInspected:scan.segments,probePlan:plan&&{
+  ghGetOnly:true,complete,metadataComplete,census,pagesRequested:pages,olderBoundaryReached,createdWindowFullyScanned,createdIntervalsInspected:scan.segments,probePlan:plan&&{
    failedTotal:plan.failedTotal,unsampledFailures:plan.unsampledFailures,
-   failedJobProbesBudget:plan.failedJobProbesBudget,logsSampleCap:plan.logsSampleCap},
+   failedJobProbesBudget:plan.failedJobProbesBudget,logsSampleCap:plan.logsSampleCap,
+   sampledByClass:plan.sampledByClass},
   jobErrors,logErrors,probes};
  const dest=save(output,result);
  persistUv022AuditProgress(dest,{phase:"DONE",pagesFetched:pages,
@@ -423,10 +500,10 @@ async function main(){
  console.log(JSON.stringify({status:result.status,outputDirectory:dest,mainSha:MAIN,
   observedRuns:census.runCount,failedWorkflowRuns:census.runs.filter(x=>x.conclusion==="failure").length,
   probes:probes.length,queueAndLogSamplesNotScientificAcceptance:true,
-  complete,unsampledFailures:plan.unsampledFailures,
+  complete,metadataComplete,unsampledFailures:plan.unsampledFailures,
   reports:["SUMMARY.md","SUMMARY.json","RUNS.tsv","FAILURES.tsv"],
   providerCalls:0,databaseWrites:0,workflowDispatches:0,paidGo:false}));
- if(!olderBoundaryReached||census.invalidRecords||jobErrors||plan.unsampledFailures)process.exitCode=2;
+ if(!metadataComplete||jobErrors||logErrors||plan.unsampledFailures)process.exitCode=2;
 }
 if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1])
  main().catch(()=>{console.error("UV022_HISTORICAL_READONLY_AUDIT_REFUSED_NO_MUTATION");process.exitCode=2});

@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown,persistUv022AuditProgress,scanHistoricalCreatedIntervals} from "../scripts/uv022-historical-operations-audit.mjs";
+import {normalizeRun,censusRuns,pickProbes,summarizeJobMetadata,inspectKnownLog,renderMarkdown,persistUv022AuditProgress,scanHistoricalCreatedIntervals,normalizeGithubLog} from "../scripts/uv022-historical-operations-audit.mjs";
 import {mkdtempSync,readFileSync,statSync,symlinkSync,rmSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
@@ -153,4 +153,80 @@ test("GitHub 1000-result search cap is resolved by disjoint UTC windows, never f
  const allOneSecond=()=>({total_count:1000,workflow_runs:Array.from({length:100},(_,i)=>mainRun(i+1,"2026-12-14T00:00:00Z"))});
  assert.throws(()=>scanHistoricalCreatedIntervals(allOneSecond,{cutoffMs:Date.parse("2026-12-14T00:00:00Z"),
   nowMs:Date.parse("2026-12-14T23:59:59Z"),maxPages:50}),/REFUSED/);
+});
+
+test("actual GitHub CLI two-column job-step UTC prefix restores SOURCE 200/204 diagnostic distinction",()=>{
+ const prefix=(name,value)=>"exact-private-source-child\tAuthenticate SOURCE\t"+
+   "2026-12-20T03:00:39.123456Z "+name+" "+value;
+ const base=["INNER_ADMITTED","SOURCE_LOCAL_GEOMETRY_VERIFIED","DUE_QUEUE_BOUND",
+  "PREARM_COMMITTED","SIGNED_SLOT_REACHED","RESERVATION_STARTED",
+  "RESERVATION_CONFIRMED","HTTP_STARTED"];
+ const terminal="P6_SIGNED_PRIVATE_SOURCE_ORIGINAL_P5_CHILD_RETURNED_NOT_PROVIDER_RECEIPT_NO_PRE_POST_CLAIM";
+ const code=["HTTP_NO_CONTENT","FIDS_BODY_UNAVAILABLE","OUTCOME_UNOBSERVED"];
+ const twoColumn=[...base,...code].map(x=>prefix("P6_SOURCE_DIAG",x));
+ twoColumn.push("exact-private-source-child\tAuthenticate SOURCE\t2026-12-20T03:00:40.123Z "+terminal);
+ assert.match(normalizeGithubLog(twoColumn[0]),/^2026-12-20T03:00:39\.123456Z P6_SOURCE_DIAG INNER_ADMITTED$/);
+ const inspect=raw=>inspectKnownLog({id:50569488631,sha,kind:"SOURCE",conclusion:"success"},
+  [{id:156037843818,status:"completed",conclusion:"success",name:"exact-private-source-existing-one-get-child"}],
+  ()=>raw.join("\n"));
+ let out=inspect(twoColumn);
+ assert.equal(out[0].evidenceClass,"SOURCE_HTTP_NO_CONTENT_LOG_OBSERVED_NOT_CUSTODY");
+ const success=[...base,"HTTP_OK","FIDS_BODY_VALID","ORIGINAL_PERSIST_STARTED",
+  "ORIGINAL_PERSIST_CONFIRMED","OUTCOME_TIMELY"].map(x=>prefix("P6_SOURCE_DIAG",x));
+ success.push("exact-private-source-child\tAuthenticate SOURCE\t2026-12-20T03:00:40.123Z "+terminal);
+ out=inspect(success);
+ assert.equal(out[0].evidenceClass,"SOURCE_ORIGINAL_PERSISTENCE_LOG_OBSERVED_NOT_READBACK");
+ // A tabbed command echo is never accepted as the sole diagnostic receipt.
+ assert.equal(normalizeGithubLog("job\tstep\techo P6_SOURCE_DIAG HTTP_OK"),
+  "job\tstep\techo P6_SOURCE_DIAG HTTP_OK");
+ assert.equal(inspect(["job\tstep\techo P6_SOURCE_DIAG HTTP_OK"])[0].evidenceClass,
+  "SOURCE_LOG_DIAGNOSTIC_UNVERIFIED_NO_REPLAY");
+});
+test("release-SHA stratified probes inspect failed SOURCE and successful 204 separately",()=>{
+ const mk=(id,kind,result)=>{
+  const name={SOURCE:"phase5-one-signed-day-source-child-dispatch.yml",
+   RETENTION:"phase5-primary-fids-expiry-no-provider.yml",
+   CONTROLLER:"phase6-autonomous-gh-controller-heartbeat-no-provider.yml"}[kind];
+  return run(id,".github/workflows/"+name,result,{created_at:"2026-12-18T11:15:00Z"});
+ };
+ const c=seen([mk(1,"SOURCE","failure"),mk(2,"SOURCE","success"),
+  mk(3,"RETENTION","failure"),mk(4,"RETENTION","success"),
+  mk(5,"CONTROLLER","failure"),mk(6,"CONTROLLER","success")],
+  {cutoffMs:Date.parse("2026-12-13T00:00:00Z")});
+ const sample=pickProbes(c.runs,{maxJobs:20,maxLogs:28});
+ for(const kind of ["SOURCE","RETENTION","CONTROLLER"])
+  for(const conclusion of ["failure","success"])
+   assert.equal(sample.sampledByClass[kind+":"+conclusion],1);
+ assert.equal(sample.selected.filter(x=>x.needLogs).length,6);
+ const release=c.exactUv020WorkflowPeriod;
+ assert.equal(release.pinnedWorkflowRuns,6);
+ assert.equal(release.byFamily.find(x=>x.kind==="SOURCE").red,1);
+ assert.equal(release.byFamily.find(x=>x.kind==="RETENTION").green,1);
+});
+test("real heartbeat redacted JSON yields bounded stale-schedule lane names, not claims of lost flights",()=>{
+ const json='2026-12-21T02:20:52Z {"status":"AUTONOMOUS_GITHUB_CONTROLLERS_NEED_ATTENTION_NO_GO","controllers":'+
+  '[{"lane":"DAILY_PREPARE","state":"SCHEDULE_OBSERVATION_STALE"},'+
+  '{"lane":"T24","state":"SCHEDULE_OBSERVATION_STALE"},'+
+  '{"lane":"SOURCE","state":"WORKFLOW_SUCCESS_NOT_PROOF_COLLECTION"},'+
+  '{"lane":"POST_CHILD","state":"CURRENT_POST_PARENT_AND_CHILD_IMPLEMENTED_ACTUAL_RELEASE_UNVERIFIED"}]}';
+ const r=inspectKnownLog({id:50713371357,sha,kind:"CONTROLLER",conclusion:"failure"},
+  [{id:156488739463,status:"completed",conclusion:"failure",name:"actual-main-nonpaid-controller-heartbeat"}],
+  ()=>"job\tstep\t"+json);
+ assert.equal(r[0].evidenceClass,"HEARTBEAT_NEEDS_ATTENTION");
+ assert.deepEqual(r[0].staleScheduleLanes,["DAILY_PREPARE","T24"]);
+ assert.deepEqual(r[0].unverifiedWorkerProofLanes,["SOURCE","POST_CHILD"]);
+ assert.equal(r[0].heartbeatObservationDoesNotProvePhysicalWorkerFailure,true);
+ const empty=inspectKnownLog({id:1,sha,kind:"CONTROLLER",conclusion:"failure"},
+  [{id:2,status:"completed",name:"heartbeat"}],()=>"echo SCHEDULE_OBSERVATION_STALE");
+ assert.equal(empty[0].evidenceClass,"CONTROLLER_LOG_UNCLASSIFIED");
+ assert.deepEqual(empty[0].staleScheduleLanes,[]);
+});
+test("invalid metadata is surfaced as bounded run ID/reason, never silently treated as completed history",()=>{
+ const invalid=run(99,".github/workflows/phase5-primary-fids-expiry-no-provider.yml","success",
+  {status:"completed",head_sha:"bad"});
+ const c=seen([invalid,run(5,".github/workflows/phase5-primary-fids-expiry-no-provider.yml")]);
+ assert.equal(c.invalidRecords,1);
+ assert.deepEqual(c.invalidRunEvidence,[{runId:99,reason:"UNRECOGNIZED_MAIN_RUN_FIELDS"}]);
+ assert.equal(c.runCount,1);
+ assert.equal(c.status,"PARTIAL_GITHUB_METADATA_CENSUS");
 });
