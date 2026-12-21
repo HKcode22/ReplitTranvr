@@ -58,7 +58,6 @@ export function protectedBranchNativePreHostApproved(e,code){
   e.V39_PHASE5_FREEZE_SIGNED==="1"&&
   e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&
   e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1"&&
-  e.P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED==="1"&&
   nativePreModeApproved(e,code)&&e.ADB_AUTO_COLLECT==="0"&&
   e.NODE_TLS_REJECT_UNAUTHORIZED!=="0"&&noBroadCredential(e);
 }
@@ -101,7 +100,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   "GITHUB_RUN_ATTEMPT","UV022_BRANCH_PRE_CONFIRM","P5_CD_GH_PRE_ARMED","P5_CD_GH_PRE_STOP",
   "P5_CD_GH_PRE_MODE","P5_CD_GH_PRE_APPROVED_CODE_SHA","V39_PHASE6_PROCESS_ARMED",
   "V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
-  "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","P6_PRIVATE_CURRENT_PRE_SCHEDULE_ENABLED",
+  "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED",
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_NONPAID_DAILY_POLICY_BASE64",
   "P6_NONPAID_DAILY_POLICY_SHA256","P6_INDEPENDENT_NONPAID_PRE_APPROVAL",
   "P6_PHASE7_PRE_POLICY_BASE64","P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256",
@@ -132,12 +131,16 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   plan.sourceLimits?.manifestSha256===trust.manifestSha256&&
   plan.sourceLimits?.rightsSha256===trust.rightsSha256&&
   Date.parse(plan.sourceLimits.rightsNotAfterUtc)>Date.now()&&
-  [env.V39_P5_PROVIDER_CONTRACT_SHA256,env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256].every(sha64)&&stable(),
+  sha64(env.V39_P5_PROVIDER_CONTRACT_SHA256)&&
+  (env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256===undefined||
+   env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256===""||
+   sha64(env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256))&&stable(),
   "SCOPED_ROLES");
  const sourceReadTrust={manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
   releaseSha256:trust.releaseSha256,
   providerContractSha256:env.V39_P5_PROVIDER_CONTRACT_SHA256,
-  conditionalProtocolSha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256,
+  ...(sha64(env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256)?
+   {conditionalProtocolSha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256}:{}),
   limits:{...plan.sourceLimits}};
  const scope={approvedCodeSha:code,manifestSha256:trust.manifestSha256,
   rightsSha256:trust.rightsSha256};
