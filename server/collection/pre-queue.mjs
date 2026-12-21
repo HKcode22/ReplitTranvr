@@ -5,6 +5,7 @@
 // SQL matching is required. No new approval or historic window change.
 import {createHash} from "node:crypto";
 import {validWorkerStatus} from "./worker.mjs";
+import {restrictedSessionDatabaseMatches} from "./roles.mjs";
 import {snapshotWorkerReceipt,captureReviewedPreSupplementalRows,copyBoundedSourceBytes} from "./receipt.mjs";
 import {readProductionEnrollmentPacket,prepareProductionPreMaterial,discardedTransaction} from "./production.mjs";
 import {createPreFieldProofVerifier,PRE_SOURCE_SLOT_COUNTS,readPreProofBatchWithinWindow,readPreWitnessAdmissionWithinWindow,readOptionalPreSupplementalWithinWindow} from "./pre.mjs";
@@ -78,7 +79,7 @@ async function checkedTransaction(pool,actor,login,ro,work,leaseRecovery=false){
  return discardedTransaction(pool,ro?"BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY":leaseRecovery?"BEGIN ISOLATION LEVEL READ COMMITTED READ WRITE":"BEGIN ISOLATION LEVEL SERIALIZABLE READ WRITE",ro,async c=>{
   await c.query("SET LOCAL statement_timeout='12000ms'");await c.query("SET LOCAL lock_timeout='1500ms'");
   const a=one(await c.query("SELECT current_database() db,current_user actor,session_user login,current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,clock_timestamp() now,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolinherit,r.rolreplication,r.rolcanlogin FROM pg_roles r WHERE r.rolname=session_user"));
-  need(a.db==="neondb"&&a.actor===actor&&a.login===login&&int(a.ver,160000,169999)&&a.ro===(ro?"on":"off")&&a.replica===false&&a.rolcanlogin===true&&[a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolinherit,a.rolreplication].every(x=>x===false),"RESTRICTED_ACTOR");
+  need(restrictedSessionDatabaseMatches(c,a.db)&&a.actor===actor&&a.login===login&&int(a.ver,160000,169999)&&a.ro===(ro?"on":"off")&&a.replica===false&&a.rolcanlogin===true&&[a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolinherit,a.rolreplication].every(x=>x===false),"RESTRICTED_ACTOR");
   return work(c,ms(a.now));
  });
 }
