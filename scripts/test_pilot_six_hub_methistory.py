@@ -23,7 +23,7 @@ class SixHubWeatherSourceTests(unittest.TestCase):
  def test_horizon_difference_never_uses_future_weather_and_missing_is_nan(self):
   source=HEADER+b'LAX,2026-04-01 14:00,50,40,8,10,M\n'+(
    b'LAX,2026-04-01 18:00,52,41,12,5,20\n')+(
-   b'LAX,2026-04-01 19:05,90,60,99,0.2,70\n')
+   b'LAX,2026-04-01 19:45,90,60,99,0.2,70\n')
   index,stats=parse_observations(source,'LAX')
   scheduled=datetime(2026,4,1,22,tzinfo=timezone.utc)
   x,reason=weather_features(index,scheduled,360)

@@ -571,7 +571,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T146 | IN_PROGRESS | New source-first 21-month feature QA tests surfaced only a deliberate negative-case regex mismatch on exact #50795300117: refusal correctly rejected future history, but test expected phrase 'strictly before'. Updated useful refusal to say 'strictly before' while preserving strong chronology rejection and existing source/label gates. New exact full-source CI pending. | I151 F010 |
 
-| T147 | IN_PROGRESS | Six-airport original weather source feature checks added before any fit: local timezone DST/horizon cutoff 30min buffer, stale/duplicate METAR refusal and missingness; first source-free tests for six airport row/target separation, 10 source months and 18 real weather fields. Full original IEM acquisition, 60-source SHA and matched fit CI pending; no paid provider/partner live source. | I152 F010 |
+| T147 | IN_PROGRESS | First six-hub source-free original METAR #50795801895 FAILED because synthetic post-cutoff station observation at 19:05 UTC was actually *before* T2 proxy cutoff 19:30 UTC; selector correctly returned it. Moved synthetic future sample to 19:45 UTC to test cutoff rejection without modifying correct source selection. Full 60 original IEM station/month source QA and six fitted models not yet run. New exact CI pending. | I152 F010 |
 
 ## Tier C
 
