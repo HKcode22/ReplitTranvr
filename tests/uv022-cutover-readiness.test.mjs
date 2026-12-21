@@ -89,3 +89,45 @@ test("S052/I437/T434: owner-selected clean release never demands main merge or n
  assert.equal(configured.protectedRoleCatalogVerified,false);
  assert.equal(configured.productionCommissioned,false);
 });
+
+test("I449/T445: in-flight relay root does not mask fresh completed green",()=>{
+ const x=fixture();x.relayRuns.workflow_runs=[
+  {id:52,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"in_progress",conclusion:null,created_at:"2026-12-21T11:18:00Z"},
+  {id:51,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"success",created_at:"2026-12-21T11:08:00Z"}
+ ];
+ const o=summarizeCutoverSnapshot(x,{},Date.parse("2026-12-21T11:20:00Z"));
+ assert.equal(o.latestRelayRollingRoot.id,52);
+ assert.equal(o.lastCompletedRelayRollingRoot.id,51);
+ assert.equal(o.rollingRelayWakeInProgress,true);
+ assert.equal(o.rollingRelayLastCompletedRecentSuccess,true);
+ assert(!o.ownerReviewActions.includes("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS"));
+ assert.equal(o.retentionDbDeletionVerified,false);
+ assert.equal(o.primaryDeletionDeadlineMetVerified,false);
+ assert.equal(o.productionCommissioned,false);
+});
+test("I449/T445: stale success and latest failed root remain diagnostic alerts",()=>{
+ const x=fixture();x.relayRuns.workflow_runs=[
+  {id:52,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"success",created_at:"2026-12-21T10:00:00Z"},
+  {id:51,name:"TRAVNR EXTERNAL CLOCK PRIMARY_BACKSTOP",status:"completed",conclusion:"success",created_at:"2026-12-21T11:19:00Z"}
+ ];
+ let o=summarizeCutoverSnapshot(x,{},Date.parse("2026-12-21T11:20:00Z"));
+ assert.equal(o.rollingRelayLastCompletedRecentSuccess,false);
+ assert(o.ownerReviewActions.includes("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS"));
+ x.relayRuns.workflow_runs.unshift({id:53,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"failure",created_at:"2026-12-21T11:17:00Z"});
+ o=summarizeCutoverSnapshot(x,{},Date.parse("2026-12-21T11:20:00Z"));
+ assert.equal(o.lastCompletedRelayRollingRoot.id,53);
+ assert.equal(o.rollingRelayLastCompletedRecentSuccess,false);
+ assert(o.ownerReviewActions.includes("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS"));
+});
+test("I449/T445: running primary retention cannot bury prior completed red job",()=>{
+ const x=fixture();x.primaryRetentionRuns.workflow_runs.unshift({id:31,status:"in_progress",conclusion:null,created_at:"2026-12-21T11:19:00Z"});
+ const o=summarizeCutoverSnapshot(x,{},Date.parse("2026-12-21T11:20:00Z"));
+ assert.equal(o.latestPrimaryRetentionWorkflowRun.id,31);
+ assert.equal(o.lastCompletedPrimaryRetentionWorkflowRun.id,30);
+ assert.equal(o.primaryRetentionRunDisposition,"RUN_ACTIVE_NOT_DELETION_EVIDENCE");
+ assert(o.ownerReviewActions.includes("REVIEW_ACTUAL_PRIMARY_RETENTION_JOB_RECEIPTS_AND_DEADLINE_INCIDENT_WITHOUT_REPLAY"));
+ assert.equal(o.retentionDbDeletionVerified,false);
+});
+test("I449/T445: invalid observation clocks fail closed",()=>{
+ assert.throws(()=>summarizeCutoverSnapshot(fixture(),{},NaN),/CUTOVER_OBSERVATION_CLOCK_INVALID/);
+});

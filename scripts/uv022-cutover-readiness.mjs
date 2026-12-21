@@ -23,7 +23,8 @@ const safeRun=x=>({id:Number.isSafeInteger(x?.id)&&x.id>0?x.id:null,
  conclusion:["success","failure","cancelled","skipped","timed_out","neutral","action_required"].includes(x?.conclusion)?x.conclusion:null,
  createdAt:typeof x?.created_at==="string"&&/^20\d\d-\d\d-\d\dT/.test(x.created_at)?x.created_at:null});
 const validRuns=x=>obj(x)&&Array.isArray(x.workflow_runs)&&x.workflow_runs.length<=100;
-export function summarizeCutoverSnapshot(data,env={}){
+export function summarizeCutoverSnapshot(data,env={},nowMs=Date.now()){
+ if(!Number.isSafeInteger(nowMs)||nowMs<=0)throw Error("CUTOVER_OBSERVATION_CLOCK_INVALID");
  if(!obj(data))throw Error("CUTOVER_INPUT_INVALID");
  const main=sha(data.targetMain?.object?.sha)?data.targetMain.object.sha:null;
  const clean=sha(data.clean?.object?.sha)?data.clean.object.sha:null;
@@ -32,13 +33,22 @@ export function summarizeCutoverSnapshot(data,env={}){
  const relayList=validRuns(data.relayRuns)?data.relayRuns.workflow_runs:[];
  const ciList=validRuns(data.offlineRuns)?data.offlineRuns.workflow_runs:[];
  const retentionRuns=validRuns(data.primaryRetentionRuns)?data.primaryRetentionRuns.workflow_runs:[];
- const retentionLatest=retentionRuns.filter(x=>typeof x.created_at==="string")
-  .sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ const retentionHistory=retentionRuns.filter(x=>typeof x.created_at==="string")
+  .sort((a,b)=>b.created_at.localeCompare(a.created_at));
+ const retentionLatest=retentionHistory[0],retentionCompleted=retentionHistory.find(x=>x.status==="completed");
  const retained=safeRun(retentionLatest);
- // A successful primary backstop does not rescue a failed rolling root.
- const rolling=relayList.filter(x=>typeof x?.name==="string"&&x.name.includes("ROLLING_ROOT"))
-  .filter(x=>typeof x.created_at==="string").sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
+ // A running root is not a failure of the last completed root. Equally, a
+ // stale completed green root is not evidence of a live rolling clock.
+ const rollingRoots=relayList.filter(x=>typeof x?.name==="string"&&x.name.includes("ROLLING_ROOT"))
+  .filter(x=>typeof x.created_at==="string").sort((a,b)=>b.created_at.localeCompare(a.created_at));
+ const rolling=rollingRoots[0],completedRolling=rollingRoots.find(x=>x.status==="completed");
  const relay=rolling?safeRun(rolling):null;
+ const lastCompletedRelay=completedRolling?safeRun(completedRolling):null;
+ // Diagnostic-only 30m freshness for the existing ~10m relay. Never use
+ // this as a source-expiry deadline, rights approval or SQL deletion proof.
+ const ageMs=completedRolling?nowMs-Date.parse(completedRolling.created_at):NaN;
+ const recentCompletedHealthy=completedRolling?.conclusion==="success"&&
+  Number.isFinite(ageMs)&&ageMs>=-120000&&ageMs<=1800000;
  const exact=clean?ciList.find(x=>x?.head_sha===clean&&x.status==="completed"&&x.conclusion==="success"):undefined;
  const recent=ciList.filter(x=>x.status==="completed"&&x.conclusion==="success"&&sha(x.head_sha))
   .sort((a,b)=>b.created_at.localeCompare(a.created_at))[0];
@@ -48,11 +58,11 @@ export function summarizeCutoverSnapshot(data,env={}){
  const actions=[];
  if(source!=="DISABLED_MANUALLY"||post!=="DISABLED_MANUALLY")actions.push("CHECK_OVERLAPPING_PAID_CHILD_PAUSE_AND_IN_FLIGHT_RECONCILIATION");
  if(retention!=="ACTIVE")actions.push("RESTORE_EXISTING_INDEPENDENT_RETENTION_OWNER_BEFORE_NEW_COLLECTION");
- if(retentionLatest?.conclusion==="failure"||retentionLatest?.conclusion==="cancelled")
+ if(["failure","cancelled","timed_out"].includes(retentionCompleted?.conclusion))
   actions.push("REVIEW_ACTUAL_PRIMARY_RETENTION_JOB_RECEIPTS_AND_DEADLINE_INCIDENT_WITHOUT_REPLAY");
  if(!retentionLatest)actions.push("VERIFY_RECENT_PRIMARY_RETENTION_RUN_AND_DB_READBACK");
  actions.push(configured?"VERIFY_EXISTING_PAID_SOURCE_ACTOR_AT_ACTUAL_PROTECTED_ADMISSION":"REUSE_EXISTING_SOURCE_ACTOR_OR_MINIMIZE_SOURCE_PLAN_ONLY_AT_PAID_STAGE_B");
- if(!relay||relay.conclusion!=="success")actions.push("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS");
+ if(!recentCompletedHealthy)actions.push("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS");
  if(!main||!clean)actions.push("VERIFY_GITHUB_MAIN_AND_SOURCE_PIN");
  if(!exact)actions.push("CHECK_FULL_MAIN_RELEASE_CI_AND_ARTIFACT_FOR_REVIEWED_CODE_SHA");
  actions.push("REVIEW_CLEAN_BRANCH_ONLY_PROTECTED_SOURCE_PRE_POST_ADOPTION_AND_ROLLBACK_NO_MAIN_MERGE");
@@ -64,6 +74,7 @@ export function summarizeCutoverSnapshot(data,env={}){
   inFlightOrUnknownOriginalsReconciled:false,
   primaryRetentionWorkflow:retention,independentRetentionRequired:true,
   latestPrimaryRetentionWorkflowRun:retentionLatest?retained:null,
+  lastCompletedPrimaryRetentionWorkflowRun:retentionCompleted?safeRun(retentionCompleted):null,
   primaryRetentionRunDisposition:!retentionLatest?"NO_RUN_OBSERVATION":
    retentionLatest.status!=="completed"?"RUN_ACTIVE_NOT_DELETION_EVIDENCE":
    retentionLatest.conclusion==="success"?"WORKFLOW_SUCCESS_NOT_DELETION_RECEIPT":
@@ -71,6 +82,9 @@ export function summarizeCutoverSnapshot(data,env={}){
   primaryDeletionDeadlineMetVerified:false,
   primaryBackupPitrVerified:false,
   latestRelayRollingRoot:relay,
+  lastCompletedRelayRollingRoot:lastCompletedRelay,
+  rollingRelayWakeInProgress:!!rolling&&["queued","in_progress","pending","waiting","requested"].includes(rolling.status),
+  rollingRelayLastCompletedRecentSuccess:recentCompletedHealthy,
   latestSuccessfulOfflineCandidate:recent?{...safeRun(recent),headSha:recent.head_sha}:null,
   currentHeadOfflineCiGreen:!!exact,rolePlanNamesConfigured:configured,
   protectedRoleCatalogVerified:false,productionCommissioned:false,
