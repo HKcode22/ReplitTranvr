@@ -156,8 +156,15 @@ test("I440/T437: existing independently approved nonpaid PREPARE works when paid
    P5_CD_GH_PRE_MODE:"UNREVIEWED"}
  ])assert.equal(protectedBranchLaterEnrollmentHostApproved(broken),false);
  const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
- const job=workflow.split("\n  protected-branch-current-pre-enrollment:\n")[1].split("\n  protected-branch-source-batch-no-provider:\n")[0];
- assert.match(job,/P6_INDEPENDENT_NONPAID_PRE_APPROVAL: \$\{\{ secrets\.P6_INDEPENDENT_NONPAID_PRE_APPROVAL \}\}/);
- assert.match(job,/protectedBranchLaterEnrollmentHostApproved as ok/);
- assert.doesNotMatch(job,/V39_PHASE6_PROCESS_ARMED:\$\{\{ secrets\.V39_PHASE6_PROCESS_ARMED \}\}.*required_paid_go/s);
+ // This test also runs against the deliberately preserved original main
+ // overlay in complete-main-offline. That tree has no branch-owned workflow.
+ // Runtime admission tests above always run in both integration trees.
+ if(/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(workflow)){
+  const job=workflow.split("\n  protected-branch-current-pre-enrollment:\n")[1]
+   ?.split("\n  protected-branch-source-batch-no-provider:\n")[0];
+  assert.equal(typeof job,"string");
+  assert.match(job,/P6_INDEPENDENT_NONPAID_PRE_APPROVAL: \$\{\{ secrets\.P6_INDEPENDENT_NONPAID_PRE_APPROVAL \}\}/);
+  assert.match(job,/protectedBranchLaterEnrollmentHostApproved as ok/);
+  assert.doesNotMatch(job,/V39_PHASE6_PROCESS_ARMED:\$\{\{ secrets\.V39_PHASE6_PROCESS_ARMED \}\}.*required_paid_go/s);
+ }
 });
