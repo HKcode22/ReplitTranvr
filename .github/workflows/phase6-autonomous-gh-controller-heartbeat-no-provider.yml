@@ -336,7 +336,7 @@ jobs:
           # Existing reviewed PAID-armed or independently signed NONPAID
           # PRE enrollment modes are mutually exclusive. Do not invent a
           # new global GO, additional owner paperwork or paid grant.
-          node --input-type=module -e 'import {protectedBranchLaterEnrollmentHostApproved as ok} from "./scripts/uv022-prepare-runtime.mjs"; if(!ok(process.env)){console.error("UV022_PREPARE_SCOPED_ADMISSION_HOLD");process.exitCode=2;}'
+          # Full signed-policy JS admission runs after npm ci, before SQL.
           test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
           test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = '1'
           test "$ADB_AUTO_COLLECT" = '0'
@@ -349,6 +349,7 @@ jobs:
         run: |
           set -Eeuo pipefail
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node --input-type=module -e 'import {protectedBranchLaterEnrollmentHostApproved as ok} from "./scripts/uv022-prepare-runtime.mjs"; if(!ok(process.env)){console.error("UV022_PREPARE_SCOPED_ADMISSION_HOLD");process.exitCode=2;}'
           node scripts/uv022-verify-governance.mjs
           node --test tests/prepare-runtime.test.mjs tests/uv022-branch-prepare-runtime.test.mjs
       - name: Run existing native restricted PREPARE against exact reviewed 31 signed days
