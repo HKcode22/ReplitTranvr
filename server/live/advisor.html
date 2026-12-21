@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Travnr advisor alerts</title>
+<link rel="stylesheet" href="/advisor.css">
+</head>
+<body>
+<header>
+  <h1>Flights to watch</h1>
+  <p id="sub">Travnr pilot. Scores are advice for the advisor; confirm everything in the GDS and with the airline.</p>
+</header>
+<main>
+  <section id="alerts" aria-live="polite"><p>Loading…</p></section>
+  <section id="check" hidden>
+    <h2>Rebooking rules check</h2>
+    <p id="check-flight"></p>
+    <p class="note">The disruption is filled in from the alert. Add the ticket facts and the options you found in the GDS. Nothing is booked or changed.</p>
+    <label>Client policy (for example washu, or blank)<input id="client" autocomplete="off"></label>
+    <label>Ticket (JSON)<textarea id="ticket" rows="6" spellcheck="false"></textarea></label>
+    <label>Options (JSON list)<textarea id="options" rows="8" spellcheck="false"></textarea></label>
+    <button id="run" type="button">Run the check</button>
+    <button id="close" type="button" class="quiet">Close</button>
+    <div id="result"></div>
+  </section>
+  <section id="status"></section>
+</main>
+<script src="/advisor.js"></script>
+</body>
+</html>

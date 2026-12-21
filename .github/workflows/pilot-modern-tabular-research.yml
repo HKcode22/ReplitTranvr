@@ -59,7 +59,7 @@ jobs:
       - name: Scientific source/sample/performance and no-live-promotion contract
         run: |
           python - <<'PY'
-          import json
+          import json, os
           r=json.load(open('modern-work/modern-results/report.json'))
           assert r['status']=='SOURCE_MATCHED_JAN_FEB_MARCH_ALGORITHM_EXPLORATION_NO_PROMOTION'
           assert not r['holdoutEvaluated'] and not r['promotionAllowed'] and not r['customerReady']
@@ -72,7 +72,30 @@ jobs:
                   assert p['comparisonRows']==v['observed']['comparison']['rows']
                   assert p['pairedCalibratedMinusNode']['dateBlocks']>=7
                   assert not p['customerReady'] and not p['modelSelectionPerformed']
+                  assert p['timingMeasuredFromRealModelFitNotEstimate']
+                  assert isinstance(p['fitSeconds'],float) and 0 < p['fitSeconds'] < 4500
+                  assert p['trainingWorkflowHeadSha'] == os.environ['GITHUB_SHA']
+                  from datetime import datetime
+                  start=datetime.fromisoformat(p['fitStartedUtc'])
+                  end=datetime.fromisoformat(p['fitCompletedUtc'])
+                  assert start.tzinfo is not None and end.tzinfo is not None and end>=start
+                  assert p['trainingRows']>1000 and p['trainedFromIndependentPilotReferenceNotTeammateV2']
+                  if m=='lightgbm':
+                      from pathlib import Path
+                      import hashlib
+                      model_path=Path('modern-work/modern-results')/(h+'-lightgbm.txt')
+                      assert model_path.is_file() and hashlib.sha256(model_path.read_bytes()).hexdigest()==p['modelSha256']
+                      print('ACTUAL_LIGHTGBM_FIT_SECONDS_AND_SHA',h,round(p['fitSeconds'],3),p['trainingRows'],p['modelSha256'])
                   print('MATCHED_FIT',h,m,'brier',p['raw']['brier'],'calibrated',p['febIntercept']['brier'])
+          meta=r['trainingEvidence']
+          assert meta['schema']=='travnr-pilot-real-original-bts-algorithm-timing-v1'
+          assert meta['workflowHeadSha']==os.environ['GITHUB_SHA']
+          assert meta['originalSourceManifestSha256']==r['quality']['manifestSha256']
+          assert meta['originalNormalizedCohortSha256']==r['quality']['sourceCohortSha256']
+          assert meta['usesOriginalOfficialBts'] and not meta['labelsFromProtectedAprilUsed']
+          assert not meta['combinedV2TeammateWeightsReproduced'] and not meta['customerReady']
+          assert meta['wallSecondsIncludingValidationAndAllFits']>0
+          print('REAL_ORIGINAL_BTS_MODEL_TRAINING_TIMING_VERIFIED',meta['wallSecondsIncludingValidationAndAllFits'])
           print('MODERN_TABULAR_RESEARCH_SOURCE_MATCHED_NO_CUSTOMER_PROMOTION')
           PY
       - uses: actions/upload-artifact@v4
@@ -80,5 +103,16 @@ jobs:
         with:
           name: travnr-pilot-modern-tabular-jan-feb-march-research
           path: modern-work/modern-results/
+          retention-days: 30
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-source-matched-lightgbm-real-training-timing-and-weights
+          path: |
+            modern-work/modern-results/report.json
+            modern-work/modern-results/cancellation-lightgbm.txt
+            modern-work/modern-results/material_60-lightgbm.txt
           retention-days: 30
           if-no-files-found: error

@@ -1,0 +1,202 @@
+// FAA ATCSCC advisories (ground stops, delay programs, morning operations plan) for the v2 model, live.
+// Same source and the same parsing rules as the training data (research/model-showdown/scripts/round2/
+// faa_adv_scrape.py, faa_adv_parse.py, build_extra_live.py): an advisory counts only from its send (signature) time.
+const BASE = 'https://www.fly.faa.gov';
+const SKIP = /VOLCANIC|OCEANIC|NATOTS|HOTLINE|TCA\/|SWAP|CDRS|ROUTE RQD|FCA RQD|REROUTE|EXTENDED FLIGHT PLAN|NRP|OUTLOOK|ROUTE CLOSURE|ROUTE RQD|ROUTE FYI|CTP|SPACE|LAUNCH|RVSM|TEST/;
+const HDR = /ADVZY\s+(\d+)\s+(\S+)\s+(\d\d)\/(\d\d)\/(\d{2,4})\s+(.*)/;
+const SIG = /(\d\d)\/(\d\d)\/(\d\d)\s+(\d\d):(\d\d)/;
+const HR = 3_600_000;
+
+const unescape = s => s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>')
+  .replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n))).replace(/\u00a0/g, ' ');
+
+/** Advisory list page -> detail links worth reading (programs and plans, not reroutes). */
+export function parseAdvisoryList(html) {
+  const out = new Set();
+  const re = /href="(\/adv\/adv_otherdis\?adv_date=\d+&(?:amp;)?advn=\d+)"[^>]*>\s*\d+\s*<\/a>([\s\S]*?)<\/tr>/g;
+  for (const m of html.matchAll(re)) {
+    const t = unescape(m[2].replace(/<[^>]+>/g, ' ')).split(/\s+/).join(' ');
+    if (!SKIP.test(t)) out.add(m[1].replace('&amp;', '&'));
+  }
+  return [...out].sort();
+}
+
+/** Advisory detail page -> its text lines from the ADVZY header on. */
+export function advisoryLines(html) {
+  const ls = unescape(html.replace(/<[^>]+>/g, '\n')).split('\n').map(x => x.trim()).filter(Boolean);
+  const i = ls.findIndex(x => x.includes('ADVZY'));
+  const body = i >= 0 ? ls.slice(i) : ls;
+  const j = body.findIndex(x => x.startsWith('FAA.gov Home'));
+  return body.slice(0, j >= 0 ? j : body.length);
+}
+
+function ddhhmm(tok, ref) {
+  const m = /(\d\d)\/(\d\d)(\d\d)/.exec(tok);
+  if (!m) return null;
+  const [day, hh, mm] = m.slice(1).map(Number);
+  const r = new Date(ref);
+  for (const off of [0, 1, -1]) {
+    const c = Date.UTC(r.getUTCFullYear(), r.getUTCMonth() + off, day, hh % 24, mm);
+    const cd = new Date(c);
+    if (cd.getUTCDate() !== day) continue;
+    if (Math.abs(c - ref) < 20 * 86_400_000) return c;
+  }
+  return null;
+}
+function period(lines, keys, ref) {
+  for (const k of keys) for (const l of lines) {
+    if (!l.startsWith(k)) continue;
+    const toks = l.match(/\d\d\/\d{4}/g);
+    if (toks) return [ddhhmm(toks[0], ref), toks.length > 1 ? ddhhmm(toks[1], ref) : null];
+  }
+  return [null, null];
+}
+function nums(lines, k) {
+  for (const l of lines) if (l.startsWith(k)) {
+    const m = l.includes(':') ? l.split(':').slice(1).join(':').match(/\d+/g) : null;
+    if (m) return m;
+  }
+  return null;
+}
+
+/** One advisory's lines -> {events:[...], plans:[...]} (times in epoch ms UTC). */
+export function parseAdvisory(rawLines) {
+  const L = rawLines.filter(x => x !== 'ATCSCC Advisory');
+  const res = { events: [], plans: [] };
+  if (!L.length) return res;
+  const h = HDR.exec(L[0]);
+  if (!h) return res;
+  const elem = h[2], title = h[6].trim();
+  let sig = null;
+  L.forEach((x, i) => {
+    if (x.startsWith('SIGNATURE') && i + 1 < L.length) { const s = SIG.exec(L[i + 1]); if (s) sig = sigTime(s); }
+  });
+  if (sig === null) for (const x of L.slice(-3).reverse()) { const s = new RegExp('^' + SIG.source).exec(x); if (s) { sig = sigTime(s); break; } }
+  if (sig === null) return res;
+  const apt = elem.split('/')[0];
+  const T = title.toUpperCase(), txt = L.join(' ').toUpperCase();
+  if (T.includes('OPERATIONS PLAN')) {
+    let on = false;
+    for (const x of L) {
+      const X = x.toUpperCase();
+      if (X.startsWith('TERMINAL PLANNED')) { on = true; continue; }
+      if (on && (X.startsWith('EN ROUTE') || X.startsWith('ENROUTE'))) break;
+      if (!on) continue;
+      const m = /^AFTER\s+(\d{4})\s*-?\s*([A-Z0-9/ ]+?)\s+(GROUND STOP|DELAY PROGRAM|GROUND DELAY|GS|GDP|AFP|CTOP)(.*)/.exec(X);
+      if (m) {
+        const lvl = /EXPECTED|PROBABLE|LIKELY/.test(X) ? 2 : 1;
+        for (const a of m[2].trim().split(/[/ ]+/)) if (/^[A-Z]{3}$/.test(a)) res.plans.push({ sig, apt: a, lvl });
+      }
+    }
+    on = false;
+    for (const x of L) {
+      const X = x.toUpperCase();
+      if (X.startsWith('TERMINAL CONSTRAINTS')) { on = true; continue; }
+      if (on && X.startsWith('TERMINAL ACTIVE')) break;
+      if (on && X.includes(' - ')) for (const a of X.split(' - ')[0].trim().split(/[/ ]+/)) if (/^[A-Z]{3}$/.test(a)) res.plans.push({ sig, apt: a, lvl: 0 });
+    }
+    return res;
+  }
+  if (!/^[A-Z0-9]{3}$/.test(apt)) return res;
+  const cnx = T.includes('CNX') || T.includes('CANCEL');
+  let fam, a, b;
+  if (T.includes('GROUND STOP')) { fam = 'GS'; [a, b] = period(L, ['GROUND STOP PERIOD', 'EVENT TIME', 'GS CNX PERIOD'], sig); }
+  else if (T.includes('GROUND DELAY')) { fam = 'GDP'; [a, b] = period(L, ['GDP CNX PERIOD', 'CUMULATIVE PROGRAM PERIOD', 'ANTICIPATED CUMULATIVE', 'ARRIVALS ESTIMATED FOR'], sig); }
+  else if (T.includes('ARRIVAL DELAYS')) { fam = 'ARR'; [a, b] = period(L, ['EVENT TIME'], sig); }
+  else if (T.includes('SCHEDULING DELAYS')) { fam = 'SCH'; [a, b] = period(L, ['EVENT TIME'], sig); }
+  else if (T.includes('AIRSPACE FLOW') || T.includes('AFP')) { fam = 'AFP'; [a, b] = period(L, ['CUMULATIVE PROGRAM PERIOD', 'ARRIVALS ESTIMATED FOR', 'EVENT TIME'], sig); }
+  else if (T.includes('DIVERSION')) { fam = 'DIV'; [a, b] = period(L, ['EVENT TIME'], sig); }
+  else if (T.includes('CTOP')) { fam = 'CTOP'; [a, b] = period(L, ['EVENT TIME', 'CUMULATIVE PROGRAM PERIOD'], sig); }
+  else return res;
+  const kind = cnx ? 'cnx' : (T.includes('PROPOSED') ? 'prop' : 'on');
+  const md = nums(L, 'NEW TOTAL, MAXIMUM, AVERAGE') ?? nums(L, 'MAXIMUM DELAY') ?? nums(L, 'ANTICIPATED MAXIMUM DELAY');
+  const av = nums(L, 'AVERAGE DELAY') ?? nums(L, 'ANTICIPATED AVERAGE DELAY');
+  let avg = NaN;
+  if (md && md.length >= 3) avg = Number(md[2]); else if (av) avg = Number(av[0]);
+  if (fam === 'ARR' || fam === 'SCH') {
+    const m = /(?:UP TO|OF)\s+(\d+)(?:\s+TO\s+(\d+))?\s+MINUTES/.exec(txt);
+    if (m) avg = Number(m[2] ?? m[1]);
+  }
+  const start = a ?? sig;
+  res.events.push({ apt, fam, kind, sig, start, end: b ?? start + 3 * HR, avg, staff: txt.includes('STAFFING') ? 1 : 0 });
+  return res;
+}
+function sigTime(s) { const [yy, mo, dd, hh, mi] = s.slice(1).map(Number); return Date.UTC(2000 + yy, mo - 1, dd, hh, mi); }
+
+const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: 'GDP', DLY: 'DLY' };
+
+/**
+ * z_ inputs for one flight at scoring time T. dep / arr: scheduled departure and arrival instants.
+ * Mirrors build_extra_live.py; an advisory sent after T is invisible.
+ */
+export function faaFeatures({ events, plans }, { origin, dest, T, dep, arr }) {
+  const z = {};
+  const seen = events.filter(e => e.sig <= T);
+  const tgt = { o: dep, d: arr ?? dep };
+  for (const [side, apt] of [['o', origin], ['d', dest]]) {
+    for (const fam of ['GS', 'GDP', 'DLY']) {
+      const X = fam === 'GS' ? dep : tgt[side];
+      const list = seen.filter(e => e.apt === apt && FAM2[e.fam] === fam).sort((a, b) => a.sig - b.sig);
+      const e = list.at(-1);
+      let v = 0, avg = NaN, age = 48, stf = 0;
+      if (e) {
+        const cover = e.start - HR <= X && X <= e.end + (fam === 'GS' ? HR : 0);
+        v = e.kind === 'cnx' ? 0 : cover ? (e.kind === 'prop' ? 0.5 : 1) : 0;
+        if (v > 0) { avg = Number.isFinite(e.avg) ? e.avg : NaN; stf = e.staff; }
+        age = Math.min((T - e.sig) / HR, 48);
+      }
+      const k = `z_${side}_${fam.toLowerCase()}`;
+      z[k] = v; z[k + '_avg'] = Number.isFinite(avg) ? avg : null; z[k + '_age'] = age;
+      if (fam !== 'DLY') z[k + '_staff'] = stf;
+    }
+    z[`z_${side}_prog24`] = seen.filter(e => e.apt === apt && (FAM2[e.fam] === 'GS' || FAM2[e.fam] === 'GDP') && e.sig >= T - 24 * HR).length;
+  }
+  z.z_nas_prog3h = seen.filter(e => (FAM2[e.fam] === 'GS' || FAM2[e.fam] === 'GDP') && e.sig >= T - 3 * HR).length;
+  const planTimes = [...new Set(plans.filter(p => p.sig <= T).map(p => p.sig))].sort((a, b) => a - b);
+  const latest = planTimes.at(-1);
+  const fresh = latest !== undefined && T - latest <= 18 * HR;
+  for (const [side, apt] of [['o', origin], ['d', dest]]) {
+    if (!fresh) { z[`z_${side}_plan`] = null; continue; }
+    const lv = plans.filter(p => p.sig === latest && p.apt === apt).map(p => p.lvl + 1);
+    z[`z_${side}_plan`] = lv.length ? Math.max(...lv) : 0;
+  }
+  return z;
+}
+
+/**
+ * Reads today's and yesterday's (UTC) advisories. Detail pages never change once sent, so they are cached in the store.
+ * cache: { get(url) -> lines|null, set(url, lines) }
+ */
+export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, maxPages = 400 } = {}) {
+  const days = [0, 1].map(k => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
+  const events = [], plans = [];
+  let pages = 0, failed = 0;
+  const done = new Set();
+  for (const d of days) {
+    const list = await getText(fetch, `${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
+    if (list === null) { failed++; continue; }
+    for (const link of parseAdvisoryList(list)) {
+      if (done.has(link)) continue;
+      done.add(link);
+      let lines = cache ? await cache.get(link) : null;
+      if (!lines) {
+        if (pages >= maxPages) break;
+        const h = await getText(fetch, BASE + link); pages++;
+        if (h === null) { failed++; continue; }
+        lines = advisoryLines(h);
+        if (cache) await cache.set(link, lines);
+      }
+      const r = parseAdvisory(lines);
+      events.push(...r.events); plans.push(...r.plans);
+    }
+  }
+  return { events, plans, fetchedAt: now, pagesFetched: pages, failed };
+}
+
+async function getText(fetch, url) {
+  for (let k = 0; k < 3; k++) {
+    try { const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (travnr-pilot-live-feed)' } }); if (r.ok) return await r.text(); } catch { /* retry */ }
+    await new Promise(res => setTimeout(res, 1500 * (k + 1)));
+  }
+  return null;
+}

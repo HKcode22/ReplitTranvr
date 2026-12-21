@@ -1,0 +1,226 @@
+// Live flight feed and advisor alerts: offline tests on SYNTHETIC data (no AeroDataBox key, no network).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { zonedToUtc, localMinutes, localDate, parseAdbTime } from '../server/live/util.mjs';
+import { legFromAdb, legsFromBoard, outcomeOf, depStateAt, mergeLegs } from '../server/live/normalize.mjs';
+import { scoreGroup, metarAt, tafAt, parseVisibility } from '../server/live/weather.mjs';
+import { parseAdvisory, faaFeatures, parseAdvisoryList } from '../server/live/faa.mjs';
+import { nwsFeatures } from '../server/live/nws.mjs';
+import { inboundState, daysToHoliday, holidays } from '../server/live/inputs.mjs';
+import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score } from '../server/live/scoring.mjs';
+import { levelOf, buildAlert, deliveries, emailText } from '../server/live/alerts.mjs';
+import { gradeRows } from '../server/live/grading.mjs';
+import { createAeroDataBox, BudgetExceeded, MissingKey, memoryLedger } from '../server/live/aerodatabox.mjs';
+import { memoryStore, readJson, readJsonl } from '../server/live/store.mjs';
+import { createFeed } from '../server/live/feed.mjs';
+import { fakeAdb, fakeFetch, FAKE_NOW, FAKE_WATCHLIST } from '../server/live/fake-sources.mjs';
+import { featureVector } from '../server/ml/combined/features.mjs';
+import { rulesCheck } from '../server/booking/rules-engine.mjs';
+
+const H = 3_600_000, M = 60_000;
+
+test('time zones: local wall clock to UTC across DST', () => {
+  assert.equal(new Date(zonedToUtc('2026-12-22', 720, 'America/Chicago')).toISOString(), '2026-12-22T18:00:00.000Z');
+  assert.equal(new Date(zonedToUtc('2026-07-04', 720, 'America/Chicago')).toISOString(), '2026-07-04T17:00:00.000Z');
+  assert.equal(localMinutes(Date.parse('2026-12-22T18:00:00Z'), 'America/Denver'), 660);
+  assert.equal(localDate(Date.parse('2026-12-22T05:30:00Z'), 'America/Chicago'), '2026-12-21');
+  assert.equal(parseAdbTime({ utc: '2026-12-22 18:05Z' }), Date.parse('2026-12-22T18:05:00Z'));
+});
+
+const adbFlight = (over = {}) => ({
+  number: 'AA 5042', callSign: 'JIA5042', status: 'Departed', isCargo: false, airline: { iata: 'AA', icao: 'AAL' },
+  aircraft: { reg: 'N 551NN', model: 'CRJ-900' }, greatCircleDistance: { mile: 468 },
+  departure: { airport: { iata: 'DCA', timeZone: 'America/New_York', countryCode: 'US' }, scheduledTime: { utc: '2026-10-23 23:50Z' },
+    revisedTime: { utc: '2026-10-24 00:20Z' }, runwayTime: { utc: '2026-10-24 00:34Z' }, quality: ['Basic', 'Live'] },
+  arrival: { airport: { iata: 'AGS', timeZone: 'America/New_York', countryCode: 'US' }, scheduledTime: { utc: '2026-10-24 01:35Z' }, quality: ['Basic'] },
+  ...over,
+});
+
+test('legs: regional flights are filed under the operating carrier, like BTS', () => {
+  const l = legFromAdb(adbFlight(), { seenAt: 0 });
+  assert.equal(l.carrier, 'OH'); assert.equal(l.flight, 'OH5042'); assert.equal(l.marketing, 'AA');
+  assert.equal(l.key, 'OH5042|DCA|2026-10-23');
+  assert.equal(l.reg, 'N551NN'); assert.equal(l.distanceMiles, 468);
+  assert.equal((l.actDep - l.schedDep) / M, 30); assert.equal(l.taxiOutMin, 14);
+  assert.equal(legFromAdb(adbFlight({ isCargo: true })), null);
+});
+
+test('legs: international flights are left out, outcomes match the model heads', () => {
+  const board = { departures: [adbFlight(), adbFlight({ number: 'AA 100', arrival: { airport: { iata: 'LHR', countryCode: 'GB' }, scheduledTime: { utc: '2026-10-24 10:00Z' } } })] };
+  assert.equal(legsFromBoard(board, { airport: 'DCA', seenAt: 0 }).length, 1);
+  const base = legFromAdb(adbFlight(), { seenAt: 0 });
+  assert.deepEqual(outcomeOf({ ...base, cancelled: true }), { dot: 1, cancel: 1, material: 1, dep15: 1, depDelayMin: null, arrDelayMin: null });
+  const landed = { ...base, actArr: base.schedArr + 20 * M };
+  assert.equal(outcomeOf(landed).dot, 1); assert.equal(outcomeOf(landed).material, 0); assert.equal(outcomeOf(base), null);
+  assert.equal(outcomeOf({ ...landed, actDep: base.schedDep + 75 * M }).material, 1);
+});
+
+test('legs: departure state as of T counts only what was known by then', () => {
+  const l = legFromAdb(adbFlight(), { seenAt: 0 });
+  assert.equal(depStateAt(l, l.schedDep - M).due, false);
+  assert.equal(depStateAt({ ...l, actDep: null }, l.schedDep + 10 * M).bad, 0);
+  assert.equal(depStateAt({ ...l, actDep: null }, l.schedDep + 16 * M).bad, 1);
+  assert.equal(depStateAt({ ...l, cancelled: true, seenAt: l.schedDep + 60 * M }, l.schedDep + 30 * M).bad, 1);   // not yet seen cancelled, but 30 min late
+  const merged = mergeLegs([{ ...l, seenAt: 1, actArr: 5 }], [{ ...l, seenAt: 2, actArr: null }]);
+  assert.equal(merged[0].actArr, 5);
+});
+
+test('weather: categories and flags scored like the training METAR/TAF code', () => {
+  assert.equal(parseVisibility('1 1/2'), 1.5); assert.equal(parseVisibility('10+'), 10); assert.equal(parseVisibility('1/4'), 0.25);
+  assert.deepEqual(scoreGroup({ visib: '10+', clouds: [{ cover: 'BKN', base: 2500 }] }), { cat: 'MVFR', ts: 0, fz: 0, windy: 0 });
+  assert.equal(scoreGroup({ visib: '1/2', clouds: [] }).cat, 'LIFR');
+  assert.equal(scoreGroup({ visib: null, clouds: [] }).cat, 'UNKNOWN');
+  assert.deepEqual(scoreGroup({ visib: 6, wxString: 'TSRA', wspd: 12, wgst: 28 }), { cat: 'VFR', ts: 1, fz: 0, windy: 1 });
+  assert.equal(scoreGroup({ visib: 5, wxString: '-FZDZ' }).fz, 1);
+  const T = Date.parse('2026-12-22T16:00:00Z');
+  assert.equal(metarAt([{ obsTime: (T + 60_000) / 1000, visib: 1 }], T).known, false);   // after T: invisible
+  assert.equal(metarAt([{ obsTime: (T - 4 * H) / 1000, visib: 1 }], T).known, false);   // older than 3 h
+  const taf = [{ issueTime: new Date(T - H).toISOString(), fcsts: [
+    { timeFrom: (T - H) / 1000, timeTo: (T + 10 * H) / 1000, fcstChange: null, visib: '6+', clouds: [] },
+    { timeFrom: (T + 2 * H) / 1000, timeTo: (T + 4 * H) / 1000, fcstChange: 'TEMPO', visib: '1', wxString: 'TSRA' }] }];
+  assert.deepEqual(tafAt(taf, T, T + 3 * H), { cat: 'VFR', ts: 0, fz: 0, windy: 0, tts: 1, tifr: 1, known: true, issueTime: T - H });
+  assert.equal(tafAt(taf, T, T + 5 * H).tts, 0);
+  assert.equal(tafAt(taf, T - 2 * H, T + 3 * H).known, false);   // issued after T
+});
+
+const GS = ['ATCSCC ADVZY 002 SEA/ZSE 12/21/2026 CDM GROUND STOP', 'MESSAGE:', 'CTL ELEMENT: SEA', 'GROUND STOP PERIOD: 20/2347Z - 21/0200Z',
+  'NEW TOTAL, MAXIMUM, AVERAGE DELAYS: 2023 / 262 / 119', 'IMPACTING CONDITION: WEATHER / SNOW-ICE', 'SIGNATURE:', '26/12/21 00:08'];
+
+test('FAA advisories: parsed with their send time; nothing counts before it was sent', () => {
+  const { events } = parseAdvisory(GS);
+  assert.equal(events.length, 1);
+  const e = events[0];
+  assert.equal(e.apt, 'SEA'); assert.equal(e.fam, 'GS'); assert.equal(e.kind, 'on'); assert.equal(e.avg, 119);
+  assert.equal(new Date(e.sig).toISOString(), '2026-12-21T00:08:00.000Z');
+  assert.equal(new Date(e.start).toISOString(), '2026-12-20T23:47:00.000Z');
+  assert.equal(new Date(e.end).toISOString(), '2026-12-21T02:00:00.000Z');
+  const dep = Date.parse('2026-12-21T01:00:00Z');
+  const after = faaFeatures({ events, plans: [] }, { origin: 'SEA', dest: 'SFO', T: Date.parse('2026-12-21T00:30:00Z'), dep, arr: dep + 2 * H });
+  assert.equal(after.z_o_gs, 1); assert.equal(after.z_o_gs_avg, 119); assert.equal(after.z_o_prog24, 1); assert.equal(after.z_nas_prog3h, 1);
+  const before = faaFeatures({ events, plans: [] }, { origin: 'SEA', dest: 'SFO', T: Date.parse('2026-12-21T00:05:00Z'), dep, arr: dep + 2 * H });
+  assert.equal(before.z_o_gs, 0); assert.equal(before.z_o_gs_age, 48); assert.equal(before.z_o_plan, null);
+  const cnx = parseAdvisory(['ATCSCC ADVZY 030 SEA/ZSE 12/21/2026 CDM GROUND STOP CNX', 'GS CNX PERIOD: 21/0120Z - 21/0200Z', 'SIGNATURE:', '26/12/21 01:20']).events;
+  const later = faaFeatures({ events: [...events, ...cnx], plans: [] }, { origin: 'SEA', dest: 'SFO', T: Date.parse('2026-12-21T01:30:00Z'), dep, arr: dep + 2 * H });
+  assert.equal(later.z_o_gs, 0);
+  assert.deepEqual(parseAdvisoryList('<tr><td><a href="/adv/adv_otherdis?adv_date=12212026&amp;advn=2">2</a></td><td>REROUTE FYI</td></tr>' +
+    '<tr><td><a href="/adv/adv_otherdis?adv_date=12212026&amp;advn=3">3</a></td><td>SEA GROUND STOP</td></tr>'), ['/adv/adv_otherdis?adv_date=12212026&advn=3']);
+});
+
+test('NWS and SPC: a warning counts once it starts, an outlook once its product is issued', () => {
+  const X = Date.parse('2026-12-22T18:00:00Z');
+  const pt = { spc1: [{ utc_issue: '2026-12-22T12:00:00Z', utc_expire: '2026-12-23T12:00:00Z', utc_product_issue: '2026-12-22T06:00:00Z', threshold: 'SLGT' }],
+    vtec: [{ issue: '2026-12-22T10:00:00Z', expire: '2026-12-23T00:00:00Z', phenomena: 'WS', significance: 'W' }] };
+  const f = nwsFeatures(pt, X, Date.parse('2026-12-22T16:00:00Z'));
+  assert.equal(f.spc, 3); assert.equal(f.winter, 3);
+  const early = nwsFeatures(pt, X, Date.parse('2026-12-22T05:00:00Z'));
+  assert.equal(early.spc, 0); assert.equal(early.winter, 0);
+  assert.equal(nwsFeatures(null, X, X).known, false);
+});
+
+test('inbound plane: late, landed and cancelled buckets as in the training code', () => {
+  const target = { key: 'WN1234|STL|2026-12-22', flight: 'WN1234', origin: 'STL', dest: 'DEN', schedDep: Date.parse('2026-12-22T18:00:00Z'), originTz: 'America/Chicago' };
+  const prev = { key: 'p', flight: 'WN777', origin: 'MDW', dest: 'STL', schedDep: Date.parse('2026-12-22T15:30:00Z'), schedArr: Date.parse('2026-12-22T16:45:00Z'),
+    originTz: 'America/Chicago', actDep: null, actArr: null, cancelled: false, seenAt: 0 };
+  const T = Date.parse('2026-12-22T16:10:00Z');
+  const late = inboundState(target, [prev, target], T);
+  assert.equal(late.inboundBucket, 'late_30_60'); assert.equal(late.inboundDelayMin, 40); assert.equal(late.slackBucket, '30_60'); assert.equal(late.legsToday, 2);
+  const left = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M }, target], T);
+  assert.equal(left.inboundBucket, 'left_15_30');
+  const landed = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M, actArr: prev.schedArr + 70 * M }, target], prev.schedArr + 80 * M);
+  assert.equal(landed.inboundBucket, 'landed_60p'); assert.equal(landed.slackBucket, '0_15');
+  assert.equal(inboundState(target, [{ ...prev, cancelled: true }, target], T).inboundBucket, 'prev_cancelled');
+  assert.equal(inboundState(target, [{ ...prev, dest: 'ORD' }, target], T).inboundBucket, 'none_known');
+  assert.equal(inboundState(target, null, T).known, false);
+});
+
+test('holidays follow the federal calendar with observed days, plus Dec 24 and Dec 31', () => {
+  const iso = holidays(2026).map(t => new Date(t).toISOString().slice(0, 10));
+  for (const d of ['2026-01-01', '2026-01-19', '2026-05-25', '2026-07-03', '2026-11-26', '2026-12-25', '2026-12-24', '2026-12-31', '2026-06-19'])
+    assert.ok(iso.includes(d), d);
+  assert.equal(daysToHoliday('2026-12-22'), 2); assert.equal(daysToHoliday('2026-03-20'), 30);
+});
+
+test('frozen scores: due windows, and the chain catches any change', async () => {
+  assert.equal(dueHorizon(23.6), 24); assert.equal(dueHorizon(23.0), null); assert.equal(dueHorizon(1.9), 2);
+  assert.equal(dueHorizon(1.9, [2]), null); assert.deepEqual(missedHorizons(1.0, [24]), [6, 2]);
+  const store = memoryStore();
+  await freeze(store, { flightKey: 'a', horizon: 24, scoredAt: Date.parse('2026-12-21T18:00:00Z'), score: { dot: 0.2 } });
+  await freeze(store, { flightKey: 'a', horizon: 6, scoredAt: Date.parse('2026-12-22T12:00:00Z'), score: { dot: 0.4 } });
+  assert.deepEqual(await verifyChain(store), { ok: true, count: 2 });
+  const f = 'scores/2026-12-21.jsonl';
+  store.files.set(f, store.files.get(f).replace('0.2', '0.1'));
+  assert.equal((await verifyChain(store)).ok, false);
+});
+
+test('alerts: levels, advisor-only handoff to the rules engine, email held in shadow mode', () => {
+  assert.equal(levelOf({ dot: 0.3, material: 0.1, cancel: 0.02 }), 'normal');
+  assert.equal(levelOf({ dot: 0.65, material: 0.2, cancel: 0.02 }), 'watch');
+  assert.equal(levelOf({ dot: 0.5, material: 0.55, cancel: 0.02 }), 'act');
+  assert.equal(levelOf({ dot: 0.9, abstain: true }), 'unscored');
+  const ex = JSON.parse(readFileSync(new URL('../examples/rules-check-synthetic.json', import.meta.url), 'utf8'));
+  const leg = { key: 'k', flight: 'DL1820', marketing: 'DL', digits: '1820', carrier: 'DL', origin: 'STL', dest: 'ATL', schedDep: Date.parse('2025-11-29T13:00:00Z'), status: 'Expected' };
+  const input = { origin: 'STL', dest: 'ATL', inboundBucket: 'none_known', extra: { z_o_nws_winter: 3 }, weather: {}, counts: {} };
+  const a = buildAlert({ trip: ex.trip, flightIndex: 0, leg, score: { dot: 0.7, material: 0.55, cancel: 0.1, horizonHours: 6, coverage: { share: 0.9 } }, input, missing: [], scoredAt: 0 });
+  assert.equal(a.level, 'act'); assert.equal(a.rulesCheck.check.disruption.kind, 'predicted_disruption'); assert.equal(a.rulesCheck.check.disruption.cause, 'weather');
+  assert.ok(a.reasons.some(r => r.includes('winter weather')));
+  // the rules engine, called as it stands, accepts the alert's check once the advisor adds ticket and options
+  const out = rulesCheck(ex.trip, { ...ex.check, ...a.rulesCheck.check }, ex.asOf);
+  assert.equal(out.ok, true, JSON.stringify(out.errors));
+  assert.ok(out.result.options.length >= 1);
+  assert.deepEqual(deliveries(null, a).map(d => [d.channel, d.send]), [['screen', undefined], ['email', false]]);
+  assert.equal(deliveries({ level: 'act', emailedAt: 1000 }, a, { now: 2000 }).length, 1);   // no repeat within 6 h
+  const mail = emailText(a, {});
+  assert.match(mail.subject, /DL1820 STL-ATL/); assert.ok(!/@/.test(mail.text));
+});
+
+test('AeroDataBox client: key from the environment only, daily cap, empty answers', async () => {
+  await assert.rejects(createAeroDataBox({ env: {} }).board('STL', 'a', 'b'), MissingKey);
+  const seen = [];
+  const fetch = async (url, opts) => { seen.push({ url, opts }); return { ok: true, status: url.includes('/airports/iata/XXX') ? 204 : 200, text: async () => '{"departures":[]}' }; };
+  const ledger = memoryLedger();
+  const adb = createAeroDataBox({ env: { AERODATABOX_API_KEY: 'k'.repeat(30), AERODATABOX_DAILY_UNIT_CAP: '5' }, fetch, ledger, now: () => FAKE_NOW });
+  assert.deepEqual(await adb.board('STL', '2026-12-22T00:00', '2026-12-22T11:59'), { departures: [] });
+  assert.equal(await adb.airport('XXX'), null);
+  assert.equal(seen[0].opts.headers['x-api-market-key'], 'k'.repeat(30));
+  assert.ok(!seen.some(s => s.url.includes('k'.repeat(30))));
+  assert.match(seen[0].url, /withLeg=true/);
+  await adb.board('STL', 'a', 'b');
+  await assert.rejects(adb.board('STL', 'a', 'b'), BudgetExceeded);   // 2 + 1 + 2 spent, next 2 would pass 5
+  assert.equal(await ledger.spent(new Date(FAKE_NOW).toISOString().slice(0, 10)), 5);
+});
+
+test('end to end on synthetic data: scores, freezes once, alerts the advisor, then grades', async () => {
+  const store = memoryStore();
+  const a1 = fakeAdb();
+  const feed = createFeed({ adb: a1.adb, store, fetch: fakeFetch(), now: () => FAKE_NOW, readTrips: () => FAKE_WATCHLIST.trips, env: {} });
+  const r = await feed.runCycle();
+  assert.deepEqual(r.errors, []); assert.equal(r.frozen, 1);
+  const alerts = Object.values(await readJson(store, 'alerts/current.json', {}));
+  assert.equal(alerts.length, 1); assert.equal(alerts[0].frozenHorizons[0], 2);
+  assert.ok(['act', 'watch'].includes(alerts[0].level));
+  assert.ok(alerts[0].coverage.share > 0.75);
+  const rows = await readJsonl(store, 'scores/2026-12-22.jsonl');
+  // every v1 core input is filled (no NaN) for the frozen 2 h score
+  const bundle = loadModel();
+  const meta = bundle.horizons.find(h => h.hours === 2).heads.dot[0].meta;
+  const v = featureVector(meta, rows[0].input);
+  for (const name of ['enc_carrier', 'recent_rate', 'inbound_bucket', 'o_today_rate', 'wxo_cat', 'wxfo_cat', 'x_origin_bank', 'z_o_gdp', 'z_o_nws_winter', 'z_seats'])
+    assert.ok(!Number.isNaN(v[meta.features.indexOf(name)]), name);
+  const again = await feed.runCycle();
+  assert.equal(again.frozen, 0);   // same moment: nothing new to freeze, no second rolling score
+  // eight hours later the flight has landed; the destination board is pulled once more and the score is graded
+  const later = FAKE_NOW + 8 * H;
+  const feed2 = createFeed({ adb: fakeAdb({ now: later }).adb, store, fetch: fakeFetch({ now: later }), now: () => later, readTrips: () => FAKE_WATCHLIST.trips, env: {} });
+  const r2 = await feed2.runCycle();
+  assert.equal(r2.graded, 1, JSON.stringify(r2));
+  const summary = await readJson(store, 'grades/summary.json');
+  assert.equal(summary.gradedFlights, 1); assert.match(summary.byHorizon[2].note, /first look/);
+});
+
+test('model coverage: a live score reports how many of its inputs were known', () => {
+  const bundle = loadModel();
+  const s = score(bundle, { carrier: 'WN', origin: 'STL', dest: 'DEN', flight: 'WN1234', date: '2026-12-22', depMin: 720, distanceMiles: 768 }, 5);
+  assert.equal(s.horizonHours, 6); assert.ok(s.coverage.share < 0.6);
+  assert.deepEqual(gradeRows([]).byHorizon[2].flights, 0);
+});

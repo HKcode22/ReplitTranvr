@@ -1,0 +1,11 @@
+{
+ "note": "SYNTHETIC. Schedule-only watchlist format for LIVE_WATCHLIST: no names, PNRs, ticket numbers or contact details. id is any 24 hex characters.",
+ "trips": [
+  {
+   "id": "0123456789abcdef01234567",
+   "flights": [
+    {"carrier": "WN", "flightNumber": "1234", "date": "2026-12-22", "origin": "STL", "dest": "DEN", "departureLocal": "12:00", "arrivalLocal": "13:25"}
+   ]
+  }
+ ]
+}

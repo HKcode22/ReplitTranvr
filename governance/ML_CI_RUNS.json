@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-19",
+  "verifiedThroughUtc": "2026-12-21T04:03:45.446Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -794,6 +794,436 @@
       "how": "Exact pilot GitHub Actions status plus original bounded source/job log readback",
       "why": "Real source data-quality and feature missingness, not historical model training or customer acceptance",
       "report": "governance/CHECKPOINTS.md"
+    },
+    {
+      "runId": 50698966940,
+      "stage": "verified_real_public_bts_lightgbm_fit_seconds_2024",
+      "sha": "ace6e2da17a420f7db716c7daabd2868feb5ddeb",
+      "conclusion": "success",
+      "what": "Actual official BTS Jan/Feb/Mar 2024 LightGBM trained: cancellation 29428 rows fit 0.194719928 sec SHA 5a1cf25d; material-60 29427 rows fit 0.197912512 sec SHA bbca19f3; full comparison 14.48953919 sec, artifacts 17395113471/17395796731. NOT combined v2 retraining.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50698967012,
+      "stage": "peer_nine_lightgbm_saved_weights_sha_parity",
+      "sha": "ace6e2da17a420f7db716c7daabd2868feb5ddeb",
+      "conclusion": "success",
+      "what": "Nine genuine combined v2 800-tree compressed LightGBM heads verified with model SHA/feature count/40-row Python-Node saved parity, artifact 17395591314; NOT original 2026 source fitting duration.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50698966805,
+      "stage": "checkpoint_title_metadata_ci_failure",
+      "sha": "ace6e2da17a420f7db716c7daabd2868feb5ddeb",
+      "conclusion": "failure",
+      "what": "Fast offline 294 Node tests passed but two older progress reports lacked required canonical headings; metadata repaired in next commit.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699268453,
+      "stage": "checkpoint_metadata_repaired_offline",
+      "sha": "cd85356f28df2507c4e1d7d16eea03351ccd571b",
+      "conclusion": "success",
+      "what": "Strict original immutable checkpoint heading and source SHA guard passed after document-only format repair.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699520711,
+      "stage": "combined_v2_asof_source_research_gate_offline",
+      "sha": "c108141b7c8339adad7abe670e1fe3148182712c",
+      "conclusion": "success",
+      "what": "Existing real combined v2 weights used in source-clock-gated synthetic proof, no live source/rights or paid collection.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699719934,
+      "stage": "peer_combined_v2_frozen_tail_sensitivity_ci",
+      "sha": "4d03c304a82d3970d6f379d374f0c39cc1202d52",
+      "conclusion": "success",
+      "what": "Actual nine genuine frozen LightGBM model head coherence and 40 saved rows/horizon aircraft-missing sensitivity: T2 material abs delta .8697, T6 .9249, sample no event nesting violations, artifact 17395209880; no accuracy outcome regrade.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50699719277,
+      "stage": "peer_combined_v2_coherence_offline",
+      "sha": "4d03c304a82d3970d6f379d374f0c39cc1202d52",
+      "conclusion": "success",
+      "what": "Exact pilot offline regression passed with real archived LightGBM coherence/sensitivity on source-free original parity fixtures.",
+      "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
+      "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
+      "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50701601326,
+      "stage": "pilot_faa_source_archive_scope_first_offline_success",
+      "sha": "10b9009c3ef853e0555442fa3d859687b15fd70c",
+      "conclusion": "success",
+      "what": "Original one-day FAA HTML and peer source archive reproducibility test engineering passed offline, before FAA HTTP source was attempted",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701601402,
+      "stage": "pilot_faa_source_archive_mock_body_failure",
+      "sha": "10b9009c3ef853e0555442fa3d859687b15fd70c",
+      "conclusion": "failure",
+      "what": "New FAA original source runner stopped before HTTP on deliberately malformed short fake HTML source test; no source readback performed",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701708759,
+      "stage": "pilot_faa_source_archive_denied_fixture_offline_success",
+      "sha": "1c54959e0c21efa4d96c82733b2ccf281bd6c19e",
+      "conclusion": "success",
+      "what": "Pilot offline test/checkpoint passed after size guard expected refusal correction; this was not real FAA HTTP readback",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701708775,
+      "stage": "pilot_faa_source_archive_header_literal_prefetch_failure",
+      "sha": "1c54959e0c21efa4d96c82733b2ccf281bd6c19e",
+      "conclusion": "failure",
+      "what": "FAA original-source CI stopped before fetch because denied original header error message test expected reversed word order; actual strict refusal was correct",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701834149,
+      "stage": "pilot_faa_real_original_source_full_offline_success",
+      "sha": "7da6b6d35440b0d18e001146e71fca8d2627d86e",
+      "conclusion": "success",
+      "what": "Full pilot offline regression and canonical signed-free pilot governance passed at exact source audit head; no customer model promotion",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701834066,
+      "stage": "pilot_faa_atcscc_three_real_originals_team_parquet_crosscheck_success",
+      "sha": "7da6b6d35440b0d18e001146e71fca8d2627d86e",
+      "conclusion": "success",
+      "what": "Actual official FAA July 23 2026 original archive readback 3 advisories and SHA signatures: SAN GDP 22:02, AUS GDP 22:16, DCC operations plan 23:31; matched actual peer 25225 event and 59555 plan Parquet rows, artifact 17396179524. Historical receiver/cutoff and commercial rights remain unverified.",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50702159138,
+      "stage": "actual_committed_mahid_faa_full_quality_missing_1418_bound_real_source_success",
+      "what": "Actual NOAA/FAA teammate source audit: real official FAA original dated advisory retrieval and SHA, 25225 actual committed FAA event Parquet rows, 59555 plan rows, GDP 9205, GS 9089, ARR 4610, missing start/end 1418 (5.62%), 12 repeated program keys; artifact 17396871560. Source-original issued clock NOT as-of receiver proof.",
+      "conclusion": "success",
+      "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
+      "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
+      "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50702159105,
+      "stage": "faa_derived_quality_full_pilot_offline_success",
+      "what": "Exact pilot Python/Node engineering/checkpoint/tiers offline validation passed on full original FAA Parquet data-quality and source provenance engineering; not a new LightGBM fitting or live receipt.",
+      "conclusion": "success",
+      "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
+      "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
+      "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50702159399,
+      "stage": "faa_derived_quality_immutable_ml_evidence_gh_online_success",
+      "what": "GitHub Actions immutable ML evidence verified all prior source/training run IDs, exact SHA and conclusion through GitHub API after new genuine FAA original/derived source runs were registered; no model promotion.",
+      "conclusion": "success",
+      "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
+      "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
+      "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50703876414,
+      "stage": "actual_2026_april_bts_final_schedule_peer_faa_and_iem_taf_same_flight_source_join_success",
+      "sha": "3bed3efec920e2a669da6b0d9109b3269398984b",
+      "conclusion": "success",
+      "what": "Original official April 2026 BTS SHA-verified 853 schedule proxies (STL76 ORD427 ATL350) against authentic teammate FAA events/plan Parquet and real issued IEM TAF at T24/T6/T2/T90. TAF strict candidates 88/614/667/663; FAA signed active 0/38/73/75; unknown FAA interval 0/85/85/97; signed program where no strict TAF at T6 32, T2 26, T90 35. Artifact 17397701681. No source receiver/rights proof or model fitting, no outcomes/PNR.",
+      "how": "Read verified GitHub exact-head job status and actual downloaded source logs, original source SHA and documented aggregate artifact",
+      "why": "Ground data-first model feature integration in genuine temporally ordered official FAA ATCSCC/IEM weather/BTS records before training; preserve limits of final BTS schedule and source issue as not original receiver clock",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50703876517,
+      "stage": "actual_bts_faa_taf_source_joint_new_data_science_offline_success",
+      "sha": "3bed3efec920e2a669da6b0d9109b3269398984b",
+      "conclusion": "success",
+      "what": "Pilot offline tests including new Python FAA original derived schema/clock/status/unit tests and node regression, checkpoint/TIERS passed for joined 4-horizon public source research. Not live receipt or trained model.",
+      "how": "Read verified GitHub exact-head job status and actual downloaded source logs, original source SHA and documented aggregate artifact",
+      "why": "Ground data-first model feature integration in genuine temporally ordered official FAA ATCSCC/IEM weather/BTS records before training; preserve limits of final BTS schedule and source issue as not original receiver clock",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50704248525,
+      "stage": "peer_original_external_workstation_owner_metadata_only_inventory_ci_success",
+      "what": "Verified strictly local owner-side original peer data/source/feature 2026 training-workspace metadata inventory code, no source rows or env secrets, original seconds extracted only if local result.json exists; test missing root not misreported as deleted. CI did not access actual external teammate workstation.",
+      "sha": "28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2",
+      "conclusion": "success",
+      "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
+      "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
+      "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
+    },
+    {
+      "runId": 50704248454,
+      "stage": "pilot_original_team_source_readback_and_owner_inventory_offline_success",
+      "what": "Exact-head Node/Python/tiers/checkpoint offline engineering regression passed after adding read-only peer source retention inventory and real 853 source FAA+TAF joint coverage permanent governance.",
+      "sha": "28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2",
+      "conclusion": "success",
+      "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
+      "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
+      "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
+    },
+    {
+      "runId": 50704248439,
+      "stage": "pilot_original_team_source_immutable_evidence_pass",
+      "what": "Immutable source/training evidence through GitHub API passed at exact pilot HEAD after registering 853 flight BTS+FAA+IEM data original-source joined measurements.",
+      "sha": "28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2",
+      "conclusion": "success",
+      "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
+      "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
+      "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
+    },
+    {
+      "runId": 50704504413,
+      "stage": "actual_outcome_blind_853_x_four_horizon_bts_faa_iem_numeric_feature_matrix_source_success",
+      "what": "True public original BTS + actual teammate FAA Parquet + original archived IEM issued TAF generated 4 local private numeric tables of 853 rows (3412) at 1440/360/120/90 minute horizon proxies; source SHAs and feature present/missing counts uploaded only; 17398175430. No flight identities/labels, original receiver rights, training or accuracy proven.",
+      "sha": "268460d4f2b025b14f8251cfeb9c255446a492b0",
+      "conclusion": "success",
+      "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
+      "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50704504459,
+      "stage": "pilot_multisource_original_source_feature_materialization_fast_offline_pass",
+      "what": "Exact head Node/source-free Python regression and strict checkpoint/TIERS passed with explicit missing NOAA/FAA source feature preservation and no customer model promotion.",
+      "sha": "268460d4f2b025b14f8251cfeb9c255446a492b0",
+      "conclusion": "success",
+      "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
+      "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50704504421,
+      "stage": "pilot_multisource_feature_research_immutable_evidence_sha_online_pass",
+      "what": "Exact head immutable pinned prior historical Github ML/aviation source evidence run IDs, SHA and statuses rechecked by the repository validator after numeric source engineering.",
+      "sha": "268460d4f2b025b14f8251cfeb9c255446a492b0",
+      "conclusion": "success",
+      "how": "Read actual finished GitHub source/quality CI job logs, original SHA matching, 3412 local rows statement and aggregate artifact; verified separate offline and evidence checker",
+      "why": "Prove actual multi-source aviation source feature materialization, not only proposal/source counts, without unverified 2026 original training or customer source-clock claims",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50714002674,
+      "stage": "genuine_original_peer_nine_saved_lightgbm_meta_train_month_and_features_source_evidence",
+      "sha": "0d10375ff7db93270e0bc072d335745ff66bd81b",
+      "conclusion": "success",
+      "what": "Nine original zipped combined v2 LightGBM metadata files independently verified: T2 144 features each, T6 148, T24 118; 11 Oct25-Aug26 training months, Sep26 calibration, actual original per-head train/calib/October prediction rows and original fitting time unavailable. Original historical leakage risk recorded; strict publication-time causal encoding synthetic unit tests pass. Artifact 17401496540; no full multi-source original training performed.",
+      "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
+      "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714002679,
+      "stage": "new_pilot_science_governance_first_checkpoint_format_failure",
+      "sha": "0d10375ff7db93270e0bc072d335745ff66bd81b",
+      "conclusion": "failure",
+      "what": "Actual model and Node scientific regressions passed; CI refused new scientific documentation checkpoint due noncanonical required heading/source metadata text. Corrected checkpoint-only, code and model artifacts unchanged.",
+      "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
+      "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714128355,
+      "stage": "corrected_scientific_checkpoint_strict_fast_offline_success",
+      "sha": "ec9c485d1da6a1c71ae3b3bf82d63a8b62ca6362",
+      "conclusion": "success",
+      "what": "Exact-head pilot offline model/science/governance/checkpoint passed after correcting required historical checkpoint heading/CI state; all genuine prior row and model source claims preserved.",
+      "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
+      "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714717705,
+      "stage": "synthetic_three_parquet_original_peer_train_calibration_blind_date_population_audit_success",
+      "what": "Actual PyArrow fabricated tiny 2h/6h/24h original-shape Parquet with protected test label columns; new owner-only original external working population auditor reads ONLY flight_date and verifies train Oct25–Aug26, Sep26 calibration and October26 blind dates, SHA, no raw outcome/PII and missing other workspace not deleted. No actual original peer 2026 workspace or population observed; no model fit.",
+      "sha": "8c2da3116cf0cd07cfdcf91c23323c90169615b3",
+      "conclusion": "success",
+      "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
+      "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714717704,
+      "stage": "pilot_original_external_training_census_code_offline_success",
+      "what": "Exact 8c2da311 pilot Node/Python/checkpoint/TIERS regression passed for original external peer source scan and beginner scientific model handbooks. No original big external data accessed.",
+      "sha": "8c2da3116cf0cd07cfdcf91c23323c90169615b3",
+      "conclusion": "success",
+      "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
+      "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714717779,
+      "stage": "pilot_nine_real_model_science_and_strict_publication_encoding_exact_head_success",
+      "what": "Full nine genuine frozen saved 144/148/118 column-per-head v2 LightGBM schema/score proofs, no future label publication-time encoder synthetic science tests, original result population counts still unknown; no actual new full 2026 trained model fit.",
+      "sha": "8c2da3116cf0cd07cfdcf91c23323c90169615b3",
+      "conclusion": "success",
+      "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
+      "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50723155003,
+      "stage": "actual_team_faa_25225_original_events_same_minute_action_collision_quality_success",
+      "conclusion": "success",
+      "what": "Real exact original historical FAA archive source+authentic peer derived 25225 events/59555 plan Parquet quality: 7 distinct conflicting same-airport/family/source-claimed-minute action groups, 6 identical repeated actions; 1418 missing program intervals. Fail-closed original-source parser, no original receiver rights, no new accuracy. Artifact 17404294958.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50723155156,
+      "stage": "four_horizon_853_bts_team_faa_iem_source_conflict_null_feature_verified",
+      "conclusion": "success",
+      "what": "Real April 1-2 2026 source outcome-blind BTS+original team FAA+IEM source join and four 853-row feature matrices, no ambiguous latest signed FAA action in limited cohort, new same-minute conflict source-state and nullable source feature tests PASS. Artifact 17405536833, no original receiver or model lift.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50723154963,
+      "stage": "team_faa_same_minute_conflict_future_message_source_tests_pilot_offline_success",
+      "conclusion": "success",
+      "what": "Exact pilot Node/Python/tiers/checkpoint regression passed after source data latest-signed-minute conflict refusal and original FAA quality audit enhancement; no customer model deployment.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50723154985,
+      "stage": "real_original_nine_head_lightgbm_parity_unmodified_after_data_integrity_fix_success",
+      "conclusion": "success",
+      "what": "Genuine saved teammate nine-head LightGBM weight/checksum/Node Python parity CI passed at the FAA-only source integrity correction; original weights preserved and not retrained.",
+      "sha": "e12380e08b1901f8bff3f56644db0af936fa38e7",
+      "how": "Verified actual GitHub Actions job conclusion, exact-head SHA, authentic source/archive Parquet quality log and aggregate artifact; original v2 peer nine head weights unchanged",
+      "why": "Preserve scientific distinction between seven ambiguous signed-minute FAA source action groups, repeated matching actions, two-day source samples and unfitted customer ML prediction",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50724212704,
+      "conclusion": "success",
+      "stage": "memoized_genuine_full_original_BTS_14764_team_FAA_IEM_source_population_parity_success",
+      "what": "Actual official full April BTS 597919 original month rows, 14764 eligible 7day 3airport source rows joined to same team original FAA 25225 events/59555 plans and original IEM 316 issued products at 4 research horizons. Memoized 28620 airport/UTC/horizon source select decisions reused 30436 times over 59056 per-flight/horizon accounting operations. Exact source SHA, original cohort/airport and every horizon feature/source missingness aggregate is IDENTICAL to uncached original successful CI #50723707403. Artifact 17406030570, no new model, labels, live source rights.",
+      "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
+      "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
+      "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724212665,
+      "conclusion": "success",
+      "stage": "seven_day_complete_team_faa_iem_source_memoization_offline_success",
+      "what": "GitHub pilot offline Node/Python, full population source cache unit tests, no postflight source leakage, canonical register/checkpoint passed at memoized original source HEAD.",
+      "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
+      "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
+      "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724212724,
+      "conclusion": "success",
+      "stage": "original_peer_nine_head_lightgbm_saved_weight_parity_unchanged_after_fullweek_source_memoization",
+      "what": "True original frozen nine-head LightGBM weight SHA/feature parity Python/Node CI passed, original weights untouched after full-week source quality code optimization.",
+      "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
+      "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
+      "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869177,
+      "stage": "indexed_issued_IEM_TAF_14764_original_BTS_team_FAA_week_no_semantic_drift_source_success",
+      "what": "Authentic one-shot entire April 2026 BTS 597919 original rows, 14764 Apr1-7 3airport source rows, actual original team FAA 25225 events/59555 plans, 316 IEM historically issued TAF original product groups, four research cutoff horizons indexed TAF issued selection and 28620 source memoized decisions. Source SHA/census, all nested horizon/date/airport source statuses and per-feature missingness exactly identical to previously passed nonindexed source artifact 17406030570. New aggregate-only artifact 17405838556, no outcomes, model fit, original receiver or live rights.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869180,
+      "stage": "indexed_IEM_TAF_853_original_BTS_team_FAA_numeric_features_compatibility_success",
+      "what": "Prior 853 BTS schedule proxy actual original IEM TAF and team FAA Parquet separate research pipeline still passes source SHA, four horizon nullable numeric features, no original receiver or model release.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869198,
+      "stage": "indexed_issued_IEM_TAF_historical_schema_source_feasibility_success",
+      "what": "Original already established public IEM issued historical TAF schema feasibility workflow passed after adding optional indexed issuance selector and strict conflict/overlay parity tests, no paid provider or model fit.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869181,
+      "stage": "indexed_issued_IEM_TAF_source_exact_pilot_offline_regression_success",
+      "what": "Fast Node/Python source tests, original peer combined features, scientific TIERS and mandatory checkpoint pass at indexed seven-day source research head.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869184,
+      "stage": "indexed_IEM_original_nine_head_team_lightgbm_weight_parity_success",
+      "what": "Real saved team nine-head combined v2 LightGBM model weight SHA/inference parity passed, original model and training code unchanged during indexed source improvement.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869185,
+      "stage": "indexed_IEM_source_immutable_GitHub_training_evidence_recheck_success",
+      "what": "Online pin verifier checked historical original pilot model/source GitHub CI exact SHA/status against GitHub, not new model training.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
     }
   ]
 }

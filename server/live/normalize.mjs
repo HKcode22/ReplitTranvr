@@ -1,0 +1,152 @@
+// Turns AeroDataBox board and flight-status answers into plain "leg" rows the feed and the outcome log share.
+// A leg is one flight from one airport to another on one local date, identified by its operating carrier.
+import { parseAdbTime, localDate, miles, MIN } from './util.mjs';
+
+// BTS reports regional flights under the operating carrier (for example OH5042, not AA5042).
+// AeroDataBox lists the marketing number; the ICAO call sign prefix names the operator when it is known.
+export const OPERATOR_BY_ICAO = {
+  AAL: 'AA', DAL: 'DL', UAL: 'UA', SWA: 'WN', JBU: 'B6', ASA: 'AS', NKS: 'NK', FFT: 'F9', AAY: 'G4', HAL: 'HA', SCX: 'SY', MXY: 'MX',
+  EDV: '9E', ENY: 'MQ', PDT: 'PT', JIA: 'OH', RPA: 'YX', SKW: 'OO', ASH: 'YV', GJS: 'G7', AWI: 'ZW', UCA: 'C5', QXE: 'QX', CPZ: 'C5',
+};
+const DEPARTED = new Set(['Departed', 'EnRoute', 'Approaching', 'Arrived', 'Diverted']);
+const CANCELLED = new Set(['Canceled', 'CanceledUncertain']);
+
+function splitNumber(num, airline) {
+  const s = String(num ?? '').trim().toUpperCase();
+  const m = /^([A-Z0-9]{2})\s*0*(\d{1,4})[A-Z]?$/.exec(s);
+  if (m) return { marketing: m[1], digits: m[2] };
+  const d = /(\d{1,4})/.exec(s);
+  return { marketing: airline?.iata ?? null, digits: d ? String(Number(d[1])) : null };
+}
+
+function airportInfo(a, fallback) {
+  const x = a ?? {};
+  return {
+    iata: x.iata ?? fallback?.iata ?? null,
+    icao: x.icao ?? fallback?.icao ?? null,
+    tz: x.timeZone ?? fallback?.tz ?? null,
+    country: x.countryCode ?? fallback?.country ?? null,
+    loc: x.location && Number.isFinite(x.location.lat) ? { lat: x.location.lat, lon: x.location.lon } : (fallback?.loc ?? null),
+  };
+}
+
+/**
+ * One AeroDataBox flight object (board item with withLeg=true, or a flight-status answer) -> leg, or null.
+ * known: map IATA -> {iata, icao, tz, country, loc} used when AeroDataBox leaves an airport field out.
+ */
+export function legFromAdb(f, { seenAt, known = {} } = {}) {
+  if (!f || f.isCargo) return null;
+  const dep = f.departure ?? {}, arr = f.arrival ?? {};
+  const o = airportInfo(dep.airport, known[dep.airport?.iata]);
+  const d = airportInfo(arr.airport, known[arr.airport?.iata]);
+  if (!o.iata || !d.iata) return null;
+  const { marketing, digits } = splitNumber(f.number, f.airline);
+  if (!marketing || !digits) return null;
+  const cs = String(f.callSign ?? '').toUpperCase();
+  const op = OPERATOR_BY_ICAO[cs.slice(0, 3)] ?? OPERATOR_BY_ICAO[f.airline?.icao] ?? marketing;
+  const schedDep = parseAdbTime(dep.scheduledTime), schedArr = parseAdbTime(arr.scheduledTime);
+  if (schedDep === null) return null;
+  const status = String(f.status ?? 'Unknown');
+  const departed = DEPARTED.has(status) || parseAdbTime(dep.runwayTime) !== null;
+  const arrived = status === 'Arrived' || parseAdbTime(arr.runwayTime) !== null;
+  const revDep = parseAdbTime(dep.revisedTime), runDep = parseAdbTime(dep.runwayTime);
+  const revArr = parseAdbTime(arr.revisedTime), runArr = parseAdbTime(arr.runwayTime);
+  const live = [dep.quality, arr.quality].flat().filter(Boolean).some(q => q === 'Live');
+  const dist = f.greatCircleDistance?.mile ?? miles(o.loc, d.loc);
+  return {
+    key: `${op}${digits}|${o.iata}|${o.tz ? localDate(schedDep, o.tz) : new Date(schedDep).toISOString().slice(0, 10)}`,
+    carrier: op, marketing, digits, flight: `${op}${digits}`,
+    origin: o.iata, dest: d.iata, originTz: o.tz, destTz: d.tz, originCountry: o.country, destCountry: d.country,
+    originLoc: o.loc, destLoc: d.loc, originIcao: o.icao, destIcao: d.icao,
+    schedDep, schedArr,
+    // Gate-out: AeroDataBox's revised time once the flight has left; take-off time when that is all there is.
+    actDep: departed ? (revDep ?? runDep) : null,
+    estDep: departed ? null : revDep,
+    actArr: arrived ? (revArr ?? runArr) : null,
+    estArr: arrived ? null : revArr,
+    taxiOutMin: departed && revDep !== null && runDep !== null && runDep > revDep && runDep - revDep < 120 * MIN ? (runDep - revDep) / MIN : null,
+    status, cancelled: CANCELLED.has(status), diverted: status === 'Diverted', live,
+    reg: f.aircraft?.reg ? String(f.aircraft.reg).toUpperCase().replace(/\s+/g, '') : null,
+    model: f.aircraft?.model ?? null,
+    distanceMiles: Number.isFinite(dist) ? dist : null,
+    seenAt: seenAt ?? Date.now(),
+  };
+}
+
+/** Board answer ({departures, arrivals}) -> legs, US domestic only (BTS covers domestic flights). */
+export function legsFromBoard(board, { airport, seenAt, known = {} } = {}) {
+  const out = [];
+  const self = known[airport] ?? { iata: airport };
+  for (const side of ['departures', 'arrivals']) {
+    for (const f of board?.[side] ?? []) {
+      const g = { ...f };
+      // Some board items leave the queried airport out of its own movement; fill it in.
+      if (side === 'departures') g.departure = { ...(f.departure ?? f.movement ?? {}), airport: f.departure?.airport ?? self };
+      if (side === 'arrivals') g.arrival = { ...(f.arrival ?? f.movement ?? {}), airport: f.arrival?.airport ?? self };
+      const leg = legFromAdb(g, { seenAt, known });
+      if (leg && isDomestic(leg)) out.push(leg);
+    }
+  }
+  return out;
+}
+
+export const isDomestic = l => (l.originCountry ?? 'US') === 'US' && (l.destCountry ?? 'US') === 'US';
+
+/** Merges legs by key; the most recently seen copy wins, but an observed outcome is never dropped. */
+export function mergeLegs(...lists) {
+  const m = new Map();
+  for (const leg of lists.flat()) {
+    if (!leg) continue;
+    const old = m.get(leg.key);
+    if (!old || leg.seenAt >= old.seenAt) {
+      m.set(leg.key, old ? {
+        ...leg,
+        actDep: leg.actDep ?? old.actDep, actArr: leg.actArr ?? old.actArr,
+        reg: leg.reg ?? old.reg, model: leg.model ?? old.model,
+        distanceMiles: leg.distanceMiles ?? old.distanceMiles,
+        originLoc: leg.originLoc ?? old.originLoc, destLoc: leg.destLoc ?? old.destLoc,
+        originTz: leg.originTz ?? old.originTz, destTz: leg.destTz ?? old.destTz,
+      } : leg);
+    } else {
+      m.set(leg.key, { ...old, actDep: old.actDep ?? leg.actDep, actArr: old.actArr ?? leg.actArr, reg: old.reg ?? leg.reg });
+    }
+  }
+  return [...m.values()];
+}
+
+/** Outcome labels once a leg is over, matching the model heads. null while still unknown. */
+export function outcomeOf(leg, at) {
+  if (leg.cancelled) return { dot: 1, cancel: 1, material: 1, dep15: 1, depDelayMin: null, arrDelayMin: null };
+  const depDelay = leg.actDep !== null ? (leg.actDep - leg.schedDep) / MIN : null;
+  const arrDelay = leg.actArr !== null && leg.schedArr !== null ? (leg.actArr - leg.schedArr) / MIN : null;
+  if (leg.diverted) return { dot: 1, cancel: 0, material: depDelay !== null && depDelay >= 60 ? 1 : 0, dep15: depDelay !== null && depDelay >= 15 ? 1 : 0, depDelayMin: depDelay, arrDelayMin: null };
+  if (arrDelay === null) {
+    // Not landed (or not seen landing). Only a departure-side answer can be final before landing.
+    if (depDelay === null) return null;
+    if (at !== undefined && leg.schedArr !== null && at - leg.schedArr > 6 * 3_600_000) return null;
+    return null;
+  }
+  return {
+    dot: arrDelay >= 15 ? 1 : 0, cancel: 0, material: depDelay !== null && depDelay >= 60 ? 1 : 0,
+    dep15: depDelay !== null && depDelay >= 15 ? 1 : 0, depDelayMin: depDelay, arrDelayMin: arrDelay,
+  };
+}
+
+/**
+ * Departure-side state of a leg as of instant T, from what had been seen by then:
+ * bad = cancelled, or left 15+ minutes late, or still not gone 15+ minutes after its scheduled time.
+ */
+export function depStateAt(leg, T) {
+  if (leg.schedDep > T) return { due: false, bad: 0 };
+  if (leg.cancelled && leg.seenAt <= T) return { due: true, bad: 1, cancelled: 1 };
+  if (leg.actDep !== null && leg.actDep <= T) return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
+  return { due: true, bad: T - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
+}
+
+/** Arrival-side state as of T: bad = cancelled, diverted, landed 15+ late, or not landed 15+ minutes after schedule. */
+export function arrStateAt(leg, T) {
+  if (leg.schedArr === null || leg.schedArr > T) return { due: false, bad: 0 };
+  if ((leg.cancelled || leg.diverted) && leg.seenAt <= T) return { due: true, bad: 1 };
+  if (leg.actArr !== null && leg.actArr <= T) return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
+  return { due: true, bad: T - leg.schedArr >= 15 * MIN ? 1 : 0 };
+}

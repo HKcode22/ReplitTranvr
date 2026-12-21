@@ -1,0 +1,286 @@
+// Builds the v2 model input for one watched flight at scoring time T from what the live feed has seen by then.
+// Each rule mirrors the training code it names; an input the feed cannot know yet stays null (the model treats it
+// as unknown) and is listed in `missing`, so every score says how complete its inputs were.
+import { localDate, localMinutes, MIN, HOUR, DAY, addDays, zonedToUtc } from './util.mjs';
+import { depStateAt, arrStateAt, outcomeOf } from './normalize.mjs';
+import { metarAt, tafAt } from './weather.mjs';
+import { faaFeatures } from './faa.mjs';
+import { nwsFeatures, NWS_CATEGORIES } from './nws.mjs';
+
+const r2 = (b, n) => (b + 2) / (n + 10);
+const rc = (c, n) => (c + 0.2) / (n + 10);
+
+// ---- US federal holidays as pandas' USFederalHolidayCalendar observes them, plus Dec 24 and Dec 31 (train_combined.py)
+function nthWeekday(y, m, wd, n) { const d = new Date(Date.UTC(y, m, 1)); const off = (wd - d.getUTCDay() + 7) % 7; return Date.UTC(y, m, 1 + off + 7 * (n - 1)); }
+function lastWeekday(y, m, wd) { const d = new Date(Date.UTC(y, m + 1, 0)); const off = (d.getUTCDay() - wd + 7) % 7; return Date.UTC(y, m + 1, -off); }
+function observed(t) { const wd = new Date(t).getUTCDay(); return wd === 6 ? t - DAY : wd === 0 ? t + DAY : t; }
+export function holidays(y) {
+  const out = [observed(Date.UTC(y, 0, 1)), nthWeekday(y, 0, 1, 3), nthWeekday(y, 1, 1, 3), lastWeekday(y, 4, 1),
+    observed(Date.UTC(y, 6, 4)), nthWeekday(y, 8, 1, 1), nthWeekday(y, 9, 1, 2), observed(Date.UTC(y, 10, 11)),
+    nthWeekday(y, 10, 4, 4), observed(Date.UTC(y, 11, 25)), Date.UTC(y, 11, 24), Date.UTC(y, 11, 31)];
+  if (y >= 2021) out.push(observed(Date.UTC(y, 5, 19)));
+  return out;
+}
+export function daysToHoliday(date) {
+  const t = Date.parse(date + 'T00:00:00Z'), y = new Date(t).getUTCFullYear();
+  const all = [...holidays(y - 1), ...holidays(y), ...holidays(y + 1)];
+  return Math.min(30, Math.min(...all.map(h => Math.abs(t - h) / DAY)));
+}
+
+// ---- the plane's previous leg (train_horizon.py add_dynamic + train_horizon_v3.py add_landed / add_chain)
+export function inboundState(target, planeLegs, T) {
+  const res = { inboundBucket: 'none_known', inboundDelayMin: 0, slackBucket: 'unknown', chainDelayMin: 0, chainCancelled: false, legsToday: null };
+  if (!planeLegs?.length) return { ...res, known: false };
+  const legs = [...planeLegs].sort((a, b) => a.schedDep - b.schedDep);
+  res.legsToday = legs.filter(l => localDate(l.schedDep, l.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC')).length;
+  const i = legs.findIndex(l => l.key === target.key || (l.flight === target.flight && l.origin === target.origin && Math.abs(l.schedDep - target.schedDep) < 30 * MIN));
+  const before = (i >= 0 ? legs.slice(0, i) : legs.filter(l => l.schedDep < target.schedDep)).filter(l => localDate(l.schedDep, target.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC'));
+  const p = before.at(-1);
+  if (!p || p.dest !== target.origin || p.schedArr === null || p.schedArr > target.schedDep) return { ...res, known: true };
+  const pCanc = p.cancelled && p.seenAt <= T;
+  const left = !pCanc && p.actDep !== null && p.actDep <= T;
+  const waiting = !pCanc && !left && p.schedDep <= T;
+  const knownCanc = pCanc && p.schedDep <= T;
+  const est = left ? Math.max(0, (p.actDep - p.schedDep) / MIN) : waiting ? Math.max(0, (T - p.schedDep) / MIN) : 0;
+  const turn = (target.schedDep - p.schedArr) / MIN;
+  let bucket = 'none_known';
+  if (knownCanc) bucket = 'prev_cancelled';
+  else if (left) bucket = est <= 0 ? 'left_0' : est < 15 ? 'left_1_15' : est < 30 ? 'left_15_30' : est < 60 ? 'left_30_60' : est < 120 ? 'left_60_120' : 'left_120p';
+  else if (waiting) bucket = est < 15 ? 'late_0_15' : est < 30 ? 'late_15_30' : est < 60 ? 'late_30_60' : 'late_60p';
+  const slackOf = s => s < 0 ? 'lt_0' : s < 15 ? '0_15' : s < 30 ? '15_30' : s < 60 ? '30_60' : '60p';
+  let slack = (left || waiting) && est > 0 ? slackOf(turn - est) : 'unknown';
+  let delay = est;
+  // landed: use the actual arrival delay (TRAVNR_LANDED)
+  if (!pCanc && p.actArr !== null && p.actArr <= T) {
+    const d = Math.max(0, (p.actArr - p.schedArr) / MIN);
+    bucket = d <= 0 ? 'landed_0' : d < 15 ? 'landed_1_15' : d < 30 ? 'landed_15_30' : d < 60 ? 'landed_30_60' : 'landed_60p';
+    delay = d; slack = d > 0 ? slackOf(turn - d) : 'unknown';
+  }
+  // chain: nearest earlier leg (walking back only through connected legs) that had left by T
+  let chainDelay = 0, chainCanc = false, took = false;
+  for (let k = before.length - 1, next = target; k >= 0 && k >= before.length - 6; k--) {
+    const e = before[k];
+    if (e.dest !== next.origin) break;
+    const eCanc = e.cancelled && e.seenAt <= T;
+    if (eCanc && e.schedDep <= T) chainCanc = true;
+    if (!took && !eCanc && e.actDep !== null && e.actDep <= T) { chainDelay = Math.max(0, (e.actDep - e.schedDep) / MIN); took = true; }
+    next = e;
+  }
+  return { ...res, inboundBucket: bucket, inboundDelayMin: delay, slackBucket: slack, chainDelayMin: chainDelay, chainCancelled: chainCanc, prevLeg: p, known: true };
+}
+
+// ---- airport activity from the boards (train_horizon_v3.py window_count / arrival_count, build_features.py x_*)
+function countsAt(network, target, T) {
+  const oDate = localDate(target.schedDep, target.originTz), dTz = target.destTz ?? target.originTz;
+  const hi = T - 15 * MIN;
+  const depAt = (apt, tz, date) => network.filter(l => l.origin === apt && localDate(l.schedDep, tz) === date);
+  const arrAt = (apt, tz, date) => network.filter(l => l.dest === apt && l.schedArr !== null && localDate(l.schedArr, tz) === date);
+  const tally = (legs, lo, state = depStateAt, timeOf = l => l.schedDep) => {
+    let n = 0, bad = 0;
+    for (const l of legs) { const t = timeOf(l); if (t > hi || (lo !== null && t <= lo)) continue; n++; bad += state(l, T).bad; }
+    return { n, bad };
+  };
+  const oDeps = depAt(target.origin, target.originTz, oDate);
+  const dDate = localDate(target.schedDep, dTz);
+  const dDeps = depAt(target.dest, dTz, dDate);
+  const oArrs = arrAt(target.origin, target.originTz, oDate), dArrs = arrAt(target.dest, dTz, dDate);
+  const counts = {
+    o_today: tally(oDeps, null), d_today: tally(dDeps, null),
+    o_hour: tally(oDeps, hi - HOUR), d_hour: tally(dDeps, hi - HOUR),
+    oc_today: tally(oDeps.filter(l => l.carrier === target.carrier), null),
+    o_arr_today: tally(oArrs, null, arrStateAt, l => l.schedArr), o_arr_hour: tally(oArrs, hi - HOUR, arrStateAt, l => l.schedArr),
+    d_arr_today: tally(dArrs, null, arrStateAt, l => l.schedArr), d_arr_hour: tally(dArrs, hi - HOUR, arrStateAt, l => l.schedArr),
+  };
+  const canc = legs => { let n = 0, c = 0; for (const l of legs) { if (l.schedDep > hi) continue; n++; c += l.cancelled && l.seenAt <= T ? 1 : 0; } return rc(c, n); };
+  const win = (legs, center, timeOf) => legs.filter(l => { const t = timeOf(l); return t > center - 30 * MIN && t <= center + 30 * MIN; }).length;
+  const hour = Math.floor(localMinutes(target.schedDep, target.originTz) / 60);
+  const sameHour = oDeps.filter(l => Math.floor(localMinutes(l.schedDep, target.originTz) / 60) === hour);
+  const extra = {
+    x_origin_bank: Math.log1p(win(oDeps, target.schedDep, l => l.schedDep)),
+    x_dest_arr_bank: target.schedArr === null ? null : Math.log1p(win(dArrs, target.schedArr, l => l.schedArr)),
+    x_origin_daily_deps: Math.log1p(oDeps.length),
+    x_o_canc_today: canc(oDeps), x_oc_canc_today: canc(oDeps.filter(l => l.carrier === target.carrier)), x_d_canc_today: canc(dDeps),
+    h_origin_hour_deps: Math.log1p(sameHour.length),
+    h_carrier_origin_hour_deps: Math.log1p(sameHour.filter(l => l.carrier === target.carrier).length),
+    h_route_day_deps: Math.log1p(oDeps.filter(l => l.dest === target.dest).length),
+  };
+  return { counts, extra, nOrigin: oDeps.length, nDest: dDeps.length };
+}
+
+// ---- outcome-log inputs (build_extra_hist.py): only from days fully over by T, and only where the log covers them
+function lagDays(target, T) { return localDate(T, target.originTz) === localDate(target.schedDep, target.originTz) ? 1 : 2; }
+function knownDay(l) { // the local date at the origin on which this leg's outcome is surely known (landing + 3 h)
+  const land = (l.schedArr ?? l.schedDep + 3 * HOUR) + 3 * HOUR;
+  return localDate(land, l.originTz ?? 'UTC');
+}
+export function logFeatures(target, T, { log, covered }) {
+  const z = {}, missing = [];
+  const L = lagDays(target, T);
+  const flightDate = localDate(target.schedDep, target.originTz);
+  const day1 = addDays(flightDate, -L);
+  const dayStats = (pred, apt) => {
+    if (!covered(apt, day1)) return null;
+    let n = 0, b = 0, c = 0;
+    for (const l of log) {
+      if (knownDay(l) !== day1 || !pred(l)) continue;
+      const o = outcomeOf(l);
+      if (!o) continue;
+      n++; b += o.dot; c += o.cancel;
+    }
+    return { n, b, c };
+  };
+  for (const [name, pred, apt] of [
+    ['org', l => l.origin === target.origin, target.origin], ['dst', l => l.dest === target.dest, target.dest],
+    ['orgcar', l => l.origin === target.origin && l.carrier === target.carrier, target.origin]]) {
+    const s = dayStats(pred, apt);
+    if (!s) { z[`z_${name}_d1_rate`] = null; z[`z_${name}_d1_canc`] = null; missing.push(`z_${name}_d1`); continue; }
+    z[`z_${name}_d1_rate`] = r2(s.b, s.n); z[`z_${name}_d1_canc`] = rc(s.c, s.n);
+  }
+  // schedule padding and taxi-out need weeks of our own log on this route / airport
+  const route = log.filter(l => l.carrier === target.carrier && l.origin === target.origin && l.dest === target.dest &&
+    l.actDep !== null && l.actArr !== null && knownDay(l) <= day1 && knownDay(l) > addDays(day1, -60));
+  if (route.length >= 5 && target.schedArr !== null) {
+    const mean = route.reduce((s, l) => s + (l.actArr - l.actDep) / MIN, 0) / route.length;
+    const crs = (target.schedArr - target.schedDep) / MIN;
+    z.z_pad = crs - mean; z.z_pad_ratio = crs / mean;
+  } else { z.z_pad = null; z.z_pad_ratio = null; missing.push('z_pad'); }
+  const taxi = log.filter(l => l.origin === target.origin && Number.isFinite(l.taxiOutMin) && knownDay(l) <= day1 && knownDay(l) > addDays(day1, -30));
+  if (taxi.length) z.z_org_taxiout30 = taxi.reduce((s, l) => s + l.taxiOutMin, 0) / taxi.length; else { z.z_org_taxiout30 = null; missing.push('z_org_taxiout30'); }
+  // busier than usual: this hour / day vs the same weekday over the 4 weeks before (timetable only)
+  const vs = (apt, pick, hourOf, sel, key) => {
+    const weeks = [7, 14, 21, 28].map(w => addDays(flightDate, -w));
+    if (![flightDate, ...weeks].every(d => covered(apt, d))) { missing.push(key); return null; }
+    const count = d => log.filter(l => sel(l) && pick(l) === d && hourOf(l)).length;
+    const prev = weeks.reduce((s, d) => s + count(d), 0);
+    return count(flightDate) / Math.max(prev / 4, 1);
+  };
+  const oh = Math.floor(localMinutes(target.schedDep, target.originTz) / 60);
+  z.z_org_hour_vs_typ = vs(target.origin, l => localDate(l.schedDep, target.originTz), l => Math.floor(localMinutes(l.schedDep, target.originTz) / 60) === oh, l => l.origin === target.origin, 'z_org_hour_vs_typ');
+  const dTz = target.destTz ?? target.originTz;
+  const ah = target.schedArr === null ? -1 : Math.floor(localMinutes(target.schedArr, dTz) / 60);
+  z.z_dst_arrhour_vs_typ = vs(target.dest, l => l.schedArr === null ? '' : localDate(l.schedArr, dTz), l => l.schedArr !== null && Math.floor(localMinutes(l.schedArr, dTz) / 60) === ah, l => l.dest === target.dest, 'z_dst_arrhour_vs_typ');
+  z.z_org_day_vs_typ = vs(target.origin, l => localDate(l.schedDep, target.originTz), () => true, l => l.origin === target.origin, 'z_org_day_vs_typ');
+  // network-wide airline record and this plane's 30-day record need a national feed: not available live
+  for (const k of ['z_car_d1_rate', 'z_car_d1_canc', 'z_car_d3_rate', 'z_car_d3_canc', 'z_car_day_vs_typ',
+    'z_tail30_rate', 'z_tail30_canc', 'z_tail30_n', 'z_tail7_rate', 'z_type60_rate', 'z_type60_canc', 'z_model', 'z_ftyp_type60']) z[k] = null;
+  missing.push('z_car_*', 'z_tail*', 'z_type60_*', 'z_model', 'z_ftyp_type60');
+  return { z, missing };
+}
+
+/** Plane facts from an AeroDataBox aircraft answer (build_extra_hist.py z_seats / z_age / z_eng / z_mfr). */
+export function planeFacts(ac, flightDate) {
+  if (!ac) return { z_seats: null, z_age: null, z_eng: null, z_mfr: null };
+  const year = Number(flightDate.slice(0, 4));
+  const built = ac.firstFlightDate ? Number(String(ac.firstFlightDate).slice(0, 4)) : ac.deliveryDate ? Number(String(ac.deliveryDate).slice(0, 4)) : null;
+  let age = built ? year - built : Number.isFinite(ac.ageYears) ? Math.floor(ac.ageYears) : null;
+  if (age !== null && (age < 0 || age > 60)) age = null;
+  const mfrText = String(ac.manufacturer ?? ac.typeName ?? ac.model ?? '').toUpperCase();
+  const mfr = /BOEING/.test(mfrText) ? 1 : /AIRBUS/.test(mfrText) ? 2 : /EMBRAER/.test(mfrText) ? 3 : /BOMBARDIER|CANADAIR|MITSUBISHI|CRJ/.test(mfrText) ? 4 : /MCDONNELL|DOUGLAS/.test(mfrText) ? 5 : mfrText ? 0 : null;
+  return {
+    z_seats: Number.isFinite(ac.numSeats) ? ac.numSeats : null, z_age: age,
+    z_eng: Number.isFinite(ac.numEngines) ? ac.numEngines : Number.isFinite(ac.numOfEngines) ? ac.numOfEngines : null, z_mfr: mfr,
+  };
+}
+
+/** The plane's last leg the evening before (only when T is on the flight's own date and that leg surely landed). */
+export function eveningBefore(target, T, yLegs) {
+  const none = { z_prev_last_arrdelay: null, z_prev_last_arr_late: null, z_prev_legs: null, z_prev_any_canc: null };
+  if (!yLegs?.length || lagDays(target, T) !== 1) return none;
+  const legs = [...yLegs].sort((a, b) => a.schedDep - b.schedDep);
+  const last = legs.at(-1);
+  const land = (last.schedArr ?? last.schedDep + 3 * HOUR) + 3 * HOUR;
+  if (land > T) return none;
+  const o = outcomeOf(last);
+  const arrMin = last.schedArr === null ? null : localMinutes(last.schedArr, last.destTz ?? target.originTz);
+  return {
+    z_prev_last_arrdelay: o && o.arrDelayMin !== null ? Math.min(300, Math.max(-60, o.arrDelayMin)) : null,
+    z_prev_last_arr_late: arrMin === null ? null : (arrMin >= 1380 || arrMin < 180 ? 1 : 0),
+    z_prev_legs: legs.length, z_prev_any_canc: legs.some(l => l.cancelled) ? 1 : 0,
+  };
+}
+
+/** Flight number's recent record (train_model.py add_recent_record) and usual plane (z_ftyp_*), from its history. */
+export function flightHistory(target, history, aircraftByReg) {
+  const date = localDate(target.schedDep, target.originTz);
+  const recent = { n: 0, disrupted: 0 };
+  const seats = [], ages = [];
+  for (const l of history ?? []) {
+    const d = localDate(l.schedDep, l.originTz ?? target.originTz);
+    if (d >= date) continue;
+    if (d >= addDays(date, -14)) {
+      const o = outcomeOf(l);
+      if (o || l.cancelled || l.actDep !== null) { recent.n++; recent.disrupted += l.cancelled || (l.actDep !== null && l.actDep - l.schedDep >= 15 * MIN) ? 1 : 0; }
+    }
+    if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && aircraftByReg?.[l.reg]) {
+      const f = planeFacts(aircraftByReg[l.reg], d);
+      if (f.z_seats !== null) seats.push(f.z_seats);
+      if (f.z_age !== null) ages.push(f.z_age);
+    }
+  }
+  const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+  return { recent, known: Boolean(history?.length), z_ftyp_seats: mean(seats), z_ftyp_age: mean(ages) };
+}
+
+/**
+ * ctx: { T, target (leg), network (legs seen at the airports), log (outcome log legs), covered(apt, date),
+ *        planeLegs, planeLegsYesterday, aircraft, history, aircraftByReg, weather (by ICAO), faa {events, plans}, nws {IATA: point} }
+ * Returns { input, missing, hoursUntilDeparture }.
+ */
+export function buildInput(ctx) {
+  const { T, target } = ctx;
+  const missing = [];
+  const tz = target.originTz ?? 'UTC';
+  const date = localDate(target.schedDep, tz);
+  const { counts, extra } = countsAt(ctx.network ?? [], target, T);
+  if (!ctx.covered?.(target.origin, date)) missing.push('origin board');
+  if (!ctx.covered?.(target.dest, localDate(target.schedDep, target.destTz ?? tz))) missing.push('destination board');
+  const inb = inboundState(target, ctx.planeLegs, T);
+  if (!inb.known) missing.push('plane legs today');
+  // where the inbound plane is coming from: that airport's departures so far today (build_features.py x_up_*)
+  const up = inb.prevLeg?.origin;
+  if (up && ctx.covered?.(up, localDate(T, inb.prevLeg.originTz ?? tz))) {
+    const upDeps = (ctx.network ?? []).filter(l => l.origin === up && localDate(l.schedDep, inb.prevLeg.originTz ?? tz) === localDate(T, inb.prevLeg.originTz ?? tz));
+    const hi = T - 15 * MIN; let n = 0, bad = 0, nh = 0, bh = 0;
+    for (const l of upDeps) { if (l.schedDep > hi) continue; const s = depStateAt(l, T); n++; bad += s.bad; if (l.schedDep > hi - HOUR) { nh++; bh += s.bad; } }
+    counts.x_up_today = { n, bad }; counts.x_up_hour = { n: nh, bad: bh };
+  } else { counts.x_up_today = { n: 0, bad: 0 }; counts.x_up_hour = { n: 0, bad: 0 }; if (up) missing.push('inbound origin board'); }
+  const wxO = ctx.weather?.[target.originIcao ?? 'K' + target.origin], wxD = ctx.weather?.[target.destIcao ?? 'K' + target.dest];
+  const arrT = target.schedArr ?? target.schedDep + 3 * HOUR;
+  const wxo = metarAt(wxO?.metars, T), wxd = metarAt(wxD?.metars, T);
+  const wxfo = tafAt(wxO?.tafs, T, target.schedDep), wxfd = tafAt(wxD?.tafs, T, arrT);
+  for (const [k, w] of Object.entries({ wxo, wxd, wxfo, wxfd })) if (!w.known) missing.push(k);
+  const strip = w => { const { known: _k, obsTime: _o, issueTime: _i, ...rest } = w; return rest; };
+  const faa = ctx.faa ? faaFeatures(ctx.faa, { origin: target.origin, dest: target.dest, T, dep: target.schedDep, arr: arrT }) : null;
+  if (!faa) missing.push('FAA advisories');
+  const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(ctx.nws?.[target.dest], arrT, T);
+  if (!nwsO.known) missing.push('NWS origin'); if (!nwsD.known) missing.push('NWS destination');
+  const zn = {};
+  for (const [s, f] of [['o', nwsO], ['d', nwsD]]) {
+    zn[`z_${s}_spc`] = f.known ? f.spc : null;
+    for (const c of NWS_CATEGORIES) zn[`z_${s}_nws_${c}`] = f.known ? f[c] : null;
+  }
+  const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false) });
+  missing.push(...lf.missing);
+  const plane = planeFacts(ctx.aircraft, date);
+  if (!ctx.aircraft) missing.push('plane facts');
+  const eve = eveningBefore(target, T, ctx.planeLegsYesterday);
+  const fh = flightHistory(target, ctx.history, ctx.aircraftByReg);
+  if (!fh.known) missing.push('flight number history');
+  const input = {
+    carrier: target.carrier, origin: target.origin, dest: target.dest, flight: target.flight, date,
+    depMin: localMinutes(target.schedDep, tz), distanceMiles: target.distanceMiles ?? 0,
+    recent: fh.recent,
+    inboundBucket: inb.inboundBucket, inboundDelayMin: inb.inboundDelayMin, slackBucket: inb.slackBucket,
+    chainDelayMin: inb.chainDelayMin, chainCancelled: inb.chainCancelled,
+    counts, weather: { wxo: strip(wxo), wxd: strip(wxd), wxfo: strip(wxfo), wxfd: strip(wxfd) },
+    extra: {
+      ...extra, h_days_to_holiday: daysToHoliday(date),
+      ...(faa ?? {}), ...zn, ...lf.z, ...plane, ...eve,
+      z_legs_today: inb.legsToday, z_ftyp_seats: fh.z_ftyp_seats, z_ftyp_age: fh.z_ftyp_age,
+    },
+  };
+  return { input, missing: [...new Set(missing)], hoursUntilDeparture: (target.schedDep - T) / HOUR };
+}
+
+/** Scheduled departure instant of a booking-index flight ({date, departureLocal}) at its origin time zone. */
+export const bookingDeparture = (f, tz) => zonedToUtc(f.date, Number(f.departureLocal.slice(0, 2)) * 60 + Number(f.departureLocal.slice(3, 5)), tz);

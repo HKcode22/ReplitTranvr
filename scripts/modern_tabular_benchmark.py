@@ -2,7 +2,7 @@
 """BTS January-fit / February-calibrate / March-development, matched safe algorithm study.
 Original April 2024 outcomes never enter. No model choice from exposed March.
 """
-import argparse,hashlib,json,datetime
+import argparse,hashlib,json,datetime,time,os
 from pathlib import Path
 FIELDS=('carrier','origin','dest','route','month','dow','hour','hourbin','distancebin')
 HEADS=('cancellation','operated_15','operated_30','operated_60','operated_120','material_60')
@@ -101,6 +101,8 @@ def main():
     ap.add_argument('--out',type=Path,required=True);ap.add_argument('--device',choices=('cpu','gpu'),default='cpu')
     ap.add_argument('--tabiclv2',action='store_true');ap.add_argument('--tabicl-fit-rows',type=int,default=8000)
     a=ap.parse_args()
+    actual_start_utc=datetime.datetime.now(datetime.timezone.utc).isoformat()
+    whole_run_started=time.perf_counter()
     rows,quality,base=verified_rows(a.cohort,a.node_report)
     # Every gate above runs BEFORE the first model fit or importing accelerator libraries.
     import numpy as np
@@ -126,7 +128,14 @@ def main():
       'quality':quality,'modelFamilyAlgorithms':['catboost','lightgbm','xgboost'],
       'deviceRequested':a.device,'sourceCohort':base['cohort'],
       'holdoutEvaluated':False,'customerReady':False,'promotionAllowed':False,
-      'asOfHorizonQualified':False,'developmentAlreadyViewed':True,'heads':{}}
+      'asOfHorizonQualified':False,'developmentAlreadyViewed':True,'heads':{},
+      'trainingEvidence':{
+          'schema':'travnr-pilot-real-original-bts-algorithm-timing-v1',
+          'startedUtc':actual_start_utc,'workflowHeadSha':os.environ.get('GITHUB_SHA'),
+          'usesOriginalOfficialBts':True,'originalSourceManifestSha256':quality['manifestSha256'],
+          'originalNormalizedCohortSha256':quality['sourceCohortSha256'],
+          'labelsFromProtectedAprilUsed':False,'combinedV2TeammateWeightsReproduced':False,
+          'customerReady':False}}
     for name in ('cancellation','material_60'):
         y=np.asarray([r['labels'][name] for r in rows],dtype=object)
         eligible=np.asarray([v is not None for v in y])
@@ -153,7 +162,10 @@ def main():
         for label,clf in defs.items():
             xm=X if label=='catboost' else encoded
             kws={'cat_features':list(range(len(FIELDS)))} if label=='catboost' else {}
+            single_fit_start=time.perf_counter()
+            fit_at_utc=datetime.datetime.now(datetime.timezone.utc).isoformat()
             clf.fit(xm[masks['train']],labels['train'],**kws)
+            actual_fit_seconds=time.perf_counter()-single_fit_start
             pc=clf.predict_proba(xm[masks['calibration']])[:,1]
             pd=clf.predict_proba(xm[dev])[:,1]
             scaled,offset=calibrate(pc,labels['calibration'],pd)
@@ -167,7 +179,21 @@ def main():
               'pairedCalibratedMinusNode':paired_day_ci(dates[dev],labels['comparison'],ref,scaled),
               'modelSha256':sha(fn),'trainingRows':int(masks['train'].sum()),
               'comparisonRows':int(dev.sum()),'featureSchema':'FROZEN_NINE_STATIC_SCHEDULE',
-              'modelSelectionPerformed':False,'customerReady':False}
+              'modelSelectionPerformed':False,'customerReady':False,
+              'fitSeconds':actual_fit_seconds,'fitStartedUtc':fit_at_utc,
+              'fitCompletedUtc':datetime.datetime.now(datetime.timezone.utc).isoformat(),
+              'timingMeasuredFromRealModelFitNotEstimate':True,
+              'trainingWorkflowHeadSha':os.environ.get('GITHUB_SHA'),
+              'trainedFromIndependentPilotReferenceNotTeammateV2':True}
+            if label=='lightgbm':
+                print('REAL_ORIGINAL_BTS_LIGHTGBM_TRAINING_PROOF',json.dumps({
+                    'head':name,'algorithm':'LightGBM','actualFitSeconds':actual_fit_seconds,
+                    'trainedRows':variants[label]['trainingRows'],
+                    'modelSha256':variants[label]['modelSha256'],
+                    'exactHeadSha':os.environ.get('GITHUB_SHA'),
+                    'referenceSourceSha256':quality['sourceCohortSha256'],
+                    'businessHead':name,'customerReady':False,
+                    'teammateCombinedV2Retraining':False}),flush=True)
         if a.tabiclv2:
             need(a.device=='gpu' and 1000<=a.tabicl_fit_rows<=20000,
                  'TabICLv2 requires owner-selected GPU and bounded fit-only context')
@@ -199,6 +225,8 @@ def main():
                  '\n'.join(identities[dev]).encode()).hexdigest()}
         print('MODERN_MATCHED_HEAD',name,json.dumps({k:{'rawBrier':v['raw']['brier'],
             'febInterceptBrier':v['febIntercept']['brier']} for k,v in variants.items()}),flush=True)
+    study['trainingEvidence']['wallSecondsIncludingValidationAndAllFits']=time.perf_counter()-whole_run_started
+    study['trainingEvidence']['completedUtc']=datetime.datetime.now(datetime.timezone.utc).isoformat()
     (a.out/'report.json').write_text(json.dumps(study,indent=2,allow_nan=False)+'\n')
     print('MODERN_BTS_MATCHED_NO_LIVE_MODEL_PROMOTION',json.dumps(
       {'sourceRows':quality['cleanedRows'],'device':a.device,'status':study['status']}))
