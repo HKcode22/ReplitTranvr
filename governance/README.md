@@ -126,3 +126,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Measured advisor-capacity research added to the first real source challenger:** same original test-day scheduled denominator and 5/10/20% daily hypothetical reviewer capacity for cancellation/material60, output counts of caught known events, known false reviews and unknown reviewed outcomes. No real agency saved time, real incumbent FlightAware comparison, policy/waiver approval or operational alert release. New exact-head CI pending.
+
+
+**TravelPlex research demonstration scenario:** [customer-demo readiness and honest actual-versus-missing capability guide](../docs/PILOT_TRAVELPLEX_SHADOW_DEMO_READINESS.md) plus expanded `npm run sunday:selftest` now verify fictional five-case advisor triage and that private rules results still require operator verification, alongside real registered historical model preview. New preview smoke CI pending; no paid flight feed, partner source, customer email or fare guarantee.

@@ -316,6 +316,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I146 | IN_PROGRESS | The same original LightGBM cancel/material60 T24/T6/T2/T90 static vs 26-source research experiment additionally compares predeclared 5/10/20%-per-service-day risk-ranking review capacity on the **entire scheduled two-day evaluation cohort**, counting missing target labels, actual known captures, known false reviews, and uniform expected capture. No real TravelPlex action effect, incumbent FlightAware comparison, or commercial readiness inferred. Genuine new exact-head source CI pending. | F003 F010 I145 T141 C003 |
 
+| I147 | IN_PROGRESS | Unified existing synthetic private email intake, genuine historical model localhost preview, five fictional advisor review dispositions, actual bundled expired synthetic ticket rules and human-only waiver/fare public display into one `sunday:selftest` proof. No real TravelPlex traveler, live paid ADB, GDS or customer-approval implied. Exact browser preview CI pending. | F008 F014 T142 C009 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -548,6 +550,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T140 | IN_PROGRESS | Real first full-population source join was structurally successful but label content all UNKNOWN (CI 50771611980). New regression covers BTS decimal binary encodings and refuses empty labeled cohort; new exact-head CI pending. Do not claim fit-ready data until outcome prevalence verified. | I145 F007 |
 
 | T141 | IN_PROGRESS | Real 16 LightGBM fits of original BTS static vs source model cancellation/material60 on four horizons executed successfully in #50774550402, but source CI FAILED **after model fitting** because workflow accidentally executed the aggregate Markdown filename as a shell command (exit 126); artifact not published, hence original Brier/AP/decision burden unknown. The true source workflow now fixes shell and explicit uploads Markdown; new exact-head CI pending. Synthetic tests cover full-day 5/10/20% review workload. | I146 F010 |
+
+| T142 | IN_PROGRESS | Complete historical preview smoke now includes source-free five synthetic case advisor review and private rules verifier: selected-for-review queue, recovery, missing evidence, prohibition and no automatic rebooking. Browser run must return explicit synthetic-only handoff evidence; exact preview workflow CI pending. | I147 F008 |
 
 ## Tier C
 

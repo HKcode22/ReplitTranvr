@@ -6,6 +6,9 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {randomBytes} from 'node:crypto';
 import {importEmail,readTrips} from '../server/booking/store.mjs';
+import {CASES,rankReviewCases} from '../server/demo/decision-lab.mjs';
+import {rulesCheck} from '../server/booking/rules-engine.mjs';
+import {publicResult} from '../server/booking/rules-routes.mjs';
 const ORIGIN='http://127.0.0.1:8800';
 async function response(path){
  const r=await fetch(ORIGIN+path,{signal:AbortSignal.timeout(4000)});
@@ -49,6 +52,33 @@ export async function sundayProof({origin=ORIGIN,fetcher=fetch}={}){
    throw Error('Public evidence/agency frontend missing');
   evidence.model={...evidence.model,status:'PASS',modelVerified:true,
    syntheticAgencyPreview:true,sourceLinkedResearchScoreboard:true};
+  // One TravelPlex-style shadow walkthrough must exercise the human-advisor
+  // decision/rules route as well as loading a webpage. All values are invented.
+  const decision=rankReviewCases(CASES,2);
+  if(decision.cases.length!==5||decision.reviewQueue.length!==1||
+     decision.cases.some(c=>c.actionAuthorized||!c.existingMonitoringContinues||!c.nextStep)||
+     decision.customerReady!==false||decision.riskOnly.join(',')==='B')
+   throw Error('Five fictional advisor prioritization scenarios not safely handled');
+  const fixture=JSON.parse(readFileSync(new URL('../examples/rules-check-synthetic.json',import.meta.url),'utf8'));
+  const rules=rulesCheck(fixture.trip,fixture.check,fixture.asOf);
+  if(!rules.ok)throw Error('Historical synthetic ticket-rule example did not execute');
+  const checked=publicResult(rules.result);
+  if(!checked.options.length||checked.options.some(o=>o.verdict!=='agent_must_verify'||
+       o.money?.costToCompanyUsd!==null||o.pnrNotes?.length!==0)||
+     checked.matchedWaiverIds?.length!==0||checked.federal?.refundRight!=='agent_must_verify')
+   throw Error('Unverified waiver/fare/seat/rebooking was incorrectly presented as a confirmed customer option');
+  evidence.travelplexShadow={
+   status:'PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY',
+   fictionalPrioritizationCases:decision.cases.length,
+   fictionalSelectedForReview:decision.reviewQueue.length,
+   preemptiveAndRecoveryRoutingTested:true,
+   advisorRulesOptionsChecked:checked.options.length,
+   everyTicketWaiverFareAndSeatRequiresHumanVerification:true,
+   realPartnerConsentOrDataConnected:false,
+   incumbentStatusFeedCompared:false,
+   airlineChangesOrTravelerMessagesSent:false,
+   customerReady:false
+  };
   evidence.status='SUNDAY_PROOF_PASS_IN_LOCAL_NODE_SERVER';
   return evidence;
  }finally{rmSync(tmp,{recursive:true,force:true})}

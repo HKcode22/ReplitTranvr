@@ -78,3 +78,8 @@ Optional settings: `LIVE_WATCHLIST` (schedule-only watch file), `LIVE_CYCLE_MINU
 ## December 21, 2026 — policy audit, not new paid activation
 
 Original advisor ACT/WATCH probability numbers are unvalidated, manually selected **research queue bands**, not an empirical TravelPlex recommendation algorithm. [Beginner-readable evaluation guide and offline script](PILOT_ADVISOR_THRESHOLD_AUDIT.md) separates three trained outcome heads from manual intervention tiers; incomplete or NaN probability outputs now surface **UNSCORED**, not silently NORMAL. This change leaves all thresholds, source rights, safety controls and send/paid authorization flags unchanged. Independent labeled future validation and permitted source qualification remain open.
+
+
+### TravelPlex five-case combined research demo proof
+
+[Read the full learner/customer-demo walkthrough](PILOT_TRAVELPLEX_SHADOW_DEMO_READINESS.md). The current registered historical model/preview selftest now exercises fictional five-flight advisor triage, actual pure rules-engine verification, plus synthetic email import and no-message/no-booking behavior. A PASS means a **synthetic-only verified research demonstration**, not a prospective live warning or authorized customer pilot. Real provider/waiver/fare/seat/partner consent still open.
