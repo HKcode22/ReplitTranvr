@@ -1,1 +1,1 @@
-I424/T421 final UV020 19432 real workflow release evidence and cause-balanced SOURCE / PRE / T24 / OBSERVER / PREPARE / heartbeat and retention hold tests, source 6b9f9a61de99b018ed4313e4a7646be6df852f8c
+I425/T422 2026-12-20 branch-only disarmed existing-default-registered workflow_dispatch identity bridge no main merge; I424/T421 complete UV020 19432 workflows failure evidence, 4-job CI source 5bdf690491f76dd2e0c39f0078ced8bf223ec528
