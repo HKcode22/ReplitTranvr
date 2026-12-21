@@ -324,6 +324,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I150 | VERIFIED | Actual all **34 months Jan2024–Oct2026 original BTS source scanned: 20,002,715 raw rows**; seeded 800,000 distinct scheduled flight sample, **563,258 cancellation train** (563,257 material), **139,710 Jan-Jun26 separate validation**, **97,032 Jul-Oct26 schedule-only sealed**, 2 independent static CPU heads. Latest pre-normalization outcome-masked [CI #50782161757](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757) SUCCESS 4,108s, [artifact 17434651430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757/artifacts/17434651430) true report/weights: cancel validation ROC AUC .684924, Brier .021137; material60 AUC .631357, Brier .088460; each real fit ~6.4 sec and source CSV scan ~1,434 sec. Research-only 9 static features, not peer 163 or live status; no model promotion. | F003 F010 I149 T145 |
 
+| I151 | IN_PROGRESS | Actual feature upgrade on the original completed 21-month 1,142,856 train BTS source population: add 28 independently known static/public-calendar/earlier-reference schedule-bank features (11 federal holidays, 4 cyclic schedule clocks, 13 2024-JanMar old airline/airport/route service counts and shares), train 8 new LightGBM cancellation/material60 candidates with 24/37/38/51 predictors, exactly same source SHA/split/known rows and 5/10/20% advisor burden. New before-fit source-only feature QA and full source CI pending. No weather/FAA live receipt or customer-ready claims. | F003 F010 I149 T146 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -564,6 +566,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T144 | VERIFIED | Exact 21-month original public BTS SHA + 12 actual CPU model fits and measured eight LGBM variants, train-only category vocabulary and protected later months exclusion all PASS [CI 50779982662](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779982662); original source artifact metrics and per-head support checked. Earlier float32 equality test failure #50779565314 repaired. Not qualified live 2h or new independent 2026 future test. | I149 F010 |
 
 | T145 | VERIFIED | Full 34 original BTS sources SHA/provenance, 800k deterministic outcome-independent selection, **Jul-Oct26 outcome fields blanked before normalizeFlight**, unobserved protected events not trained/scored/uploaded, distinct cancellation and material >=60 target metrics/known counts, 2024–25 vs Jan–Jun26 disjoint chronology, holdout schedule only and actual model fingerprint all PASS [CI 50782161757](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757); original [artifact 17434651430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757/artifacts/17434651430). Earlier intermediate test failures resolved, no sealed performance claim. | I150 F010 |
+
+| T146 | IN_PROGRESS | Synthetic source-before-fit feature audit: fail on postflight target/extra field, revised route/month/weekday, wrong 2024 history dates and protected Jul-Oct 2026 source; only pre-2025 history scheduled counts + public 2025-26 holiday features, train-only category map, identical source SHA and original baseline population. Full original long-running source CI pending. | I151 F010 |
 
 ## Tier C
 
