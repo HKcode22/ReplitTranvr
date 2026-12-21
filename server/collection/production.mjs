@@ -10,7 +10,7 @@ import {classifySource} from "./policy.mjs";
 import {loadFidsFrame,createFidsTransport,compileFidsSource,fidsEnvelopeDigest,draftFidsMembers,compileFidsPost,draftConditionalPostMembers} from "./fids.mjs";
 import {selectBoundPreFeatures} from "./pre.mjs";
 import {snapshotReviewedPostRouteRows,copyBoundedSourceBytes} from "./receipt.mjs";
-import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient} from "./roles.mjs";
+import {authorizeRestrictedRoleClientReuse,isDirectRestrictedRoleClient,restrictedSessionDatabaseMatches} from "./roles.mjs";
 const digest=x=>createHash("sha256").update(x).digest("hex");
 const sha=x=>typeof x==="string"&&/^[0-9a-f]{64}$/.test(x);
 const runId=x=>typeof x==="string"&&/^[0-9]{5,25}$/.test(x)&&x!=="00000";
@@ -112,7 +112,7 @@ async function transaction(pool,binding,readOnly,work){
   await c.query("SET LOCAL statement_timeout='12000ms'");
   await c.query("SET LOCAL lock_timeout='2000ms'");
   const id=one(await c.query("SELECT current_database() AS db,current_user AS role,session_user AS login,current_setting('server_version_num')::int AS ver,current_setting('transaction_read_only') AS ro,clock_timestamp() AS now,a.rolsuper,a.rolcreaterole,a.rolbypassrls,a.rolcreatedb FROM pg_catalog.pg_roles a WHERE a.rolname=session_user"));
-  if(id.db!=="neondb"||id.role!==group[binding.kind]||id.login!==login[binding.kind]||id.ver<160000||id.ver>=170000||id.ro!==(readOnly?"on":"off")||id.rolsuper!==false||id.rolcreaterole!==false||id.rolbypassrls!==false||id.rolcreatedb!==false)fail("RESTRICTED_SESSION");
+  if(!restrictedSessionDatabaseMatches(c,id.db)||id.role!==group[binding.kind]||id.login!==login[binding.kind]||id.ver<160000||id.ver>=170000||id.ro!==(readOnly?"on":"off")||id.rolsuper!==false||id.rolcreaterole!==false||id.rolbypassrls!==false||id.rolcreatedb!==false)fail("RESTRICTED_SESSION");
   return work(c,dbMs(id.now));
  });
 }
@@ -315,7 +315,7 @@ async function expiryTransaction(pool,actor,work){
   await c.query("SET LOCAL statement_timeout='20000ms'");
   await c.query("SET LOCAL lock_timeout='3000ms'");
   const a=one(await c.query("SELECT current_database() AS db,current_user AS role,session_user AS login,current_setting('server_version_num')::int AS ver,current_setting('transaction_read_only') AS ro,r.rolsuper,r.rolcreaterole,r.rolbypassrls,r.rolcreatedb FROM pg_roles r WHERE r.rolname=session_user"));
-  if(a.db!=="neondb"||a.role!==expiryRoles[actor]||a.login!==a.role||a.ver<160000||a.ver>=170000||a.ro!==(actor==="reader"?"on":"off")||[a.rolsuper,a.rolcreaterole,a.rolbypassrls,a.rolcreatedb].some(x=>x!==false))fail("EXPIRY_ACTOR");
+  if(!restrictedSessionDatabaseMatches(c,a.db)||a.role!==expiryRoles[actor]||a.login!==a.role||a.ver<160000||a.ver>=170000||a.ro!==(actor==="reader"?"on":"off")||[a.rolsuper,a.rolcreaterole,a.rolbypassrls,a.rolcreatedb].some(x=>x!==false))fail("EXPIRY_ACTOR");
   return work(c);
  });
 }
@@ -1015,7 +1015,7 @@ export async function readProductionEnrollmentPacket(entry,scope,authenticatePac
 }
 async function verifyPrepareSession(c){
  const a=one(await c.query("SELECT current_database() db,current_user role,session_user login,current_setting('server_version_num')::int ver,current_setting('transaction_read_only') ro,pg_is_in_recovery() replica,r.rolsuper,r.rolcreaterole,r.rolcreatedb,r.rolbypassrls,r.rolinherit,r.rolreplication FROM pg_roles r WHERE r.rolname=session_user"));
- if(a.db!=="neondb"||a.role!==prepareRole||a.login!==prepareLogin||a.ver<160000||a.ver>=170000||a.ro!=="off"||a.replica!==false||[a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolinherit,a.rolreplication].some(x=>x!==false))fail("ENROLLMENT_RESTRICTED_SESSION");
+ if(!restrictedSessionDatabaseMatches(c,a.db)||a.role!==prepareRole||a.login!==prepareLogin||a.ver<160000||a.ver>=170000||a.ro!=="off"||a.replica!==false||[a.rolsuper,a.rolcreaterole,a.rolcreatedb,a.rolbypassrls,a.rolinherit,a.rolreplication].some(x=>x!==false))fail("ENROLLMENT_RESTRICTED_SESSION");
  const pins=Object.entries(enrollmentFunctionPins);
  const z=await c.query("SELECT x.sig,encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') AS body_sha256,p.prosecdef,p.proconfig,pg_get_userbyid(p.proowner) AS owner,has_function_privilege(current_user,p.oid,'EXECUTE') AS allowed,has_function_privilege($2,p.oid,'EXECUTE') AS source_allowed,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS public_allowed FROM unnest($1::text[]) AS x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",[pins.map(x=>x[0]),group.SOURCE]);
  if(z.rowCount!==pins.length||pins.some(([sig,hash])=>{const r=z.rows.find(x=>x.sig===sig);return !r||r.body_sha256!==hash||r.prosecdef!==true||r.owner!==registrationOwner||r.allowed!==true||r.source_allowed!==false||r.public_allowed!==false||!Array.isArray(r.proconfig)||r.proconfig.length!==1||r.proconfig[0].replace(/ /g,"")!=="search_path=pg_catalog,pg_temp"}))fail("ENROLLMENT_FUNCTION_CONTRACT");
