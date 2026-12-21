@@ -13,3 +13,7 @@ S059 authenticated genuine separately issued immutable V0106 `PRE_PROOF` bytes w
 Prior S060 exact [CI #50782314217](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782314217) had Node green at observation, authentic SQL/PG16/complete-main in progress. New I448 exact-head full four-job verification required. Replit-protected roles/branch clock/POST recovery and paid SOURCE are **Stage B** commissioning; actual 16-field source yield, independent physical gate-out, packet B amounts and Phase7 release are **Stage C after lawful prospective runs**.
 
 No `main`/`pilot` change, no paid API, no database writes, role grants, scheduler or new data source.
+
+
+## T442 exact-head compatibility repair
+[CI #50782808632](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782808632) Node regression failed **only** because existing S059 T442 test inspected a literal code line `const fieldProofArchive=reviewedNativePreProofArchive(...)`. S061 correctly replaced that **direct** archive call with `const optionalProofArchive=selectOptionalNativePreProofArchive(...)` followed by `const fieldProofArchive=optionalProofArchive.archive`; the test still asserted the old direct call. Corrected static test to verify both new lines and actual V0106 `createProductionPreProofBatchReader` wiring. This is a test assertion update, not a reversal of strict Ed25519 proof validation. The earlier red run remains historical and requires new exact-head CI before release acceptance.
