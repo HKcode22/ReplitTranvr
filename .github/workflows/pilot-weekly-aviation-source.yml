@@ -65,6 +65,7 @@ jobs:
             --private-schedules seven/schedules-private.jsonl \
             --source-manifest aggregate/complete-original-source-seven-day-cohort.json \
             --taf seven/taf/source.csv \
+            --private-feature-out seven/four-horizon-source-features-private.jsonl \
             --out aggregate/seven-day-multisource-feature-census.json
       - name: Produce readable original FAA and archived TAF feature completeness card (aggregate only)
         run: |
@@ -96,6 +97,28 @@ jobs:
           assert a['missingOriginalFAAProgramBoundsNeverImputedAsThreeHours']
           assert not a['actualFlightOutcomeLabelsRead']
           assert not a['perFlightFeaturesOrOriginalSourceRecordsExported']
+          private=a['privateSourceFeatureVectors']
+          assert private['generated'] and private['rows']==14764*4
+          assert private['uniqueOriginalScheduleProxyRows']==14764
+          assert private['numericFeatureColumns']==26
+          assert not private['originalBtsOutcomesOrFlightIdentityIncluded']
+          assert private['notUploadedByWorkflow'] and not private['modelTrainedOnTheseRows']
+          from pathlib import Path
+          from collections import Counter
+          import hashlib
+          vectors=Path('seven/four-horizon-source-features-private.jsonl')
+          assert vectors.is_file() and hashlib.sha256(vectors.read_bytes()).hexdigest()==private['sha256']
+          per_horizon=Counter()
+          with vectors.open(encoding='utf-8') as source:
+            for line in source:
+              obj=json.loads(line)
+              assert set(obj)=={'sampleOrdinal','horizonMinutes','features'}
+              assert isinstance(obj['sampleOrdinal'],int) and 0<=obj['sampleOrdinal']<14764
+              assert len(obj['features'])==26 and all(
+                x is None or isinstance(x,(int,float)) for x in obj['features'].values())
+              per_horizon[obj['horizonMinutes']]+=1
+          assert per_horizon=={1440:14764,360:14764,120:14764,90:14764}
+          print('PILOT_59056_PRIVATE_ORIGINAL_AIR_SOURCE_VECTORS_VERIFIED_NEVER_UPLOADED')
           assert not a['realReceiverDurableOrCommercialSourceRightsVerified']
           assert not a['trainingPerformed'] and not a['modelComparedOrLiftMeasured'] and not a['customerReady']
           assert not w['historicalReceiverOrDurableAtCutoffVerified']

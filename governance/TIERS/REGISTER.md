@@ -308,6 +308,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I142 | VERIFIED | Original 18 saved v2/v3 model metadata heads actually SHA-audited, all 163 distinct feature names with plain English saved in docs/PILOT_ALL_163_SAVED_FEATURES.md, downloadable complete by-head Markdown/JSON CI artifact 17420072389; pilot Phase 5B and teammate score layers documented. Exact CI 50761198156 PASS, not trained-data rows, fitted challenger or customer forecast. | F011 T137 |
 
+| I143 | IN_PROGRESS | Full 7-day actual 14,764-source-row BTS×FAA×IEM 26-column numeric matrices now optionally materialize locally across four horizon proxies (59,056 source vectors), with private-only SHA/count; original final schedule and source issued clocks still research-only, exact real CI pending. | F007 T138 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -532,6 +534,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T136 | IN_PROGRESS | Unit regressions exercise old false-prevailing forecast, indexed/linear equivalence, eligible prevailing only, and future-starting overlay; full-source actual weather census awaits exact commit CI. | F021 I141 |
 
 | T137 | VERIFIED | Exact 44249f59 GitHub source-only feature atlas CI 50761198156 PASS 3/3: 18 real metadata heads, 163 distinct named columns, v3 +15 predecessor columns at 2/6h, T24 metadata equality, downloadable aggregate Markdown/JSON artifact #17420072389 with no source flight rows. | I142 F011 |
+
+| T138 | IN_PROGRESS | Synthetic 105×4 matrix materialization and original SHA/outcome privacy tests added; full 14,764×4 true multi-source matrix execution/aggregate SHA with raw flight file not uploaded requires new exact-head GitHub source CI. | I143 F007 |
 
 ## Tier C
 

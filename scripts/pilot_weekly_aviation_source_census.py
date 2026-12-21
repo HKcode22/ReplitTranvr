@@ -5,7 +5,7 @@ BTS final schedule is a retrospective proxy, FAA/TAF claimed issued clocks
 are NOT independently verified historical receiver or durable clocks.
 Only an aggregated JSON is saved/uploaded; no source rows, routes or PNR.
 """
-import argparse,hashlib,json
+import argparse,hashlib,json,os
 from collections import Counter,defaultdict
 from datetime import timedelta
 from pathlib import Path
@@ -24,7 +24,7 @@ def digest(path):
   for part in iter(lambda:f.read(1024*1024),b""):h.update(part)
  return h.hexdigest()
 
-def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
+def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path,private_features_out=None):
  m=json.loads(manifest_path.read_text())
  require(m.get("schema")=="travnr-pilot-bts-2026-apr-seven-service-day-source-proxy-v1"
    and m.get("status")=="ENTIRE_SOURCE_MONTH_STREAMED_NO_OUTCOME_OR_IDENTITY_EXPORTED"
@@ -54,6 +54,17 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
    "byServiceDate":defaultdict(Counter)
    } for h in HORIZONS}
  n=0;airport=Counter();dates=Counter();source_cache={}
+ # This is a *local ephemeral* numerical source matrix for later research,
+ # not a training target or an uploaded source flight dataset. It uses a
+ # synthetic ordinal, never actual flight IDs, carrier, route, tail or label.
+ private_output=None;feature_digest=hashlib.sha256();vectors=0
+ if private_features_out is not None:
+  private_features_out=Path(private_features_out)
+  require(private_features_out.parent.is_dir() and
+          not private_features_out.exists() and not private_features_out.is_symlink(),
+          "Private feature output must be NEW in an existing local folder")
+  private_output=private_features_out.open("x",encoding="utf-8")
+  os.chmod(private_features_out,0o600)
  with private_schedule.open("r",encoding="utf-8") as f:
   for line in f:
    obj=json.loads(line)
@@ -90,6 +101,17 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
      selected=(states,active,unknown,conflict,plan,t["status"],bounded,v)
      source_cache[cache_key]=selected
     states,active,unknown,conflict,plan,taf_status,bounded,v=selected
+    if private_output is not None:
+     # Only the 26 computed pre-outcome FAA/TAF source-only numerical columns.
+     # For one real BTS schedule row, all four horizons share sampleOrdinal.
+     require(len(v)==26 and all(value is None or
+                  (type(value) in (int,float) and value==value)
+                  for value in v.values()),
+             "Source feature vector must contain 26 finite-or-missing values")
+     raw_row=json.dumps({"sampleOrdinal":n-1,"horizonMinutes":h,
+                        "features":v},separators=(",",":"),allow_nan=False)+"\n"
+     private_output.write(raw_row)
+     feature_digest.update(raw_row.encode("utf-8"));vectors+=1
     for fam,state in states.items():hs["faaLatestOriginalByFamily"][fam+":"+state]+=1
     hs["operationsPlanStates"][plan]+=1
     hs["tafSourceStatuses"][taf_status]+=1
@@ -107,6 +129,9 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
      group["FAAConflictingSameMinuteOriginal"]+=int(conflict)
      group["explicitFAAbutNoStrictTAF"]+=int(active and not bounded)
      group["latestFAAPlanNamesAirport"]+=int(plan=="PLAN_NAMES_AIRPORT")
+ if private_output is not None:
+  private_output.close()
+  require(vectors==n*len(HORIZONS),"Local original feature-vector denominator")
  require(n>=100 and n==m["eligibleThreeAirportSevenServiceDaySchedules"],
     "Wrong original whole-week schedule population")
  require(dict(airport)==m["eligibleByAirport"] and
@@ -160,6 +185,17 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
   "absenceOfFAAAdvisoryDoesNotMeanNoNAS":True,
   "actualFlightOutcomeLabelsRead":False,
   "perFlightFeaturesOrOriginalSourceRecordsExported":False,
+  "privateSourceFeatureVectors":{
+    "generated":private_features_out is not None,
+    "rows":vectors,
+    "uniqueOriginalScheduleProxyRows":n if private_features_out is not None else 0,
+    "fourHorizonRowsNotIndependentFlights":True,
+    "numericFeatureColumns":26 if private_features_out is not None else 0,
+    "sha256":feature_digest.hexdigest() if private_features_out is not None else None,
+    "originalBtsOutcomesOrFlightIdentityIncluded":False,
+    "notUploadedByWorkflow":True,
+    "modelTrainedOnTheseRows":False
+  },
   "trainingPerformed":False,
   "modelComparedOrLiftMeasured":False,
   "customerReady":False,
@@ -171,11 +207,13 @@ def main():
  p.add_argument("--source-manifest",required=True,type=Path)
  p.add_argument("--taf",required=True,type=Path)
  p.add_argument("--out",required=True,type=Path)
+ p.add_argument("--private-feature-out",type=Path,default=None)
  a=p.parse_args()
  require(a.out.parent.is_dir() and not a.out.exists(),"New aggregate only")
  root=Path("research/model-showdown/round2/data")
  r=evaluate(a.private_schedules,a.source_manifest,a.taf.read_bytes(),
-           root/"faa_events.parquet",root/"faa_plans.parquet")
+           root/"faa_events.parquet",root/"faa_plans.parquet",
+           private_features_out=a.private_feature_out)
  a.out.write_text(json.dumps(r,indent=2)+"\n")
  print("COMPLETE_7DAY_REAL_BTS_TEAM_FAA_IEM_TAF_SOURCE_FEATURE_CENSUS",
   json.dumps({"population":r["finalSourceScheduleProxyPopulation"],
@@ -184,5 +222,6 @@ def main():
    "missingness":{h:{"sourceIntersections":x["sourceIntersections"],
                     "byAirport":x["byOriginAirport"]}
              for h,x in r["horizons"].items()},
+   "localPrivateSourceVectors":r["privateSourceFeatureVectors"]["rows"],
    "allTrainLabelsRead":False,"modelFitted":False,"customerReady":False}))
 if __name__=="__main__":main()
