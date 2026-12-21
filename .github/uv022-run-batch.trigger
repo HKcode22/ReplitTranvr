@@ -1,1 +1,1 @@
-I426/T423 2026-12-20 19:40 PDT? Pacific exact verified branch-only nonpaid SOURCE and primary retention restricted catalog actual scoped read-only commissioned preflight; branch c89018326e65685edab1910a8851ca295dd59d4d, 4 full CI jobs
+I427/T424 branch-only actual Replit PostgreSQL primary retention inventory with read-only scoped PRIMARY_READER, stale/future/invalid/STOP test, F015 no relaxation, 4-job CI for f7a5f271dece9eb999065c0cb22c96d1e86d0428
