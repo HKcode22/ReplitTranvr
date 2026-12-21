@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T02:26:12.351Z",
+  "verifiedThroughUtc": "2026-12-21T02:31:42.338Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1063,6 +1063,36 @@
       "what": "Exact-head pilot offline model/science/governance/checkpoint passed after correcting required historical checkpoint heading/CI state; all genuine prior row and model source claims preserved.",
       "how": "GitHub Actions final job outcome, actual archived nine head model meta JSON artifact, training month and feature count inspection, synthetic strict publication clock tests, exact immutable SHA",
       "why": "Explain original peer population UNKNOWN and audited 144/148/118 per-target feature counts to beginner owner; preserve historical CI formatting failure transparently and scientific release boundaries",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714717705,
+      "stage": "synthetic_three_parquet_original_peer_train_calibration_blind_date_population_audit_success",
+      "what": "Actual PyArrow fabricated tiny 2h/6h/24h original-shape Parquet with protected test label columns; new owner-only original external working population auditor reads ONLY flight_date and verifies train Oct25–Aug26, Sep26 calibration and October26 blind dates, SHA, no raw outcome/PII and missing other workspace not deleted. No actual original peer 2026 workspace or population observed; no model fit.",
+      "sha": "8c2da3116cf0cd07cfdcf91c23323c90169615b3",
+      "conclusion": "success",
+      "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
+      "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714717704,
+      "stage": "pilot_original_external_training_census_code_offline_success",
+      "what": "Exact 8c2da311 pilot Node/Python/checkpoint/TIERS regression passed for original external peer source scan and beginner scientific model handbooks. No original big external data accessed.",
+      "sha": "8c2da3116cf0cd07cfdcf91c23323c90169615b3",
+      "conclusion": "success",
+      "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
+      "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
+      "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
+    },
+    {
+      "runId": 50714717779,
+      "stage": "pilot_nine_real_model_science_and_strict_publication_encoding_exact_head_success",
+      "what": "Full nine genuine frozen saved 144/148/118 column-per-head v2 LightGBM schema/score proofs, no future label publication-time encoder synthetic science tests, original result population counts still unknown; no actual new full 2026 trained model fit.",
+      "sha": "8c2da3116cf0cd07cfdcf91c23323c90169615b3",
+      "conclusion": "success",
+      "how": "GitHub Actions completed exact SHA/code, source-free/synthetic PyArrow real column scan test and model parity; no owner external original machine access",
+      "why": "Make owner-available training population audit inspectable while preventing fabricated original 2026 fitted row counts or data deletion claims",
       "report": "docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md"
     }
   ]
