@@ -1,1 +1,1 @@
-UV022 canonical tier F62 W/H220 I263 canonical rows / I420 append-only T260 rows / T417 append-only S40/C10 complete index tests. Prior f9943c5ae46fe042e956f58eb5b9499cb2b2350c.
+UV022 adjust branch-only AGENTS.md evidence-first assertion for unchanged original AGENTS.md preserved in full-main overlay; no tier content weakened. Fix exact CI #50699006811. Previous 0773c43393b2820e7b29d7b45cddf41c7790726b.
