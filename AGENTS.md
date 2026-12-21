@@ -35,3 +35,9 @@ Seven-day public source coverage is full-row census (not 120k first-month-row sa
 
 
 7-day verified original source census [CI 50723707403](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723707403) read all 597919 original BTS April monthly report rows and selected 14764 genuine 3-airport 7date outcome-blind source rows (ATL6082/ORD7475/STL1207), 316 IEM archive issued product groups. Source coverage is NOT actual qualified cutoff receiver proof/model fitting or 14764 independent labeled ML training flights. Future source optimization must preserve entire original per-row denominators and same-minute products/TAF overlays rather than arbitrary selection.
+
+
+Data-first observability: maintain a readable original-source *feature missingness* card for the full 7-day 3-airport BTS+FAA+issued-IEM source population; report each FAA/TAF engineered numeric source field's PRESENT/MISSING per independent prediction horizon, with denominator 14,764 original BTS report rows, never 59,056 independent flights. No missing source input is 0/no restriction, a non-NULL FAA status is not a positive FAA program, source issuance is not receipt, and no source-only card proves model lift/customer readiness. See scripts/pilot_source_feature_coverage_card.py.
+
+
+Indexed original IEM issued TAF source original parity verified in CI 50724869177; all original sources/feature statuses exactly equal unindexed 14,764 source rows. New aggregate readable source feature card (26 fields) runs at source CI with no per-flight records/public PNR or result-label/model score.

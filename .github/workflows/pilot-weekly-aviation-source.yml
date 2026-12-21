@@ -10,6 +10,8 @@ on:
       - 'scripts/probe_iem_taf_week.py'
       - 'scripts/pilot_weekly_aviation_source_census.py'
       - 'scripts/test_pilot_weekly_aviation_source_census.py'
+      - 'scripts/pilot_source_feature_coverage_card.py'
+      - 'scripts/test_pilot_source_feature_coverage_card.py'
       - 'scripts/bts_faa_horizon_join.py'
       - 'scripts/materialize_pilot_multisource_proxy_features.py'
       - 'scripts/iem_taf_asof_candidates.py'
@@ -39,6 +41,7 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_schedule_cohort.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_iem_taf_asof_candidates.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_aviation_source_census.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_feature_coverage_card.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_faa_horizon_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_materialize_pilot_multisource_proxy_features.py -v
       - name: Acquire once official US BTS entire April 2026 original CSV (private runner only)
@@ -63,6 +66,12 @@ jobs:
             --source-manifest aggregate/complete-original-source-seven-day-cohort.json \
             --taf seven/taf/source.csv \
             --out aggregate/seven-day-multisource-feature-census.json
+      - name: Produce readable original FAA and archived TAF feature completeness card (aggregate only)
+        run: |
+          python scripts/pilot_source_feature_coverage_card.py \
+            --source aggregate/seven-day-multisource-feature-census.json \
+            --out-json aggregate/readable-feature-coverage.json \
+            --out-md aggregate/readable-feature-coverage.md
       - name: Verify full-source denominators, SHA provenance and no flight source/label/model uploads
         run: |
           python - <<'PY'
@@ -90,6 +99,14 @@ jobs:
           assert not a['realReceiverDurableOrCommercialSourceRightsVerified']
           assert not a['trainingPerformed'] and not a['modelComparedOrLiftMeasured'] and not a['customerReady']
           assert not w['historicalReceiverOrDurableAtCutoffVerified']
+          c=json.load(open('aggregate/readable-feature-coverage.json'))
+          assert c['status']=='SOURCE_MISSINGNESS_AND_DENSITY_ONLY_NO_MODEL'
+          assert c['completeApril1To7ThreeAirportScheduleReportRows']==a['finalSourceScheduleProxyPopulation']
+          assert c['sourceOriginalSHA256']['originalBtsMonthSha256']==a['originalBtsMonthSha256']
+          assert len(c['features'])>0 and set(c['horizons'])==set(a['horizons'])
+          assert all(set(x['featurePresent'])==set(c['features']) for x in c['horizons'].values())
+          assert not c['customerReady'] and not c['modelTrainingPerformed']
+          assert not c['actualOutcomesRead'] and not c['originalSourceReceiverDurableRightsVerified']
           print('BTS_COMPLETE_7DAY_TEAM_FAA_IEM_TAF_SOURCE_FEATURE_DENSITY_PASS_RESEARCH_ONLY')
           PY
       - uses: actions/upload-artifact@v4

@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T03:58:11.279Z",
+  "verifiedThroughUtc": "2026-12-21T04:03:45.446Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -1163,6 +1163,66 @@
       "sha": "0b5dcf3b857c49fdab35f73f27e942335fd44bc8",
       "how": "Read exact GitHub Actions conclusions, actual original source-log SHA/row summaries, downloaded and compared both aggregate-only original source artifacts across uncached and memoized exact heads",
       "why": "Verify source-only optimization has zero semantic change, retains full monthly original-population accountings and does not create false independent training flight counts",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869177,
+      "stage": "indexed_issued_IEM_TAF_14764_original_BTS_team_FAA_week_no_semantic_drift_source_success",
+      "what": "Authentic one-shot entire April 2026 BTS 597919 original rows, 14764 Apr1-7 3airport source rows, actual original team FAA 25225 events/59555 plans, 316 IEM historically issued TAF original product groups, four research cutoff horizons indexed TAF issued selection and 28620 source memoized decisions. Source SHA/census, all nested horizon/date/airport source statuses and per-feature missingness exactly identical to previously passed nonindexed source artifact 17406030570. New aggregate-only artifact 17405838556, no outcomes, model fit, original receiver or live rights.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869180,
+      "stage": "indexed_IEM_TAF_853_original_BTS_team_FAA_numeric_features_compatibility_success",
+      "what": "Prior 853 BTS schedule proxy actual original IEM TAF and team FAA Parquet separate research pipeline still passes source SHA, four horizon nullable numeric features, no original receiver or model release.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869198,
+      "stage": "indexed_issued_IEM_TAF_historical_schema_source_feasibility_success",
+      "what": "Original already established public IEM issued historical TAF schema feasibility workflow passed after adding optional indexed issuance selector and strict conflict/overlay parity tests, no paid provider or model fit.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869181,
+      "stage": "indexed_issued_IEM_TAF_source_exact_pilot_offline_regression_success",
+      "what": "Fast Node/Python source tests, original peer combined features, scientific TIERS and mandatory checkpoint pass at indexed seven-day source research head.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869184,
+      "stage": "indexed_IEM_original_nine_head_team_lightgbm_weight_parity_success",
+      "what": "Real saved team nine-head combined v2 LightGBM model weight SHA/inference parity passed, original model and training code unchanged during indexed source improvement.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
+      "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
+    },
+    {
+      "runId": 50724869185,
+      "stage": "indexed_IEM_source_immutable_GitHub_training_evidence_recheck_success",
+      "what": "Online pin verifier checked historical original pilot model/source GitHub CI exact SHA/status against GitHub, not new model training.",
+      "sha": "25f27643623dd7d9c11114a9ec29bf9b50d58536",
+      "conclusion": "success",
+      "how": "Exact GitHub Actions final job success, genuine original full-week source artifact downloaded and independently JSON compared to previously-successful memoized original without indexed TAF selection",
+      "why": "Protect real student/team data engineering from weather source index time-travel, same-issuance conflicts and loss of original 14764 denominators; distinct from model training and original source entitlement",
       "report": "docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md"
     }
   ]
