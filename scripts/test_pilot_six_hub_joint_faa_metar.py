@@ -41,7 +41,7 @@ class JointSources(unittest.TestCase):
   f=np.full((4,12),np.nan,dtype=np.float32)
   w=np.full((4,18),np.nan,dtype=np.float32)
   self.assertTrue(check_arrays({'360':f,'120':f},{'360':w,'120':w},4))
-  with self.assertRaisesRegex(ValueError,'matrix'):
+  with self.assertRaisesRegex(ValueError,'source row and numeric missingness'):
    check_arrays({'360':f,'120':f},{'360':w,'120':w[:,:17]},4)
   s=pd.DataFrame([{k:'AA' for k in FIELDS} for _ in range(4)])
   for group,n in [('STATIC',9),('FAA',21),('METAR',27),('JOINT',39)]:

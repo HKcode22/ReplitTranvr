@@ -587,7 +587,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T150 | IN_PROGRESS | Fail-closed original FAA source clock regression improved: missing validity interval parsed as pandas NaT must yield None/UNKNOWN and never crash or imply no restrictions; aware UTC issue time accepted, naive clock rejected. Corrected 12-field same-flight FAA signed T6/T2 before-fit and 6-model real workflow pending original-source CI. | I155 F010 |
 
-| T151 | IN_PROGRESS | New source-free tests validate original source SHA agreement, no false receiver qualification, missing source NaN preservation, exact unique 9/21/27/39 features; full real original BTS+FAA+60 IEM airport-month job must pass before all 14 fits and 16 same-date customer-advisor review comparisons are established. | I156 F010 |
+| T151 | IN_PROGRESS | First new same-source FAA+IEM joint CI #50802443813 failed before downloading original data because deliberate 17-column invalid source matrix correctly raised 'Actual source row and numeric missingness failure', but regression erroneously expected text 'matrix'. Corrected this test assertion only; fail-closed source gate unweakened. Real original BTS+FAA+60-IEM source and 14 fitted model CI pending. | I156 F010 |
 
 ## Tier C
 
