@@ -1,16 +1,18 @@
 # UV022 scoped manual clean-branch operations at an EXISTING DEFAULT-
 # REGISTERED GitHub workflow path; no native branch cron is installed.
 # The two diagnostics are nonpaid/read-only. The THIRD mutually exclusive
-# job is an actual one-original SOURCE paid candidate, only on exact signed
+# job is an actual one-original SOURCE paid candidate, optionally selecting
+# the earliest existing due signed query without manual digest, only on exact signed
 # scope + reviewed code/trust/roles + provider rights/budget/STOP/retention.
-# There is NO global paid GO and no automatic branch SOURCE dispatcher.
+# There is NO global paid GO, new schedule, or standing auto-dispatcher.
+# An existing authorized caller can select one already-due candidate per dispatch.
 # Existing main/pilot/relay are not changed by this workflow file.
 name: UV022 clean-branch scoped operations (STOP DEFAULT)
 on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Exact selected operation: nonpaid diagnostics or already-authorized one signed SOURCE original'
+        description: 'Nonpaid diagnostics or signed SOURCE: one exact digest or native one-due selection (protected paid admission)'
         required: true
         type: string
 permissions:
@@ -155,7 +157,7 @@ jobs:
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
-          startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') }}
+          (startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') || inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO') }}
     # Reuse the existing explicitly protected Phase6 runtime environment.
     # Branch restrictions/owner review may refuse; no fallback deployment.
     environment: phase6-protected-runtime
@@ -190,7 +192,7 @@ jobs:
           test "$GITHUB_JOB" = 'protected-branch-signed-source-one-get'
           test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
           test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          [[ "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}$ ]]
+          [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}$ ]]
           test "$ADB_AUTO_COLLECT" = '0'
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
