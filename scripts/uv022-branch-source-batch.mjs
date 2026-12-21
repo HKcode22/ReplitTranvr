@@ -61,7 +61,8 @@ export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetc
   new Set(digests).size!==digests.length||digests.some(x=>!sha64(x))||
   typeof fetcher!=="function")fail("DISPATCH_SCOPE");
  if(digests.length===0)return Object.freeze({status:"SOURCE_BATCH_NO_DUE_NO_GET",
-  selected:0,acknowledged:0,unknown:0,providerCalls:0,databaseWrites:0,paidGo:false});
+  selected:0,acknowledged:0,unknown:0,childRunIds:Object.freeze([]),
+  providerCalls:0,databaseWrites:0,paidGo:false});
  const req=async(url,init)=>fetcher(url,{...init,redirect:"error",signal:AbortSignal.timeout(10000)});
  const head=await req(root+"/git/ref/heads/"+REF,{method:"GET",headers:headers(token)});
  let pin;
@@ -70,6 +71,10 @@ export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetc
  // No retry: a timeout/204/ambiguous 200 may have created a real child.
  // Distinct original digest and existing SQL single physical reservation
  // protect repeated external pulses from double provider GET.
+ // Report verified child run IDs, never private query digests or provider
+ // data. The identity is a GitHub readback, not evidence of SOURCE paid
+ // admission, physical capture or PRE. A malformed run identifier/URL is
+ // an unknown dispatch (NO REPLAY), even with HTTP 200.
  const outcomes=await Promise.all(digests.map(async digest=>{
   try{
    const res=await req(root+"/actions/workflows/"+WORKFLOW+"/dispatches",{
@@ -77,18 +82,25 @@ export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetc
     body:JSON.stringify({ref:REF,return_run_details:true,inputs:{
      confirm:"UV022_ONE_SIGNED_SOURCE_"+digest}})
    });
-   if(res.status!==200)return false;
-   const j=await res.json(),n=j.workflow_run_id;
+   if(res.status!==200)return null;
+   const j=await res.json(),n=j?.workflow_run_id;
    return Number.isSafeInteger(n)&&n>0&&
     j.run_url===root+"/actions/runs/"+n&&
-    j.html_url==="https://github.com/"+TARGET+"/actions/runs/"+n;
-  }catch{return false}
+    j.html_url==="https://github.com/"+TARGET+"/actions/runs/"+n?n:null;
+  }catch{return null}
  }));
- const acknowledged=outcomes.filter(Boolean).length,unknown=outcomes.length-acknowledged;
+ const childRunIds=outcomes.filter(x=>Number.isSafeInteger(x));
+ // Repeated ACK IDs for different physical children are not distinct
+ // verified jobs, so they cannot count as successful dispatch evidence.
+ const unique=new Set(childRunIds);
+ const acknowledged=unique.size===childRunIds.length?childRunIds.length:0;
+ const unknown=digests.length-acknowledged;
  return Object.freeze({status:unknown?"SOURCE_BATCH_CHILD_ACK_UNKNOWN_NO_REPLAY":
   "SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION",
-  selected:digests.length,acknowledged,unknown,providerCalls:0,
-  databaseWrites:0,paidGo:false});
+  selected:digests.length,acknowledged,unknown,
+  // No raw signed SOURCE digest, PII or restricted endpoint in telemetry.
+  childRunIds:Object.freeze([...unique].sort((a,b)=>a-b)),
+  providerCalls:0,databaseWrites:0,paidGo:false});
 }
 // Never return a green coordinator result from a bare status label.
 // Unknown child dispatch may have created a paid original; exact counts
@@ -98,7 +110,10 @@ export const sourceBatchExitCode=r=>{
   !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>4||
   !Number.isSafeInteger(r.acknowledged)||r.acknowledged<0||
   !Number.isSafeInteger(r.unknown)||r.unknown<0||
-  r.acknowledged+r.unknown!==r.selected)return 2;
+  r.acknowledged+r.unknown!==r.selected||
+  !Array.isArray(r.childRunIds)||r.childRunIds.length!==r.acknowledged||
+  r.childRunIds.some(x=>!Number.isSafeInteger(x)||x<=0)||
+  new Set(r.childRunIds).size!==r.childRunIds.length)return 2;
  if(r.status==="SOURCE_BATCH_NO_DUE_NO_GET")
   return r.selected===0&&r.acknowledged===0&&r.unknown===0?0:2;
  if(r.status==="SOURCE_BATCH_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION")
