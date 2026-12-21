@@ -6,8 +6,8 @@
 set -Eeuo pipefail
 set +x
 umask 077
-if [ "$#" -ne 1 ] || [ "$1" != "--review-only" ]; then
-  echo 'UV022_OWNER_REVIEW_USAGE: --review-only' >&2
+if [ "$#" -ne 1 ] || { [ "$1" != "--review-only" ] && [ "$1" != "--stage-branch-release" ]; }; then
+  echo 'UV022_OWNER_REVIEW_USAGE: --review-only | --stage-branch-release' >&2
   exit 2
 fi
 for cmd in gh git npm node python3 tee; do
@@ -33,9 +33,12 @@ REPORT_FILE="$(mktemp "$REPORT_DIR/${STAMP}_XXXXXXXX.log")"
 # The file is deliberately visible by path even if the terminal refreshes.
 exec > >(tee -a "$REPORT_FILE") 2>&1
 TMPROOT=''
+STAGE_TMP=''
+MODE="$1"
 finish(){
   local rc=$?
   trap - EXIT
+  if [ -n "$STAGE_TMP" ]; then rm -rf -- "$STAGE_TMP"; fi
   if [ -n "$TMPROOT" ]; then rm -rf -- "$TMPROOT"; fi
   printf 'UV022_OWNER_REVIEW_EXIT_CODE=%s\n' "$rc"
   printf 'UV022_OWNER_REVIEW_PERSISTED_LOG=%s\n' "$REPORT_FILE"
@@ -146,3 +149,56 @@ printf 'UV022_STAGED_FULL_MAIN_TREE=%s\n' "$TREE"
 test "$TREE" = "$HOSTED_TREE"
 echo 'UV022_STAGING_MATCHES_HOSTED_EXACT_TREE_NOT_DEPLOYED'
 echo 'UV022_REVIEW_COMPLETE_NO_PAID_NO_PRODUCTION_MUTATION'
+
+# Explicit owner-selected clean-branch release candidate; never touch an
+# existing application checkout, change its deployment or arm a paid child.
+# The existing main-derived integration is only a verification reference.
+# This stages source at the exact independently green SHA for a separate
+# owner-controlled future host/role commission. The branch currently lacks
+# a scheduled protected owner: staging is NOT an operational cutover.
+if [ "$MODE" = "--stage-branch-release" ]; then
+  RELEASE_ROOT="$BASE_DIR/UV022_BRANCH_RELEASE_CANDIDATES"
+  if [ -L "$RELEASE_ROOT" ]; then
+    echo 'UV022_BRANCH_STAGE_HOLD_SYMLINK_RELEASE_ROOT'
+    exit 2
+  fi
+  mkdir -p -- "$RELEASE_ROOT"
+  chmod 700 "$RELEASE_ROOT"
+  RELEASE_PATH="$RELEASE_ROOT/$SRC_SHA"
+  if [ -L "$RELEASE_PATH" ]; then
+    echo 'UV022_BRANCH_STAGE_HOLD_SYMLINK_CANDIDATE'
+    exit 2
+  fi
+  if [ -e "$RELEASE_PATH" ]; then
+    if [ ! -d "$RELEASE_PATH" ] || [ "$(git -C "$RELEASE_PATH" rev-parse HEAD 2>/dev/null || :)" != "$SRC_SHA" ] ||
+       [ "$(git -C "$RELEASE_PATH" branch --show-current 2>/dev/null || :)" != "$BRANCH" ]; then
+      echo 'UV022_BRANCH_STAGE_HOLD_EXISTING_CANDIDATE_MISMATCH'
+      exit 2
+    fi
+    echo "UV022_BRANCH_RELEASE_CANDIDATE_REUSED=$RELEASE_PATH"
+  else
+    STAGE_TMP="$(mktemp -d "$RELEASE_ROOT/.incoming.XXXXXXXX")"
+    gh repo clone "$REPO" "$STAGE_TMP/source" -- --single-branch --branch "$BRANCH" --depth 1 >/dev/null 2>&1
+    if [ "$(git -C "$STAGE_TMP/source" rev-parse HEAD)" != "$SRC_SHA" ] ||
+       [ "$(git -C "$STAGE_TMP/source" branch --show-current)" != "$BRANCH" ]; then
+      echo 'UV022_BRANCH_STAGE_HOLD_REMOTE_SOURCE_MOVED'
+      exit 2
+    fi
+    # Only isolated existing dependencies. Never print npm output containing
+    # untrusted install messages or run postinstall hooks.
+    if ! (cd "$STAGE_TMP/source" && npm ci --ignore-scripts --no-audit --no-fund >"$STAGE_TMP/npm.log" 2>&1); then
+      echo 'UV022_BRANCH_STAGE_HOLD_DEPENDENCY_INSTALL'
+      exit 2
+    fi
+    if [ -e "$RELEASE_PATH" ] || [ -L "$RELEASE_PATH" ]; then
+      echo 'UV022_BRANCH_STAGE_HOLD_CONCURRENT_RELEASE_EXISTS'
+      exit 2
+    fi
+    mv -- "$STAGE_TMP/source" "$RELEASE_PATH"
+    rm -f -- "$STAGE_TMP/npm.log"
+    rmdir -- "$STAGE_TMP"
+    STAGE_TMP=''
+    echo "UV022_BRANCH_RELEASE_CANDIDATE_STAGED=$RELEASE_PATH"
+  fi
+  echo 'UV022_BRANCH_OWNER_SCHEDULER_NOT_CONNECTED_NO_PAID_NO_PRODUCTION_DB_WRITE_NO_DEPLOY'
+fi

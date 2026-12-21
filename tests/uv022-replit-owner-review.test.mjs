@@ -12,6 +12,9 @@ test("Replit owner review is a valid single shell process with no external mutat
  assert.equal(shell(script),0);
  const src=readFileSync(script,"utf8");
  assert.match(src,/--review-only/);
+ assert.match(src,/--stage-branch-release/);
+ assert.match(src,/BRANCH_RELEASE_CANDIDATE_STAGED/);
+ assert.match(src,/BRANCH_OWNER_SCHEDULER_NOT_CONNECTED_NO_PAID/);
  assert.match(src,/uv022-retention-receipt-audit\.mjs --latest/);
  assert.match(src,/trap finish EXIT/);
  assert.match(src,/REPORT_DIR=.*UV022_READONLY_REVIEWS/);
@@ -47,6 +50,7 @@ fi
 exit 2
 `);
  tool("git",`#!/bin/bash
+if [ "$1" = '-C' ]; then shift 2; fi
 case "$*" in
  'rev-parse HEAD') echo '${head}';;
  'branch --show-current') echo 'phase6b/uv022-clean-restart';;
@@ -82,5 +86,18 @@ esac
   const persisted=readFileSync(join(workspace,"UV022_READONLY_REVIEWS",logs[0]),"utf8");
   assert.match(persisted,/UV022_STAGING_MATCHES_HOSTED_EXACT_TREE_NOT_DEPLOYED/);
   assert.doesNotMatch(persisted,/postgresql:\/\/|ephemeral-fixture|DATABASE_URL=/);
+  const staged=spawnSync("bash",[script,"--stage-branch-release"],{encoding:"utf8",timeout:20000,
+    env:{...process.env,PATH:bin+":"+process.env.PATH,HOME:home,
+      UV022_REVIEWED_ROLE_PLAN_PATH:"",UV022_PROTECTED_ROLE_PLAN_BASE64:""}});
+  assert.equal(staged.status,0,staged.stdout+"\n"+staged.stderr);
+  assert.match(staged.stdout,/UV022_BRANCH_RELEASE_CANDIDATE_STAGED=/);
+  assert.match(staged.stdout,/UV022_BRANCH_OWNER_SCHEDULER_NOT_CONNECTED_NO_PAID_NO_PRODUCTION_DB_WRITE_NO_DEPLOY/);
+  const installed=join(workspace,"UV022_BRANCH_RELEASE_CANDIDATES",head);
+  assert.deepEqual(readdirSync(join(installed,"scripts")),["uv022-integration-plan.sh"]);
+  assert.equal(readdirSync(workspace).sort().join(","),"UV022_BRANCH_RELEASE_CANDIDATES,UV022_READONLY_REVIEWS");
+  const logsAfter=readdirSync(join(workspace,"UV022_READONLY_REVIEWS"));
+  assert.equal(logsAfter.length,2);
+  assert.ok(logsAfter.some(n=>readFileSync(join(workspace,"UV022_READONLY_REVIEWS",n),"utf8")
+    .includes("UV022_BRANCH_RELEASE_CANDIDATE_STAGED=")));
  }finally{rmSync(home,{recursive:true,force:true})}
 });
