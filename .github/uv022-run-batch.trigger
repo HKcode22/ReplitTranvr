@@ -1,1 +1,1 @@
-S049/I434/T431: actual relay PR 46 head ad1235958a53c1c54018badddafb3e0386c25734 and four exact green new CI, full mocked gh merge+pin rollback recovery, owner single command, parent 439de93bc91916c83347230b0834867ab5d3e39c
+S049/S050 I434/I435 T431/T432 exact relay PR head ad123595 and current 4 green CI; tests run GH merge+pin once/recovery, unrelated GH env no veto; pre-commit 40520ed83e7d1500e63ce03a7dd1610ab6c13e5a
