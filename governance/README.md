@@ -120,3 +120,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Original BTS target content-quality diagnosis:** The structurally green original label/source run [#50771611980](https://github.com/HKcode22/ReplitTranvr/actions/runs/50771611980) yielded 59,056 joined source vectors but *all* selected outcomes UNKNOWN due overly narrow binary decoding. This is a data engineering defect, not a measured all-unknown flight population. New numeric-decimal decoder and nonempty target proof have source CI pending; no retrospective training accuracy or label readiness claimed before real class counts are measured.
+
+
+**First research LightGBM feature experiment:** the existing original full-week BTS+teammate FAA+issued IEM workflow now fits separate cancellation/material60 LightGBM challengers on identical 4-day fit / 1-day calibration / 2-day historical test splits, compares static vs 26 FAA/TAF inputs against constant reference, publishes only aggregate Brier/AUC/AP/coverage/no-customer proof. New exact fit CI pending; full seasonal and source receipt qualification NOT achieved.

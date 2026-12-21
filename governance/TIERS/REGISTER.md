@@ -314,6 +314,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I145 | IN_PROGRESS | Original source CI 50771611980 SUCCESS produced 14,764 original BTS x4=59,056 private joined vectors, but **all three labels were UNKNOWN** due brittle 0/1 string parsing on decimal-indicator source values. Repaired binary decoder with numeric 0.00/1.00, unit regression and all-unknown research refusal; must re-execute exact-head original outcome census to establish genuine class counts. | F003 F007 T140 |
 
+| I146 | IN_PROGRESS | Original real BTS 7-day/3-airport labeled schedule-source dataset trains research-only fixed train April 1–4 / calibration Apr 5 / historical evaluation Apr 6–7 LightGBM static vs static+26 issued FAA/TAF research proxy features for distinct cancellation and material60. Four source horizons and constant baseline; per-outcome class, Brier/AP/AUC, calibration and source fingerprints in aggregate-only artifact. Exact original fit CI pending; not full-season/truly timed/customer release. | F003 F010 I145 T141 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -544,6 +546,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T139 | IN_PROGRESS | Pure offline advisor policy diagnostic synthetic tests: fixed hand-selected thresholds, 2/6/24 horizon grouping, unknown outcomes, no double-counted flight IDs, score-invalid UNSCORED, aggregate-only counts and no commercial promotion. Exact new-head CI pending; independent real labeled TravelPlex cohort not established. | I144 F003 |
 
 | T140 | IN_PROGRESS | Real first full-population source join was structurally successful but label content all UNKNOWN (CI 50771611980). New regression covers BTS decimal binary encodings and refuses empty labeled cohort; new exact-head CI pending. Do not claim fit-ready data until outcome prevalence verified. | I145 F007 |
+
+| T141 | IN_PROGRESS | Small synthetic 7-day 455-flights/4-horizon x cancellation/material regression tests for real model execution, exact split, explicit source missing indicator, class support, 2 candidate comparators, metrics and NOT-ready flags. Genuine entire-source model fit and measured before/after quality pending exact-head GitHub CI. | I146 F010 |
 
 ## Tier C
 
