@@ -13,7 +13,10 @@ import {summarizeRetentionReceipts} from "./uv022-retention-receipt-audit.mjs";
 const REPO="HKcode22/ReplitTranvr", MAIN="7c17d960b1188ae5ef48dc0cb3021007d9402016";
 const MAIN_BRANCH="main", OWN_BRANCH="phase6b/uv022-clean-restart";
 const HEAD_RE=/^[a-f0-9]{40}$/, ID_RE=/^[1-9][0-9]{0,14}$/;
-const MAX_PAGES=60, PAGE_SIZE=100, MAX_JOB_PROBES=120, MAX_LOG_PROBES=28;
+// Live main produces many scheduled workflow runs per hour. Sixty pages
+// cover only a few days; page to a genuine window boundary or report truncation.
+const MAX_PAGES=320, PAGE_SIZE=100, MAX_JOB_PROBES=120, MAX_LOG_PROBES=28;
+const UV020_DEPLOYED_AT_UTC="2026-12-14T03:55:20Z";
 const cats=Object.freeze({
  SOURCE:"F003/F005/F010/F016/F017; W063/H063; C006",
  PRE:"F026/F027/F033; W075/H075; C001/C002",
@@ -98,10 +101,21 @@ export function censusRuns(raw,{cutoffMs,nowMs,maxPagesReached=false}){
    newestRunId:last?.id??null,newestConclusion:last?.conclusion??null});
  });
  const olderSha=[...new Set(runs.map(r=>r.sha))].sort();
+ const deploymentMs=Date.parse(UV020_DEPLOYED_AT_UTC);
+ const uv020PinnedRuns=runs.filter(x=>x.sha===MAIN&&utc(x.createdAtUtc)>=deploymentMs);
+ const exactUv020WorkflowPeriod=Object.freeze({
+  mainReleaseSha:MAIN,recordedDeploymentAtUtc:UV020_DEPLOYED_AT_UTC,
+  pinnedWorkflowRuns:uv020PinnedRuns.length,
+  green:uv020PinnedRuns.filter(x=>x.conclusion==="success").length,
+  red:uv020PinnedRuns.filter(x=>x.conclusion==="failure").length,
+  cancelled:uv020PinnedRuns.filter(x=>x.conclusion==="cancelled").length,
+  queuedOrActive:uv020PinnedRuns.filter(x=>x.status!=="completed").length,
+  evidenceLimit:"WORKFLOW_GIT_SHA_AND_HISTORICAL_DEPLOYMENT_CHECKPOINT_ONLY_NOT_VERIFIED_DATABASE_EXECUTION"
+ });
  return Object.freeze({status:invalid.length||maxPagesReached?"PARTIAL_GITHUB_METADATA_CENSUS":"GITHUB_METADATA_CENSUS",
   mainShaAtAudit:MAIN,windowStartUtc:new Date(cutoffMs).toISOString(),observedAtUtc:new Date(nowMs).toISOString(),
   runCount:runs.length,invalidRecords:invalid.length,maxPagesReached,versionsObserved:olderSha,
-  versionAttribution:"MAIN_WORKFLOW_SHA_ONLY_UV020_NOT_ASSUMED",categories,runs});
+  versionAttribution:"MAIN_WORKFLOW_SHA_ONLY_UV020_NOT_ASSUMED",exactUv020WorkflowPeriod,categories,runs});
 }
 export function pickProbes(runs,{maxJobs=MAX_JOB_PROBES,maxLogs=MAX_LOG_PROBES}={}){
  const failed=runs.filter(x=>["failure","timed_out","action_required"].includes(x.conclusion));
@@ -188,6 +202,11 @@ export function renderMarkdown(result){
  "**Coverage:** "+c.windowStartUtc+" to "+c.observedAtUtc+" UTC; "+
  c.runCount+" workflow run records; SHA count "+c.versionsObserved.length+".",
  "**Completeness:** "+(result.complete?"Bounded metadata census complete":"PARTIAL; see limitations")+".",
+ "**Recorded UV020 deployment:** December 14, 2026 at 03:55:20Z on main SHA "+MAIN+
+ ". Main run records at that SHA since this timestamp: "+
+ c.exactUv020WorkflowPeriod.pinnedWorkflowRuns+
+ " (green "+c.exactUv020WorkflowPeriod.green+", red "+c.exactUv020WorkflowPeriod.red+
+ "); this is workflow evidence, NOT actual DB/flight outcome proof.",
  "**Version attribution:** these are main-branch workflow records, NOT independently proved to all be UV020. "+
  "The active code SHA and true production receipts matter. Do not sum successes as flight originals.",
  "**Collector:** authenticated GitHub GET only, no production SQL, provider, API spending, workflow dispatch or mutation.",
