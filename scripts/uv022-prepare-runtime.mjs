@@ -36,9 +36,14 @@ export function loadUv022EnrollmentCalendar(env,read=readFileSync){
  const embedded=Array.isArray(read);
  need(embedded?read.length===31:typeof read==="function","CALENDAR_SOURCE");
  const dayPlans=policy.dayPlanSha256s.map(d=>{
-  const bytes=embedded?read[d.runDayIndex-1]:
+  const original=embedded?read[d.runDayIndex-1]:
    read("data-collection/phase5/planning/phase6-source-day-"+String(d.runDayIndex).padStart(2,"0")+".json");
-  need(Buffer.isBuffer(bytes)&&bytes.length>=100&&bytes.length<=500000&&hash(bytes)===d.sha256,"CALENDAR_DAY_PIN");
+  need(Buffer.isBuffer(original)&&original.length>=100&&original.length<=500000,"CALENDAR_DAY_PIN");
+  // Never retain caller-owned mutable day-plan bytes after SHA validation.
+  // The operation uses a detached snapshot even if the supervising owner
+  // mutates or releases its input buffers while admission awaits a checkout.
+  const bytes=Buffer.from(original);
+  need(hash(bytes)===d.sha256,"CALENDAR_DAY_PIN");
   return bytes;
  });
  return {policyBytes,policySha256:env.P6_NONPAID_DAILY_POLICY_SHA256,dayPlans};
