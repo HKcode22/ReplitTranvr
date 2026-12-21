@@ -30,10 +30,14 @@ test("S066 handoff is a persistent navigable continuation entry and release is n
  // The disposable complete-main compatibility overlay deliberately keeps
  // the ORIGINAL main AGENTS.md (the owner forbids merging UV022 into main).
  // Only the actual clean UV022 branch has the mandatory NEXT-GPT link.
- if(a.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF"))
-  assert.match(a,/checkpoints\/LATEST_UV022_HANDOFF\.md/);
- else
+ // The original-main disposable compatibility overlay must not receive
+ // clean-branch-only AGENTS or checkpoint artifacts. Verify it is original
+ // and return; the isolated UV022 source tests the permanent handoff strictly.
+ if(!a.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF")){
   assert.match(a,/^# ReplitTranvr — standing operator\/tool boundary/m);
+  return;
+ }
+ assert.match(a,/checkpoints\/LATEST_UV022_HANDOFF\.md/);
  const h=readFileSync("checkpoints/LATEST_UV022_HANDOFF.md","utf8");
  assert.match(h,/phase6b\/uv022-clean-restart/);
  assert.match(h,/TravnrClockRelay\/pull\/47/);
