@@ -12,9 +12,10 @@ const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
 // Legacy no-connectionParameters synthetic clients remain limited to the
 // original 'neondb' fixture and cannot authorize an arbitrary database.
 export function restrictedSessionDatabaseMatches(client,observed){
- if(typeof observed!=="string"||
+ if(!client||typeof client.query!=="function"||
+  typeof observed!=="string"||
   !/^[a-z_][a-z0-9_-]{0,62}$/i.test(observed))return false;
- const endpoint=client?.connectionParameters?.database;
+ const endpoint=client.connectionParameters?.database;
  return typeof endpoint==="string"?endpoint===observed:observed==="neondb";
 }
 export const isVerifiedNeonDirectHost=host=>typeof host==="string"&&
