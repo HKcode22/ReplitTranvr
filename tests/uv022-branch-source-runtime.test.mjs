@@ -5,7 +5,7 @@ import {spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {
  exactSourceDigestFromConfirm,protectedBranchSourceHostApproved,
- readBranchPinnedSignedSourceTrust,selectExactDueSignedQuery
+ readBranchPinnedSignedSourceTrust,selectExactDueSignedQuery,selectExactAuthenticatedSourceBatch
 } from "../scripts/uv022-branch-source-runtime.mjs";
 const code="a".repeat(40),digest="b".repeat(64);
 const env=()=>({
@@ -83,6 +83,31 @@ test("I428/T425: single due digest from existing unspent source ledger, never pi
  assert.throws(()=>selectExactDueSignedQuery({...due,
   privateCandidates:[due.privateCandidates[0],due.privateCandidates[0]]},digest),/DUPLICATE/);
 });
+test("I429/T426: unrelated source registry holds cannot strand independently authenticated original",()=>{
+ const entry=()=>({opportunityId:digest,
+  binding:{physicalRequestSha256:digest},
+  maxResponseAndPersistSeconds:120,reviewNotAfterMs:Date.parse("2026-12-23T00:00:00Z")});
+ const result=()=>({status:"SIGNED_SOURCE_BATCH_VERIFIED_NO_GO",selected:1,
+  rejected:0,conflictingMembers:0,heldShards:3,providerCalls:0,databaseWrites:0,
+  privateEntries:[entry()]});
+ assert.equal(selectExactAuthenticatedSourceBatch(result(),digest).opportunityId,digest);
+ assert.equal(selectExactAuthenticatedSourceBatch({...result(),heldShards:0},digest).opportunityId,digest);
+ const adversarial=[
+  {selected:0},{selected:2},{rejected:1},{conflictingMembers:1},
+  {providerCalls:1},{databaseWrites:1},{privateEntries:[]},
+  {privateEntries:[entry(),entry()]},{heldShards:-1},{heldShards:"3"},
+  {status:"SIGNED_SOURCE_ROSTER_REJECTED"},
+  {privateEntries:[{...entry(),opportunityId:"c".repeat(64)}]},
+  {privateEntries:[{...entry(),binding:{physicalRequestSha256:"d".repeat(64)}}]},
+  {privateEntries:[{...entry(),maxResponseAndPersistSeconds:3601}]},
+  {privateEntries:[{...entry(),reviewNotAfterMs:Infinity}]}
+ ];
+ for(const patch of adversarial)
+  assert.throws(()=>selectExactAuthenticatedSourceBatch({...result(),...patch},digest),
+   /UV022_BRANCH_SOURCE/);
+ assert.throws(()=>selectExactAuthenticatedSourceBatch(result(),"e".repeat(64)),
+   /EXACT_SIGNED_IDENTITY/);
+});
 test("I428/T425: branch single-original paid entry cannot start outside GH protected host",()=>{
  const r=spawnSync(process.execPath,["scripts/uv022-branch-source-runtime.mjs","--once-signed-source"],{
   env:{PATH:process.env.PATH,HOME:process.env.HOME,...env(),GITHUB_SHA:"c".repeat(40)},
@@ -96,6 +121,8 @@ test("I428/T425: new exact-source adapter has one signed-child selection and phy
  assert.match(s,/readProductionDueSourceCandidates\(/);
  assert.match(s,/selectExactDueSignedQuery\(due,digest\)/);
  assert.match(s,/readProductionSignedSourceBatch\(/);
+ assert.match(s,/selectExactAuthenticatedSourceBatch\(signed,digest\)/);
+ assert.doesNotMatch(s,/signed\.heldShards!==0/);
  assert.match(s,/candidates:\[candidate\]/);
  assert.match(s,/signed\.privateEntries\?\.length!==1/);
  assert.match(s,/runProductionSourceChild\(/);

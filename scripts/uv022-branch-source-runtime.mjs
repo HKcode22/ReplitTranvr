@@ -90,6 +90,26 @@ export function selectExactDueSignedQuery(due,digest){
  return matches.length===1?matches[0]:null;
 }
 
+// This is an exact one-child evidence projection, NOT a second right to
+// issue a paid request. Unrelated unavailable sibling registries are a
+// distinct missingness metric and cannot invalidate this signed child.
+export function selectExactAuthenticatedSourceBatch(signed,digest){
+ if(!sha64(digest)||signed?.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"||
+  signed.providerCalls!==0||signed.databaseWrites!==0||
+  signed.selected!==1||signed.rejected!==0||signed.conflictingMembers!==0||
+  !Number.isSafeInteger(signed.heldShards)||signed.heldShards<0||
+  !Array.isArray(signed.privateEntries)||signed.privateEntries.length!==1)
+  fail("EXACT_SIGNED_SOURCE_NOT_PROVED_NO_REPLAY");
+ const entry=signed.privateEntries[0];
+ if(entry?.opportunityId!==digest||
+   entry?.binding?.physicalRequestSha256!==digest||
+   !Number.isSafeInteger(entry.maxResponseAndPersistSeconds)||
+   entry.maxResponseAndPersistSeconds<1||entry.maxResponseAndPersistSeconds>3600||
+   !Number.isFinite(entry.reviewNotAfterMs))
+  fail("EXACT_SIGNED_IDENTITY_DRIFT_NO_REPLAY");
+ return entry;
+}
+
 export async function runProtectedBranchSignedSourceOnce(env=process.env){
  const code=execFileSync("git",["rev-parse","HEAD"],{
   encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
@@ -164,13 +184,14 @@ export async function runProtectedBranchSignedSourceOnce(env=process.env){
    originalVerified:false,providerCalls:0,phase6PaidGoCertifiedHere:false});
   const signed=await readProductionSignedSourceBatch({pool:reader,trust,
    runDayIndex:candidate.runDayIndex,scope,candidates:[candidate]});
-  if(signed.status!=="SIGNED_SOURCE_BATCH_VERIFIED_NO_GO"||
-     signed.selected!==1||signed.rejected!==0||signed.conflictingMembers!==0||
-     signed.heldShards!==0||signed.privateEntries?.length!==1)
-   fail("EXACT_SIGNED_SOURCE_NOT_PROVED_NO_REPLAY");
-  const entry=signed.privateEntries[0];
-  if(entry.opportunityId!==digest||
-     entry.binding.physicalRequestSha256!==digest||!stable()||signal.aborted)
+  // ReadSignedDay authenticates the entire current signed index. Its
+  // batch reports heldShards for *unrelated* source registry peers. The
+  // exact one signed digest below remains independently admissible when
+  // its own packet and physical binding were unambiguously verified.
+  // Never erase held sibling evidence or waive a missing/conflicting
+  // selected packet; the real SQL STOP/rights/retention guard still applies.
+  const entry=selectExactAuthenticatedSourceBatch(signed,digest);
+  if(!stable()||signal.aborted)
    fail("EXACT_SIGNED_IDENTITY_DRIFT_NO_REPLAY");
   const liveAdmission=async binding=>!signal.aborted&&stable()&&
    await commissioned()&&
