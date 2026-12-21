@@ -17,3 +17,6 @@ After protected validation the same original `runUv022CurrentLaterEnrollment` cr
 - **Stage C after deployment:** real prospective SOURCE/PRE/POST yield, physical gate-out labels, 16-field genuine provenance, Packet B and Phase7 release quality. **Never a prelaunch engineering block.**
 
 No paid API requests, production SQL, new database/provider/scheduler, production deployment, main/pilot or external relay modification was performed.
+
+## Exact-head CI references
+[Four-job verification #50771600776](https://github.com/HKcode22/ReplitTranvr/actions/runs/50771600776) at exact SHA `b563c3e7ec9da7e2e437050416c9ffa023fa70d2`; Node, disposable PostgreSQL16 and complete-main were observed passed, authentic SQL was still running at the checkpoint. [Successor workflow-UI verification #50771994139](https://github.com/HKcode22/ReplitTranvr/actions/runs/50771994139) at exact SHA `d49e61866bb87a6bd7df6512cc0d3ddf2e65d20c`; Node and disposable PG16 passed as observed, other jobs were still running. Final exact-head CI must be verified independently. Neither is an authenticated live protected PREPARE/paid SOURCE execution or scientific data acceptance.
