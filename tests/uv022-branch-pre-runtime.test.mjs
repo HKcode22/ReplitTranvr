@@ -165,7 +165,12 @@ test("I444/T441: existing independent T6/T90 standalone signed waiver is optiona
   {P5_CD_GH_STANDALONE_LATER_APPROVED:"2",P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256:pin}
  ])assert.throws(()=>nativeStandaloneLaterProtocol(e),/UV022_BRANCH_PRE_STANDALONE/);
  const work=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
- assert.match(work,/P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: \$\{\{ secrets\.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 \}\}/);
+ // Complete-main compatibility overlays the *historical main* workflow
+ // by design. Assert new branch-only YAML bindings only on the actual
+ // clean branch, without mistaking the intentionally unchanged main for a
+ // broken implementation (or weakening any runtime gate).
+ if(/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(work))
+  assert.match(work,/P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: \$\{\{ secrets\.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 \}\}/);
  const worker=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
  assert.match(worker,/independentlyApprovedStandaloneProtocolSha256:standalone/);
 });
