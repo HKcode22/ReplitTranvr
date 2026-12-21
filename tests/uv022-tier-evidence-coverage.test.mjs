@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {join} from "node:path";
+
+// One read-only crosswalk of the EXISTING canonical registers. This is NOT a
+// second tier ledger, invented per-F regression, owner approval or launch gate.
+const folder="CURRENT_GOVERNANCE/TIERS";
+const read=path=>readFileSync(join(folder,path),"utf8");
+const rows=(value,prefix)=>value.split("\n").map(line=>
+ line.match(new RegExp("^\\|\\s*("+prefix+"\\d{3})\\s*\\|"))?.[1]
+ ).filter(Boolean);
+const contiguous=(actual,prefix,count)=>{
+ assert.equal(new Set(actual).size,actual.length,prefix+" duplicate canonical ID");
+ for(let i=1;i<=count;i++)
+  assert(actual.includes(prefix+String(i).padStart(3,"0")),prefix+" historical ID missing "+i);
+};
+// The canonical W/H appendix includes ALL F001–F062; the short F guide
+// currently documents only F001–F060. Preserve that explicit distinction.
+test("UV022 tier F/W/H: all 62 canonical failure rows retain their original WHY and HOW cause references",()=>{
+ const guide=read("TIER_F_FAILURES.md"),causal=read("WHY_HOW_CAUSAL_REGISTER.md");
+ const cited=rows(causal,"F");
+ const explained=rows(guide,"F");
+ contiguous(cited,"F",62);
+ contiguous(explained,"F",60);
+ assert.equal(cited.length,62);
+ assert.equal(explained.length,60);
+ const lines=causal.split("\n").filter(line=>/^\|\s*F\d{3}\s*\|/.test(line));
+ assert.equal(lines.length,62);
+ for(const line of lines){
+  const cells=line.split("|"),m=cells[1].match(/\bF(\d{3})\b/),n=m?.[1];
+  assert(n,"unreadable F index");
+  assert(cells[2].includes("W"+n),"F"+n+" missing its canonical WHY");
+  assert(cells[3].includes("H"+n),"F"+n+" missing its canonical HOW");
+ }
+ // Missing F061/F062 in a short dated teaching guide does not erase the
+ // canonical, genuinely retained incidents or require a fabricated label.
+ assert.deepEqual(cited.filter(id=>!explained.includes(id)),["F061","F062"]);
+});
+test("UV022 tier I/T/C/S: every already-issued implementation, regression, component and simplification ID remains indexed",()=>{
+ const expected=[
+  ["I","TIER_I_IMPLEMENTATIONS.md",227],
+  ["T","TIER_T_REGRESSIONS.md",224],
+  ["C","TIER_C_COMPONENTS.md",10],
+  ["S","TIER_S_SIMPLIFICATIONS.md",40]
+ ];
+ for(const [prefix,file,count] of expected){
+  const ids=rows(read(file),prefix);
+  contiguous(ids,prefix,count);
+  assert(ids.length>=count,prefix+" lost previously indexed entries");
+ }
+});
+test("UV022 source authority: one current tier location and no invented acceptance from matching IDs",()=>{
+ const guide=read("README.md"),root=readFileSync("CURRENT_GOVERNANCE/README.md","utf8"),
+  agents=readFileSync("AGENTS.md","utf8");
+ for(const s of ["RECOVERY_REGISTER.md","WHY_HOW_CAUSAL_REGISTER.md","SIMPLIFICATION_REGISTER.md","CLOSURE_MATRIX.json","REPAIR_RELEASE_REGISTER.md"])
+  assert(guide.includes(s),"canonical tier source not linked "+s);
+ assert(root.includes("CURRENT_GOVERNANCE"));
+ assert(agents.includes("CHECK EXISTING GITHUB EVIDENCE BEFORE ASKING THE OWNER"));
+ assert(agents.includes("Do not assume an approval is current"));
+ // Physical/rights/retention admission cannot be proved by a document
+ // inventory; independent CI and prospective protected receipts still apply.
+ assert(read("TIER_C_COMPONENTS.md").includes("Actual active execution"));
+});

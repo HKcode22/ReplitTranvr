@@ -1,1 +1,1 @@
-UV022 fix PREPARE direct reader/role endpoint binding, rejecting PgBouncer pooler. Previous 66ff5ce1c0ec500b04df0ea40b86e344b3ce7b80.
+UV022 owner evidence first directive, exact actual latest primary expiry 2 hard due, F/W/H/I/T/C/S canonical crosswalk in scoped offline Node tests. Prior c8afc9d24f49d3c7324a5967594e405cc4362028.
