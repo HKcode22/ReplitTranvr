@@ -6,7 +6,7 @@ import {spawnSync} from "node:child_process";
 import {cfg as fixture} from "./packet-fixture.mjs";
 import {researchDigest} from "../server/collection/packet.mjs";
 import {protectedBranchNativePreHostApproved,nativePreModeApproved,
- parseReviewedNativePrePolicy,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
+ parseReviewedNativePrePolicy,reviewedNativePreProofArchive,nativeStandaloneLaterProtocol,nativePreExitCode,CURRENT_LATER_PRE_CONFIRM,
  runProtectedBranchNativePre} from "../scripts/uv022-branch-pre-runtime.mjs";
 const code="a".repeat(40),hash=x=>createHash("sha256").update(x).digest("hex");
 const successor=hash("signed successor daily policy");
@@ -173,4 +173,64 @@ test("I444/T441: existing independent T6/T90 standalone signed waiver is optiona
   assert.match(work,/P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: \$\{\{ secrets\.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 \}\}/);
  const worker=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
  assert.match(worker,/independentlyApprovedStandaloneProtocolSha256:standalone/);
+});
+
+test("I445/T442: authenticate the previously independent V0106 out-of-band PRE_PROOF archive from exact original public signers",()=>{
+ const {publicKey:lane}=generateKeyPairSync("ed25519");
+ const {publicKey:proof}=generateKeyPairSync("ed25519");
+ const {publicKey:day}=generateKeyPairSync("ed25519");
+ const {publicKey:query}=generateKeyPairSync("ed25519");
+ const fingerprint=k=>hash(k.export({type:"spki",format:"der"}));
+ const tr={dayReviewerFingerprintSha256:fingerprint(day),
+  queryReviewerFingerprintSha256:fingerprint(query)};
+ const field={reviewerFingerprintSha256:fingerprint(proof)};
+ const later=hash("real separately reviewed later signed policy fixture");
+ const post=hash("separate POST public reviewer fingerprint fixture");
+ const cal={policyBytes:Buffer.from(JSON.stringify({nativeLaterReview:{
+  laterReviewerFingerprintSha256:later}}))};
+ const v={P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:
+   Buffer.from(lane.export({type:"spki",format:"pem"})).toString("base64"),
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:fingerprint(lane),
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:post};
+ const archive=reviewedNativePreProofArchive(v,tr,cal,field);
+ assert.equal(archive.authorityFingerprintSha256,fingerprint(lane));
+ assert.match(archive.authorityPublicKeyPem,/BEGIN PUBLIC KEY/);
+ assert.deepEqual(archive.forbiddenSignerFingerprints,[
+  tr.dayReviewerFingerprintSha256,tr.queryReviewerFingerprintSha256,later,post]);
+ assert.equal(Object.hasOwn(archive,"privateKey"),false);
+ assert.equal(reviewedNativePreProofArchive({},tr,cal,field),undefined);
+ assert.throws(()=>reviewedNativePreProofArchive({...v,
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:""},tr,cal,field),/UV022_BRANCH_PRE_FIELD_ARCHIVE/);
+});
+test("I445/T442: unconfigured optional archive does not veto lawful inline-proof T6, but a forged reviewer or shared signer never qualifies archive",()=>{
+ const {publicKey:lane}=generateKeyPairSync("ed25519");
+ const pem=lane.export({type:"spki",format:"pem"});
+ const pin=hash(lane.export({type:"spki",format:"der"}));
+ const base={P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:Buffer.from(pem).toString("base64"),
+  P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:pin,
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:hash("other post")};
+ const tr={dayReviewerFingerprintSha256:hash("day"),queryReviewerFingerprintSha256:hash("query")};
+ const field={reviewerFingerprintSha256:hash("proof")};
+ const cal=fp=>({policyBytes:Buffer.from(JSON.stringify({nativeLaterReview:{
+  laterReviewerFingerprintSha256:fp}}))});
+ assert.equal(reviewedNativePreProofArchive(base,tr,cal(undefined),field),undefined);
+ assert.equal(reviewedNativePreProofArchive({...base,
+  P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256:""},tr,cal(hash("later")),field),undefined);
+ for(const bad of [
+  {...base,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256:"a".repeat(64)},
+  {...base,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:"wrong"},
+  {...base,P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64:""},
+ ])assert.throws(()=>reviewedNativePreProofArchive(bad,tr,cal(hash("later")),field),/UV022_BRANCH_PRE_FIELD_ARCHIVE/);
+ assert.throws(()=>reviewedNativePreProofArchive(base,
+  {...tr,dayReviewerFingerprintSha256:pin},cal(hash("later")),field),/FIELD_ARCHIVE_SIGNER_SEPARATION/);
+ assert.throws(()=>reviewedNativePreProofArchive(base,tr,cal(pin),field),/FIELD_ARCHIVE_SIGNER_SEPARATION/);
+ const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ if(/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(workflow)){
+  const j=workflow.split("\n  protected-branch-current-later-pre:\n")[1];
+  assert.match(j,/P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: \$\{\{ secrets\.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 \}\}/);
+  assert.match(j,/P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: \$\{\{ secrets\.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 \}\}/);
+  assert.match(j,/P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: \$\{\{ secrets\.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 \}\}/);
+  assert.doesNotMatch(j,/P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64: \$\{\{ secrets\./);
+  assert.doesNotMatch(j,/P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PRIVATE_KEY_BASE64: \$\{\{ secrets\./);
+ }
 });
