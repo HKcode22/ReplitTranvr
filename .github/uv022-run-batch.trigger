@@ -1,1 +1,1 @@
-2026-12-21T02:30PST S059 I445 T442 signed V0106 PRE_PROOF archive readback, corrected original-main T437 test, independently approved nonpaid PREPARE, actual Replit PG16, source child receipts; exact head 4 CI
+2026-12-21T02:33-08:00 S060 I446 T443 rights-safe Packet B without false global rights gate, I447 official PG16 image after Amazon ECR throttle, S059 T442 archive key failures fixed, T437 complete-main fixture; full four offline jobs
