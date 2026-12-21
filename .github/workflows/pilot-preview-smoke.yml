@@ -7,6 +7,9 @@ on:
       - '.replit'
       - '.github/workflows/pilot-preview-smoke.yml'
       - 'server/demo-server.mjs'
+      - 'server/demo/decision-lab.mjs'
+      - 'server/booking/rules-engine.mjs'
+      - 'server/booking/rules-routes.mjs'
       - 'server/ui/**'
       - 'server/booking/agency-preview.html'
       - 'scripts/start-demo.sh'
@@ -86,3 +89,31 @@ jobs:
           grep -q '"modelRunId": 50011607358' /tmp/travnr-pilot-alternate-check.txt
           echo "REGISTERED_MODEL_ALTERNATE_8800_PASS"
           npm run sunday:check
+          mkdir -p pilot-demo-evidence
+          node scripts/check-preview.mjs > pilot-demo-evidence/registered-local-preview.json
+          node scripts/sunday-demo-check.mjs > pilot-demo-evidence/travelplex-synthetic-shadow.json
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          const p=JSON.parse(fs.readFileSync('pilot-demo-evidence/registered-local-preview.json'));
+          const d=JSON.parse(fs.readFileSync('pilot-demo-evidence/travelplex-synthetic-shadow.json'));
+          if(p.status!=='PILOT_PREVIEW_PASS'||p.modelVerified!==true||
+            p.modelRunId!==50011607358||p.liveProvider!==false||
+            p.scoring!=='HISTORICAL_ONLY'||p.agencyPreview!=='SYNTHETIC_ONLY'||
+            d.status!=='SUNDAY_PROOF_PASS_IN_LOCAL_NODE_SERVER'||
+            d.travelplexShadow.status!=='PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY'||
+            d.travelplexShadow.fictionalPrioritizationCases!==5||
+            d.travelplexShadow.realPartnerConsentOrDataConnected!==false||
+            d.travelplexShadow.airlineChangesOrTravelerMessagesSent!==false||
+            d.travelplexShadow.customerReady!==false||
+            d.booking.syntheticItineraries!==2||d.booking.scheduledLegs!==3)
+            throw new Error('PILOT_DEMO_EVIDENCE_REFUSED: Real shadow was not synthetic-only');
+          console.log('PILOT_EXACT_COMMIT_SAVED_MODEL_SYNTHETIC_TRAVELPLEX_ARTIFACT_ACCEPTED');
+          NODE
+      - name: Upload exact CI saved-model preview and fictional advisor workflow evidence only
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-registered-model-and-travelplex-synthetic-proof
+          path: pilot-demo-evidence/
+          retention-days: 30
+          if-no-files-found: error

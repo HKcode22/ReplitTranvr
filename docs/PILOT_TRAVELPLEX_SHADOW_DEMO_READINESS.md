@@ -45,3 +45,9 @@ Read [Pilot 5B](../governance/5B.md), [real model features](PILOT_ALL_163_SAVED_
 
 
 **Important genuine ML comparison:** [Source-backed original 16-fit LightGBM research report](PILOT_FIRST_REAL_26_SOURCE_LIGHTGBM_RESULTS.md) contains the first real cancellation/material60 outcome-and-feature grade. Even though the complete code and original-source CI passed, T−6 material ROC AUC was only 0.518 and cancellation 0.503. This should not be presented as a proven useful travel advisor score. The synthetic demonstration passes, but genuinely useful prospective customer warnings remain open.
+
+## New exact-commit downloadable TravelPlex proof — current Pilot branch
+
+The existing real registered-model GitHub [preview smoke workflow](../.github/workflows/pilot-preview-smoke.yml) now captures two actual **JSON files** from the live localhost 8800 process into a downloadable GitHub Actions artifact (30-day retention). The original previously verified historical model **50011607358** and five-case private synthetic TravelPlex advisor workflow are unchanged, but the current-source acceptance readback now checks historical-only score mode, synthetic itinerary intake (two fictional itineraries, three legs), all five synthetic advisor decisions, zero connected real partner data and no airline changes or traveler messages. This is an actual executable user-visible proof receipt, not just a status assertion in Markdown.
+
+**CI pending for the new exact branch head.** Do not confuse this with production or verified 2h live signals; it demonstrates the *safe* agency-facing functionality we can show while research models improve and real data permissions remain independent.

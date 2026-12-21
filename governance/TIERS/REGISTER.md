@@ -336,6 +336,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I156 | IN_PROGRESS | Implemented true six-US-hub same-flight original BTS/FAA/IEM METAR 9/21/27/39-column four-source factorial, 2 independent targets × T6/T2, 14 CPU model fits/16 matched contrasts, actual source SHA checks, SOURCE missingness, six origin plus three comparison month performance, paired-date 5/10/20% advisor cost. Real original data CI pending. No original receiver or live airline schedule cutoff proof or model promotion. | I152 I154 I155 T151 F010 |
 
+| I157 | IN_PROGRESS | Owner-facing TravelPlex current-branch real registered static BTS model + five-case synthetic advisor decision/rules smoke with downloadable **two inspectable machine-readable JSON evidence artifacts** for current SHA. Existing GitHub preview CI now checks actual localhost model run 50011607358, fiction-only 2 itineraries/3 legs, 5 cases, zero partner/live/booking, upload only safe proof; new exact-head CI pending. This is synthetic customer presentation, not qualified live aviation ML or booking. | I147 T152 F008 F014 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -588,6 +590,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T150 | IN_PROGRESS | Fail-closed original FAA source clock regression improved: missing validity interval parsed as pandas NaT must yield None/UNKNOWN and never crash or imply no restrictions; aware UTC issue time accepted, naive clock rejected. Corrected 12-field same-flight FAA signed T6/T2 before-fit and 6-model real workflow pending original-source CI. | I155 F010 |
 
 | T151 | IN_PROGRESS | First new same-source FAA+IEM joint CI #50802443813 failed before downloading original data because deliberate 17-column invalid source matrix correctly raised 'Actual source row and numeric missingness failure', but regression erroneously expected text 'matrix'. Corrected this test assertion only; fail-closed source gate unweakened. Real original BTS+FAA+60-IEM source and 14 fitted model CI pending. | I156 F010 |
+
+| T152 | IN_PROGRESS | Exact HEAD registered historical model preview, real synthetic booking/rules/decision endpoints, saved JSON acceptance receipt; refuse real partner, airline changes, source or false customerReady even if website responds. New current-head preview CI pending. | I157 F008 |
 
 ## Tier C
 
