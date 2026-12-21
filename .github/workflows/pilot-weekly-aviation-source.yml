@@ -8,6 +8,8 @@ on:
       - 'scripts/pilot_weekly_bts_schedule_cohort.py'
       - 'scripts/pilot_weekly_bts_label_join.py'
       - 'scripts/pilot_weekly_multisource_challenger.py'
+      - 'scripts/pilot_weekly_challenger_sweep.py'
+      - 'scripts/test_pilot_weekly_challenger_sweep.py'
       - 'scripts/test_pilot_weekly_multisource_challenger.py'
       - 'scripts/test_pilot_weekly_bts_label_join.py'
       - 'scripts/test_pilot_weekly_bts_schedule_cohort.py'
@@ -42,11 +44,13 @@ jobs:
             scripts/pilot_weekly_bts_schedule_cohort.py \
             scripts/pilot_weekly_bts_label_join.py \
             scripts/pilot_weekly_multisource_challenger.py \
+            scripts/pilot_weekly_challenger_sweep.py \
             scripts/probe_iem_taf_week.py \
             scripts/pilot_weekly_aviation_source_census.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_schedule_cohort.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_label_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_multisource_challenger.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_challenger_sweep.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_iem_taf_asof_candidates.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_aviation_source_census.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_feature_coverage_card.py -v
@@ -94,6 +98,18 @@ jobs:
             --label-manifest aggregate/private-bts-outcome-join-summary.json \
             --aggregate-json aggregate/exploratory-lgbm-challenger.json \
             --aggregate-md aggregate/exploratory-lgbm-challenger.md
+      - name: Independently compare four algorithms x four source ablations x two targets x two horizons
+        env:
+          OMP_NUM_THREADS: '2'
+          OPENBLAS_NUM_THREADS: '2'
+        run: |
+          python scripts/pilot_weekly_challenger_sweep.py \
+            --private-schedules seven/schedules-private.jsonl \
+            --private-labeled seven/label-aligned-source-features-private.jsonl \
+            --label-manifest aggregate/private-bts-outcome-join-summary.json \
+            --original-grade aggregate/exploratory-lgbm-challenger.json \
+            --aggregate-json aggregate/algorithm-ablation-64-candidates.json \
+            --aggregate-md aggregate/algorithm-ablation-64-candidates.md
       - name: Produce readable original FAA and archived TAF feature completeness card (aggregate only)
         run: |
           python scripts/pilot_source_feature_coverage_card.py \
@@ -163,6 +179,24 @@ jobs:
           assert not exp['customerReady'] and not exp['trainedWeightsUploaded']
           assert 'NOT customer ready' in open('aggregate/exploratory-lgbm-challenger.md').read()
           print('PILOT_REAL_FITTED_LGBM_MATCHED_SOURCE_RESEARCH_REPORT_NO_CUSTOMER_RELEASE')
+          sweep=json.load(open('aggregate/algorithm-ablation-64-candidates.json'))
+          assert sweep['schema']=='travnr-pilot-seven-day-alternative-model-and-source-ablation-v1'
+          assert sweep['sourceOriginalPopulation']==14764
+          assert sweep['originalBtsSha256']==lab['originalBtsSha256']
+          assert sweep['originalPrivateJoinedSourceSha256']==lab['privateJoinedVectorSha256']
+          assert set(sweep['experiments'])=={'360','120'}
+          assert sum(len(x['candidates']) for h in sweep['experiments'].values() for x in h.values())==64
+          assert not sweep['customerReady'] and not sweep['automaticModelPromotion']
+          assert sweep['evaluationAlreadySeenDuringPriorDevelopment']
+          for horizon in sweep['experiments'].values():
+            assert set(horizon)=={'cancel','material'}
+            for target,entry in horizon.items():
+              assert entry['candidateCount']==16
+              assert all(x['evaluationAllScheduledRows']==4266 for x in entry['candidates'])
+              assert all(x['reviewCapacityOnAllScheduled']['10pct']['reviewed']==428 for x in entry['candidates'])
+              assert all(not x['commerciallyDeployable'] for x in entry['candidates'])
+          assert 'NOT CUSTOMER READY' in open('aggregate/algorithm-ablation-64-candidates.md').read()
+          print('PILOT_64_ALTERNATIVE_SAME_SOURCE_RETROSPECTIVE_MODELS_RESEARCH_ONLY_PASS')
           print('PILOT_ORIGINAL_BTS_59056_PRIVATE_LABELED_SOURCE_FEATURES_VERIFIED')
           print('PILOT_59056_PRIVATE_ORIGINAL_AIR_SOURCE_VECTORS_VERIFIED_NEVER_UPLOADED')
           assert not a['realReceiverDurableOrCommercialSourceRightsVerified']
@@ -193,5 +227,6 @@ jobs:
             aggregate/*.json
             aggregate/readable-feature-coverage.md
             aggregate/exploratory-lgbm-challenger.md
+            aggregate/algorithm-ablation-64-candidates.md
           retention-days: 30
           if-no-files-found: error

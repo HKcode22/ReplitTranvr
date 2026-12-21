@@ -318,6 +318,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I147 | VERIFIED | **Actual registered historical model localhost and five-case safe TravelPlex synthetic workflow CI #50775331026 SUCCESS** SHA 125396f2, job 156687914886. Real model training artifact 50011607358 loaded; 5 fictional prioritization scenarios, 1 synthetic review, 3 synthetic booking rules checks with all waiver/seat/fare outcomes `agent_must_verify` and no PNR/email/booking. Verified **only synthetic demo**, not real customer source or partner authorization. | F008 F014 T142 C009 |
 
+| I148 | IN_PROGRESS | Matched genuine original April BTS seven-day 26-feature research expands weak LightGBM reference into **64 distinct offline fitted candidates**, 4 algorithms (logistic L2/balanced, regularized shallow LGBM, ExtraTrees) x 4 static/FAA/TAF/both source ablations x T6/T2 x cancel/material. Identical SHA, 4-day fit/1-day calibration/2-day exposed test, original model paired metrics, aggregate-only Brier/AP/AUC and reviewer workload; exact new-source CI pending. Research-only nonpromotable, independently sealed future dates absent. | F003 F010 I146 T143 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -552,6 +554,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T141 | VERIFIED | Original exact-source 16 LightGBM fits, full aggregate 2-target/4-horizon tested paired grade, frozen train-only features, 1-day val-only calibration and 2-day later same-cohort eval, source SHA, reviewer 5/10/20% false alerts all **PASS** CI 50775161273. Permitted narrow conclusion is reproducible research execution, not customer-ready useful prediction. See [beginner measured model report](../../docs/PILOT_FIRST_REAL_26_SOURCE_LIGHTGBM_RESULTS.md). | I146 F010 |
 
 | T142 | VERIFIED | Original registered historical HTTP model preview, `sunday:selftest`, synthetic bookings and exact five-case advisor/rules human verification all **PASS** GitHub CI #50775331026; output `PASS_SYNTHETIC_HUMAN_ADVISOR_WORKFLOW_ONLY`, `customerReady:false`; production live TravelPlex vendor/provider/PII/rights and real 2h baseline still OPEN. | I147 F008 |
+
+| T143 | IN_PROGRESS | Source-free synthetic contract for 4 algorithm/feature ablations, 2 distinct targets and chronological groups, train-only one-hot/scaling, label and SHA parity, finite probability and no promotion; original 64 real fits exact-head CI pending. | I148 F010 |
 
 ## Tier C
 

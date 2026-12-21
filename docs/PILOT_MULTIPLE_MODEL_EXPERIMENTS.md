@@ -1,0 +1,29 @@
+# Multiple research experiments — how we are trying to improve flight predictions
+
+**Pilot 5B · December 21, 2026 · Status: engineering implementation pending exact-source CI.**
+
+## Problem we are solving
+The verified original-source April 1–7 experiment trained 16 LightGBM reference models but revealed weak ranking: T−6 material AUC ~0.518, cancellation AUC ~0.503. T−6 material correctly selected 31 events in 428 potential advisor reviews, with 397 known false reviews; static-only caught 22. Real original training dates were Apr 1–4, calibration Apr 5 and evaluation Apr 6–7. These outcomes have already been inspected and **cannot count as a fresh blind test** for any new model we develop.
+
+## Four different algorithms tested on the exact same original labeled flights
+
+| Candidate | What changes | Scientific reason |
+|---|---|---|
+| `LOGREG_L2` | Strongly regularized logistic regression, train-only feature normalization | Simple stable linear baseline; may avoid memorizing noise |
+| `LOGREG_BALANCED` | Same as above but larger penalty for rare disruption cases | Explicit rare-event recall experiment; probabilities may become miscalibrated |
+| `LGBM_REGULARIZED` | Very shallow heavily regularized decision trees | Reduce overfit to one unusually disrupted April week |
+| `EXTRA_TREES` | Averaged randomized trees with large minimum leaf size | Nonlinear ensemble using a different induction method |
+
+For each algorithm, four source choices are compared: **schedule only**, **schedule+FAA only**, **schedule+TAF weather only**, and **schedule+FAA+TAF**. Each candidate learns two separate labels (**cancellation** and **cancellation OR departure delay≥60m**) at both **T−6h** and **T−2h**. That is **4 ×4 ×2 ×2 =64 genuinely fitted research candidates**. Each candidate uses the same train/calibrate/evaluation dates, target labels and scheduled-flight denominator.
+
+## What will be measured
+
+Aggregate-only GitHub artifact `algorithm-ablation-64-candidates.json` and human-readable `.md`: actual fit seconds, train/validation/evaluation sizes, encoded feature counts, ROC AUC, average precision, Brier scores, validation-only isotonic calibration, top 5/10/20% daily review capture and false-alert count, and top train-fitted feature names where available. It also includes both previously fitted LightGBM reference metrics for the same actual flights.
+
+**No per-flight rows, raw provider records or model weights are uploaded.** The actual original BTS/FAA/IEM data are processed only inside the existing source CI runner.
+
+## How results will be used
+
+A candidate may be *selected for diagnosis* using the April 5 validation Brier score, but the April 6–7 results are already exposed and **cannot justify promoting a model**. Try original-source feature ablations to discover whether FAA vs issued TAF signals are informative, then validate the most sensible candidate on truly later disjoint monthly/seasonal records and prospective prediction-time receipts. Existing original Mahid/Claude v2/v3 model weights remain untouched.
+
+**This does not activate a paid flight API, real TravelPlex customer communications or booking.** A genuinely useful model should outperform simple constant/static baselines, capture more disruptions under a realistic advisor workload and work reliably on future verified as-of data.

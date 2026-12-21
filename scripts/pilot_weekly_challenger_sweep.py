@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""Matched retrospective alternative-model and FAA-vs-TAF ablation experiments.
+
+Never release any candidate based on this EXPOSED, 2-day April grade.
+Private source/label rows stay on the workflow runner. Aggregate-only metrics
+and small public feature-name explanations are emitted. Uses exact original
+source fingerprints and the existing outcome-blind feature/target builder.
+"""
+import argparse,hashlib,json,math,time
+from collections import Counter
+from pathlib import Path
+import numpy as np
+from lightgbm import LGBMClassifier
+from sklearn.ensemble import ExtraTreesClassifier
+from sklearn.feature_extraction import DictVectorizer
+from sklearn.linear_model import LogisticRegression
+from sklearn.preprocessing import MaxAbsScaler
+from sklearn.metrics import roc_auc_score,average_precision_score,brier_score_loss,log_loss
+from sklearn.isotonic import IsotonicRegression
+from pilot_weekly_multisource_challenger import (
+ load,feats,safe_metric,workload,FIT_DAYS,CAL_DAY,TEST_DAYS
+)
+HORIZONS=(360,120)  # TravelPlex two-hour decision window + earlier six-hour signal.
+TARGETS=('cancel','material')
+GROUPS=('STATIC','FAA_ONLY','TAF_ONLY','FAA_TAF')
+ALGORITHMS=('LOGREG_L2','LOGREG_BALANCED','LGBM_REGULARIZED','EXTRA_TREES')
+def require(ok,reason):
+ if not ok:raise ValueError('PILOT_ALTERNATIVE_MODEL_RESEARCH_REFUSED: '+reason)
+def features(record,group):
+ require(group in GROUPS,'Unknown feature subset')
+ r=feats(record['schedule'],record['source'],group!='STATIC')
+ if group=='FAA_ONLY':
+  return {k:v for k,v in r.items() if not k.startswith('src_') or k.startswith('src_faa_')}
+ if group=='TAF_ONLY':
+  return {k:v for k,v in r.items() if not k.startswith('src_') or k.startswith('src_taf_')}
+ return r
+def new_model(name):
+ if name=='LOGREG_L2':return LogisticRegression(
+    C=.04,max_iter=280,solver='liblinear',random_state=20261221)
+ if name=='LOGREG_BALANCED':return LogisticRegression(
+    C=.04,max_iter=280,solver='liblinear',class_weight='balanced',random_state=20261221)
+ if name=='LGBM_REGULARIZED':return LGBMClassifier(
+    n_estimators=90,learning_rate=.035,num_leaves=5,min_child_samples=120,
+    reg_lambda=12,reg_alpha=1.0,max_bin=95,random_state=20261221,
+    deterministic=True,force_col_wise=True,verbosity=-1,n_jobs=2)
+ if name=='EXTRA_TREES':return ExtraTreesClassifier(
+    n_estimators=90,min_samples_leaf=50,max_features=.75,
+    random_state=20261221,n_jobs=2)
+ raise ValueError('Unknown algorithm')
+def matrix(train,cal,test,group):
+ v=DictVectorizer(sparse=True,sort=True)
+ tr=v.fit_transform([features(r,group) for r in train])
+ cv=v.transform([features(r,group) for r in cal])
+ te=v.transform([features(r,group) for r in test])
+ require(tr.shape[1]==len(v.feature_names_) and tr.shape[1]>5,'Nonempty train-only feature scheme')
+ for x in (tr,cv,te):
+  require(np.isfinite(x.data).all(),'No nan/inf predictor values')
+ return v,tr,cv,te
+def rank_grade(all_test,pred,all_days,target):
+ return {str(int(f*100))+'pct':workload(all_test,pred,all_days,TEST_DAYS,target,f) for f in (.05,.10,.20)}
+def model_grade(name,group,train,cal,test,all_test,all_days,target):
+ v,tr,cv,te=matrix(train,cal,test,group)
+ # Fit scaler *only* on train, apply unchanged to calibration and evaluation.
+ # MaxAbs preserves sparse one-hot entries. Tree models do not need scaling.
+ scaler=None
+ if name.startswith('LOGREG_'):
+  scaler=MaxAbsScaler()
+  tr=scaler.fit_transform(tr);cv=scaler.transform(cv);te=scaler.transform(te)
+  al=v.transform([features(r,group) for r in all_test])
+  al=scaler.transform(al)
+ else:
+  al=v.transform([features(r,group) for r in all_test])
+ ytr=np.asarray([r['labels'][target] for r in train],dtype=int)
+ yval=np.asarray([r['labels'][target] for r in cal],dtype=int)
+ yte=np.asarray([r['labels'][target] for r in test],dtype=int)
+ require(len(ytr)>100 and set(ytr)=={0,1} and len(yval)>1 and len(yte)>1,
+  'Train/val/test must be labeled and train must contain both outcomes')
+ model=new_model(name);beg=time.perf_counter()
+ model.fit(tr,ytr)
+ seconds=time.perf_counter()-beg
+ predv=model.predict_proba(cv)[:,1]
+ predt=model.predict_proba(te)[:,1]
+ preda=model.predict_proba(al)[:,1]
+ cal_status='UNAVAILABLE_RARE_VALIDATION_CLASS'
+ adjusted=predt
+ if sum(yval)>=5 and len(yval)-sum(yval)>=5:
+  calmodel=IsotonicRegression(out_of_bounds='clip',y_min=0,y_max=1)
+  calmodel.fit(predv,yval);adjusted=calmodel.predict(predt)
+  cal_status='ISOTONIC_TRAINED_ON_VALIDATION_DATE_ONLY'
+ explain=[]
+ if name=='LGBM_REGULARIZED':
+  gains=model.booster_.feature_importance(importance_type='gain')
+  featsnames=v.feature_names_
+  explain=[{'feature':featsnames[i], 'relativeGain':round(float(gains[i]/max(gains.sum(),1)),5)}
+   for i in np.argsort(-gains)[:7] if gains[i]>0]
+ elif name.startswith('LOGREG_'):
+  coefs=np.abs(model.coef_[0]);order=np.argsort(-coefs)[:7]
+  explain=[{'feature':v.feature_names_[int(i)],'absScaledCoefficient':round(float(coefs[i]),5)}
+    for i in order if np.isfinite(coefs[i])]
+ return {'algorithm':name,'featureGroup':group,
+  'fittedTrainRows':int(len(ytr)),'validationRows':int(len(yval)),
+  'evaluationKnownRows':int(len(yte)),'evaluationAllScheduledRows':len(all_test),
+  'encodedColumns':len(v.feature_names_),'fitSecondsMeasured':round(seconds,4),
+  'validationRaw':safe_metric(yval,predv),
+  'testRaw':safe_metric(yte,predt),
+  'testValidationIsotonic':safe_metric(yte,adjusted),
+  'calibrationPolicy':cal_status,
+  'reviewCapacityOnAllScheduled':rank_grade(all_test,preda,all_days,target),
+  'trainFittedExplainableFeatureNamesOnly':explain,
+  'actualOriginalProviderReceiveTimeQualified':False,
+  'commerciallyDeployable':False}
+def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
+      featuresets=GROUPS,algorithms=ALGORITHMS):
+ for name,opts,allowed in [('horizons',horizons,HORIZONS),
+   ('targets',targets,TARGETS),('featureGroups',featuresets,GROUPS),
+   ('algorithms',algorithms,ALGORITHMS)]:
+  require(bool(opts) and len(set(opts))==len(opts) and
+     set(opts).issubset(allowed),'Unexpected/duplicate '+name)
+ require(original['originalDistinctBtsReportRows']==len(schedules) and
+   original['originalJoinedPrivateSha256']==m['privateJoinedVectorSha256'] and
+   original['trainDates']==list(FIT_DAYS) and original['validationDate']==CAL_DAY
+   and original['historicalTestDates']==list(TEST_DAYS) and
+   original['customerReady'] is False,'Genuine original same source/chronology baseline required')
+ dates=Counter(r['flightDate'] for r in schedules)
+ require(set(dates)==set((*FIT_DAYS,CAL_DAY,*TEST_DAYS)),'Seven date strata')
+ out={'schema':'travnr-pilot-seven-day-alternative-model-and-source-ablation-v1',
+  'role':'RETROSPECTIVE_EXPLORATORY_EXPOSED_APRIL_EVALUATION_ONLY',
+  'originalBtsSha256':m['originalBtsSha256'],
+  'originalPrivateJoinedSourceSha256':m['privateJoinedVectorSha256'],
+  'sourceOriginalPopulation':len(schedules),'sourceFeatureColumns':26,
+  'sourceOriginalReceiptTimeQualified':False,'finalPublishedScheduleIssueTimeQualified':False,
+  'fitDates':list(FIT_DAYS),'calibrationDate':CAL_DAY,'evaluationDates':list(TEST_DAYS),
+  'evaluationAlreadySeenDuringPriorDevelopment':True,
+  'sameOriginalFlightAcrossHorizonIsNotFourIndependentFlights':True,
+  'individualModelWeightsOrPerFlightOutputsUploaded':False,'customerReady':False,
+  'automaticModelPromotion':False,'originalTeamV2V3ModelsReplaced':False,
+  'experiments':{},'selectionPolicy':'validation Brier only; evaluation only for diagnosis'}
+ for horizon in horizons:
+  data=groups[horizon];hour={}
+  for target in targets:
+   tr=[r for r in data if r['date'] in FIT_DAYS and r['labels'][target] in (0,1)]
+   val=[r for r in data if r['date']==CAL_DAY and r['labels'][target] in (0,1)]
+   tst=[r for r in data if r['date'] in TEST_DAYS and r['labels'][target] in (0,1)]
+   alltest=[r for r in data if r['date'] in TEST_DAYS]
+   require(len(tr)>100 and len(val)>1 and len(tst)>1 and
+      len(alltest)==sum(dates[d] for d in TEST_DAYS),'Same fully scheduled evaluation population')
+   prior=original['outcomes'][str(horizon)][target]
+   require(prior['trainKnownRows']==len(tr) and
+     prior['validationKnownRows']==len(val) and
+     prior['testKnownRows']==len(tst),'Identical original LightGBM denominators')
+   entries=[]
+   for group in featuresets:
+    for algorithm in algorithms:
+     entries.append(model_grade(algorithm,group,tr,val,tst,alltest,dates,target))
+   winner=min(entries,key=lambda x:(x['validationRaw']['brier'],x['algorithm'],x['featureGroup']))
+   hour[target]={
+    'labelCounts':dict(Counter('EVENT' if r['labels'][target]==1 else
+       'NONEVENT' if r['labels'][target]==0 else 'UNKNOWN' for r in data)),
+    'originalReferenceStaticAndAllFeatures':[
+     {'name':r['model'],'testBrier':r['testUncalibrated']['brier'],
+      'testRocAuc':r['testUncalibrated']['rocAuc'],
+      'testAveragePrecision':r['testUncalibrated']['averagePrecision']}
+      for r in prior['candidates']],
+    'candidateCount':len(entries),
+    'validationOnlySelection':{'algorithm':winner['algorithm'],
+      'featureGroup':winner['featureGroup'],'validationBrier':winner['validationRaw']['brier'],
+      'evaluationAlreadyPreviouslySeen':True,'notPromoted':True},
+    'candidates':entries
+   }
+  out['experiments'][str(horizon)]=hour
+ return out
+def render(report):
+ lines=['# Pilot alternative algorithms and FAA-vs-TAF ablation: real BTS flights, exploratory only','',
+  '**NOT CUSTOMER READY.** These April 6–7 outcomes were previously examined by the team; selection is made on April 5 only, but this exposed historical grade cannot certify a winning model. Original airline schedule issue and provider receipt time remain unverified.',
+  '','## Exactly what was compared','',
+  'Official original BTS selected first 7 days of April 2026, three airports, one original flight per row.',
+  'Fit Apr 1–4, calibration/model comparison Apr 5, exploratory evaluation Apr 6–7; 26 outcome-blind FAA/issued-TAF proxy fields; source subsets static/FAA-only/TAF-only/both.',
+  '','Algorithms: L2 logistic regression, class-balanced logistic regression, conservative regularized LightGBM, and large-leaf ExtraTrees. Four feature groups × four algorithms × two targets × T−6/T−2 horizons. All candidate scores come from actual fits; archived original team v2/v3 weights are not touched.',
+  '','| Horizon | Target | Feature group | Algorithm | Train | Evaluation | AUC | Avg precision | Raw Brier | Isotonic Brier | Caught at top 10% | False at top 10% |',
+  '|---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|']
+ def fmt(x):return 'n/a' if x is None else f'{x:.4f}'
+ for h,section in report['experiments'].items():
+  for target,detail in section.items():
+   for x in detail['candidates']:
+    ten=x['reviewCapacityOnAllScheduled']['10pct']
+    lines.append(f"| {int(h)/60:g}h | {target} | {x['featureGroup']} | {x['algorithm']} | {x['fittedTrainRows']} | {x['evaluationKnownRows']} | {fmt(x['testRaw']['rocAuc'])} | {fmt(x['testRaw']['averagePrecision'])} | {fmt(x['testRaw']['brier'])} | {fmt(x['testValidationIsotonic']['brier'])} | {ten['knownDisruptionsCaught']} | {ten['knownFalseReviews']} |")
+ lines.extend(['','## How to read the output','','The '+
+  '**validationOnlySelection** fields designate the smallest validation-day Brier, **not** the largest observed evaluation-day AUC. We report all 64 candidates to avoid cherry-picking a favorable result. Testing many alternatives on a historically exposed two-day period increases the chance of a spurious winner. More seasons, independent later dates and real prediction-time source receipts are needed. No selected model is promoted or added to the customer website.',
+  '',f"Original source cohort: {report['sourceOriginalPopulation']:,} flights; no private rows or saved model weights uploaded."])
+ return '\n'.join(lines)+'\n'
+def main():
+ p=argparse.ArgumentParser()
+ for arg in ('private-schedules','private-labeled','label-manifest','original-grade','aggregate-json','aggregate-md'):
+  p.add_argument('--'+arg,type=Path,required=True)
+ a=p.parse_args()
+ require(a.aggregate_json.parent.is_dir() and a.aggregate_md.parent.is_dir()
+  and not a.aggregate_json.exists() and not a.aggregate_md.exists(),
+  'New aggregate only outputs')
+ s,groups,m=load(a.private_schedules,a.private_labeled,a.label_manifest)
+ original=json.loads(a.original_grade.read_text())
+ report=sweep(s,groups,m,original)
+ a.aggregate_json.write_text(json.dumps(report,indent=2,sort_keys=True,allow_nan=False)+'\n')
+ a.aggregate_md.write_text(render(report))
+ print('PILOT_REAL_64_MODEL_VARIANTS_4_FEATURE_SETS_2_HORIZONS',json.dumps({
+  'originalFlights':len(s),
+  'candidateFits':sum(len(t['candidates']) for sec in report['experiments'].values() for t in sec.values()),
+  'customerReady':False,'noModelPromoted':True}))
+if __name__=='__main__':main()
