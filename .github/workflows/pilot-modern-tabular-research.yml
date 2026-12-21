@@ -75,6 +75,11 @@ jobs:
                   assert p['timingMeasuredFromRealModelFitNotEstimate']
                   assert isinstance(p['fitSeconds'],float) and 0 < p['fitSeconds'] < 4500
                   assert p['trainingWorkflowHeadSha'] == os.environ['GITHUB_SHA']
+                  from datetime import datetime
+                  start=datetime.fromisoformat(p['fitStartedUtc'])
+                  end=datetime.fromisoformat(p['fitCompletedUtc'])
+                  assert start.tzinfo is not None and end.tzinfo is not None and end>=start
+                  assert p['trainingRows']>1000 and p['trainedFromIndependentPilotReferenceNotTeammateV2']
                   if m=='lightgbm':
                       from pathlib import Path
                       import hashlib
@@ -85,6 +90,8 @@ jobs:
           meta=r['trainingEvidence']
           assert meta['schema']=='travnr-pilot-real-original-bts-algorithm-timing-v1'
           assert meta['workflowHeadSha']==os.environ['GITHUB_SHA']
+          assert meta['originalSourceManifestSha256']==r['quality']['manifestSha256']
+          assert meta['originalNormalizedCohortSha256']==r['quality']['sourceCohortSha256']
           assert meta['usesOriginalOfficialBts'] and not meta['labelsFromProtectedAprilUsed']
           assert not meta['combinedV2TeammateWeightsReproduced'] and not meta['customerReady']
           assert meta['wallSecondsIncludingValidationAndAllFits']>0
