@@ -2711,3 +2711,6 @@ A clean-branch execution gap existed despite native `createProductionLaterPreLan
 
 
 I444/T441 S058 refinement (same identifiers): preserve optional existing standalone-later T6 source scope by projecting the *already separately reviewed* `P5_CD_GH_STANDALONE_LATER_APPROVED` and exact `P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256` from protected GitHub environment to `independentlyApprovedStandaloneProtocolSha256` only when both truly valid. Partial, wrong or revoked approval HOLD; no T24 dependency for signed standalone current T6; native per-permit proof still applies. No new TIERS defect. [Checkpoint](../../checkpoints/2026-12-21_0200_PST_S058_I444_T441_NATIVE_T6_T90_PRE.md).
+
+
+I444/T441 S058 optional-peer correction: disabled/unset standalone-later review + stale optional hash cannot hold otherwise eligible signed T6/T90 PRE; it grants no waived T24 authority. Enabled approval=1 still requires valid exact protocol SHA and every member's original signed proof. Avoid unnecessary global optional-peer HOLD.
