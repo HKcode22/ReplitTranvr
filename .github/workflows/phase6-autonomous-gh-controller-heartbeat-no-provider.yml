@@ -1,6 +1,6 @@
 # UV022 scoped manual clean-branch operations at an EXISTING DEFAULT-
 # REGISTERED GitHub workflow path; no native branch cron is installed.
-# The four diagnostics are nonpaid/read-only. The FIFTH mutually exclusive
+# The two diagnostics are nonpaid/read-only. The THIRD mutually exclusive
 # job is an actual one-original SOURCE paid candidate, only on exact signed
 # scope + reviewed code/trust/roles + provider rights/budget/STOP/retention.
 # There is NO global paid GO and no automatic branch SOURCE dispatcher.
@@ -17,8 +17,8 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  # Read-only lanes cannot evict another type's queued diagnostic.
-  # Per-confirm grouping preserves independent SOURCE vs retention evidence.
+  # Independent diagnostics cannot evict each other's queued work.
+  # The paid candidate is also uniquely grouped by exact query digest.
   group: uv022-clean-branch-readonly-probe-${{ github.ref }}-${{ inputs.confirm }}
   cancel-in-progress: false
 jobs:
@@ -78,144 +78,6 @@ jobs:
           node scripts/uv022-operator-audit.mjs --inventory >/dev/null
           node --test tests/uv022-branch-dispatch-bridge.test.mjs
           echo 'UV022_CLEAN_BRANCH_NONPAID_PROBE_PASS_NOT_COLLECTOR_NOT_DEPLOYED_NOT_PAID_GO'
-
-  protected-source-catalog-readonly:
-    # Existing default-registered workflow; selected branch only.
-    # The actual protected role-plan/code SHA and scoped database grants
-    # must be independently reviewed. This job is NO GO and SQL READ ONLY.
-    if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
-          github.event_name == 'workflow_dispatch' &&
-          inputs.confirm == 'UV022_SOURCE_ROLE_CATALOG_NO_PAID' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    env:
-      ADB_AUTO_COLLECT: '0'
-      V39_PHASE6_PROCESS_ARMED: '0'
-      V39_PHASE6_OWNER_APPROVED: '0'
-      DATABASE_URL: ''
-      V39_DATABASE_RUNTIME_URL: ''
-      AERODATABOX_API_KEY: ''
-      AERODATABOX_WEBHOOK_SECRET: ''
-      RAPIDAPI_KEY: ''
-      GH_TOKEN: ''
-      GITHUB_TOKEN: ''
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - name: Verify pinned clean branch without opening a restricted role
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          set +x
-          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
-          test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = '0:0:0'
-          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
-          echo 'UV022_SOURCE_ACTOR_CATALOG_BRANCH_PIN_VERIFIED_NO_PAID'
-      - name: Install existing dependencies without any protected credentials
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
-          node scripts/uv022-verify-governance.mjs
-      - name: Independently inspect only SOURCE role catalogue from existing database
-        shell: bash
-        # These exact inherited secret names are used only in this step.
-        # No provider key, generic DB URL, signer, grant or production writer.
-        env:
-          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
-          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
-          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
-          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
-        run: |
-          set -Eeuo pipefail
-          set +x
-          test -n "$UV022_PROTECTED_ROLE_PLAN_BASE64"
-          test -n "$UV022_PROTECTED_ROLE_PLAN_SHA256"
-          test -n "$V39_P5_SOURCE_DATABASE_URL"
-          test -n "$P6_PRIVATE_READER_DATABASE_URL"
-          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
-          node scripts/uv022-operator-audit.mjs --verify-configured-catalog-scope lane:SOURCE
-          echo 'UV022_SOURCE_ROLE_CATALOG_READONLY_MATCH_NO_PAID_NO_SOURCE_NO_DEPLOY'
-
-  protected-primary-retention-catalog-readonly:
-    # The actual retained source-delete actor must be separately verified
-    # before paid SOURCE can rely on future primary expiry. Catalog only:
-    # never issue a sweep, grant, deletion or P7/private cleanup.
-    if: >-
-      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
-          github.event_name == 'workflow_dispatch' &&
-          inputs.confirm == 'UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    env:
-      ADB_AUTO_COLLECT: '0'
-      V39_PHASE6_PROCESS_ARMED: '0'
-      V39_PHASE6_OWNER_APPROVED: '0'
-      DATABASE_URL: ''
-      V39_DATABASE_RUNTIME_URL: ''
-      AERODATABOX_API_KEY: ''
-      AERODATABOX_WEBHOOK_SECRET: ''
-      RAPIDAPI_KEY: ''
-      GH_TOKEN: ''
-      GITHUB_TOKEN: ''
-    steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-          fetch-depth: 1
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: '24'
-      - name: Verify exact retention actor code and disarm before credentials
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          set +x
-          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
-          test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = '0:0:0'
-          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
-          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
-          echo 'UV022_PRIMARY_RETENTION_ROLE_BRANCH_PIN_VERIFIED_NO_DELETION'
-      - name: Install dependency lock without access to restricted credentials
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
-          node scripts/uv022-verify-governance.mjs
-      - name: Check existing primary retention catalogue with scoped read-only inspector
-        shell: bash
-        env:
-          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
-          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
-          P5_PRIMARY_FIDS_SWEEP_DATABASE_URL: ${{ secrets.P5_PRIMARY_FIDS_SWEEP_DATABASE_URL }}
-          P5_RETENTION_READER_DATABASE_URL: ${{ secrets.P5_RETENTION_READER_DATABASE_URL }}
-        run: |
-          set -Eeuo pipefail
-          set +x
-          test -n "$UV022_PROTECTED_ROLE_PLAN_BASE64"
-          test -n "$UV022_PROTECTED_ROLE_PLAN_SHA256"
-          test -n "$P5_PRIMARY_FIDS_SWEEP_DATABASE_URL"
-          test -n "$P5_RETENTION_READER_DATABASE_URL"
-          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
-          node scripts/uv022-operator-audit.mjs --verify-configured-catalog-scope lane:PRIMARY_RETENTION
-          echo 'UV022_PRIMARY_RETENTION_ACTOR_CATALOG_READONLY_MATCH_NO_DELETION_NO_PAID'
 
   protected-primary-retention-inventory-readonly:
     # Observational current primary due/deadline status via the EXISTING

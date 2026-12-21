@@ -16,7 +16,7 @@ const assertRegisteredMainHeartbeat=s=>{
 test("I425/T422: only existing default-registered workflow path may host a clean-branch nonpaid probe",()=>{
  const full=f();
  if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
- const s=full.split("\n  protected-source-catalog-readonly:")[0];
+ const s=full.split("\n  protected-primary-retention-inventory-readonly:")[0];
  assert.match(s,/^on:\n  workflow_dispatch:/m);
  assert.doesNotMatch(s,/^\s*schedule:/m);
  assert.doesNotMatch(s,/^\s*cron:/m);
@@ -31,7 +31,7 @@ test("I425/T422: only existing default-registered workflow path may host a clean
 test("I425/T422: branch identity probe has no provider, paid, DB, role-grant or deployment action",()=>{
  const full=f();
  if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
- const s=full.split("\n  protected-source-catalog-readonly:")[0];
+ const s=full.split("\n  protected-primary-retention-inventory-readonly:")[0];
  for(const name of ["ADB_AUTO_COLLECT","V39_PHASE6_PROCESS_ARMED","V39_PHASE6_OWNER_APPROVED"])
   assert.match(s,new RegExp("^      "+name+": '0'$","m"));
  for(const name of ["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_API_KEY",
@@ -46,47 +46,18 @@ test("I425/T422: branch identity probe has no provider, paid, DB, role-grant or 
  assert.match(s,/NOT_COLLECTOR_NOT_DEPLOYED_NOT_PAID_GO/);
 });
 
-test("I426/T423: SOURCE role catalog is read-only, scope-bound, disarmed and isolated from branch probe",()=>{
+test("S047/T429: obsolete per-commit source and primary catalog jobs are gone, not separate paid gates",()=>{
  const full=f();
  if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
- const sections=full.split("\n  protected-source-catalog-readonly:");
+ assert.doesNotMatch(full,/protected-source-catalog-readonly|protected-primary-retention-catalog-readonly/);
+ assert.doesNotMatch(full,/UV022_SOURCE_ROLE_CATALOG_NO_PAID|UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID/);
+ const sections=full.split("\n  protected-primary-retention-inventory-readonly:");
  assert.equal(sections.length,2);
- const probe=sections[0],catalog=sections[1].split("\n  protected-primary-retention-catalog-readonly:")[0];
+ const probe=sections[0],inventory=sections[1].split("\n  protected-branch-signed-source-one-get:")[0];
  assert.doesNotMatch(probe,/secrets\./);
- assert.match(catalog,/inputs\.confirm == 'UV022_SOURCE_ROLE_CATALOG_NO_PAID'/);
- assert.match(catalog,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
- assert.match(catalog,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
- assert.match(catalog,/node scripts\/uv022-operator-audit\.mjs --verify-configured-catalog-scope lane:SOURCE/);
- assert.match(catalog,/UV022_PROTECTED_ROLE_PLAN_BASE64: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64 \}\}/);
- assert.match(catalog,/UV022_PROTECTED_ROLE_PLAN_SHA256: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_SHA256 \}\}/);
- assert.match(catalog,/V39_P5_SOURCE_DATABASE_URL: \$\{\{ secrets\.V39_P5_SOURCE_DATABASE_URL \}\}/);
- assert.match(catalog,/P6_PRIVATE_READER_DATABASE_URL: \$\{\{ secrets\.P6_PRIVATE_READER_DATABASE_URL \}\}/);
- assert.doesNotMatch(catalog,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
- assert.match(catalog,/npm ci --ignore-scripts/);
- assert.match(catalog,/persist-credentials: false/);
- assert.doesNotMatch(catalog,/gh workflow run|gh api -X POST|npm run deploy|migrate deploy|schedule:|cron:|queryDigest|HTTP_STARTED/);
- assert.match(catalog,/READONLY_MATCH_NO_PAID_NO_SOURCE_NO_DEPLOY/);
-});
-
-test("I426/T423: independent PRIMARY retention role catalog is scoped, no provider or deletion",()=>{
- const full=f();
- if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
- const sections=full.split("\n  protected-primary-retention-catalog-readonly:");
- assert.equal(sections.length,2);
- const retention=sections[1].split("\n  protected-primary-retention-inventory-readonly:")[0];
- assert.match(retention,/inputs\.confirm == 'UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID'/);
- assert.match(retention,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
- assert.match(retention,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
- assert.match(retention,/UV022_PROTECTED_ROLE_PLAN_BASE64: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64 \}\}/);
- assert.match(retention,/P5_PRIMARY_FIDS_SWEEP_DATABASE_URL: \$\{\{ secrets\.P5_PRIMARY_FIDS_SWEEP_DATABASE_URL \}\}/);
- assert.match(retention,/P5_RETENTION_READER_DATABASE_URL: \$\{\{ secrets\.P5_RETENTION_READER_DATABASE_URL \}\}/);
- assert.match(retention,/node scripts\/uv022-operator-audit\.mjs --verify-configured-catalog-scope lane:PRIMARY_RETENTION/);
- assert.match(retention,/npm ci --ignore-scripts/);
- assert.match(retention,/persist-credentials: false/);
- assert.match(retention,/NO_DELETION_NO_PAID/);
- assert.doesNotMatch(retention,/secrets\.V39_P5_SOURCE_DATABASE_URL|secrets\.P6_PRIVATE_READER_DATABASE_URL/);
- assert.doesNotMatch(retention,/secrets\.DATABASE_URL|secrets\.AERODATABOX_API_KEY|secrets\.RAPIDAPI_KEY/);
- assert.doesNotMatch(retention,/gh workflow run|gh api -X POST|npm run deploy|migrate deploy|schedule:|cron:|sweep\(/);
+ assert.match(inventory,/P5_RETENTION_READER_DATABASE_URL: \$\{\{ secrets\.P5_RETENTION_READER_DATABASE_URL \}\}/);
+ assert.match(inventory,/P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256/);
+ assert.doesNotMatch(inventory,/UV022_PROTECTED_ROLE_PLAN_|secrets\.P5_PRIMARY_FIDS_SWEEP_DATABASE_URL/);
 });
 
 test("I427/T424: live primary inventory is distinct from catalog and uses only the restricted reader",()=>{
@@ -114,8 +85,7 @@ test("I427/T424: independently dispatched read-only diagnostics do not evict eac
  const s=f();
  if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
  assert.match(s,/group: uv022-clean-branch-readonly-probe-\$\{\{ github\.ref \}\}-\$\{\{ inputs\.confirm \}\}/);
- for(const name of ["UV022_NONPAID_BRANCH_PROBE_NO_GO","UV022_SOURCE_ROLE_CATALOG_NO_PAID",
-  "UV022_PRIMARY_RETENTION_ROLE_CATALOG_NO_PAID","UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID"])
+ for(const name of ["UV022_NONPAID_BRANCH_PROBE_NO_GO","UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID"])
   assert.ok(s.includes("inputs.confirm == '"+name+"'"));
  assert.match(s,/cancel-in-progress: false/);
  assert.doesNotMatch(s,/schedule:|cron:/m);
@@ -155,15 +125,14 @@ test("I430/T427: workflow advertises mutually exclusive paid candidate honestly,
  const s=f();
  if(!isCleanProbe(s)){assertRegisteredMainHeartbeat(s);return}
  assert.match(s,/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m);
- assert.match(s,/The four diagnostics are nonpaid\/read-only/);
- assert.match(s,/FIFTH mutually exclusive/);
+ assert.match(s,/The two diagnostics are nonpaid\/read-only/);
+ assert.match(s,/THIRD mutually exclusive/);
  assert.match(s,/NO global paid GO/);
  assert.match(s,/already-authorized one signed SOURCE original/);
  const parts=s.split("\n  protected-branch-signed-source-one-get:");
  assert.equal(parts.length,2);
  assert.match(parts[1],/environment: phase6-protected-runtime/);
- for(const label of ["clean-branch-readonly-probe","protected-source-catalog-readonly",
-  "protected-primary-retention-catalog-readonly","protected-primary-retention-inventory-readonly"]){
+ for(const label of ["clean-branch-readonly-probe","protected-primary-retention-inventory-readonly"]){
   const group=parts[0].split("\n  "+label+":");
   assert.equal(group.length,2,label);
  }
