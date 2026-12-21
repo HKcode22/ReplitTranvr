@@ -1,0 +1,35 @@
+Delivered-To: hello@travnr.com
+Authentication-Results: mx1.hostinger.example; dkim=pass header.d=travelport.com header.s=s1; spf=pass smtp.mailfrom=travelport.com; dmarc=pass (p=NONE) header.from=travelport.com
+From: ViewTrip@travelport.com
+Reply-To: Example Agency <bookings@agency.example>
+To: morgan.sample@example.com
+Subject: Itinerary GHJ852
+Date: Sat, 19 Dec 2026 12:00:00 +0000
+Message-ID: <vt-0010@viewtrip.travelport.example>
+Content-Type: text/plain; charset=utf-8
+
+Travelport ViewTrip
+Reservation ID: GHJ852
+
+[ Flight ] Delta Air Lines (DL) #405
+Wednesday 23 December 2026
+Departs ATL 10:20 AM
+Arrives LGA 12:34 PM, Terminal C
+
+Delta Air Lines Confirmation Number: HHT4QZ
+
+Flight - Delta Air Lines (DL) - 405
+Wednesday 23 December 2026
+
+Depart: 10:20 AM Hartsfield-Jackson Atlanta Intl (ATL), Atlanta
+Arrive: 12:34 PM LaGuardia (LGA), Terminal C, New York
+
+Flight 405 Non-stop
+Class of Service: Economy (V)
+Equipment: Boeing 737-900
+Flying Time: 2:14
+
+Status | Passengers | Ticket Numbers (E-tickets)
+Confirmed | SAMPLE/MORGAN MR | 0061234567890
+Status: Confirmed
+Sample built for travnr tests. Fictional people, addresses and bookings.

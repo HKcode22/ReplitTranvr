@@ -1,0 +1,192 @@
+// Booking mailbox intake: invented BCC copies in examples/mailbox (no real traveler data).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import net from 'node:net';
+import { readFileSync, mkdtempSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseMail, htmlToText } from '../server/booking/mailbox/mime.mjs';
+import { parseItinerary, findDate } from '../server/booking/mailbox/itinerary.mjs';
+import { ImapClient, quote } from '../server/booking/mailbox/imap.mjs';
+import { mailboxSettings, settingsProblems, fromAgency, senderVerified, intakeMessage, pollMailbox, readState, readMailboxTrips, writeMailboxTrips } from '../server/booking/mailbox/intake.mjs';
+import { loadWatchlist } from '../server/live/feed.mjs';
+
+const dir = new URL('../examples/mailbox/', import.meta.url);
+const raw = name => readFileSync(new URL(name, dir));
+const NOW = Date.parse('2026-12-19T18:00:00Z');
+const SECRET = 'x'.repeat(40);
+
+function setup(extra = {}) {
+  const tmp = mkdtempSync(join(tmpdir(), 'mailbox-'));
+  const s = mailboxSettings({ BOOKING_IMPORT_KEY: SECRET, MAILBOX_IMAP_PASSWORD: 'pw', MAILBOX_AGENCY_SENDERS: 'agency.example',
+    MAILBOX_AGENCY_WORDS: 'Example Agency', PILOT_MAILBOX_STATE: join(tmp, 'state.json'), PILOT_MAILBOX_TRIPS: join(tmp, 'mailbox-trips.json'), ...extra });
+  const index = s.tripsPath;
+  const state = readState(s.statePath);
+  const io = { now: NOW, state, readTrips: () => readMailboxTrips(index), writeTrips: t => writeMailboxTrips(index, t) };
+  const run = (name, now = NOW) => intakeMessage(raw(name), s, { ...io, now });
+  const schedule = () => readMailboxTrips(index).flatMap(t => t.flights.map(f => `${f.carrier}${f.flightNumber} ${f.date} ${f.origin}-${f.dest} ${f.departureLocal}`)).sort();
+  return { s, index, io, run, schedule };
+}
+
+test('reads BCC copies: HTML, encodings and forwarded messages', () => {
+  const m = parseMail(raw('01-viewtrip-itinerary.synthetic.eml'));
+  assert.equal(m.subject, 'Itinerary for Jane Sample – ABC123');
+  assert.match(m.text, /Chicago O'Hare Intl \(ORD\)/);
+  assert.ok(![...m.to, ...m.cc].some(a => a.email === 'hello@travnr.com'));
+  assert.match(parseMail(raw('05-eticket-receipt.synthetic.eml')).text, /Confirmed – Ticketed/);
+  assert.match(parseMail(raw('07-forwarded-as-attachment.synthetic.eml')).text, /Reservation code: LMN321/);
+  assert.equal(htmlToText('<table><tr><td>Depart:</td><td>7:00&nbsp;AM</td></tr><tr><td>Arrive:</td><td>9:00 AM</td></tr></table>'), 'Depart: 7:00 AM\nArrive: 9:00 AM');
+});
+
+test('finds flights in ViewTrip, terminal-line, classic and table layouts', () => {
+  const seg = name => { const m = parseMail(raw(name)); return parseItinerary(m.text, m.subject, m.date); };
+  const v = seg('01-viewtrip-itinerary.synthetic.eml');
+  assert.equal(v.recordLocator, 'ABC123');
+  assert.deepEqual(v.segments.map(g => `${g.flightNumber} ${g.departureDate} ${g.departureTime} ${g.originIata}-${g.destinationIata}`),
+    ['UA1234 2026-12-21 07:00 EWR-ORD', 'UA567 2026-12-27 17:15 ORD-EWR']);
+  assert.deepEqual(seg('04-smartpoint-terminal.synthetic.eml').segments.map(g => `${g.flightNumber} ${g.departureDate} ${g.departureTime}`),
+    ['DL2045 2026-12-22 06:00', 'DL1120 2026-12-26 16:10', 'AA100 2026-12-29 09:00']);
+  assert.deepEqual(seg('09-noreply-viewtrip-name-match.synthetic.eml').segments.map(g => g.flightNumber), ['B6623', 'B6624']);
+  assert.equal(seg('10-viewtrip-classic-layout.synthetic.eml').segments.length, 1);
+  assert.equal(seg('10-viewtrip-classic-layout.synthetic.eml').recordLocator, 'GHJ852');
+  assert.deepEqual(seg('11-table-rows.synthetic.eml').segments.map(g => g.departureDate), ['2026-12-24', '2027-01-03']);
+  assert.equal(seg('03-viewtrip-cancelled.synthetic.eml').kind, 'cancellation');
+  assert.equal(seg('05-eticket-receipt.synthetic.eml').kind, 'ticket');
+  assert.equal(findDate('Sat 2 Jan', new Date('2026-12-19T00:00:00Z')).date, '2027-01-02');
+});
+
+test('matches the agency by sender, or by name only on Travelport mail, and checks the sender', () => {
+  const { s } = setup();
+  assert.equal(fromAgency(parseMail(raw('01-viewtrip-itinerary.synthetic.eml')), s), true);
+  assert.equal(fromAgency(parseMail(raw('04-smartpoint-terminal.synthetic.eml')), s), true);
+  assert.equal(fromAgency(parseMail(raw('09-noreply-viewtrip-name-match.synthetic.eml')), s), true);
+  assert.equal(fromAgency(parseMail(raw('08-unrelated-contact.synthetic.eml')), s), false);
+  const fake = parseMail(Buffer.from('From: x@elsewhere.example\r\nSubject: Example Agency\r\n\r\nExample Agency'));
+  assert.equal(fromAgency(fake, s), false);
+  assert.equal(senderVerified(parseMail(raw('01-viewtrip-itinerary.synthetic.eml')), s).ok, true);
+  // Only the topmost (receiving server's) result counts; a sender can't add its own.
+  const forged = Buffer.concat([Buffer.from('Authentication-Results: mx1.hostinger.example; dkim=fail header.d=agency.example; dmarc=fail header.from=agency.example\n'), raw('04-smartpoint-terminal.synthetic.eml')]);
+  assert.equal(senderVerified(parseMail(forged), s).ok, false);
+});
+
+test('imports a BCC copy once, schedule only, owner-only file', () => {
+  const { run, schedule, index, io } = setup();
+  assert.deepEqual(run('01-viewtrip-itinerary.synthetic.eml'), { status: 'imported', flights: 2, added: 2, removed: 0 });
+  assert.deepEqual(run('01-viewtrip-itinerary.synthetic.eml'), { status: 'duplicate' });
+  assert.deepEqual(schedule(), ['UA1234 2026-12-21 EWR-ORD 07:00', 'UA567 2026-12-27 ORD-EWR 17:15']);
+  const stored = readFileSync(index, 'utf8');
+  for (const secret of ['Jane', 'Sample', 'ABC123', 'jane.sample', 'vt-0001', 'agency.example', 'K7QX2P']) assert.ok(!stored.includes(secret), secret);
+  assert.equal(statSync(index).mode & 0o777, 0o600);
+  assert.deepEqual(Object.keys(readMailboxTrips(index)[0]), ['id', 'importedUtc', 'flights']);
+  assert.ok(!JSON.stringify(io.state).includes('ABC123'));
+});
+
+test('the live feed reads the mailbox file as its watchlist', async () => {
+  const { run, index } = setup();
+  run('04-smartpoint-terminal.synthetic.eml');
+  const watched = await loadWatchlist({ readTrips: null, watchlistFile: index });
+  assert.deepEqual(watched.map(w => `${w.f.carrier}${w.f.flightNumber} ${w.f.date} ${w.f.origin}-${w.f.dest}`),
+    ['DL2045 2026-12-22 EWR-ATL', 'DL1120 2026-12-26 ATL-EWR', 'AA100 2026-12-29 JFK-LAX']);
+});
+
+test('applies a changed itinerary, ignores an older copy, and removes a cancelled booking', () => {
+  const { run, schedule } = setup();
+  run('01-viewtrip-itinerary.synthetic.eml');
+  assert.deepEqual(run('02-viewtrip-changed.synthetic.eml'), { status: 'updated', flights: 2, added: 1, removed: 1 });
+  assert.deepEqual(schedule(), ['UA1234 2026-12-21 EWR-ORD 09:10', 'UA890 2026-12-28 ORD-EWR 18:05']);
+  const older = Buffer.from(raw('01-viewtrip-itinerary.synthetic.eml').toString('latin1').replace('<vt-0001@', '<vt-0001b@'), 'latin1');
+  const { s, io } = setup();
+  intakeMessage(raw('02-viewtrip-changed.synthetic.eml'), s, io);
+  assert.equal(intakeMessage(older, s, io).status, 'older');
+  assert.deepEqual(run('03-viewtrip-cancelled.synthetic.eml'), { status: 'cancelled', removed: 2 });
+  assert.deepEqual(schedule(), []);
+});
+
+test('a ticket receipt only adds; a link-only email and an unknown cancellation are held', () => {
+  const { run, schedule, io } = setup();
+  assert.equal(run('04-smartpoint-terminal.synthetic.eml').flights, 3);
+  assert.deepEqual(run('05-eticket-receipt.synthetic.eml'), { status: 'updated', flights: 3, added: 0, removed: 0 });
+  assert.equal(schedule().length, 3);
+  assert.deepEqual(run('06-viewtrip-link-only.synthetic.eml'), { status: 'held', reason: 'only a ViewTrip link, no flights in the email' });
+  assert.equal(run('08-unrelated-contact.synthetic.eml').status, 'not_from_agency');
+  assert.equal(io.state.held.length, 1);
+});
+
+test('holds mail the receiving server did not verify, unless that check is turned off', () => {
+  const plain = Buffer.from(raw('04-smartpoint-terminal.synthetic.eml').toString('latin1').split(/\r?\n/).filter(l => !/^Authentication-Results:/i.test(l)).join('\n'), 'latin1');
+  const strict = setup();
+  assert.deepEqual(intakeMessage(plain, strict.s, strict.io), { status: 'held', reason: 'no sender check from the receiving mail server' });
+  const loose = setup({ MAILBOX_REQUIRE_VERIFIED_SENDER: 'off' });
+  assert.equal(intakeMessage(plain, loose.s, loose.io).status, 'imported');
+});
+
+test('skips flights that already left; imports forwarded and table itineraries', () => {
+  const { run, schedule } = setup();
+  assert.equal(run('01-viewtrip-itinerary.synthetic.eml', Date.parse('2026-12-24T12:00:00Z')).flights, 1);
+  assert.equal(run('07-forwarded-as-attachment.synthetic.eml').flights, 2);
+  assert.equal(run('11-table-rows.synthetic.eml').flights, 2);
+  assert.equal(schedule().length, 5);
+});
+
+test('a cancellation for a booking never imported is held', () => {
+  const { run } = setup();
+  assert.deepEqual(run('03-viewtrip-cancelled.synthetic.eml'), { status: 'held', reason: 'cancellation for a booking that was not imported' });
+});
+
+test('still accepts the pilot\'s own synthetic formats', () => {
+  const { s, io } = setup({ MAILBOX_AGENCY_SENDERS: 'example.invalid', MAILBOX_REQUIRE_VERIFIED_SENDER: 'off' });
+  const own = name => readFileSync(new URL(`../examples/${name}`, import.meta.url));
+  assert.equal(intakeMessage(own('itinerary-viewtrip-synthetic.eml'), s, { ...io, now: Date.parse('2026-12-18T12:00:00Z') }).flights, 1);
+  const r = intakeMessage(own('itinerary-synthetic.eml'), s, { ...io, now: Date.parse('2026-12-01T12:00:00Z') });
+  assert.equal(r.status, 'imported');
+  assert.ok(!readFileSync(s.tripsPath, 'utf8').includes('FAKE'));
+});
+
+test('settings and quoting', () => {
+  assert.equal(mailboxSettings({}).user, 'hello@travnr.com');
+  assert.equal(settingsProblems(mailboxSettings({})).length, 3);
+  assert.equal(quote('pa"ss\\word'), '"pa\\"ss\\\\word"');
+  assert.throws(() => quote('a\r\nb'));
+});
+
+test('mailbox pass is read-only and fetches only agency mail', async () => {
+  const messages = new Map([[7, raw('08-unrelated-contact.synthetic.eml')], [8, raw('01-viewtrip-itinerary.synthetic.eml')], [9, raw('04-smartpoint-terminal.synthetic.eml')]]);
+  const commands = [];
+  const server = net.createServer(sock => {
+    sock.write('* OK IMAP ready\r\n');
+    let buf = '';
+    sock.on('data', d => {
+      buf += d.toString();
+      let i;
+      while ((i = buf.indexOf('\r\n')) >= 0) {
+        const line = buf.slice(0, i); buf = buf.slice(i + 2);
+        const [tag, ...rest] = line.split(' '); const cmd = rest.join(' ');
+        commands.push(cmd);
+        if (/^LOGIN /.test(cmd)) sock.write(`${tag} OK logged in\r\n`);
+        else if (/^EXAMINE /.test(cmd)) sock.write(`* OK [UIDVALIDITY 42] ok\r\n${tag} OK [READ-ONLY] done\r\n`);
+        else if (/^UID SEARCH SINCE /.test(cmd)) sock.write(`* SEARCH 7 8 9\r\n${tag} OK done\r\n`);
+        else if (/^UID FETCH /.test(cmd)) {
+          const headersOnly = cmd.includes('HEADER.FIELDS');
+          for (const u of cmd.split(' ')[2].split(',').map(Number)) {
+            const full = messages.get(u); const end = /\r?\n\r?\n/.exec(full.toString('latin1')); const part = headersOnly ? full.subarray(0, end.index + end[0].length) : full;
+            sock.write(`* ${u} FETCH (UID ${u} BODY[] {${part.length}}\r\n`); sock.write(part); sock.write(')\r\n');
+          }
+          sock.write(`${tag} OK done\r\n`);
+        } else if (cmd === 'LOGOUT') { sock.write(`* BYE\r\n${tag} OK bye\r\n`); sock.end(); }
+        else sock.write(`${tag} BAD unknown\r\n`);
+      }
+    });
+  });
+  await new Promise(r => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const { s, index } = setup();
+  const client = new ImapClient({ host: 'x', port, user: s.user, password: 'pw', connect: () => net.connect(port, '127.0.0.1') });
+  const out = await pollMailbox(s, { client, now: NOW });
+  server.close();
+  assert.equal(out.looked, 3);
+  assert.equal(out.fromAgency, 2);
+  assert.equal(readMailboxTrips(index).length, 2);
+  assert.ok(!commands.some(c => /^SELECT|STORE|EXPUNGE|COPY|MOVE|DELETE/.test(c)));
+  assert.deepEqual(commands.filter(c => c.includes('BODY.PEEK[]')), ['UID FETCH 8,9 (UID BODY.PEEK[])']);
+  assert.equal(Object.keys(readState(s.statePath).seen).length, 2);
+});
