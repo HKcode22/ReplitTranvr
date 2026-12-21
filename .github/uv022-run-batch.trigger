@@ -1,1 +1,1 @@
-2026-12-21T08:40:00Z S051-I436-T433 retention relay root->actual primary SQL receipt, tier crosswalk, test all four offline jobs
+2026-12-21T08:44:00Z S051 I436/T433 synchronized canonical MANIFEST.json register blobs; exact head offline 4-job reverify, no paid API
