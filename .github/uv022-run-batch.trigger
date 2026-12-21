@@ -1,1 +1,1 @@
-I425/T422 2026-12-20 branch-only disarmed existing-default-registered workflow_dispatch identity bridge no main merge; I424/T421 complete UV020 19432 workflows failure evidence, 4-job CI source 5bdf690491f76dd2e0c39f0078ced8bf223ec528
+I425/T422 2026-12-20 corrected clean-branch vs untouched registered-main heartbeat path during exact complete-main overlay tests; I424 UV020 19432 real run history; source b4976ac78637bc5a2d0355415483a844abd8759b
