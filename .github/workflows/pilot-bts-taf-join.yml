@@ -10,6 +10,8 @@ on:
       - 'scripts/test_bts_taf_join.py'
       - 'scripts/bts_faa_horizon_join.py'
       - 'scripts/test_bts_faa_horizon_join.py'
+      - 'scripts/materialize_pilot_multisource_proxy_features.py'
+      - 'scripts/test_materialize_pilot_multisource_proxy_features.py'
       - 'research/model-showdown/round2/data/faa_events.parquet'
       - 'research/model-showdown/round2/data/faa_plans.parquet'
       - 'scripts/iem_taf_asof_candidates.py'
@@ -38,6 +40,7 @@ jobs:
           python -m py_compile scripts/bts_taf_join.py scripts/iem_taf_asof_candidates.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_taf_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_faa_horizon_join.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_materialize_pilot_multisource_proxy_features.py -v
           npm test
       - name: Download only official original April 2026 BTS schedule month
         run: python scripts/download_bts.py --year 2026 --months 4 --out pilot-data
@@ -60,6 +63,14 @@ jobs:
             --manifest private-schedule-proxies/schedule-proxy-manifest.json \
             --taf taf-originals/source.csv \
             --out aggregate/faa-horizon-report.json
+      - name: Materialize 4 actual outcome-blind joint FAA/TAF feature matrices (LOCAL ONLY, never upload)
+        run: |
+          python scripts/materialize_pilot_multisource_proxy_features.py \
+            --schedules private-schedule-proxies/schedule-proxies.jsonl \
+            --manifest private-schedule-proxies/schedule-proxy-manifest.json \
+            --taf taf-originals/source.csv \
+            --private-out private-multisource-vectors \
+            --aggregate-out aggregate/private-feature-matrix-audit.json
       - name: Source/denominator/privacy/promotion checks
         run: |
           python - <<'PY'
@@ -89,7 +100,19 @@ jobs:
           assert f['missingAdvisoryNotAssertedAsNoRestriction']
           assert not f['modelTrainingPerformed'] and not f['customerReady']
           assert not f['sourceCommercialUseRightsVerified'] and not f['modelPromotionAllowed']
-          print('ACTUAL_PUBLIC_BTS_TAF_AND_MAHID_FAA_ISSUE_PROXY_COVERAGE_NO_MODEL_RELEASE')
+          v=json.load(open('aggregate/private-feature-matrix-audit.json'))
+          assert v['status']=='SOURCE_BACKED_HISTORICAL_ISSUE_PROXIES_NOT_CUSTOMER_OR_MODEL_TRAINING'
+          assert v['selectedScheduleRows']==f['chosenSampleRows']
+          assert set(v['horizons'])=={'1440','360','120','90'}
+          assert all(x['rows']==f['chosenSampleRows'] and
+             all(z['featureMissingAndPresentCounts'] for z in v['horizons'].values())
+             for x in v['horizons'].values())
+          assert v['officialBtsFinalScheduleProxySha256']==f['btsProxySha256']
+          assert v['teamFAAOriginalDerivedEventSha256']==f['teammateFAAEventsSha256']
+          assert v['iemArchivedTAFOriginalSha256']==f['iemTAFOriginalSourceSha256']
+          assert not v['perFlightSourceVectorsUploadedToGithubActionsArtifacts']
+          assert not v['modelFitPerformed'] and not v['modelPromotionAllowed'] and not v['customerReady']
+          print('ACTUAL_853_FAA_TAF_BTS_FOUR_HORIZON_OUTCOME_BLIND_FEATURE_MATRIX_PASS_NO_LIVE_RECEIPT')
           PY
       - uses: actions/upload-artifact@v4
         if: success()

@@ -31,3 +31,6 @@ If your current repo is under a different directory, switch to the pilot checkou
 ## Work ChatGPT completed independently, without owner intervention
 
 Verified original archived FAA source and teammate derived FAA 25,225 events / 59,555 operations-plan rows [CI 50702159138](https://github.com/HKcode22/ReplitTranvr/actions/runs/50702159138); found 1,418 unknown program bounds (5.62%). Implemented joint original published BTS schedule vs actual committed FAA and archived IEM TAF four-horizon source-coverage audit in [scripts/bts_faa_horizon_join.py](../scripts/bts_faa_horizon_join.py) and [source GitHub Actions](../.github/workflows/pilot-bts-taf-join.yml), with original receiver/rights still unqualified. New CI to verify independent real cohort and FAA/TAF co-presence.
+
+
+**Owner metadata-only script contract CI:** [50704248525](https://github.com/HKcode22/ReplitTranvr/actions/runs/50704248525) **SUCCESS** at `28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2`. All tests verify no raw source/secret output, no deletion inference and symlink refusal; **this GitHub Actions runner did not have the teammate's original separate historical training workstation**. Owner/Mahid must run the script on the correct machine to see actual source retention and `result.json.seconds`.

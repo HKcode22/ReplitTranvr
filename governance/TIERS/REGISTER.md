@@ -279,6 +279,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I129 | IN_PROGRESS | Created non-invasive **owner-side original peer local-source retention/fitting provenance inventory**, checks exact /home/user/work known raw/cache/FAA/NWS/feature and out/prod_v2/c2,c6,c24 result.json file existence, SHA/size bounded, original numeric fit `seconds` if present, never prints raw rows/credentials/PNR. Missing data on current Replit machine does NOT prove Claude deleted a different workstation source. [owner instructions](../../docs/OWNER_PEER_WORKSPACE_RECOVERY.md); independent CI and owner actual workspace presence pending. | I128 T124 C003 |
 
+| I130 | IN_PROGRESS | **Actual outcome-blind FAA+TAF feature matrix construction**, not just source coverage: four 853-row local private ephemeral per-flight 1440/360/120/90 research proxy input vectors from original BTS SHA, real teammate FAA Parquet and issued IEM TAF. Independent numerical FAA GS/GDP/ARR/SCH explicit signed/bounds unknown/proposed/cancelled indicators, plan level and strict TAF wind/gust/visibility/ceiling; missing source and original intervals stay NULL, no outcomes/tail/customer identity or uploaded flight data. Aggregate 4×853 feature missingness and SHA artifact only. Exact-head real public-source CI PENDING; not training/rights/real as-of acceptance. | I129 T125 S006 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -477,7 +479,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T123 | VERIFIED | Source-free schema/eligibility tests for real same-flight BTS×FAA ground stop/GDP/operations plan four-horizon source census, future FAA advisory exclusion, malformed interval and no-source refusals, and original expected NOAA TAF joint-denominator; existing IEM/BTS public CI workflow expanded, new authentic multi-source research CI pending. No model or customer claim. **SOURCE CI 50703876414 SUCCESS**, [artifact 17397701681](https://github.com/HKcode22/ReplitTranvr/actions/runs/50703876414/artifacts/17397701681). Four-horizon outcome-blind 853-real-schedule original BTS+FAA+TAF same-cohort source join SHA/denominators and no-promotion PASS. Offline 50703876517 PASS; original eventual schedule means no true cutoff proof. | I128 T122 S006 C003 |
 
-| T124 | IN_PROGRESS | Source-free Python tests for no-raw-data metadata inventory, secret/result-log redaction, absent root not misreported as deleted, symlink refusal and bounded SHA of original peer source; [CI workflow](../../.github/workflows/pilot-peer-workspace-inventory.yml) pending exact head. No paid provider, GitHub raw CSV upload, DB or original external workspace access. | I129 T123 C003 |
+| T124 | IN_PROGRESS | Source-free Python tests for no-raw-data metadata inventory, secret/result-log redaction, absent root not misreported as deleted, symlink refusal and bounded SHA of original peer source; [CI workflow](../../.github/workflows/pilot-peer-workspace-inventory.yml) pending exact head. No paid provider, GitHub raw CSV upload, DB or original external workspace access. **Verified actual script negative CI 50704248525 PASS**, offline 50704248454 PASS, immutable CI 50704248439 PASS; **NOT** a readback of peer's external workstation; owner manual run pending. | I129 T123 C003 |
+
+| T125 | IN_PROGRESS | Test original research-only FAA/TAF same-flight numeric feature classification, unknown bounds NULL rather than 0/3-hour heuristic, bad source class/nonfinite weather refusal. Same-data public source job physically generates 4×853 private per-flight feature matrices and uploads ONLY aggregate count, missingness, original SHA, original schedule/rights/receiver flags, no source rows. New CI pending. | I130 T124 S006 C003 |
 
 ## Tier C
 

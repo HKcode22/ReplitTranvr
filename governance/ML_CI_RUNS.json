@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T00:56:54.200Z",
+  "verifiedThroughUtc": "2026-12-21T00:59:20.504Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -974,6 +974,36 @@
       "how": "Read verified GitHub exact-head job status and actual downloaded source logs, original source SHA and documented aggregate artifact",
       "why": "Ground data-first model feature integration in genuine temporally ordered official FAA ATCSCC/IEM weather/BTS records before training; preserve limits of final BTS schedule and source issue as not original receiver clock",
       "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50704248525,
+      "stage": "peer_original_external_workstation_owner_metadata_only_inventory_ci_success",
+      "what": "Verified strictly local owner-side original peer data/source/feature 2026 training-workspace metadata inventory code, no source rows or env secrets, original seconds extracted only if local result.json exists; test missing root not misreported as deleted. CI did not access actual external teammate workstation.",
+      "sha": "28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2",
+      "conclusion": "success",
+      "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
+      "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
+      "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
+    },
+    {
+      "runId": 50704248454,
+      "stage": "pilot_original_team_source_readback_and_owner_inventory_offline_success",
+      "what": "Exact-head Node/Python/tiers/checkpoint offline engineering regression passed after adding read-only peer source retention inventory and real 853 source FAA+TAF joint coverage permanent governance.",
+      "sha": "28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2",
+      "conclusion": "success",
+      "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
+      "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
+      "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
+    },
+    {
+      "runId": 50704248439,
+      "stage": "pilot_original_team_source_immutable_evidence_pass",
+      "what": "Immutable source/training evidence through GitHub API passed at exact pilot HEAD after registering 853 flight BTS+FAA+IEM data original-source joined measurements.",
+      "sha": "28d9c3f49ec7f6d406c8b2126b9c78e0675eedf2",
+      "conclusion": "success",
+      "how": "Verified exact GitHub Actions run and job final SUCCESS, code/invariant tests and no external peer-workstation access",
+      "why": "Ensure original research data preservation question has safe owner-local inspection; never invent evidence that peer raw data was deleted or data source rights verified",
+      "report": "docs/OWNER_PEER_WORKSPACE_RECOVERY.md"
     }
   ]
 }
