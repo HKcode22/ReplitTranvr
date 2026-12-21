@@ -1552,3 +1552,6 @@ All seven hardcoded `neondb` `current_database()` checks in SOURCE/PREPARE/PRE/r
 
 ### 2026-12-21 Pacific — S058/I444/T441: protected native T−6/T−90 PRE on branch without a new clock
 New `protected-branch-current-later-pre` in the existing clean-branch default-registered workflow invokes one native signed `["PRE"]` wake with original frozen day plan, reviewer trust, required existing PRE field-proof and explicit bound restricted roles. No provider, new DB, role, scheduler, signed owner approval, after-cutoff backfill, optional T24/NOAA/ADS-B/POST gate, or claim of current deployment. T441 tests actual scoped admission/invalid approvals and no-replay classification. Stage B remains protected relay branch route/actor install and separately POST; Stage C physical/16-feature/Packet B/P7 prospective yield cannot be proved before launch. [Checkpoint](../../checkpoints/2026-12-21_0200_PST_S058_I444_T441_NATIVE_T6_T90_PRE.md).
+
+
+I444/T441 S058 refinement: branch PRE reuses original scoped standalone-later waiver for lawful independently signed T−6/T−90 without imposing T24 witness. Missing/partial/revoked waiver cannot be used as standalone evidence; paired mode remains unchanged and requires its authentic review. No new approval; test T441. [Checkpoint](../../checkpoints/2026-12-21_0200_PST_S058_I444_T441_NATIVE_T6_T90_PRE.md).
