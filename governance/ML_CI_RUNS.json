@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T00:18:21.855Z",
+  "verifiedThroughUtc": "2026-12-21T00:37:19.290Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -864,6 +864,66 @@
       "how": "Verified GitHub Actions exact-head conclusion, job IDs, true runner log, artifact and model source inspection",
       "why": "Distinguish real LightGBM fit from saved compressed weights, historical model source-missing sensitivity from forecast skill and live customer readiness",
       "report": "governance/ML_CI_EVIDENCE.md"
+    },
+    {
+      "runId": 50701601326,
+      "stage": "pilot_faa_source_archive_scope_first_offline_success",
+      "sha": "10b9009c3ef853e0555442fa3d859687b15fd70c",
+      "conclusion": "success",
+      "what": "Original one-day FAA HTML and peer source archive reproducibility test engineering passed offline, before FAA HTTP source was attempted",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701601402,
+      "stage": "pilot_faa_source_archive_mock_body_failure",
+      "sha": "10b9009c3ef853e0555442fa3d859687b15fd70c",
+      "conclusion": "failure",
+      "what": "New FAA original source runner stopped before HTTP on deliberately malformed short fake HTML source test; no source readback performed",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701708759,
+      "stage": "pilot_faa_source_archive_denied_fixture_offline_success",
+      "sha": "1c54959e0c21efa4d96c82733b2ccf281bd6c19e",
+      "conclusion": "success",
+      "what": "Pilot offline test/checkpoint passed after size guard expected refusal correction; this was not real FAA HTTP readback",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701708775,
+      "stage": "pilot_faa_source_archive_header_literal_prefetch_failure",
+      "sha": "1c54959e0c21efa4d96c82733b2ccf281bd6c19e",
+      "conclusion": "failure",
+      "what": "FAA original-source CI stopped before fetch because denied original header error message test expected reversed word order; actual strict refusal was correct",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701834149,
+      "stage": "pilot_faa_real_original_source_full_offline_success",
+      "sha": "7da6b6d35440b0d18e001146e71fca8d2627d86e",
+      "conclusion": "success",
+      "what": "Full pilot offline regression and canonical signed-free pilot governance passed at exact source audit head; no customer model promotion",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50701834066,
+      "stage": "pilot_faa_atcscc_three_real_originals_team_parquet_crosscheck_success",
+      "sha": "7da6b6d35440b0d18e001146e71fca8d2627d86e",
+      "conclusion": "success",
+      "what": "Actual official FAA July 23 2026 original archive readback 3 advisories and SHA signatures: SAN GDP 22:02, AUS GDP 22:16, DCC operations plan 23:31; matched actual peer 25225 event and 59555 plan Parquet rows, artifact 17396179524. Historical receiver/cutoff and commercial rights remain unverified.",
+      "how": "Verified actual GitHub Actions exact head SHA, job result, original HTTP/network log, original HTML SHA/claimed FAA signature and committed teammate Parquet row/airport/source hash",
+      "why": "Preserve source lineage and truthful distinction between actual original FAA public historical data, original-derived feature tables, failed prefetch tests, true historical receiver rights, and later customer ML readiness",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
     }
   ]
 }
