@@ -33,3 +33,13 @@ The owner already executed the exact source `d2ce4e9e624b19311547ef32c4b844d005e
 **C prospective observation (only after lawful startup):** verify per-leg original HTTP, independent storage, signed PRE creation/commit cutoff for each T−6 member, Packet A/B lawful custody, detached POST physical/conditional target separation and delay-budget quality; nonobservations stay censored. A green/offline run is not that evidence.
 
 **Commit scope:** clean branch only; old main and pilot unmodified, Relay PR #46 not merged, existing Replit database untouched. **Exact successor four-job CI is mandatory before asserting this observer patch passed.**
+## I424/T421 follow-up: PRE / PREPARE / source-queue observed HOLD classification
+
+Additional exact UV020 main-run GitHub logs were read directly, without asking the owner to redo the full 21-day report:
+
+- PRE [#50158061772](https://github.com/HKcode22/ReplitTranvr/actions/runs/50158061772) recorded `HOLD_P6_CURRENT_PRIVATE_LATER_PRE_REDACTED_NO_REPLAY` at `READ_DUE_ROSTERS`; earlier PRE [#50008414133](https://github.com/HKcode22/ReplitTranvr/actions/runs/50008414133) recorded `HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY` with held lanes. Neither proves a faulty exact cutoff by itself.
+- T24 [#50158060863](https://github.com/HKcode22/ReplitTranvr/actions/runs/50158060863) recorded `HOLD_P6_CURRENT_T24_REDACTED_NO_REPLAY`; enrollment [#50158056717](https://github.com/HKcode22/ReplitTranvr/actions/runs/50158056717) recorded `HOLD_P6_T24_ENROLL_REDACTED_STOP_EXACT_RESTART_ONLY`. Preserve genuine independent horizon enrollment and do not replay any uncertain writes.
+- SOURCE parent observer [#50713363199](https://github.com/HKcode22/ReplitTranvr/actions/runs/50713363199) had some nonpaid/sibling jobs green but the stored SOURCE dispatch child emitted `HOLD_P6_STORED_SOURCE_DISPATCH_UNKNOWN_OR_RELEASE_NO_REPLAY`. A mixed workflow conclusion must not become SOURCE custody evidence.
+- The previous owner audit's job-log sample covered SOURCE/RETENTION/CONTROLLER/PRE/POST but left PREPARE and OBSERVER red logs unclassified. I424 now allocates its same bounded 28-log budget across real green/red SOURCE/retention/controller, PRE, PREPARE, OBSERVER and POST cases. It recognizes only allowlisted redacted exact HOLD markers or authenticated top-level status JSON, never any shell echo, and reports preserved no-replay uncertainty. It does not invent root-cause proof from a generic redacted HOLD.
+
+**No new global PRE peer gate, runtime replay, scheduler/role/database/provider, retention deadline waiver, production/relay mutation or paid GO.** I424/T421 is the same existing read-only evidence classifier; follow-on exact-head CI must independently pass before considering this software patch verified.

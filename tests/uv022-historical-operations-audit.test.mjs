@@ -230,3 +230,41 @@ test("invalid metadata is surfaced as bounded run ID/reason, never silently trea
  assert.equal(c.runCount,1);
  assert.equal(c.status,"PARTIAL_GITHUB_METADATA_CENSUS");
 });
+
+test("actual main PRE and T24 redacted hold logs are classified as NO_REPLAY, not fabricated cause",()=>{
+ const markers=[
+  ["PRE","HOLD_P6_CURRENT_PRIVATE_LATER_PRE_REDACTED_NO_REPLAY","PRE_SIGNED_ROSTER_HELD_NO_REPLAY"],
+  ["PRE","HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY","PRE_BOUNDED_LANE_HELD_NO_REPLAY"],
+  ["PRE","HOLD_P6_CURRENT_T24_REDACTED_NO_REPLAY","T24_SIGNED_EXECUTION_HELD_NO_REPLAY"],
+  ["PRE","HOLD_P6_T24_ENROLL_REDACTED_STOP_EXACT_RESTART_ONLY","T24_ENROLLMENT_STOP_EXACT_RESTART"],
+  ["OBSERVER","HOLD_P6_STORED_SOURCE_DISPATCH_UNKNOWN_OR_RELEASE_NO_REPLAY","STORED_SOURCE_DISPATCH_UNCERTAIN_NO_REPLAY"]
+ ];
+ for(const [kind,marker,expected] of markers){
+  const run={id:1,sha,kind,conclusion:"failure"};
+  const jobs=[{id:2,name:"bounded-reviewed-real-pre",status:"completed",conclusion:"failure"}];
+  const log="job\tstep\t2026-12-17T21:09:06.820Z "+marker;
+  const result=inspectKnownLog(run,jobs,()=>log);
+  assert.equal(result[0].evidenceClass,expected,marker);
+  assert.equal(result[0].historicalHoldMustNotAuthorizeReplay,true);
+  assert.equal(result[0].independentSourceOrPreCustodyUnverified,true);
+  const echo=inspectKnownLog(run,jobs,()=> "job\tstep\t2026-12-17T21:09:06.820Z echo '"+marker+"'");
+  assert.equal(echo[0].evidenceClass,"RED_LANE_LOG_UNCLASSIFIED",marker);
+ }
+ const json=inspectKnownLog({id:1,sha,kind:"PRE",conclusion:"failure"},
+  [{id:2,status:"completed",conclusion:"failure"}],
+  ()=> 'job\tstep\t2026-12-17T21:09:06.820Z {"status":"HOLD_P6_CURRENT_PRIVATE_LATER_PRE_REDACTED_NO_REPLAY","stage":"READ_DUE_ROSTERS"}');
+ assert.equal(json[0].evidenceClass,"PRE_SIGNED_ROSTER_HELD_NO_REPLAY");
+});
+test("cause-balanced sampling includes observed PREPARE and SOURCE parent red failures",()=>{
+ const kinds={SOURCE:"phase5-one-signed-day-source-child-dispatch.yml",
+  PREPARE:"phase6-nonpaid-source-day-prepare-publish.yml",
+  OBSERVER:"phase5-source-upcoming-queue-main-scheduled-readonly.yml"};
+ const runs=Object.entries(kinds).map(([kind,path],i)=>run(i+100,".github/workflows/"+path,
+  "failure",{created_at:"2026-12-19T12:00:00Z"}));
+ const c=seen(runs);
+ const sample=pickProbes(c.runs);
+ assert.equal(sample.sampledByClass["SOURCE:failure"],1);
+ assert.equal(sample.sampledByClass["PREPARE:failure"],1);
+ assert.equal(sample.sampledByClass["OBSERVER:failure"],1);
+ assert.equal(sample.selected.filter(x=>x.needLogs).length,3);
+});

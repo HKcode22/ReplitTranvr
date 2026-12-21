@@ -213,15 +213,16 @@ export function pickProbes(runs,{maxJobs=MAX_JOB_PROBES,maxLogs=MAX_LOG_PROBES}=
  const deployedAt=Date.parse(UV020_DEPLOYED_AT_UTC);
  const budget=[
   {kind:"SOURCE",conclusion:"failure",limit:6},
-  {kind:"SOURCE",conclusion:"success",limit:6},
+  {kind:"SOURCE",conclusion:"success",limit:5},
   {kind:"RETENTION",conclusion:"failure",limit:5},
-  {kind:"RETENTION",conclusion:"success",limit:3},
+  {kind:"RETENTION",conclusion:"success",limit:2},
   {kind:"CONTROLLER",conclusion:"failure",limit:3},
   {kind:"CONTROLLER",conclusion:"success",limit:1},
   {kind:"PRE",conclusion:"failure",limit:1},
   {kind:"PRE",conclusion:"success",limit:1},
-  {kind:"POST",conclusion:"failure",limit:1},
-  {kind:"POST",conclusion:"success",limit:1}
+  {kind:"PREPARE",conclusion:"failure",limit:1},
+  {kind:"OBSERVER",conclusion:"failure",limit:2},
+  {kind:"POST",conclusion:"failure",limit:1}
  ];
  let slots=0;
  const sampledByClass={};
@@ -299,6 +300,34 @@ export function inspectKnownLog(run,jobs,loadLog){
      researchIndependentReadback:x.research.verifiedReadback,
      deadlineComplianceVerified:false,backupOrPitrVerified:false});
    }catch{results.push({jobId:j.id,evidenceClass:"RETENTION_LOG_UNVERIFIED"})}
+  }else if(["PRE","PREPARE","OBSERVER","POST"].includes(run.kind)){
+   // Earlier actual main PRE and stored source parent red logs carry only
+   // limited redacted disposition names. Recognize those names ONLY as
+   // proof of a reported HOLD, not as a verified root cause or lost flight.
+   // Some PRE writes may be irreversible: retain NO_REPLAY uncertainty.
+   const accepted=new Map([
+    ["HOLD_P6_CURRENT_PRIVATE_LATER_PRE_REDACTED_NO_REPLAY","PRE_SIGNED_ROSTER_HELD_NO_REPLAY"],
+    ["HOLD_CURRENT_PRIVATE_LATER_PRE_NO_REPLAY","PRE_BOUNDED_LANE_HELD_NO_REPLAY"],
+    ["HOLD_P6_CURRENT_T24_REDACTED_NO_REPLAY","T24_SIGNED_EXECUTION_HELD_NO_REPLAY"],
+    ["HOLD_P6_T24_ENROLL_REDACTED_STOP_EXACT_RESTART_ONLY","T24_ENROLLMENT_STOP_EXACT_RESTART"],
+    ["HOLD_P6_STORED_SOURCE_DISPATCH_UNKNOWN_OR_RELEASE_NO_REPLAY","STORED_SOURCE_DISPATCH_UNCERTAIN_NO_REPLAY"]
+   ]);
+   const clock=/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z /;
+   const markers=[];
+   for(const l of log.split(/\r?\n/)){
+    if(!clock.test(l))continue;
+    const data=l.replace(clock,"");
+    // Either a bare exact marker or a quoted top-level status value. A
+    // marker inside a shell command or unrelated log is not accepted.
+    const status=accepted.has(data)?data:
+     /^\{"status":"[A-Z0-9_]+"/.test(data)?/^\{"status":"([A-Z0-9_]+)"/.exec(data)?.[1]:null;
+    if(accepted.has(status))markers.push(accepted.get(status));
+   }
+   results.push({jobId:j.id,evidenceClass:markers.length===1?markers[0]:
+    markers.length>1?"MULTIPLE_REDACTED_LANE_HOLDS_NOT_CAUSAL_ATTRIBUTION":
+    "RED_LANE_LOG_UNCLASSIFIED",
+    independentSourceOrPreCustodyUnverified:true,
+    historicalHoldMustNotAuthorizeReplay:true});
   }else if(run.kind==="CONTROLLER"){
    // Real heartbeat logging contains redacted JSON: it may be unparsable
    // because GitHub masks digits in timestamp fields. Extract ONLY known
