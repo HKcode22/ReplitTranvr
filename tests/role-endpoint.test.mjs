@@ -1,7 +1,8 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {parseRestrictedDatabaseUrl,verifyRestrictedSession,verifyRestrictedTlsBoundary,isVerifiedNeonDirectHost,inspectRestrictedContracts} from "../server/collection/roles.mjs";
+import {readFileSync} from "node:fs";
+import {parseRestrictedDatabaseUrl,verifyRestrictedSession,verifyRestrictedTlsBoundary,isVerifiedNeonDirectHost,inspectRestrictedContracts,restrictedSessionDatabaseMatches} from "../server/collection/roles.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const user="phase5_p5_source_login_20261108";
 const raw=`postgresql://${user}:ephemeral-fixture@pg.reviewed-replit.example:5432/travnr_live?sslmode=verify-full&channel_binding=require`;
@@ -119,4 +120,26 @@ test("F015/C005: client verified TLS is mandatory on any actual named protected 
  client.connection.stream={encrypted:true,authorized:true};
  const p=verifyRestrictedTlsBoundary(client,{backendTls:true,endpointHost:host});
  assert.equal(p.tlsVerified,true);assert.equal(p.neonEdgeTermination,false);assert.equal(p.backendTlsObserved,true);
+});
+
+test("I443/T440: all protected SOURCE/retention/PREPARE/PRE/Packet B SQL identity checks match existing reviewed PG session DB not hardcoded neondb",()=>{
+ const client={connectionParameters:{database:"travnr_live"}};
+ assert.equal(restrictedSessionDatabaseMatches(client,"travnr_live"),true);
+ assert.equal(restrictedSessionDatabaseMatches(client,"neondb"),false);
+ assert.equal(restrictedSessionDatabaseMatches(client,"other_db"),false);
+ assert.equal(restrictedSessionDatabaseMatches(client,""),false);
+ assert.equal(restrictedSessionDatabaseMatches(client,"../other"),false);
+ assert.equal(restrictedSessionDatabaseMatches(client,"travnr_live\u0000"),false);
+ assert.equal(restrictedSessionDatabaseMatches({connectionParameters:{database:"neondb"}},"neondb"),true);
+ // Tests historically use synthetic pg.Client without connectionParameters.
+ // They can only continue to match the previous fixture db, not an
+ // arbitrary unreviewed database when no endpoint binding exists.
+ assert.equal(restrictedSessionDatabaseMatches({},"neondb"),true);
+ assert.equal(restrictedSessionDatabaseMatches({},"travnr_live"),false);
+ assert.equal(restrictedSessionDatabaseMatches(null,"neondb"),true);
+ for(const file of ["production.mjs","signed-day.mjs","pre-queue.mjs","packet.mjs"]){
+  const s=readFileSync("server/collection/"+file,"utf8");
+  assert.match(s,/restrictedSessionDatabaseMatches\(c,/);
+  assert.doesNotMatch(s,/\.db\s*(?:===|!==)\s*"neondb"/);
+ }
 });
