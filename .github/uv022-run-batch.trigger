@@ -1,1 +1,1 @@
-2026-12-21 S064/I451/T447 native branch signed POST custody readback independent relay child; four exact-head offline CI jobs, no provider, no paid GO
+2026-12-21 T447 CI regression repair scoped POST+root test expectations; rerun four jobs, no paid GO

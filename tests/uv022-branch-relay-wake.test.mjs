@@ -139,7 +139,7 @@ test("I450/T446 branch owner uses existing registered workflow only; full-main o
   assert.match(s,/name: Phase6 autonomous GitHub controller heartbeat/);return;
  }
  assert.match(s,/protected-branch-one-wake-dispatch:/);
- const part=s.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-current-later-pre:")[0];
+ const part=s.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-detached-post-recovery:")[0];
  assert.match(part,/inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'/);
  assert.match(part,/environment: phase6-protected-runtime/);
  assert.match(part,/actions: write/);
