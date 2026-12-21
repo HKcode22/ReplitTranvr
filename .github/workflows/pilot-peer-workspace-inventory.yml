@@ -1,0 +1,29 @@
+name: Pilot — original external training workspace audit contract (no raw files)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-peer-workspace-inventory.yml'
+      - 'scripts/inventory_pilot_peer_workspace.py'
+      - 'scripts/test_inventory_pilot_peer_workspace.py'
+permissions:
+  contents: read
+jobs:
+  safe-source-metadata-inventory-contract:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test owner workspace inventory never returns source rows, secrets, or false deletion
+        run: |
+          python -m py_compile scripts/inventory_pilot_peer_workspace.py scripts/test_inventory_pilot_peer_workspace.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_inventory_pilot_peer_workspace.py -v
+          python scripts/inventory_pilot_peer_workspace.py --root /tmp/this-is-not-the-peer-workspace > /tmp/inventory-smoke.jsonl
+          grep -q '"missingHereDoesNotProveAnyDeletion": true' /tmp/inventory-smoke.jsonl
+          grep -q '"workspacePresent": false' /tmp/inventory-smoke.jsonl
+          echo PILOT_ORIGINAL_TEAM_LOCAL_WORKSPACE_METADATA_SAFE_NO_DELETION_CLAIM

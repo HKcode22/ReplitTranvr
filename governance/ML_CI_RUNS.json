@@ -2,7 +2,7 @@
   "schema": "travnr-pilot-ml-ci-evidence-v1",
   "repository": "HKcode22/ReplitTranvr",
   "branch": "pilot",
-  "verifiedThroughUtc": "2026-12-21T00:39:58.509Z",
+  "verifiedThroughUtc": "2026-12-21T00:56:54.200Z",
   "notes": "Historical runs, exact SHA and observed status; does NOT authorize production or prospective claims. CI artifacts are retained temporarily.",
   "runs": [
     {
@@ -953,6 +953,26 @@
       "sha": "abacf9d4fa16ba30fac69f9cec5a30277a4e78b4",
       "how": "Verified exact-head GitHub Actions conclusion with source job log, artifact and offline canonical evidence; no source terms or receiver clocks asserted",
       "why": "Preserve actual original FAA 25225/59555 non-BTS informative source provenance and missing FAA program bound quality as auditable evidence, separate from historical LightGBM weights and customer forecast skill",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50703876414,
+      "stage": "actual_2026_april_bts_final_schedule_peer_faa_and_iem_taf_same_flight_source_join_success",
+      "sha": "3bed3efec920e2a669da6b0d9109b3269398984b",
+      "conclusion": "success",
+      "what": "Original official April 2026 BTS SHA-verified 853 schedule proxies (STL76 ORD427 ATL350) against authentic teammate FAA events/plan Parquet and real issued IEM TAF at T24/T6/T2/T90. TAF strict candidates 88/614/667/663; FAA signed active 0/38/73/75; unknown FAA interval 0/85/85/97; signed program where no strict TAF at T6 32, T2 26, T90 35. Artifact 17397701681. No source receiver/rights proof or model fitting, no outcomes/PNR.",
+      "how": "Read verified GitHub exact-head job status and actual downloaded source logs, original source SHA and documented aggregate artifact",
+      "why": "Ground data-first model feature integration in genuine temporally ordered official FAA ATCSCC/IEM weather/BTS records before training; preserve limits of final BTS schedule and source issue as not original receiver clock",
+      "report": "governance/AVIATION_DATA_PROVENANCE.md"
+    },
+    {
+      "runId": 50703876517,
+      "stage": "actual_bts_faa_taf_source_joint_new_data_science_offline_success",
+      "sha": "3bed3efec920e2a669da6b0d9109b3269398984b",
+      "conclusion": "success",
+      "what": "Pilot offline tests including new Python FAA original derived schema/clock/status/unit tests and node regression, checkpoint/TIERS passed for joined 4-horizon public source research. Not live receipt or trained model.",
+      "how": "Read verified GitHub exact-head job status and actual downloaded source logs, original source SHA and documented aggregate artifact",
+      "why": "Ground data-first model feature integration in genuine temporally ordered official FAA ATCSCC/IEM weather/BTS records before training; preserve limits of final BTS schedule and source issue as not original receiver clock",
       "report": "governance/AVIATION_DATA_PROVENANCE.md"
     }
   ]

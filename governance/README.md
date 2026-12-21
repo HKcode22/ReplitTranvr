@@ -1,5 +1,7 @@
 ## PILOT PROGRESS — START HERE
 
+[**Verified one-team original FAA+IEM TAF+BTS same-flight multi-source feature coverage**](AVIATION_DATA_PROVENANCE.md): [real source CI 50703876414](https://github.com/HKcode22/ReplitTranvr/actions/runs/50703876414) PASS on 853 official final-schedule proxies across 2/6/24h/90min; actual FAA complement and unknown intervals quantified, **not historical receiver/customer accuracy**. [Owner original source-workspace read-only guide](../docs/OWNER_PEER_WORKSPACE_RECOVERY.md) checks whether local source/fit logs still exist, no deletion claim.
+
 
 **Verified readback of source data Mahid actually used:** [FAA original-source CI #50701834066](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701834066) **PASS**, real FAA archived GDP/operations-plan originals matched claimed issue UTC+airport to the team's original committed Parquet rows: 25,225 FAA events / 216 airports and 59,555 plans / 147 airports, three old-date original HTML SHA-256s, [artifact](https://github.com/HKcode22/ReplitTranvr/actions/runs/50701834066/artifacts/17396179524). [Binding full source and field lineage](AVIATION_DATA_PROVENANCE.md). These are genuine non-BTS **source originals and engineered Parquets**, not proof of archived pre-cutoff receiver clocks, airline schedule or operating tail, commercial use rights or new model accuracy. New complete-source-missingness audit code is implemented and CI pending.
 
