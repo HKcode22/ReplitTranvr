@@ -127,6 +127,19 @@ const relayReceipt=logText=>{
 };
 export function summarizeRelayPrimaryRetention({relayRun,relayLog,childRun,primaryLog}){
  const r=relayReceipt(relayLog),lane=r?.lanes?.filter(x=>x?.lane==="PRIMARY_RETENTION");
+ const deferred=own(relayRun)&&relayRun.head_sha===RELAY_SHA&&
+  relayRun.path===".github/workflows/external-clock.yml"&&
+  relayRun.status==="completed"&&relayRun.conclusion==="success"&&
+  Number.isSafeInteger(relayRun.id)&&relayRun.id>0&&
+  r?.relayRunId===relayRun.id&&r.targetSha===MAIN&&
+  r.providerCalls===0&&r.databaseWrites===0&&
+  r.paidAuthorityGranted===false&&Array.isArray(lane)&&lane.length===1&&
+  lane[0].status==="RETENTION_RECENT_EXISTING_RUN_DEFERRED";
+ if(deferred)return Object.freeze({status:"UV022_RELAY_RETENTION_RECENT_CHILD_DEFERRED_NOT_SQL_PROOF",
+  relayRunId:relayRun.id,childRunId:null,childReadbackVerified:false,
+  liveOriginals:null,eligibleOriginalsAtReadback:null,originalsClearedInRun:null,
+  automaticRetentionCadenceProven:false,deadlineComplianceProven:false,
+  backupOrPitrVerified:false,paidGo:false,providerCalls:0,databaseWrites:0});
  const linked=own(relayRun)&&relayRun.head_sha===RELAY_SHA&&
   relayRun.path===".github/workflows/external-clock.yml"&&
   relayRun.status==="completed"&&relayRun.conclusion==="success"&&
@@ -176,8 +189,10 @@ function latestRelayPrimaryReadback(){
  const rootLog=log(root.id,job.id,RELAY);
  const parsed=relayReceipt(rootLog);
  const lane=parsed?.lanes?.filter(x=>x?.lane==="PRIMARY_RETENTION");
- if(parsed?.relayRunId!==root.id||!Array.isArray(lane)||lane.length!==1||
-    !Number.isSafeInteger(lane[0].runId)||lane[0].status!=="ACK_NOT_COLLECTION_PROOF")deny();
+ if(parsed?.relayRunId!==root.id||!Array.isArray(lane)||lane.length!==1)deny();
+ if(lane[0].status==="RETENTION_RECENT_EXISTING_RUN_DEFERRED")
+  return summarizeRelayPrimaryRetention({relayRun:root,relayLog:rootLog,childRun:null,primaryLog:""});
+ if(!Number.isSafeInteger(lane[0].runId)||lane[0].status!=="ACK_NOT_COLLECTION_PROOF")deny();
  const child=api("repos/"+REPO+"/actions/runs/"+lane[0].runId);
  const childJobs=api("repos/"+REPO+"/actions/runs/"+child.id+"/jobs?per_page=50");
  const primary=childJobs?.jobs?.find(x=>x.name==="primary-fids-expiry"&&x.status==="completed");
