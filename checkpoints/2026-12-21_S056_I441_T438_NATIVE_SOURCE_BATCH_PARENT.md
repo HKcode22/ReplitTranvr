@@ -20,3 +20,10 @@ A final authenticated GitHub branch SHA GET must equal the current reviewed exec
 
 ## Related
 Reuse C006/C007, existing F003/F048, S053. No new F/W/H. Related [native single-due SOURCE checkpoint](2026-12-21_0110_PST_S053_I438_T435_NATIVE_DUE_SOURCE_SELECTION.md) and [native PREPARE checkpoint](2026-12-21_S055_I440_T437_NATIVE_BRANCH_PREPARE_OWNER.md). CI link and exact HEAD to be recorded from run results; no claim of a green successor before the jobs finish.
+
+## Exact-head run evidence and fail-closed result correction
+Original four-job hosted verification for this source-batch implementation: [GitHub Actions #50772966253](https://github.com/HKcode22/ReplitTranvr/actions/runs/50772966253), triggered at `0081c076a2bd03ad979e82e9adb2fb2d43cd085b`. Node and disposable PG16 were observed green, remaining authentic SQL and complete-main were still running when logged. This is a *precursor*, not proof of the final successor SHA.
+
+During review, I441/T438 additionally tightened `sourceBatchExitCode` so even the expected success status must have **exactly consistent selected/acknowledged/unknown child counts, zero provider/DB writes and explicit no-GO**, rather than returning 0 for a bare success label. Zero-work idle is green only with all counters zero. Ambiguous ACK, missing telemetry, invented paid GO or unexpected provider/write counts remain red. T438 regression extends the negative cases.
+
+The updated executable must pass another exact-head four-job run. No production actor/relay cutover or paid requests have occurred under either commit.
