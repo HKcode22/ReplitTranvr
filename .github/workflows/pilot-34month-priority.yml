@@ -1,0 +1,87 @@
+name: Pilot — full 34-month BTS separate cancellation/material CPU research
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-34month-priority.yml'
+      - 'scripts/pilot-34month-priority.mjs'
+      - 'tests/pilot-34month-priority.test.mjs'
+concurrency:
+  group: pilot-34month-separate-targets-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  real-bts-34months-priority:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact pilot only, source-free target/cutoff/feature tests
+        run: |
+          test "$GITHUB_REF" = refs/heads/pilot
+          node --check scripts/pilot-34month-priority.mjs
+          node --test tests/pilot-34month-priority.test.mjs
+          npm test
+      - name: Download all 34 original public BTS months once; do not upload raw CSV
+        run: |
+          df -h .
+          python3 scripts/download_bts.py --start 2024-01 --end 2026-10 --out pilot-data
+          df -h .
+      - name: Fit separate cancellation/material60 CPU models from all 34 scanned months
+        run: |
+          node --max-old-space-size=6144 scripts/pilot-34month-priority.mjs \
+            --out pilot-34month-priority \
+            pilot-data/bts_2024_*.csv pilot-data/bts_2025_*.csv pilot-data/bts_2026_*.csv
+      - name: Verify original 34-month source and truly separate held-out outcomes
+        run: |
+          node --input-type=module - <<'NODE'
+          import fs from 'node:fs';
+          import crypto from 'node:crypto';
+          const report=JSON.parse(fs.readFileSync('pilot-34month-priority/report.json'));
+          const model=JSON.parse(fs.readFileSync('pilot-34month-priority/model.json'));
+          const manifest=JSON.parse(fs.readFileSync('pilot-data/download-manifest.json'));
+          if(report.originalMonthlyFiles!==34||report.originalSourceMonths.length!==34||
+             report.sourceRowsActuallyParsed<10000000||
+             report.sampledAfterDedup>800000||report.sampledAfterDedup<500000||
+             !report.sourceSelectionWithoutOutcomeFiltering||
+             report.trulyNewFutureHoldoutEvaluated!==false||
+             report.julyOctober2026HoldoutOutcomesRead!==false||
+             report.customerReady!==false||report.modelPromotionAllowed!==false)
+              throw Error('Original 34 months sample, scope or holdout contract broken');
+          if(JSON.stringify(report.originalSourceMonths)!==JSON.stringify(
+             manifest.sources.map(x=>x.month)))throw Error('34-month source identity drift');
+          if(Object.keys(report.headMetrics).sort().join(',')!=='cancellation,material_60')
+              throw Error('Missing separate priority models');
+          for(const [name,result] of Object.entries(report.headMetrics)){
+             if(!(result.trainRows>100000&&result.validationRows>10000&&
+               result.trainEvents>100&&result.validationEvents>100&&
+               result.holdoutScheduleRowsWithoutReadbackOfOutcomes>10000&&
+               result.trainFitSecondsMeasured>0)&&
+               !Number.isFinite(result.validation.brier))
+                  throw Error('Invalid true training/evaluation head '+name);
+             if(model.heads[name].weights.length!==8192||
+                model.heads[name].sha256!==result.frozenWeightsSha256)
+                throw Error('Model weight/manifest integrity '+name);
+          }
+          const sha=crypto.createHash('sha256').update(
+            JSON.stringify(model)).digest('hex');
+          if(sha!==report.modelFileSha256)throw Error('Frozen model bytes mismatch');
+          console.log('PILOT_34MONTH_GENUINE_SOURCE_TWO_DISTINCT_CPU_MODEL_EVIDENCE_PASS');
+          NODE
+      - name: Upload only model weights, public aggregate counts and original monthly hashes
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-34month-two-target-cpu-model-evidence
+          path: |
+            pilot-34month-priority/model.json
+            pilot-34month-priority/report.json
+            pilot-34month-priority/report.md
+          retention-days: 30
+          if-no-files-found: error

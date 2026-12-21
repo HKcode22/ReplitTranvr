@@ -322,6 +322,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I149 | IN_PROGRESS | Larger source-data experiment: reuse existing 21 BTS original source months with 2024 Jan-Mar historical propensities, 2025 train, 2026 Jan-Mar calibrate, 2026 Apr-Jun previously exposed comparison and Jul-Oct excluded; add 8 regularized/class-balanced LightGBM fits on same known-label static/frozen-history cohort as original CatBoost, real per-head Brier/AP/AUC reviewer workload and SHA. Actual full CI pending. No live partner claim. | F003 F010 T144 I148 |
 
+| I150 | IN_PROGRESS | Authentic earlier completed **34 original BTS months CI 50011607358**, artifact 17099900810 inspected: 20,002,715 original rows scanned, 2,400,207 early candidates, reservoir 300,000, 210,674 fitted, 52,778 validated, 36,548 sealed July-Oct 2026; static composite15 only. New independent 34-month/800k sample-cap **two dedicated cancellation+material60 trained heads**, all original months SHA-verified and label-independent sampler, CPU-only, train2024-25/valJan-Jun26/sealedJul-Oct26, 5/10/20% reviewer metrics implemented; exact source+model CI pending. | F003 F010 I149 T145 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -560,6 +562,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T143 | VERIFIED | 64 genuine original outcome-aware matched source-abelation model fits + tests PASS CI #50779070366 with identical source SHA/date cohorts, train-only vectorization and scaling, FAAvsTAF missingness, validation-only candidate pick, per-horizon cancellation/material60 Brier/AP/AUC and daily 5/10/20% reviewer burden. Narrow engineering/research verification only: two-day already exposed April 6–7 cannot qualify production prediction. | I148 F010 |
 
 | T144 | IN_PROGRESS | First larger 21-month original BTS LightGBM #50779565314 failed in synthetic train-only categorical test due binary float32 representation .0299999993 != literal .03; fix uses proper small numerical tolerance, preserves train-only category missingness and protected future exclusion. Original multiseason source download/model fit NOT reached; corrected exact-head CI pending. | I149 F010 |
+
+| T145 | IN_PROGRESS | New source-free tests for exactly 34 months sorted, original SHA, distinct cancel/material60 outcomes, unknown operated delay, sealed 2026 July-Aug protected getters never accessed, and nine clean static feature families. New long-running original-data CPU training CI pending. | I150 F010 |
 
 ## Tier C
 

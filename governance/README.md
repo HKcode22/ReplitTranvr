@@ -1,3 +1,10 @@
+## OWNER QUICK LINKS — December 21 research/engineering evidence (Pacific)
+
+- **[Current pilot checkpoints, latest first](../checkpoints/README.md)** — filenames UTC; `2026-12-21T10-25Z` was **2:25 AM Pacific**, not yesterday. Each meaningful `pilot` engineering commit adds a new dated checkpoint. A pending CI does not create a new commit automatically.
+- **[Where 34 months, 20 million scanned rows, 300k capped sample, 9 vs 26 vs 163 features and 64 short CPU fits came from](../docs/PILOT_34MONTH_OWNER_EXPLAINER.md)** — exact original GitHub run and downloaded artifact, measured timing and limitations.
+- **[Combined owner / Mahid / teammate project workstream evidence](../docs/PILOT_TEAM_PROGRESS_README.md)** — verified saved-model and open PR links; do not misattribute unmerged commits.
+- **[New 34-month 800k-row capped sample, distinct cancellation/material60 training workflow](../.github/workflows/pilot-34month-priority.yml)** — one new genuine 34-month CPU experiment; code and source CI pending, no model promoted.
+
 ## Pilot 5B and model/feature transparency — read first
 
 The owner directs **data improvement, teamwork and simplification over arbitrary strictness**. [PILOT-ONLY 5B](5B.md) applies the previous general simplicity principle without importing UV022 authority, workflows or signoffs. The new [beginner-friendly team scoring/data/feature map](../docs/PILOT_TEAM_SCORING_FEATURES_AND_PEER_CHANGES.md) explains exact model versus hand-picked alert thresholds, peer PR #1102 v3 and open rules/mailbox PRs. [Original compressed v2/v3 saved feature atlas](../scripts/report-combined-feature-atlas.mjs) and [CI report generator](../.github/workflows/pilot-feature-atlas.yml) enumerate actual input columns (not source receipt/feature population fit claims).
