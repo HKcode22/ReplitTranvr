@@ -42,7 +42,8 @@ class OriginalFAASourceTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'signature clock'):
             parse_detail(b.replace(b'22:16', b'25:16'), FIXED_DATE, 114)
         with self.assertRaisesRegex(ValueError, 'No original FAA'):
-            parse_detail(b'<html>Denied</html>', FIXED_DATE, 114)
+            parse_detail(b'<html>Access denied; no FAA advisory source body. ' +
+                         b'Refuse any forged advisories and keep source unknown.</html>', FIXED_DATE, 114)
         with self.assertRaisesRegex(ValueError, 'Strict fixed'):
             research_audit(dt.date(2026,7,22), [114])
         with self.assertRaisesRegex(ValueError, 'Strict fixed'):
