@@ -7,6 +7,7 @@
 # The FOURTH mutually exclusive job is nonpaid original signed PREPARE.
 # The FIFTH is a zero-provider existing-SOURCE-ledger batch dispatcher;
 # its exact children retain independent paid rights and one-use reservation.
+# The SIXTH is independently signed native T-6/T-90 PRE without paid SOURCE.
 # None of these operations adds a schedule.
 # There is NO global paid GO, new schedule, or standing auto-dispatcher.
 # An existing authorized caller can select one already-due candidate per dispatch.
@@ -16,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: 'Nonpaid diagnostics, signed PREPARE or protected SOURCE: one digest, one due, or bounded due batch (paid child admission)'
+        description: 'Nonpaid probes, signed PREPARE or T-6/T-90 PRE, protected SOURCE: one digest, one due or bounded batch'
         required: true
         type: string
 permissions:
@@ -440,3 +441,112 @@ jobs:
           set +x
           node scripts/uv022-branch-source-batch.mjs --once
           echo 'UV022_BRANCH_SOURCE_BATCH_DISPATCH_ACK_NOT_PHYSICAL_NOT_SCIENCE_GO'
+
+  protected-branch-current-later-pre:
+    # Independently admitted T-6h/T-90m PRE (no provider or POST), reuses
+    # existing signed roster, authentic field proof, exact restricted
+    # PRE/source/fragment roles. No T24 witness, optional NOAA/ADS-B,
+    # paid SOURCE completion or new clock/scheduler is a launch gate.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      UV022_BRANCH_PRE_CONFIRM: ${{ inputs.confirm }}
+      P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+      P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.P5_CD_GH_PRE_APPROVED_CODE_SHA }}
+      P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+      P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+      V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+      P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+      P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+      P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      P5_V39_PREPARE_DATABASE_URL: ''
+      P5_V39_T24_WITNESS_DATABASE_URL: ''
+      P6_PRIVATE_PUBLISHER_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: HKcode22/ReplitTranvr
+          # Only original independently signed 31 day-plan bytes.
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-original-reviewed-day-plans
+          sparse-checkout: data-collection/phase5/planning
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Reject wrong owner, STOP, foreign calendar, and any provider before SQL
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-current-later-pre'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$UV022_BRANCH_PRE_CONFIRM" = 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER'
+          test "$P5_CD_GH_PRE_MODE" = 'PHASE6_APPROVED'
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          test "$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PRE_STOP" = '1:0'
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1'
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016'
+          echo 'UV022_SIGNED_PRE_BRANCH_NONPAID_HOST_NOT_SCIENTIFIC_PROOF'
+      - name: Verify native PRE scope and dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-pre-runtime.test.mjs
+      - name: Execute one independent native signed T-6h/T-90m PRE tick
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-pre-runtime.mjs --once
+          echo 'UV022_T6_T90_SIGNED_PRE_TICK_RETURNED_NO_PAID_GO_NO_PHASE7_SCIENCE_GO'
