@@ -22,6 +22,7 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
  assert.match(x,/TRAVNR_UV022_CUTOVER_ENABLED/);
  assert.match(x,/gh pr merge "\$RELAY_PR"/);
  assert.match(x,/LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF/);
+ assert.doesNotMatch(x,/printf .*\\\\n/,"owner shell printf must emit newline delimiters for GH secret name sets");
  assert.doesNotMatch(x,/gh secret set|gh workflow disable|gh workflow enable|gh repo delete|git push --force|AERODATABOX_API_KEY.*\$\{/);
 });
 test("S066 handoff is a persistent navigable continuation entry and release is not falsely marked deployed",()=>{

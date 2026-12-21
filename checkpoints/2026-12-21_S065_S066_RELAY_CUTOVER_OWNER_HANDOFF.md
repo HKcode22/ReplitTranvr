@@ -26,3 +26,7 @@ External relay `HKcode22/TravnrClockRelay` active `main` was `540fddfdee5615ea03
 
 ## S066 exact-head CI regression repair
 [Initial cutover candidate CI #50802649698](https://github.com/HKcode22/ReplitTranvr/actions/runs/50802649698) exposed one **handoff wording-only assertion** (the test looked for literal `POST settlement`, while the handoff said `signed settlement`). No role/relay/admission/paid implementation failed in that Node trace; 1090 passed / 1 failed / 5 skipped. Updated the handoff to call out **POST settlement** explicitly. No code guard weakened, no C acceptance invented. The immediate successor exact-head CI must pass all four before owner release action.
+
+
+## S066 actual shell-format correctness fix
+Exact static review of the owner cutover script revealed **five double-escaped `\\\\n` patterns** in GitHub secret-name and protected environment-variable inventory delimiters. In Bash `printf`, those produced literal backslash+n rather than newline, making correctly configured actor secret names appear absent and preventing an owner cutover. Replaced those five occurrences with true `\\n` escapes; a new static T449 regression rejects double-escaped printf newline delimiters. No role, provider, permission, STOP, billing, retention, or relay protocol changed. Re-run all four CI for the new commit.

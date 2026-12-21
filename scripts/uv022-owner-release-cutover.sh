@@ -61,10 +61,10 @@ done
 # print secret contents; public GH metadata cannot verify reviewed values.
 secret_names="$(gh api --paginate "repos/$T/environments/phase6-protected-runtime/secrets?per_page=100" --jq '.secrets[].name' 2>/dev/null)" || stop 'PROTECTED_ENV_SECRETS_UNAVAILABLE'
 repo_secret_names="$(gh api --paginate "repos/$T/actions/secrets?per_page=100" --jq '.secrets[].name' 2>/dev/null)" || stop 'TARGET_REPO_SECRETS_UNAVAILABLE'
-present_names="$(printf '%s\\n%s\\n' "$secret_names" "$repo_secret_names")"
+present_names="$(printf '%s\n%s\n' "$secret_names" "$repo_secret_names")"
 missing=0
 for required in UV022_PROTECTED_ROLE_PLAN_BASE64 UV022_PROTECTED_ROLE_PLAN_SHA256 P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 V39_P5_APPROVED_CODE_SHA P5_CD_GH_PRE_APPROVED_CODE_SHA P6_PRIVATE_READER_DATABASE_URL V39_P5_SOURCE_DATABASE_URL; do
- if ! printf '%s\\n' "$present_names" | grep -Fxq "$required"; then
+ if ! printf '%s\n' "$present_names" | grep -Fxq "$required"; then
    say "OWNER_ACTION_MISSING_REVIEWED_SECRET_NAME=$required"
    missing=$((missing+1))
  fi
@@ -88,7 +88,7 @@ done
 # repository-only disable unsafe.
 target_env_vars="$(gh api --paginate "repos/$T/environments/phase6-protected-runtime/variables?per_page=30" --jq '.variables[].name' 2>/dev/null)" || stop 'TARGET_PROTECTED_ENV_VARIABLES_UNAVAILABLE'
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do
- if printf '%s\\n' "$target_env_vars" | grep -Fxq "$name"; then
+ if printf '%s\n' "$target_env_vars" | grep -Fxq "$name"; then
   value="$(get "repos/$T/environments/phase6-protected-runtime/variables/$name" '.value')" || stop 'TARGET_ENV_CONTROL_UNREADABLE'
   if [[ "$value" != false ]]; then
    say "MAIN_ENV_LEGACY_PAID_CONTROL_REQUIRES_FALSE=$name"
@@ -119,7 +119,7 @@ done
 # Disable *existing* protected-environment shadow values where present;
 # do not add new environment variables or disable independent retention.
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do
- if printf '%s\\n' "$target_env_vars" | grep -Fxq "$name"; then
+ if printf '%s\n' "$target_env_vars" | grep -Fxq "$name"; then
   gh variable set "$name" --repo "$T" --env phase6-protected-runtime --body false >/dev/null || stop "OLD_ENV_PAID_DISABLE_UNKNOWN_$name"
   [[ "$(get "repos/$T/environments/phase6-protected-runtime/variables/$name" '.value')" == false ]] || stop 'OLD_ENV_PAID_DISABLE_READBACK'
  fi
