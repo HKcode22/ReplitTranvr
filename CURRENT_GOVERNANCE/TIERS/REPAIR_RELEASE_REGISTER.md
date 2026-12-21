@@ -1546,3 +1546,6 @@ Stage A: existing default-registered branch workflow's scoped batch mode reuses 
 
 
 I442/T439 correction to existing S056 protected SOURCE fanout: GitHub 200 ACK now yields only validated **child action run IDs**, with duplicate or malformed ACKs held and never retried; count-consistent success never implies data receipt or paid GO. T439 verifies redaction and red/green result invariants. No new TIERS failure category or provider, DB, cron or approval. [Checkpoint](../../checkpoints/2026-12-21_S056_I441_T438_NATIVE_SOURCE_BATCH_PARENT.md).
+
+### 2026-12-21 — S057/I443/T440: remove false Neon-specific database admission blocker in native production SQL
+All six hardcoded `neondb` `current_database()` checks in SOURCE/PREPARE/PRE/retention/Packet B native actors now use the same current reviewed Replit-bound database identity provided by the already verified session; no arbitrary DB selection or role broadening. T440 positive/negative tests, exact-head CI and S057 checkpoint. **Not** evidence of production actor admission, installed role grants or lawful paid source dispatch. Stage C physical/16-feature/Packet B yield only after legitimate deployment. [Checkpoint](../../checkpoints/2026-12-21_S057_I443_T440_REPLIT_BOUND_SQL_ACTOR_DATABASE.md).
