@@ -1,0 +1,330 @@
+// One run of the live feed: pull what the watched flights need, keep the daily outcome log, score, freeze,
+// update advisor alerts and grade finished flights. Run it every 15 minutes (scripts/live-feed.mjs --loop).
+// Spends AeroDataBox units only for airports and planes tied to a watched flight in the next 26 hours.
+import { readFileSync, existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf } from './normalize.mjs';
+import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
+import { fetchWeather } from './weather.mjs';
+import { fetchAdvisories } from './faa.mjs';
+import { fetchPoint } from './nws.mjs';
+import { buildInput, bookingDeparture } from './inputs.mjs';
+import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
+import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
+import { gradeRows } from './grading.mjs';
+
+const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
+const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
+
+export function settings(env = process.env) {
+  return {
+    boardRefreshMin: Number(env.LIVE_BOARD_REFRESH_MINUTES || 30),
+    rollingRefreshMin: Number(env.LIVE_ROLLING_REFRESH_MINUTES || 120),
+    maxAircraftLookups: Number(env.LIVE_MAX_AIRCRAFT_LOOKUPS || 10),
+    emailMode: env.ALERT_EMAIL_MODE === 'send' ? 'send' : 'shadow',
+    emailTo: (env.ALERT_EMAIL_TO || '').split(',').map(s => s.trim()).filter(Boolean),
+    emailWebhook: env.ALERT_EMAIL_WEBHOOK_URL || '',
+    advisorUrl: env.ADVISOR_PUBLIC_URL || '',
+    watchlistFile: env.LIVE_WATCHLIST || '',
+  };
+}
+
+/** Watched flights: the private booking index plus an optional schedule-only watchlist file. */
+export async function loadWatchlist({ readTrips, watchlistFile }) {
+  const trips = [];
+  if (readTrips) trips.push(...readTrips());
+  if (watchlistFile && existsSync(resolve(watchlistFile))) {
+    const w = JSON.parse(readFileSync(resolve(watchlistFile), 'utf8'));
+    for (const t of w.trips ?? []) trips.push({ id: t.id, flights: t.flights });
+  }
+  const out = [];
+  for (const t of trips) (t.flights ?? []).forEach((f, i) => out.push({ trip: t, flightIndex: i, f }));
+  return out;
+}
+
+const halfOf = minutes => (minutes < 720 ? 0 : 1);
+
+/** Has the board half been pulled late enough to know what happened up to min(end, T)? */
+export function halfCovered(pull, date, half, tz, T) {
+  const start = zonedToUtc(date, HALVES[half][2], tz), end = start + 12 * HOUR;
+  if (start > T) return true;
+  return Boolean(pull) && pull.pulledAt >= Math.min(end, T) - 60 * MIN;
+}
+
+export function createFeed({ adb, store, env = process.env, fetch = globalThis.fetch, readTrips = null, now = () => Date.now(), log = () => {} }) {
+  const cfg = settings(env);
+  const state = { units: 0, errors: [] };
+
+  async function airport(iata) {
+    const p = `cache/airports/${iata}.json`;
+    let a = await readJson(store, p);
+    if (!a) {
+      const r = await adb.airport(iata);
+      if (!r) throw Error(`Unknown airport ${iata}`);
+      a = { iata, icao: r.icao ?? null, tz: r.timeZone, country: r.countryCode ?? 'US', loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
+      await writeJson(store, p, a);
+    }
+    return a;
+  }
+
+  const boardPath = (date, iata, half) => `boards/${date}/${iata}-${half}.json`;
+
+  async function pullBoard(iata, date, half, known, force = false) {
+    const p = boardPath(date, iata, half);
+    const old = await readJson(store, p);
+    const T = now();
+    if (old && !force && T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
+    const [from, to] = HALVES[half];
+    const r = await adb.board(iata, `${date}T${from}`, `${date}T${to}`);
+    const legs = legsFromBoard(r ?? {}, { airport: iata, seenAt: T, known });
+    const merged = mergeLegs(old?.legs ?? [], legs);
+    const rec = { airport: iata, date, half, pulledAt: T, pulls: (old?.pulls ?? 0) + 1, legs: merged };
+    await writeJson(store, p, rec);
+    return rec;
+  }
+
+  /** Every leg seen at any airport on the given local dates (the outcome log). */
+  async function readLog(dates) {
+    const files = [];
+    for (const d of dates) files.push(...(await store.list(`boards/${d}/`)));
+    const all = [];
+    for (const f of files) { const r = await readJson(store, f); if (r) all.push(...r.legs); }
+    return mergeLegs(all);
+  }
+
+  async function pullsIndex(dates) {
+    const idx = new Map();
+    for (const d of dates) for (const f of await store.list(`boards/${d}/`)) {
+      const r = await readJson(store, f);
+      if (r) idx.set(`${r.airport}|${r.date}|${r.half}`, { pulledAt: r.pulledAt });
+    }
+    return idx;
+  }
+
+  async function runCycle() {
+    const T = now();
+    const today = new Date(T).toISOString().slice(0, 10);
+    const watch = await loadWatchlist({ readTrips, watchlistFile: cfg.watchlistFile });
+    const known = {};
+    const report = { at: T, watched: 0, scored: 0, frozen: 0, alerts: 0, graded: 0, errors: [] };
+    // 1. which flights matter now
+    const active = [];
+    for (const w of watch) {
+      try {
+        const o = await airport(w.f.origin); known[o.iata] = o;
+        const d = await airport(w.f.dest); known[d.iata] = d;
+        const dep = bookingDeparture(w.f, o.tz);
+        const hoursLeft = (dep - T) / HOUR;
+        if (hoursLeft > LOOKAHEAD_H || hoursLeft < -KEEP_AFTER_H) continue;
+        active.push({ ...w, dep, hoursLeft, o, d });
+      } catch (e) { report.errors.push(`${w.f.carrier}${w.f.flightNumber}: ${e.message}`); }
+    }
+    report.watched = active.length;
+    if (!active.length) { await writeJson(store, 'status/last-cycle.json', report); await gradeAll(T, report); return report; }
+
+    // 2. free sources: FAA advisories, NWS points, weather
+    const pageCache = await readJson(store, 'cache/faa-pages.json', {});
+    let faa = null;
+    try {
+      faa = await fetchAdvisories(T, { fetch, cache: { get: async k => pageCache[k]?.lines ?? null, set: async (k, lines) => { pageCache[k] = { lines, t: T }; } } });
+      for (const k of Object.keys(pageCache)) if (T - (pageCache[k].t ?? 0) > 3 * DAY) delete pageCache[k];
+      await writeJson(store, 'cache/faa-pages.json', pageCache);
+    } catch (e) { report.errors.push('FAA advisories: ' + e.message); }
+    const airports = new Set(active.flatMap(a => [a.o.iata, a.d.iata]));
+    const nws = {};
+    for (const iata of airports) {
+      const p = `cache/nws/${iata}.json`;
+      let pt = await readJson(store, p);
+      if (!pt || T - pt.fetchedAt > HOUR) {
+        const loc = known[iata]?.loc;
+        if (loc) { const f = await fetchPoint(loc, T, { fetch }); if (f) { pt = f; await writeJson(store, p, pt); } }
+      }
+      nws[iata] = pt;
+    }
+    const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
+
+    // 3. per flight
+    const bundle = loadModel();
+    const alerts = await readJson(store, 'alerts/current.json', {});
+    for (const a of active) {
+      try {
+        const frozenRows = await readJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, { horizons: [] });
+        const due = a.hoursLeft > 0 ? dueHorizon(a.hoursLeft, frozenRows.horizons) : null;
+        const prevAlert = alerts[`${a.trip.id}:${a.flightIndex}`];
+        const rollingDue = a.hoursLeft > 0 && a.hoursLeft <= 12 && (!prevAlert || T - prevAlert.scoredAt >= cfg.rollingRefreshMin * MIN);
+        const firstSight = !prevAlert && a.hoursLeft > 0;
+        if (!due && !rollingDue && !firstSight) continue;
+        // boards: the halves of the flight's date at both ends that have started (or hold the departure)
+        const oDate = a.f.date, depMin = localMinutes(a.dep, a.o.tz);
+        const wanted = [[a.o.iata, oDate, halfOf(depMin)], [a.d.iata, localDate(a.dep, a.d.tz), halfOf(localMinutes(a.dep, a.d.tz))]];
+        for (const [iata, date, h] of wanted) for (const half of [0, 1]) {
+          const tz = known[iata].tz;
+          const start = zonedToUtc(date, HALVES[half][2], tz);
+          if (half === h || start <= T) await pullBoard(iata, date, half, known);
+        }
+        const dates = [addDays(oDate, -2), addDays(oDate, -1), oDate, addDays(oDate, 1)];
+        const network = await readLog(dates);
+        const target = network.find(l => l.origin === a.f.origin && l.dest === a.f.dest && localDate(l.schedDep, a.o.tz) === oDate &&
+          (l.flight === `${a.f.carrier}${Number(a.f.flightNumber)}` || `${l.marketing}${l.digits}` === `${a.f.carrier}${Number(a.f.flightNumber)}`));
+        let leg = target;
+        if (!leg) {
+          const r = await adb.flight(`${a.f.carrier}${a.f.flightNumber}`, a.f.date);
+          const list = Array.isArray(r) ? r : r ? [r] : [];
+          leg = list.map(x => legFromAdb(x, { seenAt: T, known })).find(l => l && l.origin === a.f.origin && l.dest === a.f.dest);
+        }
+        if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
+        // plane: today's legs (2 and 6 h), last night, and its facts
+        let planeLegs = null, planeLegsYesterday = null, aircraft = null;
+        if (leg.reg && a.hoursLeft <= 8) {
+          planeLegs = await cachedReg(leg.reg, oDate, T, known, 30);
+          planeLegsYesterday = await cachedReg(leg.reg, addDays(oDate, -1), T, known, 24 * 60);
+          aircraft = await aircraftInfo(leg.reg);
+        }
+        const history = await cachedHistory(leg, a.f, oDate, known);
+        const aircraftByReg = {};
+        let lookups = 0;
+        for (const r of [...new Set((history ?? []).map(l => l.reg).filter(Boolean))]) {
+          const c = await readJson(store, `cache/aircraft/${r}.json`);
+          if (c) aircraftByReg[r] = c.data;
+          else if (lookups < cfg.maxAircraftLookups) { lookups++; aircraftByReg[r] = await aircraftInfo(r); }
+        }
+        const pulls = await pullsIndex([...dates, ...Array.from({ length: 30 }, (_, k) => addDays(oDate, -3 - k))]);
+        const covered = (apt, date) => {
+          const tz = known[apt]?.tz; if (!tz) return false;
+          return [0, 1].every(h => halfCovered(pulls.get(`${apt}|${date}|${h}`), date, h, tz, T));
+        };
+        const logDates = Array.from({ length: 62 }, (_, k) => addDays(oDate, -k));
+        const outcomeLog = await readLog(logDates);
+        const { input, missing } = buildInput({ T, target: leg, network, log: outcomeLog, covered, planeLegs, planeLegsYesterday,
+          aircraft, history, aircraftByReg, weather, faa, nws });
+        const s = score(bundle, input, a.hoursLeft);
+        report.scored++;
+        if (due) {
+          const fs = score(bundle, input, a.hoursLeft, due);
+          await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due, scoredAt: T,
+            departure: leg.schedDep, hoursLeft: a.hoursLeft, modelVersion: fs.modelVersion, score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
+            coverage: fs.coverage, missing, input });
+          frozenRows.horizons.push(due);
+          await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
+          report.frozen++;
+        }
+        const missed = missedHorizons(a.hoursLeft, frozenRows.horizons);
+        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: T, frozen: frozenRows.horizons });
+        alert.missedHorizons = missed;
+        const key = `${a.trip.id}:${a.flightIndex}`;
+        const prev = alerts[key];
+        const sends = deliveries(prev, alert, { mode: cfg.emailMode, now: T });
+        alert.emailedAt = prev?.emailedAt ?? null;
+        for (const d of sends.filter(x => x.channel === 'email')) {
+          const mail = emailText(alert, { advisorUrl: cfg.advisorUrl });
+          const sent = d.send && cfg.emailWebhook && cfg.emailTo.length ? await sendEmail(cfg, mail) : false;
+          await appendJsonl(store, `outbox/${today}.jsonl`, [{ at: T, alertId: alert.id, sent, ...mail }]);
+          alert.emailedAt = T;
+        }
+        if (!prev || prev.level !== alert.level) await appendJsonl(store, `alerts/log/${today}.jsonl`, [{ at: T, id: alert.id, from: prev?.level ?? null, to: alert.level, dot: s.dot, material: s.material, cancel: s.cancel, horizon: s.horizonHours }]);
+        alerts[key] = alert;
+        if (LEVELS[alert.level] >= LEVELS.watch) report.alerts++;
+      } catch (e) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: ${e.message}`); }
+    }
+    // drop alerts for flights long gone
+    for (const [k, v] of Object.entries(alerts)) if (T - v.schedDep > KEEP_AFTER_H * HOUR) delete alerts[k];
+    await writeJson(store, 'alerts/current.json', alerts);
+    // 4. final board pulls for grading: halves that ended 3+ hours ago at airports with frozen scores
+    await finalPulls(T, known, report);
+    await gradeAll(T, report);
+    await writeJson(store, 'status/last-cycle.json', report);
+    log(`cycle: ${report.watched} watched, ${report.scored} scored, ${report.frozen} frozen, ${report.alerts} alerts, ${report.graded} graded, ${report.errors.length} errors`);
+    return report;
+  }
+
+  async function cachedReg(reg, date, T, known, maxAgeMin) {
+    const p = `planes/${date}/${reg}.json`;
+    const old = await readJson(store, p);
+    if (old && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
+    const r = await adb.flightsByReg(reg, date);
+    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: T, known })).filter(Boolean);
+    await writeJson(store, p, { pulledAt: T, legs });
+    return legs;
+  }
+  async function aircraftInfo(reg) {
+    const p = `cache/aircraft/${reg}.json`;
+    const c = await readJson(store, p);
+    if (c) return c.data;
+    const r = await adb.aircraft(reg);
+    const data = r ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
+      manufacturer: r.manufacturer ?? null, typeName: r.typeName ?? null, model: r.model ?? r.modelCode ?? null,
+      firstFlightDate: r.firstFlightDate ?? null, deliveryDate: r.deliveryDate ?? null } : null;
+    await writeJson(store, p, { at: now(), data });
+    return data;
+  }
+  async function cachedHistory(leg, f, date, known) {
+    const p = `history/${leg.flight}-${date}.json`;
+    const old = await readJson(store, p);
+    if (old) return old.legs;
+    const r = await adb.flightHistory(`${f.carrier}${f.flightNumber}`, addDays(date, -29), addDays(date, -1));
+    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: now(), known })).filter(Boolean)
+      .filter(l => l.origin === leg.origin);
+    await writeJson(store, p, { pulledAt: now(), legs });
+    return legs;
+  }
+
+  async function finalPulls(T, known, report) {
+    const pending = await readJson(store, 'grading/pending.json', {});
+    for (const [k, v] of Object.entries(pending)) {
+      if (T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
+      try {
+        const tz = known[v.dest]?.tz ?? (await airport(v.dest)).tz;
+        const date = localDate(v.schedArr, tz), half = halfOf(localMinutes(v.schedArr, tz));
+        await pullBoard(v.dest, date, half, known, true);
+        v.finalPulled = T;
+      } catch (e) { report.errors.push(`final pull ${k}: ${e.message}`); }
+    }
+    await writeJson(store, 'grading/pending.json', pending);
+  }
+
+  /** Grades frozen scores whose flights now have an outcome in the log. */
+  async function gradeAll(T, report) {
+    const graded = await readJson(store, 'grading/done.json', {});
+    const pending = await readJson(store, 'grading/pending.json', {});
+    const files = (await store.list('scores/')).filter(f => f.endsWith('.jsonl'));
+    const rows = [];
+    for (const f of files) rows.push(...(await readJsonl(store, f)));
+    const open = rows.filter(r => !graded[r.hash]);
+    if (!open.length) return;
+    const dates = [...new Set(open.map(r => new Date(r.departure).toISOString().slice(0, 10)))].flatMap(d => [addDays(d, -1), d, addDays(d, 1)]);
+    const logLegs = await readLog([...new Set(dates)]);
+    const byKey = new Map(logLegs.map(l => [l.key, l]));
+    const newGrades = [];
+    for (const r of open) {
+      const leg = byKey.get(r.flightKey);
+      const o = leg ? outcomeOf(leg) : null;
+      if (!o) {
+        if (leg && !pending[r.flightKey]) pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
+        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; }
+        continue;
+      }
+      graded[r.hash] = 'graded'; delete pending[r.flightKey];
+      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
+    }
+    if (newGrades.length) {
+      await appendJsonl(store, `grades/${new Date(T).toISOString().slice(0, 10)}.jsonl`, newGrades);
+      report.graded += newGrades.length;
+      const all = [];
+      for (const f of (await store.list('grades/')).filter(x => x.endsWith('.jsonl'))) all.push(...(await readJsonl(store, f)));
+      await writeJson(store, 'grades/summary.json', gradeRows(all));
+    }
+    await writeJson(store, 'grading/done.json', graded);
+    await writeJson(store, 'grading/pending.json', pending);
+  }
+
+  return { runCycle, gradeAll: () => gradeAll(now(), { graded: 0, errors: [] }), state };
+}
+
+/** Sends one advisor email through a webhook (for example a Zapier, Make or mail-service hook) the team sets up. */
+async function sendEmail(cfg, mail) {
+  try {
+    const r = await fetch(cfg.emailWebhook, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ to: cfg.emailTo, subject: mail.subject, text: mail.text }) });
+    return r.ok;
+  } catch { return false; }
+}

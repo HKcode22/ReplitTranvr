@@ -1,0 +1,73 @@
+# Live flight feed and advisor alerts (TravelPlex shadow pilot)
+
+Written 2026-12-21. Owner request: Karim (Travnr), Dec 20, 2026: build the live feed for model v2 and design how TravelPlex advisors get alerts. New files only; nothing existing was changed.
+
+## What it does
+
+Every 15 minutes `scripts/live-feed.mjs --loop`:
+
+1. Reads the watched flights: the private booking index (`pilot-private/booking-index.json`, filled by the existing booking import) plus an optional schedule-only file named by `LIVE_WATCHLIST` (format: `examples/live-watchlist-synthetic.json`). Only flights leaving in the next 26 hours are worked on.
+2. Pulls AeroDataBox airport boards (departures and arrivals, both ends of every leg) for the watched flight's origin and destination, the plane's legs today and last night, the flight number's last 29 days, and the plane's facts. Every board is merged into the **daily outcome log** (`boards/<date>/<airport>-<half>.json`), which keeps actual departure, arrival, cancellation and diversion for each leg.
+3. Reads the free sources the training data used: FAA ATCSCC advisories (fly.faa.gov), SPC outlooks and NWS warnings (Iowa State IEM), and METAR and TAF (aviationweather.gov).
+4. Builds the v2 input as of that moment (`server/live/inputs.mjs`; each rule names the training code it mirrors) and scores it with `models/combined/v2`.
+5. **Freezes** the 24, 6 and 2 hour scores when each is due (a 45 minute window before each mark). Frozen scores are append-only and hash-chained (`scores/*.jsonl`); `--status` checks the chain.
+6. Updates the advisor alert for each watched flight (`alerts/current.json`) and records level changes.
+7. After a flight lands, pulls the destination board once more and **grades** the frozen scores (`grades/summary.json`: hit rate at 0.6, Brier skill, AUC, top-10% hit rate once there are 30 or more flights).
+
+Nothing is sent to a traveler, and nothing books, holds or changes a ticket.
+
+## What an advisor sees (`node server/advisor-server.mjs`)
+
+A private page, one card per watched flight, riskiest first:
+
+| Level | When | What the card asks of the advisor |
+|---|---|---|
+| Act now | cancelled or 60+ min late at 50% or more, or cancelled at 25% or more, or 15+ min late at 80% or more | Check the airline status and any waiver now, run the rules check, decide with the client policy whether to rebook early, hold a backup or wait |
+| Watch | 15+ min late at 60% or more, or 60+ min at 30% or more, or cancelled at 12% or more | Keep an eye on it; it is scored again before departure |
+| Normal | below those | Nothing |
+| Not scored | route, airport or airline too rare in training (the model abstains) | Check by hand |
+
+Each card shows the three chances in plain words, up to four reasons taken from the inputs (for example "The plane's previous flight is running about 40 minutes late", "FAA delay program at STL, average delay 55 minutes", "NWS winter weather warning near STL"), which scores were saved before departure, and a note when live inputs were missing.
+
+The cut-offs are starting points, not validated alert thresholds (PILOT_CONTRACT.md). One reference point: in the sealed April and June 2026 check, flights v2 scored 0.6 or higher for "15+ minutes late, cancelled or diverted" were disrupted about 84% of the time at 2 h, 70% at 6 h and 65% at 24 h. The cancelled and 60+ minute cut-offs should be reset after the first two weeks of graded shadow scores.
+
+**Hand-off to the rules engine.** "Open rules check" on an Act or Watch card opens a form with the disruption already filled in (`predicted_disruption`, the flight on the trip, and a suggested cause: weather when the weather inputs point to it, air traffic control for an FAA program, otherwise unknown). The advisor adds the ticket facts and two or three options from the GDS; the page calls `rulesCheck` from `server/booking/rules-engine.mjs` as it stands and shows the answer through the same `publicResult` wrapper the booking review uses. It works for trips in the private booking index.
+
+**How advisors are told.**
+
+- Screen: always. The page refreshes every minute.
+- Email: one message when a flight first reaches Act now (and again only if it is still Act now 6 hours later). Off by default (`ALERT_EMAIL_MODE=shadow` writes each email to `outbox/` without sending). Setting `ALERT_EMAIL_MODE=send` posts `{to, subject, text}` to `ALERT_EMAIL_WEBHOOK_URL` for the addresses in `ALERT_EMAIL_TO`, so the team can use any mail hook (Zapier, Make or a mail service). The email holds the flight, times, chances, reasons and steps; no traveler details.
+- Text messages: designed, not built. They need a paid SMS account and TravelPlex's say on who gets texts; email plus the screen covers the 4 to 5 traveler pilot.
+
+## What is still unknown live (and why scores say so)
+
+Each score carries `coverage` (share of the model's inputs that were known) and `missingInputs`. These v2 inputs stay unknown in this build, so live scores are expected to be weaker than the history test until the log fills in:
+
+- Airline-wide records (`z_car_*`) and the plane's 30-day record (`z_tail*`, `z_type60_*`): they need a national feed, which a 4 to 5 traveler pilot does not pull.
+- Airport records from yesterday, schedule padding, taxi-out and "busier than usual": filled in from the outcome log once it covers those airports (yesterday's full day, then 2 to 8 weeks).
+- Plane model code (`z_model`): the training list of the top 80 models is not in the repo; seats, age, engines and maker come from AeroDataBox.
+- Regional flights: AeroDataBox lists the marketing number; the operator comes from the call sign when AeroDataBox has one (for example JIA to OH), otherwise the flight is scored under the marketing airline.
+- Departure "gate-out" is AeroDataBox's revised time once the flight has left (take-off time when that is all there is), while BTS uses the gate. Small differences are expected.
+
+## AeroDataBox units
+
+A watched flight uses about 60 to 100 units on its travel day the first time (boards at both ends, the plane, the flight number's history, plane facts), less once airports and planes are cached. `AERODATABOX_DAILY_UNIT_CAP` (default 1,200 a day, about 36,000 a month) stops calls for the rest of the UTC day once reached; scores then use what is already logged. The Ultra plan (50,000 units a month on the api.market listing, Dec 2026) covers the pilot; Pro2 (15,000) covers about 5 watched flights a day.
+
+## Replit setup (Karim)
+
+1. In Replit, open the Travnr pilot Repl and pull the `pilot` branch.
+2. Tools, then Secrets. Add:
+   - `AERODATABOX_API_KEY`: the key from api.market (or set `AERODATABOX_PROVIDER=rapidapi` if the key is from RapidAPI). Never paste it in chat, code or Git.
+   - `ADVISOR_TOKEN`: any 24+ character password for the advisor page (user name `advisor`).
+3. Try it with no key first: Shell, `node scripts/live-feed.mjs --dry-run` (made-up flights, no calls).
+4. Then one real cycle: `node scripts/live-feed.mjs`, then `node scripts/live-feed.mjs --status` to see units spent.
+5. Keep it running: Deployments, Reserved VM (Scheduled jobs and Autoscale lose files between runs). Run command:
+   `node scripts/live-feed.mjs --loop & ADVISOR_HOST=0.0.0.0 node server/advisor-server.mjs`
+   Turn on Object Storage for the Repl and add `LIVE_STORE=replit` so the outcome log survives restarts; add `npm install --no-save @replit/object-storage` as the build command.
+6. Open the deployment URL, sign in as `advisor` with `ADVISOR_TOKEN`.
+
+Optional settings: `LIVE_WATCHLIST` (schedule-only watch file), `LIVE_CYCLE_MINUTES` (15), `LIVE_BOARD_REFRESH_MINUTES` (30), `LIVE_ROLLING_REFRESH_MINUTES` (120), `LIVE_DATA_DIR` (pilot-private/live), `ALERT_EMAIL_MODE`, `ALERT_EMAIL_TO`, `ALERT_EMAIL_WEBHOOK_URL`, `ADVISOR_PUBLIC_URL`.
+
+## Files
+
+`server/live/` (feed, sources, inputs, scoring, alerts, grading, advisor page), `server/advisor-server.mjs`, `scripts/live-feed.mjs`, `tests/live-feed.test.mjs`, `examples/live-watchlist-synthetic.json`. Data stays in `pilot-private/live` (git-ignored) or Replit Object Storage: public flight facts and scores only, no traveler names, PNRs, ticket numbers or contact details.
