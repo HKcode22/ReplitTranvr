@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {summarizeRetentionReceipts,latestRetentionRunMetadata} from "../scripts/uv022-retention-receipt-audit.mjs";
+import {summarizeRetentionReceipts,latestRetentionRunMetadata,summarizeRelayPrimaryRetention} from "../scripts/uv022-retention-receipt-audit.mjs";
 const pin="7c17d960b1188ae5ef48dc0cb3021007d9402016";
 const primary=(p={})=>({status:"PRIMARY_FIDS_ELIGIBLE_AT_READBACK_CLEARED",providerCalls:0,phase6PaidGo:false,
  backupOrPitrVerified:false,reviewedMainSha:pin,
@@ -103,4 +103,40 @@ test("zero initial private due may have no write; initial due without receipts m
  const disputed=summarize(log(primary({receipts:[]})));
  assert.equal(disputed.primary.verifiedReadback,false);
  assert.equal(disputed.primary.originalsClearedInRun,null);
+});
+
+test("I436/T433: real rolling-root ACK must link the exact existing-main primary SQL readback, not grant GO",()=>{
+ const r={id:50760323553,path:".github/workflows/external-clock.yml",status:"completed",
+  conclusion:"success",head_sha:"540fddfdee5615ea0348da5a4aa893482bfbd08e",
+  created_at:"2026-12-21T08:28:19Z"};
+ const child={id:50760357044,path:".github/workflows/phase5-primary-fids-expiry-no-provider.yml",
+  status:"completed",conclusion:"success",head_sha:pin,created_at:"2026-12-21T08:28:32Z"};
+ const line={status:"INDEPENDENT_WAKE_COMPLETE_NOT_COLLECTION_PROOF",
+  relayRunId:r.id,targetSha:pin,providerCalls:0,databaseWrites:0,paidAuthorityGranted:false,
+  lanes:[{lane:"PRIMARY_RETENTION",status:"ACK_NOT_COLLECTION_PROOF",runId:child.id}]};
+ const first=primary({before:{liveOriginals:0,eligibleOriginals:0,hardDueOriginals:0},
+  after:{liveOriginals:0,eligibleOriginals:0,hardDueOriginals:0,
+   deletionStopUnresolved:false,observedAtUtc:"2026-12-21T08:29:20.131Z"},
+  receipts:[],deadlineEvidenceHold:false});
+ const args={relayRun:r,childRun:child,relayLog:log(line),primaryLog:log(first)};
+ const got=summarizeRelayPrimaryRetention(args);
+ assert.equal(got.status,"UV022_RELAY_TO_PRIMARY_SQL_READBACK_VERIFIED_NOT_CADENCE_GO");
+ assert.equal(got.relayRunId,r.id);assert.equal(got.childRunId,child.id);
+ assert.equal(got.liveOriginals,0);assert.equal(got.originalsClearedInRun,0);
+ assert.equal(got.childReadbackVerified,true);assert.equal(got.automaticRetentionCadenceProven,false);
+ assert.equal(got.deadlineComplianceProven,false);assert.equal(got.paidGo,false);
+ for(const change of [
+  {relayRun:{...r,head_sha:"a".repeat(40)}},
+  {childRun:{...child,head_sha:"a".repeat(40)}},
+  {childRun:{...child,created_at:"2026-12-20T08:28:32Z"}},
+  {relayLog:log({...line,lanes:[{...line.lanes[0],runId:123}]})},
+  {relayLog:log({...line,providerCalls:1})},
+  {relayLog:log({...line,lanes:[]})},
+  {relayRun:{...r,conclusion:"failure"}}
+ ])assert.equal(summarizeRelayPrimaryRetention({...args,...change}).childReadbackVerified,false);
+ const ackOnly=summarizeRelayPrimaryRetention({...args,primaryLog:""});
+ assert.equal(ackOnly.status,"UV022_RELAY_DISPATCH_LINKED_SQL_READBACK_UNVERIFIED_NO_GO");
+ assert.equal(ackOnly.childReadbackVerified,false);
+ assert.equal(ackOnly.automaticRetentionCadenceProven,false);
+ assert(!JSON.stringify(ackOnly).includes("postgresql"));
 });
