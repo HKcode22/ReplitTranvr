@@ -20,6 +20,13 @@ test("F026/F033: current calendar loads exactly 31 existing independently pinned
  assert.deepEqual(loadUv022EnrollmentCalendar(env,read).dayPlans,plans);
  assert.deepEqual(loadUv022EnrollmentCalendar(env,plans).dayPlans,plans,
   "reviewed owner can supply original pinned bytes without checking out old main");
+ const snapshot=loadUv022EnrollmentCalendar(env,plans);
+ assert.notEqual(snapshot.dayPlans[0],plans[0],
+  "runtime cannot retain mutable caller-owned bytes after SHA validation");
+ const prior=Buffer.from(snapshot.dayPlans[0]);
+ const initial=plans[0][0];plans[0][0]=initial^1;
+ assert.deepEqual(snapshot.dayPlans[0],prior);
+ plans[0][0]=initial;
  assert.throws(()=>loadUv022EnrollmentCalendar(env,plans.slice(0,30)),/CALENDAR_SOURCE/);
  assert.throws(()=>loadUv022EnrollmentCalendar(env,plans.map((x,i)=>i===20?
   Buffer.from("mutated original"):x)),/CALENDAR_DAY_PIN/);
