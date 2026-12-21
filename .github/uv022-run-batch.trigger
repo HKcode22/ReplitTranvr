@@ -1,1 +1,1 @@
-S046 T428 final negative branch/main workflow exact static reader selection fixed regex and JS literal newline, governance original restored, standalone prospective owner addendum, native existing restricted retention reader; parent SHA 21a4c8c4d2c31ac4ddcee6f64cf557058150c0b7
+S047/I432/T429 branch only remove two duplicate failing role-plan preflight jobs, no new owner secrets, actual primary status native reader + independently protected signed SOURCE intact. Commit 750ee9ba4d37702e57461526b7e41d963c90da37
