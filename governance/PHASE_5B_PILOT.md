@@ -45,3 +45,8 @@ One-team work belongs on `pilot`, without force-push or inadvertent edits to `ma
 - [Timestamped progress checkpoints](../checkpoints/README.md) and [actual training evidence](ML_CI_EVIDENCE.md) separate tests, source extraction, model fits, grades and operational commissioning.
 
 **Phase 5B pilot completion is progressive:** a readably documented existing feature inventory and original source cohort, reproducible matched training/validation experiment, source-missingness-aware challenger and tested synthetic advisor flow. Future independent prospective validation and real partner/provider rights remain separate empirical work rather than unnecessary engineering preconditions for legitimate offline experiments.
+
+
+## Actual complete 163-column model inventory verified
+
+[Permanent beginner-readable list of every actual saved v2/v3 feature name](../docs/PILOT_ALL_163_SAVED_FEATURES.md), source CI [#50761198156](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761198156) **PASSED** at `44249f593fd27d68ac9e9cad5269354eb3aacd78` (3/3). Three targets × 3 horizons × 2 versions = 18 original metadata heads; v2 144/148/118 and v3 159/163/118 columns at T2/T6/T24; 163 unique across the bundles. This is transparency and source-data work, **not** a new release gate, retrained dataset or new accuracy claim.

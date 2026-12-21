@@ -1,6 +1,8 @@
 # What Travnr scores, what the features mean, and what the team actually built
 **Beginner-accessible joint-team engineering report · December 21, 2026.** This is a readable audit of existing code and December 20–21 commits, **not** a claim that any 2026 training data were recovered or that the model is production-ready. Scope is `pilot` only; see [pilot Phase 5B simplification](../governance/PHASE_5B_PILOT.md) and [scientific standard](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md).
 
+**NEW PERMANENT ORIGINAL FEATURE DICTIONARY:** [Read all 163 exact saved model feature names with plain-English categories](PILOT_ALL_163_SAVED_FEATURES.md); [download full by-head atlas](https://github.com/HKcode22/ReplitTranvr/actions/runs/50761198156/artifacts/17420072389) generated from authentic 18 original metadata files, 3/3 CI tests green. This is distinct from the newer 26 FAA/TAF research proxy features.
+
 ## First: what is a "scoring check"? Is this last summer's hand-written formula?
 
 There are **four different things** that should not be confused:
