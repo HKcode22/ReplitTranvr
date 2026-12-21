@@ -278,6 +278,29 @@ export function renderMarkdown(result){
 const tsv=(rows,fields)=>[fields.join("\t"),...rows.map(row=>fields.map(f=>{
  const v=row[f];return v===null||v===undefined?"":String(v).replace(/[\t\r\n]/g," ");
 }).join("\t"))].join("\n")+"\n";
+/** Persist redacted progress *during* pagination and job sampling so an
+ * interrupted Replit Shell has a durable partial result, never a fake PASS.
+ * The actual complete reports are atomically published only at the end. */
+export function persistUv022AuditProgress(output,state){
+ if(!state||!["FETCHING_METADATA","PROBING_JOBS","DONE"].includes(state.phase)||
+  !boundedInt(state.pagesFetched,0,MAX_PAGES)||!boundedInt(state.rowsSeen,0,MAX_PAGES*PAGE_SIZE)||
+  !boundedInt(state.jobProbesCompleted,0,MAX_JOB_PROBES+MAX_LOG_PROBES))fail();
+ const dest=resolve(output);if(dest==="/")fail();
+ try{
+  const stat=lstatSync(dest);
+  if(!stat.isDirectory()||stat.isSymbolicLink())fail();
+ }catch(e){if(e?.code!=="ENOENT")fail();mkdirSync(dest,{recursive:true,mode:0o700})}
+ const file=join(dest,"PROGRESS.json");
+ const tmp=file+".tmp-"+process.pid;
+ const payload=JSON.stringify({
+  status:"UV022_REPLIT_READONLY_AUDIT_PROGRESS_NOT_SCIENTIFIC_GO",
+  phase:state.phase,pagesFetched:state.pagesFetched,rowsSeen:state.rowsSeen,
+  jobProbesCompleted:state.jobProbesCompleted,
+  completedReports:state.phase==="DONE",providerCalls:0,databaseWrites:0,
+  paidGo:false
+ },null,2)+"\n";
+ writeFileSync(tmp,payload,{mode:0o600,flag:"wx"});renameSync(tmp,file);
+}
 function save(output,result){
  const dest=resolve(output);if(dest==="/")fail();
  try{const st=lstatSync(dest);if(!st.isDirectory()||st.isSymbolicLink())fail()}
@@ -301,12 +324,15 @@ async function main(){
  const days=Number(process.argv[3]),output=process.argv[4];
  const nowMs=Date.now(),cutoffMs=nowMs-days*86400000;
  let raw=[],olderBoundaryReached=false,pages=0,maxPagesReached=false;
+ persistUv022AuditProgress(output,{phase:"FETCHING_METADATA",pagesFetched:0,rowsSeen:0,jobProbesCompleted:0});
  // GitHub latest-first. Fail closed on missing pages or malformed ordering.
  for(let p=1;p<=MAX_PAGES;p++){
   const v=api("repos/"+REPO+"/actions/runs?branch=main&per_page="+PAGE_SIZE+"&page="+p);
   if(!v||!Array.isArray(v.workflow_runs)||v.workflow_runs.length>PAGE_SIZE)fail();
   pages++;
   raw.push(...v.workflow_runs);
+  persistUv022AuditProgress(output,{phase:"FETCHING_METADATA",pagesFetched:pages,
+   rowsSeen:raw.length,jobProbesCompleted:0});
   if(v.workflow_runs.length<PAGE_SIZE){olderBoundaryReached=true;break}
   const last=v.workflow_runs.at(-1);
   if(utc(last?.created_at)===null)fail();
@@ -329,6 +355,8 @@ async function main(){
   probes.push({run:{id:item.run.id,sha:item.run.sha,kind:item.run.kind,workflow:item.run.workflow,
     status:item.run.status,conclusion:item.run.conclusion,url:item.run.url},
    jobEvidence:details,signals});
+  persistUv022AuditProgress(output,{phase:"PROBING_JOBS",pagesFetched:pages,
+   rowsSeen:raw.length,jobProbesCompleted:probes.length});
  }
  const complete=olderBoundaryReached&&!maxPagesReached&&census.invalidRecords===0&&
   plan.unsampledFailures===0&&jobErrors===0;
@@ -341,6 +369,8 @@ async function main(){
    failedJobProbesBudget:plan.failedJobProbesBudget,logsSampleCap:plan.logsSampleCap},
   jobErrors,logErrors,probes};
  const dest=save(output,result);
+ persistUv022AuditProgress(dest,{phase:"DONE",pagesFetched:pages,
+  rowsSeen:raw.length,jobProbesCompleted:probes.length});
  console.log(JSON.stringify({status:result.status,outputDirectory:dest,mainSha:MAIN,
   observedRuns:census.runCount,failedWorkflowRuns:census.runs.filter(x=>x.conclusion==="failure").length,
   probes:probes.length,queueAndLogSamplesNotScientificAcceptance:true,
