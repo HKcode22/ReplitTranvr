@@ -334,6 +334,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I155 | IN_PROGRESS | Actual six-hub original FAA 12-field signed/validity/operations-plan before-fit audit reached REAL source CI #50797367036 but FAILED on a missing Parquet original validity end converted to pandas NaTType; this is missing source evidence, NOT an illegal naive timestamp. Corrected epoch() to retain None and never invent validity. Added real-shaped regression for missing advisory end and a naive datetime refusal. Corrected exact-head source and six matched model CI pending; 25,225 original events +59,555 plans are already source-inventory VERIFIED in I154. | F003 F010 I154 T150 |
 
+| I156 | IN_PROGRESS | Implemented true six-US-hub same-flight original BTS/FAA/IEM METAR 9/21/27/39-column four-source factorial, 2 independent targets × T6/T2, 14 CPU model fits/16 matched contrasts, actual source SHA checks, SOURCE missingness, six origin plus three comparison month performance, paired-date 5/10/20% advisor cost. Real original data CI pending. No original receiver or live airline schedule cutoff proof or model promotion. | I152 I154 I155 T151 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -584,6 +586,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T149 | VERIFIED | Original peer FAA events/plans Parquet real SHA/source-type/UTC nominal signature and schema negative tests, no-future signature/UNKNOWN restriction refusal all PASS [#50796950689](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689). Original source 2025/26 airport dates confirmed, no actual saved historical receiver time. New actual same-flight source-first FAA models in I155/T150 still pending. | I154 F010 |
 
 | T150 | IN_PROGRESS | Fail-closed original FAA source clock regression improved: missing validity interval parsed as pandas NaT must yield None/UNKNOWN and never crash or imply no restrictions; aware UTC issue time accepted, naive clock rejected. Corrected 12-field same-flight FAA signed T6/T2 before-fit and 6-model real workflow pending original-source CI. | I155 F010 |
+
+| T151 | IN_PROGRESS | New source-free tests validate original source SHA agreement, no false receiver qualification, missing source NaN preservation, exact unique 9/21/27/39 features; full real original BTS+FAA+60 IEM airport-month job must pass before all 14 fits and 16 same-date customer-advisor review comparisons are established. | I156 F010 |
 
 ## Tier C
 

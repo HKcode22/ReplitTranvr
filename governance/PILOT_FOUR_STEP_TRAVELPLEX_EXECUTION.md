@@ -45,3 +45,8 @@ A model is not automatically useful because the training job took over an hour. 
 
 
 **Source audit milestone verified:** 163 actual original saved model feature metadata and source-group classifications [#50796551312 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312), aggregate artifact 17434284478. Actual original [FAA event/plan Parquet date/airport source census](../docs/PILOT_REAL_FAA_SOURCE_CENSUS.md) is implemented as an additional source-only gate before assuming all 20m BTS can be joined; new CI pending. The source metadata audit is narrow and does not verify prediction-time original receipts.
+
+
+## New real cross-source experiment — FAA + IEM weather on identical flights
+
+This is new production-isolated source-research engineering, not model advice. A full existing GitHub-hosted source workflow downloads the original 10-month BTS six-airport cohort, audits original FAA event and plan Parquet source, acquires 60 actual public IEM METAR airport-months, and refuses mismatched original flight SHA or future receiver timestamp claims BEFORE fitting. The Python four-group CatBoost comparison trains 2 static plus 12 FAA/METAR/joint models, comparing cancellation and material60 at T-6 and T-2 on identical flight identities. Nine, 21, 27, and 39 features are distinct per group, no fake 163-source parity. Model outputs include real fit seconds, raw and calibrated Brier/ROC AUC/AP, false reviews at fixed advisor capacities, actual feature importance, date-block uncertainty, individual Apr/May/Jun and each of six airports. Training CI is pending. Archived FAA signature and IEM time remain historical proxies, not original received airline data. No production/customer scoring or model promotion.

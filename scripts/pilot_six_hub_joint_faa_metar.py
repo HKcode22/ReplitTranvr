@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""A single true six-airport BTS cohort, original FAA and IEM METAR, four-way ablation.
+T2/T6 are historical pre-cutoff proxies; source RECEIPT at the original issue time is unverified.
+"""
+import argparse,hashlib,json,time
+from pathlib import Path
+import numpy as np,pandas as pd
+from catboost import CatBoostClassifier
+from pilot_six_hub_methistory import cohort,HORIZONS,COLUMNS as WX
+from pilot_six_hub_faa import FEATURES as FAA
+from compare_family_catboost import FIELDS,metrics,calibrate,paired_day_ci
+from review_budget import evaluate_review_budget
+HEADS=('cancellation','material_60')
+GROUPS=('STATIC','FAA','METAR','JOINT')
+def need(ok,message):
+ if not ok:raise ValueError('PILOT_ORIGINAL_JOINT_REFUSED: '+message)
+def sha(p):
+ h=hashlib.sha256()
+ with Path(p).open('rb') as f:
+  for v in iter(lambda:f.read(1024*1024),b''):h.update(v)
+ return h.hexdigest()
+def qualify(m,f,w):
+ need(m.get('status')=='SIX_HUB_ORIGINAL_BTS_SCHEDULE_OUTCOME_BLIND_RESEARCH_ONLY'
+  and m.get('noProtectedJulOct2026Dates') is True,'Exact unprotected original BTS role')
+ need(f.get('schema')=='travnr-pilot-six-hub-original-faa-pre-model-source-audit-v1'
+  and w.get('schema')=='travnr-pilot-six-hub-iem-metar-original-source-audit-v1',
+  'Pretrained original source audit missing')
+ need(f.get('sourceOriginalBtsSha256')==m['originalFlightCohortSha256']
+  and w.get('sourceShaOfJoinedOriginalBts')==m['originalFlightCohortSha256']
+  and w.get('codeSha')==m['codeSha'],'Original same-flight SHA mismatch')
+ need(f.get('sourceFeatureNames')==list(FAA) and w.get('sourceFeatures')==list(WX)
+  and len(FAA)==12 and len(WX)==18 and not set(FAA)&set(WX),
+  'Exact FAA and IEM numerical inputs unknown')
+ need(f.get('horizonsMinutes')==[360,120] and w.get('horizonsMinutes')==[360,120]
+  and w.get('originalObservedAirportMonths')==60
+  and f.get('sourceOriginalBtsEligibleFlights')==sum(m['parts'].values())
+  and w.get('knownBtsFlightPopulation')==sum(m['parts'].values()),
+  'Time horizons, 60 originals or complete flight count mismatch')
+ need(f.get('originalHistoricalReceiverTimestampVerified') is False
+  and w.get('realOriginalProviderObservedIssuedTimeReceiptVerified') is False
+  and f.get('customerReady') is False and w.get('customerReady') is False
+  and f.get('noIndividualFlightSourceVectorsUploaded') is True
+  and w.get('noOutputFlightIdentitiesOrRawWeatherRecords') is True,
+  'Cannot promote historical source signature to verified received live')
+ for h in ('360','120'):
+  for role,n in m['parts'].items():
+   need(sum(f['sourceSignedRecordCountBySplitAndHorizon'][h][role].values())==n
+    and sum(w['coverage'][h]['roles'][role].values())==n,
+    'Source horizon role population drift')
+ return m['originalFlightCohortSha256']
+def check_arrays(f,w,n):
+ need(set(f)=={'120','360'} and set(w)=={'120','360'},
+  'Independent T6 and T2 matrices required')
+ for h in ('360','120'):
+  need(f[h].shape==(n,12) and w[h].shape==(n,18)
+   and f[h].dtype.kind=='f' and w[h].dtype.kind=='f'
+   and not np.isinf(f[h]).any() and not np.isinf(w[h]).any(),
+   'Actual source row and numeric missingness failure')
+ return True
+def frame(base,f,w,group):
+ need(group in GROUPS and list(base.columns)==list(FIELDS)
+  and len(base)==len(f)==len(w),'Original cohort order or missing source')
+ parts=[base.reset_index(drop=True)]
+ if group in ('FAA','JOINT'):parts.append(pd.DataFrame(f,columns=FAA))
+ if group in ('METAR','JOINT'):parts.append(pd.DataFrame(w,columns=WX))
+ out=pd.concat(parts,axis=1)
+ need(len(out.columns)=={'STATIC':9,'FAA':21,'METAR':27,'JOINT':39}[group]
+  and len(out.columns)==len(set(out.columns)),'Duplicate or wrong feature columns')
+ return out
+def fit(x,m,y):
+ z=CatBoostClassifier(iterations=200,depth=5,learning_rate=.045,
+  l2_leaf_reg=8,thread_count=2,random_seed=20261221,
+  verbose=False,allow_writing_files=False)
+ began=time.perf_counter()
+ z.fit(x.loc[m['train']],y['train'],cat_features=list(FIELDS))
+ seconds=time.perf_counter()-began
+ pcal=z.predict_proba(x.loc[m['calibration']])[:,1]
+ raw=z.predict_proba(x.loc[m['comparison']])[:,1]
+ p,shift=calibrate(pcal,y['calibration'],raw)
+ importance=z.get_feature_importance()
+ top=[{'name':x.columns[int(i)],'relativeImportance':round(float(importance[i]),5)}
+  for i in np.argsort(-importance)[:10] if importance[i]>0]
+ return dict(inputFeatures=len(x.columns),actualCpuFitSeconds=round(seconds,4),
+  calibrated=metrics(y['comparison'],p),raw=metrics(y['comparison'],raw),
+  calibrationOnlyShift=shift,realFeatureImportance=top,customerReady=False),p
+def run(a):
+ need(not a.out.exists(),'Output already exists; never overwrite original experiment')
+ d,m=cohort(a.cohort)
+ fa=json.loads((a.faa/'faa-feature-audit.json').read_text())
+ wx=json.loads((a.metar/'source-feature-audit.json').read_text())
+ source=qualify(m,fa,wx)
+ fpath=a.faa/'faa-original-bts-source-private.npz'
+ wpath=a.metar/'source-weather-private.npz'
+ need(sha(fpath)==fa['sourcePrivateVectorSha256']
+  and sha(wpath)==wx['privateInRunnerWeatherVectorsSha256'],
+  'Original source private vector fingerprint drift')
+ with np.load(fpath,allow_pickle=False) as ff,np.load(wpath,allow_pickle=False) as ww:
+  f={h:ff[h] for h in ff.files};w={h:ww[h] for h in ww.files}
+ check_arrays(f,w,len(d))
+ base=d[list(FIELDS)]
+ r=dict(schema='travnr-pilot-original-six-hub-joint-faa-metar-v1',
+  status='ARCHIVED_ORIGINAL_SOURCES_ONLY_NOT_LIVE',
+  sourceOriginalFlightCohortSha256=source,
+  originalFaaSha256=fa['sourceOriginalFaaParquetSha256'],
+  originalIem60StationMonthSha256=[x['sourceSha256'] for x in wx['sourceRecords']],
+  actualSixHubFlightRows=len(d),sourceRoleCounts=m['parts'],
+  originalFaaRowCounts=fa['originalFaaRecords'],
+  modelFitCount=0,modelComparisons={},targets=list(HEADS),
+  historicalProxyHorizonMinutes=[360,120],
+  originalSourceReceiverReceiptVerified=False,
+  independentNewFutureHoldoutEvaluated=False,
+  actualAirlineScheduleVersionAvailableAtRealCutoffVerified=False,
+  customerReady=False,customerModelReleased=False,
+  originalSourceFlightRowsOrModelWeightsUploaded=False)
+ for name in HEADS:
+  masks={p:((d.split==p)&d[name].notna()).to_numpy()
+   for p in ('train','calibration','comparison')}
+  y={p:d.loc[mask,name].to_numpy(dtype=np.int8) for p,mask in masks.items()}
+  need(all(len(z)>100 and set(np.unique(z))=={0,1} for z in y.values()),
+   'Separate known and observed real outcomes required')
+  days=d.loc[masks['comparison'],'date'].to_numpy()
+  hubs=d.loc[masks['comparison'],'origin'].to_numpy()
+  ids=d.loc[masks['comparison'],'identity'].to_numpy()
+  order=np.lexsort((ids,days))
+  static,static_pred=fit(base,masks,y)
+  r['modelFitCount']+=1
+  r['modelComparisons'][name]={}
+  for h in ('360','120'):
+   measured={'STATIC':static};pred={'STATIC':static_pred}
+   for group in ('FAA','METAR','JOINT'):
+    model,p=fit(frame(base,f[h],w[h],group),masks,y)
+    measured[group]=model;pred[group]=p
+    r['modelFitCount']+=1
+   q=dict(knownRows={role:len(z) for role,z in y.items()},
+    events={role:int(z.sum()) for role,z in y.items()},
+    variants=measured,advisorDailyCapacities=evaluate_review_budget(
+     days[order],y['comparison'][order],{group:p[order] for group,p in pred.items()}),
+    pairedBrierNewMinusStatic={
+     group:paired_day_ci(days,y['comparison'],static_pred,pred[group])
+     for group in ('FAA','METAR','JOINT')},
+    pairedJointMinusMetar=paired_day_ci(days,y['comparison'],
+     pred['METAR'],pred['JOINT']),
+    sourceNullCells={
+     'FAA':{part:int(np.isnan(f[h][masks[part]]).sum()) for part in masks},
+     'METAR':{part:int(np.isnan(w[h][masks[part]]).sum()) for part in masks}},
+    byMonth={},byAirport={})
+   for month in ('2026-04','2026-05','2026-06'):
+    select=np.array([date.startswith(month) for date in days])
+    if select.sum()>100 and len(np.unique(y['comparison'][select]))==2:
+     q['byMonth'][month]={g:metrics(y['comparison'][select],p[select]) for g,p in pred.items()}
+   for apt in m['airports']:
+    select=hubs==apt
+    if select.sum()>100 and len(np.unique(y['comparison'][select]))==2:
+     q['byAirport'][apt]={g:metrics(y['comparison'][select],p[select]) for g,p in pred.items()}
+   r['modelComparisons'][name][h]=q
+   print('JOINT_ACTUAL_SOURCE_MODELS',json.dumps({
+    'target':name,'horizonMinutes':int(h),
+    'auc':{group:round(z['calibrated']['rocAuc'],5)
+     for group,z in measured.items()},
+    'brier':{group:round(z['calibrated']['brier'],6)
+     for group,z in measured.items()},'customerReady':False}),flush=True)
+ need(r['modelFitCount']==14,'Actual 2 static plus 12 source fits required')
+ a.out.mkdir()
+ (a.out/'report.json').write_text(json.dumps(r,indent=2,sort_keys=True,allow_nan=False)+'\n')
+ lines=['# Original FAA + IEM weather vs static on exactly same six-hub BTS flights','',
+ '**Retrospective only, not customer ready.** T6/T2 historical original source proxies are NOT proven real received timestamps or airline issued schedule.',
+ '','| Target | Horizon | Comparison flights | Static AUC | FAA AUC | IEM AUC | Joint AUC | Static Brier | FAA Brier | IEM Brier | Joint Brier |',
+ '|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
+ for head,hh in r['modelComparisons'].items():
+  for h,q in hh.items():
+   v=q['variants']
+   lines.append('| '+head+' | T−'+str(int(h)//60)+'h | '+
+    str(q['knownRows']['comparison'])+' | '+
+    ' | '.join(f"{v[g]['calibrated']['rocAuc']:.5f}" for g in GROUPS)+' | '+
+    ' | '.join(f"{v[g]['calibrated']['brier']:.6f}" for g in GROUPS)+' |')
+ lines+=['','Original Apr–Jun 2026 evaluation period was previously exposed. Original per-airport and monthly grades, source null counts, feature importance, actual fit seconds, 5/10/20% advisor false reviews and paired date uncertainty in report.json. No original flight rows or fitted weights uploaded.']
+ (a.out/'report.md').write_text('\n'.join(lines)+'\n')
+ print('PILOT_REAL_ORIGINAL_FAA_IEM_JOINT_14_MODEL_FITS',json.dumps({
+  'fits':r['modelFitCount'],'customerReady':False}),flush=True)
+if __name__=='__main__':
+ cli=argparse.ArgumentParser()
+ cli.add_argument('cohort',type=Path)
+ cli.add_argument('faa',type=Path)
+ cli.add_argument('metar',type=Path)
+ cli.add_argument('out',type=Path)
+ run(cli.parse_args())
