@@ -86,6 +86,19 @@ export function parseReviewedNativePrePolicy(e,trust){
  return Object.freeze({policy:obj,policySha256:obj.reviewSha256,
   reviewerPublicKeyPem:pem,reviewerFingerprintSha256:e.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256});
 }
+// Reuse the existing separately reviewed optional standalone-later waiver.
+// An unconfigured T24-witness-independent signed packet is not rejected
+// globally; the original per-permit review and cutoff must still match.
+export function nativeStandaloneLaterProtocol(e){
+ const flag=e?.P5_CD_GH_STANDALONE_LATER_APPROVED;
+ const pin=e?.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256;
+ if(flag===undefined||flag===""||flag==="0"){
+  need(pin===undefined||pin==="","STANDALONE_PARTIAL_AUTHORITY");
+  return null;
+ }
+ need(flag==="1"&&sha64(pin),"STANDALONE_SCOPE");
+ return pin;
+}
 export function nativePreExitCode(r){
  return ["PRE_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&
   r?.providerCalls!==undefined&&r.providerCalls===0&&
@@ -108,6 +121,7 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   "P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256",
   "V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256",
   "V39_P5_RIGHTS_SHA256","V39_P5_PROVIDER_CONTRACT_SHA256",
+  "P5_CD_GH_STANDALONE_LATER_APPROVED","P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256",
   "P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256","UV022_PROTECTED_ROLE_PLAN_BASE64",
   "UV022_PROTECTED_ROLE_PLAN_SHA256","P6_PRIVATE_READER_DATABASE_URL",
   "P5_V39_PRE_DATABASE_URL","V39_P5_SOURCE_DATABASE_URL",
@@ -142,8 +156,10 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
   ...(sha64(env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256)?
    {conditionalProtocolSha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256}:{}),
   limits:{...plan.sourceLimits}};
+ const standalone=nativeStandaloneLaterProtocol(env);
  const scope={approvedCodeSha:code,manifestSha256:trust.manifestSha256,
-  rightsSha256:trust.rightsSha256};
+  rightsSha256:trust.rightsSha256,
+  ...(standalone?{independentlyApprovedStandaloneProtocolSha256:standalone}:{})};
  const credentials=Object.fromEntries(roles.map(k=>{
   const name=plan.roles[k].databaseUrlEnv;
   return [name,env[name]];
