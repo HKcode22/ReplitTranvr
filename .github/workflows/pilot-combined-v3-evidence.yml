@@ -1,0 +1,62 @@
+name: Pilot — original combined v3 inbound aircraft evidence, DOT grade and parity
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-combined-v3-evidence.yml'
+      - 'scripts/audit-combined-v3-inbound-science.mjs'
+      - 'tests/combined-v3-inbound-science.test.mjs'
+      - 'scripts/research-score-combined-asof.mjs'
+      - 'tests/research-score-combined-v3-asof.test.mjs'
+      - 'tests/research-score-combined-asof.test.mjs'
+      - 'tests/combined-disruption-model-v3.test.mjs'
+      - 'models/combined/v3/**'
+      - 'models/combined/v2/**'
+      - 'server/ml/combined/**'
+      - 'research/model-showdown/round2/results/sealed-v3-apr-jun-2026/**'
+      - 'research/model-showdown/round2/build_inbound.py'
+      - 'research/model-showdown/scripts/round2/build_inbound.py'
+      - 'scripts/audit-pilot-v2-feature-provenance.mjs'
+      - 'tests/pilot-v2-feature-provenance.test.mjs'
+permissions:
+  contents: read
+jobs:
+  readback-exact-v3-with-original-v2:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Exact new model and source-science validation
+        run: |
+          node --check scripts/audit-combined-v3-inbound-science.mjs
+          node --check scripts/research-score-combined-asof.mjs
+          node --test tests/combined-disruption-model-v3.test.mjs tests/combined-v3-inbound-science.test.mjs tests/pilot-v2-feature-provenance.test.mjs tests/research-score-combined-asof.test.mjs tests/research-score-combined-v3-asof.test.mjs
+      - name: Audit actual original nine archived v3 weights, inbound sensitivity and frozen DOT grades
+        run: |
+          node scripts/audit-combined-v3-inbound-science.mjs --out v3-evidence/real-original-v3-model-coverage.json
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          const j=JSON.parse(fs.readFileSync('v3-evidence/real-original-v3-model-coverage.json','utf8'));
+          if(j.customerReady||j.liveScoringAuthorized||
+             j.sameFlightSourceAsOfTailAssignmentProven||
+             !j.cancellationAndMaterial60GradeNotInSealedDOTFiles||
+             !j.gradeRecordsOriginalClaimsOnlyNotIndependentlyRecomputedWithOutcomes||
+             j.serializedNineWeightsAndMetadata.length!==9||
+             j.byHorizon.map(x=>x.horizonHours).join(',')!=='2,6,24'||
+             j.byHorizon[2].v3T24EqualsV2SavedScoresAtMachinePrecision!==true||
+             j.byHorizon.slice(0,2).some(x=>x.inboundV3FeatureCount<5))
+            throw Error('ORIGINAL_V3_SOURCE_AND_GRADE_CONTRACT_NOT_QUALIFIED');
+          console.log('ORIGINAL_TEAM_V3_NINE_HEAD_SAVED_WEIGHT_DOT_GRADE_AND_INBOUND_AUDIT_PASS_NO_TAIL_RECEIPT_OR_CUSTOMER_READY');
+          JS
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-original-team-v3-nine-head-and-inbound-source-risk-aggregate-only
+          path: v3-evidence/*.json
+          retention-days: 30
+          if-no-files-found: error

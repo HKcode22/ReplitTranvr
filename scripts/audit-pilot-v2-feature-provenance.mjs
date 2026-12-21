@@ -14,6 +14,14 @@ const read=(path)=>{
 export function provenanceGroup(name){
  if(typeof name!=='string'||!/^[a-z][a-z0-9_]*$/.test(name))
    throw Error('Invalid source feature name');
+ // v3 inbound-plane predecessor FAA/NWS/aircraft facts MUST retain the
+ // provenance of the nested source, never inherit the final BTS operated tail.
+ if(/^z_in_o_(?:gs|gdp|dly|prog24|plan)(?:_|$)/.test(name))
+   return 'FAA_INBOUND_ORIGIN_ISSUED_ADVISORY_NEEDS_RECEIPT';
+ if(/^z_in_o_(?:spc|nws)(?:_|$)/.test(name))
+   return 'NWS_SPC_INBOUND_ORIGIN_ISSUED_SOURCE_NEEDS_RECEIPT';
+ if(/^z_in_(?:turn|left|depdelay|overdue|late_vs_turn)$/.test(name))
+   return 'INBOUND_OPERATING_TAIL_SCHEDULE_AND_STATUS_NEEDS_ASOF';
  if(/^z_(?:o|d)_(?:gs|gdp|dly|prog24|plan)(?:_|$)|^z_nas_prog3h$/.test(name))
    return 'FAA_ISSUED_ADVISORY_NEEDS_RECEIPT';
  if(/^z_(?:o|d)_(?:spc|nws)_/.test(name)||/^z_(?:o|d)_spc$/.test(name))

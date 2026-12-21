@@ -41,3 +41,6 @@ Data-first observability: maintain a readable original-source *feature missingne
 
 
 Indexed original IEM issued TAF source original parity verified in CI 50724869177; all original sources/feature statuses exactly equal unindexed 14,764 source rows. New aggregate readable source feature card (26 fields) runs at source CI with no per-flight records/public PNR or result-label/model score.
+
+
+New teammate original v3 combined model [PR #1102](https://github.com/HKcode22/ReplitTranvr/pull/1102) brings 2/6h incoming aircraft-leg predictors from retrospective BTS final tail; DO NOT enable in customer/live scoring. Read [binding v3 science/score source receipt protocol](docs/PILOT_COMBINED_V3_INBOUND_AUDIT.md). Source-clock-gated research v3 requires independently self-declared before-T tail assignment and each critical z_in_ predecessor status/FAA/NWS source, abstain on missing/inconsistent statuses and prevent T90 substitute, preserve T24 original v2; no proof original actual tail or original training timing. Original v3 saved nine-head artifact and archived DOT-only grade can be independently audited with dedicated new v3 science CI. No new external provider or paid source.

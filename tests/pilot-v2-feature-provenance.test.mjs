@@ -21,6 +21,10 @@ test('aircraft/FAA/NWS/TAF/recency feature groups require source provenance',()=
  assert.equal(provenanceGroup('z_org_d1_canc'),'PAST_OUTCOME_SOURCE_NEEDS_PUBLICATION_CUTOFF');
  assert.equal(provenanceGroup('h_origin_hour_deps'),'SCHEDULE_SNAPSHOT_OR_TRAIN_HISTORY_PROXY');
  assert.equal(provenanceGroup('enc_route'),'STATIC_SCHEDULE_NEEDS_ISSUED_VERSION');
+ assert.equal(provenanceGroup('z_in_o_gdp'),'FAA_INBOUND_ORIGIN_ISSUED_ADVISORY_NEEDS_RECEIPT');
+ assert.equal(provenanceGroup('z_in_o_nws_winter'),'NWS_SPC_INBOUND_ORIGIN_ISSUED_SOURCE_NEEDS_RECEIPT');
+ assert.equal(provenanceGroup('z_in_left'),'INBOUND_OPERATING_TAIL_SCHEDULE_AND_STATUS_NEEDS_ASOF');
+ assert.equal(provenanceGroup('z_in_depdelay'),'INBOUND_OPERATING_TAIL_SCHEDULE_AND_STATUS_NEEDS_ASOF');
  assert.equal(provenanceGroup('future_outcome_foo'),'UNCLASSIFIED_SOURCE_PROVENANCE_BLOCKER');
 });
 test('24h peer head lacks per-leg final-tail feature but forecast and source gates remain unresolved',()=>{

@@ -1,0 +1,57 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {auditCombinedV3Science} from '../scripts/audit-combined-v3-inbound-science.mjs';
+
+let cached;
+const science=()=>cached??=(auditCombinedV3Science());
+test('new teammate v3 is nine genuine serialized original LightGBM heads, not a rerun',()=>{
+ const r=science();
+ assert.equal(r.modelVersion,'travnr-combined-v3');
+ assert.equal(r.serializedNineWeightsAndMetadata.length,9);
+ assert.ok(r.serializedNineWeightsAndMetadata.every(x=>
+   /^[0-9a-f]{64}$/.test(x.compressedModelSha256)&&
+   /^[0-9a-f]{64}$/.test(x.compressedMetaSha256)&&
+   x.originalTreeCount>=100&&x.modelFeatureCount>=100));
+ assert.equal(r.trueOriginalExternalTrainRowCountsAndElapsedSecondsIndependentlyVerified,false);
+ assert.equal(r.customerReady,false);
+ assert.equal(r.sameFlightSourceAsOfTailAssignmentProven,false);
+});
+test('v3 2h/6h original stored parity inputs genuinely use inbound feature family; 24h is unchanged v2',()=>{
+ const a=science().byHorizon;
+ assert.deepEqual(a.map(x=>x.horizonHours),[2,6,24]);
+ for(const h of a){
+  assert.ok(h.actualSavedTrainingParityRows>=30);
+  for(const head of ['cancel','dot','material']){
+   const n=h.meanAbsoluteScoreChangeWhenAllInboundInputsMasked[head];
+   assert.ok(Number.isFinite(n)&&n>=0&&n<=1);
+  }
+  assert.equal(h.thisMissingnessIs40StoredFixtureRowsNotPopulation,true);
+  assert.equal(h.archivedBtsTailAssignedAtActualCutoffVerified,false);
+  if(h.horizonHours===24){
+   assert.equal(h.inboundV3FeatureCount,0);
+   assert.equal(h.v3T24EqualsV2SavedScoresAtMachinePrecision,true);
+   assert.equal(h.meanAbsoluteScoreChangeWhenAllInboundInputsMasked.material,0);
+  }else{
+   assert.ok(h.inboundV3FeatureCount>=5);
+   assert.ok(h.archivedInputExtraInboundFieldsWithFiniteValue>0);
+  }
+ }
+});
+test('sealed April/June v3 archived outcome grade distinguishes DOT from ungraded cancellation/material',()=>{
+ const r=science();
+ assert.equal(r.cancellationAndMaterial60GradeNotInSealedDOTFiles,true);
+ assert.equal(r.gradeRecordsOriginalClaimsOnlyNotIndependentlyRecomputedWithOutcomes,true);
+ for(const month of ['april','june']){
+  const x=r.sealedReportedDOTGrade[month];
+  assert.equal(Object.keys(x).length,4);
+  for(const item of Object.values(x)){
+   assert.ok(item.archivedReportedRows>500_000);
+   assert.ok(item.deltaTopDecilePrecision>0);
+   assert.ok(item.archivedReportedDailyBootstrapCI95[0]>0);
+   assert.equal(item.cancellationMaterialGradeFromThisFile,false);
+  }
+ }
+ assert.equal(r.aprilClaimedOriginalTrainFitCap,3_000_000);
+ assert.equal(r.juneClaimedOriginalTrainFitCap,2_000_000);
+ assert.equal(r.calendarSplitNotFreshProjectWideProspective,false);
+});

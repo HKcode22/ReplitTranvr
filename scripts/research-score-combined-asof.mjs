@@ -39,7 +39,9 @@ function evidence(e,cutoff,target){
  return {eligible:true,reason:'SELF_DECLARED_RESEARCH_ENVELOPE_BEFORE_CUTOFF'};
 }
 export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartureUtc,horizonMinutes}={}){
- ok(bundle?.manifest?.version==='travnr-combined-v2','Only existing original combined-v2 weights');
+ ok(['travnr-combined-v2','travnr-combined-v3'].includes(bundle?.manifest?.version),
+   'Only genuine existing combined v2 or independently frozen v3 research weights');
+ const isV3=bundle.manifest.version==='travnr-combined-v3';
  ok(typeof input==='object'&&input!==null&&!Array.isArray(input)&&
   Object.keys(input).every(k=>safe.has(k)),'Only flight schedule and model allowlisted inputs; no PNR');
  ok(typeof proofs==='object'&&proofs!==null&&!Array.isArray(proofs)&&
@@ -73,6 +75,21 @@ export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartur
   customerReady:false,qualifiedLivePrediction:false,
   originalAirlineIssuedScheduleVerified:false,
   sourceProvenanceIndependentlyVerified:false,noModelScore:true};
+ // v3 uses the eventual BTS aircraft's immediately preceding leg. A final
+ // operated tail is NOT an original as-of assignment. Require a separate
+ // self-declared ORIGINAL assignment/issue/receive/durable envelope before
+ // a research score is even emitted at T2 or T6. Never call this live proof.
+ if(isV3 && (horizonMinutes===120||horizonMinutes===360)){
+   const assignment=evidence(proofs.operatingTailAssignment,cutoff,departure);
+   if(!assignment.eligible)return {
+     status:'V3_ORIGINAL_OPERATING_TAIL_ASSIGNMENT_NOT_EVIDENCED',
+     modelVersion:bundle.manifest.version,horizonMinutes,
+     requestedCutoffUtc:new Date(cutoff).toISOString(),reason:assignment.reason,
+     noModelScore:true,customerReady:false,qualifiedLivePrediction:false,
+     originalAirlineIssuedScheduleVerified:false,
+     originalOperatingTailAssignmentIndependentlyVerified:false,
+     sourceProvenanceIndependentlyVerified:false,commercialUseAuthorized:false};
+ }
  for(const k of dynamic){delete masked[k];apply('inbound.'+k,input[k],v=>masked[k]=v);}
  if(input.recent!==undefined){
   ok(input.recent&&typeof input.recent==='object'&&!Array.isArray(input.recent)&&
@@ -133,6 +150,7 @@ export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartur
  // do NOT silently use the T24 model as a new T90/T2 calibrated release.
  if(horizonMinutes===120||horizonMinutes===360){
    const aircraft=x=>x.startsWith('inbound.')||
+     x.startsWith('extra.z_in_')||
      x.startsWith('extra.z_tail')||x.startsWith('extra.z_prev')||
      x.startsWith('extra.z_type60')||x.startsWith('extra.z_legs_today')||
      x.startsWith('extra.z_seats')||x.startsWith('extra.z_age')||
@@ -152,6 +170,29 @@ export function researchScoreCombinedAsOf(bundle,input,proofs,{scheduledDepartur
        originalAirlineIssuedScheduleVerified:false,
        qualifiedLivePrediction:false,customerReady:false,
        commercialUseAuthorized:false};
+   }
+ }
+ // v3 has a separate learned inbound-leg block; one contemporaneous
+ // tail-assignment receipt is insufficient if no real inbound schedule/status
+ // fields have their OWN proven as-of clocks. For the new 2/6h model, require
+ // the shared core original inputs before any numerical research inference.
+ if(isV3&&(horizonMinutes===120||horizonMinutes===360)){
+   const required=['z_in_turn','z_in_left','z_in_late_vs_turn'];
+   const missing=required.filter(k=>!included.includes('extra.'+k));
+   const left=masked.extra?.z_in_left;
+   const departed=left===1,waiting=left===0;
+   const contradictory=(departed&&
+         Number.isFinite(masked.extra?.z_in_overdue)) ||
+       (waiting&&Number.isFinite(masked.extra?.z_in_depdelay));
+   if(missing.length||(!departed&&!waiting)||contradictory){
+     return {status:'V3_INBOUND_ORIGINAL_STATUS_OR_CLOCK_NOT_QUALIFIED',
+       modelVersion:bundle.manifest.version,horizonMinutes,
+       requestedCutoffUtc:new Date(cutoff).toISOString(),
+       missingCoreInboundPaths:missing.map(k=>'extra.'+k),
+       inconsistentDepartedAndOverdueState:contradictory,
+       noModelScore:true,customerReady:false,qualifiedLivePrediction:false,
+       originalOperatingTailAssignmentIndependentlyVerified:false,
+       sourceProvenanceIndependentlyVerified:false,commercialUseAuthorized:false};
    }
  }
  // Reusing historical weights with a self-declared source envelope is *never*

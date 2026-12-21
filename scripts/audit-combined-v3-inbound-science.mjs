@@ -1,0 +1,184 @@
+#!/usr/bin/env node
+// Independent audit of the genuine NEW teammate v3 9-head LightGBM archive.
+// Quantifies inbound feature sensitivity on stored authentic parity inputs and
+// checks historical DOT grade claims. NOT a fitted or prospectively qualified
+// customer prediction, peer rerun, original tail assignment or source receipt.
+import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+import {createHash} from 'node:crypto';
+import {gunzipSync} from 'node:zlib';
+import {resolve,join,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import {loadCombined,scoreCombined} from '../server/ml/combined/combined-model.mjs';
+import {provenanceGroup} from './audit-pilot-v2-feature-provenance.mjs';
+
+const sha256=b=>createHash('sha256').update(b).digest('hex');
+const fail=(ok,why)=>{if(!ok)throw Error('PILOT_V3_ORIGINAL_SCIENCE_REFUSED: '+why);};
+const root=resolve(fileURLToPath(new URL('../',import.meta.url)));
+const v2dir=join(root,'models/combined/v2'),v3dir=join(root,'models/combined/v3');
+const readJson=p=>JSON.parse(readFileSync(p,'utf8'));
+const readGzip=p=>JSON.parse(gunzipSync(readFileSync(p)).toString('utf8'));
+const heads=['cancel','dot','material'];
+const inboundName=/^z_in_/;
+
+function grade(gradeFile,month){
+ const obj=readJson(gradeFile); const ret={};
+ for(const h of [2,6]){
+  for(const cohort of ['all','no_blank_tail']){
+   const key=month+'_'+h+'h_'+cohort, r=obj[key];
+   fail(r && Number.isSafeInteger(r.flights) && r.flights>500_000 &&
+     r.v2?.n===r.flights && r.v3?.n===r.flights,
+     'actual paired grade population '+key);
+   const ci=r.diff_v3_minus_v2_top10_ci95;
+   fail(Array.isArray(ci)&&ci.length===2&&ci.every(Number.isFinite)&&
+     ci[0]>0&&ci[1]>=ci[0]&&
+     Number.isFinite(r.v2.top10_precision)&&Number.isFinite(r.v3.top10_precision)&&
+     r.v3.top10_precision>r.v2.top10_precision &&
+     Number.isFinite(r.v3.brier)&&r.v3.brier<r.v2.brier,
+     'original peer DOT grade integrity '+key);
+   ret[key]={archivedReportedRows:r.flights,
+     v2TopDecilePrecision:r.v2.top10_precision,
+     v3TopDecilePrecision:r.v3.top10_precision,
+     deltaTopDecilePrecision:r.v3.top10_precision-r.v2.top10_precision,
+     archivedReportedDailyBootstrapCI95:ci,
+     v2Brier:r.v2.brier,v3Brier:r.v3.brier,
+     target:'DOT_ARRIVAL_15_OR_CANCELLED_OR_DIVERTED_ONLY',
+     cancellationMaterialGradeFromThisFile:false};
+  }
+ }
+ fail(Object.keys(obj).length===8,'sealed grade has expected eight paired cohorts');
+ return ret;
+}
+function hashRead(path){return sha256(readFileSync(path));}
+export function auditCombinedV3Science(){
+ const b2=loadCombined(v2dir),b3=loadCombined(v3dir);
+ fail(b2.manifest.version==='travnr-combined-v2' &&
+   b3.manifest.version==='travnr-combined-v3','Original 2/version and v3 models');
+ fail(b3.horizons.map(x=>x.hours).join(',')==='2,6,24'&&
+   b3.horizons.every(h=>heads.every(name=>h.heads[name]?.length===1)),
+   'Real v3 two/six/twentyfour all 9 heads');
+ const originalFixture=readGzip(join(v3dir,'parity.json.gz'));
+ fail(Array.isArray(originalFixture)&&originalFixture.length===9,
+   'Exactly nine authentic original peer fixture sets');
+ const artifactHashes=[],byHorizon=[],sourceGroups={};
+ for(const h of [2,6,24]){
+  const current=b3.horizons.find(x=>x.hours===h);
+  const matched=originalFixture.filter(x=>x.hours===h);
+  fail(matched.length===3&&heads.every(x=>matched.some(y=>y.head===x)),
+   'Original per-head parity evidence '+h);
+  for(const name of heads){
+   const c=current.heads[name][0],f=matched.find(x=>x.head===name);
+   fail(c.kind==='lgbm'&&Array.isArray(c.model.trees)&&c.model.trees.length>=100,
+     'Real saved original LightGBM trees '+h+name);
+   fail(Array.isArray(c.meta.features)&&c.meta.features.length>=100&&
+     f.rows.length>=30 && f.rows.length<=100,
+     'Real model feature array/archived original fixture '+h+name);
+   const original=b3.manifest.horizons.find(x=>x.hours===h).heads[name][0];
+   fail(/^[a-z0-9_]+\.model\.json$/.test(original.model)&&
+     /^[a-z0-9_]+\.meta\.json$/.test(original.meta),
+     'Unsafe original model path');
+   const modelFile=join(v3dir,original.model+'.gz'),metaFile=join(v3dir,original.meta+'.gz');
+   artifactHashes.push({horizonHours:h,head:name,
+     compressedModelSha256:hashRead(modelFile),
+     compressedMetaSha256:hashRead(metaFile),
+     originalTreeCount:c.model.trees.length,modelFeatureCount:c.meta.features.length,
+     originalsFromGitNotTrainingRunReproduced:true});
+   if(h===24){
+    fail(hashRead(modelFile)===hashRead(join(v2dir,original.model+'.gz'))&&
+      hashRead(metaFile)===hashRead(join(v2dir,original.meta+'.gz')),
+      '24-hour original v3 must exactly reuse existing v2 same weight/meta');
+   }
+   const features=c.meta.features.filter(x=>inboundName.test(x));
+   const groups={};
+   for(const k of features){
+    const group=provenanceGroup(k);
+    fail(group!=='UNCLASSIFIED_SOURCE_PROVENANCE_BLOCKER',
+     'New inbound feature lacks explicit source group '+k);
+    groups[group]=(groups[group]??0)+1;
+   }
+   sourceGroups[h+'_'+name]=groups;
+   fail(h===24?features.length===0:
+     ['z_in_left','z_in_depdelay','z_in_turn','z_in_overdue',
+      'z_in_late_vs_turn'].every(x=>features.includes(x)),
+     'v3 actual inbound group 24h exclusions and 2/6 coverage');
+  }
+  const base=matched.find(x=>x.head==='material');
+  let diffs={dot:0,cancel:0,material:0},max={dot:0,cancel:0,material:0},
+      available=0,total=0,hasAny=0,coherence={cancelAboveMaterial:0,cancelAboveDot:0};
+  for(const row of base.rows){
+   fail(row.input&&typeof row.input==='object'&&typeof row.input.extra==='object',
+     'Real peer parity row source-input shape');
+   // A stored final BTS tail does not certify actual operating aircraft assigned
+   // at horizon T. Mask v3 inbound group ONLY, not historical target/label.
+   const removed=structuredClone(row.input);
+   const names=Object.keys(removed.extra).filter(x=>inboundName.test(x));
+   for(const key of names)delete removed.extra[key];
+   const orig=scoreCombined(b3,row.input,h),without=scoreCombined(b3,removed,h);
+   let had=false;
+   for(const key of names){
+    total++;
+    if(typeof row.input.extra[key]==='number'&&Number.isFinite(row.input.extra[key])){
+     available++;had=true;
+    }
+   }
+   hasAny+=Number(had);
+   for(const name of heads){
+    fail(Number.isFinite(orig[name])&&orig[name]>=0&&orig[name]<=1&&
+      Number.isFinite(without[name])&&without[name]>=0&&without[name]<=1,
+      'Genuine model outputs finite probability '+h+name);
+    const d=Math.abs(orig[name]-without[name]);
+    diffs[name]+=d;max[name]=Math.max(max[name],d);
+   }
+   coherence.cancelAboveMaterial+=Number(orig.cancel>orig.material+1e-10);
+   coherence.cancelAboveDot+=Number(orig.cancel>orig.dot+1e-10);
+   if(h===24){
+    const compare=scoreCombined(b2,row.input,24);
+    for(const name of heads)
+     fail(Math.abs(orig[name]-compare[name])<1e-12,
+       'v3 must have exactly original v2 24h calibrated probabilities');
+   }
+  }
+  byHorizon.push({horizonHours:h,actualSavedTrainingParityRows:base.rows.length,
+    originalGenuineHeadCount:3,
+    inboundV3FeatureCount:current.heads.dot[0].meta.features.filter(x=>inboundName.test(x)).length,
+    archivedInputExtraInboundFieldsWithFiniteValue:available,
+    archivedInputExtraInboundFieldsPresent:total,
+    archivedRowsWithAtLeastOneFiniteInbound:hasAny,
+    meanAbsoluteScoreChangeWhenAllInboundInputsMasked:Object.fromEntries(
+      heads.map(k=>[k,diffs[k]/base.rows.length])),
+    maxAbsoluteScoreChangeWhenAllInboundInputsMasked:max,
+    originalHeadCoherenceViolations:coherence,
+    v3T24EqualsV2SavedScoresAtMachinePrecision:h===24,
+    archivedBtsTailAssignedAtActualCutoffVerified:false,
+    thisMissingnessIs40StoredFixtureRowsNotPopulation:true});
+ }
+ const grades={april:grade(join(root,'research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_apr.json'),'apr'),
+  june:grade(join(root,'research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_jun_2m.json'),'jun')};
+ return {schema:'travnr-pilot-original-team-v3-inbound-source-sensitivity-and-DOT-grade-v1',
+  status:'GENUINE_ARCHIVED_V3_WEIGHT_AND_DOT_GRADE_AUDIT_NOT_ASOF_ACCEPTANCE',
+  modelVersion:b3.manifest.version,
+  archivedModelManifestSha256:hashRead(join(v3dir,'manifest.json')),
+  serializedNineWeightsAndMetadata:artifactHashes,
+  byHorizon,archivedModelInboundSourceGroupCounts:sourceGroups,
+  sealedReportedDOTGrade:grades,
+  aprilClaimedOriginalTrainFitCap:3_000_000,
+  juneClaimedOriginalTrainFitCap:2_000_000,
+  trueOriginalExternalTrainRowCountsAndElapsedSecondsIndependentlyVerified:false,
+  sameFlightSourceAsOfTailAssignmentProven:false,
+  customerReady:false,liveScoringAuthorized:false,
+  cancellationAndMaterial60GradeNotInSealedDOTFiles:true,
+  gradeRecordsOriginalClaimsOnlyNotIndependentlyRecomputedWithOutcomes:true,
+  calendarSplitNotFreshProjectWideProspective:false,
+  representativeProductionInputMissingnessMeasured:false,
+  improvementInPredictionAccuracyFromThisCode:false};
+}
+if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
+ const args=process.argv.slice(2);
+ fail(args.length===2&&args[0]==='--out'&&/^[a-z0-9/_-]+\.json$/.test(args[1])&&
+  !args[1].includes('..'), 'Only aggregate JSON research output');
+ const r=auditCombinedV3Science();
+ mkdirSync(dirname(args[1]),{recursive:true});
+ writeFileSync(args[1],JSON.stringify(r,null,2)+'\n',{flag:'wx',mode:0o600});
+ for(const h of r.byHorizon)console.log('GENUINE_V3_INBOUND_MODEL_SOURCE_SENSITIVITY',
+  JSON.stringify(h));
+ console.log('V3_REAL_SAVED_NINE_HEAD_AND_ARCHIVED_DOT_GRADE_AUDIT_PASS_NO_ASOF_TAIL');
+}
