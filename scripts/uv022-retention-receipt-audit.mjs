@@ -4,6 +4,9 @@
 import {execFileSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
 const REPO="HKcode22/ReplitTranvr";
+const RELAY="HKcode22/TravnrClockRelay";
+const RELAY_SHA="540fddfdee5615ea0348da5a4aa893482bfbd08e";
+const RETENTION_PATH=".github/workflows/phase5-primary-fids-expiry-no-provider.yml";
 const WORKFLOW="phase5-primary-fids-expiry-no-provider.yml";
 const MAIN="7c17d960b1188ae5ef48dc0cb3021007d9402016";
 const safeInt=x=>Number.isSafeInteger(x)&&x>=0?x:null;
@@ -92,8 +95,8 @@ const api=route=>{try{
  const s=execFileSync("gh",["api",route],{encoding:"utf8",timeout:20000,maxBuffer:2097152,stdio:["ignore","pipe","ignore"]});
  return JSON.parse(s);
 }catch{deny()}};
-const log=(run,job)=>{try{
- return execFileSync("gh",["run","view",String(run),"-R",REPO,"--job",String(job),"--log"],{
+const log=(run,job,repo=REPO)=>{try{
+ return execFileSync("gh",["run","view",String(run),"-R",repo,"--job",String(job),"--log"],{
   encoding:"utf8",timeout:45000,maxBuffer:2097152,stdio:["ignore","pipe","ignore"]});
 }catch{return ""}};
 export function latestRetentionRunMetadata(runs,jobs){
@@ -109,8 +112,82 @@ export function latestRetentionRunMetadata(runs,jobs){
  const pick=name=>jobs.jobs.find(x=>x.name===name&&x.status==="completed"&&Number.isSafeInteger(x.id))?.id??null;
  return {runId:run.id,conclusion:run.conclusion,primaryJobId:pick("primary-fids-expiry"),phase7JobId:pick("phase7-expiry")};
 }
+
+// A relay ACK is not a DELETE receipt. Reuse the EXISTING primary SQL
+// receipt parser to correlate the current merged rolling-root to its exact
+// dispatched existing-main child. No additional scheduler or owner review.
+const relayReceipt=logText=>{
+ if(typeof logText!=="string"||logText.length>2097152)deny();
+ return logText.split(/\r?\n/).map(line=>{
+  const i=line.indexOf("{");if(i<0||line.length-i>32768)return null;
+  try{const x=JSON.parse(line.slice(i).trim());
+   return own(x)&&x.status==="INDEPENDENT_WAKE_COMPLETE_NOT_COLLECTION_PROOF"?x:null;
+  }catch{return null}
+ }).filter(Boolean).at(-1)??null;
+};
+export function summarizeRelayPrimaryRetention({relayRun,relayLog,childRun,primaryLog}){
+ const r=relayReceipt(relayLog),lane=r?.lanes?.filter(x=>x?.lane==="PRIMARY_RETENTION");
+ const linked=own(relayRun)&&relayRun.head_sha===RELAY_SHA&&
+  relayRun.path===".github/workflows/external-clock.yml"&&
+  relayRun.status==="completed"&&relayRun.conclusion==="success"&&
+  Number.isSafeInteger(relayRun.id)&&relayRun.id>0&&
+  own(childRun)&&childRun.path===RETENTION_PATH&&
+  childRun.head_sha===MAIN&&childRun.status==="completed"&&
+  ["success","failure"].includes(childRun.conclusion)&&
+  Number.isSafeInteger(childRun.id)&&childRun.id>0&&
+  Number.isFinite(Date.parse(relayRun.created_at))&&
+  Number.isFinite(Date.parse(childRun.created_at))&&
+  Date.parse(childRun.created_at)>=Date.parse(relayRun.created_at)&&
+  r?.relayRunId===relayRun.id&&r.targetSha===MAIN&&
+  r.providerCalls===0&&r.databaseWrites===0&&
+  r.paidAuthorityGranted===false&&Array.isArray(lane)&&lane.length===1&&
+  lane[0].status==="ACK_NOT_COLLECTION_PROOF"&&lane[0].runId===childRun.id;
+ if(!linked)return Object.freeze({status:"UV022_RELAY_RETENTION_CHAIN_UNVERIFIED_NO_GO",
+  relayRunId:null,childRunId:null,childReadbackVerified:false,
+  liveOriginals:null,eligibleOriginalsAtReadback:null,originalsClearedInRun:null,
+  automaticRetentionCadenceProven:false,deadlineComplianceProven:false,
+  backupOrPitrVerified:false,paidGo:false,providerCalls:0,databaseWrites:0});
+ const receipt=summarizeRetentionReceipts({runId:childRun.id,
+  workflowConclusion:childRun.conclusion,primaryLog});
+ return Object.freeze({status:receipt.primary.verifiedReadback?
+  "UV022_RELAY_TO_PRIMARY_SQL_READBACK_VERIFIED_NOT_CADENCE_GO":
+  "UV022_RELAY_DISPATCH_LINKED_SQL_READBACK_UNVERIFIED_NO_GO",
+  relayRunId:relayRun.id,childRunId:childRun.id,
+  childReadbackVerified:receipt.primary.verifiedReadback,
+  liveOriginals:receipt.primary.liveOriginals,
+  eligibleOriginalsAtReadback:receipt.primary.eligibleOriginalsAtReadback,
+  originalsClearedInRun:receipt.primary.originalsClearedInRun,
+  automaticRetentionCadenceProven:false,deadlineComplianceProven:false,
+  backupOrPitrVerified:false,paidGo:false,providerCalls:0,databaseWrites:0});
+}
+function latestRelayPrimaryReadback(){
+ const relay=api("repos/"+RELAY+"/git/ref/heads/main");
+ if(relay?.object?.sha!==RELAY_SHA)deny();
+ const target=api("repos/"+REPO+"/git/ref/heads/main");
+ if(target?.object?.sha!==MAIN)deny();
+ const runs=api("repos/"+RELAY+"/actions/workflows/external-clock.yml/runs?branch=main&per_page=20");
+ if(!Array.isArray(runs?.workflow_runs))deny();
+ const root=[...runs.workflow_runs].filter(x=>x?.name==="TRAVNR EXTERNAL CLOCK ROLLING_ROOT")
+  .sort((a,b)=>b.id-a.id)[0];
+ if(!root||root.status!=="completed"||root.conclusion!=="success"||root.head_sha!==RELAY_SHA)deny();
+ const jobs=api("repos/"+RELAY+"/actions/runs/"+root.id+"/jobs?per_page=50");
+ const job=jobs?.jobs?.find(x=>x.name==="independent-wake"&&x.status==="completed"&&x.conclusion==="success");
+ if(!Number.isSafeInteger(job?.id))deny();
+ const rootLog=log(root.id,job.id,RELAY);
+ const parsed=relayReceipt(rootLog);
+ const lane=parsed?.lanes?.filter(x=>x?.lane==="PRIMARY_RETENTION");
+ if(parsed?.relayRunId!==root.id||!Array.isArray(lane)||lane.length!==1||
+    !Number.isSafeInteger(lane[0].runId)||lane[0].status!=="ACK_NOT_COLLECTION_PROOF")deny();
+ const child=api("repos/"+REPO+"/actions/runs/"+lane[0].runId);
+ const childJobs=api("repos/"+REPO+"/actions/runs/"+child.id+"/jobs?per_page=50");
+ const primary=childJobs?.jobs?.find(x=>x.name==="primary-fids-expiry"&&x.status==="completed");
+ const primaryLog=Number.isSafeInteger(primary?.id)?log(child.id,primary.id):"";
+ return summarizeRelayPrimaryRetention({relayRun:root,relayLog:rootLog,childRun:child,primaryLog});
+}
+
 function main(){
- if(process.argv.length!==3||process.argv[2]!=="--latest")deny();
+ if(process.argv.length!==3||!["--latest","--relay-latest"].includes(process.argv[2]))deny();
+ if(process.argv[2]==="--relay-latest"){console.log(JSON.stringify(latestRelayPrimaryReadback()));return;}
  const ref=api("repos/"+REPO+"/git/ref/heads/main");
  if(ref?.object?.sha!==MAIN)deny();
  const runs=api("repos/"+REPO+"/actions/workflows/"+WORKFLOW+"/runs?branch=main&per_page=10");
