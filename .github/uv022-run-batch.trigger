@@ -1,1 +1,1 @@
-S046/T428 fix complete-main retains registered original workflow; assert branch-only inventory only when branch workflow present, native direct source-specific retention actor independent of optional plan. parent f14f111e536a8473a0841c920bd06fa6497b0da5
+S046 T428 final negative branch/main workflow exact static reader selection fixed regex and JS literal newline, governance original restored, standalone prospective owner addendum, native existing restricted retention reader; parent SHA 21a4c8c4d2c31ac4ddcee6f64cf557058150c0b7
