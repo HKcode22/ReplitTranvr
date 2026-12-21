@@ -271,6 +271,8 @@ jobs:
       P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
       P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.P5_CD_GH_PRE_APPROVED_CODE_SHA }}
       V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
       V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
       V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
       P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
@@ -330,7 +332,11 @@ jobs:
           test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
           test "$P5_CD_GH_PRE_STOP:$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PREPARE_ARMED" = '0:1:1'
           test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = '1'
-          test "$V39_PHASE6_PROCESS_ARMED:$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1:1'
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1'
+          # Existing reviewed PAID-armed or independently signed NONPAID
+          # PRE enrollment modes are mutually exclusive. Do not invent a
+          # new global GO, additional owner paperwork or paid grant.
+          node --input-type=module -e 'import {protectedBranchLaterEnrollmentHostApproved as ok} from "./scripts/uv022-prepare-runtime.mjs"; if(!ok(process.env)){console.error("UV022_PREPARE_SCOPED_ADMISSION_HOLD");process.exitCode=2;}'
           test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
           test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = '1'
           test "$ADB_AUTO_COLLECT" = '0'
