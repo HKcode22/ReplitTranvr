@@ -1,0 +1,47 @@
+name: Pilot — combined LightGBM v2 real weights + parity evidence (NOT original training)
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-combined-lightgbm-evidence.yml'
+      - 'scripts/verify-combined-lightgbm-artifacts.mjs'
+      - 'tests/combined-lightgbm-evidence.test.mjs'
+      - 'models/combined/v2/**'
+      - 'server/ml/combined/**'
+      - 'scripts/audit-pilot-v2-feature-provenance.mjs'
+      - 'tests/pilot-v2-feature-provenance.test.mjs'
+      - 'scripts/audit-combined-v2-parity-feature-health.mjs'
+      - 'tests/combined-v2-parity-feature-health.test.mjs'
+permissions:
+  contents: read
+jobs:
+  archived-model-source-free:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify nine real frozen LightGBM weight artifacts and original training provenance missingness
+        run: |
+          node --check scripts/verify-combined-lightgbm-artifacts.mjs
+          node --test tests/combined-lightgbm-evidence.test.mjs
+          node scripts/verify-combined-lightgbm-artifacts.mjs --out lightgbm-evidence/v2-serialized-weight-readback.json
+          node --test tests/pilot-v2-feature-provenance.test.mjs
+          node scripts/audit-pilot-v2-feature-provenance.mjs > lightgbm-evidence/v2-feature-provenance.json
+          node --test tests/combined-v2-parity-feature-health.test.mjs
+          node scripts/audit-combined-v2-parity-feature-health.mjs --out lightgbm-evidence/v2-parity-feature-health.json
+      - name: Run actual 9 head model scoring against genuine saved training parity fixtures
+        run: |
+          node --test tests/combined-disruption-model-v2.test.mjs
+          echo COMBINED_V2_JS_INFERENCE_PARITY_PASS_NOT_AN_ORIGINAL_SOURCE_RETRAIN
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-combined-v2-nine-lightgbm-weights-and-provenance
+          path: lightgbm-evidence/*.json
+          retention-days: 30
+          if-no-files-found: error

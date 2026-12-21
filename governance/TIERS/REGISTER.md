@@ -263,6 +263,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I121 | IN_PROGRESS | Independently audited colleague merged v1/v2 historical DOT grade, source clocks, different cancel/material targets, final-tail and project-wide holdout caveats; new source-clock-only other-flight rolling carrier/airport network-pressure research helper. Historical gain reported, true prospective/cancellation/material acceptance OPEN. [audit](../../reports/2026-12-20-pilot-team-model-audit.md) [directions](../PILOT_MODEL_IMPROVEMENT_DECISIONS.md). New CI pending. | F003 F005 I112 T116 C003 |
 
+| I122 | IN_PROGRESS | Unified combined-v2 LightGBM, original team source/model engineering and training transparency in binding pilot governance/AGENTS. Added executable actual official BTS LightGBM per-fit UTC/sec/rows/model-SHA/Git-SHA training evidence (NOT peer v2 reproduction); dedicated nine-peer-weight/metadata-parity proof and real historical parity-fixture null-count/tree split-use audit, distinct from original external training duration. Exact-head public-source training and frozen evidence CI pending. [code/evidence guide](../../docs/LIGHTGBM_TRAINING_PROOF_AND_TEAM_DIRECTIONS.md) [binding team direction](../TEAM_COMBINED_MODEL_DIRECTION.md). | I121 T117 C003 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -446,6 +448,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T093 | VERIFIED | Validated original private journal at 50581050115 offline PASS, registered preview 50581050151 PASS. More stringent raw-vs-manifest source clock verification revealed two engineering failures: 50581222768 escaped UTC regex and 50581267844 passed row instead of product-level HTTP start clock. Fixed both without bypassing source checks; exact-head offline run 50581346648 PASS (job 156074990430). Next regression excludes post-decision capture rows before selecting the latest available schedule, so future captures cannot suppress earlier valid observations. Exact-head 50581595379 PASS (job 156075742891). Added canonical UTC schedule-key deduplication and source-envelope validation even with empty journal; 50581771131 PASS (job 156076294905). | I098 T092 C003 |
 
 | T116 | IN_PROGRESS | Offline regression validates 12 April/June colleague DOT score-populations/metrics and admission flags (not material/T90), strict event observed→published→received→durable chronology, other-leg counts, missing-not-negative, reject late/PII/duplicate conflict. Exact head CI pending. CI 50696441528 PASS for prior model-grade and event-pressure regression. Added nine-head actual packaged-v2 input feature-schema provenance category reader, with specific FAA/NWS/TAF/tail/schedule and unknown-source grouping; current exact-head CI pending. | I121 T107 C003 |
+
+| T117 | IN_PROGRESS | New source-free nine compressed peer LightGBM weight SHA/model feature-order/split-node integrity test, nine actual 30+-row saved parity fixtures missingness/feature group evidence; new isolated frozen model parity workflow. Actual official BTS CPU LightGBM trainer adds real per-head monotonic fit seconds, UTC, rows, source SHA, model SHA and CI artifact assertions. Neither offline proof nor 2024 source-fit is original 2026 peer v2 retraining. Exact-head CI pending. | I122 T116 C003 |
 
 ## Tier C
 
