@@ -5,7 +5,9 @@ import {spawnSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {
  exactSourceDigestFromConfirm,protectedBranchSourceHostApproved,
- readBranchPinnedSignedSourceTrust,selectExactDueSignedQuery,selectExactAuthenticatedSourceBatch
+ AUTO_DUE_SIGNED_SOURCE_CONFIRM,signedSourceSelectionFromConfirm,
+ readBranchPinnedSignedSourceTrust,selectExactDueSignedQuery,selectEarliestDueSignedQuery,
+ selectExactAuthenticatedSourceBatch
 } from "../scripts/uv022-branch-source-runtime.mjs";
 const code="a".repeat(40),digest="b".repeat(64);
 const env=()=>({
@@ -130,4 +132,46 @@ test("I428/T425: new exact-source adapter has one signed-child selection and phy
  assert.match(s,/createProductionHttpOutcomeSink\(/);
  assert.doesNotMatch(s,/workflow_dispatch\(|gh workflow run|\bfetch\(/);
  assert.doesNotMatch(s,/\bINSERT INTO |\bCREATE TABLE |\bGRANT /);
+});
+
+test("I438/T435: one-due SOURCE selects the earliest existing signed query, no manual digest or license bypass",()=>{
+ assert.equal(AUTO_DUE_SIGNED_SOURCE_CONFIRM,"UV022_DUE_SIGNED_SOURCE_ONE_AUTO");
+ assert.deepEqual(signedSourceSelectionFromConfirm(AUTO_DUE_SIGNED_SOURCE_CONFIRM),{kind:"due-one"});
+ assert.deepEqual(signedSourceSelectionFromConfirm("UV022_ONE_SIGNED_SOURCE_"+digest),{kind:"exact",digest});
+ assert.equal(signedSourceSelectionFromConfirm("UV022_DUE_SIGNED_SOURCE_ONE_AUTO "),null);
+ assert.equal(signedSourceSelectionFromConfirm("UV022_DUE_SIGNED_SOURCE_ALL_AUTO"),null);
+ assert.equal(protectedBranchSourceHostApproved({
+  ...env(),UV022_SOURCE_SIGNED_CONFIRM:AUTO_DUE_SIGNED_SOURCE_CONFIRM},code),true);
+ for(const [key,bad] of [["V39_PHASE5_SOURCE_RIGHTS_APPROVED","0"],
+  ["V39_P5_SEVEN_REST_BUDGET_SIGNED","0"],
+  ["V39_P5_SOURCE_OWNER_APPROVED","0"],
+  ["GITHUB_REF","refs/heads/main"],["GITHUB_RUN_ATTEMPT","2"]]){
+  assert.equal(protectedBranchSourceHostApproved({...env(),
+   UV022_SOURCE_SIGNED_CONFIRM:AUTO_DUE_SIGNED_SOURCE_CONFIRM,[key]:bad},code),false,key);
+ }
+ const make=(sha,start,deadline)=>({queryDigestSha256:sha,runDayIndex:5,
+  plannedStartMs:start,hardLatestMs:deadline,state:"PREPARED"});
+ const later=make("c".repeat(64),1000,9000);
+ const earliest=make(digest,1500,5000);
+ const middle=make("d".repeat(64),1100,6000);
+ const due={status:"SOURCE_DUE_SELECTION_READ_ONLY",providerCalls:0,databaseWrites:0,
+  selected:3,privateCandidates:[later,middle,earliest]};
+ assert.deepEqual(selectEarliestDueSignedQuery(due),earliest);
+ assert.equal(selectEarliestDueSignedQuery({...due,selected:0,privateCandidates:[]}),null);
+ for(const bad of [
+  {...due,providerCalls:1},
+  {...due,selected:4},
+  {...due,privateCandidates:[earliest,earliest,earliest]},
+  {...due,privateCandidates:[earliest,middle,{...later,queryDigestSha256:"invalid"}]},
+  {...due,privateCandidates:[earliest,middle,{...later,hardLatestMs:1000}]},
+  {...due,privateCandidates:[earliest,middle,{...later,runDayIndex:32}]},
+  {...due,privateCandidates:[earliest,middle,{...later,state:"PAID_REPLAYED"}]}
+ ])assert.throws(()=>selectEarliestDueSignedQuery(bad),/UV022_BRANCH_SOURCE/);
+ const src=readFileSync("scripts/uv022-branch-source-runtime.mjs","utf8");
+ assert.match(src,/selection\.kind==="due-one"/);
+ assert.match(src,/selectEarliestDueSignedQuery\(due\)/);
+ assert.match(src,/readProductionSignedSourceBatch\(/);
+ assert.match(src,/selectExactAuthenticatedSourceBatch\(signed,digest\)/);
+ assert.match(src,/runProductionSourceChild\(/);
+ assert.doesNotMatch(src,/gh workflow run|gh api -X POST|\bsetInterval\(/);
 });
