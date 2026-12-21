@@ -138,3 +138,20 @@ test("I430/T427: workflow advertises mutually exclusive paid candidate honestly,
  }
  assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
 });
+
+test("I438/T435: existing SOURCE branch job admits optional one-due selector without cron, bypass or extra paid lane",()=>{
+ const full=f();
+ if(!isCleanProbe(full)){assertRegisteredMainHeartbeat(full);return}
+ const part=full.split("\n  protected-branch-signed-source-one-get:\n")[1];
+ assert.ok(part);
+ assert.match(part,/startsWith\(inputs\.confirm, 'UV022_ONE_SIGNED_SOURCE_'\)/);
+ assert.match(part,/inputs\.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO'/);
+ assert.match(part,/\$UV022_SOURCE_SIGNED_CONFIRM.*UV022_DUE_SIGNED_SOURCE_ONE_AUTO/);
+ assert.match(part,/UV022_ONE_SIGNED_SOURCE_\[a-f0-9\]\{64\}/);
+ assert.match(part,/environment: phase6-protected-runtime/);
+ assert.match(part,/secrets\.V39_P5_SEVEN_REST_BUDGET_SIGNED/);
+ assert.match(part,/secrets\.V39_PHASE5_SOURCE_RIGHTS_APPROVED/);
+ assert.match(part,/node scripts\/uv022-branch-source-runtime\.mjs --once-signed-source/);
+ assert.doesNotMatch(full,/^\s*schedule:|^\s*cron:/m);
+ assert.doesNotMatch(part,/gh workflow run|gh api -X POST|repository_dispatch/);
+});
