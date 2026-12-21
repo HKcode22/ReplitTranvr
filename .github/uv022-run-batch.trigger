@@ -1,1 +1,1 @@
-2026-12-21 S066/T449 owner shell printf newline delimiter repair; rerun exact-head 4 offline CI, preserve protected no-go and handoff
+2026-12-21 T449 correct main-compat test to preserve ORIGINAL main AGENTS vs clean-branch mandatory handoff; four exact-head CI jobs

@@ -30,3 +30,7 @@ External relay `HKcode22/TravnrClockRelay` active `main` was `540fddfdee5615ea03
 
 ## S066 actual shell-format correctness fix
 Exact static review of the owner cutover script revealed **five double-escaped `\\\\n` patterns** in GitHub secret-name and protected environment-variable inventory delimiters. In Bash `printf`, those produced literal backslash+n rather than newline, making correctly configured actor secret names appear absent and preventing an owner cutover. Replaced those five occurrences with true `\\n` escapes; a new static T449 regression rejects double-escaped printf newline delimiters. No role, provider, permission, STOP, billing, retention, or relay protocol changed. Re-run all four CI for the new commit.
+
+
+## T449 exact main-compatibility correction, no unreviewed modification to `main`
+[CI #50803159557](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803159557) passed clean-branch Node regressions and disposable PostgreSQL but the disposable complete-main tree intentionally retained **original-main AGENTS.md**. Our new handoff test incorrectly required the UV022-only `AGENTS.md` heading to appear in that untouched original-main file, contradicting the owner's explicitly no-main-merge rule. T449 now distinguishes the real clean branch's mandatory handoff link from the compatibility overlay's original-main AGENTS and still requires the new `checkpoints/LATEST_UV022_HANDOFF.md` in both. No runtime guard, signed approval, source rights or data was altered to fix the test. Verify all four new exact-head CI jobs.
