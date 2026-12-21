@@ -60,3 +60,5 @@ I read 12 GitHub Actions pages of main-branch workflow metadata, containing **1,
 - **Priority 1 F042/F048:** protected POST acquisition and physical-gate-out evidence remain unproven. Do not call an empty/no-due POST lane scientifically complete.
 
 This is a *retrospective audit and causal classification improvement*, not proof of UV022 production commissioning, paid GO, current rights/budget/STOP or live role installation.
+
+**Shell-refresh resilience (I424/T421 continuation):** the collector writes a private mode-0600 `PROGRESS.json` during pagination and job sampling, marking partial until the final reports are atomically completed. An interrupted Replit Shell does not turn unfinished pages into an apparent census success. No new API/prod calls beyond read-only GitHub metadata and bounded job-log reads.
