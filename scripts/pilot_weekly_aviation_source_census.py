@@ -52,7 +52,7 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
    "byOriginAirport":defaultdict(Counter),
    "byServiceDate":defaultdict(Counter)
    } for h in HORIZONS}
- n=0;airport=Counter();dates=Counter()
+ n=0;airport=Counter();dates=Counter();source_cache={}
  with private_schedule.open("r",encoding="utf-8") as f:
   for line in f:
    obj=json.loads(line)
@@ -68,24 +68,34 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
    n+=1;airport[origin]+=1;dates[day]+=1
    for h in HORIZONS:
     hs=counters[str(h)]
-    cutoff=dep-timedelta(minutes=h)-BUFFER
-    states={fam:event_state(e.get((origin,fam),[]),cutoff,dep)
-            for fam in FAMILIES}
+    # No feature here depends on carrier, flight identity, eventual outcomes or
+    # tail: two BTS source rows with the SAME airport + schedule UTC + horizon
+    # must use identical FAA/TAF historical issue-time proxy features.
+    # Cache only those canonical source decisions, NOT flight rows or labels.
+    cache_key=(origin,dep,h)
+    selected=source_cache.get(cache_key)
+    if selected is None:
+     cutoff=dep-timedelta(minutes=h)-BUFFER
+     states={fam:event_state(e.get((origin,fam),[]),cutoff,dep)
+             for fam in FAMILIES}
+     active=any(v=="SIGNED_ACTIVE_EXPLICIT_ORIGINAL_BOUNDS_PROXY_ONLY" for v in states.values())
+     unknown=any(v in ("UNKNOWN_ORIGINAL_PROGRAM_BOUNDS",
+                       "INVALID_ORIGINAL_PROGRAM_BOUNDS") for v in states.values())
+     conflict=any(v=="CONFLICTING_LATEST_SIGNED_ADVISORIES" for v in states.values())
+     plan=plan_state(p,plan_times,origin,cutoff)
+     t=select(taf,CODE[origin],dep,h)
+     bounded=t["status"]=="HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY"
+     v=numeric_features(states,plan,t)
+     selected=(states,active,unknown,conflict,plan,t["status"],bounded,v)
+     source_cache[cache_key]=selected
+    states,active,unknown,conflict,plan,taf_status,bounded,v=selected
     for fam,state in states.items():hs["faaLatestOriginalByFamily"][fam+":"+state]+=1
-    active=any(s=="SIGNED_ACTIVE_EXPLICIT_ORIGINAL_BOUNDS_PROXY_ONLY" for s in states.values())
-    unknown=any(s in ("UNKNOWN_ORIGINAL_PROGRAM_BOUNDS",
-                     "INVALID_ORIGINAL_PROGRAM_BOUNDS") for s in states.values())
-    conflict=any(s=="CONFLICTING_LATEST_SIGNED_ADVISORIES" for s in states.values())
-    plan=plan_state(p,plan_times,origin,cutoff)
     hs["operationsPlanStates"][plan]+=1
-    t=select(taf,CODE[origin],dep,h)
-    hs["tafSourceStatuses"][t["status"]]+=1
-    bounded=t["status"]=="HISTORICAL_ISSUE_TIME_AND_SEGMENT_PROXY_ONLY"
+    hs["tafSourceStatuses"][taf_status]+=1
     key=("TAF_ISSUE_BOUNDED" if bounded else "TAF_UNKNOWN_OR_AMBIGUOUS")+(
       ":FAA_EXPLICIT_ACTIVE" if active else ":FAA_CONFLICTING_SIGNED" if conflict
       else ":FAA_UNKNOWN_PROGRAM_BOUNDS" if unknown else ":FAA_NO_EXPLICIT_ACTIVE")
     hs["sourceIntersections"][key]+=1
-    v=numeric_features(states,plan,t)
     for k,value in v.items():
      hs["featureMissingAndPresent"][k+":PRESENT" if value is not None else k+":MISSING"]+=1
     for group in (hs["byOriginAirport"][origin],hs["byServiceDate"][day]):
@@ -127,6 +137,8 @@ def evaluate(private_schedule,manifest_path,taf_bytes,events_path,plans_path):
   "sourceParseAnomalies":anomalies,
   "completeServiceDateWindow":["2026-04-01","2026-04-07"],
   "finalSourceScheduleProxyPopulation":n,
+  "distinctAirportScheduledUtcAndHorizonSourceSelections":len(source_cache),
+  "reusedSourceSelectionCountNotAdditionalIndependentFlights":n*len(HORIZONS)-len(source_cache),
   "originalServiceDateCounts":dict(sorted(dates.items())),
   "originalAirportCounts":dict(sorted(airport.items())),
   "excludedScheduleSourceRowsByReason":m["excludedSelectedAirportRowsByReason"],

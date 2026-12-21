@@ -64,6 +64,11 @@ class SevenDayTrueSourceCohortContractTests(unittest.TestCase):
   self.assertEqual(r["wholeOriginalBtsMonthRowsRead"],700000)
   self.assertEqual(set(r["horizons"]),{"1440","360","120","90"})
   self.assertEqual(len(r["originalServiceDateCounts"]),7)
+  # Five different source rows have the same local airport/date/minute.
+  # We must count all source rows but query identical original FAA/TAF
+  # issue-time clocks only once for each airport/UTC/horizon.
+  self.assertEqual(r["distinctAirportScheduledUtcAndHorizonSourceSelections"],84)
+  self.assertEqual(r["reusedSourceSelectionCountNotAdditionalIndependentFlights"],336)
   self.assertEqual(r["originalAirportCounts"],{"STL":35,"ORD":35,"ATL":35})
   self.assertTrue(r["fullOriginalAprilMonthWasStreamedBeforeSelection"])
   self.assertTrue(r["missingOriginalFAAProgramBoundsNeverImputedAsThreeHours"])

@@ -29,3 +29,6 @@ Original team FAA derived event source rows have only *minute precision* without
 
 
 Source coverage before retraining: read [complete seven-day BTS×FAA×IEM source experiment](docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md). The earlier 853 two-day samples came from a **120k first-source-record cap**, not the complete two-day airport population; do not equate 3,412 4-horizon feature vectors to 3,412 independent flights. New pipeline streams the full April BTS month with official SHA and analyses all eligible April 1–7 ATL/ORD/STL flights, with raw files runner-local, aggregated records only, no labels/accuracy/cutoff promotion.
+
+
+Seven-day public source coverage is full-row census (not 120k first-month-row sampling). Repeated BTS rows with equal airport/scheduled UTC/minute and horizon may reuse one *source-only* FAA/TAF snapshot, but all original flight rows must remain in every denominator and no tail/flight identity/outcome can enter the cache key. Never mistake cache keys for independent flight samples or as-of originally received sources.
