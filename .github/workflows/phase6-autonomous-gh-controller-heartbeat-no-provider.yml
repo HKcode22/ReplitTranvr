@@ -4,8 +4,10 @@
 # job is an actual one-original SOURCE paid candidate, optionally selecting
 # the earliest existing due signed query without manual digest, only on exact signed
 # scope + reviewed code/trust/roles + provider rights/budget/STOP/retention.
-# The FOURTH mutually exclusive job is nonpaid original signed PREPARE,
-# reusing the existing PostgreSQL actors. Neither job adds a schedule.
+# The FOURTH mutually exclusive job is nonpaid original signed PREPARE.
+# The FIFTH is a zero-provider existing-SOURCE-ledger batch dispatcher;
+# its exact children retain independent paid rights and one-use reservation.
+# None of these operations adds a schedule.
 # There is NO global paid GO, new schedule, or standing auto-dispatcher.
 # An existing authorized caller can select one already-due candidate per dispatch.
 # Existing main/pilot/relay are not changed by this workflow file.
@@ -352,7 +354,9 @@ jobs:
 
   protected-branch-source-batch-no-provider:
     # ONE existing-clock dispatch, max FOUR already signed one-GET children.
-    # This coordinator has no ADB/API credential and no data writer.
+    # Coordinator has NO ADB/API credential and performs no SQL writes.
+    # It holds the existing restricted SOURCE credential ONLY to read the
+    # current signed allowed-query ledger in a read-only transaction.
     # Every child independently reviews signed scope, roles, STOP, budget,
     # physical one-use reservation and original custody before any GET.
     if: >-
