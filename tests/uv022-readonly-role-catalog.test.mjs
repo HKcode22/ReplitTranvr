@@ -135,3 +135,24 @@ test("known Replit/Neon transaction pooler is visible as boolean without reveali
  assert.equal(conventionalPgBouncerEndpoint(raw.replace("-pooler","")),false);
  assert.equal(conventionalPgBouncerEndpoint("invalid"),null);
 });
+
+test("real Neon direct proxy terminates verified TLS before PG16 without declaring unsafe transport",()=>{
+ const host="ep-authentic.eu-west-1.aws.neon.tech";
+ const snap=summarizeExistingRoleCatalog(all.map(row),{versionNum:160016,tls:false},
+  exactMembers,{encrypted:true,authorized:true},"PRODUCTION",null,host);
+ assert.equal(snap.postgresql16,true);
+ assert.equal(snap.status,"UV022_PRODUCTION_ROLE_CATALOG_READONLY_NOT_COMMISSIONED");
+ assert.equal(snap.documentedNeonDirectTlsTerminationObserved,true);
+ assert.equal(snap.tlsDisposition,"NEON_DIRECT_CERTIFIED_CLIENT_TLS_BACKEND_PROXY_TERMINATED");
+ assert.equal(snap.dbBackendTlsObserved,false);
+ assert.equal(snap.protectedStartupCommissioned,false);
+ assert.equal(snap.productionDatabaseIdentityIndependentlyProven,false);
+ const pooled=summarizeExistingRoleCatalog(all.map(row),{versionNum:160016,tls:false},
+  exactMembers,{encrypted:true,authorized:true},"PRODUCTION",null,
+  "ep-authentic-pooler.eu-west-1.aws.neon.tech");
+ assert.equal(pooled.status,"UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO");
+ assert.equal(pooled.documentedNeonDirectTlsTerminationObserved,false);
+ const untrusted=summarizeExistingRoleCatalog(all.map(row),{versionNum:160016,tls:false},
+  exactMembers,{encrypted:false,authorized:true},"PRODUCTION",null,host);
+ assert.equal(untrusted.status,"UV022_PRODUCTION_ROLE_CATALOG_TLS_OR_VERSION_NO_GO");
+});

@@ -1,1 +1,1 @@
-UV022 adjust branch-only AGENTS.md evidence-first assertion for unchanged original AGENTS.md preserved in full-main overlay; no tier content weakened. Fix exact CI #50699006811. Previous 0773c43393b2820e7b29d7b45cddf41c7790726b.
+UV022 F015/C005 direct Neon proxy TLS fix; actual production sockets authenticated at pinned host, backend pg_stat_ssl false expected for Neon, strict for any other host. Exact source 0d8214f314cb791a9ffc7b3c5624cf46d89b2b61.

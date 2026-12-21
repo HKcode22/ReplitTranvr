@@ -6,6 +6,9 @@ const need=(v,c)=>{if(!v)throw Error("UV022_ROLE_"+c)};
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const roleName=x=>typeof x==="string"&&/^[a-z][a-z0-9_]{5,62}$/.test(x);
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+export const isVerifiedNeonDirectHost=host=>typeof host==="string"&&
+ /^ep-[a-z0-9-]+(?:\.[a-z0-9-]+){2,}\.neon\.tech$/.test(host.toLowerCase())&&
+ !/(?:^|[.-])pooler(?:[.-]|$)/.test(host.toLowerCase());
 const freeze=Object.freeze;
 const directRestrictedRoleClients=new WeakSet();
 const restrictedClientReleaseStates=new WeakMap();
@@ -73,12 +76,36 @@ const memberSql="SELECT g.rolname target,m.set_option,m.inherit_option,m.admin_o
 const reachSql="SELECT rolname,pg_has_role(session_user,oid,'SET') can_set,pg_has_role(session_user,oid,'USAGE') inherits FROM pg_catalog.pg_roles WHERE rolname=ANY($1::text[])";
 const one=r=>{need(r?.rowCount===1&&r.rows?.length===1,"EXACT_ROW");return r.rows[0]};
 const groups=[...new Set(Object.values(productionActors).map(x=>x.group))];
+// Neon direct PostgreSQL endpoints terminate public TLS at Neon's
+// authenticated proxy, so pg_stat_ssl in PostgreSQL sees the internal
+// proxy-to-compute hop (often ssl=false). This is not an exception for
+// unauthenticated clients or arbitrary proxies: the **exact** code-reviewed
+// host/database pin already passed in parseRestrictedDatabaseUrl, and the
+// live Node TLS socket MUST prove encryption and certificate authentication.
+// All PostgreSQL login/membership/SET ROLE/ACL checks below stay mandatory.
+export function verifyRestrictedTlsBoundary(client,{backendTls,endpointHost=null}){
+ need(typeof backendTls==="boolean","SESSION_TLS_SHAPE");
+ if(endpointHost===null){
+  // A direct unit-test helper can inspect an already supplied mocked
+  // PostgreSQL identity. Real protected pools always bind endpointHost.
+  need(backendTls===true,"SESSION_TLS_BACKEND");
+  return freeze({tlsVerified:true,backendTlsObserved:true,neonEdgeTermination:false});
+ }
+ need(typeof endpointHost==="string"&&
+  client?.connectionParameters?.host===endpointHost,"SESSION_ENDPOINT_HOST");
+ const stream=client?.connection?.stream;
+ need(stream?.encrypted===true&&stream?.authorized===true,"SESSION_TLS_CLIENT_CERT");
+ const neonEdge=!backendTls&&isVerifiedNeonDirectHost(endpointHost);
+ need(backendTls||neonEdge,"SESSION_TLS_UNREVIEWED_PROXY");
+ return freeze({tlsVerified:true,backendTlsObserved:backendTls,neonEdgeTermination:neonEdge});
+}
 // The production and fixture paths share catalog checks. The public
 // checkout cannot disable TLS, role membership or identity enforcement.
-export async function verifyRestrictedSession(client,{actor,expectedLogin,expectedDatabase="neondb"}){
+export async function verifyRestrictedSession(client,{actor,expectedLogin,expectedDatabase="neondb",endpointHost=null}){
  need(typeof expectedDatabase==="string"&&/^[a-z_][a-z0-9_-]{0,62}$/i.test(expectedDatabase),"EXPECTED_DATABASE");
  const {group,login}=actorScope(actor,expectedLogin),a=one(await client.query(identitySql));
- need(a.db===expectedDatabase&&a.actor===login&&a.login===login&&a.ver>=160000&&a.ver<170000&&a.replica===false&&a.can_login===true&&a.tls===true&&["superuser","create_role","create_db","bypass","replication","inherits"].every(k=>a[k]===false),"SESSION_IDENTITY");
+ need(a.db===expectedDatabase&&a.actor===login&&a.login===login&&a.ver>=160000&&a.ver<170000&&a.replica===false&&a.can_login===true&&["superuser","create_role","create_db","bypass","replication","inherits"].every(k=>a[k]===false),"SESSION_IDENTITY");
+ const transport=verifyRestrictedTlsBoundary(client,{backendTls:a.tls,endpointHost});
  const m=await client.query(memberSql),direct=group===login;
  need(m?.rowCount===(direct?0:1)&&m.rows.length===m.rowCount&&(direct||m.rows[0].target===group&&m.rows[0].set_option===true&&m.rows[0].inherit_option===false&&m.rows[0].admin_option===false),"MEMBERSHIP");
  if(!direct){
@@ -89,8 +116,13 @@ export async function verifyRestrictedSession(client,{actor,expectedLogin,expect
  need(reachable.rows.some(x=>x.rolname===group)&&reachable.rows.every(x=>groups.includes(x.rolname)&&x.can_set===(x.rolname===group)&&x.inherits===(direct&&x.rolname===group)),"CROSS_ROLE_ACCESS");
  if(!direct)await client.query("SET ROLE "+group);
  const after=one(await client.query(identitySql));
- need(after.db===expectedDatabase&&after.actor===group&&after.login===login&&after.tls===true&&after.replica===false,"ROLE_SWITCH");
- return freeze({actor,role:group,login,tlsVerified:true,pgMajor:16});
+ need(after.db===expectedDatabase&&after.actor===group&&after.login===login&&after.replica===false,"ROLE_SWITCH");
+ const finalTransport=verifyRestrictedTlsBoundary(client,{backendTls:after.tls,endpointHost});
+ need(transport.backendTlsObserved===finalTransport.backendTlsObserved&&
+  transport.neonEdgeTermination===finalTransport.neonEdgeTermination,"SESSION_TLS_DRIFT");
+ return freeze({actor,role:group,login,tlsVerified:true,
+  backendTlsObserved:transport.backendTlsObserved,
+  neonEdgeTermination:transport.neonEdgeTermination,pgMajor:16});
 }
 export function createRestrictedRolePool(config){
  const stable=Object.freeze({...config}),scope=parseRestrictedDatabaseUrl(stable),pool=new pg.Pool(scope.config);
@@ -104,7 +136,7 @@ export function createRestrictedRolePool(config){
     // Reset the release guard on every pool checkout. Direct-role sessions
     // remain destroy-by-default unless a caller confirms a clean transaction.
     bindRestrictedRoleClientRelease(c,directRole);
-    await verifyRestrictedSession(c,{...stable,expectedDatabase:scope.config.database});
+    await verifyRestrictedSession(c,{...stable,expectedDatabase:scope.config.database,endpointHost:scope.config.host});
     // A session switched with SET ROLE must always be destroyed. A direct
     // login already has the exact restricted role, so it may return to this
     // role-specific pool only after its caller confirms transaction outcome.

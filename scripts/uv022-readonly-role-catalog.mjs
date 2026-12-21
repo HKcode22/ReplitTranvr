@@ -5,7 +5,7 @@
 import pg from "pg";
 import {fileURLToPath} from "node:url";
 import {resolve} from "node:path";
-import {productionActors} from "../server/collection/roles.mjs";
+import {productionActors,isVerifiedNeonDirectHost} from "../server/collection/roles.mjs";
 const hold=x=>{throw Error("UV022_READONLY_ROLE_CATALOG_"+x)};
 const names=Object.freeze(Object.entries(productionActors).map(([actor,p])=>Object.freeze({
  actor,group:p.group,login:p.login??null
@@ -36,7 +36,7 @@ export const readonlyCatalogSql=sql;
 const expectedMemberships=Object.freeze(names.filter(x=>x.login&&x.login!==x.group));
 const membershipSql="SELECT m.rolname AS login,g.rolname AS role_group,a.set_option,a.inherit_option,a.admin_option FROM pg_catalog.pg_auth_members a JOIN pg_catalog.pg_roles m ON m.oid=a.member JOIN pg_catalog.pg_roles g ON g.oid=a.roleid WHERE m.rolname=ANY($1::text[]) AND g.rolname=ANY($2::text[])";
 export const readonlyMembershipSql=membershipSql;
-export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={},catalogScope="DEVELOPMENT",workspaceComparison=null){
+export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clientTls={},catalogScope="DEVELOPMENT",workspaceComparison=null,endpointHost=null){
  if(!Array.isArray(membershipRows)||membershipRows.length>100||!clientTls||typeof clientTls!=="object")
   hold("MEMBERSHIP_SHAPE");
  if(!["DEVELOPMENT","PRODUCTION"].includes(catalogScope))hold("CATALOG_SCOPE");
@@ -62,8 +62,14 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
  const major=Number(session.versionNum);
  const tls=session.tls===true;
  const clientEncrypted=clientTls.encrypted===true,clientAuthorized=clientTls.authorized===true;
- const secure=tls&&clientEncrypted&&clientAuthorized;
- const tlsDisposition=secure?"END_TO_END_TLS_OBSERVED":
+ // Neon documents direct endpoints as authenticating TLS at their proxy.
+ // PostgreSQL's backend pg_stat_ssl=false is EXPECTED there. The current
+ // inspected URL must still identify a direct (not transaction-pooled) Neon
+ // host and its actual client TLS stream must be certificate-authorized.
+ const knownNeonEdge=!tls&&clientEncrypted&&clientAuthorized&&isVerifiedNeonDirectHost(endpointHost);
+ const secure=clientEncrypted&&clientAuthorized&&(tls||knownNeonEdge);
+ const tlsDisposition=knownNeonEdge?"NEON_DIRECT_CERTIFIED_CLIENT_TLS_BACKEND_PROXY_TERMINATED":
+   secure?"END_TO_END_TLS_OBSERVED":
    clientEncrypted&&clientAuthorized&&!tls?"CLIENT_TLS_DATABASE_BACKEND_UNVERIFIED_POSSIBLE_PROXY":
    "TRANSPORT_TLS_NOT_PROVEN";
  const roleMembershipExpectedFound=expectedMemberships.filter(x=>{
@@ -99,7 +105,8 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
   clientTlsEncrypted:clientEncrypted,clientCertificateAuthorized:clientAuthorized,
   tlsDisposition,
   backendSslFalseWithVerifiedClient:clientEncrypted&&clientAuthorized&&!tls,
-  backendTlsProxyOrTerminalHopUnverified:clientEncrypted&&clientAuthorized&&!tls,
+  backendTlsProxyOrTerminalHopUnverified:clientEncrypted&&clientAuthorized&&!tls&&!knownNeonEdge,
+  documentedNeonDirectTlsTerminationObserved:knownNeonEdge,
   postgresql16:major>=160000&&major<170000,
   rolesExpected:allowed.length,rolesObserved:seen.size,
   actorGroupsFound:groups,actorGroupsMissing:missingGroups,
@@ -118,7 +125,7 @@ export function summarizeExistingRoleCatalog(rows,session,membershipRows=[],clie
   reviewedRolePlanConfigured:false,protectedStartupCommissioned:false,
   paidGoGranted:false,providerCalls:0,databaseWrites:0});
 }
-export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPMENT",workspaceComparison=null}){
+export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPMENT",workspaceComparison=null,endpointHost=null}){
  if(typeof connect!=="function")hold("OWNER_CONNECTOR_REQUIRED");
  const client=await connect();let started=false;
  try{
@@ -132,7 +139,7 @@ export async function inspectExistingRoleCatalog({connect,catalogScope="DEVELOPM
   if(!Array.isArray(m.rows)||m.rows.length!==m.rowCount)hold("MEMBERSHIP_SHAPE");
   const stream=client.connection?.stream;
   return summarizeExistingRoleCatalog(r.rows,{versionNum:session.rows[0].version_num,tls:session.rows[0].tls},
-   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true},catalogScope,workspaceComparison);
+   m.rows,{encrypted:stream?.encrypted===true,authorized:stream?.authorized===true},catalogScope,workspaceComparison,endpointHost);
  }finally{
   if(started)try{await client.query("ROLLBACK")}catch{}
   try{await client.end()}catch{}
@@ -155,7 +162,8 @@ async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--inspect")hold("USAGE_INSPECT_ONLY");
  const {url,catalogScope}=ownerScope(process.env);
  const workspaceComparison=compareCandidateWorkspaceEndpoint(url,process.env.DATABASE_URL);
- const result=await inspectExistingRoleCatalog({catalogScope,workspaceComparison,connect:async()=>{
+ const endpointHost=new URL(url).hostname.toLowerCase();
+ const result=await inspectExistingRoleCatalog({catalogScope,workspaceComparison,endpointHost,connect:async()=>{
   const u=new URL(url);
   let pgUrl=url,ssl;
   if(catalogScope==="PRODUCTION"){

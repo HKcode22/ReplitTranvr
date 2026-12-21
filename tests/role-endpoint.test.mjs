@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {parseRestrictedDatabaseUrl,verifyRestrictedSession,inspectRestrictedContracts} from "../server/collection/roles.mjs";
+import {parseRestrictedDatabaseUrl,verifyRestrictedSession,verifyRestrictedTlsBoundary,isVerifiedNeonDirectHost,inspectRestrictedContracts} from "../server/collection/roles.mjs";
 const hash=x=>createHash("sha256").update(x).digest("hex");
 const user="phase5_p5_source_login_20261108";
 const raw=`postgresql://${user}:ephemeral-fixture@pg.reviewed-replit.example:5432/travnr_live?sslmode=verify-full&channel_binding=require`;
@@ -76,4 +76,47 @@ test("I420/T417: restricted catalog rejects column-only SELECT/INSERT drift",asy
   assert.equal(await run({[any]:true},{[flag]:true}),"RESTRICTED_CONTRACTS_MISMATCH");
   assert.equal(await run({[flag]:true,[any]:true},{[flag]:true}),"RESTRICTED_CONTRACTS_MATCH");
  }
+});
+
+test("F015/C005: Neon direct TLS proxy reports backend pg_stat_ssl=false while client certificate stays verified",async()=>{
+ const host="ep-authentic.eu-west-1.aws.neon.tech";
+ assert.equal(isVerifiedNeonDirectHost(host),true);
+ assert.equal(isVerifiedNeonDirectHost("ep-authentic-pooler.eu-west-1.aws.neon.tech"),false);
+ assert.equal(isVerifiedNeonDirectHost("neon.tech.evil.example"),false);
+ const group="phase7_bundle_writer_prod20261120",db="neondb";
+ const row={db,actor:group,login:group,ver:160016,replica:false,can_login:true,tls:false,
+  superuser:false,create_role:false,create_db:false,bypass:false,replication:false,inherits:false};
+ let reads=0;
+ const client={connectionParameters:{host},
+  connection:{stream:{encrypted:true,authorized:true}},query:async sql=>{
+   reads++;
+   if(sql.startsWith("SELECT current_database()"))return {rowCount:1,rows:[row]};
+   if(sql.includes("pg_catalog.pg_auth_members"))return {rowCount:0,rows:[]};
+   if(sql.includes("FROM pg_catalog.pg_roles WHERE rolname=ANY"))return {rows:[{rolname:group,can_set:true,inherits:true}]};
+   throw Error("UNEXPECTED_QUERY");
+  }};
+ const approved=await verifyRestrictedSession(client,{actor:"BUNDLE_WRITER",expectedDatabase:db,endpointHost:host});
+ assert.equal(reads,4);assert.equal(approved.tlsVerified,true);
+ assert.equal(approved.neonEdgeTermination,true);assert.equal(approved.backendTlsObserved,false);
+ // A forged URL/host never substitutes for the scoped approved endpoint.
+ assert.throws(()=>verifyRestrictedTlsBoundary(client,{backendTls:false,endpointHost:"ep-wrong.eu-west-1.aws.neon.tech"}),/UV022_ROLE_SESSION_ENDPOINT_HOST/);
+ for(const invalid of [
+  {stream:{encrypted:false,authorized:true}},
+  {stream:{encrypted:true,authorized:false}},
+  {stream:{encrypted:true}},
+  {stream:null}
+ ]){
+  const broken={...client,connection:invalid};
+  assert.throws(()=>verifyRestrictedTlsBoundary(broken,{backendTls:false,endpointHost:host}),/UV022_ROLE_SESSION_TLS_CLIENT_CERT/);
+ }
+ const arbitrary={...client,connectionParameters:{host:"pinned.production.other.example"}};
+ assert.throws(()=>verifyRestrictedTlsBoundary(arbitrary,{backendTls:false,endpointHost:"pinned.production.other.example"}),/UV022_ROLE_SESSION_TLS_UNREVIEWED_PROXY/);
+ assert.throws(()=>verifyRestrictedTlsBoundary(client,{backendTls:false}),/UV022_ROLE_SESSION_TLS_BACKEND/);
+});
+test("F015/C005: client verified TLS is mandatory on any actual named protected endpoint even with pg_stat_ssl=true",()=>{
+ const host="pg.reviewed-replit.example",client={connectionParameters:{host},connection:{stream:{encrypted:false,authorized:false}}};
+ assert.throws(()=>verifyRestrictedTlsBoundary(client,{backendTls:true,endpointHost:host}),/UV022_ROLE_SESSION_TLS_CLIENT_CERT/);
+ client.connection.stream={encrypted:true,authorized:true};
+ const p=verifyRestrictedTlsBoundary(client,{backendTls:true,endpointHost:host});
+ assert.equal(p.tlsVerified,true);assert.equal(p.neonEdgeTermination,false);assert.equal(p.backendTlsObserved,true);
 });
