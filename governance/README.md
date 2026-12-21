@@ -170,3 +170,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **FAA original teammate source QA now actually implemented:** [original saved FAA event/plan Parquet source timestamp, source-byte SHA and per-2024/25/26-six-hub coverage census](../docs/PILOT_REAL_FAA_SOURCE_CENSUS.md) will run in source-only CI BEFORE claiming 20m BTS flights have FAA fields. Explicit fail-closed original signature-after-cutoff exclusion and no FAA original ≠ no restrictions. Source CI pending. Original archived 163 column source-readiness actual [CI #50796551312 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312), artifact 17434284478, no real live source clock proof.
+
+
+**Real six-hub FAA feature/model pipeline added (not hypothetical source):** original [FAA Parquet 25,225 events and 59,555 plans #50796950689 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689), 2024 Dec–2026 Dec historical signatures, 2025 original source per hub uneven; now [original BTS six hub 10-month matched 12 FAA input columns + T2/T6 two-target six real model fitting](../docs/PILOT_SIX_HUB_FAA_SOURCE_AND_MODELS.md) runs separately with original source-only QA and unknown-safe signed cutoff. New exact full CI pending, commercial receiver clock not qualified.

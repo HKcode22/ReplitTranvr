@@ -330,7 +330,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I153 | VERIFIED | **18 genuine v2/v3 archived saved LightGBM head metadata** and all 163 exact names/13 source groups inspected in [CI #50796551312](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312) SUCCESS, [artifact #17434284478](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312/artifacts/17434284478) downloaded and verified group counts 10+15+25+21+5+27+6+16+4+8+12+11+3 = 163. Explicit per-field source family/missing 20m×163 actual receiver proof audit, no claim live T2 coverage, no model weights modified. Prior bad JS syntax #50796266896 repaired. Narrow source-metadata inventory verification ONLY, not live prediction time proof. | F003 F010 I142 T148 |
 
-| I154 | IN_PROGRESS | Actual teammate original FAA ATCSCC event/plan Parquet availability and original-file SHA census, per-airport/month bounded by 2024 Jan-Mar, 2025 train and Jan-Jun26 comparison; source-only 33 saved combined FAA names vs actual data source types; test separate original signature <= cutoff and valid program interval, UNKNOWN when no advisory, not a live receiver proof or model. Original exact source CI pending. | F003 F010 I153 T149 |
+| I154 | VERIFIED | Actual teammate **FAA ATCSCC original Parquet source** SHA inventory [CI 50796950689](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689) PASS, [artifact 17435888146](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689/artifacts/17435888146) readback: **25,225 signed FAA event rows +59,555 operations-plan rows**, nominal UTC signature Dec28 2024–Dec19 2026, source coverage Jan2025–Jun2026 with six hubs but sparse STL/LAX. Signature before original cutoff is historical proxy, not actual receiver clock. Source inventory VERIFIED only, not FAA×BTS model or commercial provider rights. | F003 F010 I153 T149 |
+
+| I155 | IN_PROGRESS | Actual same-flight public BTS six-US-hub matched archived original FAA ATCSCC 12 engineered signed/validity/operations-plan source features across 10 BTS months, both T−6 and T−2 proxy, 6 CatBoost source-only and FAA variants for independent cancel/material60, original source SHA+per-cutoff missingness QA BEFORE fit, no future advisory signatures or missing=no-restriction. New original source+training CI pending, does NOT qualify historical receiver clock. | F003 F010 I154 T150 |
 
 ## Tier T
 
@@ -579,7 +581,9 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T148 | VERIFIED | Source-free original 18-head/163-field inventory contract, original saved manifest hashes, saved field grouping, refusal on unknown metadata, no fabricated 20m receiver/real T2 coverage all PASS [CI #50796551312](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312) plus [offline #50796551236](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551236). Aggregate source-readiness report [artifact 17434284478](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796551312/artifacts/17434284478). This does not verify real source receiver, as-of matched rows or predictive value. | I153 F010 |
 
-| T149 | IN_PROGRESS | New original team FAA Parquet source-only schema/signature/airport/missingness test and source CI; negative future FAA advisory and no-recipient/UNKNOWN checks, original SHA. Exact original-source CI not yet VERIFIED, 2025/2026 coverage must be read before any attempt at all-month FAA/BTS model join. | I154 F010 |
+| T149 | VERIFIED | Original peer FAA events/plans Parquet real SHA/source-type/UTC nominal signature and schema negative tests, no-future signature/UNKNOWN restriction refusal all PASS [#50796950689](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796950689). Original source 2025/26 airport dates confirmed, no actual saved historical receiver time. New actual same-flight source-first FAA models in I155/T150 still pending. | I154 F010 |
+
+| T150 | IN_PROGRESS | Before-fit six-hub real FAA BTS/original Parquet tests: signed cutoff minus 30 minutes, valid interval only, 12 source features, missing program UNKNOWN, stale/future FAA notices quarantined, original SHA, same-date/source/target matching. New genuine original source/model CI pending. | I155 F010 |
 
 ## Tier C
 

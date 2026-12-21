@@ -1,0 +1,41 @@
+import unittest,math
+import pandas as pd
+from datetime import datetime,timezone
+from pilot_six_hub_faa import FEATURES,HORIZONS,signed_airport_features,original_faa_index
+class SixHubFaaResearchTests(unittest.TestCase):
+ def originals(self):
+  ev=pd.DataFrame([
+   dict(apt='LAX',fam='GS',kind='on',sig='2026-04-01T15:00:00Z',
+    start='2026-04-01T10:00:00Z',end='2026-04-01T23:00:00Z',
+    avg=20,mx=35,staff=0,wx=1,vol=0),
+   dict(apt='LAX',fam='GS',kind='cnx',sig='2026-04-01T19:45:00Z',
+    start='2026-04-01T10:00:00Z',end='2026-04-01T23:00:00Z',
+    avg=20,mx=35,staff=0,wx=1,vol=0),
+   dict(apt='LAX',fam='GDP',kind='on',sig='2026-04-01T20:05:00Z',
+    start='2026-04-01T14:00:00Z',end='2026-04-02T03:00:00Z',
+    avg=55,mx=75,staff=0,wx=1,vol=0)])
+  plan=pd.DataFrame([dict(sig='2026-04-01T17:00:00Z',apt='LAX',lvl=2,after=1800)])
+  return original_faa_index(ev,plan)[0]
+ def test_pre_cutoff_notice_and_proposed_or_future_missing(self):
+  index=self.originals()
+  schedule=datetime(2026,4,1,22,tzinfo=timezone.utc)
+  a,signed=signed_airport_features(index,'LAX',schedule,360)
+  self.assertEqual(len(a),12)
+  self.assertEqual(a[FEATURES.index('faa_active_valid_gs_proxy')],1.)
+  b,signed=signed_airport_features(index,'LAX',schedule,120)
+  self.assertEqual(b[FEATURES.index('faa_active_valid_gs_proxy')],1.)
+  self.assertTrue(math.isnan(b[FEATURES.index('faa_active_valid_gdp_proxy')]))
+  # Flight at 22UTC: T2 minus 30min ->19:30. 19:45 cancellation
+  # and 20:05 GDP must not be admitted to T2 feature inputs.
+  self.assertEqual(b[FEATURES.index('faa_signed_all_events24')],1.)
+  self.assertEqual(b[FEATURES.index('faa_latest_signed_plan_level')],2.)
+  self.assertEqual(HORIZONS,(360,120))
+ def test_missing_original_faa_is_unknown_not_no_faa(self):
+  index=self.originals()
+  unknown,s=signed_airport_features(index,'LAX',
+    datetime(2026,3,1,22,tzinfo=timezone.utc),120)
+  self.assertTrue(math.isnan(unknown[FEATURES.index('faa_active_valid_gs_proxy')]))
+  self.assertEqual(s,'NO_RECENT_ARCHIVED_NOTICE_UNKNOWN_RESTRICTIONS')
+  with self.assertRaisesRegex(ValueError,'Unknown source'):
+   signed_airport_features(index,'FAKE',datetime(2026,3,1,22,tzinfo=timezone.utc),120)
+if __name__=='__main__':unittest.main()
