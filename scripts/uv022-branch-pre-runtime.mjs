@@ -118,7 +118,9 @@ export function reviewedNativePreProofArchive(e,trust,calendar,fieldProofTrust){
  if(!nonempty)return undefined;
  need(sha64(expected)&&typeof raw==="string"&&Buffer.isBuffer(calendar?.policyBytes),
   "FIELD_ARCHIVE_PARTIAL_CONFIG");
- const pem=parseRaw(raw,4096).toString("utf8");
+ let pem;
+ try{pem=parseRaw(raw,4096).toString("utf8")}
+ catch{need(false,"FIELD_ARCHIVE_KEY")}
  need(pem.startsWith("-----BEGIN PUBLIC KEY-----"),"FIELD_ARCHIVE_KEY");
  let key;try{key=createPublicKey(pem)}catch{need(false,"FIELD_ARCHIVE_KEY")}
  need(key.asymmetricKeyType==="ed25519"&&
