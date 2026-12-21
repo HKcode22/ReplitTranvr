@@ -1,1 +1,1 @@
-2026-12-21 S062/I449/T445 relay cadence and primary-retention completed-vs-inflight diagnostic; four exact-head offline jobs no paid GO
+2026-12-21 S063/I450/T446 protected clean-branch one wake SOURCE/PREPARE/PRE dispatcher, no provider, no new scheduler, four exact-head CI jobs

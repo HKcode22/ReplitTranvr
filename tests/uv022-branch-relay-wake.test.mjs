@@ -1,0 +1,150 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {BRANCH_WAKE_CONFIRM,protectedBranchWakeHostApproved,
+ selectIndependentBranchWakeModes,dispatchIndependentBranchWake,branchWakeExitCode}
+ from "../scripts/uv022-branch-relay-wake.mjs";
+const code="a".repeat(40),daily=createHash("sha256").update("signed-day").digest("hex");
+const r="https://api.github.com/repos/HKcode22/ReplitTranvr";
+const env=()=>({
+ GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+ GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_JOB:"protected-branch-one-wake-dispatch",GITHUB_EVENT_NAME:"workflow_dispatch",
+ GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50789542566",GITHUB_SHA:code,
+ UV022_BRANCH_WAKE_CONFIRM:BRANCH_WAKE_CONFIRM,
+ UV022_BRANCH_WAKE_DISPATCH_TOKEN:"synthetic-only-test-token-1234",
+ ADB_AUTO_COLLECT:"0",
+ V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",
+ P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",
+ V39_PHASE6_PROCESS_ARMED:"1",V39_P5_APPROVED_CODE_SHA:code,
+ V39_P5_SOURCE_OWNER_APPROVED:"1",V39_P5_SEVEN_REST_BUDGET_SIGNED:"1",
+ V39_P5_SOURCE_DB_ROLE_REVIEWED:"1",
+ P5_CD_GH_PRE_APPROVED_CODE_SHA:code,P5_CD_GH_PRE_ARMED:"1",
+ P5_CD_GH_PRE_STOP:"0",P5_CD_GH_PRE_MODE:"PHASE6_APPROVED",
+ P5_CD_GH_PREPARE_ARMED:"1",P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED:"1",
+ P6_PRIVATE_LATER_ENROLL_ENABLED:"1",P6_NONPAID_DAILY_POLICY_SHA256:daily
+});
+const mock=(codeNow=code,response=(n)=>n)=>{
+ const requests=[];let next=100001;
+ const fetcher=async(url,args)=>{
+  requests.push({url,method:args.method,body:args.body});
+  if(args.method==="GET")return Response.json({object:{sha:codeNow}});
+  const p=JSON.parse(args.body);
+  assert.equal(url,r+"/actions/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml/dispatches");
+  assert.equal(p.ref,"phase6b/uv022-clean-restart");
+  assert.equal(p.return_run_details,true);
+  assert.deepEqual(Object.keys(p.inputs),["confirm"]);
+  assert(!/SECRET|private|token/i.test(args.body));
+  const n=next++;
+  const answer=response(n,p.inputs.confirm);
+  return answer===null?new Response(null,{status:204}):Response.json({
+   workflow_run_id:answer,
+   run_url:r+"/actions/runs/"+answer,
+   html_url:"https://github.com/HKcode22/ReplitTranvr/actions/runs/"+answer
+  });
+ };
+ return {fetcher,requests};
+};
+test("I450/T446 existing clock can hand off SOURCE batch, independent PREPARE and T6/T90 to clean branch without new scheduler",async()=>{
+ const x=env(),m=mock();
+ assert.equal(protectedBranchWakeHostApproved(x,code),true);
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),
+  ["SOURCE_BATCH","PREPARE","PRE"]);
+ const out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(out.status,"BRANCH_WAKE_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION");
+ assert.equal(out.selected,3);assert.equal(out.acknowledged,3);
+ assert.equal(out.providerCalls,0);assert.equal(out.databaseWrites,0);
+ assert.equal(out.paidGo,false);assert.equal(branchWakeExitCode(out),0);
+ assert.equal(m.requests.filter(z=>z.method==="GET").length,1);
+ assert.equal(m.requests.filter(z=>z.method==="POST").length,3);
+ const sent=m.requests.filter(z=>z.method==="POST").map(z=>JSON.parse(z.body).inputs.confirm);
+ assert.deepEqual(sent,[
+  "UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER",
+  "UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER",
+  "UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER"]);
+ assert(!JSON.stringify(out).includes(x.UV022_BRANCH_WAKE_DISPATCH_TOKEN));
+});
+test("I450/T446 paid SRC disarmed does not block independently signed nonpaid PRE or PREPARE",async()=>{
+ const x=env();
+ x.V39_PHASE6_PROCESS_ARMED="0";
+ x.P6_INDEPENDENT_NONPAID_PRE_APPROVAL="v39.nonpaid-pre-preservation.v1:"+code+":"+daily;
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code).map(z=>z.lane),["PREPARE","PRE"]);
+ const m=mock(),out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(out.selected,2);assert.equal(out.unknown,0);
+ x.P5_CD_GH_PRE_STOP="1";
+ assert.deepEqual(selectIndependentBranchWakeModes(x,code),[]);
+ const no=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(no.status,"BRANCH_WAKE_NO_ENABLED_CHILDREN_NO_GO");
+ assert.equal(branchWakeExitCode(no),0);
+ assert.equal(m.requests.length,3,"nonpaid stop must make no new request");
+});
+test("I450/T446 lane approvals are independent and each critical arm is not silently inherited",()=>{
+ const x=env();
+ for(const key of ["V39_P5_SEVEN_REST_BUDGET_SIGNED","V39_P5_SOURCE_OWNER_APPROVED",
+ "V39_P5_SOURCE_DB_ROLE_REVIEWED","V39_P5_APPROVED_CODE_SHA"]){
+  assert.deepEqual(selectIndependentBranchWakeModes({...x,[key]:"0"},code).map(y=>y.lane),["PREPARE","PRE"],key);
+ }
+ for(const key of ["P5_CD_GH_PRE_ARMED","P5_CD_GH_PRE_STOP","P5_CD_GH_PRE_APPROVED_CODE_SHA"]){
+  const value=key==="P5_CD_GH_PRE_STOP"?"1":"0";
+  assert.deepEqual(selectIndependentBranchWakeModes({...x,[key]:value},code).map(y=>y.lane),["SOURCE_BATCH"],key);
+ }
+ assert.deepEqual(selectIndependentBranchWakeModes({...x,V39_PHASE5_SOURCE_RIGHTS_APPROVED:"0"},code),[]);
+});
+test("I450/T446 wrong actor, code, token, TLS, secret or broad database are blocked BEFORE GitHub API",async()=>{
+ for(const [key,value] of [
+  ["GITHUB_REF","refs/heads/main"],["GITHUB_WORKFLOW_REF","other"],
+  ["GITHUB_JOB","protected-branch-current-later-pre"],
+  ["GITHUB_EVENT_NAME","schedule"],["GITHUB_RUN_ATTEMPT","2"],
+  ["GITHUB_SHA","b".repeat(40)],["UV022_BRANCH_WAKE_CONFIRM","wrong"],
+  ["UV022_BRANCH_WAKE_DISPATCH_TOKEN",""],["ADB_AUTO_COLLECT","1"],
+  ["AERODATABOX_API_KEY","secret"],["DATABASE_URL","postgresql://invalid"],
+  ["V39_P5_SOURCE_DATABASE_URL","restricted"],["GITHUB_TOKEN","token"],
+  ["NODE_TLS_REJECT_UNAUTHORIZED","0"]]){
+  const x={...env(),[key]:value};
+  assert.equal(protectedBranchWakeHostApproved(x,code),false,key);
+  const m=mock();
+  await assert.rejects(dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher}),/HOST_NO_GO/,key);
+  assert.equal(m.requests.length,0,key);
+ }
+});
+test("I450/T446 branch code drift and unknown GET never dispatch",async()=>{
+ const x=env();
+ const drift=mock("b".repeat(40));
+ await assert.rejects(dispatchIndependentBranchWake(x,code,{fetcher:drift.fetcher}),/CODE_OR_SCOPE_DRIFT_NO_DISPATCH/);
+ assert.equal(drift.requests.length,1);
+ const outage=mock();
+ const broken=async(url,init)=>{
+  if(init.method==="GET")throw Error("read unavailable");
+  return outage.fetcher(url,init);
+ };
+ await assert.rejects(dispatchIndependentBranchWake(x,code,{fetcher:broken}),/CODE_OR_SCOPE_DRIFT_NO_DISPATCH/);
+ assert.equal(outage.requests.length,0);
+});
+test("I450/T446 ambiguous child ACK remains red; no extra POST, no secret exposure",async()=>{
+ const x=env();const m=mock(code,(n,confirm)=>
+  confirm==="UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER"?null:n);
+ const out=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(out.status,"BRANCH_WAKE_CHILD_ACK_UNKNOWN_NO_REPLAY");
+ assert.equal(out.selected,3);assert.equal(out.acknowledged,2);
+ assert.equal(out.unknown,1);assert.equal(branchWakeExitCode(out),2);
+ assert.equal(m.requests.filter(z=>z.method==="POST").length,3);
+ assert(!JSON.stringify(out).includes(x.UV022_BRANCH_WAKE_DISPATCH_TOKEN));
+});
+test("I450/T446 branch owner uses existing registered workflow only; full-main overlay remains unchanged",()=>{
+ const path=".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
+ const s=readFileSync(path,"utf8");
+ if(!s.includes("name: UV022 clean-branch scoped operations (STOP DEFAULT)")){
+  assert.match(s,/name: Phase6 autonomous GitHub controller heartbeat/);return;
+ }
+ assert.match(s,/protected-branch-one-wake-dispatch:/);
+ const part=s.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-current-later-pre:")[0];
+ assert.match(part,/inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'/);
+ assert.match(part,/environment: phase6-protected-runtime/);
+ assert.match(part,/actions: write/);
+ assert.match(part,/node scripts\/uv022-branch-relay-wake\.mjs --once/);
+ assert.match(part,/UV022_BRANCH_WAKE_DISPATCH_TOKEN: \$\{\{ github\.token \}\}/);
+ assert.doesNotMatch(part,/secrets\.AERODATABOX_API_KEY|secrets\.DATABASE_URL|secrets\.V39_P5_SOURCE_DATABASE_URL/);
+ assert.doesNotMatch(s,/^\s*schedule:|^\s*cron:/m);
+});
