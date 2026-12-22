@@ -1,0 +1,50 @@
+# Travnr pilot — one simple map of every important folder
+
+**This is a non-destructive reorganization.** The branch is pilot, not main/UV022. Old paths are preserved for every executable, model version, scientific original, test and immutable checkpoint. Creating duplicate copies or Git renames would violate the explicit no-deletion instruction and break imports or Actions path filters.
+
+## Find the right place immediately
+
+| I want to... | The original authoritative folder/file |
+|---|---|
+| Learn the pipeline and model terminology | [Beginner walkthrough](LEARN_THE_PIPELINE.md), [training handbook](PILOT_ML_DATA_TRAINING_HANDBOOK.md) |
+| See latest real measured science and unfinished work | [Scientific decision board](PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md), [checkpoint index](../checkpoints/README.md) |
+| Browse all documentation grouped by topic | [Docs shelf](README.md) |
+| Find BTS data source, timing, original FAA/TAF | [Data catalog](DATA_CATALOG.md), [source provenance](../governance/AVIATION_DATA_PROVENANCE.md) |
+| Find original Python/Node scripts | [Scripts shelf](../scripts/README.md), [exact dynamic inventory CLI](../scripts/pilot-repository-map.mjs) |
+| Find model weights, LightGBM source and teammates' experiments | [Model registry](../models/README.md), [combined versions](../models/combined/README.md), [collaborative history](../research/README.md) |
+| Understand actual T−2/T−6 feature availability, weather/FAA source code | [Live adapter shelf](../server/live/README.md) |
+| Understand advisor-only booking and synthetic UI | [Server map](../server/README.md), [booking rules](../server/booking/README.md) |
+| Find real GitHub CI workflows and distinguish long training from tests | [Workflow shelf](../.github/workflows/README.md) |
+| Find unit tests and fake examples | [Tests](../tests/README.md), [synthetic fixtures](../examples/README.md) |
+| Inspect all measured older model results | [Research report shelf](../reports/README.md) |
+| See binding documents and actual source CI proof | [Governance](../governance/README.md), [TIERS](../governance/TIERS/REGISTER.md) |
+| Identify actually identical file contents, rather than same names | [Git SHA duplicate audit](DUPLICATE_FILE_AUDIT.md) |
+
+## Counted original repository organization
+
+At baseline SHA 357e9633533a48f19f60b905889635b9fafc0e70, the tree had 1136 tracked files in 39 folders, with 7 exact Git-content duplicate groups (all preserved model versions). Existing filenames are not interchangeable just because they look similar.
+
+| Existing folder | Original tracked files |
+|---|---:|
+| [checkpoints/](../checkpoints/) | 274 |
+| [scripts/](../scripts/) | 199 |
+| [research/](../research/) | 192 |
+| [tests/](../tests/) | 101 |
+| [server/](../server/) | 83 |
+| [models/](../models/) | 74 |
+| [docs/](../docs/) | 68 |
+| [.github/](../.github/) | 59 |
+| [reports/](../reports/) | 32 |
+| [governance/](../governance/) | 26 |
+| [examples/](../examples/) | 20 |
+| [schema/](../schema/) | 3 |
+
+## Read-only organization commands
+
+```bash
+npm run repo:audit  # current Git-object duplicate audit, working links and zero deleted/renamed original paths
+npm run repo:map    # complete dynamically generated current tracked file inventory printed, never written
+npm test            # original model regressions plus repository organization tests
+```
+
+GitHub workflows must remain directly in .github/workflows. All source files stay in their original import paths; versioned saved models and checkpoint science history remain intact. Future physical moves require separate authorization because a true rename deletes the original name.

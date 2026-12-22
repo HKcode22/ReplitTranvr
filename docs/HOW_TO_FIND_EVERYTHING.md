@@ -1,3 +1,5 @@
+[Current complete pilot repository/folder map](REPOSITORY_MAP.md) · [Documentation shelf](README.md) · [Actual duplicate-content audit](DUPLICATE_FILE_AUDIT.md). The older shell paths and historical steps below are preserved as reference context, not automatically current.
+
 > **Dec 18 active root: `$HOME/workspace`.** The original nested `$HOME/travnr-pilot` paths below are historical references for another checkout, **not** the owner's observed workspace. [Recover the real pilot preview and blocked pull](REPLIT_PREVIEW_RECOVERY.md); inspect [engineering checkpoints](../governance/CHECKPOINTS.md).
 
 # Find and inspect EVERYTHING in the Travnr pilot

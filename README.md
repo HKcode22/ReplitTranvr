@@ -1,5 +1,7 @@
 # Travnr Pilot — visible research, code and model evidence
 
+**Start here: [Organized repository map](docs/REPOSITORY_MAP.md).** [Documentation](docs/README.md) · [Model sources and scripts](scripts/README.md) · [Tests](tests/README.md) · [Original results](reports/README.md) · [All GitHub workflows](.github/workflows/README.md) · [Duplicate-file SHA audit](docs/DUPLICATE_FILE_AUDIT.md). No original files have been deleted, moved or copied.
+
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 
 ## START HERE — open these GitHub pages

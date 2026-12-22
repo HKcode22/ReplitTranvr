@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {parseGitTree,duplicates,forbiddenDiff,brokenLinks,summary,inventory,checkRepository} from '../scripts/pilot-repository-map.mjs';
+const row=(sha,path)=>'100644 blob '+sha+'\t'+path;
+test('true original Git object sha inventory without path traversal',()=>{
+ const a=parseGitTree(row('a'.repeat(40),'models/v1/x')+'\n'+row('a'.repeat(40),'models/v2/x'));
+ assert.equal(a.length,2);assert.equal(a[0].path,'models/v1/x');
+ assert.throws(()=>parseGitTree(row('a'.repeat(40),'../private')),/Unsafe/);
+});
+test('only identical-content model blobs qualify, not same-basename code',()=>{
+ const f=parseGitTree([
+  row('a'.repeat(40),'models/v1/x'),row('a'.repeat(40),'models/v2/x'),
+  row('b'.repeat(40),'server/live/store.mjs'),row('c'.repeat(40),'server/booking/store.mjs')].join('\n'));
+ assert.equal(duplicates(f).length,1);assert.equal(summary(f).extraIdenticalPaths,1);
+});
+test('refuse any deletion/rename even if other paths are added',()=>{
+ assert.deepEqual(forbiddenDiff('A\treadme.md\nM\tcode.mjs'),[]);
+ assert.equal(forbiddenDiff('D\toriginal.py').length,1);
+ assert.equal(forbiddenDiff('R100\tfrom.py\tto.py').length,1);
+});
+test('navigation detects unavailable relative links and accepts directories',()=>{
+ assert.deepEqual(brokenLinks('docs/README.md','[here](../server/)',p=>p.endsWith('/server')),[]);
+ assert.deepEqual(brokenLinks('docs/README.md','[missing](unavailable.md)',()=>false),['unavailable.md']);
+});
+test('complete generated listing keeps source path and does not expand checkpoint archive',()=>{
+ const x=parseGitTree(row('a'.repeat(40),'scripts/train.mjs')+'\n'+row('b'.repeat(40),'checkpoints/2026-01-01.md'));
+ const m=inventory(x);assert.match(m,/scripts\/train.mjs/);
+ assert.match(m,/timestamped checkpoints/);
+});
+test('current real HEAD folder links and no-delete policy validated, no files modified',()=>{
+ const r=checkRepository();assert.ok(r.files>100);assert.equal(r.deletedOrRenamedFiles,0);
+ assert.equal(r.readOnly,true);assert.ok(r.navigationPages>=14);
+});

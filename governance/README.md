@@ -210,3 +210,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 [Exact independent original 64-algorithm source verifier and false-review evidence](../docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md) [#50985130678 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50985130678) [artifact 17517130139](https://github.com/HKcode22/ReplitTranvr/actions/runs/50985130678/artifacts/17517130139). I172/T179 engineering evidence verified, distinct from unknown prospective customer impact and original receiver clocks. The research verdict is mixed (+6 T6 cancellation, −4 T2 material in same 428 review slots), not a winner for deployment.
+
+
+## Navigating the actual repository without changing governing science
+
+[Single source-code/data/model/CI folder map](../docs/REPOSITORY_MAP.md), [all documentation by topic](../docs/README.md), [original scripts](../scripts/README.md), [59 original CI workflows](../.github/workflows/README.md), [genuine source-content duplicate audit](../docs/DUPLICATE_FILE_AUDIT.md). All actual scientific TIERS, 273+ immutable checkpoints, training evidence and old source paths remain in place; this navigation update is not a new product approval.

@@ -79,6 +79,7 @@ jobs:
       - name: Pilot canonical engineering checkpoint and TIERS
         run: |
           npm run tiers
+          npm run repo:audit
           npm run checkpoint
           node scripts/verify-pilot-checkpoints.mjs --require-head
           npm run targets:example

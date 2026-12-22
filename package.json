@@ -8,6 +8,8 @@
   },
   "scripts": {
     "test": "node --test tests/*.test.mjs",
+    "repo:map": "node scripts/pilot-repository-map.mjs --inventory",
+    "repo:audit": "node scripts/pilot-repository-map.mjs --check",
     "train": "node scripts/train.mjs",
     "features:compare": "node scripts/compare-family-features.mjs",
     "science:gate": "node scripts/audit-frozen-research.mjs",

@@ -52,3 +52,8 @@ Owner requests **practical data/feature development over adding unnecessary stri
 
 
 **Pilot 5B** canonical path is [governance/5B.md](governance/5B.md), not UV022 Phase 5B. The hand-selected advisor bands require a separate matched retrospective/validation diagnostic before any commercial claims; see [advisor threshold audit](docs/PILOT_ADVISOR_THRESHOLD_AUDIT.md). Missing, NaN and out-of-range trained scores must be presented as UNSCORED instead of NORMAL. This is a measurement task, not a new global gate for static/source-only research.
+
+
+## Non-destructive repository organization
+
+The user explicitly prohibits deleting anything: preserve each original tracked path, saved model bundle, source dataset fingerprint, historical result, immutable checkpoint and GitHub Actions workflow. Reorganize by per-folder README indexes and the [single authoritative folder map](docs/REPOSITORY_MAP.md), **not** by moving executable files (Git renames delete old tracked paths) or copying binaries (which makes duplicates). All tests, workflow filters, import paths and saved model references must continue to work. `npm run repo:audit` is a read-only current Git-tree exact-content duplicate and navigation audit with a no-deletion/no-rename HEAD diff guard; `npm run repo:map` prints a full current Git tracked-file inventory. Do not claim this navigation update changes customer readiness.
