@@ -161,3 +161,60 @@ test('private two-hour manual NOAA review does not turn stale METAR into a forec
  assert.equal(r.qualifiedDynamicModelFeatures,0);
  assert.equal(r.modelScoringPerformed,false);
 });
+
+test('original operator T-6 entry does not borrow NOAA bytes first durable seconds later',()=>{
+ const f=fixtures();
+ const entered=manual('2026-12-19T23:59:50Z');
+ const audited=auditNoaaManualJournal([entered],f.manifest,f.bodies,now);
+ // NOAA was written at 23:59:59.700Z: it is available at 00:00 NOW,
+ // but it was NOT available at the original 23:59:50 operator capture.
+ assert.equal(audited.currentWindowScheduleKeys.T_MINUS_6,1);
+ assert.equal(audited.tafWholeProductTimeCandidates,1);
+ assert.equal(audited.metarObservedTimeCandidates,1);
+ const original=audited.originalCaptureHorizonEvidence;
+ assert.equal(original.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(original.byHorizon.T_MINUS_6.supportedStationCaptures,1);
+ assert.equal(original.byHorizon.T_MINUS_6.tafWholeProductCandidatesAtActualCapture,0);
+ assert.equal(original.byHorizon.T_MINUS_6.metarObservationCandidatesAtActualCapture,0);
+ assert.equal(original.modelInferencePerformed,false);
+ assert.equal(original.customerReady,false);
+});
+
+test('one real operator schedule keeps independent T-6 and T-2 snapshots and earliest same-horizon source state',()=>{
+ const f=fixtures();
+ const t6=manual('2026-12-19T23:59:50Z');
+ const t6afterSource=manual('2026-12-20T00:00:00Z');
+ const t2=manual('2026-12-20T03:59:50Z');
+ const decision=new Date('2026-12-20T04:00:00Z');
+ const review=auditNoaaManualJournal(
+  [t2,t6afterSource,t6,t6afterSource],f.manifest,f.bodies,decision);
+ assert.equal(review.currentlyDistinctScheduleVersionsReviewed,1);
+ assert.equal(review.currentWindowScheduleKeys.T_MINUS_2,1);
+ const evidence=review.originalCaptureHorizonEvidence;
+ assert.equal(evidence.distinctScheduleVersionHorizonCaptures,2);
+ assert.equal(evidence.byHorizon.T_MINUS_6.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(evidence.byHorizon.T_MINUS_2.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(evidence.byHorizon.T_MINUS_6.tafWholeProductCandidatesAtActualCapture,0);
+ assert.equal(evidence.byHorizon.T_MINUS_2.tafWholeProductCandidatesAtActualCapture,1);
+ assert.equal(evidence.byHorizon.T_MINUS_2.metarObservationCandidatesAtActualCapture,0);
+ assert.equal(evidence.originalAirlineIssuedScheduleAuthenticated,false);
+});
+
+test('historical capture count remains distinct from current departed flights; future and overlapping horizons excluded',()=>{
+ const f=fixtures();
+ const t2=manual('2026-12-20T03:59:50Z');
+ const future=manual('2026-12-20T12:00:00Z',
+  'MANUAL_OPERATOR_ENTRY','2026-12-20T18:00:00Z');
+ // At exactly T-105m a single entry overlaps T-90 and T-120 windows.
+ const overlap=manual('2026-12-20T04:15:00Z');
+ const audit=auditNoaaManualJournal([t2,future,overlap],f.manifest,f.bodies,
+  new Date('2026-12-20T11:00:00Z'));
+ assert.equal(audit.currentlyDistinctScheduleVersionsReviewed,0);
+ const original=audit.originalCaptureHorizonEvidence;
+ assert.equal(original.distinctScheduleVersionHorizonCaptures,1);
+ assert.equal(original.byHorizon.T_MINUS_2.tafWholeProductCandidatesAtActualCapture,1);
+ assert.equal(original.futureDatedManualEntriesExcluded,1);
+ assert.equal(original.captureHorizonOverlapsExcluded,1);
+ assert.equal(original.actualFlightRiskForecasts,0);
+ assert.equal(original.customerReady,false);
+});

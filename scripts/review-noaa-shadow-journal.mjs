@@ -146,10 +146,69 @@ export function auditNoaaManualJournal(records,manifest,bodies,now=new Date()){
    for(const w of r.horizonWindowCandidates)counts[w]++;
   else counts.NO_WINDOW++;
  }
+  // The current-time review above answers "what can be observed NOW?".
+  // It cannot certify which NOAA original existed when the operator actually
+  // entered a schedule at T-6/T-2. Keep a *separate* chronology-safe
+  // historical capture-horizon denominator, never a hindsight NOAA join.
+  // Earliest capture for each anonymous schedule VERSION and horizon wins:
+  // later source arrivals cannot silently replace an initially unavailable
+  // source and make an older prediction look historically supported.
+  const captured=new Map();
+  let futureCaptureExcluded=0,outsideCaptureWindows=0,ambiguousCaptureWindows=0;
+  for(const record of records){
+   if(record.sourceKind!=='MANUAL_OPERATOR_ENTRY')continue;
+   if(Date.parse(record.observedAtUtc)>now.getTime()){
+    futureCaptureExcluded++;continue;
+   }
+   const horizons=record.horizonWindowCandidates;
+   if(horizons.length===0){outsideCaptureWindows++;continue}
+   if(horizons.length!==1){ambiguousCaptureWindows++;continue}
+   const key=scheduleKey(record.flight)+'|'+horizons[0];
+   const prior=captured.get(key);
+   if(!prior||record.observedAtUtc<prior.observedAtUtc)
+    captured.set(key,record);
+  }
+  const perCaptureHorizon=Object.fromEntries(
+   ['T_MINUS_24','T_MINUS_6','T_MINUS_2','T_MINUS_90']
+    .map(name=>[name,{distinctScheduleVersionHorizonCaptures:0,
+      supportedStationCaptures:0,tafWholeProductCandidatesAtActualCapture:0,
+      metarObservationCandidatesAtActualCapture:0}]));
+  let captureUnsupported=0;
+  for(const [key,record] of captured){
+   const horizon=key.slice(key.lastIndexOf('|')+1);
+   const counters=perCaptureHorizon[horizon];
+   if(!counters)refuse('Unsupported original capture horizon');
+   counters.distinctScheduleVersionHorizonCaptures++;
+   // This invokes the same NOAA source clock and durable custody tests, but
+   // at the IMMUTABLE recorded operator-entry time, not the later audit time.
+   const reviewAtCapture=reviewNoaaForSchedule(
+    record,manifest,new Date(record.observedAtUtc));
+   if(reviewAtCapture.stationIcao===null){captureUnsupported++;continue}
+   counters.supportedStationCaptures++;
+   counters.tafWholeProductCandidatesAtActualCapture+=
+    reviewAtCapture.tafWholeProductValidityCandidates;
+   counters.metarObservationCandidatesAtActualCapture+=
+    reviewAtCapture.metarFreshObservationTimeCandidates;
+  }
+  const originalCaptureHorizonEvidence={
+   status:'RETROSPECTIVE_REPLAY_AT_REAL_MANUAL_ENTRY_CLOCK_NO_QUALIFIED_FLIGHT',
+   distinctScheduleVersionHorizonCaptures:captured.size,
+   captureHorizonOverlapsExcluded:ambiguousCaptureWindows,
+   manualEntriesOutsidePredeclaredWindows:outsideCaptureWindows,
+   futureDatedManualEntriesExcluded:futureCaptureExcluded,
+   unsupportedStationCaptures:captureUnsupported,
+   byHorizon:perCaptureHorizon,
+   duplicatePolicy:'EARLIEST_CAPTURE_PER_ANONYMOUS_SCHEDULE_VERSION_AND_HORIZON',
+   originalAirlineIssuedScheduleAuthenticated:false,
+   sourcePayloadIndependentlyAuthenticated:false,
+   commercialSourceRightsVerified:false,
+   actualFlightRiskForecasts:0,modelInferencePerformed:false,
+   customerReady:false};
  return {schema:'travnr-pilot-local-manual-shadow-noaa-audit-v1',
   status:reviewed?'PRIVATE_MANUAL_SCHEDULES_REVIEWED_NO_LIVE_FORECAST':
     'NO_CURRENT_VERIFIABLE_MANUAL_SCHEDULES_NOT_ZERO_DISRUPTIONS',
   source,allJournalLines:records.length,
+  originalCaptureHorizonEvidence,
   syntheticExcludedFromManualDenominator:syntheticExcluded,
   uniqueManualScheduleKeysHistorical:audit.uniqueManualScheduleKeys,
   currentlyDistinctScheduleVersionsReviewed:reviewed,
