@@ -1494,3 +1494,7 @@ Original POST lane's native `captured`, `recoveredCaptures`, `http200Observed`, 
 
 ### S080 — one existing protected GitHub job, distinct steps, no second timer/secret run-ID preallocation
 The original independent physical signed review does NOT include an unavailable future run ID. Bind the already signed unchanged physical request to actual GitHub run ID only after dispatch, write one immutable review archive using original restricted publisher and independently verify; then hand off to native paid child via the existing archive. No cross-job hand-waving, no extra provider/DB/cron or separate signed reviewer. [Checkpoint](../../checkpoints-progress/2026-12-21_S080_CURRENT_RUN_POST_SIGNED_REVIEW_HANDOFF.md).
+
+
+### S081 — native POST signer, no extra provider or database, one transient same-run IPC file
+Use the existing protected SOURCE/fragment reviewer + original post signer; separate from the original purpose-bound V0106 publisher and final retained Packet B receiver. No long-term signed-review secret, no raw source in file, no new task ledger, no new clock, no optional peer globally gating SOURCE/PRE, no synthetic scientific labels. [Checkpoint](../../checkpoints-progress/2026-12-21_S081_SIGNED_POST_REVIEW_PRIVATE_HANDOFF_AND_SETTLEMENT.md).

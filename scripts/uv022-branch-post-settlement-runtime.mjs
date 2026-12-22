@@ -50,8 +50,10 @@ function bytes(encoded,max){
 }
 // Complete owner reviewed scope is pinned independently to one SHA and the
 // explicit original Packet B review hash; this does not create a review.
-export function readPostSettlementScope(e,code,trust){
- need(protectedPostSettleHost(e,code),"HOST");
+// Pure validation of a review written by the original independent owner.
+// A caller MAY use this only AFTER its separate protected actor-host guard;
+// this never authorizes a source read, signer, archive INSERT or settlement.
+export function readValidatedPostSettlementScope(e,code,trust){
  const b=bytes(e.UV022_POST_SETTLEMENT_SCOPE_BASE64,131072);
  need(sha64(e.UV022_POST_SETTLEMENT_SCOPE_SHA256)&&hash(b)===e.UV022_POST_SETTLEMENT_SCOPE_SHA256,"SCOPE_PIN");
  let scope;try{scope=JSON.parse(b.toString("utf8"))}catch{need(false,"SCOPE_JSON")}
@@ -80,6 +82,10 @@ export function readPostSettlementScope(e,code,trust){
  associationPolicy.packetBReviewSha256===e.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256,
  "ASSOCIATION_POLICY_SCOPE");
  return Object.freeze(structuredClone(scope));
+}
+export function readPostSettlementScope(e,code,trust){
+ need(protectedPostSettleHost(e,code),"HOST");
+ return readValidatedPostSettlementScope(e,code,trust);
 }
 export const postSettlementExitCode=r=>{
  if(!r||!["NO_DUE_WORK","POST_TICK_COMPLETE"].includes(r.status)||

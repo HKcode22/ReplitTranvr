@@ -1607,3 +1607,7 @@ CODE_COMPLETE_TEST_PENDING at creation, new exact CI required. Native reviewed s
 
 ### 2026-12-21 S080 I464/T462 — signed POST archive publication and same-run paid handoff, CI pending
 Native current-run reviewer binding and independently checked V0106 publisher are in the existing protected acquisition job before the separate original V0083 one-use paid child. No authority is minted; signed review package and SQL role catalogs must really exist at Stage B; scientifically signed separate POST association issuer/publication is not yet proven. Older F closure matrix untouched. [S080 checkpoint](../../checkpoints-progress/2026-12-21_S080_CURRENT_RUN_POST_SIGNED_REVIEW_HANDOFF.md).
+
+
+### 2026-12-21 S081 I465/T463 no-provider independent original-scientific POST publisher/receiver chain
+CODE_COMPLETE_TEST_PENDING until successor exact 4/4. Exact original prior-run signed POST route refs, retained T−6/private fragment, independent reviewer key and published review data are mandatory. Any nonnative/unsigned, held, unavailable or unknown private review refuses the archive/receiver. Separate original source/issuer and publisher/bundle credentials, ephemeral local file always erased. No Stage C physical gate-out or scientific acceptance claimed. [S081 checkpoint](../../checkpoints-progress/2026-12-21_S081_SIGNED_POST_REVIEW_PRIVATE_HANDOFF_AND_SETTLEMENT.md).

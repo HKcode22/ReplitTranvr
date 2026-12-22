@@ -1525,3 +1525,7 @@ The upstream independent native POST lane may report scan-complete after a selec
 
 ### S080 causal: impossible future GitHub run ID secret blocked genuine POST route publication
 Reviewed geometry is independently signed without run ID; S077 demanded `UV022_POST_ACQUIRE_REFERENCES_BASE64` containing unknown future run ID, so a static owner secret cannot satisfy it before launch. A protected job can safely assign its allocated GITHUB_RUN_ID as immutable *transport* scope without modifying signed original physical identity. S080's publisher and paid child are separate secret-isolated steps in the SAME run; a failed native V0106 immutable publication/readback prevents GET. [Checkpoint](../../checkpoints-progress/2026-12-21_S080_CURRENT_RUN_POST_SIGNED_REVIEW_HANDOFF.md).
+
+
+### S081 causal: disconnected independent scientific issuer versus signed-receipt receiver in clean branch
+S078 receiver could only consume previously independently published signed POST settlement review. Existing native original POST+PRE review issuer and immutable publisher had no separate clean-branch protected process/ephemeral byte handoff. S081 is an actual same-job three-step, distinct-secret/scoped-role chain: authentic native signed issuer → 0600 exact-run private handoff → signed archive publisher verified/read-back → existing Packet B receiver. It does not make a future real signed outcome materialize before collection. [Checkpoint](../../checkpoints-progress/2026-12-21_S081_SIGNED_POST_REVIEW_PRIVATE_HANDOFF_AND_SETTLEMENT.md).

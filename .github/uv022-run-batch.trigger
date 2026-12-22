@@ -1,1 +1,1 @@
-2026-12-21 S080 signed reviewer route immutable V0106 current-run publisher and independent one-use paid Post acquisition, exact four-job CI
+2026-12-21 S081 original retained POST science issuer signed transient handoff publisher independent Packet B receiver, exact-head four-job CI

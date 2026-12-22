@@ -643,16 +643,18 @@ jobs:
           echo 'UV022_POST_ORIGINAL_ACQUISITION_ATTEMPT_NOT_PHYSICAL_NOT_PACKETB_NOT_SCIENCE_GO'
 
   protected-branch-signed-post-settlement:
-    # S078: independently reviewed, EXISTING signed settlement and retained
-    # Packet B receiver only. No provider, source, raw POST or signer key;
-    # no automatic wake or new cron. Never promotes a draft physical label.
+    # S081: original independent SOURCE/PRE/POST evidence reviewer issues
+    # one authentic signed review, then a DIFFERENT no-signer publisher
+    # durably stores it before the distinct retained Packet B receiver.
+    # Three step-specific, separately restricted credential projections.
+    # No provider, paid source or cron; never promotes a draft physical label.
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
           inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' }}
     environment: phase6-protected-runtime
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 12
     env:
       UV022_BRANCH_POST_SETTLEMENT_CONFIRM: ${{ inputs.confirm }}
       ADB_AUTO_COLLECT: '0'
@@ -698,7 +700,71 @@ jobs:
           set -Eeuo pipefail
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
-          node --test tests/uv022-branch-post-settlement.test.mjs
+          node --test tests/uv022-branch-post-settlement.test.mjs tests/uv022-branch-post-signed-review.test.mjs
+      - name: Issue independently reviewed signed conditional POST from real retained originals only
+        shell: bash
+        # Issuer alone has original restricted SOURCE read + scientific signer;
+        # no paid API key, other-REST reserve, publisher or Packet B writer.
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 }}
+          UV022_POST_RECOVERY_REFERENCES_BASE64: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_BASE64 }}
+          UV022_POST_RECOVERY_REFERENCES_SHA256: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}
+          P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-signed-review-runtime.mjs --issue
+          echo 'UV022_POST_SIGNED_REVIEW_ISSUER_NOT_PUBLISHED_NO_PROVIDER_NOT_PHYSICAL'
+
+      - name: Publish signed review under independent no-signer protected PostgreSQL role
+        shell: bash
+        # File is mode 0600 in this same ephemeral runner, never an Actions
+        # secret, output, upload, log or long-term source reference.
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-signed-review-runtime.mjs --publish
+          echo 'UV022_POST_SETTLEMENT_REVIEW_PUBLISHED_INDEPENDENT_READBACK_NOT_SCIENCE_GO'
+
       - name: Settle only independently signed and retained Packet B with distinct restricted roles
         shell: bash
         env:
@@ -729,6 +795,14 @@ jobs:
           test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
           node scripts/uv022-branch-post-settlement-runtime.mjs --once
           echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
+      - name: Erase purpose-bound same-run private review handoff on every outcome
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          rm -f -- "$RUNNER_TEMP/uv022-post-review-$GITHUB_RUN_ID.json"
+          echo 'UV022_PRIVATE_POST_SIGNED_REVIEW_HANDOFF_ERASE_ATTEMPTED'
 
   protected-branch-detached-post-recovery:
     # Existing signed prior POST readback ONLY, zero provider or billing.

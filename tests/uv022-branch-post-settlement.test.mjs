@@ -85,10 +85,16 @@ test("S078 protected one-wake scientific settlement has no provider or signer, n
  assert.match(s,/environment: phase6-protected-runtime/);
  assert.match(s,/node scripts\/uv022-branch-post-settlement-runtime\.mjs --once/);
  assert.match(s,/node --test tests\/uv022-branch-post-settlement\.test\.mjs/);
+ // S081: issuer legitimately has its own SOURCE-reader credential and
+ // independently reviewed POST signer. Neither may reach the final retained
+ // Packet B receiver step, which stays a distinct nonpaid, no-signer role.
+ const final=s.split("      - name: Settle only independently signed and retained Packet B with distinct restricted roles")[1]?.split("      - name: Erase purpose-bound")[0];
+ assert(final);
  for(const x of ["secrets.AERODATABOX_API_KEY","secrets.V39_P5_SOURCE_DATABASE_URL",
   "secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL","secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64",
-  "secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","secrets.RAPIDAPI_KEY","secrets.DATABASE_URL"])
-  assert(!s.includes(x),x);
+  "secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","secrets.RAPIDAPI_KEY",
+  "secrets.DATABASE_URL","secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL"])
+  assert(!final.includes(x),x);
  assert.doesNotMatch(y,/^\s*schedule:|^\s*cron:/m);
 });
 
