@@ -90,8 +90,12 @@ function countsAt(network, target, T) {
   };
   const oDeps = depAt(target.origin, target.originTz, oDate);
   const dDate = localDate(target.schedDep, dTz);
+  // Arrival activity is observed on the DESTINATION ARRIVAL date. The
+  // destination departure bank remains anchored to forecast departure time.
+  // For overnight flights these are distinct service dates.
+  const dArrDate = localDate(target.schedArr ?? target.schedDep, dTz);
   const dDeps = depAt(target.dest, dTz, dDate);
-  const oArrs = arrAt(target.origin, target.originTz, oDate), dArrs = arrAt(target.dest, dTz, dDate);
+  const oArrs = arrAt(target.origin, target.originTz, oDate), dArrs = arrAt(target.dest, dTz, dArrDate);
   const counts = {
     o_today: tally(oDeps, null), d_today: tally(dDeps, null),
     o_hour: tally(oDeps, hi - HOUR), d_hour: tally(dDeps, hi - HOUR),
@@ -251,7 +255,10 @@ export function buildInput(ctx) {
   const date = localDate(target.schedDep, tz);
   const { counts, extra } = countsAt(ctx.network ?? [], target, T);
   if (!ctx.covered?.(target.origin, date)) missing.push('origin board');
-  if (!ctx.covered?.(target.dest, localDate(target.schedDep, target.destTz ?? tz))) missing.push('destination board');
+  // An arrival after midnight cannot inherit the prior day's destination
+  // board coverage; missing next-day source is unknown, not a counted zero.
+  if (!ctx.covered?.(target.dest, localDate(target.schedArr ?? target.schedDep, target.destTz ?? tz)))
+    missing.push('destination board');
   const inb = inboundState(target, ctx.planeLegs, T);
   if (!inb.known) missing.push('plane legs today');
   // where the inbound plane is coming from: that airport's departures so far today (build_features.py x_up_*)
