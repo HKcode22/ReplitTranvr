@@ -60,3 +60,8 @@ The previously pending [34-month 68-minute actual two-target study #50782161757]
 ### Exact teammate source CI evidence
 
 The new [same-head fake traveler + actual Mahid advisor rules evidence workflow](../.github/workflows/pilot-team-booking-rules-integration.yml) archives SHA-fingerprinted tested source and TAP results, with synthetic booking-only and no real IMAP/customer claims. Main pilot exact-head offline #50957508938 PASS; separate evidence workflow pending.
+
+
+### Completed real-source fake-traveler integration CI
+
+[Teammate source proof #50957716424 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957716424) / [artifact 17504647642](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957716424/artifacts/17504647642): actual 22/22 Node cases, original git/SHA-pinned Raya synthetic HMAC fake emails + Mahid generated human-only engine and no cross-booking cancellation/PII. [Full current-source offline #50957716192 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957716192). Not live TravelPlex source access or model calibration qualification.
