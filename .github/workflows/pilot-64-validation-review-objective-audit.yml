@@ -1,0 +1,73 @@
+name: Pilot — independently reconcile actual 64-model historical advisor selection policies
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-64-validation-review-objective-audit.yml'
+      - 'scripts/pilot_64_validation_review_objective_audit.py'
+      - 'scripts/test_pilot_64_validation_review_objective_audit.py'
+      - 'docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-two-real-source-original-model-studies:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Six adversarial synthetic reviewer objective and source lineage tests
+        run: |
+          python -m py_compile scripts/pilot_64_validation_review_objective_audit.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_64_validation_review_objective_audit.py -v
+      - name: Exact actual newly fitted 64 models, original BTS FAA IEM TAF sources
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 50984060690
+          name: travnr-pilot-entire-seven-day-aviation-three-way-source-quality
+          path: new-real-source
+          github-token: ${{ github.token }}
+      - name: Exactly matched prior 64 source fits, source data preserved
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 50779070366
+          name: travnr-pilot-entire-seven-day-aviation-three-way-source-quality
+          path: old-real-source
+          github-token: ${{ github.token }}
+      - name: Pin both full authentic source aggregate reports
+        run: |
+          echo 'c07c75106f01c859416ecbb4630cbd2e225ff7ae95a3870509d87005e892b734  new-real-source/algorithm-ablation-64-candidates.json' | sha256sum -c -
+          echo '8bbc74ee9f14d7a77e85b32bed50e460940c90c6e083f3d58b79adf1cff5f47d  old-real-source/algorithm-ablation-64-candidates.json' | sha256sum -c -
+      - name: Verify real source original same 64 model features/metrics and Apr5-only decision
+        run: |
+          mkdir -p audit
+          python scripts/pilot_64_validation_review_objective_audit.py \
+            --new new-real-source/algorithm-ablation-64-candidates.json \
+            --original old-real-source/algorithm-ablation-64-candidates.json \
+            --out-json audit/result.json \
+            --out-md audit/result.md
+      - name: Require committed human-readable findings exact byte-for-byte original reproduction
+        run: |
+          cmp -s audit/result.md docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md
+          python - <<'PY'
+          import json
+          r=json.load(open('audit/result.json'))
+          assert r['actual64ModelFitsCompared'] and r['actualOriginalAlgorithmAndSourcePredictionsPreservedExactly']
+          assert [x['differenceDiagnosticCaught'] for x in r['summaries']]==[0,-4,6,1]
+          assert [x['apr6_7DailyReviewSlots'] for x in r['summaries']]==[428]*4
+          assert r['selectorInputOnlyApril5'] and r['originalApr6_7OutcomesAlreadyExposed']
+          assert not r['customerReady'] and not r['automaticModelPromotion']
+          print('ACTUAL_ORIGINAL_64_MODELS_REVIEW_VS_BRIER_RETROSPECTIVE_DECISION_VERIFIED')
+          PY
+      - name: Publish only inspectable aggregate reviewer analysis, no original flight rows
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-original-real-64-model-review-vs-brier-decision-evidence
+          path: audit/
+          retention-days: 30
+          if-no-files-found: error

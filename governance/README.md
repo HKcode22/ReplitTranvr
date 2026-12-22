@@ -202,3 +202,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## New original 34-month BTS real-data seasonal-risk experiment
 
 [Full original 34-month 2024/25 training-only calendar prior and 2026 month drift report](../docs/PILOT_ORIGINAL_34MONTH_SEASONAL_PRIOR_DRIFT_2026_12_21.md): exact source SHA, 20,002,715 official raw rows scanned (not trained), 800k schedule sample, original 139,710 Jan–Jun26 known validation per target. The seasonally pooled month-prior improves the constant global training rate but **does not beat the saved original 8,192-hash static flight model on either cancellation or material60**. Exact train-only hyperparameter restriction and unchanged Jul–Oct holdout proven by seven tests. Independent cached original aggregate CI report launched; no 34-month redownload or synthetic ML promotion.
+
+
+## Measured outcome of genuinely fitted 64-model advisor-objective experiment
+
+[Source-matched new 64-fit research #50984060690 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50984060690), [independent original-versus-new same-model evidence](../docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md): using April 5 validation reviewer hits instead of Brier as the selection objective changes the April6–7 previously exposed T−6 cancellation capture from 0 to 6/52 in the same 428 daily review slots, but T−2 material falls 41→37/256. No uniform winner and no new clean heldout or model promotion. Real original 34-month seasonality [#50984750790 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50984750790) also confirms the original 8192 hash ML beats a calendar-only train-prior. Maintain both hypotheses for later unexposed future validation.
