@@ -1,1 +1,1 @@
-S088 owner-approved original protected signed-trust reuse while preserving all original Ed25519 signer pins and source rights; two isolated UV022 code SHA approvals remain exact. Run four offline jobs at this final release HEAD; SQL plan not installed; NO provider/no paid.
+S089 final exact-release test after owner accepted original 11-field signed-study trust reuse; new protected nonpaid original-signer trust readback; three targeted regression test updates. Four CI jobs, no paid use, no DB writes.
