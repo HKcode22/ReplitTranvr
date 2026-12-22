@@ -187,3 +187,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## Current exact original source science and entire team delivery board — December 21 Pacific
 
 [Owner decision board with original 18-fit FAA/IEM CatBoost, 266.8311 s true model fit time, 16 source-outage/advisor cases, 715-run GitHub failure audit and exact-head Raya/Mahid/fake-live integrated CI](../docs/PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md). Genuine customer readiness remains OPEN; this is an actual aggregate source-engineering and retrospective-results checkpoint, not a new paid-source permission or more launch bureaucracy.
+
+
+## Scientific failure discovered by original 64-model same-flight advisor selection evidence
+
+[**Read the actual 64 fitted FAA/TAF/BTS model objective and missed-flight audit**](../docs/PILOT_ORIGINAL_64_MODEL_ADVISOR_DECISION_2026_12_21.md): historical validation-Brier winner at T−6 captured **0/52 cancellations** in **428** advisor reviews at predeclared 10% daily capacity (random expected **5.22**), despite a plausible Brier score. T−2 material captured **41/256**, with **387** false reviews. This is a real original-source **exposed April 2026** experiment readback from GitHub artifact [#50779070366](https://github.com/HKcode22/ReplitTranvr/actions/runs/50779070366), not newly trained models, not a clean future holdout, not production. Independent source artifact CI checks the four chronological decisions and real issue/source SHA. Do not release a cancellation product from headline Brier alone.
