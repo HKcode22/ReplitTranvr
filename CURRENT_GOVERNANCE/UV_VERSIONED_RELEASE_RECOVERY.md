@@ -1,6 +1,6 @@
 # Travnr versioned UV022 → UV023 release, failure recovery, and immutable-evidence policy
 
-**Owner direction recorded 2026-12-22 Pacific.** This is an engineering/versioning and preservation protocol, **not** a new signature, scientific amendment, source-rights license, provider spend authority, role grant, or a claim that UV022 is running. It is staged on a *separate governance-only branch* so it does not change the exact S086 release executable SHA or interfere with protected actor approval secrets. Do not merge to the active pinned release until a formally controlled post-launch or repaired release transition can include a new exact-head CI and corresponding genuine reapproval. Do not change `main` or `pilot`.
+**Owner direction recorded 2026-12-22 Pacific.** This is an engineering/versioning and preservation protocol, **not** a new signature, scientific amendment, source-rights license, provider spend authority, role grant, or a claim that UV022 is running. It was initially staged on a separate governance-only branch to avoid disrupting the S086 SHA. The owner subsequently explicitly requested a controlled documentation-only merge into the clean UV022 branch before deployment. After that merge, treat S086 approval pins as historical, require a new exact-head four-job CI and fresh UV022-only code-SHA approvals, and do not attempt protected collection until all real scientific trust and SQL role-plan approvals are established. Do not change `main` or `pilot`.
 
 ## 1. Crucial current deployment truth, not inferred from CI
 
