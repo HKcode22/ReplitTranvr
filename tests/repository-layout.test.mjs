@@ -88,7 +88,7 @@ test('all 192 real relocated source blobs are pinned and retained and no origina
  const out=checkRepository();
  assert.equal(out.originalBaselinePathsPreserved,1136);
  assert.equal(out.originalMovedContentIdentical,192);
- const report=originalPathStatus(parseGitTree('100644 blob '+ 'a'.repeat(40)+'\\tnew/a.py'),
-  parseOriginalPaths('100644\\told/a.py\\n'),[{from:'old/a.py',to:'new/a.py',mode:'100644',sha:'b'.repeat(40)}]);
+ const report=originalPathStatus(parseGitTree(row('a'.repeat(40),'new/a.py')),
+  parseOriginalPaths('100644'+String.fromCharCode(9)+'old/a.py'+String.fromCharCode(10)),[{from:'old/a.py',to:'new/a.py',mode:'100644',sha:'b'.repeat(40)}]);
  assert.deepEqual(report.changedBlobs,['old/a.py']);
 });
