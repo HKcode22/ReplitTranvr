@@ -100,8 +100,14 @@ export function projectAlias({spec,rows,tableRows}){
  // SELECTable with zero DML; no optional peer can substitute for a missing table.
  const signedReader=!["PRIVATE_READER","FRAGMENT_READER"].includes(spec.actor)||
   tabs.length===spec.tables.length&&tabs.every(t=>t.select&&!t.insert&&!t.update&&!t.delete&&!t.truncate);
+ // Every callable named by the actual SOURCE/PRE executable must exist in
+ // the installed production catalog and be executable by its restricted role.
+ // A staged migration or other readable tables alone is not proof.
+ const fullContract=omitted.length===0&&fn.length===spec.functions.length&&
+  tabs.length===spec.tables.length&&fn.every(x=>x.execute===true);
  return freeze({functions:fn,tables:tabs,positiveFunctions,positiveTables,
-  missingAllowlisted:omitted,reviewCandidateUsable:fn.length+tabs.length>0&&positiveFunctions+positiveTables>0&&signedReader});
+  missingAllowlisted:omitted,reviewCandidateUsable:fullContract&&
+   positiveFunctions+positiveTables>0&&signedReader});
 }
 export async function readAlias({spec,raw,expectedLogin,endpointSha256}){
  const pool=createRestrictedRolePool({actor:spec.actor,expectedLogin,raw,endpointSha256,maxConnections:1});
