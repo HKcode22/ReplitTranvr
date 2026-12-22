@@ -104,6 +104,11 @@ export function auditCombinedV3Science(){
   const base=matched.find(x=>x.head==='material');
   let diffs={dot:0,cancel:0,material:0},max={dot:0,cancel:0,material:0},
       available=0,total=0,hasAny=0,coherence={cancelAboveMaterial:0,cancelAboveDot:0};
+  // Genuine saved v2 versus v3 on EXACTLY the same stored frozen 40 inputs;
+  // no outcomes, calibration refit, cherry-picked flights or feature-data download.
+  const compared={};
+  for(const head of heads)compared[head]={absoluteTotal:0,maxAbsolute:0,
+    v2Scores:[],v3Scores:[]};
   for(const row of base.rows){
    fail(row.input&&typeof row.input==='object'&&typeof row.input.extra==='object',
      'Real peer parity row source-input shape');
@@ -112,7 +117,8 @@ export function auditCombinedV3Science(){
    const removed=structuredClone(row.input);
    const names=Object.keys(removed.extra).filter(x=>inboundName.test(x));
    for(const key of names)delete removed.extra[key];
-   const orig=scoreCombined(b3,row.input,h),without=scoreCombined(b3,removed,h);
+   const orig=scoreCombined(b3,row.input,h),without=scoreCombined(b3,removed,h),
+     older=scoreCombined(b2,row.input,h);
    let had=false;
    for(const key of names){
     total++;
@@ -125,8 +131,13 @@ export function auditCombinedV3Science(){
     fail(Number.isFinite(orig[name])&&orig[name]>=0&&orig[name]<=1&&
       Number.isFinite(without[name])&&without[name]>=0&&without[name]<=1,
       'Genuine model outputs finite probability '+h+name);
+    fail(Number.isFinite(older[name])&&older[name]>=0&&older[name]<=1,
+      'Genuine original v2 saved model output bounds '+h+name);
     const d=Math.abs(orig[name]-without[name]);
     diffs[name]+=d;max[name]=Math.max(max[name],d);
+    const pair=compared[name],shift=Math.abs(orig[name]-older[name]);
+    pair.absoluteTotal+=shift;pair.maxAbsolute=Math.max(pair.maxAbsolute,shift);
+    pair.v2Scores.push(older[name]);pair.v3Scores.push(orig[name]);
    }
    coherence.cancelAboveMaterial+=Number(orig.cancel>orig.material+1e-10);
    coherence.cancelAboveDot+=Number(orig.cancel>orig.dot+1e-10);
@@ -137,7 +148,30 @@ export function auditCombinedV3Science(){
        'v3 must have exactly original v2 24h calibrated probabilities');
    }
   }
+  // Top-decile *selection churn*, not precision/hit-rate: parity input
+  // fixtures have no independently qualified cancellation/material labels.
+  const changes={},ranking={};
+  for(const head of heads){
+   const x=compared[head],n=x.v2Scores.length,k=Math.ceil(n*0.10);
+   fail(n===base.rows.length&&k>=1,'same-population model comparison');
+   const highest=scores=>new Set(scores.map((value,i)=>({value,i}))
+     .sort((a,b)=>b.value-a.value||a.i-b.i).slice(0,k).map(v=>v.i));
+   const earlier=highest(x.v2Scores),later=highest(x.v3Scores);
+   const overlap=[...earlier].filter(i=>later.has(i)).length;
+   const orderedPairDifferences=x.v3Scores.filter((p,i)=>Math.abs(p-x.v2Scores[i])>1e-12).length;
+   if(h===24)fail(x.maxAbsolute<1e-12&&overlap===k,
+     'v2 and v3 24-hour exact identical original model outputs');
+   changes[head]={meanAbsoluteProbabilityDifference:x.absoluteTotal/n,
+     maximumAbsoluteProbabilityDifference:x.maxAbsolute,
+     savedRowsWithChangedProbability:orderedPairDifferences};
+   ranking[head]={frozenInputRows:n,topDecileSlots:k,
+     identicalOriginalFrozenRowsInTopDecile:overlap,
+     changedTopDecileSelections:k-overlap,
+     basedOnStoredHistoricalInputsWithoutOutcomeLabels:true};
+  }
   byHorizon.push({horizonHours:h,actualSavedTrainingParityRows:base.rows.length,
+    sameSavedInputV2VersusV3ProbabilityDifferencesByHead:changes,
+    sameSavedInputV2VersusV3TopDecileMembershipByHead:ranking,
     originalGenuineHeadCount:3,
     inboundV3FeatureCount:current.heads.dot[0].meta.features.filter(x=>inboundName.test(x)).length,
     archivedInputExtraInboundFieldsWithFiniteValue:available,
@@ -149,7 +183,8 @@ export function auditCombinedV3Science(){
     originalHeadCoherenceViolations:coherence,
     v3T24EqualsV2SavedScoresAtMachinePrecision:h===24,
     archivedBtsTailAssignedAtActualCutoffVerified:false,
-    thisMissingnessIs40StoredFixtureRowsNotPopulation:true});
+    thisMissingnessIs40StoredFixtureRowsNotPopulation:true,
+    noOutcomeBasedCalibrationRankingOrLiveSourceQualification:true});
  }
  const grades={april:grade(join(root,'reports/combined-round2/sealed-v3-apr-jun-2026/grade_apr.json'),'apr'),
   june:grade(join(root,'reports/combined-round2/sealed-v3-apr-jun-2026/grade_jun_2m.json'),'jun')};

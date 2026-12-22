@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {auditAdvisorThresholds} from '../server/ml/advisor-threshold-audit.mjs';
-import {levelOf,buildAlert} from '../server/live/alerts.mjs';
+import {levelOf,buildAlert,inconsistentNestedRiskHeads} from '../server/live/alerts.mjs';
 const row=(id,score,outcomes,H=2)=>({identity:id,flightDate:'2026-02-01',horizonHours:H,score,outcomes});
 const outcomes=(n)=>({dot:n,cancel:n,material:n});
 const rows=[
@@ -58,4 +58,34 @@ test('malformed score gives meaningful unscored advisor card rather than false n
  const alert=buildAlert({trip:null,flightIndex:0,leg:{key:'leg',flight:'EX123',origin:'SFO',dest:'LAX',schedDep:Date.parse('2026-12-22T10:00:00Z')},score:{dot:NaN,material:.1,cancel:.1},scoredAt:0});
  assert.equal(alert.level,'unscored');
  assert.match(alert.headline,/missing or invalid/);
+});
+
+test('incoherent cancellation-versus-material/DOT fitted heads abstain instead of producing an advisor alert',()=>{
+ const good={dot:.70,material:.35,cancel:.25,horizonHours:2};
+ assert.equal(inconsistentNestedRiskHeads(good),false);
+ assert.equal(levelOf(good),'act');
+ for(const bad of [
+  {...good,cancel:.36},
+  {...good,dot:.20},
+ ]){
+  assert.equal(inconsistentNestedRiskHeads(bad),true);
+  assert.equal(levelOf(bad),'unscored');
+  const a=buildAlert({trip:null,flightIndex:0,
+   leg:{key:'synthetic',flight:'EX123',origin:'SFO',dest:'LAX',
+    schedDep:Date.parse('2026-12-22T10:00:00Z')},score:bad,scoredAt:0});
+  assert.equal(a.level,'unscored');
+  assert.match(a.headline,/cancellation risk exceeds/i);
+  assert.equal(a.precisionNote,null);
+ }
+ assert.equal(levelOf({...good,cancel:.35000000000000003}), 'act');
+});
+test('historical DOT grade precision is never presented as reliable live TravelPlex precision',()=>{
+ const a=buildAlert({trip:null,flightIndex:0,
+  leg:{key:'synthetic',flight:'EX123',origin:'SFO',dest:'LAX',
+   schedDep:Date.parse('2026-12-22T10:00:00Z')},
+  score:{dot:.9,material:.55,cancel:.2,horizonHours:2},scoredAt:0});
+ assert.match(a.precisionNote,/Historical research only/);
+ assert.match(a.precisionNote,/no independently verified/);
+ assert.ok(!a.precisionNote.includes('84%'));
+ assert.equal(a.level,'act');
 });

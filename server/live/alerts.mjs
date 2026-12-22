@@ -11,12 +11,22 @@ export const THRESHOLDS = {
   watch: { material: 0.3, cancel: 0.12, dot: 0.6 },
   lowCoverage: 0.75,
 };
-const PRECISION_AT_0_6 = { 2: 0.84, 6: 0.70, 24: 0.65 };
+// Honest contemporary research status, not per-flight precision borrowed from old
+// DOT-only retrospective cohorts. Actual airline/source receipts are unqualified.
+const RESEARCH_PRECISION_NOTE =
+  'Historical research only: no independently verified original T-minus flight/source receipts or TravelPlex advisor-trial precision for this flight.';
 
+export function inconsistentNestedRiskHeads(s) {
+  return Boolean(s && ['dot','material','cancel'].every(k=>
+    typeof s[k]==='number'&&Number.isFinite(s[k])&&s[k]>=0&&s[k]<=1) &&
+    (s.cancel>s.material+1e-10 || s.cancel>s.dot+1e-10));
+}
 export function levelOf(s, th = THRESHOLDS) {
-  // A missing, NaN or invalid trained probability must never masquerade as ordinary low risk.
+  // A missing, NaN, invalid or logically contradictory trained probability
+  // must never masquerade as ordinary low risk or a credible alert.
   if (!s || s.abstain || ['dot', 'material', 'cancel'].some(k =>
-    typeof s[k] !== 'number' || !Number.isFinite(s[k]) || s[k] < 0 || s[k] > 1)) return 'unscored';
+    typeof s[k] !== 'number' || !Number.isFinite(s[k]) || s[k] < 0 || s[k] > 1) ||
+    inconsistentNestedRiskHeads(s)) return 'unscored';
   const hit = t => s.material >= t.material || s.cancel >= t.cancel || s.dot >= t.dot;
   return hit(th.act) ? 'act' : hit(th.watch) ? 'watch' : 'normal';
 }
@@ -78,7 +88,9 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
   const headline = level === 'unscored'
     ? (score?.abstain
       ? 'Not scored: this route, airport or airline was too rare in the training data. Check the flight by hand.'
-      : 'Not scored: one or more model probabilities were missing or invalid. Check the flight by hand.')
+      : (inconsistentNestedRiskHeads(score)
+        ? 'Not scored: cancellation risk exceeds a broader disruption risk. Model outputs disagree; check manually.'
+        : 'Not scored: one or more model probabilities were missing or invalid. Check the flight by hand.'))
     : `${pct(score.dot)} chance of 15+ minutes late, cancelled or diverted; ${pct(score.material)} of cancelled or 60+ minutes late; ${pct(score.cancel)} of cancelled.`;
   const cause = input ? suggestedCause(input) : 'unknown';
   return {
@@ -86,7 +98,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
     tripId: trip?.id ?? null, flightIndex, flight: leg.flight, marketing: leg.marketing !== leg.carrier ? `${leg.marketing}${leg.digits}` : null,
     origin: leg.origin, dest: leg.dest, schedDep: leg.schedDep, status: leg.status, estDep: leg.estDep,
     level, lowData, headline, horizonHours: H ?? null, scoredAt, frozenHorizons: frozen ?? [],
-    precisionNote: level !== 'unscored' && H && score.dot >= 0.6 ? `In the April and June 2026 blind check, about ${pct(PRECISION_AT_0_6[H] ?? 0.65)} of flights scored like this at ${H} h were disrupted.` : null,
+    precisionNote: level!=='unscored' ? RESEARCH_PRECISION_NOTE : null,
     reasons: input ? reasons(input) : [],
     missingInputs: missing ?? [],
     coverage: score?.coverage ?? null,

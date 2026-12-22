@@ -55,3 +55,30 @@ test('sealed April/June v3 archived outcome grade distinguishes DOT from ungrade
  assert.equal(r.juneClaimedOriginalTrainFitCap,2_000_000);
  assert.equal(r.calendarSplitNotFreshProjectWideProspective,false);
 });
+
+test('original v2 versus v3 genuine 40-input matched cancellation/material/DOT scores expose changed probabilities without inventing target accuracy',()=>{
+ const data=science().byHorizon;
+ assert.deepEqual(data.map(x=>x.horizonHours),[2,6,24]);
+ for(const h of data){
+  const changes=h.sameSavedInputV2VersusV3ProbabilityDifferencesByHead;
+  const rank=h.sameSavedInputV2VersusV3TopDecileMembershipByHead;
+  assert.equal(h.noOutcomeBasedCalibrationRankingOrLiveSourceQualification,true);
+  for(const head of ['cancel','material','dot']){
+   const p=changes[head],q=rank[head];
+   assert.ok(p.meanAbsoluteProbabilityDifference>=0 && p.meanAbsoluteProbabilityDifference<=1);
+   assert.ok(p.maximumAbsoluteProbabilityDifference>=p.meanAbsoluteProbabilityDifference);
+   assert.equal(q.frozenInputRows,h.actualSavedTrainingParityRows);
+   assert.equal(q.topDecileSlots,Math.ceil(q.frozenInputRows/10));
+   assert.equal(q.changedTopDecileSelections+q.identicalOriginalFrozenRowsInTopDecile,q.topDecileSlots);
+   assert.equal(q.basedOnStoredHistoricalInputsWithoutOutcomeLabels,true);
+   if(h.horizonHours===24){
+    assert.equal(p.meanAbsoluteProbabilityDifference,0);
+    assert.equal(q.changedTopDecileSelections,0);
+    assert.equal(p.savedRowsWithChangedProbability,0);
+   }
+  }
+ }
+ assert.equal(science().customerReady,false);
+ assert.equal(science().sameFlightSourceAsOfTailAssignmentProven,false);
+ assert.equal(science().cancellationAndMaterial60GradeNotInSealedDOTFiles,true);
+});
