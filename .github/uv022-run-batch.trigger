@@ -1,1 +1,1 @@
-S074 I459/T457: review proven live relay ACK and protected root pre-runner failures; make only no-provider root unprivileged, protected child unchanged, 4 exact-head CI
+2026-12-21 S074 final current handoff: relay merged, original-main primary retention verified, protected child pending, exact SHA CI
