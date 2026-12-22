@@ -5,6 +5,8 @@ test('reorganized directory links preserve original source paths',()=>{
  const r=checkLayout();assert.equal(r.categoryFolders,9);
  assert.ok(r.liveOriginalSymlinks>=60);assert.equal(r.copiedOriginalSourceFiles,0);
  assert.equal(r.deletedOriginalPaths,0);assert.equal(r.renamedOriginalPaths,0);
+ assert.equal(r.status,'PILOT_GIT_SYMLINK_WORKSPACE_VALIDATED');
+ assert.equal(r.friendlyExplorer.friendlyFolders,9);
 });
 test('reject outside-repository or absolute symlink destinations',()=>{
  const path='00-PILOT-WORKSPACE/06-TEAM-RESEARCH-ROUNDS/bad';

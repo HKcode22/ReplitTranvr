@@ -1,6 +1,8 @@
 # Travnr pilot — one simple map of every important folder
 
-**PREFERRED PLAIN-ENGLISH REPLIT EXPLORER: [PILOT/](../PILOT/README.md).** Open Data, Features, Models, Tests, Advisor, Team, Results, Governance and Replit without numbered labels. All nine are Git-tracked symlinks to existing original navigation and add **no copies**.\n\n**EARLIER physically navigable Replit explorer:** [00-PILOT-WORKSPACE/](../00-PILOT-WORKSPACE/README.md) provides nine grouped source folders and 63 Git mode-120000 symbolic links. Original `round2` code and research and model V1/V2/V3 are uniquely named. **No original files moved, deleted or copied.** [Why your Replit npm scripts are missing](REPLIT_MISSING_SCRIPTS_RECOVERY.md): local files are separate from remote GitHub.
+**PREFERRED PLAIN-ENGLISH REPLIT EXPLORER: [PILOT/](../PILOT/README.md).** Open Data, Features, Models, Tests, Advisor, Team, Results, Governance and Replit without numbered labels. All nine are Git-tracked symlinks to existing original navigation and add **no copies**.
+
+**EARLIER physically navigable Replit explorer:** [00-PILOT-WORKSPACE/](../00-PILOT-WORKSPACE/README.md) provides nine grouped source folders and 63 Git mode-120000 symbolic links. Original `round2` code and research and model V1/V2/V3 are uniquely named. **No original files moved, deleted or copied.** [Why your Replit npm scripts are missing](REPLIT_MISSING_SCRIPTS_RECOVERY.md): local files are separate from remote GitHub.
 
 **This is a non-destructive reorganization.** The branch is pilot, not main/UV022. Old paths are preserved for every executable, model version, scientific original, test and immutable checkpoint. Creating duplicate copies or Git renames would violate the explicit no-deletion instruction and break imports or Actions path filters.
 

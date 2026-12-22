@@ -1,6 +1,8 @@
 # Travnr Pilot — visible research, code and model evidence
 
-**OPEN THIS CLEAN UNNUMBERED REPLIT EXPLORER: [PILOT/](PILOT/README.md).** It contains nine plain-English Git symlinks and leaves every original source file untouched.\n\n**OLDER PHYSICAL FILE EXPLORER VIEW:** [00-PILOT-WORKSPACE/](00-PILOT-WORKSPACE/README.md) now contains nine thematic directories with **63 real Git symlinks** to the existing original code/model/research files, with no source file moved, copied or deleted. If Replit Shell says `Missing script`, [your local checkout is not updated](docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md). GitHub pushes do not automatically synchronize the local Replit checkout.
+**OPEN THIS CLEAN UNNUMBERED REPLIT EXPLORER: [PILOT/](PILOT/README.md).** It contains nine plain-English Git symlinks and leaves every original source file untouched.
+
+**OLDER PHYSICAL FILE EXPLORER VIEW:** [00-PILOT-WORKSPACE/](00-PILOT-WORKSPACE/README.md) now contains nine thematic directories with **63 real Git symlinks** to the existing original code/model/research files, with no source file moved, copied or deleted. If Replit Shell says `Missing script`, [your local checkout is not updated](docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md). GitHub pushes do not automatically synchronize the local Replit checkout.
 
 **Start here: [Organized repository map](docs/REPOSITORY_MAP.md).** [Documentation](docs/README.md) · [Model sources and scripts](scripts/README.md) · [Tests](tests/README.md) · [Original results](reports/README.md) · [All GitHub workflows](.github/workflows/README.md) · [Duplicate-file SHA audit](docs/DUPLICATE_FILE_AUDIT.md). No original files have been deleted, moved or copied.
 

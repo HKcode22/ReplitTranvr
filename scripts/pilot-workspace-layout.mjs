@@ -111,7 +111,7 @@ export function checkLayout(){
  if(destructive.length)throw Error('PILOT_WORKSPACE_NO_DELETION_OR_RENAME: '+destructive.join(';'));
  const friendly=checkFriendlyLayout();
  return {status:'PILOT_GIT_SYMLINK_WORKSPACE_VALIDATED',
-   ...friendly,
+   friendlyExplorer:friendly,
    categoryFolders:groups.length,liveOriginalSymlinks:links,
    copiedOriginalSourceFiles:0,deletedOriginalPaths:0,
    renamedOriginalPaths:0,allSourceTargetsOriginalAndTracked:true};
