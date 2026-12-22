@@ -6,6 +6,7 @@ const fixture=()=>({targetMain:{object:{sha:main}},clean:{object:{sha:clean}},
  sourceWorkflow:{state:"disabled_manually"},postWorkflow:{state:"disabled_manually"},
  primaryRetention:{state:"active"},
  primaryRetentionRuns:{workflow_runs:[{id:30,status:"completed",conclusion:"failure",created_at:"2026-12-20T21:23:29Z"}]},
+ branchRuns:{workflow_runs:[]},
  relayRuns:{workflow_runs:[{id:11,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"failure",created_at:"2026-12-20T10:30:00Z"},
  {id:12,name:"TRAVNR EXTERNAL CLOCK PRIMARY_BACKSTOP",status:"completed",conclusion:"success",created_at:"2026-12-20T10:40:00Z"}]},
  offlineRuns:{workflow_runs:[{id:20,head_sha:clean,status:"completed",conclusion:"success",created_at:"2026-12-20T10:20:00Z"}]}});
@@ -65,9 +66,9 @@ test("retention success, cancelled, missing or in-progress are never deletion-ti
  const f=fixture();f.primaryRetentionRuns={workflow_runs:"garbled"};
  assert.equal(summarizeCutoverSnapshot(f).primaryRetentionRunDisposition,"NO_RUN_OBSERVATION");
 });
-test("only eight allowlisted read-only GitHub endpoints are inspected",()=>{
+test("only nine allowlisted read-only GitHub endpoints are inspected",()=>{
  const calls=[];const snap=collectCutoverSnapshot(path=>{calls.push(path);return {ok:true}});
- assert.equal(calls.length,8);assert.equal(Object.keys(snap).length,8);
+ assert.equal(calls.length,9);assert.equal(Object.keys(snap).length,9);
  assert(calls.every(x=>x.startsWith("repos/HKcode22/")&&!x.includes("/dispatches")&&!x.includes("/secrets/")&&!x.includes("/rerun")));
 });
 test("malformed input or CI cannot become green",()=>{
@@ -130,4 +131,21 @@ test("I449/T445: running primary retention cannot bury prior completed red job",
 });
 test("I449/T445: invalid observation clocks fail closed",()=>{
  assert.throws(()=>summarizeCutoverSnapshot(fixture(),{},NaN),/CUTOVER_OBSERVATION_CLOCK_INVALID/);
+});
+
+test("S073: relay green never hides failing current-head protected branch",()=>{
+ const x=fixture();x.relayRuns.workflow_runs.unshift({id:71,name:"TRAVNR EXTERNAL CLOCK ROLLING_ROOT",status:"completed",conclusion:"success",created_at:"2026-12-21T12:00:00Z"});
+ x.branchRuns.workflow_runs=[{id:84,head_sha:clean,event:"workflow_dispatch",status:"completed",conclusion:"failure",created_at:"2026-12-21T12:01:00Z"},{id:83,head_sha:"b".repeat(40),event:"workflow_dispatch",status:"completed",conclusion:"success",created_at:"2026-12-21T12:00:00Z"}];
+ const o=summarizeCutoverSnapshot(x,{},Date.parse("2026-12-21T12:05:00Z"));
+ assert.equal(o.rollingRelayLastCompletedRecentSuccess,true);
+ assert.equal(o.currentHeadBranchRuntimeFailed,true);
+ assert.equal(o.latestBranchRuntimeRun.id,84);
+ assert.equal(o.branchRuntimeExecutionVerified,false);
+ assert.equal(o.actualSourcePrePostReceiptsVerified,false);
+ assert(o.ownerReviewActions.includes("INVESTIGATE_PROTECTED_BRANCH_EXECUTION_FAILURE_BEFORE_CLAIMING_WORKER_ADMISSION"));
+});
+test("S073: queued, stale and malformed branch run evidence cannot certify worker",()=>{
+ const x=fixture();x.branchRuns.workflow_runs=[{id:87,head_sha:clean,event:"workflow_dispatch",status:"queued",conclusion:null,created_at:"2026-12-21T12:07:00Z"},{id:86,head_sha:clean,event:"workflow_dispatch",status:"completed",conclusion:"success",created_at:"2026-12-21T12:00:00Z"},{id:85,head_sha:"b".repeat(40),event:"workflow_dispatch",status:"completed",conclusion:"failure",created_at:"2026-12-21T12:08:00Z"}];
+ let o=summarizeCutoverSnapshot(x);assert.equal(o.latestBranchRuntimeRun.id,87);assert.equal(o.lastCompletedBranchRuntimeRun.id,86);assert.equal(o.currentHeadBranchRuntimeFailed,false);assert.equal(o.branchRuntimeExecutionVerified,false);
+ x.branchRuns={workflow_runs:"garbled"};o=summarizeCutoverSnapshot(x);assert.equal(o.latestBranchRuntimeRun,null);assert(o.ownerReviewActions.includes("VERIFY_PROTECTED_BRANCH_DISPATCH_AND_ACTOR_JOB_READBACK"));
 });
