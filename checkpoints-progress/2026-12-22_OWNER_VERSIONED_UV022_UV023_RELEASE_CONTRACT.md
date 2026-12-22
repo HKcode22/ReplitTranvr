@@ -14,7 +14,7 @@ When a **genuinely deployed** UV022 encounters a verified failure/limitation or 
 
 ## Reason for staging rather than moving production HEAD
 
-The currently configured owner SOURCE/PRE approval values are SHA-bound to frozen S086. Updating AGENTS.md or a checkpoint *in that release branch* would move the SHA and require another protected approval/CI cycle just to document this policy. Therefore stage AGENTS.md, governance documents and checkpoints on `governance/uv022-versioned-recovery-20261222`, create a **draft PR** targeting `phase6b/uv022-clean-restart`, but **do not merge** until deployment is verified or an explicitly reviewed successor transition is in progress. Record effective owner policy in GitHub issue #413 in the meantime. No change to main, pilot, S086, relay, provider, PG or secrets.
+The currently configured owner SOURCE/PRE approval values are SHA-bound to frozen S086. Updating AGENTS.md or a checkpoint *in that release branch* would move the SHA and require another protected approval/CI cycle just to document this policy. Therefore stage AGENTS.md, governance documents and checkpoints on `governance/uv022-versioned-recovery-20261222`, create a **draft PR** targeting `phase6b/uv022-clean-restart`, and, following the owner's explicit subsequent predeployment request, **merge PR #1103 through a controlled documentation-only transition**. The resulting branch HEAD needs new exact CI and fresh UV022-only code-SHA approvals; do not interpret merged docs as a deployment or bypass scientific trust/SQL-plan review. Record effective owner policy in GitHub issue #413 in the meantime. No change to main, pilot, S086, relay, provider, PG or secrets.
 
 ## Auditable files in the staged tree
 
