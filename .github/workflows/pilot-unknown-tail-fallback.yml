@@ -39,6 +39,7 @@ jobs:
           npm test
           python -m py_compile scripts/pilot_unknown_tail_fallback.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_unknown_tail_fallback.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_review_budget_all_scheduled.py -v
   original-bts-two-head-four-algorithm-fits:
     if: github.ref == 'refs/heads/pilot'
     needs: source-and-no-leakage-contract
@@ -91,6 +92,16 @@ jobs:
               assert v['knownRows']['calibration']>100000
               assert v['knownRows']['comparison']>100000
               assert v['populationByModelIdentical'] and not v['modelPromotionAllowed']
+              review=v['advisorBudgetsOnAllScheduledFlights']
+              assert review['denominator']=='ALL_SCHEDULED_INCLUDING_UNKNOWN_LABELS'
+              assert not review['selectedUsingLabels'] and review['noAutomaticModelPromotion']
+              assert v['allScheduledReviewerPopulationIncludesUnknownOutcomes']
+              assert set(review['capacities'])=={'0.05','0.1','0.2'}
+              for capacity in review['capacities'].values():
+                  assert capacity['scheduledFlights']==v['knownRows']['comparison']+v['unscoredUnknownLabels']['comparison']
+                  assert set(capacity['models'])==set(report['algorithmFamilies'])|{'train_prevalence_constant','frozen_2024_carrier_route_rate'}
+                  for outcome in capacity['models'].values():
+                      assert outcome['caughtKnownEvents']+outcome['unknownOutcomeReviews']+outcome['knownFalseReviews']==capacity['reviewSlots']
               assert set(v['advisorBudgetsOnSameDatesAndKnownFlights']['rates'])=={'0.05','0.1','0.2'}
               for label,m in v['models'].items():
                   assert m['trainRows']==v['knownRows']['train']

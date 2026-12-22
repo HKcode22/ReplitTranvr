@@ -151,7 +151,7 @@ def main():
     args=parser.parse_args()
     from compare_large_priority import load,rate_features
     from compare_family_catboost import metrics,calibrate,paired_day_ci
-    from review_budget import evaluate_review_budget
+    from review_budget import evaluate_review_budget, evaluate_all_scheduled_review_budget
     df,manifest=load(args.cohort)
     source=validate_source(df,manifest,os.environ.get('GITHUB_SHA'))
     require(not args.out.exists(),'Output already exists: refuse overwrite')
@@ -207,10 +207,24 @@ def main():
         comp_dates=main_frame.loc[masks['comparison'],'date'].to_numpy(dtype=str)
         comp_ids=main_frame.loc[masks['comparison'],'identity'].to_numpy(dtype=str)
         order=np.lexsort((comp_ids,comp_dates))
+        # The advisor has to choose from every scheduled flight, including
+        # those whose eventual BTS outcome is missing; absence is not on-time.
+        all_comp_dates=main_frame.loc[compare_mask,'date'].to_numpy(dtype=str)
+        all_comp_ids=main_frame.loc[compare_mask,'identity'].to_numpy(dtype=str)
+        all_comp_labels=[None if pd.isna(z) else int(z) for z in
+            main_frame.loc[compare_mask,target].tolist()]
+        comp_label_known=eligible[compare_mask]
+        require(int(comp_label_known.sum())==len(labels['comparison']) and
+            all(z is None or z in (0,1) for z in all_comp_labels),
+            'All-scheduled label eligibility drift')
         prior=float(labels['train'].mean())
         raw_preds={
             'train_prevalence_constant':np.full(len(labels['comparison']),prior,dtype=float),
             'frozen_2024_carrier_route_rate':historical.loc[masks['comparison'],'hist_carrier_route_risk'].to_numpy(dtype=float)}
+        all_schedule_preds={
+            'train_prevalence_constant':np.full(len(all_comp_labels),prior,dtype=float),
+            'frozen_2024_carrier_route_rate':historical.loc[compare_mask,
+                'hist_carrier_route_risk'].to_numpy(dtype=float)}
         variants={}
         for algo in ALGORITHMS:
             clf=fitted_model(algo)
@@ -219,15 +233,22 @@ def main():
             if algo=='catboost':
                 values={role:original_static_inputs.loc[mask].astype(str)
                     for role,mask in masks.items()}
+                all_comp_values=original_static_inputs.loc[compare_mask].astype(str)
                 clf.fit(values['train'],labels['train'],cat_features=list(FEATURES))
             else:
                 values={role:encoded[role][eligible[mask]].tocsr()
                     for role,mask in (('train',train_mask),('calibration',cal_mask),('comparison',compare_mask))}
+                all_comp_values=encoded['comparison']
                 clf.fit(values['train'],labels['train'])
             seconds=time.perf_counter()-start
             pcal=clf.predict_proba(values['calibration'])[:,1]
-            pcomp=clf.predict_proba(values['comparison'])[:,1]
-            calibrated,shift=calibrate(pcal,labels['calibration'],pcomp)
+            # Fit and calibrate using only eligible earlier outcomes; score ALL
+            # comparison schedules. Missing labels are never fit or imputed.
+            pcomp_all=clf.predict_proba(all_comp_values)[:,1]
+            calibrated_all,shift=calibrate(pcal,labels['calibration'],pcomp_all)
+            pcomp=pcomp_all[comp_label_known]
+            calibrated=calibrated_all[comp_label_known]
+            all_schedule_preds[algo]=calibrated_all
             path,model_hash=save_model(clf,algo,args.out,target)
             variants[algo]={'fitStartedUtc':started,'fitFinishedUtc':datetime.now(timezone.utc).isoformat(),
                 'measuredFitSeconds':round(seconds,5),'trainRows':len(labels['train']),
@@ -239,7 +260,7 @@ def main():
                 'calibrationInterceptOnly':float(shift),
                 'noTailOrDynamicPostflightPredictors':True,'customerReady':False}
             raw_preds[algo]=calibrated
-            del clf,values
+            del clf,values,all_comp_values
             print('ACTUAL_UNKNOWN_TAIL_FALLBACK_FIT',target,algo,
                 'train',len(labels['train']),'seconds',round(seconds,4),
                 'calibratedBrier',variants[algo]['calibrated']['brier'],flush=True)
@@ -249,6 +270,13 @@ def main():
         all_metrics={k:metrics(labels['comparison'],v) for k,v in raw_preds.items()}
         budgets=evaluate_review_budget(comp_dates[order],labels['comparison'][order],
             {k:v[order] for k,v in raw_preds.items()})
+        all_budgets=evaluate_all_scheduled_review_budget(
+            all_comp_dates,all_comp_ids,all_comp_labels,all_schedule_preds)
+        require(all(x['scheduledFlights']==int(compare_mask.sum())
+                    for x in all_budgets['capacities'].values()) and
+            all(set(x['models'])==set(all_schedule_preds)
+                    for x in all_budgets['capacities'].values()),
+            'All scheduled budget denominator or same-model drift')
         report['heads'][target]={
             'knownRows':{k:len(v) for k,v in labels.items()},
             'positiveEvents':{k:int(v.sum()) for k,v in labels.items()},
@@ -260,6 +288,8 @@ def main():
             'models':variants,
             'descriptiveDateBootstrapMinusConstant':paired,
             'advisorBudgetsOnSameDatesAndKnownFlights':budgets,
+            'advisorBudgetsOnAllScheduledFlights':all_budgets,
+            'allScheduledReviewerPopulationIncludesUnknownOutcomes':True,
             'modelPromotionAllowed':False}
         print('FALLBACK_HEAD_SUMMARY',target,json.dumps({
             'models':{a:{'brier':variants[a]['calibrated']['brier'],
