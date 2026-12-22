@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseGitTree,duplicates,forbiddenDiff,brokenLinks,summary,inventory,checkRepository} from '../scripts/pilot-repository-map.mjs';
+import {parseGitTree,duplicates,forbiddenDiff,brokenLinks,summary,inventory,checkRepository,parseOriginalPaths,originalPathStatus,repeatedBasenames,filenameConflicts} from '../scripts/pilot-repository-map.mjs';
 const row=(sha,path)=>'100644 blob '+sha+'\t'+path;
 test('true original Git object sha inventory without path traversal',()=>{
  const a=parseGitTree(row('a'.repeat(40),'models/v1/x')+'\n'+row('a'.repeat(40),'models/v2/x'));
@@ -42,4 +42,36 @@ test('all user-facing documentation, research, models and Actions path changes r
  const workflow=readFileSync(new URL('../.github/workflows/verify.yml',import.meta.url),'utf8');
  for(const path of ['docs/**','reports/**','research/**','models/**','schema/**','.github/workflows/**'])
   assert.ok(workflow.includes("'"+path+"'"),'Missing fast CI watcher for '+path);
+});
+
+test('original 1136-path frozen manifest is intact even after later commits',()=>{
+ const baseline=parseOriginalPaths(readFileSync(new URL('../governance/PILOT_ORIGINAL_PATH_BASELINE.tsv',import.meta.url),'utf8'));
+ assert.equal(baseline.length,1136);
+ assert.equal(new Set(baseline.map(x=>x.path)).size,baseline.length);
+ const result=checkRepository();
+ assert.equal(result.originalBaselinePathsPreserved,1136);
+ assert.equal(result.originalBaselinePathsMissing,0);
+});
+test('permanent original paths cannot vanish or become symlinks; code edits remain allowed',()=>{
+ const base=parseOriginalPaths('# baseline\\n100644\\ta.py\\n100644\\tb.py\\n');
+ const ok=parseGitTree(row('c'.repeat(40),'a.py')+'\\n'+row('d'.repeat(40),'b.py'));
+ assert.equal(originalPathStatus(ok,base).preserved,2);
+ const gone=originalPathStatus(ok.slice(0,1),base);
+ assert.deepEqual(gone.missing,['b.py']);
+ const switched=parseGitTree('120000 blob '+'a'.repeat(40)+'\\ta.py\\n'+row('d'.repeat(40),'b.py'));
+ assert.equal(originalPathStatus(switched,base).modeChanged.length,1);
+ assert.throws(()=>parseOriginalPaths('100644\\ta.py\\n100644\\ta.py'),/INVALID/);
+ assert.throws(()=>parseOriginalPaths('100644\\t..\/secrets'),/INVALID/);
+});
+test('same basename is not necessarily duplicate content and report does not mutate paths',()=>{
+ const src=parseGitTree([row('a'.repeat(40),'server/live/store.mjs'),
+  row('b'.repeat(40),'server/booking/store.mjs'),
+  row('c'.repeat(40),'models/v2/a.gz'),row('c'.repeat(40),'models/v3/a.gz')].join('\\n'));
+ const groups=repeatedBasenames(src);
+ assert.equal(groups.length,2);
+ assert.equal(groups.find(x=>x.name==='store.mjs').distinctBlobs,2);
+ assert.equal(groups.find(x=>x.name==='a.gz').identicalBytes,true);
+ const report=filenameConflicts(src);
+ assert.match(report,/NOT identical/);
+ assert.match(report,/byte-identical/);
 });

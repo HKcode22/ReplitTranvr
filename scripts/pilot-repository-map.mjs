@@ -2,7 +2,7 @@
 // Pilot original repository inventory: reads Git metadata; NEVER writes/moves/deletes.
 import {execFileSync} from 'node:child_process';
 import {existsSync,readFileSync} from 'node:fs';
-import {dirname,resolve} from 'node:path';
+import {basename,dirname,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 export const ROOT=fileURLToPath(new URL('../',import.meta.url));
 const git=(...a)=>execFileSync('git',a,{cwd:ROOT,encoding:'utf8',maxBuffer:8_000_000}).trimEnd();
@@ -67,6 +67,60 @@ export function inventory(files){
  }
  return lines.join('\n');
 }
+
+/** Immutable path/mode contract: future source code CAN evolve, but original paths never disappear. */
+export function parseOriginalPaths(content){
+ if(typeof content!=='string')throw Error('PILOT_ORIGINAL_BASELINE_REQUIRED');
+ const records=[];const seen=new Set();
+ for(const line of content.split('\\n')){
+  if(!line.trim()||line.startsWith('#'))continue;
+  const m=/^(100644|100755|120000)\\t(.+)$/.exec(line);
+  if(!m||m[2].startsWith('/')||m[2].split('/').some(x=>!x||x==='.'||x==='..')||
+     seen.has(m[2]))throw Error('PILOT_ORIGINAL_BASELINE_INVALID: '+line);
+  seen.add(m[2]);records.push({mode:m[1],path:m[2]});
+ }
+ if(!records.length)throw Error('PILOT_ORIGINAL_BASELINE_EMPTY');
+ return records;
+}
+export function originalPathStatus(current,baseline){
+ const have=new Map(current.filter(x=>x.type==='blob').map(x=>[x.path,x]));
+ const missing=[],modeChanged=[];
+ for(const b of baseline){
+  const now=have.get(b.path);
+  if(!now)missing.push(b.path);
+  else if(now.mode!==b.mode)modeChanged.push({path:b.path,oldMode:b.mode,newMode:now.mode});
+ }
+ return {baselineCount:baseline.length,missing,modeChanged,
+  preserved:baseline.length-missing.length-modeChanged.length};
+}
+/** Same filename is not proof of identical bytes or interchangeable scientific role. */
+export function repeatedBasenames(files){
+ const m=new Map();
+ for(const f of files.filter(x=>x.type==='blob'&&x.mode!=='120000')){
+  const name=basename(f.path);
+  const entries=m.get(name)||[];entries.push({path:f.path,sha:f.sha});m.set(name,entries);
+ }
+ return [...m].filter(([,v])=>v.length>1)
+  .map(([name,entries])=>({name,files:entries.sort((a,b)=>a.path.localeCompare(b.path)),
+    distinctBlobs:new Set(entries.map(e=>e.sha)).size,
+    identicalBytes:entries.every(e=>e.sha===entries[0].sha)}))
+  .sort((a,b)=>b.files.length-a.files.length||a.name.localeCompare(b.name));
+}
+export function filenameConflicts(files){
+ const groups=repeatedBasenames(files);
+ const lines=['# Read-only actual same-basename report','',
+  'Names are NOT duplicate evidence: compare Git blob SHAs and roles. No files were moved, changed or deleted.','',
+  'Groups: '+groups.length+'; paths with repeated basenames: '+
+   groups.reduce((sum,g)=>sum+g.files.length,0)+'.',''];
+ for(const g of groups){
+  lines.push('## '+g.name+' — '+g.files.length+' paths, '+g.distinctBlobs+
+    ' distinct contents'+(g.identicalBytes?' (byte-identical)':' (NOT identical)'),'');
+  for(const x of g.files)lines.push('- `'+x.path+'` — '+x.sha);
+  lines.push('');
+ }
+ return lines.join('\\n');
+}
+
 export const NAV=[
  'docs/REPOSITORY_MAP.md','docs/README.md','docs/DUPLICATE_FILE_AUDIT.md',
  'scripts/README.md','tests/README.md','reports/README.md',
@@ -80,6 +134,11 @@ export const NAV=[
  .map(x=>'00-PILOT-WORKSPACE/'+x+'/README.md')];
 export function checkRepository(){
  const original=parseGitTree(git('ls-tree','-r','--full-tree','HEAD'));
+ const baseline=parseOriginalPaths(readFileSync(resolve(ROOT,'governance/PILOT_ORIGINAL_PATH_BASELINE.tsv'),'utf8'));
+ if(baseline.length!==1136)throw Error('PILOT_ORIGINAL_BASELINE_COUNT_CHANGED');
+ const originalPaths=originalPathStatus(original,baseline);
+ if(originalPaths.missing.length||originalPaths.modeChanged.length)
+  throw Error('PILOT_ORIGINAL_BASELINE_PATH_LOSS '+JSON.stringify(originalPaths));
  const bad={};
  for(const path of NAV){
   if(!existsSync(resolve(ROOT,path))){bad[path]=['missing navigation shelf'];continue;}
@@ -90,12 +149,14 @@ export function checkRepository(){
  // HEAD^ is checked out in GitHub CI with fetch-depth 2.
  const changes=forbiddenDiff(git('diff-tree','-r','--no-commit-id','--name-status','-M','HEAD^','HEAD'));
  if(changes.length)throw Error('PILOT_NO_DELETE_OR_RENAME '+JSON.stringify(changes));
- return {...summary(original),navigationPages:NAV.length,
+ return {...summary(original),originalBaselinePathsPreserved:originalPaths.preserved,
+  originalBaselinePathsMissing:0,originalBaselineModesChanged:0,navigationPages:NAV.length,
   deletedOrRenamedFiles:0,readOnly:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
  const flag=process.argv[2]||'--check';
  if(flag==='--inventory')process.stdout.write(inventory(parseGitTree(git('ls-tree','-r','--full-tree','HEAD'))));
+ else if(flag==='--names')process.stdout.write(filenameConflicts(parseGitTree(git('ls-tree','-r','--full-tree','HEAD'))));
  else if(flag==='--check')console.log(JSON.stringify(checkRepository(),null,2));
- else throw Error('Only --inventory and --check (both read-only) are supported');
+ else throw Error('Only --inventory, --names and --check (all read-only) are supported');
 }
