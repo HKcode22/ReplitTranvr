@@ -1,1 +1,1 @@
-2026-12-21 S076 final check after historical S066 path fix; no source runtime or authorization changes
+2026-12-21 S077 exact-head native branch POST paid source acquisition, new protected one-run signed route, native custody tests

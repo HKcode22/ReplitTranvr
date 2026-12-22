@@ -525,6 +525,92 @@ jobs:
           node scripts/uv022-branch-relay-wake.mjs --once
           echo 'UV022_BRANCH_WAKE_CHILD_ACK_NOT_COLLECTION_NOT_PAID_GO'
 
+  protected-branch-detached-post-acquire:
+    # S077: optional, explicitly dispatched ONE independently reviewed
+    # detached POST route for this exact GitHub run. No new cron or
+    # automatic paid child, no inherited recovery locator as new GET right.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_BRANCH_POST_ACQUIRE_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Post acquisition exact-branch preflight with NO paid credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-detached-post-acquire'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$UV022_BRANCH_POST_ACQUIRE_CONFIRM" = 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Verify real detached POST native contracts without secrets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-post-acquire.test.mjs
+      - name: Exact independently signed route with one-use POST reservation, or HOLD
+        shell: bash
+        env:
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_P5_REST_UNIT_PRICE_APPROVED: ${{ secrets.V39_P5_REST_UNIT_PRICE_APPROVED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_ACQUIRE_REFERENCES_BASE64: ${{ secrets.UV022_POST_ACQUIRE_REFERENCES_BASE64 }}
+          UV022_POST_ACQUIRE_REFERENCES_SHA256: ${{ secrets.UV022_POST_ACQUIRE_REFERENCES_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-acquire-runtime.mjs --once
+          echo 'UV022_POST_ORIGINAL_ACQUISITION_ATTEMPT_NOT_PHYSICAL_NOT_PACKETB_NOT_SCIENCE_GO'
+
   protected-branch-detached-post-recovery:
     # Existing signed prior POST readback ONLY, zero provider or billing.
     if: >-
