@@ -87,7 +87,10 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
       score.coverageByHead[h].implicitDefaultNames.some(name=>
         ['log_inbound_est','inbound_bucket','slack_bucket',
          'log_chain_delay','chain_canc'].includes(name))) : false;
-  const lowData=Boolean(implicitSourceUnknown || (shares ?
+  const malformedNumericSource=score?.coverageByHead ?
+    ['dot','cancel','material'].some(h=>
+      (score.coverageByHead[h]?.structuralWarningCount??0)>0) : false;
+  const lowData=Boolean(implicitSourceUnknown || malformedNumericSource || (shares ?
     shares.some((share,i)=>{
       const h=['dot','cancel','material'][i],card=score.coverageByHead[h];
       const explicit=card?.explicitInputShare;
@@ -136,7 +139,7 @@ export function actionsFor(level, lowData) {
     normal: ['No action needed now.'],
     unscored: ['Check this flight by hand; the model has too little history for it.'],
   }[level];
-  return lowData && level !== 'unscored' ? [...a, 'Some live inputs were missing for this score, so treat it with extra care.'] : a;
+  return lowData && level !== 'unscored' ? [...a, 'Some model inputs were missing or structurally invalid; verify the current airline/source facts before relying on this score.'] : a;
 }
 
 /**

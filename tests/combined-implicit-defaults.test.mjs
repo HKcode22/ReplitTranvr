@@ -99,3 +99,43 @@ test('explicit UNKNOWN inbound/turn categories do not pass as observed source fa
  assert.ok(!a.implicitDefaultNames.includes('recent_log_n'));
  assert.ok(!a.implicitDefaultNames.includes('chain_canc'));
 });
+
+// A numerically finite encoder output is not proof that its raw input was valid.
+test('malformed airport counts, UNKNOWN weather encodings and bad category tokens are flagged without changing scores',()=>{
+ const meta={features:['o_today_rate','o_today_log_n','wxo_cat','wxo_ts',
+  'inbound_bucket','slack_bucket','dep_min'],prior:.2,prior_bad:.25,
+  encodings:{carrier:{},origin:{},dest:{},route:{},flight:{}}};
+ const bad={...input,counts:{o_today:{n:4}},
+  weather:{wxo:{cat:'INVALID_CAT',ts:null}},inboundBucket:'not_real',
+  slackBucket:'not_real'};
+ const v=featureVector(meta,bad),a=auditImplicitModelDefaults(meta,bad,v);
+ assert.ok(v.every(Number.isFinite)); // Encoder emits usable but unsupported numerics.
+ assert.equal(a.numericKnown,7);
+ assert.equal(a.implicitDefaulted,0); // Do not rewrite the historical default census.
+ assert.equal(a.explicitInputShare,1);
+ assert.equal(a.structuralWarningCount,5);
+ assert.deepEqual(a.structuralWarningNames.slice().sort(),[
+  'o_today_rate','wxo_cat','wxo_ts','inbound_bucket','slack_bucket'
+ ].sort());
+ assert.equal(a.noIndependentOriginalSourceReceiptEstablished,true);
+ const fixed={...bad,counts:{o_today:{n:4,bad:0}},
+  weather:{wxo:{cat:'VFR',ts:false}},inboundBucket:'left_0',slackBucket:'0_15'};
+ const b=auditImplicitModelDefaults(meta,fixed,featureVector(meta,fixed));
+ assert.equal(b.structuralWarningCount,0);
+ assert.equal(b.implicitDefaulted,0);
+});
+test('advisor sees a caution for malformed source fields despite 100 percent numerical coverage',()=>{
+ const s={dot:.2,cancel:.03,material:.09,horizonHours:6,
+  coverageByHead:Object.fromEntries(['dot','cancel','material'].map(k=>[
+   k,{known:99,total:99,share:1,explicitInputShare:1,
+      implicitDefaultNames:[],structuralWarningCount:1,
+      structuralWarningNames:['o_today_rate']}]))};
+ const a=buildAlert({trip:null,flightIndex:0,leg,score:s,scoredAt:0});
+ assert.equal(a.level,'normal');
+ assert.equal(a.lowData,true);
+ assert.ok(a.actions.some(x=>x.includes('structurally invalid')));
+ assert.ok(a.precisionNote.includes('Historical research only'));
+ const corrected={...s,coverageByHead:Object.fromEntries(['dot','cancel','material'].map(k=>[
+  k,{...s.coverageByHead[k],structuralWarningCount:0,structuralWarningNames:[]}]))};
+ assert.equal(buildAlert({trip:null,flightIndex:0,leg,score:corrected,scoredAt:0}).lowData,false);
+});

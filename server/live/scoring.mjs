@@ -52,15 +52,20 @@ export function inputCoverageByHead(bundle, input, H) {
         explicitInputKnown:defaults.explicitInputKnown,
         explicitInputShare:defaults.explicitInputShare,
         implicitDefaulted:defaults.implicitDefaulted,
-        implicitDefaultNames:defaults.implicitDefaultNames};
+        implicitDefaultNames:defaults.implicitDefaultNames,
+        structuralWarningCount:defaults.structuralWarningCount,
+        structuralWarningNames:defaults.structuralWarningNames};
     });
     const known=components.reduce((n,x)=>n+x.known,0);
     const total=components.reduce((n,x)=>n+x.total,0);
     const explicitInputKnown=components.reduce((n,x)=>n+x.explicitInputKnown,0);
     const implicitDefaulted=components.reduce((n,x)=>n+x.implicitDefaulted,0);
     const implicitDefaultNames=[...new Set(components.flatMap(x=>x.implicitDefaultNames))].sort();
+    const structuralWarningNames=[...new Set(components.flatMap(x=>x.structuralWarningNames))].sort();
+    const structuralWarningCount=components.reduce((n,x)=>n+x.structuralWarningCount,0);
     result[head]={known,total,share:total?known/total:0,components,
       explicitInputKnown,implicitDefaulted,implicitDefaultNames,
+      structuralWarningCount,structuralWarningNames,
       explicitInputShare:total?explicitInputKnown/total:0,
       sourceReceiptsIndependentlyVerified:false,
       numericCoverageIsNotProofOfPublicationOrReceiveClock:true};

@@ -382,6 +382,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I185 | VERIFIED | Read-only original nine saved V3 head and 40 genuine original archived parity-input rows per head measured **actual numeric-vs-explicit source health**: T2 each of cancel/DOT/material has 159 fields, 6019 numerically finite model cells and 50 default/UNKNOWN (0.83% of finite). T6 each has 163 fields, 6151 finite and 79 default/UNKNOWN (1.28%); T24 each has 118 fields, 4468 finite and 83 default/UNKNOWN (1.86%). Critical T6 unknown slack 39/40, unknown inbound 37/40; T24 unknown inbound/slack each 40/40. These are the SAME historical 40 inputs reused per target, not 120 independent flights/horizon, and NOT original source receipt accuracy or calibration evidence. [Exact original model source CI #51008781534 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008781534) 35/35, inspectable aggregate [artifact #17526185816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008781534/artifacts/17526185816); full [#51008781602 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008781602) 482/482; exact SHA `6fa7cec9e59bcf797af0fcf63b1ca897fec87c60`. Actual original weights and Python training unmodified. | I184 I183 T192 |
 
+| I186 | IN_PROGRESS | Combined real saved-model input integrity: detect an observed count with missing/contradictory bad denominator, invalid inbound/slack categories, invalid weather category or nonboolean weather flags even when original peer encoder emits a finite fallback. Expose separately from immutable I185 numeric/default census and make advisor low-data caution fail closed. Engineering code/tests added; exact new-head CI pending; NOT independently witnessed source receipts, new trained improvement or TravelPlex authorization. | I184 I185 T193 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -689,6 +691,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T191 | VERIFIED | All three real saved V3 heads report both numerical coverage and raw supplied-source fraction, explicit 0/false correctly preserved, absent implicit model defaults trigger advisor caution, original probabilities unchanged. [#51008521543 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008521543) 480/480 (previous #51008283552 passed 480 tests but failed checkpoint-only heading validation, repaired without weakening scientific checks). No live original data source qualified. | I184 T190 T186 |
 
 | T192 | VERIFIED | Genuine original source-health source-CI #51008781534 **35/35** and exact offline #51008781602 **482/482** PASS including explicit sentinel/partial recent falsification. Actual immutable original V3 saved metadata/40-row head observation rates now pinned by test; no independent source availability, fit, calibration or partner release. Original team preservation, peer V2 source CI #51008781513 also PASS. | I185 T191 T190 |
+
+| T193 | IN_PROGRESS | New focused malformed-count / categorical / weather sentinel test and advisor caution regression; old 40-fixture numeric-default counts preserved. New GitHub exact-head CI pending; verify original peer parity, source archive, 1,136 baseline and 350 teammate file preservation before upgrading status. | I186 T192 |
 
 ## Tier C
 
