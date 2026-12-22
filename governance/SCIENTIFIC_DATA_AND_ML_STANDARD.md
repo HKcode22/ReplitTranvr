@@ -195,3 +195,6 @@ For research issue-time-only TAF features, missing original `fx_valid_end` on a 
 
 
 **Independent NOAA/NWS source family outages:** [live NWS builder](../server/live/nws.mjs) and [input adapters](../server/live/inputs.mjs) now keep missing SPC forecast-group responses and failed VTEC hazard responses as separate `null` feature families rather than silently treating a failed NWS endpoint as confirmed zero hazard. Five [source-free tests](../tests/live-nws-partial-source.test.mjs) preserve available group values and expose missingness to the advisor; this is not new original issued/received clock custody.
+
+
+**FAA actual source completeness and interval integrity:** [pilot FAA live adapter](../server/live/faa.mjs) no longer invents a three-hour validity window when a signed advisory has no original explicit program bounds. Failed list/detail pages and bounded page truncation produce unknown FAA model inputs, not zero hazard, and conflicting same-signature source actions cannot be resolved arbitrarily. [Five no-network FAA regression tests](../tests/live-faa-source-integrity.test.mjs) verify this; original signed issue is still not independently observed/durable source receipt.

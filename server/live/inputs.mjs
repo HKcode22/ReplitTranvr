@@ -269,7 +269,7 @@ export function buildInput(ctx) {
   for (const [k, w] of Object.entries({ wxo, wxd, wxfo, wxfd })) if (!w.known) missing.push(k);
   const strip = w => { const { known: _k, obsTime: _o, issueTime: _i, ...rest } = w; return rest; };
   const faa = ctx.faa ? faaFeatures(ctx.faa, { origin: target.origin, dest: target.dest, T, dep: target.schedDep, arr: arrT }) : null;
-  if (!faa) missing.push('FAA advisories');
+  if (!faa || ctx.faa?.complete === false) missing.push('FAA advisories');
   const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(ctx.nws?.[target.dest], arrT, T);
   if (!nwsO.spcKnown) missing.push('NWS SPC origin');
   if (!nwsO.vtecKnown) missing.push('NWS VTEC origin');

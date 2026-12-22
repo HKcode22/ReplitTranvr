@@ -117,8 +117,9 @@ export function parseAdvisory(rawLines) {
     const m = /(?:UP TO|OF)\s+(\d+)(?:\s+TO\s+(\d+))?\s+MINUTES/.exec(txt);
     if (m) avg = Number(m[2] ?? m[1]);
   }
-  const start = a ?? sig;
-  res.events.push({ apt, fam, kind, sig, start, end: b ?? start + 3 * HR, avg, staff: txt.includes('STAFFING') ? 1 : 0 });
+  // Signature time proves the source's claimed issuance, NOT the program
+  // validity interval. Never invent a start or a three-hour end.
+  res.events.push({ apt, fam, kind, sig, start: a, end: b, avg, staff: txt.includes('STAFFING') ? 1 : 0 });
   return res;
 }
 function sigTime(s) { const [yy, mo, dd, hh, mi] = s.slice(1).map(Number); return Date.UTC(2000 + yy, mo - 1, dd, hh, mi); }
@@ -129,9 +130,25 @@ const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: '
  * z_ inputs for one flight at scoring time T. dep / arr: scheduled departure and arrival instants.
  * Mirrors build_extra_live.py; an advisory sent after T is invisible.
  */
-export function faaFeatures({ events, plans }, { origin, dest, T, dep, arr }) {
+export function faaFeatures(source, { origin, dest, T, dep, arr }) {
+  // Failed FAA list/detail requests can omit a real ground stop. The response
+  // is incomplete and must not become a confident zero-program feature set.
+  if (!source || source.complete === false || !Array.isArray(source.events) ||
+      !Array.isArray(source.plans)) {
+    const unknown = { z_nas_prog3h: null };
+    for(const side of ['o','d']) {
+      for(const family of ['gs','gdp','dly']) {
+        const k=`z_${side}_${family}`;
+        unknown[k]=null;unknown[k+'_avg']=null;unknown[k+'_age']=null;
+        if(family!=='dly')unknown[k+'_staff']=null;
+      }
+      unknown[`z_${side}_prog24`]=null; unknown[`z_${side}_plan`]=null;
+    }
+    return unknown;
+  }
+  const {events,plans}=source;
   const z = {};
-  const seen = events.filter(e => e.sig <= T);
+  const seen = events.filter(e => Number.isFinite(e.sig) && e.sig <= T);
   const tgt = { o: dep, d: arr ?? dep };
   for (const [side, apt] of [['o', origin], ['d', dest]]) {
     for (const fam of ['GS', 'GDP', 'DLY']) {
@@ -140,10 +157,21 @@ export function faaFeatures({ events, plans }, { origin, dest, T, dep, arr }) {
       const e = list.at(-1);
       let v = 0, avg = NaN, age = 48, stf = 0;
       if (e) {
-        const cover = e.start - HR <= X && X <= e.end + (fam === 'GS' ? HR : 0);
-        v = e.kind === 'cnx' ? 0 : cover ? (e.kind === 'prop' ? 0.5 : 1) : 0;
-        if (v > 0) { avg = Number.isFinite(e.avg) ? e.avg : NaN; stf = e.staff; }
-        age = Math.min((T - e.sig) / HR, 48);
+        const sameIssued = list.filter(item=>item.sig===e.sig);
+        const conflicting = new Set(sameIssued.map(item=>
+          JSON.stringify([item.kind,item.start,item.end]))).size>1;
+        const validInterval = Number.isFinite(e.start) && Number.isFinite(e.end) &&
+          e.end>e.start;
+        // An explicit issued cancellation is distinct from an unverifiable
+        // source program period. Conflicting same-minute updates are unknown.
+        const cover = validInterval && e.start-HR<=X &&
+          X<=e.end+(fam==='GS'?HR:0);
+        v = conflicting ? null : e.kind==='cnx' ? 0 :
+          !validInterval ? null : cover ? (e.kind==='prop' ? 0.5 : 1) : 0;
+        if(v!==null && v>0) {
+          avg=Number.isFinite(e.avg)?e.avg:NaN;stf=e.staff;
+        } else if(v===null) stf=null;
+        age = Math.min((T-e.sig)/HR,48);
       }
       const k = `z_${side}_${fam.toLowerCase()}`;
       z[k] = v; z[k + '_avg'] = Number.isFinite(avg) ? avg : null; z[k + '_age'] = age;
@@ -170,7 +198,7 @@ export function faaFeatures({ events, plans }, { origin, dest, T, dep, arr }) {
 export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, maxPages = 400 } = {}) {
   const days = [0, 1].map(k => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
   const events = [], plans = [];
-  let pages = 0, failed = 0;
+  let pages = 0, failed = 0, truncated = false;
   const done = new Set();
   for (const d of days) {
     const list = await getText(fetch, `${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
@@ -180,7 +208,7 @@ export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, ma
       done.add(link);
       let lines = cache ? await cache.get(link) : null;
       if (!lines) {
-        if (pages >= maxPages) break;
+        if (pages >= maxPages) { truncated=true;break; }
         const h = await getText(fetch, BASE + link); pages++;
         if (h === null) { failed++; continue; }
         lines = advisoryLines(h);
@@ -190,7 +218,8 @@ export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, ma
       events.push(...r.events); plans.push(...r.plans);
     }
   }
-  return { events, plans, fetchedAt: now, pagesFetched: pages, failed };
+  return { events, plans, fetchedAt: now, pagesFetched: pages, failed,
+    truncated, complete: failed===0 && !truncated };
 }
 
 async function getText(fetch, url) {
