@@ -342,6 +342,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I159 | IN_PROGRESS | Measured original 34-month real source training 8,192-hash static model has 7,567 unique schedule tokens colliding into only 4,962 buckets (2,605 collision tokens, **34.43%**, [CI #50782161757 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757), artifact 17434651430). New **true 34-month same 800k population, sealed Jul–Oct outcomes** 8192/32768/131072 hash-width experiment, two cancellation/material heads, exact SHA reproduction of original 8192 model required before comparisons; same original 563k train/139k Jan–Jun validation, 5/10/20% advisor cost. Source CI pending, no claimed improvement until actual results. No original deployed model overwrite. | I150 T154 F010 |
 
+| I160 | VERIFIED | Independent evidence and report validation based on actually downloaded GitHub original 34mo, 21mo, FAA and IEM aggregate artifacts; clear exact cohort, calendar splitting, outcome definitions, six-hub actual same-flight 8035-review burden and real 5,650 false FAA review flags, 28 new features NO lift, FAA and IEM ECE worsen, joint 14-fit run failed postfit, and source SHA/receipt guard boundaries. Published [complete source-backed owner scoreboard](../../docs/PILOT_OWNER_REPRODUCIBLE_MODEL_SCOREBOARD_2026_12_21.md). Report audit VERIFIED against original completed artifacts as dated; subsequent original FAA/Joint/hash source runs pending, no qualified production release. | I151 I152 I155 I156 I159 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |

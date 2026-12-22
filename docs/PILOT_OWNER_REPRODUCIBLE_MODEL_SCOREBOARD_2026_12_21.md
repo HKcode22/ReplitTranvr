@@ -1,0 +1,93 @@
+# Travnr Pilot — reproducible engineering and model evidence report (December 21 PST)
+
+**Scope:** exact repository `HKcode22/ReplitTranvr` branch `pilot`, verified original GitHub Actions runs and downloaded source aggregate artifacts as of 2026-12-22T01:42:06.255Z (UTC, corresponding to December 21 PST). **Evidence is versioned**: a prior successful experiment remains true for its pinned source SHA even when a later feature-source implementation is under test. This report does not assert qualified real-time prediction, actual partner adoption or production deployment.
+
+## Executive answer: what has actually improved?
+
+The six-airport original archived FAA and IEM METAR feature experiments **did improve retrospective research discrimination and Brier loss** compared with their own **same-flight** static CatBoost comparator; the FAA model has a notably stronger discrimination signal than weather alone. **However, expected calibration error (ECE) got worse**, and original FAA signatures and IEM historical observations are NOT independent network receipt timestamps for true 2h decisions. There is no qualified live TravelPlex prediction-model release. The larger 21-month extra-calendar/old-bank 28-feature LightGBM experiment **did not beat the original 9-column static baseline**, despite 1.14m trained flights. The 34-month original hashed baseline exhibits 34.43% distinct-token bucket collisions; an isolated true original-source hash-width experiment is now implemented but not graded yet. The synthetic advisor workflow **has** passed independent saved-model live localhost CI and can be demonstrated with fictional itineraries.
+
+## A. Population accounting — don't mistake scans, encoded columns, horizons or passengers for independent flights
+
+| Source-backed experimental population | Original raw source | Trained (per target where known) | Calibration | Development comparison | Protected later outcomes |
+|---|---|---:|---:|---:|---|
+| [34-month public BTS source #50782161757 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757), original [artifact 17434651430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757/artifacts/17434651430) | **20,002,715 BTS rows scanned** in 34 original Jan2024–Oct2026 monthly files; 800,000 deterministic sample retained | **563,258 cancellation** / **563,257 material60** (2024–25) | Not separate; Jan–Jun26 used as development validation | **139,710** Jan–Jun26 | **97,032 Jul–Oct26 schedule-only rows; outcome columns masked at ingestion** |
+| [21-month original source #50797705417 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50797705417), [artifact 17438389050](https://github.com/HKcode22/ReplitTranvr/actions/runs/50797705417/artifacts/17438389050) | 2024 Jan–Mar **285,714 earlier historical schedule reference**; 2025 and Jan–Jun26 official BTS; selected 21 month subset, not full 20m fitted | **1,142,856 cancellation / 1,142,855 material60** in 2025 | **285,714 / 285,713** Jan–Mar26 | **285,714 / 285,713** Apr–Jun26 | 2026 Jul–Oct NOT used by this study |
+| [Six-hub FAA original #50801600429 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50801600429), [artifact 17439260893](https://github.com/HKcode22/ReplitTranvr/actions/runs/50801600429/artifacts/17439260893) | 10 selected BTS months, **25,225 FAA event** and **59,555 operations-plan** historical Parquet rows; same 6 airports | **104,438** 2025 subset | **78,004** Jan–Mar26 | **80,734** Apr–Jun26 | No Jul–Oct26 labels |
+| [Six-hub METAR #50796014203 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796014203), [artifact 17436833705](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796014203/artifacts/17436833705) | Same 10 BTS months and **60 actual historical IEM station-month source records** | **104,438** | **78,004** | **80,734** | No Jul–Oct26 labels |
+
+**Definitions:** Cancellation = confirmed BTS reported canceled flight. **Material60** = canceled OR operated departure delay at least 60 minutes; unknown and invalid labels are excluded from each head rather than mapped to on-time. The 163 **distinct union** of archived v2/v3 LightGBM feature names is **not** the input width for these experiments: 9 (static) / 21 (FAA) / 27 (IEM) / 39 (joint preliminary). Four horizon representations per underlying flight are NOT four independent flights.
+
+## B. Full matched six-hub original research grade — historical T−2 and T−6 proxies
+
+Both original FAA and IEM weather experiments evaluated **80,734 exact same-population April–June 2026 BTS flights**: **1,306 cancellations** and **8,371 material60 events**. Each independently compared to its own 9-column static CatBoost baseline. The April–June comparison has been repeatedly inspected by the project; this is exploratory retrospective model selection evidence, not a pristine untouched future test.
+
+| Label (historical proxy) | Static ROC AUC | FAA-only ROC AUC | IEM weather ROC AUC | Combined FAA+IEM AUC* | Static Brier | FAA Brier | IEM Brier | Combined Brier* |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| Cancellation T−6 | .60268 | .76234 | .69427 | **.79241*** | .016062 | .015535 | .016037 | .015310* |
+| Cancellation T−2 | .60268 | **.81123** | .73936 | **.82981*** | .016062 | .014703 | .015675 | .014677* |
+| Material60 T−6 | .64817 | .70697 | .68407 | **.71562*** | .090725 | .085773 | .089017 | .085252* |
+| Material60 T−2 | .64817 | **.73094** | .70264 | **.73982*** | .090725 | .081422 | .086678 | .080723* |
+
+* **Combined entries are PRELIMINARY logs**, NOT a fully verified artifact: original [joint #50802719061](https://github.com/HKcode22/ReplitTranvr/actions/runs/50802719061) fitted all 14 models and then **FAILED its postfit JSON key check**. A repaired later full-source run must pass and publish artifacts before calling joint model verified. The FAA and weather individual results come from separately completed PASS artifacts; **new FAA source ambiguity quarantine is still subject to actual-source rerun**, so prior reported AUC is not claimed to represent its newly changed features.
+
+### How accurate are these probabilities, not just ranking?
+
+**ECE is a calibration diagnostic where LOWER is better.** On the same T−2 six-airport retrospective comparison: cancellation STATIC ECE **.00749**, FAA **.01693**, IEM **.01095**; material60 STATIC **.00711**, FAA **.03124**, IEM **.01745**. Every added dynamic research source worsened this ECE despite improving Brier and AUC. Thus the original model is **not proven well calibrated for a traveler-facing risk percentage**, and no source model is promoted to an alert or actual waiver decision.
+
+### Advisor-capacity result from *exact same historical flights*
+
+These are *simulated*, ranked reviews on **8,035 of 80,734** flights chosen at a fixed top-10%-per-service-day review capacity, not actual TravelPlex advisor interventions or value saved:
+
+| Label, true events in comparison | Static captured / 8,035 | Weather captured / 8,035 | FAA captured / 8,035 | FAA extra vs static | FAA false reviews |
+|---|---:|---:|---:|---:|---:|
+| Cancellation, 1,306 positive | **241** | **414** | **636** | **+395** | **7,399** |
+| Material60, 8,371 positive | **1,631** | **2,168** | **2,385** | **+754** | **5,650** |
+
+The FAA model caught 754 additional material-disruption events versus static for the same 8,035 hypothetical reviews, while the IEM weather model caught 537 more. Still **5,650 FAA-ranked material reviews were false alarms**, and only **2,385/8,371 = 28.49%** of material events were captured at this capacity. We must evaluate advisor workload, false alarms and intervention lead time before claiming customer benefit.
+
+## C. The 21-month new-feature experiment is a genuine negative result
+
+Original [source-backed 8 new LightGBM fits #50797705417 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50797705417) compared **24/37/38/51** input columns, including 15 public date/cyclical features and 13 genuinely earlier 2024 schedule-bank features, against the same-population existing 9-field static LightGBM. All new variants had source-negative tests and 2024-only reference measurements; source feature missingness was reported zero, **which does not imply good predictive generalization**.
+
+| Model; same Apr–Jun 2026 comparison | ROC AUC | Average precision | Brier |
+|---|---:|---:|---:|
+| Cancellation — old STATIC 9 fields | **.73720** | **.04084** | **.011440** |
+| Cancellation — best new AUC CALENDAR_BANK 37 fields | .73065 | .03134 | .011794 |
+| Material60 — old STATIC 9 fields | **.68321** | **.16954** | **.079519** |
+| Material60 — best new AUC CALENDAR_HIST 38 fields | .67987 | .16196 | .079916 |
+
+**Reason worth investigating, not assumed:** 2025 cancellation prevalence **1.48%** (16,931/1,142,856), Jan–Mar26 **3.27%** (9,344/285,714) calibration, Apr–Jun26 **1.15%** (3,292/285,714) comparison. A calibration intercept fitted to unusual Jan–Mar prevalence may degrade Brier in later lower-prevalence months. Example: new 24-field cancellation RAW comparison Brier **.011427**, Jan–Mar intercept-CALIBRATED Brier **.011801**. But changing calibration based on repeatedly seen Apr–Jun is NOT a valid new prospective model certification. The original 23-field frozen historical benchmark sometimes slightly improved on 9 static; this negative result applies specifically to **these eight new 24–51-field candidates**, not all historical features in general.
+
+## D. Source quality and timing: why promising FAA metrics may be misleading
+
+The archived [FAA original source quality CI #50723155003 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723155003), [artifact 17404294958](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723155003/artifacts/17404294958), revealed **7 conflicting airport/family/claimed-minute groups across 216 airports**, **1,418 FAA event rows with missing end timestamp**, and **11 with end before start**. Original source signatures have minute precision and lack immutable advisory IDs, so a derived row's last Parquet order cannot establish whether an advisory was active. Source conflict quarantine is now implemented: ambiguous signed source groups yield UNKNOWN original FAA features at affected historical cutoffs rather than picking a random `on` or `cnx`. [Current code and tests](../scripts/pilot_six_hub_faa.py); [plain-English audit](PILOT_FAA_SIGNATURE_AMBIGUITY_GUARD.md). Actual six-hub affected group count and post-quarantine results are pending the genuine original-source CI.
+
+On the earlier successful FAA original study, **52,342 / 80,734 = 64.83%** of comparison flights had **no archived signed FAA notice in prior 24h**. Absence of archived source is NOT confirmed no restriction; it may reflect archive completeness, airport/time sampling and original data availability. The FAA sender signature is not an independently recorded HTTP `received_at`, and the BTS final published schedule may have been revised after the claimed T−2/T−6 cutoff. The IEM observed METAR time is historical observation, not proof of actual Travnr original receiver availability. Source temporal shortcuts could inflate apparent model skill. No user-owned paid UV022 source is mixed into pilot.
+
+## E. The 34-month static model's 34.43% hash-token collision risk — now tested separately
+
+Original 34-month actual train-only model artifact [17434651430](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757/artifacts/17434651430) reported **7,567 distinct train-only schedule tokens**, only **4,962 distinct hashed 8,192-wide model positions**, **2,605 distinct token positions collided = 34.43%**. This is a real feature encoding issue distinct from new FAA or IEM sources. The new [isolate-width workflow](../.github/workflows/pilot-34month-hash-widths.yml) fits **8,192, 32,768, 131,072** widths on identical *actual 34 months and exactly the same original 800k sample*, in two heads, with original 8,192 whole-weight SHA parity as a hard gate. [Experiment implementation and rationale](PILOT_34MONTH_HASH_WIDTH_COLLISION_STUDY.md). This may reduce collisions, but no benefit is claimed until original GitHub source CI completes. The historical registered TravelPlex preview model and peer 163-feature names are untouched.
+
+## F. CI triage by actual process stage (not a green/red guess)
+
+| Evidence | Actual outcome | What it verifies; what it does not |
+|---|---|---|
+| [#50782161757](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757) | PASS | Official 34-month source scan, 800k sample and separate 9-static-target fits; not 20m training flights or live T2. |
+| [#50797705417](https://github.com/HKcode22/ReplitTranvr/actions/runs/50797705417) | PASS | Full original 21-month source audit + eight new 28-feature variants fitted, **no lift**; original 2026 Jul–Oct protected. |
+| [#50796014203](https://github.com/HKcode22/ReplitTranvr/actions/runs/50796014203) | PASS | Six-hub real archived IEM source and six fitted models, retrospective uplift; not live receiver. |
+| [#50801600429](https://github.com/HKcode22/ReplitTranvr/actions/runs/50801600429) | PASS | Original archived FAA signed-source research, six CatBoost fits and artifact; before new same-minute ambiguity guard. |
+| [#50802719061](https://github.com/HKcode22/ReplitTranvr/actions/runs/50802719061) | FAIL AFTER FITS | All 14 source-matched genuine model fits ran; final CI referenced wrong JSON boolean and failed before artifact. Repaired field in later commit. |
+| [#50945317352](https://github.com/HKcode22/ReplitTranvr/actions/runs/50945317352) | FAIL in checkpoint guard | Previous progress file had incorrect heading, not a model issue. Corrected checkpoint-only commit; [#50945740446](https://github.com/HKcode22/ReplitTranvr/actions/runs/50945740446) then PASS. |
+| [#50945843334](https://github.com/HKcode22/ReplitTranvr/actions/runs/50945843334) | FAIL in synthetic FAA tests | Two added tests wrongly unpacked helper's source index instead of raw event/plan frames; source test corrected, new [#50946366515](https://github.com/HKcode22/ReplitTranvr/actions/runs/50946366515) offline PASS. |
+| [#50803062027](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027) | PASS | True registered **historical 15m composite** BTS model localhost + five-case fictional TravelPlex advisor workflow, two safe JSON receipts; not real partner alert feed. |
+| [#50946666888](https://github.com/HKcode22/ReplitTranvr/actions/runs/50946666888) | PASS | New hash-width algorithm/model metric parity tests, not the expensive 34-month source-trained result. |
+
+Original new full-source FAA, joint, hash-width workflows run independently in GitHub: [FAA](https://github.com/HKcode22/ReplitTranvr/actions/workflows/pilot-six-hub-faa.yml), [Joint](https://github.com/HKcode22/ReplitTranvr/actions/workflows/pilot-six-hub-joint-faa-metar.yml), [Hash widths](https://github.com/HKcode22/ReplitTranvr/actions/workflows/pilot-34month-hash-widths.yml). Their statuses must be read from the actual latest workflow attempt and original artifact, not assumed from this frozen report's preparation time. Cancelling a pending workflow because a newer branch push replaced it is not the same as a failed model fitting.
+
+## G. What TravelPlex can actually receive today
+
+**Demonstration yes:** [Registered original synthetic TravelPlex proof #50803062027 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027), [artifact 17438563173](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027/artifacts/17438563173) contains real inspected JSON readback of the old registered historical model and **2 fictitious itineraries, 3 scheduled legs, 5 fictional advisor priority scenarios, and 3 synthetic ticket-rule checks**; no real airline status or authorized customer mailbox, no booking. This is the fast, safe demo story; clearly label it research-only.
+
+**Genuine customer alert service no:** No independent live issued/received T−2 source timestamps and airline published schedule version, no validated model weights for real service, no truly new prospective labeled 2h performance, no authorized partner PNR/mailbox/waiver/fare/seat verification and no customer benefit vs existing workflow. A full partner-ready 2h product should not be declared simply because historical AUC exceeded .8. The next scientifically meaningful decisions are source-clock qualification, production-safe abstention on missing/ambiguous FAA, prospective evidence and advisor false-alert economics. New paid aviation providers and GPU are **not** immediate engineering prerequisites for the already authorized public BTS+FAA+IEM historical research.
+
+**Original references:** all CI IDs, artifact IDs, source train/validation counters, original data source archive SHA and executable GitHub scripts are linked above. This report is a **reproducible research and implementation status**, not a forecast service certification or commercial contract.
