@@ -11,6 +11,7 @@
     "repo:map": "node scripts/pilot-repository-map.mjs --inventory",
     "repo:audit": "node scripts/pilot-repository-map.mjs --check",
     "repo:layout": "node scripts/pilot-workspace-layout.mjs",
+    "repo:rounds": "node scripts/pilot-round-lineage.mjs",
     "train": "node scripts/train.mjs",
     "features:compare": "node scripts/compare-family-features.mjs",
     "science:gate": "node scripts/audit-frozen-research.mjs",

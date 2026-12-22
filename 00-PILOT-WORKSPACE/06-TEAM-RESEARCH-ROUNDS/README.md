@@ -30,3 +30,8 @@ Everything linked below remains at exactly its original repository path, with it
 
 The [original version manifests](../../models/combined/README.md) and [SHA duplicate audit](../../docs/DUPLICATE_FILE_AUDIT.md) explain why apparent duplicate names must not be deleted.
 
+
+
+## Verified exact original source and model-version SHA comparison
+
+[Original SHA-verified Round2 vs combined v1/v2/v3 audit](../../docs/ROUND2_COMBINED_SOURCE_LINEAGE.md) demonstrates distinct first-/second-generation trainer code and exact reused V2/V3 24-hour binary+metadata blobs. No model or source was deduplicated, removed, or replaced.

@@ -1,5 +1,7 @@
 # Node test suites by concern
 
+**Added exact original model variant/trainer SHA audit suite:** [pilot-round-lineage.test.mjs](pilot-round-lineage.test.mjs).
+
 Run npm test to execute all original Node tests, including the [new repository path and duplicate-content safety tests](repository-layout.test.mjs). Python tests are beside their model source scripts under [scripts/](../scripts/). No test filename was moved or renamed.
 
 ## Live sources, timing, identity and safety (0)

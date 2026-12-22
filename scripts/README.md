@@ -1,5 +1,7 @@
 # Scripts organized by responsibility
 
+**Read-only disambiguation of original Round2 and saved model-version history:** [pilot-round-lineage.mjs](pilot-round-lineage.mjs), command `npm run repo:rounds`.
+
 Scripts stay in their original paths because GitHub Actions, tests and Replit imports depend on them. Start at [BTS downloader](download_bts.py), [64 actual model fits](pilot_weekly_challenger_sweep.py), [34-month original-source study](pilot_34month_seasonal_prior_experiment.py) and [checkpoint verifier](verify-pilot-checkpoints.mjs). Research Python tests are here; Node tests live in [tests/](../tests/). Read-only exact Git inventory: npm run repo:map and npm run repo:audit.
 
 ## Download/clean/feature engineering (18)

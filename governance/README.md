@@ -228,3 +228,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## Real Replit project explorer — organized without data copies
 
 [Physical `00-PILOT-WORKSPACE` directory](../00-PILOT-WORKSPACE/README.md) exposes nine numbered thematic folders with 63 tracked symlinks to existing original files. The [local Replit branch update guide](../docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md) explains why `npm Missing script` means local checkout remains older/different. Original scientific register, source hashes and model weights are preserved, no paid collection approved.
+
+
+## Original Round2 vs combined V1/V2/V3 SHA file lineage
+
+[Machine-audited duplicate-looking Round2 and model version origins](../docs/ROUND2_COMBINED_SOURCE_LINEAGE.md) explicitly distinguish first/second model trainers, distinct compact LightGBM source versions, original FAA source data, training code, development/held-out original grades, and V1/V2/V3 manifests. Exact V3 T24 reuse of V2 weights and seven shared original SHA content groups is preserved. Run npm repo:rounds read-only, no deletions or model promotion.

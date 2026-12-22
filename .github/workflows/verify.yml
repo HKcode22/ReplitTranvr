@@ -88,6 +88,7 @@ jobs:
           npm run tiers
           npm run repo:audit
           npm run repo:layout
+          npm run repo:rounds
           npm run checkpoint
           node scripts/verify-pilot-checkpoints.mjs --require-head
           npm run targets:example
