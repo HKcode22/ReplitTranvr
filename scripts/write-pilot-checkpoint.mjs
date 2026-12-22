@@ -98,7 +98,7 @@ export function indexMarkdown(files){
   '[CURRENT_STATUS.md](CURRENT_STATUS.md) for beginner-readable progress and TravelPlex readiness.\n\n'+
   'One immutable Markdown checkpoint per substantive engineering commit, timestamped in UTC and Pacific. '+
   'Older original reports were moved **byte-identically**; consult '+
-  '[the exact-blob relocation manifest](../../governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json). '+
+  '[the exact-blob relocation manifest](../governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json). '+
   "Do not interpret a report's originally pending CI as a final result; check its linked run.\n\n"+
   '## Choose a day (UTC)\n\n'+
   '| Date | Reports | Open the day |\n|---|---:|---|\n'+

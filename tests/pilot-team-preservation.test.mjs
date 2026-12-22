@@ -38,7 +38,7 @@ test('unreviewed renames, symlink modes and forged PR authors fail closed',()=>{
  assert.throws(()=>validateTeamSnapshots(m,fake,fullReloc),/UNREVIEWED_RELOCATION/);
  m=structuredClone(manifest);const item=m.prs[0].paths[0];
  const t=new Map(fake);t.set(item.to,{mode:'120000',sha:item.sha});
- assert.throws(()=>validateTeamSnapshots(m,t,reloc),/MODE_CHANGED/);
+ assert.throws(()=>validateTeamSnapshots(m,t,fullReloc),/MODE_CHANGED/);
 });
 test('stored Git tree parser rejects malformed or traversal paths',()=>{
  const tab=String.fromCharCode(9);

@@ -2,6 +2,8 @@
 
 **Source-backed:** December 22, 2026 UTC / December 21 Pacific. Repo `HKcode22/ReplitTranvr` — authorized branch `pilot` ONLY. **Previous exact green source HEAD:** `986bbc5723bb48670afc534f3ddc8549f32b4621`. This HEAD belongs to evidence BEFORE the new checkpoint-reorganization commit; always refresh the actual current branch SHA and exact-head CI before relying on this report.
 
+**Checkpoint migration verification correction:** [First relocation CI #51027818819](https://github.com/HKcode22/ReplitTranvr/actions/runs/51027818819) FAILED exactly one of 495 Node tests due to a negative-test harness using the old peer relocation object (not a missing teammate source). The new repair commit updates the test's combined relocation mapping and fixes a relative link in generated index content. All 314 old originals were verified byte/mode-identical precommit. The new exact-head CI remains pending until confirmed.
+
 ## Where we are now
 
 **We have trained and evaluated genuine historical BTS prediction models, combined the team's V1/V2/V3 LightGBM work, and made an anonymous/synthetic human travel-advisor workflow. We have not verified true predeparture provider issued/received original schedule and operating-tail snapshots, real airline waiver/fare/seat data, external provider rights or a real opt-in TravelPlex trial.** Synthetic demo readiness and commercial predictive readiness are not the same.

@@ -2,6 +2,10 @@
 
 **Canonical branch:** `HKcode22/ReplitTranvr`, `pilot` ONLY. **Latest pinned parent SHA when this handoff was authored:** `986bbc5723bb48670afc534f3ddc8549f32b4621` (already-green [offline 492/492 #51023806575](https://github.com/HKcode22/ReplitTranvr/actions/runs/51023806575)). **New checkpoint relocation commit:** HEAD / new CI PENDING at authoring — fetch current GitHub `pilot` SHA. **Owner timezone:** America/Los_Angeles. The dated checkpoint index sorts UTC filenames and each report includes a Pacific timestamp.
 
+## Latest repair in progress (December 22, 2026 UTC)
+
+The first date-folder relocation commit [62b2a777](https://github.com/HKcode22/ReplitTranvr/commit/62b2a777dface8f76506c3a6a73aa6cd05fca7f5) passed a precommit Git object inventory preserving all **314 original checkpoint file SHA/mode** pairs but its [exact-head CI #51027818819](https://github.com/HKcode22/ReplitTranvr/actions/runs/51027818819) reported **494 passed, 1 failed out of 495 Node tests**: one negative-case teammate test still passed the pre-migration relocation map and expected a mode error but instead rejected its new dated peer path. This is a test-harness migration mismatch, not evidence of a deleted teammate file. The repair changes that test to use the combined checkpoint+research relocation map, makes the historic source-SHA test robust to GitHub's shallow future checkouts, and repairs a generated root-index link (one relative `../`, not `../../`). New exact-head CI is pending. Original historical report bytes remain untouched.
+
 ## Where we are now
 
 **Read [CURRENT_STATUS.md](CURRENT_STATUS.md) first for a beginner-readable complete 5-day-plus model/engineering/TravelPlex scoreboard.** We have genuine trained historical flight-risk models and source tests, preserved teammate V1/V2/V3 code and weights, synthetic human advisor+booking integration, and measured some static source-matched ranking improvements. The program remains **research-only and NOT customer-ready** for genuine T−2/T−6 or real TravelPlex 4–5 traveler trial.
