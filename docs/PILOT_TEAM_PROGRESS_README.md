@@ -70,3 +70,8 @@ The new [same-head fake traveler + actual Mahid advisor rules evidence workflow]
 ### Local advisor mailbox trip opt-in, real source still disabled
 
 Closed Raya's observed original partner demo handoff gap via [local advisor-only lookup](../server/booking/advisor-trip-lookup.mjs) after authenticated alert. `PILOT_ADVISOR_MAILBOX_TRIPS` is unset by default. Original HMAC private 0600 file verified, never a live mailbox, unverified source marked explicitly and Mahid public policy answer still `agent_must_verify`. Exact tests [advisor bridge](../tests/advisor-mailbox-bridge.test.mjs), [real two-source fake test](../tests/pilot-collaborator-advisor-integration.test.mjs) pending new source-head CI.
+
+
+### Verified private advisor lookup integration
+
+[Three same-HEAD code CI: offline #50958102011](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102011), [teammate genuine source #50958102121](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102121), [booking smoke #50958102276](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102276) ALL PASS; original [SHA-pinned artifact 17505790813](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102121/artifacts/17505790813). The missing local HMAC trip lookup on advisor page was corrected, opt-in local private file only, no IMAP/PNR or real flight source rights.
