@@ -169,11 +169,11 @@ def build_source(cohort_dir,event_path,plan_path,out):
     'noPostCutoffConflictsUsed':True},
   'originalFaaSignatureFirstLast':{
     k:{'first':v['firstSignatureUtcAssumed'],'last':v['lastSignatureUtcAssumed']}
-    for k,v in census.items()},
+    for k,v in census.items() if k in ('events','plans')},
   'originalFaaSignedSourceByHubAndTrainingMonth':{
     k:{hub:sum(n for mon,n in v['bySixHubAndEligibleMonth'][hub].items()
      if mon.startswith('2025-')) for hub in HUBS}
-    for k,v in census.items()},
+    for k,v in census.items() if k in ('events','plans')},
   'sourceOriginalBtsEligibleFlights':len(df),
   'sourceFeatureNames':list(FEATURES),
   'sourceFeatureCount':len(FEATURES),

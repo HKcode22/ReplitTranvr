@@ -88,4 +88,11 @@ class SixHubFaaResearchTests(unittest.TestCase):
    datetime(2026,4,1,22,tzinfo=timezone.utc),360)
   self.assertEqual(vals[FEATURES.index('faa_signed_all_events24')],1.)
   self.assertEqual(vals[FEATURES.index('faa_active_valid_gs_proxy')],1.)
+ def test_source_census_includes_two_dicts_and_extra_integer_audit_metadata(self):
+  ev,pl=self.originals(raw=True)
+  _,counts=original_faa_index(ev,pl)
+  self.assertIsInstance(counts['events'],dict)
+  self.assertIsInstance(counts['plans'],dict)
+  self.assertIsInstance(counts['originalSignedMinuteConflictingGroups'],int)
+  self.assertEqual(set(k for k,v in counts.items() if isinstance(v,dict)),{'events','plans'})
 if __name__=='__main__':unittest.main()
