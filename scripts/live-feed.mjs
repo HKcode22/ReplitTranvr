@@ -11,6 +11,7 @@ import { createAeroDataBox } from '../server/live/aerodatabox.mjs';
 import { createFeed } from '../server/live/feed.mjs';
 import { verifyChain } from '../server/live/scoring.mjs';
 import { readTrips } from '../server/booking/store.mjs';
+import { acquirePilotFeedLease } from '../server/live/lease.mjs';
 
 const args = process.argv.slice(2);
 const say = (...a) => console.log(new Date().toISOString(), ...a);
@@ -51,6 +52,17 @@ if (args.includes('--status')) {
   process.exit(0);
 }
 
+// The pilot-local unit JSON ledger is not an atomic distributed counter. Until
+// proper provider/account-wide admission exists, refuse object-store workers and
+// hold one OS-exclusive local lease across the full paid loop or --grade mutation.
+if (store.kind !== 'fs') {
+  console.error('PILOT_FEED_LEASE_UNSUPPORTED: distributed object-store counter is not atomic. No live paid loop.');
+  process.exit(2);
+}
+let releasePilotLease;
+try { releasePilotLease=acquirePilotFeedLease(store.root); }
+catch(e) {console.error(e.message);process.exit(2);}
+process.once('exit',()=>releasePilotLease());
 const adb = createAeroDataBox({ ledger: storeLedger(store) });
 if (!adb.configured) { console.error('AERODATABOX_API_KEY is not set. Add it in Replit: Tools > Secrets. (Try --dry-run to see the pipeline without a key.)'); process.exit(2); }
 const feed = createFeed({ adb, store, readTrips, log: say });
