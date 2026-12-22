@@ -61,4 +61,31 @@ class SixHubFaaResearchTests(unittest.TestCase):
    datetime(2026,4,1,15,tzinfo=timezone.utc).timestamp())
   with self.assertRaisesRegex(ValueError,'tz-aware'):
    epoch(datetime(2026,4,1,15))
+ def test_original_same_minute_conflicting_airport_actions_are_unknown(self):
+  ev,pl=self.originals()
+  ev=pd.concat([ev,pd.DataFrame([dict(
+   apt='LAX',fam='GS',kind='cnx',sig='2026-04-01T15:00:00Z',
+   start='2026-04-01T10:00:00Z',end='2026-04-01T23:00:00Z',
+   avg=20,mx=35,staff=0,wx=1,vol=0)])],ignore_index=True)
+  original,census=original_faa_index(ev,pl)
+  self.assertEqual(census['originalSignedMinuteConflictingGroups'],1)
+  self.assertEqual(census['originalSignedMinuteConflictingSixHubGroups'],1)
+  for horizon in (360,120):
+   vals,status=signed_airport_features(original,'LAX',
+    datetime(2026,4,1,22,tzinfo=timezone.utc),horizon)
+   self.assertEqual(status,'AMBIGUOUS_FAA_SIGNATURE_MINUTE_QUARANTINED')
+   self.assertTrue(all(math.isnan(v) for v in vals))
+  before,status=signed_airport_features(original,'LAX',
+   datetime(2026,4,1,15,tzinfo=timezone.utc),360)
+  self.assertEqual(status,'NO_RECENT_ARCHIVED_NOTICE_UNKNOWN_RESTRICTIONS')
+ def test_original_exact_repeated_event_is_not_a_second_signed_notice(self):
+  ev,pl=self.originals()
+  repeated=pd.concat([ev,ev.iloc[[0]]],ignore_index=True)
+  idx,census=original_faa_index(repeated,pl)
+  self.assertEqual(census['originalSignedMinuteConflictingGroups'],0)
+  self.assertEqual(census['originalSourceRowsExcludedOrDeduplicated'],1)
+  vals,status=signed_airport_features(idx,'LAX',
+   datetime(2026,4,1,22,tzinfo=timezone.utc),360)
+  self.assertEqual(vals[FEATURES.index('faa_signed_all_events24')],1.)
+  self.assertEqual(vals[FEATURES.index('faa_active_valid_gs_proxy')],1.)
 if __name__=='__main__':unittest.main()

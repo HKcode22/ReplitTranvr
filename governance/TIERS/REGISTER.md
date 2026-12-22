@@ -338,6 +338,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I157 | VERIFIED | True exact-current-head real saved historical BTS model and 5-case fictional TravelPlex advisor demo verified in [GitHub CI #50803062027](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027) SUCCESS, 2-machine-readable JSON evidence [artifact 17438563173](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027/artifacts/17438563173): localhost registered model #50011607358, historical-only research, **2 synthetic itineraries/3 legs, 5 imaginary advisor cases, 3 ticket-rule checks**, no live provider, outbound actions, real mailbox, partner/traveler data or customerReady. Narrow demo proof VERIFIED, not qualified live flight forecast or customer deployment. | I147 T152 F008 F014 |
 
+| I158 | IN_PROGRESS | Prior genuine original FAA quality audit [CI #50723155003 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723155003), artifact [17404294958](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723155003/artifacts/17404294958): 25,225 event originals, 7 ambiguous airport/family/signed-minute action groups across 216 airport codes, 1,418 missing end bounds, 11 end-before-start. Implemented original-source index quarantine: conflicting same-minute notices dropped, all 12 FAA fields UNKNOWN if conflict signed in last 24h as of buffered T2/T6 cutoff, future conflicts never enter earlier features; exact duplicate source events deduplicated. Rebuild real six-hub FAA-only and FAA+IEM models to measure impact, CI pending. | I155 I156 T153 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -592,6 +594,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T151 | IN_PROGRESS | Joint source CI #50802719061 passed actual data acquisition, matched-source QA and 14 real CatBoost model fits, failed post-fit KeyError for mismatched source receiver boolean key. Final verifier field repaired; aggregate-only artifact now uploaded even if later QA fails, avoiding loss of expensive measured evidence. Full exact-head source CI PENDING. | I156 F010 |
 
 | T152 | VERIFIED | Exact-head real Node localhost 8800 registered historical preview and five-case synthetic advisor/agency workflow, two actual machine-readable GitHub artifacts in successful [CI #50803062027](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027). HistoricalOnly true, no live data/actual booking, no assumed real partner acceptance. | I157 F008 |
+
+| T153 | IN_PROGRESS | Source regression now rejects same airport/family/minute contradictory on/cnx actions as all-NaN source vector, retains unknown when no original, does not admit future conflict at earlier cutoff and deduplicates exactly repeated events. True original 25k Parquet SHA source and six-hub model re-verification pending. | I158 F010 |
 
 ## Tier C
 

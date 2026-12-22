@@ -38,6 +38,21 @@ def epoch(dt):
 def original_faa_index(events,plans):
  ev,es=audit_frame(events,'events')
  pl,ps=audit_frame(plans,'plans')
+ # Claims of FAA signed minute have NO unique advisory ID. Conflicting
+ # same-airport/family/claimed-minute actions cannot be ordered by Parquet.
+ ambiguous=set()
+ for (apt,fam,sig),group in ev.groupby(['apt','fam','sig'],sort=False):
+  cols=['kind','start','end','avg','mx','staff','wx','vol']
+  if len(group[cols].astype('string').fillna('<MISSING>').drop_duplicates())>1:
+   ambiguous.add((str(apt),str(fam),float(sig.timestamp())))
+ raw_event_count=len(ev)
+ if ambiguous:
+  ev=ev.loc[~ev.apply(lambda row:(
+   str(row.apt),str(row.fam),float(row.sig.timestamp())
+   ) in ambiguous,axis=1)].copy()
+ # Exact identical original actions are one notice, not a fake extra alert.
+ ev=ev.drop_duplicates(subset=list(EVENT_COLS))
+ dropped=raw_event_count-len(ev)
  data={}
  for airport in TARGETS:
   x=ev.loc[ev.apt==airport].sort_values('sig')
@@ -54,14 +69,26 @@ def original_faa_index(events,plans):
     if pd.notna(row.lvl) else math.nan} for row in p.itertuples(index=False)]
   data[airport]={'events':events_out,
     'issueTimes':[r['issue'] for r in events_out],
+    'ambiguousSourceMinutes':sorted(ts for apt,fam,ts in ambiguous if apt==airport),
     'plans':plans_out,
     'planTimes':[r['issue'] for r in plans_out]}
- return data,{'events':es,'plans':ps}
+ return data,{'events':es,'plans':ps,
+  'originalSignedMinuteConflictingGroups':len(ambiguous),
+  'originalSignedMinuteConflictingSixHubGroups':sum(
+   apt in TARGETS for apt,fam,ts in ambiguous),
+  'originalSourceRowsExcludedOrDeduplicated':dropped,
+  'arbitrarySameMinuteActionSelection':False}
 def signed_airport_features(index,airport,scheduled,horizon):
  need(airport in HUBS and horizon in HORIZONS,'Unknown source station/horizon')
  if scheduled is None:return [math.nan]*len(FEATURES),'UNQUALIFIED_SCHEDULE_CLOCK'
  limit=epoch(scheduled)-horizon*60-30*60
  service=epoch(scheduled)
+ # Only ambiguous source minutes signed BEFORE this horizon's 30-min
+ # buffered cutoff may alter the data. During the 24h evidence window
+ # refuse the full 12-number FAA vector rather than invent an action.
+ conflicts=index[airport].get('ambiguousSourceMinutes',[])
+ if bisect.bisect_right(conflicts,limit)>bisect.bisect_left(conflicts,limit-24*3600):
+  return [math.nan]*len(FEATURES),'AMBIGUOUS_FAA_SIGNATURE_MINUTE_QUARANTINED'
  e=index[airport]['events']
  ticks=index[airport]['issueTimes']
  k=bisect.bisect_right(ticks,limit)
@@ -134,6 +161,12 @@ def build_source(cohort_dir,event_path,plan_path,out):
   'sourceOriginalBtsSha256':manifest['originalFlightCohortSha256'],
   'sourceOriginalFaaParquetSha256':{'events':dig(event_path),'plans':dig(plan_path)},
   'originalFaaRecords':{'events':len(ev),'plans':len(pl)},
+  'sourceOriginalAmbiguityGuard':{
+    'ambiguousAirportFamilyClaimedMinuteGroups':census['originalSignedMinuteConflictingGroups'],
+    'ambiguousSixHubClaimedMinuteGroups':census['originalSignedMinuteConflictingSixHubGroups'],
+    'sourceRowsExcludedOrDeduplicated':census['originalSourceRowsExcludedOrDeduplicated'],
+    'arbitrarySameMinuteActionSelection':False,
+    'noPostCutoffConflictsUsed':True},
   'originalFaaSignatureFirstLast':{
     k:{'first':v['firstSignatureUtcAssumed'],'last':v['lastSignatureUtcAssumed']}
     for k,v in census.items()},

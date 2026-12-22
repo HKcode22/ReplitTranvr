@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-six-hub-joint-faa-metar.yml'
       - 'scripts/pilot_six_hub_joint_faa_metar.py'
       - 'scripts/test_pilot_six_hub_joint_faa_metar.py'
+      - 'scripts/pilot_six_hub_faa.py'
+      - 'scripts/test_pilot_six_hub_faa.py'
 concurrency:
   group: pilot-joint-source-faa-iem-six-hub
   cancel-in-progress: false
