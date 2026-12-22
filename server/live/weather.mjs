@@ -48,23 +48,42 @@ export function metarAt(metars, T) {
 
 /** TAF issued at or before T (within 12 hours), read at target time X. tafs: aviationweather JSON for one station. */
 export function tafAt(tafs, T, X) {
-  let issue = null;
-  for (const t of tafs ?? []) {
-    const it = Date.parse(t.issueTime);
-    if (Number.isFinite(it) && it <= T && T - it <= 12 * 3_600_000 && (!issue || it > issue.it)) issue = { it, t };
+  const unseen = { ...UNKNOWN_FCST, known: false };
+  const eligible=(tafs??[]).map(t=>({it:Date.parse(t.issueTime),t}))
+    .filter(x=>Number.isFinite(x.it)&&x.it<=T&&T-x.it<=12*3_600_000);
+  if(!eligible.length)return unseen;
+  const mostRecent=Math.max(...eligible.map(x=>x.it));
+  const newest=eligible.filter(x=>x.it===mostRecent);
+  // Same issued minute with differing TAF bodies cannot be adjudicated by
+  // arbitrary provider response order.
+  if(new Set(newest.map(x=>JSON.stringify(x.t.fcsts??null))).size>1)
+    return {...unseen,sourceConflict:true};
+  const issue=newest[0];
+  const groups=(issue.t.fcsts??[]).map(g=>({...g,
+    from:Number.isFinite(g.timeFrom)?g.timeFrom*1000:null,
+    to:Number.isFinite(g.timeTo)?g.timeTo*1000:null}));
+  const isBase=g=>g.fcstChange===null||g.fcstChange===undefined||g.fcstChange==='FM';
+  // Forecast validity is [from,to); never continue a stale or unbounded
+  // BASE/TEMPO group indefinitely just because its start precedes X.
+  if(groups.some(g=>g.from!==null&&g.from<=X&&
+    (g.to===null || !Number.isFinite(g.to) || g.to<=g.from)))
+    return {...unseen,issueTime:issue.it,unknownSegmentBounds:true};
+  const atX=groups.filter(g=>g.from!==null&&g.to!==null&&
+    g.from<=X&&X<g.to);
+  const candidates=atX.filter(isBase).sort((a,b)=>b.from-a.from);
+  if(!candidates.length)return {...unseen,issueTime:issue.it};
+  const latest=candidates[0].from;
+  if(new Set(candidates.filter(g=>g.from===latest).map(g=>
+    JSON.stringify([g.visib,g.clouds,g.wxString,g.wspd,g.wgst]))).size>1)
+    return {...unseen,issueTime:issue.it,sourceConflict:true};
+  const out=scoreGroup(candidates[0]);
+  let tts=0,tifr=0;
+  for(const g of atX.filter(g=>!isBase(g))) {
+    const s=scoreGroup(g);
+    tts=Math.max(tts,s.ts);
+    tifr=Math.max(tifr,s.cat==='IFR'||s.cat==='LIFR'?1:0);
   }
-  if (!issue) return { ...UNKNOWN_FCST, known: false };
-  const groups = (issue.t.fcsts ?? []).map(g => ({ ...g, from: g.timeFrom * 1000, to: g.timeTo * 1000 }));
-  const isBase = g => g.fcstChange === null || g.fcstChange === undefined || g.fcstChange === 'FM';
-  const base = groups.filter(isBase).filter(g => g.from <= X).sort((a, b) => a.from - b.from).at(-1);
-  const temp = groups.filter(g => !isBase(g)).filter(g => g.from <= X).sort((a, b) => a.from - b.from).at(-1);
-  const out = base ? scoreGroup(base) : { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0 };
-  let tts = 0, tifr = 0;
-  if (temp && X < temp.to) {
-    const s = scoreGroup(temp);
-    tts = s.ts; tifr = s.cat === 'IFR' || s.cat === 'LIFR' ? 1 : 0;
-  }
-  return { ...out, tts, tifr, known: Boolean(base), issueTime: issue.it };
+  return {...out,tts,tifr,known:true,issueTime:issue.it};
 }
 
 /** Fetches METARs (last 3 hours) and current TAFs for ICAO stations. */
