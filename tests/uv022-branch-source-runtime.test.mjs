@@ -64,11 +64,18 @@ test("I428/T425: independently pinned public Ed25519 day/query trust cannot be f
   V39_P5_RELEASE_SHA256:t.releaseSha256,V39_P5_RIGHTS_SHA256:t.rightsSha256,
   P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(t)).toString("base64")};
  assert.deepEqual(readBranchPinnedSignedSourceTrust(e,code),t);
+ // OWNER OVERRIDE: current branch code still needs exact SHA approval;
+ // the existing ORIGINAL study may carry its prior approved reviewedCodeSha.
+ const inherited={...t,reviewedCodeSha:"c".repeat(40)};
+ const inheritedEnv={...e,P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:
+  Buffer.from(JSON.stringify(inherited)).toString("base64")};
+ assert.equal(readBranchPinnedSignedSourceTrust(inheritedEnv,code).reviewedCodeSha,
+  inherited.reviewedCodeSha);
  assert.throws(()=>readBranchPinnedSignedSourceTrust(e,"b".repeat(40)),/UV022_BRANCH_SOURCE/);
  assert.throws(()=>readBranchPinnedSignedSourceTrust({...e,V39_P5_RIGHTS_SHA256:"a".repeat(64)},code));
  for(const value of [{...t,independentStudyTrustPinsApproved:false},
   {...t,dayReviewerFingerprintSha256:"c".repeat(64)},
-  {...t,reviewedCodeSha:"c".repeat(40)},
+  {...t,reviewedCodeSha:"not-a-sha"},
   {...t,unapprovedSourceProvider:true}]){
   const x={...e,P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(value)).toString("base64")};
   assert.throws(()=>readBranchPinnedSignedSourceTrust(x,code),/UV022_BRANCH_SOURCE/);
