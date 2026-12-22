@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildAlert,deliveries,emailText,reasons,suggestedCause} from '../server/live/alerts.mjs';
+import {buildAlert,deliveries,emailText,reasons,suggestedCause,researchOnlyAdvisorCard} from '../server/live/alerts.mjs';
 const leg={key:'fake-leg',flight:'EX123',carrier:'EX',marketing:'EX',
  origin:'STL',dest:'ATL',schedDep:Date.parse('2026-12-23T20:00:00Z')};
 const base={dot:.2,material:.1,cancel:.02,horizonHours:6};
@@ -46,4 +46,56 @@ test('invalid denominator or predecessor minutes cannot create NaN reason or fal
  assert.ok(ok.some(x=>x.includes('72 minutes')));
  assert.ok(ok.some(x=>x.includes('40%')));
  assert.ok(!JSON.stringify(ok).includes('NaN'));
+});
+
+// The difference between research signals and *actual ticket-policy facts*
+// must hold across freshly built cards and previously stored older cards.
+test('unverified research weather/FAA source cannot prefill a ticket or waiver policy cause',()=>{
+ const trip={id:'synthetic-private-test',flights:[{carrier:'EX',flightNumber:'123'}]};
+ for(const input of [
+   {origin:'STL',dest:'ATL',extra:{z_o_gs:1},weather:{}},
+   {origin:'STL',dest:'ATL',extra:{z_o_nws_winter:3},weather:{wxfo:{ts:1}}},
+   {origin:'STL',dest:'ATL',inboundBucket:'prev_cancelled',extra:{},weather:{}},
+ ]) {
+   const a=buildAlert({trip,leg,flightIndex:0,input,scoredAt:0,
+      score:{dot:.85,material:.55,cancel:.3,horizonHours:6}});
+   assert.equal(a.rulesCheck.check.disruption.status,'predicted');
+   assert.equal(a.rulesCheck.check.disruption.kind,'predicted_disruption');
+   assert.equal(a.rulesCheck.check.disruption.cause,'unknown');
+   assert.match(a.rulesCheck.causeNote,/Cause is UNKNOWN for policy checking/);
+   assert.equal(a.qualifiedLivePrediction,false);
+   assert.equal(a.partnerOutboundApproved,false);
+ }
+});
+
+test('older cached cards with claimed airline confirmation or controllable cause are sanitized on read',()=>{
+ const cached={id:'fake',level:'act',headline:'old model result',
+  qualifiedLivePrediction:true,sourceReceiptsIndependentlyVerified:true,
+  rulesCheck:{tripId:'fictional-trip',check:{affectedFlight:2,
+   disruption:{kind:'cancellation',status:'confirmed',
+    cause:'airline_controllable'},
+   ticket:{issueDate:'fake'},bypass:'should never travel to engine'},
+   causeNote:'FAA stop verified'}};
+ const old=JSON.stringify(cached);
+ const safe=researchOnlyAdvisorCard(cached);
+ assert.equal(JSON.stringify(cached),old,'pure sanitizer never rewrites original evidence');
+ assert.equal(safe.level,'act');
+ assert.equal(safe.headline,cached.headline);
+ assert.equal(safe.rulesCheck.tripId,'fictional-trip');
+ assert.deepEqual(safe.rulesCheck.check,{affectedFlight:2,disruption:{
+   kind:'predicted_disruption',status:'predicted',cause:'unknown'}});
+ assert.equal(safe.researchOnly,true);
+ assert.equal(safe.qualifiedLivePrediction,false);
+ assert.equal(safe.sourceReceiptsIndependentlyVerified,false);
+ assert.equal(safe.partnerOutboundApproved,false);
+ assert.deepEqual(researchOnlyAdvisorCard(safe),safe,'idempotent even for prior cached artifacts');
+});
+
+test('advisor refuses malformed stored policy handoff and does not infer missing evidence',()=>{
+ for(const card of [{id:'old',rulesCheck:{check:null}},
+    {id:'older',rulesCheck:{tripId:'old'}},
+    {id:'broken',rulesCheck:false}, {id:'missing'}]){
+   assert.equal(researchOnlyAdvisorCard(card).rulesCheck,null);
+ }
+ assert.throws(()=>researchOnlyAdvisorCard(null),/PILOT_ADVISOR_CARD_INVALID/);
 });

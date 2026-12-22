@@ -392,6 +392,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I190 | IN_PROGRESS | Same-aircraft-unknown fallback now distinguishes known-label Brier/AUC development from a new true all-scheduled advisor review denominator: model scores for every Apr–Jun scheduled flight, label-independent deterministic daily 5/10/20% selection, unknown outcomes as separate review outcomes and precision bounds. Original I188 model fits, unexposed protected dates and trained weights preserved; new exact-head official 21-month rerun pending. | I188 T197 F010 |
 
+| I191 | IN_PROGRESS | Correct source-to-ticket-policy trust boundary: prior combined V2/V3 FAA/weather/aircraft model hints cannot automatically become a verified cause or confirmed airline status for Mahid/Raya human-only waiver/rules advice. Sanitize both fresh and previously cached research advisor cards, and fail closed at authenticated `/api/rules-check` with `predicted_disruption/predicted/unknown`. Existing immutable historical cards remain untouched; real source eligibility and advisor authority remain unverified. Exact-head CI pending. | I189 I190 T198 F008 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -709,6 +711,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T196 | IN_PROGRESS | Independent advisor source-truth regressions for missing/invalid previous-flight minutes, impossible count 0<=bad<=n, research-only FAA/weather wording, low-data NORMAL action, and misconfigured email send refusing outbound. Exact-head CI and source preservation proof pending. | I189 T193 |
 
 | T197 | IN_PROGRESS | New adversarial all-scheduled Python tests: known event vs unknown review slots, false review counts, deterministic ordering across input permutations, nonfinite model-score and bad date/label/duplicate refusals. GitHub official source workflow exact-head pass and real 21-month corrected model results pending. | I190 T195 |
+
+| T198 | IN_PROGRESS | New adversarial pure-card and live-team integration tests refuse auto-inferred FAA/weather/aircraft policy cause; stale saved `confirmed/airline_controllable` is normalized to predicted/unknown even at server POST boundary, with no source-card mutation. Full offline CI and original teammate preservation gate at new HEAD pending. | I191 T196 |
 
 ## Tier C
 

@@ -11,7 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openStore, readJson } from './live/store.mjs';
 import { verifyChain } from './live/scoring.mjs';
-import { LEVELS } from './live/alerts.mjs';
+import { LEVELS, researchOnlyAdvisorCard } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
 import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
@@ -44,7 +44,10 @@ const store = await openStore();
 /** Advisor screen data: alerts sorted by level, then departure. */
 export async function alertList() {
   const cur = await readJson(store, 'alerts/current.json', {});
-  return Object.values(cur).sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
+  // Historical cached cards can predate the safe source-cause contract.
+  // Sanitize on READ, not just when the card was originally constructed.
+  return Object.values(cur).map(researchOnlyAdvisorCard)
+    .sort((a, b) => LEVELS[b.level] - LEVELS[a.level] || a.schedDep - b.schedDep);
 }
 
 const server = createServer(async (req, res) => {
@@ -74,7 +77,11 @@ const server = createServer(async (req, res) => {
         mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null
       });
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
-      const check = { ...alert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
+      // Harden the actual private POST boundary as well. A cached alert's
+      // prior weather/FAA hint or poisoned confirmed status cannot silently
+      // become booking-policy authority, even on a legacy score snapshot.
+      const checkedAlert = researchOnlyAdvisorCard(alert);
+      const check = { ...checkedAlert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);
       if (!out.ok) { json(res, 422, { error: 'Check refused', details: out.errors.slice(0, 20) }); return; }
       json(res, 200, { status: out.status, engineVersion: ENGINE_VERSION, result: publicResult(out.result) });

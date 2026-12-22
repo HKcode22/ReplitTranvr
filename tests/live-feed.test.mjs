@@ -166,7 +166,8 @@ test('alerts: levels, advisor-only handoff to the rules engine, email held in sh
   const leg = { key: 'k', flight: 'DL1820', marketing: 'DL', digits: '1820', carrier: 'DL', origin: 'STL', dest: 'ATL', schedDep: Date.parse('2025-11-29T13:00:00Z'), status: 'Expected' };
   const input = { origin: 'STL', dest: 'ATL', inboundBucket: 'none_known', extra: { z_o_nws_winter: 3 }, weather: {}, counts: {} };
   const a = buildAlert({ trip: ex.trip, flightIndex: 0, leg, score: { dot: 0.7, material: 0.55, cancel: 0.1, horizonHours: 6, coverage: { share: 0.9 } }, input, missing: [], scoredAt: 0 });
-  assert.equal(a.level, 'act'); assert.equal(a.rulesCheck.check.disruption.kind, 'predicted_disruption'); assert.equal(a.rulesCheck.check.disruption.cause, 'weather');
+  assert.equal(a.level, 'act'); assert.equal(a.rulesCheck.check.disruption.kind, 'predicted_disruption'); assert.equal(a.rulesCheck.check.disruption.cause, 'unknown');
+   assert.match(a.rulesCheck.causeNote,/UNKNOWN for policy checking/i);
   assert.ok(a.reasons.some(r => r.includes('winter weather')));
   // the rules engine, called as it stands, accepts the alert's check once the advisor adds ticket and options
   const out = rulesCheck(ex.trip, { ...ex.check, ...a.rulesCheck.check }, ex.asOf);

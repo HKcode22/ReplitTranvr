@@ -74,7 +74,8 @@ export function reasons(input) {
     `Unverified historical source: ${reason} Confirm with current airline or original issued/received source.`);
 }
 
-/** Suggested disruption cause for the rules check (the advisor confirms it). */
+/** Source-only possible cause for an explanatory advisor NOTE, not for an
+ * airline-confirmed disruption or a ticket/waiver decision. */
 export function suggestedCause(input) {
   const x = input.extra ?? {}, w = input.weather ?? {};
   const weather = ['wxo', 'wxd', 'wxfo', 'wxfd'].some(k => w[k]?.ts || w[k]?.tts || w[k]?.fz || w[k]?.cat === 'IFR' || w[k]?.cat === 'LIFR') ||
@@ -82,6 +83,35 @@ export function suggestedCause(input) {
   if (weather) return 'weather';
   if (x.z_o_gs > 0 || x.z_d_gs > 0 || x.z_o_gdp > 0 || x.z_d_gdp > 0) return 'air_traffic_control';
   return 'unknown';
+}
+
+/** Any stored older advisor card may have prefilled historical FAA/weather
+ * input as a *confirmed* ticket-policy disruption cause. Fail closed when
+ * loading it for display or a rules-check request, without rewriting the
+ * archive or trusting old client-controlled confidence flags. This helper
+ * is deliberately pure and preserves the card's research score/level.
+ */
+export function researchOnlyAdvisorCard(alert) {
+  if (!alert || typeof alert !== 'object') throw Error('PILOT_ADVISOR_CARD_INVALID');
+  const original = alert.rulesCheck;
+  const check = original?.check;
+  const rulesCheck = original && typeof original === 'object' && check && typeof check === 'object'
+    ? {
+        tripId: original.tripId,
+        check: {
+          affectedFlight: check.affectedFlight,
+          disruption: {kind:'predicted_disruption',status:'predicted',cause:'unknown'}
+        },
+        causeNote: 'Cause is UNKNOWN for policy checking. Historical model FAA/weather/inbound hints are not a verified airline action, current waiver or source receipt. Confirm with the airline before acting.'
+      }
+    : null;
+  return {...alert,
+    researchOnly:true,
+    qualifiedLivePrediction:false,
+    sourceReceiptsIndependentlyVerified:false,
+    partnerOutboundApproved:false,
+    rulesCheck
+  };
 }
 
 /**
@@ -120,7 +150,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
         : 'Not scored: one or more model probabilities were missing or invalid. Check the flight by hand.'))
     : `${pct(score.dot)} chance of 15+ minutes late, cancelled or diverted; ${pct(score.material)} of cancelled or 60+ minutes late; ${pct(score.cancel)} of cancelled.`;
   const cause = input ? suggestedCause(input) : 'unknown';
-  return {
+  return researchOnlyAdvisorCard({
     id: `${trip?.id ?? 'watch'}:${flightIndex}:${leg.key}`,
     tripId: trip?.id ?? null, flightIndex, flight: leg.flight, marketing: leg.marketing !== leg.carrier ? `${leg.marketing}${leg.digits}` : null,
     origin: leg.origin, dest: leg.dest, schedDep: leg.schedDep, status: leg.status, estDep: leg.estDep,
@@ -137,9 +167,9 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
       // ticket facts and the options they find in the GDS. Nothing is booked or changed.
       tripId: trip.id,
       check: { affectedFlight: flightIndex, disruption: { kind: 'predicted_disruption', status: 'predicted', cause } },
-      causeNote: cause === 'unknown' ? 'No clear cause yet; confirm with the airline.' : `Suggested cause ${cause.replace(/_/g, ' ')}, from the weather and FAA inputs; confirm with the airline before relying on it.`,
+      causeNote: cause === 'unknown' ? 'No clear cause yet; confirm with the airline.' : `Unverified historical model hint: possible ${cause.replace(/_/g, ' ')}; do not prefill this as an airline-verified cause for ticket or waiver rules.`,
     } : null,
-  };
+  });
 }
 
 export function actionsFor(level, lowData) {
