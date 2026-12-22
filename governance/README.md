@@ -182,3 +182,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **CI reliability:** [Read-only investigation of 713 original pilot GitHub Actions runs, 11 long 48–104min jobs and repaired failures](../docs/PILOT_CI_ALL_RUNS_AND_LONG_TRAINING_AUDIT_2026_12_21.md). New bounded audit workflow emits a source-backed report; no model dispatch or expensive experiment required.
+
+
+## Current exact original source science and entire team delivery board — December 21 Pacific
+
+[Owner decision board with original 18-fit FAA/IEM CatBoost, 266.8311 s true model fit time, 16 source-outage/advisor cases, 715-run GitHub failure audit and exact-head Raya/Mahid/fake-live integrated CI](../docs/PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md). Genuine customer readiness remains OPEN; this is an actual aggregate source-engineering and retrospective-results checkpoint, not a new paid-source permission or more launch bureaucracy.
