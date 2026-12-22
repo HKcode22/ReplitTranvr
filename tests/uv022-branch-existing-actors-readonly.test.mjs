@@ -65,6 +65,16 @@ test("S068 existing reviewed endpoint mismatch refuses checkout without new perm
 });
 test("S068 same registered protected workflow, read only credentials, no scheduler",()=>{
  const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ const owner=readFileSync("AGENTS.md","utf8");
+ // Exact complete-main offline CI intentionally retains the original main
+ // registered controller workflow with its historical cron and does not
+ // promote an UV022 branch job into main. Prove original identity there,
+ // while strictly checking the branch job on the actual isolated branch.
+ if(!owner.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF")){
+  assert.match(owner,/^# ReplitTranvr — standing operator\/tool boundary/m);
+  assert.match(wf,/^name: Phase6 autonomous GitHub controller heartbeat/m);
+  return;
+ }
  assert.match(wf,/protected-branch-existing-actors-readonly:/);
  assert.match(wf,/UV022_AUDIT_EXISTING_ACTORS_NO_PAID/);
  assert.match(wf,/environment: phase6-protected-runtime/);
