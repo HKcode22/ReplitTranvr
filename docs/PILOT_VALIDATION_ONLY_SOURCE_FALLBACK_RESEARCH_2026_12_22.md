@@ -11,6 +11,31 @@ Implementation: [source fallback selector](../scripts/pilot_weekly_source_outage
 
 Algorithms tie-break by fixed literal algorithm name then feature group; no April 6–7 outcomes are read to select. Candidate weights and transformations are unchanged. The already proven source-excluded input-matrix invariance must hold or the diagnostic fails. Each selected alternative and masked champion is compared on **identical April 6–7 scheduled flights and identical all-scheduled daily top-10% review slots**; the aggregate prints raw Brier and actual known caught/false/unknown review counts. Do not rank by an already-exposed test outcome. No source-specific fallback has proven better in all cases.
 
+## Independently recalculated from the actual previously verified original CI artifact
+
+**Evidence source:** Original source workflow [#51058629685](https://github.com/HKcode22/ReplitTranvr/actions/runs/51058629685) SUCCESS, artifact `17548425330`, original aggregate-only `algorithm-ablation-64-candidates.json` SHA-256 `dac46d453072354cd7d63c568455469a9088c4072a777283c922f5d5df17c415`. I downloaded the artifact ZIP, checked the original JSON byte hash, independently replayed the just-implemented **validation-only source-compatible router** on all 64 authentic fitted model summary entries, and ran three source-free selection tests. This is **genuine original-source historical descriptive evidence**; the new source workflow #51066685554 may still be running and is not represented here as complete.
+
+Each test comparison uses the same **4,266 previously exposed April 6–7 BTS flights and 428 fixed all-scheduled top-decile advisor review slots**. The fallback candidate is chosen using **April 5 validation raw Brier only**. Its test Brier is compared to the original validation champion's **postfit same-model source-NULL blackout** score; the table deliberately includes every adverse finding.
+
+| Horizon | Outcome | Unavailable source | Val-selected compatible fallback | Fallback Brier | Masked champion Brier | Known catches fallback / masked | Known false reviews fallback / masked |
+|---|---|---|---|---:|---:|---:|---:|
+| T−2 | Cancel | FAA | ExtraTrees STATIC | .012651 | .012180 | 4 / 5 | 424 / 423 |
+| T−2 | Cancel | TAF | LightGBM FAA_ONLY | .012091 | .012359 | 2 / 5 | 426 / 423 |
+| T−2 | Cancel | BOTH | ExtraTrees STATIC | .012651 | .012359 | 4 / 5 | 424 / 423 |
+| T−2 | Material60 | FAA | LightGBM STATIC | .059420 | .059036 | 21 / 41 | 407 / 387 |
+| T−2 | Material60 | TAF | ExtraTrees FAA_ONLY | .059557 | .058940 | 37 / 40 | 391 / 388 |
+| T−2 | Material60 | BOTH | LightGBM STATIC | .059420 | .058940 | 21 / 40 | 407 / 388 |
+| T−6 | Cancel | FAA | ExtraTrees STATIC | .012651 | .012109 | 4 / 0 | 424 / 428 |
+| T−6 | Cancel | TAF | LightGBM FAA_ONLY | .012140 | .012417 | 0 / 0 | 428 / 428 |
+| T−6 | Cancel | BOTH | ExtraTrees STATIC | .012651 | .012417 | 4 / 0 | 424 / 428 |
+| T−6 | Material60 | FAA | LightGBM STATIC | .059420 | .061106 | 21 / 21 | 407 / 407 |
+| T−6 | Material60 | TAF | LightGBM FAA_ONLY | .063048 | .065697 | 17 / 18 | 411 / 410 |
+| T−6 | Material60 | BOTH | LightGBM STATIC | .059420 | .065697 | 21 / 18 | 407 / 410 |
+
+**Counted negative/mixed outcome:** Lower raw Brier on **5 of 12** source-outage/horizon/target comparisons, higher on **7 of 12**. Caught more known events on **3 of 12**, fewer on **7 of 12**, unchanged on **2**. The dangerous tradeoff is T−2 material60 with both sources unavailable: STATIC catches **21 vs 40** for the NULL-masked joint model at the same capacity, **19 fewer** events and a worse Brier; at T−6 material60, STATIC catches **21 vs 18** with Brier .059420 vs .065697 (a historically favorable but exposed evaluation). A lower Brier can also hide worse advisor event capture: at T−2 cancellation, removing TAF and routing to FAA_ONLY has smaller Brier but catches only **2 vs 5** cancellations. These findings **do not justify deploying the fallback** and are not an independently held-out or genuine prediction-time comparison.
+
+No original FAA receiver/durable proof, original airline schedule issue clock, eligible true aircraft assignment, lawful source rights, TravelPlex approval, customer data or live waivers were validated. This report does not promote any model. Compare the exact new-head source CI/artifact separately before calling the integrated pipeline successful.
+
 ## Exact evidence and boundaries
 
 The pre-existing source-backed CI #51058629685 successfully fitted 64 historical candidates using original 14,764 April 1–7 BTS scheduled rows plus archived FAA and IEM TAF proxies; training 8,325 April 1–4 known rows, April 5 validation 2,173, April 6–7 development 4,266. The original postfit TAF outage worsened Brier for 29/32 TAF-using models, but that does **not** establish that this new fallback improves performance.
