@@ -1,7 +1,7 @@
 """Source-only falsification of original 64-model reviewer policy comparison."""
 import unittest
 from copy import deepcopy
-from pilot_64_validation_review_objective_audit import audit,render,ALGORITHMS,FAMILIES
+from pilot_64_validation_review_objective_audit import audit,render,ALGORITHMS,FAMILIES,validation_pareto
 
 def review(slots,events,hits):
     return dict(nominalSlots=slots,reviewed=slots,knownDisruptionsCaught=hits,
@@ -88,5 +88,21 @@ class NoFutureSelectionOrFakeReviewTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'REFUSED'):audit(n,o)
         n,o=fake_pair();n['experiments']['360']['cancel']['candidates'][0]['reviewCapacityOnAllScheduled']['10pct']['knownEventsInAllScheduledTestDays']=77
         with self.assertRaisesRegex(ValueError,'REFUSED'):audit(n,o)
+
+class ValidationOnlyParetoTests(unittest.TestCase):
+ def test_validation_only_pareto_cannot_cherry_pick_exposed_test_events(self):
+  def c(name,brier,hits,unknown,test):
+   return dict(algorithm=name,featureGroup='STATIC',validationRaw={'brier':brier},
+    testRaw={'brier':test},validationDayReview10pct={'knownDisruptionsCaught':hits,
+    'unknownOutcomeReviews':unknown})
+  a=[c('A',.1,1,0,.9),c('B',.2,3,0,.1),c('C',.3,0,0,.001)]
+  self.assertEqual([x['algorithm'] for x in validation_pareto(a)],['A','B'])
+  a[2]['testRaw']['brier']=.999
+  a[2]['reviewCapacityOnAllScheduled']={'10pct':{'knownDisruptionsCaught':999}}
+  self.assertEqual([x['algorithm'] for x in validation_pareto(a)],['A','B'])
+ def test_invalid_probabilities_fail_closed(self):
+  c=dict(algorithm='A',featureGroup='STATIC',validationRaw={'brier':float('nan')},
+   validationDayReview10pct={'knownDisruptionsCaught':1,'unknownOutcomeReviews':0})
+  with self.assertRaisesRegex(ValueError,'REFUSED'):validation_pareto([c])
 
 if __name__=='__main__':unittest.main()

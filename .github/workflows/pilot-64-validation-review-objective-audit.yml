@@ -59,6 +59,7 @@ jobs:
           r=json.load(open('audit/result.json'))
           assert r['actual64ModelFitsCompared'] and r['actualOriginalAlgorithmAndSourcePredictionsPreservedExactly']
           assert [x['differenceDiagnosticCaught'] for x in r['summaries']]==[0,-4,6,1]
+          assert [len(x['validationParetoFrontier']) for x in r['summaries']]==[1,2,4,4]
           assert [x['apr6_7DailyReviewSlots'] for x in r['summaries']]==[428]*4
           assert r['selectorInputOnlyApril5'] and r['originalApr6_7OutcomesAlreadyExposed']
           assert not r['customerReady'] and not r['automaticModelPromotion']

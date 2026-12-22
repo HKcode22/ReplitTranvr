@@ -32,6 +32,28 @@ def expected_review(candidates):
          c['validationDayReview10pct']['unknownOutcomeReviews'],
          c['validationRaw']['brier'],c['algorithm'],c['featureGroup']))
 
+def validation_pareto(candidates):
+    """April 5 validation-only nondominance; never use exposed April 6-7 test grades."""
+    require(bool(candidates),'nonempty April 5 candidates')
+    vals=[]
+    for c in candidates:
+      b=c['validationRaw']['brier'];r=c['validationDayReview10pct']
+      verify_money(b,'finite April 5 Brier')
+      require(type(r['knownDisruptionsCaught']) is int and
+        type(r['unknownOutcomeReviews']) is int and
+        r['knownDisruptionsCaught']>=0 and r['unknownOutcomeReviews']>=0,
+        'valid original Apr5 review numerators')
+      vals.append((c['algorithm'],c['featureGroup'],b,
+        r['knownDisruptionsCaught'],r['unknownOutcomeReviews']))
+    nondominated=[]
+    for x in vals:
+      if not any(y[2]<=x[2] and y[3]>=x[3] and y[4]<=x[4] and
+        (y[2]<x[2] or y[3]>x[3] or y[4]<x[4]) for y in vals if y is not x):
+        nondominated.append(x)
+    return [dict(algorithm=x[0],featureGroup=x[1],validationBrier=x[2],
+      validationKnownHits=x[3],validationUnknownReviews=x[4])
+      for x in sorted(nondominated,key=lambda x:(x[2],-x[3],x[4],x[0],x[1]))]
+
 def check_review(r,scope,events=None,slots=None):
     require(isinstance(r,dict),'review object '+scope)
     need=('nominalSlots','reviewed','knownDisruptionsCaught','knownFalseReviews',
@@ -137,6 +159,7 @@ def audit(new,old,sha_new=None,sha_old=None):
             'diagnosticFalseReviews':re['knownFalseReviews'],
             'diagnosticUnknownReviews':re['unknownOutcomeReviews']},
           differenceDiagnosticCaught=re['knownDisruptionsCaught']-be['knownDisruptionsCaught'],
+          validationParetoFrontier=validation_pareto(n),
           differenceDiagnosticFalseReviews=re['knownFalseReviews']-be['knownFalseReviews'],
           diagnosticOutcomesPreviouslyExposed=True,
           newCustomerModelQualified=False))
@@ -170,6 +193,16 @@ def render(r):
         b['algorithm']+' / '+b['featureGroup']+' | '+str(b['diagnosticCaught'])+' / '+str(b['diagnosticFalseReviews'])+' | '+
         v['algorithm']+' / '+v['featureGroup']+' | '+str(v['diagnosticCaught'])+' / '+str(v['diagnosticFalseReviews'])+
         ' | '+('+' if x['differenceDiagnosticCaught']>0 else '')+str(x['differenceDiagnosticCaught'])+' |')
+    lines+=['', '## Validation-only three-objective Pareto candidates (research; no new selection)',
+      '', 'A candidate is nondominated on April 5 validation Brier, disruptions caught at 10% of **all scheduled** daily flights, and unknown-outcome reviews. This frontier never reads Apr6-7 outcomes, but those dates were previously exposed and no model is qualified for customer release.',
+      '', '| Target | Horizon | Nondominated algorithm/source | Apr5 Brier | Apr5 caught | Apr5 unknown reviews |',
+      '|---|---|---|---:|---:|---:|']
+    for x in r['summaries']:
+      for c in x['validationParetoFrontier']:
+        lines.append('| '+x['target']+' | T−'+str(x['horizonHours'])+'h | '+
+          c['algorithm']+' / '+c['featureGroup']+' | '+
+          f"{c['validationBrier']:.6f}"+' | '+str(c['validationKnownHits'])+
+          ' | '+str(c['validationUnknownReviews'])+' |')
     lines+=['', '## New actual-source measured conclusions',
       '', 'The rare cancellation T−6 comparison improves **0 → 6/52** observed event captures in identical 428 review slots with review-based selection, but **T−2 material gets worse 41 → 37/256**, and the T−6 material change is small (21 → 22/256). T−2 cancellation remains 5/52. A naive claim that this review-first policy wins universally would be false; post-hoc selection after previous examination of Apr6–7 introduces additional experimenter leakage risk, even if the code reads no evaluation labels for selecting the model.',
       '', 'In this source subset 10% review means **218** available April 5 review slots and **428** on April 6–7. These count all published schedules and report unknown outcomes separately. The 64 variants and original comparator already have the same immutable source hashes and prior evaluation scores; differences arise solely from the candidate selection objective, not an expanded dataset or training time claim.',

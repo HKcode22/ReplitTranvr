@@ -215,3 +215,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## Navigating the actual repository without changing governing science
 
 [Single source-code/data/model/CI folder map](../docs/REPOSITORY_MAP.md), [all documentation by topic](../docs/README.md), [original scripts](../scripts/README.md), [59 original CI workflows](../.github/workflows/README.md), [genuine source-content duplicate audit](../docs/DUPLICATE_FILE_AUDIT.md). All actual scientific TIERS, 273+ immutable checkpoints, training evidence and old source paths remain in place; this navigation update is not a new product approval.
+
+
+## Model-source results organized by validation tradeoff, not cherry-picked winners
+
+[Existing original 64-model advisor objective report](../docs/PILOT_ORIGINAL_64_MODEL_VALIDATION_REVIEW_OBJECTIVE_RESULT_2026_12_21.md) now also lists every nondominated model under three validation-only April 5 objectives: probability Brier (lower), known cancellations/material events within fixed 10% daily reviews (higher), and unknown-outcome reviews (lower). Across 16 original fitted models per target/horizon: frontier sizes 1/2/4/4 for T2 cancellation/material and T6 cancellation/material. This is a source-backed **non-promotion** experiment on already-exposed historical data, with two new anti-hindsight falsification tests. No model weights, data locations or source rights changed.
