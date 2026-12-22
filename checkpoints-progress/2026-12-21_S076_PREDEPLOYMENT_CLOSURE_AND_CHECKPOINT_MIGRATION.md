@@ -20,3 +20,7 @@
 
 ## Decision, no repeated churn
 Do not reopen old closed Tier IDs, blindly repin shared CODE approvals for each docs commit, rerun owner full release --apply, or manufacture signed POST reviewer proof. The next action is actor-specific reviewed SHA/role SQL commissioning and **only** specific full-POST clean-branch wiring if complete POST deployment is desired. Source and primary retention must remain independent.
+
+
+## Exact migration CI regressions — repaired without changing an executable
+- Initial [S076 #50980047803](https://github.com/HKcode22/ReplitTranvr/actions/runs/50980047803) produced two Node failures: the new original-checkpoint-preservation count initially omitted the legacy README, and the pre-existing S066 assertion still read `checkpoints/LATEST_UV022_HANDOFF.md` after the folder was actually renamed. Original README blob `bd26e05400923fdb60bc8e4097298384c11ef563` is now preserved at `checkpoints-progress/HISTORY_ORIGINAL_CHECKPOINTS_README.md`, so 106 original checkpoints remain present. Follow-up [#50980153199](https://github.com/HKcode22/ReplitTranvr/actions/runs/50980153199) confirmed the only remaining Node failure was the historical S066 test's stale path. This commit corrects ONLY that fixture path and launches a new explicit exact-head batch; no collector, protected authority, budget, STOP, role, database or schedule code changed. Historical reds remain audit evidence, not reopened Tier F defects.

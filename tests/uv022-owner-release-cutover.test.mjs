@@ -49,8 +49,8 @@ test("S066 handoff is a persistent navigable continuation entry and release is n
   assert.match(a,/^# ReplitTranvr — standing operator\/tool boundary/m);
   return;
  }
- assert.match(a,/checkpoints\/LATEST_UV022_HANDOFF\.md/);
- const h=readFileSync("checkpoints/LATEST_UV022_HANDOFF.md","utf8");
+ assert.match(a,/checkpoints-progress\/LATEST_UV022_HANDOFF\.md/);
+ const h=readFileSync("checkpoints-progress/LATEST_UV022_HANDOFF.md","utf8");
  assert.match(h,/phase6b\/uv022-clean-restart/);
  assert.match(h,/TravnrClockRelay\/pull\/47/);
  assert.match(h,/not deployed|NOT DEPLOYED/);
