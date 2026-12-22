@@ -50,3 +50,8 @@ The previously pending [34-month 68-minute actual two-target study #50782161757]
 ### Raya mail adapter integrated but real source DISABLED
 
 [Original PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) MIME/ViewTrip source and fake-IMAP HMAC private schedule code integrated with strict real access refusal, pinned receiver and pre-body sender auth. [Private-source code guide](BOOKING_MAILBOX.md). No real traveler data or partner authorization and no live mailbox activation.
+
+
+### Actual end-to-end teammate collaboration proof — pending exact-head CI
+
+[Cross-teammate integration test](../tests/pilot-collaborator-advisor-integration.test.mjs) joins Raya synthetic ViewTrip source/HMAC trip to Mahid's real human-only rules engine and original private UI fail-closed result on same fake booking; [simple walkthrough](PILOT_TEAMMATE_SYNTHETIC_BRIDGE.md). No customer mail or ticket actions; exact-head CI pending.

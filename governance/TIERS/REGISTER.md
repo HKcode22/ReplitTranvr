@@ -348,6 +348,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I162 | IN_PROGRESS | Raya PR [#1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) original fictional MIME/ViewTrip/Smartpoint parsing, fake IMAP and HMAC-only schedule storage integrated in pilot with **real network access disabled by default**, exact `MAILBOX_AUTHSERV_ID`, verified sender/From alignment and pre-body fetch authentication. Existing private `pilot-private/` ignored, no real emails/PNR, no model/alerts activation. Exact-head CI pending; actual partner consent/receiver trust and original Travelport formats not verified. | F008 C009 T156 |
 
+| I163 | IN_PROGRESS | Genuine cross-teammate workflow integration: original Raya fictional ViewTrip/Smartpoint .eml → HMAC 0600 schedule-only trip → Mahid actual generated human-only rulesCheck → original private publicResult redaction → invented cancellation removes booking; no real mail/PNR/provider. New executable test `tests/pilot-collaborator-advisor-integration.test.mjs` plus [owner walkthrough](../../docs/PILOT_TEAMMATE_SYNTHETIC_BRIDGE.md), exact-head GitHub CI pending. Raya #1101 and Mahid #1100 are merged, actual real customer booking rights/receipt remain unverified. | I161 I162 F008 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
