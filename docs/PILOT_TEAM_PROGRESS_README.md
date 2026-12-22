@@ -1,5 +1,8 @@
 # Pilot team engineering status — source-backed joint work
 
+**Measured combined team experiment (Dec 21 Pacific / Dec 22 UTC):** Genuine saved original peer V2/V3 head-on-head scores on 40 identical historical archived inputs per horizon: T2 top-four cancellation 2/4 different, material 0/4 different; T6 cancellation 3/4 different, material 3/4 different; T24 all three saved original heads identical. Actual score change/bounds by head in [existing v3 science report](PILOT_COMBINED_V3_INBOUND_AUDIT.md), [verified 33-test original models CI](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001525194), [473-test full offline PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001525326), [58-test Raya/Mahid synthetic proof](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001526281). No model refit, no original feature/value loss, no new graded material/cancellation accuracy and no live customer source qualification. Team original 350 PR-path preservation remains verified by #51001169134, with two previously missing source-head authored checkpoints restored.
+
+
 **Exact preservation and proof refresh:** [CI #51001169134 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001169134), 470/470 tests, confirms seven merged original teammate PRs with 350 path records and two restored original source-PR progress checkpoints. The new original **same-input** frozen V2/V3 cancellation/material/DOT risk and reviewer top-decile changes are a research hypothesis, pending exact source readback; they do not constitute an unexposed test on outcome labels or certified T−2 source status. Real partner trial is still not authorized.
 
 ## Current December 21 Pacific / December 22 UTC verified source preservation and handoff
