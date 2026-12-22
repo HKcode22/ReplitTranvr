@@ -101,7 +101,11 @@ test("S084 actual protected six-actor census observes PREPARE separately, preser
 });
 test("S084 original protected census remains no-paid and never imports new reviewed-plan secrets",()=>{
  const code=readFileSync("scripts/uv022-branch-existing-actors-readonly.mjs","utf8");
- assert(code.includes('import {enrollmentFunctionPins} from "../server/collection/production.mjs"'));
+ // S085 extends the same ESM import with a separately scoped no-paid
+ // source catalog observer; keep the original historical pin assertion,
+ // without depending on an exact import declaration's whitespace/list.
+ assert(code.includes("enrollmentFunctionPins"));
+ assert(code.includes("observeExistingPrepareCodePinnedCatalog"));
  assert(code.includes('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY'));
  assert(code.includes('if(slot.actor==="PREPARE")'));
  assert(!code.includes("UV022_PROTECTED_ROLE_PLAN_BASE64"));
