@@ -59,7 +59,9 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
     origin: o.iata, dest: d.iata, originTz: o.tz, destTz: d.tz, originCountry: o.country, destCountry: d.country,
     originLoc: o.loc, destLoc: d.loc, originIcao: o.icao, destIcao: d.icao,
     schedDep, schedArr,
-    // Gate-out: AeroDataBox's revised time once the flight has left; take-off time when that is all there is.
+    // These are *provider departure timing proxies*, NOT verified physical gate-out.
+    // Revised time can be a provider estimate, runway time is take-off, never
+    // treat either as BTS actual gate-out truth for material60 grading.
     actDep: departed ? (revDep ?? runDep) : null,
     estDep: departed ? null : revDep,
     actArr: arrived ? (revArr ?? runArr) : null,
@@ -120,7 +122,7 @@ export function outcomeOf(leg, at) {
   if (leg.cancelled) return { dot: 1, cancel: 1, material: 1, dep15: 1, depDelayMin: null, arrDelayMin: null };
   const depDelay = Number.isFinite(leg.actDep) && Number.isFinite(leg.schedDep) ? (leg.actDep - leg.schedDep) / MIN : null;
   const arrDelay = Number.isFinite(leg.actArr) && Number.isFinite(leg.schedArr) ? (leg.actArr - leg.schedArr) / MIN : null;
-  if (leg.diverted) return { dot: 1, cancel: 0, material: depDelay === null ? null : Number(depDelay >= 60), dep15: depDelay === null ? null : Number(depDelay >= 15), depDelayMin: depDelay, arrDelayMin: null };
+  if (leg.diverted) return { dot: 1, cancel: 0, material: null, dep15: null, depDelayMin: depDelay, arrDelayMin: null };
   if (arrDelay === null) {
     // Not landed (or not seen landing). Only a departure-side answer can be final before landing.
     if (depDelay === null) return null;
@@ -128,8 +130,10 @@ export function outcomeOf(leg, at) {
     return null;
   }
   return {
-    dot: arrDelay >= 15 ? 1 : 0, cancel: 0, material: depDelay === null ? null : Number(depDelay >= 60),
-    dep15: depDelay === null ? null : Number(depDelay >= 15), depDelayMin: depDelay, arrDelayMin: arrDelay,
+    // Even when we see a revision or take-off, it is not BTS gate-out. Thus
+    // operated material60/dep15 are UNKNOWN, never silently predicted negative.
+    dot: arrDelay >= 15 ? 1 : 0, cancel: 0, material: null,
+    dep15: null, depDelayMin: depDelay, arrDelayMin: arrDelay,
   };
 }
 

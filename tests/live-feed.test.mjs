@@ -52,8 +52,9 @@ test('legs: international flights are left out, outcomes match the model heads',
   const base = legFromAdb(adbFlight(), { seenAt: 0 });
   assert.deepEqual(outcomeOf({ ...base, cancelled: true }), { dot: 1, cancel: 1, material: 1, dep15: 1, depDelayMin: null, arrDelayMin: null });
   const landed = { ...base, actArr: base.schedArr + 20 * M };
-  assert.equal(outcomeOf(landed).dot, 1); assert.equal(outcomeOf(landed).material, 0); assert.equal(outcomeOf(base), null);
-  assert.equal(outcomeOf({ ...landed, actDep: base.schedDep + 75 * M }).material, 1);
+  assert.equal(outcomeOf(landed).dot, 1);
+  assert.equal(outcomeOf(landed).material, null); assert.equal(outcomeOf(base), null);
+  assert.equal(outcomeOf({ ...landed, actDep: base.schedDep + 75 * M }).material, null);
 });
 
 test('legs: departure state as of T counts only what was known by then', () => {
@@ -255,4 +256,14 @@ test('shadow rank AUC handles ties and does not require quadratic pair iteration
   assert.equal(gradeRows(rows).byHorizon[2].dot.auc,.5);
   rows.forEach((r,i)=>r.score.dot=i<5?.8:.2);
   assert.equal(gradeRows(rows).byHorizon[2].dot.auc,1);
+});
+
+test('revised departure, runway departure and diversion never certify physical gate-out material targets',()=>{
+  const base=legFromAdb(adbFlight(),{seenAt:0});
+  const arrived={...base,actArr:base.schedArr+30*M};
+  assert.equal(outcomeOf(arrived).material,null);
+  assert.equal(outcomeOf({...arrived,actDep:base.schedDep+90*M}).material,null);
+  assert.equal(outcomeOf({...arrived,actDep:base.schedDep+90*M}).dep15,null);
+  assert.equal(outcomeOf({...arrived,diverted:true}).material,null);
+  assert.equal(outcomeOf({...arrived,cancelled:true,status:'Canceled'}).material,1);
 });
