@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 from sklearn.preprocessing import OneHotEncoder
 from sklearn.linear_model import SGDClassifier
+from pilot_unknown_tail_fusion import FUSIONS, fixed_fusions
 
 HEADS = ('cancellation', 'material_60')
 FEATURES = ('carrier','origin','dest','route','month','dow','hour','hourbin','distancebin')
@@ -177,11 +178,15 @@ def main():
         'featureNames':list(FEATURES),
         'categories':{k:list(map(str,v)) for k,v in zip(FEATURES,encoder.categories_)},
         'noPostflightOrTail':True,'customerReady':False},sort_keys=True)+'\n')
-    report={'schema':'travnr-pilot-unknown-tail-fallback-matched-21month-v1',
+    report={'schema':'travnr-pilot-unknown-tail-fallback-matched-21month-v2',
         'status':'FOUR_REAL_FITS_PER_TWO_TARGETS_STATIC_UNKNOWN_TAIL_RESEARCH_ONLY',
         'originalSource':source,'workflowHeadSha':os.environ.get('GITHUB_SHA'),
         'algorithmFamilies':list(ALGORITHMS),'heads':{},
-        'fixedBeforeFitHypothesis':'New XGBoost and SGD logistic may beat previous same-source static CatBoost/LGBM at false-review/coverage and calibration; stronger complexity can fail.',
+        'fixedBeforeFitHypothesis':'Predeclared equal-risk score blends of the genuine four separately fitted models may improve or worsen cancellation/material60 Brier and advisor capture compared with any one algorithm. No model choice or weight can use previously viewed 2026Q2 outcomes.',
+        'predeclaredScoreFusions':{name:{'components':list(components),
+            'weights':[1/len(components)]*len(components),
+            'noComparisonLabelWeightFitting':True,'noNewFittedModel':True}
+            for name,components in FUSIONS.items()},
         'primaryDecisionCriterion':'Calibrated Brier vs frozen old-rate and 2025 train-prevalence constant; fixed daily 10 percent recall and false reviews, report negatives.',
         'training':'2025 full 12 months, separate 2024Q1 frozen older rate reference',
         'calibration':'2026 Jan-Mar; intercept-only fit before comparison',
@@ -264,9 +269,15 @@ def main():
             print('ACTUAL_UNKNOWN_TAIL_FALLBACK_FIT',target,algo,
                 'train',len(labels['train']),'seconds',round(seconds,4),
                 'calibratedBrier',variants[algo]['calibrated']['brier'],flush=True)
+        # Predeclared, label-blind, fixed score arithmetic only. All outputs
+        # use EXACTLY the same scheduled flights and earlier fitted models.
+        # Do not select a winner based on exposed development outcomes.
+        blended_all=fixed_fusions(all_schedule_preds)
+        all_schedule_preds.update(blended_all)
+        raw_preds.update({name:p[comp_label_known] for name,p in blended_all.items()})
         paired={algo:paired_day_ci(comp_dates,labels['comparison'],
             raw_preds['train_prevalence_constant'],raw_preds[algo])
-            for algo in ALGORITHMS}
+            for algo in (*ALGORITHMS,*FUSIONS)}
         all_metrics={k:metrics(labels['comparison'],v) for k,v in raw_preds.items()}
         budgets=evaluate_review_budget(comp_dates[order],labels['comparison'][order],
             {k:v[order] for k,v in raw_preds.items()})
@@ -286,6 +297,14 @@ def main():
             'populationByModelIdentical':True,
             'baselineMetrics':{k:all_metrics[k] for k in ('train_prevalence_constant','frozen_2024_carrier_route_rate')},
             'models':variants,
+            'fixedScoreFusions':{name:{
+                'recipe':report['predeclaredScoreFusions'][name],
+                'calibrated':all_metrics[name],
+                'comparisonRows':len(labels['comparison']),
+                'scheduledRowsIncludingUnknown':len(all_comp_labels),
+                'modelWeightsLearnedFromComparison':False,
+                'noSeparateModelFit':True,'customerReady':False,
+                'modelPromotionAllowed':False} for name in FUSIONS},
             'descriptiveDateBootstrapMinusConstant':paired,
             'advisorBudgetsOnSameDatesAndKnownFlights':budgets,
             'advisorBudgetsOnAllScheduledFlights':all_budgets,

@@ -7,6 +7,8 @@ on:
       - '.github/workflows/pilot-unknown-tail-fallback.yml'
       - 'scripts/pilot_unknown_tail_fallback.py'
       - 'scripts/test_pilot_unknown_tail_fallback.py'
+      - 'scripts/pilot_unknown_tail_fusion.py'
+      - 'scripts/test_pilot_unknown_tail_fusion.py'
 permissions:
   contents: read
 concurrency:
@@ -37,7 +39,8 @@ jobs:
           npm run repo:names
           npm run team:audit
           npm test
-          python -m py_compile scripts/pilot_unknown_tail_fallback.py
+          python -m py_compile scripts/pilot_unknown_tail_fallback.py scripts/pilot_unknown_tail_fusion.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_unknown_tail_fusion.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_unknown_tail_fallback.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_review_budget_all_scheduled.py -v
   original-bts-two-head-four-algorithm-fits:
@@ -76,18 +79,35 @@ jobs:
           import os, json, hashlib
           from pathlib import Path
           report=json.loads(Path('unknown-tail-fits/report.json').read_text())
-          assert report['schema']=='travnr-pilot-unknown-tail-fallback-matched-21month-v1'
+          assert report['schema']=='travnr-pilot-unknown-tail-fallback-matched-21month-v2'
           assert report['workflowHeadSha']==os.environ['GITHUB_SHA']
           assert report['originalSource']['sourceMonths']==21
           assert report['originalSource']['noActualTailOrFutureSourceFields']
           assert not report['originalSource']['retrospectiveBtsSchedulePublicationAtT2T6Proven']
           assert report['algorithmFamilies']==['logistic_sgd','lightgbm','catboost','xgboost']
+          expected_fusions={'logistic_lightgbm_equal','logistic_catboost_equal',
+                            'logistic_xgboost_equal','all_four_equal'}
+          assert set(report['predeclaredScoreFusions'])==expected_fusions
+          for fusion in report['predeclaredScoreFusions'].values():
+              assert fusion['noComparisonLabelWeightFitting']
+              assert fusion['noNewFittedModel']
+              assert abs(sum(fusion['weights'])-1)<1e-12
+              assert len(fusion['weights'])==len(fusion['components'])
           assert set(report['heads'])=={'cancellation','material_60'}
           assert not report['customerReady'] and not report['commercialPromotionAllowed']
           assert not report['newIndependentHoldoutAccuracy'] and not report['outcomeBasedModelWinnerSelection']
           assert report['noIndependentAsOfAircraftOrPublishedScheduleReceipts']
           for head,v in report['heads'].items():
               assert set(v['models'])==set(report['algorithmFamilies'])
+              assert set(v['fixedScoreFusions'])==expected_fusions
+              for key,blend in v['fixedScoreFusions'].items():
+                  assert blend['recipe']==report['predeclaredScoreFusions'][key]
+                  assert blend['scheduledRowsIncludingUnknown']==v['knownRows']['comparison']+v['unscoredUnknownLabels']['comparison']
+                  assert not blend['noSeparateModelFit'] is False
+                  assert not blend['modelWeightsLearnedFromComparison']
+                  assert not blend['modelPromotionAllowed'] and not blend['customerReady']
+                  for metric in ('brier','logLoss','rocAuc','averagePrecision','ece'):
+                      assert isinstance(blend['calibrated'][metric],float)
               assert v['knownRows']['train']>1000000
               assert v['knownRows']['calibration']>100000
               assert v['knownRows']['comparison']>100000
@@ -99,7 +119,7 @@ jobs:
               assert set(review['capacities'])=={'0.05','0.1','0.2'}
               for capacity in review['capacities'].values():
                   assert capacity['scheduledFlights']==v['knownRows']['comparison']+v['unscoredUnknownLabels']['comparison']
-                  assert set(capacity['models'])==set(report['algorithmFamilies'])|{'train_prevalence_constant','frozen_2024_carrier_route_rate'}
+                  assert set(capacity['models'])==set(report['algorithmFamilies'])|expected_fusions|{'train_prevalence_constant','frozen_2024_carrier_route_rate'}
                   for outcome in capacity['models'].values():
                       assert outcome['caughtKnownEvents']+outcome['unknownOutcomeReviews']+outcome['knownFalseReviews']==capacity['reviewSlots']
               assert set(v['advisorBudgetsOnSameDatesAndKnownFlights']['rates'])=={'0.05','0.1','0.2'}

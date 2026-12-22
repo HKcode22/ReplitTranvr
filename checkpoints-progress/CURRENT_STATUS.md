@@ -1,5 +1,25 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## December 22: actual corrected 21-month model-source experiment, then new fixed-blend code
+
+**Verified corrected 21-month original-source evidence, December 22:** Official [GitHub run #51021867292](https://github.com/HKcode22/ReplitTranvr/actions/runs/51021867292) completed BOTH source/ML jobs successfully, and its actual artifact #17534526756 was downloaded and inspected (report SHA-256 `e9fe166636812e8aa05c14b7da7bb3d10d832e00d89045413449046a7ebdbf91`). All-scheduled reviewer selection now includes 285,714 genuine 2026Q2 schedules and exactly 28,608 daily CEIL top-10% review slots. Cancellation original XGBoost: **1,095/3,292 caught, 27,513 known false reviews** versus 2025 train-prevalence constant **342 caught, 28,266 false reviews**. Material60 original logistic: **5,453/25,375 caught, 23,155 known false reviews** versus constant **2,497 caught, 26,111 false reviews**. Exactly **one material outcome is unknown** in the total comparison population, and was not selected by any compared model at 10%; genuine broader unknown-label operational performance remains unknown. These are 2026Q2 already-viewed, 2025-trained, 2026Q1-calibrated static schedule risk models, NOT qualified T−2/T−6, partner or independent future improvements.
+
+**New actual model experiment (I194/T201, CI pending; NO claimed improvement):** Added a pure Python fixed equal-weight score fusion of four real trained algorithm families—logistic+LightGBM, logistic+CatBoost, logistic+XGBoost and all four equally. Re-run the same 21-month original BTS fitting on the same frozen calendar to compare these four predeclared candidate rankers per cancellation/material60 head, on the same 285,714 scheduled flights, same 5/10/20% review capacity, Brier, ROC AUC, AP and ECE. It introduces no outcome-fitted blend weights or new aircraft/FAA inputs, and does not select any winner from the already-exposed 2026Q2 development labels. The CI job must actually succeed and its source artifact must be read before reporting numerical results. Original team v1/v2/v3 weights remain untouched.
+
+| All-scheduled 2026Q2 reviewer measurement | Baseline | Fitted comparison |
+|---|---:|---:|
+| Cancellation known events captured (10% daily) | 342 (constant) | **1,095 (XGBoost)** |
+| Cancellation known false reviews | 28,266 | **27,513** |
+| Material60 known events captured (10% daily) | 2,497 (constant) | **5,453 (logistic)** |
+| Material60 known false reviews | 26,111 | **23,155** |
+| Total schedules / review slots | 285,714 / 28,608 | Same exact cohorts |
+| Material60 outcome missing in cohort | 1 | None selected by any at 10% |
+| Original issued/received operating tail / schedule cutoff proven | No | No |
+| Four new fixed blends measured | Not yet | **New-head CI pending** |
+
+**Owner-readable takeaway:** Models rank risk better than a constant on these old BTS comparison dates, but the simulated advisor workload is still mostly non-events. Historical airline records and the actual cutoff clocks for customer flights are not interchangeable. Research code can be excellent without being licensed or validated for actual TravelPlex travelers. No model is promoted and no independent unseen accuracy is established.
+
+
 **Source-backed:** December 22, 2026 UTC / December 21 Pacific. Repo `HKcode22/ReplitTranvr` — authorized branch `pilot` ONLY. **Previous exact green source HEAD:** `986bbc5723bb48670afc534f3ddc8549f32b4621`. This HEAD belongs to evidence BEFORE the new checkpoint-reorganization commit; always refresh the actual current branch SHA and exact-head CI before relying on this report.
 
 **Checkpoint migration verification correction:** [First relocation CI #51027818819](https://github.com/HKcode22/ReplitTranvr/actions/runs/51027818819) FAILED exactly one of 495 Node tests due to a negative-test harness using the old peer relocation object (not a missing teammate source). The new repair commit updates the test's combined relocation mapping and fixes a relative link in generated index content. All 314 old originals were verified byte/mode-identical precommit. The new exact-head CI remains pending until confirmed.
