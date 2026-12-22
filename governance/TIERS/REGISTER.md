@@ -340,6 +340,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I158 | IN_PROGRESS | Prior genuine original FAA quality audit [CI #50723155003 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723155003), artifact [17404294958](https://github.com/HKcode22/ReplitTranvr/actions/runs/50723155003/artifacts/17404294958): 25,225 event originals, 7 ambiguous airport/family/signed-minute action groups across 216 airport codes, 1,418 missing end bounds, 11 end-before-start. Implemented original-source index quarantine: conflicting same-minute notices dropped, all 12 FAA fields UNKNOWN if conflict signed in last 24h as of buffered T2/T6 cutoff, future conflicts never enter earlier features; exact duplicate source events deduplicated. Rebuild real six-hub FAA-only and FAA+IEM models to measure impact, CI pending. | I155 I156 T153 F010 |
 
+| I159 | IN_PROGRESS | Measured original 34-month real source training 8,192-hash static model has 7,567 unique schedule tokens colliding into only 4,962 buckets (2,605 collision tokens, **34.43%**, [CI #50782161757 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757), artifact 17434651430). New **true 34-month same 800k population, sealed Jul–Oct outcomes** 8192/32768/131072 hash-width experiment, two cancellation/material heads, exact SHA reproduction of original 8192 model required before comparisons; same original 563k train/139k Jan–Jun validation, 5/10/20% advisor cost. Source CI pending, no claimed improvement until actual results. No original deployed model overwrite. | I150 T154 F010 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -596,6 +598,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T152 | VERIFIED | Exact-head real Node localhost 8800 registered historical preview and five-case synthetic advisor/agency workflow, two actual machine-readable GitHub artifacts in successful [CI #50803062027](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027). HistoricalOnly true, no live data/actual booking, no assumed real partner acceptance. | I157 F008 |
 
 | T153 | IN_PROGRESS | New FAA source conflict quarantine original source-free CI #50945843334 initially FAILED because two added tests unpacked a helper that returned an index rather than raw event/plan source frames; original 4 source tests still passed. Corrected shared test helper to optionally return original raw event/plan source with explicit raw=True, preserving old callers; authentic new full-source CI pending. Historical original six-hub FAA/Joint pre-quarantine grades do not apply to new source variant. | I158 F010 |
+
+| T154 | IN_PROGRESS | Model source-free parity test demands 8192 SHA/model predictions/Brier/AP/AUC **exactly reproduce** original baseline SGD, three predefined widths on same static nine tokens, source manifest 34 SHA and no protected Jul-Oct outcome read, true original 20m scan/800k sample and measured fitting times. Original full source CI pending. | I159 F010 |
 
 ## Tier C
 
