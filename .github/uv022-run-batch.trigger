@@ -1,1 +1,1 @@
-2026-12-21 S073 exact-head offline 4-job CI: actual relay routing promoted, live protected branch failure diagnostic, no provider
+S074 I459/T457: review proven live relay ACK and protected root pre-runner failures; make only no-provider root unprivileged, protected child unchanged, 4 exact-head CI

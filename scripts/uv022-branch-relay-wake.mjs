@@ -14,6 +14,26 @@ const REF="refs/heads/"+BRANCH;
 const ROOT="https://api.github.com/repos/"+TARGET;
 export const BRANCH_WAKE_CONFIRM="UV022_BRANCH_ONE_WAKE_NO_PROVIDER";
 const SHA40=/^[a-f0-9]{40}$/,SHA64=/^[a-f0-9]{64}$/;
+// The no-provider relay ROOT needs only a branch SHA and the built-in
+// GitHub actions:write token. These scope variables belong in PROTECTED
+// CHILDREN, not an unprivileged GitHub dispatch coordinator. An accidental
+// job-level projection of any reviewed/paid secret must fail before API use.
+const restrictedRootVars=Object.freeze([
+ "V39_P5_APPROVED_CODE_SHA","V39_P5_SOURCE_OWNER_APPROVED",
+ "V39_P5_SOURCE_DB_ROLE_REVIEWED","V39_P5_SEVEN_REST_BUDGET_SIGNED",
+ "V39_PHASE6_PROCESS_ARMED","V39_PHASE5_FREEZE_SIGNED",
+ "V39_PHASE5_SOURCE_RIGHTS_APPROVED",
+ "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED",
+ "P5_CD_GH_PRE_APPROVED_CODE_SHA","P5_CD_GH_PRE_ARMED",
+ "P5_CD_GH_PRE_STOP","P5_CD_GH_PRE_MODE",
+ "P5_CD_GH_PREPARE_ARMED","P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED",
+ "P6_PHASE7_POST_RECOVERY_APPROVED",
+ "P6_PRIVATE_POST_STORED_REVIEW_APPROVED",
+ "P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED",
+ "V39_P5_POST_APPROVED_CODE_SHA","UV022_POST_RECOVERY_REFERENCES_SHA256",
+ "P6_NONPAID_DAILY_POLICY_SHA256",
+ "P6_INDEPENDENT_NONPAID_PRE_APPROVAL"
+]);
 const need=(v,c)=>{if(!v)throw Error("UV022_BRANCH_WAKE_"+c)};
 const modes=Object.freeze({
  SOURCE_BATCH:"UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER",
@@ -35,7 +55,12 @@ export function protectedBranchWakeHostApproved(e,code){
   !["DATABASE_URL","V39_DATABASE_RUNTIME_URL","V39_P5_SOURCE_DATABASE_URL",
    "AERODATABOX_API_KEY","AERODATABOX_WEBHOOK_SECRET","RAPIDAPI_KEY",
    "GH_TOKEN","GITHUB_TOKEN","P5_V39_PRE_DATABASE_URL",
-   "P5_V39_PREPARE_DATABASE_URL"].some(k=>e[k]);
+   "P5_V39_PREPARE_DATABASE_URL"].some(k=>e[k])&&
+  // The original protected-branch selector remains testable, but the
+  // live independent intent-only coordinator MUST carry zero restricted
+  // approval, signer, POST locator or paid control values.
+  (e.UV022_BRANCH_WAKE_INTENT_ONLY!=="1"||
+   restrictedRootVars.every(k=>!e[k]));
 }
 // Only schedule independently eligible _candidates_. This is NOT scientific
 // or paid admission; the original child checks signed policy, DB/STOP,
@@ -43,6 +68,19 @@ export function protectedBranchWakeHostApproved(e,code){
 // Missing SOURCE arm never globally blocks separately approved nonpaid PRE.
 export function selectIndependentBranchWakeModes(e,code){
  need(protectedBranchWakeHostApproved(e,code),"HOST_NO_GO");
+ if(e.UV022_BRANCH_WAKE_INTENT_ONLY==="1"){
+  // No protected environment, restricted PostgreSQL actor, external signer,
+  // SOURCE arm, provider or expense. This job dispatches only existing
+  // candidate INTENTS; every selected CHILD independently checks its real
+  // signed current rights/budget/STOP/role/clock before any mutation.
+  // The read-only POST recovery requires independently supplied authentic
+  // signed locators, so do not fabricate/schedule one here.
+  return Object.freeze([
+   Object.freeze({lane:"SOURCE_BATCH",confirm:modes.SOURCE_BATCH}),
+   Object.freeze({lane:"PREPARE",confirm:modes.PREPARE}),
+   Object.freeze({lane:"PRE",confirm:modes.PRE})
+  ]);
+ }
  const signed=e.V39_PHASE5_FREEZE_SIGNED==="1"&&
   e.V39_PHASE5_SOURCE_RIGHTS_APPROVED==="1"&&
   e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED==="1";
@@ -101,7 +139,7 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
  // independent children must be on the same reviewed immutable branch SHA.
  const keys=["GITHUB_ACTIONS","GITHUB_REPOSITORY","GITHUB_REF","GITHUB_WORKFLOW_REF",
   "GITHUB_JOB","GITHUB_EVENT_NAME","GITHUB_RUN_ATTEMPT","GITHUB_RUN_ID",
-  "GITHUB_SHA","UV022_BRANCH_WAKE_CONFIRM","UV022_BRANCH_WAKE_DISPATCH_TOKEN",
+  "GITHUB_SHA","UV022_BRANCH_WAKE_CONFIRM","UV022_BRANCH_WAKE_INTENT_ONLY","UV022_BRANCH_WAKE_DISPATCH_TOKEN",
   "ADB_AUTO_COLLECT","NODE_TLS_REJECT_UNAUTHORIZED","V39_PHASE6_PROCESS_ARMED",
   "V39_PHASE5_FREEZE_SIGNED","V39_PHASE5_SOURCE_RIGHTS_APPROVED",
   "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED","V39_P5_APPROVED_CODE_SHA",

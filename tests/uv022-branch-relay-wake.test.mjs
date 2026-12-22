@@ -141,7 +141,12 @@ test("I450/T446 branch owner uses existing registered workflow only; full-main o
  assert.match(s,/protected-branch-one-wake-dispatch:/);
  const part=s.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-detached-post-recovery:")[0];
  assert.match(part,/inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'/);
- assert.match(part,/environment: phase6-protected-runtime/);
+ // The relay root is deliberately unprivileged. A protected environment
+ // branch policy must continue to guard the actual SOURCE/PREPARE/PRE/POST
+ // children, not a zero-provider GitHub dispatch intent coordinator.
+ assert.doesNotMatch(part,/environment: phase6-protected-runtime/);
+ assert.doesNotMatch(part,/secrets\./);
+ assert.match(part,/UV022_BRANCH_WAKE_INTENT_ONLY: '1'/);
  assert.match(part,/actions: write/);
  assert.match(part,/node scripts\/uv022-branch-relay-wake\.mjs --once/);
  assert.match(part,/UV022_BRANCH_WAKE_DISPATCH_TOKEN: \$\{\{ github\.token \}\}/);
@@ -175,4 +180,69 @@ test("I451 T447 absent or malformed external POST locator never dispatches unrev
  x.UV022_POST_RECOVERY_REFERENCES_SHA256=daily;
  x.V39_P5_POST_APPROVED_CODE_SHA="b".repeat(40);
  assert.equal(selectIndependentBranchWakeModes(x,code).length,3);
+});
+
+test("T457: unprivileged existing relay coordinator proposes only existing child intents, not paid GO",async()=>{
+ const x=env();
+ for(const k of [
+  "V39_P5_APPROVED_CODE_SHA","V39_P5_SOURCE_OWNER_APPROVED",
+  "V39_P5_SOURCE_DB_ROLE_REVIEWED","V39_P5_SEVEN_REST_BUDGET_SIGNED",
+  "V39_PHASE6_PROCESS_ARMED","V39_PHASE5_FREEZE_SIGNED",
+  "V39_PHASE5_SOURCE_RIGHTS_APPROVED",
+  "P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED",
+  "P5_CD_GH_PRE_APPROVED_CODE_SHA","P5_CD_GH_PRE_ARMED",
+  "P5_CD_GH_PRE_STOP","P5_CD_GH_PRE_MODE",
+  "P5_CD_GH_PREPARE_ARMED","P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED",
+  "P6_PRIVATE_LATER_ENROLL_ENABLED","P6_NONPAID_DAILY_POLICY_SHA256"
+ ])delete x[k];
+ x.UV022_BRANCH_WAKE_INTENT_ONLY="1";
+ assert.equal(protectedBranchWakeHostApproved(x,code),true);
+ const lanes=selectIndependentBranchWakeModes(x,code);
+ assert.deepEqual(lanes.map(y=>y.lane),["SOURCE_BATCH","PREPARE","PRE"]);
+ const m=mock(),result=await dispatchIndependentBranchWake(x,code,{fetcher:m.fetcher});
+ assert.equal(result.status,"BRANCH_WAKE_CHILD_DISPATCH_ACK_ONLY_NOT_COLLECTION");
+ assert.equal(result.paidGo,false);assert.equal(result.databaseWrites,0);
+ assert.equal(result.providerCalls,0);assert.equal(result.acknowledged,3);
+ assert.equal(m.requests.filter(y=>y.method==="POST").length,3);
+ assert.doesNotMatch(JSON.stringify(result),/secret|postgresql|original|signed-wire/i);
+});
+test("T457: an accidental privileged approval or signer in the unprivileged relay coordinator blocks API use",async()=>{
+ const x=env();
+ for(const k of Object.keys(x))if(/^(V39_|P6_|P5_CD_GH_)/.test(k))delete x[k];
+ x.UV022_BRANCH_WAKE_INTENT_ONLY="1";
+ for(const [key,value] of [
+  ["V39_PHASE6_PROCESS_ARMED","1"],
+  ["V39_P5_APPROVED_CODE_SHA",code],
+  ["P6_INDEPENDENT_NONPAID_PRE_APPROVAL","review"],
+  ["P6_PHASE7_POST_RECOVERY_APPROVED","1"],
+  ["P5_CD_GH_PRE_STOP","0"],
+  ["UV022_POST_RECOVERY_REFERENCES_SHA256",daily],
+  ["AERODATABOX_API_KEY","disallowed"],
+  ["DATABASE_URL","postgresql://not-allowed"],
+  ["NODE_TLS_REJECT_UNAUTHORIZED","0"]
+ ]){
+  const y={...x,[key]:value};
+  const m=mock();
+  assert.equal(protectedBranchWakeHostApproved(y,code),false,key);
+  await assert.rejects(dispatchIndependentBranchWake(y,code,{fetcher:m.fetcher}),/HOST_NO_GO/,key);
+  assert.equal(m.requests.length,0,key);
+ }
+});
+test("T457: actual branch root has no environment, secrets, provider or SQL; children keep protected role boundary",()=>{
+ const s=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ if(!s.includes("name: UV022 clean-branch scoped operations (STOP DEFAULT)"))return;
+ const root=s.split("\n  protected-branch-one-wake-dispatch:")[1]
+  .split("\n  protected-branch-detached-post-recovery:")[0];
+ assert.match(root,/UV022_BRANCH_WAKE_INTENT_ONLY: '1'/);
+ assert.match(root,/UV022_BRANCH_WAKE_DISPATCH_TOKEN: \$\{\{ github\.token \}\}/);
+ assert.match(root,/actions: write/);
+ assert.doesNotMatch(root,/\benvironment:|secrets\.|npx prisma|AERODATABOX_API_KEY: \$\{\{|DATABASE_URL: \$\{\{/);
+ const protectedChild=s.split("\n  protected-branch-signed-source-one-get:")[1]
+  .split("\n  protected-branch-current-pre-enrollment:")[0];
+ assert.match(protectedChild,/environment: phase6-protected-runtime/);
+ assert.match(protectedChild,/V39_P5_SEVEN_REST_BUDGET_SIGNED: \$\{\{ secrets\./);
+ const protectedPre=s.split("\n  protected-branch-current-later-pre:")[1]
+  .split("\n  protected-branch-one-wake-dispatch:")[0];
+ assert.match(protectedPre,/environment: phase6-protected-runtime/);
+ assert.doesNotMatch(root,/set -x/);
 });
