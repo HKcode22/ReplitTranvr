@@ -113,6 +113,7 @@ test('FAA advisories: parsed with their send time; nothing counts before it was 
 test('NWS and SPC: a warning counts once it starts, an outlook once its product is issued', () => {
   const X = Date.parse('2026-12-22T18:00:00Z');
   const pt = { spc1: [{ utc_issue: '2026-12-22T12:00:00Z', utc_expire: '2026-12-23T12:00:00Z', utc_product_issue: '2026-12-22T06:00:00Z', threshold: 'SLGT' }],
+    spc2: [], spc3: [],
     vtec: [{ issue: '2026-12-22T10:00:00Z', expire: '2026-12-23T00:00:00Z', phenomena: 'WS', significance: 'W' }] };
   const f = nwsFeatures(pt, X, Date.parse('2026-12-22T16:00:00Z'));
   assert.equal(f.spc, 3); assert.equal(f.winter, 3);

@@ -271,11 +271,14 @@ export function buildInput(ctx) {
   const faa = ctx.faa ? faaFeatures(ctx.faa, { origin: target.origin, dest: target.dest, T, dep: target.schedDep, arr: arrT }) : null;
   if (!faa) missing.push('FAA advisories');
   const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(ctx.nws?.[target.dest], arrT, T);
-  if (!nwsO.known) missing.push('NWS origin'); if (!nwsD.known) missing.push('NWS destination');
+  if (!nwsO.spcKnown) missing.push('NWS SPC origin');
+  if (!nwsO.vtecKnown) missing.push('NWS VTEC origin');
+  if (!nwsD.spcKnown) missing.push('NWS SPC destination');
+  if (!nwsD.vtecKnown) missing.push('NWS VTEC destination');
   const zn = {};
   for (const [s, f] of [['o', nwsO], ['d', nwsD]]) {
-    zn[`z_${s}_spc`] = f.known ? f.spc : null;
-    for (const c of NWS_CATEGORIES) zn[`z_${s}_nws_${c}`] = f.known ? f[c] : null;
+    zn[`z_${s}_spc`] = f.spcKnown ? f.spc : null;
+    for (const c of NWS_CATEGORIES) zn[`z_${s}_nws_${c}`] = f.vtecKnown ? f[c] : null;
   }
   const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false) });
   missing.push(...lf.missing);

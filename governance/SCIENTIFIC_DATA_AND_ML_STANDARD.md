@@ -192,3 +192,6 @@ For research issue-time-only TAF features, missing original `fx_valid_end` on a 
 
 
 **Live HTTP receiver anti-hindsight repair:** airport boards, direct flights and aircraft rotations now record first-seen time only **after await**. Dynamic features use the per-flight `sourceSnapshotAt` after all requests, not the old cycle T; an after-departure response cannot become a predeparture forecast. [Delayed-provider tests](../tests/live-provider-response-clock.test.mjs) assess this software boundary; actual original source clocks, rights and real tail assignment still require independent evidence.
+
+
+**Independent NOAA/NWS source family outages:** [live NWS builder](../server/live/nws.mjs) and [input adapters](../server/live/inputs.mjs) now keep missing SPC forecast-group responses and failed VTEC hazard responses as separate `null` feature families rather than silently treating a failed NWS endpoint as confirmed zero hazard. Five [source-free tests](../tests/live-nws-partial-source.test.mjs) preserve available group values and expose missingness to the advisor; this is not new original issued/received clock custody.
