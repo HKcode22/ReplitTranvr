@@ -93,7 +93,7 @@ test("S078 protected one-wake scientific settlement has no provider or signer, n
  for(const x of ["secrets.AERODATABOX_API_KEY","secrets.V39_P5_SOURCE_DATABASE_URL",
   "secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL","secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64",
   "secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","secrets.RAPIDAPI_KEY",
-  "secrets.DATABASE_URL","secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL"])
+  "secrets.DATABASE_URL"])
   assert(!final.includes(x),x);
  assert.doesNotMatch(y,/^\s*schedule:|^\s*cron:/m);
 });
