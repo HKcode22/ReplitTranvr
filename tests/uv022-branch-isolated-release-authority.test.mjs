@@ -17,8 +17,8 @@ test("S086 protected UV022 actor jobs bind branch-specific exact-SHA and signed 
   ["P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","UV022_SIGNED_SOURCE_TRUST_BASE64",10]
  ];
  for(const [runtimeName,secretName,n] of bindings){
-  const target=runtimeName+": \$\{\{ secrets\."+secretName+" \}\}";
-  assert.equal(workflow.match(new RegExp(target,"g"))?.length,n,secretName);
+  const target=runtimeName+": ${{ secrets."+secretName+" }}";
+  assert.equal(workflow.split(target).length-1,n,secretName);
   assert(!workflow.includes("secrets."+runtimeName+" }}"),"NO_SHARED_MAIN_SECRET_"+runtimeName);
  }
  for(const actor of ["protected-branch-signed-source-one-get:","protected-branch-current-pre-enrollment:","protected-branch-current-later-pre:","protected-branch-source-batch-no-provider:","protected-branch-existing-actors-readonly:"]){

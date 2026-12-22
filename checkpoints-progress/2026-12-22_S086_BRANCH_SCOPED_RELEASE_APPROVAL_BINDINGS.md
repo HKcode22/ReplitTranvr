@@ -19,3 +19,7 @@ NO approval values are supplied by this commit. Missing new secrets fail the unc
 4. Then freeze release, repair observed defects incrementally/UV023 only after actual live UV022. No more speculative S087 work; do not trigger another code SHA just to add a receipt.
 
 This checkpoint does **not** claim CI pass on its own commit, independently reviewed role plan, paid GO, production rollout, scientifically captured first original, or full backup/PITR expiry evidence.
+
+## S086 first exact-head CI / targeted negative-test repair
+
+Initial [CI #51007265463](https://github.com/HKcode22/ReplitTranvr/actions/runs/51007265463), SHA `17321a2b95b14f1073def9ab8c27da99d8815c54`, root regression reported 1,150 passed, 5 skipped, **one failed**. The **only failure** is the newly authored S086 test #873, which accidentally constructed an invalid escaped dynamic regular-expression from the literal GitHub `secrets` YAML expression; the correct workflow source already bound branch-exclusive names. Replace that test's dynamic RegExp with exact string occurrence counting (`workflow.split(target).length - 1`), preserving all protected workflow and science guards. The complete new SHA exact four-job CI must be verified; this is test-fixture repair, not a reopened provider, role or signed scope defect.

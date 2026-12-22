@@ -1,1 +1,1 @@
-S086 observed shared legacy approval collision: isolated UV022 source/pre/trust secret sources only. Must pass four-job exact-head CI before repin or live work.
+S086 fix exact YAML expression count in newly authored branch secret scoping negative regression. Re-run exact four-job CI; no production configuration change.
