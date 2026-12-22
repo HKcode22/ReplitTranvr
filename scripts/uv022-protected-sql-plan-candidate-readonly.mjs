@@ -1,0 +1,169 @@
+// Owner-facing S090 precommissioning candidate: actual protected PG16 actor catalog.
+// NO independent approval, provider, DB writes, role grant, new key or scheduler.
+// Review candidate before installation; never print credential URL or signed trust.
+import {createHash} from "node:crypto";
+import {execFileSync} from "node:child_process";
+import {mkdirSync,writeFileSync} from "node:fs";
+import {join} from "node:path";
+import {createRestrictedRolePool,inspectRestrictedContracts,productionActors} from "../server/collection/roles.mjs";
+import {loadProtectedRolePlan} from "../server/collection/protected-runtime.mjs";
+import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+
+const fail=why=>{throw Error("UV022_ROLE_CANDIDATE_"+why)};
+const sha=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
+const sha40=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
+const h=x=>createHash("sha256").update(x).digest("hex");
+const freeze=x=>Object.freeze(x);
+const SRC="V39_P5_SOURCE_DATABASE_URL",READER="P6_PRIVATE_READER_DATABASE_URL",
+ PRE="P5_V39_PRE_DATABASE_URL",FRAGMENT="P6_PHASE7_PRE_READBACK_DATABASE_URL";
+export const sourceEndUtc="2026-12-27T04:00:00.000Z";
+export const scopeSpecs=freeze({
+ SOURCE_WRITE:freeze({actor:"SOURCE",url:SRC,functions:["clean.read_phase5_source_live_admission_v39","clean.prearm_phase5_fids_github_query_v39","clean.reserve_phase5_fids_physical_get_v39"],tables:["clean.phase5_fids_allowed_query_v39","clean.phase5_fids_physical_attempt_v39","clean.fids_query_response","clean.phase5_fids_original_binding_v39"]}),
+ DAY_READER:freeze({actor:"PRIVATE_READER",url:READER,functions:[],tables:["phase6_private.signed_run_day_index_revision_v39","phase6_private.frozen_native_packet_v39","phase6_private.signed_run_day_epoch_claim_v39"]}),
+ HTTP_RECEIPT_READER:freeze({actor:"SOURCE",url:SRC,functions:["clean.read_phase5_http_non200_v39"],tables:["clean.phase5_fids_physical_attempt_v39","clean.fids_query_response"]}),
+ SOURCE_READ:freeze({actor:"SOURCE",url:SRC,functions:[],tables:["clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39"]}),
+ PRE_WRITER:freeze({actor:"PRE",url:PRE,functions:["clean.phase5_cd_claim_signed_roster_prospective_v39","clean.phase5_cd_mark_write_started_v39","clean.phase5_cd_ack_verified_v39"],tables:["clean.phase5_cd_pre_task_v39","clean.flight_snapshots"]}),
+ FRAGMENT_READER:freeze({actor:"FRAGMENT_READER",url:FRAGMENT,functions:[],tables:["clean.flight_snapshots","clean.phase5_cd_pre_task_v39","clean.fids_query_response"]})
+});
+function host(e){
+ const ref="refs/heads/phase6b/uv022-clean-restart",job="protected-branch-existing-actors-readonly";
+ const workflow="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+ref;
+ const actual=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim();
+ if(!sha40(actual)||e.GITHUB_ACTIONS!=="true"||e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||
+ e.GITHUB_REF!==ref||e.GITHUB_WORKFLOW_REF!==workflow||e.GITHUB_JOB!==job||
+ e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.UV022_EXISTING_ACTORS_CONFIRM!=="UV022_AUDIT_EXISTING_ACTORS_NO_PAID"||
+ e.GITHUB_RUN_ATTEMPT!=="1"||e.GITHUB_SHA!==actual||
+ e.V39_P5_APPROVED_CODE_SHA!==actual||e.P5_CD_GH_PRE_APPROVED_CODE_SHA!==actual||
+ e.ADB_AUTO_COLLECT!=="0"||e.V39_PHASE6_PROCESS_ARMED!=="0"||
+ [e.DATABASE_URL,e.V39_DATABASE_RUNTIME_URL,e.AERODATABOX_API_KEY,e.AERODATABOX_WEBHOOK_SECRET,e.RAPIDAPI_KEY,e.GH_TOKEN,e.GITHUB_TOKEN].some(Boolean)||
+ e.NODE_TLS_REJECT_UNAUTHORIZED==="0"||!sha(e.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256)||
+ !e.RUNNER_TEMP||e.RUNNER_TEMP.length>500)fail("HOST_NO_PAID_SCOPE");
+ return actual;
+}
+function login(url,actor,trust){
+ if(actor==="PRIVATE_READER")return trust.expectedReaderSessionLogin;
+ if(productionActors[actor]?.login)return productionActors[actor].login;
+ try{
+  const u=new URL(url);
+  const user=decodeURIComponent(u.username);
+  if(!/^phase7_[a-z0-9_]{6,54}$/.test(user)||user===productionActors[actor]?.group)fail("UNTRUSTED_FRAGMENT_LOGIN");
+  return user;
+ }catch{fail("FRAGMENT_LOGIN")}
+}
+export function sourceLimits(trust){
+ if(!trust||!sha(trust.manifestSha256)||!sha(trust.rightsSha256))fail("SOURCE_PIN");
+ return freeze({manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
+  timeoutMs:15000,maxBodyBytes:4194304,maxRows:1000,sourceAccessSeconds:3600,
+  rightsNotAfterUtc:sourceEndUtc,pacingHeadroomSeconds:15});
+}
+const fnSql=String.raw`
+ SELECT (n.nspname || '.' || p.proname) name,p.oid::regprocedure::text signature,
+ pg_get_userbyid(p.proowner) owner,p.prosrc body,p.prosecdef definer,
+ has_function_privilege(current_user,p.oid,'EXECUTE') execute,
+ EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
+   WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_execute
+ FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
+ WHERE (n.nspname||'.'||p.proname)=ANY($1::text[])
+ ORDER BY signature
+`;
+const tableSql=String.raw`
+ SELECT n.nspname||'.'||c.relname relation,
+ has_table_privilege(current_user,c.oid,'SELECT') sel,
+ has_table_privilege(current_user,c.oid,'INSERT') ins,
+ has_any_column_privilege(current_user,c.oid,'SELECT') sel_any,
+ has_any_column_privilege(current_user,c.oid,'INSERT') ins_any,
+ has_any_column_privilege(current_user,c.oid,'UPDATE') upd,
+ has_table_privilege(current_user,c.oid,'DELETE') del,
+ has_table_privilege(current_user,c.oid,'TRUNCATE') trunc
+ FROM pg_catalog.pg_class c JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+ WHERE (n.nspname||'.'||c.relname)=ANY($1::text[])
+ AND c.relkind IN ('r','p','v','m') ORDER BY relation
+`;
+export function projectAlias({spec,rows,tableRows}){
+ if(!spec||!Array.isArray(rows)||!Array.isArray(tableRows))fail("RESULT_SCOPE");
+ const fn=rows.filter(x=>spec.functions.includes(x.name)&&
+  /^[a-z][a-z0-9_]{5,62}$/.test(x.owner??"")&&
+  typeof x.body==="string"&&x.body.length>0&&
+  typeof x.signature==="string"&&/^(clean|phase6_private|phase7_private)\.[a-z0-9_]+\([a-z0-9_, \[\]]*\)$/.test(x.signature)&&
+  x.public_execute===false&&typeof x.execute==="boolean"&&typeof x.definer==="boolean"
+ ).map(x=>({signature:x.signature,owner:x.owner,bodySha256:h(x.body),execute:x.execute,securityDefiner:x.definer}));
+ const tabs=tableRows.filter(x=>spec.tables.includes(x.relation)&&
+  ["sel","ins","sel_any","ins_any","upd","del","trunc"].every(k=>typeof x[k]==="boolean")&&
+  x.sel===x.sel_any&&x.ins===x.ins_any
+ ).map(x=>({relation:x.relation,select:x.sel,insert:x.ins,update:x.upd,delete:x.del,truncate:x.trunc}));
+ const positiveFunctions=fn.filter(x=>x.execute).length,positiveTables=tabs.filter(x=>x.select||x.insert||x.update||x.delete).length;
+ const omitted=spec.functions.filter(x=>!fn.some(f=>f.signature.startsWith(x+"("))).concat(spec.tables.filter(x=>!tabs.some(t=>t.relation===x)));
+ // For original signed DAY_READER, all three frozen private tables MUST be
+ // SELECTable with zero DML; no optional peer can substitute for a missing table.
+ const signedReader=spec.actor!=="PRIVATE_READER"||
+  tabs.length===spec.tables.length&&tabs.every(t=>t.select&&!t.insert&&!t.update&&!t.delete&&!t.truncate);
+ return freeze({functions:fn,tables:tabs,positiveFunctions,positiveTables,
+  missingAllowlisted:omitted,reviewCandidateUsable:fn.length+tabs.length>0&&positiveFunctions+positiveTables>0&&signedReader});
+}
+export async function readAlias({spec,raw,expectedLogin,endpointSha256}){
+ const pool=createRestrictedRolePool({actor:spec.actor,expectedLogin,raw,endpointSha256,maxConnections:1});
+ let c,begun=false;
+ try{
+  c=await pool.connect();begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  await c.query("SET LOCAL statement_timeout='12000ms'");
+  const [functions,tables]=await Promise.all([
+   // Execute queries sequentially on the SAME PostgreSQL role-bound session.
+   Promise.resolve().then(()=>c.query(fnSql,[spec.functions])),
+   Promise.resolve().then(()=>c.query(tableSql,[spec.tables]))
+  ]);
+  // The driver serializes on one connection. Both are strictly SELECT.
+  await c.query("ROLLBACK");begun=false;
+  return projectAlias({spec,rows:functions.rows,tableRows:tables.rows});
+ }finally{if(c){if(begun)try{await c.query("ROLLBACK")}catch{};c.release(true)}await pool.end()}
+}
+export async function makeCandidate(env=process.env){
+ const code=host(env),trust=readBranchPinnedSignedSourceTrust(env,code),
+  endpointSha256=env.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256;
+ const aliases={},review={};
+ for(const [alias,spec] of Object.entries(scopeSpecs)){
+  const raw=env[spec.url];
+  if(typeof raw!=="string"||raw.length<30)fail("MISSING_EXISTING_ACTOR_"+alias);
+  const expectedLogin=login(raw,spec.actor,trust);
+  const observed=await readAlias({spec,raw,expectedLogin,endpointSha256});
+  aliases[alias]={actor:spec.actor,databaseUrlEnv:spec.url,endpointSha256,
+   expectedLogin,functions:observed.functions,tables:observed.tables,maxConnections:1};
+  review[alias]={functionPins:observed.functions.length,tablePins:observed.tables.length,
+   positiveFunctions:observed.positiveFunctions,positiveTables:observed.positiveTables,
+   missingAllowlisted:observed.missingAllowlisted,
+   reviewCandidateUsable:observed.reviewCandidateUsable};
+ }
+ const plan={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,
+  roles:aliases,sourceLimits:sourceLimits(trust)};
+ const bytes=Buffer.from(JSON.stringify(plan));const digest=h(bytes);
+ // The canonical runtime must accept the schema even before anyone approves
+ // the live SQL. The reviewed plan is never generated as a GitHub secret.
+ loadProtectedRolePlan(bytes,digest);
+ const reviewCandidateUsable=Object.values(review).every(v=>v.reviewCandidateUsable)&&
+  Date.parse(sourceEndUtc)>Date.now();
+ return {plan,review:{schema:"uv022.role-plan-candidate-review-evidence.v1",
+  releaseSha:code,reviewCandidateUsable,ownerApprovalGranted:false,
+  independentCatalogReviewerApproval:false,sourceAccessNotAfter:sourceEndUtc,
+  sourceRightsIndependentExpiryNotEstablishedHere:true,
+  actorEvidence:review,providerCalls:0,databaseWrites:0,
+  secretsReadOnlyInProcess:true,secretValuesPrinted:false}};
+}
+export async function main(){
+ if(process.argv.length!==3||process.argv[2]!=="--read-only-candidate")fail("USAGE");
+ let result;try{result=await makeCandidate()}catch{console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_APPROVAL_NO_PAID");process.exitCode=2;return}
+ // File private within this job until protected artifact transfer. No API
+ // keys, DATABASE_URL, password, signing private key or original trust bytes.
+ const root=join(process.env.RUNNER_TEMP,"uv022-role-plan-review");
+ mkdirSync(root,{mode:0o700});
+ const planBytes=Buffer.from(JSON.stringify(result.plan));
+ writeFileSync(join(root,"role-plan-CANDIDATE-NOT-APPROVED.json"),planBytes,{mode:0o600,flag:"wx"});
+ writeFileSync(join(root,"read-only-review-evidence.json"),
+  JSON.stringify(result.review,null,2)+"\n",{mode:0o600,flag:"wx"});
+ console.log("UV022_ROLE_PLAN_CANDIDATE_EVIDENCE_WRITTEN_NOT_APPROVAL");
+ console.log("UV022_ROLE_PLAN_CANDIDATE_USABLE="+result.review.reviewCandidateUsable);
+ console.log("UV022_ROLE_PLAN_CANDIDATE_ACTORS="+Object.keys(result.review.actorEvidence).length);
+ console.log("UV022_ROLE_PLAN_CANDIDATE_NO_PROVIDER_NO_DB_WRITES");
+ if(!result.review.reviewCandidateUsable)process.exitCode=2;
+}
+if(process.argv[1]&&process.argv[1].endsWith("uv022-protected-sql-plan-candidate-readonly.mjs")){
+ main().catch(()=>{console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_SECRETS_PRINTED");process.exitCode=2});
+}
