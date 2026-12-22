@@ -13,3 +13,7 @@ The new `matchedFrozenOutcome` in [feed.mjs](../server/live/feed.mjs) requires t
 | Mismatched schedule past grace | Explicit no-outcome, zero grades |
 
 Tests use synthetic in-memory sources only. No paid provider calls, customer data, model retraining, or historical model lift. Original outcome source authentication, true airline schedule identity and fresh T−2/T−6 evaluation remain outstanding. CI for this commit is pending at authoring.
+
+## Exact-head CI verified
+
+On exact engineering SHA `048abfcf8d3a78c116b624b1e94fdd31dbd55eae`, [offline #51073686194](https://github.com/HKcode22/ReplitTranvr/actions/runs/51073686194) SUCCESS, job 157700510045, **504 Node tests passed, 0 failed**, including the three new tests, prior synthetic end-to-end grade and teammate/checkpoint preservation. [Team integration #51073686120](https://github.com/HKcode22/ReplitTranvr/actions/runs/51073686120) SUCCESS, job 157700509661, **61 tests passed**, exact-head genuine merged Raya + Mahid source code exercised using fictional traveler and provider inputs; artifact [17554035303](https://github.com/HKcode22/ReplitTranvr/actions/runs/51073686120/artifacts/17554035303), reported ZIP SHA256 `659ae1f4be87c5525d1db9e1660c50dd9891d539cfaeaddf88ee40f079c6dcad` from CI upload log. No paid source, no real customer, no newly fitted models or independently verified physical gate-out labels.

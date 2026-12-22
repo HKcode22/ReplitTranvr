@@ -1,5 +1,11 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Frozen outcome matching now verified
+
+On exact engineering SHA `048abfcf8d3a78c116b624b1e94fdd31dbd55eae`, [offline #51073686194](https://github.com/HKcode22/ReplitTranvr/actions/runs/51073686194) SUCCESS, job 157700510045, **504 Node tests passed, 0 failed**, including the three new tests, prior synthetic end-to-end grade and teammate/checkpoint preservation. [Team integration #51073686120](https://github.com/HKcode22/ReplitTranvr/actions/runs/51073686120) SUCCESS, job 157700509661, **61 tests passed**, exact-head genuine merged Raya + Mahid source code exercised using fictional traveler and provider inputs; artifact [17554035303](https://github.com/HKcode22/ReplitTranvr/actions/runs/51073686120/artifacts/17554035303), reported ZIP SHA256 `659ae1f4be87c5525d1db9e1660c50dd9891d539cfaeaddf88ee40f079c6dcad` from CI upload log. No paid source, no real customer, no newly fitted models or independently verified physical gate-out labels.
+
+[Exact outcome matching and remaining scientific limitations](../docs/PILOT_FROZEN_OUTCOME_EXACT_IDENTITY_2026_12_22.md). This evidence-only follow-up has its own CI pending at authoring.
+
 ## Frozen outcome identity/time repair (new CI pending)
 
 Frozen flight outcome matching now requires the exact original route, operating flight, scheduled departure version, a later source observation no later than grading time, and no future actual-event timestamp. A same-key revised schedule is censored rather than scored against the wrong flight/version. Three new source-free tests; no live source or new model fit. [Details](../docs/PILOT_FROZEN_OUTCOME_EXACT_IDENTITY_2026_12_22.md).
