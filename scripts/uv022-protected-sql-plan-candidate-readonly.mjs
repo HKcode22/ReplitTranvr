@@ -114,33 +114,55 @@ export async function readAlias({spec,raw,expectedLogin,endpointSha256}){
   return projectAlias({spec,rows:functions.rows,tableRows:tables.rows});
  }finally{if(c){if(begun)try{await c.query("ROLLBACK")}catch{};c.release(true)}await pool.end()}
 }
+// True only for a complete independently observed lane. Missing PRE
+// fragment authority cannot veto a valid SOURCE review candidate.
+export function classifyReviewLanes(review,withinRightsWindow){
+ const source=["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER"].every(
+  name=>review[name]?.reviewCandidateUsable===true)&&withinRightsWindow===true;
+ const pre=["DAY_READER","PRE_WRITER","SOURCE_READ","FRAGMENT_READER"].every(
+  name=>review[name]?.reviewCandidateUsable===true)&&withinRightsWindow===true;
+ return freeze({SOURCE:source,PRE:pre,all:source&&pre});
+}
 export async function makeCandidate(env=process.env){
  const code=host(env),trust=readBranchPinnedSignedSourceTrust(env,code),
   endpointSha256=env.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256;
  const aliases={},review={};
+ // One optional/blocked actor must never destroy verified original SOURCE
+ // evidence. Keep each lane fail-closed and preserve precise HOLD labels.
  for(const [alias,spec] of Object.entries(scopeSpecs)){
-  const raw=env[spec.url];
-  if(typeof raw!=="string"||raw.length<30)fail("MISSING_EXISTING_ACTOR_"+alias);
-  const expectedLogin=login(raw,spec.actor,trust);
-  const observed=await readAlias({spec,raw,expectedLogin,endpointSha256});
-  aliases[alias]={actor:spec.actor,databaseUrlEnv:spec.url,endpointSha256,
-   expectedLogin,functions:observed.functions,tables:observed.tables,maxConnections:1};
-  review[alias]={functionPins:observed.functions.length,tablePins:observed.tables.length,
-   positiveFunctions:observed.positiveFunctions,positiveTables:observed.positiveTables,
-   missingAllowlisted:observed.missingAllowlisted,
-   reviewCandidateUsable:observed.reviewCandidateUsable};
+  try{
+   const raw=env[spec.url];
+   if(typeof raw!=="string"||raw.length<30)fail("MISSING_EXISTING_ACTOR_"+alias);
+   const expectedLogin=login(raw,spec.actor,trust);
+   const observed=await readAlias({spec,raw,expectedLogin,endpointSha256});
+   aliases[alias]={actor:spec.actor,databaseUrlEnv:spec.url,endpointSha256,
+    expectedLogin,functions:observed.functions,tables:observed.tables,maxConnections:1};
+   review[alias]={functionPins:observed.functions.length,tablePins:observed.tables.length,
+    positiveFunctions:observed.positiveFunctions,positiveTables:observed.positiveTables,
+    missingAllowlisted:observed.missingAllowlisted,
+    reviewCandidateUsable:observed.reviewCandidateUsable};
+  }catch(err){
+   // No account/password or URL in an artifact or log. A failed login,
+   // missing protected secret, or catalog mismatch cannot become approval.
+   const message=typeof err?.message==="string"?err.message:"";
+   const hold=/^UV022_(?:ROLE_CANDIDATE|ROLE|PROTECTED)_[A-Z0-9_]{3,90}$/.test(message)?
+    message:"UV022_ROLE_CANDIDATE_ACTOR_UNVERIFIED";
+   review[alias]={functionPins:0,tablePins:0,positiveFunctions:0,
+    positiveTables:0,missingAllowlisted:[...spec.functions,...spec.tables],
+    reviewCandidateUsable:false,hold};
+  }
  }
  const plan={schema:"v39.uv022.protected-role-plan.v1",reviewedCodeSha:code,
   roles:aliases,sourceLimits:sourceLimits(trust)};
  const bytes=Buffer.from(JSON.stringify(plan));const digest=h(bytes);
- // The canonical runtime must accept the schema even before anyone approves
- // the live SQL. The reviewed plan is never generated as a GitHub secret.
- const reviewCandidateUsable=Object.values(review).every(v=>v.reviewCandidateUsable)&&
-  Date.parse(sourceEndUtc)>Date.now();
- if(reviewCandidateUsable)loadProtectedRolePlan(bytes,digest);
+ const lanes=classifyReviewLanes(review,Date.parse(sourceEndUtc)>Date.now());
+ // A partially observed candidate is valuable to the reviewer but does not
+ // grant new SQL authority. Parse only supported, wholly observed aliases.
+ if(Object.keys(aliases).length>0)loadProtectedRolePlan(bytes,digest);
  return {plan,review:{schema:"uv022.role-plan-candidate-review-evidence.v1",
-  releaseSha:code,reviewCandidateUsable,ownerApprovalGranted:false,
-  independentCatalogReviewerApproval:false,sourceAccessNotAfter:sourceEndUtc,
+  releaseSha:code,reviewCandidateUsable:lanes.all,lanes,
+  ownerApprovalGranted:false,independentCatalogReviewerApproval:false,
+  sourceAccessNotAfter:sourceEndUtc,
   sourceRightsIndependentExpiryNotEstablishedHere:true,
   actorEvidence:review,providerCalls:0,databaseWrites:0,
   secretsReadOnlyInProcess:true,secretValuesPrinted:false}};
@@ -165,9 +187,12 @@ export async function main(){
   JSON.stringify(result.review,null,2)+"\n",{mode:0o600,flag:"wx"});
  console.log("UV022_ROLE_PLAN_CANDIDATE_EVIDENCE_WRITTEN_NOT_APPROVAL");
  console.log("UV022_ROLE_PLAN_CANDIDATE_USABLE="+result.review.reviewCandidateUsable);
+ console.log("UV022_ROLE_PLAN_SOURCE_REVIEW_CANDIDATE="+result.review.lanes.SOURCE);
+ console.log("UV022_ROLE_PLAN_PRE_REVIEW_CANDIDATE="+result.review.lanes.PRE);
  console.log("UV022_ROLE_PLAN_CANDIDATE_ACTORS="+Object.keys(result.review.actorEvidence).length);
  for(const [alias,r] of Object.entries(result.review.actorEvidence))
   console.log("UV022_ROLE_CANDIDATE_ALIAS "+alias+" "+(r.reviewCandidateUsable?"READY_FOR_REVIEW":"HOLD_NEEDS_REVIEW")+
+   (r.hold?" "+r.hold:"")+
    " FUNCTION_PINS="+r.functionPins+" TABLE_PINS="+r.tablePins);
  console.log("UV022_ROLE_PLAN_CANDIDATE_NO_PROVIDER_NO_DB_WRITES");
  if(!result.review.reviewCandidateUsable)console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_APPROVAL_NO_PAID");
