@@ -10,7 +10,7 @@ Actual protected restricted actor session census: all **6/6 VERIFIED** and exist
 
 ---
 
-**CURRENT DEPLOYMENT TRUTH: UV022 IS NOT DEPLOYED.** The older S083 and earlier status farther below is historical, not the current decision. This new section supersedes it. It is an engineering and operational handoff, NOT a scientific signature, SQL role-plan approval, paid authority, provider receipt, or confirmation of success. Keep these updated docs on draft PR #1103's documentation branch; DO NOT merge them into the SHA-pinned production release merely to change status.
+**CURRENT DEPLOYMENT TRUTH: UV022 IS NOT DEPLOYED.** The older S083 and earlier status farther below is historical, not the current decision. This new section supersedes it. It is an engineering and operational handoff, NOT a scientific signature, SQL role-plan approval, paid authority, provider receipt, or confirmation of success. The owner explicitly directed documentation-only PR #1103 be merged into the clean release branch before deployment. This invalidates old S086 code-SHA matches as current live approvals, even if source code bytes remain identical. After merge verify new HEAD, fresh 4/4 CI, and reapprove only UV022-specific SOURCE/PRE SHA pins; old original-main scientific trust and role plan remain independent. The prior S086 read-only audit below is historical and should NOT be rerun at old SHA.
 
 ## Mission: finish, do not just report blockers
 
