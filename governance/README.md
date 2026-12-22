@@ -197,3 +197,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## Original full-source model training experiment — advisor objective, not Brier alone
 
 [New executable same-flight 64-model April-5 validation 10%-review-versus-Brier study](../docs/PILOT_VALIDATION_REVIEW_VS_BRIER_REAL_SOURCE_EXPERIMENT.md). The existing full seven-day genuine original BTS, FAA and IEM TAF workflow is extended to include **all scheduled validation flights**, validate ranking selection solely using April 5 known and unknown outcomes, compare T−2/T−6 cancellation/material advisor effectiveness on the historically exposed April 6–7 evaluation. This is an actual new data-backed fitted-model comparison initiated in CI, not a model promotion or an additional paid data source.
+
+
+## New original 34-month BTS real-data seasonal-risk experiment
+
+[Full original 34-month 2024/25 training-only calendar prior and 2026 month drift report](../docs/PILOT_ORIGINAL_34MONTH_SEASONAL_PRIOR_DRIFT_2026_12_21.md): exact source SHA, 20,002,715 official raw rows scanned (not trained), 800k schedule sample, original 139,710 Jan–Jun26 known validation per target. The seasonally pooled month-prior improves the constant global training rate but **does not beat the saved original 8,192-hash static flight model on either cancellation or material60**. Exact train-only hyperparameter restriction and unchanged Jul–Oct holdout proven by seven tests. Independent cached original aggregate CI report launched; no 34-month redownload or synthetic ML promotion.

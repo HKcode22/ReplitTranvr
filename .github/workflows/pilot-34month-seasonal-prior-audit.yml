@@ -1,0 +1,70 @@
+name: Pilot — original 34-month seasonal prior and monthly drift source audit
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-34month-seasonal-prior-audit.yml'
+      - 'scripts/pilot_34month_seasonal_prior_experiment.py'
+      - 'scripts/test_pilot_34month_seasonal_prior_experiment.py'
+      - 'docs/PILOT_ORIGINAL_34MONTH_SEASONAL_PRIOR_DRIFT_2026_12_21.md'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  authentic-thirty-four-month-seasonal-prior:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Seven negative and positive pure source-falsification tests
+        run: |
+          python -m py_compile scripts/pilot_34month_seasonal_prior_experiment.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_34month_seasonal_prior_experiment.py -v
+      - name: Download pinned already-complete genuine 34-month public BTS monthly aggregate, not private rows
+        uses: actions/download-artifact@v4
+        with:
+          run-id: 50782161757
+          name: travnr-pilot-34month-two-target-cpu-model-evidence
+          path: real-original-source
+          github-token: ${{ github.token }}
+      - name: Verify actual original 34-month report SHA256 before using any numeric result
+        run: |
+          echo '214a67180a37cd5bb05eaeacbc52c184cabd57253cef258a49851bc29a16d2ab  real-original-source/report.json' | sha256sum -c -
+      - name: Freeze priors from 2024 and 2025 only, evaluate previously exposed Jan-Jun 2026 aggregate
+        run: |
+          mkdir -p seasonal-prior-results
+          python scripts/pilot_34month_seasonal_prior_experiment.py \
+            --original real-original-source/report.json \
+            --out-json seasonal-prior-results/audit.json \
+            --out-md seasonal-prior-results/audit.md
+      - name: Source-identical Markdown and exact original result and seal regression
+        run: |
+          cmp -s seasonal-prior-results/audit.md docs/PILOT_ORIGINAL_34MONTH_SEASONAL_PRIOR_DRIFT_2026_12_21.md
+          python - <<'PY'
+          import json
+          r=json.load(open('seasonal-prior-results/audit.json'))
+          assert r['originalRowsScanned']==20002715 and r['originalScheduleReservoir']==800000
+          assert r['originalSourceMonthShaCount']==34 and r['originalJulOctoberHoldoutOutcomesStillSealed']
+          assert r['no2026LabelUsedForHyperparameterOrFit'] and r['noNewBtsAcquisitionOrPaidSource']
+          assert not r['customerReady'] and not r['automaticModelPromotion']
+          for head,expected in [('cancellation',3038),('material_60',13813)]:
+            z=r['results'][head]
+            assert z['original2026ValidationRows']==139710
+            assert z['original2026ValidationEvents']==expected
+            assert z['selectedPriorPseudoCountFrom2024To2025Only']==30000
+            assert z['frozen2026MonthPriorBrier']<z['originalFrozenGlobalTrainingRateBrier']
+            assert z['frozen2026MonthPriorBrier']>z['originalFrozen8192FeatureMLValidationBrier']
+          print('PILOT_REAL_34_MONTH_SOURCE_PRIOR_SHRINKAGE_EXPOSED_DRIFT_PASS_NO_PROMOTION')
+          PY
+      - name: Publish aggregate-only original-source science evidence, no raw flight rows
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-original-34month-monthly-seasonal-risk-drift-aggregate
+          path: seasonal-prior-results/
+          retention-days: 30
+          if-no-files-found: error
