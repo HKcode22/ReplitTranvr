@@ -1,5 +1,17 @@
 # UV022 PREDEPLOYMENT CLOSURE BOARD — living progress and release contract
 
+## S091 actionable protected production closure — December 22 2026
+
+- **S090 owner protected audit CLOSED/PASS for original signed trust and SHA checks**, [run #51056442936](https://github.com/HKcode22/ReplitTranvr/actions/runs/51056442936): real `UV022_ORIGINAL_SIGNED_STUDY_PINS_VERIFIED_NO_NEW_RELEASE_REAPPROVAL`, CURRENT SOURCE/PRE code SHA MATCH, original actors 6/6; no new scientific trust secret or reviewer keys needed.
+- **Existing exact reviewed SQL role plan NOT configured**: `UV022_CATALOG_ACTOR_SCOPES UNCONFIGURED_REVIEWED_PLAN_NOT_PAID_GO`. The new original protected candidate initially hit `UV022_ROLE_CANDIDATE_FRAGMENT_LOGIN`, produced zero artifacts. Do NOT call job SUCCESS proof that SQL candidate succeeded.
+- **S091 remedied all-or-nothing review discovery** without bypassing the bad FRAGMENT login: preserve valid SOURCE SQL observations as a separate potential SOURCE candidate, mark PRE fragment as HOLD, create both candidate and review-evidence JSON if any authentic protected actors; no automatic role review approval, no secret installation, no CREATE ROLE/GRANT or provider call. Focused S091 regression tests added.
+- Final exact-head CI 4/4 at resulting SHA must pass before new UV022-only code-secret pins and ONE new protected no-paid audit. Then inspect actual Source/PRE role artifact. This is now the smallest unblock path; not another 31-functions generic DATABASE_URL read.
+- Relay last verified on earlier branch pin; no operational UV022 collection receipt. Signed currently due original, live provider rights/budget/STOP/no-replay, expiry, selected real paid actor and relay cutover remain unverified and must be separately checked; don't replay missed original windows.
+- Do not delete/force-push, change original-main scientific permissions, disable primary retention or touch pilot. **Not deployed.**
+
+---
+
+
 ## S090 (2026-12-22) — actual protected SQL role-contract REVIEW CANDIDATE automation, nonpaid only
 
 The owner already authorized reuse of the *original* independently signed 11-field study trust; branch workflow uses the existing original-main secret in all 11 scoped audited projections (10 actor jobs plus one disarmed trust readback). This does **not** waive signed day/query Ed25519 validation, original rights, frozen scientific scope, cutoffs, budget/STOP/retention, or exact executable SHA. Previous Replit Shell `/tmp/uv022_s087_sql_review.json` observed 31 functions for three group roles but lacked current protected per-actor authenticated SQL/catalog and does not constitute an approved SQL role plan.
