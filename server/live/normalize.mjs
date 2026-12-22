@@ -100,6 +100,19 @@ export function mergeLegs(...lists) {
   for (const leg of lists.flat()) {
     if (!leg) continue;
     const old = m.get(leg.key);
+    // A provider's flight number + origin + day is NOT a unique immutable
+    // operating leg when destination or scheduled-flight version conflicts.
+    // Never retain an earlier leg's actuals on a different route/schedule.
+    const conflict = old && (old.identityConflict ||
+      old.origin !== leg.origin || old.dest !== leg.dest ||
+      !Number.isFinite(old.schedDep) || !Number.isFinite(leg.schedDep) ||
+      Math.abs(old.schedDep-leg.schedDep)>30*MIN);
+    if (conflict) {
+      const latest = (leg.seenAt ?? -Infinity) >= (old.seenAt ?? -Infinity) ? leg : old;
+      m.set(leg.key,{...latest,identityConflict:true,actDep:null,actArr:null,
+        taxiOutMin:null,reg:null});
+      continue;
+    }
     if (!old || leg.seenAt >= old.seenAt) {
       m.set(leg.key, old ? {
         ...leg,
@@ -118,7 +131,7 @@ export function mergeLegs(...lists) {
 
 /** Outcome labels once a leg is over, matching the model heads. null while still unknown. */
 export function outcomeOf(leg, at) {
-  if (leg.status === 'CanceledUncertain') return null;
+  if (leg.identityConflict || leg.status === 'CanceledUncertain') return null;
   if (leg.cancelled) return { dot: 1, cancel: 1, material: 1, dep15: 1, depDelayMin: null, arrDelayMin: null };
   const depDelay = Number.isFinite(leg.actDep) && Number.isFinite(leg.schedDep) ? (leg.actDep - leg.schedDep) / MIN : null;
   const arrDelay = Number.isFinite(leg.actArr) && Number.isFinite(leg.schedArr) ? (leg.actArr - leg.schedArr) / MIN : null;
@@ -147,7 +160,7 @@ export const legSeenBy = (leg, T) =>
   Number.isFinite(leg?.seenAt) && Number.isFinite(T) && leg.seenAt <= T;
 
 export function depStateAt(leg, T) {
-  if (!legSeenBy(leg,T) || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
+  if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
   if (leg.schedDep > T) return { due: false, bad: 0 };
   if (leg.cancelled && leg.seenAt <= T) return { due: true, bad: 1, cancelled: 1 };
   if (leg.actDep !== null && leg.actDep <= T) return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
@@ -156,7 +169,7 @@ export function depStateAt(leg, T) {
 
 /** Arrival-side state as of T: bad = cancelled, diverted, landed 15+ late, or not landed 15+ minutes after schedule. */
 export function arrStateAt(leg, T) {
-  if (!legSeenBy(leg,T) || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
+  if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
   if (leg.schedArr === null || leg.schedArr > T) return { due: false, bad: 0 };
   if ((leg.cancelled || leg.diverted) && leg.seenAt <= T) return { due: true, bad: 1 };
   if (leg.actArr !== null && leg.actArr <= T) return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };

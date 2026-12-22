@@ -33,7 +33,7 @@ export function inboundState(target, planeLegs, T) {
   if (!planeLegs?.length) return { ...res, known: false };
   // The target's schedule is supplied by the enrolled booking; predecessor
   // facts are usable only after we actually received the source row.
-  const legs = [...planeLegs].filter(l => l.key === target.key || legSeenBy(l,T))
+  const legs = [...planeLegs].filter(l => !l.identityConflict && (l.key === target.key || legSeenBy(l,T)))
     .sort((a, b) => a.schedDep - b.schedDep);
   res.legsToday = legs.filter(l => localDate(l.schedDep, l.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC')).length;
   const i = legs.findIndex(l => l.key === target.key || (l.flight === target.flight && l.origin === target.origin && Math.abs(l.schedDep - target.schedDep) < 30 * MIN));
@@ -199,7 +199,7 @@ export function planeFacts(ac, flightDate) {
 export function eveningBefore(target, T, yLegs) {
   const none = { z_prev_last_arrdelay: null, z_prev_last_arr_late: null, z_prev_legs: null, z_prev_any_canc: null };
   if (!yLegs?.length || lagDays(target, T) !== 1) return none;
-  const legs = [...yLegs].filter(l=>legSeenBy(l,T))
+  const legs = [...yLegs].filter(l=>!l.identityConflict && legSeenBy(l,T))
     .sort((a,b)=>a.schedDep-b.schedDep);
   if(!legs.length) return none;
   const last = legs.at(-1);
@@ -222,7 +222,7 @@ export function flightHistory(target, history, aircraftByReg, T) {
   const recent = { n: 0, disrupted: 0 };
   const seats = [], ages = [];
   for (const l of history ?? []) {
-    if(!legSeenBy(l,T)) continue;
+    if(!legSeenBy(l,T) || l.identityConflict) continue;
     const d = localDate(l.schedDep, l.originTz ?? target.originTz);
     if (d >= date) continue;
     if (d >= addDays(date, -14)) {

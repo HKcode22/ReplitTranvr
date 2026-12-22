@@ -178,6 +178,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           leg = list.map(x => legFromAdb(x, { seenAt: receivedAt, known })).find(l => l && l.origin === a.f.origin && l.dest === a.f.dest);
         }
         if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
+        if (leg.identityConflict) {
+          report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
+          // No customer alert, frozen score, or grading based on cross-route
+          // merged source identity. A later independently verified version is required.
+          continue;
+        }
         // plane: today's legs (2 and 6 h), last night, and its facts
         let planeLegs = null, planeLegsYesterday = null, aircraft = null;
         if (leg.reg && a.hoursLeft <= 8) {
