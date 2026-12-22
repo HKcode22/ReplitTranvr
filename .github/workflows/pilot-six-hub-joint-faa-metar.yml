@@ -65,7 +65,7 @@ jobs:
           assert r['modelFitCount']==14
           assert set(r['modelComparisons'])=={'cancellation','material_60'}
           assert not r['customerReady'] and not r['customerModelReleased']
-          assert not r['sourceOriginalReceiverReceiptVerified']
+          assert not r['originalSourceReceiverReceiptVerified']
           assert not r['independentNewFutureHoldoutEvaluated']
           assert not r['originalSourceFlightRowsOrModelWeightsUploaded']
           for head,hs in r['modelComparisons'].items():
@@ -79,7 +79,7 @@ jobs:
           print('PILOT_ORIGINAL_14_JOINT_SOURCE_FITS_AND_16_SAME_FLIGHT_GRADES_PASS')
           PY
       - name: Upload original source audits and aggregate metrics only
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-six-hub-faa-metar-joint-14-original-fits
@@ -89,4 +89,4 @@ jobs:
             joint-faa-original/faa-feature-audit.json
             joint-metar-original/source-feature-audit.json
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: warn

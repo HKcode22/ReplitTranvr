@@ -6,3 +6,6 @@ This is new production-isolated source-research engineering, not model advice. A
 ## First CI failure and correction
 
 Exact original first joint source workflow [#50802443813](https://github.com/HKcode22/ReplitTranvr/actions/runs/50802443813) FAILED in source-free regression before downloading any flight records. The source correctly rejected an invalid 17-column weather matrix with a specific error; the test asserted an incorrect error-message regex. Corrected the assertion to the real source refusal without weakening source-quality checks. The new original-source CI must run before any model comparison can be called successful.
+
+
+**Updated real outcome:** 14 genuine fits completed in [#50802719061](https://github.com/HKcode22/ReplitTranvr/actions/runs/50802719061), but job FAILED **only during postfit JSON verification** because it requested wrong receipt boolean. Exact field fixed and aggregate artifact retention enabled; see [full source audit](PILOT_SOURCE_BACKED_MODEL_AUDIT_2026_12_21.md). New original-source run is pending, no certified joint artifact yet.
