@@ -629,6 +629,15 @@ export function bindProtectedCollectorInputs(ports,inputs){
  if(Object.keys(retention).length)out.retention=retention;
  return Object.freeze({configuration:Object.freeze(out),held:Object.freeze(held),releaseReady:false});
 }
+// A separately admitted lane may stop cleanly while a requested protected
+// role was refused before assembly. Preserve incident/abort statuses, but
+// never upgrade that partial session to a clean whole-runtime verdict.
+export function protectedRoleBoundSessionStatus(status,blockingHeld){
+ return blockingHeld&&status==="RUNTIME_SESSION_STOPPED"?
+  "RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":
+  blockingHeld&&status==="NO_CONFIGURED_LANES"?
+  "RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":status;
+}
 export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,inputs,signal,sessionDeadlineMs,report,wait}){
  const ports=createProtectedRuntimePorts({plan,env,actualCodeSha});
  try{
@@ -641,10 +650,7 @@ export async function runRoleBoundProductionCollector({plan,env,actualCodeSha,in
   // configuration hold, not a veto on an independently running PRE, SOURCE
   // or retention lane. Required signer/reader/retention roles still hold.
   const blockingHeld=bound.held.some(n=>configurationHoldBlocks(n,result.lanes));
-  const status=!blockingHeld?result.status:
-   result.status==="NO_CONFIGURED_LANES"?"RUNTIME_CONFIGURATION_HELD_NO_ACTIVE_LANES":
-   result.status==="RUNTIME_SESSION_STOPPED"?"RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD":
-   result.status;
+  const status=protectedRoleBoundSessionStatus(result.status,blockingHeld);
   // An unavailable protected role must be visible in per-lane readiness,
   // including an independently requested research-retention contract.
   const heldLane={source:"SOURCE",prepare:"PREPARE",pre:"PRE",preReview:"PRE_REVIEW",preAttestation:"PRE_ATTEST",postReview:"POST_REVIEW",post:"POST_ACQUIRE",postRecovery:"POST_RECOVER",postSettlement:"POST_SETTLE",weather:"WEATHER",adsb:"ADS_B",primary_retention:"PRIMARY_RETENTION",private_retention:"PRIVATE_RETENTION",research_retention:"RESEARCH_RETENTION"};
