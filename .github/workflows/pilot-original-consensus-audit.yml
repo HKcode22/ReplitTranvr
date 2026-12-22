@@ -8,6 +8,8 @@ on:
       - 'scripts/test-export-pilot-exposed-q2.mjs'
       - 'scripts/pilot_consensus_reviewer.py'
       - 'scripts/test_pilot_consensus_reviewer.py'
+      - 'scripts/pilot_nested_projection_audit.py'
+      - 'scripts/test_pilot_nested_projection_audit.py'
       - '.github/workflows/pilot-original-consensus-audit.yml'
 permissions:
   contents: read
@@ -40,8 +42,9 @@ jobs:
         run: |
           node --check scripts/export-pilot-exposed-q2.mjs
           node --test scripts/test-export-pilot-exposed-q2.mjs
-          python -m py_compile scripts/pilot_consensus_reviewer.py scripts/test_pilot_consensus_reviewer.py
+          python -m py_compile scripts/pilot_consensus_reviewer.py scripts/test_pilot_consensus_reviewer.py scripts/pilot_nested_projection_audit.py scripts/test_pilot_nested_projection_audit.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_consensus_reviewer.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_nested_projection_audit.py -v
       - name: Download exactly three previously exposed public BTS Q2 months
         run: |
           python scripts/download_bts.py --start 2026-04 --end 2026-06 --out pilot-original-q2
@@ -104,6 +107,25 @@ jobs:
           for head,models in r['sourceModelBrierParity'].items():
               assert set(models)=={'logistic_sgd','catboost','lightgbm','xgboost'}
               assert all(x['absoluteDifference']<1e-7 for x in models.values())
+          proj=r['nestedProbabilityProjectionResearchOnly']
+          assert proj['schema']=='travnr-pilot-original-q2-nested-probability-projection-audit-v1'
+          assert proj['originalContradictionUnion']==r['anyNestedContradiction']==1706
+          assert proj['majorTrainCategoryUnsupported']==r['criticalTrainingUnknownFlights']==233
+          assert not proj['customerReady'] and not proj['commercialPromotionAllowed']
+          assert not proj['modelNewWeightsTrained'] and proj['noOutcomesUsedToFitOrChooseProjection']
+          assert set(proj['families'])=={'logistic_sgd','lightgbm','catboost','xgboost'}
+          assert proj['supportedForCounterfactualReview']==r['scheduledPopulation']-233
+          for family,result in proj['families'].items():
+              assert result['crossedAfter']==0
+              assert result['crossedBefore']==r['nestedCancellationAboveMaterialByOriginalFamily'][family]
+              assert result['calibrationAndModelWeightsUnchanged']
+              for head,record in result['heads'].items():
+                  assert record['original']['rows']==r['heads'][head]['scheduledFlights']-r['heads'][head]['unknownOutcomes']
+                  assert abs(record['original']['brier']-r['sourceModelBrierParity'][head][family]['verifiedOriginalBrier'])<1e-7
+                  assert record['noModelFitAndNoOutcomeBasedProjection']
+                  assert record['allScheduledDailyTenPercentReview']['matchedSupportAndAllScheduledBudget']
+                  assert record['allScheduledDailyTenPercentReview']['potentialDailyReviewSlots']==28608
+                  assert record['allScheduledDailyTenPercentReview']['arms']['projected']['reviewSlotsFilled']<=28608
           print('PILOT_ACTUAL_ORIGINAL_BTS_Q2_SAVED_WEIGHT_CONSENSUS_REPRODUCED',
                 'eligible',r['eligibilityForResearchOnlyShortlist'],
                 'criticalUnknown',r['criticalTrainingUnknownFlights'],

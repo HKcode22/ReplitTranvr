@@ -21,6 +21,7 @@ from scipy.special import expit
 from pilot_static_bundle_inference import (
  FEATURES,HEADS,FAMILIES,read_verified_bundle,calibrated)
 from pilot_unknown_tail_fusion import FUSIONS,fixed_fusions
+from pilot_nested_projection_audit import audit_nested_projection
 
 MONTHS=('2026-04','2026-05','2026-06')
 ROWS_PER_MONTH=95238
@@ -298,6 +299,10 @@ def main():
         parity[head]=comparisons
         outcomes[head]=actual_consensus_budget(dates,identities,observed,
             {m:vectors[head][m] for m in FAMILIES},eligible)
+    # PREDECLARED source-only mathematical nesting projection. No model heads
+    # are changed in the original result and no original artifact is edited.
+    # Run on exactly the same already-viewed official BTS schedule cohort.
+    projection=audit_nested_projection(vectors,cohort,criticalUnknown,contradictions)
     output={'schema':'travnr-pilot-genuine-q2-model-consensus-audit-v1',
         'status':'REAL_ORIGINAL_SOURCE_AND_MODEL_DEVELOPMENT_ONLY',
         'originalReportSha256':args.expect_report_sha,
@@ -313,6 +318,7 @@ def main():
         'anyNestedContradiction':int(contradictions.sum()),
         'eligibilityForResearchOnlyShortlist':int(eligible.sum()),
         'heads':outcomes,
+        'nestedProbabilityProjectionResearchOnly':projection,
         'originalBtsMonthlyScheduleNotIssuedAtT2T6':True,
         'independentFutureOutcomeHoldoutNotOpened':True,
         'asOfAirlineScheduleReceiptsVerified':False,
@@ -327,7 +333,8 @@ def main():
        'scheduled':len(cohort),'criticalUnknown':int(criticalUnknown.sum()),
        'nestedContradictions':int(contradictions.sum()),
        'heads':{h:outcomes[h]['models'] for h in HEADS},
-       'originalModelParity':True}),flush=True)
+       'originalModelParity':True,
+       'projectionCrossingsFixedInDiagnosticOnly':projection['originalContradictionUnion']}),flush=True)
 
 
 if __name__=='__main__':main()

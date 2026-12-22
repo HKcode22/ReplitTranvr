@@ -8,13 +8,14 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 | Date | Reports | Open the day |
 |---|---:|---|
-| 2026-12-22 | 95 | [Browse latest first](2026-12-22/README.md) |
+| 2026-12-22 | 96 | [Browse latest first](2026-12-22/README.md) |
 | 2026-12-21 | 78 | [Browse latest first](2026-12-21/README.md) |
 | 2026-12-20 | 117 | [Browse latest first](2026-12-20/README.md) |
 | 2026-12-19 | 32 | [Browse latest first](2026-12-19/README.md) |
 
 ## Most recent reports
 
+- [2026-12-22T11-57-01-024Z-d10afb50ed61.md](2026-12-22/2026-12-22T11-57-01-024Z-d10afb50ed61.md)
 - [2026-12-22T11-48-00-762Z-cfb1436f8ced.md](2026-12-22/2026-12-22T11-48-00-762Z-cfb1436f8ced.md)
 - [2026-12-22T11-43-22-511Z-5234976f641c.md](2026-12-22/2026-12-22T11-43-22-511Z-5234976f641c.md)
 - [2026-12-22T11-41-30-034Z-bb6984d8fc73.md](2026-12-22/2026-12-22T11-41-30-034Z-bb6984d8fc73.md)
@@ -39,10 +40,10 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 - [2026-12-22T08-14-01-542Z-5edf221f4fca.md](2026-12-22/2026-12-22T08-14-01-542Z-5edf221f4fca.md)
 - [2026-12-22T07-39-33-438Z-04c0d55f5d20.md](2026-12-22/2026-12-22T07-39-33-438Z-04c0d55f5d20.md)
 - [2026-12-22T07-38-29-245Z-7b931c73e82b.md](2026-12-22/2026-12-22T07-38-29-245Z-7b931c73e82b.md)
-- [2026-12-22T07-37-08-836Z-6f7e99742a38.md](2026-12-22/2026-12-22T07-37-08-836Z-6f7e99742a38.md)
 
-## Complete immutable index (322 reports)
+## Complete immutable index (323 reports)
 
+- [2026-12-22/2026-12-22T11-57-01-024Z-d10afb50ed61.md](2026-12-22/2026-12-22T11-57-01-024Z-d10afb50ed61.md)
 - [2026-12-22/2026-12-22T11-48-00-762Z-cfb1436f8ced.md](2026-12-22/2026-12-22T11-48-00-762Z-cfb1436f8ced.md)
 - [2026-12-22/2026-12-22T11-43-22-511Z-5234976f641c.md](2026-12-22/2026-12-22T11-43-22-511Z-5234976f641c.md)
 - [2026-12-22/2026-12-22T11-41-30-034Z-bb6984d8fc73.md](2026-12-22/2026-12-22T11-41-30-034Z-bb6984d8fc73.md)
@@ -368,4 +369,4 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 Old original index preserved byte-for-byte: [HISTORICAL_INDEX_PRE_REORGANIZATION.md](HISTORICAL_INDEX_PRE_REORGANIZATION.md). Older source paths mentioned inside original checkpoint bodies are historical, not permission to remove work.
 
-New checkpoint authoring: npm run checkpoint:write -- --summary "Implementation" --change "scripts/file.mjs — implemented and tested ..." --ci 50484447159. Commit report, dated folder index, overall index, current handoff and actual engineering in one pilot-only commit.
+New checkpoint authoring: npm run checkpoint:write -- --summary "Implementation" --change "scripts/file.mjs — actual tested code and result" --ci 50484447159. Commit report, dated folder index, overall index, current handoff and actual engineering in one pilot-only commit.
