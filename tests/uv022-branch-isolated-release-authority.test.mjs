@@ -12,9 +12,9 @@ test("S086 original-main full integration retains its original registered workfl
 });
 test("S088 protected UV022 actor jobs bind separate exact-SHA code approvals and inherited ORIGINAL signed trust under owner override",{skip:!clean},()=>{
  const bindings=[
-  ["V39_P5_APPROVED_CODE_SHA","UV022_APPROVED_SOURCE_CODE_SHA",3],
-  ["P5_CD_GH_PRE_APPROVED_CODE_SHA","UV022_APPROVED_PRE_CODE_SHA",3],
-  ["P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",11]
+  ["V39_P5_APPROVED_CODE_SHA","UV022_APPROVED_SOURCE_CODE_SHA",4],
+  ["P5_CD_GH_PRE_APPROVED_CODE_SHA","UV022_APPROVED_PRE_CODE_SHA",4],
+  ["P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",12]
  ];
  for(const [runtimeName,secretName,n] of bindings){
   const target=runtimeName+": ${{ secrets."+secretName+" }}";
