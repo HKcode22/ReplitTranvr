@@ -1,0 +1,69 @@
+name: Pilot — original saved model weights, research-only static readback
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/pilot_static_bundle_inference.py'
+      - 'scripts/test_pilot_static_bundle_inference.py'
+      - 'examples/pilot-static-weights-two-synthetic-schedules.json'
+      - '.github/workflows/pilot-static-weight-readback.yml'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  genuine-saved-weights-readback:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Pinned research CPU inference environment
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install xgboost==3.4.1
+      - name: Synthetic source-free tampering and training-category parity
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_static_bundle_inference.py -v
+      - name: Download real completed 21-month weights within source artifact retention
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p original-research
+          gh run download 51031022842 --repo "$GITHUB_REPOSITORY" \
+            --name travnr-pilot-21month-unknown-tail-four-algorithms-two-targets \
+            --dir original-research
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile,ZIP_DEFLATED
+          files=sorted(x for x in Path('original-research').iterdir() if x.is_file())
+          assert len(files)==10
+          with ZipFile('original-research.zip','w',ZIP_DEFLATED) as z:
+              for x in files:z.write(x,x.name)
+          print('ORIGINAL_SOURCE_ARTIFACT_FILES',len(files))
+          PY
+      - name: Hash-verified genuine eight-model saved-weight readback, two synthetic schedules
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_static_bundle_inference.py \
+            original-research.zip \
+            examples/pilot-static-weights-two-synthetic-schedules.json \
+            --expect-report-sha 2072a20e064d18dcc2e4167a40cb8701a85bd342e08fa85153364a316f566988 \
+            > static-research-readback.json
+          python - <<'PY'
+          import json
+          r=json.load(open('static-research-readback.json'))
+          assert r['modelReportSha256']=='2072a20e064d18dcc2e4167a40cb8701a85bd342e08fa85153364a316f566988'
+          assert r['modelWorkflowSourceSha']=='5bac9040c9c267f85be9df4b7b5ad125dfba0d1c'
+          assert r['customerReady'] is False and r['qualifiedT2OrT6Prediction'] is False
+          assert len(r['scoreRows'])==2
+          for row in r['scoreRows']:
+              assert len(row['cancellation'])==8 and len(row['material_60'])==8
+              assert not row['unseenTrainCategories']
+              assert not row['nestedHeadDisagreements']
+              for head in ('cancellation','material_60'):
+                  assert all(0<=p<=1 for p in row[head].values())
+          print('PILOT_GENUINE_EIGHT_SAVED_MODELS_FOUR_FUSIONS_TWO_TARGETS_PASS')
+          PY

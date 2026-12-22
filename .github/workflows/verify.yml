@@ -76,7 +76,7 @@ jobs:
           python3 -m py_compile scripts/download_bts.py scripts/compare_family_catboost.py
           # Source-free exact-head syntax gate for both new actual research
           # studies; no original BTS downloads, GPUs or model promotion.
-          python3 -m py_compile scripts/modern_tabular_benchmark.py scripts/test_modern_tabular_benchmark.py scripts/pilot_unknown_tail_fallback.py scripts/test_pilot_unknown_tail_fallback.py scripts/review_budget.py scripts/test_review_budget_all_scheduled.py scripts/pilot_unknown_tail_fusion.py scripts/test_pilot_unknown_tail_fusion.py
+          python3 -m py_compile scripts/modern_tabular_benchmark.py scripts/test_modern_tabular_benchmark.py scripts/pilot_unknown_tail_fallback.py scripts/test_pilot_unknown_tail_fallback.py scripts/review_budget.py scripts/test_review_budget_all_scheduled.py scripts/pilot_unknown_tail_fusion.py scripts/test_pilot_unknown_tail_fusion.py scripts/pilot_static_bundle_inference.py scripts/test_pilot_static_bundle_inference.py
           # Catch syntax errors in every new research workflow BEFORE the expensive
           # real BTS downloader and CatBoost jobs begin.
           python3 -m py_compile scripts/compare_seasonal_catboost.py scripts/compare_seasonal_transfer.py scripts/diagnose_catboost_calibration.py scripts/evaluate_catboost_transfer.py scripts/score_catboost_bundle.py scripts/test_seasonal_catboost.py scripts/test_seasonal_transfer.py scripts/test_diagnose_catboost_calibration.py scripts/audit_seasonal_coherence.py scripts/test_seasonal_coherence.py scripts/score_seasonal_research.py scripts/test_score_seasonal_research.py
