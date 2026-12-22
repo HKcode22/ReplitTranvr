@@ -1,5 +1,11 @@
 # Pilot team engineering status — source-backed joint work
 
+## Current December 21 Pacific / December 22 UTC verified source preservation and handoff
+
+All seven Mahid and Almurtada pilot PRs #1096–#1102 (with no PR #1103 assumed) have been checked against their exact **merged** Git tree, original SHA and actual current top-level file locations. Two original teammate Markdown checkpoints were present on source PR heads but **not included in merge trees**, and are now restored byte-for-byte from the original PR-head blobs (no original study rewritten). The [350-PR-path/344-file read-only roster](../governance/PILOT_TEAM_PR_PRESERVATION.json) and [auditor](../scripts/audit-pilot-team-pr-preservation.mjs) enforce continuing preservation. All frozen original v1/v2/v3 model bundles, FAA Parquet and old combined research source are not interchangeable even when filenames repeat; later modified live advisor, booking and rules code is intentionally labeled **revised**, not false unchanged. Audit CI pending in the new commit. [Current reorganized repository map](REPOSITORY_MAP.md) is authoritative; the old `PILOT/` shortcut directory is intentionally removed.
+
+Owner's actual Replit Shell now confirms the remote source at `ff096b5f73be62ea1fa8f80b2d9bcd8d81395f3c`, **464/464** test PASS, with all original divergent local-only commits preserved in a named backup branch and separate local config copies. The restoration checkpoint-only commit was created after that synced SHA; future GitHub pushes do not automatically refresh the local Replit files. **No need to rerun the old failed sync**; a later local `git status` must be checked before any new safe source update.
+
 **Live evidence snapshot: December 21, 2026. Owner view.** GitHub branch `pilot` is our shared integration target; incoming teammates work in separate branches/PRs to avoid overwriting each other's work. This page does NOT guess contributors behind GitHub handles, and it isn't a copy of any private partner meeting documents.
 
 | Area | Verified source/branch evidence | Next meaningful comparison |

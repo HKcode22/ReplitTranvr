@@ -1,0 +1,2874 @@
+{
+  "schema": "travnr-pilot-team-pr-preservation-v1",
+  "baseline": "ff096b5f73be62ea1fa8f80b2d9bcd8d81395f3c",
+  "policy": "Original PR files are archived in their Git commit history. Current paths must remain present (or be recorded in the research relocation manifest). Original merged model weights, FAA Parquet, historical result metrics and restored immutable teammate checkpoints must match exact original Git SHA; other source code can be improved without pretending it is unchanged. This is not evidence of live customer release. Byte-pinned files are frozen only when their present snapshot matches their original PR SHA. Later amended code and repaired Markdown are counted as modified, never as original-byte identical.",
+  "prs": [
+    {
+      "id": 1101,
+      "author": "raya-media",
+      "merge": "9585a53febd7fb4eef947634904df33d4bee49c4",
+      "sourceBranchHead": "4fa75087e3fc5237a0d55e8041fbf9b1a3fff7e0",
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
+          "to": "checkpoints/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
+          "sha": "bdea937c5e3af8a7ae11b6573b22af339797f69b",
+          "mode": "100644",
+          "source": "original-pr-head",
+          "freeze": true
+        },
+        {
+          "from": "docs/BOOKING_MAILBOX.md",
+          "to": "docs/BOOKING_MAILBOX.md",
+          "sha": "aaac44b00b7679ae6cc55304ba0e3490359c6d0d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/01-viewtrip-itinerary.synthetic.eml",
+          "to": "examples/mailbox/01-viewtrip-itinerary.synthetic.eml",
+          "sha": "27628ab3595ca1dafc6433ddfcefb14f60804a85",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/02-viewtrip-changed.synthetic.eml",
+          "to": "examples/mailbox/02-viewtrip-changed.synthetic.eml",
+          "sha": "536df3d1bf3fb156fcac01959dc02693db765f04",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/03-viewtrip-cancelled.synthetic.eml",
+          "to": "examples/mailbox/03-viewtrip-cancelled.synthetic.eml",
+          "sha": "51f70f10482700da4136edecb062dfedea9ccbd7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/04-smartpoint-terminal.synthetic.eml",
+          "to": "examples/mailbox/04-smartpoint-terminal.synthetic.eml",
+          "sha": "e1a5e8edd08f09cdd5e549451e50f4593f6e5970",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/05-eticket-receipt.synthetic.eml",
+          "to": "examples/mailbox/05-eticket-receipt.synthetic.eml",
+          "sha": "ceac8ac0aab7c2addc4be489dcfe533a50bef9fd",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/06-viewtrip-link-only.synthetic.eml",
+          "to": "examples/mailbox/06-viewtrip-link-only.synthetic.eml",
+          "sha": "cc7898e1b42ba63c8cfe4152bcf2a3e0f5d8e2a9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/07-forwarded-as-attachment.synthetic.eml",
+          "to": "examples/mailbox/07-forwarded-as-attachment.synthetic.eml",
+          "sha": "6dea9f7d6ad88b29df6450d6011dbca2fac22d49",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/08-unrelated-contact.synthetic.eml",
+          "to": "examples/mailbox/08-unrelated-contact.synthetic.eml",
+          "sha": "346d0aaff79f2f974d2fec7fb462416a4b9a479c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/09-noreply-viewtrip-name-match.synthetic.eml",
+          "to": "examples/mailbox/09-noreply-viewtrip-name-match.synthetic.eml",
+          "sha": "11d9f6d155f65bec4df4c96fae6358a156043fce",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/10-viewtrip-classic-layout.synthetic.eml",
+          "to": "examples/mailbox/10-viewtrip-classic-layout.synthetic.eml",
+          "sha": "d27d4a6a72487fa688608ac366ebcf4403dfc2bc",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/mailbox/11-table-rows.synthetic.eml",
+          "to": "examples/mailbox/11-table-rows.synthetic.eml",
+          "sha": "6d68509a6795846c2215a3ed9199a52f888b4354",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "scripts/read-booking-mailbox.mjs",
+          "to": "scripts/read-booking-mailbox.mjs",
+          "sha": "600a3b9b69a4ea25b80d393015f579eaaa099da5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/mailbox/imap.mjs",
+          "to": "server/booking/mailbox/imap.mjs",
+          "sha": "3c96d20095bb11a97cfb1e1359cf83ab65564520",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/mailbox/intake.mjs",
+          "to": "server/booking/mailbox/intake.mjs",
+          "sha": "68440d907e30480c6fc3e371206829276ff4833b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/mailbox/itinerary.mjs",
+          "to": "server/booking/mailbox/itinerary.mjs",
+          "sha": "abf8b865d9599546b11efd8836b3098109df5d86",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/mailbox/mime.mjs",
+          "to": "server/booking/mailbox/mime.mjs",
+          "sha": "05a3db41db7e146c4680140e4d91e35007da143b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "tests/booking-mailbox.test.mjs",
+          "to": "tests/booking-mailbox.test.mjs",
+          "sha": "a94706a31eb2570bb87a2e8c024199ec5b590303",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    },
+    {
+      "id": 1100,
+      "author": "mahidbma",
+      "merge": "e53873da106c564a67375726c84b755a1262ce6f",
+      "sourceBranchHead": "e63e73440eb921e52ea28cb9d36bd601f3d99ba4",
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
+          "to": "checkpoints/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
+          "sha": "493de2a312acfa68274c1b53d64f5392f2df2e8f",
+          "mode": "100644",
+          "source": "original-pr-head",
+          "freeze": true
+        },
+        {
+          "from": "docs/REBOOKING_RULES_REVIEW_2026-12-21.md",
+          "to": "docs/REBOOKING_RULES_REVIEW_2026-12-21.md",
+          "sha": "555adbe43eecf075e4c3144f001cd719a27f6257",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules-engine.mjs",
+          "to": "server/booking/rules-engine.mjs",
+          "sha": "eb45309330348d7b5d5b1d885648513e9b02041a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    },
+    {
+      "id": 1102,
+      "author": "mahidbma",
+      "merge": "41c14ded7da1fde8b2d9c6dc1d8a5cec94cc9aaa",
+      "sourceBranchHead": null,
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-21T03-00-27-250Z-52f16043aed6.md",
+          "to": "checkpoints/2026-12-21T03-00-27-250Z-52f16043aed6.md",
+          "sha": "e325ed889c700ae8ca583342895f74af02ed3283",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
+          "to": "checkpoints/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
+          "sha": "d6b6398f7b411e0501242435cbd3c70197203b38",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
+          "to": "checkpoints/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
+          "sha": "8c502d2226cc41678b849506c61b2ae0cbb59938",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-21T05-51-38-061Z-73880a634344.md",
+          "to": "checkpoints/2026-12-21T05-51-38-061Z-73880a634344.md",
+          "sha": "92e4035c060a1ffbddc1088bcc6e0d75486bb2cc",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h24_cancel_c24v2.meta.json.gz",
+          "to": "models/combined/v3/h24_cancel_c24v2.meta.json.gz",
+          "sha": "7b53093a19bfb45f02290966b0d0ceec47110917",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h24_cancel_c24v2.model.json.gz",
+          "to": "models/combined/v3/h24_cancel_c24v2.model.json.gz",
+          "sha": "a1f1fb606e9af3679df6ab090a11ac1d9e274fe8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h24_dot_c24v2.meta.json.gz",
+          "to": "models/combined/v3/h24_dot_c24v2.meta.json.gz",
+          "sha": "987d3bae6a5ec003b309e47d21f6c6ef6a858e49",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h24_dot_c24v2.model.json.gz",
+          "to": "models/combined/v3/h24_dot_c24v2.model.json.gz",
+          "sha": "46a49b77300f88e9f10dc81d11e64a6d59a691b1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h24_material_c24v2.meta.json.gz",
+          "to": "models/combined/v3/h24_material_c24v2.meta.json.gz",
+          "sha": "087efdc80e3b53d4504f39775fa339e09c1cda3d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h24_material_c24v2.model.json.gz",
+          "to": "models/combined/v3/h24_material_c24v2.model.json.gz",
+          "sha": "7966729a646cade6b1cb796f2599f4aa586e19a9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h2_cancel_c2v3.meta.json.gz",
+          "to": "models/combined/v3/h2_cancel_c2v3.meta.json.gz",
+          "sha": "fa9cffd1df9e0a11b8562837bdd23364fc50d673",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h2_cancel_c2v3.model.json.gz",
+          "to": "models/combined/v3/h2_cancel_c2v3.model.json.gz",
+          "sha": "c408e4171cc908c98efbc4c79babebf243f2d56e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h2_dot_c2v3.meta.json.gz",
+          "to": "models/combined/v3/h2_dot_c2v3.meta.json.gz",
+          "sha": "720261d7e7bb4f8ad014268c2ab395d823710219",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h2_dot_c2v3.model.json.gz",
+          "to": "models/combined/v3/h2_dot_c2v3.model.json.gz",
+          "sha": "00ce6a99a3b2a88cee2e3a618ac826a897ecec77",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h2_material_c2v3.meta.json.gz",
+          "to": "models/combined/v3/h2_material_c2v3.meta.json.gz",
+          "sha": "e9eac1732c61fc8506ff2f49b98a6da84def7029",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h2_material_c2v3.model.json.gz",
+          "to": "models/combined/v3/h2_material_c2v3.model.json.gz",
+          "sha": "6f3e8bd1e917516de9b683dd844b4e934f8c0c09",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h6_cancel_c6v3.meta.json.gz",
+          "to": "models/combined/v3/h6_cancel_c6v3.meta.json.gz",
+          "sha": "7d9cd088f4bdfedf13e5f4a07e31547afd27c5e5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h6_cancel_c6v3.model.json.gz",
+          "to": "models/combined/v3/h6_cancel_c6v3.model.json.gz",
+          "sha": "672c709e4edee9ddc8da1a9013cbbb19420ee1e3",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h6_dot_c6v3.meta.json.gz",
+          "to": "models/combined/v3/h6_dot_c6v3.meta.json.gz",
+          "sha": "40b79ac9d169250993cfd3aabd4e3ccc3ea14d35",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h6_dot_c6v3.model.json.gz",
+          "to": "models/combined/v3/h6_dot_c6v3.model.json.gz",
+          "sha": "0026cb7aa8c2e59ad9de1f26621c636c29a83de6",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h6_material_c6v3.meta.json.gz",
+          "to": "models/combined/v3/h6_material_c6v3.meta.json.gz",
+          "sha": "ece44db787b5cbb1b6e3f3dfaf3564a07373607a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/h6_material_c6v3.model.json.gz",
+          "to": "models/combined/v3/h6_material_c6v3.model.json.gz",
+          "sha": "7141a3e8fdd1efe27e3b2415e3f8e34c9f285427",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/manifest.json",
+          "to": "models/combined/v3/manifest.json",
+          "sha": "bc04b866760de8fd17410814cc9c93d1c8c5998d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/parity.json.gz",
+          "to": "models/combined/v3/parity.json.gz",
+          "sha": "cd6961a69af0d691a94c846acfe36f1fc923324c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v3/support.json.gz",
+          "to": "models/combined/v3/support.json.gz",
+          "sha": "5b9f61c22716d0eeaea57db5416344012dc5cc26",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/FINAL_CANDIDATE_R3.md",
+          "to": "research/round2-final-candidate-r3.md",
+          "sha": "32f33227735855a7aba174b50f1d5155debf4c57",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/round2/TRY_LOG.md",
+          "to": "research/round2-try-log.md",
+          "sha": "222534e60d3fc8caf1519b480e57c0503e7f9f91",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/V3_INPUTS.md",
+          "to": "research/round2-v3-inputs.md",
+          "sha": "8ff7696fc4d6d2f99a0a91d108bb7b1976ec2dc7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/round2/results/ABLATIONS.md",
+          "to": "reports/combined-round2/ABLATIONS.md",
+          "sha": "bc3833f7fdb6f8b3666de743d49592e880ee9880",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/TRY_LOG.tsv",
+          "to": "reports/combined-round2/TRY_LOG.tsv",
+          "sha": "55623a090adc89260f801f670dcabb1c013c736b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/README.md",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/README.md",
+          "sha": "1a93bcb9c294bc858c3995b9203f4e4e437657c8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/frozen_hashes_v2m2_2h_jun.txt",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/frozen_hashes_v2m2_2h_jun.txt",
+          "sha": "2efed7c3d9ffbd345425356ffc8d40ce55fddc8c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/frozen_hashes_v2m2_6h_jun.txt",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/frozen_hashes_v2m2_6h_jun.txt",
+          "sha": "58ba03f7e8e6aa17e94ca4ae90982dd9c5c0cd77",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/frozen_hashes_v3_2h_apr.txt",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/frozen_hashes_v3_2h_apr.txt",
+          "sha": "46999258e986081b4d949fc4d7f856e3e048c60b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/frozen_hashes_v3_6h_apr.txt",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/frozen_hashes_v3_6h_apr.txt",
+          "sha": "4f7d51b63e4f2251c7e0a1aaad6cab9401a7c1b0",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/frozen_hashes_v3m2_2h_jun.txt",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/frozen_hashes_v3m2_2h_jun.txt",
+          "sha": "f6d565b5f480cd2a58e6f03e83511a8c94e40c11",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/frozen_hashes_v3m2_6h_jun.txt",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/frozen_hashes_v3m2_6h_jun.txt",
+          "sha": "2c82ef924ba809c99bc672051ee1c96ae69ae8c1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_apr.json",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/grade_apr.json",
+          "sha": "9f6082e7c9364e9ef408c84009eb1e3c76cb6a48",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_jun_2m.json",
+          "to": "reports/combined-round2/sealed-v3-apr-jun-2026/grade_jun_2m.json",
+          "sha": "8b1844f7afe2279943be8b19cf9317eaa205f255",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/build_inbound.py",
+          "to": "scripts/combined-round2/build_inbound.py",
+          "sha": "63eefa17a80832f8a3cf6c648f29dfd34835fdf7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/build_now.py",
+          "to": "scripts/combined-round2/build_now.py",
+          "sha": "0bfc98891b228f0e0bf26fdac6b2365b598c80c5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/grade_r3.py",
+          "to": "scripts/combined-round2/grade_r3.py",
+          "sha": "d08649b026b9188ea8a03d8f7340eb14c09b0cc1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/grade_r3_jun2m.py",
+          "to": "scripts/combined-round2/grade_r3_jun2m.py",
+          "sha": "b18f147aced79590167916d609b49604d65b6a16",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/log_orphan.py",
+          "to": "scripts/combined-round2/log_orphan.py",
+          "sha": "86cca69cb413cbe88117cd1cac55bff1bee530bd",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/package_v3.sh",
+          "to": "scripts/combined-round2/package_v3.sh",
+          "sha": "4599f10e5bcddc56a28805f350d2b9f5b7afa24d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_jun2m.sh",
+          "to": "scripts/combined-round2/queue_jun2m.sh",
+          "sha": "e15e039caa8e768c2d090b04f11a63a39fbe7e05",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_lean.sh",
+          "to": "scripts/combined-round2/queue_lean.sh",
+          "sha": "c632545b4dd3a38e0223dec2185b35d04f1a1951",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_prod_v3.sh",
+          "to": "scripts/combined-round2/queue_prod_v3.sh",
+          "sha": "ac245ff0c99f1500c3a97f9f0933c6bd68700786",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_v3.sh",
+          "to": "scripts/combined-round2/queue_v3.sh",
+          "sha": "1359700a8c31a8c12340a9b123391a34a7cd5189",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/train_combined.py",
+          "to": "scripts/combined-round2/train_combined.py",
+          "sha": "5a881e6d007aad27f8f40fdbb0d0218692417ec1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "tests/combined-disruption-model-v3.test.mjs",
+          "to": "tests/combined-disruption-model-v3.test.mjs",
+          "sha": "df1643cbcfb0052cf4dd887d7a556f0af636a626",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    },
+    {
+      "id": 1099,
+      "author": "mahidbma",
+      "merge": "dfbfeb181133eee5b23846a289197d18651611c3",
+      "sourceBranchHead": null,
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
+          "to": "checkpoints/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
+          "sha": "383f87c1975aa1ca295540ce0aea021dd7c2723c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "docs/LIVE_FEED_AND_ADVISOR_ALERTS.md",
+          "to": "docs/LIVE_FEED_AND_ADVISOR_ALERTS.md",
+          "sha": "d687445aac5d0706be3c9fd7bfb79a6d28b41a2c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/live-watchlist-synthetic.json",
+          "to": "examples/live-watchlist-synthetic.json",
+          "sha": "0dfe11689ad3b040daba1fa1fceca475aec794c4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "scripts/live-feed.mjs",
+          "to": "scripts/live-feed.mjs",
+          "sha": "ed05352c0ec2aebdc39b37cd7ed1c33006af132a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/advisor-server.mjs",
+          "to": "server/advisor-server.mjs",
+          "sha": "0839ea42e64476a0f625d6a2d9d93a8334617ba4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/advisor.css",
+          "to": "server/live/advisor.css",
+          "sha": "e7a660cd7daddd721d1b44b005707fbd644d321e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/advisor.html",
+          "to": "server/live/advisor.html",
+          "sha": "e4b66cd8dc69c2876a4768e7e971bc6df26a982c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/advisor.js",
+          "to": "server/live/advisor.js",
+          "sha": "15c92baf1dc5d2bce03067b293cd9ba042961dd4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/aerodatabox.mjs",
+          "to": "server/live/aerodatabox.mjs",
+          "sha": "afe15c246ccf42a564d41365e07043fd16e4a3cd",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/alerts.mjs",
+          "to": "server/live/alerts.mjs",
+          "sha": "eb276e584c5d940671066e4f5d338c654852e4be",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/faa.mjs",
+          "to": "server/live/faa.mjs",
+          "sha": "607bd0035b222adbd0c87b6dc4271c318d1b225c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/fake-sources.mjs",
+          "to": "server/live/fake-sources.mjs",
+          "sha": "3ce5e7641f7712a538999c37889370ee09047865",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/feed.mjs",
+          "to": "server/live/feed.mjs",
+          "sha": "80cf851e5603347fedf71eac7240eca394c4327e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/grading.mjs",
+          "to": "server/live/grading.mjs",
+          "sha": "e068b8ee9cee8e09b239375dd91a6cc6650c873e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/inputs.mjs",
+          "to": "server/live/inputs.mjs",
+          "sha": "d16b6df072c0728b52187ba337d62046a5264e54",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/normalize.mjs",
+          "to": "server/live/normalize.mjs",
+          "sha": "1cfd62a5335750633414363bf39b57b43a392cbc",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/nws.mjs",
+          "to": "server/live/nws.mjs",
+          "sha": "3badb35368077f1aa9e74f1b1c542b980774b325",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/scoring.mjs",
+          "to": "server/live/scoring.mjs",
+          "sha": "04d1909636bee46df8359dd132831b85077a9f57",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/store.mjs",
+          "to": "server/live/store.mjs",
+          "sha": "6141f6a08754c2576fac64b75a91135a4f4eaf48",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/util.mjs",
+          "to": "server/live/util.mjs",
+          "sha": "f49ff9d9b9f1d2311deb223bdfc67d12a575e666",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/live/weather.mjs",
+          "to": "server/live/weather.mjs",
+          "sha": "59aa7185717fffbe29a20c3052b094e61512a287",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "tests/live-feed.test.mjs",
+          "to": "tests/live-feed.test.mjs",
+          "sha": "b5bef9addb311424423a27c033f5e2c8115f202f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    },
+    {
+      "id": 1098,
+      "author": "mahidbma",
+      "merge": "8741825721ac39e3f13bc93e79df1984bc178af8",
+      "sourceBranchHead": null,
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
+          "to": "checkpoints/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
+          "sha": "f93658c3ecf4bb70b266c000cb65d6003a6b2ef4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
+          "to": "checkpoints/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
+          "sha": "14596e4fb264fa739cd4cbdc396649e538c1d5cf",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
+          "to": "checkpoints/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
+          "sha": "6306cd55a621ef89f29357b3be00510292c5acd1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
+          "to": "checkpoints/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
+          "sha": "e154328fcaef46cfccb4d890f3e4b6fea3b4b15b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
+          "to": "checkpoints/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
+          "sha": "3e17a338ebc64276b7b66646b84ae876df13322c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h24_cancel_c24v2.meta.json.gz",
+          "to": "models/combined/v2/h24_cancel_c24v2.meta.json.gz",
+          "sha": "7b53093a19bfb45f02290966b0d0ceec47110917",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h24_cancel_c24v2.model.json.gz",
+          "to": "models/combined/v2/h24_cancel_c24v2.model.json.gz",
+          "sha": "a1f1fb606e9af3679df6ab090a11ac1d9e274fe8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h24_dot_c24v2.meta.json.gz",
+          "to": "models/combined/v2/h24_dot_c24v2.meta.json.gz",
+          "sha": "987d3bae6a5ec003b309e47d21f6c6ef6a858e49",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h24_dot_c24v2.model.json.gz",
+          "to": "models/combined/v2/h24_dot_c24v2.model.json.gz",
+          "sha": "46a49b77300f88e9f10dc81d11e64a6d59a691b1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h24_material_c24v2.meta.json.gz",
+          "to": "models/combined/v2/h24_material_c24v2.meta.json.gz",
+          "sha": "087efdc80e3b53d4504f39775fa339e09c1cda3d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h24_material_c24v2.model.json.gz",
+          "to": "models/combined/v2/h24_material_c24v2.model.json.gz",
+          "sha": "7966729a646cade6b1cb796f2599f4aa586e19a9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h2_cancel_c2v2.meta.json.gz",
+          "to": "models/combined/v2/h2_cancel_c2v2.meta.json.gz",
+          "sha": "992786915d50087115b95c50ee88f296c4dcfbd8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h2_cancel_c2v2.model.json.gz",
+          "to": "models/combined/v2/h2_cancel_c2v2.model.json.gz",
+          "sha": "07706aaf74e9f2c68ab47bc8cb973f82fdd93366",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h2_dot_c2v2.meta.json.gz",
+          "to": "models/combined/v2/h2_dot_c2v2.meta.json.gz",
+          "sha": "65aa76f436c92c576923a21ae703295679929449",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h2_dot_c2v2.model.json.gz",
+          "to": "models/combined/v2/h2_dot_c2v2.model.json.gz",
+          "sha": "36687fc3c2ec215a24b143bfff07c96b2df624f8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h2_material_c2v2.meta.json.gz",
+          "to": "models/combined/v2/h2_material_c2v2.meta.json.gz",
+          "sha": "963295b67a2755f7702e17aa8ac857de882c3815",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h2_material_c2v2.model.json.gz",
+          "to": "models/combined/v2/h2_material_c2v2.model.json.gz",
+          "sha": "0f1e1ad41caa4515748d712ba7bdd0b713750731",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h6_cancel_c6v2.meta.json.gz",
+          "to": "models/combined/v2/h6_cancel_c6v2.meta.json.gz",
+          "sha": "8fec6079c2c3adbd9ab36fb9d7f489fd75bb1720",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h6_cancel_c6v2.model.json.gz",
+          "to": "models/combined/v2/h6_cancel_c6v2.model.json.gz",
+          "sha": "f1f7044ca73552431e4c61301f35796d03bcecfa",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h6_dot_c6v2.meta.json.gz",
+          "to": "models/combined/v2/h6_dot_c6v2.meta.json.gz",
+          "sha": "44ac76158bdbc956b515aca7d55c3d0a7b9ec31c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h6_dot_c6v2.model.json.gz",
+          "to": "models/combined/v2/h6_dot_c6v2.model.json.gz",
+          "sha": "90a7422acf90639f85a30c624d2fc9a5bd7380d4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h6_material_c6v2.meta.json.gz",
+          "to": "models/combined/v2/h6_material_c6v2.meta.json.gz",
+          "sha": "e76cd9946ba3873e3445faa42d1e51be5152f0b5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/h6_material_c6v2.model.json.gz",
+          "to": "models/combined/v2/h6_material_c6v2.model.json.gz",
+          "sha": "5acfa5de8cab3fb1f0321192ce35177919cb4b14",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/manifest.json",
+          "to": "models/combined/v2/manifest.json",
+          "sha": "7004ae6ee9ebe80add1c469d7004c5c3d1faf626",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/parity.json.gz",
+          "to": "models/combined/v2/parity.json.gz",
+          "sha": "41ad7e05e24c37e1065b766fe1cf8579b800c888",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v2/support.json.gz",
+          "to": "models/combined/v2/support.json.gz",
+          "sha": "5b9f61c22716d0eeaea57db5416344012dc5cc26",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/CAUSES.md",
+          "to": "research/round2-causes.md",
+          "sha": "cbc1da0d3febdd47bb82a62dc2b315a7bbb95cec",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/FINAL_CANDIDATE_R2.md",
+          "to": "research/round2-final-candidate-r2.md",
+          "sha": "9ecd9ee1c67ad65d60c7bdb1d5a8512abdcad8ec",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/LIVE_TEST_PLAN.md",
+          "to": "research/round2-live-test-plan.md",
+          "sha": "bccbe348b99141af4fc9f053b00487648423d832",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/README.md",
+          "to": "research/round2-overview.md",
+          "sha": "0db4eb2bd4a74b73a10dfd2e579e39ccc4a60beb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/round2/RESEARCH.md",
+          "to": "research/round2-research.md",
+          "sha": "c79e2c514f5fba1bbb0ce99a4fc07cc532dd892b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/TRY_LOG.md",
+          "to": "research/round2-try-log.md",
+          "sha": "10f36e114a071adb1cf91bfbe62a83b2c3d4adeb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/round2/V2_INPUTS.md",
+          "to": "research/round2-v2-inputs.md",
+          "sha": "327636a2c6f73a9ea4a1c91c4a72662932313748",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/round2/data/faa_events.parquet",
+          "to": "data/faa_events.parquet",
+          "sha": "58af2761e94322f2451fea270a840d766cb24926",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/data/faa_plans.parquet",
+          "to": "data/faa_plans.parquet",
+          "sha": "6361be1793da93e2391e7acbb7c07d509094e36c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/MISS_PATTERNS_SEP2026.md",
+          "to": "reports/combined-round2/MISS_PATTERNS_SEP2026.md",
+          "sha": "476f889671a2e351d9b62d232e9512f95415981a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/TRY_LOG.tsv",
+          "to": "reports/combined-round2/TRY_LOG.tsv",
+          "sha": "faa91fafd0a9078ed3feb713faafac8bd66e7beb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/round2/results/miss_sep2026_2h.json",
+          "to": "reports/combined-round2/miss_sep2026_2h.json",
+          "sha": "c46f0cf0b65ba8a557a10695cad81cae4d6197bb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-apr-jun-2026/README.md",
+          "to": "reports/combined-round2/sealed-apr-jun-2026/README.md",
+          "sha": "c346068d0f55ad8550d78a7a5858271bed21a99b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-apr-jun-2026/frozen_hashes.txt",
+          "to": "reports/combined-round2/sealed-apr-jun-2026/frozen_hashes.txt",
+          "sha": "206098cda6c89dc7bf4718d551c81c371a374b57",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-apr-jun-2026/frozen_hashes_by_run.txt",
+          "to": "reports/combined-round2/sealed-apr-jun-2026/frozen_hashes_by_run.txt",
+          "sha": "9ffe8f1b7f83c9915e52a94a2a46fddf503a1dad",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/round2/results/sealed-apr-jun-2026/grade.json",
+          "to": "reports/combined-round2/sealed-apr-jun-2026/grade.json",
+          "sha": "2dd24a396f5536260d83d57b1880a4aa62714d5f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/build_extra_hist.py",
+          "to": "scripts/combined-round2/build_extra_hist.py",
+          "sha": "21b3ae16679651d65c560f98b0ab96c411289bfa",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/build_extra_live.py",
+          "to": "scripts/combined-round2/build_extra_live.py",
+          "sha": "520c3c92b5c78ce998ca23bf1d6009e5859de077",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/compact_lgbm.py",
+          "to": "scripts/combined-round2/compact_lgbm.py",
+          "sha": "ef22d60073007823ae7316ad20faa7b3e3c14c8d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/eval_notail.py",
+          "to": "scripts/combined-round2/eval_notail.py",
+          "sha": "7725203948687cefeb3b47a2f5fb3593f2072b7e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/faa_adv_parse.py",
+          "to": "scripts/combined-round2/faa_adv_parse.py",
+          "sha": "b5bf2ce0f1821d26f2c5811785ea9249c44498e1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/faa_adv_scrape.py",
+          "to": "scripts/combined-round2/faa_adv_scrape.py",
+          "sha": "a486d8c0c7d9f115042a0feebeb16cc14f0f08e4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/grade_r2.py",
+          "to": "scripts/combined-round2/grade_r2.py",
+          "sha": "03469ce6119b811bd2e96886a995318ef2df052e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/make_parity2.py",
+          "to": "scripts/combined-round2/make_parity2.py",
+          "sha": "4751c6136bafb0fc45fb4ed30b13a75923dcf726",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/miss_analysis.py",
+          "to": "scripts/combined-round2/miss_analysis.py",
+          "sha": "4fa4d3779622201fb5f2cfc190a0fc8dc3d4d4eb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/nws_fetch.py",
+          "to": "scripts/combined-round2/nws_fetch.py",
+          "sha": "397b60f284db7ccb30d1fec408812489d1fb9b23",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/package_v2.sh",
+          "to": "scripts/combined-round2/package_v2.sh",
+          "sha": "f8e9f737ef5fd907a1d639f45b31a25112472ee0",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_holdout.sh",
+          "to": "scripts/combined-round2/queue_holdout.sh",
+          "sha": "d44cb2b15418189d56c065ce1244d238ef4827f7",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_master.sh",
+          "to": "scripts/combined-round2/queue_master.sh",
+          "sha": "c94d08b3e8fb8fd6d1f6b24cba2958472bc02d3a",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_next.sh",
+          "to": "scripts/combined-round2/queue_next.sh",
+          "sha": "78fa817fd955fe4fccd7dd6d552e6568c1263682",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_plan.sh",
+          "to": "scripts/combined-round2/queue_plan.sh",
+          "sha": "18c1ab432c8f006ed31992e22174ed05c6a234c1",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_plan2.sh",
+          "to": "scripts/combined-round2/queue_plan2.sh",
+          "sha": "4f1e31ba049ee3ceff11908c1abeae972e4dcb10",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_prod_v2.sh",
+          "to": "scripts/combined-round2/queue_prod_v2.sh",
+          "sha": "7058498f729d95e25b60afc2cbfd822de8a1f633",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_tries0.sh",
+          "to": "scripts/combined-round2/queue_tries0.sh",
+          "sha": "6345e0e1f773edbe80e7b6e2d7bfd938beffefc6",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_tries1.sh",
+          "to": "scripts/combined-round2/queue_tries1.sh",
+          "sha": "5181b7fa4fcb6e019c18d6d0097512760c964778",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/queue_tries2.sh",
+          "to": "scripts/combined-round2/queue_tries2.sh",
+          "sha": "47adc78861d93e0fb3874a14a8ee1ee72517632b",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/raw_cache.py",
+          "to": "scripts/combined-round2/raw_cache.py",
+          "sha": "a94e4c928997320f6ffc03b74d5a51887ca824d9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/train_combined.py",
+          "to": "scripts/combined-round2/train_combined.py",
+          "sha": "b217a0da1f61cad7efe09b90a1615a855328b719",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/trylib.sh",
+          "to": "scripts/combined-round2/trylib.sh",
+          "sha": "58ad7c670c1667eb205e37605a8777768d182af7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/round2/trylog_md.py",
+          "to": "scripts/combined-round2/trylog_md.py",
+          "sha": "51989e3c5b4816f9969e8c8f40b813d3f1e4693a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "server/ml/combined/features.mjs",
+          "to": "server/ml/combined/features.mjs",
+          "sha": "d26a8ad5152f9031238efa079477fad220c99d0f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/ml/combined/lightgbm-text.mjs",
+          "to": "server/ml/combined/lightgbm-text.mjs",
+          "sha": "8f37d5e1bba668051dfc0c11640a867cef9d7821",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "tests/combined-disruption-model-v2.test.mjs",
+          "to": "tests/combined-disruption-model-v2.test.mjs",
+          "sha": "ccb228df49058f7fc8b37b548c12d39aad9e9241",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    },
+    {
+      "id": 1097,
+      "author": "mahidbma",
+      "merge": "807c0d02cdca42557ec05268061e255bf1153a57",
+      "sourceBranchHead": null,
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
+          "to": "checkpoints/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
+          "sha": "a6ed26e13d41afcc3ec93507160dcc5cbca6a81d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
+          "to": "checkpoints/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
+          "sha": "a9eb23bebdd84fd2e2e585135dec1b3a915f5e2c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T09-18-28-760Z-d0a803739d34.md",
+          "to": "checkpoints/2026-12-20T09-18-28-760Z-d0a803739d34.md",
+          "sha": "f70fc83d383121e060bef902fc7533dabe554f55",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T10-20-26-736Z-276f6064861f.md",
+          "to": "checkpoints/2026-12-20T10-20-26-736Z-276f6064861f.md",
+          "sha": "b694646587b527608f4b077f1fde30d2f83fc624",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
+          "to": "checkpoints/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
+          "sha": "2added12f1da8ad198130dd753d1101950d7c538",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T14-27-05-447Z-785577eabc97.md",
+          "to": "checkpoints/2026-12-20T14-27-05-447Z-785577eabc97.md",
+          "sha": "d59e8151c16ee776f295294ddd1e7de1d777ea9e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "checkpoints/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
+          "to": "checkpoints/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
+          "sha": "0b6aa90593b854baa653458b1fa077ed34a5f41d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_cancel_c24_hol.meta.json.gz",
+          "to": "models/combined/v1/h24_cancel_c24_hol.meta.json.gz",
+          "sha": "a3fded2ce25c47031e6c5aa8dce3118ae75e6076",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_cancel_c24_hol.model.json.gz",
+          "to": "models/combined/v1/h24_cancel_c24_hol.model.json.gz",
+          "sha": "c301343e0ac04010c6199fa1b2329e9b050b4f08",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_cancel_c24_nohol.meta.json.gz",
+          "to": "models/combined/v1/h24_cancel_c24_nohol.meta.json.gz",
+          "sha": "2b540b0cf504ff1997f71e06687ad23f75e79541",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_cancel_c24_nohol.model.json.gz",
+          "to": "models/combined/v1/h24_cancel_c24_nohol.model.json.gz",
+          "sha": "c159d480e76a9e306b1da817927fbcfa1a1ee898",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_dot_c24_hol.meta.json.gz",
+          "to": "models/combined/v1/h24_dot_c24_hol.meta.json.gz",
+          "sha": "155387f102a27ccc8df85ea219029d2d7ca6158c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_dot_c24_hol.model.json.gz",
+          "to": "models/combined/v1/h24_dot_c24_hol.model.json.gz",
+          "sha": "3c3d9a9183d17340d625f5994af0b72e53a9164f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_dot_c24_murtada.meta.json.gz",
+          "to": "models/combined/v1/h24_dot_c24_murtada.meta.json.gz",
+          "sha": "733779d70f36e5572d5100a92bf9a61b258fcdf4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_dot_c24_murtada.model.json.gz",
+          "to": "models/combined/v1/h24_dot_c24_murtada.model.json.gz",
+          "sha": "cc4872653f1edc24ed5f3430f3746b7fdc146c8a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_dot_c24_nohol.meta.json.gz",
+          "to": "models/combined/v1/h24_dot_c24_nohol.meta.json.gz",
+          "sha": "4e2d093173fbb30d447c3b7365a4c8f2be5acc22",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_dot_c24_nohol.model.json.gz",
+          "to": "models/combined/v1/h24_dot_c24_nohol.model.json.gz",
+          "sha": "b3cab7974c38486bfcfd8dd56a2818aed9099b7d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_material_c24_hol.meta.json.gz",
+          "to": "models/combined/v1/h24_material_c24_hol.meta.json.gz",
+          "sha": "f0c2fd16fe55ef8dcc28e7595bc69f3aba58e1c4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_material_c24_hol.model.json.gz",
+          "to": "models/combined/v1/h24_material_c24_hol.model.json.gz",
+          "sha": "cac304f6ae8dc43ea3ee651ddf94536c7edb27ea",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_material_c24_nohol.meta.json.gz",
+          "to": "models/combined/v1/h24_material_c24_nohol.meta.json.gz",
+          "sha": "93656af74cb96cca974a4aab6b45c3536f1fb170",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h24_material_c24_nohol.model.json.gz",
+          "to": "models/combined/v1/h24_material_c24_nohol.model.json.gz",
+          "sha": "8fdbbf3e52c291741260ac832b0341a847c361c7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h2_cancel_c2.meta.json.gz",
+          "to": "models/combined/v1/h2_cancel_c2.meta.json.gz",
+          "sha": "f4d0f92905446c3f4966654fe295ea5065287945",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h2_cancel_c2.model.json.gz",
+          "to": "models/combined/v1/h2_cancel_c2.model.json.gz",
+          "sha": "1401af2c46c8b8fe4402cb272b94c1b96ab52693",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h2_dot_c2.meta.json.gz",
+          "to": "models/combined/v1/h2_dot_c2.meta.json.gz",
+          "sha": "9ef31e82ef563a631447203481471370c90f53ce",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h2_dot_c2.model.json.gz",
+          "to": "models/combined/v1/h2_dot_c2.model.json.gz",
+          "sha": "2c082b3eb513c275796c74817638392130caecf5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h2_material_c2.meta.json.gz",
+          "to": "models/combined/v1/h2_material_c2.meta.json.gz",
+          "sha": "541223a8793793c7c7fb2f15f7f4d4fef12206ba",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h2_material_c2.model.json.gz",
+          "to": "models/combined/v1/h2_material_c2.model.json.gz",
+          "sha": "8fbe8e4b48109af79b84bd91ce1027ef22c4871a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h6_cancel_c6.meta.json.gz",
+          "to": "models/combined/v1/h6_cancel_c6.meta.json.gz",
+          "sha": "da62e803fb0e079bb20403c53dd00a201deb2cdb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h6_cancel_c6.model.json.gz",
+          "to": "models/combined/v1/h6_cancel_c6.model.json.gz",
+          "sha": "a181761ffed65764774ba23260eb7ab3baedd6aa",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h6_dot_c6.meta.json.gz",
+          "to": "models/combined/v1/h6_dot_c6.meta.json.gz",
+          "sha": "b7c305a7007148aa9bc7996f9b87a00b360e6574",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h6_dot_c6.model.json.gz",
+          "to": "models/combined/v1/h6_dot_c6.model.json.gz",
+          "sha": "39926070eece7a227d43a2b2c5be1b0fe0f3209f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h6_material_c6.meta.json.gz",
+          "to": "models/combined/v1/h6_material_c6.meta.json.gz",
+          "sha": "e97c58afc8849d777d78afe58fc965646064ff0c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/h6_material_c6.model.json.gz",
+          "to": "models/combined/v1/h6_material_c6.model.json.gz",
+          "sha": "9a85c1fa8f92f046419ec167b2aaf9c40ec143b9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/manifest.json",
+          "to": "models/combined/v1/manifest.json",
+          "sha": "672ebc0c6ecaf9332921e135a6abc8d8d3c17c2b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/parity.json.gz",
+          "to": "models/combined/v1/parity.json.gz",
+          "sha": "4d58d810f9a0dd550bcf824c087628b01842639b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "models/combined/v1/support.json.gz",
+          "to": "models/combined/v1/support.json.gz",
+          "sha": "5b9f61c22716d0eeaea57db5416344012dc5cc26",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/FINAL_CANDIDATE.md",
+          "to": "research/model-showdown-final-candidate.md",
+          "sha": "bbbfa617ab7a9c1ea2de76b7f306735b3030998f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/STATUS.md",
+          "to": "research/model-showdown-status.md",
+          "sha": "d08ef1203f201d12992197d7e9e4be5215bc1f6c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/TEST_PLAN.md",
+          "to": "research/model-showdown-test-plan.md",
+          "sha": "744a656614ef05d515d9d0ee1ed744ca0049748b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/combined/README.md",
+          "to": "research/combined-v1-model-card.md",
+          "sha": "860ee63d04d57619a59b66d51e1d076a77e5cb62",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/README.md",
+          "to": "reports/combined-development/README.md",
+          "sha": "cd860db52a4a5676fccc17a7107e2d8377e9fee4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r2_2h_up.json",
+          "to": "reports/combined-development/r2_2h_up.json",
+          "sha": "12fda721fb0c5d54ea56b0781cab1574ed3374fa",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r2_2h_up_big.json",
+          "to": "reports/combined-development/r2_2h_up_big.json",
+          "sha": "c0458d46e7d5f8c23d93034ce2022e5865d1013c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r2_2h_up_nomonth.json",
+          "to": "reports/combined-development/r2_2h_up_nomonth.json",
+          "sha": "21c74fc69412ec0d50e9f3a14f567ec8bf1272d9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r2_2h_up_research.json",
+          "to": "reports/combined-development/r2_2h_up_research.json",
+          "sha": "a6f8facf4dd22e2c6c1047092cd7a42095727bf8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r2_6h_up.json",
+          "to": "reports/combined-development/r2_6h_up.json",
+          "sha": "5b66b1355aa26f856dd17af295205b754bcf8970",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_summer_24h_comb.json",
+          "to": "reports/combined-development/r3_summer_24h_comb.json",
+          "sha": "9b7fd1e8b9a009c656065c153438b9d45fe38b95",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_summer_24h_murtada.json",
+          "to": "reports/combined-development/r3_summer_24h_murtada.json",
+          "sha": "56f7923318c2daea37276201fa2b110e51f9a9f1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_summer_2h_comb.json",
+          "to": "reports/combined-development/r3_summer_2h_comb.json",
+          "sha": "d898a735c3c30e7ec2734606690dac1f471eb999",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_summer_2h_murtada.json",
+          "to": "reports/combined-development/r3_summer_2h_murtada.json",
+          "sha": "a5fe67509955a9835b62b85c0e4d685391e1a239",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_summer_6h_comb.json",
+          "to": "reports/combined-development/r3_summer_6h_comb.json",
+          "sha": "617c0bb5256064bb58b91a5961f69ae66d863e89",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_summer_6h_murtada.json",
+          "to": "reports/combined-development/r3_summer_6h_murtada.json",
+          "sha": "876a177a61861ab6c9f59cffeae71e6f639a629e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_winter_24h_comb.json",
+          "to": "reports/combined-development/r3_winter_24h_comb.json",
+          "sha": "d404f40ec3c13dc8a11198587b5d8e9a9b636fff",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_winter_24h_murtada.json",
+          "to": "reports/combined-development/r3_winter_24h_murtada.json",
+          "sha": "f12844f44a7898e6179753adb0ee212f6012a3e7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_winter_2h_comb.json",
+          "to": "reports/combined-development/r3_winter_2h_comb.json",
+          "sha": "fc50cb4889136316f027f9b168972c689c538aa8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_winter_2h_murtada.json",
+          "to": "reports/combined-development/r3_winter_2h_murtada.json",
+          "sha": "29e58b114ef68619f9f0861eda4f855d75692e62",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_winter_6h_comb.json",
+          "to": "reports/combined-development/r3_winter_6h_comb.json",
+          "sha": "86e5b22e8c735b944b8252e8e7b95ec531fbd033",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r3_winter_6h_murtada.json",
+          "to": "reports/combined-development/r3_winter_6h_murtada.json",
+          "sha": "ddc0ec6de037328096e44303f3c88b4f5f0756a0",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r4_24h_base_nocal.json",
+          "to": "reports/combined-development/r4_24h_base_nocal.json",
+          "sha": "55ee81418a75353a0699b4b03d98b0fe0c2187a3",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r4_2h_base_nocal.json",
+          "to": "reports/combined-development/r4_2h_base_nocal.json",
+          "sha": "9f38a1f7e3f15d141e0bdc40498a510f5f3b34fd",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r5_w24_comb_hgb.json",
+          "to": "reports/combined-development/r5_w24_comb_hgb.json",
+          "sha": "133925dadb0657e3df6b3a010956911ce503e81c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r5_w24_comb_nobank.json",
+          "to": "reports/combined-development/r5_w24_comb_nobank.json",
+          "sha": "0b3ba44a59aef034f476f87afa0b51108ea9b924",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r5_w24_comb_nohamzasched.json",
+          "to": "reports/combined-development/r5_w24_comb_nohamzasched.json",
+          "sha": "fbd03b432fe8d3a1eae8a71530702a059b27472e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r5_w24_comb_nomonth.json",
+          "to": "reports/combined-development/r5_w24_comb_nomonth.json",
+          "sha": "5067d9facb67e2cd034db78e3233584b8ddf66fe",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r5_w24_murtada_lgbm.json",
+          "to": "reports/combined-development/r5_w24_murtada_lgbm.json",
+          "sha": "c0c67b33e7ceb5837071d52bda773ce259fa7531",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r6_s24_nosched.json",
+          "to": "reports/combined-development/r6_s24_nosched.json",
+          "sha": "f098a76a7e2abea99bff8d34b42ebdaf8be5d0f9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r6_sep24_nosched.json",
+          "to": "reports/combined-development/r6_sep24_nosched.json",
+          "sha": "a54b39a2eccab888492e45078fa562414a3f4814",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r6_sep2_nosched.json",
+          "to": "reports/combined-development/r6_sep2_nosched.json",
+          "sha": "6f4d5fdd97b3b2f0366b84aaa7904da9995ce9ca",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r6_w24_noholiday.json",
+          "to": "reports/combined-development/r6_w24_noholiday.json",
+          "sha": "b4868a33c5028691401b0610b09a72eb89f20942",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r6_w24_noroute.json",
+          "to": "reports/combined-development/r6_w24_noroute.json",
+          "sha": "fb35a1c4078ef0eadbab43b8d07beaa47b63027e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r7_s2.json",
+          "to": "reports/combined-development/r7_s2.json",
+          "sha": "bbd91c7618c59093bef889f991dc549e48c0d286",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r7_s24.json",
+          "to": "reports/combined-development/r7_s24.json",
+          "sha": "02e56eea1e9587ec8f815f742ca3d330d553ca52",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r7_sep2.json",
+          "to": "reports/combined-development/r7_sep2.json",
+          "sha": "b9c95259170d49eff878fbd283c1b1c42420b1a9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r7_sep24.json",
+          "to": "reports/combined-development/r7_sep24.json",
+          "sha": "f5791c76abbc8ca1fddf5bfe6b2a46d6114835c6",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r7_w2.json",
+          "to": "reports/combined-development/r7_w2.json",
+          "sha": "afbeedbbef596e48f49f8bf869b6ef920847b5d3",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r7_w6.json",
+          "to": "reports/combined-development/r7_w6.json",
+          "sha": "e09df267fecc0690fb718e8d1f98c1de43593682",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r8_s24.json",
+          "to": "reports/combined-development/r8_s24.json",
+          "sha": "65fedffe9889ee7a4308a2718e0890fb50e98101",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r8_sep24.json",
+          "to": "reports/combined-development/r8_sep24.json",
+          "sha": "190f09f7d2a6319ec07a68779a8c51a1439d0836",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r8_w24.json",
+          "to": "reports/combined-development/r8_w24.json",
+          "sha": "8912a27cbf0601a0ce12215ef633969e664b3890",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_s24_hol.json",
+          "to": "reports/combined-development/r9_s24_hol.json",
+          "sha": "1a8a8ebb0b817fc95584f744f2bbc67bdae13ca8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_s24_murtada.json",
+          "to": "reports/combined-development/r9_s24_murtada.json",
+          "sha": "51de863febfa9c355380c04d39b97c3a13258ecf",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_s24_nohol.json",
+          "to": "reports/combined-development/r9_s24_nohol.json",
+          "sha": "d8d81540fb22cb665fc2509710370e9a6f1d3dda",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_sep24_hol.json",
+          "to": "reports/combined-development/r9_sep24_hol.json",
+          "sha": "e2db0e2748bdafac8a41c9bd5651e9852e7b3748",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_sep24_murtada.json",
+          "to": "reports/combined-development/r9_sep24_murtada.json",
+          "sha": "3fbf700b9bd152e76f9adde38cf7acfe8553915b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_sep24_nohol.json",
+          "to": "reports/combined-development/r9_sep24_nohol.json",
+          "sha": "d928a117ab3d678f4854dd81bb140ed284c74663",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_w24_hol.json",
+          "to": "reports/combined-development/r9_w24_hol.json",
+          "sha": "274c95788accf1e0200d4221e4799f78fc4d2300",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_w24_murtada.json",
+          "to": "reports/combined-development/r9_w24_murtada.json",
+          "sha": "0c42311d9f9926523734cc83f6e4b277a3db6a96",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/r9_w24_nohol.json",
+          "to": "reports/combined-development/r9_w24_nohol.json",
+          "sha": "12be0ed5fc7d7af65627d00c8bbfe294580bcc23",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round1.log",
+          "to": "reports/combined-development/round1.log",
+          "sha": "78a407642fa61d6c56dd15681d86b97d6bf15265",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round2.log",
+          "to": "reports/combined-development/round2.log",
+          "sha": "7abcb954f68989de99c6c01f88d8d1a6916e5cd7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round3.log",
+          "to": "reports/combined-development/round3.log",
+          "sha": "0b578e184badb14924a8327ab0e8e6938b5928f9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round4.log",
+          "to": "reports/combined-development/round4.log",
+          "sha": "76fa13a92008e44874bfd96d23b3eb537c7a12c2",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round5.log",
+          "to": "reports/combined-development/round5.log",
+          "sha": "7687585ec1419b09a896f5dca0ad70190a3cb0e0",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round6.log",
+          "to": "reports/combined-development/round6.log",
+          "sha": "46ceecb385840716d1a263d027fa982067574c53",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round7.log",
+          "to": "reports/combined-development/round7.log",
+          "sha": "24270275fc1f16edb753d9c55bc3d314a5d685e5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round8.log",
+          "to": "reports/combined-development/round8.log",
+          "sha": "3d867e06ab89ebf5c231a5a3be3e78c952f73985",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/round9.log",
+          "to": "reports/combined-development/round9.log",
+          "sha": "65c42309a58bcc61a8e3b6d0cc5ef754e1abffdc",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/wx_24h_comb.json",
+          "to": "reports/combined-development/wx_24h_comb.json",
+          "sha": "92ba0a09ef2217ed9d0b215b46946e3a0a724b39",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/wx_24h_murtadaHGB.json",
+          "to": "reports/combined-development/wx_24h_murtadaHGB.json",
+          "sha": "7e1e83d00a3858552b30303e94a50f20973c53ec",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/wx_2h_comb.json",
+          "to": "reports/combined-development/wx_2h_comb.json",
+          "sha": "24c790e2896aef9b4207ee865f4f49909a21bc97",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/wx_2h_murtadaHGB.json",
+          "to": "reports/combined-development/wx_2h_murtadaHGB.json",
+          "sha": "882eee3785002fe648a7a6198403df3b3bbf459c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/wx_6h_comb.json",
+          "to": "reports/combined-development/wx_6h_comb.json",
+          "sha": "d0b5fb7833829fc6143acf813a3abe915021a11c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/dev-rounds/wx_6h_murtadaHGB.json",
+          "to": "reports/combined-development/wx_6h_murtadaHGB.json",
+          "sha": "b45338c7847fd021a3d815424b6b219cd3cd9d7f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/README.md",
+          "to": "reports/combined-final-oct2026/README.md",
+          "sha": "3f347d421352e4c18325faa8ff95b201a2e8c778",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/blend_hashes.txt",
+          "to": "reports/combined-final-oct2026/blend_hashes.txt",
+          "sha": "4b849c36eb87b97dd292ecfb1c9ea00a315895f5",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/eval_24h.json",
+          "to": "reports/combined-final-oct2026/eval_24h.json",
+          "sha": "367c273917269871ef3122c3bf7a73adab7eb11d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/eval_2h.json",
+          "to": "reports/combined-final-oct2026/eval_2h.json",
+          "sha": "f960f29e8fc0d1ebc6b0cdaf061cafc2a13ba6a3",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/eval_6h.json",
+          "to": "reports/combined-final-oct2026/eval_6h.json",
+          "sha": "c8b85cada203869b8688e87c731509ae8e0a136a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/eval_heads.json",
+          "to": "reports/combined-final-oct2026/eval_heads.json",
+          "sha": "6a242c88c674990e5a3f2a19aead3194b2490e71",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/final.log",
+          "to": "reports/combined-final-oct2026/final.log",
+          "sha": "cb9a77ed3e498bade2d3a316910eb1d8d0cce6c7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/final_c6.log",
+          "to": "reports/combined-final-oct2026/final_c6.log",
+          "sha": "170bede235ebcda7f641659a592cf573ded4f451",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c2.txt",
+          "to": "reports/combined-final-oct2026/hashes_c2.txt",
+          "sha": "afedad81a8d17e88f95b0e14bc903449b1ec6c45",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c24_hol.txt",
+          "to": "reports/combined-final-oct2026/hashes_c24_hol.txt",
+          "sha": "7e24357e15fe664b2f7fa16ef92ad928d31d65fb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c24_murtada.txt",
+          "to": "reports/combined-final-oct2026/hashes_c24_murtada.txt",
+          "sha": "3ac71fc6af8805b795f6f3c981840c6868f94b0a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c24_nohol.txt",
+          "to": "reports/combined-final-oct2026/hashes_c24_nohol.txt",
+          "sha": "9cafcde198678450d65e3d375e4aa8d7b514a9d4",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c2_noplane.txt",
+          "to": "reports/combined-final-oct2026/hashes_c2_noplane.txt",
+          "sha": "6c082abd251316a56ff8f1fdc6b749fc5faf6173",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c6.txt",
+          "to": "reports/combined-final-oct2026/hashes_c6.txt",
+          "sha": "7f972c97ccee7b485edf79a53b5d4ca411dcf089",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_c6_noplane.txt",
+          "to": "reports/combined-final-oct2026/hashes_c6_noplane.txt",
+          "sha": "764920470bef722fbdbdf71fcfbae3ad776f559e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_murtada_noplane_2h.txt",
+          "to": "reports/combined-final-oct2026/hashes_murtada_noplane_2h.txt",
+          "sha": "3d2cad1e32555389d9bed7915bedb877af60cc67",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/final-oct2026/hashes_murtada_noplane_6h.txt",
+          "to": "reports/combined-final-oct2026/hashes_murtada_noplane_6h.txt",
+          "sha": "7407d602bc6d8fd09d4830289e4a3e428fd2ede7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/README.md",
+          "to": "reports/combined-head-to-head-oct2026/README.md",
+          "sha": "5ccccf4bda9cbcce7ab99fbffb8336d86f26d6bb",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/eval_official_24h.json",
+          "to": "reports/combined-head-to-head-oct2026/eval_official_24h.json",
+          "sha": "a9340112f537e7a9a19554d936ffe36f683a88a2",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/eval_official_2h.json",
+          "to": "reports/combined-head-to-head-oct2026/eval_official_2h.json",
+          "sha": "6b02c3ae40a229304e0d4ca49459408d40b2be03",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/eval_official_6h.json",
+          "to": "reports/combined-head-to-head-oct2026/eval_official_6h.json",
+          "sha": "7b174e8e8b7ebbd11c5fd23cc0a0f0f2d57f13e0",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/hamza_frozen_hash.txt",
+          "to": "reports/combined-head-to-head-oct2026/hamza_frozen_hash.txt",
+          "sha": "2a868ca17b843d22143543a4037aeab9e278da4a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/hamza_retrain_manifest.json",
+          "to": "reports/combined-head-to-head-oct2026/hamza_retrain_manifest.json",
+          "sha": "4fabd7d9a48de149a4ba7ff70ec9b45d4f04f7d7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_24h_frozen_hashes.txt",
+          "to": "reports/combined-head-to-head-oct2026/murtada_24h_frozen_hashes.txt",
+          "sha": "08b74800d5e2945812940f6a0844646db995405f",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_24h_metrics.json",
+          "to": "reports/combined-head-to-head-oct2026/murtada_24h_metrics.json",
+          "sha": "744bf2e9e5f5b03229a75f6ec9c529700bba2343",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_24h_report.md",
+          "to": "reports/combined-head-to-head-oct2026/murtada_24h_report.md",
+          "sha": "1ca38f554cdcf9d935d3eaf4fdf2fd24bb4de730",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_2h_frozen_hashes.txt",
+          "to": "reports/combined-head-to-head-oct2026/murtada_2h_frozen_hashes.txt",
+          "sha": "fcad6318b3452f2b3331c8926bef91641bef1f80",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_2h_metrics.json",
+          "to": "reports/combined-head-to-head-oct2026/murtada_2h_metrics.json",
+          "sha": "c4a944811ba51999bf232f83db870c5342210b68",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_2h_report.md",
+          "to": "reports/combined-head-to-head-oct2026/murtada_2h_report.md",
+          "sha": "34a83fb5bb24fb8ac18db0383ce9d1a60bd8df4d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_6h_frozen_hashes.txt",
+          "to": "reports/combined-head-to-head-oct2026/murtada_6h_frozen_hashes.txt",
+          "sha": "fcb3b1350e7a9d1a0ecdd6da91c47173cf07796c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_6h_metrics.json",
+          "to": "reports/combined-head-to-head-oct2026/murtada_6h_metrics.json",
+          "sha": "3139bc9b7c0e963e3d31995e536900dafea7d852",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/results/head-to-head-oct2026/murtada_6h_report.md",
+          "to": "reports/combined-head-to-head-oct2026/murtada_6h_report.md",
+          "sha": "79ad77a5c0d39caef19981d75211df867331a869",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/blend_eval.py",
+          "to": "scripts/combined-history/blend_eval.py",
+          "sha": "f5c082252e8b7ff5c220e7e0f7039718ac22ec53",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/blend_preds.py",
+          "to": "scripts/combined-history/blend_preds.py",
+          "sha": "72d71555efe2fc13f662ff4866197579025d6a43",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/build_features.py",
+          "to": "scripts/combined-history/build_features.py",
+          "sha": "40a8f9eaa36af56c2c56958a7214b0f2a8ddd7de",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/compact_lgbm.py",
+          "to": "scripts/combined-history/compact_lgbm.py",
+          "sha": "61ff695e7dee365f15c1f82b084069c6d57fd17e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/eval_heads.py",
+          "to": "scripts/combined-history/eval_heads.py",
+          "sha": "df5060f046d66b2c4cd84bfed2619c803d7ada6e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/evaluate.py",
+          "to": "scripts/combined-history/evaluate.py",
+          "sha": "654066e2756a760af533d6d484e332cb4467938b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/fetch_early_wx.sh",
+          "to": "scripts/combined-history/fetch_early_wx.sh",
+          "sha": "da24f265543b811d38f784b092559b00f681f650",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/get_bts.sh",
+          "to": "scripts/combined-history/get_bts.sh",
+          "sha": "54d3d05922377fb37d272b53422f9f3fb8be024d",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/make_parity.py",
+          "to": "scripts/combined-history/make_parity.py",
+          "sha": "392f34a7f752726dd02b52bbbcf382c0dc404fd9",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/metar_reverse.py",
+          "to": "scripts/combined-history/metar_reverse.py",
+          "sha": "f08623662029cfb8d3b9f81e15357c3cf32a05d7",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_early.sh",
+          "to": "scripts/combined-history/queue_early.sh",
+          "sha": "0e0afec10d4edcd369edfdf338dc69793e5377fa",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_final.sh",
+          "to": "scripts/combined-history/queue_final.sh",
+          "sha": "5394cdbffc49b1721fe6710583d542dfbe934dca",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_final_c6.sh",
+          "to": "scripts/combined-history/queue_final_c6.sh",
+          "sha": "a9739195c24470e29412dc9d98c05cbd81223258",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round1.sh",
+          "to": "scripts/combined-history/queue_round1.sh",
+          "sha": "e309979bf5008e78c3d6d896495980b647e0e315",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round2.sh",
+          "to": "scripts/combined-history/queue_round2.sh",
+          "sha": "4332b509a491302356f3470a39128086aa7765f7",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round3.sh",
+          "to": "scripts/combined-history/queue_round3.sh",
+          "sha": "bdb532acbc4bd022383aaba3749fbe9a7e927bdc",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round4.sh",
+          "to": "scripts/combined-history/queue_round4.sh",
+          "sha": "8a1a4edd4062e733ba3093642014600993020403",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round5.sh",
+          "to": "scripts/combined-history/queue_round5.sh",
+          "sha": "4dbe748484e80f8cd0b829f589f54ceb17724b90",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round6.sh",
+          "to": "scripts/combined-history/queue_round6.sh",
+          "sha": "34929bd77644a412073da82d95c9b84cc1e0e4d8",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round7.sh",
+          "to": "scripts/combined-history/queue_round7.sh",
+          "sha": "d260fd3bcdf55e1def6262259d259121bd22497e",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round8.sh",
+          "to": "scripts/combined-history/queue_round8.sh",
+          "sha": "308fe98dd60170ed02dde662655f64574ac95aa2",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/queue_round9.sh",
+          "to": "scripts/combined-history/queue_round9.sh",
+          "sha": "1b7026e5789a0214722b0409fe7ac69bf50e52ab",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/run_all.sh",
+          "to": "scripts/combined-history/run_all.sh",
+          "sha": "3a2e64744e03e47e8e206ca22f9d77c62676ca43",
+          "mode": "100755",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/run_murtada.py",
+          "to": "scripts/combined-history/run_murtada.py",
+          "sha": "85922361c5ff19638acb2ed2ccdd86fdfd88d136",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/score_hamza.mjs",
+          "to": "scripts/combined-history/score_hamza.mjs",
+          "sha": "48516fe0dcdc7bac5210f75bdacf85088b1067f8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/stations_robust.py",
+          "to": "scripts/combined-history/stations_robust.py",
+          "sha": "571b88524ad6c5492d4030c74223c95daf19cd7d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/taf_fetch.py",
+          "to": "scripts/combined-history/taf_fetch.py",
+          "sha": "bab397df0ab807d20d2ef231c56b71a377b9b5f6",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/taf_worker.py",
+          "to": "scripts/combined-history/taf_worker.py",
+          "sha": "fde310526eee3e5d16f4e0e6aece307057cf6bd8",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/train_combined.py",
+          "to": "scripts/combined-history/train_combined.py",
+          "sha": "9a3f32e54e38c79352f4b576c88b64ca66fcca54",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/train_model.py",
+          "to": "scripts/combined-history/train_model.py",
+          "sha": "52eaf0a9d9e0658784874ca34f96f343d44d943d",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "research/model-showdown/scripts/weather_fetch_retry.py",
+          "to": "scripts/combined-history/weather_fetch_retry.py",
+          "sha": "747c4779cfef5ba6fb4d864f6295a77a71486721",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "server/ml/combined/combined-model.mjs",
+          "to": "server/ml/combined/combined-model.mjs",
+          "sha": "028e956d5b8c27c9d4a9c2a7e3b41d5303906755",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/ml/combined/features.mjs",
+          "to": "server/ml/combined/features.mjs",
+          "sha": "db51d252db56cd4eed01730553faf644ff6afab3",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/ml/combined/hgb-json.mjs",
+          "to": "server/ml/combined/hgb-json.mjs",
+          "sha": "f588195de77375434ba9c32aafb2db2780f1b88a",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/ml/combined/lightgbm-text.mjs",
+          "to": "server/ml/combined/lightgbm-text.mjs",
+          "sha": "31aca8a95f553552f3d9f6e2b20523e6d54aaec0",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "tests/combined-disruption-model.test.mjs",
+          "to": "tests/combined-disruption-model.test.mjs",
+          "sha": "8ea75ab5a4bc2be74a2cf33a0e2447b6c75a90bd",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    },
+    {
+      "id": 1096,
+      "author": "mahidbma",
+      "merge": "76938bfd4d0dc988c5c72cc5e23a385d50e433ca",
+      "sourceBranchHead": null,
+      "paths": [
+        {
+          "from": "checkpoints/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
+          "to": "checkpoints/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
+          "sha": "17e83a158b2527178b52aecbf8d69ffa0f9bcca3",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": true
+        },
+        {
+          "from": "docs/REBOOKING_RULES.md",
+          "to": "docs/REBOOKING_RULES.md",
+          "sha": "d7ee73564196d7dd2e56333bd83e79a6794d5b34",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "examples/rules-check-synthetic.json",
+          "to": "examples/rules-check-synthetic.json",
+          "sha": "6d2dccd41bb9d8aa6a0efd79ab9d81cf7284a28c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "governance/TIERS/REGISTER.md",
+          "to": "governance/TIERS/REGISTER.md",
+          "sha": "52230d2a7aecf5ca017e43ad802c3cb2c9617b2b",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "package.json",
+          "to": "package.json",
+          "sha": "855e66d94dd571a71af638faa226b6bb64be3a4e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "scripts/rules-check.mjs",
+          "to": "scripts/rules-check.mjs",
+          "sha": "23b05baebf40bc2851c40585c64e71fad25b29c1",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking-server.mjs",
+          "to": "server/booking-server.mjs",
+          "sha": "d2ae9a70e8ebb34a7569deb5e50be20486006b19",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/dashboard.html",
+          "to": "server/booking/dashboard.html",
+          "sha": "1522b7a95f16f27b34d80eabd9d9f8f7433ddcdf",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules-check.html",
+          "to": "server/booking/rules-check.html",
+          "sha": "cdd683c63199dbb331dd8cf7796194685b6596bf",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules-check.js",
+          "to": "server/booking/rules-check.js",
+          "sha": "52024fcf949e30a396d19d96bae1d5f92dff5f6c",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules-engine.mjs",
+          "to": "server/booking/rules-engine.mjs",
+          "sha": "ae6a06fe4425b7b99176a2e0d406e21d5632e72e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules-routes.mjs",
+          "to": "server/booking/rules-routes.mjs",
+          "sha": "f7fae186cad6304de911979a9ae51b7239dad427",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules.css",
+          "to": "server/booking/rules.css",
+          "sha": "a761ce616b9322d819988067091492a2e8f6662e",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "server/booking/rules.html",
+          "to": "server/booking/rules.html",
+          "sha": "d668c39cd1abc6a26e20cdb403a247422064c957",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        },
+        {
+          "from": "tests/rules-engine.test.mjs",
+          "to": "tests/rules-engine.test.mjs",
+          "sha": "e954242c39562746a76493347149d3c69a960052",
+          "mode": "100644",
+          "source": "merge",
+          "freeze": false
+        }
+      ]
+    }
+  ],
+  "knownMergeOmissionsRestored": [
+    "checkpoints/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
+    "checkpoints/2026-12-21T02-40-52-043Z-43aa573e3f84.md"
+  ],
+  "summary": {
+    "records": 350,
+    "uniqueCurrentPaths": 344,
+    "unchangedPRSnapshots": 312,
+    "modifiedSinceOriginalPRSnapshot": 38,
+    "originalShaCurrentlyLocked": 276
+  }
+}

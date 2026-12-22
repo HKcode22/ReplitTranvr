@@ -31,7 +31,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | F017 | OPEN | Real prospective T−24/T−6/T−90 source-issued receipts, independent schedule history, assignment and POST labels absent; only real manual capture timestamps recorded. | H012 I024 T019 C012 |
 
-| F018 | OPEN | Owner local branch diverged at 1142e49; old sync failed, latest npm scripts absent locally. Guarded .replit-only recovery implemented/tested; actual owner-local commit content and recovery still unverified. | W008 I025 T020 |
+| F018 | VERIFIED | **Owner Replit Shell confirmed successful guarded local `pilot` recovery:** prior local-only commits preserved on named branch `pilot-replit-local-preserved-20261222T072551Z-662`; separate file backups at `$HOME/.travnr-pilot-local-backups/20261222T072551Z-662`; remote checkout at `ff096b5f73be62ea1fa8f80b2d9bcd8d81395f3c`; `npm run repo:audit`, `repo:layout`, `repo:rounds` and 464/464 Node tests PASS. A local package-lock remains intentionally untracked, not deleted. This closes Replit source synchronization only, not actual partner demo/live/preview acceptance. | W008 I025 T020 |
 
 | F019 | IN_PROGRESS | Private advisor rules research checks operator-typed ticket facts with no live waiver, airline-action, GDS, fare, inventory or partner-policy feed. All private browser verdicts, refund/cost/payer/routing and PNR lines now fail closed to agent verification; genuine policy applicability and operator acceptance remain open. | F008 C006 I116 T111 |
 
@@ -374,6 +374,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I180 | VERIFIED | **Physical reorganization actually completed and CI verified.** Removed 83 rejected generated alias page/symlink paths, fully eliminated nested `research/model-showdown/`, moved 192 prior original research artifacts to real canonical research/scripts/reports/data paths with **185 current original SHA-identical blobs** and seven link-repaired historical Markdown files whose original and updated SHAs are separately pinned. Full [#50998721494 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50998721494), exact `e1c178e32a9d28fcdad63c024c6baa822f10f2b5`, 464/464 tests. Replit owner-local divergent checkout recovery separate/not executed. | I175 I178 T187 |
 
+| I181 | IN_PROGRESS | Complete actual merged Mahid `mahidbma` PR #1096–#1100/#1102 and Almurtada `raya-media` PR #1101 file-preservation ledger: 350 original PR file-path records (344 distinct paths) now tracked, including all 192 historical research relocation mappings, original source/blob SHAs, and two PR-head authored checkpoint originals discovered absent from merge trees and restored verbatim. Original code remains editable, frozen model/data/trainer/grade blobs SHA locked; CI pending for new code. | I180 T188 C009 |
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -674,6 +675,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T187 | VERIFIED | Actual Git tree [#50998721494 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50998721494), **464/464 Node**; complete 1136 original file identity preservation, 192 approved relocations, all 185 unmodified current source/results/data blobs, seven original/current Markdown navigation SHA pairs, 83 unwanted alias removals and zero leftover nested `research/model-showdown` paths. Verified independent original first/second trainer/model version identity and disposable local Git divergence backup regression; no prospective model/customer GO. | I180 I177 T184 |
 
+| T188 | IN_PROGRESS | Read-only original PR-history provenance checker and negative tests across seven truly MERGED teammate PRs, restored PR-only checkpoint SHA checks, current tracked file modes, no missing originals, frozen model/saved research bytes and distinct trainer-generation source identity. New exact-head CI pending. | I181 T187 T186 |
 ## Tier C
 
 | ID | Status | Scope and evidence | Related IDs |
