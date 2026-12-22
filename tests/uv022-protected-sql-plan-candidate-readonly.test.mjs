@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
+import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs,classifyReviewLanes} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
 
 const HASH="a".repeat(64);
 const f=(name="clean.prearm_phase5_fids_github_query_v39")=>({
@@ -83,4 +83,27 @@ test("S090 candidate builder is strictly protected nonpaid SQL and prints only s
  assert.match(job,/actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
  assert.match(job,/retention-days: 1/);
  assert.doesNotMatch(job,/\bgh secret set\b|\bCREATE ROLE\b|\bGRANT ALL\b/);
+});
+
+test("S091: SOURCE may be review-ready despite failed independent FRAGMENT login; PRE stays held",()=>{
+ const good={reviewCandidateUsable:true},bad={reviewCandidateUsable:false,hold:"UV022_ROLE_CANDIDATE_FRAGMENT_LOGIN"};
+ const review={SOURCE_WRITE:good,DAY_READER:good,HTTP_RECEIPT_READER:good,SOURCE_READ:good,
+  PRE_WRITER:good,FRAGMENT_READER:bad};
+ assert.deepEqual(classifyReviewLanes(review,true),{SOURCE:true,PRE:false,all:false});
+ assert.deepEqual(classifyReviewLanes(review,false),{SOURCE:false,PRE:false,all:false});
+ assert.deepEqual(classifyReviewLanes({...review,FRAGMENT_READER:good},true),
+  {SOURCE:true,PRE:true,all:true});
+ assert.deepEqual(classifyReviewLanes({...review,SOURCE_WRITE:bad},true),
+  {SOURCE:false,PRE:false,all:false});
+ assert.deepEqual(classifyReviewLanes({...review,DAY_READER:bad},true),
+  {SOURCE:false,PRE:false,all:false});
+});
+test("S091: partial candidate must record per-actor HOLD without constructing credentials or certifying independent approval",()=>{
+ const src=readFileSync("scripts/uv022-protected-sql-plan-candidate-readonly.mjs","utf8");
+ assert.match(src,/review\[alias\]=\{functionPins:0,tablePins:0/);
+ assert.match(src,/reviewCandidateUsable:false,hold/);
+ assert.match(src,/ownerApprovalGranted:false,independentCatalogReviewerApproval:false/);
+ assert.match(src,/UV022_ROLE_PLAN_SOURCE_REVIEW_CANDIDATE=/);
+ assert.match(src,/UV022_ROLE_PLAN_PRE_REVIEW_CANDIDATE=/);
+ assert.doesNotMatch(src,/gh secret set|GRANT ALL|DATABASE_URL:\s*process\.env/);
 });
