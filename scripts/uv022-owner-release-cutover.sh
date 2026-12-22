@@ -68,6 +68,23 @@ done
 # A withheld actor will remain a visible lane-local HOLD, not a fictitious
 # global reason to keep the existing nonpaid clock misrouted.
 say 'RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING'
+# PROVE every existing relay executable-pin scope is updateable BEFORE
+# merging the relay. Never merge then discover a stale/unknown environment
+# override that would interrupt the independent primary retention wake.
+# The historical approved pin is only for safe recovery of a pre-existing
+# scope, NOT authority to execute an unapproved relay SHA.
+RELAY_LEGACY_PIN='2d96b22345908aa4334335aa899aec71b2fec2cb'
+RELAY_PIN_SCOPES=()
+for scope in "repos/$R/actions/variables" "repos/$R/environments/travnr-target-forward/variables" "repos/$R/environments/travnr-cron-audit/variables" "repos/$R/environments/travnr-cron-management/variables" "repos/$R/environments/travnr-cron-lease-renewal/variables"; do
+ prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value' || true)"
+ [[ -z "$prior" ]] && continue
+ [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RHEAD" || "$prior" == "$RELAY_LEGACY_PIN" ]] ||
+  stop 'RELAY_PIN_SCOPE_DRIFT_BEFORE_ANY_MUTATION'
+ RELAY_PIN_SCOPES+=("$scope")
+done
+[[ "${#RELAY_PIN_SCOPES[@]}" -ge 1 && "${RELAY_PIN_SCOPES[0]}" == "repos/$R/actions/variables" ]] ||
+ stop 'RELAY_PIN_SCOPE_INCOMPLETE_BEFORE_ANY_MUTATION'
+say "RELAY_EXISTING_EXECUTABLE_PIN_SCOPES_PREFLIGHTED=${#RELAY_PIN_SCOPES[@]}"
 # Confirm main legacy paid schedulers are explicitly off (not absent).
 # Nonpaid optional T24/enrichment is not a global owner-release gate.
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do
@@ -143,10 +160,9 @@ MERGED="$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" || stop 'MERGE_SH
 [[ "$(get "repos/$R/pulls/$RELAY_PR" '.merged')" == true ]] || stop 'PR_NOT_MERGED'
 [[ "$MERGED" == "$(get "repos/$R/git/ref/heads/main" '.object.sha')" ]] || stop 'PR_MERGE_MAIN_DRIFT'
 # Update every existing approved executable pin scope, never create roles.
-for scope in "repos/$R/actions/variables" "repos/$R/environments/travnr-target-forward/variables" "repos/$R/environments/travnr-cron-audit/variables" "repos/$R/environments/travnr-cron-management/variables" "repos/$R/environments/travnr-cron-lease-renewal/variables"; do
- prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value' || true)"
- [[ -z "$prior" ]] && continue
- [[ "$prior" == "$RELAY_BASE" || "$prior" == "$MERGED" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
+for scope in "${RELAY_PIN_SCOPES[@]}"; do
+ prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" || stop 'RELAY_PIN_READBACK_PRE_UPDATE_UNAVAILABLE'
+ [[ "$prior" == "$RELAY_BASE" || "$prior" == "$MERGED" || "$prior" == "$RELAY_LEGACY_PIN" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
  if [[ "$prior" != "$MERGED" ]]; then
    gh api --method PATCH "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "name=P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "value=$MERGED" >/dev/null || stop 'RELAY_PIN_UPDATE_UNKNOWN'
  fi
