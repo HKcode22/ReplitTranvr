@@ -237,7 +237,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
               scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt, departure: leg.schedDep, hoursLeft: actualHoursLeft,
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
-              coverage: fs.coverage, missing, input });
+              coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
             frozenRows.horizons.push(due);
             await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
             report.frozen++;

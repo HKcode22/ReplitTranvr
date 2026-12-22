@@ -8,7 +8,7 @@ import { scoreGroup, metarAt, tafAt, parseVisibility } from '../server/live/weat
 import { parseAdvisory, faaFeatures, parseAdvisoryList } from '../server/live/faa.mjs';
 import { nwsFeatures } from '../server/live/nws.mjs';
 import { inboundState, daysToHoliday, holidays } from '../server/live/inputs.mjs';
-import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score } from '../server/live/scoring.mjs';
+import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score, inputCoverageByHead } from '../server/live/scoring.mjs';
 import { levelOf, buildAlert, deliveries, emailText } from '../server/live/alerts.mjs';
 import { gradeRows } from '../server/live/grading.mjs';
 import { createAeroDataBox, BudgetExceeded, MissingKey, memoryLedger } from '../server/live/aerodatabox.mjs';
@@ -227,6 +227,53 @@ test('model coverage: a live score reports how many of its inputs were known', (
   const s = score(bundle, { carrier: 'WN', origin: 'STL', dest: 'DEN', flight: 'WN1234', date: '2026-12-22', depMin: 720, distanceMiles: 768 }, 5);
   assert.equal(s.horizonHours, 6); assert.ok(s.coverage.share < 0.6);
   assert.deepEqual(gradeRows([]).byHorizon[2].flights, 0);
+});
+
+
+test('each actual saved cancellation, DOT and material model component has separate numeric input coverage',()=>{
+ const b=loadModel();
+ const f={carrier:'WN',origin:'STL',dest:'DEN',flight:'WN1234',
+   date:'2026-12-22',depMin:720,distanceMiles:768};
+ const scores=score(b,f,5);
+ assert.deepEqual(Object.keys(scores.coverageByHead).sort(),['cancel','dot','material']);
+ for(const h of ['dot','cancel','material']){
+  const card=scores.coverageByHead[h];
+  assert.ok(card.total>0);
+  assert.ok(card.known>=0&&card.known<=card.total);
+  assert.ok(card.share>=0&&card.share<=1);
+  assert.equal(card.total,card.components.reduce((s,p)=>s+p.total,0));
+  assert.equal(card.known,card.components.reduce((s,p)=>s+p.known,0));
+ }
+ const hz=b.horizons.find(x=>x.hours===6);
+ const changed={...b,horizons:b.horizons.map(x=>x.hours===6 ? {
+    ...x,heads:{...x.heads,cancel:[{...hz.heads.cancel[0],
+      meta:{...hz.heads.cancel[0].meta,features:['dep_min','fake_unreceived_faa']}}]}
+   } : x)};
+ const independently=inputCoverageByHead(changed,f,6);
+ assert.equal(independently.cancel.total,2);
+ assert.equal(independently.cancel.known,1);
+ assert.equal(independently.cancel.share,.5);
+ assert.ok(independently.dot.total>2);
+ assert.throws(()=>inputCoverageByHead({horizons:[{hours:6,heads:{dot:[]}}]},f,6),
+   /MISSING_SAVED_COMPONENT/);
+});
+
+test('advisor low-data warning cannot rely on DOT coverage while cancellation source is absent',()=>{
+ const leg={key:'WN123|STL|2026-12-22',flight:'WN123',carrier:'WN',marketing:'WN',
+   origin:'STL',dest:'DEN',schedDep:Date.parse('2026-12-22T20:00:00Z'),
+   status:'Scheduled',estDep:null};
+ const good={dot:.1,cancel:.01,material:.2,abstain:false,horizonHours:6,
+   coverage:{known:10,total:10,share:1},
+   coverageByHead:{dot:{known:10,total:10,share:1},cancel:{known:1,total:10,share:.1},
+    material:{known:10,total:10,share:1}}};
+ const alert=buildAlert({trip:null,flightIndex:0,leg,score:good,input:null,missing:[],
+   scoredAt:Date.parse('2026-12-22T14:00:00Z'),frozen:[]});
+ assert.equal(alert.lowData,true);
+ assert.equal(alert.coverageByHead.cancel.share,.1);
+ assert.ok(alert.actions.some(x=>x.includes('missing')));
+ const fallback=buildAlert({trip:null,flightIndex:0,leg,score:{...good,coverageByHead:undefined},
+   input:null,missing:[],scoredAt:Date.parse('2026-12-22T14:00:00Z'),frozen:[]});
+ assert.equal(fallback.lowData,false);
 });
 
 test('missing departure label and uncertain cancellation are not negative outcomes', () => {

@@ -368,6 +368,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I178 | IN_PROGRESS | New friendly non-numbered PILOT/ Replit explorer offers Data, Features, Models, Tests, Advisor, Team, Results, Governance and Replit as nine Git source-preserving directory symlinks. Existing numeric navigation and all original paths remain untouched, satisfying explicit absolute no-deletion. Actual Replit local sync remains owner-only and current CI for this commit pending. | I175 I177 T185 |
 
+| I179 | IN_PROGRESS | Original combined live research scorer now measures per-head and per-ensemble-component numeric feature completeness for DOT, cancellation and direct material heads; preserves legacy DOT coverage, adds separately frozen coverageByHead and advisor low-data caution using the sparsest head. No model probabilities/weights changed, numeric known does not prove live original-source issue/receive rights. Exact-head CI pending. | I176 I178 T186 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -663,6 +665,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T184 | IN_PROGRESS | Added falsification tests for baseline corruption, missing old paths, original-source mode replacement, same-basename-but-different-blob research files, and intentionally identical fitted version assets. CI pending; source files and history untouched. | I177 T183 |
 
 | T185 | IN_PROGRESS | Added Git-mode/target/realpath checks for nine human-readable non-numbered directory symlinks and one no-copy/no-move test, plus links validated by repository audit. Requires exact-head GitHub Node test and real local Replit checkout update. | I178 T184 |
+
+| T186 | IN_PROGRESS | New source-free regression on actual combined saved model and controlled same-horizon cancellation feature omission; checks each head/component denominator, fake-source missingness, fail-closed malformed component and advisor low-data action. No live feed/provider calls or paid runtime. CI pending. | I179 T185 |
 
 ## Tier C
 

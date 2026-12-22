@@ -23,7 +23,8 @@ export function dueHorizon(hoursLeft, frozen = []) {
 /** Horizons that were never frozen and can no longer be (the feed was off at the time). */
 export const missedHorizons = (hoursLeft, frozen = []) => HORIZONS.filter(H => !frozen.includes(H) && hoursLeft <= H - FREEZE_WINDOW_H);
 
-/** Share of the model's own inputs that are known (not NaN) for this flight, per head at this horizon. */
+/** Legacy DOT-first component only, retained for existing research UI compatibility.
+ * It is NOT completeness of cancellation/material, original-source receipt or rights. */
 export function inputCoverage(bundle, input, H) {
   const hz = bundle.horizons.find(h => h.hours === H) ?? bundle.horizons.at(-1);
   const meta = hz.heads.dot[0].meta;
@@ -32,10 +33,33 @@ export function inputCoverage(bundle, input, H) {
   return { known, total: v.length, share: known / v.length };
 }
 
-/** Scores with the horizon model chosen by time left (the rolling advisor view) or a fixed horizon (frozen). */
+/** Research numeric input completeness for EVERY saved head and ensemble component.
+ * NaN/Infinity are missing; already-filled numeric defaults can still be scientifically
+ * UNQUALIFIED for a real T-minus source. This does not authorize a live prediction. */
+export function inputCoverageByHead(bundle, input, H) {
+  const hz = bundle.horizons.find(h => h.hours === H) ?? bundle.horizons.at(-1);
+  if (!hz || !hz.heads || ['dot','cancel','material'].some(h => !Array.isArray(hz.heads[h]) || !hz.heads[h].length))
+    throw Error('PILOT_COMBINED_HEAD_COVERAGE_MISSING_SAVED_COMPONENT');
+  const result = {};
+  for (const head of ['dot','cancel','material']) {
+    const components = hz.heads[head].map(part => {
+      const v = featureVector(part.meta, input);
+      const total = v.length;
+      const known = v.filter(Number.isFinite).length;
+      return {known,total,share:total?known/total:0};
+    });
+    const known=components.reduce((n,x)=>n+x.known,0);
+    const total=components.reduce((n,x)=>n+x.total,0);
+    result[head]={known,total,share:total?known/total:0,components};
+  }
+  return result;
+}
+
+/** Research only: keep historical legacy DOT coverage, add all-head visibility. */
 export function score(bundle, input, hoursLeft, fixedH) {
   const s = scoreCombined(bundle, input, fixedH ?? hoursLeft);
-  return { ...s, coverage: inputCoverage(bundle, input, s.horizonHours) };
+  return { ...s, coverage: inputCoverage(bundle, input, s.horizonHours),
+    coverageByHead: inputCoverageByHead(bundle, input, s.horizonHours) };
 }
 
 /**
