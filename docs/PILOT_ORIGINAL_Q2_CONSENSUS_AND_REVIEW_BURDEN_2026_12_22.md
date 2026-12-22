@@ -1,5 +1,47 @@
 # Actual original 2026Q2 trained-model disagreement and advisor review burden — predeclared study
 
+## Final exact-source measured results — code finished and independent original evidence inspected
+
+**Completed genuine official BTS 2026Q2 source+original-model experiment:** [Exact-head source CI #51048821186 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51048821186), job **157615413970**, source SHA `cfb1436f8cedc28298198ea19e7f0fd44170cbf8`. The complete previously-exposed **2026 April/May/June** original BTS files were downloaded fresh (95,238 selected per month, **285,714** total actual scheduled flight records); all **7 Python consensus tests and 3 Node source-calendar tests passed**. It loaded and hash-verified the **eight genuine 2025-fitted original models** from report SHA `2072a20e064d18dcc2e4167a40cb8701a85bd342e08fa85153364a316f566988`, and independently recovered **all eight original 2026Q2 calibrated Brier metrics with EXACT absolute difference 0** — no original model retraining or artificial comparison population. I downloaded and inspected original aggregate report artifact **#17541903591**, `actual-q2-model-consensus-report.json` SHA256 `1cac9e0e1019de244915cbe549104b413832bab0d913e9ba937365819bdaa8b4`. The separately tested exact-head [offline CI #51048821198 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51048821198) had **495 Node tests, zero failures** and the original collaborator/checkpoint preservation gates.
+
+**Scientifically mixed/negative actual advisor-review outcome (NO model promotion):** On all **285,714** official exposed 2026Q2 schedules across **91** days, **233** had never-seen critical training origin/destination, and **1,706** had impossible cross-head probability `P(cancel)>P(cancel or delay≥60)` from at least one original algorithm (particularly **1,671 CatBoost**); **283,775** remained eligible for this research shortlist after explicit exclusions. At **28,608** daily top-10% review slots, cancellation reference logistic caught **1,097/3,292** cancellations with **27,511** known noncancellation reviews; 2-of-4 vote caught **1,100** with **27,508** false reviews (only +3 true catches); material60 reference caught **5,451/25,375** with **23,157** known false reviews, but 2-of-4 vote caught **5,430** with **23,178** known false reviews (**21 worse** at identical capacity). Stricter 3-of-4 reduced cancellation reviews to **22,085** (918 captures, 21,167 known false), material60 to **23,112** (4,582 captures, 18,530 false), *but also missed 179 more cancellations and 869 more material disruptions than the full-capacity logistic reference*. Unanimous 4-of-4 reduced reviews further but missed substantially more true events: cancellation **553** captures/11,781 reviews and material60 **3,359** captures/16,143 reviews. Neither consensus policy has demonstrated superior real customer utility, calibration, true as-of flight availability or future unseen predictive accuracy. **Do not select or deploy the committee** based on this already-viewed 2026Q2 retrospective analysis.
+
+| Actual 2026Q2 same scheduled cohort | Reviewed at original 10% daily budget | Known real disruptions caught | Known false reviews | Known disruptions missed |
+|---|---:|---:|---:|---:|
+| Cancellation original logistic, critical unsupported/contradictions excluded | 28,608 | 1,097 | 27,511 | 2,195 |
+| Cancellation 2-of-4 | 28,608 | **1,100** | **27,508** | 2,192 |
+| Cancellation 3-of-4 | 22,085 | 918 | 21,167 | 2,374 |
+| Cancellation 4-of-4 | 11,781 | 553 | 11,228 | 2,739 |
+| Material60 original logistic, same exclusion | 28,608 | **5,451** | **23,157** | 19,924 |
+| Material60 2-of-4 | 28,608 | 5,430 | 23,178 | 19,945 |
+| Material60 3-of-4 | 23,112 | 4,582 | 18,530 | 20,793 |
+| Material60 4-of-4 | 16,143 | 3,359 | 12,784 | 22,016 |
+
+All comparison policies set their daily review-capacity **denominator from all scheduled flights**, not just known-label or model-supported flights. They then rank only 283,775 eligible schedules. Three-of-four and unanimous policies deliberately leave many of the 28,608 potential slots empty; the lower false-review totals are therefore **not matched-capacity risk superiority**. Their missed actual disruption events are essential to interpreting the tradeoff. The 2-of-4 committee did fill all daily slots and was not better for material disruption.
+
+Original input dataset source byte SHA256 (public BTS report, no original CSV committed): April `71b1ac148bb7a344161b5eeb846aa662fae8d986b37025f8d8d92383b8c13ee7`, May `12470de43703fe0c23e25510b5af6e6e4e1d5d0aa55818dcc7d0f0b407801be8`, June `caf8ac533822bc40c11a3c56501ae95dfcba6aa0dde377637b8724cba5cb2aab`. Aggregate report contains only hashes and counts, no flight identities or original raw data. Model-source calibrated Brier parity is **exact across all eight** original fitted models. Head labels: cancellations 3,292 known, unknown 0; material60 25,375 known, unknown 1 (not converted to a negative).
+
+### Original training support and target-head consistency
+
+| Data-quality concern | Actual original 2026Q2 flights | Interpretation |
+|---|---:|---|
+| Origin not seen in original 2025 training | 110 | Needs no-confidence/source-support handling |
+| Destination not seen in original 2025 training | 123 | Needs no-confidence/source-support handling |
+| Carrier not seen in original 2025 training | 0 | Original cohort coverage, not all airlines or current availability |
+| Route combination not seen in original 2025 training | 2,142 | Explicit feature missingness, not automatically disqualifying by the predeclared major-category rule |
+| Any critical origin/dest/carrier unknown | 233 | Refuse research ranking in this study |
+| Logistic cancellation > material60 probability | 79 | Nested target incoherence |
+| LightGBM cancellation > material60 probability | 11 | Nested target incoherence |
+| CatBoost cancellation > material60 probability | **1,671** | Largest source of contradictions |
+| XGBoost cancellation > material60 probability | 20 | Nested target incoherence |
+| Any independent-family nested contradiction | **1,706** | Abstain; do not silently relabel a contradictory model score as normal risk |
+| Rankable after both conditions | **283,775 / 285,714 (99.32%)** | Historic original static source coverage, NOT original T−2/T−6 receipt coverage |
+
+This is the most concrete evidence so far that our separately trained cancellation and broader delay models can be **probability-incoherent** even when trained on authentic static flight source data. The next scientifically useful work is to research probability nesting constraints and isolate the high-risk class changes using an earlier fit/calibration-only rule, then measure on independently later accepted sources before customer promotion. Do not adjust the rule from 2026Q2 observed outcomes.
+
+**Decision: keep current existing research scorer, no automatic consortium/committee promotion, no customer-facing original-weight release.**
+
+
 **Genuine new 2026Q2 original-source ML audit CI repair:** The initial original source run [#51048468669](https://github.com/HKcode22/ReplitTranvr/actions/runs/51048468669), job **157614223079**, failed **before downloading any new BTS originals**. All 3 Node source-protocol tests passed. Six of seven new synthetic Python tests raised the same **TypeError: comparing a Python list against an integer** in `actual_consensus_budget`: it accepted real NumPy original-model arrays but did not normalize synthetic list inputs before bounds validation. This was a genuine input-contract implementation defect, not evidence of poor model prediction, original source drift, deleted teammate files or unauthorized retrospective outcome access. **Fix implemented:** normalize each of the four predeclared family probability vectors with `np.asarray(values,dtype=float)` before checking score bounds and performing daily label-blind votes. The actual original-source job at the new fix commit is PENDING, and no consensus model accuracy improvement is claimed. Prior [exact-head offline CI #51048468405](https://github.com/HKcode22/ReplitTranvr/actions/runs/51048468405) **passed all 495 Node tests and original file preservation audits** at the failing source commit.
 
 
