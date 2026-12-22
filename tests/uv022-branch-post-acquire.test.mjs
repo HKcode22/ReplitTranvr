@@ -73,7 +73,14 @@ test("S077 one manually selected protected POST job has no cron, signer, bearer 
  assert.match(block,/node scripts\/uv022-branch-post-acquire-runtime\.mjs --once/);
  assert.match(block,/node --test tests\/uv022-branch-post-acquire\.test\.mjs/);
  assert.match(block,/AERODATABOX_API_KEY: \$\{\{ secrets\.AERODATABOX_API_KEY \}\}/);
- for(const x of ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","P6_PRIVATE_PUBLISHER_DATABASE_URL","secrets.RAPIDAPI_KEY","secrets.DATABASE_URL","UV022_POST_RECOVERY_REFERENCES_BASE64"])assert(!block.includes(x),x);
+ const get=block.split("      - name: Exact independently signed route with one-use POST reservation, or HOLD")[1];
+ assert(get);
+ // S080: the immediately preceding signer-free publisher legitimately uses
+ // the independent restricted publisher role. The PAID GET step must never
+ // inherit that role, signer key or broad database credentials.
+ for(const x of ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL",
+  "secrets.RAPIDAPI_KEY","secrets.DATABASE_URL","UV022_POST_RECOVERY_REFERENCES_BASE64"])
+  assert(!get.includes(x),x);
  assert.doesNotMatch(y,/^\s*schedule:|^\s*cron:/m);
 });
 

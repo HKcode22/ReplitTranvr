@@ -1603,3 +1603,7 @@ CODE_COMPLETE_TEST_PENDING at creation, new exact CI required. Native reviewed s
 
 ### 2026-12-21 S079 I463/T461 protected POST terminal outcome audit
 **CODE_COMPLETE_TEST_PENDING** until successor exact 4/4: POST acquisition can only exit zero on no due, genuinely pending, or every processed route independently confirmed by original custody / acknowledged non-200. POST settlement must satisfy `verified===processed`. Negative tests fail for old false-green aggregate; no provider calls, branch release activation, unreviewed reviewer, scientific acceptance or Tier F binary reset. [Checkpoint](../../checkpoints-progress/2026-12-21_S079_POST_TERMINAL_RECEIPT_COMPLETENESS.md).
+
+
+### 2026-12-21 S080 I464/T462 — signed POST archive publication and same-run paid handoff, CI pending
+Native current-run reviewer binding and independently checked V0106 publisher are in the existing protected acquisition job before the separate original V0083 one-use paid child. No authority is minted; signed review package and SQL role catalogs must really exist at Stage B; scientifically signed separate POST association issuer/publication is not yet proven. Older F closure matrix untouched. [S080 checkpoint](../../checkpoints-progress/2026-12-21_S080_CURRENT_RUN_POST_SIGNED_REVIEW_HANDOFF.md).

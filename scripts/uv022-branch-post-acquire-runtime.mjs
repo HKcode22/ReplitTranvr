@@ -9,6 +9,7 @@ import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/colle
 import {createProductionDetachedPostRouteReader} from "../server/collection/signed-day.mjs";
 import {createProductionDetachedPostLane,createProductionHttpOutcomeSink} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
+import {readCurrentRunSignedPostReview} from "./uv022-branch-post-current-run-review.mjs";
 
 const REF="refs/heads/phase6b/uv022-clean-restart";
 const WF="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@"+REF;
@@ -48,6 +49,16 @@ function bytes(encoded,max){
 // An archived prior-run route is usable by RECOVERY, never for a NEW GET.
 export function readPostAcquireReferences(e,code,trust){
  need(protectedPostAcquireHost(e,code),"HOST");
+ // S080: the protected publisher and paid child share the same current GitHub
+ // run and independently signed review package. The run ID is assigned by
+ // GitHub, never predicted in a static secret or minted by a signer. The
+ // immediately preceding protected publisher step must read back the same
+ // exact run-scoped archive before this worker reaches a paid reservation.
+ if(e.UV022_POST_REVIEWED_ROUTE_BASE64!==undefined||e.UV022_POST_REVIEWED_ROUTE_SHA256!==undefined)
+  return [readCurrentRunSignedPostReview(e,code,trust).reference];
+ // Historical read-only locator contract retained for prior offline tests
+ // and isolated explicitly approved callers. The real protected workflow
+ // now requires S080 publication first and exposes NO legacy locator.
  const raw=bytes(e.UV022_POST_ACQUIRE_REFERENCES_BASE64,36000);
  need(sha64(e.UV022_POST_ACQUIRE_REFERENCES_SHA256)&&hash(raw)===e.UV022_POST_ACQUIRE_REFERENCES_SHA256,"LOCATOR_PIN");
  let obj;try{obj=JSON.parse(raw.toString("utf8"))}catch{fail("LOCATOR_JSON")}
@@ -111,6 +122,7 @@ export async function runProtectedBranchPostAcquire(e=process.env){
   "UV022_BRANCH_POST_ACQUIRE_CONFIRM","V39_P5_POST_APPROVED_CODE_SHA","ADB_AUTO_COLLECT","AERODATABOX_API_KEY",
   "P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","V39_P5_MANIFEST_SHA256","V39_P5_RELEASE_SHA256","V39_P5_RIGHTS_SHA256",
   "UV022_POST_ACQUIRE_REFERENCES_BASE64","UV022_POST_ACQUIRE_REFERENCES_SHA256",
+  "UV022_POST_REVIEWED_ROUTE_BASE64","UV022_POST_REVIEWED_ROUTE_SHA256",
   "UV022_PROTECTED_ROLE_PLAN_BASE64","UV022_PROTECTED_ROLE_PLAN_SHA256",
   "P6_PRIVATE_READER_DATABASE_URL","V39_P5_SOURCE_DATABASE_URL",
   "P5_V39_OTHER_REST_REVIEW_DATABASE_URL","P5_V39_OTHER_REST_RESERVE_DATABASE_URL",

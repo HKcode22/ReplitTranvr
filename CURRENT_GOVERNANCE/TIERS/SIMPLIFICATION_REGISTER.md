@@ -1490,3 +1490,7 @@ Preserve Phase7 Packet B protected emitter/signed reviewer/archive path and orig
 
 ### S079 — use the native per-member receipt counters rather than new global paid gate
 Original POST lane's native `captured`, `recoveredCaptures`, `http200Observed`, acknowledged non-200 and settlement `verified` counts already encode durable readback. Use their exact bounded denominator to prevent a false green workflow when an attempted child merely returned an independently scoped HOLD. No new signer, new scheduler, another database, duplicate source retry or optional-peer veto. [Checkpoint](../../checkpoints-progress/2026-12-21_S079_POST_TERMINAL_RECEIPT_COMPLETENESS.md).
+
+
+### S080 — one existing protected GitHub job, distinct steps, no second timer/secret run-ID preallocation
+The original independent physical signed review does NOT include an unavailable future run ID. Bind the already signed unchanged physical request to actual GitHub run ID only after dispatch, write one immutable review archive using original restricted publisher and independently verify; then hand off to native paid child via the existing archive. No cross-job hand-waving, no extra provider/DB/cron or separate signed reviewer. [Checkpoint](../../checkpoints-progress/2026-12-21_S080_CURRENT_RUN_POST_SIGNED_REVIEW_HANDOFF.md).

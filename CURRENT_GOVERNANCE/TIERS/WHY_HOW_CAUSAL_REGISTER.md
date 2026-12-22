@@ -1521,3 +1521,7 @@ Older native signed issuer, temporary review publisher and independently checked
 
 ### S079 causal: scanner-level tick completion is not per-route source receipt or per-bundle settlement proof
 The upstream independent native POST lane may report scan-complete after a selected member-local refusal; previous protected wrapper examined aggregate `status` but not per-member `captured+acknowledged` parity. S079/T461 requires exact count and native independent readback, allowing no-due and already-verified HTTP receipts. This is one genuine new narrow bug, not reclassification of future Stage C yield as missing engineering. [Checkpoint](../../checkpoints-progress/2026-12-21_S079_POST_TERMINAL_RECEIPT_COMPLETENESS.md).
+
+
+### S080 causal: impossible future GitHub run ID secret blocked genuine POST route publication
+Reviewed geometry is independently signed without run ID; S077 demanded `UV022_POST_ACQUIRE_REFERENCES_BASE64` containing unknown future run ID, so a static owner secret cannot satisfy it before launch. A protected job can safely assign its allocated GITHUB_RUN_ID as immutable *transport* scope without modifying signed original physical identity. S080's publisher and paid child are separate secret-isolated steps in the SAME run; a failed native V0106 immutable publication/readback prevents GET. [Checkpoint](../../checkpoints-progress/2026-12-21_S080_CURRENT_RUN_POST_SIGNED_REVIEW_HANDOFF.md).

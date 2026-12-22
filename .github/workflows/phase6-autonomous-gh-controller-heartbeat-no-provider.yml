@@ -526,9 +526,11 @@ jobs:
           echo 'UV022_BRANCH_WAKE_CHILD_ACK_NOT_COLLECTION_NOT_PAID_GO'
 
   protected-branch-detached-post-acquire:
-    # S077: optional, explicitly dispatched ONE independently reviewed
-    # detached POST route for this exact GitHub run. No new cron or
-    # automatic paid child, no inherited recovery locator as new GET right.
+    # S080: ONE protected job performs separately isolated publisher + paid
+    # acquisition steps under the SAME GitHub run ID. Publisher cannot GET
+    # or hold source/POST reservation credentials; paid child cannot sign
+    # or hold publisher credentials. No cron, automatic paid child, second
+    # physical ledger or inherited recovery locator as a NEW GET right.
     if: >-
       ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
           github.event_name == 'workflow_dispatch' &&
@@ -576,7 +578,36 @@ jobs:
           set -Eeuo pipefail
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
-          node --test tests/uv022-branch-post-acquire.test.mjs
+          node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs
+      - name: Publish independently reviewed signed route under current GitHub run ID, no GET
+        shell: bash
+        # Native post-route reviewer's signature is supplied independently
+        # from the owner-pinned artifact. This isolated step has NO provider,
+        # SOURCE, reserve or independent signer PRIVATE key.
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_SHA256: ${{ secrets.UV022_POST_REVIEWED_ROUTE_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-route-publish-runtime.mjs --once
+          echo 'UV022_CURRENT_RUN_ROUTE_PUBLISHED_READBACK_VERIFIED_NO_PROVIDER_NOT_PAID_GO'
+
       - name: Exact independently signed route with one-use POST reservation, or HOLD
         shell: bash
         env:
@@ -596,8 +627,8 @@ jobs:
           V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
           V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
           V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
-          UV022_POST_ACQUIRE_REFERENCES_BASE64: ${{ secrets.UV022_POST_ACQUIRE_REFERENCES_BASE64 }}
-          UV022_POST_ACQUIRE_REFERENCES_SHA256: ${{ secrets.UV022_POST_ACQUIRE_REFERENCES_SHA256 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_SHA256: ${{ secrets.UV022_POST_REVIEWED_ROUTE_SHA256 }}
           UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
           UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
           V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}

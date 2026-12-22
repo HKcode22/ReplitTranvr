@@ -1,0 +1,171 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createHash,generateKeyPairSync,sign} from "node:crypto";
+import {readCurrentRunSignedPostReview} from "../scripts/uv022-branch-post-current-run-review.mjs";
+import {protectedPostRoutePublisherHost,postRoutePublisherExitCode}
+ from "../scripts/uv022-branch-post-route-publish-runtime.mjs";
+import {existingPostRequestSha,detachedPostReviewPreimage} from "../server/collection/production.mjs";
+const digest=x=>createHash("sha256").update(x).digest("hex");
+const h=x=>x.repeat(64),sha="c".repeat(40);
+const clock="2026-12-22T15:31:00.000Z";
+const trust={manifestSha256:h("1"),rightsSha256:h("2"),
+ expectedReaderSessionLogin:"phase6_private_reader_login_reviewed11",
+ dayReviewerFingerprintSha256:h("3"),queryReviewerFingerprintSha256:h("4")};
+const host=()=>({
+ GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+ GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_JOB:"protected-branch-detached-post-acquire",GITHUB_EVENT_NAME:"workflow_dispatch",
+ GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50983296671",GITHUB_SHA:sha,
+ V39_P5_POST_APPROVED_CODE_SHA:sha,UV022_BRANCH_POST_ACQUIRE_CONFIRM:"UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE",
+ V39_PHASE5_FREEZE_SIGNED:"1",V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",
+ P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",
+ P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",ADB_AUTO_COLLECT:"0"
+});
+function fixture(){
+ const {privateKey,publicKey}=generateKeyPairSync("ed25519");
+ const pem=publicKey.export({format:"pem",type:"spki"});
+ const fingerprint=digest(publicKey.export({format:"der",type:"spki"}));
+ const contract=h("5"),route={
+  schema:"v39.phase6.conditional-physical-post-route-projection.v1",
+  manifestSha256:trust.manifestSha256,reviewedProviderContractSha256:contract,
+  airportIcao:"KSFO",plannedSourceFromUtc:"2026-12-22T15:00:00.000Z",
+  plannedSourceToUtc:"2026-12-22T15:20:00.000Z",
+  fromLocal:"2026-12-22T15:00",toLocal:"2026-12-22T15:20",
+  airportIanaTimezone:"Etc/UTC",
+  postDispatchEarliestUtc:"2026-12-22T15:30:00.000Z",
+  postDispatchHardLatestUtc:"2026-12-22T15:35:00.000Z"
+ };
+ route.requestSha256=existingPostRequestSha({
+  manifestSha256:route.manifestSha256,providerContractSha256:contract,
+  airportIcao:route.airportIcao,plannedSourceFromUtc:route.plannedSourceFromUtc,
+  plannedSourceToUtc:route.plannedSourceToUtc,fromLocal:route.fromLocal,
+  toLocal:route.toLocal,airportIanaTimezone:route.airportIanaTimezone,
+  dispatchStartUtc:route.postDispatchEarliestUtc,dispatchEndUtc:route.postDispatchHardLatestUtc
+ });
+ const review={
+  schema:"v39.phase6.detached-physical-post-review.v1",
+  manifestSha256:trust.manifestSha256,reviewedCodeSha:sha,requestSha256:route.requestSha256,
+  conditionalPolicySha256:h("6"),reviewedSourceRightsSha256:trust.rightsSha256,
+  reviewedProviderPriceSha256:h("7"),reviewedCategoryBudgetSha256:h("8"),
+  detachedGeometryRightsReviewSha256:h("9"),independentEligibilityReviewSha256:h("a"),
+  reviewerFingerprintSha256:fingerprint,
+  reviewedAtUtc:"2026-12-22T15:10:00.000Z",
+  sourceAccessNotAfterUtc:"2026-12-22T15:50:00.000Z",
+  validUntilUtc:"2026-12-22T15:45:00.000Z",
+  routeRetentionNotAfterUtc:"2026-12-22T17:00:00.000Z"
+ };
+ const wire={review,signatureBase64:sign(null,detachedPostReviewPreimage(review),privateKey).toString("base64")};
+ const fields={
+  manifestSha256:"expectedManifestSha256",reviewedCodeSha:"expectedReviewedCodeSha",
+  conditionalPolicySha256:"expectedConditionalPolicySha256",
+  reviewedSourceRightsSha256:"expectedSourceRightsSha256",
+  reviewedProviderPriceSha256:"expectedProviderPriceSha256",
+  reviewedCategoryBudgetSha256:"expectedCategoryBudgetSha256",
+  detachedGeometryRightsReviewSha256:"expectedDetachedGeometryRightsReviewSha256",
+  independentEligibilityReviewSha256:"expectedIndependentEligibilityReviewSha256",
+  reviewerFingerprintSha256:"expectedReviewerFingerprintSha256",
+  sourceAccessNotAfterUtc:"expectedSourceAccessNotAfterUtc"
+ };
+ const pins={independentDetachedGeometryReviewApproved:true};
+ for(const [from,to] of Object.entries(fields))pins[to]=review[from];
+ Object.assign(pins,{
+  policyValidFromUtc:"2026-12-22T14:00:00.000Z",
+  policyValidUntilUtc:"2026-12-22T18:00:00.000Z",
+  maximumRouteRetentionNotAfterUtc:"2026-12-22T19:00:00.000Z"
+ });
+ const routeTrust={providerContractSha256:contract,reviewerPublicKeyPem:pem,pins,
+  limits:{timeoutMs:6000,maxBodyBytes:4194304,maxRows:100,maxRangeMinutes:60,
+   rightsNotAfterUtc:"2026-12-24T15:00:00.000Z"}};
+ const pkg={schema:"v39.uv022.detached-post-current-run-review.v1",
+  reviewedCodeSha:sha,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
+  runDayIndex:2,route,wire,routeTrust,
+  expectedPublisherSessionLogin:"phase6_private_publisher_login_reviewed11"};
+ return pkg;
+}
+const attach=(p,env=host())=>{
+ const b=Buffer.from(JSON.stringify(p));
+ return {...env,UV022_POST_REVIEWED_ROUTE_BASE64:b.toString("base64"),
+ UV022_POST_REVIEWED_ROUTE_SHA256:digest(b)};
+};
+test("S080 genuine independently Ed25519-signed detached physical review binds BOTH protected steps to actual GitHub run without changing signed bytes",()=>{
+ const e=attach(fixture());
+ const a=readCurrentRunSignedPostReview(e,sha,trust,clock);
+ assert.equal(a.reference.githubRunId,e.GITHUB_RUN_ID);
+ assert.equal(a.reference.requestSha256,a.input.route.requestSha256);
+ assert.equal(a.input.githubRunId,e.GITHUB_RUN_ID);
+ assert.equal(a.publisherTrust.expectedReaderSessionLogin,trust.expectedReaderSessionLogin);
+ assert.equal(a.publisherTrust.expectedPublisherSessionLogin,"phase6_private_publisher_login_reviewed11");
+ assert.equal(a.input.wire.review.reviewedCodeSha,sha);
+ assert.equal(a.providerCalls,0);assert.equal(a.paidGo,false);
+ const later=readCurrentRunSignedPostReview({...e,GITHUB_RUN_ID:"50983296672"},sha,trust,clock);
+ assert.notEqual(later.reference.githubRunId,a.reference.githubRunId);
+ assert.equal(later.reference.requestSha256,a.reference.requestSha256);
+ assert.equal(later.input.wire.signatureBase64,a.input.wire.signatureBase64);
+ assert.equal(e.UV022_POST_REVIEWED_ROUTE_BASE64.includes("50983296671"),false);
+ assert.notEqual(a.reference,a.input);
+});
+test("S080 unsigned, tampered, expired, wrong reviewer, stale run, historical recovery and forged policy cannot create a paid locator",()=>{
+ const original=fixture(),valid=attach(original);
+ const wrong=[{...valid,GITHUB_REF:"refs/heads/main"},
+  {...valid,GITHUB_RUN_ATTEMPT:"2"},
+  {...valid,GITHUB_EVENT_NAME:"schedule"},
+  {...valid,GITHUB_SHA:"f".repeat(40)},
+  {...valid,UV022_POST_REVIEWED_ROUTE_SHA256:h("0")},
+  attach({...original,githubRunId:"50982300000"}),
+  attach({...original,reviewedCodeSha:"a".repeat(40)}),
+  attach({...original,route:{...original.route,airportIcao:"KSEA"}}),
+  attach({...original,route:{...original.route,requestSha256:h("0")}}),
+  attach({...original,wire:{...original.wire,signatureBase64:Buffer.alloc(64,1).toString("base64")}}),
+  attach({...original,routeTrust:{...original.routeTrust,pins:{...original.routeTrust.pins,
+    independentDetachedGeometryReviewApproved:false}}}),
+  attach({...original,routeTrust:{...original.routeTrust,pins:{...original.routeTrust.pins,
+    expectedReviewerFingerprintSha256:h("0")}}}),
+  attach({...original,expectedPublisherSessionLogin:trust.expectedReaderSessionLogin})
+ ];
+ for(const e of wrong)assert.throws(()=>readCurrentRunSignedPostReview(e,sha,trust,clock));
+ assert.throws(()=>readCurrentRunSignedPostReview(valid,sha,trust,"2026-12-22T19:00:00.000Z"));
+ assert.throws(()=>readCurrentRunSignedPostReview(valid,sha,{...trust,rightsSha256:h("d")},clock));
+});
+test("S080 publisher has no paid/source/signer rights, and only exact independently readback archive is accepted",()=>{
+ assert.equal(protectedPostRoutePublisherHost(host(),sha),true);
+ for(const [k,v] of [["AERODATABOX_API_KEY","paid"],["DATABASE_URL","admin"],
+ ["V39_P5_SOURCE_DATABASE_URL","source"],["P5_V39_OTHER_REST_RESERVE_DATABASE_URL","reserve"],
+ ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","signer"],
+ ["UV022_BRANCH_POST_ACQUIRE_CONFIRM","UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER"],
+ ["GITHUB_RUN_ATTEMPT","2"],["V39_P5_POST_APPROVED_CODE_SHA","a".repeat(40)],
+ ["P6_PRIVATE_POST_STORED_REVIEW_APPROVED","0"],["NODE_TLS_REJECT_UNAUTHORIZED","0"]])
+ assert.equal(protectedPostRoutePublisherHost({...host(),[k]:v},sha),false,k);
+ for(const [status,insert,ack] of [
+  ["POST_ROUTE_COMMITTED_VERIFIED",true,true],
+  ["POST_ROUTE_ALREADY_VERIFIED",false,false],
+  ["POST_ROUTE_RECONCILED_VERIFIED",true,false]])
+ assert.equal(postRoutePublisherExitCode({status,verified:true,insertAttempted:insert,commitAcknowledged:ack,providerCalls:0}),0,status);
+ for(const result of [
+  {status:"POST_ROUTE_PUBLISH_HOLD",verified:false},
+  {status:"POST_ROUTE_PUBLISH_READBACK_UNKNOWN_NO_REPLAY",verified:false},
+  {status:"POST_ROUTE_COMMITTED_VERIFIED",verified:false},
+  {status:"POST_ROUTE_COMMITTED_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:true,providerCalls:1},
+  {status:"POST_ROUTE_ALREADY_VERIFIED",verified:true,insertAttempted:true,commitAcknowledged:false,providerCalls:0}
+ ])assert.equal(postRoutePublisherExitCode(result),2);
+});
+test("S080 same GitHub job separately isolates the reviewed publisher and paid one-get child; no cron, private reviewer or replay",()=>{
+ const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ if(!wf.includes("name: UV022 clean-branch scoped operations (STOP DEFAULT)"))return;
+ const job=wf.split("\n  protected-branch-detached-post-acquire:")[1]?.split("\n  protected-branch-signed-post-settlement:")[0];
+ assert(job);
+ const pubMarker="      - name: Publish independently reviewed signed route under current GitHub run ID, no GET";
+ const getMarker="      - name: Exact independently signed route with one-use POST reservation, or HOLD";
+ assert(job.includes(pubMarker)&&job.includes(getMarker));
+ const pub=job.split(pubMarker)[1].split(getMarker)[0],get=job.split(getMarker)[1];
+ assert.match(pub,/node scripts\/uv022-branch-post-route-publish-runtime\.mjs --once/);
+ assert.match(get,/node scripts\/uv022-branch-post-acquire-runtime\.mjs --once/);
+ assert.match(pub,/secrets\.P6_PRIVATE_PUBLISHER_DATABASE_URL/);
+ assert.match(pub,/secrets\.UV022_POST_REVIEWED_ROUTE_SHA256/);
+ assert.match(get,/secrets\.UV022_POST_REVIEWED_ROUTE_SHA256/);
+ assert.doesNotMatch(pub,/secrets\.AERODATABOX_API_KEY|secrets\.V39_P5_SOURCE_DATABASE_URL|secrets\.P5_V39_OTHER_REST_RESERVE_DATABASE_URL|secrets\.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64/);
+ assert.doesNotMatch(get,/secrets\.P6_PRIVATE_PUBLISHER_DATABASE_URL|secrets\.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|secrets\.UV022_POST_ACQUIRE_REFERENCES_BASE64/);
+ assert.match(get,/secrets\.AERODATABOX_API_KEY/);
+ assert.doesNotMatch(job,/\bnpx prisma\b|\bCREATE ROLE\b|\bschedule:\b|\bcron:\b/);
+});
