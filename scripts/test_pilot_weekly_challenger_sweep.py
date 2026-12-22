@@ -1,5 +1,5 @@
 import unittest,numpy as np
-from pilot_weekly_challenger_sweep import features,sweep,render,model_grade
+from pilot_weekly_challenger_sweep import features,sweep,render,model_grade,select_by_validation_reviews
 from pilot_weekly_multisource_challenger import HORIZONS
 class AlternativeModelMatchedSourceTests(unittest.TestCase):
  def test_source_ablation_is_not_future_label_and_isolates_faa_taf(self):
@@ -53,8 +53,32 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
   self.assertTrue(all(c['evaluationKnownRows']==76 for c in e['candidates']))
   self.assertTrue(all(c['testRaw']['brier']<1 for c in e['candidates']))
   self.assertTrue(all(c['reviewCapacityOnAllScheduled']['10pct']['reviewed']==8 for c in e['candidates']))
+  self.assertTrue(all(c['validationDayReview10pct']['reviewed']==4 for c in e['candidates']))
+  self.assertEqual(e['validationReviewerSelectionResearchOnly']['customerReady'],False)
+  self.assertFalse(e['validationReviewerSelectionResearchOnly']['selectionUsedEvaluationOutcomes'])
+  self.assertIn('validation reviewer capacity',render(report))
   self.assertTrue(all(not c['commerciallyDeployable'] for c in e['candidates']))
   self.assertIn('NOT CUSTOMER READY',render(report))
+ def test_review_policy_uses_only_validation_metrics_not_future_evaluation(self):
+  # Stronger April 6-7 test ranking cannot influence a decision based
+  # on known-label hits at April 5's fixed 10% review capacity.
+  entries=[
+   {'algorithm':'EXTRA_TREES','featureGroup':'STATIC','commerciallyDeployable':False,
+    'validationRaw':{'brier':.2},'testRaw':{'brier':.0001},
+    'reviewCapacityOnAllScheduled':{'10pct':{'knownDisruptionsCaught':999}},
+    'validationDayReview10pct':{'knownDisruptionsCaught':1,'knownFalseReviews':9,
+      'unknownOutcomeReviews':0,'reviewed':10}},
+   {'algorithm':'LGBM_REGULARIZED','featureGroup':'FAA_TAF','commerciallyDeployable':False,
+    'validationRaw':{'brier':.3},'testRaw':{'brier':.99},
+    'reviewCapacityOnAllScheduled':{'10pct':{'knownDisruptionsCaught':0}},
+    'validationDayReview10pct':{'knownDisruptionsCaught':3,'knownFalseReviews':7,
+      'unknownOutcomeReviews':0,'reviewed':10}}]
+  self.assertEqual(select_by_validation_reviews(entries)['algorithm'],'LGBM_REGULARIZED')
+  entries[0]['testRaw']['brier']=0
+  entries[0]['reviewCapacityOnAllScheduled']['10pct']['knownDisruptionsCaught']=100000
+  self.assertEqual(select_by_validation_reviews(entries)['algorithm'],'LGBM_REGULARIZED')
+  entries[1]['validationDayReview10pct']['unknownOutcomeReviews']=1
+  with self.assertRaisesRegex(ValueError,'REFUSED'):select_by_validation_reviews(entries)
  def test_strict_original_pairing_refusal(self):
   with self.assertRaisesRegex(ValueError,'Genuine original'):
    sweep([],{}, {},{'customerReady':False})

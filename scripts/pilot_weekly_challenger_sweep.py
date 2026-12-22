@@ -58,7 +58,7 @@ def matrix(train,cal,test,group):
  return v,tr,cv,te
 def rank_grade(all_test,pred,all_days,target):
  return {str(int(f*100))+'pct':workload(all_test,pred,all_days,TEST_DAYS,target,f) for f in (.05,.10,.20)}
-def model_grade(name,group,train,cal,test,all_test,all_days,target):
+def model_grade(name,group,train,cal,test,all_cal,all_test,all_days,target):
  v,tr,cv,te=matrix(train,cal,test,group)
  # Fit scaler *only* on train, apply unchanged to calibration and evaluation.
  # MaxAbs preserves sparse one-hot entries. Tree models do not need scaling.
@@ -68,8 +68,11 @@ def model_grade(name,group,train,cal,test,all_test,all_days,target):
   tr=scaler.fit_transform(tr);cv=scaler.transform(cv);te=scaler.transform(te)
   al=v.transform([features(r,group) for r in all_test])
   al=scaler.transform(al)
+  av=v.transform([features(r,group) for r in all_cal])
+  av=scaler.transform(av)
  else:
   al=v.transform([features(r,group) for r in all_test])
+  av=v.transform([features(r,group) for r in all_cal])
  ytr=np.asarray([r['labels'][target] for r in train],dtype=int)
  yval=np.asarray([r['labels'][target] for r in cal],dtype=int)
  yte=np.asarray([r['labels'][target] for r in test],dtype=int)
@@ -81,6 +84,7 @@ def model_grade(name,group,train,cal,test,all_test,all_days,target):
  predv=model.predict_proba(cv)[:,1]
  predt=model.predict_proba(te)[:,1]
  preda=model.predict_proba(al)[:,1]
+ predvall=model.predict_proba(av)[:,1]
  cal_status='UNAVAILABLE_RARE_VALIDATION_CLASS'
  adjusted=predt
  if sum(yval)>=5 and len(yval)-sum(yval)>=5:
@@ -106,9 +110,30 @@ def model_grade(name,group,train,cal,test,all_test,all_days,target):
   'testValidationIsotonic':safe_metric(yte,adjusted),
   'calibrationPolicy':cal_status,
   'reviewCapacityOnAllScheduled':rank_grade(all_test,preda,all_days,target),
+  # All known and missing validation outcomes are counted in fixed Apr 5
+  # slots. This is a research chooser; never read any April 6-7 labels here.
+  'validationDayReview10pct':workload(all_cal,predvall,all_days,(CAL_DAY,),target,.10),
   'trainFittedExplainableFeatureNamesOnly':explain,
   'actualOriginalProviderReceiveTimeQualified':False,
   'commerciallyDeployable':False}
+def select_by_validation_reviews(entries):
+ require(isinstance(entries,list) and bool(entries),'Research candidate choices required')
+ for c in entries:
+  r=c.get('validationDayReview10pct',{})
+  require(all(type(r.get(k)) is int and r[k]>=0 for k in
+    ('knownDisruptionsCaught','knownFalseReviews','unknownOutcomeReviews','reviewed')) and
+    r['knownDisruptionsCaught']+r['knownFalseReviews']+r['unknownOutcomeReviews']==r['reviewed'],
+    'Training-only validated daily review counts are required; test labels forbidden')
+  require(c.get('commerciallyDeployable') is False,
+    'Never select a customer deployed candidate here')
+ # Fixed, retrospective research objective: maximize captured *known*
+ # Apr 5 validation events at 10% daily review; prefer fewer unknown
+ # reviews then lower validation Brier. No Apr 6-7 grade is consulted.
+ return min(entries,key=lambda c:(
+   -c['validationDayReview10pct']['knownDisruptionsCaught'],
+    c['validationDayReview10pct']['unknownOutcomeReviews'],
+    c['validationRaw']['brier'],c['algorithm'],c['featureGroup']))
+
 def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
       featuresets=GROUPS,algorithms=ALGORITHMS):
  for name,opts,allowed in [('horizons',horizons,HORIZONS),
@@ -143,8 +168,10 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
    tr=[r for r in data if r['date'] in FIT_DAYS and r['labels'][target] in (0,1)]
    val=[r for r in data if r['date']==CAL_DAY and r['labels'][target] in (0,1)]
    tst=[r for r in data if r['date'] in TEST_DAYS and r['labels'][target] in (0,1)]
+   allval=[r for r in data if r['date']==CAL_DAY]
    alltest=[r for r in data if r['date'] in TEST_DAYS]
    require(len(tr)>100 and len(val)>1 and len(tst)>1 and
+      len(allval)==dates[CAL_DAY] and
       len(alltest)==sum(dates[d] for d in TEST_DAYS),'Same fully scheduled evaluation population')
    prior=original['outcomes'][str(horizon)][target]
    require(prior['trainKnownRows']==len(tr) and
@@ -153,8 +180,9 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
    entries=[]
    for group in featuresets:
     for algorithm in algorithms:
-     entries.append(model_grade(algorithm,group,tr,val,tst,alltest,dates,target))
+     entries.append(model_grade(algorithm,group,tr,val,tst,allval,alltest,dates,target))
    winner=min(entries,key=lambda x:(x['validationRaw']['brier'],x['algorithm'],x['featureGroup']))
+   reviewWinner=select_by_validation_reviews(entries)
    hour[target]={
     'labelCounts':dict(Counter('EVENT' if r['labels'][target]==1 else
        'NONEVENT' if r['labels'][target]==0 else 'UNKNOWN' for r in data)),
@@ -164,6 +192,18 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
       'testAveragePrecision':r['testUncalibrated']['averagePrecision']}
       for r in prior['candidates']],
     'candidateCount':len(entries),
+    'validationReviewerSelectionResearchOnly':{
+      'algorithm':reviewWinner['algorithm'],
+      'featureGroup':reviewWinner['featureGroup'],
+      'validationCaught10pct':reviewWinner['validationDayReview10pct']['knownDisruptionsCaught'],
+      'validationFalseReviews10pct':reviewWinner['validationDayReview10pct']['knownFalseReviews'],
+      'validationUnknownReviews10pct':reviewWinner['validationDayReview10pct']['unknownOutcomeReviews'],
+      'evaluationCaught10pctForDiagnosticOnly':reviewWinner['reviewCapacityOnAllScheduled']['10pct']['knownDisruptionsCaught'],
+      'evaluationFalseReviews10pctForDiagnosticOnly':reviewWinner['reviewCapacityOnAllScheduled']['10pct']['knownFalseReviews'],
+      'evaluationAlreadyExposed':True,
+      'postHocResearchQuestionNotProspectivelyPrecommitted':True,
+      'selectionUsedEvaluationOutcomes':False,
+      'customerReady':False,'notPromoted':True},
     'validationOnlySelection':{'algorithm':winner['algorithm'],
       'featureGroup':winner['featureGroup'],'validationBrier':winner['validationRaw']['brier'],
       'evaluationAlreadyPreviouslySeen':True,'notPromoted':True},
@@ -186,6 +226,21 @@ def render(report):
    for x in detail['candidates']:
     ten=x['reviewCapacityOnAllScheduled']['10pct']
     lines.append(f"| {int(h)/60:g}h | {target} | {x['featureGroup']} | {x['algorithm']} | {x['fittedTrainRows']} | {x['evaluationKnownRows']} | {fmt(x['testRaw']['rocAuc'])} | {fmt(x['testRaw']['averagePrecision'])} | {fmt(x['testRaw']['brier'])} | {fmt(x['testValidationIsotonic']['brier'])} | {ten['knownDisruptionsCaught']} | {ten['knownFalseReviews']} |")
+ lines+=['','## Additional measured experiment: one-day validation reviewer capacity versus validation Brier',
+   '',
+   '**Post-hoc research question, not a clean release test.** Each selector sees only Apr 5 training-calibration labels and the same all-scheduled 10% advisor capacity. Brier chooses the smallest validation squared probability error. Review selector chooses the largest count of known disruptions captured at Apr 5 top-10% daily slots; tie by fewer unknown reviews then validation Brier. April 6-7 was previously exposed, so its results diagnose objective mismatch rather than certify a new selection rule.',
+   '',
+   '| Horizon | Target | Validation Brier chosen | Brier-choice test hits / false reviews | Validation review chosen | Review-choice test hits / false reviews |',
+   '|---|---|---|---:|---|---:|']
+ for h,section in report['experiments'].items():
+  for target,detail in section.items():
+   v=detail['validationOnlySelection'];r=detail['validationReviewerSelectionResearchOnly']
+   b=next(x for x in detail['candidates'] if x['algorithm']==v['algorithm'] and x['featureGroup']==v['featureGroup'])
+   ten=b['reviewCapacityOnAllScheduled']['10pct']
+   lines.append('| T−'+str(int(h)//60)+'h | '+target+' | '+v['algorithm']+'/'+v['featureGroup']+
+     ' | '+str(ten['knownDisruptionsCaught'])+' / '+str(ten['knownFalseReviews'])+
+     ' | '+r['algorithm']+'/'+r['featureGroup']+' | '+
+     str(r['evaluationCaught10pctForDiagnosticOnly'])+' / '+str(r['evaluationFalseReviews10pctForDiagnosticOnly'])+' |')
  lines.extend(['','## How to read the output','','The '+
   '**validationOnlySelection** fields designate the smallest validation-day Brier, **not** the largest observed evaluation-day AUC. We report all 64 candidates to avoid cherry-picking a favorable result. Testing many alternatives on a historically exposed two-day period increases the chance of a spurious winner. More seasons, independent later dates and real prediction-time source receipts are needed. No selected model is promoted or added to the customer website.',
   '',f"Original source cohort: {report['sourceOriginalPopulation']:,} flights; no private rows or saved model weights uploaded."])
