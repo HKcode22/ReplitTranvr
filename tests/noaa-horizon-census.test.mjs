@@ -4,6 +4,12 @@ import {createHash} from 'node:crypto';
 import {censusNoaaTafHorizons} from '../scripts/noaa-horizon-census.mjs';
 
 const sha=b=>createHash('sha256').update(b).digest('hex');
+const canonicalRow=v=>Array.isArray(v)?
+ '['+v.map(canonicalRow).join(',')+']':
+ v&&typeof v==='object'?
+ '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalRow(v[k])).join(',')+'}':
+ JSON.stringify(v);
+const rowSha=v=>sha(Buffer.from(canonicalRow(v),'utf8'));
 const now=new Date('2026-12-20T00:00:00Z');
 const epoch=s=>Date.parse(s)/1000;
 function fixture({unbounded=false}={}){
@@ -22,7 +28,7 @@ function fixture({unbounded=false}={}){
   originalFile:product+'.json',originalBodySha256:sha(bodies[product]),
   originalBytes:bodies[product].length,originalBytesVerifiedAfterFsync:true,
   fetchedStartedUtc:initial,fetchedFinishedUtc:finish,durableReadbackUtc:durable,
-  rows:[{stationIcao:'KSTL',originalRowSha256:'a'.repeat(64),clockCandidate:true,
+  rows:[{stationIcao:'KSTL',originalRowSha256:rowSha(JSON.parse(bodies[product].toString('utf8'))[0]),clockCandidate:true,
    asOfFlightEligible:false,airlineScheduleAuthenticated:false,
    externalPayloadAuthenticationVerified:false,sourceRightsCommercialVerified:false,
    ...row}]});
@@ -70,4 +76,10 @@ test('tampered original bytes and invalid decision clock cannot create coverage'
  const f=fixture();
  assert.throws(()=>censusNoaaTafHorizons(f.manifest,{...f.bodies,taf:Buffer.from('[]')},now),/SHA/);
  assert.throws(()=>censusNoaaTafHorizons(f.manifest,f.bodies,new Date('invalid')),/decision clock/);
+});
+test('the eight-probe source census rejects a forged original row fingerprint',()=>{
+ const f=fixture();
+ f.manifest.products[0].rows[0].originalRowSha256='f'.repeat(64);
+ assert.throws(()=>censusNoaaTafHorizons(f.manifest,f.bodies,now),
+  /Original row SHA mismatch/);
 });

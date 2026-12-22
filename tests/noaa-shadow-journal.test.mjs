@@ -4,7 +4,13 @@ import {createHash} from 'node:crypto';
 import {prospectiveObservation} from '../server/ml/prospective-observation.mjs';
 import {auditNoaaManualJournal,verifyNoaaOriginalBodies,reviewVerifiedTafSegment} from '../scripts/review-noaa-shadow-journal.mjs';
 const sha=b=>createHash('sha256').update(b).digest('hex');
-const H='a'.repeat(64),now=new Date('2026-12-20T00:00:00Z');
+const now=new Date('2026-12-20T00:00:00Z');
+const canonicalRow=v=>Array.isArray(v)?
+ '['+v.map(canonicalRow).join(',')+']':
+ v&&typeof v==='object'?
+ '{'+Object.keys(v).sort().map(k=>JSON.stringify(k)+':'+canonicalRow(v[k])).join(',')+'}':
+ JSON.stringify(v);
+const rowSha=v=>sha(Buffer.from(canonicalRow(v),'utf8'));
 const manual=(time='2026-12-19T23:59:50Z',kind='MANUAL_OPERATOR_ENTRY',departure='2026-12-20T06:00:00Z')=>
  prospectiveObservation({schema:'travnr-pilot-schedule-capture-v1',sourceKind:kind,
  flight:{operatingCarrier:'AA',flightNumber:'1234',origin:'STL',dest:'BOS',
@@ -21,7 +27,7 @@ function fixtures(){
  const product=(name,raw,row)=>({product:name,status:'ORIGINAL_FETCHED_RESEARCH_ONLY',
   originalFile:name+'.json',originalBodySha256:sha(raw),originalBytes:raw.length,
   originalBytesVerifiedAfterFsync:true,fetchedStartedUtc:start,fetchedFinishedUtc:end,
-  durableReadbackUtc:durable,rows:[{stationIcao:'KSTL',originalRowSha256:H,
+  durableReadbackUtc:durable,rows:[{stationIcao:'KSTL',originalRowSha256:rowSha(JSON.parse(raw.toString('utf8'))[0]),
     clockCandidate:true,asOfFlightEligible:false,airlineScheduleAuthenticated:false,
     externalPayloadAuthenticationVerified:false,sourceRightsCommercialVerified:false,...row}]});
  const manifest={schema:'travnr-pilot-noaa-research-originals-v1',
@@ -142,6 +148,7 @@ test('bounded TAF decoding is bound to original HTTP body and existing temporal 
  f.bodies.taf=Buffer.from(JSON.stringify(raw));
  f.manifest.products[0].originalBytes=f.bodies.taf.length;
  f.manifest.products[0].originalBodySha256=sha(f.bodies.taf);
+ f.manifest.products[0].rows[0].originalRowSha256=rowSha(raw[0]);
  const r=reviewVerifiedTafSegment(manual(),f.manifest,f.bodies,now);
  assert.equal(r.status,'BOUNDED_PREVAILING_SEGMENT_RESEARCH_ONLY');
  assert.equal(r.values.windSpeedKts,12);assert.equal(r.qualifiedModelFeatureCount,0);
@@ -217,4 +224,29 @@ test('historical capture count remains distinct from current departed flights; f
  assert.equal(original.captureHorizonOverlapsExcluded,1);
  assert.equal(original.actualFlightRiskForecasts,0);
  assert.equal(original.customerReady,false);
+});
+
+test('the original provider body, not a declared manifest string, controls per-row SHA and source selection',()=>{
+ const f=fixtures();
+ assert.equal(verifyNoaaOriginalBodies(f.manifest,f.bodies).sourceRows,2);
+ const forged=fixtures();
+ forged.manifest.products[0].rows[0].originalRowSha256='f'.repeat(64);
+ assert.throws(()=>verifyNoaaOriginalBodies(forged.manifest,forged.bodies),/Original row SHA mismatch/);
+ assert.throws(()=>reviewVerifiedTafSegment(manual(),forged.manifest,forged.bodies,now),
+  /Original row SHA mismatch/);
+ const more=fixtures();
+ more.manifest.products[1].rows[0].originalRowSha256='0'.repeat(64);
+ assert.throws(()=>auditNoaaManualJournal([],more.manifest,more.bodies,now),
+  /Original row SHA mismatch/);
+});
+
+test('changed original weather body and updated body checksum cannot bypass row fingerprint proof',()=>{
+ const altered=fixtures();
+ const data=JSON.parse(altered.bodies.taf.toString('utf8'));
+ data[0].rawTAF='ALTERED WEATHER STRING WITH SAME ISSUE CLOCK';
+ altered.bodies.taf=Buffer.from(JSON.stringify(data));
+ altered.manifest.products[0].originalBodySha256=sha(altered.bodies.taf);
+ altered.manifest.products[0].originalBytes=altered.bodies.taf.length;
+ assert.throws(()=>verifyNoaaOriginalBodies(altered.manifest,altered.bodies),
+  /Original row SHA mismatch/);
 });

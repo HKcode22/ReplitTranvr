@@ -11,6 +11,19 @@ import {decodeBoundedTafSegment} from '../server/ml/taf-segment.mjs';
 
 const hash=b=>createHash('sha256').update(b).digest('hex');
 const sha=/^[0-9a-f]{64}$/;
+// Source producer (Python) hashes json.dumps(row, sort_keys=True,
+// separators=(',', ':'), ensure_ascii=False). Verify those declared row
+// fingerprints independently from original bytes before any latest-TAF
+// selection. Parsing/normalization is conservative: if a source encodes a
+// number differently across JSON runtimes (e.g., integral-valued floats),
+// fail closed rather than certify a hash we cannot reproduce.
+function sourceRowCanonicalJson(v){
+ if(Array.isArray(v))return '['+v.map(sourceRowCanonicalJson).join(',')+']';
+ if(v&&typeof v==='object')
+  return '{'+Object.keys(v).sort().map(k=>
+   JSON.stringify(k)+':'+sourceRowCanonicalJson(v[k])).join(',')+'}';
+ return JSON.stringify(v);
+}
 function refuse(s){throw Error('NOAA_SHADOW_JOURNAL_REFUSED: '+s)}
 function utcClock(v,{epoch=false}={}){
  if(epoch&&Number.isSafeInteger(v)&&v>=1577836800&&v<=2082758400)
@@ -75,6 +88,9 @@ export function verifyNoaaOriginalBodies(manifest,bodies){
    const station=parsed[i].icaoId??parsed[i].stationId;
    const expected=['KSTL','KBOS'].includes(station)?station:null;
    const row=p.rows[i];
+   const realRowDigest=hash(Buffer.from(sourceRowCanonicalJson(parsed[i]),'utf8'));
+   if(row?.originalRowSha256!==realRowDigest)
+    refuse('Original row SHA mismatch with provider JSON body');
    const clock=originalClockProof(parsed[i],p,p.product);
    if(row?.stationIcao!==expected||
      !sha.test(row?.originalRowSha256||'')||

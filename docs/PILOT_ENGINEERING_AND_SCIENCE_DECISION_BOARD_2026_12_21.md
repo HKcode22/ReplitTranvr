@@ -1,5 +1,9 @@
 # Travnr pilot — actual verified engineering and scientific decision board
 
+## Original public NOAA source row-SHA parity check — engineering new CI pending
+
+Whole-body SHA is insufficient to verify a manifest's declared individual original-row fingerprints when those hashes also drive latest advisory conflict selection. Added independent JS per-row original SHA recomputation (matching Python sorted-key original manifest contract) and three negative fixture tests. Independent exact values **4/4 match** on actual NOAA artifact #17551283933 before enabling. Previous real NOAA source and timing guard accepted; new exact-code source CI pending. This is original source lineage safety, not a real airline-issued T2/T6 schedule or predictive improvement. [Science/data contract](PILOT_ORIGINAL_CAPTURE_NOAA_TIME_AVAILABILITY_2026_12_22.md).
+
 ## Verified real NOAA source acquisition without historical source-time leakage — Dec 22
 
 Exact-code HEAD `ae15d2fe8173f867b88b18fe957d9de962a1dbbc` [offline CI #51071885167 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51071885167), **498/498 Node**, and [public source #51071885211 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51071885211), 30 NOAA tests plus 7 Python tests. Artifact #17551283933 downloaded, two original KSTL/KBOS TAF + two METAR source rows SHA and durable readbacks independently verified. **8 fictional horizon probes** had valid decoded weather source candidates, but **0 genuine flight schedule receipts, true model-qualified features or accuracy outcomes**. Separate original operator-entry-time audit ensures NOAA originals durably available only *after* a historical T−6/T−2 entry cannot be counted at the earlier cutoff. No new weight, paid source, flight alert or TravelPlex release. [Original body SHA and receipt clocks](PILOT_ORIGINAL_CAPTURE_NOAA_TIME_AVAILABILITY_2026_12_22.md).
