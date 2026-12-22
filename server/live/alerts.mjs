@@ -31,35 +31,47 @@ export function levelOf(s, th = THRESHOLDS) {
   return hit(th.act) ? 'act' : hit(th.watch) ? 'watch' : 'normal';
 }
 
-/** Plain-language reasons from the inputs the model saw (facts, not a model explanation). */
+/** Research-source indications are NOT independently verified FAA, airline,
+ * forecast or assigned-aircraft facts at a real T-minus decision cutoff. */
 export function reasons(input) {
-  const out = [];
-  const x = input.extra ?? {}, c = input.counts ?? {}, w = input.weather ?? {};
-  const b = input.inboundBucket ?? '';
-  if (b === 'prev_cancelled') out.push('The plane\'s previous flight was cancelled.');
-  else if (/^(late|left|landed)_(30|60|120)/.test(b) || /_(60p|120p)$/.test(b)) out.push(`The plane's previous flight is running about ${Math.round(input.inboundDelayMin)} minutes late.`);
-  if (x.z_o_gs >= 1) out.push(`FAA ground stop in effect at ${input.origin}.`);
-  else if (x.z_o_gs === 0.5) out.push(`FAA proposed a ground stop at ${input.origin}.`);
-  if (x.z_d_gs >= 1) out.push(`FAA ground stop in effect at ${input.dest}.`);
-  if (x.z_o_gdp > 0) out.push(`FAA delay program at ${input.origin}${x.z_o_gdp_avg ? `, average delay ${Math.round(x.z_o_gdp_avg)} minutes` : ''}.`);
-  if (x.z_d_gdp > 0) out.push(`FAA delay program at ${input.dest}${x.z_d_gdp_avg ? `, average delay ${Math.round(x.z_d_gdp_avg)} minutes` : ''}.`);
-  for (const [side, apt] of [['o', input.origin], ['d', input.dest]]) {
-    const warn = ['winter', 'svr', 'wind', 'fog', 'trop', 'flood'].filter(k => x[`z_${side}_nws_${k}`] >= 2);
-    if (warn.length) out.push(`NWS ${warn.map(k => ({ winter: 'winter weather', svr: 'severe storm', wind: 'wind', fog: 'fog', trop: 'tropical', flood: 'flood' })[k]).join(' and ')} watch or warning near ${apt}.`);
-    if (x[`z_${side}_spc`] >= 3) out.push(`Storm Prediction Center risk of severe storms near ${apt}.`);
+  if (!input || typeof input !== 'object') return [];
+  const out=[], x=input.extra??{}, c=input.counts??{}, w=input.weather??{};
+  const strong=(v,n)=>typeof v==='number'&&Number.isFinite(v)&&v>=n;
+  const flag=v=>v===true||v===1;
+  const b=input.inboundBucket??'';
+  if (b==='prev_cancelled') out.push('Predecessor source input reports cancellation, but the current aircraft assignment is not verified.');
+  else if ((/^(late|left|landed)_(30|60|120)/.test(b)||/_(60p|120p)$/.test(b)) &&
+    strong(input.inboundDelayMin,0))
+    out.push(`Unverified predecessor-leg delay indicator: approximately ${Math.round(input.inboundDelayMin)} minutes; aircraft assignment needs verification.`);
+  if (strong(x.z_o_gs,1)) out.push(`Possible FAA ground-stop indicator at ${input.origin}.`);
+  else if (x.z_o_gs===0.5) out.push(`Possible proposed FAA ground-stop indicator at ${input.origin}.`);
+  if (strong(x.z_d_gs,1)) out.push(`Possible FAA ground-stop indicator at ${input.dest}.`);
+  for (const [side,apt] of [['o',input.origin],['d',input.dest]]) {
+    if (strong(x[`z_${side}_gdp`],Number.EPSILON)) {
+      const avg=x[`z_${side}_gdp_avg`];
+      out.push(`Possible FAA delay-program indicator at ${apt}${strong(avg,0)?`, input average ${Math.round(avg)} minutes`:''}.`);
+    }
+    const warn=['winter','svr','wind','fog','trop','flood'].filter(n=>strong(x[`z_${side}_nws_${n}`],2));
+    if (warn.length)out.push(`NWS research input indicates possible ${warn.map(n=>({
+      winter:'winter weather',svr:'severe storm',wind:'wind',fog:'fog',trop:'tropical',flood:'flood'
+    })[n]).join(' and ')} advisory near ${apt}.`);
+    if (strong(x[`z_${side}_spc`],3))out.push(`Severe-storm risk input near ${apt}.`);
   }
-  for (const [k, apt] of [['wxfo', input.origin], ['wxfd', input.dest]]) {
-    const f = w[k] ?? {};
-    if (f.tts || f.ts) out.push(`Thunderstorms forecast at ${apt} around flight time.`);
-    else if (f.cat === 'LIFR' || f.cat === 'IFR' || f.tifr) out.push(`Low clouds or poor visibility forecast at ${apt} around flight time.`);
-    else if (f.fz) out.push(`Snow or freezing precipitation forecast at ${apt}.`);
+  for (const [side,apt] of [['wxfo',input.origin],['wxfd',input.dest]]) {
+    const f=w[side]??{};
+    if (flag(f.tts)||flag(f.ts))out.push(`Research forecast input suggests thunderstorms near ${apt} around flight time.`);
+    else if (f.cat==='LIFR'||f.cat==='IFR'||flag(f.tifr))
+      out.push(`Research forecast input suggests low cloud or poor visibility near ${apt}.`);
+    else if (flag(f.fz))out.push(`Research forecast input suggests snow/freezing precipitation near ${apt}.`);
   }
-  const rate = s => (s?.n ?? 0) >= 10 ? s.bad / s.n : null;
-  const o = rate(c.o_today);
-  if (o !== null && o >= 0.35) out.push(`${Math.round(o * 100)}% of departures from ${input.origin} so far today left late or were cancelled.`);
-  if (x.x_o_canc_today >= 0.05) out.push(`Cancellations are building at ${input.origin} today.`);
-  if (x.z_prev_last_arr_late === 1) out.push('The plane finished late last night.');
-  return [...new Set(out)].slice(0, 4);
+  const rate=v=>Number.isSafeInteger(v?.n)&&v.n>=10&&Number.isSafeInteger(v?.bad)&&
+    v.bad>=0&&v.bad<=v.n?v.bad/v.n:null;
+  const o=rate(c.o_today);
+  if (o!==null&&o>=.35)out.push(`Research count input indicates ${Math.round(o*100)}% disruptions at ${input.origin} so far today.`);
+  if (strong(x.x_o_canc_today,.05))out.push(`Possible increased cancellation indicators at ${input.origin}.`);
+  if (x.z_prev_last_arr_late===1)out.push('Unverified prior-day aircraft-arrival delay indicator.');
+  return [...new Set(out)].slice(0,4).map(reason=>
+    `Unverified historical source: ${reason} Confirm with current airline or original issued/received source.`);
 }
 
 /** Suggested disruption cause for the rules check (the advisor confirms it). */
@@ -113,6 +125,7 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
     tripId: trip?.id ?? null, flightIndex, flight: leg.flight, marketing: leg.marketing !== leg.carrier ? `${leg.marketing}${leg.digits}` : null,
     origin: leg.origin, dest: leg.dest, schedDep: leg.schedDep, status: leg.status, estDep: leg.estDep,
     level, lowData, headline, horizonHours: H ?? null, scoredAt, frozenHorizons: frozen ?? [],
+    researchOnly:true, qualifiedLivePrediction:false, sourceReceiptsIndependentlyVerified:false,
     precisionNote: level!=='unscored' ? RESEARCH_PRECISION_NOTE : null,
     reasons: input ? reasons(input) : [],
     missingInputs: missing ?? [],
@@ -136,7 +149,9 @@ export function actionsFor(level, lowData) {
       'Decide with the traveler\'s policy whether to rebook early, hold a backup, or wait. Travnr does not contact the traveler.'],
     watch: ['Keep an eye on this flight; it will be scored again before departure.',
       'If a waiver is posted, consider moving the traveler early while seats are open.'],
-    normal: ['No action needed now.'],
+    normal: [lowData
+      ? 'Model risk looks low, but inputs are incomplete; verify current airline status manually before deciding no action.'
+      : 'No escalation from this historical research score. Confirm airline status before travel.'],
     unscored: ['Check this flight by hand; the model has too little history for it.'],
   }[level];
   return lowData && level !== 'unscored' ? [...a, 'Some model inputs were missing or structurally invalid; verify the current airline/source facts before relying on this score.'] : a;
@@ -149,7 +164,10 @@ export function actionsFor(level, lowData) {
 export function deliveries(prev, alert, { mode = 'shadow', now = Date.now() } = {}) {
   const out = [{ channel: 'screen' }];
   const rose = alert.level === 'act' && (!prev || LEVELS[prev.level] < LEVELS.act || now - (prev.emailedAt ?? 0) > 6 * 3_600_000);
-  if (rose) out.push({ channel: 'email', send: mode === 'send' });
+  // No real source receipt or partner scope has been commissioned in this pilot.
+  // Environment flags alone must never send historical research probabilities.
+  if (rose) out.push({ channel: 'email', send: false,
+    heldReason: mode === 'send' ? 'RESEARCH_ONLY_NO_SOURCE_OR_PARTNER_RIGHTS' : 'SHADOW_DRAFT_ONLY' });
   return out;
 }
 
@@ -161,6 +179,7 @@ export function emailText(alert, { advisorUrl } = {}) {
     text: [
       `${alert.flight} ${alert.origin} to ${alert.dest}, scheduled ${t}.`,
       alert.headline,
+      alert.precisionNote ?? 'Historical research only: no qualified prediction-time source or trial calibration.',
       ...alert.reasons.map(r => '- ' + r),
       '',
       ...alert.actions.map((a, i) => `${i + 1}. ${a}`),
