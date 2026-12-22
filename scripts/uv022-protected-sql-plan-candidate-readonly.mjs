@@ -23,7 +23,10 @@ export const scopeSpecs=freeze({
  HTTP_RECEIPT_READER:freeze({actor:"SOURCE",url:SRC,functions:["clean.read_phase5_http_non200_v39"],tables:["clean.phase5_fids_physical_attempt_v39","clean.fids_query_response"]}),
  SOURCE_READ:freeze({actor:"SOURCE",url:SRC,functions:[],tables:["clean.fids_query_response","clean.phase5_fids_original_binding_v39","clean.phase5_fids_physical_attempt_v39"]}),
  PRE_WRITER:freeze({actor:"PRE",url:PRE,functions:["clean.phase5_cd_claim_signed_roster_prospective_v39","clean.phase5_cd_mark_write_started_v39","clean.phase5_cd_ack_verified_v39"],tables:["clean.phase5_cd_pre_task_v39","clean.flight_snapshots"]}),
- FRAGMENT_READER:freeze({actor:"FRAGMENT_READER",url:FRAGMENT,functions:[],tables:["clean.flight_snapshots","clean.phase5_cd_pre_task_v39","clean.fids_query_response"]})
+ // The original approved Phase7 reader has only phase7_private.pre_fragment_v39
+ // SELECT, not arbitrary clean schema/base FIDS columns. Match actual
+ // owner-reviewed November 20 provisioning, no new permission request.
+ FRAGMENT_READER:freeze({actor:"FRAGMENT_READER",url:FRAGMENT,functions:[],tables:["phase7_private.pre_fragment_v39"]})
 });
 function host(e){
  const ref="refs/heads/phase6b/uv022-clean-restart",job="protected-branch-existing-actors-readonly";
