@@ -1,3 +1,93 @@
+# CURRENT S086 UV022 RELEASE-FIRST MASTER PROMPT — December 22, 2026
+
+**CURRENT DEPLOYMENT TRUTH: UV022 IS NOT DEPLOYED.** The older S083 and earlier status farther below is historical, not the current decision. This new section supersedes it. It is an engineering and operational handoff, NOT a scientific signature, SQL role-plan approval, paid authority, provider receipt, or confirmation of success. Keep these updated docs on draft PR #1103's documentation branch; DO NOT merge them into the SHA-pinned production release merely to change status.
+
+## Mission: finish, do not just report blockers
+
+Own and execute the real remaining UV022 Phase 6B protected commissioning. The owner explicitly requests that the agent perform every safe available repository/CI/operational action itself, produce one exact guarded Replit Shell command when a connector cannot perform the needed owner-only action, and then inspect resulting protected runs. Do not ask for already completed commands; do not repeat six-role generic census, failed paid children or exhausted private-file/environment searches. Do not claim Stage A tests are Stage B startup or Stage C science. Do not create another software release SHA simply to generate CI or a new checkpoint; preserve original main, pilot, retention, signed study, provider rights, STOP, no-replay, budget, Packet A/B, authentic gate-out distinction, and the existing Replit PostgreSQL only.
+
+The owner wants UV023 as a **genuinely successor version/branch** if UV022 later fails or falls short. Preserve all UV022 branch history, user and teammate files, original scientific receipts, checkpoints, code and immutable evidence before creating a new branch from validated history. Carry forward good engineering and repair actual failures with verified tests. Do not delete, force-reset, backfill expired originals, silently change signed dates or claim version increments equal deployment. Already in AGENTS/governance in docs-only draft PR #1103.
+
+## Last verified exact operating baseline
+
+- Authorized code: HKcode22/ReplitTranvr branch phase6b/uv022-clean-restart, frozen SHA **05c0b16d48b6c504a2d0b88aafd3f6a26b305f5b**.
+- Exact-head four-job [CI #51007449874](https://github.com/HKcode22/ReplitTranvr/actions/runs/51007449874) SUCCESS: regression job 157475078116 (1,151 pass / 5 skip / 0 fail); disposable PG16 job 157475078197; authentic SQL contract job 157475077530; complete-main offline job 157475078056.
+- Owner installed current SOURCE exact-SHA secret in repository and PRE exact-SHA secret in protected environment after repo hit its 100-secret cap. **Their effective values have not yet been read back in a protected S086 job.** Older protected 6/6 restricted actor session census and SOURCE/PRE SQL shape + PREPARE four function body MATCH are already verified; do not redo generic proof.
+- Original-main genuine scientific trust **is present inside protected GitHub Actions**, shown by actual successful original-main protected [nonpaid source run #50958043448](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958043448) and later enrollment #50970933232; the legacy trust, signer keys, policy bytes are masked in that original protected scope. They are WRITE ONLY in GitHub Secrets APIs; they were not found in the user's CURRENT Replit Shell home files or environment. Do not repeat those zero-result local searches. This is old-main trust custody, **NOT reviewed new S086 trust**.
+- The new S086 scoped UV022_SIGNED_SOURCE_TRUST_BASE64 has not been verified configured. SOURCE and T−6 PRE also need actual privately reviewed UV022_PROTECTED_ROLE_PLAN_BASE64 and UV022_PROTECTED_ROLE_PLAN_SHA256. No valid approved plan has been observed installed; don't invent it or infer from an existing SQL login.
+- Existing TravnrClockRelay SHA 3592253be2a1078f7369c9736353a03479bafd71, latest examined rolling [#51024318218](https://github.com/HKcode22/TravnrClockRelay/actions/runs/51024318218), still sees old UV022 branch variable 9e03e61d543d1882c5458917cf77483758854d07, status UV022_BRANCH_PIN_UNVERIFIED_DEFERRED; no paid/DB calls. Preserve original-main retention and target main SHA 7c17d960b1188ae5ef48dc0cb3021007d9402016.
+- Actual original-main retention [#51020426888](https://github.com/HKcode22/ReplitTranvr/actions/runs/51020426888) found 0 due original FIDS and no unresolved deletion STOP. [Private sentinel #51018574185](https://github.com/HKcode22/ReplitTranvr/actions/runs/51018574185) verified 838/838 metadata references, 0 overdue. Not proof of nonempty due deletion or backups/PITR.
+- Actual original-main protected nonpaid due selector 2026-12-22T02:53Z said NO_ELIGIBLE_UNPUBLISHED_FUTURE_DAY_NO_WRITE. This is one timestamp, not proof of never-due; missed preparation windows cannot be backfilled. Original 31-day last service end 2026-12-27T04:00:00Z.
+- See [issue #413 permanent release handoff](https://github.com/HKcode22/ReplitTranvr/issues/413), [S086 reviewer-ready evidence](https://github.com/HKcode22/ReplitTranvr/issues/413#issuecomment-7945058441), and [real protected legacy custody finding](https://github.com/HKcode22/ReplitTranvr/issues/413#issuecomment-7945760314).
+
+## FIRST EXECUTABLE ACTION: current S086 protected code approval readback, read-only and no paid
+
+There is an existing registered branch workflow job named protected-branch-existing-actors-readonly in .github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml. It accepts confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID, uses existing phase6-protected-runtime environment, and prints SOURCE_CODE_PIN_CURRENT / PRE_CODE_PIN_CURRENT MATCH or HOLD, plus original-rights/budget/freezes/STOP, actual existing role sessions, and optional role-plan catalog status. This is **NEW S086 evidence**; previous census was at an older SHA. Connected GitHub tool has no Actions dispatch operation. Give the owner ONE exact Replit Shell command below; follow by reading its actual protected run and sanitized logs. Never substitute another paid attempt.
+
+~~~bash
+bash -Eeuo pipefail <<'UV022'
+set +x
+T='HKcode22/ReplitTranvr'
+B='phase6b/uv022-clean-restart'
+S='05c0b16d48b6c504a2d0b88aafd3f6a26b305f5b'
+W='phase6-autonomous-gh-controller-heartbeat-no-provider.yml'
+command -v gh >/dev/null
+test "$(gh api "repos/$T/git/ref/heads/$B" --jq .object.sha)" = "$S"
+test "$(gh api "repos/$T/actions/runs/51007449874" --jq .head_sha)" = "$S"
+test "$(gh api "repos/$T/actions/runs/51007449874" --jq .conclusion)" = success
+gh workflow run "$W" --repo "$T" --ref "$B" -f confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID
+echo 'UV022_S086_READONLY_AUDIT_DISPATCHED_NO_PROVIDER_NO_PAID'
+gh run list --repo "$T" --workflow "$W" --branch "$B" --event workflow_dispatch --limit 8
+UV022
+~~~
+
+Interpret exact new protected logs: if both SOURCE_CODE_PIN_CURRENT and PRE_CODE_PIN_CURRENT are MATCH, mark those **one** Stage B obligation complete. It does not make paid GO or fix signed trust/SQL plan. If any HOLD, identify exact scope; avoid reinstalling already approved source secrets until genuine issue observed. Current plan missing is a separate authoritative production requirement.
+
+## SECOND EXECUTABLE DEPENDENCY: authentic S086 source trust and SOURCE/T−6 SQL role plan
+
+The genuine old-main protected trust is held in GitHub Actions; neither CLI nor GitHub API can read old secret values. **Do not leak old key material into workflow logs/artifacts or chat.** Have the existing accepted owner-delegated technical scientific review custodian use the ORIGINAL protected evidence to review true S086 science/security code, exact manifest/calendar/release/rights hashes, original day/query Ed25519 public keys and fingerprints and private reader login. Verify 11-field validator in scripts/uv022-branch-source-runtime.mjs. S086 code delta from S085 is only THREE right-hand workflow secret-source names; core seven runtime/production modules were byte-identical. This narrows S086 delta review but does NOT certify every prior UV022 implementation. After actual current-SHA documented reviewer approval, install the genuine new trust securely into existing phase6-protected-runtime as UV022_SIGNED_SOURCE_TRUST_BASE64. No blank approved flags, blind reviewedCodeSha rebind, fake signer or main secret overwrite.
+
+Independently have authorized SQL role reviewer verify existing Replit PG16 exact identities, function body hashes, EXECUTE/table/column grants, endpoint digest and SOURCE limits using actual code and live read-only catalog. Reuse six existing actor accounts, don't create roles. The schema is v39.uv022.protected-role-plan.v1, with reviewedCodeSha S086 and exact aliases in server/collection/protected-runtime.mjs: SOURCE uses SOURCE_WRITE/DAY_READER/HTTP_RECEIPT_READER with sourceLimits; PRE uses DAY_READER/PRE_WRITER/SOURCE_READ/FRAGMENT_READER. Install BOTH authentic UV022_PROTECTED_ROLE_PLAN_BASE64 and UV022_PROTECTED_ROLE_PLAN_SHA256 in protected environment. PREPARE can be independently admitted without the new SOURCE/PRE plan but still requires S086 signed trust; don't turn plan absence into a global retention veto.
+
+The owner previously accepted agent-reviewed technical decisions in CURRENT_GOVERNANCE/REFERENCE/OWNER_RISK_AND_REVIEW_2026-11-22.md, but that is an ORIGINAL scope decision, **not itself an S086 trust artifact**. No agent may fabricate approvals or signatures. If the protected custodian cannot provide an actual reviewed current-binding record, report HOLD_AUTHENTIC_S086_TRUST_APPROVAL and the exact missing external authority.
+
+## THIRD: actual selected SOURCE/PREPARE/PRE/POST signed admission, then existing relay
+
+After current trust, relevant SQL plan and S086 code approvals are genuine, check current database time and authentic SIGNED future original physical opportunity; dynamic current rights/provider terms, seven-category quota/budget, STOP, source reservation irreversibility, no-replay of uncertain outcomes, original day and hard cutoff, restricted roles and expiry. Select independently: SOURCE one original, PREPARE signed nonpaid enrollment, T−6 principal PRE, separately T−90/T−24, POST original acquisition/reconciliation, Packet B review. Missing optional peer does not veto independent eligible SOURCE/T−6. If no eligible signed query, return NO_DUE, never backfill or retime.
+
+Only then verify main retention, clock approved SHA, and repin **ONLY** existing relay repository variable TRAVNR_UV022_APPROVED_BRANCH_SHA to S086. Read back exact value; dispatch one registered external-clock.yml ROLLING_ROOT; read actual current-branch ROOT and independently protected SOURCE/PREPARE/PRE runs. A green relay is never paid collection proof. Do not run historical merge scripts, create extra schedule, touch main/pilot, loosen safeguards, auto-go after a failed review, or reuse a paid request with unknown result.
+
+## FULL ACCEPTANCE TRUTH TABLE
+
+| Requirement | Last verified | Evidence required to mark complete |
+|---|---|---|
+| Stage A code and four CI jobs | PASS at S086 | already verified, no new SHA |
+| Existing restricted PG16 actors and prepare function bodies | 6/6 + 4/4 prior SHA PASS | do not redo generic census |
+| S086 protected SOURCE/PRE code approval | installed, not protected readback | BOTH CODE_PIN_CURRENT MATCH in S086 protected audit |
+| Current-SHA scientific trust | S086 absent, ORIGINAL main masked protected trust exists | genuinely approved 11-field S086 review and scoped protected install/readback |
+| SOURCE/T−6 independently reviewed SQL plan | not verified | original approved S086 role-plan bytes/digest, exact real SQL catalog MATCH |
+| Signed due scope / rights / budget / STOP / one-use | offline implementation PASS; real due status unknown | current selected actor live original signed/clock/right/cutoff/STOP/quota and reservation; or true NO_DUE |
+| Relay cutover | stale older branch pin | exact S086 variable readback + real protected child run IDs |
+| Paid original custody | NOT VERIFIED | true eligible source HTTP outcome and persisted irreversible custody, not only relay ACK |
+| Postrun scientific fidelity | not yet observed | genuine PRE/POST, source-backed 6 FIDS +4 NOAA+2 ADSB+4 historical slots, physical evidence, Packet A/B, expiry, yield |
+| UV022 deployed | **NO** | authentic protected lane admitted and actual safe operational source event/eligible confirmed idle mode with correct pin |
+
+## Operational response format, required every continuation
+
+1. Live branch SHA, 4 CI run/job IDs; current external relay run/pin and actual selected actor runs.
+2. Concrete work performed, not another unfounded status repetition. Distinguish Stage A/B/C.
+3. Current-S086 protected code pin verdict with run/job ID or the ONE guarded read-only owner command above when tool dispatch unavailable.
+4. Current-SHA scientific trust provenance/review/install separately from restricted SQL reviewed plan provenance, no credentials in logs.
+5. Actual current eligible signed day, rights, seven-budget/STOP/no-replay, admission state per actor ADMITTED/HOLD/NOT_DUE.
+6. Actual original HTTP 200/204/no-call/unknown and DB custody, original-main retention verified and limitations.
+7. If cannot complete a third-party/reviewer-only action, say EXACTLY why and give executable necessary instructions instead of silently looping. Preserve original SHA and old scope. Do not create UV023 as an excuse to abandon unlaunched UV022.
+8. Update existing issue #413 with meaningful actual proof; keep documentation in draft PR #1103 until appropriate release preservation moment.
+
+---
+
+## HISTORICAL MASTER PROMPT (S083 and earlier may be stale)
+
+
 # UV022 master execution prompt — finish verified predeployment work without reopening closed engineering
 
 ## S083 actual protected actor diagnostic (supersedes earlier expectation)
