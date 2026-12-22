@@ -1,0 +1,44 @@
+name: Pilot — fast expanded-year historical model source preflight
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-expanded-season-preflight.yml'
+      - '.github/workflows/pilot-expanded-season-priority.yml'
+      - 'scripts/export-expanded-priority.mjs'
+      - 'scripts/compare_expanded_priority.py'
+      - 'tests/expanded-priority.test.mjs'
+      - 'scripts/schedule_bank_features.py'
+      - 'scripts/schedule_network_features.py'
+      - 'scripts/schedule_holiday_features.py'
+      - 'scripts/early_calibration_selection.py'
+      - 'scripts/frozen_schedule_bundle.py'
+permissions:
+  contents: read
+jobs:
+  source-free-preflight:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Preflight schedule source export and two-head original comparison contract
+        run: |
+          node --check scripts/export-expanded-priority.mjs
+          node --test tests/expanded-priority.test.mjs
+          python -m py_compile scripts/compare_expanded_priority.py scripts/schedule_bank_features.py scripts/schedule_network_features.py scripts/schedule_holiday_features.py scripts/early_calibration_selection.py scripts/frozen_schedule_bundle.py
+      - name: Run real Python feature engineering unit regressions without BTS download
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_bank_features.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_network_features.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_schedule_holiday_features.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_early_calibration_selection.py' -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_frozen_schedule_bundle.py' -v

@@ -62,7 +62,9 @@ test('legs: departure state as of T counts only what was known by then', () => {
   assert.equal(depStateAt(l, l.schedDep - M).due, false);
   assert.equal(depStateAt({ ...l, actDep: null }, l.schedDep + 10 * M).bad, 0);
   assert.equal(depStateAt({ ...l, actDep: null }, l.schedDep + 16 * M).bad, 1);
-  assert.equal(depStateAt({ ...l, cancelled: true, seenAt: l.schedDep + 60 * M }, l.schedDep + 30 * M).bad, 1);   // not yet seen cancelled, but 30 min late
+  const lateReceipt=depStateAt({ ...l, cancelled: true, seenAt: l.schedDep + 60 * M }, l.schedDep + 30 * M);
+  assert.equal(lateReceipt.unknown,true); assert.equal(lateReceipt.bad,0); // the entire source row was unseen at T
+  assert.equal(depStateAt({ ...l, cancelled:false, actDep:null, seenAt:0 }, l.schedDep + 30 * M).bad,1); // known departure was late
   const merged = mergeLegs([{ ...l, seenAt: 1, actArr: 5 }], [{ ...l, seenAt: 2, actArr: null }]);
   assert.equal(merged[0].actArr, 5);
 });
