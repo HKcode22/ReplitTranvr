@@ -1,5 +1,12 @@
 # UV022 — ALWAYS READ THIS FIRST — CURRENT ENGINEERING HANDOFF
 
+## S085 — existing SOURCE/PRE SQL visibility without an invented review plan
+
+Current Stage A predecessor `c83b0e1b617c145539ce00f3d01794bb98770f06` passed [all 4 CI jobs #50999441202](https://github.com/HKcode22/ReplitTranvr/actions/runs/50999441202) (1,142/5/0), and protected no-paid readback [#51001129702](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001129702) verified all six restricted actor sessions and PREPARE's original four code-pinned installed function hashes (4/4 MATCH with no excessive direct privileges). SOURCE and PRE approved SHA pins still HOLD; optional seven-lane catalog inspection explicitly UNCONFIGURED because no reviewed role plan is present in inspected scopes. Local Replit plan config also absent. Stage B remains per-lane, no paid GO.
+
+**S085 engineering** adds strictly READ ONLY code-owned catalog probes for existing SOURCE storage/trigger and prospective PRE queue six function/privilege contracts, using the very same native runtime checks. These are **code-visible shape diagnostics**, never independently reviewed function body hash authority, a role-plan substitute, current code approval or a paid operation. They run inside the same existing disarmed six-role protected diagnostic; negative results remain per-actor and never gate retention or independent eligible peers. [S085 immutable checkpoint](2026-12-21_S085_SOURCE_PRE_CODE_VISIBLE_SQL_READONLY.md). Verify **new SHA exact four-job CI** and, only if necessary, invoke the existing protected no-paid diagnostic for real SOURCE/PRE observation. No readback results are preclaimed.
+
+
 ## S084 — existing Replit/local role plan absent; new PREPARE-only read-only SQL corroboration
 
 The owner verified `UV022_REVIEWED_ROLE_PLAN_PATH`, `UV022_REVIEWED_ROLE_PLAN_SHA256`, `UV022_PROTECTED_ROLE_PLAN_BASE64` and `UV022_PROTECTED_ROLE_PLAN_SHA256` are **all ABSENT locally**, with no reviewed-plan file verified. Previously both protected GitHub scopes were likewise absent for the UV022 role plan; the two code approval SHA secrets are shared **repository** secrets. Do not ask for another speculative plan path, blindly repin shared approvals or invent reviewed role authority. Historical six restricted actor sessions are still proven, and signed SOURCE trust also binds `reviewedCodeSha` to the exact current SHA.

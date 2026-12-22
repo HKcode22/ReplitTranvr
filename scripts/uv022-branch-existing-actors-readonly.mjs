@@ -6,7 +6,8 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {createRestrictedRolePool,productionActors} from "../server/collection/roles.mjs";
-import {enrollmentFunctionPins} from "../server/collection/production.mjs";
+import {enrollmentFunctionPins,inspectProductionSourceStorageReadOnly} from "../server/collection/production.mjs";
+import {inspectProductionPreQueueReadOnly} from "../server/collection/pre-queue.mjs";
 
 const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
 const WF="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
@@ -144,11 +145,23 @@ export async function observeExistingActorSessions(e,code,{createPool=createRest
       rolePlanCreated:false,paidGo:false,providerCalls:0,databaseWrites:0
     })}
    }
+   // A validated SOURCE/PRE session occupies the per-role pool's sole
+   // connection. Destroy it first so the SAME production code-owned
+   // READ ONLY preflight can acquire a fresh independently verified role
+   // checkout. No private function-body/credential/endpoint leaks.
+   let runtimeCodeVisibleSqlCatalog=null;
+   if(slot.actor==="SOURCE"||slot.actor==="PRE"){
+    c.release(true);c=null;
+    runtimeCodeVisibleSqlCatalog=slot.actor==="SOURCE"?
+     await inspectProductionSourceStorageReadOnly({pool}):
+     await inspectProductionPreQueueReadOnly({pool});
+   }
    stage="EXISTING_RESTRICTED_ACTOR_SESSION_VERIFIED";
    observations.push(Object.freeze({actor:slot.name,status:stage,
     existingEndpointPinMatched:ep.reviewed,
     independentFunctionAndTableContractNotVerified:true,
-    ...(prepareCatalog?{prepareCodePinnedSqlCatalog:prepareCatalog}:{})}));
+    ...(prepareCatalog?{prepareCodePinnedSqlCatalog:prepareCatalog}:{}),
+    ...(runtimeCodeVisibleSqlCatalog?{runtimeCodeVisibleSqlCatalog}:{})}));
   }catch{
    observations.push(Object.freeze({actor:slot.name,status:stage}));
   }finally{

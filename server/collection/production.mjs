@@ -539,6 +539,25 @@ async function sourceStorageReady(pool,p){
   return typeof t.prosrc==="string"&&t.prosrc.trim().replace(/\s+/g," ")===expected&&t.prosecdef===true&&t.owned===true&&t.exact_trigger===true&&t.attached===1&&Array.isArray(t.proconfig)&&t.proconfig.length===1&&t.proconfig[0]==="search_path=pg_catalog, pg_temp"&&t.direct_execute===false&&t.direct_insert===false&&t.direct_update===false&&t.direct_delete===false&&t.seq===true;
  });
 }
+// Operational no-paid audit: invoke the SAME code-owned SOURCE storage/ACL
+// check used immediately before a paid reservation, under the existing
+// restricted SOURCE role and a read-only SQL transaction. This is NOT a
+// reviewed role-plan substitute or SOURCE authorization.
+export async function inspectProductionSourceStorageReadOnly({pool}){
+ try{
+  if(typeof pool?.connect!=="function")return Object.freeze({
+   status:"EXISTING_SOURCE_CODE_VISIBLE_STORAGE_HOLD",codeVisibleOnly:true,
+   independentlyReviewedRolePlan:false,providerCalls:0,databaseWrites:0,paidGo:false});
+  const match=await sourceStorageReady(pool,{kind:"SOURCE"});
+  return Object.freeze({
+   status:match===true?"EXISTING_SOURCE_CODE_VISIBLE_STORAGE_MATCH_NOT_APPROVAL":
+    "EXISTING_SOURCE_CODE_VISIBLE_STORAGE_HOLD",
+   codeVisibleOnly:true,independentlyReviewedRolePlan:false,
+   providerCalls:0,databaseWrites:0,paidGo:false});
+ }catch{return Object.freeze({
+  status:"EXISTING_SOURCE_CODE_VISIBLE_STORAGE_HOLD",codeVisibleOnly:true,
+  independentlyReviewedRolePlan:false,providerCalls:0,databaseWrites:0,paidGo:false});}
+}
 function sourceClaim(p,c){return c?.opportunityId===p.frame.opportunityId&&c?.attemptId===p.token&&c?.requestSha256===p.frame.sha256&&c?.status==="RESERVED_COMMITTED";}
 // Independent exact readback also supports restart reconciliation; no new
 // write or provider call. Do not read expired source content or return bytes.

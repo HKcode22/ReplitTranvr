@@ -90,6 +90,23 @@ async function verifyQueue(c,profile){
  const x=one(await c.query("SELECT has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','INSERT') task_insert,has_any_column_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') task_update,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','DELETE,TRUNCATE') task_delete,has_table_privilege(current_user,'clean.phase5_fids_physical_attempt_v39','INSERT') paid_insert"));
  need(Object.values(x).every(v=>v===false),"EXCESSIVE_QUEUE_PRIVILEGES");
 }
+// No-paid role catalog corroboration: reuse the production queue's SAME
+// six code-known callable-function/owner/no-public contracts plus the
+// four forbidden direct-mutation grants. PostgreSQL CHECKED TRANSACTION
+// is strictly READ ONLY. No claim about reviewed function BODY hashes,
+// signer approval, roster, cutoff or scientific PRE receipt.
+export async function inspectProductionPreQueueReadOnly({pool}){
+ const hold=()=>Object.freeze({status:"EXISTING_PRE_CODE_VISIBLE_QUEUE_HOLD",
+  codeVisibleOnly:true,independentlyReviewedRolePlan:false,
+  bodyHashesIndependentlyReviewed:false,providerCalls:0,databaseWrites:0,paidGo:false});
+ if(typeof pool?.connect!=="function")return hold();
+ try{
+  await checkedTransaction(pool,PRE,LOGIN,true,async c=>{await verifyQueue(c,true)});
+  return Object.freeze({status:"EXISTING_PRE_CODE_VISIBLE_QUEUE_MATCH_NOT_APPROVAL",
+   codeVisibleOnly:true,independentlyReviewedRolePlan:false,
+   bodyHashesIndependentlyReviewed:false,providerCalls:0,databaseWrites:0,paidGo:false});
+ }catch{return hold()}
+}
 // F021/I218/T215/S026: existing independent V0087 lease-only watchdog.
 // Preserve V0090 function ownership and the V0092 broad-claim revocation.
 // No signer, source reader, provider, PRE enrollment or snapshot writer.

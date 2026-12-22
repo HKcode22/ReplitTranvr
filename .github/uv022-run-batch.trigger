@@ -1,1 +1,1 @@
-2026-12-21 S084 overlay-aware regression fixture repair, rerun all exact-head offline jobs
+S085 read-only code-visible SOURCE and PRE PostgreSQL metadata. Exact-head CI required. No paid activation.

@@ -1,5 +1,12 @@
 # UV022 PREDEPLOYMENT CLOSURE BOARD — living progress and release contract
 
+## S085 — existing SOURCE/PRE SQL visibility without an invented review plan
+
+Current Stage A predecessor `c83b0e1b617c145539ce00f3d01794bb98770f06` passed [all 4 CI jobs #50999441202](https://github.com/HKcode22/ReplitTranvr/actions/runs/50999441202) (1,142/5/0), and protected no-paid readback [#51001129702](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001129702) verified all six restricted actor sessions and PREPARE's original four code-pinned installed function hashes (4/4 MATCH with no excessive direct privileges). SOURCE and PRE approved SHA pins still HOLD; optional seven-lane catalog inspection explicitly UNCONFIGURED because no reviewed role plan is present in inspected scopes. Local Replit plan config also absent. Stage B remains per-lane, no paid GO.
+
+**S085 engineering** adds strictly READ ONLY code-owned catalog probes for existing SOURCE storage/trigger and prospective PRE queue six function/privilege contracts, using the very same native runtime checks. These are **code-visible shape diagnostics**, never independently reviewed function body hash authority, a role-plan substitute, current code approval or a paid operation. They run inside the same existing disarmed six-role protected diagnostic; negative results remain per-actor and never gate retention or independent eligible peers. [S085 immutable checkpoint](2026-12-21_S085_SOURCE_PRE_CODE_VISIBLE_SQL_READONLY.md). Verify **new SHA exact four-job CI** and, only if necessary, invoke the existing protected no-paid diagnostic for real SOURCE/PRE observation. No readback results are preclaimed.
+
+
 ## S084 — real absent plan and PREPARE SQL role audit separated (December 21 Pacific)
 
 Owner Replit Shell confirms all four local `UV022_REVIEWED_ROLE_PLAN_PATH`, SHA pin, and `UV022_PROTECTED_ROLE_PLAN_*` settings **ABSENT**, no pre-existing file verified. Prior GitHub metadata confirms the two existing code-pins are **repository-scoped**, and UV022 reviewed-plan secrets are absent at repository and protected-environment scopes. Never invent a plan or directly overwrite shared main-facing approvals.
