@@ -52,7 +52,8 @@ const trustKeys=["independentStudyTrustPinsApproved","expectedReaderSessionLogin
  "dayReviewerFingerprintSha256","dayReviewerPublicKeyPem",
  "queryReviewerFingerprintSha256","queryReviewerPublicKeyPem"];
 export function readBranchPinnedSignedSourceTrust(e,sha){
- if(!sha40(sha)||!e||e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED!=="1")
+ if(!sha40(sha)||!e||e.GITHUB_SHA!==sha||
+    e.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED!=="1")
   fail("STUDY_APPROVAL_HOLD");
  const raw=e.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64;
  if(typeof raw!=="string"||raw.length<16||raw.length>16000||
