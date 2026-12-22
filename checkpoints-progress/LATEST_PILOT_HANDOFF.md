@@ -1,5 +1,14 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## First real 2026Q2 source experiment — source-free failure repaired, source results still pending
+
+**Parent/base SHA:** `5234976f641c2250f585322a2676de39d3eca43a`, source CI #51048468669 failed in the *new synthetic Python unit tests* only, offline CI #51048468405 succeeded 495/495. New exact-head fix/source job NOT YET VERIFIED at authoring. Do not report any actual 285,714-flight consensus outcomes yet.
+
+**Genuine new 2026Q2 original-source ML audit CI repair:** The initial original source run [#51048468669](https://github.com/HKcode22/ReplitTranvr/actions/runs/51048468669), job **157614223079**, failed **before downloading any new BTS originals**. All 3 Node source-protocol tests passed. Six of seven new synthetic Python tests raised the same **TypeError: comparing a Python list against an integer** in `actual_consensus_budget`: it accepted real NumPy original-model arrays but did not normalize synthetic list inputs before bounds validation. This was a genuine input-contract implementation defect, not evidence of poor model prediction, original source drift, deleted teammate files or unauthorized retrospective outcome access. **Fix implemented:** normalize each of the four predeclared family probability vectors with `np.asarray(values,dtype=float)` before checking score bounds and performing daily label-blind votes. The actual original-source job at the new fix commit is PENDING, and no consensus model accuracy improvement is claimed. Prior [exact-head offline CI #51048468405](https://github.com/HKcode22/ReplitTranvr/actions/runs/51048468405) **passed all 495 Node tests and original file preservation audits** at the failing source commit.
+
+**Next:** Read new GitHub source CI and original BTS aggregate artifact; repair if genuine source/calendar/model-parity assertion fails. Only after source success interpret 2/3/4-family votes vs unchanged logistic reviewer slots, actual source support and target contradictions; report event captures, false review savings AND missed disruptions. Preserve original April–June cohort and unopened protected July–October holdouts. [Research design](../docs/PILOT_ORIGINAL_Q2_CONSENSUS_AND_REVIEW_BURDEN_2026_12_22.md) · [Current status](CURRENT_STATUS.md).
+
+
 ## New actual research engineering — 2026Q2 original trained-weight disagreement
 
 **Source HEAD before this code batch:** `bb6984d8fc73605a4a284b6369d3561fd91aaa94`. Last [exact offline CI #51039801391](https://github.com/HKcode22/ReplitTranvr/actions/runs/51039801391) succeeded **495/495 Node tests**, 0 failures, full original collaborator/checkpoint audits. **NEW COMMIT AND ORIGINAL-SOURCE CI PENDING at this checkpoint's author time; read actual source and run status after push.**

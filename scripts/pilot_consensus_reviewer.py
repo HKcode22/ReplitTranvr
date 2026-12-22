@@ -176,9 +176,16 @@ def actual_consensus_budget(dates,ids,labels,member_scores,eligible,
             all(len(x)==64 and all(c in '0123456789abcdef' for c in x) for x in identity) and
             budget_fraction==.1,
             'ORIGINAL_ALL_SCHEDULED_FIXED_BUDGET')
-    require(set(member_scores)==set(FAMILIES) and
-            all(np.asarray(x).shape==(n,) and np.isfinite(x).all() and
-              ((x>=0)&(x<=1)).all() for x in member_scores.values()),
+    require(set(member_scores)==set(FAMILIES),
+            'FOUR_ORIGINAL_MATCHED_SCORE_FAMILIES')
+    # The public API intentionally accepts either numeric Python lists
+    # (source-free regression fixtures) or genuine fitted numpy arrays.
+    # Normalize once, *before* finite/bounds checks and vote ranking.
+    member_scores={name:np.asarray(values,dtype=float)
+        for name,values in member_scores.items()}
+    require(all(scores.shape==(n,) and np.isfinite(scores).all() and
+                ((scores>=0)&(scores<=1)).all()
+                for scores in member_scores.values()),
             'FOUR_ORIGINAL_MATCHED_SCORE_VECTORS')
     y=list(labels)
     require(len(y)==n and all(x in (0,1,None) and type(x) in (int,type(None)) for x in y),
