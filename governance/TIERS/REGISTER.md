@@ -384,6 +384,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I186 | IN_PROGRESS | Combined real saved-model input integrity: validate `counts.bad` numerators distinctly from `recent.disrupted` and detect an observed count with missing/contradictory numerator or denominator, invalid inbound/slack categories, invalid weather category or null/nonboolean weather flags even when original peer encoder emits a finite fallback. Expose separately from immutable I185 numeric/default census and make advisor low-data caution fail closed. Engineering code/tests added; exact new-head CI pending; NOT independently witnessed source receipts, new trained improvement or TravelPlex authorization. | I184 I185 T193 |
 
+| I187 | IN_PROGRESS | New genuine research experiment reuses the existing source-first official BTS Jan–Apr 2024 reference/export to fit CatBoost, LightGBM and XGBoost, each unweighted and train-Jan bounded positive-class weighted, for distinct cancellation and material60 targets. February-only intercept calibration; March exposed development reviewer 5/10/20% budgets count all schedules and unknown outcomes separately; April labels remain SEALED. 12 new static/no-tail CPU fits are the planned run, not yet measured. No original Mahid/Raya artifacts changed and no live T2 proof/promotion. | I185 I186 T194 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -693,6 +695,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T192 | VERIFIED | Genuine original source-health source-CI #51008781534 **35/35** and exact offline #51008781602 **482/482** PASS including explicit sentinel/partial recent falsification. Actual immutable original V3 saved metadata/40-row head observation rates now pinned by test; no independent source availability, fit, calibration or partner release. Original team preservation, peer V2 source CI #51008781513 also PASS. | I185 T191 T190 |
 
 | T193 | IN_PROGRESS | New focused malformed-count / categorical / weather sentinel test and advisor caution regression; old 40-fixture numeric-default counts preserved. New GitHub exact-head CI pending; verify original peer parity, source archive, 1,136 baseline and 350 teammate file preservation before upgrading status. | I186 T192 |
+
+| T194 | IN_PROGRESS | Before-fit official source/manifest SHA, source-cleaner original 9 schedule predictors, immutable Jan/FEB/MAR roles and April masking, deterministic training-only class weights, adversarial reviewer/unknown outcome tests and explicit actual training elapsed seconds. New actual official BTS GitHub workflow pending; compare same held-out observed March rows and all-scheduled daily review cap to source-matched Node reference, preserve losses/negative results. | I187 T192 |
 
 ## Tier C
 

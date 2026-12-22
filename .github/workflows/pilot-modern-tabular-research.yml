@@ -54,7 +54,7 @@ jobs:
             modern-work/cohort modern-work/reference/family-models.json modern-work/reference-summary.json \
             pilot-data/bts_2024_01.csv pilot-data/bts_2024_02.csv \
             pilot-data/bts_2024_03.csv pilot-data/bts_2024_04.csv > modern-work/cohort-summary.json
-      - name: Fit CatBoost, LightGBM and XGBoost from the same validated feature matrix
+      - name: Fit CatBoost, LightGBM and XGBoost unweighted AND bounded class-weighted on same January/February/March source
         run: python scripts/modern_tabular_benchmark.py modern-work/cohort modern-work/reference/family-report.json --out modern-work/modern-results
       - name: Scientific source/sample/performance and no-live-promotion contract
         run: |
@@ -66,10 +66,30 @@ jobs:
           assert r['quality']['sourceLeakageGatePassed'] and r['quality']['noProtectedAprilOutcomes']
           assert len(r['heads'])==2
           for h,v in r['heads'].items():
-              assert set(v['variants'])=={'catboost','lightgbm','xgboost'}
+              assert set(v['variants'])=={'catboost','lightgbm','xgboost',
+                      'catboost_balanced','lightgbm_balanced','xgboost_balanced'}
+              budgets=v['allScheduledReview']
+              assert budgets['sameScheduleAndDailyBudgetsForEveryAlgorithm']
+              assert budgets['noModelChosenUsingComparisonOutcomes']
+              assert set(budgets['capacities'])=={'0.05','0.1','0.2'}
+              for fraction,item in budgets['capacities'].items():
+                  assert item['allScheduledDenominatorNotJustScoredOrKnownLabels']
+                  assert item['outcomeUnknownNeverTreatedAsNegative']
+                  assert set(item['rankers'])==set(v['variants'])|{'nodeReference'}
+                  assert item['scheduledRows']>=item['knownEvents']
+                  for scorecard in item['rankers'].values():
+                      assert scorecard['caughtKnownEvents']+scorecard['knownNonEventReviews']+scorecard['unknownOutcomeReviews']==item['reviewSlots']
               assert v['observed']['comparison']['rows']>10000
               for m,p in v['variants'].items():
                   assert p['comparisonRows']==v['observed']['comparison']['rows']
+                  assert p['allScheduledComparisonRows']==budgets['capacities']['0.1']['scheduledRows']
+                  assert p['classWeightForm'] in ('UNWEIGHTED','TRAIN_JAN_SQRT_NEG_POS_CAPPED_AT_8')
+                  if m.endswith('_balanced'):
+                      assert p['trainPositiveWeight']>1 and p['trainPositiveWeight']<=8
+                  else:
+                      assert p['trainPositiveWeight']==1
+                  assert p['actualFlightScheduleAsOfT2IndependentlyVerified'] is False
+                  assert p['finalBtsTailOrObservedWeatherUsed'] is False
                   assert p['pairedCalibratedMinusNode']['dateBlocks']>=7
                   assert not p['customerReady'] and not p['modelSelectionPerformed']
                   assert p['timingMeasuredFromRealModelFitNotEstimate']
@@ -96,7 +116,7 @@ jobs:
           assert not meta['combinedV2TeammateWeightsReproduced'] and not meta['customerReady']
           assert meta['wallSecondsIncludingValidationAndAllFits']>0
           print('REAL_ORIGINAL_BTS_MODEL_TRAINING_TIMING_VERIFIED',meta['wallSecondsIncludingValidationAndAllFits'])
-          print('MODERN_TABULAR_RESEARCH_SOURCE_MATCHED_NO_CUSTOMER_PROMOTION')
+          print('MODERN_TABULAR_SIX_ALGORITHMS_PER_TARGET_TRAIN_ONLY_WEIGHT_VS_UNWEIGHTED_NO_CUSTOMER_PROMOTION')
           PY
       - uses: actions/upload-artifact@v4
         if: success()
