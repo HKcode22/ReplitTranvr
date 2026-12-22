@@ -14,6 +14,21 @@ This addition keeps the existing current-time review unchanged and adds **`origi
 
 These are **source-free synthetic clock fixtures**, not genuinely observed partner flights or newly fetched weather. They are tested in [`tests/noaa-shadow-journal.test.mjs`](../tests/noaa-shadow-journal.test.mjs). Independent exact-head GitHub CI must pass before considering the engineering change verified.
 
+## Actual original public NOAA CI and source receipt — verified
+
+**Engineering and source checks completed after this code change.** Exact-head [offline GitHub Actions #51071885167](https://github.com/HKcode22/ReplitTranvr/actions/runs/51071885167), job **157694315550**, **SUCCESS**: 498 Node tests, 0 failures; teammate, 314 original checkpoint and source-history preservation checks passed. Exact-code [public NOAA source #51071885211](https://github.com/HKcode22/ReplitTranvr/actions/runs/51071885211), job **157694315661**, **SUCCESS**: 30 source/TAF/NOAA Node tests, 7 source-free Python tests, actual bounded NOAA original acquisition, original readback and source-only synthetic horizon census passed.
+
+The genuine 2026-12-22 NOAA source manifest and originals were downloaded as Actions artifact **#17551283933** (archive SHA256 `7980fb34ebbd0d7db4f3fd4e5c2dca30c845f42bdd6e85d1c45829baa5d900c2`). Independent raw-body hash and all **4 Python-serialized per-row SHA-256 fingerprints matched**. This is real originally fetched **public weather data**, not original airline-operated flight schedules.
+
+| Original public product | Local fetching (UTC) | Durable readback (UTC) | Original body SHA-256 | Authentic station rows |
+|---|---|---|---|---:|
+| NOAA AWC issued TAF | 13:39:53.760 → 13:39:53.913 | 13:39:54.093 | `997c77841f9882b61d1f7cd74ba2e9dacc53f2f41567ec90446ccfca67185068` | 2 (KSTL, KBOS) |
+| NOAA AWC METAR | 13:39:53.914 → 13:39:54.091 | 13:39:54.093 | `2f720746ee74202181a2fb22c95c7792f5c0fd2023d1620bd7bd959674df18d3` | 2 (KBOS, KSTL) |
+
+The archived TAF issue fields reported KSTL **11:32:00Z** and KBOS **11:20:00Z**, while the METAR observation clocks reported KBOS **12:54:00Z** and KSTL **12:51:00Z**. These are the *provider's parsed time fields*, **not independently authenticated real airline receipt**.
+
+The source-only research census evaluated two **fictional schedules** over four horizons each: **8/8** whole-product time candidates, **8/8** bounded decoded TAF segments, **8/8** recent METAR time candidates. Its model feature qualification remains **0**, real flights **0**, customer-ready **FALSE**. Those 8 inputs are *synthetic hypothetical departure probes*, NOT 8 real forecast cases or new model accuracy observations. Crucially the latest engineering also refuses to backdate these actually captured originals to any manual schedule recorded earlier than the true durable time.
+
 ## Why this matters for TravelPlex and next source work
 
 No later weather receipt can be used to justify an earlier flight-risk prediction. The actual NOAA original captured once has real local fetch and fsync clocks, but an manually entered schedule is **not independently airline-issued**, weather payload issue/rights are not independently authenticated, and real customer T−2/T−6 classification still requires matched lawful schedule identity/version, feature source and genuine later flight labels. This new metric **does not train models, improve accuracy, issue alerts, obtain rights, establish operating-tail assignment or approve customers**. It is designed to protect future real-time model validation from accidental information leakage.
