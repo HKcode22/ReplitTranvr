@@ -29,3 +29,22 @@ No one model is automatically being chosen against Mahid's saved LightGBM or our
 5. **TravelPlex customer workflow:** real mailbox/GDS/waiver/policy/alternative-flight integrations, human advisor approval, privacy controls and prospective shadow-run evidence remain absent; synthetic booking integration cannot substitute.
 
 The user does **not** need to run a Replit Shell command to understand or inspect these verified CI results. Current GitHub changes were implemented exclusively on `pilot`; no paid provider or customer actions were started.
+
+
+## December 21 source-as-of and advisor operating integrity engineering — verified
+
+**Latest exact-head `pilot` source SHA `abc4d4bc7f19b8542f1818f0781534fbfe66f137`: [offline 443/443 passed #50982490336](https://github.com/HKcode22/ReplitTranvr/actions/runs/50982490336); [Raya/Mahid/fake-provider 56/56 passed #50982490326](https://github.com/HKcode22/ReplitTranvr/actions/runs/50982490326).** Neither CI is a live commercial data connection.
+
+| Production-adjacent research area | Verified source-code behavior | Inspect exact-head source/tests |
+|---|---|---|
+| NOAA/IEM SPC versus NWS VTEC | Partial separate feed outage cannot silently look like zero hazard; each unavailable family becomes null. | [NWS adapter](../server/live/nws.mjs), [five tests](../tests/live-nws-partial-source.test.mjs) |
+| FAA advisories | No synthetic three-hour validity for missing signed program interval; failed/limited retrieval and conflicting same-signature action become unknown. | [FAA adapter](../server/live/faa.mjs), [five tests](../tests/live-faa-source-integrity.test.mjs) |
+| Operating flight identity and aircraft | Same-key destination or material scheduled-time conflict cannot merge actual arrival/departure or tail across unrelated source versions. | [flight merge](../server/live/normalize.mjs), [four tests](../tests/live-identity-source-conflict.test.mjs) |
+| Traveler's enrolled versus provider schedule | If booking/source schedule disagree, do not freeze horizon prediction **or** issue a confidence-looking advisor score. | [live feeder](../server/live/feed.mjs), [two tests](../tests/live-booking-schedule-version.test.mjs) |
+| Overnight arrival features | Destination arrival service date and completeness cannot be inferred from the prior day's destination board. | [feature builder](../server/live/inputs.mjs), [two tests](../tests/live-overnight-destination-source.test.mjs) |
+| Issued forecast weather TAF | A base/temporary forecast must have explicit active segment bounds; conflicting same-issued products are unknown; valid overlapping TEMPO hazards combine. | [weather adapter](../server/live/weather.mjs), [six tests](../tests/live-taf-original-segment-validity.test.mjs) |
+| Combined teammate booking and advisor rules | Original Raya fictional email itinerary and Mahid real advisor rules execute alongside source grading/clock checks, all fake/no paid provider. | [combined team #50982490326](https://github.com/HKcode22/ReplitTranvr/actions/runs/50982490326) |
+
+The previous two offline red [#50981495322](https://github.com/HKcode22/ReplitTranvr/actions/runs/50981495322) and [#50981666963](https://github.com/HKcode22/ReplitTranvr/actions/runs/50981666963) had **424/424 and 429/429 underlying Node tests passing**, respectively, but failed canonical timestamped checkpoint *format* validation. That separate metadata error was repaired, with [#50981765036](https://github.com/HKcode22/ReplitTranvr/actions/runs/50981765036) passing the full 429-test/checkpoint gate. Later 433, 435, 437 and 443-test runs passed progressively. Do not relabel earlier red runs green; they are superseded by subsequently proven exact-head success.
+
+**Actual remaining engineering/scientific boundaries:** a live authoritative airline schedule/version and operating-leg identity, provider-issued versus observed/durable provenance, account-wide pilot/UV022 quota coordination, real paid/licensing rights, new fully unexposed future matched flight evaluation, customer approval, waiver/policy provider checks and real Trip/PNR integration. These cannot be conjured from synthetic CI or older BTS retrospective models. Next model selection must be predeclared and validated on independent future data, not the April–June 2026 previously exposed comparison. No new paid API calls, customer actions or model release were performed here.
