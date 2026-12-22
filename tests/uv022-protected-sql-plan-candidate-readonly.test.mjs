@@ -1,0 +1,78 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
+
+const HASH="a".repeat(64);
+const f=(name="clean.prearm_phase5_fids_github_query_v39")=>({
+ name,signature:name+"(text,text)",owner:"phase5_fids_source_prod_20261107",
+ body:"BEGIN RETURN NULL; END",definer:true,can_execute:true,public_execute:false
+});
+const t=(relation)=>({relation,sel:true,ins:false,sel_any:true,ins_any:false,
+ upd:false,del:false,trunc:false});
+
+test("S090 candidate enumerates only bounded genuine existing SOURCE/PRE actor aliases, never broad DATABASE_URL",()=>{
+ assert.deepEqual(Object.keys(scopeSpecs),["SOURCE_WRITE","DAY_READER","HTTP_RECEIPT_READER",
+  "SOURCE_READ","PRE_WRITER","FRAGMENT_READER"]);
+ for(const spec of Object.values(scopeSpecs)){
+  assert(!["DATABASE_URL","V39_DATABASE_RUNTIME_URL"].includes(spec.url));
+  assert(spec.functions.length+spec.tables.length>0);
+  assert(spec.functions.length<=32&&spec.tables.length<=32);
+  assert(["SOURCE","PRIVATE_READER","PRE","FRAGMENT_READER"].includes(spec.actor));
+ }
+ assert.deepEqual(Object.keys(sourceLimits({
+  manifestSha256:HASH,rightsSha256:HASH
+ })),["manifestSha256","rightsSha256","timeoutMs","maxBodyBytes","maxRows",
+  "sourceAccessSeconds","rightsNotAfterUtc","pacingHeadroomSeconds"]);
+ assert.equal(sourceLimits({manifestSha256:HASH,rightsSha256:HASH}).rightsNotAfterUtc,
+  sourceEndUtc);
+ assert.throws(()=>sourceLimits({manifestSha256:"invalid",rightsSha256:HASH}),/SOURCE_PIN/);
+});
+
+test("S090 authentic PostgreSQL catalogs hash actual SQL bodies, preserve exact owner and deny PUBLIC EXECUTE",()=>{
+ const spec={actor:"SOURCE",functions:["clean.prearm_phase5_fids_github_query_v39"],
+  tables:["clean.phase5_fids_allowed_query_v39"]};
+ const good=projectAlias({spec,rows:[f()],tableRows:[t(spec.tables[0])]});
+ assert.equal(good.reviewCandidateUsable,true);
+ assert.equal(good.functions.length,1);
+ assert.equal(good.functions[0].execute,true);
+ assert.equal(good.functions[0].securityDefiner,true);
+ assert.match(good.functions[0].bodySha256,/^[a-f0-9]{64}$/);
+ assert.equal(good.tables[0].select,true);
+ assert.equal(good.tables[0].insert,false);
+ assert.deepEqual(good.missingAllowlisted,[]);
+ assert.equal(projectAlias({spec,rows:[{...f(),public_execute:true}],tableRows:[]}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[{...f(),body:""}],tableRows:[]}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[{...f(),can_execute:"true"}],tableRows:[]}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[],tableRows:[]}).reviewCandidateUsable,false);
+});
+
+test("S090 signed DAY_READER cannot be approved by missing private table, extra direct DML or column-only grant",()=>{
+ const spec=scopeSpecs.DAY_READER;
+ const good=projectAlias({spec,rows:[],tableRows:spec.tables.map(t)});
+ assert.equal(good.reviewCandidateUsable,true);
+ assert.equal(good.tablePins,undefined);
+ assert.equal(good.positiveTables,3);
+ assert.equal(projectAlias({spec,rows:[],tableRows:spec.tables.slice(0,2).map(t)}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[],tableRows:spec.tables.map((n,i)=>({...t(n),ins:i===0,ins_any:i===0}))}).reviewCandidateUsable,false);
+ assert.equal(projectAlias({spec,rows:[],tableRows:spec.tables.map((n,i)=>({...t(n),sel_any:i===0?false:true}))}).reviewCandidateUsable,false);
+});
+
+test("S090 candidate builder is strictly protected nonpaid SQL and prints only sanitized review labels",()=>{
+ const src=readFileSync("scripts/uv022-protected-sql-plan-candidate-readonly.mjs","utf8");
+ const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ assert.match(src,/BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY/);
+ assert.match(src,/ROLLBACK/);
+ assert.match(src,/createRestrictedRolePool/);
+ assert.match(src,/readBranchPinnedSignedSourceTrust/);
+ assert.match(src,/loadProtectedRolePlan/);
+ assert.match(src,/ownerApprovalGranted:false/);
+ assert.match(src,/independentCatalogReviewerApproval:false/);
+ assert.doesNotMatch(src,/\b(?:CREATE ROLE|GRANT ALL|INSERT INTO|DROP TABLE|TRUNCATE TABLE)\b/);
+ const job=wf.split("\n  protected-branch-existing-actors-readonly:")[1];
+ assert(job);
+ assert.match(job,/node scripts\/uv022-protected-sql-plan-candidate-readonly\.mjs --read-only-candidate/);
+ assert.match(job,/actions\/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02/);
+ assert.match(job,/retention-days: 1/);
+ assert.doesNotMatch(job,/\bgh secret set\b|\bCREATE ROLE\b|\bGRANT ALL\b/);
+});
