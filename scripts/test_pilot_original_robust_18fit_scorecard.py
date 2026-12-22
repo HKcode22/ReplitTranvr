@@ -5,6 +5,13 @@ from pilot_original_robust_18fit_scorecard import audit,render
 def metric(b=.1,auc=.7):
     return dict(brier=b,rocAuc=auc)
 
+def reviewer(r=.1,events=60,review=30,robustHits=8,fallbackHits=6):
+    rankers={}
+    for key,hits in [('DROPOUT_ROBUST',robustHits),('FITTED_FALLBACK',fallbackHits)]:
+        rankers[key]=dict(captured=hits,missed=events-hits,
+           false_reviews=review-hits,precision=hits/review,recall=hits/events)
+    return dict(eligible_rows=300,material_outcomes=events,reviews=review,rankers=rankers)
+
 def fixture():
     known=dict(train=1200,calibration=300,comparison=300)
     report=dict(schema='travnr-pilot-original-six-hub-joint-faa-metar-v2',
@@ -31,12 +38,20 @@ def fixture():
                     fallbackVariant=source,calibrationRows=300,comparisonRows=300,
                     calibrated=metric(.09,.71),
                     independentlyFittedFallback=metric(),
+                    advisorDailyCapacities=dict(
+                        status='RETROSPECTIVE_MATERIAL_EVENT_PROXY_NOT_ADVISOR_UTILITY',
+                        same_population=True,days=90,
+                        rates={'0.05':reviewer(review=30),'0.1':reviewer(),
+                               '0.2':reviewer(review=30)}),
                     pairedRobustMinusFallbackBrier=dict(
                         status='PAIRED_DEVELOPMENT_DAY_BOOTSTRAP_DESCRIPTIVE',
                         dateBlocks=90,notProspective=True,noPromotion=True,
                         catboostMinusNodeBrierPoint=-.01,interval95=[-.015,-.005]))
             report['modelComparisons'][head][horizon]=dict(
-                knownRows=known,variants=variants,
+                knownRows=known,events=dict(train=60,calibration=60,comparison=60),
+                sourceNullCells=dict(FAA=dict(train=10,calibration=2,comparison=7),
+                                     METAR=dict(train=30,calibration=5,comparison=11)),
+                variants=variants,
                 availabilityRobustJoint=dict(candidate='AVAILABILITY_ROBUST_JOINT_RESEARCH_ONLY',
                     inputFeatures=39,customerReady=False,actualSourceReceiptsQualified=False,
                     scenarioCalibrationsFittedOnlyOnHistoricalCalibration=True,
@@ -52,7 +67,8 @@ class ActualSourceAuditTests(unittest.TestCase):
         self.assertEqual(r['originalModelFits'],18)
         self.assertAlmostEqual(r['measuredSumIndividualFitSeconds'],31)
         self.assertEqual(r['brierRobustLower'],16)
-        self.assertIn('not model promotion',render(r).lower()+' not model promotion')
+        self.assertEqual(r['researchScenarios'][0]['advisorReview10pct']['robustFalseReviews'],22)
+        self.assertIn('Same-flights advisor 10% daily review burden',render(r))
         self.assertFalse(r['customerReady'])
     def test_fabricated_future_model_release_or_source_receipt_refused(self):
         for key in ['customerReady','customerModelReleased',
@@ -78,5 +94,13 @@ class ActualSourceAuditTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'REFUSED'):audit(r)
         r=fixture();p=r['modelComparisons']['material_60']['120']['availabilityRobustJoint']['scenarios']['BOTH']
         p['pairedRobustMinusFallbackBrier']['noPromotion']=False
+        with self.assertRaisesRegex(ValueError,'REFUSED'):audit(r)
+    def test_false_review_tamper_and_absent_original_weather_cells_refused(self):
+        r=fixture()
+        z=r['modelComparisons']['cancellation']['120']['availabilityRobustJoint']['scenarios']['FULL']
+        z['advisorDailyCapacities']['rates']['0.1']['rankers']['FITTED_FALLBACK']['false_reviews']+=2
+        with self.assertRaisesRegex(ValueError,'REFUSED'):audit(r)
+        r=fixture()
+        r['modelComparisons']['cancellation']['120']['sourceNullCells']['FAA']['comparison']=999999
         with self.assertRaisesRegex(ValueError,'REFUSED'):audit(r)
 if __name__=='__main__':unittest.main()

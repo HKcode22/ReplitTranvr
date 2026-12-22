@@ -86,6 +86,14 @@ def audit(r,*,source_run_id=50976047103,source_report_sha256=None):
             elapsed=numeric(robust.get('actualCpuFitSeconds'),'robust actual fitSeconds')
             need(elapsed>0,'robust candidate actually fit')
             seconds+=elapsed
+            missingCells=group.get('sourceNullCells',{})
+            need(set(missingCells)=={'FAA','METAR'},'authentic original null count families')
+            for sourceFamily,columns in [('FAA',12),('METAR',18)]:
+                cells=missingCells[sourceFamily]
+                need(set(cells)==set(known),'all source training/calibration/comparison roles')
+                for role,n in known.items():
+                    need(isinstance(cells[role],int) and 0<=cells[role]<=n*columns,
+                         'original missing numeric source cell count '+sourceFamily+'/'+role)
             scenarios=robust.get('scenarios',{})
             need(set(scenarios)==set(SCENARIOS),'four source availability scenarios')
             for scenario,fallback in SCENARIOS.items():
@@ -109,8 +117,55 @@ def audit(r,*,source_run_id=50976047103,source_report_sha256=None):
                 low=numeric(low,'paired CI low');high=numeric(high,'paired CI high')
                 need(low<=high and abs(point-(rb-fb))<1e-9,
                      'paired point must match exact source model Brier')
+                budget=entry.get('advisorDailyCapacities',{})
+                need(budget.get('status')=='RETROSPECTIVE_MATERIAL_EVENT_PROXY_NOT_ADVISOR_UTILITY'
+                     and budget.get('same_population') is True and
+                     isinstance(budget.get('days'),int) and budget['days']>=60,
+                     'historical reviewer budget scope/independent days')
+                rates=budget.get('rates',{})
+                need(set(rates)=={'0.05','0.1','0.2'},
+                     'compare genuine 5/10/20 percent daily reviewer budgets')
+                for rate,c in rates.items():
+                    reviews=c.get('reviews')
+                    need(c.get('eligible_rows')==known['comparison'] and
+                         c.get('material_outcomes')==group['events']['comparison'] and
+                         isinstance(reviews,int) and 0<=reviews<=known['comparison'],
+                         'same actual reviewer population, outcomes and total slots')
+                    rankers=c.get('rankers',{})
+                    need(set(rankers)=={'DROPOUT_ROBUST','FITTED_FALLBACK'},
+                         'compare the only same-population source rankers')
+                    for ranker,s in rankers.items():
+                        hits=s.get('captured')
+                        need(isinstance(hits,int) and 0<=hits<=min(reviews,c['material_outcomes'])
+                             and s.get('false_reviews')==reviews-hits and
+                             s.get('missed')==c['material_outcomes']-hits,
+                             'true/false advisor review accounting '+ranker)
+                        precision=s.get('precision')
+                        recall=s.get('recall')
+                        need((precision is None and reviews==0 or
+                              reviews>0 and isinstance(precision,(float,int)) and
+                              abs(precision-hits/reviews)<1e-10),
+                             'real review precision denominator')
+                        need((recall is None and c['material_outcomes']==0 or
+                              c['material_outcomes']>0 and isinstance(recall,(float,int)) and
+                              abs(recall-hits/c['material_outcomes'])<1e-10),
+                             'real event recall denominator')
+                cap=rates['0.1']
+                advisor10=dict(reviewerSlots=cap['reviews'],
+                    observedEvents=cap['material_outcomes'],
+                    robustCaptured=cap['rankers']['DROPOUT_ROBUST']['captured'],
+                    fallbackCaptured=cap['rankers']['FITTED_FALLBACK']['captured'],
+                    robustFalseReviews=cap['rankers']['DROPOUT_ROBUST']['false_reviews'],
+                    fallbackFalseReviews=cap['rankers']['FITTED_FALLBACK']['false_reviews'],
+                    differenceEventsCaptured=(cap['rankers']['DROPOUT_ROBUST']['captured']-
+                                              cap['rankers']['FITTED_FALLBACK']['captured']),
+                    genuineRealCustomerReviewMeasured=False)
                 rows.append(dict(target=head,horizonHours=int(horizon)//60,
                    scenario=scenario,fallback=fallback,comparisonFlights=known['comparison'],
+                   sourceOriginalNumericCellMissingFraction={
+                    family:missingCells[family]['comparison']/(known['comparison']*columns)
+                    for family,columns in [('FAA',12),('METAR',18)]},
+                   advisorReview10pct=advisor10,
                    robustBrier=rb,fallbackBrier=fb,deltaBrier=point,
                    robustAuc=ra,fallbackAuc=fa,deltaAuc=ra-fa,
                    pairedDateBlocks=blocks,paired95=[low,high],
@@ -155,6 +210,21 @@ def render(r):
          format(x['deltaBrier'],'+.6f')+' | '+
          format(x['robustAuc'],'.5f')+' | '+format(x['fallbackAuc'],'.5f')+
          ' | ['+format(ci[0],'+.6f')+', '+format(ci[1],'+.6f')+'] |')
+    lines+=['',
+       '## Same-flights advisor 10% daily review burden (historical, not real advisors)',
+       '',
+       'Each scenario is separately scored on exactly the same known labeled historical flights. Review slots are floor(10% of each day). Captured means observed positive target outcome in those slots, not a saved rebooking or verified waiver.',
+       '',
+       '| Target | Horizon | Source missing | Review slots | Positive events in cohort | Robust captured | Fallback captured | Δ captured | Robust false reviews | Fallback false reviews | FAA null % | METAR null % |',
+       '|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
+    for x in r['researchScenarios']:
+        c=x['advisorReview10pct']; missing=x['sourceOriginalNumericCellMissingFraction']
+        lines.append('| '+x['target']+' | T−'+str(x['horizonHours'])+' | '+
+          x['scenario']+' | '+str(c['reviewerSlots'])+' | '+str(c['observedEvents'])+
+          ' | '+str(c['robustCaptured'])+' | '+str(c['fallbackCaptured'])+
+          ' | '+str(c['differenceEventsCaptured'])+' | '+
+          str(c['robustFalseReviews'])+' | '+str(c['fallbackFalseReviews'])+
+          ' | '+format(missing['FAA']*100,'.1f')+'% | '+format(missing['METAR']*100,'.1f')+'% |')
     lines+=['',
        '**Retrospective Brier direction:** robust lower in '+str(r['brierRobustLower'])+
        '/16 matched cases, separately fitted fallback lower in '+str(r['brierFallbackLower'])+
