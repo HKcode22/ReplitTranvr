@@ -1,6 +1,6 @@
 # December 22, 2026 — owner-required deployment truth and non-destructive UV023 successor rule
 
-**Status: STAGED GOVERNANCE ONLY, NOT MERGED INTO SHA-PINNED UV022.** Parent release commit `05c0b16d48b6c504a2d0b88aafd3f6a26b305f5b`; governance staging branch `governance/uv022-versioned-recovery-20261222`.
+**Status: HISTORICAL S086 STAGING, SUPERSEDED BY OWNER-DIRECTED PR #1103 CONTROLLED MERGE BEFORE DEPLOYMENT.** Parent release commit `05c0b16d48b6c504a2d0b88aafd3f6a26b305f5b`; governance staging branch `governance/uv022-versioned-recovery-20261222`.
 
 ## Correct explicit disposition
 
