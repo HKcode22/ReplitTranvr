@@ -33,3 +33,6 @@ The duplicated filenames are **not identical Git objects** and deleting one coul
 Run `npm run repo:rounds` to check original Git object hashes, all three manifests, T−2/T−6/T−24 target files, and deliberate V3 T−24 reuse. No source copy, file deletion, payment, model training or deployment.
 
 **Research-only:** these older evaluated models are not independently proven customer-ready T−2 predictions, original airline-issued flight source snapshots or a signed TravelPlex commercial integration.
+
+
+**Verified CI:** [#50992145902 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50992145902) — 458/458 Node tests including all original model family manifest/SHA assertions, no deletions or renamed sources, all 63 navigable symlinks intact. It audits existing saved research, does not train a new model.

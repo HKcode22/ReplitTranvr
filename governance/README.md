@@ -233,3 +233,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 ## Original Round2 vs combined V1/V2/V3 SHA file lineage
 
 [Machine-audited duplicate-looking Round2 and model version origins](../docs/ROUND2_COMBINED_SOURCE_LINEAGE.md) explicitly distinguish first/second model trainers, distinct compact LightGBM source versions, original FAA source data, training code, development/held-out original grades, and V1/V2/V3 manifests. Exact V3 T24 reuse of V2 weights and seven shared original SHA content groups is preserved. Run npm repo:rounds read-only, no deletions or model promotion.
+
+
+**Exact-head status update:** [original Round2/combined lineage source CI #50992145902 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50992145902), **458/458 Node tests**. 24 directory navigation pages, 63 original symlink targets, no deleted/renamed original paths; original V1/V2/V3 model manifests and distinct first/second training-source SHA verified. I176/T183 source engineering VERIFIED only, not customer release; local Replit checkout remains separate.
