@@ -23,7 +23,7 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
  assert.match(x,/P6_RELAY_APPROVED_EXECUTABLE_SHA/);
  assert.match(x,/RELAY_PIN_SCOPE_DRIFT_BEFORE_ANY_MUTATION/);
  assert.match(x,/RELAY_PIN_SCOPES=\(\)/);
- assert.match(x,/for scope in "\\$\\{RELAY_PIN_SCOPES\[@\]\\}"/);
+ assert.ok(x.includes('for scope in "${RELAY_PIN_SCOPES[@]}"; do'));
  assert.match(x,/TRAVNR_UV022_CUTOVER_ENABLED/);
  assert.match(x,/gh pr merge "\$RELAY_PR"/);
  assert.match(x,/LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF/);
