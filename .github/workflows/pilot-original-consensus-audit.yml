@@ -1,0 +1,118 @@
+name: Pilot — actual original BTS Q2 model disagreement and advisor false-review experiment
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/export-pilot-exposed-q2.mjs'
+      - 'scripts/test-export-pilot-exposed-q2.mjs'
+      - 'scripts/pilot_consensus_reviewer.py'
+      - 'scripts/test_pilot_consensus_reviewer.py'
+      - '.github/workflows/pilot-original-consensus-audit.yml'
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: pilot-exposed-q2-original-source-review-consensus-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  source-verified-consensus-review:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned existing CPU research libraries only
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install xgboost==3.4.1
+      - name: Source-free guard against protected month, invalid vote or future labels
+        run: |
+          node --check scripts/export-pilot-exposed-q2.mjs
+          node --test scripts/test-export-pilot-exposed-q2.mjs
+          python -m py_compile scripts/pilot_consensus_reviewer.py scripts/test_pilot_consensus_reviewer.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_consensus_reviewer.py -v
+      - name: Download exactly three previously exposed public BTS Q2 months
+        run: |
+          python scripts/download_bts.py --start 2026-04 --end 2026-06 --out pilot-original-q2
+      - name: Reuse frozen original source schedule-first selection, preserve unknown labels
+        run: |
+          node --max-old-space-size=4096 scripts/export-pilot-exposed-q2.mjs original-q2-cohort pilot-original-q2
+      - name: Download only existing eight genuine saved 2025 fitted models, without refit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p existing-original-weights
+          gh run download 51031022842 --repo "$GITHUB_REPOSITORY" \
+            --name travnr-pilot-21month-unknown-tail-four-algorithms-two-targets \
+            --dir existing-original-weights
+          python - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile,ZIP_DEFLATED
+          items=sorted(p for p in Path('existing-original-weights').iterdir() if p.is_file())
+          assert len(items)==10
+          with ZipFile('original-static-models.zip','w',ZIP_DEFLATED) as z:
+              for p in items:z.write(p,p.name)
+          print('SOURCE_ORIGINAL_MODEL_FILES_REUSED',len(items))
+          PY
+      - name: Score real original Q2 all-scheduled cohort; audit 2/3/4 family consensus
+        run: |
+          PYTHONPATH=scripts python scripts/pilot_consensus_reviewer.py \
+            original-static-models.zip original-q2-cohort \
+            --expect-report-sha 2072a20e064d18dcc2e4167a40cb8701a85bd342e08fa85153364a316f566988 \
+            --out actual-q2-model-consensus-report.json
+      - name: Independently validate original source/weight parity, fixed reviewer denominator, no promotion
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import json,os
+          r=json.loads(Path('actual-q2-model-consensus-report.json').read_text())
+          assert r['schema']=='travnr-pilot-genuine-q2-model-consensus-audit-v1'
+          assert r['originalReportSha256']=='2072a20e064d18dcc2e4167a40cb8701a85bd342e08fa85153364a316f566988'
+          assert r['originalModelSourceSha']=='5bac9040c9c267f85be9df4b7b5ad125dfba0d1c'
+          assert r['currentResearchCodeSha']==os.environ['GITHUB_SHA']
+          assert r['sourceOriginalModelMetricsReproduced'] is True
+          assert r['monthCalendar']==['2026-04','2026-05','2026-06']
+          assert r['scheduledPopulation']==285714
+          assert set(r['heads'])=={'cancellation','material_60'}
+          assert not r['newTrainedModelsCreated'] and not r['customerReady'] and not r['modelPromotionAllowed']
+          assert r['independentFutureOutcomeHoldoutNotOpened']
+          assert not r['asOfAirlineScheduleReceiptsVerified']
+          for target,total in [('cancellation',3292),('material_60',25375)]:
+              head=r['heads'][target]
+              assert head['knownPositiveEvents']==total
+              assert head['scheduledFlights']==r['scheduledPopulation']
+              assert head['dailyBudgetFraction']==0.1
+              assert head['noComparisonOutcomeSelection']
+              assert set(head['models'])=={'original_logistic_top10','two_of_four','three_of_four','four_of_four'}
+              assert sum(head['zeroToFourMemberVoteHistogram'].values())==r['scheduledPopulation']
+              for name,score in head['models'].items():
+                  assert score['caughtKnownEvents']+score['missedKnownEvents']==total
+                  assert score['caughtKnownEvents']+score['knownFalseReviews']+score['unknownOutcomeReviews']==score['reviewed']
+                  assert score['reviewed']<=28608
+                  assert not score['customerReady']
+          for head,models in r['sourceModelBrierParity'].items():
+              assert set(models)=={'logistic_sgd','catboost','lightgbm','xgboost'}
+              assert all(x['absoluteDifference']<1e-7 for x in models.values())
+          print('PILOT_ACTUAL_ORIGINAL_BTS_Q2_SAVED_WEIGHT_CONSENSUS_REPRODUCED',
+                'eligible',r['eligibilityForResearchOnlyShortlist'],
+                'criticalUnknown',r['criticalTrainingUnknownFlights'],
+                'nestedContradictions',r['anyNestedContradiction'])
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: pilot-actual-exposed-q2-original-model-consensus-metrics-no-identities
+          path: actual-q2-model-consensus-report.json
+          retention-days: 30
+          if-no-files-found: error

@@ -403,6 +403,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I196 | IN_PROGRESS | Added 4–5 anonymous static-token genuine original trained-weight research advisor shortlist, fixed 2 illustrative review slots from explicit original logistic material60 reference, all four original-model family rank-consensus diagnostics; unknown carrier/origin/dest and nested head contradiction force manual abstention and hidden numeric risks. No real PNR, final tail, source rights, current airline/GDS or T2/T6. New GitHub genuine-weight five-case CI pending. | I195 T203 |
 
+| I197 | IN_PROGRESS | 285,714-row **already-exposed original official 2026Q2** four-family genuine saved-weight vote experiment: fixed 95,238/month source-first selection, original 8 saved fitted models, train-only category support, explicit nested cancellation/material contradictions and predeclared 2/3/4-of-four fixed all-scheduled top-decile daily review budget. Must measure caught/missed/false/unknown and model Brier parity before findings; no future labels or T2/T6 qualification. New original source CI pending. | I194 I196 T204 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -732,6 +734,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T202 | IN_PROGRESS | New source-free negative tampered archive and train-only encoding tests, strict output schema, report pin and eight original weights, real artifact 17536882254 readback on two invented schedules in own GitHub workflow. Exact new-head 495 test/peer archives and real saved weights GitHub workflow pending, original 314 checkpoints and collaborator PRs protected. | I195 T201 |
 
 | T203 | IN_PROGRESS | Synthetic new five-case pure regression: fixed capacity, rank order/permutation, no outcome labels, unknown major train category or nested-head contradictions hide numeric risk and abstain, invalid/PII/PNR/tail and fake provenance refused. Full separate real eight-weight readback on five invented records with anonymized artifact pending exact-head CI. All 350 teammate PR paths and original 314 checkpoint blobs preserved. | I196 T202 |
+
+| T204 | IN_PROGRESS | New original 2026Q2 3-month source exporter and pure Node/Python tests for strict scope, tri-state labels, matched original fitted weights/calibrators, rank permutation, no outcome-aided vote, critical train category abstention and unfilled daily review slots. Independent original source 8-weight scoring CI pending; 314 original checkpoints and teammate PR originals unchanged. | I197 T203 |
 
 ## Tier C
 
