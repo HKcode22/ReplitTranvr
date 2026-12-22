@@ -737,3 +737,71 @@ jobs:
           set +x
           node scripts/uv022-branch-pre-runtime.mjs --once
           echo 'UV022_T6_T90_SIGNED_PRE_TICK_RETURNED_NO_PAID_GO_NO_PHASE7_SCIENCE_GO'
+
+  protected-branch-existing-actors-readonly:
+    # S068: actual existing restricted PostgreSQL session census, not a
+    # release/role grant or new requirement to create any role-plan secret.
+    # No provider key, no generic DATABASE_URL, no paid process arm.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_AUDIT_EXISTING_ACTORS_NO_PAID' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_EXISTING_ACTORS_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify exact branch and disarmed actor observation before exposing any existing role credential
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-existing-actors-readonly'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$UV022_EXISTING_ACTORS_CONFIRM" = 'UV022_AUDIT_EXISTING_ACTORS_NO_PAID'
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = '0:0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Verify immutable scientific governance and actor-census contract, without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-existing-actors-readonly.test.mjs
+      - name: Actual existing PostgreSQL restricted actor session readback, NO WRITES
+        shell: bash
+        env:
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+          P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-existing-actors-readonly.mjs --read-only
+          echo 'UV022_ACTOR_SESSION_CENSUS_OBSERVED_NOT_INDEPENDENT_PAID_GO'

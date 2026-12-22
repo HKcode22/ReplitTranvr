@@ -161,4 +161,15 @@ gh workflow run external-clock.yml --repo "$R" --ref main -f lane=ROLLING_ROOT >
 say "EXTERNAL_RELAY_TARGET_BRANCH_ROUTING_ENABLED=$BHEAD"
 say "RELAY_EXECUTABLE_SHA=$MERGED"
 say 'LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF'
-say 'NEXT: inspect actual ROLLING_ROOT -> UV022_BRANCH ACK and native child/retention outcomes. Never infer paid GO from this command.'
+# Zero-provider independent actor readback uses ONLY existing GitHub
+# protected role credentials, and does not require new role-plan secrets.
+# Its result is a lane-local diagnostic, not a clock release prerequisite.
+# A failed/unknown dispatch cannot undo or double-run the relay cutover.
+if gh workflow run phase6-autonomous-gh-controller-heartbeat-no-provider.yml \
+  --repo "$T" --ref "$TARGET_BRANCH" \
+  -f confirm=UV022_AUDIT_EXISTING_ACTORS_NO_PAID >/dev/null; then
+  say 'ACTUAL_EXISTING_ACTOR_READONLY_GITHUB_DIAGNOSTIC_REQUESTED'
+else
+  say 'EXISTING_ACTOR_DIAGNOSTIC_REQUEST_UNKNOWN_NOT_PAID_GO'
+fi
+say 'NEXT: inspect actual ROLLING_ROOT -> UV022_BRANCH ACK, existing actor role census and native child/retention outcomes. Never infer paid GO from this command.'

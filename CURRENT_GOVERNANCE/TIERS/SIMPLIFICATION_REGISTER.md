@@ -1460,3 +1460,6 @@ Avoid another scheduler: a deliberate branch target mode on current `TravnrClock
 
 ### S067/I454/T450 — do not fabricate a new mandatory secret-plan deployment prerequisite for a clock-only route
 The user's actual protected Replit cutover held because a new global preflight incorrectly treated two `UV022_PROTECTED_ROLE_PLAN_*` names as proof existing role catalog was missing. Remove only that condition from the **no-provider existing-relay release script**; retain the independently guarded paid worker contracts. No new credential, DB, scheduler, approval or signup. [Checkpoint](../../checkpoints/2026-12-21_S067_OWNER_REAL_HOLD_CUTOVER_GATE_REPAIR.md).
+
+### S068/I455/T451 — reuse existing role-specific DB secrets; separate nonpaid actor census from full protected commissioning
+Do not require a new mandatory `UV022_PROTECTED_ROLE_PLAN_*` simply to verify whether **existing** Source/Reader/PRE/POST roles and TLS authenticate. Reuse original `createRestrictedRolePool` and six already present per-actor credential names, actual PG16 session checks, without broad DB URLs or provider. No automatic paid permission follows; live full function/table pin remains held until original reviewed proof. [Checkpoint](../../checkpoints/2026-12-21_S068_EXISTING_RESTRICTED_ACTOR_SESSIONS_NO_NEW_SECRETS.md).
