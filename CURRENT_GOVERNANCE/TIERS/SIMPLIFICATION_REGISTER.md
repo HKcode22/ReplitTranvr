@@ -1463,3 +1463,6 @@ The user's actual protected Replit cutover held because a new global preflight i
 
 ### S068/I455/T451 — reuse existing role-specific DB secrets; separate nonpaid actor census from full protected commissioning
 Do not require a new mandatory `UV022_PROTECTED_ROLE_PLAN_*` simply to verify whether **existing** Source/Reader/PRE/POST roles and TLS authenticate. Reuse original `createRestrictedRolePool` and six already present per-actor credential names, actual PG16 session checks, without broad DB URLs or provider. No automatic paid permission follows; live full function/table pin remains held until original reviewed proof. [Checkpoint](../../checkpoints/2026-12-21_S068_EXISTING_RESTRICTED_ACTOR_SESSIONS_NO_NEW_SECRETS.md).
+
+### S069/I456/T452 — avoid half-promoted relay and spurious new settings
+A stable existing main-retention relay must not be promoted to a new SHA before verifying all its known existing job/environment executable pins are patchable; otherwise a late unknown-scope refusal risks pausing original-main retention. Preflight every existing pin, then reuse exactly that set for owner-controlled update. No new secret, paid role, scheduler or provider. The original required signed rights and private source remain separate. [Checkpoint](../../checkpoints/2026-12-21_S069_RELAY_PREMERGE_PIN_PROTECTION_CONTINUATION.md).
