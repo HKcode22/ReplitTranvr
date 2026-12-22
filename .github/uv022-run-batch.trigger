@@ -1,1 +1,1 @@
-2026-12-21 S076 exact-head four-job CI, physical progress archive rename + stage A/B/C closure board, no paid/DB changes
+2026-12-21 S076 final exact-head batch: preserve all 106 original checkpoint blobs plus new progress index and live closure board

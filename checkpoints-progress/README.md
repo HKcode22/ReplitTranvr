@@ -1,6 +1,6 @@
 # UV022 checkpoints-progress — authoritative engineering and operational progress
 
-The entire original `checkpoints/` directory has been **renamed** to `checkpoints-progress/` on the sole authorized `phase6b/uv022-clean-restart` branch. The 106 original files were moved as their original Git blobs (same content SHA); none were deleted from history or fabricated. The old directory is not a competing current checkpoint location. Historical links pinned to prior Git commits remain historical.
+The entire original `checkpoints/` directory has been **renamed** to `checkpoints-progress/` on the sole authorized `phase6b/uv022-clean-restart` branch. The 106 original files were moved as their original Git blobs (same content SHA); none were deleted from history or fabricated. The old directory is not a competing current checkpoint location. Historical links pinned to prior Git commits remain historical. The old checkpoint index's original exact blob was retained as [HISTORY_ORIGINAL_CHECKPOINTS_README.md](HISTORY_ORIGINAL_CHECKPOINTS_README.md) because the active `README.md` is now the current progress entrypoint.
 
 **Read in this order:**
 
