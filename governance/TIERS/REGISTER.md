@@ -595,7 +595,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T152 | VERIFIED | Exact-head real Node localhost 8800 registered historical preview and five-case synthetic advisor/agency workflow, two actual machine-readable GitHub artifacts in successful [CI #50803062027](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027). HistoricalOnly true, no live data/actual booking, no assumed real partner acceptance. | I157 F008 |
 
-| T153 | IN_PROGRESS | Source regression now rejects same airport/family/minute contradictory on/cnx actions as all-NaN source vector, retains unknown when no original, does not admit future conflict at earlier cutoff and deduplicates exactly repeated events. True original 25k Parquet SHA source and six-hub model re-verification pending. | I158 F010 |
+| T153 | IN_PROGRESS | New FAA source conflict quarantine original source-free CI #50945843334 initially FAILED because two added tests unpacked a helper that returned an index rather than raw event/plan source frames; original 4 source tests still passed. Corrected shared test helper to optionally return original raw event/plan source with explicit raw=True, preserving old callers; authentic new full-source CI pending. Historical original six-hub FAA/Joint pre-quarantine grades do not apply to new source variant. | I158 F010 |
 
 ## Tier C
 
