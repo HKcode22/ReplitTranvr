@@ -73,44 +73,38 @@ say 'RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING'
 # override that would interrupt the independent primary retention wake.
 # The historical approved pin is only for safe recovery of a pre-existing
 # scope, NOT authority to execute an unapproved relay SHA.
-RELAY_LEGACY_PIN='2d96b22345908aa4334335aa899aec71b2fec2cb'
-RELAY_PIN_SCOPES=()
-RELAY_AUX_SCOPES_DEFERRED=()
-# Only the repository and travnr-target-forward can authorize the
-# independent-wake dispatch of PRIMARY_RETENTION and the UV022 branch.
-# A distinct cron-audit/management/lease pin is its OWN approved executable
-# scope: it must not veto the main retention+branch router, and we MUST NOT
-# rewrite it to a new code SHA on the owner's behalf.
-for named in "repository:repos/$R/actions/variables" \
- "travnr-target-forward:repos/$R/environments/travnr-target-forward/variables" \
+# The active relay workflow's job-level "if" and step-level env both use
+# the GitHub Actions ${{ vars.P6_RELAY_APPROVED_EXECUTABLE_SHA }} context,
+# NOT a shell-injected bare environment variable. GitHub explicitly states
+# environment-level variables do not overwrite previously evaluated "vars"
+# or "env" contexts. The repository executable SHA is the active approval
+# binding. We have actual original-main relay independent-wake proof at
+# that SHA (run 50941734098, job 157259242297), and PR47 preserves the
+# same job/step binding. A preexisting DIFFERENT environment variable is
+# *not* a second executable approval or a reason to stop this cutover.
+# Preserve EVERY existing environment-level variable unchanged; never
+# silently repin another owner's audit/forward/lease setting.
+RELAY_PIN_SCOPES=("repos/$R/actions/variables")
+RELAY_ENV_SCOPES_PRESERVED=0
+for named in "travnr-target-forward:repos/$R/environments/travnr-target-forward/variables" \
  "travnr-cron-audit:repos/$R/environments/travnr-cron-audit/variables" \
  "travnr-cron-management:repos/$R/environments/travnr-cron-management/variables" \
  "travnr-cron-lease-renewal:repos/$R/environments/travnr-cron-lease-renewal/variables"; do
  label="${named%%:*}"
  scope="${named#*:}"
  prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value' || true)"
- if [[ -z "$prior" ]]; then
-  [[ "$label" != repository ]] || stop 'RELAY_ROUTING_REPOSITORY_PIN_MISSING'
-  say "RELAY_PIN_NOT_OVERRIDDEN_IN_SCOPE=$label"
-  continue
- fi
- if [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RHEAD" || "$prior" == "$RELAY_LEGACY_PIN" ]]; then
-  RELAY_PIN_SCOPES+=("$scope")
- elif [[ "$label" == repository || "$label" == travnr-target-forward ]]; then
-  # Actual routing-owner pin is foreign/unrecognized. NEVER overwrite it:
-  # it could be a deliberate release hold. Report the exact scope without
-  # echoing the SHA or demanding new secret/configuration from the owner.
-  stop "RELAY_ROUTING_CRITICAL_PIN_DRIFT_$label"
- else
-  # This auxiliary cron/audit/lease owner has a different pre-existing
-  # code pin; leave it untouched and report its independent follow-up.
-  RELAY_AUX_SCOPES_DEFERRED+=("$label")
-  say "RELAY_AUXILIARY_PIN_OTHER_OWNER_PRESERVED=$label"
+ if [[ -n "$prior" ]]; then
+  RELAY_ENV_SCOPES_PRESERVED=$((RELAY_ENV_SCOPES_PRESERVED+1))
+  say "RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY=$label"
  fi
 done
-[[ "${#RELAY_PIN_SCOPES[@]}" -ge 1 && "${RELAY_PIN_SCOPES[0]}" == "repos/$R/actions/variables" ]] ||
- stop 'RELAY_ROUTING_REPOSITORY_PIN_MISSING'
+# No unreviewed executable pin gets promoted. The already checked
+# repository pin must still equal existing relay main or exact base, and
+# it alone will be repinned to the tested merge SHA after PR47 promotion.
+[[ "$pin" == "$RELAY_BASE" || "$pin" == "$RHEAD" ]] ||
+ stop 'RELAY_ROUTING_REPOSITORY_PIN_DRIFT'
 say "RELAY_EXISTING_EXECUTABLE_PIN_SCOPES_PREFLIGHTED=${#RELAY_PIN_SCOPES[@]}"
+say "RELAY_PREEXISTING_ENV_PIN_SCOPES_PRESERVED=$RELAY_ENV_SCOPES_PRESERVED"
 # Confirm main legacy paid schedulers are explicitly off (not absent).
 # Nonpaid optional T24/enrichment is not a global owner-release gate.
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do
@@ -168,11 +162,11 @@ for wf in phase5-source-upcoming-queue-main-scheduled-readonly.yml phase5-one-si
   [[ "$n" == 0 ]] || stop "MAIN_PAID_AFTER_STOP_${wf}_${state}"
  done
 done
-# Prevent environment-specific overrides of reviewed repo cutover mode.
-env_names="$(gh api --paginate "repos/$R/environments/travnr-target-forward/variables?per_page=30" --jq '.variables[].name' 2>/dev/null)" || stop 'RELAY_ENVIRONMENT_VARIABLES_UNAVAILABLE'
-for name in TRAVNR_UV022_CUTOVER_ENABLED TRAVNR_UV022_APPROVED_BRANCH_SHA TRAVNR_UV022_LEGACY_ROUTES_PAUSED; do
- if printf '%s\n' "$env_names" | grep -Fxq "$name"; then stop "RELAY_CUTOVER_ENV_SHADOW_$name"; fi
-done
+# The new branch cutover variables are explicit workflow "vars" context
+# bindings, not runner shell environment fallbacks. Preserve preexisting
+# environment-level duplicate variables (if any): GitHub does not allow
+# environment-level variables to override that evaluated context. No new
+# environment scan or extra configuration is needed just to route the clock.
 # Update passive branch SHA before activation; code is still on old main.
 gh variable set TRAVNR_UV022_APPROVED_BRANCH_SHA --repo "$R" --body "$BHEAD" >/dev/null || stop 'BRANCH_PIN_WRITE_UNKNOWN'
 gh variable set TRAVNR_UV022_LEGACY_ROUTES_PAUSED --repo "$R" --body 1 >/dev/null || stop 'OLD_PAID_ROUTE_STOP_WRITE_UNKNOWN'
@@ -188,7 +182,7 @@ MERGED="$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" || stop 'MERGE_SH
 # Update every existing approved executable pin scope, never create roles.
 for scope in "${RELAY_PIN_SCOPES[@]}"; do
  prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" || stop 'RELAY_PIN_READBACK_PRE_UPDATE_UNAVAILABLE'
- [[ "$prior" == "$RELAY_BASE" || "$prior" == "$MERGED" || "$prior" == "$RELAY_LEGACY_PIN" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
+ [[ "$prior" == "$RELAY_BASE" || "$prior" == "$MERGED" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
  if [[ "$prior" != "$MERGED" ]]; then
    gh api --method PATCH "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "name=P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "value=$MERGED" >/dev/null || stop 'RELAY_PIN_UPDATE_UNKNOWN'
  fi

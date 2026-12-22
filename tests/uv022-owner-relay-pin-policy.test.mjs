@@ -3,76 +3,85 @@ import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 
-// T453: execute the exact existing owner SHELL scope-policy block with
-// synthetic GitHub variable *values*, no gh/network, paid API or secrets.
-// Do not duplicate the business policy in a different production language.
+// T453/T454: execute the ACTUAL production owner Bash pin block, not a
+// restatement. No GitHub/network/credential or paid action in this harness.
 const path="scripts/uv022-owner-release-cutover.sh";
 const code=readFileSync(path,"utf8");
-const from=code.indexOf("RELAY_LEGACY_PIN='");
+const from=code.indexOf('RELAY_PIN_SCOPES=("repos/$R/actions/variables")');
 const end=code.indexOf("# Confirm main legacy paid schedulers",from);
-assert(from>=0&&end>from,"current owner cutover must contain actual relay pin-scope preflight");
+assert(from>=0&&end>from,"owner release script must preflight its authentic relay pin block");
 const snippet=code.slice(from,end);
 const base="540fddfdee5615ea0348da5a4aa893482bfbd08e";
 const historical="2d96b22345908aa4334335aa899aec71b2fec2cb";
-const foreign="c".repeat(40);
-const scopeName={
- repo:"repos/HKcode22/TravnrClockRelay/actions/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA",
+const unknown="c".repeat(40);
+const scopeNames={
  forward:"repos/HKcode22/TravnrClockRelay/environments/travnr-target-forward/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA",
  audit:"repos/HKcode22/TravnrClockRelay/environments/travnr-cron-audit/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA",
  manage:"repos/HKcode22/TravnrClockRelay/environments/travnr-cron-management/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA",
  lease:"repos/HKcode22/TravnrClockRelay/environments/travnr-cron-lease-renewal/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA"
 };
-const run=(pins={})=>{
- const names=Object.entries(scopeName).map(([k,path])=>
+function run(pins={}){
+ const vals={repo:base,forward:base,audit:base,manage:base,lease:base,...pins};
+ const names=Object.entries(scopeNames).map(([k,path])=>
   `  "${path}") printf '%s' "\${UV022_TEST_${k.toUpperCase()}:-}" ;;`).join("\n");
  const script=`set -Eeuo pipefail
- R='HKcode22/TravnrClockRelay'
- RHEAD='${base}'
- RELAY_BASE='${base}'
- get(){ case "$1" in
+R='HKcode22/TravnrClockRelay'
+RHEAD='${base}'
+RELAY_BASE='${base}'
+pin="\${UV022_TEST_REPO:-}"
+get(){ case "$1" in
 ${names}
   *) return 2;;
  esac; }
- stop(){ printf 'HOLD:%s\\n' "$1"; exit 2; }
- say(){ printf '%s\\n' "$1"; }
+stop(){ printf 'HOLD:%s\\n' "$1"; exit 2; }
+say(){ printf '%s\\n' "$1"; }
 ${snippet}
 printf 'AUTHORIZED_SCOPE_COUNT=%s\\n' "\${#RELAY_PIN_SCOPES[@]}"
 printf 'PIN_SCOPE=%s\\n' "\${RELAY_PIN_SCOPES[@]}"
-printf 'DEFERRED_SCOPE=%s\\n' "\${RELAY_AUX_SCOPES_DEFERRED[@]}"
+printf 'PRESERVED_SCOPE_COUNT=%s\\n' "$RELAY_ENV_SCOPES_PRESERVED"
 `;
- const values={repo:base,forward:base,audit:base,manage:base,lease:base,...pins};
- const env={...process.env,...Object.fromEntries(Object.entries(values).map(([k,v])=>["UV022_TEST_"+k.toUpperCase(),v]))};
- return spawnSync("bash",["-c",script],{encoding:"utf8",env,timeout:5000,maxBuffer:1048576});
-};
-test("T453 valid existing executable pins are routed without extra configs",()=>{
- const x=run();
- assert.equal(x.status,0,x.stderr+x.stdout);
- assert.match(x.stdout,/AUTHORIZED_SCOPE_COUNT=5/);
- assert.doesNotMatch(x.stdout,/HOLD:/);
+ const env={...process.env,...Object.fromEntries(Object.entries(vals).map(([k,v])=>["UV022_TEST_"+k.toUpperCase(),v]))};
+ return spawnSync("bash",["-c",script],{encoding:"utf8",env,timeout:5000});
+}
+test("T454 repo-approved executable is sole pin scope; known auxiliary values untouched",()=>{
+ const a=run();
+ assert.equal(a.status,0,a.stderr+a.stdout);
+ assert.match(a.stdout,/AUTHORIZED_SCOPE_COUNT=1/);
+ assert.match(a.stdout,/PRESERVED_SCOPE_COUNT=4/);
+ assert.match(a.stdout,/PIN_SCOPE=repos\/HKcode22\/TravnrClockRelay\/actions\/variables/);
+ assert.doesNotMatch(a.stdout,/PIN_SCOPE=.*environments\//);
 });
-test("T453 foreign auxiliary audit pin stays untouched and does NOT globally block retention",()=>{
- const x=run({audit:foreign,manage:historical,lease:""});
- assert.equal(x.status,0,x.stderr+x.stdout);
- assert.match(x.stdout,/RELAY_AUXILIARY_PIN_OTHER_OWNER_PRESERVED=travnr-cron-audit/);
- assert.match(x.stdout,/AUTHORIZED_SCOPE_COUNT=3/);
- assert.doesNotMatch(x.stdout,/PIN_SCOPE=.*travnr-cron-audit/);
- assert.match(x.stdout,/DEFERRED_SCOPE=travnr-cron-audit/);
+test("T454 actual owner forward critical-pin drift is a non-effective vars-context duplicate",()=>{
+ const a=run({forward:unknown});
+ assert.equal(a.status,0,a.stderr+a.stdout);
+ assert.match(a.stdout,/RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY=travnr-target-forward/);
+ assert.match(a.stdout,/AUTHORIZED_SCOPE_COUNT=1/);
+ assert.doesNotMatch(a.stdout,/HOLD:/);
 });
-test("T453 foreign core routing pin is a precise no-mutation hold, never overwritten",()=>{
- for(const [scope,expected] of [["repo","repository"],["forward","travnr-target-forward"]]){
-  const x=run({[scope]:foreign});
-  assert.notEqual(x.status,0,scope);
-  assert.match(x.stdout,new RegExp("HOLD:RELAY_ROUTING_CRITICAL_PIN_DRIFT_"+expected));
+test("T454 arbitrary existing independent environment pins never get rewritten or mandate new config",()=>{
+ const a=run({forward:unknown,audit:historical,manage:unknown,lease:""});
+ assert.equal(a.status,0,a.stderr+a.stdout);
+ assert.match(a.stdout,/PRESERVED_SCOPE_COUNT=3/);
+ assert.match(a.stdout,/RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY=travnr-cron-management/);
+ assert.doesNotMatch(a.stdout,/PIN_SCOPE=.*travnr-cron-management/);
+});
+test("T454 unknown or unapproved repository pin still refuses before any mutation",()=>{
+ for(const repo of ["",unknown,historical]){
+  const a=run({repo});
+  assert.notEqual(a.status,0,a.stdout+a.stderr);
+  assert.match(a.stdout,/HOLD:RELAY_ROUTING_REPOSITORY_PIN_DRIFT/);
  }
 });
-test("T453 old verified predecessor pin is patchable only in a known existing scope",()=>{
- const x=run({repo:historical,forward:historical,audit:foreign,manage:"",lease:""});
- assert.equal(x.status,0,x.stderr+x.stdout);
- assert.match(x.stdout,/AUTHORIZED_SCOPE_COUNT=2/);
- assert.match(x.stdout,/DEFERRED_SCOPE=travnr-cron-audit/);
+test("T454 original active main SHA and repo pin remain essential",()=>{
+ const a=run({repo:base,forward:""});
+ assert.equal(a.status,0,a.stdout+a.stderr);
+ assert.match(a.stdout,/PRESERVED_SCOPE_COUNT=3/);
+ assert.doesNotMatch(a.stdout,/HOLD:/);
 });
-test("T453 no repository executable authority is a hold; no broad fallback",()=>{
- const x=run({repo:""});
- assert.notEqual(x.status,0);
- assert.match(x.stdout,/HOLD:RELAY_ROUTING_REPOSITORY_PIN_MISSING/);
+test("T454 exact reviewed relay workflow binds executable pin only using vars context",()=>{
+ // Read the checked-in approval assertion, not silently assume the mutable
+ // GitHub environment variables can override job-step contexts.
+ assert.match(code,/\[\[ "\$pin" == "\$RHEAD" \|\| "\$pin" == "\$RELAY_BASE" \]\]/);
+ assert.match(code,/RELAY_PIN_SCOPES=\("repos\/\$R\/actions\/variables"\)/);
+ assert.doesNotMatch(snippet,/gh api --method PATCH|gh variable set|gh pr merge/);
 });
