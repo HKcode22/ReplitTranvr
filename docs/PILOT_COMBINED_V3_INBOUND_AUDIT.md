@@ -145,3 +145,22 @@ The existing nine-head V3 original-model audit now reads the **actual 40 archive
 This does not extract or publish original flight identifiers or targets. These 40 preserved parity samples **are not a representative random cohort**. Even explicitly supplied historical raw fields can be copied from postflight BTS; the new audit does not certify independent airline source issue, receipt, durability, rights, or model correctness. No new fitting, calibration or scientific forecast-grade inference occurs. Core model feature builder is not changed. The human advisor now conservatively marks explicit `none_known` predecessor and `unknown` slack buckets as source-missing, not a bona fide contemporaneous observation. Null, forged or missing recent-history counts cannot be treated as measured source values.
 
 **Status:** Engineering code and negative tests committed, exact-head original-model and offline CI pending. The next continuation must extract real nine-head numeric results from GitHub logs, record inconclusive/negative outcomes honestly, and only mark I185/T192 verified after CI PASS.
+
+## Actual measured original frozen V3 source health — December 22 UTC
+
+The original nine-head input-observation census passed [genuine combined V3 source CI #51008781534](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008781534), job **157479505739**, **35/35 tests**, and [full pilot offline #51008781602](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008781602), job **157479505917**, **482/482 tests**, all at `6fa7cec9e59bcf797af0fcf63b1ca897fec87c60`. [The genuine aggregate-only saved-source JSON artifact #17526185816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51008781534/artifacts/17526185816) was retrieved and independently parsed. The original peers' 40 stored historical parity input vectors per horizon are reused across the three targets; **these nine head views are not 360 independent flights**.
+
+| Archived original V3 head horizon | Actual original model features / head | Original parity source input rows / head | Finite numeric feature cells / head | Model-default or UNKNOWN cells / head | Default/UNKNOWN as % of finite |
+|---|---:|---:|---:|---:|---:|
+| T−2 (each DOT/cancel/material head) | 159 | 40 | 6,019 | **50** | 0.83% |
+| T−6 (each DOT/cancel/material head) | 163 | 40 | 6,151 | **79** | 1.28% |
+| T−24 (each DOT/cancel/material head) | 118 | 40 | 4,468 | **83** | 1.86% |
+
+**Concrete default/UNKNOWN source facts from the original saved historical inputs:**
+- T−2: `slack_bucket` 34/40 rows unknown, `inbound_bucket` 13/40, `wxfo_cat` 2/40, `wxfd_cat` 1/40.
+- T−6: `slack_bucket` **39/40** rows unknown, `inbound_bucket` **37/40**, `wxfo_cat` 2/40, `wxfd_cat` 1/40.
+- T−24: `slack_bucket` **40/40** and `inbound_bucket` **40/40** rows unknown even though the V3 T−24 frozen model is unchanged from V2, with `wxfo_cat` 2/40 and `wxfd_cat` 1/40.
+
+**Scientific interpretation, including a negative result:** The total number of implicitly defaulted/UNKNOWN **numeric cells is a small fraction of all finite saved features**, but **a critical operating-aircraft/slack feature is unobserved for nearly every original T−6 row**, and both categorical operating-aircraft fields are unknown for every T−24 example. This explains why a high numeric completeness percentage must not be advertised as high original-source fidelity. It neither proves the model performed poorly nor shows a higher false-alarm rate: no new real outcome labels were evaluated. These are research artifacts generated from archived postflight context, not independently received original airline assignment observations. Real-time source proof, representative actual flight coverage, actual canceled/material outcome accuracy and TravelPlex approval remain unverified. Old model weights, original trainer and original source blobs remain byte-identical.
+
+**Engineering decision from evidence:** preserve the original V2/V3 scores and existing peer models; report both numeric coverage and raw supplied input coverage for each advisor head, warn explicitly when operating-aircraft status is unknown, and prioritize a separate scientifically fitted and later validated static/no-tail baseline for those cases. Do not call masking an already-fitted V3 weight bundle a trained fallback. No model promotion or live customer activation.

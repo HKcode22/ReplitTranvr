@@ -128,3 +128,31 @@ test('nine real frozen original peer heads measure numerical finite versus expli
   assert.equal(x.originalSavedModelRefitted,false);
  }
 });
+
+test('original archived 40 flight-input census documents true UNKNOWN aircraft fields rather than 99 percent source fidelity',()=>{
+ const all=science().originalSavedParityNumericVsExplicitInputHealth;
+ const expectations={
+  2:{cols:159,finite:6019,defaults:50,slack:34,inbound:13},
+  6:{cols:163,finite:6151,defaults:79,slack:39,inbound:37},
+  24:{cols:118,finite:4468,defaults:83,slack:40,inbound:40}
+ };
+ for(const [hour,ref] of Object.entries(expectations)){
+  const rows=all.filter(x=>x.horizonHours===Number(hour));
+  assert.equal(rows.length,3);
+  for(const item of rows){
+   assert.equal(item.archivedHistoricalParityRows,40);
+   assert.equal(item.originalModelColumnCount,ref.cols);
+   assert.equal(item.originalNumericallyFiniteCellCount,ref.finite);
+   assert.equal(item.finiteButImplicitDefaultOrUnknownCellCount,ref.defaults);
+   assert.equal(item.explicitInputKnownCellCount,ref.finite-ref.defaults);
+   const d=new Map(item.mostFrequentImplicitDefaultOrUnknownFields.map(x=>
+    [x.feature,x.rows]));
+   assert.equal(d.get('slack_bucket'),ref.slack);
+   assert.equal(d.get('inbound_bucket'),ref.inbound);
+   assert.equal(item.representativeProductionCoverage,false);
+   assert.equal(item.genuineOriginalSourceReceiptOrRightsVerified,false);
+  }
+ }
+ assert.equal(science().modelVersion,'travnr-combined-v3');
+ assert.equal(science().improvementInPredictionAccuracyFromThisCode,false);
+});
