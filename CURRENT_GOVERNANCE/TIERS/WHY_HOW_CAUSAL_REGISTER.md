@@ -1513,3 +1513,7 @@ Actual protected census #50970608430 verified 6/6 restricted sessions and existi
 
 ### 2026-12-21 W/S077-H — gap in branch-owned exact detached POST acquisition owner (reuse F026/F042/F048)
 Historical native V0083 POST physical reservation, protected signed custody and claim/receipt engine existed but clean-branch registered workflow had only no-provider POST recovery; an authenticated previous-run locator is not authority for new paid GET. I461/T459 adds one manual exact-current-GitHub-run signed child with distinct paid/role credentials and original native no-replay. Original signed same-run route publisher end-to-end remains to be evidenced; no more SOURCE/PRE requirements added. [S077 checkpoint](../../checkpoints-progress/2026-12-21_S077_SIGNED_POST_ACQUISITION_BRANCH_EXECUTABLE.md).
+
+
+### S078/I462/T460 — cause and boundary for missing branch independent POST settlement
+Older native signed issuer, temporary review publisher and independently checked Packet B bundle receiver existed, but branch registered workflow exposed only POST read-only recovery. Add distinct executable manual protected receiver, requiring five existing restricted roles and two independently pinned scientific policies; do not self-issue or downgrade reviewer fingerprints. Status A executable/CI pending, protected independent review/receiver handshake not verified, C prospective unknown. [Checkpoint](../../checkpoints-progress/2026-12-21_S078_INDEPENDENT_POST_SETTLEMENT_BRANCH_EXECUTABLE.md).

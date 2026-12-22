@@ -1482,3 +1482,7 @@ Actual protected census #50970608430 verified 6/6 restricted sessions and existi
 
 ### S077 — reuse existing V0083 signed POST acquisition instead of second paid architecture
 One manual protected child reuses original reviewed archive, existing SOURCE/POST_REVIEW/POST_RESERVE role plan, physical reservation and receipt readback. Separately scoped from no-provider read-only POST recovery, not a new cron, API provider, DB or review. No invented future POST label or global POST veto for SOURCE/PRE. [Checkpoint](../../checkpoints-progress/2026-12-21_S077_SIGNED_POST_ACQUISITION_BRANCH_EXECUTABLE.md).
+
+
+### S078 — reuse native independently signed receiver instead of duplicate outcome collector
+Preserve Phase7 Packet B protected emitter/signed reviewer/archive path and original strict physical-label distinction. One manual separate no-provider protected receiver reuses the existing signed POST review selector/attempt and bundle writer/reader; never shares SOURCE POST acquisition API credentials, signs a review, creates a new scheduler or forces optional POST into SOURCE/PRE admission. [Checkpoint](../../checkpoints-progress/2026-12-21_S078_INDEPENDENT_POST_SETTLEMENT_BRANCH_EXECUTABLE.md).

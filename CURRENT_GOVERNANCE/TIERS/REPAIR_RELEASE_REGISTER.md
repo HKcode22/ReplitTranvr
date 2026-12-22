@@ -1595,3 +1595,7 @@ This release-scope **disposition** is recorded in [the progress board](../../che
 
 ### 2026-12-21 S077 I461/T459 — detached one-GitHub-run POST executable
 **CODE_COMPLETE_TEST_PENDING** until exact CI; protected signed current-run acquisition is isolated from read-only recovery; existing native five roles and V0083 one-use GET/HTTP/POST custody. Distinct same-run archive publisher + independent settlement still A-open; Stage B/C not certified. 24 original F binary CLOSED and 26 scoped ENG_CLOSED frozen, no new F identity. [Checkpoint](../../checkpoints-progress/2026-12-21_S077_SIGNED_POST_ACQUISITION_BRANCH_EXECUTABLE.md).
+
+
+### 2026-12-21 S078 I462/T460 — signed POST settlement receiver executable
+CODE_COMPLETE_TEST_PENDING at creation, new exact CI required. Native reviewed settlement/one-use attempt/retained Packet B receiver, five reviewed SQL actors, no provider or signer key. Actual signed publication and producer-to-consumer protected handoff at Stage B remain; no missing future C data treated as predeployment defect. [S078 checkpoint](../../checkpoints-progress/2026-12-21_S078_INDEPENDENT_POST_SETTLEMENT_BRANCH_EXECUTABLE.md).

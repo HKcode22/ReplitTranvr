@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import {createHash} from "node:crypto";
+import {POST_SETTLE_CONFIRM,protectedPostSettleHost,readPostSettlementScope,postSettlementExitCode}
+ from "../scripts/uv022-branch-post-settlement-runtime.mjs";
+const SHA=b=>createHash("sha256").update(b).digest("hex");
+const code="a".repeat(40),h=c=>c.repeat(64);
+const trust={manifestSha256:h("1"),rightsSha256:h("2"),expectedReaderSessionLogin:"phase6_private_reader_login_example11",
+ dayReviewerFingerprintSha256:h("3"),queryReviewerFingerprintSha256:h("4")};
+const env=()=>({
+ GITHUB_ACTIONS:"true",GITHUB_REPOSITORY:"HKcode22/ReplitTranvr",
+ GITHUB_REF:"refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart",
+ GITHUB_JOB:"protected-branch-signed-post-settlement",GITHUB_EVENT_NAME:"workflow_dispatch",
+ GITHUB_RUN_ATTEMPT:"1",GITHUB_RUN_ID:"50982258219",GITHUB_SHA:code,
+ UV022_BRANCH_POST_SETTLEMENT_CONFIRM:POST_SETTLE_CONFIRM,V39_P5_POST_APPROVED_CODE_SHA:code,
+ P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED:"1",P6_PRIVATE_POST_STORED_REVIEW_APPROVED:"1",
+ P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED:"1",V39_PHASE5_FREEZE_SIGNED:"1",
+ V39_PHASE5_SOURCE_RIGHTS_APPROVED:"1",ADB_AUTO_COLLECT:"0"
+});
+function scoped(e,assocOverride={}){
+ const policyReview=h("5"),assoc={schema:"v39.phase6.detached-conditional-association-policy.v1",
+ reviewedCodeSha:code,manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,packetBReviewSha256:policyReview,...assocOverride};
+ const bytes=Buffer.from(JSON.stringify(assoc));const scope={
+ schema:"v39.uv022.detached-post-settlement-owner.v1",reviewedCodeSha:code,
+ manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256,
+ expectedPublisherSessionLogin:"phase6_private_publisher_login_example11",
+ packetPolicyInput:{contract:{},profile:{},dispositions:[],review:{}},
+ associationPolicyBase64:bytes.toString("base64"),
+ preReviewerPublicKeyPem:"-----BEGIN PUBLIC KEY-----pre...",
+ postReviewerPublicKeyPem:"-----BEGIN PUBLIC KEY-----post...",
+ forbiddenSignerFingerprints:[trust.dayReviewerFingerprintSha256,trust.queryReviewerFingerprintSha256]};
+ const raw=Buffer.from(JSON.stringify(scope));
+ return {...e,UV022_POST_SETTLEMENT_SCOPE_BASE64:raw.toString("base64"),
+ UV022_POST_SETTLEMENT_SCOPE_SHA256:SHA(raw),
+ UV022_POST_ASSOCIATION_POLICY_SHA256:SHA(bytes),
+ UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256:policyReview};
+}
+test("S078 exact protected settlement is no-provider independent owner, cannot inherit signer, paid or broad DB URL",()=>{
+ assert.equal(protectedPostSettleHost(env(),code),true);
+ for(const [key,value] of [["GITHUB_REF","refs/heads/main"],["GITHUB_EVENT_NAME","schedule"],
+  ["GITHUB_JOB","protected-branch-detached-post-acquire"],["GITHUB_SHA","b".repeat(40)],
+  ["GITHUB_RUN_ATTEMPT","2"],["V39_P5_POST_APPROVED_CODE_SHA","b".repeat(40)],
+  ["P6_PRIVATE_POST_STORED_REVIEW_APPROVED","0"],["V39_PHASE5_SOURCE_RIGHTS_APPROVED","0"],
+  ["UV022_BRANCH_POST_SETTLEMENT_CONFIRM","UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER"],
+  ["AERODATABOX_API_KEY","paid"],["DATABASE_URL","broad"],
+  ["V39_P5_SOURCE_DATABASE_URL","paid-source"],["P5_V39_OTHER_REST_RESERVE_DATABASE_URL","paid-post"],
+  ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","signer"],["NODE_TLS_REJECT_UNAUTHORIZED","0"],
+  ["ADB_AUTO_COLLECT","1"]]){
+  assert.equal(protectedPostSettleHost({...env(),[key]:value},code),false,key);
+ }
+});
+test("S078 separately pinned owner, packet policy and association policy prevent invented approvals",()=>{
+ const original=scoped(env());
+ assert.equal(readPostSettlementScope(original,code,trust).reviewedCodeSha,code);
+ assert.notEqual(readPostSettlementScope(original,code,trust),readPostSettlementScope(original,code,trust));
+ for(const bad of [
+  {...original,UV022_POST_SETTLEMENT_SCOPE_SHA256:h("0")},
+  {...original,UV022_POST_ASSOCIATION_POLICY_SHA256:h("0")},
+  {...original,UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256:h("0")},
+  {...original,GITHUB_RUN_ATTEMPT:"2"},
+  scoped(env(),{reviewedCodeSha:"b".repeat(40)}),
+  scoped(env(),{rightsSha256:h("a")})
+ ])assert.throws(()=>readPostSettlementScope(bad,code,trust));
+ assert.throws(()=>readPostSettlementScope(original,code,{...trust,rightsSha256:h("a")}));
+});
+test("S078 only no-due and exact independently read back settlement are clean; uncertain writes never replay",()=>{
+ for(const status of ["NO_DUE_WORK","POST_TICK_COMPLETE"])
+  assert.equal(postSettlementExitCode({status,selected:0,processed:0,verified:0}),0);
+ for(const status of ["POST_SETTLEMENT_PARTIAL_RECONCILIATION_REQUIRED",
+  "POST_SETTLEMENT_PENDING_RECONCILIATION","POST_SETTLEMENT_COMMISSIONING_HELD","POST_STOPPED"])
+  assert.equal(postSettlementExitCode({status,selected:1,processed:0,verified:0}),2);
+ for(const field of ["rejected","unverified","conflicts","pending","locallyHeld"]){
+  assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:1,processed:1,verified:1,[field]:1}),2,field);
+ }
+ assert.equal(postSettlementExitCode({status:"POST_TICK_COMPLETE",selected:1,processed:1,verified:2}),2);
+});
+test("S078 protected one-wake scientific settlement has no provider or signer, no schedule or owner overlap",()=>{
+ const y=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ const a=y.split("\n  protected-branch-signed-post-settlement:")[1];
+ if(!a){if(!y.includes("UV022 clean-branch scoped operations"))return;assert.fail("settlement job missing")}
+ const s=a.split(/\n  [a-z][a-z0-9-]*:\n/)[0];
+ assert.match(s,/inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER'/);
+ assert.match(s,/environment: phase6-protected-runtime/);
+ assert.match(s,/node scripts\/uv022-branch-post-settlement-runtime\.mjs --once/);
+ assert.match(s,/node --test tests\/uv022-branch-post-settlement\.test\.mjs/);
+ for(const x of ["secrets.AERODATABOX_API_KEY","secrets.V39_P5_SOURCE_DATABASE_URL",
+  "secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL","secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64",
+  "secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PRIVATE_KEY_BASE64","secrets.RAPIDAPI_KEY","secrets.DATABASE_URL"])
+  assert(!s.includes(x),x);
+ assert.doesNotMatch(y,/^\s*schedule:|^\s*cron:/m);
+});
