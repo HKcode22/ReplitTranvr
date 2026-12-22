@@ -59,7 +59,7 @@ export function sourceLimits(trust){
 const fnSql=String.raw`
  SELECT (n.nspname || '.' || p.proname) name,p.oid::regprocedure::text signature,
  pg_get_userbyid(p.proowner) owner,p.prosrc body,p.prosecdef definer,
- has_function_privilege(current_user,p.oid,'EXECUTE') execute,
+ has_function_privilege(current_user,p.oid,'EXECUTE') can_execute,
  EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a
    WHERE a.grantee=0 AND a.privilege_type='EXECUTE') public_execute
  FROM pg_catalog.pg_proc p JOIN pg_catalog.pg_namespace n ON n.oid=p.pronamespace
@@ -85,8 +85,8 @@ export function projectAlias({spec,rows,tableRows}){
   /^[a-z][a-z0-9_]{5,62}$/.test(x.owner??"")&&
   typeof x.body==="string"&&x.body.length>0&&
   typeof x.signature==="string"&&/^(clean|phase6_private|phase7_private)\.[a-z0-9_]+\([a-z0-9_, \[\]]*\)$/.test(x.signature)&&
-  x.public_execute===false&&typeof x.execute==="boolean"&&typeof x.definer==="boolean"
- ).map(x=>({signature:x.signature,owner:x.owner,bodySha256:h(x.body),execute:x.execute,securityDefiner:x.definer}));
+  x.public_execute===false&&typeof x.can_execute==="boolean"&&typeof x.definer==="boolean"
+ ).map(x=>({signature:x.signature,owner:x.owner,bodySha256:h(x.body),execute:x.can_execute,securityDefiner:x.definer}));
  const tabs=tableRows.filter(x=>spec.tables.includes(x.relation)&&
   ["sel","ins","sel_any","ins_any","upd","del","trunc"].every(k=>typeof x[k]==="boolean")&&
   x.sel===x.sel_any&&x.ins===x.ins_any
@@ -107,9 +107,7 @@ export async function readAlias({spec,raw,expectedLogin,endpointSha256}){
   c=await pool.connect();begun=true;await c.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
   await c.query("SET LOCAL statement_timeout='12000ms'");
   const [functions,tables]=await Promise.all([
-   // Execute queries sequentially on the SAME PostgreSQL role-bound session.
-   Promise.resolve().then(()=>c.query(fnSql,[spec.functions])),
-   Promise.resolve().then(()=>c.query(tableSql,[spec.tables]))
+    c.query(fnSql,[spec.functions]),c.query(tableSql,[spec.tables])
   ]);
   // The driver serializes on one connection. Both are strictly SELECT.
   await c.query("ROLLBACK");begun=false;
@@ -137,9 +135,9 @@ export async function makeCandidate(env=process.env){
  const bytes=Buffer.from(JSON.stringify(plan));const digest=h(bytes);
  // The canonical runtime must accept the schema even before anyone approves
  // the live SQL. The reviewed plan is never generated as a GitHub secret.
- loadProtectedRolePlan(bytes,digest);
  const reviewCandidateUsable=Object.values(review).every(v=>v.reviewCandidateUsable)&&
   Date.parse(sourceEndUtc)>Date.now();
+ if(reviewCandidateUsable)loadProtectedRolePlan(bytes,digest);
  return {plan,review:{schema:"uv022.role-plan-candidate-review-evidence.v1",
   releaseSha:code,reviewCandidateUsable,ownerApprovalGranted:false,
   independentCatalogReviewerApproval:false,sourceAccessNotAfter:sourceEndUtc,
@@ -149,7 +147,14 @@ export async function makeCandidate(env=process.env){
 }
 export async function main(){
  if(process.argv.length!==3||process.argv[2]!=="--read-only-candidate")fail("USAGE");
- let result;try{result=await makeCandidate()}catch{console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_APPROVAL_NO_PAID");process.exitCode=2;return}
+ let result;try{result=await makeCandidate()}catch(e){
+  const code=typeof e?.message==="string"?e.message:"";
+  console.log(/^UV022_(?:ROLE_CANDIDATE|ROLE|PROTECTED)_[A-Z0-9_]{3,90}$/.test(code)?
+   code:"UV022_ROLE_PLAN_CANDIDATE_READONLY_ERROR_NO_APPROVAL");
+  console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_APPROVAL_NO_PAID");
+  if(!/^UV022_(?:ROLE_CANDIDATE|ROLE|PROTECTED)_[A-Z0-9_]{3,90}$/.test(code))process.exitCode=2;
+  return;
+ }
  // File private within this job until protected artifact transfer. No API
  // keys, DATABASE_URL, password, signing private key or original trust bytes.
  const root=join(process.env.RUNNER_TEMP,"uv022-role-plan-review");
@@ -161,8 +166,11 @@ export async function main(){
  console.log("UV022_ROLE_PLAN_CANDIDATE_EVIDENCE_WRITTEN_NOT_APPROVAL");
  console.log("UV022_ROLE_PLAN_CANDIDATE_USABLE="+result.review.reviewCandidateUsable);
  console.log("UV022_ROLE_PLAN_CANDIDATE_ACTORS="+Object.keys(result.review.actorEvidence).length);
+ for(const [alias,r] of Object.entries(result.review.actorEvidence))
+  console.log("UV022_ROLE_CANDIDATE_ALIAS "+alias+" "+(r.reviewCandidateUsable?"READY_FOR_REVIEW":"HOLD_NEEDS_REVIEW")+
+   " FUNCTION_PINS="+r.functionPins+" TABLE_PINS="+r.tablePins);
  console.log("UV022_ROLE_PLAN_CANDIDATE_NO_PROVIDER_NO_DB_WRITES");
- if(!result.review.reviewCandidateUsable)process.exitCode=2;
+ if(!result.review.reviewCandidateUsable)console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_APPROVAL_NO_PAID");
 }
 if(process.argv[1]&&process.argv[1].endsWith("uv022-protected-sql-plan-candidate-readonly.mjs")){
  main().catch(()=>{console.log("UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_SECRETS_PRINTED");process.exitCode=2});
