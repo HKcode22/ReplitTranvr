@@ -9,6 +9,8 @@ import {gunzipSync} from 'node:zlib';
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {loadCombined,scoreCombined} from '../server/ml/combined/combined-model.mjs';
+import {featureVector} from '../server/ml/combined/features.mjs';
+import {auditImplicitModelDefaults} from '../server/ml/combined/implicit-defaults.mjs';
 import {provenanceGroup} from './audit-pilot-v2-feature-provenance.mjs';
 
 const sha256=b=>createHash('sha256').update(b).digest('hex');
@@ -70,7 +72,7 @@ export function auditCombinedV3Science(){
  const originalFixture=readGzip(join(v3dir,'parity.json.gz'));
  fail(Array.isArray(originalFixture)&&originalFixture.length===9,
    'Exactly nine authentic original peer fixture sets');
- const artifactHashes=[],byHorizon=[],sourceGroups={};
+ const artifactHashes=[],byHorizon=[],sourceGroups={},archivedFeatureSourceHealth=[];
  for(const h of [2,6,24]){
   const current=b3.horizons.find(x=>x.hours===h);
   const matched=originalFixture.filter(x=>x.hours===h);
@@ -98,6 +100,37 @@ export function auditCombinedV3Science(){
       hashRead(metaFile)===hashRead(join(v2dir,original.meta+'.gz')),
       '24-hour original v3 must exactly reuse existing v2 same weight/meta');
    }
+   // True original preserved 40-input fixture per head: measure the actual
+   // difference between numeric feature completeness and raw-input supplied
+   // coverage. Do not treat either as original publication/receiver proof.
+   let numericCells=0,explicitCells=0,defaultCells=0;
+   const defaultNames=new Map();
+   for(const saved of f.rows){
+    const vector=featureVector(c.meta,saved.input);
+    const health=auditImplicitModelDefaults(c.meta,saved.input,vector);
+    numericCells+=health.numericKnown;
+    explicitCells+=health.explicitInputKnown;
+    defaultCells+=health.implicitDefaulted;
+    for(const k of health.implicitDefaultNames)
+     defaultNames.set(k,(defaultNames.get(k)??0)+1);
+   }
+   archivedFeatureSourceHealth.push({
+    horizonHours:h,head:name,archivedHistoricalParityRows:f.rows.length,
+    originalModelColumnCount:c.meta.features.length,
+    originalNumericallyFiniteCellCount:numericCells,
+    explicitInputKnownCellCount:explicitCells,
+    finiteButImplicitDefaultOrUnknownCellCount:defaultCells,
+    mostFrequentImplicitDefaultOrUnknownFields:[...defaultNames.entries()]
+     .sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))
+     .slice(0,20).map(([feature,rows])=>({feature,rows})),
+    identityAndOutcomeLabelsNotInspected:true,
+    genuineOriginalSourceReceiptOrRightsVerified:false,
+    representativeProductionCoverage:false,
+    originalSavedModelRefitted:false
+   });
+   fail(explicitCells+defaultCells===numericCells&&
+    numericCells<=f.rows.length*c.meta.features.length,
+    'raw explicit vs finite original model cells accounting');
    const features=c.meta.features.filter(x=>inboundName.test(x));
    const groups={};
    for(const k of features){
@@ -253,6 +286,7 @@ export function auditCombinedV3Science(){
   archivedModelManifestSha256:hashRead(join(v3dir,'manifest.json')),
   serializedNineWeightsAndMetadata:artifactHashes,
   byHorizon,archivedModelInboundSourceGroupCounts:sourceGroups,
+  originalSavedParityNumericVsExplicitInputHealth:archivedFeatureSourceHealth,
   sealedReportedDOTGrade:grades,
   aprilClaimedOriginalTrainFitCap:3_000_000,
   juneClaimedOriginalTrainFitCap:2_000_000,

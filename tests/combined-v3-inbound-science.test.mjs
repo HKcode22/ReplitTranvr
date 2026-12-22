@@ -111,3 +111,20 @@ test('genuine original frozen v3 model separates inbound aircraft, FAA and NWS s
  assert.equal(science().customerReady,false);
  assert.equal(science().sameFlightSourceAsOfTailAssignmentProven,false);
 });
+
+test('nine real frozen original peer heads measure numerical finite versus explicitly present historical feature cells',()=>{
+ const a=science().originalSavedParityNumericVsExplicitInputHealth;
+ assert.equal(a.length,9);
+ assert.deepEqual([...new Set(a.map(x=>x.horizonHours))].sort((p,q)=>p-q),[2,6,24]);
+ for(const x of a){
+  assert.equal(x.archivedHistoricalParityRows,40);
+  assert.ok(x.originalModelColumnCount>=100);
+  assert.ok(x.originalNumericallyFiniteCellCount<=x.originalModelColumnCount*40);
+  assert.equal(x.originalNumericallyFiniteCellCount,
+   x.explicitInputKnownCellCount+x.finiteButImplicitDefaultOrUnknownCellCount);
+  assert.ok(x.finiteButImplicitDefaultOrUnknownCellCount>=0);
+  assert.equal(x.genuineOriginalSourceReceiptOrRightsVerified,false);
+  assert.equal(x.representativeProductionCoverage,false);
+  assert.equal(x.originalSavedModelRefitted,false);
+ }
+});

@@ -37,8 +37,8 @@ test('explicit genuine zero, false and empty-history counts are NOT secretly cla
  'log_distance'],prior:.2,prior_bad:.25,encodings:{
  carrier:{},origin:{},dest:{},route:{},flight:{}}};
  const provided={...input,recent:{n:0,disrupted:0},
- inboundDelayMin:0,inboundBucket:'none_known',
- slackBucket:'unknown',chainDelayMin:0,chainCancelled:false};
+ inboundDelayMin:0,inboundBucket:'left_0',
+ slackBucket:'0_15',chainDelayMin:0,chainCancelled:false};
  const v=featureVector(meta,provided);
  const a=auditImplicitModelDefaults(meta,provided,v);
  assert.equal(a.numericKnown,meta.features.length);
@@ -84,4 +84,18 @@ test('advisor flags silent unknown predecessor and chain defaults even when nume
 test('model metadata/vector mismatch refuses fabricated source coverage',()=>{
  assert.throws(()=>auditImplicitModelDefaults({features:['dep_min']},input,[]),
  /INVALID_FEATURE_VECTOR/);
+});
+
+test('explicit UNKNOWN inbound/turn categories do not pass as observed source facts',()=>{
+ const meta={features:['inbound_bucket','slack_bucket','chain_canc','recent_rate','recent_log_n'],
+ prior:.2,prior_bad:.25,encodings:{carrier:{},origin:{},dest:{},route:{},flight:{}}};
+ const unknown={...input,inboundBucket:'none_known',slackBucket:'unknown',
+ chainCancelled:false,recent:{n:0}};
+ const a=auditImplicitModelDefaults(meta,unknown,featureVector(meta,unknown));
+ assert.equal(a.numericKnown,5);
+ assert.ok(a.implicitDefaultNames.includes('inbound_bucket'));
+ assert.ok(a.implicitDefaultNames.includes('slack_bucket'));
+ assert.ok(a.implicitDefaultNames.includes('recent_rate'));
+ assert.ok(!a.implicitDefaultNames.includes('recent_log_n'));
+ assert.ok(!a.implicitDefaultNames.includes('chain_canc'));
 });
