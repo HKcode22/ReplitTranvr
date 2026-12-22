@@ -1,1 +1,1 @@
-2026-12-21 S084 existing PREPARE code-pinned restricted SQL role read-only evidence; four-job CI on exact clean HEAD
+2026-12-21 S084 overlay-aware regression fixture repair, rerun all exact-head offline jobs
