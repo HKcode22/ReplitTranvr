@@ -1,5 +1,18 @@
 # CURRENT S088 OWNER-ACCEPTED ORIGINAL SIGNED TRUST REUSE — 2026-12-22
 
+## S091 MOST RECENT OPERATOR INSTRUCTION — actual protected SQL fault isolated, not global Stage A
+
+Owner S090 [protected run #51056442936](https://github.com/HKcode22/ReplitTranvr/actions/runs/51056442936) on `66f7e3d097f025398aff0e4436011624cf9ee510` SUCCESS; actual ORIGINAL signed-study trust was verified inside protected job with authentic 11-field Ed25519/public key and freeze/rights pins, current SOURCE/PRE SHA MATCH. No NEW release-specific scientific reviewer credential or trust secret is required following owner override; original cryptographic signature checks remain mandatory.
+
+The same protected job printed **`UV022_ROLE_CANDIDATE_FRAGMENT_LOGIN`** (not a source role failure), then **`UV022_ROLE_PLAN_CANDIDATE_HOLD_NO_APPROVAL_NO_PAID`**, and uploaded **no JSON artifact**. The FRAGMENT reader identity MUST NOT be loosened to claim restricted role compliance. Existing real SOURCE accounts must not lose inspectable evidence because PRE fragment authority is unavailable.
+
+S091 code now emits **per-alias HOLD and independent SOURCE/PRE role candidate classifications**, retaining output candidate+review JSON even when the independent fragment reader fails. It does not install any plan, approve missing SQL ACLs or make a paid call. Its test verifies SOURCE readiness can be independently true while PRE is false. Obtain the NEW exact final SHA and four-job CI run, then supply one guarded Replit Shell block to set only UV022-specific SOURCE/PRE code approval pins to that final SHA and dispatch existing `UV022_AUDIT_EXISTING_ACTORS_NO_PAID`. Review produced artifact (or actual next explicit hold), not blindly install. Genuine SQL candidate acceptance (source cutoff/endpoint/reader/login/table/function hashes, PUBLIC not privileged) and an approved plan installed as `UV022_PROTECTED_ROLE_PLAN_BASE64` plus `UV022_PROTECTED_ROLE_PLAN_SHA256` remain necessary per lane; no new database, privilege grants or secrets in logs.
+
+After independently eligible selected signed original is proven, rights/budget/STOP/one-use and retention are checked, perform controlled existing relay branch pin cutover and read actual worker receipts. No fake new study trust, no blanket optional peer/global gate, no paid GET on a missing role plan, no source backfill. **UV022 is not yet deployed.**
+
+---
+
+
 ## S090 (2026-12-22) — actual protected SQL role-contract REVIEW CANDIDATE automation, nonpaid only
 
 The owner already authorized reuse of the *original* independently signed 11-field study trust; branch workflow uses the existing original-main secret in all 11 scoped audited projections (10 actor jobs plus one disarmed trust readback). This does **not** waive signed day/query Ed25519 validation, original rights, frozen scientific scope, cutoffs, budget/STOP/retention, or exact executable SHA. Previous Replit Shell `/tmp/uv022_s087_sql_review.json` observed 31 functions for three group roles but lacked current protected per-actor authenticated SQL/catalog and does not constitute an approved SQL role plan.
