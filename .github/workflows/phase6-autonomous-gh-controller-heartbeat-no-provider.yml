@@ -1172,3 +1172,38 @@ jobs:
             done
           fi
           echo 'UV022_CATALOG_INSPECTION_OPTIONAL_NOT_AN_APPROVAL_NOT_A_PRODUCTION_GRANT'
+
+      - name: Observe protected SOURCE and PRE SQL role plan candidate without credentials in report (NO PAID)
+        # Strict read-only role-credential sessions and SQL catalog. Artifact is
+        # a REVIEW CANDIDATE, never auto-approved and never a GitHub secret.
+        # Not an extra independent worker or new scheduler.
+        shell: bash
+        env:
+          V39_P5_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_SOURCE_CODE_SHA }}
+          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = 0:0
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-protected-sql-plan-candidate-readonly.mjs --read-only-candidate
+          echo 'UV022_ACTUAL_SQL_REVIEW_CANDIDATE_NOT_APPROVED_NOT_PAID_GO'
+      - name: Upload restricted SQL review candidate (NO passwords, NO secret values)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: uv022-sql-role-contract-${{ github.sha }}
+          path: ${{ runner.temp }}/uv022-role-plan-review/*.json
+          if-no-files-found: ignore
+          retention-days: 1
