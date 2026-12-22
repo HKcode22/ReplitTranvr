@@ -6,6 +6,7 @@ import {tmpdir} from 'node:os';
 import {mailboxSettings,intakeMessage,readState,readMailboxTrips,writeMailboxTrips} from '../server/booking/mailbox/intake.mjs';
 import {rulesCheck} from '../server/booking/rules-engine.mjs';
 import {publicResult} from '../server/booking/rules-routes.mjs';
+import {resolveAdvisorTrip} from '../server/booking/advisor-trip-lookup.mjs';
 
 // Integration is strictly fictional; never calls IMAP or an airline API.
 test('Raya synthetic Travelport itinerary safely reaches Mahid advisor rules and back to agency-only confirmation',()=>{
@@ -32,6 +33,9 @@ test('Raya synthetic Travelport itinerary safely reaches Mahid advisor rules and
   assert.equal(trip.flights[0].source,'booking-mailbox');
   assert.equal(trip.flights[0].scheduleVersion,'EMAIL_AT_IMPORT_NOT_ORIGINAL_T_MINUS');
   assert.equal(trip.flights[0].status,'UNVERIFIED');
+  assert.equal(resolveAdvisorTrip(trip.id,{operatorTrips:[]}),null,'no hidden mailbox reads by default');
+  assert.equal(resolveAdvisorTrip(trip.id,{operatorTrips:[],mailboxPath:path})?.id,trip.id);
+  assert.equal(resolveAdvisorTrip(trip.id,{operatorTrips:[{id:trip.id,flights:[]}],mailboxPath:path}).flights.length,0,'explicit operator import takes precedence');
   // Entirely invented policy inputs. No real inventory, refund, PNR or waiver.
   const check={
    affectedFlight:0,

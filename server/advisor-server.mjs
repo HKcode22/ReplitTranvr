@@ -13,6 +13,7 @@ import { openStore, readJson } from './live/store.mjs';
 import { verifyChain } from './live/scoring.mjs';
 import { LEVELS } from './live/alerts.mjs';
 import { readTrips } from './booking/store.mjs';
+import {resolveAdvisorTrip} from './booking/advisor-trip-lookup.mjs';
 import { rulesCheck, ENGINE_VERSION } from './booking/rules-engine.mjs';
 import { publicResult } from './booking/rules-routes.mjs';
 
@@ -66,7 +67,12 @@ const server = createServer(async (req, res) => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
       const alert = (await alertList()).find(a => a.id === body.alertId);
       if (!alert?.rulesCheck) { json(res, 404, { error: 'No rules check for this alert' }); return; }
-      const trip = readTrips().find(t => t.id === alert.rulesCheck.tripId);
+      // Dormant by default. Only operator-provided 0600 local mailbox schedule
+      // may join an already-authenticated advisor alert; never opens IMAP.
+      const trip = resolveAdvisorTrip(alert.rulesCheck.tripId,{
+        operatorTrips:readTrips(),
+        mailboxPath:process.env.PILOT_ADVISOR_MAILBOX_TRIPS||null
+      });
       if (!trip) { json(res, 404, { error: 'Trip is not in the private booking index' }); return; }
       const check = { ...alert.rulesCheck.check, ticket: body.ticket, client: body.client || null, agency: body.agency || 'travelplex', options: body.options };
       const out = rulesCheck(trip, check);

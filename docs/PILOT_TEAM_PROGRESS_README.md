@@ -65,3 +65,8 @@ The new [same-head fake traveler + actual Mahid advisor rules evidence workflow]
 ### Completed real-source fake-traveler integration CI
 
 [Teammate source proof #50957716424 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957716424) / [artifact 17504647642](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957716424/artifacts/17504647642): actual 22/22 Node cases, original git/SHA-pinned Raya synthetic HMAC fake emails + Mahid generated human-only engine and no cross-booking cancellation/PII. [Full current-source offline #50957716192 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957716192). Not live TravelPlex source access or model calibration qualification.
+
+
+### Local advisor mailbox trip opt-in, real source still disabled
+
+Closed Raya's observed original partner demo handoff gap via [local advisor-only lookup](../server/booking/advisor-trip-lookup.mjs) after authenticated alert. `PILOT_ADVISOR_MAILBOX_TRIPS` is unset by default. Original HMAC private 0600 file verified, never a live mailbox, unverified source marked explicitly and Mahid public policy answer still `agent_must_verify`. Exact tests [advisor bridge](../tests/advisor-mailbox-bridge.test.mjs), [real two-source fake test](../tests/pilot-collaborator-advisor-integration.test.mjs) pending new source-head CI.
