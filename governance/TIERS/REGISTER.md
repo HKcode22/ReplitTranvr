@@ -393,6 +393,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I191 | IN_PROGRESS | Correct source-to-ticket-policy trust boundary: prior combined V2/V3 FAA/weather/aircraft model hints cannot automatically become a verified cause or confirmed airline status for Mahid/Raya human-only waiver/rules advice. Sanitize both fresh and previously cached research advisor cards, and fail closed at authenticated `/api/rules-check` with `predicted_disruption/predicted/unknown`. Existing immutable historical cards remain untouched; real source eligibility and advisor authority remain unverified. Exact-head CI pending. | I189 I190 T198 F008 |
 
+| I192 | IN_PROGRESS | Add missing mandatory repo:names and team:audit preservation to every short exact-head pilot offline CI, rather than assume prior owner Shell/long paid-free-source jobs prove survival after new commits. Add source-free py_compile for genuine 12-fit and 21-month trained fallback scripts. No BTS source fetch or model promotion; new exact-head CI success pending. | I180 I181 I190 T199 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -712,6 +714,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T197 | IN_PROGRESS | New adversarial all-scheduled Python tests: known event vs unknown review slots, false review counts, deterministic ordering across input permutations, nonfinite model-score and bad date/label/duplicate refusals. GitHub official source workflow exact-head pass and real 21-month corrected model results pending. | I190 T195 |
 
 | T198 | IN_PROGRESS | New adversarial pure-card and live-team integration tests refuse auto-inferred FAA/weather/aircraft policy cause; stale saved `confirmed/airline_controllable` is normalized to predicted/unknown even at server POST boundary, with no source-card mutation. Full offline CI and original teammate preservation gate at new HEAD pending. | I191 T196 |
+
+| T199 | IN_PROGRESS | Short GitHub Actions must actually execute npm repo:audit, repo:layout, repo:rounds, repo:names, team:audit, full npm test/checkpoint, plus no-download Python source/trainer syntax; protect 1,136 baseline original files, 192 moves and 350 teammate PR-path records. Exact-head GitHub run pending. | I192 T198 |
 
 ## Tier C
 
