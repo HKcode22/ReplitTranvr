@@ -1,0 +1,14 @@
+# S079 — real terminal-receipt completeness for protected POST workers
+
+**Date:** December 21 Pacific, 2026. **Branch:** `phase6b/uv022-clean-restart`. Prior fully verified SHA `97363dafabd31249f245892aa319c8550fc16a8d` [CI #50982537514](https://github.com/HKcode22/ReplitTranvr/actions/runs/50982537514), **four of four successful jobs**: regression `157393803778`, disposable PG16 `157393803587`, authentic PG16 SQL `157393803826`, complete-main `157393803913`. New exact SHA and 4-job CI required for S079; no production requests made.
+
+## One reproduced stage-A false-success boundary
+The S077 POST acquisition scanner can return `POST_ACQUISITION_TICK_COMPLETE` after selecting and processing a physical opportunity whose individual result is `HOLD_SCOPE_OR_STOP`, `HOLD_BUDGET` or another non-verified outcome. Existing `postAcquireExitCode` previously allowed any `POST_ACQUISITION_TICK_COMPLETE` with no global unverified count, even when `processed=1,captured=0,http200Observed=0`. That is a **false green protected actor run**, not a real provider original. S078 settlement exit likewise accepted a contradictory `POST_TICK_COMPLETE,processed=1,verified=0` result. **This is a new narrow reproduced acceptance bug, not reopening old F/T.**
+
+## Fix
+- `scripts/uv022-branch-post-acquire-runtime.mjs`: when any selected route is processed, require every one to be explained by exact independently verified current/new original custody, recoverable original, or durable/non-200 acknowledged HTTP result. Verify `captured===http200Observed` for genuine 200s, bounded HTTP codes/counts and denominator equality. Otherwise exit 2; never turn a hold/unknown HTTP 200 into success. Known no-due/pending with zero processed retain the original clean behavior; no new global dependency on optional POST/NOAA/ADSB.
+- `scripts/uv022-branch-post-settlement-runtime.mjs`: a processed `POST_TICK_COMPLETE` requires `processed===verified`, and `NO_DUE_WORK` cannot conceal any selected/processed work. Keep all original one-use marker, role and signer checks.
+- Tests `tests/uv022-branch-post-acquire.test.mjs` and `tests/uv022-branch-post-settlement.test.mjs` explicitly reproduce formerly false-green outcomes and validate positive fully read-back/acknowledged cases.
+- No provider, rights, grant, signer, DB/SQL mutation, clock or main/pilot change. Reuse existing F026/F027/F042/F048, S079/I463/T461/C009; preserve all 62 historical binary F statuses and previously accepted A engineering.
+
+Stage A POST acquisition/settlement **receivers are now code-integrated and previously 4/4 tested**. Genuine externally signed **same-run POST route production**, distinct signer/publisher handoff and real protected role-plan/SQL grants remain precisely unresolved at A/B; first actual provider/packet/physical/16-source/yield observations are C only. Do not misrepresent green CI as a paid scientific outcome.

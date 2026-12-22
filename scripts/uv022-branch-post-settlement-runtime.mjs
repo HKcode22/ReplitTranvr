@@ -87,7 +87,9 @@ export const postSettlementExitCode=r=>{
  !Number.isSafeInteger(r.processed)||r.processed<0||r.processed>r.selected||
  !Number.isSafeInteger(r.verified)||r.verified<0||r.verified>r.processed||
  (r.rejected??0)!==0||(r.unverified??0)!==0||(r.conflicts??0)!==0||
- (r.pending??0)!==0||(r.locallyHeld??0)!==0)return 2;
+ (r.pending??0)!==0||(r.locallyHeld??0)!==0||
+ (r.status==="NO_DUE_WORK"&&(r.selected!==0||r.processed!==0)||
+  r.status==="POST_TICK_COMPLETE"&&r.processed!==r.verified))return 2;
  return 0;
 };
 export async function runProtectedBranchPostSettlement(e=process.env){

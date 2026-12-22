@@ -1,1 +1,1 @@
-2026-12-21 S078 exact-head 4 jobs, protected independently signed native POST settlement receiver and scoped regression tests
+2026-12-21 S079 current-branch CI prove protected POST terminal original and settlement receipt completeness no false green

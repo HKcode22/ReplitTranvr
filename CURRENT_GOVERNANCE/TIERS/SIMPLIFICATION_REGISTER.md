@@ -1486,3 +1486,7 @@ One manual protected child reuses original reviewed archive, existing SOURCE/POS
 
 ### S078 — reuse native independently signed receiver instead of duplicate outcome collector
 Preserve Phase7 Packet B protected emitter/signed reviewer/archive path and original strict physical-label distinction. One manual separate no-provider protected receiver reuses the existing signed POST review selector/attempt and bundle writer/reader; never shares SOURCE POST acquisition API credentials, signs a review, creates a new scheduler or forces optional POST into SOURCE/PRE admission. [Checkpoint](../../checkpoints-progress/2026-12-21_S078_INDEPENDENT_POST_SETTLEMENT_BRANCH_EXECUTABLE.md).
+
+
+### S079 — use the native per-member receipt counters rather than new global paid gate
+Original POST lane's native `captured`, `recoveredCaptures`, `http200Observed`, acknowledged non-200 and settlement `verified` counts already encode durable readback. Use their exact bounded denominator to prevent a false green workflow when an attempted child merely returned an independently scoped HOLD. No new signer, new scheduler, another database, duplicate source retry or optional-peer veto. [Checkpoint](../../checkpoints-progress/2026-12-21_S079_POST_TERMINAL_RECEIPT_COMPLETENESS.md).

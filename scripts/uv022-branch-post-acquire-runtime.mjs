@@ -67,12 +67,40 @@ export function readPostAcquireReferences(e,code,trust){
  return structuredClone(obj.entries);
 }
 const required=Object.freeze(["DAY_READER","SOURCE_WRITE","HTTP_RECEIPT_READER","POST_REVIEW","POST_RESERVE"]);
+// An attempted POST child is not a clean protected wake merely because the
+// native page scanner reached its final route. Count only independently
+// captured originals or durable acknowledged non-200 HTTP receipts. Known
+// holds, ambiguous reservations and unverified HTTP 200 must return red.
+const countKnownHttp=counts=>{
+ if(counts===undefined)return 0;
+ if(!counts||Array.isArray(counts)||Object.getPrototypeOf(counts)!==Object.prototype||
+    Object.keys(counts).length>96)return -1;
+ let total=0;
+ for(const [code,count] of Object.entries(counts)){
+  const status=Number(code);
+  if(!/^[1-5][0-9]{2}$/.test(code)||status===200||
+     !Number.isSafeInteger(count)||count<=0||count>96)return -1;
+  total+=count;
+ }
+ return total;
+};
 export const postAcquireExitCode=r=>{
  if(!r||!["NO_DUE_WORK","POST_ACQUISITION_AWAITING_DUE","POST_ACQUISITION_TICK_COMPLETE"].includes(r.status)||
  !Number.isSafeInteger(r.selected)||r.selected<0||r.selected>1||
  !Number.isSafeInteger(r.processed)||r.processed<0||r.processed>r.selected||
  (r.rejected??0)!==0||(r.unverified??0)!==0||
  (r.conflicts??0)!==0||(r.unacknowledgedOutcomes??0)!==0)return 2;
+ if(r.status==="NO_DUE_WORK"&&r.selected!==0||
+    r.status==="POST_ACQUISITION_AWAITING_DUE"&&r.processed!==0)return 2;
+ if(r.processed>0){
+  if(r.status!=="POST_ACQUISITION_TICK_COMPLETE"||
+     ![r.captured,r.recoveredCaptures,r.http200Observed].every(x=>Number.isSafeInteger(x)&&x>=0&&x<=r.processed)||
+     r.captured!==r.http200Observed)return 2;
+  const non200=countKnownHttp(r.non200HttpStatusCounts);
+  const recoveredNon200=countKnownHttp(r.recoveredNon200HttpStatusCounts);
+  if(non200<0||recoveredNon200<0||
+     r.captured+r.recoveredCaptures+non200+recoveredNon200!==r.processed)return 2;
+ }
  return 0;
 };
 export async function runProtectedBranchPostAcquire(e=process.env){

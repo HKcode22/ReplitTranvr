@@ -1517,3 +1517,7 @@ Historical native V0083 POST physical reservation, protected signed custody and 
 
 ### S078/I462/T460 — cause and boundary for missing branch independent POST settlement
 Older native signed issuer, temporary review publisher and independently checked Packet B bundle receiver existed, but branch registered workflow exposed only POST read-only recovery. Add distinct executable manual protected receiver, requiring five existing restricted roles and two independently pinned scientific policies; do not self-issue or downgrade reviewer fingerprints. Status A executable/CI pending, protected independent review/receiver handshake not verified, C prospective unknown. [Checkpoint](../../checkpoints-progress/2026-12-21_S078_INDEPENDENT_POST_SETTLEMENT_BRANCH_EXECUTABLE.md).
+
+
+### S079 causal: scanner-level tick completion is not per-route source receipt or per-bundle settlement proof
+The upstream independent native POST lane may report scan-complete after a selected member-local refusal; previous protected wrapper examined aggregate `status` but not per-member `captured+acknowledged` parity. S079/T461 requires exact count and native independent readback, allowing no-due and already-verified HTTP receipts. This is one genuine new narrow bug, not reclassification of future Stage C yield as missing engineering. [Checkpoint](../../checkpoints-progress/2026-12-21_S079_POST_TERMINAL_RECEIPT_COMPLETENESS.md).

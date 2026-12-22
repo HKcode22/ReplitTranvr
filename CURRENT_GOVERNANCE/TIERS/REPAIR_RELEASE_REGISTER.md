@@ -1599,3 +1599,7 @@ This release-scope **disposition** is recorded in [the progress board](../../che
 
 ### 2026-12-21 S078 I462/T460 — signed POST settlement receiver executable
 CODE_COMPLETE_TEST_PENDING at creation, new exact CI required. Native reviewed settlement/one-use attempt/retained Packet B receiver, five reviewed SQL actors, no provider or signer key. Actual signed publication and producer-to-consumer protected handoff at Stage B remain; no missing future C data treated as predeployment defect. [S078 checkpoint](../../checkpoints-progress/2026-12-21_S078_INDEPENDENT_POST_SETTLEMENT_BRANCH_EXECUTABLE.md).
+
+
+### 2026-12-21 S079 I463/T461 protected POST terminal outcome audit
+**CODE_COMPLETE_TEST_PENDING** until successor exact 4/4: POST acquisition can only exit zero on no due, genuinely pending, or every processed route independently confirmed by original custody / acknowledged non-200. POST settlement must satisfy `verified===processed`. Negative tests fail for old false-green aggregate; no provider calls, branch release activation, unreviewed reviewer, scientific acceptance or Tier F binary reset. [Checkpoint](../../checkpoints-progress/2026-12-21_S079_POST_TERMINAL_RECEIPT_COMPLETENESS.md).

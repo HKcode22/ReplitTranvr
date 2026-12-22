@@ -76,3 +76,24 @@ test("S077 one manually selected protected POST job has no cron, signer, bearer 
  for(const x of ["P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64","P6_PRIVATE_PUBLISHER_DATABASE_URL","secrets.RAPIDAPI_KEY","secrets.DATABASE_URL","UV022_POST_RECOVERY_REFERENCES_BASE64"])assert(!block.includes(x),x);
  assert.doesNotMatch(y,/^\s*schedule:|^\s*cron:/m);
 });
+
+test("S079 actual processed POST cannot return green unless every attempt has verified original or acknowledged HTTP receipt",()=>{
+ const base={status:"POST_ACQUISITION_TICK_COMPLETE",selected:1,processed:1,
+  rejected:0,unverified:0,conflicts:0,unacknowledgedOutcomes:0};
+ assert.equal(postAcquireExitCode({...base,captured:1,recoveredCaptures:0,http200Observed:1,non200HttpStatusCounts:{},recoveredNon200HttpStatusCounts:{}}),0);
+ assert.equal(postAcquireExitCode({...base,captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{"204":1},recoveredNon200HttpStatusCounts:{}}),0);
+ assert.equal(postAcquireExitCode({...base,captured:0,recoveredCaptures:1,http200Observed:0,non200HttpStatusCounts:{},recoveredNon200HttpStatusCounts:{}}),0);
+ assert.equal(postAcquireExitCode({...base,captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{},recoveredNon200HttpStatusCounts:{"429":1}}),0);
+ for(const changes of [
+   {captured:0,recoveredCaptures:0,http200Observed:0},
+   {captured:0,recoveredCaptures:0,http200Observed:1},
+   {captured:1,recoveredCaptures:0,http200Observed:0},
+   {captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{"204":0}},
+   {captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{"200":1}},
+   {captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{"204":2}},
+   {captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{"invalid":1}},
+   {captured:0,recoveredCaptures:0,http200Observed:0,non200HttpStatusCounts:{"401":1},unacknowledgedOutcomes:1}
+ ])assert.equal(postAcquireExitCode({...base,...changes}),2,JSON.stringify(changes));
+ assert.equal(postAcquireExitCode({status:"NO_DUE_WORK",selected:1,processed:0}),2);
+ assert.equal(postAcquireExitCode({status:"POST_ACQUISITION_AWAITING_DUE",selected:1,processed:1}),2);
+});
