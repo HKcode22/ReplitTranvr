@@ -1,7 +1,7 @@
 {
   "schema": "travnr-pilot-audited-research-relocation-v1",
   "sourceCommit": "13034c5d16cbcb7dbf32f2c228a3cac8efaff5db",
-  "policy": "Git blob hash and mode of each moved artifact preserved; no original study bytes discarded. Old paths remain accessible in sourceCommit and Git history. Remove only user-rejected generated symlink navigation folders.",
+  "policy": "Git blob hash and mode of each moved artifact preserved; no original study bytes discarded. Old paths remain accessible in sourceCommit and Git history. Remove only user-rejected generated symlink navigation folders. Seven archival Markdown documents received link/path-only fixes after the initial exact-blob relocation; their original blob SHA is still pinned by sha and their resulting current content is pinned separately by currentDocSha.",
   "relocations": [
     {
       "from": "research/model-showdown/FINAL_CANDIDATE.md",
@@ -15,7 +15,9 @@
       "to": "research/model-showdown-status.md",
       "sha": "d08ef1203f201d12992197d7e9e4be5215bc1f6c",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "8c9159220e36a54eb9f25851d4056df6592d15de",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/TEST_PLAN.md",
@@ -29,7 +31,9 @@
       "to": "research/combined-v1-model-card.md",
       "sha": "860ee63d04d57619a59b66d51e1d076a77e5cb62",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "d93da4c67c7a8100619c05fc1f189395660c0673",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/results/dev-rounds/README.md",
@@ -477,7 +481,9 @@
       "to": "reports/combined-final-oct2026/README.md",
       "sha": "3f347d421352e4c18325faa8ff95b201a2e8c778",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "1d80c3342b95b9c0353116ac3f1ffcd215ecce30",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/results/final-oct2026/blend_hashes.txt",
@@ -715,7 +721,9 @@
       "to": "research/round2-final-candidate-r3.md",
       "sha": "32f33227735855a7aba174b50f1d5155debf4c57",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "8fbf651283f64d5788eabc97fd51b185f8cc3df6",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/round2/LIVE_TEST_PLAN.md",
@@ -729,7 +737,9 @@
       "to": "research/round2-overview.md",
       "sha": "f3d21faa92bddd9cf1f97a3a146abfc236267b1d",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "1d84366a709a9de2ee2bf208a103af739058b6e4",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/round2/RESEARCH.md",
@@ -750,14 +760,18 @@
       "to": "research/round2-v2-inputs.md",
       "sha": "327636a2c6f73a9ea4a1c91c4a72662932313748",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "c028762a326899c83f5d976fe0f31cd79f433524",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/round2/V3_INPUTS.md",
       "to": "research/round2-v3-inputs.md",
       "sha": "8ff7696fc4d6d2f99a0a91d108bb7b1976ec2dc7",
       "mode": "100644",
-      "kind": "research-document"
+      "kind": "research-document",
+      "currentDocSha": "abcf562501a1f4f2607a78707f6282750f384d00",
+      "linkRepair": "navigation-only; original byte content permanently preserved in sourceCommit and earlier pilot commits"
     },
     {
       "from": "research/model-showdown/round2/data/faa_events.parquet",
@@ -1348,5 +1362,6 @@
       "kind": "archived-source"
     }
   ],
-  "removedGeneratedNavigationAliases": 83
+  "removedGeneratedNavigationAliases": 83,
+  "currentLinkRepairDocs": 7
 }

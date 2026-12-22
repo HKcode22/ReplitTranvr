@@ -1,6 +1,6 @@
 # Final grade: October 2026 (sealed month, scored once)
 
-The combined model was frozen in [FINAL_CANDIDATE.md](../../FINAL_CANDIDATE.md) (pushed before October was read). Its October predictions were saved and SHA-256 hashed (hashes_*.txt, blend_hashes.txt) before outcomes were joined. One run (6 h) was stopped by a memory kill before it saved anything and was run again with the same configuration (final_c6.log).
+The combined model was frozen in [FINAL_CANDIDATE.md](../../research/model-showdown-final-candidate.md) (pushed before October was read). Its October predictions were saved and SHA-256 hashed (hashes_*.txt, blend_hashes.txt) before outcomes were joined. One run (6 h) was stopped by a memory kill before it saved anything and was run again with the same configuration (final_c6.log).
 
 All 623,037 October 2026 flights. Disrupted = arrived 15+ min late, cancelled or diverted (20.5%).
 

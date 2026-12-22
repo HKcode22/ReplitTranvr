@@ -39,7 +39,7 @@ test('complete generated listing keeps source path and does not expand checkpoin
 test('current real HEAD folder links and no-delete policy validated, no files modified',()=>{
  const r=checkRepository();assert.ok(r.files>100);assert.equal(r.deletedOrRenamedFiles,0);
  assert.equal(r.readOnly,true);assert.ok(r.navigationPages>=14);
- assert.equal(r.originalMovedContentIdentical,192);
+ assert.equal(r.originalMovedPathsConserved,192);
  assert.equal(r.unwantedGeneratedAliasesRemoved,83);
 });
 
@@ -56,7 +56,7 @@ test('original 1136-path frozen manifest is intact even after later commits',()=
  const result=checkRepository();
  assert.equal(result.originalBaselinePathsPreserved,1136);
  assert.equal(result.originalBaselinePathsMissing,0);
- assert.equal(result.originalMovedContentIdentical,192);
+ assert.equal(result.originalMovedPathsConserved,192);
 });
 test('permanent original paths cannot vanish or become symlinks; code edits remain allowed',()=>{
  const base=parseOriginalPaths('# baseline\n100644\ta.py\n100644\tb.py\n');
@@ -87,7 +87,9 @@ test('all 192 real relocated source blobs are pinned and retained and no origina
  assert.equal(m.relocations.length,192);
  const out=checkRepository();
  assert.equal(out.originalBaselinePathsPreserved,1136);
- assert.equal(out.originalMovedContentIdentical,192);
+ assert.equal(out.originalMovedPathsConserved,192);
+ assert.equal(out.linkRepairedHistoricalMarkdown,7);
+ assert.equal(out.originalUnmodifiedRelocatedBlobs,185);
  const report=originalPathStatus(parseGitTree(row('a'.repeat(40),'new/a.py')),
   parseOriginalPaths('100644'+String.fromCharCode(9)+'old/a.py'+String.fromCharCode(10)),[{from:'old/a.py',to:'new/a.py',mode:'100644',sha:'b'.repeat(40)}]);
  assert.deepEqual(report.changedBlobs,['old/a.py']);

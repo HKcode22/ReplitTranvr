@@ -34,7 +34,7 @@ export function checkLayout(){
  const byPath=new Map(records.map(x=>[x.path,x]));
  for(const r of manifest.relocations){
   const x=byPath.get(r.to);
-  if(!x||x.sha!==r.sha||x.mode!==r.mode)
+  if(!x||x.sha!==(r.currentDocSha??r.sha)||x.mode!==r.mode)
    throw Error('PILOT_ARCHIVE_ORIGINAL_SHA_CHANGED '+r.from);
  }
  if(!existsSync(resolve(ROOT,'checkpoints/README.md'))||
@@ -44,7 +44,9 @@ export function checkLayout(){
    originalRelocatedFiles:result.relocated,
    researchRootFiles:result.researchFiles,
    removedGeneratedAliasFiles:manifest.removedGeneratedNavigationAliases,
-   originalScientificSourceHashesPreserved:true};
+   originalScientificSourceHashesPreserved:true,
+   originalArchivedDocumentSHAsRetainedInHistory:true,
+   linkRepairedDocuments:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  console.log(JSON.stringify(checkLayout(),null,2));

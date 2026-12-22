@@ -1,6 +1,6 @@
 # Research — historical studies and scientific notes
 
-This is now a **single flat folder of Markdown files**. No nested `model-showdown/scripts`, `round2`, `results` or generated navigation folders remain here. Each original research document was moved without changing its Git blob bytes; historical relative links inside archived original notes may refer to paths in the original source commit.
+This is now a **single flat folder of Markdown files**. No nested `model-showdown/scripts`, `round2`, `results` or generated navigation folders remain here. All original research document bytes remain in historical Git commits, and seven current Markdown pages received navigation/link-only repairs after their 1-to-1 move; both original and current SHA values are pinned in the relocation manifest.
 
 Start with the [model showdown status](model-showdown-status.md), [predeclared test plan](model-showdown-test-plan.md), [final candidate](model-showdown-final-candidate.md), [combined v1 model card](combined-v1-model-card.md), [Round2 overview](round2-overview.md), [Round2 source and modeling study](round2-research.md), [cause audit](round2-causes.md), [v2 feature notes](round2-v2-inputs.md) or [v3 input notes](round2-v3-inputs.md).
 

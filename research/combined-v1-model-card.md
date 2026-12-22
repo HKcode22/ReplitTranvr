@@ -3,7 +3,7 @@
 Research model. Historical US BTS backtest only. Not approved for customer alerts.
 
 - Code: server/ml/combined/ (plain Node, no dependencies). Weights: models/combined/v1/ (gzip JSON, about 20 MB). Tests: tests/combined-disruption-model.test.mjs (Node output matches the Python-trained models on 520 real October 2026 flights, to 1e-6).
-- Trainer: research/model-showdown/scripts/train_combined.py; features: build_features.py (Murtada's train_horizon_v3.py feature code, unchanged, plus new inputs).
+- Trainer: scripts/combined-history/train_combined.py; features: build_features.py (Murtada's train_horizon_v3.py feature code, unchanged, plus new inputs).
 - Training: BTS Oct 2025 to Aug 2026; isotonic calibration on Sep 2026; graded once on Oct 2026 (results/final-oct2026).
 
 ## What came from where

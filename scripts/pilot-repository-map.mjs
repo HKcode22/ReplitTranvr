@@ -93,7 +93,7 @@ export function originalPathStatus(current,baseline,relocations=[]){
   if(now.mode!==b.mode)modeChanged.push({path:b.path,oldMode:b.mode,newMode:now.mode});
   if(rel){
    if(have.has(b.path))throw Error('PILOT_RESEARCH_RELOCATION_LEFT_DUPLICATE '+b.path);
-   if(rel.mode!==b.mode||now.sha!==rel.sha)changedBlobs.push(b.path);
+   if(rel.mode!==b.mode||now.sha!==(rel.currentDocSha??rel.sha))changedBlobs.push(b.path);
    moved++;
   }
  }
@@ -143,7 +143,9 @@ export function readRelocationManifest(){
  for(const x of m.relocations){
   if(!x.from.startsWith('research/model-showdown/')||!x.to||
      x.to.startsWith('research/model-showdown/')||!['100644','100755'].includes(x.mode)||
-     !/^[0-9a-f]{40}$/.test(x.sha)||from.has(x.from)||to.has(x.to))
+     !/^[0-9a-f]{40}$/.test(x.sha)||
+     (x.currentDocSha && (!x.to.endsWith('.md')||!/^[0-9a-f]{40}$/.test(x.currentDocSha)))||
+     from.has(x.from)||to.has(x.to))
    throw Error('PILOT_RESEARCH_RELOCATION_UNSAFE');
   from.add(x.from);to.add(x.to);
  }
@@ -196,7 +198,9 @@ export function checkRepository(){
  }
  return {...summary(original),originalBaselinePathsPreserved:originalPaths.preserved,
   originalBaselinePathsMissing:0,originalBaselineModesChanged:0,
-  originalMovedContentIdentical:originalPaths.moved,
+  originalMovedPathsConserved:originalPaths.moved,
+  originalUnmodifiedRelocatedBlobs:manifest.relocations.filter(x=>!x.currentDocSha).length,
+  linkRepairedHistoricalMarkdown:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length,
   unwantedGeneratedAliasesRemoved:manifest.removedGeneratedNavigationAliases,navigationPages:NAV.length,
   deletedOrRenamedFiles:0,lastCommitDiffChecked,
   originalIntegrityAlwaysChecked:true,readOnly:true};

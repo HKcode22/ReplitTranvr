@@ -1,6 +1,6 @@
 # v2 inputs: what each new field means and where a live system gets it
 
-v2 takes every v1 input (see server/ml/combined/features.mjs) plus the fields below, passed as numbers in `input.extra` under the same names. A missing field is passed as null and the model treats it as unknown. Builders that define each field exactly: research/model-showdown/scripts/round2/build_extra_hist.py and build_extra_live.py. "T" is the prediction time (departure minus 2, 6 or 24 hours).
+v2 takes every v1 input (see server/ml/combined/features.mjs) plus the fields below, passed as numbers in `input.extra` under the same names. A missing field is passed as null and the model treats it as unknown. Builders that define each field exactly: scripts/combined-round2/build_extra_hist.py and build_extra_live.py. "T" is the prediction time (departure minus 2, 6 or 24 hours).
 
 ## FAA traffic programs (fly.faa.gov ATCSCC advisories, free; count an advisory only from its send time)
 

@@ -7,6 +7,8 @@ test('real research source bytes moved, 192 originals retained and generated fol
  assert.equal(r.originalRelocatedFiles,192);
  assert.equal(r.removedGeneratedAliasFiles,83);
  assert.equal(r.originalScientificSourceHashesPreserved,true);
+ assert.equal(r.linkRepairedDocuments,7);
+ assert.equal(r.originalArchivedDocumentSHAsRetainedInHistory,true);
 });
 test('forbid another nested research folder or fake retained original',()=>{
  const rel=[{from:'research/model-showdown/a.py',to:'scripts/combined-history/a.py'}];

@@ -223,7 +223,7 @@ Scripts stay in their original paths because GitHub Actions, tests and Replit im
 
 ## Original combined model research scripts — now in the existing scripts folder
 
-- [Original first-generation trainer and helpers](combined-history/) — original `train_combined.py`, `compact_lgbm.py`, data preparation, archived queues and score scripts. These exact original source bytes are moved from the former nested `research/model-showdown/scripts/` path.
+- [Original first-generation trainer and helpers](combined-history/) — original `train_combined.py`, `compact_lgbm.py`, data preparation, archived queues and score scripts. These exactly unchanged original executable source bytes are moved from the former nested `research/model-showdown/scripts/` path.
 - [Distinct Round2 generation](combined-round2/) — different `train_combined.py`, `compact_lgbm.py`, feature builders and experimental queues. Do not deduplicate by filename: their Git SHAs differ.
 
 Many archival queue shell files describe a historical external `/home/user/work` machine and are **not automatically runnable in Replit**. This reorganization is a content-preserving move, not a rerun or fabricated restoration of original external training storage. [Every original path, SHA and destination](../governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json).

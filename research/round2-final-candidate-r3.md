@@ -1,6 +1,6 @@
 # Round-3 candidate, frozen before grading (Dec 21 2026, 03:05 UTC)
 
-Candidate v3 = v2 plus the inbound-leg inputs (scripts/round2/build_inbound.py, z_in_*), at 2 h and 6 h. 24 h stays v2 (no firm plane).
+Candidate v3 = v2 plus the inbound-leg inputs (scripts/combined-round2/build_inbound.py, z_in_*), at 2 h and 6 h. 24 h stays v2 (no firm plane).
 Chosen on practice months only (Sep 2026, Jul 2025, Jan 2026); see results/ABLATIONS.md.
 
 - 2 h: included (gain in 3 of 3 practice months).
