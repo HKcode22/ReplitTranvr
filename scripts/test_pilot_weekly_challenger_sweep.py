@@ -1,6 +1,7 @@
 import unittest,numpy as np
 from pilot_weekly_challenger_sweep import features,sweep,render,model_grade,select_by_validation_reviews
 from pilot_weekly_multisource_challenger import HORIZONS
+from pilot_weekly_source_outage import mask_original_source_families
 class AlternativeModelMatchedSourceTests(unittest.TestCase):
  def test_source_ablation_is_not_future_label_and_isolates_faa_taf(self):
   record={'schedule':{'origin':'ATL'},
@@ -16,6 +17,27 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
    if kept:self.assertTrue(any(x.startswith(kept) for x in out))
    if dropped:self.assertFalse(any(x.startswith(dropped) for x in out))
   self.assertEqual(features(record,'FAA_ONLY')['src_faa_gdp_bounds_unknown_missing'],1)
+ def test_unused_family_frozen_feature_maps_are_exact_even_with_null_missingness(self):
+  record={'schedule':{'origin':'ORD','flightDate':'2026-04-06'},
+   'source':{'scheduleStatic':{'carrier':'AA','destination':'SFO',
+     'distanceMiles':1800,'scheduledLocalHour':9,'dayOfWeek':1,'month':4},
+    'sourceFeatures':{**{'faa_'+str(i):(None if i%2 else float(i)) for i in range(21)},
+      **{'taf_'+str(i):(None if i%2 else float(i)) for i in range(5)}}},
+   'labels':{'cancel':0,'material':0,'dot':0}}
+  for group,outage in [
+      ('STATIC','FAA_UNAVAILABLE'),('STATIC','TAF_UNAVAILABLE'),
+      ('STATIC','BOTH_UNAVAILABLE'),('FAA_ONLY','TAF_UNAVAILABLE'),
+      ('TAF_ONLY','FAA_UNAVAILABLE')]:
+   with self.subTest(group=group,outage=outage):
+    modified=mask_original_source_families(record,outage)
+    self.assertEqual(features(record,group),features(modified,group))
+    self.assertEqual(record['source']['sourceFeatures']['faa_0'],0.0)
+    self.assertEqual(record['source']['sourceFeatures']['taf_0'],0.0)
+  for group,outage in [('FAA_ONLY','FAA_UNAVAILABLE'),
+       ('TAF_ONLY','TAF_UNAVAILABLE'),('FAA_TAF','BOTH_UNAVAILABLE')]:
+   with self.subTest(group=group,outage=outage):
+    modified=mask_original_source_families(record,outage)
+    self.assertNotEqual(features(record,group),features(modified,group))
  def test_actual_sklearn_and_lightgbm_fit_two_groups_with_no_promotion(self):
   dates=[f'2026-04-{day:02d}' for day in range(1,8)]
   s=[];groups={h:[] for h in HORIZONS}
@@ -44,10 +66,10 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
        'candidates':[{'model':'STATIC_SCHEDULE_ONLY',
          'testUncalibrated':{'brier':.1,'rocAuc':.5,'averagePrecision':.1}}]}}}}
   report=sweep(s,groups,manifest,original,horizons=(360,),
-    targets=('cancel',),featuresets=('STATIC','FAA_TAF'),
+    targets=('cancel',),featuresets=('STATIC','FAA_ONLY','TAF_ONLY','FAA_TAF'),
     algorithms=('LOGREG_L2','LGBM_REGULARIZED'))
   e=report['experiments']['360']['cancel']
-  self.assertEqual(e['candidateCount'],4)
+  self.assertEqual(e['candidateCount'],8)
   self.assertFalse(report['customerReady'])
   self.assertEqual(e['candidates'][0]['fittedTrainRows'],152)
   self.assertTrue(all(c['evaluationKnownRows']==76 for c in e['candidates']))
@@ -69,9 +91,15 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
     self.assertFalse(result['commerciallyDeployable'])
     self.assertEqual(result['outageTop10pctAllScheduled']['reviewed'],8)
     self.assertEqual(result['originalTop10pctAllScheduled']['reviewed'],8)
-    if c['featureGroup']=='STATIC':
+    no_op=(c['featureGroup']=='STATIC' or
+       c['featureGroup']=='FAA_ONLY' and scenario=='TAF_UNAVAILABLE' or
+       c['featureGroup']=='TAF_ONLY' and scenario=='FAA_UNAVAILABLE')
+    self.assertEqual(result['originalFeatureFamilyWasNotUsed'],no_op)
+    if no_op:
      self.assertEqual(result['outageMinusOriginalRawBrier'],0)
      self.assertEqual(result['fractionKnownTestScoresChanged'],0)
+     self.assertEqual(result['deltaKnownCaughtAtSameDailyCapacity'],0)
+     self.assertEqual(result['deltaKnownFalseReviewsAtSameDailyCapacity'],0)
 
   self.assertIn('NOT CUSTOMER READY',render(report))
  def test_review_policy_uses_only_validation_metrics_not_future_evaluation(self):

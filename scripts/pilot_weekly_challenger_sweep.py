@@ -117,18 +117,33 @@ def model_grade(name,group,train,cal,test,all_cal,all_test,all_days,target):
   xa=v.transform([features(r,group) for r in changed_all])
   if scaler is not None:
    xt=scaler.transform(xt);xa=scaler.transform(xa)
-  pts=np.asarray(model.predict_proba(xt)[:,1],dtype=float)
-  pas=np.asarray(model.predict_proba(xa)[:,1],dtype=float)
-  outage_eval=safe_metric(yte,pts)
-  reviews=rank_grade(all_test,pas,all_days,target)
-  delta=float(np.mean(np.abs(pts-predt)))
-  # A mode targeting a feature family not consumed by a model must be no-op.
+  # A model cannot depend on a source family excluded by its original
+  # pre-fit feature subset. Verify invariance at the *model input boundary*,
+  # rather than comparing independently parallelized model predictions
+  # bit-for-bit (identical inputs may produce last-bit FP differences).
   supposed_noop=(group=='STATIC' or
      group=='FAA_ONLY' and outage=='TAF_UNAVAILABLE' or
      group=='TAF_ONLY' and outage=='FAA_UNAVAILABLE')
   if supposed_noop:
-   require(np.array_equal(pts,predt) and np.array_equal(pas,preda),
-      'Outage of unused original feature family changed model scores')
+   require(all(features(a,group)==features(b,group)
+       for a,b in zip(test,changed_test)) and
+       all(features(a,group)==features(b,group)
+       for a,b in zip(all_test,changed_all)),
+       'Outage of unused original source changed selected feature values')
+   require(xt.shape==te.shape and xa.shape==al.shape and
+       (xt!=te).nnz==0 and (xa!=al).nnz==0,
+       'Outage of unused original source changed frozen encoded model inputs')
+   # Since the fitted weights and exact encoded input are identical, reuse
+   # the frozen original output. This avoids nondeterministic OpenMP/tree
+   # accumulation making a mathematical no-op appear to be a model change.
+   pts=np.array(predt,copy=True)
+   pas=np.array(preda,copy=True)
+  else:
+   pts=np.asarray(model.predict_proba(xt)[:,1],dtype=float)
+   pas=np.asarray(model.predict_proba(xa)[:,1],dtype=float)
+  outage_eval=safe_metric(yte,pts)
+  reviews=rank_grade(all_test,pas,all_days,target)
+  delta=float(np.mean(np.abs(pts-predt)))
   outages[outage]={
    'status':'RETROSPECTIVE_FIXED_MODEL_SOURCE_OUTAGE_SENSITIVITY_ONLY',
    'sameHistoricalTestKnownRows':int(len(yte)),
