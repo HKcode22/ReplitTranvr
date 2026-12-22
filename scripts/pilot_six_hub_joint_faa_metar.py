@@ -67,7 +67,16 @@ def frame(base,f,w,group):
  need(len(out.columns)=={'STATIC':9,'FAA':21,'METAR':27,'JOINT':39}[group]
   and len(out.columns)==len(set(out.columns)),'Duplicate or wrong feature columns')
  return out
-def fit(x,m,y):
+def mask_source_family(x,group):
+ # Never modify the original matrix or substitute zero for unavailable sources.
+ need(group in ('FAA','METAR','BOTH'),'Unknown outage family')
+ cols=list(FAA if group=='FAA' else WX if group=='METAR' else (*FAA,*WX))
+ need(set(cols).issubset(x.columns),'Missing outage feature schema')
+ out=x.copy()
+ out.loc[:,cols]=np.nan
+ return out
+
+def fit(x,m,y,*,outages=False):
  z=CatBoostClassifier(iterations=200,depth=5,learning_rate=.045,
   l2_leaf_reg=8,thread_count=2,random_seed=20261221,
   verbose=False,allow_writing_files=False)
@@ -80,9 +89,17 @@ def fit(x,m,y):
  importance=z.get_feature_importance()
  top=[{'name':x.columns[int(i)],'relativeImportance':round(float(importance[i]),5)}
   for i in np.argsort(-importance)[:10] if importance[i]>0]
+ stress={}
+ if outages:
+  for family in ('FAA','METAR','BOTH'):
+   # Calibrator is fitted to the SAME original calibration probabilities, never outage outcomes.
+   masked=mask_source_family(x.loc[m['comparison']],family)
+   masked_raw=z.predict_proba(masked)[:,1]
+   stress[family],same_shift=calibrate(pcal,y['calibration'],masked_raw)
+   need(same_shift==shift,'Frozen calibration changed under outage')
  return dict(inputFeatures=len(x.columns),actualCpuFitSeconds=round(seconds,4),
   calibrated=metrics(y['comparison'],p),raw=metrics(y['comparison'],raw),
-  calibrationOnlyShift=shift,realFeatureImportance=top,customerReady=False),p
+  calibrationOnlyShift=shift,realFeatureImportance=top,customerReady=False),p,stress
 def run(a):
  need(not a.out.exists(),'Output already exists; never overwrite original experiment')
  d,m=cohort(a.cohort)
@@ -122,14 +139,16 @@ def run(a):
   hubs=d.loc[masks['comparison'],'origin'].to_numpy()
   ids=d.loc[masks['comparison'],'identity'].to_numpy()
   order=np.lexsort((ids,days))
-  static,static_pred=fit(base,masks,y)
+  static,static_pred,_=fit(base,masks,y)
   r['modelFitCount']+=1
   r['modelComparisons'][name]={}
   for h in ('360','120'):
    measured={'STATIC':static};pred={'STATIC':static_pred}
+   outage={}
    for group in ('FAA','METAR','JOINT'):
-    model,p=fit(frame(base,f[h],w[h],group),masks,y)
+    model,p,stress=fit(frame(base,f[h],w[h],group),masks,y,outages=group=='JOINT')
     measured[group]=model;pred[group]=p
+    if group=='JOINT':outage=stress
     r['modelFitCount']+=1
    q=dict(knownRows={role:len(z) for role,z in y.items()},
     events={role:int(z.sum()) for role,z in y.items()},
@@ -144,6 +163,25 @@ def run(a):
      'FAA':{part:int(np.isnan(f[h][masks[part]]).sum()) for part in masks},
      'METAR':{part:int(np.isnan(w[h][masks[part]]).sum()) for part in masks}},
     byMonth={},byAirport={})
+   # Compare a frozen joint model deprived of an entire source against a separately
+   # fitted model designed for the remaining inputs. Same flights, no outage-driven selection.
+   q['sourceOutageStress']={}
+   for family,fallback in (('FAA','METAR'),('METAR','FAA'),('BOTH','STATIC')):
+    p=outage[family]
+    q['sourceOutageStress'][family]=dict(
+     comparisonRows=len(p),fallbackVariant=fallback,maskedJoint=metrics(y['comparison'],p),
+     independentlyFittedFallback=measured[fallback]['calibrated'],
+     pairedMaskedMinusFallbackBrier=paired_day_ci(days,y['comparison'],pred[fallback],p),
+     advisorDailyCapacities=evaluate_review_budget(days[order],y['comparison'][order],
+      {'MASKED_JOINT':p[order],'FITTED_FALLBACK':pred[fallback][order]}),
+     meanAbsoluteChangeFromFullJoint=float(np.abs(p-pred['JOINT']).mean()))
+   print('JOINT_SOURCE_OUTAGE_STRESS',json.dumps({
+    'target':name,'horizonMinutes':int(h),
+    'scenarios':{k:{'maskedAuc':v['maskedJoint']['rocAuc'],
+     'fallbackAuc':v['independentlyFittedFallback']['rocAuc'],
+     'maskedBrier':v['maskedJoint']['brier'],
+     'fallbackBrier':v['independentlyFittedFallback']['brier']}
+     for k,v in q['sourceOutageStress'].items()},'customerReady':False}),flush=True)
    for month in ('2026-04','2026-05','2026-06'):
     select=np.array([date.startswith(month) for date in days])
     if select.sum()>100 and len(np.unique(y['comparison'][select]))==2:

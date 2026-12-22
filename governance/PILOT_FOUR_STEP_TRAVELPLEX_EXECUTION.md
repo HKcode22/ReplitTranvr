@@ -39,7 +39,7 @@ A model is not automatically useful because the training job took over an hour. 
 
 ## One project, one team, no concurrent branch collision
 
-`pilot` receives only reviewed exact-head changes. Mahid (GitHub `mahidbma`) current [rules review PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) remains OPEN, and Almurtada (owner-confirmed `raya-media`) current [mailbox PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) remains OPEN at this checkpoint. An unmerged PR does not imply active customer mailbox access. No auto-merge or unreviewed branch overwrite.
+`pilot` receives only reviewed exact-head changes. Mahid (GitHub `mahidbma`) current [rules review PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) is now merged, and Almurtada (owner-confirmed `raya-media`) current [mailbox PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) is now merged at this checkpoint. An unmerged PR does not imply active customer mailbox access. No auto-merge or unreviewed branch overwrite.
 
 **Every substantive `pilot` engineering commit has its own [UTC+Pacific checkpoint in the folder](../checkpoints/README.md), indexed most recent first.** CI source checks must report exact run ID, head SHA, pass/fail and what they measured. Failures remain visible; don't require the owner to click every old failed intermediate run to infer project status.
 
@@ -53,3 +53,8 @@ This is new production-isolated source-research engineering, not model advice. A
 
 
 **Dec 21 full source-backed owner model audit:** [Complete reproducible population/feature/CI/model performance scoreboard](../docs/PILOT_OWNER_REPRODUCIBLE_MODEL_SCOREBOARD_2026_12_21.md) now includes both positive archived FAA/IEM research evidence and the scientifically valuable 28-extra-feature negative result, ECE worsening, source archive gaps/ambiguity, simulated reviewer false flags, tentative joint grades and exact research-vs-safe-demo claims. Read this before planning production or promising live T2 accuracy.
+
+
+## Current joint direction and measured evidence
+
+Read the [December 21 update to the binding combined-team direction](TEAM_COMBINED_MODEL_DIRECTION.md#december-21-pacific--public-source-first-bounded-prospective-adb-validation-owner-delegated-direction). The independent public-source joint model comparison now passed [50956250645](https://github.com/HKcode22/ReplitTranvr/actions/runs/50956250645): T2 cancellation AUC .82985, Brier .014676; material60 AUC .73990, Brier .080713 on the same 80,734 previously exposed comparison flights. Hash-width [50946666897](https://github.com/HKcode22/ReplitTranvr/actions/runs/50946666897) passed: 8,192→131,072 reduced collisions 2,605→207 but cancellation AUC .684924→.686229 and material AUC .631357→.630814. Do not promote a wider model from this small mixed change. [FAA revalidation](https://github.com/HKcode22/ReplitTranvr/actions/runs/50956250763) passed. New source-outage stress CI pending. The local provider-budget fix passed [50960499864](https://github.com/HKcode22/ReplitTranvr/actions/runs/50960499864), 384/384 full offline tests; shared account admission remains unverified.

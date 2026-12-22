@@ -2,7 +2,7 @@ import unittest
 import numpy as np
 import pandas as pd
 from pilot_six_hub_joint_faa_metar import (
- qualify,check_arrays,frame,HEADS,GROUPS,FAA,WX)
+ qualify,check_arrays,frame,mask_source_family,HEADS,GROUPS,FAA,WX)
 from compare_family_catboost import FIELDS
 class JointSources(unittest.TestCase):
  def setup_data(self):
@@ -50,4 +50,15 @@ class JointSources(unittest.TestCase):
    if group=='JOINT':
     self.assertTrue(np.isnan(x['faa_active_valid_gs_proxy'].iloc[0]))
     self.assertTrue(np.isnan(x['wx_tmpf'].iloc[0]))
+ def test_source_outage_masks_only_selected_family_without_mutating_original(self):
+  base=pd.DataFrame([{k:'AA' for k in FIELDS} for _ in range(4)])
+  x=frame(base,np.ones((4,12)),np.ones((4,18))*2,'JOINT')
+  for family,missing,remaining in [('FAA',list(FAA),list(WX)),('METAR',list(WX),list(FAA)),('BOTH',list(FAA)+list(WX),[])]:
+   z=mask_source_family(x,family)
+   self.assertTrue(z[missing].isna().all().all())
+   self.assertTrue(z[remaining].notna().all().all())
+   pd.testing.assert_frame_equal(z[list(FIELDS)],base)
+   self.assertFalse(x[list(FAA)+list(WX)].isna().any().any())
+  with self.assertRaisesRegex(ValueError,'Unknown outage'):
+   mask_source_family(x,'ADB')
 if __name__=='__main__':unittest.main()

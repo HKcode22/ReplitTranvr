@@ -76,6 +76,13 @@ jobs:
             assert set(grade['variants'])=={'STATIC','FAA','METAR','JOINT'}
             assert [grade['variants'][k]['inputFeatures'] for k in ('STATIC','FAA','METAR','JOINT')]==[9,21,27,39]
             assert grade['advisorDailyCapacities']['same_population']
+            assert set(grade['sourceOutageStress'])=={'FAA','METAR','BOTH'}
+            for family,fallback in [('FAA','METAR'),('METAR','FAA'),('BOTH','STATIC')]:
+             stress=grade['sourceOutageStress'][family]
+             assert stress['fallbackVariant']==fallback
+             assert stress['comparisonRows']==grade['knownRows']['comparison']
+             assert stress['advisorDailyCapacities']['same_population']
+             assert stress['independentlyFittedFallback']==grade['variants'][fallback]['calibrated']
             assert set(grade['byMonth'])=={'2026-04','2026-05','2026-06'}
             assert set(grade['byAirport'])=={'STL','ORD','ATL','DEN','DFW','LAX'}
           print('PILOT_ORIGINAL_14_JOINT_SOURCE_FITS_AND_16_SAME_FLIGHT_GRADES_PASS')
