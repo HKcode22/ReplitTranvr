@@ -186,3 +186,6 @@ For T−2/T−6 research-only inbound scoring, independently supplied predecesso
 ## Historical TAF overlay uncertainty — December 21
 
 For research issue-time-only TAF features, missing original `fx_valid_end` on a `Temporary` or `Probability 30` overlay that began at/before the flight forecast target cannot be treated as an inactive hazard; it must invalidate the claimed prevailing-only forecast. Preserve a named missingness reason and test the original and indexed selection paths on the identical source rows. Even a valid issued segment is NOT evidence that our product received or durably held the TAF before a historical prediction cutoff. No model accuracy promotion follows from lowering false coverage. See [seven-day source engineering](../docs/PILOT_AVIATION_SEVEN_DAY_SOURCE_EXPANSION.md).
+
+
+**Additional live feature anti-hindsight correction:** [pilot live input builder](../server/live/inputs.mjs) now excludes records first seen after the prediction cutoff from inbound status, airport-bank, historical outcome, network and tail-history statistics. [Synthetic clock tests](../tests/live-asof-feature-visibility.test.mjs) cover after-the-fact receipt, not just event time. Real original source and airline schedule version clocks remain separately unverified, and no V2/V3 model release follows from this code change.

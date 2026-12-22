@@ -141,7 +141,13 @@ export function outcomeOf(leg, at) {
  * Departure-side state of a leg as of instant T, from what had been seen by then:
  * bad = cancelled, or left 15+ minutes late, or still not gone 15+ minutes after its scheduled time.
  */
+// A retrospective body with an event clock earlier than T may still have arrived
+// after T. The receiver's own observed-at clock must be bounded independently.
+export const legSeenBy = (leg, T) =>
+  Number.isFinite(leg?.seenAt) && Number.isFinite(T) && leg.seenAt <= T;
+
 export function depStateAt(leg, T) {
+  if (!legSeenBy(leg,T)) return { due: false, bad: 0, unknown: true };
   if (leg.schedDep > T) return { due: false, bad: 0 };
   if (leg.cancelled && leg.seenAt <= T) return { due: true, bad: 1, cancelled: 1 };
   if (leg.actDep !== null && leg.actDep <= T) return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
@@ -150,6 +156,7 @@ export function depStateAt(leg, T) {
 
 /** Arrival-side state as of T: bad = cancelled, diverted, landed 15+ late, or not landed 15+ minutes after schedule. */
 export function arrStateAt(leg, T) {
+  if (!legSeenBy(leg,T)) return { due: false, bad: 0, unknown: true };
   if (leg.schedArr === null || leg.schedArr > T) return { due: false, bad: 0 };
   if ((leg.cancelled || leg.diverted) && leg.seenAt <= T) return { due: true, bad: 1 };
   if (leg.actArr !== null && leg.actArr <= T) return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
