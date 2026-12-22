@@ -52,7 +52,8 @@ test("S068 actual restricted pool selection stays scoped and sanitized with inde
  assert.equal(calls.length,1);assert.equal(calls[0].actor,"SOURCE");
  assert.equal(calls[0].maxConnections,1);
  assert.equal(tracker.released,true);assert.equal(tracker.closed,true);
- assert.equal(JSON.stringify(r).includes("secret"),false);
+ assert.equal(r.secretValuesPrinted,false);
+ assert.doesNotMatch(JSON.stringify(r),/postgresql:\/\/|secret@|phase5_p5_source_login_20261108:secret/);
 });
 test("S068 existing reviewed endpoint mismatch refuses checkout without new permissions",async()=>{
  const env={...base,V39_P5_SOURCE_DATABASE_URL:fixtureUrl,

@@ -1,1 +1,1 @@
-2026-12-21 S068 I455 T451 existing protected PostgreSQL actor session readback, no new secrets; native trusted role pool, manual diagnostic branch job; four-job CI
+2026-12-21 S068 T451 guard actual password/URL not public boolean field name, exact-head four-job CI rerun

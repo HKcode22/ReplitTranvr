@@ -21,3 +21,6 @@
 2. Repair any exact-head CI failure **before** owner deployment; run all 4/4 jobs. No further fabricated blanket role-plan secret gate.
 3. Coordinate the existing Replit Shell `scripts/uv022-owner-release-cutover.sh --apply` **once** at verified exact SHA; it must not disable old primary retention, replay paid originals or claim a relay ACK as collection.
 4. Inspect live new role readback via GitHub action `UV022_AUDIT_EXISTING_ACTORS_NO_PAID`; a verified existing session is not independent function-body/ACL approval. Finish genuine signed paid POST acquisition, POST review publisher and settlement as separately scoped workers on clean branch. Do not mislabel postrun C as prelaunch A.
+
+## T451 fixture redaction assertion correction
+The new read-only result deliberately exposes the boolean **field name** `secretValuesPrinted:false` so the operator can distinguish disclosure from execution. The initial T451 mock asserted the entire JSON contained no occurrence of the *word* `secret`, which incorrectly rejected that safe field name. Corrected the test to require the boolean to be false and to reject the actual credential URL/password content instead. The runtime redaction and SQL role guards remain unchanged. New exact-head 4/4 CI is required.
