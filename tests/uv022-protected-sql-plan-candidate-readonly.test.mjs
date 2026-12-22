@@ -1,4 +1,6 @@
 import {test} from "node:test";
+import {createHash} from "node:crypto";
+import {parseRestrictedDatabaseUrl,productionActors} from "../server/collection/roles.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
 import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs,classifyReviewLanes} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
@@ -106,4 +108,35 @@ test("S091: partial candidate must record per-actor HOLD without constructing cr
  assert.match(src,/UV022_ROLE_PLAN_SOURCE_REVIEW_CANDIDATE=/);
  assert.match(src,/UV022_ROLE_PLAN_PRE_REVIEW_CANDIDATE=/);
  assert.doesNotMatch(src,/gh secret set|GRANT ALL|DATABASE_URL:\s*process\.env/);
+});
+
+test("S092: original approved 2026-11-20 FRAGMENT reader is the exact restricted direct login, not a new group/user",()=>{
+ const actor=productionActors.FRAGMENT_READER;
+ const login="phase7_pre_reader_prod20261120";
+ assert.equal(actor.group,login);
+ assert.equal(actor.login,login);
+ const raw="postgresql://"+login+":fixture-secret@uv022-fixture.pg.example/travnr?sslmode=verify-full";
+ const u=new URL(raw),endpointSha256=createHash("sha256").update(u.host.toLowerCase()+u.pathname).digest("hex");
+ const observed=parseRestrictedDatabaseUrl({actor:"FRAGMENT_READER",raw,endpointSha256,maxConnections:1});
+ assert.equal(observed.login,login);
+ assert.equal(observed.group,login);
+ assert.equal(observed.config.user,login);
+ assert.equal(observed.config.max,1);
+ assert.throws(()=>parseRestrictedDatabaseUrl({actor:"FRAGMENT_READER",raw:raw.replace(login,"phase7_other_unreviewed_login"),endpointSha256,maxConnections:1}),/UV022_ROLE_CONNECTION_REFUSED/);
+});
+test("S092: fragment scoped catalog may inspect ONLY original Phase7 PRE fragment SELECT, never clean snapshots",()=>{
+ const spec=scopeSpecs.FRAGMENT_READER;
+ assert.equal(spec.actor,"FRAGMENT_READER");
+ assert.deepEqual(spec.functions,[]);
+ assert.deepEqual(spec.tables,["phase7_private.pre_fragment_v39"]);
+ const good=projectAlias({spec,rows:[],tableRows:[t(spec.tables[0])]});
+ assert.equal(good.reviewCandidateUsable,true);
+ assert.deepEqual(good.missingAllowlisted,[]);
+ for(const bad of [
+  [],[{...t(spec.tables[0]),ins:true,ins_any:true}],
+  [{...t(spec.tables[0]),upd:true}],
+  [{...t(spec.tables[0]),del:true}],
+  [{...t(spec.tables[0]),trunc:true}],
+  [{...t(spec.tables[0]),sel:false,sel_any:false}]
+ ])assert.equal(projectAlias({spec,rows:[],tableRows:bad}).reviewCandidateUsable,false);
 });
