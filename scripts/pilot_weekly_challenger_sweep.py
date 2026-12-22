@@ -20,7 +20,8 @@ from sklearn.isotonic import IsotonicRegression
 from pilot_weekly_multisource_challenger import (
  load,feats,safe_metric,workload,FIT_DAYS,CAL_DAY,TEST_DAYS
 )
-from pilot_weekly_source_outage import OUTAGES,mask_original_source_families,source_outage_census
+from pilot_weekly_source_outage import (OUTAGES,mask_original_source_families,
+ source_outage_census,validation_only_source_fallback_audit)
 HORIZONS=(360,120)  # TravelPlex two-hour decision window + earlier six-hour signal.
 TARGETS=('cancel','material')
 GROUPS=('STATIC','FAA_ONLY','TAF_ONLY','FAA_TAF')
@@ -253,6 +254,7 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
      entries.append(model_grade(algorithm,group,tr,val,tst,allval,alltest,dates,target))
    winner=min(entries,key=lambda x:(x['validationRaw']['brier'],x['algorithm'],x['featureGroup']))
    reviewWinner=select_by_validation_reviews(entries)
+   availabilityResearch=validation_only_source_fallback_audit(entries)
    hour[target]={
     'labelCounts':dict(Counter('EVENT' if r['labels'][target]==1 else
        'NONEVENT' if r['labels'][target]==0 else 'UNKNOWN' for r in data)),
@@ -262,6 +264,7 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
       'testAveragePrecision':r['testUncalibrated']['averagePrecision']}
       for r in prior['candidates']],
     'candidateCount':len(entries),
+    'validationSelectedAvailabilityFallbackResearchOnly':availabilityResearch,
     'validationReviewerSelectionResearchOnly':{
       'algorithm':reviewWinner['algorithm'],
       'featureGroup':reviewWinner['featureGroup'],
@@ -356,6 +359,33 @@ def render(report):
      f"{chosen['testRaw']['brier']:.6f}"+' | '+
      f"{r['outageTestRaw']['brier']:.6f}"+' | '+
      str(r['deltaKnownCaughtAtSameDailyCapacity'])+' |')
+
+
+ lines.extend(['',
+   '## April 5 validation-only, source-compatible previously fitted fallback: research audit',
+   '',
+   'The model identity in each FAA/TAF outage is chosen exclusively by Apr 5',
+   'validation Brier among fitted candidates that need no unavailable source.',
+   'It is NOT a decision to deploy, and April 6-7 outcomes were exposed before',
+   'this fallback hypothesis. The same all-scheduled 10% review slots compare',
+   'the source-compatible fitted fallback to a masked frozen original champion.',
+   'No train/refit, airline timetable receipt, source rights, or traveler data.',
+   '',
+   '| Horizon | Target | Outage | Validation-selected fallback | Fallback Brier | Masked original Brier | Known catches fallback / masked | Known false reviews fallback / masked |',
+   '|---|---|---|---|---:|---:|---:|---:|'])
+ for h,section in report['experiments'].items():
+  for target,detail in section.items():
+   audit=detail['validationSelectedAvailabilityFallbackResearchOnly']
+   for outage,s in audit['scenarios'].items():
+    lines.append('| T−'+str(int(h)//60)+'h | '+target+' | '+outage+
+      ' | '+s['chosenAlgorithm']+'/'+s['chosenFeatureGroup']+
+      ' | '+f"{s['fallbackTestRawBrier']:.6f}"+
+      ' | '+f"{s['frozenChampionOutageTestRawBrier']:.6f}"+
+      ' | '+str(s['fallbackKnownCaught'])+' / '+str(s['championOutageKnownCaught'])+
+      ' | '+str(s['fallbackKnownFalseReviews'])+' / '+str(s['championOutageKnownFalseReviews'])+' |')
+ lines.extend(['','The fallback choice is validation-only, but the observed comparative',
+ 'grade is a previously exposed two-day retrospective diagnostic. Neither a',
+ 'source-specific switch nor abstention policy is customer-qualified.'])
 
  lines.extend(['','A smaller Brier under source outage is not evidence the source was',
  'harmful in general; source proxy availability, finite sample variance and',

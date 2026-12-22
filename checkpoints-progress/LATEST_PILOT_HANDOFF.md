@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Where we are now — source-compatible research fallback implemented, new real-data CI pending (2026-12-22T13:14:28.275Z)
+
+**New engineering parent SHA:** `d16079fbeccccd99cda35b0fc0b39917c074ce48`, exact predecessor fast CI #51060901464 SUCCESS; original 64-model FAA/TAF outcome/source CI #51058629685 SUCCESS. New validated-only FAA/TAF fallback research code is now added to the original real-data 64-model pipeline with three locally passed source-free synthetic selector tests. It chooses STATIC/FAA_ONLY/TAF_ONLY candidates using **April 5 validation Brier only**, not previously exposed April 6–7 outcomes; compares each with the same masked frozen original champion at the same daily top-10% advisor review slots. **No new original fallback result is claimed until exact-head source workflow and aggregate artifact are independently verified.** Customer readiness is false; source original as-of receipt, rights, independent test and TravelPlex permission remain missing. Preserve teammates, original 314 archived reports and all historical model bytes. [Implementation and method](../docs/PILOT_VALIDATION_ONLY_SOURCE_FALLBACK_RESEARCH_2026_12_22.md) · [new checkpoint](2026-12-22/2026-12-22T13-14-28-275Z-d16079fbeccc.md).
+
 ## Most recent real 64-model original-source outage performance: COMPLETED with mixed/negative results
 
 **Verified source HEAD:** `126e77fcb04aaece0a9fcf9415d71f43c5d0f187`, genuine source Actions #51058629685 PASS, offline #51058629581 PASS; this current science-results/checkpoint-only commit has **NEW exact-head fast CI PENDING** at authoring (refresh branch SHA and new CI rather than inheriting source success).
