@@ -7,9 +7,9 @@ const M=60_000;
 test('slow HTTP response does not backdate first-seen provider sources or saved score',async()=>{
  let clock=FAKE_NOW,calls=0;const src=fakeAdb(),store=memoryStore();
  const adb={...src.adb,board:async(...args)=>{
-   const x=await src.adb.board(...args);clock+=M;calls++;return x;
+   const x=await src.adb.board(...args);clock+=10_000;calls++;return x;
  },flightsByReg:async(...args)=>{
-   const x=await src.adb.flightsByReg(...args);clock+=M;return x;
+   const x=await src.adb.flightsByReg(...args);clock+=10_000;return x;
  }};
  const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>clock,
    readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
@@ -17,7 +17,7 @@ test('slow HTTP response does not backdate first-seen provider sources or saved 
  const boards=(await store.list('boards/')).map(k=>JSON.parse(store.files.get(k)));
  for(const b of boards){
    assert.ok(b.pulledAt>FAKE_NOW);
-   for(const l of b.legs)assert.ok(l.seenAt>=FAKE_NOW+M&&l.seenAt<=b.pulledAt);
+   for(const l of b.legs)assert.ok(l.seenAt>=FAKE_NOW+10_000&&l.seenAt<=b.pulledAt);
  }
  const frozen=await readJsonl(store,'scores/2026-12-22.jsonl');
  assert.equal(frozen.length,1);
@@ -33,5 +33,21 @@ test('source request crossing departure skips predeparture model inference',asyn
    readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
  assert.equal(r.scored,0);assert.equal(r.frozen,0);
  assert.ok(r.skippedAfterDeparture>=1);
+ assert.deepEqual(await store.list('scores/'),[]);
+});
+
+test('slow-but-predeparture responses that leave the 15min horizon window record a missed freeze rather than a backdated one',async()=>{
+ let clock=FAKE_NOW;
+ const source=fakeAdb(),store=memoryStore();
+ const adb={...source.adb,board:async(...args)=>{
+   const x=await source.adb.board(...args);clock+=M;return x;
+ },flightsByReg:async(...args)=>{
+   const x=await source.adb.flightsByReg(...args);clock+=M;return x;
+ }};
+ const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>clock,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.deepEqual(r.errors,[]);
+ assert.equal(r.frozen,0);
+ assert.ok(r.skippedFreeze>=1);
  assert.deepEqual(await store.list('scores/'),[]);
 });
