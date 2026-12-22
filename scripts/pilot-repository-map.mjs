@@ -72,9 +72,9 @@ export function inventory(files){
 export function parseOriginalPaths(content){
  if(typeof content!=='string')throw Error('PILOT_ORIGINAL_BASELINE_REQUIRED');
  const records=[];const seen=new Set();
- for(const line of content.split('\\n')){
+ for(const line of content.split('\n')){
   if(!line.trim()||line.startsWith('#'))continue;
-  const m=/^(100644|100755|120000)\\t(.+)$/.exec(line);
+  const m=/^(100644|100755|120000)\t(.+)$/.exec(line);
   if(!m||m[2].startsWith('/')||m[2].split('/').some(x=>!x||x==='.'||x==='..')||
      seen.has(m[2]))throw Error('PILOT_ORIGINAL_BASELINE_INVALID: '+line);
   seen.add(m[2]);records.push({mode:m[1],path:m[2]});
@@ -118,7 +118,7 @@ export function filenameConflicts(files){
   for(const x of g.files)lines.push('- `'+x.path+'` — '+x.sha);
   lines.push('');
  }
- return lines.join('\\n');
+ return lines.join('\n');
 }
 
 export const NAV=[

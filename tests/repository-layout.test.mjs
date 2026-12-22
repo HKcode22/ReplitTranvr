@@ -53,20 +53,20 @@ test('original 1136-path frozen manifest is intact even after later commits',()=
  assert.equal(result.originalBaselinePathsMissing,0);
 });
 test('permanent original paths cannot vanish or become symlinks; code edits remain allowed',()=>{
- const base=parseOriginalPaths('# baseline\\n100644\\ta.py\\n100644\\tb.py\\n');
- const ok=parseGitTree(row('c'.repeat(40),'a.py')+'\\n'+row('d'.repeat(40),'b.py'));
+ const base=parseOriginalPaths('# baseline\n100644\ta.py\n100644\tb.py\n');
+ const ok=parseGitTree(row('c'.repeat(40),'a.py')+'\n'+row('d'.repeat(40),'b.py'));
  assert.equal(originalPathStatus(ok,base).preserved,2);
  const gone=originalPathStatus(ok.slice(0,1),base);
  assert.deepEqual(gone.missing,['b.py']);
- const switched=parseGitTree('120000 blob '+'a'.repeat(40)+'\\ta.py\\n'+row('d'.repeat(40),'b.py'));
+ const switched=parseGitTree('120000 blob '+'a'.repeat(40)+'\ta.py\n'+row('d'.repeat(40),'b.py'));
  assert.equal(originalPathStatus(switched,base).modeChanged.length,1);
- assert.throws(()=>parseOriginalPaths('100644\\ta.py\\n100644\\ta.py'),/INVALID/);
- assert.throws(()=>parseOriginalPaths('100644\\t..\/secrets'),/INVALID/);
+ assert.throws(()=>parseOriginalPaths('100644\ta.py\n100644\ta.py'),/INVALID/);
+ assert.throws(()=>parseOriginalPaths('100644\t..\/secrets'),/INVALID/);
 });
 test('same basename is not necessarily duplicate content and report does not mutate paths',()=>{
  const src=parseGitTree([row('a'.repeat(40),'server/live/store.mjs'),
   row('b'.repeat(40),'server/booking/store.mjs'),
-  row('c'.repeat(40),'models/v2/a.gz'),row('c'.repeat(40),'models/v3/a.gz')].join('\\n'));
+  row('c'.repeat(40),'models/v2/a.gz'),row('c'.repeat(40),'models/v3/a.gz')].join('\n'));
  const groups=repeatedBasenames(src);
  assert.equal(groups.length,2);
  assert.equal(groups.find(x=>x.name==='store.mjs').distinctBlobs,2);
