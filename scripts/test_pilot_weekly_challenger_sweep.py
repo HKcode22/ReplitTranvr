@@ -1,5 +1,5 @@
 import unittest,numpy as np
-from pilot_weekly_challenger_sweep import features,sweep,render,model_grade,select_by_validation_reviews
+from pilot_weekly_challenger_sweep import features,sweep,render,model_grade,select_by_validation_reviews,training_source_dropout
 from pilot_weekly_multisource_challenger import HORIZONS
 from pilot_weekly_source_outage import mask_original_source_families
 class AlternativeModelMatchedSourceTests(unittest.TestCase):
@@ -70,6 +70,12 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
     algorithms=('LOGREG_L2','LGBM_REGULARIZED'))
   e=report['experiments']['360']['cancel']
   self.assertEqual(e['candidateCount'],8)
+  d=e['trainingSourceDropoutResearchOnly']
+  self.assertTrue(d['sameUniqueFitFlightCount'])
+  self.assertEqual(sum(d['candidate']['trainingSourceDropoutCounts'].values()),152)
+  self.assertEqual(set(d['comparisons']),{'ORIGINAL','FAA_UNAVAILABLE','TAF_UNAVAILABLE','BOTH_UNAVAILABLE'})
+  self.assertTrue(all(x['dropoutReview']['reviewed']==8 for x in d['comparisons'].values()))
+  self.assertFalse(d['customerReady'])
   self.assertFalse(report['customerReady'])
   self.assertEqual(e['candidates'][0]['fittedTrainRows'],152)
   self.assertTrue(all(c['evaluationKnownRows']==76 for c in e['candidates']))
@@ -122,6 +128,22 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
   self.assertEqual(select_by_validation_reviews(entries)['algorithm'],'LGBM_REGULARIZED')
   entries[1]['validationDayReview10pct']['unknownOutcomeReviews']=1
   with self.assertRaisesRegex(ValueError,'REFUSED'):select_by_validation_reviews(entries)
+ def test_training_dropout_is_deterministic_label_blind_and_fit_only(self):
+  rows=[{'date':'2026-04-01','ordinal':i,'schedule':{'origin':'ATL'},
+   'labels':{'cancel':i%2},'source':{'scheduleStatic':{},'sourceFeatures':
+    {**{'faa_'+str(k):float(k) for k in range(21)},**{'taf_'+str(k):float(k) for k in range(5)}}}}
+   for i in range(80)]
+  masked,c=training_source_dropout(rows)
+  changed=[dict(r,labels={'cancel':1-r['labels']['cancel']}) for r in reversed(rows)]
+  other,cc=training_source_dropout(changed)
+  self.assertEqual(c,cc)
+  self.assertEqual([r['source'] for r in masked],[r['source'] for r in reversed(other)])
+  self.assertEqual(sum(c.values()),80)
+  self.assertTrue(all(v>0 for v in c.values()))
+  self.assertTrue(all(r['source']['sourceFeatures']['taf_0']==0 for r in rows))
+  self.assertEqual([r['labels'] for r in masked],[r['labels'] for r in rows])
+  with self.assertRaises(ValueError):training_source_dropout([dict(rows[0],date='2026-04-06')])
+  with self.assertRaises(ValueError):training_source_dropout([rows[0],rows[0]])
  def test_strict_original_pairing_refusal(self):
   with self.assertRaisesRegex(ValueError,'Genuine original'):
    sweep([],{}, {},{'customerReady':False})

@@ -60,7 +60,26 @@ def matrix(train,cal,test,group):
  return v,tr,cv,te
 def rank_grade(all_test,pred,all_days,target):
  return {str(int(f*100))+'pct':workload(all_test,pred,all_days,TEST_DAYS,target,f) for f in (.05,.10,.20)}
-def model_grade(name,group,train,cal,test,all_cal,all_test,all_days,target):
+def training_source_dropout(train):
+ """One deterministic mask per unique fitting flight; no duplication or test labels."""
+ require(all(r['date'] in FIT_DAYS for r in train),'Dropout accepts fitting dates only')
+ ordinals=[r['ordinal'] for r in train]
+ require(all(type(o) is int and o>=0 for o in ordinals) and len(set(ordinals))==len(ordinals),
+  'Dropout requires unique original schedule ordinals')
+ options=('ORIGINAL',*OUTAGES)
+ counts=Counter()
+ masked=[]
+ for r in train:
+  digest=hashlib.sha256(('travnr-fixed-training-source-dropout-v1|'+str(r['ordinal'])).encode()).digest()
+  mode=options[digest[0]%len(options)]
+  counts[mode]+=1
+  masked.append(r if mode=='ORIGINAL' else mask_original_source_families(r,mode))
+ return masked,{k:counts[k] for k in options}
+
+def model_grade(name,group,train,cal,test,all_cal,all_test,all_days,target,*,training_dropout=False):
+ require(not training_dropout or (name=='LGBM_REGULARIZED' and group=='FAA_TAF'),
+  'Only predeclared joint LightGBM dropout experiment')
+ train,dropout_counts=training_source_dropout(train) if training_dropout else (train,None)
  v,tr,cv,te=matrix(train,cal,test,group)
  # Fit scaler *only* on train, apply unchanged to calibration and evaluation.
  # MaxAbs preserves sparse one-hot entries. Tree models do not need scaling.
@@ -167,6 +186,7 @@ def model_grade(name,group,train,cal,test,all_cal,all_test,all_days,target):
    'originalFeatureFamilyWasNotUsed':bool(supposed_noop),
    'commerciallyDeployable':False}
  return {'algorithm':name,'featureGroup':group,
+  'trainingSourceDropoutCounts':dropout_counts,
   'fittedTrainRows':int(len(ytr)),'validationRows':int(len(yval)),
   'evaluationKnownRows':int(len(yte)),'evaluationAllScheduledRows':len(all_test),
   'encodedColumns':len(v.feature_names_),'fitSecondsMeasured':round(seconds,4),
@@ -255,6 +275,30 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
    winner=min(entries,key=lambda x:(x['validationRaw']['brier'],x['algorithm'],x['featureGroup']))
    reviewWinner=select_by_validation_reviews(entries)
    availabilityResearch=validation_only_source_fallback_audit(entries)
+   # New fixed experiment, separate from the original 64-model scoreboard.
+   # Same rows, same regularization, one mask per fit row only, no model selection.
+   dropout=None
+   if 'FAA_TAF' in featuresets and 'LGBM_REGULARIZED' in algorithms:
+    reference=next(c for c in entries if c['algorithm']=='LGBM_REGULARIZED' and c['featureGroup']=='FAA_TAF')
+    candidate=model_grade('LGBM_REGULARIZED','FAA_TAF',tr,val,tst,allval,alltest,dates,target,training_dropout=True)
+    def compare(b,c,br,cr):
+     require(br['nominalSlots']==cr['nominalSlots'] and br['reviewed']==cr['reviewed'],
+      'Dropout matched review capacity')
+     return {'reference':b,'dropout':c,'deltaBrier':c['brier']-b['brier'],
+      'referenceReview':br,'dropoutReview':cr,
+      'deltaKnownCaught':cr['knownDisruptionsCaught']-br['knownDisruptionsCaught']}
+    comparisons={'ORIGINAL':compare(reference['testRaw'],candidate['testRaw'],
+     reference['reviewCapacityOnAllScheduled']['10pct'],candidate['reviewCapacityOnAllScheduled']['10pct'])}
+    for mode in OUTAGES:
+     a=reference['sameFrozenModelPostFitSourceOutages'][mode]
+     b=candidate['sameFrozenModelPostFitSourceOutages'][mode]
+     comparisons[mode]=compare(a['outageTestRaw'],b['outageTestRaw'],
+      a['outageTop10pctAllScheduled'],b['outageTop10pctAllScheduled'])
+    dropout={'policy':'FIXED_SHA256_ORDINAL_TRAINING_ONLY_SOURCE_DROPOUT',
+     'referenceAlgorithm':'LGBM_REGULARIZED','referenceFeatureGroup':'FAA_TAF',
+     'sameUniqueFitFlightCount':candidate['fittedTrainRows']==reference['fittedTrainRows'],
+     'evaluationUsedForSelection':False,'evaluationAlreadyExposed':True,
+     'candidate':candidate,'comparisons':comparisons,'customerReady':False}
    hour[target]={
     'labelCounts':dict(Counter('EVENT' if r['labels'][target]==1 else
        'NONEVENT' if r['labels'][target]==0 else 'UNKNOWN' for r in data)),
@@ -264,6 +308,7 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
       'testAveragePrecision':r['testUncalibrated']['averagePrecision']}
       for r in prior['candidates']],
     'candidateCount':len(entries),
+    'trainingSourceDropoutResearchOnly':dropout,
     'validationSelectedAvailabilityFallbackResearchOnly':availabilityResearch,
     'validationReviewerSelectionResearchOnly':{
       'algorithm':reviewWinner['algorithm'],
@@ -392,6 +437,13 @@ def render(report):
  'pre-existing model training dependence can all confound this one-week diagnostic.',
  'All test days were previously exposed and no candidate is auto-promoted.'])
 
+ lines.extend(['','## Fixed training-only source dropout experiment','','One new joint LightGBM fit per horizon/target; same unique fitting flights, same hyperparameters, no duplication. A fixed ordinal SHA assigns original, FAA missing, TAF missing or both missing. April 6–7 remains exposed.','', '| Horizon | Target | Evaluation source state | Original-fit Brier | Dropout-fit Brier | Original / dropout known catches |','|---|---|---|---:|---:|---:|'])
+ for h,section in report['experiments'].items():
+  for target,detail in section.items():
+   experiment=detail.get('trainingSourceDropoutResearchOnly')
+   if experiment:
+    for mode,c in experiment['comparisons'].items():
+     lines.append(f"| T−{int(h)//60}h | {target} | {mode} | {c['reference']['brier']:.6f} | {c['dropout']['brier']:.6f} | {c['referenceReview']['knownDisruptionsCaught']} / {c['dropoutReview']['knownDisruptionsCaught']} |")
  lines.extend(['','## How to read the output','','The '+
   '**validationOnlySelection** fields designate the smallest validation-day Brier, **not** the largest observed evaluation-day AUC. We report all 64 candidates to avoid cherry-picking a favorable result. Testing many alternatives on a historically exposed two-day period increases the chance of a spurious winner. More seasons, independent later dates and real prediction-time source receipts are needed. No selected model is promoted or added to the customer website.',
   '',f"Original source cohort: {report['sourceOriginalPopulation']:,} flights; no private rows or saved model weights uploaded."])
@@ -412,5 +464,6 @@ def main():
  print('PILOT_REAL_64_MODEL_VARIANTS_4_FEATURE_SETS_2_HORIZONS',json.dumps({
   'originalFlights':len(s),
   'candidateFits':sum(len(t['candidates']) for sec in report['experiments'].values() for t in sec.values()),
+  'additionalSourceDropoutFits':sum(t['trainingSourceDropoutResearchOnly'] is not None for sec in report['experiments'].values() for t in sec.values()),
   'customerReady':False,'noModelPromoted':True}))
 if __name__=='__main__':main()

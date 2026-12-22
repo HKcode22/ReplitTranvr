@@ -199,6 +199,12 @@ jobs:
             assert set(horizon)=={'cancel','material'}
             for target,entry in horizon.items():
               assert entry['candidateCount']==16
+              d=entry['trainingSourceDropoutResearchOnly']
+              assert d['sameUniqueFitFlightCount'] and not d['evaluationUsedForSelection'] and not d['customerReady']
+              assert d['candidate']['fittedTrainRows']==8325
+              assert sum(d['candidate']['trainingSourceDropoutCounts'].values())==8325
+              assert set(d['comparisons'])=={'ORIGINAL','FAA_UNAVAILABLE','TAF_UNAVAILABLE','BOTH_UNAVAILABLE'}
+              assert all(c['referenceReview']['reviewed']==c['dropoutReview']['reviewed']==428 for c in d['comparisons'].values())
               assert all(x['evaluationAllScheduledRows']==4266 for x in entry['candidates'])
               assert all(x['reviewCapacityOnAllScheduled']['10pct']['reviewed']==428 for x in entry['candidates'])
               assert all(not x['commerciallyDeployable'] for x in entry['candidates'])
