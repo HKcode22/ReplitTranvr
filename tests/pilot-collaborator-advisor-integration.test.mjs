@@ -55,7 +55,20 @@ test('Raya synthetic Travelport itinerary safely reaches Mahid advisor rules and
   assert.deepEqual(shown.options[0].pnrNotes,[]);
   assert.equal(readFileSync(path,'utf8'),onDisk,'Advisor policy never mutates the source trip');
   const canceled=readFileSync(new URL('../examples/mailbox/03-viewtrip-cancelled.synthetic.eml',import.meta.url));
-  assert.equal(intakeMessage(canceled,cfg,io).status,'cancelled');
-  assert.equal(readMailboxTrips(cfg.tripsPath).length,0);
+  // Raya's cancelled fixture names booking ABC123; Smartpoint sample above
+  // is XYZ789. Unknown-booking cancellations must NOT remove other trips.
+  assert.deepEqual(intakeMessage(canceled,cfg,io),{status:'held',reason:'cancellation for a booking that was not imported'});
+  assert.equal(readMailboxTrips(cfg.tripsPath).length,1);
+  // Import the independently matching fictional ViewTrip booking ABC123.
+  const matching=readFileSync(new URL('../examples/mailbox/01-viewtrip-itinerary.synthetic.eml',import.meta.url));
+  assert.equal(intakeMessage(matching,cfg,io).status,'imported');
+  assert.equal(readMailboxTrips(cfg.tripsPath).length,2);
+  // The previous held synthetic email is not retried, so use a separate
+  // new message id for the same original cancellation/booking record.
+  const freshCancellation=Buffer.from(canceled.toString('utf8').replace('vt-0003@','vt-0003-reissued@'),'utf8');
+  assert.equal(intakeMessage(freshCancellation,cfg,io).status,'cancelled');
+  const after=readMailboxTrips(cfg.tripsPath);
+  assert.equal(after.length,1);
+  assert.equal(after[0].id,trip.id,'XYZ789 original booking must survive ABC123 cancellation');
  } finally {rmSync(root,{recursive:true,force:true});}
 });
