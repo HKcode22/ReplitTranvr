@@ -45,6 +45,29 @@ export async function loadWatchlist({ readTrips, watchlistFile }) {
 
 const halfOf = minutes => (minutes < 720 ? 0 : 1);
 
+// A flight-number/origin/day key is only a lookup hint. Grade a frozen
+// research score against its own exact schedule and subsequent observation,
+// never a changed schedule or an outcome that had not arrived at grading time.
+export function matchedFrozenOutcome(record, leg, gradingAt) {
+  if (!leg || leg.identityConflict || leg.key !== record.flightKey ||
+      !Number.isFinite(record.departure) || leg.schedDep !== record.departure ||
+      !Number.isFinite(record.scoredAt) || record.scoredAt >= record.departure ||
+      !Number.isFinite(gradingAt) || !Number.isFinite(leg.seenAt) ||
+      leg.seenAt <= record.scoredAt || leg.seenAt > gradingAt) return null;
+  // The original frozen feature input must identify the operating route.
+  // Legacy records without this metadata remain unqualified, not negatives.
+  const input = record.input;
+  if (!input || input.origin !== leg.origin || input.dest !== leg.dest ||
+      typeof input.origin !== 'string' || typeof input.dest !== 'string' ||
+      input.origin === input.dest || input.flight !== leg.flight) return null;
+  // Future event timestamps cannot be used merely because a status says
+  // arrived. Cancellation remains a provider proxy, not physical gate-out.
+  for (const k of ['actDep','actArr']) {
+    if (leg[k] != null && (!Number.isFinite(leg[k]) || leg[k] > leg.seenAt)) return null;
+  }
+  return outcomeOf(leg, gradingAt);
+}
+
 /** Has the board half been pulled late enough to know what happened up to min(end, T)? */
 export function halfCovered(pull, date, half, tz, T) {
   const start = zonedToUtc(date, HALVES[half][2], tz), end = start + 12 * HOUR;
@@ -337,9 +360,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     let newlyCensored=0;
     for (const r of open) {
       const leg = byKey.get(r.flightKey);
-      const o = leg ? outcomeOf(leg) : null;
+      const o = matchedFrozenOutcome(r, leg, T);
       if (!o) {
-        if (leg && !pending[r.flightKey]) pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
+        if (leg && !leg.identityConflict && leg.schedDep === r.departure &&
+            leg.origin === r.input?.origin && leg.dest === r.input?.dest &&
+            leg.flight === r.input?.flight && !pending[r.flightKey])
+          pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
         if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; newlyCensored++; }
         continue;
       }

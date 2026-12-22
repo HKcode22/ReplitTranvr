@@ -1,5 +1,9 @@
 # Travnr pilot — actual verified engineering and scientific decision board
 
+## Frozen-score outcome version and receipt safety (Dec 22)
+
+Frozen flight outcome matching now requires the exact original route, operating flight, scheduled departure version, a later source observation no later than grading time, and no future actual-event timestamp. A same-key revised schedule is censored rather than scored against the wrong flight/version. Three new source-free tests; no live source or new model fit. [Method and tests](PILOT_FROZEN_OUTCOME_EXACT_IDENTITY_2026_12_22.md). Exact code CI pending.
+
 ## Verify JS original NOAA body/row SHA and original T-minus capture timestamp — completed December 22
 
 Exact source SHA `390ee48ebb66d006b56dfc4ce5c541cc9df6c368`: [offline #51072572184 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51072572184), 501 Node tests/zero failures; [public NOAA original #51072572151 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51072572151), 33 NOAA tests and genuine 2 TAF/2 METAR original source readback. Artifact #17553975024 was downloaded: full bytes SHA and **4/4** independent original-row SHA verified; original fetch/durable UTC and source detail [here](PILOT_ORIGINAL_CAPTURE_NOAA_TIME_AVAILABILITY_2026_12_22.md). **Hindsight-leakage and forged row-hash risks addressed**, without provider-paid data or any model retraining. All 8 synthetic horizon weather candidates are research-only, not authenticated airline schedules or proven customer predictions. Continue genuine prospective flight source/rights/independent evaluation. Original 64 fitted historical fallback results remain unpromoted.

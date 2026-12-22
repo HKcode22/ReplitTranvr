@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {frozenOutcomeCoverage} from '../server/live/grading.mjs';
 import {memoryStore,writeJson,readJson} from '../server/live/store.mjs';
-import {createFeed} from '../server/live/feed.mjs';
+import {createFeed,matchedFrozenOutcome} from '../server/live/feed.mjs';
 const H=3_600_000,DAY=24*H,T=Date.parse('2026-12-22T16:10:00.000Z');
 const row=(hash,flightKey,horizon)=>({hash,flightKey,horizon,departure:T,score:{dot:.5,material:.4,cancel:.1}});
 test('deduplicates traveler copies but keeps censored, pending and known score denominators',()=>{
@@ -47,4 +47,36 @@ test('a no-outcome-only shadow cohort publishes a genuine censoring summary with
  assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].noOutcomeAfterGrace,1);
  assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].observedOutcomeShareOfFrozen,0);
  assert.equal(summary.frozenOutcomeCoverage.allEligibleFlightCoverage,null);
+});
+
+const matchedRecord={flightKey:'WN1234|STL|2026-12-22',horizon:2,
+ departure:T+2*H,scoredAt:T,hash:'matched-hash',
+ input:{origin:'STL',dest:'DEN',flight:'WN1234'},score:{dot:.5,material:.4,cancel:.1}};
+const matchedLeg={key:matchedRecord.flightKey,flight:'WN1234',origin:'STL',dest:'DEN',
+ schedDep:T+2*H,schedArr:T+4*H,actDep:T+2*H,actArr:T+4*H,
+ seenAt:T+5*H,status:'Arrived',cancelled:false};
+test('frozen score uses exact route and departure version, not a changed same-key schedule',()=>{
+ assert.equal(matchedFrozenOutcome(matchedRecord,matchedLeg,T+6*H).cancel,0);
+ assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,schedDep:matchedLeg.schedDep+600000},T+6*H),null);
+ assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,dest:'LAS'},T+6*H),null);
+ assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,flight:'WN9999'},T+6*H),null);
+ assert.equal(matchedFrozenOutcome({...matchedRecord,input:null},matchedLeg,T+6*H),null);
+});
+test('grading refuses future receipts, pre-score observations and future actual event clocks',()=>{
+ for(const leg of [{...matchedLeg,seenAt:T},{...matchedLeg,seenAt:T+7*H},
+  {...matchedLeg,actArr:T+6*H},{...matchedLeg,identityConflict:true}])
+  assert.equal(matchedFrozenOutcome(matchedRecord,leg,T+6*H),null);
+ const cancelled={...matchedLeg,actDep:null,actArr:null,seenAt:T+60000,status:'Canceled',cancelled:true};
+ assert.equal(matchedFrozenOutcome(matchedRecord,cancelled,T+120000).cancel,1);
+ assert.equal(matchedFrozenOutcome(matchedRecord,{...cancelled,seenAt:T},T+120000),null);
+});
+test('same-key revised schedule is censored, not graded against the old frozen prediction',async()=>{
+ const store=memoryStore();
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(matchedRecord)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[{...matchedLeg,schedDep:matchedLeg.schedDep+600000}]});
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+4*DAY,readTrips:()=>[],
+  env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ assert.equal((await readJson(store,'grading/done.json'))[matchedRecord.hash],'no-outcome');
+ assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,0);
 });

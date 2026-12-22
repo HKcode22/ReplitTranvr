@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Frozen outcome identity/time repair (new CI pending)
+
+Frozen flight outcome matching now requires the exact original route, operating flight, scheduled departure version, a later source observation no later than grading time, and no future actual-event timestamp. A same-key revised schedule is censored rather than scored against the wrong flight/version. Three new source-free tests; no live source or new model fit. [Details](../docs/PILOT_FROZEN_OUTCOME_EXACT_IDENTITY_2026_12_22.md).
+
 ## Verified actual NOAA source lineage: original body + row hash and original capture-clock controls
 
 **Exact-code engineering VERIFIED:** `390ee48ebb66d006b56dfc4ce5c541cc9df6c368`, [offline #51072572184](https://github.com/HKcode22/ReplitTranvr/actions/runs/51072572184) SUCCESS **501/501 Node** and collaborator/checkpoint audits; [source #51072572151](https://github.com/HKcode22/ReplitTranvr/actions/runs/51072572151) SUCCESS **33/33 NOAA Node** and authentic original 2×TAF + 2×METAR source capture. Source artifact #17553975024 downloaded, original source body SHA and **4/4 per-row digests** independently checked, including real original fetch and durable times in [full data science evidence](../docs/PILOT_ORIGINAL_CAPTURE_NOAA_TIME_AVAILABILITY_2026_12_22.md). Two now-verified source safeguards: original T−2/T−6 schedule-entry availability does NOT incorporate a later source fetch, and original source row digest cannot be forged in the manifest despite matching a whole-body hash. Actual historical model outcome scores and 64-model candidate weights unchanged; 8 fictional forecast horizons are not real flights or qualified accuracy. No real carrier schedule as-of proof, commercial source rights, independent later test or customer-ready TravelPlex approval. **No model was promoted.**
