@@ -1,1 +1,1 @@
-S087 owner-directed documentation PR #1103 merged to clean UV022 branch. Run EXACT-HEAD four-job offline CI on the controlled release SHA after this trigger commit; no executable/source/SQL/workflow/provider changes or paid authority. Reinspect SOURCE/PRE code pins at final SHA after CI.
+S087 controlled docs PR #1103 merge governance reconciliation: restored exact immutable pinned Phase6B source and added genuine owner policy to CURRENT_GOVERNANCE/MANIFEST.json. Re-run four-job CI exact new head. No paid/provider/DB changes and no S086 approval inheritance.
