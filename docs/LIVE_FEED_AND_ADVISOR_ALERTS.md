@@ -129,3 +129,8 @@ An earlier implementation stamped AeroDataBox airport board, direct flight and a
 
 
 **Late-horizon cutoff regression clarification:** An initial synthetic slow-HTTP test used one simulated minute per requested board/rotation and crossed the 15-minute freeze tolerance, so the scientific freeze was correctly skipped. That earlier exact-head CI [50978676842](https://github.com/HKcode22/ReplitTranvr/actions/runs/50978676842) failed only the test's outdated expectation (413/414 Node cases passed); the implementation was correctly fail-closed. The test now uses realistic synthetic 10-second response increments to test source timestamp propagation **inside** the cutoff window, and a separate one-minute-per-response case explicitly requires no backdated freeze when the window expires. No relaxed science gate.
+
+
+## Booking/source schedule-version mismatch is a scoring refusal
+
+An operating provider may revise its scheduled departure while the client's imported itinerary still contains the earlier booking issue version. The pilot previously built the model's `depMin` feature from the provider's revised scheduled time but computed `hoursLeft` from the booking schedule, potentially giving a nonsensical T−2/T−6 horizon and an advisor alert even though the freeze correctly refused to save a changed schedule. It now refuses **both rolling advisor inference and frozen scores** whenever the two schedule timestamps disagree, records `scheduleMismatchSkipped` and requires independent operator/source-version reconciliation. Source-unchanged fictional flights still score. Two fake-provider tests cover both cases. This is a conservative hold, not proof that the imported PNR was verified or that the airline's earliest published schedule was preserved.

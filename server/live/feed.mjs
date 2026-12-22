@@ -184,6 +184,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           // merged source identity. A later independently verified version is required.
           continue;
         }
+        // A provider-updated schedule and the booking's enrolled schedule are
+        // two distinct time versions. No T−2/T−6 inference can mix one
+        // schedule's feature hour with the other's horizon and claimed flight.
+        if (leg.schedDep !== a.dep) {
+          report.scheduleMismatchSkipped=(report.scheduleMismatchSkipped??0)+1;
+          continue;
+        }
         // plane: today's legs (2 and 6 h), last night, and its facts
         let planeLegs = null, planeLegsYesterday = null, aircraft = null;
         if (leg.reg && a.hoursLeft <= 8) {
@@ -207,7 +214,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const logDates = Array.from({ length: 62 }, (_, k) => addDays(oDate, -k));
         const outcomeLog = await readLog(logDates);
         const capturedAt = now();
-        const leadAtCapture = (a.dep - capturedAt) / HOUR;
+        const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
         if (capturedAt < T) throw Error('Feature source clock reversed');
         if (leadAtCapture <= 0) {
           report.skippedAfterDeparture = (report.skippedAfterDeparture ?? 0) + 1;
