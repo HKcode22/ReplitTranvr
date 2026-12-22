@@ -38,7 +38,8 @@ function structurallyInvalid(field,input){
  if(weather){
   const w=input.weather?.[weather[1]],kind=weather[2];
   if(kind==='cat')return !WEATHER_CATEGORIES.has(w?.cat);
-  if(!WEATHER_FLAGS.has(kind)||!present(w,kind))return false;
+  if(!WEATHER_FLAGS.has(kind)||!w||
+     !Object.prototype.hasOwnProperty.call(w,kind))return false;
   // The original vector maps any truthy value to 1, and null to zero.
   // Neither a string nor null is a witnessed binary weather flag.
   return ![true,false,0,1].includes(w[kind]);
