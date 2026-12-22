@@ -1,1 +1,1 @@
-2026-12-21 S081 exact-head CI corrected two test assertions for existing legitimate settlement ATTEMPT marker publisher while preserving strict SOURCE/post-signer/paid isolation
+2026-12-21 S082 independent scoped SQL catalog read-only proof under actual GitHub Actions detached exact SHA, 4-job CI

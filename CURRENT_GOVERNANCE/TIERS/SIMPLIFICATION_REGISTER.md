@@ -1498,3 +1498,7 @@ The original independent physical signed review does NOT include an unavailable 
 
 ### S081 — native POST signer, no extra provider or database, one transient same-run IPC file
 Use the existing protected SOURCE/fragment reviewer + original post signer; separate from the original purpose-bound V0106 publisher and final retained Packet B receiver. No long-term signed-review secret, no raw source in file, no new task ledger, no new clock, no optional peer globally gating SOURCE/PRE, no synthetic scientific labels. [Checkpoint](../../checkpoints-progress/2026-12-21_S081_SIGNED_POST_REVIEW_PRIVATE_HANDOFF_AND_SETTLEMENT.md).
+
+
+### S082 — use existing catalog verifier and protected actor census, no second workflow or new authorization
+Attach optional existing-plan-specific `--verify-configured-catalog-scope` checks to the original protected 6-session census (not source wake), recognize its real detached HEAD only under signed GitHub Actions identity, forward only host identity to the disarmed child; each of seven original runtime role groups independently reports MATCH/HOLD without optional POST vetoing SOURCE/PRE/retention. [Checkpoint](../../checkpoints-progress/2026-12-21_S082_GITHUB_DETACHED_CATALOG_B_ADMISSION_DIAGNOSTIC.md).

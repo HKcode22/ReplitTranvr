@@ -7,6 +7,7 @@ import {fileURLToPath} from "node:url";
 import {runtimeLaneNames} from "../server/collection/runtime.mjs";
 import {protectedLaneRoleAliases,protectedScientificRoleAliases,protectedRoleActorAliases,loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {productionActors,createRestrictedRolePool,inspectRestrictedContracts,parseRestrictedDatabaseUrl} from "../server/collection/roles.mjs";
+import {attestExistingActorsDetachedReadOnly,readOnlyGitHubIdentityKeys} from "./uv022-branch-readonly-github-identity.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const repoBranch="phase6b/uv022-clean-restart";
 const digest=x=>typeof x==="string"&&/^[a-f0-9]{64}$/.test(x);
@@ -25,8 +26,15 @@ const preflightBlockers=env=>{
  ]);
 };
 const safeGit=()=>{
- try{return {branch:git(["branch","--show-current"]),sha:git(["rev-parse","HEAD"])}}
- catch{return {branch:null,sha:null}};
+ try{
+  const localBranch=git(["branch","--show-current"]),sha=git(["rev-parse","HEAD"]);
+  // A checkout of exact GITHUB_SHA commonly has no local branch. Permit
+  // ONLY the existing protected, unarmed, read-only actors census to
+  // confirm its GitHub branch identity; not a source/POST approval.
+  const branch=attestExistingActorsDetachedReadOnly({
+   localBranch,localSha:sha,env:process.env})?repoBranch:localBranch;
+  return {branch,sha};
+ }catch{return {branch:null,sha:null}}
 };
 function preflightDiagnostic(env){
  const current=safeGit(),blocked=preflightBlockers(env);
@@ -231,6 +239,14 @@ async function main(){
    // startup options, or unrelated secrets. No parent environment is changed.
    if(env.NODE_TLS_REJECT_UNAUTHORIZED==="0")throw Error("ROLE_PLAN_UNARMED_ONLY");
    const childEnv={PATH:env.PATH??"",ADB_AUTO_COLLECT:"0",V39_PHASE6_PROCESS_ARMED:"0"};
+   // Exact original GitHub event fields alone cross to the disarmed,
+   // separately restricted SQL catalog child. The native git SHA is read
+   // again in that child; no token, provider secret or paid owner GO.
+   let localBranch=null;
+   try{localBranch=git(["branch","--show-current"])}catch{}
+   if(attestExistingActorsDetachedReadOnly({localBranch,localSha:actualCodeSha,env})){
+    for(const name of readOnlyGitHubIdentityKeys)childEnv[name]=env[name];
+   }
    const selectedAliases=scoped?catalogScopes[scopeName]:Object.keys(plan.roles);
    for(const name of new Set(selectedAliases.filter(a=>Object.hasOwn(plan.roles,a)).map(a=>plan.roles[a].databaseUrlEnv))){
     if(!permittedChildCredential(name)||Object.hasOwn(childEnv,name))throw Error("ROLE_PLAN_UNARMED_ONLY");

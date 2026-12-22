@@ -1615,3 +1615,7 @@ CODE_COMPLETE_TEST_PENDING until successor exact 4/4. Exact original prior-run s
 
 ### 2026-12-21 S081 exact CI test correction — preserve original restricted settlement attempt publisher
 First S081 [CI #50985638211](https://github.com/HKcode22/ReplitTranvr/actions/runs/50985638211) Node failed 2 isolated credential-scope assertions, not a production/runtime test: the final independently signed Packet B receiver has always needed restricted `REVIEW_PUBLISHER` to persist its one-shot settlement ATTEMPT marker. Correct two tests to explicitly permit that exact preexisting scoped role *only* in final receiver while still forbidding source, independent POST signer, provider, reserve and broad database. Preserve native single-attempt and exact readback. No F reopen or additional approval, new code SHA requires new 4/4 CI. [S081 checkpoint](../../checkpoints-progress/2026-12-21_S081_SIGNED_POST_REVIEW_PRIVATE_HANDOFF_AND_SETTLEMENT.md).
+
+
+### 2026-12-21 S082 I466/T464 Stage B signed-role ACL diagnostic bridge, exact CI pending
+Correct original `--verify-configured-catalog-scope` on exact GitHub detached HEAD only in existing disarmed protected actor census job, including separate authenticated child. Adds optional no-paid per-scope SOURCE/PREPARE/PRE/POST contract checks without broad DB/provider or new secret prerequisite; missing plan or SQL ACL is explicit scoped HOLD, not successful paid GO. No new F family or Stage C predeploy blocker. [S082 checkpoint](../../checkpoints-progress/2026-12-21_S082_GITHUB_DETACHED_CATALOG_B_ADMISSION_DIAGNOSTIC.md).

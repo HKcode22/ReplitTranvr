@@ -1110,3 +1110,46 @@ jobs:
           set +x
           node scripts/uv022-branch-existing-actors-readonly.mjs --read-only
           echo 'UV022_ACTOR_SESSION_CENSUS_OBSERVED_NOT_INDEPENDENT_PAID_GO'
+      - name: Optional independent exact-code restricted SQL function/table catalog audit, NO PAID
+        shell: bash
+        # Not a global prerequisite for SOURCE/PREPARE/PRE or the existing
+        # actor-session census; each scope is reported independently.
+        # The original signed role plan is required IF present, never
+        # inferred from an endpoint URL or created in this job.
+        env:
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+          P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}
+          P7_BUNDLE_READER_DATABASE_URL: ${{ secrets.P7_BUNDLE_READER_DATABASE_URL }}
+          P7_BUNDLE_WRITER_DATABASE_URL: ${{ secrets.P7_BUNDLE_WRITER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_JOB" = protected-branch-existing-actors-readonly
+          test "$GITHUB_REF" = refs/heads/phase6b/uv022-clean-restart
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$UV022_EXISTING_ACTORS_CONFIRM" = UV022_AUDIT_EXISTING_ACTORS_NO_PAID
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = 0:0
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          if [[ -z "${UV022_PROTECTED_ROLE_PLAN_BASE64:-}" || -z "${UV022_PROTECTED_ROLE_PLAN_SHA256:-}" ]]; then
+            echo 'UV022_CATALOG_ACTOR_SCOPES UNCONFIGURED_REVIEWED_PLAN_NOT_PAID_GO'
+          else
+            # One disarmed subprocess per exact existing actor scope.
+            # Redacted SQL catalog results report MATCH versus HOLD by lane;
+            # an optional POST reviewer cannot veto an eligible SOURCE/PRE.
+            for scope in lane:SOURCE lane:PREPARE lane:PRE lane:POST_ACQUIRE science:POST_REVIEW_ISSUE science:POST_REVIEW_PUBLISH science:POST_SETTLE; do
+              if timeout 35s node scripts/uv022-operator-audit.mjs --verify-configured-catalog-scope "$scope"; then
+                echo "UV022_CATALOG_SCOPE $scope READONLY_MATCH_NOT_PAID_GO"
+              else
+                echo "UV022_CATALOG_SCOPE $scope HOLD_NOT_PAID_GO"
+              fi
+            done
+          fi
+          echo 'UV022_CATALOG_INSPECTION_OPTIONAL_NOT_AN_APPROVAL_NOT_A_PRODUCTION_GRANT'
