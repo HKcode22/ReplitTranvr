@@ -1,9 +1,10 @@
 # UV022 — ALWAYS READ THIS FIRST — CURRENT ENGINEERING HANDOFF
 
 ## Latest S075 — actual protected branch admitted, six roles verified, first actor gates now observable
+Engineering commit [`0529ddce`](https://github.com/HKcode22/ReplitTranvr/commit/0529ddce8fcb428553376ef2cd9d427f0cfa8b8d); the subsequent explicit CI marker commit is the release candidate. Fetch its exact SHA/run before any protected repin.
 **Read [S075](2026-12-21_S075_PROTECTED_ADMISSION_REAL_READBACK_AND_NAMED_HOLDS.md) first.** Supersedes stale S073/S074 pre-runner failure statements below. Owner's exact branch policy already exists; real protected census #50970608430/job 157354863248 succeeded: six restricted sessions and all six endpoint pins matched, no missing/held roles, no writes/provider calls; ACL/function contract still not verified. Parent SHA `023c47ac9577a798a79ba76f5ee8ba28ca6aa480` exact 4/4 green #50961302430, 1109 pass/5 skip. Live no-provider ROOT #50973796530 acknowledged all 3 child intents, but SOURCE_BATCH #50973825985, PREPARE #50973825482 and PRE #50973825441 failed their shell preflight after runner started, before SQL/provider. Exact failed predicates not visible due to generic masked logs. S075 adds named fail-closed guards plus safe all-predicate comparison in existing actor census. New exact-head CI then one existing relay SHA repin + census; no full cutover or blind approval secret overwrite. Paid POST acquisition/settlement Stage A open; Stage C not a prelaunch blocker. **Do not request another role-plan secret or environment policy re-add merely to route the clock.**
 
-**Updated 2026-12-21 Pacific.** This file is the single continuation source for every new GPT session; newest immutable [S074 nonprivileged ROOT with protected child boundary](2026-12-21_S074_NONPRIVILEGED_BRANCH_DISPATCH_PROTECTED_CHILD_BOUNDARY.md).
+**Updated 2026-12-21 Pacific.** This file is the single continuation source for every new GPT session; newest immutable [S075 protected admission real readback and named holds](2026-12-21_S075_PROTECTED_ADMISSION_REAL_READBACK_AND_NAMED_HOLDS.md).
 
 ## Non-negotiable target and what is *actually* done
 - Only `HKcode22/ReplitTranvr` **`phase6b/uv022-clean-restart`** is the UV022 deployment source. Do not merge UV022 into `main` or modify `pilot`; existing original-main PRIMARY_RETENTION must remain independently working.
