@@ -14,7 +14,7 @@ test("S088 protected UV022 actor jobs bind separate exact-SHA code approvals and
  const bindings=[
   ["V39_P5_APPROVED_CODE_SHA","UV022_APPROVED_SOURCE_CODE_SHA",3],
   ["P5_CD_GH_PRE_APPROVED_CODE_SHA","UV022_APPROVED_PRE_CODE_SHA",3],
-  ["P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",10]
+  ["P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64",11]
  ];
  for(const [runtimeName,secretName,n] of bindings){
   const target=runtimeName+": ${{ secrets."+secretName+" }}";
@@ -32,6 +32,9 @@ test("S088 protected UV022 actor jobs bind separate exact-SHA code approvals and
  assert.match(workflow,/group: uv022-clean-branch-readonly-probe-/);
  assert.doesNotMatch(workflow,/^\s*schedule:|^\s*cron:/m);
  assert.match(workflow,/cancel-in-progress: false/);
+ assert.match(workflow,/UV022_ORIGINAL_SIGNED_STUDY_PINS_VERIFIED_NO_NEW_RELEASE_REAPPROVAL/);
+ assert.match(workflow,/UV022_ORIGINAL_SIGNED_STUDY_PINS_HOLD_NO_PAID/);
+ assert.doesNotMatch(workflow,/secrets\.UV022_SIGNED_SOURCE_TRUST_BASE64/);
 });
 test("S088 SOURCE and PRE retain original approved signer and rights pins, exact branch code approval, and reviewed role plans",{skip:!clean},()=>{
  const source=readFileSync("scripts/uv022-branch-source-runtime.mjs","utf8");
