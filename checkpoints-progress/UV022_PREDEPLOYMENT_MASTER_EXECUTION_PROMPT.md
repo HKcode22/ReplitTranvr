@@ -1,5 +1,18 @@
 # CURRENT S088 OWNER-ACCEPTED ORIGINAL SIGNED TRUST REUSE — 2026-12-22
 
+## S092 exact original Phase7 reader identity repair — December 22 2026
+
+The live owner-dispatched [S090 protected audit #51056442936](https://github.com/HKcode22/ReplitTranvr/actions/runs/51056442936) verified authentic **original signed-study trust** and both S090 exact executable code approvals, but the new SQL candidate stopped with `UV022_ROLE_CANDIDATE_FRAGMENT_LOGIN`; no artifact was uploaded. The S091 per-lane read-only candidate repair preserved valid SOURCE evidence independently of PRE failure.
+
+**New root-cause evidence from the ORIGINAL approved main repository:** `scripts/v39_phase7_preservation_logins_owner_v39.mjs` explicitly commissioned the FOUR original Phase7 preservation actors with **direct restricted logins**, including `phase7_pre_reader_prod20261120` using the existing secret `P6_PHASE7_PRE_READBACK_DATABASE_URL` and exactly **SELECT on `phase7_private.pre_fragment_v39`**. The original owner script enforced `NOINHERIT`, no role-memberships, no unexpected tables or broad grants, and intentionally executed `ALTER ROLE <existing role> LOGIN PASSWORD <owner credential>` instead of inventing a separate `phase7_*` proxy account. The earlier UV022 `productionActors.FRAGMENT_READER` adapter had mistakenly assumed a **different** login from this known direct role, and its candidate expected three unrelated `clean` tables not granted to the original fragment reader. This is a genuine prelaunch UV022 adapter/allowlist compatibility defect, **not evidence that the owner needs to create another SQL role or widen original access**.
+
+**S092 targeted engineering fix:** `server/collection/roles.mjs` now pins `FRAGMENT_READER` to exact original direct restricted login/group `phase7_pre_reader_prod20261120`; all existing login, exact endpoint, TLS, PG16, no-member/direct-role, no superuser, no RLS bypass, and per-checkout checks remain in force. The candidate `FRAGMENT_READER` allowlist is only the genuine `phase7_private.pre_fragment_v39` table, requiring SELECT and explicitly refusing INSERT/UPDATE/DELETE/TRUNCATE or missing table. S092 tests prove the original exact login and negative privileges. **No database ROLE/GRANT/secret changes, no new infrastructure or paid requests**. Do not relax other read/write roles, signer pins, cutoff, budget or STOP.
+
+The next exact-HEAD 4-job CI and fresh S092 protected **nonpaid** run must establish whether the real installed role and its actual SQL privileges now pass; until then the role-plan secrets remain UNCONFIGURED, paid SOURCE/T−6 not admitted, external relay old SHA, no genuine SOURCE GET or Packet B. Do not call S092 CI or admission green until actual proof. Previous S090 approval pins will be outdated by this targeted fix; owner may update **only two branch-exclusive UV022 code-SHA secrets** after exact new CI and dispatch one protected no-paid audit. Inspect uploaded SQL candidate + review evidence before installing any plan.
+
+---
+
+
 ## S091 MOST RECENT OPERATOR INSTRUCTION — actual protected SQL fault isolated, not global Stage A
 
 Owner S090 [protected run #51056442936](https://github.com/HKcode22/ReplitTranvr/actions/runs/51056442936) on `66f7e3d097f025398aff0e4436011624cf9ee510` SUCCESS; actual ORIGINAL signed-study trust was verified inside protected job with authentic 11-field Ed25519/public key and freeze/rights pins, current SOURCE/PRE SHA MATCH. No NEW release-specific scientific reviewer credential or trust secret is required following owner override; original cryptographic signature checks remain mandatory.
