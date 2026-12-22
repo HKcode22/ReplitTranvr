@@ -98,7 +98,7 @@ export function projectAlias({spec,rows,tableRows}){
  const omitted=spec.functions.filter(x=>!fn.some(f=>f.signature.startsWith(x+"("))).concat(spec.tables.filter(x=>!tabs.some(t=>t.relation===x)));
  // For original signed DAY_READER, all three frozen private tables MUST be
  // SELECTable with zero DML; no optional peer can substitute for a missing table.
- const signedReader=spec.actor!=="PRIVATE_READER"||
+ const signedReader=!["PRIVATE_READER","FRAGMENT_READER"].includes(spec.actor)||
   tabs.length===spec.tables.length&&tabs.every(t=>t.select&&!t.insert&&!t.update&&!t.delete&&!t.truncate);
  return freeze({functions:fn,tables:tabs,positiveFunctions,positiveTables,
   missingAllowlisted:omitted,reviewCandidateUsable:fn.length+tabs.length>0&&positiveFunctions+positiveTables>0&&signedReader});
