@@ -346,7 +346,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I161 | IN_PROGRESS | Mahid PR [#1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) exact advisor-only source bundle from peer head e63e7344 merged to pilot: original pilot engine file exactly equalled peer base, no owner change overwritten. Corrected DOT itinerary refund, acceptance, credit expiry, airline waiver/debit memo tasks, sourced tiers/airport zones; source generated on peer external workspace. Our exact-head CI PENDING; peer's asserted external 240 engine tests NOT independently reproduced. This is advisory policy only, not live right to book, confirm waiver, refund or United agent service. | I157 F008 T155 |
 
-| I162 | IN_PROGRESS | Raya PR #1101 advisor itinerary MIME/HTML/forwarded-mail and Travelport ViewTrip/Smartpoint-only source-code parser plus eleven original **fictional** .eml examples integrated on pilot, with no IMAP access, customer emails, HMAC trip storage, network calls or runtime activation. Remaining peer intake, read-only IMAP and synthetic/offline tests under separate security review; never treat an unpinned raw Authentication-Results header or authentication opt-out as customer permission. | F008 C009 T156 |
+| I162 | IN_PROGRESS | Raya PR [#1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) original fictional MIME/ViewTrip/Smartpoint parsing, fake IMAP and HMAC-only schedule storage integrated in pilot with **real network access disabled by default**, exact `MAILBOX_AUTHSERV_ID`, verified sender/From alignment and pre-body fetch authentication. Existing private `pilot-private/` ignored, no real emails/PNR, no model/alerts activation. Exact-head CI pending; actual partner consent/receiver trust and original Travelport formats not verified. | F008 C009 T156 |
 
 ## Tier T
 
@@ -609,7 +609,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T155 | IN_PROGRESS | Git merge of exact peer rules-engine original blob `eb45309330348d7b5d5b1d885648513e9b02041a` and human-readable peer review, current booking routes/UI and original tests preserved. Pending exact pilot offline and rules regression. No private customer mail, paid provider, live agency action or policy certification. | I161 F008 |
 
-| T156 | IN_PROGRESS | Raya synthetic offline MIME and itinerary parsers/fixture files available as pure functions; eventual real mailbox must require verified receiving authentication, approved customer access and strictly disabled-by-default network paths. PR #1101 full-source integration and exact-head tests pending. | I162 F008 |
+| T156 | IN_PROGRESS | Raya original new-source adapter now merged with strict network disable unless `PILOT_REAL_MAILBOX_AUTHORIZED=yes`, mandatory verified sender and pinned receiver authserv-id; first raw Authentication-Results must have exact authserv-id (no prefix spoof), From must match signed/allowed domain, headers screened before fetching full body. Synthetic original 13 tests plus new hostile sender/no-network test, true pilot CI pending; never infer consent from env flag itself. | I162 F008 |
 
 ## Tier C
 

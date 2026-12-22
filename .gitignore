@@ -12,3 +12,6 @@ __pycache__/
 pilot-private/
 *.eml
 !examples/itinerary-synthetic.eml
+
+# Explicit fictional mailbox fixtures only; all other .eml stay private
+!examples/mailbox/*.synthetic.eml

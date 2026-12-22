@@ -45,3 +45,8 @@ The previously pending [34-month 68-minute actual two-target study #50782161757]
 ### Mahid's latest rules work integrated
 
 [Rules source PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100): exact generated advisor-only rules engine and [sourced review](REBOOKING_RULES_REVIEW_2026-12-21.md) integrated, current booking routes/tests unchanged; actual merged-head CI pending. No airline, refund or waiver executed; Raya [mailbox PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) under separate real-mail authentication security review; no mailbox accessed.
+
+
+### Raya mail adapter integrated but real source DISABLED
+
+[Original PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) MIME/ViewTrip source and fake-IMAP HMAC private schedule code integrated with strict real access refusal, pinned receiver and pre-body sender auth. [Private-source code guide](BOOKING_MAILBOX.md). No real traveler data or partner authorization and no live mailbox activation.
