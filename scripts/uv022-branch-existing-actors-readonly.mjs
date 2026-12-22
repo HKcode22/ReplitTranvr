@@ -6,6 +6,7 @@ import {createHash} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
 import {createRestrictedRolePool,productionActors} from "../server/collection/roles.mjs";
+import {enrollmentFunctionPins} from "../server/collection/production.mjs";
 
 const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
 const WF="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
@@ -48,6 +49,59 @@ function endpointScope(raw,reviewed){
  return {pin,reviewed:sha64(reviewed)&&reviewed===pin,
   contradicts:sha64(reviewed)&&reviewed!==pin};
 }
+
+// The original PREPARE implementation already checks four historical,
+// immutable installed function-body pins before the first ENSURE call.
+// Observe THAT code-owned contract during the preexisting protected,
+// no-paid actor census, independently of newly introduced role-plan keys.
+// This is read-only corroboration, NOT an independent new SQL approval,
+// a surrogate source plan, or actor admission for paid SOURCE/PRE.
+export async function observeExistingPrepareCodePinnedCatalog(client){
+ need(typeof client?.query==="function","PREPARE_CATALOG_CLIENT");
+ const signatures=Object.entries(enrollmentFunctionPins);
+ need(signatures.length===4&&signatures.every(([sig,pin])=>
+  typeof sig==="string"&&sha64(pin)),"PREPARE_CATALOG_CODE_SCOPE");
+ let opened=false;
+ try{
+  await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY");
+  opened=true;
+  const functions=await client.query(
+   "SELECT x.sig,encode(sha256(convert_to(p.prosrc,'UTF8')),'hex') AS body_sha256,p.prosecdef,p.proconfig,pg_get_userbyid(p.proowner) AS owner,has_function_privilege(current_user,p.oid,'EXECUTE') AS allowed,has_function_privilege($2,p.oid,'EXECUTE') AS source_allowed,EXISTS(SELECT 1 FROM aclexplode(coalesce(p.proacl,acldefault('f',p.proowner))) a WHERE a.grantee=0 AND a.privilege_type='EXECUTE') AS public_allowed FROM unnest($1::text[]) AS x(sig) JOIN pg_proc p ON p.oid=to_regprocedure(x.sig)",
+   [signatures.map(x=>x[0]),productionActors.SOURCE.group]
+  );
+  const grants=await client.query(
+   "SELECT has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','INSERT') AS task_insert,has_table_privilege(current_user,'clean.phase5_cd_pre_task_v39','UPDATE') AS task_update,has_any_column_privilege(current_user,'clean.fids_query_response','SELECT') AS raw_read,has_any_column_privilege(current_user,'clean.flight_population','SELECT') AS member_read"
+  );
+  const rows=functions?.rows,one=grants?.rows?.[0];
+  const validShape=Array.isArray(rows)&&functions.rowCount===4&&rows.length===4&&
+   grants?.rowCount===1&&grants.rows.length===1&&one&&
+   ["task_insert","task_update","raw_read","member_read"].every(k=>typeof one[k]==="boolean");
+  const functionMatches=validShape?signatures.filter(([sig,pin])=>{
+   const matches=rows.filter(r=>r.sig===sig);
+   if(matches.length!==1)return false;
+   const r=matches[0];
+   return r.body_sha256===pin&&r.prosecdef===true&&
+    r.owner==="phase5_cd_source_registration_owner_v39"&&
+    r.allowed===true&&r.source_allowed===false&&r.public_allowed===false&&
+    Array.isArray(r.proconfig)&&r.proconfig.length===1&&
+    r.proconfig[0].replace(/ /g,"")==="search_path=pg_catalog,pg_temp";
+  }).length:0;
+  const excessDirectPrivileges=validShape?
+   ["task_insert","task_update","raw_read","member_read"].filter(k=>one[k]!==false).length:4;
+  const match=validShape&&functionMatches===4&&excessDirectPrivileges===0;
+  return Object.freeze({
+   status:match?"EXISTING_PREPARE_CODE_PINNED_SQL_MATCH_NOT_APPROVAL":
+    "EXISTING_PREPARE_CODE_PINNED_SQL_HOLD",
+   codePinnedFunctionsExpected:4,codePinnedFunctionsMatched:functionMatches,
+   excessDirectPrivileges,
+   functionAndTableAclIndependentlyReviewed:false,
+   rolePlanCreated:false,paidGo:false,providerCalls:0,databaseWrites:0
+  });
+ }finally{
+  if(opened)await client.query("ROLLBACK");
+ }
+}
+
 export async function observeExistingActorSessions(e,code,{createPool=createRestrictedRolePool}={}){
  need(protectedExistingActorHost(e,code)&&typeof createPool==="function","HOST_NO_GO");
  const pinned=existingActorSlots.map(x=>e[x.env]);
@@ -78,10 +132,23 @@ export async function observeExistingActorSessions(e,code,{createPool=createRest
    need(query?.rowCount===1&&query.rows?.length===1&&
     query.rows[0].actor===productionActors[slot.actor].group&&
     query.rows[0].login===login,"SESSION_READBACK");
+   // PREPARE alone has four historical code-pinned SQL body checks already
+   // enforced by its production ENSURE path. Observe them read-only under
+   // its actual restricted actor; no new role plan or cross-lane veto.
+   let prepareCatalog=null;
+   if(slot.actor==="PREPARE"){
+    try{prepareCatalog=await observeExistingPrepareCodePinnedCatalog(c)}
+    catch{prepareCatalog=Object.freeze({
+      status:"EXISTING_PREPARE_CODE_PINNED_SQL_UNAVAILABLE_HOLD",
+      functionAndTableAclIndependentlyReviewed:false,
+      rolePlanCreated:false,paidGo:false,providerCalls:0,databaseWrites:0
+    })}
+   }
    stage="EXISTING_RESTRICTED_ACTOR_SESSION_VERIFIED";
    observations.push(Object.freeze({actor:slot.name,status:stage,
     existingEndpointPinMatched:ep.reviewed,
-    independentFunctionAndTableContractNotVerified:true}));
+    independentFunctionAndTableContractNotVerified:true,
+    ...(prepareCatalog?{prepareCodePinnedSqlCatalog:prepareCatalog}:{})}));
   }catch{
    observations.push(Object.freeze({actor:slot.name,status:stage}));
   }finally{

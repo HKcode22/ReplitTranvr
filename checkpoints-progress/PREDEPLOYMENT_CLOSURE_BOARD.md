@@ -1,5 +1,12 @@
 # UV022 PREDEPLOYMENT CLOSURE BOARD — living progress and release contract
 
+## S084 — real absent plan and PREPARE SQL role audit separated (December 21 Pacific)
+
+Owner Replit Shell confirms all four local `UV022_REVIEWED_ROLE_PLAN_PATH`, SHA pin, and `UV022_PROTECTED_ROLE_PLAN_*` settings **ABSENT**, no pre-existing file verified. Prior GitHub metadata confirms the two existing code-pins are **repository-scoped**, and UV022 reviewed-plan secrets are absent at repository and protected-environment scopes. Never invent a plan or directly overwrite shared main-facing approvals.
+
+New scoped Stage A audit: the already registered protected **no-paid** 6-actor census can now check the original PREPARE role's four code-pinned SQL function bodies, owner/definer/EXECUTE separation and forbidden direct DML/raw read grants using its existing restricted credential, read-only transaction, safe rollback, sanitized match/hold. Unlike SOURCE/T−6, native PREPARE has these historic SQL pins and **does not require the new role-plan secrets**. A future observed SQL match is *not* independently approved paid admission. SOURCE/T−6 still require genuine reviewed contracts; exact SHA secret pins and the separately SHA-bound signed source trust remain holds. No extra scheduler/secrets/roles or global optional peer gate. See [S084 immutable checkpoint](2026-12-21_S084_PREPARE_EXISTING_CODE_PINNED_SQL_CATALOG_READONLY.md). New code must pass exact-head four-job CI, and no actual protected SQL result is preclaimed. Original 62-F status and historical accepted fixes unchanged.
+
+
 ## S083 latest live protected admission and exact CI evidence (December 21 Pacific)
 
 **Verified exact HEAD `93bd34e9d2cbb9802cda969d7745eaed357acac4`:** [offline CI #50993275728](https://github.com/HKcode22/ReplitTranvr/actions/runs/50993275728) completed **4/4 SUCCESS**: regression job `157428638505` (1,137 passed, 5 skipped, 0 failed); PG16 disposable `157428638451`; authentic SQL `157428638174`; complete-main offline `157428638675`. No regression failure on this head. Earlier red SOURCE/PREPARE/PRE runs were *protected actor admission refusals*, not failures of these four engineering jobs.

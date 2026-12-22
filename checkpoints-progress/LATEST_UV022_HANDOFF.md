@@ -1,5 +1,12 @@
 # UV022 — ALWAYS READ THIS FIRST — CURRENT ENGINEERING HANDOFF
 
+## S084 — existing Replit/local role plan absent; new PREPARE-only read-only SQL corroboration
+
+The owner verified `UV022_REVIEWED_ROLE_PLAN_PATH`, `UV022_REVIEWED_ROLE_PLAN_SHA256`, `UV022_PROTECTED_ROLE_PLAN_BASE64` and `UV022_PROTECTED_ROLE_PLAN_SHA256` are **all ABSENT locally**, with no reviewed-plan file verified. Previously both protected GitHub scopes were likewise absent for the UV022 role plan; the two code approval SHA secrets are shared **repository** secrets. Do not ask for another speculative plan path, blindly repin shared approvals or invent reviewed role authority. Historical six restricted actor sessions are still proven, and signed SOURCE trust also binds `reviewedCodeSha` to the exact current SHA.
+
+S084 builds on the existing no-paid six-role census by **only** inspecting the original PREPARE role's four immutable already-installed function hashes, scoped EXECUTE/public/SOURCE isolation and four forbidden direct table grants in a bounded READ ONLY transaction. It uses no role plan, new credentials, new workflow/clock or database mutation; PREPARE SQL observation remains separate from SOURCE/T−6 plan and STOP/rights/approved SHA checks. It is not an independent approval. See [S084 dated checkpoint](2026-12-21_S084_PREPARE_EXISTING_CODE_PINNED_SQL_CATALOG_READONLY.md). **New HEAD exact 4-job CI must be verified**, then one existing safe protected audit can test actual SQL if eligible. No claim of actual new PREPARE SQL result until that run.
+
+
 ## S083 — current protected audit and exact-head offline CI (December 21 Pacific)
 
 **Verified exact HEAD `93bd34e9d2cbb9802cda969d7745eaed357acac4`:** [offline CI #50993275728](https://github.com/HKcode22/ReplitTranvr/actions/runs/50993275728) completed **4/4 SUCCESS**: regression job `157428638505` (1,137 passed, 5 skipped, 0 failed); PG16 disposable `157428638451`; authentic SQL `157428638174`; complete-main offline `157428638675`. No regression failure on this head. Earlier red SOURCE/PREPARE/PRE runs were *protected actor admission refusals*, not failures of these four engineering jobs.

@@ -1,1 +1,1 @@
-2026-12-21 S083 exact protected role/codapin B evidence; no reopened Stage A engineering, full four-job offline verification
+2026-12-21 S084 existing PREPARE code-pinned restricted SQL role read-only evidence; four-job CI on exact clean HEAD
