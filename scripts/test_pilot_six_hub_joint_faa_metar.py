@@ -2,7 +2,7 @@ import unittest
 import numpy as np
 import pandas as pd
 from pilot_six_hub_joint_faa_metar import (
- qualify,check_arrays,frame,mask_source_family,HEADS,GROUPS,FAA,WX)
+ qualify,check_arrays,frame,mask_source_family,training_source_dropout,source_dropout_label,DROPOUT_SCENARIOS,HEADS,GROUPS,FAA,WX)
 from compare_family_catboost import FIELDS
 class JointSources(unittest.TestCase):
  def setup_data(self):
@@ -61,4 +61,38 @@ class JointSources(unittest.TestCase):
    self.assertFalse(x[list(FAA)+list(WX)].isna().any().any())
   with self.assertRaisesRegex(ValueError,'Unknown outage'):
    mask_source_family(x,'ADB')
+ def test_source_availability_dropout_is_outcome_blind_and_train_only(self):
+  x=frame(pd.DataFrame([{k:'AA' for k in FIELDS} for _ in range(250)]),
+   np.ones((250,12),dtype=np.float32),
+   np.ones((250,18),dtype=np.float32)*2,'JOINT')
+  identities=np.array(['FLIGHT_ID_'+str(i) for i in range(250)])
+  trainmask=np.array([i%5!=0 for i in range(250)],dtype=bool)
+  a,counts=training_source_dropout(x,trainmask,identities,120)
+  self.assertEqual(sum(counts.values()),200)
+  self.assertEqual(set(counts),set(DROPOUT_SCENARIOS))
+  self.assertTrue(all(z>0 for z in counts.values()))
+  pd.testing.assert_frame_equal(x,x.copy())
+  pd.testing.assert_frame_equal(a.loc[~trainmask],x.loc[~trainmask])
+  pd.testing.assert_frame_equal(a[list(FIELDS)],x[list(FIELDS)])
+  for i in np.flatnonzero(trainmask):
+   role=source_dropout_label(identities[i],120)
+   if role in ('FAA','BOTH'):self.assertTrue(a.loc[i,list(FAA)].isna().all())
+   else:self.assertTrue(a.loc[i,list(FAA)].notna().all())
+   if role in ('METAR','BOTH'):self.assertTrue(a.loc[i,list(WX)].isna().all())
+   else:self.assertTrue(a.loc[i,list(WX)].notna().all())
+ def test_dropout_state_depends_only_on_identity_horizon_not_target_or_row_order(self):
+  ids=['flight'+str(i) for i in range(100)]
+  self.assertEqual([source_dropout_label(i,120) for i in ids],
+   [source_dropout_label(i,120) for i in list(reversed(ids))][::-1])
+  self.assertNotEqual([source_dropout_label(i,120) for i in ids],
+   [source_dropout_label(i,360) for i in ids])
+  for invalid in ('',None):
+   with self.assertRaisesRegex(ValueError,'Nonempty immutable'):
+    source_dropout_label(invalid,120)
+  with self.assertRaisesRegex(ValueError,'studied source horizons'):
+   source_dropout_label('flight',24)
+  x=frame(pd.DataFrame([{k:'AA' for k in FIELDS} for _ in range(4)]),
+   np.ones((4,12)),np.ones((4,18)),'JOINT')
+  with self.assertRaisesRegex(ValueError,'role masks'):
+   training_source_dropout(x,np.ones(3,dtype=bool),np.array(ids[:4]),120)
 if __name__=='__main__':unittest.main()

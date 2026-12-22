@@ -1,4 +1,4 @@
-name: Pilot — original six-hub FAA + IEM weather matched joint model comparison
+name: Pilot — original six-hub FAA + IEM weather matched joint and availability-robust CatBoost
 on:
   workflow_dispatch:
   push:
@@ -54,17 +54,17 @@ jobs:
         run: |
           python scripts/pilot_six_hub_methistory.py joint-six-hub-cohort \
             --source-dir joint-metar-original --audit-only
-      - name: Fit exact same-flight static, FAA, METAR, JOINT and separately score cancellation/material at T2/T6
+      - name: Fit same-flight four original source variants plus availability-robust joint at T2/T6
         run: |
           python scripts/pilot_six_hub_joint_faa_metar.py \
             joint-six-hub-cohort joint-faa-original joint-metar-original joint-model-results
-      - name: Independently check actual 14 model fits, paired false reviews and source boundaries
+      - name: Independently check actual 18 model fits including fixed source-outage training and unbiased role boundaries
         run: |
           python - <<'PY'
           import json
           r=json.load(open('joint-model-results/report.json'))
-          assert r['schema']=='travnr-pilot-original-six-hub-joint-faa-metar-v1'
-          assert r['modelFitCount']==14
+          assert r['schema']=='travnr-pilot-original-six-hub-joint-faa-metar-v2'
+          assert r['modelFitCount']==18
           assert set(r['modelComparisons'])=={'cancellation','material_60'}
           assert not r['customerReady'] and not r['customerModelReleased']
           assert not r['originalSourceReceiverReceiptVerified']
@@ -83,15 +83,28 @@ jobs:
              assert stress['comparisonRows']==grade['knownRows']['comparison']
              assert stress['advisorDailyCapacities']['same_population']
              assert stress['independentlyFittedFallback']==grade['variants'][fallback]['calibrated']
+            robust=grade['availabilityRobustJoint']
+            assert robust['inputFeatures']==39 and not robust['customerReady']
+            assert not robust['actualSourceReceiptsQualified']
+            assert robust['scenarioCalibrationsFittedOnlyOnHistoricalCalibration']
+            assert set(robust['scenarios'])=={'FULL','FAA','METAR','BOTH'}
+            assert sum(robust['trainingSourceOutageCounts'].values())==grade['knownRows']['train']
+            for scenario,fallback in [('FULL','JOINT'),('FAA','METAR'),('METAR','FAA'),('BOTH','STATIC')]:
+             z=robust['scenarios'][scenario]
+             assert z['fallbackVariant']==fallback
+             assert z['calibrationRows']==grade['knownRows']['calibration']
+             assert z['comparisonRows']==grade['knownRows']['comparison']
+             assert z['independentlyFittedFallback']==grade['variants'][fallback]['calibrated']
+             assert z['advisorDailyCapacities']['same_population']
             assert set(grade['byMonth'])=={'2026-04','2026-05','2026-06'}
             assert set(grade['byAirport'])=={'STL','ORD','ATL','DEN','DFW','LAX'}
-          print('PILOT_ORIGINAL_14_JOINT_SOURCE_FITS_AND_16_SAME_FLIGHT_GRADES_PASS')
+          print('PILOT_ORIGINAL_18_JOINT_AND_AVAILABILITY_ROBUST_FITS_PASS')
           PY
       - name: Upload original source audits and aggregate metrics only
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: travnr-pilot-six-hub-faa-metar-joint-14-original-fits
+          name: travnr-pilot-six-hub-faa-metar-joint-18-original-fits
           path: |
             joint-model-results/report.json
             joint-model-results/report.md

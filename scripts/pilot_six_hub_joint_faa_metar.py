@@ -76,6 +76,73 @@ def mask_source_family(x,group):
  out.loc[:,cols]=np.nan
  return out
 
+
+# Seed and source mask rates were fixed before inspecting this experimental candidate.
+# Scenario labels denote which family is unavailable. No target or comparison label
+# enters the deterministic training assignment.
+DROPOUT_SCENARIOS=('FULL','FAA','METAR','BOTH')
+DROPOUT_MIX=(.40,.20,.20,.20)
+DROPOUT_SEED='travnr-joint-availability-v1-predeclared-20261221'
+
+def source_dropout_label(identity,horizon):
+ need(horizon in (120,360),'Only studied source horizons can be dropped')
+ need(isinstance(identity,str) and bool(identity.strip()),'Nonempty immutable flight identity needed')
+ digest=hashlib.sha256((DROPOUT_SEED+'|'+str(horizon)+'|'+identity).encode()).digest()
+ u=int.from_bytes(digest[:8],'big')/2**64
+ return 'FULL' if u<.40 else 'FAA' if u<.60 else 'METAR' if u<.80 else 'BOTH'
+
+def training_source_dropout(x,train_mask,identities,horizon):
+ need(list(x.columns)==list(FIELDS)+list(FAA)+list(WX),
+  'Exact 39-column source input required')
+ train_mask=np.asarray(train_mask)
+ identities=np.asarray(identities)
+ need(train_mask.shape==(len(x),) and train_mask.dtype==np.bool_
+  and identities.shape==(len(x),),'Same-flight and role masks required')
+ out=x.copy(deep=True)
+ roles=np.flatnonzero(train_mask)
+ labels=np.array([source_dropout_label(str(identities[i]),horizon) for i in roles])
+ counts={scenario:int((labels==scenario).sum()) for scenario in DROPOUT_SCENARIOS}
+ need(sum(counts.values())==len(roles),'Training source dropout lost rows')
+ for scenario in ('FAA','METAR','BOTH'):
+  indices=roles[labels==scenario]
+  if len(indices):
+   columns=list(FAA if scenario=='FAA' else WX if scenario=='METAR' else (*FAA,*WX))
+   out.loc[indices,columns]=np.nan
+ return out,counts
+
+def availability_robust_fit(x,m,y,identities,horizon,days,order,measured,pred):
+ need(x.shape[1]==39,'Only prequalified 39-column joint candidate')
+ train,counts=training_source_dropout(x,m['train'],identities,horizon)
+ model=CatBoostClassifier(iterations=200,depth=5,learning_rate=.045,
+  l2_leaf_reg=8,thread_count=2,random_seed=20261221,
+  verbose=False,allow_writing_files=False)
+ begin=time.perf_counter()
+ model.fit(train.loc[m['train']],y['train'],cat_features=list(FIELDS))
+ elapsed=time.perf_counter()-begin
+ results={}
+ for scenario,fallback in (('FULL','JOINT'),('FAA','METAR'),('METAR','FAA'),('BOTH','STATIC')):
+  cal=x.loc[m['calibration']]
+  comp=x.loc[m['comparison']]
+  if scenario!='FULL':
+   cal=mask_source_family(cal,scenario)
+   comp=mask_source_family(comp,scenario)
+  pcal=model.predict_proba(cal)[:,1]
+  raw=model.predict_proba(comp)[:,1]
+  p,shift=calibrate(pcal,y['calibration'],raw)
+  results[scenario]=dict(
+   fallbackVariant=fallback,calibrationRows=len(pcal),comparisonRows=len(p),
+   calibrationOnlyShift=shift,calibrated=metrics(y['comparison'],p),
+   independentlyFittedFallback=measured[fallback]['calibrated'],
+   pairedRobustMinusFallbackBrier=paired_day_ci(days,y['comparison'],pred[fallback],p),
+   advisorDailyCapacities=evaluate_review_budget(days[order],y['comparison'][order],
+    {'DROPOUT_ROBUST':p[order],'FITTED_FALLBACK':pred[fallback][order]}))
+ return dict(candidate='AVAILABILITY_ROBUST_JOINT_RESEARCH_ONLY',
+  fixedOutageMix=dict(zip(DROPOUT_SCENARIOS,DROPOUT_MIX)),
+  deterministicAssignmentSeedSha256=hashlib.sha256(DROPOUT_SEED.encode()).hexdigest(),
+  trainingSourceOutageCounts=counts,actualCpuFitSeconds=round(elapsed,4),
+  inputFeatures=39,scenarioCalibrationsFittedOnlyOnHistoricalCalibration=True,
+  actualSourceReceiptsQualified=False,customerReady=False,scenarios=results)
+
 def fit(x,m,y,*,outages=False):
  z=CatBoostClassifier(iterations=200,depth=5,learning_rate=.045,
   l2_leaf_reg=8,thread_count=2,random_seed=20261221,
@@ -115,7 +182,7 @@ def run(a):
   f={h:ff[h] for h in ff.files};w={h:ww[h] for h in ww.files}
  check_arrays(f,w,len(d))
  base=d[list(FIELDS)]
- r=dict(schema='travnr-pilot-original-six-hub-joint-faa-metar-v1',
+ r=dict(schema='travnr-pilot-original-six-hub-joint-faa-metar-v2',
   status='ARCHIVED_ORIGINAL_SOURCES_ONLY_NOT_LIVE',
   sourceOriginalFlightCohortSha256=source,
   originalFaaSha256=fa['sourceOriginalFaaParquetSha256'],
@@ -182,6 +249,18 @@ def run(a):
      'maskedBrier':v['maskedJoint']['brier'],
      'fallbackBrier':v['independentlyFittedFallback']['brier']}
      for k,v in q['sourceOutageStress'].items()},'customerReady':False}),flush=True)
+   q['availabilityRobustJoint']=availability_robust_fit(
+    frame(base,f[h],w[h],'JOINT'),masks,y,d['identity'].astype(str).to_numpy(),int(h),
+    days,order,measured,pred)
+   r['modelFitCount']+=1
+   print('JOINT_AVAILABILITY_ROBUST_RESEARCH',json.dumps({
+    'target':name,'horizonMinutes':int(h),
+    'trainingOutages':q['availabilityRobustJoint']['trainingSourceOutageCounts'],
+    'scenarios':{key:{'robustAuc':v['calibrated']['rocAuc'],
+     'fallbackAuc':v['independentlyFittedFallback']['rocAuc'],
+     'robustBrier':v['calibrated']['brier'],
+     'fallbackBrier':v['independentlyFittedFallback']['brier']}
+     for key,v in q['availabilityRobustJoint']['scenarios'].items()},'customerReady':False}),flush=True)
    for month in ('2026-04','2026-05','2026-06'):
     select=np.array([date.startswith(month) for date in days])
     if select.sum()>100 and len(np.unique(y['comparison'][select]))==2:
@@ -197,7 +276,7 @@ def run(a):
      for group,z in measured.items()},
     'brier':{group:round(z['calibrated']['brier'],6)
      for group,z in measured.items()},'customerReady':False}),flush=True)
- need(r['modelFitCount']==14,'Actual 2 static plus 12 source fits required')
+ need(r['modelFitCount']==18,'Actual 14 original plus four new availability-robust fits required')
  a.out.mkdir()
  (a.out/'report.json').write_text(json.dumps(r,indent=2,sort_keys=True,allow_nan=False)+'\n')
  lines=['# Original FAA + IEM weather vs static on exactly same six-hub BTS flights','',
@@ -213,7 +292,7 @@ def run(a):
     ' | '.join(f"{v[g]['calibrated']['brier']:.6f}" for g in GROUPS)+' |')
  lines+=['','Original Apr–Jun 2026 evaluation period was previously exposed. Original per-airport and monthly grades, source null counts, feature importance, actual fit seconds, 5/10/20% advisor false reviews and paired date uncertainty in report.json. No original flight rows or fitted weights uploaded.']
  (a.out/'report.md').write_text('\n'.join(lines)+'\n')
- print('PILOT_REAL_ORIGINAL_FAA_IEM_JOINT_14_MODEL_FITS',json.dumps({
+ print('PILOT_REAL_ORIGINAL_FAA_IEM_JOINT_18_MODEL_FITS',json.dumps({
   'fits':r['modelFitCount'],'customerReady':False}),flush=True)
 if __name__=='__main__':
  cli=argparse.ArgumentParser()
