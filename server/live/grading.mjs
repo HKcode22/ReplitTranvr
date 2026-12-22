@@ -79,3 +79,49 @@ export function gradeRows(rows) {
     duplicateRecords,invalidIdentityRows,byHorizon:by,customerReady:false,
     physicalGateOutLabelsVerified:false,updatedAt:rows.reduce((m,x)=>Math.max(m,x.gradedAt??0),0)};
 }
+
+
+// Denominator accounting for every frozen score, including never-graded flights.
+// The denominator is ONLY frozen flight/horizon pairs; it cannot infer the
+// missing entire airport-window or customer-selection population.
+export function frozenOutcomeCoverage(scoreRows, statusByHash) {
+  if(!Array.isArray(scoreRows) || !statusByHash || typeof statusByHash!=='object' ||
+    Array.isArray(statusByHash))throw Error('PILOT_FROZEN_COVERAGE_REFUSED: score/status inputs');
+  const groups=new Map();let invalidRows=0,duplicateFrozenRows=0;
+  for(const r of scoreRows){
+    if(typeof r?.flightKey!=='string'||!r.flightKey||![2,6,24].includes(r.horizon)||
+       typeof r.hash!=='string'||!r.hash){
+      invalidRows++;continue;
+    }
+    const status=statusByHash[r.hash];
+    if(status!==undefined&&status!=='graded'&&status!=='no-outcome')
+      throw Error('PILOT_FROZEN_COVERAGE_REFUSED: unexpected grade status');
+    const key=JSON.stringify([r.flightKey,r.horizon]);
+    if(!groups.has(key))groups.set(key,{horizon:r.horizon,statuses:[]});
+    else duplicateFrozenRows++;
+    groups.get(key).statuses.push(status??'pending');
+  }
+  const by={};
+  for(const h of [24,6,2]){
+    const rows=[...groups.values()].filter(x=>x.horizon===h);
+    const summary={frozenFlightHorizons:rows.length,gradedFlightHorizons:0,
+      noOutcomeAfterGrace:0,pendingOutcome:0,conflictingDuplicateStatus:0};
+    for(const r of rows){
+      const v=[...new Set(r.statuses)];
+      if(v.length>1)summary.conflictingDuplicateStatus++;
+      else if(v[0]==='graded')summary.gradedFlightHorizons++;
+      else if(v[0]==='no-outcome')summary.noOutcomeAfterGrace++;
+      else summary.pendingOutcome++;
+    }
+    summary.observedOutcomeShareOfFrozen=summary.frozenFlightHorizons?
+      summary.gradedFlightHorizons/summary.frozenFlightHorizons:null;
+    summary.totalEligibleFlightsOrWindows=null;
+    by[h]=summary;
+  }
+  return {schema:'travnr-pilot-shadow-frozen-outcome-coverage-v1',
+    rawFrozenScoreRecords:scoreRows.length,distinctFrozenFlightHorizons:groups.size,
+    duplicateFrozenRecords:duplicateFrozenRows,invalidFrozenSourceRows:invalidRows,
+    byHorizon:by,allEligibleFlightCoverage:null,
+    qualifiedGateOutTruth:false,customerReady:false,
+    note:'A scored-flight denominator does not include never-enrolled or never-frozen flights. Censoring and model-version/target missingness must be reported alongside any observed-only Brier or AUC.'};
+}

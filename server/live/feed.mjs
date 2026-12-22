@@ -12,7 +12,7 @@ import { fetchPoint } from './nws.mjs';
 import { buildInput, bookingDeparture } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
-import { gradeRows } from './grading.mjs';
+import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
 
 const HALVES = [['00:00', '11:59', 0], ['12:00', '23:59', 720]];
 const LOOKAHEAD_H = 26, KEEP_AFTER_H = 12;
@@ -306,12 +306,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const logLegs = await readLog([...new Set(dates)]);
     const byKey = new Map(logLegs.map(l => [l.key, l]));
     const newGrades = [];
+    let newlyCensored=0;
     for (const r of open) {
       const leg = byKey.get(r.flightKey);
       const o = leg ? outcomeOf(leg) : null;
       if (!o) {
         if (leg && !pending[r.flightKey]) pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
-        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; }
+        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; newlyCensored++; }
         continue;
       }
       graded[r.hash] = 'graded'; delete pending[r.flightKey];
@@ -320,9 +321,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (newGrades.length) {
       await appendJsonl(store, `grades/${new Date(T).toISOString().slice(0, 10)}.jsonl`, newGrades);
       report.graded += newGrades.length;
-      const all = [];
-      for (const f of (await store.list('grades/')).filter(x => x.endsWith('.jsonl'))) all.push(...(await readJsonl(store, f)));
-      await writeJson(store, 'grades/summary.json', gradeRows(all));
+    }
+    // Publish a denominator even if every frozen score has censored/no label.
+    // An observed-only Brier is not a scientific result without these missing cases.
+    if(newGrades.length || newlyCensored){
+      const all=[];
+      for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
+      await writeJson(store,'grades/summary.json',{
+        ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded)
+      });
     }
     await writeJson(store, 'grading/done.json', graded);
     await writeJson(store, 'grading/pending.json', pending);
