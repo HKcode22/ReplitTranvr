@@ -40,3 +40,8 @@ The previously pending [34-month 68-minute actual two-target study #50782161757]
 ### Latest real local saved-model demo receipt (December 21)
 
 [Exact-head registered model and TravelPlex fictional shadow CI #50803062027 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027) and original two-JSON downloadable proof artifact [17438563173](https://github.com/HKcode22/ReplitTranvr/actions/runs/50803062027/artifacts/17438563173). 2 fictional itineraries, 3 legs, 5 decision cases, 3 fictional rules options; never live forecast, real email, customer readiness or actual agency permission. This was performed on our pilot branch while separate original FAA and 21-month feature CI run.
+
+
+### Mahid's latest rules work integrated
+
+[Rules source PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100): exact generated advisor-only rules engine and [sourced review](REBOOKING_RULES_REVIEW_2026-12-21.md) integrated, current booking routes/tests unchanged; actual merged-head CI pending. No airline, refund or waiver executed; Raya [mailbox PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) under separate real-mail authentication security review; no mailbox accessed.

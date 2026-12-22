@@ -344,6 +344,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I160 | VERIFIED | Independent evidence and report validation based on actually downloaded GitHub original 34mo, 21mo, FAA and IEM aggregate artifacts; clear exact cohort, calendar splitting, outcome definitions, six-hub actual same-flight 8035-review burden and real 5,650 false FAA review flags, 28 new features NO lift, FAA and IEM ECE worsen, joint 14-fit run failed postfit, and source SHA/receipt guard boundaries. Published [complete source-backed owner scoreboard](../../docs/PILOT_OWNER_REPRODUCIBLE_MODEL_SCOREBOARD_2026_12_21.md). Report audit VERIFIED against original completed artifacts as dated; subsequent original FAA/Joint/hash source runs pending, no qualified production release. | I151 I152 I155 I156 I159 F010 |
 
+| I161 | IN_PROGRESS | Mahid PR [#1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) exact advisor-only source bundle from peer head e63e7344 merged to pilot: original pilot engine file exactly equalled peer base, no owner change overwritten. Corrected DOT itinerary refund, acceptance, credit expiry, airline waiver/debit memo tasks, sourced tiers/airport zones; source generated on peer external workspace. Our exact-head CI PENDING; peer's asserted external 240 engine tests NOT independently reproduced. This is advisory policy only, not live right to book, confirm waiver, refund or United agent service. | I157 F008 T155 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -602,6 +604,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T153 | IN_PROGRESS | Fixed actual post-FAA source CI failures #50946366586 and #50946366487 after authentic original 10 BTS months were acquired: original_faa_index() now returns source events/plans dicts AND integer conflict counters; build_source() accidentally accessed counters as dicts (`TypeError: 'int' object is not subscriptable`). Restricted both source signature/month aggregations to real `events` and `plans`, preserving full ambiguity count QA. Added regression for mixed metadata; true post-quarantine full-source fit CI PENDING. | I158 F010 |
 
 | T154 | IN_PROGRESS | Model source-free parity test demands 8192 SHA/model predictions/Brier/AP/AUC **exactly reproduce** original baseline SGD, three predefined widths on same static nine tokens, source manifest 34 SHA and no protected Jul-Oct outcome read, true original 20m scan/800k sample and measured fitting times. Original full source CI pending. | I159 F010 |
+
+| T155 | IN_PROGRESS | Git merge of exact peer rules-engine original blob `eb45309330348d7b5d5b1d885648513e9b02041a` and human-readable peer review, current booking routes/UI and original tests preserved. Pending exact pilot offline and rules regression. No private customer mail, paid provider, live agency action or policy certification. | I161 F008 |
 
 ## Tier C
 
