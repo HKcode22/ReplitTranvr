@@ -33,6 +33,17 @@ The source-only research census evaluated two **fictional schedules** over four 
 
 No later weather receipt can be used to justify an earlier flight-risk prediction. The actual NOAA original captured once has real local fetch and fsync clocks, but an manually entered schedule is **not independently airline-issued**, weather payload issue/rights are not independently authenticated, and real customer T−2/T−6 classification still requires matched lawful schedule identity/version, feature source and genuine later flight labels. This new metric **does not train models, improve accuracy, issue alerts, obtain rights, establish operating-tail assignment or approve customers**. It is designed to protect future real-time model validation from accidental information leakage.
 
+## Exact new-code original NOAA verification — completed and inspected
+
+The real original-source row-hash patch is **VERIFIED**, not merely authored: code SHA `390ee48ebb66d006b56dfc4ce5c541cc9df6c368`, [GitHub offline #51072572184](https://github.com/HKcode22/ReplitTranvr/actions/runs/51072572184) **SUCCESS**, job 157696668264, **501 Node tests passed / 0 failed**, preservation/checkpoint checks pass. [Real NOAA source #51072572151](https://github.com/HKcode22/ReplitTranvr/actions/runs/51072572151) **SUCCESS**, job 157696668955, **33 NOAA/TAF Node tests / 0 failed** plus Python source checks and real two-station original acquisition. Original research-only artifact **#17553975024** downloaded (archive SHA256 `b5ec833af5a151127efa8fac622524ca79c1502c4d5a4ea6f9fdf36e6f82dbe7`) and independently inspected.
+
+| Original newly captured product | Real fetched start UTC | Durable original UTC | Original bytes SHA-256 | Independently rechecked |
+|---|---|---|---|---|
+| TAF (KSTL, KBOS, 2 originals) | 2026-12-22 13:43:09.391Z | 13:43:09.582Z | `6b82fe29a14217ea644ad00cfdf48ed23cd77f58ede779d8e627df57fd5a3c3f` | Original body and **2/2** row digests match |
+| METAR (KSTL, KBOS, 2 originals) | 2026-12-22 13:43:09.495Z | 13:43:09.583Z | `2f720746ee74202181a2fb22c95c7792f5c0fd2023d1620bd7bd959674df18d3` | Original body and **2/2** row digests match |
+
+Genuine source-only CI reports **8/8** fictional four-horizon × two-station whole-TAF, decoded TAF segment and current METAR time candidates. These are **not actual flights**; verified real flight schedule/tail/rights, model-qualified observations, future outcome labels, traveler opt-in and product benefit all remain **zero or unavailable**. The important achieved outcome is that the independent JS review now refuses a forged per-row digest even if the full original HTTP body still hashes correctly, and no future original NOAA receipt can backdate a prior schedule entry.
+
 ## December 22: additionally verify each original NOAA row digest before time-window selection
 
 A second original-source data-quality gap was identified during review: the JavaScript source-audit path checked the SHA-256 of the entire NOAA original HTTP body but accepted the separate **declared per-row** `originalRowSha256` fingerprint without recomputing it. Because those declared row hashes influence the newest-row tie/conflict detection, a modified manifest could potentially change which forecast was selected despite unchanged original bytes.
