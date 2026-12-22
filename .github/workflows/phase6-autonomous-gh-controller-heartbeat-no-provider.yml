@@ -321,28 +321,28 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
-          test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_JOB" = 'protected-branch-current-pre-enrollment'
-          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$UV022_BRANCH_PREPARE_CONFIRM" = 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
-          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
-          test "$P5_CD_GH_PRE_STOP:$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PREPARE_ARMED" = '0:1:1'
-          test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = '1'
-          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1'
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REPOSITORY'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REF'; exit 2; }
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_EVENT_NAME'; exit 2; }
+          test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_RUN_ATTEMPT'; exit 2; }
+          test "$GITHUB_JOB" = 'protected-branch-current-pre-enrollment' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_JOB'; exit 2; }
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_CHECKOUT_SHA'; exit 2; }
+          test "$UV022_BRANCH_PREPARE_CONFIRM" = 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_UV022_BRANCH_PREPARE_CONFIRM'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_APPROVED_CODE_PIN'; exit 2; }
+          test "$P5_CD_GH_PRE_STOP:$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PREPARE_ARMED" = '0:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_PRE_ARM_STOP'; exit 2; }
+          test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED'; exit 2; }
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_FREEZE_RIGHTS'; exit 2; }
           # Existing reviewed PAID-armed or independently signed NONPAID
           # PRE enrollment modes are mutually exclusive. Do not invent a
           # new global GO, additional owner paperwork or paid grant.
           # Full signed-policy JS admission runs after npm ci, before SQL.
-          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
-          test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = '1'
-          test "$ADB_AUTO_COLLECT" = '0'
-          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN"
-          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
-          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016'
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED'; exit 2; }
+          test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P6_PRIVATE_LATER_ENROLL_ENABLED'; exit 2; }
+          test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ADB_AUTO_COLLECT'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
+          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
           echo 'UV022_BRANCH_PREPARE_HOST_PINNED_NO_PROVIDER_NO_NEW_CALENDAR'
       - name: Install exact original locked dependencies
         shell: bash
@@ -416,21 +416,21 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
-          test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_JOB" = 'protected-branch-source-batch-no-provider'
-          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
-          test "$UV022_SOURCE_BATCH_CONFIRM" = 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER'
-          test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA"
-          test "$V39_P5_SOURCE_OWNER_APPROVED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED:$V39_P5_SEVEN_REST_BUDGET_SIGNED" = '1:1:1'
-          test "$V39_PHASE5_FREEZE_SIGNED:$V39_P5_SOURCE_DB_ROLE_REVIEWED:$V39_PHASE6_PROCESS_ARMED" = '1:1:1'
-          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
-          test "$ADB_AUTO_COLLECT" = '0'
-          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN"
-          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REPOSITORY'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REF'; exit 2; }
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_EVENT_NAME'; exit 2; }
+          test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_RUN_ATTEMPT'; exit 2; }
+          test "$GITHUB_JOB" = 'protected-branch-source-batch-no-provider' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_JOB'; exit 2; }
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_CHECKOUT_SHA'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$UV022_SOURCE_BATCH_CONFIRM" = 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_UV022_SOURCE_BATCH_CONFIRM'; exit 2; }
+          test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_APPROVED_CODE_PIN'; exit 2; }
+          test "$V39_P5_SOURCE_OWNER_APPROVED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED:$V39_P5_SEVEN_REST_BUDGET_SIGNED" = '1:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_SOURCE_RIGHTS_BUDGET'; exit 2; }
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_P5_SOURCE_DB_ROLE_REVIEWED:$V39_PHASE6_PROCESS_ARMED" = '1:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_FREEZE_ROLE_PROCESS_ARM'; exit 2; }
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED'; exit 2; }
+          test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_ADB_AUTO_COLLECT'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
           echo 'UV022_SOURCE_BATCH_PARENT_NOT_PROVIDER_NOT_PAID_GO'
       - name: Lock dependency graph and verify governance + bounded dispatch tests
         shell: bash
@@ -689,23 +689,23 @@ jobs:
         run: |
           set -Eeuo pipefail
           set +x
-          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
-          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
-          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
-          test "$GITHUB_RUN_ATTEMPT" = '1'
-          test "$GITHUB_JOB" = 'protected-branch-current-later-pre'
-          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
-          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart'
-          test "$UV022_BRANCH_PRE_CONFIRM" = 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER'
-          test "$P5_CD_GH_PRE_MODE" = 'PHASE6_APPROVED'
-          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
-          test "$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PRE_STOP" = '1:0'
-          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1'
-          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1'
-          test "$ADB_AUTO_COLLECT" = '0'
-          test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN"
-          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
-          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016'
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REPOSITORY'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REF'; exit 2; }
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_EVENT_NAME'; exit 2; }
+          test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_RUN_ATTEMPT'; exit 2; }
+          test "$GITHUB_JOB" = 'protected-branch-current-later-pre' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_JOB'; exit 2; }
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_CHECKOUT_SHA'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$UV022_BRANCH_PRE_CONFIRM" = 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_UV022_BRANCH_PRE_CONFIRM'; exit 2; }
+          test "$P5_CD_GH_PRE_MODE" = 'PHASE6_APPROVED' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_P5_CD_GH_PRE_MODE'; exit 2; }
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_APPROVED_CODE_PIN'; exit 2; }
+          test "$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PRE_STOP" = '1:0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_PRE_ARM_STOP'; exit 2; }
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_FREEZE_RIGHTS'; exit 2; }
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED'; exit 2; }
+          test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ADB_AUTO_COLLECT'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
+          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
           echo 'UV022_SIGNED_PRE_BRANCH_NONPAID_HOST_NOT_SCIENTIFIC_PROOF'
       - name: Verify native PRE scope and dependencies
         shell: bash
@@ -774,6 +774,48 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund >/dev/null
           node scripts/uv022-verify-governance.mjs
           node --test tests/uv022-branch-existing-actors-readonly.test.mjs
+      - name: Observe existing protected admission predicates without provider or database credentials
+        # Read-only classification of existing approvals; no values, no new approval, no mutation.
+        shell: bash
+        env:
+          V39_P5_APPROVED_CODE_SHA: ${{ secrets.V39_P5_APPROVED_CODE_SHA }}
+          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.P5_CD_GH_PRE_APPROVED_CODE_SHA }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+          P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+          P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+          P5_CD_GH_PREPARE_ARMED: ${{ secrets.P5_CD_GH_PREPARE_ARMED }}
+          P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED: ${{ secrets.P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED }}
+          P6_PRIVATE_LATER_ENROLL_ENABLED: ${{ vars.P6_PRIVATE_LATER_ENROLL_ENABLED }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          # Output only fixed labels and MATCH/HOLD; never print values.
+          observe() { local label="$1"; shift; if "$@"; then printf 'UV022_ADMISSION_OBSERVATION %s MATCH\n' "$label"; else printf 'UV022_ADMISSION_OBSERVATION %s HOLD\n' "$label"; fi; }
+          observe SOURCE_CODE_PIN_CURRENT test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          observe SOURCE_CODE_PIN_PREVIOUS_OBSERVED test "$V39_P5_APPROVED_CODE_SHA" = "023c47ac9577a798a79ba76f5ee8ba28ca6aa480"
+          observe PRE_CODE_PIN_CURRENT test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          observe PRE_CODE_PIN_PREVIOUS_OBSERVED test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "023c47ac9577a798a79ba76f5ee8ba28ca6aa480"
+          observe SOURCE_OWNER test "$V39_P5_SOURCE_OWNER_APPROVED" = 1
+          observe RIGHTS test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1
+          observe BUDGET test "$V39_P5_SEVEN_REST_BUDGET_SIGNED" = 1
+          observe FREEZE test "$V39_PHASE5_FREEZE_SIGNED" = 1
+          observe SOURCE_ROLE_REVIEW test "$V39_P5_SOURCE_DB_ROLE_REVIEWED" = 1
+          observe PAID_PROCESS_ARM test "$V39_PHASE6_PROCESS_ARMED" = 1
+          observe PRIVATE_SOURCE_REVIEW test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1
+          observe PRE_MODE test "$P5_CD_GH_PRE_MODE" = PHASE6_APPROVED
+          observe PRE_ARM test "$P5_CD_GH_PRE_ARMED" = 1
+          observe PRE_STOP_CLEAR test "$P5_CD_GH_PRE_STOP" = 0
+          observe PREPARE_ARM test "$P5_CD_GH_PREPARE_ARMED" = 1
+          observe PREPARE_PRIVATE_APPROVAL test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = 1
+          observe PREPARE_ENROLL_ENABLED test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = 1
+          echo 'UV022_EXISTING_ADMISSION_OBSERVED_NOT_PAID_GO'
       - name: Actual existing PostgreSQL restricted actor session readback, NO WRITES
         shell: bash
         env:
