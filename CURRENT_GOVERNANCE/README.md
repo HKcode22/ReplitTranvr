@@ -26,6 +26,10 @@ Read [status](DOCUMENT_STATUS_MATRIX.md) and [precedence, including the scope-sp
 - [REFERENCE — actual scoped approvals, provider rights/budget, STOP, 16-field parity NO-GO and owner guides](REFERENCE/README.md). A dated prior approval is not proof of today's arm, remaining quota, or prospective new scope.
 - [HISTORY — Amendments A/B/C/D1/D2, old E drafts, old status snapshots and implementation log](HISTORY/README.md). Retained intact, **not competing active instructions**. B's precise correction of A's Gate 5 downgrade and the adopted C/D2 scope remain binding within their exact original scope; D1 is separate from physical outcomes.
 
+## Current predeployment closure and evidence
+
+The [live UV022 closure board](../checkpoints-progress/PREDEPLOYMENT_CLOSURE_BOARD.md) classifies every release workstream as completed Stage A engineering, genuine actor-specific Stage B admission, separately unfinished POST Stage A, or post-deployment Stage C measurement. Preserve historical [62-family freeze](../checkpoints-progress/2026-12-21_S070_ENGINEERING_SCOPE_FREEZE_AND_PIN_DRIFT.md). Do not reopen a closed repair for a future field receipt or for an owner code pin that is rightfully held. The progress archive was renamed from `checkpoints/` to `checkpoints-progress/`; historical source bytes are preserved.
+
 ## Finish engineering without demanding future observations
 
 The [December 19 owner interpretation in the precedence guide](CONFLICTS_AND_PRECEDENCE.md) applies the signed [Phase 6B rules](PHASE_6B.md) by separating software/CI readiness, real selected-actor startup admission, and SOURCE/PRE/POST/label/scientific observations that **cannot exist before a genuine operational run**. Read it before calling any item a launch blocker or asking the owner to run Replit Shell. Existing signed rights/STOP/budget, restricted roles, original cutoff and retention remain applicable at the true action boundary. Optional peers do not veto independently eligible current collection.

@@ -1,6 +1,8 @@
 # Current canonical tier registers
 
-**Current no-reopen engineering/Stage B/Stage C disposition:** [Engineering freeze and release acceptance crosswalk](../../checkpoints/2026-12-21_S070_ENGINEERING_SCOPE_FREEZE_AND_PIN_DRIFT.md). Its 62 F-family rows preserve all existing binary closure statuses, explicitly freeze earlier scoped ENG_CLOSED repairs, and separate future scientific evidence from engineering tasks. It is an interpretive checkpoint, not a replacement for the canonical closure matrix.
+**Current progress tracking:** [predeployment closure board](../../checkpoints-progress/PREDEPLOYMENT_CLOSURE_BOARD.md). Existing 62 F binary statuses and independently tested scoped engineering closures remain unchanged. A future prospective result must not be relabeled as a missing predeploy engineering task.
+
+**Current no-reopen engineering/Stage B/Stage C disposition:** [Engineering freeze and release acceptance crosswalk](../../checkpoints-progress/2026-12-21_S070_ENGINEERING_SCOPE_FREEZE_AND_PIN_DRIFT.md). Its 62 F-family rows preserve all existing binary closure statuses, explicitly freeze earlier scoped ENG_CLOSED repairs, and separate future scientific evidence from engineering tasks. It is an interpretive checkpoint, not a replacement for the canonical closure matrix.
 
 These are the branch's **actual latest retained tracking sources**, relocated from the earlier working directories, with link-only navigation repairs backed by byte-preserved originals. A tier guide is not a live closure count. Validate current F/W/H/I/T/C/S rows and evidence against current exact CI, production readback and [issue #413](https://github.com/HKcode22/ReplitTranvr/issues/413).
 
