@@ -179,3 +179,6 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Current evidence owner snapshot:** [team-by-team open PRs, exact completed CI and three genuine original-data/source-feature model jobs currently running](../docs/PILOT_TEAM_PROGRESS_README.md). Read [timestamped checkpoints latest first](../checkpoints/README.md); each commit binds source parent SHA, authoring UTC/Pacific and CI evidence, so finished research is never confused with running tests.
+
+
+**CI reliability:** [Read-only investigation of 713 original pilot GitHub Actions runs, 11 long 48–104min jobs and repaired failures](../docs/PILOT_CI_ALL_RUNS_AND_LONG_TRAINING_AUDIT_2026_12_21.md). New bounded audit workflow emits a source-backed report; no model dispatch or expensive experiment required.
