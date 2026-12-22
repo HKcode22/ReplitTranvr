@@ -1,0 +1,94 @@
+name: Pilot — Raya + Mahid same-booking synthetic advisor integration evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-team-booking-rules-integration.yml'
+      - 'tests/pilot-collaborator-advisor-integration.test.mjs'
+      - 'tests/booking-mailbox.test.mjs'
+      - 'tests/rules-engine.test.mjs'
+      - 'server/booking/mailbox/**'
+      - 'server/booking/rules-engine.mjs'
+      - 'server/booking/rules-routes.mjs'
+      - 'examples/mailbox/**'
+permissions:
+  contents: read
+jobs:
+  team-synthetic-advisor-evidence:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Compile-check both real teammates' source and synthetic bridge
+        run: |
+          node --check server/booking/mailbox/mime.mjs
+          node --check server/booking/mailbox/itinerary.mjs
+          node --check server/booking/mailbox/intake.mjs
+          node --check server/booking/mailbox/imap.mjs
+          node --check server/booking/rules-engine.mjs
+          node --check server/booking/rules-routes.mjs
+          node --check tests/pilot-collaborator-advisor-integration.test.mjs
+      - name: Execute Raya fake-IMAP and original Mahid advisor-only policy through same fictional flight
+        run: |
+          node --test --test-reporter=tap             tests/booking-mailbox.test.mjs             tests/rules-engine.test.mjs             tests/pilot-collaborator-advisor-integration.test.mjs > teammate-source-test.tap
+          tail -n 12 teammate-source-test.tap
+      - name: Inspect actual same-branch source SHA + successful real test receipt
+        run: |
+          node --input-type=module - <<'NODE'
+          import {readFileSync,mkdirSync,writeFileSync} from 'node:fs';
+          import {createHash} from 'node:crypto';
+          const root='teammate-source-evidence';
+          const receipt=readFileSync('teammate-source-test.tap','utf8');
+          if(!/^# fail 0$/m.test(receipt)||!/Raya synthetic Travelport itinerary safely reaches Mahid advisor rules/m.test(receipt)||
+             !/network access is disabled by default/m.test(receipt))
+             throw Error('Actual test transcript missing, red or unverified');
+          const hash=x=>createHash('sha256').update(x).digest('hex');
+          const source=[
+           'server/booking/mailbox/mime.mjs',
+           'server/booking/mailbox/itinerary.mjs',
+           'server/booking/mailbox/intake.mjs',
+           'server/booking/mailbox/imap.mjs',
+           'server/booking/rules-engine.mjs',
+           'server/booking/rules-routes.mjs',
+           'tests/pilot-collaborator-advisor-integration.test.mjs'];
+          const out={
+           schema:'travnr-pilot-team-fake-itinerary-real-engine-ci-v1',
+           status:'SOURCE_CODE_INTEGRATED_FAKE_TRAVELER_ONLY',
+           githubSha:process.env.GITHUB_SHA,
+           sourceSha256:Object.fromEntries(source.map(s=>[s,hash(readFileSync(s))])),
+           actualNodeTestTranscriptSha256:hash(receipt),
+           failedTestCases:0,
+           actualRayaSourceTestsAndMahidRealRuleEngineExecuted:true,
+           twoUnrelatedBookingIdsNeverConfused:true,
+           rulesAnswerRequiresAgentVerification:true,
+           realIMAPConnected:false,
+           realTravelerPNRRead:false,
+           actualAirlineBookingOrWaiverIssued:false,
+           qualifiedLiveT2FlightForecast:false,
+           customerReady:false
+          };
+          mkdirSync(root);
+          writeFileSync(root+'/report.json',JSON.stringify(out,null,2)+'\n');
+          writeFileSync(root+'/report.md',
+           '# Raya + Mahid original source cross-team evidence\n\n'+
+           'Actual same-head GitHub Node test transcript verifies original synthetic .eml → HMAC private schedule → generated advisor-only policy rules → private UI redaction, **no actual booking/mailbox/PNR**.\n\n'+
+           'SHA: '+out.githubSha+'\n\n'+
+           'This is a fictional collaboration system integration test, not live TravelPlex approval or flight model qualification.\n');
+          console.log('PILOT_TEAM_SYNTHETIC_REAL_ENGINE_OFFLINE_INTEGRATION_PASS',JSON.stringify({
+           sha:out.githubSha,status:out.status,customerReady:false}));
+          NODE
+      - name: Store inspection-ready privacy-safe teammate test evidence
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-team-real-source-fictional-traveler-advisor-integration
+          path: |
+            teammate-source-evidence/report.json
+            teammate-source-evidence/report.md
+            teammate-source-test.tap
+          retention-days: 30
+          if-no-files-found: error

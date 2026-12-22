@@ -16,3 +16,8 @@ Any real partner study must independently approve/trust actual mailbox inputs an
 ## CI regression and its scientific fix
 
 The initial [new cross-teammate integration CI #50957277021](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957277021) FAILED at a correct **safety behavior**, not at the model or new policy engine: the original Smartpoint example used booking `XYZ789` but the cancellation email fixture names unrelated booking `ABC123`. Raya's intake correctly returned `held` rather than cancelling an unrelated booking. The repaired integration test intentionally verifies this refusal, then imports the *matching fictional ViewTrip original* `ABC123` and applies the same simulated cancellation with a distinct message ID, confirming only the correct booking is removed. No protection was weakened or unverified cancellation allowed; exact-head CI pending.
+
+
+## Independent CI evidence capture
+
+New [exact GitHub teammate integration workflow](../.github/workflows/pilot-team-booking-rules-integration.yml) executes all original fake-IMAP tests and original Mahid human-only policy tests along with our actual cross-teammate end-to-end regression. It retains a SHA-pinned real TAP transcript, JSON of every relevant source file SHA and the test job's exact Git commit, and explicitly disallows treating fictional traveler inputs as live production or customer-ready results. Original [fast branch offline CI #50957508938](https://github.com/HKcode22/ReplitTranvr/actions/runs/50957508938) already PASSED after correcting unrelated-booking cancellation fixture; the newly added dedicated full source evidence run must independently succeed before declaring artifact evidence complete.

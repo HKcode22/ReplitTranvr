@@ -55,3 +55,8 @@ The previously pending [34-month 68-minute actual two-target study #50782161757]
 ### Actual end-to-end teammate collaboration proof — pending exact-head CI
 
 [Cross-teammate integration test](../tests/pilot-collaborator-advisor-integration.test.mjs) joins Raya synthetic ViewTrip source/HMAC trip to Mahid's real human-only rules engine and original private UI fail-closed result on same fake booking; [simple walkthrough](PILOT_TEAMMATE_SYNTHETIC_BRIDGE.md). No customer mail or ticket actions; exact-head CI pending.
+
+
+### Exact teammate source CI evidence
+
+The new [same-head fake traveler + actual Mahid advisor rules evidence workflow](../.github/workflows/pilot-team-booking-rules-integration.yml) archives SHA-fingerprinted tested source and TAP results, with synthetic booking-only and no real IMAP/customer claims. Main pilot exact-head offline #50957508938 PASS; separate evidence workflow pending.
