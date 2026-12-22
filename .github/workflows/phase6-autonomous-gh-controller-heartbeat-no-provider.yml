@@ -1066,6 +1066,12 @@ jobs:
           V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
           V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
           P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          # Read-only original trusted signed-study identity check. No key material
+          # or trust bytes in stdout; no new scientific reapproval secret needed.
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
           P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
           P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
           P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
@@ -1094,6 +1100,19 @@ jobs:
           observe PREPARE_ARM test "$P5_CD_GH_PREPARE_ARMED" = 1
           observe PREPARE_PRIVATE_APPROVAL test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = 1
           observe PREPARE_ENROLL_ENABLED test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = 1
+          # Existing original-main trust is independently signed; owner has
+          # waived only the redundant NEW UV022-SHA-specific trust issuance.
+          # Do not dump the GitHub secret or claim a new independent review.
+          node --input-type=module <<'UV022_ORIGINAL_TRUST_PROBE'
+          import {readBranchPinnedSignedSourceTrust} from "./scripts/uv022-branch-source-runtime.mjs";
+          try {
+            const t=readBranchPinnedSignedSourceTrust(process.env,process.env.GITHUB_SHA);
+            if(t?.independentStudyTrustPinsApproved!==true)throw Error("UNVERIFIED");
+            console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_VERIFIED_NO_NEW_RELEASE_REAPPROVAL");
+          }catch{
+            console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_HOLD_NO_PAID");
+          }
+          UV022_ORIGINAL_TRUST_PROBE
           echo 'UV022_EXISTING_ADMISSION_OBSERVED_NOT_PAID_GO'
       - name: Actual existing PostgreSQL restricted actor session readback, NO WRITES
         shell: bash
