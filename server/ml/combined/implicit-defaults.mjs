@@ -6,6 +6,10 @@ const present=(o,k)=>Boolean(o&&Object.prototype.hasOwnProperty.call(o,k)&&
 const nonnegativeCount=(x)=>Number.isSafeInteger(x)&&x>=0;
 const genuineRecent=(r)=>r&&nonnegativeCount(r.n)&&
  nonnegativeCount(r.disrupted)&&r.disrupted<=r.n;
+// Flight-count blocks use "bad", unlike recent history's "disrupted".
+// A missing numerator must NOT silently become the numeric prior.
+const genuineCount=(c)=>c&&nonnegativeCount(c.n)&&
+ nonnegativeCount(c.bad)&&c.bad<=c.n;
 // These identify malformed but numerically encoded model inputs. They are NOT
 // proofs of contemporaneous airline, weather, FAA or custody source receipts.
 // Keep distinct from the old default census to preserve historical audit parity.
@@ -28,7 +32,7 @@ function structurallyInvalid(field,input){
   const c=input.counts?.[count[1]];
   // Encoder silently defaults missing bad counts to zero and missing n to
   // zero. Explicit n=0,bad=0 is legitimate; n>0,bad missing is NOT.
-  return count[2]==='rate'?!genuineRecent(c):!nonnegativeCount(c?.n);
+  return count[2]==='rate'?!genuineCount(c):!nonnegativeCount(c?.n);
  }
  const weather=/^(wxo|wxd|wxfo|wxfd)_(cat|ts|fz|windy|tts|tifr)$/.exec(field);
  if(weather){
