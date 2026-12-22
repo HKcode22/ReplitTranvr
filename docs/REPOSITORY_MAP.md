@@ -48,3 +48,7 @@ npm test            # original model regressions plus repository organization te
 ```
 
 GitHub workflows must remain directly in .github/workflows. All source files stay in their original import paths; versioned saved models and checkpoint science history remain intact. Future physical moves require separate authorization because a true rename deletes the original name.
+
+## Actual first non-destructive organization verification
+
+The initial organization commit [a7880ad987ec53f2997e7fb2117302d966494c07](https://github.com/HKcode22/ReplitTranvr/commit/a7880ad987ec53f2997e7fb2117302d966494c07) passed [exact-head CI #50986820298](https://github.com/HKcode22/ReplitTranvr/actions/runs/50986820298) with **449/449 Node tests**. The original 1,136 tracked files were preserved; 17 new tracked navigation/test/checkpoint files were added (1,153 total), with **zero deleted or renamed** original paths. All 14 new navigation pages have verified valid relative links, original seven model-content SHA groups remain untouched. The synthetic teammate integration, public preview and Sunday booking smoke also passed on that head. CI now also watches future docs/reports/research/model/workflow changes so organization regressions cannot silently bypass the pilot offline test.

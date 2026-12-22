@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {parseGitTree,duplicates,forbiddenDiff,brokenLinks,summary,inventory,checkRepository} from '../scripts/pilot-repository-map.mjs';
 const row=(sha,path)=>'100644 blob '+sha+'\t'+path;
 test('true original Git object sha inventory without path traversal',()=>{
@@ -30,4 +31,10 @@ test('complete generated listing keeps source path and does not expand checkpoin
 test('current real HEAD folder links and no-delete policy validated, no files modified',()=>{
  const r=checkRepository();assert.ok(r.files>100);assert.equal(r.deletedOrRenamedFiles,0);
  assert.equal(r.readOnly,true);assert.ok(r.navigationPages>=14);
+});
+
+test('all user-facing documentation, research, models and Actions path changes run no-delete CI',()=>{
+ const workflow=readFileSync(new URL('../.github/workflows/verify.yml',import.meta.url),'utf8');
+ for(const path of ['docs/**','reports/**','research/**','models/**','schema/**','.github/workflows/**'])
+  assert.ok(workflow.includes("'"+path+"'"),'Missing fast CI watcher for '+path);
 });
