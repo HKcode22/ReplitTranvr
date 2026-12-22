@@ -1,1 +1,1 @@
-S087 controlled docs PR #1103 merge governance reconciliation: restored exact immutable pinned Phase6B source and added genuine owner policy to CURRENT_GOVERNANCE/MANIFEST.json. Re-run four-job CI exact new head. No paid/provider/DB changes and no S086 approval inheritance.
+S087 final owner-directed docs merge exact-tree validation: preserve AGENTS required first-line branch identity, original signed Phase6B SHA, append-only manifest with only one reviewed owner policy. Run all four offline jobs. No paid production operation.
