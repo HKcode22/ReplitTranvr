@@ -10,6 +10,8 @@ on:
       - 'scripts/pilot_weekly_multisource_challenger.py'
       - 'scripts/pilot_weekly_challenger_sweep.py'
       - 'scripts/test_pilot_weekly_challenger_sweep.py'
+      - 'scripts/pilot_weekly_source_outage.py'
+      - 'scripts/test_pilot_weekly_source_outage.py'
       - 'scripts/test_pilot_weekly_multisource_challenger.py'
       - 'scripts/test_pilot_weekly_bts_label_join.py'
       - 'scripts/test_pilot_weekly_bts_schedule_cohort.py'
@@ -45,12 +47,15 @@ jobs:
             scripts/pilot_weekly_bts_label_join.py \
             scripts/pilot_weekly_multisource_challenger.py \
             scripts/pilot_weekly_challenger_sweep.py \
+            scripts/pilot_weekly_source_outage.py \
+            scripts/test_pilot_weekly_source_outage.py \
             scripts/probe_iem_taf_week.py \
             scripts/pilot_weekly_aviation_source_census.py
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_schedule_cohort.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_bts_label_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_multisource_challenger.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_challenger_sweep.py -v
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_source_outage.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_iem_taf_asof_candidates.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_weekly_aviation_source_census.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_feature_coverage_card.py -v
@@ -187,6 +192,8 @@ jobs:
           assert set(sweep['experiments'])=={'360','120'}
           assert sum(len(x['candidates']) for h in sweep['experiments'].values() for x in h.values())==64
           assert not sweep['customerReady'] and not sweep['automaticModelPromotion']
+          assert sweep['predeclaredPostFitFAA_TAFSourceOutageScenarios']==['FAA_UNAVAILABLE','TAF_UNAVAILABLE','BOTH_UNAVAILABLE']
+          assert sweep['sourceOutageUsesSameOriginalModelWeightsNoRefit'] and sweep['originalSourceAvailabilityNotAtCutoffVerified']
           assert sweep['evaluationAlreadySeenDuringPriorDevelopment']
           for horizon in sweep['experiments'].values():
             assert set(horizon)=={'cancel','material'}
@@ -195,6 +202,18 @@ jobs:
               assert all(x['evaluationAllScheduledRows']==4266 for x in entry['candidates'])
               assert all(x['reviewCapacityOnAllScheduled']['10pct']['reviewed']==428 for x in entry['candidates'])
               assert all(not x['commerciallyDeployable'] for x in entry['candidates'])
+              for cand in entry['candidates']:
+                  assert cand['sourceOutageExperimentNoNewFits']
+                  assert set(cand['sameFrozenModelPostFitSourceOutages'])=={'FAA_UNAVAILABLE','TAF_UNAVAILABLE','BOTH_UNAVAILABLE'}
+                  for outage,grade in cand['sameFrozenModelPostFitSourceOutages'].items():
+                      assert grade['sameHistoricalTestKnownRows']==cand['evaluationKnownRows']
+                      assert grade['sameHistoricalAllScheduledRows']==4266
+                      assert grade['outageTop10pctAllScheduled']['reviewed']==428
+                      assert not grade['fitOrCalibrationRepeatedForOutage']
+                      assert not grade['sourceOriginalReceiverReceiptVerified']
+                      assert not grade['commerciallyDeployable']
+                      if cand['featureGroup']=='STATIC':
+                          assert abs(grade['outageMinusOriginalRawBrier'])<1e-12
           assert 'NOT CUSTOMER READY' in open('aggregate/algorithm-ablation-64-candidates.md').read()
           print('PILOT_64_ALTERNATIVE_SAME_SOURCE_RETROSPECTIVE_MODELS_RESEARCH_ONLY_PASS')
           print('PILOT_ORIGINAL_BTS_59056_PRIVATE_LABELED_SOURCE_FEATURES_VERIFIED')

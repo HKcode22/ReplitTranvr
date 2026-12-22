@@ -58,6 +58,21 @@ class AlternativeModelMatchedSourceTests(unittest.TestCase):
   self.assertFalse(e['validationReviewerSelectionResearchOnly']['selectionUsedEvaluationOutcomes'])
   self.assertIn('validation reviewer capacity',render(report))
   self.assertTrue(all(not c['commerciallyDeployable'] for c in e['candidates']))
+  for c in e['candidates']:
+   self.assertTrue(c['sourceOutageExperimentNoNewFits'])
+   outages=c['sameFrozenModelPostFitSourceOutages']
+   self.assertEqual(set(outages),{'FAA_UNAVAILABLE','TAF_UNAVAILABLE','BOTH_UNAVAILABLE'})
+   for scenario,result in outages.items():
+    self.assertEqual(result['sameHistoricalTestKnownRows'],76)
+    self.assertEqual(result['sameHistoricalAllScheduledRows'],76)
+    self.assertFalse(result['fitOrCalibrationRepeatedForOutage'])
+    self.assertFalse(result['commerciallyDeployable'])
+    self.assertEqual(result['outageTop10pctAllScheduled']['reviewed'],8)
+    self.assertEqual(result['originalTop10pctAllScheduled']['reviewed'],8)
+    if c['featureGroup']=='STATIC':
+     self.assertEqual(result['outageMinusOriginalRawBrier'],0)
+     self.assertEqual(result['fractionKnownTestScoresChanged'],0)
+
   self.assertIn('NOT CUSTOMER READY',render(report))
  def test_review_policy_uses_only_validation_metrics_not_future_evaluation(self):
   # Stronger April 6-7 test ranking cannot influence a decision based

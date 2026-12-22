@@ -20,6 +20,7 @@ from sklearn.isotonic import IsotonicRegression
 from pilot_weekly_multisource_challenger import (
  load,feats,safe_metric,workload,FIT_DAYS,CAL_DAY,TEST_DAYS
 )
+from pilot_weekly_source_outage import OUTAGES,mask_original_source_families,source_outage_census
 HORIZONS=(360,120)  # TravelPlex two-hour decision window + earlier six-hour signal.
 TARGETS=('cancel','material')
 GROUPS=('STATIC','FAA_ONLY','TAF_ONLY','FAA_TAF')
@@ -101,19 +102,70 @@ def model_grade(name,group,train,cal,test,all_cal,all_test,all_days,target):
   coefs=np.abs(model.coef_[0]);order=np.argsort(-coefs)[:7]
   explain=[{'feature':v.feature_names_[int(i)],'absScaledCoefficient':round(float(coefs[i]),5)}
     for i in order if np.isfinite(coefs[i])]
+ # PREDECLARED NO-RETRAIN SOURCE OUTAGE CHALLENGES:
+ # Frozen fitted same model, same already-viewed Apr 6-7 evaluation rows,
+ # same original labels, all-scheduled daily review fractions and feature encoder.
+ # Missing FAA/TAF original source is explicit NULL, not a safe zero.
+ source_census=source_outage_census(all_test)
+ original_eval=safe_metric(yte,predt)
+ ref_reviews=rank_grade(all_test,preda,all_days,target)
+ outages={}
+ for outage in OUTAGES:
+  changed_test=[mask_original_source_families(r,outage) for r in test]
+  changed_all=[mask_original_source_families(r,outage) for r in all_test]
+  xt=v.transform([features(r,group) for r in changed_test])
+  xa=v.transform([features(r,group) for r in changed_all])
+  if scaler is not None:
+   xt=scaler.transform(xt);xa=scaler.transform(xa)
+  pts=np.asarray(model.predict_proba(xt)[:,1],dtype=float)
+  pas=np.asarray(model.predict_proba(xa)[:,1],dtype=float)
+  outage_eval=safe_metric(yte,pts)
+  reviews=rank_grade(all_test,pas,all_days,target)
+  delta=float(np.mean(np.abs(pts-predt)))
+  # A mode targeting a feature family not consumed by a model must be no-op.
+  supposed_noop=(group=='STATIC' or
+     group=='FAA_ONLY' and outage=='TAF_UNAVAILABLE' or
+     group=='TAF_ONLY' and outage=='FAA_UNAVAILABLE')
+  if supposed_noop:
+   require(np.array_equal(pts,predt) and np.array_equal(pas,preda),
+      'Outage of unused original feature family changed model scores')
+  outages[outage]={
+   'status':'RETROSPECTIVE_FIXED_MODEL_SOURCE_OUTAGE_SENSITIVITY_ONLY',
+   'sameHistoricalTestKnownRows':int(len(yte)),
+   'sameHistoricalAllScheduledRows':int(len(all_test)),
+   'fitOrCalibrationRepeatedForOutage':False,
+   'sourceOriginalReceiverReceiptVerified':False,
+   'sourceUnknownNeverAssumedSafeZero':True,
+   'target':target,
+   'originalTestRawBrier':original_eval['brier'],
+   'outageTestRaw':outage_eval,
+   'outageMinusOriginalRawBrier':outage_eval['brier']-original_eval['brier'],
+   'meanAbsoluteTestScoreChange':delta,
+   'fractionKnownTestScoresChanged':float(np.mean(np.abs(pts-predt)>1e-12)),
+   'originalTop10pctAllScheduled':ref_reviews['10pct'],
+   'outageTop10pctAllScheduled':reviews['10pct'],
+   'deltaKnownCaughtAtSameDailyCapacity':reviews['10pct']['knownDisruptionsCaught']-
+       ref_reviews['10pct']['knownDisruptionsCaught'],
+   'deltaKnownFalseReviewsAtSameDailyCapacity':reviews['10pct']['knownFalseReviews']-
+       ref_reviews['10pct']['knownFalseReviews'],
+   'originalFeatureFamilyWasNotUsed':bool(supposed_noop),
+   'commerciallyDeployable':False}
  return {'algorithm':name,'featureGroup':group,
   'fittedTrainRows':int(len(ytr)),'validationRows':int(len(yval)),
   'evaluationKnownRows':int(len(yte)),'evaluationAllScheduledRows':len(all_test),
   'encodedColumns':len(v.feature_names_),'fitSecondsMeasured':round(seconds,4),
   'validationRaw':safe_metric(yval,predv),
-  'testRaw':safe_metric(yte,predt),
+  'testRaw':original_eval,
   'testValidationIsotonic':safe_metric(yte,adjusted),
   'calibrationPolicy':cal_status,
-  'reviewCapacityOnAllScheduled':rank_grade(all_test,preda,all_days,target),
+  'reviewCapacityOnAllScheduled':ref_reviews,
   # All known and missing validation outcomes are counted in fixed Apr 5
   # slots. This is a research chooser; never read any April 6-7 labels here.
   'validationDayReview10pct':workload(all_cal,predvall,all_days,(CAL_DAY,),target,.10),
   'trainFittedExplainableFeatureNamesOnly':explain,
+  'postFitCounterfactualOutageFamilyAvailability':source_census,
+  'sameFrozenModelPostFitSourceOutages':outages,
+  'sourceOutageExperimentNoNewFits':True,
   'actualOriginalProviderReceiveTimeQualified':False,
   'commerciallyDeployable':False}
 def select_by_validation_reviews(entries):
@@ -160,6 +212,9 @@ def sweep(schedules,groups,m,original,*,horizons=HORIZONS,targets=TARGETS,
   'evaluationAlreadySeenDuringPriorDevelopment':True,
   'sameOriginalFlightAcrossHorizonIsNotFourIndependentFlights':True,
   'individualModelWeightsOrPerFlightOutputsUploaded':False,'customerReady':False,
+  'predeclaredPostFitFAA_TAFSourceOutageScenarios':list(OUTAGES),
+  'sourceOutageUsesSameOriginalModelWeightsNoRefit':True,
+  'originalSourceAvailabilityNotAtCutoffVerified':True,
   'automaticModelPromotion':False,'originalTeamV2V3ModelsReplaced':False,
   'experiments':{},'selectionPolicy':'validation Brier only; evaluation only for diagnosis'}
  for horizon in horizons:
@@ -241,6 +296,57 @@ def render(report):
      ' | '+str(ten['knownDisruptionsCaught'])+' / '+str(ten['knownFalseReviews'])+
      ' | '+r['algorithm']+'/'+r['featureGroup']+' | '+
      str(r['evaluationCaught10pctForDiagnosticOnly'])+' / '+str(r['evaluationFalseReviews10pctForDiagnosticOnly'])+' |')
+ lines.extend(['',
+   '## Actual postfit original FAA / IEM TAF outages: fixed matched source, no extra fits',
+   '',
+   'For each of the 64 original fitted model variants, we set all FAA, all TAF, or',
+   'both original source feature families to explicit NULL *after fitting*, retaining',
+   'the same trained weights, train-only encoder, source-backed historical test',
+   'flights, known labels and all-scheduled top-10% daily review slots.',
+   'This is a retrospective stress test on already-exposed April 6–7, NOT proof',
+   'that these original inputs were legitimately received at T−2/T−6.',
+   '',
+   '| Horizon | Target | Group | Algorithm | Original Brier | FAA-missing ΔBrier | TAF-missing ΔBrier | Both-missing ΔBrier | Both-missing Δ top-10% events |',
+   '|---|---|---|---|---:|---:|---:|---:|---:|'])
+ for h,section in report['experiments'].items():
+  for target,detail in section.items():
+   for c in detail['candidates']:
+    x=c['sameFrozenModelPostFitSourceOutages']
+    fmt=lambda v:f"{v:+.6f}"
+    lines.append('| T−'+str(int(h)//60)+'h | '+target+' | '+c['featureGroup']+
+      ' | '+c['algorithm']+' | '+f"{c['testRaw']['brier']:.6f}"+' | '+
+      fmt(x['FAA_UNAVAILABLE']['outageMinusOriginalRawBrier'])+' | '+
+      fmt(x['TAF_UNAVAILABLE']['outageMinusOriginalRawBrier'])+' | '+
+      fmt(x['BOTH_UNAVAILABLE']['outageMinusOriginalRawBrier'])+' | '+
+      str(x['BOTH_UNAVAILABLE']['deltaKnownCaughtAtSameDailyCapacity'])+' |')
+ lines.extend(['',
+ '## Counterfactual outages for the April 5 validation-only Brier chooser',
+ '',
+ 'The *same* one-day validation Brier chooser from the existing 64 fitted',
+ 'experiments selects a single candidate for each target/horizon; this',
+ 'table compares its unchanged original model to source-outage scores',
+ 'on Apr 6–7. No outage scenario or evaluation label affects selection.',
+ '',
+ '| Horizon | Target | Frozen validation-only chooser | Original test Brier | Both original source families absent: Brier | Δ known top-10% catches |',
+ '|---|---|---|---:|---:|---:|'])
+ for h,section in report['experiments'].items():
+  for target,detail in section.items():
+   selection=detail['validationOnlySelection']
+   chosen=next(c for c in detail['candidates']
+     if c['algorithm']==selection['algorithm'] and
+        c['featureGroup']==selection['featureGroup'])
+   r=chosen['sameFrozenModelPostFitSourceOutages']['BOTH_UNAVAILABLE']
+   lines.append('| T−'+str(int(h)//60)+'h | '+target+' | '+
+     chosen['algorithm']+' / '+chosen['featureGroup']+' | '+
+     f"{chosen['testRaw']['brier']:.6f}"+' | '+
+     f"{r['outageTestRaw']['brier']:.6f}"+' | '+
+     str(r['deltaKnownCaughtAtSameDailyCapacity'])+' |')
+
+ lines.extend(['','A smaller Brier under source outage is not evidence the source was',
+ 'harmful in general; source proxy availability, finite sample variance and',
+ 'pre-existing model training dependence can all confound this one-week diagnostic.',
+ 'All test days were previously exposed and no candidate is auto-promoted.'])
+
  lines.extend(['','## How to read the output','','The '+
   '**validationOnlySelection** fields designate the smallest validation-day Brier, **not** the largest observed evaluation-day AUC. We report all 64 candidates to avoid cherry-picking a favorable result. Testing many alternatives on a historically exposed two-day period increases the chance of a spurious winner. More seasons, independent later dates and real prediction-time source receipts are needed. No selected model is promoted or added to the customer website.',
   '',f"Original source cohort: {report['sourceOriginalPopulation']:,} flights; no private rows or saved model weights uploaded."])

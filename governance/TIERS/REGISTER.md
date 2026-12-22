@@ -407,6 +407,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I198 | IN_PROGRESS | Fixed outcome-blind nearest L2 projection of original nested (cancellation, material60) model-family probabilities; mathematical 0 crossing, same 285714 original previously exposed Q2 BTS schedules, original 8 saved weights and calibrated Brier parity, both-head Brier/ROC-AUC/AP/ECE/logloss, paired day-block bootstrap, matched original-supported daily 10% human review burden. New exact original-source run PENDING. No learned model, source-issued T2/T6 or commercial promotion. | I197 T205 |
 
+| I199 | IN_PROGRESS | Genuine April 1–7 2026 BTS 14764 source flights, 59056 original horizon source vectors and teammate FAA+issued IEM TAF original source, existing 64 trained LightGBM/ExtraTrees/logistic real challenger variants T2/T6 two heads + four feature groups. New predeclared frozen **postfit source outage** tests FAA/TAF/BOTH on Apr 6–7 4266 same scheduled flights, 428 top-10% daily review slots, no model refit, original labels unchanged/unknown; Brier/AUC/AP/error and captured/missed/false review shifts pending source CI. Prior original genuine source #50998101558 PASS; no partner source receipt, T-minus qualification or model promotion. | I198 T206 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -740,6 +742,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T204 | IN_PROGRESS | New original 2026Q2 3-month source exporter and pure Node/Python tests for strict scope, tri-state labels, matched original fitted weights/calibrators, rank permutation, no outcome-aided vote, critical train category abstention and unfilled daily review slots. Independent original source 8-weight scoring CI pending; 314 original checkpoints and teammate PR originals unchanged. | I197 T203 |
 
 | T205 | IN_PROGRESS | New 7 synthetic property tests for exact L2 nesting without mutation, original source/probability/label refusal, unknown label and daily slots, row-order parity and fixed outcome-blind math; extends official 2026Q2 original source workflow and 495-test fast CI compile. Real source and 2025 8-weight SHA metric comparisons PENDING, all team/314 old checkpoints preserved. | I198 T204 |
+
+| T206 | IN_PROGRESS | Pure source family NULL-masking Python contract with exact 21 FAA/5 TAF original numeric features and immutable original schedules/labels, no fake no-restriction zero. 3 new negative source-free tests, prior real-fit 64-model regression augmented for 3 outages and exact same source/test rows/reviewer budgets plus no-op static/input-group cross-masking, new real source and short offline workflow checks pending. All Mahid/Almurtada/Claude and 314 original checkpoint files untouched. | I199 T205 |
 
 ## Tier C
 
