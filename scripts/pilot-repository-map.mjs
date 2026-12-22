@@ -127,6 +127,7 @@ export const NAV=[
  '.github/workflows/README.md','server/README.md','server/ml/README.md',
  'server/live/README.md','server/booking/README.md','research/README.md',
  'models/combined/README.md','examples/README.md',
+ 'PILOT/README.md',
  '00-PILOT-WORKSPACE/README.md',
  ...['01-DATA-SOURCES','02-FEATURE-ENGINEERING','03-MODEL-TRAINING','04-TESTS-AND-CI',
  '05-ADVISOR-DEMO','06-TEAM-RESEARCH-ROUNDS','07-ORIGINAL-RESULTS',

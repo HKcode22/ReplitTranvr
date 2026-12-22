@@ -366,6 +366,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I177 | IN_PROGRESS | Added permanent 1,136-original-path/mode manifest plus all-HEAD survival guard, and precise actual same-basename Git-SHA CLI; preserves all source, tests, saved model versions and original archive. New exact-head CI pending, no actual model retrained or customer release implied. | I175 I176 T184 |
 
+| I178 | IN_PROGRESS | New friendly non-numbered PILOT/ Replit explorer offers Data, Features, Models, Tests, Advisor, Team, Results, Governance and Replit as nine Git source-preserving directory symlinks. Existing numeric navigation and all original paths remain untouched, satisfying explicit absolute no-deletion. Actual Replit local sync remains owner-only and current CI for this commit pending. | I175 I177 T185 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -659,6 +661,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T183 | VERIFIED | Four new original-round provenance and model version tests; npm repo:rounds SHA/manifest/weight existence and V2/V3 shared T24 verification. New exact-head CI pending, no source or model mutation. [Exact-head offline GitHub #50992145902 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50992145902), 458/458 Node tests, 24 navigation pages, 63 intact original symlinks, 0 deleted/renamed originals and verified original Round2 first/second trainer Git object distinctions, V1/V2/V3 metadata and V3 T24 reuse. Scientific live/customer qualification still absent.  | I176 T182 |
 
 | T184 | IN_PROGRESS | Added falsification tests for baseline corruption, missing old paths, original-source mode replacement, same-basename-but-different-blob research files, and intentionally identical fitted version assets. CI pending; source files and history untouched. | I177 T183 |
+
+| T185 | IN_PROGRESS | Added Git-mode/target/realpath checks for nine human-readable non-numbered directory symlinks and one no-copy/no-move test, plus links validated by repository audit. Requires exact-head GitHub Node test and real local Replit checkout update. | I178 T184 |
 
 ## Tier C
 

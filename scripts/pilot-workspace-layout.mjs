@@ -24,6 +24,46 @@ export function classifyLink(root,path,target,exists=existsSync){
  return rel.split(sep).join('/');
 }
 
+
+/**
+ * One clean, unnumbered Replit folder. Each entry is a Git-tracked symlink to an
+ * already-checked original navigation category. No source content is copied.
+ */
+export const FRIENDLY_CATEGORIES=Object.freeze({
+  "Data": "01-DATA-SOURCES",
+  "Features": "02-FEATURE-ENGINEERING",
+  "Models": "03-MODEL-TRAINING",
+  "Tests": "04-TESTS-AND-CI",
+  "Advisor": "05-ADVISOR-DEMO",
+  "Team": "06-TEAM-RESEARCH-ROUNDS",
+  "Results": "07-ORIGINAL-RESULTS",
+  "Governance": "08-GOVERNANCE-AND-PROGRESS",
+  "Replit": "09-REPLIT-OPERATIONS"
+});
+export function checkFriendlyLayout(){
+ const prefix='PILOT';
+ const expected=Object.keys(FRIENDLY_CATEGORIES);
+ const home=resolve(ROOT,prefix);
+ if(!existsSync(home))throw Error('PILOT_FRIENDLY_WORKSPACE_MISSING');
+ const names=readdirSync(home).sort();
+ if(names.length!==expected.length+1||names[0]===undefined||
+    !names.includes('README.md')||expected.some(k=>!names.includes(k)))
+  throw Error('PILOT_FRIENDLY_WORKSPACE_UNEXPECTED_CONTENT');
+ for(const [name,sourceName] of Object.entries(FRIENDLY_CATEGORIES)){
+  const rel=prefix+'/'+name;
+  const target=resolve(home,name);
+  if(!lstatSync(target).isSymbolicLink())throw Error('PILOT_FRIENDLY_EXPECTED_SYMLINK: '+rel);
+  const written=readlinkSync(target),expectedTarget='../'+PREFIX+'/'+sourceName;
+  if(written!==expectedTarget||
+     realpathSync(target)!==realpathSync(resolve(ROOT,PREFIX,sourceName)))
+    throw Error('PILOT_FRIENDLY_WRONG_ORIGINAL: '+rel);
+  const entry=git('ls-files','--stage','--',rel);
+  if(!entry.startsWith('120000 '))throw Error('PILOT_FRIENDLY_NOT_GIT_SYMLINK: '+rel);
+ }
+ return {status:'PILOT_UNNUMBERED_REPLIT_EXPLORER_VALIDATED',
+   friendlyFolders:expected.length,sourceCopies:0,originalPathsMoved:0,originalPathsDeleted:0};
+}
+
 export function checkLayout(){
  const original=git('ls-tree','-r','--full-tree','HEAD').split('\n').filter(Boolean);
  const gitEntries=new Map(original.map(line=>{
@@ -69,7 +109,9 @@ export function checkLayout(){
  const destructive=git('diff-tree','-r','--no-commit-id','--name-status','-M','HEAD^','HEAD')
    .split('\n').filter(x=>/^(D|R[0-9]*)\t/.test(x));
  if(destructive.length)throw Error('PILOT_WORKSPACE_NO_DELETION_OR_RENAME: '+destructive.join(';'));
+ const friendly=checkFriendlyLayout();
  return {status:'PILOT_GIT_SYMLINK_WORKSPACE_VALIDATED',
+   ...friendly,
    categoryFolders:groups.length,liveOriginalSymlinks:links,
    copiedOriginalSourceFiles:0,deletedOriginalPaths:0,
    renamedOriginalPaths:0,allSourceTargetsOriginalAndTracked:true};
