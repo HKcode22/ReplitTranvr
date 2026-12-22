@@ -16,3 +16,8 @@
 | [HISTORY](HISTORY/README.md) | **ARCHIVED SOURCE / SCOPED AMENDMENT:** A/B/C/D1/D2 texts, unadopted E and old checkpoints. Exact adopted B/C/D2 corrections remain applicable to the original signed scope; unadopted proposals and dated commands are not new authority. |
 
 **No claim made here:** current paid authorization, remaining budget, production roles, live original custody, real Packet B acceptance, real POST/physical labels or Phase 7B deployed model. Such evidence must be checked independently in the protected runtime.
+
+
+## Owner versioned release/recovery policy (staged pending controlled adoption)
+
+[UV_VERSIONED_RELEASE_RECOVERY.md](UV_VERSIONED_RELEASE_RECOVERY.md) is **OWNER_DIRECTION / VERSION-GOVERNANCE**: do not label green CI/relay as deployment; require actual Stage B actor admission; preserve immutable UV022 scientific scope, original records and failed evidence; increment into a new inherited UV023 branch only after genuine observed failure or deliberate reviewed successor. This is NOT active signed scope, provider rights, new budget, reviewer-signed trust, production GO or proof of 100% reliability. This document is reviewed on a separate governance branch so the S086 executable remains unchanged.
