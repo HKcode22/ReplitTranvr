@@ -1,1 +1,1 @@
-S087 final owner-directed docs merge exact-tree validation: preserve AGENTS required first-line branch identity, original signed Phase6B SHA, append-only manifest with only one reviewed owner policy. Run all four offline jobs. No paid production operation.
+S088 owner-approved original protected signed-trust reuse while preserving all original Ed25519 signer pins and source rights; two isolated UV022 code SHA approvals remain exact. Run four offline jobs at this final release HEAD; SQL plan not installed; NO provider/no paid.
