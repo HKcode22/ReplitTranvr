@@ -134,7 +134,7 @@ test("I441/T438: existing registered workflow batch has no cron/paid source cred
  if(!/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(s))return;
  const chunks=s.split("\n  protected-branch-source-batch-no-provider:\n");
  assert.equal(chunks.length,2);
- const job=chunks[1];
+ const job=chunks[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
  assert.match(job,/inputs\.confirm == 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER'/);
  assert.match(job,/environment: phase6-protected-runtime/);
  assert.match(job,/actions: write/);

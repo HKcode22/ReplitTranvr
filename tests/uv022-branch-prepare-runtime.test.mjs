@@ -103,7 +103,7 @@ test("I440/T437: clean-branch uses the existing registered workflow and one nonp
  if(!/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(s))return;
  const chunks=s.split("\n  protected-branch-current-pre-enrollment:\n");
  assert.equal(chunks.length,2);
- const j=chunks[1];
+ const j=chunks[1].split(/\n  [a-z][a-z0-9-]*:\n/)[0];
  assert.match(j,/inputs\.confirm == 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'/);
  assert.match(j,/github\.ref == 'refs\/heads\/phase6b\/uv022-clean-restart'/);
  assert.match(j,/environment: phase6-protected-runtime/);

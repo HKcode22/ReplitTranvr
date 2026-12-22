@@ -1,1 +1,1 @@
-2026-12-21 S077 exact rerun after isolating first protected POST job from no-provider ROOT/SOURCE/PREPARE negative workflow tests
+2026-12-21 S077 final scoped workflow job regression repair, exact existing negative checks, no paid run

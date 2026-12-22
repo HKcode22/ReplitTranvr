@@ -139,7 +139,7 @@ test("I450/T446 branch owner uses existing registered workflow only; full-main o
   assert.match(s,/name: Phase6 autonomous GitHub controller heartbeat/);return;
  }
  assert.match(s,/protected-branch-one-wake-dispatch:/);
- const part=s.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-detached-post-recovery:")[0];
+ const part=s.split("\n  protected-branch-one-wake-dispatch:")[1].split("\n  protected-branch-detached-post-acquire:")[0];
  assert.match(part,/inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'/);
  // The relay root is deliberately unprivileged. A protected environment
  // branch policy must continue to guard the actual SOURCE/PREPARE/PRE/POST
@@ -232,7 +232,7 @@ test("T457: actual branch root has no environment, secrets, provider or SQL; chi
  const s=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
  if(!s.includes("name: UV022 clean-branch scoped operations (STOP DEFAULT)"))return;
  const root=s.split("\n  protected-branch-one-wake-dispatch:")[1]
-  .split("\n  protected-branch-detached-post-recovery:")[0];
+  .split("\n  protected-branch-detached-post-acquire:")[0];
  assert.match(root,/UV022_BRANCH_WAKE_INTENT_ONLY: '1'/);
  assert.match(root,/UV022_BRANCH_WAKE_DISPATCH_TOKEN: \$\{\{ github\.token \}\}/);
  assert.match(root,/actions: write/);

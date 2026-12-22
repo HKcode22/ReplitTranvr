@@ -66,7 +66,7 @@ test("S077 terminal unknown claim, invalid readback and any partial POST cannot 
 });
 test("S077 one manually selected protected POST job has no cron, signer, bearer inheritance or recovery-as-acquire",()=>{
  const y=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
- const block=y.split("\n  protected-branch-detached-post-acquire:")[1]?.split("\n  clean-branch-readonly-probe:")[0];
+ const block=y.split("\n  protected-branch-detached-post-acquire:")[1]?.split(/\n  [a-z][a-z0-9-]*:\n/)[0];
  if(!block){if(!y.includes("UV022 clean-branch scoped operations"))return;assert.fail("POST paid job missing")}
  assert.match(block,/inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE'/);
  assert.match(block,/environment: phase6-protected-runtime/);
