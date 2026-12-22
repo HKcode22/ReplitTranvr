@@ -35,7 +35,10 @@ export const productionActors=freeze({
  POST_REVIEW:spec("phase5_other_rest_review_prod_20261108","phase5_p5_other_rest_review_login_20261110"),
  PRIVATE_READER:spec("phase6_private_frozen_reader_v39",null),
  PRIVATE_PUBLISHER:spec("phase6_private_frozen_publisher_v39",null),
- FRAGMENT_READER:spec("phase7_pre_reader_prod20261120",null),
+ // Existing commissioned Nov 20 Phase7 preservation login is a DIRECT
+ // restricted role: the owner verified group===session_user and no other
+ // inherited memberships. Do not invent a second login or GRANT.
+ FRAGMENT_READER:spec("phase7_pre_reader_prod20261120","phase7_pre_reader_prod20261120"),
  BUNDLE_WRITER:spec("phase7_bundle_writer_prod20261120","phase7_bundle_writer_prod20261120"),
  BUNDLE_READER:spec("phase7_bundle_reader_prod20261120","phase7_bundle_reader_prod20261120"),
  POST_SCOPED:spec("phase7_post_scoped_prod20261120","phase7_post_scoped_prod20261120"),
