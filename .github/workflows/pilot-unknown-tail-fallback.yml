@@ -1,0 +1,119 @@
+name: Pilot — 21-month real BTS trained unknown-aircraft static fallback comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-unknown-tail-fallback.yml'
+      - 'scripts/pilot_unknown_tail_fallback.py'
+      - 'scripts/test_pilot_unknown_tail_fallback.py'
+permissions:
+  contents: read
+concurrency:
+  group: pilot-21month-unknown-tail-research-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  source-and-no-leakage-contract:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install pinned existing research libraries and bounded XGBoost challenger
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install xgboost==3.4.1
+      - name: Original science source tests and full no-deletion branch checks
+        run: |
+          npm run repo:audit
+          npm run repo:layout
+          npm run repo:rounds
+          npm run repo:names
+          npm run team:audit
+          npm test
+          python -m py_compile scripts/pilot_unknown_tail_fallback.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_unknown_tail_fallback.py -v
+  original-bts-two-head-four-algorithm-fits:
+    if: github.ref == 'refs/heads/pilot'
+    needs: source-and-no-leakage-contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+      MKL_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install original research dependencies and pinned XGBoost
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m pip install xgboost==3.4.1
+      - name: Fetch only 21 approved original public BTS source months
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --start 2025-01 --end 2026-06 --out pilot-data
+      - name: Fixed schedule-first selection before label eligibility and source hash validation
+        run: node --max-old-space-size=4096 scripts/export-large-priority.mjs unknown-tail-cohort pilot-data
+      - name: Fit genuine source-matched no-operating-tail four models x two departure targets
+        run: |
+          python scripts/pilot_unknown_tail_fallback.py unknown-tail-cohort --out unknown-tail-fits
+      - name: Independently verify measured model artifacts and conservative scientific output
+        run: |
+          python - <<'PY'
+          import os, json, hashlib
+          from pathlib import Path
+          report=json.loads(Path('unknown-tail-fits/report.json').read_text())
+          assert report['schema']=='travnr-pilot-unknown-tail-fallback-matched-21month-v1'
+          assert report['workflowHeadSha']==os.environ['GITHUB_SHA']
+          assert report['originalSource']['sourceMonths']==21
+          assert report['originalSource']['noActualTailOrFutureSourceFields']
+          assert not report['originalSource']['retrospectiveBtsSchedulePublicationAtT2T6Proven']
+          assert report['algorithmFamilies']==['logistic_sgd','lightgbm','catboost','xgboost']
+          assert set(report['heads'])=={'cancellation','material_60'}
+          assert not report['customerReady'] and not report['commercialPromotionAllowed']
+          assert not report['newIndependentHoldoutAccuracy'] and not report['outcomeBasedModelWinnerSelection']
+          assert report['noIndependentAsOfAircraftOrPublishedScheduleReceipts']
+          for head,v in report['heads'].items():
+              assert set(v['models'])==set(report['algorithmFamilies'])
+              assert v['knownRows']['train']>1000000
+              assert v['knownRows']['calibration']>100000
+              assert v['knownRows']['comparison']>100000
+              assert v['populationByModelIdentical'] and not v['modelPromotionAllowed']
+              assert set(v['advisorBudgetsOnSameDatesAndKnownFlights']['rates'])=={'0.05','0.1','0.2'}
+              for label,m in v['models'].items():
+                  assert m['trainRows']==v['knownRows']['train']
+                  assert m['calibrationRows']==v['knownRows']['calibration']
+                  assert m['comparisonRows']==v['knownRows']['comparison']
+                  assert 0<m['measuredFitSeconds']<8500
+                  assert m['noTailOrDynamicPostflightPredictors'] and not m['customerReady']
+                  f=Path('unknown-tail-fits')/m['modelFile']
+                  assert f.is_file()
+                  assert hashlib.sha256(f.read_bytes()).hexdigest()==m['modelSha256']
+                  for key in ('brier','logLoss','rocAuc','averagePrecision','ece'):
+                      assert isinstance(m['calibrated'][key],float)
+                  print('REAL_TRAINED_FALLBACK',head,label,m['trainRows'],
+                        m['measuredFitSeconds'],m['modelSha256'],
+                        'brier',m['calibrated']['brier'],
+                        'auc',m['calibrated']['rocAuc'])
+          assert Path('unknown-tail-fits/logistic-xgboost-category-dictionary.json').is_file()
+          print('PILOT_21_MONTH_8_REAL_FITS_NO_TAIL_GUARDED_NONPROMOTION_PASS')
+          PY
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: travnr-pilot-21month-unknown-tail-four-algorithms-two-targets
+          path: unknown-tail-fits/
+          retention-days: 30
+          if-no-files-found: error

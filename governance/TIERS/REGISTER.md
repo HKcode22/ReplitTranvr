@@ -386,6 +386,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | I187 | IN_PROGRESS | New genuine research experiment reuses the existing source-first official BTS Jan–Apr 2024 reference/export to fit CatBoost, LightGBM and XGBoost, each unweighted and train-Jan bounded positive-class weighted, for distinct cancellation and material60 targets. February-only intercept calibration; March exposed development reviewer 5/10/20% budgets count all schedules and unknown outcomes separately; April labels remain SEALED. 12 new static/no-tail CPU fits are the planned run, not yet measured. No original Mahid/Raya artifacts changed and no live T2 proof/promotion. | I185 I186 T194 |
 
+| I188 | IN_PROGRESS | Separate **21-month 2024–2026 original BTS** candidate for a genuinely trained, NO final-tail static fallback: 2024Q1 older smoothed carrier-route rate only; 2025 full training; Jan–Mar2026 independent intercept-only calibration; Apr–Jun2026 previously exposed same-flight development; 2024 April/2026 Jul–Oct protected and unavailable. Cancellation/material60 each receive real **logistic SGD, LightGBM, CatBoost, XGBoost** original fits (8 total) with saved original weight SHAs/UTC durations, train-only categories, no-tail/postflight source refusal, Brier/log loss/AP/AUC/ECE and known-outcome fixed 5/10/20% all-head daily ranking, unknown-label counts, negative results. Distinct longer-season, no-tail comparator from I187's Jan–Mar2024 unweighted/weighted experiment; no true T2/T6 schedule or operating-tail original receipt and no V3 automatic release. Source/tests/workflow committed; 21-month real training CI pending. | I187 I185 I186 T195 F005 |
+
 ## Tier T
 
 | ID | Status | Scope and evidence | Related IDs |
@@ -697,6 +699,8 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 | T193 | IN_PROGRESS | New focused malformed-count / categorical / weather sentinel test and advisor caution regression; old 40-fixture numeric-default counts preserved. New GitHub exact-head CI pending; verify original peer parity, source archive, 1,136 baseline and 350 teammate file preservation before upgrading status. | I186 T192 |
 
 | T194 | IN_PROGRESS | Before-fit official source/manifest SHA, source-cleaner original 9 schedule predictors, immutable Jan/FEB/MAR roles and April masking, deterministic training-only class weights, adversarial reviewer/unknown outcome tests and explicit actual training elapsed seconds. New actual official BTS GitHub workflow pending; compare same held-out observed March rows and all-scheduled daily review cap to source-matched Node reference, preserve losses/negative results. | I187 T192 |
+
+| T195 | IN_PROGRESS | Source-only new Python no-tail fallback five locally executed synthetic tests PASS: original 21-month roles/SHA, source-outcome target nesting, unknown labels, forbidden actual-tail/extra dynamic columns and future dates, independent train-only categorical vocabulary, four ML algorithms and saved logistic weights. New GitHub source-aware job first audits 1,136 baseline + 350 teammate PR records, repo layout/rounds/names, Node regressions, then downloads official 21 source months, trains 8 real models and checks hash/timing/results. Exact-head CI and original BTS model training not yet completed at authoring time. | I188 T194 |
 
 ## Tier C
 
