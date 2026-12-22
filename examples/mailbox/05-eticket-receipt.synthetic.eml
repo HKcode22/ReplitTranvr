@@ -1,0 +1,23 @@
+Delivered-To: hello@travnr.com
+Authentication-Results: mx1.hostinger.example; dkim=pass header.d=agency.example header.s=s1; spf=pass smtp.mailfrom=agency.example; dmarc=pass (p=NONE) header.from=agency.example
+From: Example Agency Ticketing <tickets@agency.example>
+To: alex.sample@example.com
+Subject: e-Ticket receipt XYZ789
+Date: Fri, 18 Dec 2026 21:00:00 -0500
+Message-ID: <tkt-77@agency.example>
+Content-Type: text/plain; charset=windows-1252
+Content-Transfer-Encoding: 8bit
+
+Electronic Ticket Receipt
+
+Booking Reference: XYZ789
+Passenger: Alex Sample
+Ticket number: 0012345678901
+
+American Airlines Flight 100
+Tuesday, December 29, 2026
+Departs: 9:00 AM  New York John F Kennedy (JFK)
+Arrives: 12:25 PM  Los Angeles Intl (LAX)
+Status: Confirmed – Ticketed
+
+Sample built for travnr tests. Fictional people, addresses and bookings.
