@@ -1,0 +1,1 @@
+../../server/live/inputs.mjs

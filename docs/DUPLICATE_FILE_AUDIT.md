@@ -46,3 +46,8 @@ Similar filenames with different SHA (including separate live/booking store.mjs 
 
 Physical moves delete old tracked paths; copying everything into new folders would make more duplicates. Instead use [the repository map](REPOSITORY_MAP.md), folder-specific README shelves and read-only npm run repo:audit to inspect current exact object groups, original link integrity and first-parent no-delete/rename policy. All original checkpoints, models, CI workflows, links and code remain untouched.
 
+
+
+## Resolve nested `round2` / `combined` confusion without copying model weights
+
+The [new Replit-organized Round-2/team workspace](../00-PILOT-WORKSPACE/06-TEAM-RESEARCH-ROUNDS/README.md) distinguishes original notes/data/results in `research/model-showdown/round2/` from actual Python source code in `research/model-showdown/scripts/round2/`, older developer rounds and the three saved combined model-generation folders. These are **symbolic links**, not duplicate source content. Distinct identically named training scripts have different Git content objects. All original files remain intact.

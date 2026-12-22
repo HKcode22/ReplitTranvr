@@ -12,12 +12,12 @@ export function parseGitTree(raw){
   const m=/^([0-7]{6}) (blob|tree|commit) ([0-9a-f]{40})\t(.+)$/.exec(row);
   if(!m||m[4].startsWith('/')||m[4].split('/').some(x=>!x||x==='.'||x==='..'))
    throw Error('Unsafe original Git tree row');
-  return {type:m[2],sha:m[3],path:m[4]};
+  return {mode:m[1],type:m[2],sha:m[3],path:m[4]};
  });
 }
 export function duplicates(files){
  const groups=new Map();
- for(const f of files)if(f.type==='blob'){
+ for(const f of files)if(f.type==='blob'&&f.mode!=='120000'){
   if(!groups.has(f.sha))groups.set(f.sha,[]);
   groups.get(f.sha).push(f.path);
  }
@@ -47,6 +47,8 @@ export function summary(files){
  }
  const same=duplicates(files);
  return {files:files.filter(x=>x.type==='blob').length,
+  navigationSymlinks:files.filter(x=>x.mode==='120000').length,
+  regularSourceFiles:files.filter(x=>x.type==='blob'&&x.mode!=='120000').length,
   byRoot:roots,identicalGroups:same.length,
   extraIdenticalPaths:same.reduce((n,x)=>n+x.extraPaths,0),
   exactlyIdenticalGitObjects:same};
@@ -70,7 +72,12 @@ export const NAV=[
  'scripts/README.md','tests/README.md','reports/README.md',
  '.github/workflows/README.md','server/README.md','server/ml/README.md',
  'server/live/README.md','server/booking/README.md','research/README.md',
- 'models/combined/README.md','examples/README.md'];
+ 'models/combined/README.md','examples/README.md',
+ '00-PILOT-WORKSPACE/README.md',
+ ...['01-DATA-SOURCES','02-FEATURE-ENGINEERING','03-MODEL-TRAINING','04-TESTS-AND-CI',
+ '05-ADVISOR-DEMO','06-TEAM-RESEARCH-ROUNDS','07-ORIGINAL-RESULTS',
+ '08-GOVERNANCE-AND-PROGRESS','09-REPLIT-OPERATIONS']
+ .map(x=>'00-PILOT-WORKSPACE/'+x+'/README.md')];
 export function checkRepository(){
  const original=parseGitTree(git('ls-tree','-r','--full-tree','HEAD'));
  const bad={};

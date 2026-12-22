@@ -1,5 +1,7 @@
 # Round 2: why the model misses, and what we add
 
+**Find every repeated Round2 directory by purpose in [the new physical Replit explorer](../../../00-PILOT-WORKSPACE/06-TEAM-RESEARCH-ROUNDS/README.md).** This folder contains Round2 investigations, original FAA data and frozen results; `research/model-showdown/scripts/round2/` separately contains second-generation Python code. All content remains original.
+
 Started 2026-12-20 16:35 UTC at Karim's request: higher accuracy, deep study of misses, many logged tries, every possible cause audited.
 
 - CAUSES.md: 40 causes of delays and cancellations, whether each is knowable live at 24/6/2 h, the source, whether v1 uses it.

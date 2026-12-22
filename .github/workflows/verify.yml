@@ -5,6 +5,7 @@ on:
     paths:
       - 'server/**'
       - 'scripts/**'
+      - '00-PILOT-WORKSPACE/**'
       - 'tests/**'
       - 'examples/**'
       - 'docs/**'
@@ -86,6 +87,7 @@ jobs:
         run: |
           npm run tiers
           npm run repo:audit
+          npm run repo:layout
           npm run checkpoint
           node scripts/verify-pilot-checkpoints.mjs --require-head
           npm run targets:example

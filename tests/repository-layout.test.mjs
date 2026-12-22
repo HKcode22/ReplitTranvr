@@ -14,6 +14,11 @@ test('only identical-content model blobs qualify, not same-basename code',()=>{
   row('b'.repeat(40),'server/live/store.mjs'),row('c'.repeat(40),'server/booking/store.mjs')].join('\n'));
  assert.equal(duplicates(f).length,1);assert.equal(summary(f).extraIdenticalPaths,1);
 });
+test('original model-content duplicate count excludes Git symlink navigation',()=>{
+ const f=parseGitTree('100644 blob '+'a'.repeat(40)+'\tmodels/v2/model.bin\n'+
+ '120000 blob '+'a'.repeat(40)+'\t00-PILOT-WORKSPACE/03-MODEL-TRAINING/model-shortcut');
+ assert.equal(duplicates(f).length,0);
+});
 test('refuse any deletion/rename even if other paths are added',()=>{
  assert.deepEqual(forbiddenDiff('A\treadme.md\nM\tcode.mjs'),[]);
  assert.equal(forbiddenDiff('D\toriginal.py').length,1);

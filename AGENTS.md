@@ -57,3 +57,8 @@ Owner requests **practical data/feature development over adding unnecessary stri
 ## Non-destructive repository organization
 
 The user explicitly prohibits deleting anything: preserve each original tracked path, saved model bundle, source dataset fingerprint, historical result, immutable checkpoint and GitHub Actions workflow. Reorganize by per-folder README indexes and the [single authoritative folder map](docs/REPOSITORY_MAP.md), **not** by moving executable files (Git renames delete old tracked paths) or copying binaries (which makes duplicates). All tests, workflow filters, import paths and saved model references must continue to work. `npm run repo:audit` is a read-only current Git-tree exact-content duplicate and navigation audit with a no-deletion/no-rename HEAD diff guard; `npm run repo:map` prints a full current Git tracked-file inventory. Do not claim this navigation update changes customer readiness.
+
+
+## Physical Replit explorer organization preserving every original
+
+[00-PILOT-WORKSPACE](00-PILOT-WORKSPACE/README.md) is nine category folders with 63 Git-tracked symlinks to existing original source/data/model files; it distinguishes confusing repeated `round2` paths and combined V1/V2/V3 origins. Do not replace source symlinks with copied binaries or remove original scripts. Run `npm run repo:layout` and `npm run repo:audit` after safe local pilot checkout sync; the former checks symlink realpaths, original Git object paths, no deletion/rename, no copies. The remote GitHub branch does not mutate the Replit local checkout. See [guarded sync](docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md).

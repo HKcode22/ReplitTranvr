@@ -223,3 +223,8 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 
 **Actual exact-head Pareto verification:** [#50987562278 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50987562278) independently reproduced the original 64-model April5 validation-only frontier, 8/8 Python source-role falsification tests, 1/2/4/4 nondominated T2/T6 target/source candidates and identical committed owner report; [#50987562054](https://github.com/HKcode22/ReplitTranvr/actions/runs/50987562054) passed 450 Node tests and all 14 navigation/no-deletion checks. I174/T181 engineering VERIFIED, future genuine model release remains open.
+
+
+## Real Replit project explorer — organized without data copies
+
+[Physical `00-PILOT-WORKSPACE` directory](../00-PILOT-WORKSPACE/README.md) exposes nine numbered thematic folders with 63 tracked symlinks to existing original files. The [local Replit branch update guide](../docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md) explains why `npm Missing script` means local checkout remains older/different. Original scientific register, source hashes and model weights are preserved, no paid collection approved.
