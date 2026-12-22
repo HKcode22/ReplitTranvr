@@ -75,3 +75,8 @@ Closed Raya's observed original partner demo handoff gap via [local advisor-only
 ### Verified private advisor lookup integration
 
 [Three same-HEAD code CI: offline #50958102011](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102011), [teammate genuine source #50958102121](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102121), [booking smoke #50958102276](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102276) ALL PASS; original [SHA-pinned artifact 17505790813](https://github.com/HKcode22/ReplitTranvr/actions/runs/50958102121/artifacts/17505790813). The missing local HMAC trip lookup on advisor page was corrected, opt-in local private file only, no IMAP/PNR or real flight source rights.
+
+
+## Full team regression after flight-source and model-clock work
+
+The existing [same-booking Raya/Mahid GitHub Actions workflow](../.github/workflows/pilot-team-booking-rules-integration.yml) previously ran only when booking/parser/rules paths changed, so a live AeroDataBox/score/clock change could pass general offline CI without refreshing the inspectable *combined-team* synthetic artifact. It now automatically also runs on `server/live/**` and `tests/live-*.test.mjs`, executes fake-AeroDataBox original scoring/first-seen/cancellation/grade tests **in the same CI run** as original Raya and Mahid code, and hashes the integrated original live and colleague sources into one SHA-pinned inspectable report. This gives team-wide CI with no real traveler data, paid source, mailbox or model promotion. The original prior successful synthetic integration remains evidence; any new exact-head workflow result must be checked independently.

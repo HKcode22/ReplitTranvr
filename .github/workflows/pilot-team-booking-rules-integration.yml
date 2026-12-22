@@ -11,6 +11,10 @@ on:
       - 'server/booking/mailbox/**'
       - 'server/booking/rules-engine.mjs'
       - 'server/booking/rules-routes.mjs'
+      # Revalidate the original Raya -> Mahid advisor handoff after the
+      # connected flight-score/ADB feature/clock/alert pipeline changes.
+      - 'server/live/**'
+      - 'tests/live-*.test.mjs'
       - 'examples/mailbox/**'
 permissions:
   contents: read
@@ -33,9 +37,22 @@ jobs:
           node --check server/booking/rules-engine.mjs
           node --check server/booking/rules-routes.mjs
           node --check tests/pilot-collaborator-advisor-integration.test.mjs
-      - name: Execute Raya fake-IMAP and original Mahid advisor-only policy through same fictional flight
+          node --check server/live/normalize.mjs
+          node --check server/live/inputs.mjs
+          node --check server/live/feed.mjs
+          node --check server/live/grading.mjs
+          node --check server/live/alerts.mjs
+      - name: Execute Raya fake-IMAP + Mahid actual rules + original fake AeroDataBox across model, clocks and grading
         run: |
-          node --test --test-reporter=tap             tests/booking-mailbox.test.mjs             tests/rules-engine.test.mjs             tests/pilot-collaborator-advisor-integration.test.mjs > teammate-source-test.tap
+          node --test --test-reporter=tap \
+            tests/booking-mailbox.test.mjs \
+            tests/rules-engine.test.mjs \
+            tests/pilot-collaborator-advisor-integration.test.mjs \
+            tests/live-feed.test.mjs \
+            tests/live-asof-feature-visibility.test.mjs \
+            tests/live-provider-response-clock.test.mjs \
+            tests/live-uncertain-cancel-source.test.mjs \
+            tests/live-grading-capture.test.mjs > teammate-source-test.tap
           tail -n 12 teammate-source-test.tap
       - name: Inspect actual same-branch source SHA + successful real test receipt
         run: |
@@ -45,7 +62,9 @@ jobs:
           const root='teammate-source-evidence';
           const receipt=readFileSync('teammate-source-test.tap','utf8');
           if(!/^# fail 0$/m.test(receipt)||!/Raya synthetic Travelport itinerary safely reaches Mahid advisor rules/m.test(receipt)||
-             !/network access is disabled by default/m.test(receipt))
+             !/network access is disabled by default/m.test(receipt) ||
+             !/ambiguous provider cancellation is not confirmed risk label/m.test(receipt) ||
+             !/slow HTTP response does not backdate first-seen provider sources/m.test(receipt))
              throw Error('Actual test transcript missing, red or unverified');
           const hash=x=>createHash('sha256').update(x).digest('hex');
           const source=[
@@ -55,7 +74,14 @@ jobs:
            'server/booking/mailbox/imap.mjs',
            'server/booking/rules-engine.mjs',
            'server/booking/rules-routes.mjs',
-           'tests/pilot-collaborator-advisor-integration.test.mjs'];
+           'tests/pilot-collaborator-advisor-integration.test.mjs',
+           'server/live/normalize.mjs',
+           'server/live/inputs.mjs',
+           'server/live/feed.mjs',
+           'server/live/grading.mjs',
+           'server/live/alerts.mjs',
+           'tests/live-uncertain-cancel-source.test.mjs',
+           'tests/live-provider-response-clock.test.mjs'];
           const out={
            schema:'travnr-pilot-team-fake-itinerary-real-engine-ci-v1',
            status:'SOURCE_CODE_INTEGRATED_FAKE_TRAVELER_ONLY',
@@ -64,6 +90,8 @@ jobs:
            actualNodeTestTranscriptSha256:hash(receipt),
            failedTestCases:0,
            actualRayaSourceTestsAndMahidRealRuleEngineExecuted:true,
+           actualSyntheticLiveScoringAndSourceClockRegressionExecuted:true,
+           initialSourceAndFinalScoreClockAreNotIndependentReceiverProof:true,
            twoUnrelatedBookingIdsNeverConfused:true,
            rulesAnswerRequiresAgentVerification:true,
            realIMAPConnected:false,
@@ -75,8 +103,8 @@ jobs:
           mkdirSync(root);
           writeFileSync(root+'/report.json',JSON.stringify(out,null,2)+'\n');
           writeFileSync(root+'/report.md',
-           '# Raya + Mahid original source cross-team evidence\n\n'+
-           'Actual same-head GitHub Node test transcript verifies original synthetic .eml → HMAC private schedule → generated advisor-only policy rules → private UI redaction, **no actual booking/mailbox/PNR**.\n\n'+
+           '# Raya + Mahid + Travnr live-source original cross-team evidence\n\n'+
+           'Exact-head GitHub Node transcript verifies original Raya .eml → HMAC private booking → Mahid advisor-only rule engine, plus fake ADB flight prediction, temporal source visibility and shadow grading. **No actual booking/mailbox/PNR, real provider or operationally qualified model**.\n\n'+
            'SHA: '+out.githubSha+'\n\n'+
            'This is a fictional collaboration system integration test, not live TravelPlex approval or flight model qualification.\n');
           console.log('PILOT_TEAM_SYNTHETIC_REAL_ENGINE_OFFLINE_INTEGRATION_PASS',JSON.stringify({
