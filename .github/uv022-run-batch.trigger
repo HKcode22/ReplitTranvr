@@ -1,1 +1,1 @@
-S089 final exact-release test after owner accepted original 11-field signed-study trust reuse; new protected nonpaid original-signer trust readback; three targeted regression test updates. Four CI jobs, no paid use, no DB writes.
+S090 protected scientific-trust original approved reuse; six-alias existing PG16 role-contract read-only candidate artifact generator with no secret disclosure, no grants, no paid; regression tests; user master/handoff/closure docs. Four exact-head offline CI jobs; DO NOT collect or repin until owner approvals.
