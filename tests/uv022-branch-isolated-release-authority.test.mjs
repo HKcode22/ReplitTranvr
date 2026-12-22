@@ -1,0 +1,44 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+// This is an actual launch-blocking scope separation, not a new approved
+// code signature or a replacement for signed-source/role reviews.
+const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+const agents=readFileSync("AGENTS.md","utf8");
+const clean=agents.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF");
+test("S086 original-main full integration retains its original registered workflow instead of importing UV022 secrets",()=>{
+ if(clean){assert.match(workflow,/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m);return}
+ assert.match(workflow,/^name: Phase6 autonomous GitHub controller heartbeat \(NO PROVIDER, NO GO\)$/m);
+});
+test("S086 protected UV022 actor jobs bind branch-specific exact-SHA and signed trust secrets, not shared original-main code approval values",{skip:!clean},()=>{
+ const bindings=[
+  ["V39_P5_APPROVED_CODE_SHA","UV022_APPROVED_SOURCE_CODE_SHA",3],
+  ["P5_CD_GH_PRE_APPROVED_CODE_SHA","UV022_APPROVED_PRE_CODE_SHA",3],
+  ["P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64","UV022_SIGNED_SOURCE_TRUST_BASE64",10]
+ ];
+ for(const [runtimeName,secretName,n] of bindings){
+  const target=runtimeName+": \$\{\{ secrets\."+secretName+" \}\}";
+  assert.equal(workflow.match(new RegExp(target,"g"))?.length,n,secretName);
+  assert(!workflow.includes("secrets."+runtimeName+" }}"),"NO_SHARED_MAIN_SECRET_"+runtimeName);
+ }
+ for(const actor of ["protected-branch-signed-source-one-get:","protected-branch-current-pre-enrollment:","protected-branch-current-later-pre:","protected-branch-source-batch-no-provider:","protected-branch-existing-actors-readonly:"]){
+  assert(workflow.includes(actor),actor);
+ }
+ assert.match(workflow,/test "\$V39_P5_APPROVED_CODE_SHA" = "\$GITHUB_SHA"/);
+ assert.match(workflow,/test "\$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "\$GITHUB_SHA"/);
+ assert.match(workflow,/UV022_PROTECTED_ROLE_PLAN_BASE64: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64 \}\}/);
+ assert.match(workflow,/UV022_PROTECTED_ROLE_PLAN_SHA256: \$\{\{ secrets\.UV022_PROTECTED_ROLE_PLAN_SHA256 \}\}/);
+ assert.match(workflow,/group: uv022-clean-branch-readonly-probe-/);
+ assert.doesNotMatch(workflow,/^\s*schedule:|^\s*cron:/m);
+ assert.match(workflow,/cancel-in-progress: false/);
+});
+test("S086 SOURCE and PRE native code still require authentic SHA-bound independent scientific trust and reviewed role plans",{skip:!clean},()=>{
+ const source=readFileSync("scripts/uv022-branch-source-runtime.mjs","utf8");
+ const pre=readFileSync("scripts/uv022-branch-pre-runtime.mjs","utf8");
+ const prepare=readFileSync("scripts/uv022-branch-prepare-runtime.mjs","utf8");
+ assert(source.includes("t.reviewedCodeSha!==sha"));
+ assert(source.includes('fail("ROLE_PLAN_REQUIRED")'));
+ assert(pre.includes("plan.reviewedCodeSha===code"));
+ assert(prepare.includes("readBranchPinnedSignedSourceTrust(env,code)"));
+ for(const part of [source,pre,prepare])assert(part.includes("P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64"),"unchanged runtime signed-trust binding");
+});

@@ -1,1 +1,1 @@
-S085 exact source read-only native catalog + PRE queue probe; repair original S084 import fixture, rerun four-job CI.
+S086 observed shared legacy approval collision: isolated UV022 source/pre/trust secret sources only. Must pass four-job exact-head CI before repin or live work.

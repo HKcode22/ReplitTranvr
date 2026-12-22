@@ -103,10 +103,10 @@ test("I428/T425: branch-paid SOURCE uses only one previously signed physical ori
  assert.match(job,/test "\$GITHUB_SHA" = "\$\(git rev-parse HEAD\)"/);
  assert.match(job,/test "\$GITHUB_RUN_ATTEMPT" = '1'/);
  assert.match(job,/node scripts\/uv022-branch-source-runtime\.mjs --once-signed-source/);
- assert.match(job,/secrets\.V39_P5_APPROVED_CODE_SHA/);
+ assert.match(job,/secrets\.UV022_APPROVED_SOURCE_CODE_SHA/);
  assert.match(job,/secrets\.V39_P5_SOURCE_OWNER_APPROVED/);
  assert.match(job,/secrets\.UV022_PROTECTED_ROLE_PLAN_BASE64/);
- assert.match(job,/secrets\.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64/);
+ assert.match(job,/secrets\.UV022_SIGNED_SOURCE_TRUST_BASE64/);
  assert.match(job,/secrets\.V39_P5_SEVEN_REST_BUDGET_SIGNED/);
  assert.match(job,/secrets\.AERODATABOX_API_KEY/);
  assert.match(job,/V39_P5_SOURCE_DATABASE_URL: \$\{\{ secrets\.V39_P5_SOURCE_DATABASE_URL \}\}/);
