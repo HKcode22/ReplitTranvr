@@ -57,23 +57,17 @@ for pair in 'TRAVNR_RELAY_MODE:MULTI_LANE' 'TRAVNR_RELAY_ROLLING_ENABLED:1' 'TRA
  key="${pair%%:*}"; expected="${pair#*:}"
  [[ "$(get "repos/$R/actions/variables/$key" '.value')" == "$expected" ]] || stop "RELAY_SCOPE_$key"
 done
-# Missing protected secret NAMES are concrete owner-only blockers. Never
-# print secret contents; public GH metadata cannot verify reviewed values.
-secret_names="$(gh api --paginate "repos/$T/environments/phase6-protected-runtime/secrets?per_page=100" --jq '.secrets[].name' 2>/dev/null)" || stop 'PROTECTED_ENV_SECRETS_UNAVAILABLE'
-repo_secret_names="$(gh api --paginate "repos/$T/actions/secrets?per_page=100" --jq '.secrets[].name' 2>/dev/null)" || stop 'TARGET_REPO_SECRETS_UNAVAILABLE'
-present_names="$(printf '%s\n%s\n' "$secret_names" "$repo_secret_names")"
-missing=0
-for required in UV022_PROTECTED_ROLE_PLAN_BASE64 UV022_PROTECTED_ROLE_PLAN_SHA256 P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 V39_P5_APPROVED_CODE_SHA P5_CD_GH_PRE_APPROVED_CODE_SHA P6_PRIVATE_READER_DATABASE_URL V39_P5_SOURCE_DATABASE_URL; do
- if ! printf '%s\n' "$present_names" | grep -Fxq "$required"; then
-   say "OWNER_ACTION_MISSING_REVIEWED_SECRET_NAME=$required"
-   missing=$((missing+1))
- fi
-done
-[[ "$missing" == 0 ]] || stop 'PROTECTED_ACTOR_SECRETS_NOT_CONFIGURED'
-# Current values/signatures cannot be read via GitHub secret metadata;
-# each affected branch child MUST independently verify its reviewed SHA,
-# signer, real restricted login/TLS/ACL and STOP/rights/budget at runtime.
-say 'PROTECTED_SECRET_NAMES_PRESENT_VALUES_UNVERIFIED'
+# A NO-PROVIDER relay routing cutover is NOT actor commissioning. The
+# originally imported two UV022_PROTECTED_ROLE_PLAN_* names were an
+# unnecessary *global* prerequisite for routing the existing clock and
+# retention. Do not create them, request new credentials, mint reviewed
+# code, or assert that their absence means the actual source/POST roles
+# or Replit PostgreSQL are absent.
+# Each genuine paid SOURCE/POST actor retains its own independent real
+# connection, signed authority, STOP, rights, budget and role preflight.
+# A withheld actor will remain a visible lane-local HOLD, not a fictitious
+# global reason to keep the existing nonpaid clock misrouted.
+say 'RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING'
 # Confirm main legacy paid schedulers are explicitly off (not absent).
 # Nonpaid optional T24/enrichment is not a global owner-release gate.
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do

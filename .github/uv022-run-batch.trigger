@@ -1,1 +1,1 @@
-2026-12-21 T449 distinguish original-main compatibility overlay intentionally without UV022 checkpoint from isolated branch mandatory latest handoff; all four CI
+2026-12-21 S067 I454 T450 actual owner cutover unnecessary role-plan secret-name gate repaired; no-provider relay independent; exact-head offline four jobs

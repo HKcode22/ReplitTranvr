@@ -11,7 +11,9 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
  assert.match(x,/^set \+x$/m);
  assert.match(x,/mode=\$1/);
  assert.match(x,/\[\[ "\$mode" == --audit \]\]/);
- assert.match(x,/PROTECTED_ACTOR_SECRETS_NOT_CONFIGURED/);
+ assert.doesNotMatch(x,/PROTECTED_ACTOR_SECRETS_NOT_CONFIGURED|OWNER_ACTION_MISSING_REVIEWED_SECRET_NAME/,
+  "new unconfigured role-plan secrets must not veto existing no-provider relay routing");
+ assert.match(x,/RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING/);
  assert.match(x,/TARGET_MAIN_UNREADABLE|TARGET_MAIN_CHANGED/);
  assert.match(x,/RELAY_EXACT_HEAD_CI_NOT_GREEN/);
  assert.match(x,/CURRENT_TARGET_EXACT_HEAD_CI_MISSING/);

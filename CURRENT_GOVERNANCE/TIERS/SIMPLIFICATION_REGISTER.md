@@ -1457,3 +1457,6 @@ Avoid another scheduler: a deliberate branch target mode on current `TravnrClock
 
 ### S066/I453/T449 — make owner-only cutover one inspected command, not repeated chat instructions
 `scripts/uv022-owner-release-cutover.sh --audit|--apply` replaces ad hoc manual variable changes with an idempotent failure-observable sequence: exact target+relay identity/CI; existing secret names; existing paid parent off and no active paid children; owner-approved PR merge; all preexisting relay executable pins; turn on UV022 branch mode last; then request actual relay readback. Never invent approved code/role plan, print secret values, change original-main retention, duplicate provider calls, or infer science. [Checkpoint](../../checkpoints/2026-12-21_S065_S066_RELAY_CUTOVER_OWNER_HANDOFF.md).
+
+### S067/I454/T450 — do not fabricate a new mandatory secret-plan deployment prerequisite for a clock-only route
+The user's actual protected Replit cutover held because a new global preflight incorrectly treated two `UV022_PROTECTED_ROLE_PLAN_*` names as proof existing role catalog was missing. Remove only that condition from the **no-provider existing-relay release script**; retain the independently guarded paid worker contracts. No new credential, DB, scheduler, approval or signup. [Checkpoint](../../checkpoints/2026-12-21_S067_OWNER_REAL_HOLD_CUTOVER_GATE_REPAIR.md).
