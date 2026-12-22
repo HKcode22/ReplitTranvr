@@ -140,3 +140,31 @@ test("S092: fragment scoped catalog may inspect ONLY original Phase7 PRE fragmen
   [{...t(spec.tables[0]),sel:false,sel_any:false}]
  ])assert.equal(projectAlias({spec,rows:[],tableRows:bad}).reviewCandidateUsable,false);
 });
+
+test("S093 authentic protected review never marks SOURCE ready when installed V0130 live admissions or HTTP receipts are missing",()=>{
+ const source=scopeSpecs.SOURCE_WRITE;
+ const baseFn=source.functions.slice(1).map(f);
+ const sourceResult=projectAlias({spec:source,rows:baseFn,tableRows:source.tables.map(t)});
+ assert.equal(sourceResult.reviewCandidateUsable,false);
+ assert(sourceResult.missingAllowlisted.includes("clean.read_phase5_source_live_admission_v39"));
+ assert.equal(sourceResult.positiveTables,4);
+ const receipt=scopeSpecs.HTTP_RECEIPT_READER;
+ const receiptResult=projectAlias({spec:receipt,rows:[],tableRows:receipt.tables.map(t)});
+ assert.equal(receiptResult.reviewCandidateUsable,false);
+ assert(receiptResult.missingAllowlisted.includes("clean.read_phase5_http_non200_v39"));
+ const completeSource=projectAlias({spec:source,rows:source.functions.map(f),tableRows:source.tables.map(t)});
+ assert.equal(completeSource.reviewCandidateUsable,true);
+ const notExecutable=projectAlias({spec:source,rows:source.functions.map((n,i)=>({...f(n),can_execute:i!==0})),tableRows:source.tables.map(t)});
+ assert.equal(notExecutable.reviewCandidateUsable,false);
+ const omittedTable=projectAlias({spec:source,rows:source.functions.map(f),tableRows:source.tables.slice(1).map(t)});
+ assert.equal(omittedTable.reviewCandidateUsable,false);
+ const duplicateFunction=projectAlias({spec:source,rows:source.functions.map(f).concat(f(source.functions[0])),tableRows:source.tables.map(t)});
+ assert.equal(duplicateFunction.reviewCandidateUsable,false);
+});
+
+test("S093 never turn a partial aliased catalog into a reviewer approval even if both other actors pass",()=>{
+ const ready={reviewCandidateUsable:true},incomplete={reviewCandidateUsable:false};
+ assert.deepEqual(classifyReviewLanes({SOURCE_WRITE:incomplete,DAY_READER:ready,HTTP_RECEIPT_READER:ready,
+  SOURCE_READ:ready,PRE_WRITER:ready,FRAGMENT_READER:ready},true),
+  {SOURCE:false,PRE:true,all:false});
+});
