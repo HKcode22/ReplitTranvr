@@ -75,15 +75,41 @@ say 'RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING'
 # scope, NOT authority to execute an unapproved relay SHA.
 RELAY_LEGACY_PIN='2d96b22345908aa4334335aa899aec71b2fec2cb'
 RELAY_PIN_SCOPES=()
-for scope in "repos/$R/actions/variables" "repos/$R/environments/travnr-target-forward/variables" "repos/$R/environments/travnr-cron-audit/variables" "repos/$R/environments/travnr-cron-management/variables" "repos/$R/environments/travnr-cron-lease-renewal/variables"; do
+RELAY_AUX_SCOPES_DEFERRED=()
+# Only the repository and travnr-target-forward can authorize the
+# independent-wake dispatch of PRIMARY_RETENTION and the UV022 branch.
+# A distinct cron-audit/management/lease pin is its OWN approved executable
+# scope: it must not veto the main retention+branch router, and we MUST NOT
+# rewrite it to a new code SHA on the owner's behalf.
+for named in "repository:repos/$R/actions/variables" \
+ "travnr-target-forward:repos/$R/environments/travnr-target-forward/variables" \
+ "travnr-cron-audit:repos/$R/environments/travnr-cron-audit/variables" \
+ "travnr-cron-management:repos/$R/environments/travnr-cron-management/variables" \
+ "travnr-cron-lease-renewal:repos/$R/environments/travnr-cron-lease-renewal/variables"; do
+ label="${named%%:*}"
+ scope="${named#*:}"
  prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value' || true)"
- [[ -z "$prior" ]] && continue
- [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RHEAD" || "$prior" == "$RELAY_LEGACY_PIN" ]] ||
-  stop 'RELAY_PIN_SCOPE_DRIFT_BEFORE_ANY_MUTATION'
- RELAY_PIN_SCOPES+=("$scope")
+ if [[ -z "$prior" ]]; then
+  [[ "$label" != repository ]] || stop 'RELAY_ROUTING_REPOSITORY_PIN_MISSING'
+  say "RELAY_PIN_NOT_OVERRIDDEN_IN_SCOPE=$label"
+  continue
+ fi
+ if [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RHEAD" || "$prior" == "$RELAY_LEGACY_PIN" ]]; then
+  RELAY_PIN_SCOPES+=("$scope")
+ elif [[ "$label" == repository || "$label" == travnr-target-forward ]]; then
+  # Actual routing-owner pin is foreign/unrecognized. NEVER overwrite it:
+  # it could be a deliberate release hold. Report the exact scope without
+  # echoing the SHA or demanding new secret/configuration from the owner.
+  stop "RELAY_ROUTING_CRITICAL_PIN_DRIFT_$label"
+ else
+  # This auxiliary cron/audit/lease owner has a different pre-existing
+  # code pin; leave it untouched and report its independent follow-up.
+  RELAY_AUX_SCOPES_DEFERRED+=("$label")
+  say "RELAY_AUXILIARY_PIN_OTHER_OWNER_PRESERVED=$label"
+ fi
 done
 [[ "${#RELAY_PIN_SCOPES[@]}" -ge 1 && "${RELAY_PIN_SCOPES[0]}" == "repos/$R/actions/variables" ]] ||
- stop 'RELAY_PIN_SCOPE_INCOMPLETE_BEFORE_ANY_MUTATION'
+ stop 'RELAY_ROUTING_REPOSITORY_PIN_MISSING'
 say "RELAY_EXISTING_EXECUTABLE_PIN_SCOPES_PREFLIGHTED=${#RELAY_PIN_SCOPES[@]}"
 # Confirm main legacy paid schedulers are explicitly off (not absent).
 # Nonpaid optional T24/enrichment is not a global owner-release gate.

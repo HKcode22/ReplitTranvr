@@ -21,8 +21,12 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
  assert.match(x,/phase5-one-signed-future-post-v0083-main-manual\.yml/);
  assert.match(x,/MAIN_PAID_AFTER_STOP/);
  assert.match(x,/P6_RELAY_APPROVED_EXECUTABLE_SHA/);
- assert.match(x,/RELAY_PIN_SCOPE_DRIFT_BEFORE_ANY_MUTATION/);
+ assert.match(x,/RELAY_ROUTING_CRITICAL_PIN_DRIFT_/);
+ assert.match(x,/RELAY_AUXILIARY_PIN_OTHER_OWNER_PRESERVED/);
  assert.match(x,/RELAY_PIN_SCOPES=\(\)/);
+ assert.match(x,/RELAY_AUX_SCOPES_DEFERRED=\(\)/);
+ assert.ok(x.indexOf('RELAY_AUXILIARY_PIN_OTHER_OWNER_PRESERVED')<x.indexOf('gh pr merge "$RELAY_PR"'));
+ assert.ok(x.includes('RELAY_AUX_SCOPES_DEFERRED+=("$label")'));
  assert.ok(x.includes('for scope in "${RELAY_PIN_SCOPES[@]}"; do'));
  assert.match(x,/TRAVNR_UV022_CUTOVER_ENABLED/);
  assert.match(x,/gh pr merge "\$RELAY_PR"/);
