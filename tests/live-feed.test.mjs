@@ -142,7 +142,7 @@ test('holidays follow the federal calendar with observed days, plus Dec 24 and D
 });
 
 test('frozen scores: due windows, and the chain catches any change', async () => {
-  assert.equal(dueHorizon(23.6), 24); assert.equal(dueHorizon(23.0), null); assert.equal(dueHorizon(1.9), 2);
+  assert.equal(dueHorizon(23.8), 24); assert.equal(dueHorizon(23.6), null); assert.equal(dueHorizon(1.74), null); assert.equal(dueHorizon(23.0), null); assert.equal(dueHorizon(1.9), 2);
   assert.equal(dueHorizon(1.9, [2]), null); assert.deepEqual(missedHorizons(1.0, [24]), [6, 2]);
   const store = memoryStore();
   await freeze(store, { flightKey: 'a', horizon: 24, scoredAt: Date.parse('2026-12-21T18:00:00Z'), score: { dot: 0.2 } });
@@ -223,4 +223,36 @@ test('model coverage: a live score reports how many of its inputs were known', (
   const s = score(bundle, { carrier: 'WN', origin: 'STL', dest: 'DEN', flight: 'WN1234', date: '2026-12-22', depMin: 720, distanceMiles: 768 }, 5);
   assert.equal(s.horizonHours, 6); assert.ok(s.coverage.share < 0.6);
   assert.deepEqual(gradeRows([]).byHorizon[2].flights, 0);
+});
+
+test('missing departure label and uncertain cancellation are not negative outcomes', () => {
+  const base = legFromAdb(adbFlight(), { seenAt: 0 });
+  const landed = { ...base, actArr: base.schedArr + 20 * M, actDep: null };
+  assert.equal(outcomeOf(landed).material, null);
+  assert.equal(outcomeOf(landed).dot, 1);
+  assert.equal(outcomeOf({ ...landed, cancelled:true, status:'CanceledUncertain' }), null);
+});
+test('shadow grades count unique legs and never turn missing outcomes into negatives', () => {
+  const a={flightKey:'a',horizon:2,modelVersion:'v2',score:{dot:.8,material:.7,cancel:.2},outcome:{dot:1,material:null,cancel:0}};
+  const b={...a,flightKey:'b',score:{dot:.7,material:.7,cancel:.2},outcome:{dot:0,material:1,cancel:0}};
+  const c={...a,flightKey:'c'};
+  const result=gradeRows([a,{...a},b,c,{...c,score:{...c.score,dot:.1}},{...a,horizon:6}]);
+  assert.equal(result.gradedFlights,3);
+  assert.equal(result.gradedFlightHorizons,4);
+  assert.equal(result.duplicateRecords,2);
+  const h=result.byHorizon[2];
+  assert.equal(h.conflictingFlightHorizonGroups,1);
+  assert.equal(h.dot.count,2);
+  assert.equal(h.material.count,1);
+  assert.equal(h.headCoverage.material.unknownLabel,1);
+  assert.equal(h.dot.falseReviewsAt0_6,1);
+  assert.equal(h.material.rate,1);
+  assert.equal(gradeRows([a,{...b,modelVersion:'v3'}]).byHorizon[2].dot,null);
+  assert.equal(gradeRows([{...a,score:{dot:NaN,material:2,cancel:.2}}]).byHorizon[2].dot,null);
+});
+test('shadow rank AUC handles ties and does not require quadratic pair iteration', () => {
+  const rows=Array.from({length:10},(_,i)=>({flightKey:String(i),horizon:2,score:{dot:.5},outcome:{dot:i<5?1:0}}));
+  assert.equal(gradeRows(rows).byHorizon[2].dot.auc,.5);
+  rows.forEach((r,i)=>r.score.dot=i<5?.8:.2);
+  assert.equal(gradeRows(rows).byHorizon[2].dot.auc,1);
 });

@@ -116,10 +116,11 @@ export function mergeLegs(...lists) {
 
 /** Outcome labels once a leg is over, matching the model heads. null while still unknown. */
 export function outcomeOf(leg, at) {
+  if (leg.status === 'CanceledUncertain') return null;
   if (leg.cancelled) return { dot: 1, cancel: 1, material: 1, dep15: 1, depDelayMin: null, arrDelayMin: null };
-  const depDelay = leg.actDep !== null ? (leg.actDep - leg.schedDep) / MIN : null;
-  const arrDelay = leg.actArr !== null && leg.schedArr !== null ? (leg.actArr - leg.schedArr) / MIN : null;
-  if (leg.diverted) return { dot: 1, cancel: 0, material: depDelay !== null && depDelay >= 60 ? 1 : 0, dep15: depDelay !== null && depDelay >= 15 ? 1 : 0, depDelayMin: depDelay, arrDelayMin: null };
+  const depDelay = Number.isFinite(leg.actDep) && Number.isFinite(leg.schedDep) ? (leg.actDep - leg.schedDep) / MIN : null;
+  const arrDelay = Number.isFinite(leg.actArr) && Number.isFinite(leg.schedArr) ? (leg.actArr - leg.schedArr) / MIN : null;
+  if (leg.diverted) return { dot: 1, cancel: 0, material: depDelay === null ? null : Number(depDelay >= 60), dep15: depDelay === null ? null : Number(depDelay >= 15), depDelayMin: depDelay, arrDelayMin: null };
   if (arrDelay === null) {
     // Not landed (or not seen landing). Only a departure-side answer can be final before landing.
     if (depDelay === null) return null;
@@ -127,8 +128,8 @@ export function outcomeOf(leg, at) {
     return null;
   }
   return {
-    dot: arrDelay >= 15 ? 1 : 0, cancel: 0, material: depDelay !== null && depDelay >= 60 ? 1 : 0,
-    dep15: depDelay !== null && depDelay >= 15 ? 1 : 0, depDelayMin: depDelay, arrDelayMin: arrDelay,
+    dot: arrDelay >= 15 ? 1 : 0, cancel: 0, material: depDelay === null ? null : Number(depDelay >= 60),
+    dep15: depDelay === null ? null : Number(depDelay >= 15), depDelayMin: depDelay, arrDelayMin: arrDelay,
   };
 }
 

@@ -9,7 +9,7 @@ import { canonical, sha256, HOUR } from './util.mjs';
 import { readJson, writeJson, appendJsonl } from './store.mjs';
 
 export const HORIZONS = [24, 6, 2];
-export const FREEZE_WINDOW_H = 0.75;   // a horizon is due from H hours before departure until H - 0.75
+export const FREEZE_WINDOW_H = 0.25;   // nominal H to H minus 15 minutes; actual lead is recorded
 export const MODEL_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'models', 'combined', 'v2');
 
 let cached = null;

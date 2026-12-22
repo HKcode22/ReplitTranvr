@@ -202,12 +202,22 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         report.scored++;
         if (due) {
           const fs = score(bundle, input, a.hoursLeft, due);
-          await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due, scoredAt: T,
-            departure: leg.schedDep, hoursLeft: a.hoursLeft, modelVersion: fs.modelVersion, score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
-            coverage: fs.coverage, missing, input });
-          frozenRows.horizons.push(due);
-          await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
-          report.frozen++;
+          const completedAt = now();
+          const actualHoursLeft = (leg.schedDep - completedAt) / HOUR;
+          // Do not backdate scores to the cycle start or silently substitute a changed schedule.
+          if (leg.schedDep === a.dep && completedAt >= T &&
+              dueHorizon(actualHoursLeft, frozenRows.horizons) === due) {
+            await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due,
+              scoredAt: completedAt, cycleStartedAt: T, departure: leg.schedDep, hoursLeft: actualHoursLeft,
+              qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
+              score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
+              coverage: fs.coverage, missing, input });
+            frozenRows.horizons.push(due);
+            await writeJson(store, `frozen/${a.trip.id}-${a.flightIndex}-${a.f.date}.json`, frozenRows);
+            report.frozen++;
+          } else {
+            report.skippedFreeze = (report.skippedFreeze ?? 0) + 1;
+          }
         }
         const missed = missedHorizons(a.hoursLeft, frozenRows.horizons);
         const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: T, frozen: frozenRows.horizons });
@@ -305,7 +315,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         continue;
       }
       graded[r.hash] = 'graded'; delete pending[r.flightKey];
-      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
+      newGrades.push({ hash: r.hash, flightKey: r.flightKey, horizon: r.horizon, departure: r.departure, modelVersion: r.modelVersion ?? null, scoredAt: r.scoredAt, score: r.score, coverage: r.coverage?.share ?? null, outcome: o, gradedAt: T });
     }
     if (newGrades.length) {
       await appendJsonl(store, `grades/${new Date(T).toISOString().slice(0, 10)}.jsonl`, newGrades);
