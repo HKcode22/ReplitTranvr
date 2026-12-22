@@ -60,3 +60,31 @@ test('quota above available yields census without invented observations or infla
   assert.equal(a.selectedWindows,6);
   assert.ok(a.selected.every(x=>x.selectionProbability===1&&x.designWeight===1));
 });
+
+import { auditProspectiveWindowCoverage } from '../scripts/pilot-prospective-sample.mjs';
+const coverage=(a)=>a.selected.map((w,i)=>({id:w.id,captureStatus:i%3===0?'complete':i%3===1?'partial':'missed',
+  eligibleFlights:i%3===0?10:null,matchedFlights:i%3===2?null:8,
+  t2FrozenScores:i%3===2?null:6,knownCancellationLabels:i%3===2?null:8,
+  knownMaterialLabels:i%3===2?null:5}));
+test('coverage reconciliation preserves all missed and partial windows instead of biased total rate',()=>{
+  const p=planProspectiveWindows(frame());const rows=coverage(p);
+  const r=auditProspectiveWindowCoverage(p,rows);
+  assert.equal(r.overall.selected,4);
+  assert.equal(r.overall.complete,2);
+  assert.equal(r.overall.partial,1);
+  assert.equal(r.overall.missed,1);
+  assert.equal(r.overall.eligibleInComplete,20);
+  assert.equal(r.overall.t2CaptureFractionWithinComplete,.6);
+  assert.equal(r.overall.allSelectedFlightCaptureRate,null);
+  assert.equal(r.statisticallyRepresentativeOfFlights,false);
+  assert.equal(Object.values(r.byTier).reduce((s,x)=>s+x.selected,0),4);
+});
+test('coverage refuses unseen, omitted, duplicate and invalid complete or partial denominators',()=>{
+  const p=planProspectiveWindows(frame());const rows=coverage(p);
+  for (const changed of [
+    rows.slice(1),[...rows,rows[0]],rows.map((x,i)=>i?x:{...x,id:'OTHER'}),
+    rows.map((x,i)=>i?x:{...x,eligibleFlights:null}),
+    rows.map((x,i)=>i===1?{...x,eligibleFlights:5}:x),
+    rows.map((x,i)=>i===2?{...x,t2FrozenScores:0}:x),
+  ]) assert.throws(()=>auditProspectiveWindowCoverage(p,changed),/PILOT_WINDOW_FRAME_REFUSED/);
+});

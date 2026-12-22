@@ -83,3 +83,66 @@ if (invoked) {
     catch (e) { console.error(e.message); process.exitCode = 2; }
   }
 }
+
+// Reconcile all preselected windows, including failures. Report only complete-window
+// observed yield; never divide selected/partial flights by a conveniently observed denominator.
+export function auditProspectiveWindowCoverage(selection, observations) {
+  if (selection?.schema !== 'travnr-pilot-prospective-window-selection-v1' ||
+      !Array.isArray(selection.selected) || !Number.isSafeInteger(selection.selectedWindows) ||
+      selection.selected.length !== selection.selectedWindows ||
+      !Array.isArray(observations)) refuse('selection manifest and observation array required');
+  const fields = ['id', 'captureStatus', 'eligibleFlights', 'matchedFlights',
+    't2FrozenScores', 'knownCancellationLabels', 'knownMaterialLabels'];
+  const selected = new Map(selection.selected.map(w => [w.id,w]));
+  if (selected.size !== selection.selected.length) refuse('duplicate selected windows');
+  const counts = new Map();
+  for (const row of observations) {
+    exactKeys(row, fields, 'window observation');
+    if (!selected.has(row.id) || counts.has(row.id)) refuse('unknown or duplicate observed window');
+    if (!['complete', 'partial', 'missed'].includes(row.captureStatus)) refuse('unknown capture status');
+    const values = fields.slice(2).map(k=>row[k]);
+    if (row.captureStatus === 'missed') {
+      if (!values.every(x=>x===null)) refuse('missed window cannot claim flight counts');
+    } else if (row.captureStatus === 'partial') {
+      if (row.eligibleFlights!==null || !values.slice(1).every(x=>Number.isSafeInteger(x)&&x>=0))
+        refuse('partial window must have unknown full eligibility denominator');
+      if (row.t2FrozenScores>row.matchedFlights || row.knownCancellationLabels>row.matchedFlights ||
+          row.knownMaterialLabels>row.matchedFlights) refuse('partial counts exceed matched flights');
+    } else {
+      if (!values.every(x=>Number.isSafeInteger(x)&&x>=0)) refuse('complete window needs all numeric counts');
+      if (row.matchedFlights>row.eligibleFlights || row.t2FrozenScores>row.matchedFlights ||
+          row.knownCancellationLabels>row.matchedFlights || row.knownMaterialLabels>row.matchedFlights)
+        refuse('complete window count hierarchy violated');
+    }
+    counts.set(row.id,row);
+  }
+  if (counts.size !== selected.size) refuse('must record every selected window including missed');
+  const byTier={}, overall={selected:0,complete:0,partial:0,missed:0,
+    eligibleInComplete:0,matchedInComplete:0,t2InComplete:0,
+    cancellationLabelsInComplete:0,materialLabelsInComplete:0};
+  for (const tier of TIERS) byTier[tier]={...overall};
+  for (const [id,w] of selected) {
+    if (!TIERS.includes(w.tier)) refuse('invalid selected window tier');
+    const row=counts.get(id);
+    for (const g of [overall,byTier[w.tier]]) {
+      g.selected++;
+      g[row.captureStatus]++;
+      if (row.captureStatus==='complete') {
+        g.eligibleInComplete+=row.eligibleFlights;
+        g.matchedInComplete+=row.matchedFlights;
+        g.t2InComplete+=row.t2FrozenScores;
+        g.cancellationLabelsInComplete+=row.knownCancellationLabels;
+        g.materialLabelsInComplete+=row.knownMaterialLabels;
+      }
+    }
+  }
+  const decorate=g=>({...g,completeWindowFraction:g.selected?g.complete/g.selected:null,
+    t2CaptureFractionWithinComplete:g.eligibleInComplete?g.t2InComplete/g.eligibleInComplete:null,
+    materialLabelFractionWithinComplete:g.eligibleInComplete?g.materialLabelsInComplete/g.eligibleInComplete:null,
+    allSelectedFlightCaptureRate:null});
+  return {schema:'travnr-pilot-prospective-window-coverage-audit-v1',
+    selectionFrameSha256:selection.frameSha256,
+    overall:decorate(overall),byTier:Object.fromEntries(TIERS.map(t=>[t,decorate(byTier[t])])),
+    actualProviderSourceVerified:false,statisticallyRepresentativeOfFlights:false,
+    note:'Partial/missed windows are retained in denominators but have no complete flight census. Complete-window yield is descriptive, not an unbiased all-flight accuracy or capture estimate.'};
+}
