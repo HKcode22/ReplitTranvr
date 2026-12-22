@@ -19,6 +19,17 @@ const readJson=p=>JSON.parse(readFileSync(p,'utf8'));
 const readGzip=p=>JSON.parse(gunzipSync(readFileSync(p)).toString('utf8'));
 const heads=['cancel','dot','material'];
 const inboundName=/^z_in_/;
+const inboundFamilies=Object.freeze({
+ operatingAircraft:'INBOUND_OPERATING_TAIL_SCHEDULE_AND_STATUS_NEEDS_ASOF',
+ predecessorOriginFAA:'FAA_INBOUND_ORIGIN_ISSUED_ADVISORY_NEEDS_RECEIPT',
+ predecessorOriginNWS:'NWS_SPC_INBOUND_ORIGIN_ISSUED_SOURCE_NEEDS_RECEIPT'
+});
+const expectInboundCounts=Object.freeze({operatingAircraft:5,predecessorOriginFAA:6,predecessorOriginNWS:4});
+function chosen(scores){
+ const take=Math.ceil(scores.length/10);
+ return new Set(scores.map((score,i)=>({score,i})).sort((a,b)=>
+   b.score-a.score||a.i-b.i).slice(0,take).map(x=>x.i));
+}
 
 function grade(gradeFile,month){
  const obj=readJson(gradeFile); const ret={};
@@ -109,6 +120,19 @@ export function auditCombinedV3Science(){
   const compared={};
   for(const head of heads)compared[head]={absoluteTotal:0,maxAbsolute:0,
     v2Scores:[],v3Scores:[]};
+  const bySourceFamily=Object.fromEntries(Object.keys(inboundFamilies).map(f=>[f,{
+    inputFieldsInOriginalModel:0,
+    resultScores:Object.fromEntries(heads.map(head=>[head,{
+      original:[],familyAbsent:[],sumAbs:0,maxAbs:0
+    }]))
+  }]));
+  for(const family of Object.keys(inboundFamilies)){
+   const inOriginal=current.heads.dot[0].meta.features.filter(n=>
+    inboundName.test(n)&&provenanceGroup(n)===inboundFamilies[family]);
+   bySourceFamily[family].inputFieldsInOriginalModel=inOriginal.length;
+   fail(inOriginal.length===(h===24?0:expectInboundCounts[family]),
+     'saved original inbound source groups not as expected '+family+' '+h);
+  }
   for(const row of base.rows){
    fail(row.input&&typeof row.input==='object'&&typeof row.input.extra==='object',
      'Real peer parity row source-input shape');
@@ -127,6 +151,21 @@ export function auditCombinedV3Science(){
     }
    }
    hasAny+=Number(had);
+   for(const [family,group] of Object.entries(inboundFamilies)){
+    const filtered=structuredClone(row.input);
+    for(const key of Object.keys(filtered.extra))
+     if(inboundName.test(key)&&provenanceGroup(key)===group)
+       delete filtered.extra[key];
+    const masked=scoreCombined(b3,filtered,h);
+    for(const name of heads){
+     const part=bySourceFamily[family].resultScores[name],v=masked[name];
+     fail(Number.isFinite(v)&&v>=0&&v<=1,
+       'one-family masked original peer output finite '+family+' '+h+' '+name);
+     const delta=Math.abs(orig[name]-v);
+     part.sumAbs+=delta;part.maxAbs=Math.max(part.maxAbs,delta);
+     part.original.push(orig[name]);part.familyAbsent.push(v);
+    }
+   }
    for(const name of heads){
     fail(Number.isFinite(orig[name])&&orig[name]>=0&&orig[name]<=1&&
       Number.isFinite(without[name])&&without[name]>=0&&without[name]<=1,
@@ -154,9 +193,7 @@ export function auditCombinedV3Science(){
   for(const head of heads){
    const x=compared[head],n=x.v2Scores.length,k=Math.ceil(n*0.10);
    fail(n===base.rows.length&&k>=1,'same-population model comparison');
-   const highest=scores=>new Set(scores.map((value,i)=>({value,i}))
-     .sort((a,b)=>b.value-a.value||a.i-b.i).slice(0,k).map(v=>v.i));
-   const earlier=highest(x.v2Scores),later=highest(x.v3Scores);
+   const earlier=chosen(x.v2Scores),later=chosen(x.v3Scores);
    const overlap=[...earlier].filter(i=>later.has(i)).length;
    const orderedPairDifferences=x.v3Scores.filter((p,i)=>Math.abs(p-x.v2Scores[i])>1e-12).length;
    if(h===24)fail(x.maxAbsolute<1e-12&&overlap===k,
@@ -169,7 +206,29 @@ export function auditCombinedV3Science(){
      changedTopDecileSelections:k-overlap,
      basedOnStoredHistoricalInputsWithoutOutcomeLabels:true};
   }
+  const byFamily={};
+  for(const [family,data] of Object.entries(bySourceFamily)){
+   const impacts={};
+   for(const head of heads){
+    const x=data.resultScores[head],
+      full=chosen(x.original),dropped=chosen(x.familyAbsent);
+    const common=[...full].filter(i=>dropped.has(i)).length;
+    impacts[head]={
+     originalSameInputMeanAbsoluteScoreChange:x.sumAbs/base.rows.length,
+     originalSameInputMaximumAbsoluteScoreChange:x.maxAbs,
+     originalTopDecileReplacementsWhenOneFamilyMissing:full.size-common,
+     originalTopDecileSlots:full.size
+    };
+    if(h===24)fail(x.maxAbs===0&&common===full.size,
+     '24-hour model unmodified by any missing inbound family');
+   }
+   byFamily[family]={inputFieldsInOriginalModel:data.inputFieldsInOriginalModel,
+    effectByTarget:impacts};
+  }
   byHorizon.push({horizonHours:h,actualSavedTrainingParityRows:base.rows.length,
+    oneFamilyAtATimeOriginalInboundSourceSensitivity:byFamily,
+    sourceFamilyAblationIsMissingValueDistributionStressNotNewFittedModel:true,
+    sourceFamilyEffectsNotCausalAndDoNotSumToAllFeaturesEffect:true,
     sameSavedInputV2VersusV3ProbabilityDifferencesByHead:changes,
     sameSavedInputV2VersusV3TopDecileMembershipByHead:ranking,
     originalGenuineHeadCount:3,

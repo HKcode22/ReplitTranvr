@@ -82,3 +82,32 @@ test('original v2 versus v3 genuine 40-input matched cancellation/material/DOT s
  assert.equal(science().sameFlightSourceAsOfTailAssignmentProven,false);
  assert.equal(science().cancellationAndMaterial60GradeNotInSealedDOTFiles,true);
 });
+
+test('genuine original frozen v3 model separates inbound aircraft, FAA and NWS source-missing sensitivities without retraining',()=>{
+ const data=science().byHorizon;
+ const families={operatingAircraft:5,predecessorOriginFAA:6,predecessorOriginNWS:4};
+ for(const h of data){
+  assert.equal(h.sourceFamilyAblationIsMissingValueDistributionStressNotNewFittedModel,true);
+  assert.equal(h.sourceFamilyEffectsNotCausalAndDoNotSumToAllFeaturesEffect,true);
+  const x=h.oneFamilyAtATimeOriginalInboundSourceSensitivity;
+  assert.deepEqual(Object.keys(x).sort(),Object.keys(families).sort());
+  for(const [family,n] of Object.entries(families)){
+   assert.equal(x[family].inputFieldsInOriginalModel,h.horizonHours===24?0:n);
+   for(const target of ['cancel','material','dot']){
+    const m=x[family].effectByTarget[target];
+    assert.ok(m.originalSameInputMeanAbsoluteScoreChange>=0&&
+      m.originalSameInputMeanAbsoluteScoreChange<=1);
+    assert.ok(m.originalSameInputMaximumAbsoluteScoreChange>=m.originalSameInputMeanAbsoluteScoreChange);
+    assert.equal(m.originalTopDecileSlots,4);
+    assert.ok(m.originalTopDecileReplacementsWhenOneFamilyMissing>=0&&
+      m.originalTopDecileReplacementsWhenOneFamilyMissing<=4);
+    if(h.horizonHours===24){
+     assert.equal(m.originalSameInputMeanAbsoluteScoreChange,0);
+     assert.equal(m.originalTopDecileReplacementsWhenOneFamilyMissing,0);
+    }
+   }
+  }
+ }
+ assert.equal(science().customerReady,false);
+ assert.equal(science().sameFlightSourceAsOfTailAssignmentProven,false);
+});
