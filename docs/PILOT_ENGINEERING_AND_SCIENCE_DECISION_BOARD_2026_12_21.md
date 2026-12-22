@@ -2,6 +2,25 @@
 
 **Evidence updated December 21, 2026, Pacific.** This page separates real original-source ML outcomes from code/CI health, teammate integration and operational/customer release. It is not a claim of live TravelPlex readiness.
 
+## Current pilot engineering handoff — 2026-12-22T07:00:07.650Z (Pacific 12/21/2026, 23:00:07 PST)
+
+**Previous verified source HEAD:** `29f3954c6fcef32fdeafef301058fd548f06bf26`. The canonical branch may advance; use GitHub's actual `pilot` HEAD and the last [immutable checkpoint](../checkpoints/README.md), not the literal prior SHA as a future substitute for discovery.
+
+| Concern | Exact current evidence | Release meaning |
+|---|---|---|
+| Original Git source and duplicate safety | **1,136** original tracked paths/modes pinned and present, **0 missing**; `npm run repo:audit` validates all originals; `npm run repo:names` distinguishes matching filenames with separate code blobs from genuine byte-identical saved model versions. [Exact CI #50994829310 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50994829310), 461/461 tests. | **Engineering closed, not permission to move/delete originals.** |
+| Replit clear explorer | [PILOT/](../PILOT/README.md) now provides **nine plain-English source-preserving directories**: Data, Features, Models, Tests, Advisor, Team, Results, Governance and Replit. Older numeric navigation and originals still exist deliberately. [Exact CI #50995171026 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50995171026), 462/462 tests. | Remote GitHub done; **owner Replit local checkout must sync**. |
+| Three separate model heads | Combined original peer model `DOT`, `cancel`, `material` previously reported only DOT first-component numeric input completeness. Original scorer now retains backward-compatible coverage plus **per-head/per-component `coverageByHead`**, frozen with synthetic scores, and advisor low-data caution uses all heads. [Exact CI #50995463871 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50995463871), **464/464 tests**, 0 failed. | **Engineering closed; zero new trained fits, zero demonstrated accuracy uplift or true source-time certification.** |
+| Team combined integration | Mahid's v1/v2/v3 and advisor rules [PR #1100](https://github.com/HKcode22/ReplitTranvr/pull/1100) and Almurtada's synthetic booking intake [PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) are MERGED; same-head [synthetic CI #50995464111 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/50995464111). | **Safe fictional demo proven; no real TravelPlex mailbox, partner authority, GDS/PNR, live booking or airline waiver.** |
+
+### Research decision, not another feature-count race
+
+The 21-month genuine source study showed broader calendar/bank feature variants **worse** than the 9-field reference on matched development flights. Six-hub original FAA+METAR historical models improved several Brier/AUC scores but cannot prove actual original issued-and-received prediction-time availability. The 64 fitted source/algorithm variants on 14,764 April 2026 flights show cancellation and advisor review-policy tradeoffs: T−6 validation-review choice improved historical diagnostic caught cancellations from 0 to 6 out of 52 at 428 reviews, while T−2 material dropped from 41 to 37 out of 256. These are **previously exposed retrospective results**, not independent customer-grade uplift.
+
+**Next genuine work, in order:** qualify original schedule/FAA/forecast/aircraft as-of issue/receive/durable clocks and rights for T−2 and T−6; define truly new unseen chronological cohort and fixed reviewer-budget policy **before seeing outcome labels**; compare all supported flights (including abstentions) on Brier, log loss, AP/ROC, time/daily review capacity, cancellations captured, false reviews, calibration uncertainty and source outages; then run a permitted partner-controlled TravelPlex shadow evaluation with explicit consent/policy evidence. Avoid heavy duplicate model searches or model release from exposed dates. Never require unpermitted paid live features simply to run a synthetic-only demo.
+
+**Current acceptance:** developer QA **PASS**; original-code preservation **PASS**; physical remote file-explorer navigation **PASS**; same-booking teammate **synthetic PASS**; real prediction-time ML qualification **NOT PROVEN**; independent prospective prediction value **NOT PROVEN**; actual TravelPlex partner/customer operation **NOT AUTHORIZED**. No pilot work touched main, UV022, production database or paid flight collection in this batch.
+
 ## Now established by exact GitHub Actions evidence
 
 | Area | Actual verified evidence | Scientific/partner limit |
