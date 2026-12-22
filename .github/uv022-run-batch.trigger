@@ -1,1 +1,1 @@
-S086 fix exact YAML expression count in newly authored branch secret scoping negative regression. Re-run exact four-job CI; no production configuration change.
+S087 owner-directed documentation PR #1103 merged to clean UV022 branch. Run EXACT-HEAD four-job offline CI on the controlled release SHA after this trigger commit; no executable/source/SQL/workflow/provider changes or paid authority. Reinspect SOURCE/PRE code pins at final SHA after CI.
