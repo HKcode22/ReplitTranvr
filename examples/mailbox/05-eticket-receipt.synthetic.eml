@@ -5,7 +5,7 @@ To: alex.sample@example.com
 Subject: e-Ticket receipt XYZ789
 Date: Fri, 18 Dec 2026 21:00:00 -0500
 Message-ID: <tkt-77@agency.example>
-Content-Type: text/plain; charset=windows-1252
+Content-Type: text/plain; charset=utf-8
 Content-Transfer-Encoding: 8bit
 
 Electronic Ticket Receipt

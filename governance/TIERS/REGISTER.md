@@ -609,7 +609,7 @@ As of 2026-12-19 UTC, Sunday checkpoint Dec 20. Read [README.md](README.md) for 
 
 | T155 | IN_PROGRESS | Git merge of exact peer rules-engine original blob `eb45309330348d7b5d5b1d885648513e9b02041a` and human-readable peer review, current booking routes/UI and original tests preserved. Pending exact pilot offline and rules regression. No private customer mail, paid provider, live agency action or policy certification. | I161 F008 |
 
-| T156 | IN_PROGRESS | Raya original new-source adapter now merged with strict network disable unless `PILOT_REAL_MAILBOX_AUTHORIZED=yes`, mandatory verified sender and pinned receiver authserv-id; first raw Authentication-Results must have exact authserv-id (no prefix spoof), From must match signed/allowed domain, headers screened before fetching full body. Synthetic original 13 tests plus new hostile sender/no-network test, true pilot CI pending; never infer consent from env flag itself. | I162 F008 |
+| T156 | IN_PROGRESS | After Raya [PR #1101](https://github.com/HKcode22/ReplitTranvr/pull/1101) source integration, exact [pilot CI #50956823946](https://github.com/HKcode22/ReplitTranvr/actions/runs/50956823946) FAILED one new synthetic mailbox fixture: literal UTF-8 en dash was mislabeled `charset=windows-1252`, causing correct MIME decoding to yield mojibake; no live mail access or model failure. Corrected fixture charset to UTF-8 (actual bytes), retained strict parser and added separately constructed REAL windows-1252 encoded 0x96 dash regression. Real network forbidden absent approved source + exact receiving mailserver identity + strict sender verification. New exact-head CI pending. | I162 F008 |
 
 ## Tier C
 

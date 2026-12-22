@@ -38,6 +38,11 @@ test('reads BCC copies: HTML, encodings and forwarded messages', () => {
   assert.equal(htmlToText('<table><tr><td>Depart:</td><td>7:00&nbsp;AM</td></tr><tr><td>Arrive:</td><td>9:00 AM</td></tr></table>'), 'Depart: 7:00 AM\nArrive: 9:00 AM');
 });
 
+test('genuinely encoded windows-1252 dash decodes correctly without false UTF-8 file label', () => {
+  const sample = Buffer.concat([Buffer.from('From: Test <agent@agency.example>\r\nContent-Type: text/plain; charset=windows-1252\r\n\r\nStatus: Confirmed '),Buffer.from([0x96]),Buffer.from(' Ticketed')]);
+  assert.match(parseMail(sample).text, /Confirmed – Ticketed/);
+});
+
 test('finds flights in ViewTrip, terminal-line, classic and table layouts', () => {
   const seg = name => { const m = parseMail(raw(name)); return parseItinerary(m.text, m.subject, m.date); };
   const v = seg('01-viewtrip-itinerary.synthetic.eml');

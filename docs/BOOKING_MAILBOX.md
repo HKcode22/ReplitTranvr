@@ -46,3 +46,8 @@ code, index or setting changes.
    host email commands send only a link, which can't be read.
 
 Tests: `node --test tests/booking-mailbox.test.mjs` (13 offline tests, a fake IMAP server, invented emails).
+
+
+### First integrated CI failure / correction
+
+[Actual pilot offline #50956823946](https://github.com/HKcode22/ReplitTranvr/actions/runs/50956823946) failed one **synthetic fixture encoding assertion**: `05-eticket-receipt.synthetic.eml` contains real UTF-8 en dash but falsely advertised `charset=windows-1252`; the correct MIME decoder interpreted the bytes according to that untrue header, producing mojibake instead of the assertion's en dash. Fixed only fixture charset label to UTF-8 and added a separate real single-byte windows-1252 0x96 test, preserving original correct decoder. No live mailbox, traveler record or customer acceptance occurred. New exact-head CI pending.
