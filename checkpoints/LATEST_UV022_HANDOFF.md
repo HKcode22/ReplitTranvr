@@ -19,6 +19,9 @@ New [dated S068 checkpoint](2026-12-21_S068_EXISTING_RESTRICTED_ACTOR_SESSIONS_N
 
 
 
+## Latest S073: relay promoted; protected branch jobs failed before observable runner steps
+Read [S073 live cutover and failure checkpoint](2026-12-21_S073_RELAY_CUTOVER_LIVE_BRANCH_FAILURE.md). Owner executed `--apply` at `fe7b607953f7c5c4269447cd8bf35ebe1a284a02` with exact 4/4 green CI #50957119552. External relay PR47 is now merged and relay main is `3592253be2a1078f7369c9736353a03479bafd71`; rolling-root runs #50958327368 and #50958794045 succeeded. **Correct earlier NOT DEPLOYED claims for relay routing ONLY.** Target protected branch runs #50958330688, #50958367895 and #50958854878 FAILED, with protected one-wake/actor census jobs showing null runner steps/log URL. Exact cause not yet observable: inspect existing GitHub environment branch deployment protection without bypassing it. These failures are **not** evidence of paid provider, database or scientific outcomes. S073 code adds exact-head red-branch vs green-relay diagnostic and tests. New four-job CI required. No new config/secret or paid GO. Original main PRIMARY_RETENTION remains independently required; Stage A paid POST/signed settlement and Stage C science remain OPEN.
+
 ## Latest S072: protected-role configuration hold reporting correction
 [S072 immutable checkpoint](2026-12-21_S072_PROTECTED_ROLE_HOLD_VERDICT.md). A refused blocking protected role no longer permits a clean overall `RUNTIME_SESSION_STOPPED` when another independent configured lane stops normally. The outer status becomes `RUNTIME_SESSION_STOPPED_WITH_CONFIGURATION_HOLD`, preserving per-lane progress and the original independence policy. Two new Node regressions added; exact-head four-job CI is required, not presumed green. No live cutover or paid POST approval; S071 remains controlling release procedure.
 
