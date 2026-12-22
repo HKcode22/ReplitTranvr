@@ -36,3 +36,7 @@ npm test             # regression tests
 ```
 
 **If GitHub looks newer than Replit**, the checkout is separate; use the [safe local-only divergence procedure](REPLIT_MISSING_SCRIPTS_RECOVERY.md) rather than deleting, resetting or force-pulling local commits.
+
+## Real physical reorganization verification (December 21 Pacific)
+
+The [exact-head GitHub offline run #50998721494](https://github.com/HKcode22/ReplitTranvr/actions/runs/50998721494) passed **464/464 tests**, checking all 1,136 original baseline source identities, all 192 original-to-new file locations, 185 still-byte-identical code/data/results files, seven documented archival Markdown link-only repairs and 83 removed generated workspace aliases. The real `research/` directory now has **no nested folders**. Older README statements about symlink aliases belong to historical commits, not the current branch layout. This is an engineering organization acceptance, **not** customer model/TravelPlex operational readiness. Owner's local Replit Shell checkout is still separate until it runs [the non-destructive local divergence recovery](REPLIT_MISSING_SCRIPTS_RECOVERY.md).
