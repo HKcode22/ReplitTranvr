@@ -7,14 +7,14 @@ import {fileURLToPath} from 'node:url';
 const ROOT=fileURLToPath(new URL('../',import.meta.url));
 const git=(...x)=>execFileSync('git',x,{cwd:ROOT,encoding:'utf8',maxBuffer:8_000_000}).trimEnd();
 export const ROUND={
- firstTrainer:'research/model-showdown/scripts/train_combined.py',
- secondTrainer:'research/model-showdown/scripts/round2/train_combined.py',
- firstLgbm:'research/model-showdown/scripts/compact_lgbm.py',
- secondLgbm:'research/model-showdown/scripts/round2/compact_lgbm.py',
- research:'research/model-showdown/round2/README.md',
- faa:'research/model-showdown/round2/data/faa_events.parquet',
- plans:'research/model-showdown/round2/data/faa_plans.parquet',
- earlierResults:'research/model-showdown/results/dev-rounds/README.md'
+ firstTrainer:'scripts/combined-history/train_combined.py',
+ secondTrainer:'scripts/combined-round2/train_combined.py',
+ firstLgbm:'scripts/combined-history/compact_lgbm.py',
+ secondLgbm:'scripts/combined-round2/compact_lgbm.py',
+ research:'research/round2-overview.md',
+ faa:'data/faa_events.parquet',
+ plans:'data/faa_plans.parquet',
+ earlierResults:'reports/combined-development/README.md'
 };
 export function parseGit(raw){
  const m=new Map();

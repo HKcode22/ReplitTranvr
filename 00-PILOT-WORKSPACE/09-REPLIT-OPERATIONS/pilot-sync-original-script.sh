@@ -1,1 +1,0 @@
-../../scripts/sync-pilot-workspace.sh

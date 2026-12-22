@@ -210,7 +210,7 @@ def main():
  p.add_argument("--private-feature-out",type=Path,default=None)
  a=p.parse_args()
  require(a.out.parent.is_dir() and not a.out.exists(),"New aggregate only")
- root=Path("research/model-showdown/round2/data")
+ root=Path("data")
  r=evaluate(a.private_schedules,a.source_manifest,a.taf.read_bytes(),
            root/"faa_events.parquet",root/"faa_plans.parquet",
            private_features_out=a.private_feature_out)

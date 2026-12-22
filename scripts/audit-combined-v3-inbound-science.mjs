@@ -151,8 +151,8 @@ export function auditCombinedV3Science(){
     archivedBtsTailAssignedAtActualCutoffVerified:false,
     thisMissingnessIs40StoredFixtureRowsNotPopulation:true});
  }
- const grades={april:grade(join(root,'research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_apr.json'),'apr'),
-  june:grade(join(root,'research/model-showdown/round2/results/sealed-v3-apr-jun-2026/grade_jun_2m.json'),'jun')};
+ const grades={april:grade(join(root,'reports/combined-round2/sealed-v3-apr-jun-2026/grade_apr.json'),'apr'),
+  june:grade(join(root,'reports/combined-round2/sealed-v3-apr-jun-2026/grade_jun_2m.json'),'jun')};
  return {schema:'travnr-pilot-original-team-v3-inbound-source-sensitivity-and-DOT-grade-v1',
   status:'GENUINE_ARCHIVED_V3_WEIGHT_AND_DOT_GRADE_AUDIT_NOT_ASOF_ACCEPTANCE',
   modelVersion:b3.manifest.version,

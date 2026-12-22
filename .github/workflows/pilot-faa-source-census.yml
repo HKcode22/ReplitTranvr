@@ -28,8 +28,8 @@ jobs:
       - name: Inspect authentic teammate-provided FAA events and plans Parquet source bytes
         run: |
           python scripts/pilot_original_faa_census.py \
-            --events research/model-showdown/round2/data/faa_events.parquet \
-            --plans research/model-showdown/round2/data/faa_plans.parquet \
+            --events data/faa_events.parquet \
+            --plans data/faa_plans.parquet \
             --out original-faa-source-census
       - name: Reject ungrounded all-month receiver-qualified claims
         run: |

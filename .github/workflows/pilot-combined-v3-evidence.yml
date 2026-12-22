@@ -14,9 +14,9 @@ on:
       - 'models/combined/v3/**'
       - 'models/combined/v2/**'
       - 'server/ml/combined/**'
-      - 'research/model-showdown/round2/results/sealed-v3-apr-jun-2026/**'
-      - 'research/model-showdown/round2/build_inbound.py'
-      - 'research/model-showdown/scripts/round2/build_inbound.py'
+      - 'reports/combined-round2/sealed-v3-apr-jun-2026/**'
+      - 'scripts/combined-round2/build_inbound.py'
+      - 'scripts/combined-round2/build_inbound.py'
       - 'scripts/audit-pilot-v2-feature-provenance.mjs'
       - 'tests/pilot-v2-feature-provenance.test.mjs'
 permissions:

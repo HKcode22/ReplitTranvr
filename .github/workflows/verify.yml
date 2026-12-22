@@ -5,7 +5,7 @@ on:
     paths:
       - 'server/**'
       - 'scripts/**'
-      - '00-PILOT-WORKSPACE/**'
+      - 'data/**'
       - 'tests/**'
       - 'examples/**'
       - 'docs/**'

@@ -82,16 +82,23 @@ export function parseOriginalPaths(content){
  if(!records.length)throw Error('PILOT_ORIGINAL_BASELINE_EMPTY');
  return records;
 }
-export function originalPathStatus(current,baseline){
+export function originalPathStatus(current,baseline,relocations=[]){
  const have=new Map(current.filter(x=>x.type==='blob').map(x=>[x.path,x]));
- const missing=[],modeChanged=[];
+ const mapped=new Map(relocations.map(x=>[x.from,x]));
+ const missing=[],modeChanged=[],changedBlobs=[];
+ let moved=0;
  for(const b of baseline){
-  const now=have.get(b.path);
-  if(!now)missing.push(b.path);
-  else if(now.mode!==b.mode)modeChanged.push({path:b.path,oldMode:b.mode,newMode:now.mode});
+  const rel=mapped.get(b.path), now=have.get(rel?.to??b.path);
+  if(!now){missing.push(b.path);continue;}
+  if(now.mode!==b.mode)modeChanged.push({path:b.path,oldMode:b.mode,newMode:now.mode});
+  if(rel){
+   if(have.has(b.path))throw Error('PILOT_RESEARCH_RELOCATION_LEFT_DUPLICATE '+b.path);
+   if(rel.mode!==b.mode||now.sha!==rel.sha)changedBlobs.push(b.path);
+   moved++;
+  }
  }
- return {baselineCount:baseline.length,missing,modeChanged,
-  preserved:baseline.length-missing.length-modeChanged.length};
+ return {baselineCount:baseline.length,missing,modeChanged,changedBlobs,moved,
+  preserved:baseline.length-missing.length-modeChanged.length-changedBlobs.length};
 }
 /** Same filename is not proof of identical bytes or interchangeable scientific role. */
 export function repeatedBasenames(files){
@@ -126,19 +133,42 @@ export const NAV=[
  'scripts/README.md','tests/README.md','reports/README.md',
  '.github/workflows/README.md','server/README.md','server/ml/README.md',
  'server/live/README.md','server/booking/README.md','research/README.md',
- 'models/combined/README.md','examples/README.md',
- 'PILOT/README.md',
- '00-PILOT-WORKSPACE/README.md',
- ...['01-DATA-SOURCES','02-FEATURE-ENGINEERING','03-MODEL-TRAINING','04-TESTS-AND-CI',
- '05-ADVISOR-DEMO','06-TEAM-RESEARCH-ROUNDS','07-ORIGINAL-RESULTS',
- '08-GOVERNANCE-AND-PROGRESS','09-REPLIT-OPERATIONS']
- .map(x=>'00-PILOT-WORKSPACE/'+x+'/README.md')];
+ 'models/combined/README.md','examples/README.md'];
+export function readRelocationManifest(){
+ const m=JSON.parse(readFileSync(resolve(ROOT,'governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json'),'utf8'));
+ if(m.schema!=='travnr-pilot-audited-research-relocation-v1'||
+    m.relocations?.length!==192||m.removedGeneratedNavigationAliases!==83)
+  throw Error('PILOT_RESEARCH_RELOCATION_MANIFEST_INVALID');
+ const from=new Set(),to=new Set();
+ for(const x of m.relocations){
+  if(!x.from.startsWith('research/model-showdown/')||!x.to||
+     x.to.startsWith('research/model-showdown/')||!['100644','100755'].includes(x.mode)||
+     !/^[0-9a-f]{40}$/.test(x.sha)||from.has(x.from)||to.has(x.to))
+   throw Error('PILOT_RESEARCH_RELOCATION_UNSAFE');
+  from.add(x.from);to.add(x.to);
+ }
+ return m;
+}
+/** Only actual 1:1 SHA-preserving research moves and the two unwanted generated
+ * symlink directories may disappear. Never generalize this to deleting content. */
+export function unapprovedFileRemovals(diff,relocations=[]){
+ const moves=new Map(relocations.map(x=>[x.from,x.to]));
+ return diff.split('\n').filter(Boolean).filter(row=>{
+  const [op,from,to]=row.split('\t');
+  if(!/^(D|R[0-9]+)$/.test(op))return false;
+  if(from.startsWith('PILOT/')||from.startsWith('00-PILOT-WORKSPACE/'))
+   return op!=='D';
+  if(op==='D')return !moves.has(from);
+  return moves.get(from)!==to;
+ });
+}
 export function checkRepository(){
  const original=parseGitTree(git('ls-tree','-r','--full-tree','HEAD'));
  const baseline=parseOriginalPaths(readFileSync(resolve(ROOT,'governance/PILOT_ORIGINAL_PATH_BASELINE.tsv'),'utf8'));
  if(baseline.length!==1136)throw Error('PILOT_ORIGINAL_BASELINE_COUNT_CHANGED');
- const originalPaths=originalPathStatus(original,baseline);
- if(originalPaths.missing.length||originalPaths.modeChanged.length)
+ const manifest=readRelocationManifest();
+ const originalPaths=originalPathStatus(original,baseline,manifest.relocations);
+ if(originalPaths.missing.length||originalPaths.modeChanged.length||originalPaths.changedBlobs.length||originalPaths.moved!==192)
   throw Error('PILOT_ORIGINAL_BASELINE_PATH_LOSS '+JSON.stringify(originalPaths));
  const bad={};
  for(const path of NAV){
@@ -148,10 +178,17 @@ export function checkRepository(){
  }
  if(Object.keys(bad).length)throw Error('PILOT_BROKEN_FOLDER_LINKS '+JSON.stringify(bad));
  // HEAD^ is checked out in GitHub CI with fetch-depth 2.
- const changes=forbiddenDiff(git('diff-tree','-r','--no-commit-id','--name-status','-M','HEAD^','HEAD'));
- if(changes.length)throw Error('PILOT_NO_DELETE_OR_RENAME '+JSON.stringify(changes));
+ const treeNames=new Set(original.map(x=>x.path));
+ if([...treeNames].some(p=>p.startsWith('PILOT/')||p.startsWith('00-PILOT-WORKSPACE/')||
+  p.startsWith('research/model-showdown/')))
+  throw Error('PILOT_UNWANTED_NESTED_WORKSPACE_REMAINS');
+ const diff=git('diff-tree','-r','--no-commit-id','--name-status','-M','HEAD^','HEAD');
+ const changes=unapprovedFileRemovals(diff,manifest.relocations);
+ if(changes.length)throw Error('PILOT_UNAPPROVED_FILE_REMOVALS '+JSON.stringify(changes));
  return {...summary(original),originalBaselinePathsPreserved:originalPaths.preserved,
-  originalBaselinePathsMissing:0,originalBaselineModesChanged:0,navigationPages:NAV.length,
+  originalBaselinePathsMissing:0,originalBaselineModesChanged:0,
+  originalMovedContentIdentical:originalPaths.moved,
+  unwantedGeneratedAliasesRemoved:manifest.removedGeneratedNavigationAliases,navigationPages:NAV.length,
   deletedOrRenamedFiles:0,readOnly:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

@@ -1,1 +1,0 @@
-../../scripts/pilot-repository-map.mjs

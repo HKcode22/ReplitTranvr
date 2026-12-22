@@ -175,7 +175,7 @@ export function atlasMarkdown(a){
  '',
  '**Next useful empirical step:** pair the full seven-day actual BTS×FAA×IEM weather feature coverage card with this schema; then build a properly labelled, chronologically separated cohort and compare held-out LightGBM models on matched flights and target-specific Brier/PR-AUC/top-decile recall.',
  '',
- 'Sources: [v3 inputs](../research/model-showdown/round2/V3_INPUTS.md), [v2 inputs](../research/model-showdown/round2/V2_INPUTS.md), [model scorer](../server/ml/combined/combined-model.mjs), [scientific standard](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md).',
+ 'Sources: [v3 inputs](../research/round2-v3-inputs.md), [v2 inputs](../research/round2-v2-inputs.md), [model scorer](../server/ml/combined/combined-model.mjs), [scientific standard](../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md).',
  ''
  ];
  return lines.join('\n');

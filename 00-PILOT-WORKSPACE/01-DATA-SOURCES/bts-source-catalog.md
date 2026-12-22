@@ -1,1 +1,0 @@
-../../docs/DATA_CATALOG.md

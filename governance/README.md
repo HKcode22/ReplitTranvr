@@ -227,7 +227,7 @@ Read [ML_CI_EVIDENCE.md](ML_CI_EVIDENCE.md) to locate the real 34-month data exp
 
 ## Real Replit project explorer — organized without data copies
 
-[Physical `00-PILOT-WORKSPACE` directory](../00-PILOT-WORKSPACE/README.md) exposes nine numbered thematic folders with 63 tracked symlinks to existing original files. The [local Replit branch update guide](../docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md) explains why `npm Missing script` means local checkout remains older/different. Original scientific register, source hashes and model weights are preserved, no paid collection approved.
+[Actual original-to-new research file relocation ledger](PILOT_RESEARCH_RELOCATION_MANIFEST.json) certifies all 192 original source/result/document Git blob SHAs. User-rejected generated symlink explorer folders `00-PILOT-WORKSPACE/` and `PILOT/` were removed. Original `research/model-showdown/` nesting was physically eliminated; original documents now live directly under `research/`, code under `scripts/`, results under `reports/`, and two FAA Parquets under `data/`. No research content was deleted or overwritten. Replit local divergence must still be reconciled separately.
 
 
 ## Original Round2 vs combined V1/V2/V3 SHA file lineage

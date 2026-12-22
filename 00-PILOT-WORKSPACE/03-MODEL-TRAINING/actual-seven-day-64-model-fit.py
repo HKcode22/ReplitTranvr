@@ -1,1 +1,0 @@
-../../scripts/pilot_weekly_challenger_sweep.py

@@ -1,1 +1,0 @@
-../../docs/REPLIT_TEAM_SETUP.md

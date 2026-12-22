@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseGitTree,duplicates,forbiddenDiff,brokenLinks,summary,inventory,checkRepository,parseOriginalPaths,originalPathStatus,repeatedBasenames,filenameConflicts} from '../scripts/pilot-repository-map.mjs';
+import {parseGitTree,duplicates,forbiddenDiff,brokenLinks,summary,inventory,checkRepository,parseOriginalPaths,originalPathStatus,repeatedBasenames,filenameConflicts,readRelocationManifest,unapprovedFileRemovals} from '../scripts/pilot-repository-map.mjs';
 const row=(sha,path)=>'100644 blob '+sha+'\t'+path;
 test('true original Git object sha inventory without path traversal',()=>{
  const a=parseGitTree(row('a'.repeat(40),'models/v1/x')+'\n'+row('a'.repeat(40),'models/v2/x'));
@@ -19,10 +19,13 @@ test('original model-content duplicate count excludes Git symlink navigation',()
  '120000 blob '+'a'.repeat(40)+'\t00-PILOT-WORKSPACE/03-MODEL-TRAINING/model-shortcut');
  assert.equal(duplicates(f).length,0);
 });
-test('refuse any deletion/rename even if other paths are added',()=>{
+test('only recorded exact-blob research moves and unwanted generated alias removals are allowed',()=>{
  assert.deepEqual(forbiddenDiff('A\treadme.md\nM\tcode.mjs'),[]);
  assert.equal(forbiddenDiff('D\toriginal.py').length,1);
  assert.equal(forbiddenDiff('R100\tfrom.py\tto.py').length,1);
+ assert.deepEqual(unapprovedFileRemovals('D\tPILOT/Data\nR100\tresearch/model-showdown/a.py\tscripts/combined-history/a.py',
+  [{from:'research/model-showdown/a.py',to:'scripts/combined-history/a.py'}]),[]);
+ assert.equal(unapprovedFileRemovals('D\tgovernance/README.md').length,1);
 });
 test('navigation detects unavailable relative links and accepts directories',()=>{
  assert.deepEqual(brokenLinks('docs/README.md','[here](../server/)',p=>p.endsWith('/server')),[]);
@@ -36,6 +39,8 @@ test('complete generated listing keeps source path and does not expand checkpoin
 test('current real HEAD folder links and no-delete policy validated, no files modified',()=>{
  const r=checkRepository();assert.ok(r.files>100);assert.equal(r.deletedOrRenamedFiles,0);
  assert.equal(r.readOnly,true);assert.ok(r.navigationPages>=14);
+ assert.equal(r.originalMovedContentIdentical,192);
+ assert.equal(r.unwantedGeneratedAliasesRemoved,83);
 });
 
 test('all user-facing documentation, research, models and Actions path changes run no-delete CI',()=>{
@@ -51,6 +56,7 @@ test('original 1136-path frozen manifest is intact even after later commits',()=
  const result=checkRepository();
  assert.equal(result.originalBaselinePathsPreserved,1136);
  assert.equal(result.originalBaselinePathsMissing,0);
+ assert.equal(result.originalMovedContentIdentical,192);
 });
 test('permanent original paths cannot vanish or become symlinks; code edits remain allowed',()=>{
  const base=parseOriginalPaths('# baseline\n100644\ta.py\n100644\tb.py\n');
@@ -74,4 +80,15 @@ test('same basename is not necessarily duplicate content and report does not mut
  const report=filenameConflicts(src);
  assert.match(report,/NOT identical/);
  assert.match(report,/byte-identical/);
+});
+
+test('all 192 real relocated source blobs are pinned and retained and no original content is discarded',()=>{
+ const m=readRelocationManifest();
+ assert.equal(m.relocations.length,192);
+ const out=checkRepository();
+ assert.equal(out.originalBaselinePathsPreserved,1136);
+ assert.equal(out.originalMovedContentIdentical,192);
+ const report=originalPathStatus(parseGitTree('100644 blob '+ 'a'.repeat(40)+'\\tnew/a.py'),
+  parseOriginalPaths('100644\\told/a.py\\n'),[{from:'old/a.py',to:'new/a.py',mode:'100644',sha:'b'.repeat(40)}]);
+ assert.deepEqual(report.changedBlobs,['old/a.py']);
 });

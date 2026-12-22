@@ -22,11 +22,11 @@ const check=(x,msg)=>{if(!x)fail(msg)};
 export function inspectOriginalTeamLineage(){
  const manifest=JSON.parse(source('models/combined/v2/manifest.json'));
  check(manifest.version==='travnr-combined-v2'&&manifest.horizons.length===3,'Actual v2 manifest');
- const queue=source('research/model-showdown/scripts/round2/queue_prod_v2.sh');
- const trainer=source('research/model-showdown/scripts/round2/train_combined.py');
- const hist=source('research/model-showdown/scripts/round2/build_extra_hist.py');
- const live=source('research/model-showdown/scripts/round2/build_extra_live.py');
- const raw=source('research/model-showdown/scripts/round2/raw_cache.py');
+ const queue=source('scripts/combined-round2/queue_prod_v2.sh');
+ const trainer=source('scripts/combined-round2/train_combined.py');
+ const hist=source('scripts/combined-round2/build_extra_hist.py');
+ const live=source('scripts/combined-round2/build_extra_live.py');
+ const raw=source('scripts/combined-round2/raw_cache.py');
  check(queue.includes('--train 2025-10:2026-08 --calib 2026-09 --eval 2026-10') &&
        queue.includes('--max-fit-rows 3000000')&&queue.includes('--blind'),
        'Actual 2026 original training queue and cap');
@@ -67,7 +67,7 @@ export function inspectOriginalTeamLineage(){
      actualSourceFeatureSnapshotKnownBeforeCutoff:false});
   }
  }
- const grade=JSON.parse(source('research/model-showdown/round2/results/sealed-apr-jun-2026/grade.json'));
+ const grade=JSON.parse(source('reports/combined-round2/sealed-apr-jun-2026/grade.json'));
  const practice=['apr','jun'].map(m=>{
   const x=grade[m+'_2h_all'];check(x&&x.v1.n===x.v2.n&&x.v1.n===x.flights,'Archived DOT grade');
   return {month:m,archivedTwoHourScoredFlights:x.flights,

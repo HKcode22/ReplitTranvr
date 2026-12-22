@@ -49,3 +49,12 @@ These are immutable science history, not redundant junk: targets, populations, c
 ## Other preserved files (0)
 
 
+
+## Original combined model showdown result archives
+
+- [Early development rounds](combined-development/README.md) — original JSON alternatives and Round 1–9 logs.
+- [October 2026 final](combined-final-oct2026/README.md) — original sealed candidate metrics and frozen hashes.
+- [October 2026 head-to-head](combined-head-to-head-oct2026/README.md) — original matched reference score reports.
+- [Round2 later experiments](combined-round2/sealed-apr-jun-2026/README.md) and [V3 sealed results](combined-round2/sealed-v3-apr-jun-2026/README.md) — later independent original scores and SHA-frozen evidence.
+
+Results were physically moved out of `research/model-showdown/results/` with every Git blob preserved. No model refitting, data deletion or retrospective promotion occurred. [Original-to-new path and SHA manifest](../governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json).

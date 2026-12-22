@@ -1,1 +1,0 @@
-../../governance/TIERS/REGISTER.md

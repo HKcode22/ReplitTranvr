@@ -1,38 +1,32 @@
-# Why Replit says `npm run repo:audit` is a missing script — verified safe sync
+# Replit `pilot` local-only divergence — safe owner recovery
 
-The user's `~/workspace` returned **Missing script** for `repo:audit` and `repo:map`. Both scripts exist in GitHub's current `pilot/package.json`. Therefore the Replit checkout is **outdated or checked out to a different branch**. GitHub commits are not automatically applied to a Replit Shell filesystem; prior GitHub CI cannot verify the local checkout.
+The owner's live Replit Shell **actually refused** the earlier sync with `SYNC_REFUSED_DIVERGED_CODE`, and listed local commits `f768152` (Published your App), `76685f0` (research dependency), `cd79859` (package lock and Replit configuration). Their only distinct local tracked paths were `.replit`, `package-lock.json` and `scripts/requirements-research.txt`. These are real local-only work and must be preserved; *do not* reset, force checkout, delete, force pull, or pretend this checkout is updated.
 
-## The single guarded command for the existing pilot checkout
+**Now there is a guarded purpose-built source-controlled recovery script:** `scripts/recover-pilot-local-divergence.sh`, with a disposable local Git regression that models three exact owner-side local changes and remote pilot progress. It:
 
-This reads the latest already-authorized `origin/pilot` sync script via Git rather than relying on the old local npm commands. It only proceeds on the `pilot` branch and correct pilot package; the existing sync helper refuses to discard source edits, preserves diverged commits, and backs up known `.replit` edits without using `git reset --hard`. No cloning nested folders, provider calls, database writes, deletion, checkout-force or branch switch.
+1. Refuses uncommitted or untracked files, wrong branch/package, unrelated history and unexpected source changes.
+2. Saves a **named local backup branch** pointing to the old original local HEAD and separate original file-byte copies in `$HOME/.travnr-pilot-local-backups/`.
+3. Switches non-forcibly to actual fetched `origin/pilot` and updates only the *local* `pilot` branch pointer. The former local commits remain retrievable via the named backup; their `.replit` publication config and local dependency files are not discarded.
+4. Keeps the GitHub-controlled `.replit` configuration rather than silently reinstalling an obsolete deployment config. Local package-lock/requirements changes remain separately preserved for deliberate future reconciliation.
+
+## Single owner Replit Shell command
 
 ```bash
 (
 set -Eeuo pipefail
 cd "$HOME/workspace"
-printf 'LOCAL_BRANCH=%s\nLOCAL_SHA=%s\n' "$(git branch --show-current)" "$(git rev-parse HEAD)"
-test "$(git branch --show-current)" = pilot || { echo "STOP: checkout is not pilot; no changes made" >&2; exit 2; }
-node -e 'if(require("./package.json").name!=="travnr-independent-pilot")process.exit(2)'
+test "$(git branch --show-current)" = pilot
 git fetch --no-tags origin pilot
 TMP="$(mktemp)"
 trap 'rm -f "$TMP"' EXIT
-git show origin/pilot:scripts/sync-pilot-workspace.sh > "$TMP"
+git show origin/pilot:scripts/recover-pilot-local-divergence.sh > "$TMP"
 bash -n "$TMP"
 bash "$TMP"
-test "$(git rev-parse HEAD)" = "$(git rev-parse origin/pilot)"
-echo "CURRENT_PILOT=$(git rev-parse HEAD)"
 npm run repo:audit
 npm run repo:layout
+npm run repo:rounds
 npm test
 )
 ```
 
-If the command refuses because branch is not pilot or local changes diverged, **do not force switch, reset or delete anything**. The refusal protects original work. The current developer connector can push GitHub but cannot execute in Replit's active Shell; a successful GitHub push alone does not update your visible file explorer.
-
-## What should appear after a successful update
-
-Open the top-level `00-PILOT-WORKSPACE/` in Replit. It is an **actual Git-tracked symlink directory tree**, grouped into nine categories. In `06-TEAM-RESEARCH-ROUNDS`, distinct labels separate `round2` science notes from `scripts/round2` source code, original FAA data and separate earlier/held-out results, and saved combined V1, V2, V3 model families.
-
-All 63 navigation links point back to the original content without copied blobs or lost scientific source identity. The original nested folders remain for import/backward compatibility.
-
-This is not a production model deployment, paid AeroDataBox entitlement, GDS integration or independent prospective source proof.
+This command updates the owner's **existing** checkout after recording a backup of all known local-only commits. It does not change GitHub remote branch history, paid sources or production data. If any check refuses, **do not force it**; share its exact refusal and local `git status --short`. Run this once only if the local checkout is still divergent.

@@ -1,1 +1,0 @@
-../../governance/SCIENTIFIC_DATA_AND_ML_STANDARD.md

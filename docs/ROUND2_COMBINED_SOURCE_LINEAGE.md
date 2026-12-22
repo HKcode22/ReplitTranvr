@@ -1,15 +1,15 @@
 # Round2 and combined V1/V2/V3 — exact original-source identity audit
 
-Original matched Git file-object identities, not misleading filenames. [The physical Replit Round2 workspace view](../00-PILOT-WORKSPACE/06-TEAM-RESEARCH-ROUNDS/README.md) names each source role separately while preserving all original bytes and paths.
+Original matched Git file-object identities, not misleading filenames. The [real Git source relocation manifest](../governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json) documents each original file's old and new path, exact blob SHA, and preserved content.
 
 ## These same-named original scripts are DIFFERENT
 
 | Code | Git blob SHA | Actual role |
 |---|---|---|
-| [Original train_combined.py](../research/model-showdown/scripts/train_combined.py) | `9a3f32e54e38c79352f4b576c88b64ca66fcca54` | First combined training pipeline |
-| [Round2 train_combined.py](../research/model-showdown/scripts/round2/train_combined.py) | `5a881e6d007aad27f8f40fdbb0d0218692417ec1` | Later Round2 trainer and as-of input features |
-| [Original compact_lgbm.py](../research/model-showdown/scripts/compact_lgbm.py) | `61ff695e7dee365f15c1f82b084069c6d57fd17e` | First compact LightGBM parser |
-| [Round2 compact_lgbm.py](../research/model-showdown/scripts/round2/compact_lgbm.py) | `ef22d60073007823ae7316ad20faa7b3e3c14c8d` | Later model-format source |
+| [Original train_combined.py](../scripts/combined-history/train_combined.py) | `9a3f32e54e38c79352f4b576c88b64ca66fcca54` | First combined training pipeline |
+| [Round2 train_combined.py](../scripts/combined-round2/train_combined.py) | `5a881e6d007aad27f8f40fdbb0d0218692417ec1` | Later Round2 trainer and as-of input features |
+| [Original compact_lgbm.py](../scripts/combined-history/compact_lgbm.py) | `61ff695e7dee365f15c1f82b084069c6d57fd17e` | First compact LightGBM parser |
+| [Round2 compact_lgbm.py](../scripts/combined-round2/compact_lgbm.py) | `ef22d60073007823ae7316ad20faa7b3e3c14c8d` | Later model-format source |
 
 The duplicated filenames are **not identical Git objects** and deleting one could destroy independent scientific provenance and reproducibility.
 
@@ -25,10 +25,10 @@ The duplicated filenames are **not identical Git objects** and deleting one coul
 
 ## The three similar Round2 paths are NOT one folder
 
-- [`research/model-showdown/round2/`](../research/model-showdown/round2/README.md) = research notes, original FAA event/plan Parquet, and graded experiment results.
-- [`research/model-showdown/scripts/round2/`](../research/model-showdown/scripts/round2/train_combined.py) = second-generation actual Python feature creation and model-fitting scripts.
-- [`research/model-showdown/results/dev-rounds/`](../research/model-showdown/results/dev-rounds/README.md) = earlier independent development tries, not the April/June sealed evidence.
-- [`research/model-showdown/round2/results/sealed-apr-jun-2026/`](../research/model-showdown/round2/results/sealed-apr-jun-2026/README.md) and [sealed V3](../research/model-showdown/round2/results/sealed-v3-apr-jun-2026/README.md) = later original evaluated research versions.
+- [`research/round2-*.md`](../research/round2-overview.md) = research notes, original FAA event/plan Parquet, and graded experiment results.
+- [`scripts/combined-round2/`](../scripts/combined-round2/train_combined.py) = second-generation actual Python feature creation and model-fitting scripts.
+- [`reports/combined-development/`](../reports/combined-development/README.md) = earlier independent development tries, not the April/June sealed evidence.
+- [`reports/combined-round2/sealed-apr-jun-2026/`](../reports/combined-round2/sealed-apr-jun-2026/README.md) and [sealed V3](../reports/combined-round2/sealed-v3-apr-jun-2026/README.md) = later original evaluated research versions.
 
 Run `npm run repo:rounds` to check original Git object hashes, all three manifests, T−2/T−6/T−24 target files, and deliberate V3 T−24 reuse. No source copy, file deletion, payment, model training or deployment.
 

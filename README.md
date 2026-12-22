@@ -1,10 +1,6 @@
-# Travnr Pilot — visible research, code and model evidence
+# Travnr Pilot — research and engineering
 
-**OPEN THIS CLEAN UNNUMBERED REPLIT EXPLORER: [PILOT/](PILOT/README.md).** It contains nine plain-English Git symlinks and leaves every original source file untouched.
-
-**OLDER PHYSICAL FILE EXPLORER VIEW:** [00-PILOT-WORKSPACE/](00-PILOT-WORKSPACE/README.md) now contains nine thematic directories with **63 real Git symlinks** to the existing original code/model/research files, with no source file moved, copied or deleted. If Replit Shell says `Missing script`, [your local checkout is not updated](docs/REPLIT_MISSING_SCRIPTS_RECOVERY.md). GitHub pushes do not automatically synchronize the local Replit checkout.
-
-**Start here: [Organized repository map](docs/REPOSITORY_MAP.md).** [Documentation](docs/README.md) · [Model sources and scripts](scripts/README.md) · [Tests](tests/README.md) · [Original results](reports/README.md) · [All GitHub workflows](.github/workflows/README.md) · [Duplicate-file SHA audit](docs/DUPLICATE_FILE_AUDIT.md). No original files have been deleted, moved or copied.
+**The real repository is organized in its existing top-level folders — without duplicate workspace shortcuts.** Use [scripts](scripts/README.md) for code, [research](research/README.md) for flat research documentation, [reports](reports/README.md) for preserved experiment results, [data](data/README.md) for original FAA derived sources, [models](models/README.md) for saved bundles, and [checkpoints](checkpoints/README.md) for progress. The user-rejected `00-PILOT-WORKSPACE/` and `PILOT/` symlink copies were removed. **192 scientific files were moved to appropriate canonical folders with original Git blob SHAs and file modes preserved**, not discarded. [Full relocation manifest](governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json) records every original and destination path. The original content is also accessible in Git history.
 
 **Independent from UV022 Phase 6B AeroDataBox collection.** This GitHub **pilot branch** holds an open, inspectable historical BTS ML prototype and local advisor demo. Do not confuse a successful BTS train with a live T−6h flight prediction or customer-ready agent.
 

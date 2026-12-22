@@ -77,7 +77,7 @@ def numeric_features(states,plan,taf):
     return f
 
 def materialize(schedules,manifest,taf_bytes,outdir):
-    root=Path("research/model-showdown/round2/data")
+    root=Path("data")
     ea=root/"faa_events.parquet";pa=root/"faa_plans.parquet"
     qa=source_audit(schedules,manifest,ea,pa,taf_bytes)
     require(qa["jointFAATafSameScheduledFlightSourceCensus"] is not None
