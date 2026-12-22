@@ -1,5 +1,7 @@
 # Pilot team engineering status — source-backed joint work
 
+**Current engineering continuation:** Add independent raw-input-vs-implicit-default signal to the existing single team combined model DOT/cancel/material scorer without touching Mahid's weights or original `featureVector` parity. The original scorer may represent unknown predecessor status, flight history and chain fields as finite numeric defaults; these should prompt a human low-data caution, not count as independently observed source facts. New source-health regression CI pending; this is neither new model training nor proof of live source receipts.
+
 **Actual next combined model experiment verified:** [#51001976605 saved-weight source CI PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001976605), [#51001976648 full pilot CI PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001976648): on same 40 real archived V3 input vectors, source-mask sensitivity was strongest for five original inbound aircraft fields, versus smaller six FAA and four NWS input families. On T−6 material head, mean abs shifts **0.07695 / 0.00509 / 0.00569** respectively, highest-risk top-four replacements **3/4 / 0/4 / 0/4**. Other heads and horizons in [full observed research](PILOT_COMBINED_V3_INBOUND_AUDIT.md). **No retraining, no new source-custody, no new independent target accuracy or customer trial claim.** First qualify genuine contemporaneous aircraft assignment and incoming leg source, not blindly append features or buy new data.
 
 

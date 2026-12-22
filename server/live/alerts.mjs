@@ -81,8 +81,20 @@ export function buildAlert({ trip, flightIndex, leg, score, input, missing, scor
   // The previous single DOT-head fraction could hide sparse cancellation/material
   // model inputs. Use the least-complete head when the full saved-model audit is present.
   const shares=score?.coverageByHead ? ['dot','cancel','material'].map(h=>score.coverageByHead[h]?.share) : null;
-  const lowData=shares ? shares.some(s=>!Number.isFinite(s)||s<THRESHOLDS.lowCoverage)
-    : (score?.coverage ? score.coverage.share < THRESHOLDS.lowCoverage : true);
+  const implicitSourceUnknown=score?.coverageByHead ?
+    ['dot','cancel','material'].some(h=>Array.isArray(
+      score.coverageByHead[h]?.implicitDefaultNames)&&
+      score.coverageByHead[h].implicitDefaultNames.some(name=>
+        ['log_inbound_est','inbound_bucket','slack_bucket',
+         'log_chain_delay','chain_canc'].includes(name))) : false;
+  const lowData=Boolean(implicitSourceUnknown || (shares ?
+    shares.some((share,i)=>{
+      const h=['dot','cancel','material'][i],card=score.coverageByHead[h];
+      const explicit=card?.explicitInputShare;
+      return !Number.isFinite(share)||share<THRESHOLDS.lowCoverage||
+        (explicit!==undefined&&(!Number.isFinite(explicit)||
+          explicit<THRESHOLDS.lowCoverage));
+    }) : (score?.coverage ? score.coverage.share < THRESHOLDS.lowCoverage : true)));
   const pct = p => p >= 0.995 ? 'over 99%' : p < 0.005 ? 'under 1%' : `${Math.round(p * 100)}%`;
   const H = score?.horizonHours;
   const headline = level === 'unscored'

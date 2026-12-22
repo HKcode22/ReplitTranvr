@@ -5,6 +5,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadCombined, scoreCombined } from '../ml/combined/combined-model.mjs';
 import { featureVector } from '../ml/combined/features.mjs';
+import { auditImplicitModelDefaults } from '../ml/combined/implicit-defaults.mjs';
 import { canonical, sha256, HOUR } from './util.mjs';
 import { readJson, writeJson, appendJsonl } from './store.mjs';
 
@@ -46,11 +47,23 @@ export function inputCoverageByHead(bundle, input, H) {
       const v = featureVector(part.meta, input);
       const total = v.length;
       const known = v.filter(Number.isFinite).length;
-      return {known,total,share:total?known/total:0};
+      const defaults=auditImplicitModelDefaults(part.meta,input,v);
+      return {known,total,share:total?known/total:0,
+        explicitInputKnown:defaults.explicitInputKnown,
+        explicitInputShare:defaults.explicitInputShare,
+        implicitDefaulted:defaults.implicitDefaulted,
+        implicitDefaultNames:defaults.implicitDefaultNames};
     });
     const known=components.reduce((n,x)=>n+x.known,0);
     const total=components.reduce((n,x)=>n+x.total,0);
-    result[head]={known,total,share:total?known/total:0,components};
+    const explicitInputKnown=components.reduce((n,x)=>n+x.explicitInputKnown,0);
+    const implicitDefaulted=components.reduce((n,x)=>n+x.implicitDefaulted,0);
+    const implicitDefaultNames=[...new Set(components.flatMap(x=>x.implicitDefaultNames))].sort();
+    result[head]={known,total,share:total?known/total:0,components,
+      explicitInputKnown,implicitDefaulted,implicitDefaultNames,
+      explicitInputShare:total?explicitInputKnown/total:0,
+      sourceReceiptsIndependentlyVerified:false,
+      numericCoverageIsNotProofOfPublicationOrReceiveClock:true};
   }
   return result;
 }
