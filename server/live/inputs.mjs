@@ -40,6 +40,7 @@ export function inboundState(target, planeLegs, T) {
   const before = (i >= 0 ? legs.slice(0, i) : legs.filter(l => l.schedDep < target.schedDep)).filter(l => localDate(l.schedDep, target.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC'));
   const p = before.at(-1);
   if (!p || p.dest !== target.origin || p.schedArr === null || p.schedArr > target.schedDep) return { ...res, known: true };
+  if (p.status === 'CanceledUncertain') return { ...res, known: true, sourceUncertain: true };
   const pCanc = p.cancelled && p.seenAt <= T;
   const left = !pCanc && p.actDep !== null && p.actDep <= T;
   const waiting = !pCanc && !left && p.schedDep <= T;
@@ -81,7 +82,10 @@ function countsAt(network, target, T) {
   const arrAt = (apt, tz, date) => visible.filter(l => l.dest === apt && l.schedArr !== null && localDate(l.schedArr, tz) === date);
   const tally = (legs, lo, state = depStateAt, timeOf = l => l.schedDep) => {
     let n = 0, bad = 0;
-    for (const l of legs) { const t = timeOf(l); if (t > hi || (lo !== null && t <= lo)) continue; n++; bad += state(l, T).bad; }
+    for (const l of legs) { const t = timeOf(l); if (t > hi || (lo !== null && t <= lo)) continue;
+      const s = state(l,T); if (s.unknown) continue;
+      n++; bad += s.bad;
+    }
     return { n, bad };
   };
   const oDeps = depAt(target.origin, target.originTz, oDate);
@@ -95,7 +99,10 @@ function countsAt(network, target, T) {
     o_arr_today: tally(oArrs, null, arrStateAt, l => l.schedArr), o_arr_hour: tally(oArrs, hi - HOUR, arrStateAt, l => l.schedArr),
     d_arr_today: tally(dArrs, null, arrStateAt, l => l.schedArr), d_arr_hour: tally(dArrs, hi - HOUR, arrStateAt, l => l.schedArr),
   };
-  const canc = legs => { let n = 0, c = 0; for (const l of legs) { if (l.schedDep > hi) continue; n++; c += l.cancelled && l.seenAt <= T ? 1 : 0; } return rc(c, n); };
+  const canc = legs => { let n = 0, c = 0; for (const l of legs) {
+    if (l.schedDep > hi || l.status === 'CanceledUncertain' || !legSeenBy(l,T)) continue;
+    n++; c += l.cancelled ? 1 : 0;
+  } return rc(c, n); };
   const win = (legs, center, timeOf) => legs.filter(l => { const t = timeOf(l); return t > center - 30 * MIN && t <= center + 30 * MIN; }).length;
   const hour = Math.floor(localMinutes(target.schedDep, target.originTz) / 60);
   const sameHour = oDeps.filter(l => Math.floor(localMinutes(l.schedDep, target.originTz) / 60) === hour);
@@ -196,6 +203,7 @@ export function eveningBefore(target, T, yLegs) {
     .sort((a,b)=>a.schedDep-b.schedDep);
   if(!legs.length) return none;
   const last = legs.at(-1);
+  if (last.status === 'CanceledUncertain') return none;
   const land = (last.schedArr ?? last.schedDep + 3 * HOUR) + 3 * HOUR;
   if (land > T) return none;
   const o = outcomeOf(last);

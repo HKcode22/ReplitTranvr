@@ -9,7 +9,7 @@ export const OPERATOR_BY_ICAO = {
   EDV: '9E', ENY: 'MQ', PDT: 'PT', JIA: 'OH', RPA: 'YX', SKW: 'OO', ASH: 'YV', GJS: 'G7', AWI: 'ZW', UCA: 'C5', QXE: 'QX', CPZ: 'C5',
 };
 const DEPARTED = new Set(['Departed', 'EnRoute', 'Approaching', 'Arrived', 'Diverted']);
-const CANCELLED = new Set(['Canceled', 'CanceledUncertain']);
+const CANCELLED = new Set(['Canceled']);
 
 function splitNumber(num, airline) {
   const s = String(num ?? '').trim().toUpperCase();
@@ -67,7 +67,7 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
     actArr: arrived ? (revArr ?? runArr) : null,
     estArr: arrived ? null : revArr,
     taxiOutMin: departed && revDep !== null && runDep !== null && runDep > revDep && runDep - revDep < 120 * MIN ? (runDep - revDep) / MIN : null,
-    status, cancelled: CANCELLED.has(status), diverted: status === 'Diverted', live,
+    status, cancelled: CANCELLED.has(status), cancelUncertain: status === 'CanceledUncertain', diverted: status === 'Diverted', live,
     reg: f.aircraft?.reg ? String(f.aircraft.reg).toUpperCase().replace(/\s+/g, '') : null,
     model: f.aircraft?.model ?? null,
     distanceMiles: Number.isFinite(dist) ? dist : null,
@@ -147,7 +147,7 @@ export const legSeenBy = (leg, T) =>
   Number.isFinite(leg?.seenAt) && Number.isFinite(T) && leg.seenAt <= T;
 
 export function depStateAt(leg, T) {
-  if (!legSeenBy(leg,T)) return { due: false, bad: 0, unknown: true };
+  if (!legSeenBy(leg,T) || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
   if (leg.schedDep > T) return { due: false, bad: 0 };
   if (leg.cancelled && leg.seenAt <= T) return { due: true, bad: 1, cancelled: 1 };
   if (leg.actDep !== null && leg.actDep <= T) return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
@@ -156,7 +156,7 @@ export function depStateAt(leg, T) {
 
 /** Arrival-side state as of T: bad = cancelled, diverted, landed 15+ late, or not landed 15+ minutes after schedule. */
 export function arrStateAt(leg, T) {
-  if (!legSeenBy(leg,T)) return { due: false, bad: 0, unknown: true };
+  if (!legSeenBy(leg,T) || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
   if (leg.schedArr === null || leg.schedArr > T) return { due: false, bad: 0 };
   if ((leg.cancelled || leg.diverted) && leg.seenAt <= T) return { due: true, bad: 1 };
   if (leg.actArr !== null && leg.actArr <= T) return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
