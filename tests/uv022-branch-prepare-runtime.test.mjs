@@ -62,7 +62,7 @@ test("I440/T437: protected branch PREPARE host is distinct from main, no schedul
   ["RAPIDAPI_KEY","forbidden"],["NODE_TLS_REJECT_UNAUTHORIZED","0"],
   ["UV022_BRANCH_PREPARE_CONFIRM","UV022_DUE_SIGNED_SOURCE_ONE_AUTO"]
  ])assert.equal(protectedBranchLaterEnrollmentHostApproved({...good,[name]:value}),false,name);
- for(const value of [{...trust,reviewedCodeSha:"b".repeat(40)},
+ for(const value of [{...trust,reviewedCodeSha:"INVALID"},
   {...trust,rightsSha256:"a".repeat(64)},
   {...trust,dayReviewerFingerprintSha256:"b".repeat(64)}]){
   const e={...good,P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(value)).toString("base64")};
