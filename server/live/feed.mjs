@@ -77,9 +77,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (old && !force && T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
     const [from, to] = HALVES[half];
     const r = await adb.board(iata, `${date}T${from}`, `${date}T${to}`);
-    const legs = legsFromBoard(r ?? {}, { airport: iata, seenAt: T, known });
+    const receivedAt = now();
+    if (receivedAt < T) throw Error('Board source clock reversed');
+    const legs = legsFromBoard(r ?? {}, { airport: iata, seenAt: receivedAt, known });
     const merged = mergeLegs(old?.legs ?? [], legs);
-    const rec = { airport: iata, date, half, pulledAt: T, pulls: (old?.pulls ?? 0) + 1, legs: merged };
+    const rec = { airport: iata, date, half, pulledAt: receivedAt, pulls: (old?.pulls ?? 0) + 1, legs: merged };
     await writeJson(store, p, rec);
     return rec;
   }
@@ -171,7 +173,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         if (!leg) {
           const r = await adb.flight(`${a.f.carrier}${a.f.flightNumber}`, a.f.date);
           const list = Array.isArray(r) ? r : r ? [r] : [];
-          leg = list.map(x => legFromAdb(x, { seenAt: T, known })).find(l => l && l.origin === a.f.origin && l.dest === a.f.dest);
+          const receivedAt = now();
+          if (receivedAt < T) throw Error('Direct flight source clock reversed');
+          leg = list.map(x => legFromAdb(x, { seenAt: receivedAt, known })).find(l => l && l.origin === a.f.origin && l.dest === a.f.dest);
         }
         if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
         // plane: today's legs (2 and 6 h), last night, and its facts
@@ -192,23 +196,32 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const pulls = await pullsIndex([...dates, ...Array.from({ length: 30 }, (_, k) => addDays(oDate, -3 - k))]);
         const covered = (apt, date) => {
           const tz = known[apt]?.tz; if (!tz) return false;
-          return [0, 1].every(h => halfCovered(pulls.get(`${apt}|${date}|${h}`), date, h, tz, T));
+          return [0, 1].every(h => halfCovered(pulls.get(`${apt}|${date}|${h}`), date, h, tz, capturedAt));
         };
         const logDates = Array.from({ length: 62 }, (_, k) => addDays(oDate, -k));
         const outcomeLog = await readLog(logDates);
-        const { input, missing } = buildInput({ T, target: leg, network, log: outcomeLog, covered, planeLegs, planeLegsYesterday,
+        const capturedAt = now();
+        const leadAtCapture = (a.dep - capturedAt) / HOUR;
+        if (capturedAt < T) throw Error('Feature source clock reversed');
+        if (leadAtCapture <= 0) {
+          report.skippedAfterDeparture = (report.skippedAfterDeparture ?? 0) + 1;
+          continue;
+        }
+        // Evaluate all source availability at the per-flight instant AFTER
+        // network responses, never the earlier cycle start.
+        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, planeLegs, planeLegsYesterday,
           aircraft, history, aircraftByReg, weather, faa, nws });
-        const s = score(bundle, input, a.hoursLeft);
+        const s = score(bundle, input, leadAtCapture);
         report.scored++;
         if (due) {
-          const fs = score(bundle, input, a.hoursLeft, due);
+          const fs = score(bundle, input, leadAtCapture, due);
           const completedAt = now();
           const actualHoursLeft = (leg.schedDep - completedAt) / HOUR;
           // Do not backdate scores to the cycle start or silently substitute a changed schedule.
           if (leg.schedDep === a.dep && completedAt >= T &&
               dueHorizon(actualHoursLeft, frozenRows.horizons) === due) {
             await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due,
-              scoredAt: completedAt, cycleStartedAt: T, departure: leg.schedDep, hoursLeft: actualHoursLeft,
+              scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt, departure: leg.schedDep, hoursLeft: actualHoursLeft,
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage: fs.coverage, missing, input });
@@ -219,8 +232,8 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
             report.skippedFreeze = (report.skippedFreeze ?? 0) + 1;
           }
         }
-        const missed = missedHorizons(a.hoursLeft, frozenRows.horizons);
-        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: T, frozen: frozenRows.horizons });
+        const missed = missedHorizons(leadAtCapture, frozenRows.horizons);
+        const alert = buildAlert({ trip: a.trip, flightIndex: a.flightIndex, leg, score: s, input, missing, scoredAt: now(), frozen: frozenRows.horizons });
         alert.missedHorizons = missed;
         const key = `${a.trip.id}:${a.flightIndex}`;
         const prev = alerts[key];
@@ -253,8 +266,10 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const old = await readJson(store, p);
     if (old && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
     const r = await adb.flightsByReg(reg, date);
-    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: T, known })).filter(Boolean);
-    await writeJson(store, p, { pulledAt: T, legs });
+    const receivedAt = now();
+    if (receivedAt < T) throw Error('Rotation source clock reversed');
+    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: receivedAt, known })).filter(Boolean);
+    await writeJson(store, p, { pulledAt: receivedAt, legs });
     return legs;
   }
   async function aircraftInfo(reg) {

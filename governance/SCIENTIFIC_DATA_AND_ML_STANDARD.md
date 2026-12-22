@@ -189,3 +189,6 @@ For research issue-time-only TAF features, missing original `fx_valid_end` on a 
 
 
 **Additional live feature anti-hindsight correction:** [pilot live input builder](../server/live/inputs.mjs) now excludes records first seen after the prediction cutoff from inbound status, airport-bank, historical outcome, network and tail-history statistics. [Synthetic clock tests](../tests/live-asof-feature-visibility.test.mjs) cover after-the-fact receipt, not just event time. Real original source and airline schedule version clocks remain separately unverified, and no V2/V3 model release follows from this code change.
+
+
+**Live HTTP receiver anti-hindsight repair:** airport boards, direct flights and aircraft rotations now record first-seen time only **after await**. Dynamic features use the per-flight `sourceSnapshotAt` after all requests, not the old cycle T; an after-departure response cannot become a predeparture forecast. [Delayed-provider tests](../tests/live-provider-response-clock.test.mjs) assess this software boundary; actual original source clocks, rights and real tail assignment still require independent evidence.

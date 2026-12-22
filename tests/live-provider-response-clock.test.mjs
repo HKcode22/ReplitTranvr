@@ -1,0 +1,37 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {memoryStore,readJsonl} from '../server/live/store.mjs';
+import {createFeed} from '../server/live/feed.mjs';
+import {fakeAdb,fakeFetch,FAKE_NOW,FAKE_WATCHLIST} from '../server/live/fake-sources.mjs';
+const M=60_000;
+test('slow HTTP response does not backdate first-seen provider sources or saved score',async()=>{
+ let clock=FAKE_NOW,calls=0;const src=fakeAdb(),store=memoryStore();
+ const adb={...src.adb,board:async(...args)=>{
+   const x=await src.adb.board(...args);clock+=M;calls++;return x;
+ },flightsByReg:async(...args)=>{
+   const x=await src.adb.flightsByReg(...args);clock+=M;return x;
+ }};
+ const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>clock,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.deepEqual(r.errors,[]);assert.ok(calls>0);assert.equal(r.frozen,1);
+ const boards=(await store.list('boards/')).map(k=>JSON.parse(store.files.get(k)));
+ for(const b of boards){
+   assert.ok(b.pulledAt>FAKE_NOW);
+   for(const l of b.legs)assert.ok(l.seenAt>=FAKE_NOW+M&&l.seenAt<=b.pulledAt);
+ }
+ const frozen=await readJsonl(store,'scores/2026-12-22.jsonl');
+ assert.equal(frozen.length,1);
+ assert.ok(frozen[0].sourceSnapshotAt>frozen[0].cycleStartedAt);
+ assert.ok(frozen[0].scoredAt>=frozen[0].sourceSnapshotAt);
+});
+test('source request crossing departure skips predeparture model inference',async()=>{
+ let clock=FAKE_NOW;const src=fakeAdb(),store=memoryStore();
+ const adb={...src.adb,board:async(...args)=>{
+   const x=await src.adb.board(...args);clock+=180*M;return x;
+ }};
+ const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>clock,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(r.scored,0);assert.equal(r.frozen,0);
+ assert.ok(r.skippedAfterDeparture>=1);
+ assert.deepEqual(await store.list('scores/'),[]);
+});
