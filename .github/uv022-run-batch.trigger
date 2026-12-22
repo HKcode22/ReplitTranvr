@@ -1,1 +1,1 @@
-2026-12-21 S072 protected role configuration hold verdict regression; exact 4-job offline batch (no provider)
+2026-12-21 S073 exact-head offline 4-job CI: actual relay routing promoted, live protected branch failure diagnostic, no provider
