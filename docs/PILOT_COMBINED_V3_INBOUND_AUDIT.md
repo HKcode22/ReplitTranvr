@@ -97,3 +97,35 @@ The advisor's newly conservative control sets contradictory P(cancel) > P(materi
 **Predeclared outputs:** for each family, at T−2/T−6/T−24 separately and for cancellation/material/DOT independently, publish mean and maximum absolute probability change from unchanged full V3, top **ceil(40×10%)=4** ranking selections replaced, and actual original family feature counts. Require all family changes exactly **zero at T−24** because the original V3 model reuses V2 weight and no inbound feature family. Preserve existing all-inbound-masked and V2-vs-V3 matched results separately; isolated family effects can interact, so they must **NOT be summed** as causal or additive feature contributions.
 
 **Decision rule fixed before source CI:** positive changes mean the currently saved model is *sensitive to that input family on these stored records*, not that the family improves predictive accuracy or is legally/technically available in TravelPlex production. Do not choose the 'best' source from exposed April/June labels or release a model based on these 40 unlabeled parity cases. Strong missing-aircraft/FAA/NWS effects would motivate genuine issued/received/durable original source coverage verification and an independently unexposed labeled future trial. Source CI pending for new audit code; use exact job logs for real measured numbers and record negative/zero results too.
+
+## Verified results of the one-family source-missing experiment
+
+[Exact source CI #51001976605 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001976605), job **157457009077**, **34/34 tests**, and [full exact-head offline #51001976648 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51001976648), job **157457009562**, **474/474 tests**, both at `7b931c73e82b590d5024685c99bca52143061885`. These figures come directly from actual frozen-model original parity-input replays, not simulated guessed model outputs or a newly fitted classifier.
+
+**Mean absolute change in output probability when ONE original inbound source family is deleted, keeping all other original source fields and saved model weights:**
+
+| Prediction time / target | 5 actual aircraft assignment/previous-leg fields missing | 6 FAA predecessor-origin program fields missing | 4 NWS/SPC predecessor-origin forecast fields missing |
+|---|---:|---:|---:|
+| T−2 cancellation | 0.001894 | 0.000292 | 0.000120 |
+| T−2 material60 | **0.063460** | 0.001742 | 0.003592 |
+| T−2 DOT | **0.073932** | 0.005110 | 0.003589 |
+| T−6 cancellation | 0.004220 | 0.000481 | 0.000315 |
+| T−6 material60 | **0.076950** | 0.005093 | 0.005690 |
+| T−6 DOT | **0.081036** | 0.006952 | 0.006528 |
+| T−24 all three heads | **0.000000** | **0.000000** | **0.000000** |
+
+**Four most at-risk flight selections changed after removal of one family:**
+
+| Prediction time / target | Aircraft missing | FAA missing | NWS/SPC missing |
+|---|---:|---:|---:|
+| T−2 cancellation | 2 of 4 | 0 of 4 | 0 of 4 |
+| T−2 material60 | 1 of 4 | 0 of 4 | 1 of 4 |
+| T−2 DOT | 1 of 4 | 0 of 4 | 0 of 4 |
+| T−6 cancellation | **3 of 4** | 0 of 4 | 0 of 4 |
+| T−6 material60 | **3 of 4** | 0 of 4 | 0 of 4 |
+| T−6 DOT | 2 of 4 | 0 of 4 | 0 of 4 |
+| T−24 all heads | 0 of 4 | 0 of 4 | 0 of 4 |
+
+**Actionable research decision:** On these existing 40 archived input vectors and currently fitted models, the **five operating-tail and predecessor-leg status fields produce substantially larger probability/ranking changes** than the six FAA or four NWS inbound-origin fields. They are also especially dangerous if an analyst substitutes the **final BTS aircraft tail** for an aircraft *actually assigned and recorded* before T−2 or T−6. Prioritize verification and missing-source robustness for as-of operating aircraft assignment and genuine predecessor source timestamps, **not** more unqualified retrospective aircraft features. FAA/TAF source validity remains important regardless of smaller observed masking changes. These are **out-of-distribution missing-input stress diagnostics**, not an ablation with retrained models, not independent labelled future performance, not causal feature contributions and not a guarantee that replacing FAA/NWS with aircraft data improves any metric. Four ranks among forty input cases are too small to generalize to a TravelPlex advisor population.
+
+**What still needs a genuine future experiment:** original same-leg/horizon source custody and rights, full-population source missingness by family, actual original operating-tail as-of evidence and historical model feature construction at the same cutoff; true previously unseen future labels, model calibration/uncertainty Brier/log loss and missed disruptions/false-review burden under identical advisor capacities. No T−90 independently trained model yet. Do not reuse exposed April/June grade as a new sealed test.
