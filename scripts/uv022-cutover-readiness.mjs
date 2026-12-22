@@ -13,7 +13,8 @@ const sources=Object.freeze({
  primaryRetention:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml`,
  primaryRetentionRuns:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml/runs?branch=main&per_page=10`,
  relayRuns:`repos/${RELAY}/actions/workflows/external-clock.yml/runs?branch=main&per_page=25`,
- offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=phase6b/uv022-clean-restart&per_page=10`
+ offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=phase6b/uv022-clean-restart&per_page=10`,
+ branchRuns:`repos/${TARGET}/actions/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml/runs?branch=phase6b/uv022-clean-restart&per_page=25`
 });
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
@@ -33,6 +34,11 @@ export function summarizeCutoverSnapshot(data,env={},nowMs=Date.now()){
  const relayList=validRuns(data.relayRuns)?data.relayRuns.workflow_runs:[];
  const ciList=validRuns(data.offlineRuns)?data.offlineRuns.workflow_runs:[];
  const retentionRuns=validRuns(data.primaryRetentionRuns)?data.primaryRetentionRuns.workflow_runs:[];
+ // A successful relay does not prove the protected branch reached any runner.
+ const branchRuns=validRuns(data.branchRuns)?data.branchRuns.workflow_runs:[];
+ const branchHistory=branchRuns.filter(x=>typeof x?.created_at==="string"&&x?.head_sha===clean&&x?.event==="workflow_dispatch").sort((a,b)=>b.created_at.localeCompare(a.created_at));
+ const branchLatest=branchHistory[0],branchCompleted=branchHistory.find(x=>x.status==="completed");
+ const branchHeadFailed=!!branchCompleted&&["failure","timed_out","cancelled","action_required"].includes(branchCompleted.conclusion);
  const retentionHistory=retentionRuns.filter(x=>typeof x.created_at==="string")
   .sort((a,b)=>b.created_at.localeCompare(a.created_at));
  const retentionLatest=retentionHistory[0],retentionCompleted=retentionHistory.find(x=>x.status==="completed");
@@ -65,6 +71,8 @@ export function summarizeCutoverSnapshot(data,env={},nowMs=Date.now()){
  if(!recentCompletedHealthy)actions.push("CHECK_RELAY_AUTH_AND_NEW_POST_ROTATION_WAKE_RECEIPTS");
  if(!main||!clean)actions.push("VERIFY_GITHUB_MAIN_AND_SOURCE_PIN");
  if(!exact)actions.push("CHECK_FULL_MAIN_RELEASE_CI_AND_ARTIFACT_FOR_REVIEWED_CODE_SHA");
+ if(branchHeadFailed)actions.push("INVESTIGATE_PROTECTED_BRANCH_EXECUTION_FAILURE_BEFORE_CLAIMING_WORKER_ADMISSION");
+ else if(!branchCompleted)actions.push("VERIFY_PROTECTED_BRANCH_DISPATCH_AND_ACTOR_JOB_READBACK");
  actions.push("REVIEW_CLEAN_BRANCH_ONLY_PROTECTED_SOURCE_PRE_POST_ADOPTION_AND_ROLLBACK_NO_MAIN_MERGE");
  return Object.freeze({status:"UV022_CUTOVER_READONLY_EVIDENCE_NOT_PRODUCTION_GO",
   targetMainSha:main,cleanBranchSha:clean,
@@ -81,6 +89,11 @@ export function summarizeCutoverSnapshot(data,env={},nowMs=Date.now()){
    "WORKFLOW_NON_SUCCESS_MAY_HAVE_COMMITTED_DELETION_REVIEW_RECEIPTS",
   primaryDeletionDeadlineMetVerified:false,
   primaryBackupPitrVerified:false,
+  latestBranchRuntimeRun:branchLatest?safeRun(branchLatest):null,
+  lastCompletedBranchRuntimeRun:branchCompleted?safeRun(branchCompleted):null,
+  currentHeadBranchRuntimeFailed:branchHeadFailed,
+  branchRuntimeExecutionVerified:false,
+  relaySuccessDoesNotVerifyBranchAdmission:true,
   latestRelayRollingRoot:relay,
   lastCompletedRelayRollingRoot:lastCompletedRelay,
   rollingRelayWakeInProgress:!!rolling&&["queued","in_progress","pending","waiting","requested"].includes(rolling.status),
