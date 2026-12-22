@@ -1,5 +1,8 @@
 # Pilot team engineering status — source-backed joint work
 
+**Current readable progress and team evidence:** [LATEST_PILOT_HANDOFF.md](../checkpoints-progress/LATEST_PILOT_HANDOFF.md) and [CURRENT_STATUS.md](../checkpoints-progress/CURRENT_STATUS.md) provide real tested code, 21-month model results, failed/mixed 2024 results, next scientific work and TravelPlex shadow/commercial readiness. The 313 old immutable timestamped files plus original index were moved by exact Git blob SHA to [dated folders](../checkpoints-progress/README.md). This relocation must pass exact-head CI; never conflate already-green parent CI with pending new-head relocation.
+
+
 **Short CI no-loss contract improved:** Original Mahid `mahidbma` / Almurtada `raya-media` 350 PR-path SHA audit and repository nested-name audit now execute on every future `pilot` exact-head offline GitHub Actions run, not only long source fitting jobs or manual owner Replit shell. The existing research syntax preflight additionally checks the 12-fit and true 21-month fallback code paths with no repeated costly BTS download. Original files untouched; full future Python source tests remain separate. I192/T199 pending actual new-head verification.
 
 **New evidence-verified model outcome, December 22:** Independently opened real [twelve-model source evidence](PILOT_12FIT_REAL_MARCH_SOURCE_EVIDENCE_2026_12_22.md), run #51018907154 PASS, 31,917 March known-outcome development flights, cancellation 270 events, material60 2,492. Weighted XGB has best Brier on exposed period but does not beat random 10%-capacity cancellation capture; material weighted XGB catches fewer events than original Node comparator. No model promoted; Mahid/Raya original data and weights preserved. I187/T194 now VERIFIED strictly for completed research/fits; independent as-of/partner evidence remains open.
@@ -44,7 +47,7 @@ Owner's actual Replit Shell now confirms the remote source at `ff096b5f73be62ea1
 
 ## Find an actual new checkpoint
 
-**[Open `pilot/checkpoints/README.md` → most recent first](../checkpoints/README.md).** On December 21, **10:25 UTC = 2:25 AM Pacific**. Checkpoint files are immutable dated engineering commits; a pending CI cannot be marked passed retroactively. New code commits include a new file, while new CI completion and incoming *unmerged* teammate PRs should be summarized in the next snapshot with exact run/commit/PR links.
+**[Open `pilot/checkpoints-progress/README.md` → most recent first](../checkpoints-progress/README.md).** On December 21, **10:25 UTC = 2:25 AM Pacific**. Checkpoint files are immutable dated engineering commits; a pending CI cannot be marked passed retroactively. New code commits include a new file, while new CI completion and incoming *unmerged* teammate PRs should be summarized in the next snapshot with exact run/commit/PR links.
 
 Check [pilot commit history](https://github.com/HKcode22/ReplitTranvr/commits/pilot/), [pilot GitHub Actions](https://github.com/HKcode22/ReplitTranvr/actions?query=branch%3Apilot), and [open incoming pilot PRs](https://github.com/HKcode22/ReplitTranvr/pulls?q=is%3Apr+is%3Aopen+base%3Apilot). Entries above are an as-of evidence snapshot, not an automatically updating dashboard.
 

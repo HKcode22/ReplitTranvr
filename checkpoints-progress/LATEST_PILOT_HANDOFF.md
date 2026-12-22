@@ -1,0 +1,47 @@
+# Travnr pilot — LATEST_PILOT_HANDOFF
+
+**Canonical branch:** `HKcode22/ReplitTranvr`, `pilot` ONLY. **Latest pinned parent SHA when this handoff was authored:** `986bbc5723bb48670afc534f3ddc8549f32b4621` (already-green [offline 492/492 #51023806575](https://github.com/HKcode22/ReplitTranvr/actions/runs/51023806575)). **New checkpoint relocation commit:** HEAD / new CI PENDING at authoring — fetch current GitHub `pilot` SHA. **Owner timezone:** America/Los_Angeles. The dated checkpoint index sorts UTC filenames and each report includes a Pacific timestamp.
+
+## Where we are now
+
+**Read [CURRENT_STATUS.md](CURRENT_STATUS.md) first for a beginner-readable complete 5-day-plus model/engineering/TravelPlex scoreboard.** We have genuine trained historical flight-risk models and source tests, preserved teammate V1/V2/V3 code and weights, synthetic human advisor+booking integration, and measured some static source-matched ranking improvements. The program remains **research-only and NOT customer-ready** for genuine T−2/T−6 or real TravelPlex 4–5 traveler trial.
+
+The eight-fitted-model 21-month original BTS run [#51019583514 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51019583514), artifact #17530749695 (report SHA `78a8c3b9e061ccedfe2f68db91665e7d53a6d8afaf02c8bf3f6f2ef1291b7f9a`) used **1,142,856 2025 cancellation train rows**, Jan–Mar2026 calibration, 285,714 Apr–Jun2026 already viewed development comparison. Logistic cancellation ROC AUC **0.7423** vs constant **0.50**, Brier **0.011326** vs constant **0.011400**. XGBoost caught **1,091 of 3,292 cancellations** within **28,528** top-10% daily review slots vs 341 constant, but **27,437** reviews were non-events and ECE was worse than constant. Material60 logistic caught 5,443 of 25,375 known events, missed 19,932, made 23,085 false reviews. This is genuine retrospective ranking improvement against a simple comparator, **not a better validated live customer T−2 source model**. The earlier 2024 12-model study [#51018907154 SUCCESS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51018907154) was negative/mixed on rare cancellation capture; never merge its unlike cohort metrics as a matched win.
+
+## File and work history for the current checkpoint migration
+
+| Code or file | Actual effect |
+|---|---|
+| `checkpoints-progress/YYYY-MM-DD/*.md` | **313 immutable original timestamped reports** moved into UTC date folders: 2026-12-19 (32), 12-20 (117), 12-21 (78), 12-22 (86), by exact Git original blob SHA |
+| `checkpoints-progress/HISTORICAL_INDEX_PRE_REORGANIZATION.md` | Original old `checkpoints/README.md` bytes preserved exactly, not deleted |
+| `checkpoints-progress/README.md` and each date `README.md` | Most recent first, day navigation, full immutable index |
+| `checkpoints-progress/CURRENT_STATUS.md` | Actual source data, 12-fit and eight-fit model metrics, calibration limits, advisor false alarms, TravelPlex readiness, next actions |
+| `AGENTS.md` / `governance/TIERS/REGISTER.md` / document navigation | Permanent mandate: use dated checkpoint folder, file-change tables and current handoff in every consequential pilot commit |
+| `scripts/write-pilot-checkpoint.mjs` / `scripts/verify-pilot-checkpoints.mjs` / tests | Future report writer/validator uses day folders, UTC/Pacific, exact previous SHA and actual change/readiness tables |
+| `scripts/pilot-repository-map.mjs` / `scripts/pilot-workspace-layout.mjs` / `scripts/audit-pilot-team-pr-preservation.mjs` | No-loss SHA manifest ensures all original 1,136 baseline, 192 research, 314 old checkpoints and 350 teammate PR path records remain grounded |
+| `governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json` | Exact old/new file paths, modes, source commit and original Git SHA for all 314 moves |
+
+## Actual CI receipts and what remains in flight
+
+| Run | Current source-backed status |
+|---|---|
+| [#51023806575](https://github.com/HKcode22/ReplitTranvr/actions/runs/51023806575) | Parent `986bbc5723bb48670afc534f3ddc8549f32b4621`: **492 Node tests / 0 failures**, full repository preservation, peer paths and duplicate-name audits passed |
+| [#51022816338](https://github.com/HKcode22/ReplitTranvr/actions/runs/51022816338) | PASS synthetic same-itinerary Raya/Mahid human-only booking rules integration |
+| [#51018907154](https://github.com/HKcode22/ReplitTranvr/actions/runs/51018907154) | PASS genuine 12-fit older 2024 public BTS research; mixed/negative cancellation reviewer result |
+| [#51019583514](https://github.com/HKcode22/ReplitTranvr/actions/runs/51019583514) | PASS genuine eight fits/21-month static BTS source, original model weights and SHA; 2026Q2 exposed development |
+| [#51021867292](https://github.com/HKcode22/ReplitTranvr/actions/runs/51021867292) | Source contract PASS, eight-fit all-scheduled corrected test still IN PROGRESS at author time; do not invent final metrics |
+| NEW relocation commit | Exact-head CI PENDING until GitHub Actions actually proves 314/314 byte-preserved paths, 350 team snapshots, 1,136 baseline and dated reports |
+
+## Resume instruction, in order
+
+1. Fetch latest `pilot` HEAD, new CI and [index](README.md); **repair** any checkpoint/teammate SHA links or integrity regressions. Do not delete or rewrite immutable historical reports. Update the latest handoff with exact new job IDs.
+2. Read finished corrected 21-month genuine original-source [#51021867292](https://github.com/HKcode22/ReplitTranvr/actions/runs/51021867292) when available, compare its **all scheduled** reviewer denominator against old known-label-only report; update scorecards and new dated checkpoint with actual captured/missed/false/unknown values, not hypothetical wins.
+3. Continue actual feature/model engineering: first address original airline/source T−2/T−6 cutoff receipt, true assigned-tail unknown, source quality, probability ECE and rare cancellation false alarm load; compare exact matched flight/source/target cohorts and save authentic model SHA/times.
+4. Hold TravelPlex real 4–5-traveler opt-in trial, waivers, licensed inventory and outbound customer action until partner legal/privacy/rights confirmation. The existing human-only synthetic demo is a useful demo, not live readiness.
+5. On every substantive push add immutable `checkpoints-progress/YYYY-MM-DD/<timestamp>-<parent-SHA>.md` with file-change and model score tables; maintain day+root index, this handoff, [current status](CURRENT_STATUS.md), and governing tiers. Check actual GitHub Actions rather than copying pending into success.
+
+## Non-negotiable controls
+
+Only `pilot`; no main/UV022, forced update, original model deletion, unapproved paid source, second DB, real traveler PNR, outbound mail or ticketing. Preserve original source/peer work by SHA, including all 314 original checkpoint Git objects. Real improvements need source/label provenance and measured matched outcomes; the user has a junior data-science background, so explain training counts, failures and next steps in accessible terms.
+
+[Full current scientific progress](CURRENT_STATUS.md) · [Timestamped archive](README.md) · [Science board](../docs/PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md) · [Exact relocation manifest](../governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json).

@@ -61,7 +61,7 @@ export function inventory(files){
  for(const d of roots){
   let x=names.filter(p=>p.split('/')[0]===d);
   lines.push('## '+d+' — '+x.length+' tracked files','');
-  if(d==='checkpoints')lines.push('See [timestamped checkpoints](checkpoints/README.md) for every original report.');
+  if(d==='checkpoints-progress')lines.push('See [timestamped checkpoints](checkpoints-progress/README.md) for every preserved original report.');
   else for(const p of x)lines.push('- ['+p+']('+p+')');
   lines.push('');
  }
@@ -151,6 +151,40 @@ export function readRelocationManifest(){
  }
  return m;
 }
+export function readCheckpointRelocationManifest(){
+ const a=JSON.parse(readFileSync(resolve(ROOT,'governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json'),'utf8'));
+ if(a.schema!=='travnr-pilot-checkpoint-relocation-v1'||a.count!==314||
+    a.historicalReports!==313||a.relocations?.length!==314||
+    !/^[0-9a-f]{40}$/.test(a.sourceCommit))
+    throw Error('PILOT_CHECKPOINT_RELOCATION_MANIFEST_INVALID');
+ const old=new Set(),now=new Set();
+ for(const x of a.relocations){
+   if(typeof x.from!=='string'||typeof x.to!=='string'||x.mode!=='100644'||
+      !/^[0-9a-f]{40}$/.test(x.sha)||old.has(x.from)||now.has(x.to)||
+      !x.from.startsWith('checkpoints/')||
+      !(x.from==='checkpoints/README.md'?
+         x.to==='checkpoints-progress/HISTORICAL_INDEX_PRE_REORGANIZATION.md':
+         /^checkpoints-progress\/\d{4}-\d{2}-\d{2}\/\d{4}-\d{2}-\d{2}T.*\.md$/.test(x.to)&&
+         x.to==='checkpoints-progress/'+x.from.slice(12,22)+'/'+x.from.slice(12)))
+     throw Error('PILOT_CHECKPOINT_RELOCATION_UNSAFE '+x.from);
+   old.add(x.from);now.add(x.to);
+ }
+ return a;
+}
+export function verifyCheckpointRelocations(current,records){
+ const have=new Map(current.filter(x=>x.type==='blob').map(x=>[x.path,x]));
+ const lost=[],wrong=[],left=[];
+ for(const x of records){
+   const f=have.get(x.to);
+   if(!f)lost.push(x.from);
+   else if(f.sha!==x.sha||f.mode!==x.mode)wrong.push(x.from);
+   if(have.has(x.from))left.push(x.from);
+ }
+ if(lost.length||wrong.length||left.length)
+    throw Error('PILOT_CHECKPOINT_EXACT_BLOB_LOSS '+JSON.stringify({lost,wrong,left}));
+ return {relocated:records.length,byteIdentical:true,archivedOriginalsUntouched:true};
+}
+
 /** Only actual 1:1 SHA-preserving research moves and the two unwanted generated
  * symlink directories may disappear. Never generalize this to deleting content. */
 export function unapprovedFileRemovals(diff,relocations=[]){
@@ -169,8 +203,13 @@ export function checkRepository(){
  const baseline=parseOriginalPaths(readFileSync(resolve(ROOT,'governance/PILOT_ORIGINAL_PATH_BASELINE.tsv'),'utf8'));
  if(baseline.length!==1136)throw Error('PILOT_ORIGINAL_BASELINE_COUNT_CHANGED');
  const manifest=readRelocationManifest();
- const originalPaths=originalPathStatus(original,baseline,manifest.relocations);
- if(originalPaths.missing.length||originalPaths.modeChanged.length||originalPaths.changedBlobs.length||originalPaths.moved!==192)
+ const cp=readCheckpointRelocationManifest();
+ const preserved=verifyCheckpointRelocations(original,cp.relocations);
+ const allRelocations=[...manifest.relocations,...cp.relocations];
+ const checkpointBaseline=baseline.filter(x=>x.path.startsWith('checkpoints/')).length;
+ const originalPaths=originalPathStatus(original,baseline,allRelocations);
+ if(originalPaths.missing.length||originalPaths.modeChanged.length||originalPaths.changedBlobs.length||
+    originalPaths.moved!==192+checkpointBaseline)
   throw Error('PILOT_ORIGINAL_BASELINE_PATH_LOSS '+JSON.stringify(originalPaths));
  const bad={};
  for(const path of NAV){
@@ -192,17 +231,21 @@ export function checkRepository(){
  let lastCommitDiffChecked=false;
  if(ancestry.length>1){
   const diff=git('diff-tree','-r','--no-commit-id','--name-status','-M',ancestry[1],'HEAD');
-  const changes=unapprovedFileRemovals(diff,manifest.relocations);
+  const changes=unapprovedFileRemovals(diff,allRelocations);
   if(changes.length)throw Error('PILOT_UNAPPROVED_FILE_REMOVALS '+JSON.stringify(changes));
   lastCommitDiffChecked=true;
  }
  return {...summary(original),originalBaselinePathsPreserved:originalPaths.preserved,
   originalBaselinePathsMissing:0,originalBaselineModesChanged:0,
-  originalMovedPathsConserved:originalPaths.moved,
+  originalMovedPathsConserved:192,originalCheckpointBaselinePathsConserved:checkpointBaseline,
+  checkpointReportBlobsMovedIdentically:preserved.relocated,
+  checkpointOriginalBytesPreserved:preserved.byteIdentical,
   originalUnmodifiedRelocatedBlobs:manifest.relocations.filter(x=>!x.currentDocSha).length,
+  additionalPreservedCheckpointOriginalBlobs:cp.relocations.length,
   linkRepairedHistoricalMarkdown:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length,
   unwantedGeneratedAliasesRemoved:manifest.removedGeneratedNavigationAliases,navigationPages:NAV.length,
-  deletedOrRenamedFiles:0,lastCommitDiffChecked,
+  deletedOrRenamedFiles:0,unapprovedFileRemovals:0,
+  explicitlyAuthorizedExactBlobCheckpointMoves:314,lastCommitDiffChecked,
   originalIntegrityAlwaysChecked:true,readOnly:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync,mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {checkpointFilename,renderCheckpoint,indexMarkdown} from '../scripts/write-pilot-checkpoint.mjs';
+import {checkpointFilename,renderCheckpoint,indexMarkdown,dayMarkdown} from '../scripts/write-pilot-checkpoint.mjs';
 import {verifyLatestCommit,verifyProgressFiles} from '../scripts/verify-pilot-checkpoints.mjs';
 const at=new Date('2026-12-19T12:09:00.000Z'),sha='a'.repeat(40),name=checkpointFilename(at,sha);
 const entry=()=>({at,baseSha:sha,summary:'Actually implemented meaningful pilot backend features',
@@ -25,13 +25,13 @@ test('timestamp report includes UTC Pacific, immutable base SHA, previous CI and
 });
 test('index sorts dated reports and rejects malformed names and duplicates',()=>{
  const older=checkpointFilename(new Date('2026-12-19T12:00:00.000Z'),sha);
- const index=indexMarkdown([older,name]);
+ const index=indexMarkdown(['2026-12-19/'+older,'2026-12-19/'+name]);
  assert.ok(index.indexOf(name)<index.indexOf(older));
- assert.throws(()=>indexMarkdown([older,older]),/Duplicate/);
+ assert.throws(()=>indexMarkdown(['2026-12-19/'+older,'2026-12-19/'+older]),/duplicate/i);
  assert.throws(()=>indexMarkdown(['no-time.md']),/Invalid/);
 });
 test('substantive commit without a newly dated checkpoint is rejected',()=>{
- const path='checkpoints/'+name;
+ const path='checkpoints-progress/2026-12-19/'+name;
  const txt=renderCheckpoint(entry());
  assert.equal(verifyLatestCommit({paths:['server/ml/a.mjs',path],baseSha:sha,
    checkpointContents:{[path]:txt}}).required,true);
@@ -50,13 +50,27 @@ test('progress Markdown uses actual newline-separated UTC/Pacific/head fields no
 test('full committed checkpoint history refuses modified heading, not just filename/CI state',()=>{
  const root=mkdtempSync(join(tmpdir(),'travnr-checkpoint-'));
  try{
-  mkdirSync(join(root,'checkpoints'));
+  mkdirSync(join(root,'checkpoints-progress','2026-12-19'),{recursive:true});
   const page=renderCheckpoint(entry());
-  writeFileSync(join(root,'checkpoints',name),page);
-  writeFileSync(join(root,'checkpoints','README.md'),indexMarkdown([name]));
+  writeFileSync(join(root,'checkpoints-progress','2026-12-19',name),page);
+  writeFileSync(join(root,'checkpoints-progress','2026-12-19','README.md'),dayMarkdown('2026-12-19',[name]));
+  writeFileSync(join(root,'checkpoints-progress','README.md'),indexMarkdown(['2026-12-19/'+name]));
+  writeFileSync(join(root,'checkpoints-progress','LATEST_PILOT_HANDOFF.md'),'# test\n\n## Where we are now\n');
   assert.equal(verifyProgressFiles(root).files,1);
-  writeFileSync(join(root,'checkpoints',name),page.replace('## Non-negotiable scientific and branch boundaries',
+  writeFileSync(join(root,'checkpoints-progress','2026-12-19',name),page.replace('## Non-negotiable scientific and branch boundaries',
    '## Non-negotiable branch and security boundaries'));
   assert.throws(()=>verifyProgressFiles(root),/Malformed timestamp\/source CI scope checkpoint/);
  }finally{rmSync(root,{recursive:true,force:true})}
+});
+
+test('new report contains actual change table and dating navigation',()=>{
+ const report=renderCheckpoint({...entry(),changes:['server/ml/check.mjs — added source-aware model verification']});
+ assert.match(report,/Files or code changed/);
+ assert.match(report,/server\/ml\/check.mjs/);
+ assert.match(report,/Real pilot progress and readiness/);
+ const index=indexMarkdown(['2026-12-19/'+name]);
+ assert.match(index,/LATEST_PILOT_HANDOFF/);
+ assert.match(index,/2026-12-19\/README.md/);
+ assert.match(dayMarkdown('2026-12-19',[name]),/Latest first/);
+ assert.throws(()=>dayMarkdown('2026-12-20',[name]),/Invalid/);
 });

@@ -69,7 +69,7 @@ Storage/retention: original external `/home/user/work/data/.../feat/.../out/prod
 
 ## 7. Mandatory review after each consequential change
 
-Update [TIERS](TIERS/REGISTER.md), the source and [training evidence handbook](../docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md), code/tests, source/maturity ledger and a new immutable [UTC checkpoint](../checkpoints/README.md) in one pilot-only non-force commit. Recheck both green CI and meaningful scientific status separately. Any contradictions in original evidence remain labeled **unverified**. This standard is binding for *future promotion claims* while preserving the original research history unchanged.
+Update [TIERS](TIERS/REGISTER.md), the source and [training evidence handbook](../docs/PILOT_ML_DATA_TRAINING_HANDBOOK.md), code/tests, source/maturity ledger and a new immutable [UTC checkpoint](../checkpoints-progress/README.md) in one pilot-only non-force commit. Recheck both green CI and meaningful scientific status separately. Any contradictions in original evidence remain labeled **unverified**. This standard is binding for *future promotion claims* while preserving the original research history unchanged.
 
 ## Methodological references
 

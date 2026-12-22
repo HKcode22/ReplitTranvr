@@ -1,0 +1,80 @@
+# Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
+
+**Source-backed:** December 22, 2026 UTC / December 21 Pacific. Repo `HKcode22/ReplitTranvr` — authorized branch `pilot` ONLY. **Previous exact green source HEAD:** `986bbc5723bb48670afc534f3ddc8549f32b4621`. This HEAD belongs to evidence BEFORE the new checkpoint-reorganization commit; always refresh the actual current branch SHA and exact-head CI before relying on this report.
+
+## Where we are now
+
+**We have trained and evaluated genuine historical BTS prediction models, combined the team's V1/V2/V3 LightGBM work, and made an anonymous/synthetic human travel-advisor workflow. We have not verified true predeparture provider issued/received original schedule and operating-tail snapshots, real airline waiver/fare/seat data, external provider rights or a real opt-in TravelPlex trial.** Synthetic demo readiness and commercial predictive readiness are not the same.
+
+## What we have accomplished since December 16–22
+
+| Workstream | Completed, inspectable work | Evidence | What is still missing |
+|---|---|---|---|
+| Teammate work preservation | Original Mahid `mahidbma` combined model V1/V2/V3 research, Almurtada `raya-media` booking integration and Claude original files retained; one team, not competing models | `models/combined/v1`, `v2`, `v3`; [latest already-green peer/source CI #51023806575](https://github.com/HKcode22/ReplitTranvr/actions/runs/51023806575) | A matched evaluation with genuinely available at-cutoff inputs is needed before promoting a peer candidate |
+| Multi-season public source and model | Official 34-month BTS research read **20,002,715 original source rows** but trained only its selected eligible subset (e.g. **563,258** cancellation training rows) | [Real 34-month workflow #50782161757](https://github.com/HKcode22/ReplitTranvr/actions/runs/50782161757) | Verify source published schedule version; no 20-million-row fitted-model claim |
+| Research on rare cancellation | Six 2024 Jan–Mar candidate variants per target (12 fitted total): CatBoost, LightGBM, XGBoost weighted/unweighted | [Genuine source + model #51018907154](https://github.com/HKcode22/ReplitTranvr/actions/runs/51018907154); [real report](../docs/PILOT_12FIT_REAL_MARCH_SOURCE_EVIDENCE_2026_12_22.md) | 2024 cancellation top-10% capture was poor versus random expectation, despite Brier gains |
+| 21-month unknown-aircraft fallback | **Eight real fits**, four algorithms x two distinct BTS cancellation/material60 heads; explicitly excludes final aircraft tail and postflight feature leakage | [#51019583514 success](https://github.com/HKcode22/ReplitTranvr/actions/runs/51019583514), original artifact #17530749695 and read SHA below | Calibration and false reviews remain concerning; true T−2/T−6 original publication not verified |
+| Feature engineering and source audits | Public FAA, NWS, METAR/TAF, carrier-route and historical traffic-source research; original V3 model input and missingness/implicitly-filled input audit | [scientific original-source provenance](../governance/AVIATION_DATA_PROVENANCE.md), [team model direction](../governance/TEAM_COMBINED_MODEL_DIRECTION.md) | Actual archived received/issued time, independently assigned aircraft, lawful operational source rights |
+| TravelPlex human-only workflow | Synthetic agency itinerary import, private advisor rules check, 5-case example, no automatic booking or traveler messages; adversarial historic-to-current aviation cause protection | [Raya/Mahid synthetic integration #51022816338](https://github.com/HKcode22/ReplitTranvr/actions/runs/51022816338), [492/492 offline #51023806575](https://github.com/HKcode22/ReplitTranvr/actions/runs/51023806575) | Real partner customer authorization, PNR/privacy boundary, official waivers and inventory, advisor response measurement |
+| GitHub repo protection | Existing 1,136 baseline paths, 192 byte-preserved research relocations, 350 teammate PR-path source records, 276 SHA-frozen original peer artifacts; latest full offline checks green at parent SHA | [Parent CI #51023806575](https://github.com/HKcode22/ReplitTranvr/actions/runs/51023806575) | The newly requested **314-checkpoint exact-byte relocation** has its own NEW pending exact-head CI |
+
+## Are the prediction models improving? Actual measured results
+
+**Measured improvement versus a simplistic train-only historical prevalence constant, on the SAME retrospective 2026Q2 comparison flights: YES, especially flight ranking. Yet real lead-time accuracy, correct individual probabilities, fewer advisor interruptions in production, and superiority over original V3 are NOT established.**
+
+### Original 21-month public BTS no-tail study, completed with 8 real saved model files
+
+Source: [GitHub Actions #51019583514 PASS](https://github.com/HKcode22/ReplitTranvr/actions/runs/51019583514), archived artifact #17530749695, `report.json` SHA-256 `78a8c3b9e061ccedfe2f68db91665e7d53a6d8afaf02c8bf3f6f2ef1291b7f9a`. Official source 21 months scanned **12,148,251** physical BTS rows, used an equal-per-month sampled cohort (not nationally representative). Roles: 2024Q1 prior-only 285,714; 2025 train **1,142,856**; 2026Q1 intercept-calibration 285,714; exposed 2026Q2 retrospective development 285,714. **Cancellation known events 3,292**; **material60 known events 25,375** of 285,713 eligible (one unknown outcome). Nine historical schedule fields only, no final aircraft tail or dynamic postflight sources.
+
+| Target, candidate | February? | Brier ↓ | ROC AUC ↑ | Caught at 10% daily budget | Caveat |
+|---|---|---:|---:|---:|---|
+| Cancellation, train-prevalence constant | 2026Q1 calibration role, not 2024Q1 | 0.011400 | 0.5000 | 341 | Static base comparator |
+| Cancellation, regularized logistic SGD | Jan–Mar2026 intercept-calibrated | **0.011326** | **0.7423** | 1,088 | 27,440 false reviews |
+| Cancellation, XGBoost | Same 2026Q1 calibration | 0.011382 | 0.7345 | **1,091** | 27,437 false reviews |
+| Cancellation, LightGBM | Same | 0.011386 | 0.7254 | 1,045 | 27,483 false reviews |
+| Cancellation, CatBoost | Same | 0.011807 | 0.7115 | 865 | Worse Brier than constant |
+| Material60, train-prevalence constant | Train-only constant | 0.080944 | 0.5000 | 2,493 | Base comparator |
+| Material60, CatBoost | Jan–Mar2026 calibrate | **0.078847** | 0.6752 | 5,387 | Worse ECE than constant |
+| Material60, logistic SGD | Same | 0.079406 | **0.6796** | **5,443** | 23,085 false reviews |
+| Material60, LightGBM | Same | 0.079100 | 0.6768 | 5,150 | 23,378 false reviews |
+| Material60, XGBoost | Same | 0.079177 | 0.6772 | 5,207 | 23,321 false reviews |
+
+The actual 10% reviewer budget contained **28,528** simulated slots. Cancellation XGBoost captured 1,091/3,292 (33.1% known-event recall), with only 1,091/28,528 = **3.82% precision**, and missed 2,201 known cancellations. Material60 logistic caught 5,443/25,375 (21.5% known-event recall) but missed **19,932**; only 19.1% of reviewed services were known events. **This is still a high advisor false-alarm burden.** The calibration ECE of a train-prevalence constant was cancellation **0.00329** versus logistic **0.00861**, and material60 **0.00439** versus CatBoost **0.02017**. These worse ECEs mean the probability-percentages need further work even where ranking improved.
+
+The earlier **12-fit** original 2024Q1 experiment was negative/mixed for advisor review: best cancellation candidate caught 18 events in 3,207 reviews on 31,917 March flights versus random expected ~27.10. This different earlier period and sample CANNOT be compared head-to-head with 2026's AUC to claim a time-generalized improvement. [Read the actual earlier scientific artifact report](../docs/PILOT_12FIT_REAL_MARCH_SOURCE_EVIDENCE_2026_12_22.md).
+
+### Data science explanation
+
+- **Training** = let a model learn pattern weights from 2025 BTS flights. It does not mean 12 million source records were all used for fitting.
+- **Calibration** = adjust predicted probability level on 2026Q1 without training on the later comparison labels.
+- **Retrospective development** = inspect previously exposed 2026Q2 outcomes for scoring/evaluation; this is not a fresh independently withheld future test or real T−2 system receipt.
+- **Brier** = average squared error of a probability; **AUC** = rank separation across events and non-events; **AP** = ranking quality for rare events; **ECE** = how prediction bins agree with actual event frequency; **fixed 10%-capacity catch/false reviews** = how a simulated human review queue behaves. Improving one does not guarantee improving all.
+- **Source eligibility** = original issued/received preflight schedule, aircraft and weather observations available by T−2/T−6; a BTS monthly record or NWS signature alone is NOT proof.
+
+## How close are we to TravelPlex? Requirement-by-requirement
+
+| Partner need | Real current capability | Evidence still needed |
+|---|---|---|
+| Advisor-facing risk demonstration | **Synthetic historical pilot can be demonstrated** with human oversight | An explicitly research-only labeling and partner feedback |
+| Pre-departure cancellation / 60+-minute warning T−2/T−6 | **Experimental historical models only** | Legally available original issued schedule + source-received timestamps, trained as-of cutoff and independent future outcome test |
+| 4–5 travelers shadow trial | Not activated / no accepted TravelPlex opt-in records proven | Partner approval, private permitted booking data and consent, compliant handling and staff |
+| Verified waiver and ticket/customer policy | Synthetic rules engine + human check, no genuine provider verification | Official current waiver source, ticket/fare rules, GDS seat/availability, client-specific authorized policy |
+| Proactive advisor review | Historical top-10% simulation only | Human workload measurements, decision quality, actionable threshold/abstention and policy-safety evidence |
+| Autonomous booking, real outbound notices | Not authorized, deliberately disabled | Not part of current limited shadow scope |
+
+**Honest readiness:** internal research demo **implemented and CI-tested**, real controlled partner trial **not yet authorized/qualified**, commercial product **not scientifically validated**. There is no defensible single percent of customer readiness from these data.
+
+## Actual next work (not a vague future wish list)
+
+| Priority | Engineering action | Concrete acceptance check |
+|---|---|---|
+| P0 | Read final run & actual artifact for corrected 21-month all-scheduled daily reviewer test [#51021867292](https://github.com/HKcode22/ReplitTranvr/actions/runs/51021867292) | Same 2026Q2 schedules and scores, but unknown labels still occupy reviewer slots; compare hits/false reviews without selection leakage |
+| P0 | Improve cancellation precision, ECE and fixed-budget capture across genuinely newer seasons, without using development labels for selection | Independent future cohort, predeclared source/target/cutoffs and paired probability/queue metrics |
+| P0 | Verify genuine pre-cutoff availability for original issued schedule versions, FAA/NWS weather and operating-tail assignment | Receiver/issued timestamps, source custody and legal retention, missing values not manufactured |
+| P0 | Keep original peer V1/V2/V3 model/research, 1,136 baseline and 350 team PR path sources byte-accounted | Post-move 314-checkpoint and peer-preservation CI PASS at exact final HEAD |
+| P1 | Compare same-flight source-qualified V3 and static fallback on identical targets and cutoff | Matched source/label/coverage; not a fabricated BTS final tail |
+| External | Confirm TravelPlex human-only 4–5 opt-in shadow scope with partner | Explicit permission, privacy/GDS rules, consent and permitted original source provider rights |
+
+**Only pilot; no main, UV022, second database, paid API source, real traveler PNR, auto booking or real emails.** Source/waiver rights and trial evidence cannot be invented. Work continues across actual engineering and ML while long training CI runs separately.
+
+Start here next time: [LATEST_PILOT_HANDOFF.md](LATEST_PILOT_HANDOFF.md) · [UTC day folders](README.md) · [Tier register](../governance/TIERS/REGISTER.md).

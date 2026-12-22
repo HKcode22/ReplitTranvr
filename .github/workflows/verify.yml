@@ -15,7 +15,7 @@ on:
       - 'schema/**'
       - '.github/workflows/**'
       - 'governance/**'
-      - 'checkpoints/**'
+      - 'checkpoints-progress/**'
       - '.github/workflows/verify.yml'
       - 'README.md'
       - 'AGENTS.md'

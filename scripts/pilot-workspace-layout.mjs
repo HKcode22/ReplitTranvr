@@ -37,7 +37,17 @@ export function checkLayout(){
   if(!x||x.sha!==(r.currentDocSha??r.sha)||x.mode!==r.mode)
    throw Error('PILOT_ARCHIVE_ORIGINAL_SHA_CHANGED '+r.from);
  }
- if(!existsSync(resolve(ROOT,'checkpoints/README.md'))||
+ const checkpoint=JSON.parse(readFileSync(resolve(ROOT,'governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json'),'utf8'));
+ if(checkpoint.relocations?.length!==314)throw Error('PILOT_CHECKPOINT_MOVE_MANIFEST_MISSING');
+ for(const r of checkpoint.relocations){
+   const present=byPath.get(r.to);
+   if(!present||present.sha!==r.sha||present.mode!==r.mode||byPath.has(r.from))
+      throw Error('PILOT_CHECKPOINT_RELOCATION_SOURCE_LOSS '+r.from);
+ }
+ if(records.some(x=>x.path.startsWith('checkpoints/'))||
+    !existsSync(resolve(ROOT,'checkpoints-progress/README.md'))||
+    !existsSync(resolve(ROOT,'checkpoints-progress/LATEST_PILOT_HANDOFF.md'))||
+    !existsSync(resolve(ROOT,'checkpoints-progress/CURRENT_STATUS.md'))||
     !existsSync(resolve(ROOT,'governance/TIERS/REGISTER.md')))
   throw Error('PILOT_CORE_ROOT_FOLDERS_MISSING');
  return {status:'PILOT_REAL_RESEARCH_ORGANIZATION_VERIFIED',
@@ -46,7 +56,8 @@ export function checkLayout(){
    removedGeneratedAliasFiles:manifest.removedGeneratedNavigationAliases,
    originalScientificSourceHashesPreserved:true,
    originalArchivedDocumentSHAsRetainedInHistory:true,
-   linkRepairedDocuments:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length};
+   linkRepairedDocuments:manifest.relocations.filter(x=>Boolean(x.currentDocSha)).length,
+   exactCheckpointBlobsMoved:314,oldCheckpointFolderRemovedWithoutSourceLoss:true};
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  console.log(JSON.stringify(checkLayout(),null,2));

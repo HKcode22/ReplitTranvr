@@ -6,7 +6,7 @@ The owner rejected generated shortcut trees. The original `00-PILOT-WORKSPACE/` 
 
 | Existing folder | What belongs there |
 |---|---|
-| [checkpoints](../checkpoints/README.md) | Immutable dated progress reports (unchanged) |
+| [checkpoints-progress](../checkpoints-progress/README.md) | Immutable dated progress reports (unchanged) |
 | [docs](README.md) | Beginner guides, audit and product documents (unchanged) |
 | [examples](../examples/README.md) | Synthetic mailbox, bookings and fixtures (unchanged) |
 | [governance](../governance/README.md) | Standards, TIERS and original-source path relocation map |

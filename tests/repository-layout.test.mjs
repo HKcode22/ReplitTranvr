@@ -32,7 +32,7 @@ test('navigation detects unavailable relative links and accepts directories',()=
  assert.deepEqual(brokenLinks('docs/README.md','[missing](unavailable.md)',()=>false),['unavailable.md']);
 });
 test('complete generated listing keeps source path and does not expand checkpoint archive',()=>{
- const x=parseGitTree(row('a'.repeat(40),'scripts/train.mjs')+'\n'+row('b'.repeat(40),'checkpoints/2026-01-01.md'));
+ const x=parseGitTree(row('a'.repeat(40),'scripts/train.mjs')+'\n'+row('b'.repeat(40),'checkpoints-progress/2026-01-01/2026-01-01T00-00-00-000Z-aaaaaaaaaaaa.md'));
  const m=inventory(x);assert.match(m,/scripts\/train.mjs/);
  assert.match(m,/timestamped checkpoints/);
 });
@@ -40,6 +40,7 @@ test('current real HEAD folder links and no-delete policy validated, no files mo
  const r=checkRepository();assert.ok(r.files>100);assert.equal(r.deletedOrRenamedFiles,0);
  assert.equal(r.readOnly,true);assert.ok(r.navigationPages>=14);
  assert.equal(r.originalMovedPathsConserved,192);
+ assert.equal(r.checkpointReportBlobsMovedIdentically,314);
  assert.equal(r.unwantedGeneratedAliasesRemoved,83);
 });
 
@@ -90,6 +91,7 @@ test('all 192 real relocated source blobs are pinned and retained and no origina
  assert.equal(out.originalMovedPathsConserved,192);
  assert.equal(out.linkRepairedHistoricalMarkdown,7);
  assert.equal(out.originalUnmodifiedRelocatedBlobs,185);
+ assert.equal(out.additionalPreservedCheckpointOriginalBlobs,314);
  const report=originalPathStatus(parseGitTree(row('a'.repeat(40),'new/a.py')),
   parseOriginalPaths('100644'+String.fromCharCode(9)+'old/a.py'+String.fromCharCode(10)),[{from:'old/a.py',to:'new/a.py',mode:'100644',sha:'b'.repeat(40)}]);
  assert.deepEqual(report.changedBlobs,['old/a.py']);

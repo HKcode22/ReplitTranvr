@@ -1,6 +1,6 @@
 # Pilot documentation shelf — every original file categorized
 
-Original files are not copied, moved or deleted. This page links each one by purpose. Start with the [project map](REPOSITORY_MAP.md), [scientific decision board](PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md) and [timestamped checkpoint index](../checkpoints/README.md).
+Original files are not copied, moved or deleted. This page links each one by purpose. Start with the [project map](REPOSITORY_MAP.md), [scientific decision board](PILOT_ENGINEERING_AND_SCIENCE_DECISION_BOARD_2026_12_21.md) and [timestamped checkpoint index](../checkpoints-progress/README.md).
 
 ## Read first (6)
 

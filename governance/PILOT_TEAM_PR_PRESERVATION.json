@@ -1,7 +1,7 @@
 {
   "schema": "travnr-pilot-team-pr-preservation-v1",
   "baseline": "ff096b5f73be62ea1fa8f80b2d9bcd8d81395f3c",
-  "policy": "Original PR files are archived in their Git commit history. Current paths must remain present (or be recorded in the research relocation manifest). Original merged model weights, FAA Parquet, historical result metrics and restored immutable teammate checkpoints must match exact original Git SHA; other source code can be improved without pretending it is unchanged. This is not evidence of live customer release. Byte-pinned files are frozen only when their present snapshot matches their original PR SHA. Later amended code and repaired Markdown are counted as modified, never as original-byte identical.",
+  "policy": "Original PR files are archived in their Git commit history. Current paths must remain present (or be recorded in the research relocation manifest). Original merged model weights, FAA Parquet, historical result metrics and restored immutable teammate checkpoints must match exact original Git SHA; other source code can be improved without pretending it is unchanged. This is not evidence of live customer release. Byte-pinned files are frozen only when their present snapshot matches their original PR SHA. Later amended code and repaired Markdown are counted as modified, never as original-byte identical. The 20 previously frozen teammate PR checkpoint-path references now point into dated checkpoints-progress folders. Original PR 'from' sources and SHA values are unchanged. Full 314-file checkpoint relocation source-to-target mapping is separately pinned in PILOT_CHECKPOINT_RELOCATION_MANIFEST.json.",
   "prs": [
     {
       "id": 1101,
@@ -11,7 +11,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
-          "to": "checkpoints/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T03-44-28-767Z-43aa573e3f84.md",
           "sha": "bdea937c5e3af8a7ae11b6573b22af339797f69b",
           "mode": "100644",
           "source": "original-pr-head",
@@ -171,7 +171,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
-          "to": "checkpoints/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T02-40-52-043Z-43aa573e3f84.md",
           "sha": "493de2a312acfa68274c1b53d64f5392f2df2e8f",
           "mode": "100644",
           "source": "original-pr-head",
@@ -203,7 +203,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-21T03-00-27-250Z-52f16043aed6.md",
-          "to": "checkpoints/2026-12-21T03-00-27-250Z-52f16043aed6.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T03-00-27-250Z-52f16043aed6.md",
           "sha": "e325ed889c700ae8ca583342895f74af02ed3283",
           "mode": "100644",
           "source": "merge",
@@ -211,7 +211,7 @@
         },
         {
           "from": "checkpoints/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
-          "to": "checkpoints/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T04-43-00-998Z-18c58b6f92eb.md",
           "sha": "d6b6398f7b411e0501242435cbd3c70197203b38",
           "mode": "100644",
           "source": "merge",
@@ -219,7 +219,7 @@
         },
         {
           "from": "checkpoints/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
-          "to": "checkpoints/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T05-10-40-013Z-02c0a48b5e06.md",
           "sha": "8c502d2226cc41678b849506c61b2ae0cbb59938",
           "mode": "100644",
           "source": "merge",
@@ -227,7 +227,7 @@
         },
         {
           "from": "checkpoints/2026-12-21T05-51-38-061Z-73880a634344.md",
-          "to": "checkpoints/2026-12-21T05-51-38-061Z-73880a634344.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T05-51-38-061Z-73880a634344.md",
           "sha": "92e4035c060a1ffbddc1088bcc6e0d75486bb2cc",
           "mode": "100644",
           "source": "merge",
@@ -619,7 +619,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
-          "to": "checkpoints/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
+          "to": "checkpoints-progress/2026-12-21/2026-12-21T02-33-07-793Z-a5e8723b1f45.md",
           "sha": "383f87c1975aa1ca295540ce0aea021dd7c2723c",
           "mode": "100644",
           "source": "merge",
@@ -803,7 +803,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
-          "to": "checkpoints/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T17-36-03-444Z-0dabbd9c5f7d.md",
           "sha": "f93658c3ecf4bb70b266c000cb65d6003a6b2ef4",
           "mode": "100644",
           "source": "merge",
@@ -811,7 +811,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
-          "to": "checkpoints/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T19-06-10-578Z-b07cd68294ec.md",
           "sha": "14596e4fb264fa739cd4cbdc396649e538c1d5cf",
           "mode": "100644",
           "source": "merge",
@@ -819,7 +819,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
-          "to": "checkpoints/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T19-40-10-285Z-174d17fd9be9.md",
           "sha": "6306cd55a621ef89f29357b3be00510292c5acd1",
           "mode": "100644",
           "source": "merge",
@@ -827,7 +827,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
-          "to": "checkpoints/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T20-42-40-259Z-335b2bc176cb.md",
           "sha": "e154328fcaef46cfccb4d890f3e4b6fea3b4b15b",
           "mode": "100644",
           "source": "merge",
@@ -835,7 +835,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
-          "to": "checkpoints/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T21-35-24-844Z-dbddcfa2e64f.md",
           "sha": "3e17a338ebc64276b7b66646b84ae876df13322c",
           "mode": "100644",
           "source": "merge",
@@ -1363,7 +1363,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
-          "to": "checkpoints/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T07-50-09-145Z-88c51a94b5b1.md",
           "sha": "a6ed26e13d41afcc3ec93507160dcc5cbca6a81d",
           "mode": "100644",
           "source": "merge",
@@ -1371,7 +1371,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
-          "to": "checkpoints/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T08-31-05-014Z-58d16bf876b5.md",
           "sha": "a9eb23bebdd84fd2e2e585135dec1b3a915f5e2c",
           "mode": "100644",
           "source": "merge",
@@ -1379,7 +1379,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T09-18-28-760Z-d0a803739d34.md",
-          "to": "checkpoints/2026-12-20T09-18-28-760Z-d0a803739d34.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T09-18-28-760Z-d0a803739d34.md",
           "sha": "f70fc83d383121e060bef902fc7533dabe554f55",
           "mode": "100644",
           "source": "merge",
@@ -1387,7 +1387,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T10-20-26-736Z-276f6064861f.md",
-          "to": "checkpoints/2026-12-20T10-20-26-736Z-276f6064861f.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T10-20-26-736Z-276f6064861f.md",
           "sha": "b694646587b527608f4b077f1fde30d2f83fc624",
           "mode": "100644",
           "source": "merge",
@@ -1395,7 +1395,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
-          "to": "checkpoints/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T12-55-12-134Z-7aac97a3b699.md",
           "sha": "2added12f1da8ad198130dd753d1101950d7c538",
           "mode": "100644",
           "source": "merge",
@@ -1403,7 +1403,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T14-27-05-447Z-785577eabc97.md",
-          "to": "checkpoints/2026-12-20T14-27-05-447Z-785577eabc97.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T14-27-05-447Z-785577eabc97.md",
           "sha": "d59e8151c16ee776f295294ddd1e7de1d777ea9e",
           "mode": "100644",
           "source": "merge",
@@ -1411,7 +1411,7 @@
         },
         {
           "from": "checkpoints/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
-          "to": "checkpoints/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T16-18-20-626Z-1ffcb8ebc622.md",
           "sha": "0b6aa90593b854baa653458b1fa077ed34a5f41d",
           "mode": "100644",
           "source": "merge",
@@ -2739,7 +2739,7 @@
       "paths": [
         {
           "from": "checkpoints/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
-          "to": "checkpoints/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
+          "to": "checkpoints-progress/2026-12-20/2026-12-20T06-20-25-526Z-9cc4d4a61d4f.md",
           "sha": "17e83a158b2527178b52aecbf8d69ffa0f9bcca3",
           "mode": "100644",
           "source": "merge",

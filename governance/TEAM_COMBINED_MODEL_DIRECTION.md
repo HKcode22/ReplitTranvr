@@ -41,7 +41,7 @@ The v2 [April/June 2026 historical grade](../research/model-showdown/round2/resu
 
 ## Evidence / closure
 
-[Team research report](../reports/2026-12-20-pilot-team-model-audit.md), [five-factor decision register](PILOT_MODEL_IMPROVEMENT_DECISIONS.md), [LightGBM evidence guide](../docs/LIGHTGBM_TRAINING_PROOF_AND_TEAM_DIRECTIONS.md), [canonical progress TIERS](TIERS/REGISTER.md), [timestamped checkpoints](../checkpoints/README.md). Distinguish **source fitness**, **weights on disk**, **offline parity CI**, **actual original-source training**, **fresh prospective label evidence** and **commercial GO**. Never use green offline CI or a claim from an external workstation to imply the next stage is complete.
+[Team research report](../reports/2026-12-20-pilot-team-model-audit.md), [five-factor decision register](PILOT_MODEL_IMPROVEMENT_DECISIONS.md), [LightGBM evidence guide](../docs/LIGHTGBM_TRAINING_PROOF_AND_TEAM_DIRECTIONS.md), [canonical progress TIERS](TIERS/REGISTER.md), [timestamped checkpoints](../checkpoints-progress/README.md). Distinguish **source fitness**, **weights on disk**, **offline parity CI**, **actual original-source training**, **fresh prospective label evidence** and **commercial GO**. Never use green offline CI or a claim from an external workstation to imply the next stage is complete.
 
 
 ## Verified peer 9-head LightGBM stored-weight readback (not retraining) — CI 50698967012

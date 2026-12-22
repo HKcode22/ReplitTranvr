@@ -8,6 +8,8 @@ test('real research source bytes moved, 192 originals retained and generated fol
  assert.equal(r.removedGeneratedAliasFiles,83);
  assert.equal(r.originalScientificSourceHashesPreserved,true);
  assert.equal(r.linkRepairedDocuments,7);
+ assert.equal(r.exactCheckpointBlobsMoved,314);
+ assert.equal(r.oldCheckpointFolderRemovedWithoutSourceLoss,true);
  assert.equal(r.originalArchivedDocumentSHAsRetainedInHistory,true);
 });
 test('forbid another nested research folder or fake retained original',()=>{

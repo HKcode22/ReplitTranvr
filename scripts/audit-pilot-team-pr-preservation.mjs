@@ -30,7 +30,8 @@ export function validateTeamSnapshots(manifest,tree,relocation){
  const ids=manifest.prs.map(p=>p.id).sort((a,b)=>a-b);
  if(JSON.stringify(ids)!==JSON.stringify(expectedIds))
   throw Error('PILOT_TEAM_UNEXPECTED_PR_HISTORY');
- const moved=new Map(relocation.relocations.map(x=>[x.from,x.to]));
+ const moved=new Map([...relocation.relocations,
+    ...(relocation.checkpointRelocations??[])].map(x=>[x.from,x.to]));
  let rows=0, frozen=0, unchanged=0, modified=0, restored=0;
  const byPR=[];
  for(const pr of manifest.prs){
@@ -77,8 +78,9 @@ export function validateTeamSnapshots(manifest,tree,relocation){
 export function audit(){
  const m=JSON.parse(readFileSync(resolve(ROOT,'governance/PILOT_TEAM_PR_PRESERVATION.json'),'utf8'));
  const r=JSON.parse(readFileSync(resolve(ROOT,'governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json'),'utf8'));
+ const cp=JSON.parse(readFileSync(resolve(ROOT,'governance/PILOT_CHECKPOINT_RELOCATION_MANIFEST.json'),'utf8'));
  const tree=parseTree(git('ls-tree','-r','--full-tree','HEAD'));
- return validateTeamSnapshots(m,tree,r);
+ return validateTeamSnapshots(m,tree,{...r,checkpointRelocations:cp.relocations});
 }
 if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url))
  console.log(JSON.stringify(audit(),null,2));
