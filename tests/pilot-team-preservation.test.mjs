@@ -41,5 +41,6 @@ test('unreviewed renames, symlink modes and forged PR authors fail closed',()=>{
 test('stored Git tree parser rejects malformed or traversal paths',()=>{
  const tab=String.fromCharCode(9);
  assert.equal(parseTree('100644 blob '+'a'.repeat(40)+tab+'models/v2/weight.gz').size,1);
- assert.throws(()=>parseTree('100644 blob '+'b'.repeat(40)+tab+'../outside'),/BAD_GIT_TREE_RECORD/);
+ for(const bad of ['../outside','./relative','models/../secrets','a//b'])
+  assert.throws(()=>parseTree('100644 blob '+'b'.repeat(40)+tab+bad),/BAD_GIT_TREE_RECORD/);
 });

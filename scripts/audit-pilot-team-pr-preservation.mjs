@@ -11,11 +11,13 @@ const git=(...args)=>execFileSync('git',args,{cwd:ROOT,encoding:'utf8',maxBuffer
 const expectedIds=[1096,1097,1098,1099,1100,1101,1102];
 const NAME=/^(?:[A-Za-z0-9_.-]+\/)*[A-Za-z0-9_.-]+$/;
 const SHA=/^[0-9a-f]{40}$/;
+const safePath=p=>typeof p==='string'&&NAME.test(p)&&
+ p.split('/').every(segment=>segment!=='.'&&segment!=='..');
 export function parseTree(text){
  const map=new Map();
  for(const line of text.split('\n').filter(Boolean)){
   const match=/^([0-7]{6}) blob ([0-9a-f]{40})\t(.+)$/.exec(line);
-  if(!match||!NAME.test(match[3])||map.has(match[3]))
+  if(!match||!safePath(match[3])||map.has(match[3]))
    throw Error('PILOT_TEAM_BAD_GIT_TREE_RECORD');
   map.set(match[3],{mode:match[1],sha:match[2]});
  }
@@ -38,7 +40,7 @@ export function validateTeamSnapshots(manifest,tree,relocation){
    throw Error('PILOT_TEAM_INVALID_PR_PROVENANCE');
   const seen=new Set();let count=0;
   for(const item of pr.paths){
-   if(!NAME.test(item.from)||!NAME.test(item.to)||!SHA.test(item.sha)||
+   if(!safePath(item.from)||!safePath(item.to)||!SHA.test(item.sha)||
       !['100644','100755'].includes(item.mode)||seen.has(item.from)||
       ![true,false].includes(item.freeze))
     throw Error('PILOT_TEAM_INVALID_SOURCE_RECORD '+pr.id);
