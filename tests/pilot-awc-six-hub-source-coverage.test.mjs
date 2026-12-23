@@ -44,6 +44,8 @@ test('real fetch wrapper records source receipt, original rows and no future rec
  assert.equal(result.coverage.metarObserved3h,6);
  assert.equal(result.coverage.tafValidTPlus2h,6);
  assert.equal(result.coverage.tafValidTPlus6h,6);
+ assert.ok(result.originalPublicFetches.every(r=>r.receivedAt===T+1000));
+ assert.equal(result.receiverCutoff,T+1000);
  assert.equal(result.sourceAccessAtThisCurrentProbe,true);
  assert.equal(result.historicalT2T6IssuedReceivedDurablyQualified,false);
 });
@@ -70,4 +72,15 @@ test('native Fetch Response prototype status/ok getters survive wrapper',async()
  assert.equal(p.originalPublicFetches.length,2);
  assert.equal(p.coverage.metarObserved3h,6);
  assert.equal(p.coverage.tafValidTPlus6h,6);
+});
+
+test('six-hub probe uses injected receiver clock throughout acquisition, never real wall-clock time',async()=>{
+ let clock=T;
+ const p=await probeSixHub({now:()=>clock,sleep:async()=>{},fetchImpl:async url=>({
+   status:200,ok:true,json:async()=>{clock+=1000;return url.includes('/metar?')?STATIONS.map(metar):STATIONS.map(taf);}
+ })});
+ assert.equal(p.receiverCutoff,T+2000);
+ assert.equal(p.coverage.metarObserved3h,6);
+ assert.equal(p.coverage.tafValidTPlus6h,6);
+ assert.deepEqual(p.originalPublicFetches.map(r=>r.receivedAt),[T+1000,T+2000]);
 });

@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**Prevent API contract regression repeats:** #51369354253 and #51369354242 failed after weather response metadata changed; three old equality fixtures did not expect the receipt field and two six-hub tests mixed simulated probe time with actual adapter wall time. Before modifying a shared source adapter, enumerate its direct consumers and strict equality fixtures, inject consistent receiver clocks in all simulations, and run affected source tests as well as full offline CI. Never remove a correct receipt field to make legacy tests pass. Use actual failed logs, fix the cause before retry. #51369354243 passed.
+
 **Source-clock recurrence prevention:** live METAR/TAF acquisition must record local response completion per independent family; source issue/observation time alone cannot support as-of replay. Inject the same receiver clock into the feed. Untagged historical decoding remains explicitly retrospective. FAA parent exact-head three-workflow CI succeeded. No more refits of the completed eight-fit study.
 
 **Avoid recurring source acquisition defects:** FAA collection previously had unbounded HTTP/body reads and a backdated completion clock. Use a bounded total acquisition deadline, actual response completion and explicit incomplete/unknown features; do not infer historical receipt from an advisory signature. Parent history-feature repair passed all three workflows. Do not restart successful heavy research to fix source-serving code.

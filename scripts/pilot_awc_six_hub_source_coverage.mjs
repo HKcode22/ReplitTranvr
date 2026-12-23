@@ -68,7 +68,7 @@ export async function probeSixHub({
   return work;
  };
  const startedAt=now();
- const weather=await fetchWeather(stations,{fetch:tracedFetch});
+ const weather=await fetchWeather(stations,{fetch:tracedFetch,receivedAt:now});
  const cutoff=now();
  const coverage=scoreHubCoverage(weather,cutoff,{stations});
  const requestOk=receipts.length===2 && receipts.every(r=>r.httpCode===200 && r.returnedArray &&

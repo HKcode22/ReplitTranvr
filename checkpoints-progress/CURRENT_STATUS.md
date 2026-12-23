@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Weather receiver contract CI repair — December 23 Pacific
+
+Read actual failed jobs 158709898173 and 158709898207. Weather change caused five unique regressions: three deadline fixtures expected untagged provider rows and two six-hub probe fixtures decoded against a simulated clock while acquisition used real wall time. Preserve receiver checks, inject the same clock through probe and acquisition, assert full stamped row equality and both before/at-receipt behavior, add advancing-clock regression. Team integration #51369354243 succeeded. No rerun of old SHA, source downloads or ML fits. New CI pending. [Checkpoint](2026-12-23/2026-12-23T15-32-13-000Z-770d7f90cefc.md).
+
 ## Aviation weather receiver-clock integrity — December 23 Pacific
 
 FAA parent exact-head CI all three succeeded (#51368643679, #51368643694, #51368643685). A concrete separate NOAA adapter defect remained: METAR/TAF rows carried source issue/observation clocks but no receiver completion clock, allowing replay before receipt. Stamp each completed response independently, override untrusted receiver metadata, discard reversed clocks, filter tagged rows before decoding and handle malformed TAF arrays. Untagged historical fixtures remain issue-time proxies, not live qualification. Regression added; no refit or new provider acquisition. [Checkpoint](2026-12-23/2026-12-23T15-28-45-000Z-8ad09e4e86ca.md). New CI pending.

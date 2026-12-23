@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {performance} from 'node:perf_hooks';
-import {fetchWeather} from '../server/live/weather.mjs';
+import {fetchWeather,metarAt,tafAt} from '../server/live/weather.mjs';
 
 const T=Date.parse('2026-12-23T08:00:00Z');
 const forecast={icaoId:'KSTL',issueTime:new Date(T-30*60000).toISOString(),
@@ -21,10 +21,12 @@ test('hung METAR HTTP does not hold a healthy independent TAF indefinitely',asyn
     return Promise.resolve({status:200,ok:true,json:async()=>[forecast]});
   };
   const started=performance.now();
-  const result=await fetchWeather(['KSTL'],{fetch:fake,requestDeadlineMs:60});
+  const result=await fetchWeather(['KSTL'],{fetch:fake,receivedAt:()=>T,requestDeadlineMs:60});
   assert.ok(performance.now()-started<1500,'Unresponsive source was not bounded');
   assert.deepEqual(result.KSTL.metars,[]);
-  assert.deepEqual(result.KSTL.tafs,[forecast]);
+  assert.deepEqual(result.KSTL.tafs,[{...forecast,receiverObservedAtMs:T}]);
+  assert.equal(tafAt(result.KSTL.tafs,T-1,T+3600000).known,false);
+  assert.equal(tafAt(result.KSTL.tafs,T,T+3600000).known,true);
   assert.equal(signals.length,1);
   assert.equal(signals[0].aborted,true);
 });
@@ -34,19 +36,21 @@ test('hung successful HTTP200 JSON body cannot block a healthy METAR',async()=>{
     ? {status:200,ok:true,json:()=>new Promise(()=>{})}
     : {status:200,ok:true,json:async()=>[observed]};
   const started=performance.now();
-  const result=await fetchWeather(['KSTL'],{fetch:fake,requestDeadlineMs:60});
+  const result=await fetchWeather(['KSTL'],{fetch:fake,receivedAt:()=>T,requestDeadlineMs:60});
   assert.ok(performance.now()-started<1500);
-  assert.deepEqual(result.KSTL.metars,[observed]);
+  assert.deepEqual(result.KSTL.metars,[{...observed,receiverObservedAtMs:T}]);
   assert.deepEqual(result.KSTL.tafs,[]);
+  assert.equal(metarAt(result.KSTL.metars,T-1).known,false);
+  assert.equal(metarAt(result.KSTL.metars,T).known,true);
 });
 
 test('valid HTTP 200 and no-data 204 semantics survive the bounded source change',async()=>{
   const fake=async url=>url.includes('/metar?')
     ? {status:204,ok:false,json:async()=>{throw Error('204 has no JSON');}}
     : {status:200,ok:true,json:async()=>[forecast,{...forecast,icaoId:'KOUT'}]};
-  const result=await fetchWeather(['KSTL'],{fetch:fake,requestDeadlineMs:75});
+  const result=await fetchWeather(['KSTL'],{fetch:fake,receivedAt:()=>T,requestDeadlineMs:75});
   assert.deepEqual(result.KSTL.metars,[]);
-  assert.deepEqual(result.KSTL.tafs,[forecast]);
+  assert.deepEqual(result.KSTL.tafs,[{...forecast,receiverObservedAtMs:T}]);
 });
 
 test('invalid unbounded or malformed weather deadlines are refused',async()=>{
