@@ -59,7 +59,13 @@ export function decideWake(slots,nowMs,lastAttemptIds=new Set(),maxLatenessMs=12
 export function verifyDurableIntentDirectory(directory){
  if(typeof directory!=="string"||!isAbsolute(directory)||resolve(directory)!==directory)
   fail("DURABLE_LEDGER_INVALID_PATH");
- verifyDurableIntentDirectory(directory);
+ let d;
+ try{d=lstatSync(directory)}
+ catch{fail("DURABLE_LEDGER_UNAVAILABLE")}
+ if(!d.isDirectory()||d.isSymbolicLink()||
+    (typeof process.getuid==="function"&&d.uid!==process.getuid())||
+    (d.mode&0o077)!==0||realpathSync(directory)!==directory)
+  fail("DURABLE_LEDGER_INSECURE");
  return true;
 }
 // S114: persistent owner-private atomic intent claim, NOT paid custody.
