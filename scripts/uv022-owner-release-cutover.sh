@@ -83,12 +83,16 @@ policyFrom="$(get "repos/$R/actions/variables/TRAVNR_ROLLING_POLICY_FROM_UTC" '.
  stop 'G04_ROLLING_POLICY_FROM_UNREADABLE'
 policyUntil="$(get "repos/$R/actions/variables/TRAVNR_ROLLING_POLICY_UNTIL_UTC" '.value')" ||
  stop 'G04_ROLLING_POLICY_UNTIL_UNREADABLE'
-node - "$policyFrom" "$policyUntil" <<'VERIFY_G04_TIME' ||
- stop 'G04_ROLLING_POLICY_NOT_CURRENT'
-const [from,until]=process.argv.slice(2).map(Date.parse),now=Date.now();
+if node - "$policyFrom" "$policyUntil" <<'VERIFY_G04_TIME'
+const [from,until]=process.argv.slice(2).map(x=>Date.parse(x)),now=Date.now();
 if(!Number.isFinite(from)||!Number.isFinite(until)||from>now||until<=now||
  until-from>60*86400000)process.exit(2);
 VERIFY_G04_TIME
+then
+ say 'G04_CLOCK_POLICY_WINDOW_VERIFIED'
+else
+ stop 'G04_ROLLING_POLICY_NOT_CURRENT'
+fi
 say 'G04_REVIEWED_TARGET_MANUAL_RETENTION_AND_CLOCK_POLICY_CHECKED'
 # A NO-PROVIDER relay routing cutover is NOT actor commissioning. The
 # originally imported two UV022_PROTECTED_ROLE_PLAN_* names were an
