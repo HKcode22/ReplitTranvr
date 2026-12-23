@@ -61,8 +61,9 @@ test('yesterday aircraft facts and last-14-day flight history require actual rec
 test('future-observed airport board cannot become a pre-cutoff scheduled traffic bank',()=>{
  const future={...predecessor,origin:'STL',seenAt:T+M,schedDep:T-30*M};
  const old={...future,seenAt:T-M};
- const no=buildInput({T,target,network:[future],covered:()=>false,log:[]});
- const yes=buildInput({T,target,network:[old],covered:()=>false,log:[]});
+ // Complete synthetic board coverage isolates received-row as-of visibility.
+ const no=buildInput({T,target,network:[future],covered:()=>true,log:[]});
+ const yes=buildInput({T,target,network:[old],covered:()=>true,log:[]});
  assert.equal(no.input.extra.x_origin_daily_deps,0);
  assert.ok(yes.input.extra.x_origin_daily_deps>no.input.extra.x_origin_daily_deps);
 });

@@ -320,11 +320,34 @@ export function buildInput(ctx) {
   const tz = target.originTz ?? 'UTC';
   const date = localDate(target.schedDep, tz);
   const { counts, extra } = countsAt(ctx.network ?? [], target, T);
-  if (!ctx.covered?.(target.origin, date)) missing.push('origin board');
-  // An arrival after midnight cannot inherit the prior day's destination
-  // board coverage; missing next-day source is unknown, not a counted zero.
-  if (!ctx.covered?.(target.dest, localDate(target.schedArr ?? target.schedDep, target.destTz ?? tz)))
+  // A partly received airport board is not evidence of zero traffic.
+  // Keep raw nulls for structural source-default auditing without altering
+  // the original peer-trained numeric encoder or its saved model weights.
+  const destTz = target.destTz ?? tz;
+  const destDepDate = localDate(target.schedDep, destTz);
+  const destArrDate = localDate(target.schedArr ?? target.schedDep, destTz);
+  const originCovered = ctx.covered?.(target.origin,date) === true;
+  const destDeparturesCovered = ctx.covered?.(target.dest,destDepDate) === true;
+  const destArrivalsCovered = ctx.covered?.(target.dest,destArrDate) === true;
+  const unknownCount = () => ({n:null,bad:null});
+  if (!originCovered) {
+    missing.push('origin board');
+    for (const k of ['o_today','o_hour','oc_today','o_arr_today','o_arr_hour'])
+      counts[k] = unknownCount();
+    for (const k of ['x_origin_bank','x_origin_daily_deps','x_o_canc_today',
+      'x_oc_canc_today','h_origin_hour_deps','h_carrier_origin_hour_deps',
+      'h_route_day_deps']) extra[k] = null;
+  }
+  if (!destDeparturesCovered) {
+    missing.push('destination departure board');
+    for (const k of ['d_today','d_hour']) counts[k] = unknownCount();
+    extra.x_d_canc_today = null;
+  }
+  if (!destArrivalsCovered) {
     missing.push('destination board');
+    for (const k of ['d_arr_today','d_arr_hour']) counts[k] = unknownCount();
+    extra.x_dest_arr_bank = null;
+  }
   const inb = inboundState(target, ctx.planeLegs, T);
   if (!inb.known) missing.push('plane legs today');
   // where the inbound plane is coming from: that airport's departures so far today (build_features.py x_up_*)
@@ -334,7 +357,12 @@ export function buildInput(ctx) {
     const hi = T - 15 * MIN; let n = 0, bad = 0, nh = 0, bh = 0;
     for (const l of upDeps) { if (l.schedDep > hi) continue; const s = depStateAt(l, T); if (s.unknown) continue; n++; bad += s.bad; if (l.schedDep > hi - HOUR) { nh++; bh += s.bad; } }
     counts.x_up_today = { n, bad }; counts.x_up_hour = { n: nh, bad: bh };
-  } else { counts.x_up_today = { n: 0, bad: 0 }; counts.x_up_hour = { n: 0, bad: 0 }; if (up) missing.push('inbound origin board'); }
+  } else {
+    // Missing upstream identity or coverage is UNKNOWN, not true zero source.
+    counts.x_up_today = {n:null,bad:null};
+    counts.x_up_hour = {n:null,bad:null};
+    missing.push(up ? 'inbound origin board' : 'inbound upstream source');
+  }
   const wxO = ctx.weather?.[target.originIcao ?? 'K' + target.origin], wxD = ctx.weather?.[target.destIcao ?? 'K' + target.dest];
   const arrT = target.schedArr ?? target.schedDep + 3 * HOUR;
   const wxo = metarAt(wxO?.metars, T), wxd = metarAt(wxD?.metars, T);
