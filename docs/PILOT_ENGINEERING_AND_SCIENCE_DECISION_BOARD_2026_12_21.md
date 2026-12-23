@@ -1,5 +1,9 @@
 # Travnr pilot — actual verified engineering and scientific decision board
 
+## Science decision — no fixed source-dropout promotion
+
+Actual source-dropout experiment finished: four additional real LightGBM fits; same 8,325 training / 2,173 validation / 4,266 exposed evaluation flights per model. Brier improved 6/16 and worsened 10/16; captures improved 5, worsened 8, tied 3. All validation Briers worsened and all dropout AUCs below 0.5. Primary T−2 material catches 24→17 at 428 slots. No promotion. Added independent pinned-aggregate audit and six adversarial tests; new audit CI pending. Exact source [#51077165484](https://github.com/HKcode22/ReplitTranvr/actions/runs/51077165484) SUCCESS and offline [#51077165670](https://github.com/HKcode22/ReplitTranvr/actions/runs/51077165670) SUCCESS 504 tests; original artifact #17555008273 independently downloaded and SHA verified. [All 16 actual results and method](PILOT_FIXED_TRAINING_SOURCE_DROPOUT_2026_12_22.md). No new customer qualification. New independent aggregate audit CI pending.
+
 ## Research decision — fixed training-only source dropout
 
 Implemented four additional matched joint LightGBM training experiments: pre-fixed label-blind FAA/TAF source dropout on fitting rows only, one SHA-selected mask per original flight, no duplicates or hyperparameter search. Compare original joint fit versus dropout fit across four source states on identical exposed Apr6–7 rows and fixed review capacity. Actual source CI pending; no predictive lift asserted. Parent exact offline #51073995302 SUCCESS. [Protocol](PILOT_FIXED_TRAINING_SOURCE_DROPOUT_2026_12_22.md).
