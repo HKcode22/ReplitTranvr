@@ -117,15 +117,19 @@ export function tafAt(tafs, T, X) {
 }
 
 /** Fetches METARs (last 3 hours) and current TAFs for ICAO stations. */
-export async function fetchWeather(icaos, { fetch = globalThis.fetch } = {}) {
+export async function fetchWeather(icaos, { fetch = globalThis.fetch, requestDeadlineMs = 9000 } = {}) {
+  // Never block the complete forecast/observation acquisition indefinitely.
+  // One total deadline per independent source family, including retries.
+  if (!Number.isSafeInteger(requestDeadlineMs) || requestDeadlineMs < 25 || requestDeadlineMs > 30000)
+    throw Error('Invalid bounded weather source deadline');
   const ids = [...new Set(icaos.filter(Boolean))];
   const byStation = Object.fromEntries(ids.map(i => [i, { metars: [], tafs: [] }]));
   if (!ids.length) return byStation;
   for (let i = 0; i < ids.length; i += 40) {
     const chunk = ids.slice(i, i + 40).join(',');
     const [m, t] = await Promise.all([
-      getJson(fetch, `${BASE}/metar?ids=${chunk}&format=json&hours=3`),
-      getJson(fetch, `${BASE}/taf?ids=${chunk}&format=json`),
+      getJson(fetch, `${BASE}/metar?ids=${chunk}&format=json&hours=3`, requestDeadlineMs),
+      getJson(fetch, `${BASE}/taf?ids=${chunk}&format=json`, requestDeadlineMs),
     ]);
     // A partial/no-data or malformed provider family must not discard a
     // successful independent response. Never iterate an error JSON object as
@@ -140,14 +144,43 @@ export async function fetchWeather(icaos, { fetch = globalThis.fetch } = {}) {
   return byStation;
 }
 
-async function getJson(fetch, url) {
+async function getJson(fetch, url, deadlineMs) {
+  const expires = performance.now() + deadlineMs;
   for (let k = 0; k < 3; k++) {
+    const remaining = Math.ceil(expires - performance.now());
+    if (remaining <= 0) return null;
+    const controller = new AbortController();
+    let timer;
     try {
-      const r = await fetch(url, { headers: { 'user-agent': 'travnr-pilot-live-feed' } });
-      if (r.status === 204) return [];
-      if (r.ok) return await r.json();
-    } catch { /* retry */ }
-    await new Promise(res => setTimeout(res, 1000 * (k + 1)));
+      // Bound headers AND JSON decoding, including injected transports that
+      // ignore AbortSignal. Abort the underlying real HTTP call on timeout.
+      const data = await Promise.race([
+        (async () => {
+          const r = await fetch(url, {
+            headers: { 'user-agent': 'travnr-pilot-live-feed' },
+            signal: controller.signal
+          });
+          if (r.status === 204) return [];
+          if (r.ok) return await r.json();
+          throw Error('Weather source HTTP ' + r.status);
+        })(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(Error('Weather source deadline exceeded'));
+          }, remaining);
+        })
+      ]);
+      return data;
+    } catch { /* no invented data; retry only within the total deadline */ }
+    finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+    if (k < 2) {
+      const pause = Math.min(1000 * (k + 1), Math.max(0, expires - performance.now()));
+      if (pause > 0) await new Promise(resolve => setTimeout(resolve, pause));
+    }
   }
   return null;
 }
