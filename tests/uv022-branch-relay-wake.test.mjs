@@ -35,7 +35,8 @@ const mock=(codeNow=code,response=(n)=>n)=>{
   assert.equal(url,r+"/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/dispatches");
   assert.equal(p.ref,"phase6b/uv022-clean-restart");
   assert.equal(p.return_run_details,true);
-  assert.deepEqual(Object.keys(p.inputs),["confirm"]);
+  assert.deepEqual(Object.keys(p.inputs).sort(),["approved_main_sha","confirm"]);
+  assert.equal(p.inputs.approved_main_sha,"UV022_BRANCH_ONLY_NO_MAIN_APPROVAL");
   assert(!/SECRET|private|token/i.test(args.body));
   const n=next++;
   const answer=response(n,p.inputs.confirm);
