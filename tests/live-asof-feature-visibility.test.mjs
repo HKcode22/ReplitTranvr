@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {legSeenBy,depStateAt,arrStateAt} from '../server/live/normalize.mjs';
-import {inboundState,logFeatures,eveningBefore,flightHistory,buildInput} from '../server/live/inputs.mjs';
+import {inboundState,logFeatures,eveningBefore,flightHistory,buildInput,planeFacts,aircraftFactsReceipt} from '../server/live/inputs.mjs';
 const M=60_000,H=3_600_000,T=Date.parse('2026-12-22T16:10:00Z');
 const target={key:'WN1234|STL|2026-12-22',flight:'WN1234',carrier:'WN',
   origin:'STL',dest:'DEN',originTz:'UTC',destTz:'UTC',
@@ -163,4 +163,40 @@ test('aircraft upstream chain delay refuses departure event later than source re
   const seen=inboundState(target,[{...p,seenAt:T-10*M},target],T);
   assert.equal(seen.chainDelayMin,15);
   assert.match(seen.inboundBucket,/left_/);
+});
+
+test('aircraft metadata receipt clock is authoritative for both current and typical-aircraft features',()=>{
+ const raw={numSeats:180,ageYears:5,numEngines:2,manufacturer:'Boeing',
+   receiverObservedAtMs:T-30*H};
+ const received=aircraftFactsReceipt({at:T+M,data:raw});
+ assert.equal(received.receiverObservedAtMs,T+M);
+ assert.equal(raw.receiverObservedAtMs,T-30*H);
+ assert.equal(aircraftFactsReceipt({data:raw}),null);
+ assert.equal(aircraftFactsReceipt({at:NaN,data:raw}),null);
+ assert.equal(aircraftFactsReceipt({at:T,data:[]}),null);
+ assert.equal(planeFacts(received,'2026-12-22',T).z_seats,null);
+ assert.equal(planeFacts(received,'2026-12-22').z_seats,null);
+ assert.equal(planeFacts(received,'2026-12-22',T+M).z_seats,180);
+ const early=aircraftFactsReceipt({at:T,data:raw});
+ const pastDep=target.schedDep-3*24*H;
+ const past={...target,key:'prior',schedDep:pastDep,schedArr:pastDep+2*H,
+   actDep:pastDep+20*M,actArr:pastDep+2*H,seenAt:T-M,
+   status:'Arrived',cancelled:false,reg:'N12345'};
+ const future=flightHistory(target,[past],{N12345:received},T);
+ assert.deepEqual(future.recent,{n:1,disrupted:1});
+ assert.equal(future.z_ftyp_seats,null);
+ assert.equal(future.z_ftyp_age,null);
+ const good=flightHistory(target,[past],{N12345:early},T);
+ assert.deepEqual(good.recent,future.recent);
+ assert.equal(good.z_ftyp_seats,180);
+ assert.equal(good.z_ftyp_age,5);
+ const ctx={T,target,history:[past],covered:()=>false,network:[],log:[]};
+ const bad=buildInput({...ctx,aircraft:received,aircraftByReg:{N12345:received}});
+ assert.equal(bad.input.extra.z_seats,null);
+ assert.equal(bad.input.extra.z_ftyp_seats,null);
+ assert.ok(bad.missing.includes('plane facts'));
+ const ok=buildInput({...ctx,aircraft:early,aircraftByReg:{N12345:early}});
+ assert.equal(ok.input.extra.z_seats,180);
+ assert.equal(ok.input.extra.z_ftyp_seats,180);
+ assert.ok(!ok.missing.includes('plane facts'));
 });

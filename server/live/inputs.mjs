@@ -246,9 +246,25 @@ export function logFeatures(target, T, { log, covered }) {
   return { z, missing };
 }
 
+/** Attach the persisted local receiver timestamp to aircraft metadata. The
+ * cache envelope's clock is authoritative, not a provider body field.
+ * Legacy cache records without a finite receiver timestamp stay unknown.
+ * Do not rewrite or delete earlier cache bytes or make another paid call.
+ */
+export function aircraftFactsReceipt(record) {
+  if (!record?.data || typeof record.data !== 'object' ||
+      Array.isArray(record.data) || !Number.isFinite(record.at)) return null;
+  return {...record.data, receiverObservedAtMs:record.at};
+}
+
 /** Plane facts from an AeroDataBox aircraft answer (build_extra_hist.py z_seats / z_age / z_eng / z_mfr). */
-export function planeFacts(ac, flightDate) {
-  if (!ac) return { z_seats: null, z_age: null, z_eng: null, z_mfr: null };
+export function planeFacts(ac, flightDate, T) {
+  // Untagged historical fixtures remain research-only inputs. Every live
+  // acquisition/cache read must pass through aircraftFactsReceipt.
+  if (!ac || (Object.hasOwn(ac,'receiverObservedAtMs') &&
+      (!Number.isFinite(T) || !Number.isFinite(ac.receiverObservedAtMs) ||
+       ac.receiverObservedAtMs > T)))
+    return { z_seats: null, z_age: null, z_eng: null, z_mfr: null };
   const year = Number(flightDate.slice(0, 4));
   const built = ac.firstFlightDate ? Number(String(ac.firstFlightDate).slice(0, 4)) : ac.deliveryDate ? Number(String(ac.deliveryDate).slice(0, 4)) : null;
   let age = built ? year - built : Number.isFinite(ac.ageYears) ? Math.floor(ac.ageYears) : null;
@@ -346,7 +362,7 @@ export function flightHistory(target, history, aircraftByReg, T) {
       }
     }
     if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && aircraftByReg?.[l.reg]) {
-      const f = planeFacts(aircraftByReg[l.reg], d);
+      const f = planeFacts(aircraftByReg[l.reg], d, T);
       if (f.z_seats !== null) seats.push(f.z_seats);
       if (f.z_age !== null) ages.push(f.z_age);
     }
@@ -444,8 +460,8 @@ export function buildInput(ctx) {
   }
   const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false) });
   missing.push(...lf.missing);
-  const plane = planeFacts(ctx.aircraft, date);
-  if (!ctx.aircraft) missing.push('plane facts');
+  const plane = planeFacts(ctx.aircraft, date, T);
+  if (Object.values(plane).every(v=>v===null)) missing.push('plane facts');
   const eve = eveningBefore(target, T, ctx.planeLegsYesterday);
   const fh = flightHistory(target, ctx.history, ctx.aircraftByReg, T);
   if (!fh.known) missing.push('flight number history');

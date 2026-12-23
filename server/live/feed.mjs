@@ -9,7 +9,7 @@ import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
-import { buildInput, bookingDeparture, sameFlightHistory } from './inputs.mjs';
+import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
@@ -304,7 +304,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         let lookups = 0;
         for (const r of [...new Set((history ?? []).map(l => l.reg).filter(Boolean))]) {
           const c = await readJson(store, `cache/aircraft/${r}.json`);
-          if (c) aircraftByReg[r] = c.data;
+          if (c) aircraftByReg[r] = aircraftFactsReceipt(c);
           else if (lookups < cfg.maxAircraftLookups) { lookups++; aircraftByReg[r] = await aircraftInfo(r); }
         }
         const pulls = await pullsIndex([...dates, ...Array.from({ length: 30 }, (_, k) => addDays(oDate, -3 - k))]);
@@ -406,13 +406,18 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function aircraftInfo(reg) {
     const p = `cache/aircraft/${reg}.json`;
     const c = await readJson(store, p);
-    if (c) return c.data;
+    if (c) return aircraftFactsReceipt(c);
+    const startedAt = now();
     const r = await adb.aircraft(reg);
+    const receivedAt = now();
+    if (!Number.isFinite(startedAt) || !Number.isFinite(receivedAt) || receivedAt < startedAt)
+      throw Error('Aircraft facts receiver clock reversed or invalid');
     const data = r ? { numSeats: r.numSeats ?? null, ageYears: r.ageYears ?? null, numEngines: r.numEngines ?? r.numOfEngines ?? null,
       manufacturer: r.manufacturer ?? null, typeName: r.typeName ?? null, model: r.model ?? r.modelCode ?? null,
       firstFlightDate: r.firstFlightDate ?? null, deliveryDate: r.deliveryDate ?? null } : null;
-    await writeJson(store, p, { at: now(), data });
-    return data;
+    const record = { at: receivedAt, data };
+    await writeJson(store, p, record);
+    return aircraftFactsReceipt(record);
   }
   async function cachedHistory(leg, f, date, known) {
     const p = `history/${leg.flight}-${date}.json`;
