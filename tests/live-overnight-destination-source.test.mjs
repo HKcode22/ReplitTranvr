@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildInput} from '../server/live/inputs.mjs';
+import {buildInput,logFeatures} from '../server/live/inputs.mjs';
 const M=60_000,T=Date.parse('2026-12-22T21:00:00Z');
 const target={key:'WN999|STL|2026-12-22',flight:'WN999',carrier:'WN',
   origin:'STL',dest:'DEN',originTz:'UTC',destTz:'UTC',
@@ -70,11 +70,14 @@ test('missing or invalid scheduled arrival cannot invent a destination forecast 
  const ctx={T,network:[prevDayArrival],log:[],covered:()=>true,
    weather:{KDEN:{metars:[metar],tafs:[taf]},KSTL:{metars:[{...metar,icaoId:'KSTL'}],tafs:[{...taf,icaoId:'KSTL'}]}},
    nws:{DEN:point,STL:point},faa:{events:[event],plans:[],complete:true,fetchedAt:T}};
- for(const schedArr of [null,undefined,NaN,target.schedDep-1]){
+ for(const schedArr of [null,undefined,NaN,Infinity,'not-a-date',target.schedDep,target.schedDep-1]){
    const z=buildInput({...ctx,target:{...target,schedArr}});
    assert.ok(z.missing.includes('destination scheduled arrival'));
    assert.deepEqual(z.input.counts.d_arr_today,{n:null,bad:null});
    assert.equal(z.input.extra.x_dest_arr_bank,null);
+   assert.equal(z.input.extra.z_dst_arrhour_vs_typ,null);
+   assert.equal(z.input.extra.z_pad,null);
+   assert.ok(z.missing.includes('z_dst_arrhour_vs_typ'));
    assert.equal(z.input.weather.wxfd.cat,'UNKNOWN');
    assert.equal(z.input.weather.wxfd.ts,null);
    assert.equal(z.input.weather.wxd.cat,'VFR');
@@ -92,4 +95,24 @@ test('missing or invalid scheduled arrival cannot invent a destination forecast 
  assert.equal(good.input.extra.z_d_gdp_avg,35);
  assert.equal(good.input.extra.z_d_spc,0);
  assert.equal(good.input.counts.d_arr_today.n,0);
+});
+
+test('direct historical feature helper handles invalid target arrival and anchors overnight comparisons to actual arrival day',()=>{
+ const dates=[];
+ const rows=[0,7,14,21,28].map((days,i)=>({
+   ...target,key:'arrival-'+i,schedDep:target.schedDep-days*86400000,
+   schedArr:target.schedArr-days*86400000,seenAt:T-1
+ }));
+ rows.push({...rows[0],key:'invalid',schedArr:NaN});
+ const coverage=(apt,date)=>{if(apt==='DEN')dates.push(date);return true;};
+ const ok=logFeatures(target,T,{log:rows,covered:coverage});
+ assert.equal(ok.z.z_dst_arrhour_vs_typ,1);
+ assert.ok(dates.includes('2026-12-23'));
+ assert.ok(dates.includes('2026-12-16'));
+ for(const schedArr of [undefined,NaN,Infinity,target.schedDep-1]){
+   const z=logFeatures({...target,schedArr},T,{log:rows,covered:()=>true});
+   assert.equal(z.z.z_dst_arrhour_vs_typ,null);
+   assert.equal(z.z.z_pad,null);
+   assert.ok(z.missing.includes('z_dst_arrhour_vs_typ'));
+ }
 });

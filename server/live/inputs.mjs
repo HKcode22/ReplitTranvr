@@ -10,6 +10,10 @@ import { nwsFeatures, NWS_CATEGORIES } from './nws.mjs';
 const r2 = (b, n) => (b + 2) / (n + 10);
 const rc = (c, n) => (c + 0.2) / (n + 10);
 
+// One arrival validity predicate for all dependent feature families.
+const validArrival = l => Number.isFinite(l?.schedDep) && Number.isFinite(l?.schedArr) &&
+  l.schedArr > l.schedDep && Math.abs(l.schedArr) <= 8.64e15;
+
 // ---- US federal holidays as pandas' USFederalHolidayCalendar observes them, plus Dec 24 and Dec 31 (train_combined.py)
 function nthWeekday(y, m, wd, n) { const d = new Date(Date.UTC(y, m, 1)); const off = (wd - d.getUTCDay() + 7) % 7; return Date.UTC(y, m, 1 + off + 7 * (n - 1)); }
 function lastWeekday(y, m, wd) { const d = new Date(Date.UTC(y, m + 1, 0)); const off = (d.getUTCDay() - wd + 7) % 7; return Date.UTC(y, m + 1, -off); }
@@ -39,7 +43,7 @@ export function inboundState(target, planeLegs, T) {
   const i = legs.findIndex(l => l.key === target.key || (l.flight === target.flight && l.origin === target.origin && Math.abs(l.schedDep - target.schedDep) < 30 * MIN));
   const before = (i >= 0 ? legs.slice(0, i) : legs.filter(l => l.schedDep < target.schedDep)).filter(l => localDate(l.schedDep, target.originTz ?? 'UTC') === localDate(target.schedDep, target.originTz ?? 'UTC'));
   const p = before.at(-1);
-  if (!p || p.dest !== target.origin || p.schedArr === null || p.schedArr > target.schedDep) return { ...res, known: true };
+  if (!p || p.dest !== target.origin || !validArrival(p) || p.schedArr > target.schedDep) return { ...res, known: true };
   if (p.status === 'CanceledUncertain') return { ...res, known: true, sourceUncertain: true };
   const pCanc = p.cancelled && p.seenAt <= T;
   const left = !pCanc && Number.isFinite(p.actDep) &&
@@ -95,7 +99,7 @@ function countsAt(network, target, T) {
   // bank count; uncertain cancellation alone still represents a known schedule.
   const visible = network.filter(l=>!l.identityConflict && legSeenBy(l,T));
   const depAt = (apt, tz, date) => visible.filter(l => l.origin === apt && localDate(l.schedDep, tz) === date);
-  const arrAt = (apt, tz, date) => visible.filter(l => l.dest === apt && l.schedArr !== null && localDate(l.schedArr, tz) === date);
+  const arrAt = (apt, tz, date) => visible.filter(l => l.dest === apt && validArrival(l) && localDate(l.schedArr, tz) === date);
   const tally = (legs, lo, state = depStateAt, timeOf = l => l.schedDep) => {
     let n = 0, bad = 0;
     for (const l of legs) { const t = timeOf(l); if (t > hi || (lo !== null && t <= lo)) continue;
@@ -109,9 +113,9 @@ function countsAt(network, target, T) {
   // Arrival activity is observed on the DESTINATION ARRIVAL date. The
   // destination departure bank remains anchored to forecast departure time.
   // For overnight flights these are distinct service dates.
-  const dArrDate = localDate(target.schedArr ?? target.schedDep, dTz);
+  const dArrDate = validArrival(target) ? localDate(target.schedArr, dTz) : null;
   const dDeps = depAt(target.dest, dTz, dDate);
-  const oArrs = arrAt(target.origin, target.originTz, oDate), dArrs = arrAt(target.dest, dTz, dArrDate);
+  const oArrs = arrAt(target.origin, target.originTz, oDate), dArrs = dArrDate === null ? [] : arrAt(target.dest, dTz, dArrDate);
   const counts = {
     o_today: tally(oDeps, null), d_today: tally(dDeps, null),
     o_hour: tally(oDeps, hi - HOUR), d_hour: tally(dDeps, hi - HOUR),
@@ -140,7 +144,7 @@ function countsAt(network, target, T) {
   const sameHour = oDeps.filter(l => Math.floor(localMinutes(l.schedDep, target.originTz) / 60) === hour);
   const extra = {
     x_origin_bank: Math.log1p(win(oDeps, target.schedDep, l => l.schedDep)),
-    x_dest_arr_bank: target.schedArr === null ? null : Math.log1p(win(dArrs, target.schedArr, l => l.schedArr)),
+    x_dest_arr_bank: validArrival(target) ? Math.log1p(win(dArrs, target.schedArr, l => l.schedArr)) : null,
     x_origin_daily_deps: Math.log1p(oDeps.length),
     x_o_canc_today: canc(oDeps), x_oc_canc_today: canc(oDeps.filter(l => l.carrier === target.carrier)), x_d_canc_today: canc(dDeps),
     h_origin_hour_deps: Math.log1p(sameHour.length),
@@ -153,7 +157,8 @@ function countsAt(network, target, T) {
 // ---- outcome-log inputs (build_extra_hist.py): only from days fully over by T, and only where the log covers them
 function lagDays(target, T) { return localDate(T, target.originTz) === localDate(target.schedDep, target.originTz) ? 1 : 2; }
 function knownDay(l) { // the local date at the origin on which this leg's outcome is surely known (landing + 3 h)
-  const land = (l.schedArr ?? l.schedDep + 3 * HOUR) + 3 * HOUR;
+  if (!Number.isFinite(l.schedDep) || !validArrival(l)) return null;
+  const land = l.schedArr + 3 * HOUR;
   return localDate(land, l.originTz ?? 'UTC');
 }
 export function logFeatures(target, T, { log, covered }) {
@@ -202,7 +207,7 @@ export function logFeatures(target, T, { log, covered }) {
   const route = visibleLog.filter(l => l.carrier === target.carrier && l.origin === target.origin && l.dest === target.dest &&
     observed(l,'actDep') && observed(l,'actArr') && l.actArr >= l.actDep &&
     knownDay(l) <= day1 && knownDay(l) > addDays(day1, -60));
-  if (route.length >= 5 && target.schedArr !== null) {
+  if (route.length >= 5 && validArrival(target)) {
     const mean = route.reduce((s, l) => s + (l.actArr - l.actDep) / MIN, 0) / route.length;
     const crs = (target.schedArr - target.schedDep) / MIN;
     z.z_pad = crs - mean; z.z_pad_ratio = crs / mean;
@@ -216,18 +221,23 @@ export function logFeatures(target, T, { log, covered }) {
     knownDay(l) <= day1 && knownDay(l) > addDays(day1, -30));
   if (taxi.length) z.z_org_taxiout30 = taxi.reduce((s, l) => s + l.taxiOutMin, 0) / taxi.length; else { z.z_org_taxiout30 = null; missing.push('z_org_taxiout30'); }
   // busier than usual: this hour / day vs the same weekday over the 4 weeks before (timetable only)
-  const vs = (apt, pick, hourOf, sel, key) => {
-    const weeks = [7, 14, 21, 28].map(w => addDays(flightDate, -w));
-    if (![flightDate, ...weeks].every(d => covered(apt, d))) { missing.push(key); return null; }
+  const vs = (apt, pick, hourOf, sel, key, serviceDate = flightDate) => {
+    const weeks = [7, 14, 21, 28].map(w => addDays(serviceDate, -w));
+    if (![serviceDate, ...weeks].every(d => covered(apt, d))) { missing.push(key); return null; }
     const count = d => visibleLog.filter(l => sel(l) && pick(l) === d && hourOf(l)).length;
     const prev = weeks.reduce((s, d) => s + count(d), 0);
-    return count(flightDate) / Math.max(prev / 4, 1);
+    return count(serviceDate) / Math.max(prev / 4, 1);
   };
   const oh = Math.floor(localMinutes(target.schedDep, target.originTz) / 60);
   z.z_org_hour_vs_typ = vs(target.origin, l => localDate(l.schedDep, target.originTz), l => Math.floor(localMinutes(l.schedDep, target.originTz) / 60) === oh, l => l.origin === target.origin, 'z_org_hour_vs_typ');
   const dTz = target.destTz ?? target.originTz;
-  const ah = target.schedArr === null ? -1 : Math.floor(localMinutes(target.schedArr, dTz) / 60);
-  z.z_dst_arrhour_vs_typ = vs(target.dest, l => l.schedArr === null ? '' : localDate(l.schedArr, dTz), l => l.schedArr !== null && Math.floor(localMinutes(l.schedArr, dTz) / 60) === ah, l => l.dest === target.dest, 'z_dst_arrhour_vs_typ');
+  if (validArrival(target)) {
+    const ah = Math.floor(localMinutes(target.schedArr, dTz) / 60);
+    const arrivalDate = localDate(target.schedArr, dTz);
+    z.z_dst_arrhour_vs_typ = vs(target.dest, l => validArrival(l) ? localDate(l.schedArr, dTz) : '',
+      l => validArrival(l) && Math.floor(localMinutes(l.schedArr, dTz) / 60) === ah,
+      l => l.dest === target.dest, 'z_dst_arrhour_vs_typ', arrivalDate);
+  } else { z.z_dst_arrhour_vs_typ = null; missing.push('z_dst_arrhour_vs_typ'); }
   z.z_org_day_vs_typ = vs(target.origin, l => localDate(l.schedDep, target.originTz), () => true, l => l.origin === target.origin, 'z_org_day_vs_typ');
   // network-wide airline record and this plane's 30-day record need a national feed: not available live
   for (const k of ['z_car_d1_rate', 'z_car_d1_canc', 'z_car_d3_rate', 'z_car_d3_canc', 'z_car_day_vs_typ',
@@ -260,7 +270,8 @@ export function eveningBefore(target, T, yLegs) {
   if(!legs.length) return none;
   const last = legs.at(-1);
   if (last.status === 'CanceledUncertain') return none;
-  const land = (last.schedArr ?? last.schedDep + 3 * HOUR) + 3 * HOUR;
+  if (!validArrival(last)) return none;
+  const land = last.schedArr + 3 * HOUR;
   if (land > T) return none;
   // The prior night's retrieved row can include an arrival event that is
   // later than the actual source receipt. Do not turn that unobserved clock
@@ -361,7 +372,7 @@ export function buildInput(ctx) {
   // the original peer-trained numeric encoder or its saved model weights.
   const destTz = target.destTz ?? tz;
   const destDepDate = localDate(target.schedDep, destTz);
-  const arrivalKnown = Number.isFinite(target.schedArr) && target.schedArr > target.schedDep;
+  const arrivalKnown = validArrival(target);
   const destArrDate = arrivalKnown ? localDate(target.schedArr, destTz) : null;
   const originCovered = ctx.covered?.(target.origin,date) === true;
   const destDeparturesCovered = ctx.covered?.(target.dest,destDepDate) === true;
