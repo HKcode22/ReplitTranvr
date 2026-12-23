@@ -13,7 +13,7 @@ import { levelOf, buildAlert, deliveries, emailText } from '../server/live/alert
 import { gradeRows } from '../server/live/grading.mjs';
 import { createAeroDataBox, BudgetExceeded, MissingKey, memoryLedger } from '../server/live/aerodatabox.mjs';
 import { memoryStore, readJson, readJsonl } from '../server/live/store.mjs';
-import { createFeed } from '../server/live/feed.mjs';
+import { createFeed, halfCovered } from '../server/live/feed.mjs';
 import { fakeAdb, fakeFetch, FAKE_NOW, FAKE_WATCHLIST } from '../server/live/fake-sources.mjs';
 import { featureVector } from '../server/ml/combined/features.mjs';
 import { rulesCheck } from '../server/booking/rules-engine.mjs';
@@ -26,6 +26,45 @@ test('time zones: local wall clock to UTC across DST', () => {
   assert.equal(localMinutes(Date.parse('2026-12-22T18:00:00Z'), 'America/Denver'), 660);
   assert.equal(localDate(Date.parse('2026-12-22T05:30:00Z'), 'America/Chicago'), '2026-12-21');
   assert.equal(parseAdbTime({ utc: '2026-12-22 18:05Z' }), Date.parse('2026-12-22T18:05:00Z'));
+});
+
+test('spring DST local midnight-noon board completes at local noon, not 12 elapsed hours',()=>{
+  const date='2026-03-08',tz='America/Los_Angeles';
+  const start=zonedToUtc(date,0,tz),end=zonedToUtc(date,720,tz);
+  assert.equal(new Date(start).toISOString(),'2026-03-08T08:00:00.000Z');
+  assert.equal(new Date(end).toISOString(),'2026-03-08T19:00:00.000Z');
+  assert.equal((end-start)/H,11);
+  const T=Date.parse('2026-03-08T20:10:00Z');
+  // Received 30 minutes before real local noon: qualifies under 1h margin.
+  assert.equal(halfCovered({pulledAt:Date.parse('2026-03-08T18:30:00Z')},
+    date,0,tz,T),true);
+  assert.equal(halfCovered({pulledAt:Date.parse('2026-03-08T17:55:00Z')},
+    date,0,tz,T),false);
+});
+
+test('fall DST local midnight-noon board must include repeated 01:00 hour',()=>{
+  const date='2026-11-01',tz='America/Los_Angeles';
+  const start=zonedToUtc(date,0,tz),end=zonedToUtc(date,720,tz);
+  assert.equal(new Date(start).toISOString(),'2026-11-01T07:00:00.000Z');
+  assert.equal(new Date(end).toISOString(),'2026-11-01T20:00:00.000Z');
+  assert.equal((end-start)/H,13);
+  const T=Date.parse('2026-11-01T21:10:00Z');
+  // The old fixed 12h calculation admitted this premature board pull.
+  assert.equal(halfCovered({pulledAt:Date.parse('2026-11-01T18:30:00Z')},
+    date,0,tz,T),false);
+  assert.equal(halfCovered({pulledAt:Date.parse('2026-11-01T19:30:00Z')},
+    date,0,tz,T),true);
+});
+
+test('second local board half and non-transition day remain stable',()=>{
+  const tz='America/Los_Angeles',date='2026-11-01';
+  const noon=zonedToUtc(date,720,tz);
+  const nextMidnight=zonedToUtc('2026-11-02',0,tz);
+  assert.equal((nextMidnight-noon)/H,12);
+  assert.equal(halfCovered({pulledAt:nextMidnight-30*M},date,1,tz,nextMidnight+H),true);
+  assert.equal(halfCovered({pulledAt:nextMidnight-70*M},date,1,tz,nextMidnight+H),false);
+  assert.equal(halfCovered(null,'2026-12-22',1,tz,
+    zonedToUtc('2026-12-22',300,tz)),true); // future half
 });
 
 const adbFlight = (over = {}) => ({

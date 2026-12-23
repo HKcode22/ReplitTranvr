@@ -71,7 +71,14 @@ export function matchedFrozenOutcome(record, leg, gradingAt) {
 
 /** Has the board half been pulled late enough to know what happened up to min(end, T)? */
 export function halfCovered(pull, date, half, tz, T) {
-  const start = zonedToUtc(date, HALVES[half][2], tz), end = start + 12 * HOUR;
+  // HALVES are LOCAL midnight/noon boundaries, not fixed-length UTC spans.
+  // On US DST spring/fall transition dates the midnight-to-noon half lasts
+  // 11 or 13 elapsed hours. The old start+12h silently misqualified board
+  // source completeness and downstream airport disruption denominators.
+  const start = zonedToUtc(date, HALVES[half][2], tz);
+  const end = half === 0
+    ? zonedToUtc(date, 12 * 60, tz)
+    : zonedToUtc(addDays(date, 1), 0, tz);
   if (start > T) return true;
   return Boolean(pull) && pull.pulledAt >= Math.min(end, T) - 60 * MIN;
 }
