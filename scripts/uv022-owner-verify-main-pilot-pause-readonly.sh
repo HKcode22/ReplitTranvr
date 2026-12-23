@@ -38,16 +38,24 @@ for ref in main "$UV"; do
   tr -d '\r\n' | base64 --decode > "$TMP/manual-$([[ "$ref" == main ]] && echo main || echo uv022)" ||
   hold REGISTERED_MANUAL_FILE_UNREADABLE
 done
-node - "$TMP/manual-main" "$TMP/manual-uv022" <<'CHECK_MANUAL' ||
- hold REGISTERED_MANUAL_ORIGINAL_MAIN_NOT_INERT
+# IMPORTANT: here-doc must attach to Node. Putting "|| hold" before
+# the heredoc terminator sends shell text into Node stdin and bypasses
+# the intended validator. A malformed validator must HOLD, not go GREEN.
+if node - "$TMP/manual-main" "$TMP/manual-uv022" <<'CHECK_MANUAL'
 const fs=require("fs");
 const [a,b]=process.argv.slice(2).map(p=>fs.readFileSync(p,"utf8"));
 for(const s of [a,b]){
- if(!/^  workflow_dispatch:/m.test(s)||/^  (schedule|push|pull_request|repository_dispatch|workflow_call):/m.test(s))process.exit(2);
+ if(!/^on:\s*$/m.test(s)||!/^  workflow_dispatch:/m.test(s)||
+    /^  (schedule|push|pull_request|repository_dispatch|workflow_call):/m.test(s))process.exit(2);
 }
 if(!a.includes("main-only real READ ONLY")||!b.includes("UV022_BRANCH_ONLY_NO_MAIN_APPROVAL")||
  !b.includes("UV022_NONPAID_BRANCH_PROBE_NO_GO"))process.exit(2);
 CHECK_MANUAL
+then
+ echo 'G01_AUDIT_REGISTERED_MANUAL_BOTH_DEFINITIONS_INERT=TRUE'
+else
+ hold REGISTERED_MANUAL_ORIGINAL_MAIN_NOT_INERT
+fi
 # Explicitly allow only genuinely isolated UV022 offline CI, the registered
 # manual-only STOP-default workflow, and the originally reviewed nonpaid
 # independent legal expiry when those are NOT pilot paths.
