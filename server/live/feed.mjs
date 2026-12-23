@@ -84,8 +84,17 @@ export function halfCovered(pull, date, half, tz, T) {
   const end = half === 0
     ? zonedToUtc(date, 12 * 60, tz)
     : zonedToUtc(addDays(date, 1), 0, tz);
+  if (!Number.isFinite(T)) return false;
+  // Future halves contain no yet-due movements; this exception must NOT
+  // authorize a board already received *after* an as-of scoring cutoff.
   if (start > T) return true;
-  return Boolean(pull) && pull.pulledAt >= Math.min(end, T) - 60 * MIN;
+  // Coverage says which original board had already arrived at T, not
+  // whether an eventual future response could be read in a later replay.
+  // A prestart prefetch is schedule evidence, not a poststart *outcome*
+  // census, and cannot qualify a completed/freshly active interval.
+  return Number.isFinite(pull?.pulledAt) &&
+    pull.pulledAt >= start && pull.pulledAt <= T &&
+    pull.pulledAt >= Math.min(end, T) - 60 * MIN;
 }
 
 export function createFeed({ adb, store, env = process.env, fetch = globalThis.fetch, readTrips = null, now = () => Date.now(), log = () => {} }) {
