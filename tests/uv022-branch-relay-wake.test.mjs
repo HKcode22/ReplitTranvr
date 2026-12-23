@@ -247,3 +247,11 @@ test("T457: actual branch root has no environment, secrets, provider or SQL; chi
  assert.match(protectedPre,/environment: phase6-protected-runtime/);
  assert.doesNotMatch(root,/set -x/);
 });
+
+
+test("S109 registered manual-only workflow host admits the same pinned branch one-wake, never main",()=>{
+ const e=env();
+ e.GITHUB_WORKFLOW_REF="HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart";
+ assert.equal(protectedBranchWakeHostApproved(e,code),true);
+ assert.equal(protectedBranchWakeHostApproved({...e,GITHUB_REF:"refs/heads/main"},code),false);
+});
