@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Protected independent POST settlement of ALREADY signed temporary review
 // and retained derived PRE fragments. No provider, source/POST acquire role,
 // signing private key, new scheduler, query, database or right to mint review.
@@ -31,7 +32,7 @@ const roles=Object.freeze({
 const roleNames=Object.freeze(Object.keys(roles));
 export function protectedPostSettleHost(e,code){
  return !!e&&sha40(code)&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
- e.GITHUB_REF===REF&&e.GITHUB_WORKFLOW_REF===WF&&
+ e.GITHUB_REF===REF&&protectedUv022WorkflowRefApproved(e,WF)&&
  e.GITHUB_JOB==="protected-branch-signed-post-settlement"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
  e.GITHUB_SHA===code&&e.V39_P5_POST_APPROVED_CODE_SHA===code&&
