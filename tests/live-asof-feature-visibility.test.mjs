@@ -135,8 +135,8 @@ test('airport departed and arrived states reject future-to-receipt actual events
     actDep:act,actArr:act,cancelled:false,status:'Arrived',seenAt:earlyReceipt};
   // The receiver only saw the schedule before the event happened. At T an
   // overdue/unknown state must not be rewritten to a punctual observed event.
-  assert.equal(depStateAt(source,T).bad,1);
-  assert.equal(arrStateAt(source,T).bad,1);
+  assert.equal(depStateAt(source,T).unknown,true);
+  assert.equal(arrStateAt(source,T).unknown,true);
   const witnessed={...source,seenAt:lateReceipt};
   assert.equal(depStateAt(witnessed,T).bad,0);
   assert.equal(arrStateAt(witnessed,T).bad,0);

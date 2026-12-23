@@ -228,20 +228,50 @@ export const legSeenBy = (leg, T) =>
   Number.isFinite(leg?.seenAt) && Number.isFinite(T) && leg.seenAt <= T;
 
 export function depStateAt(leg, T) {
-  if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
+  if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain' ||
+      !Number.isFinite(leg.schedDep))
+    return { due: false, bad: 0, unknown: true };
   if (leg.schedDep > T) return { due: false, bad: 0 };
   if (leg.cancelled && leg.seenAt <= T) return { due: true, bad: 1, cancelled: 1 };
-  if (Number.isFinite(leg.actDep) && leg.actDep <= leg.seenAt && leg.actDep <= T)
+  // A provider payload can contain a revised/actual event whose own clock
+  // is later than the first receipt. That is NOT an observed past departure.
+  // Likewise "Departed" without a timely actual clock cannot prove whether
+  // the flight left before or after the 15-minute threshold.
+  if (leg.actDep != null) {
+    if (!Number.isFinite(leg.actDep) || leg.actDep > leg.seenAt || leg.actDep > T)
+      return { due: false, bad: 0, unknown: true };
     return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
-  return { due: true, bad: T - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
+  }
+  if (['Departed','EnRoute','Approaching','Arrived','Diverted'].includes(leg.status))
+    return { due: false, bad: 0, unknown: true };
+  // An old board snapshot from before scheduled departure (or before 15m)
+  // is not proof that the aircraft remained on the ground through scoring T.
+  // Positive lateness requires the receiver to have OBSERVED the still-open
+  // state at or after the 15-minute threshold, not merely to be late now.
+  if (leg.seenAt - leg.schedDep < 15 * MIN)
+    return { due: false, bad: 0, unknown: true };
+  return { due: true, bad: 1, cancelled: 0 };
 }
 
-/** Arrival-side state as of T: bad = cancelled, diverted, landed 15+ late, or not landed 15+ minutes after schedule. */
+/** Arrival-side state as of T: bad = cancelled, diverted, landed 15+ late,
+ * or still not arrived 15+ minutes after schedule as last witnessed. */
 export function arrStateAt(leg, T) {
-  if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain') return { due: false, bad: 0, unknown: true };
-  if (leg.schedArr === null || leg.schedArr > T) return { due: false, bad: 0 };
-  if ((leg.cancelled || leg.diverted) && leg.seenAt <= T) return { due: true, bad: 1 };
-  if (Number.isFinite(leg.actArr) && leg.actArr <= leg.seenAt && leg.actArr <= T)
+  if (!legSeenBy(leg,T) || leg.identityConflict || leg.status === 'CanceledUncertain')
+    return { due: false, bad: 0, unknown: true };
+  if (!Number.isFinite(leg.schedArr)) return { due: false, bad: 0, unknown: true };
+  if (leg.schedArr > T) return { due: false, bad: 0 };
+  if ((leg.cancelled || leg.diverted) && leg.seenAt <= T)
+    return { due: true, bad: 1 };
+  if (leg.actArr != null) {
+    if (!Number.isFinite(leg.actArr) || leg.actArr > leg.seenAt || leg.actArr > T)
+      return { due: false, bad: 0, unknown: true };
     return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
-  return { due: true, bad: T - leg.schedArr >= 15 * MIN ? 1 : 0 };
+  }
+  if (leg.status === 'Arrived')
+    return { due: false, bad: 0, unknown: true };
+  // No inferred "not landed as of T" from a board received before the
+  // threshold: absence of an event on an old payload is unknown, not bad.
+  if (leg.seenAt - leg.schedArr < 15 * MIN)
+    return { due: false, bad: 0, unknown: true };
+  return { due: true, bad: 1 };
 }
