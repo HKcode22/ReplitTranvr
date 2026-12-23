@@ -12,7 +12,11 @@ const manifest=JSON.parse(readFileSync(join(root,"MANIFEST.json"),"utf8"));
 if(manifest.schema!=="uv022.current-governance.frozen-blob-inventory.v1"||!Array.isArray(manifest.files)||manifest.files.length<55)
  throw Error("UV022_GOVERNANCE_INVALID_MANIFEST");
 if(existsSync(resolve("data-collection/CURRENT_GOVERNANCE")))throw Error("UV022_GOVERNANCE_SECOND_ACTIVE_HUB");
-const paths=new Set(), allowed=new Set(["README.md","MANIFEST.json","PROVENANCE.md","DOCUMENT_STATUS_MATRIX.md","CONFLICTS_AND_PRECEDENCE.md","SOURCE_CROSSWALK.md","TIERS/README.md","HISTORY/README.md","REFERENCE/README.md","SOURCE_LIBRARY/README.md"]);
+// S110: the ONE living owner-requested release-closure register is intentionally
+// not part of the byte-frozen historical/scientific source manifest.
+// Preserve exact pins for every original governing source; do not permit any
+// additional arbitrary mutable governing pages.
+const paths=new Set(), allowed=new Set(["README.md","MANIFEST.json","PROVENANCE.md","DOCUMENT_STATUS_MATRIX.md","CONFLICTS_AND_PRECEDENCE.md","SOURCE_CROSSWALK.md","UV022_FINAL_PREDEPLOYMENT_CLOSURE.md","TIERS/README.md","HISTORY/README.md","REFERENCE/README.md","SOURCE_LIBRARY/README.md"]);
 for(const e of manifest.files){
  if(!e||typeof e.path!=="string"||!(/^[A-Za-z0-9_./-]+\.(md|json)$/).test(e.path)||e.path.includes("..")||typeof e.source!=="string"||!(/^[a-f0-9]{40}$/).test(e.blobSha1))
   throw Error("UV022_GOVERNANCE_BAD_PIN");
