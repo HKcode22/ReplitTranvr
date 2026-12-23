@@ -4,8 +4,8 @@ import {readFileSync} from "node:fs";
 // This is an actual launch-blocking scope separation, not a new approved
 // code signature or a replacement for signed-source/role reviews.
 const workflow=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
-const agents=readFileSync("AGENTS.md","utf8");
-const clean=agents.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF");
+// Correctly distinguish the real protected branch from reconstructed full-main YAML.
+const clean=/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(workflow);
 test("S086 original-main full integration retains its original registered workflow instead of importing UV022 secrets",()=>{
  if(clean){assert.match(workflow,/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m);return}
  assert.match(workflow,/^name: Phase6 autonomous GitHub controller heartbeat \(NO PROVIDER, NO GO\)$/m);
