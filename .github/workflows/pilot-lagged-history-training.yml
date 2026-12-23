@@ -1,0 +1,91 @@
+name: Pilot — train 4 real LightGBM variants with lagged operating history
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-lagged-history-training.yml'
+      - 'scripts/pilot_lagged_history_experiment.py'
+      - 'scripts/test_pilot_lagged_history_experiment.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  four-actual-bts-fits:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    concurrency:
+      group: pilot-lagged-history-original-data-training
+      cancel-in-progress: false
+    env:
+      OMP_NUM_THREADS: '2'
+      OPENBLAS_NUM_THREADS: '2'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install frozen original research dependencies and test lag/role leakage
+        run: |
+          python -m pip install -r scripts/requirements-research.txt
+          python -m py_compile scripts/pilot_lagged_history_experiment.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_lagged_history_experiment.py -v
+          node --test tests/large-priority.test.mjs
+      - name: Download only original public BTS reference/train/calibration/exposed development
+        run: |
+          python scripts/download_bts.py --start 2024-01 --end 2024-03 --out pilot-data
+          python scripts/download_bts.py --start 2025-01 --end 2026-06 --out pilot-data
+          node --max-old-space-size=4096 scripts/export-large-priority.mjs large-cohort pilot-data
+      - name: Actually fit 23 versus 34 features for cancellation and material60
+        run: python scripts/pilot_lagged_history_experiment.py large-cohort lagged-results
+      - name: Verify original cohort and exact four model fitting receipts
+        run: |
+          python - <<'PY'
+          import json,os,math
+          from pathlib import Path
+          r=json.loads(Path('lagged-results/report.json').read_text())
+          assert r['schema']=='travnr-pilot-lagged-120-day-operating-history-four-fits-v1'
+          assert r['source']['codeSha']==os.environ['GITHUB_SHA']
+          assert len(r['source']['months'])==21 and r['source']['holdoutExported'] is False
+          assert not r['customerReady'] and not r['promotionAllowed']
+          assert r['fitCount']==4 and set(r['heads'])=={'cancellation','material_60'}
+          assert r['2026LabelsReadForLaggedFeatureConstruction'] is False
+          assert not r['protectedApril2024OrLater2026HoldoutRead']
+          for target,h in r['heads'].items():
+              assert h['knownRows']['train']==(1142856 if target=='cancellation' else 1142855)
+              assert h['allComparisonSchedules']==285714
+              assert len(h['addedFeatureNames'])==11 and len(h['sourceLagAuditByTargetMonth'])==18
+              assert set(h['models'])=={'FROZEN_Q1_2024_23','LAG120_TRAIN_HISTORY_34'}
+              assert set(h['laggedMinusFrozenPairedDayBootstrap'])=={'RAW','Q1_INTERCEPT'}
+              for name,model in h['models'].items():
+                  assert model['knownTrainRows']==h['knownRows']['train']
+                  assert model['featureCount']==(23 if name.endswith('_23') else 34)
+                  assert model['modelFitSecondsMeasured']>0
+                  assert len(model['modelStringSha256Ephemeral'])==64
+                  assert model['q2Raw']['rows']==h['knownRows']['comparison']
+                  assert model['q2InterceptCalibrated']['rows']==h['knownRows']['comparison']
+                  assert all(math.isfinite(model['q2Raw'][k]) for k in ('brier','rocAuc','averagePrecision','ece'))
+              top=h['allScheduledDailyAdvisorReviews']['capacities']['0.1']
+              assert top['scheduledFlights']==285714
+              for review in top['models'].values():
+                  assert (review['caughtKnownEvents']+review['knownFalseReviews']+
+                          review['unknownOutcomeReviews'])==top['reviewSlots']
+          print('PILOT_GENUINE_ORIGINAL_4_FITS_LAGGED_HISTORY_RESEARCH_VERIFIED_NO_PROMOTION')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-lagged-history-4fit-original-aggregate
+          path: lagged-results/report.json
+          retention-days: 30
+          if-no-files-found: error
+      - name: Preserve incomplete original aggregate if verification failed
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: travnr-pilot-lagged-history-UNVERIFIED-failure
+          path: lagged-results/report.json
+          retention-days: 30
+          if-no-files-found: warn
