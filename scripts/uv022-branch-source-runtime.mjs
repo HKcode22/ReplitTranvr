@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // UV022 branch-owned exact one-signed-original SOURCE child (Stage A).
 // Reuses the existing Phase5 database reservation, right/STOP/budget guard,
 // externally signed private SOURCE packets and provider/HTTP custody sink.
@@ -31,7 +32,7 @@ export const signedSourceSelectionFromConfirm=x=>
    Object.freeze({kind:"exact",digest:exactSourceDigestFromConfirm(x)}):null;
 export const protectedBranchSourceHostApproved=(e,sha)=>!!e&&sha40(sha)&&
  e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
- e.GITHUB_REF===BRANCH&&e.GITHUB_WORKFLOW_REF===WORKFLOW&&
+ e.GITHUB_REF===BRANCH&&protectedUv022WorkflowRefApproved(e,WORKFLOW)&&
  e.GITHUB_JOB==="protected-branch-signed-source-one-get"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
  e.GITHUB_SHA===sha&&e.V39_P5_APPROVED_CODE_SHA===sha&&
