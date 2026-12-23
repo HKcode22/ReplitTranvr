@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## History feature integrity and CI readback — December 23 Pacific
+
+Identified a concrete history-feature denominator defect: duplicate same-flight service-day rows counted twice, potentially distorting recent disruption rates and typical aircraft facts. Reconcile visible rows before aggregation, quarantine same-receipt contradictions, preserve cutoff and 29-day support; assign one receipt clock per original response. Added regression for duplicate, conflicting, future-received and stale rows. Eight-fit experiment and previous evaluator/offline CI succeeded; preserve negative 53-feature result, do not rerun. [Checkpoint](2026-12-23/2026-12-23T15-10-00-000Z-e61e72ccb41f.md). New commit CI pending; no new fit or live model claim.
+
 ## Original eight-fit result verified — December 23 Pacific
 
 Eight actual original-source fits completed in [#51343849462](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462) at `3c2257555e1be4e559acdb98985ca2607dd35da3`; original [ZIP #17671031918](https://github.com/HKcode22/ReplitTranvr/actions/runs/51343849462/artifacts/17671031918) downloaded and SHA256 checked (`a021e4b6004b7daafef262d59645f7870b309ba94bb5b4693e63f41eed33f8d9`). Independent standard-library aggregate verifier executed successfully: source/receipt hashes, eight fit records, identical role counts, review accounting. 263,176 source schedules, 104,438 fitting rows per model, 26,126 January calibration, 51,878 Feb–Mar development, 80,734 Q2 not graded in this study. Eight model.fit calls total 124.1655 s. Not independent/live. No raw predictions or weights uploaded. Full-roster evaluator #51350385989 and exact-head offline #51350386009 both passed.

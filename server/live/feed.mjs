@@ -419,10 +419,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (old) return (Array.isArray(old.legs) ? old.legs : [])
       .filter(l => sameFlightHistory(leg,l));
     const r = await adb.flightHistory(`${f.carrier}${f.flightNumber}`, addDays(date, -29), addDays(date, -1));
+    // One HTTP response has one receiver clock. Per-row clocks would give
+    // contradictory duplicates artificial precedence during reconciliation.
+    const receivedAt = now();
     const legs = (Array.isArray(r) ? r : r ? [r] : [])
-      .map(x => legFromAdb(x, { seenAt: now(), known }))
+      .map(x => legFromAdb(x, { seenAt: receivedAt, known }))
       .filter(l => sameFlightHistory(leg,l));
-    await writeJson(store, p, { pulledAt: now(), legs });
+    await writeJson(store, p, { pulledAt: receivedAt, legs });
     return legs;
   }
 

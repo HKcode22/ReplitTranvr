@@ -418,6 +418,28 @@ test('flight-history outcome denominator excludes arrival-only and future depart
   assert.equal(r.known,true);
 });
 
+test('flight-history reconciles repeated service days without future receipt or contradictory label leakage', () => {
+  const T=Date.parse('2026-12-22T16:00:00Z');
+  const target={flight:'WN1234',carrier:'WN',origin:'STL',dest:'DEN',
+    originTz:'America/Chicago',schedDep:T+2*H};
+  const dep=target.schedDep-2*24*H;
+  const base={...target,schedDep:dep,seenAt:T-H,status:'Arrived',
+    cancelled:false,actDep:dep+20*M,reg:'N12345'};
+  const other={...base,schedDep:dep-24*H,actDep:dep-24*H,reg:'N54321'};
+  const ac={N12345:{numSeats:180,ageYears:5},N54321:{numSeats:100,ageYears:3}};
+  const r=flightHistory(target,[base,base,other,{...base,seenAt:T+M,actDep:dep}],ac,T);
+  assert.deepEqual(r.recent,{n:2,disrupted:1});
+  assert.equal(r.z_ftyp_seats,140);
+  const conflicting={...base,actDep:dep};
+  for(const rows of [[base,conflicting,other],[conflicting,base,other]]) {
+    const got=flightHistory(target,rows,ac,T);
+    assert.deepEqual(got.recent,{n:1,disrupted:0});
+    assert.equal(got.z_ftyp_seats,100);
+  }
+  const old={...base,schedDep:dep-40*24*H,actDep:dep-40*24*H};
+  assert.equal(flightHistory(target,[old],ac,T).known,false);
+});
+
 test('holidays follow the federal calendar with observed days, plus Dec 24 and Dec 31', () => {
   const iso = holidays(2026).map(t => new Date(t).toISOString().slice(0, 10));
   for (const d of ['2026-01-01', '2026-01-19', '2026-05-25', '2026-07-03', '2026-11-26', '2026-12-25', '2026-12-24', '2026-12-31', '2026-06-19'])

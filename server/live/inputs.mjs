@@ -2,7 +2,7 @@
 // Each rule mirrors the training code it names; an input the feed cannot know yet stays null (the model treats it
 // as unknown) and is listed in `missing`, so every score says how complete its inputs were.
 import { localDate, localMinutes, MIN, HOUR, DAY, addDays, zonedToUtc } from './util.mjs';
-import { depStateAt, arrStateAt, outcomeOf, legSeenBy } from './normalize.mjs';
+import { depStateAt, arrStateAt, outcomeOf, legSeenBy, mergeLegs } from './normalize.mjs';
 import { metarAt, tafAt } from './weather.mjs';
 import { faaFeatures } from './faa.mjs';
 import { nwsFeatures, NWS_CATEGORIES } from './nws.mjs';
@@ -303,7 +303,17 @@ export function flightHistory(target, history, aircraftByReg, T) {
   const date = localDate(target.schedDep, target.originTz);
   const recent = { n: 0, disrupted: 0 };
   const seats = [], ages = [];
-  for (const l of history ?? []) {
+  // History endpoints may repeat one operating flight, including conflicting
+  // schedule versions. Filter receipt clocks BEFORE reconciling so a later
+  // row cannot erase or augment the information known at this cutoff.
+  const eligible = (history ?? []).filter(l => sameFlightHistory(target,l) &&
+    legSeenBy(l,T)).map(l => ({...l,
+      key: target.flight + '|' + target.origin + '|' +
+        localDate(l.schedDep,target.originTz ?? 'UTC')}));
+  const unique = mergeLegs(eligible).filter(l => !l.identityConflict &&
+    localDate(l.schedDep,target.originTz ?? 'UTC') >= addDays(date,-29) &&
+    localDate(l.schedDep,target.originTz ?? 'UTC') < date);
+  for (const l of unique) {
     // The provider history endpoint is a *search*, not proof that every
     // returned item is the same operating flight and route. In particular,
     // marketing/operating codeshares and reused flight numbers may appear in
@@ -331,8 +341,7 @@ export function flightHistory(target, history, aircraftByReg, T) {
     }
   }
   const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
-  return { recent, known: (history ?? []).some(l => sameFlightHistory(target,l) &&
-    legSeenBy(l,T) && localDate(l.schedDep,l.originTz ?? target.originTz) < date),
+  return { recent, known: unique.length > 0,
     z_ftyp_seats: mean(seats), z_ftyp_age: mean(ages) };
 }
 
