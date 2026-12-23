@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Existing protected GitHub Action: REAL PostgreSQL role-session READBACK,
 // with zero provider calls, zero DDL/DML and no additional role-plan secrets.
 // This is an actor census only: it never grants paid/source approval, asserts
@@ -30,8 +31,7 @@ export const existingActorSlots=Object.freeze([
 ]);
 export function protectedExistingActorHost(e,code){
  return !!e&&sha40(code)&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY===TARGET&&
-  e.GITHUB_REF==="refs/heads/"+BRANCH&&e.GITHUB_WORKFLOW_REF===
-  TARGET+"/.github/workflows/"+WF+"@refs/heads/"+BRANCH&&
+  e.GITHUB_REF==="refs/heads/"+BRANCH&&protectedUv022WorkflowRefApproved(e,TARGET+"/.github/workflows/"+WF+"@refs/heads/"+BRANCH)&&
   e.GITHUB_JOB==="protected-branch-existing-actors-readonly"&&
   e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&
   /^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&e.GITHUB_SHA===code&&
