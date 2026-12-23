@@ -170,7 +170,7 @@ test("S085 exact protected no-paid workflow gate and existing Stage B approvals 
  assert(!src.includes("UV022_PROTECTED_ROLE_PLAN_BASE64"));
  const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
  const owner=readFileSync("AGENTS.md","utf8");
- if(owner.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF")){
+ if(/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(wf)){
   assert(wf.includes("node scripts/uv022-branch-existing-actors-readonly.mjs --read-only"));
   assert(wf.includes("UV022_AUDIT_EXISTING_ACTORS_NO_PAID"));
  }else{
