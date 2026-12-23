@@ -8,7 +8,7 @@ import {resolve} from "node:path";
 import {pathToFileURL} from "node:url";
 import {auditCycleOneFromRepo} from "./uv022-cycle-plan-audit.mjs";
 const BRANCH="phase6b/uv022-clean-restart";
-import {registeredUv022ManualDispatchPath} from "./uv022-branch-workflow-identity.mjs";
+import {registeredUv022ManualDispatchPath,UV022_INERT_MAIN_APPROVAL_INPUT} from "./uv022-branch-workflow-identity.mjs";
 const WORKFLOW=registeredUv022ManualDispatchPath();
 const REFROOT="https://api.github.com/repos/HKcode22/ReplitTranvr";
 const CONFIRM="UV022_BRANCH_ONE_WAKE_NO_PROVIDER";
@@ -69,7 +69,7 @@ export async function sendApprovedIntentOnce({code,token,fetcher=fetch}){
   response=await fetcher(REFROOT+"/actions/workflows/"+WORKFLOW+"/dispatches",{
    method:"POST",headers:{...header(token),"Content-Type":"application/json"},
    redirect:"error",signal:AbortSignal.timeout(12000),
-   body:JSON.stringify({ref:BRANCH,return_run_details:true,inputs:{confirm:CONFIRM}})});
+   body:JSON.stringify({ref:BRANCH,return_run_details:true,inputs:{confirm:CONFIRM,approved_main_sha:UV022_INERT_MAIN_APPROVAL_INPUT}})});
  }catch{fail("DISPATCH_ACK_UNKNOWN_NO_RETRY")}
  if(!response.ok)fail("DISPATCH_HTTP_"+response.status);
  // Even 2xx is merely a dispatch ACK, never custody or paid evidence.
