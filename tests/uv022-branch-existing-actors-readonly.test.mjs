@@ -70,7 +70,7 @@ test("S068 same registered protected workflow, read only credentials, no schedul
  // registered controller workflow with its historical cron and does not
  // promote an UV022 branch job into main. Prove original identity there,
  // while strictly checking the branch job on the actual isolated branch.
- if(!owner.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF")){
+ if(!/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(wf)){
   assert.match(owner,/^# ReplitTranvr — standing operator\/tool boundary/m);
   assert.match(wf,/^name: Phase6 autonomous GitHub controller heartbeat/m);
   return;
