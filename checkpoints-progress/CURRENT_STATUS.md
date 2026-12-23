@@ -1,5 +1,10 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Full fit/report preflight and restart of real source training
+
+Added a complete end-to-end source-free execution test of the actual eight model fit APIs, all scheduled review budget, ensemble calculations and final JSON/Markdown report before any expensive source download. This checks the postfit path that previously caused wasted runner time; generated fixture scores are strictly software tests, not model evidence. Each completed actual candidate now writes a partial-only fit receipt atomically, so a later failure cannot erase already completed fit timing/hash evidence. The training workflow now uploads those receipts even after failure and tracks actual source-builder dependencies. Push of these actual changes restarts the same eight-fit experiment at the corrected HEAD (not a rerun of either old SHA). [Dated checkpoint](2026-12-23/2026-12-23T13-26-31-987Z-a731361ba596.md).
+
+
 ## Fail-fast training retry — last legacy path corrected and saved-weight lineage clarified
 
 The new fail-fast check did its job: run #51342756840 job 158617955367 passed 21 Python tests (5+7+3+6), including actual tiny LightGBM/CatBoost fit/predict/serialization, then rejected a fifth stale FAA path in pilot-bts-taf-join.yml BEFORE any BTS download. Original FAA blob, schema and count checks had passed (preflight reaches workflow scan only after those checks). Corrected that final trigger reference, separately inspected all 68 pilot YAML workflows at parent HEAD (four batches, 16+17+17+18), only that workflow still contained stale FAA paths. Prior offline #51342756899 passed. Re-run the eight-fit workflow via explicit dispatch of current pilot HEAD because this path-only edit does not match its automatic trigger. No additional large historical reruns.

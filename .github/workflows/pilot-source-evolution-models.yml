@@ -8,6 +8,10 @@ on:
       - 'scripts/pilot_source_evolution_models.py'
       - 'scripts/test_pilot_source_evolution_models.py'
       - 'scripts/pilot_faa_source_preflight.py'
+      - 'governance/PILOT_RESEARCH_RELOCATION_MANIFEST.json'
+      - 'scripts/pilot_six_hub_faa.py'
+      - 'scripts/pilot_six_hub_joint_faa_metar.py'
+      - 'scripts/pilot_six_hub_methistory.py'
       - 'data/faa_events.parquet'
       - 'data/faa_plans.parquet'
 concurrency:
@@ -85,6 +89,7 @@ jobs:
           path: |
             source-evolution-results/report.json
             source-evolution-results/report.md
+            source-evolution-results/partial-fit-receipts.json
             joint-faa-original/faa-feature-audit.json
             joint-metar-original/source-feature-audit.json
           retention-days: 30

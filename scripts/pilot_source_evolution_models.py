@@ -131,6 +131,7 @@ def run(a):
       'actualModelFitCount':0,'environment':{'cpu':platform.processor(),'python':platform.python_version(),
         'lightgbm':lightgbm.__version__,'catboost':catboost.__version__},
       'newFeatures':list(extended.columns[39:]),'targets':{}}
+    fit_receipts=[]
     for target in HEADS:
         mask,known=roles(d,target); dev=d.loc[mask['development']]
         labels=[None if pd.isna(v) else int(v) for v in dev[target]]
@@ -145,6 +146,12 @@ def run(a):
                 key=algorithm+'_'+variant
                 part['models'][key],pred[key]=fit_candidate(x,d,target,algorithm,mask,known,a.out)
                 report['actualModelFitCount']+=1
+                r=part['models'][key]
+                fit_receipts.append({'target':target,'candidate':key,'fitRows':r['fitRows'],'fitSeconds':r['fitSeconds'],'modelSha256RunnerOnly':r['modelSha256RunnerOnly']})
+                # Keep completed fit evidence even if a later candidate or report fails.
+                receipt={'status':'PARTIAL_FIT_RECEIPTS_NOT_FINAL_SCIENCE','sourceCohortSha256':original,
+                    'actualCompletedFitCount':len(fit_receipts),'fits':fit_receipts,'customerReady':False}
+                tmp=a.out/'partial-fit-receipts.tmp';tmp.write_text(json.dumps(receipt,indent=2,allow_nan=False)+'\n');tmp.replace(a.out/'partial-fit-receipts.json')
                 print('ACTUAL_ML_FIT',target,key,part['models'][key]['fitRows'],part['models'][key]['fitSeconds'],flush=True)
             good=dev[target].notna().to_numpy()
             part['pairedChangeVsJoint'][algorithm]=paired_day_ci(dev.date.to_numpy()[good],
