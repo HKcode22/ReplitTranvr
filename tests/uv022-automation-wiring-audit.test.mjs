@@ -7,7 +7,12 @@ const make=()=>({
  authorization:"READ_ONLY_OPERATIONAL_WIRING_NOT_SIGNED_STUDY_OR_PAID_GO",
  architecture:{primaryInstalledAndArmed:false,backupClockWorkflowsMayNotBeDisabled:true,
   directProviderAccessFromControllers:false,workflowTrigger:"workflow_dispatch",
-  primaryIntentRuntime:"scripts/primary.mjs",existingProtectedWorkflow:".github/workflows/owner.yml"},
+  primaryIntentRuntime:"scripts/primary.mjs",existingProtectedWorkflow:".github/workflows/owner.yml",
+  registeredManualWorkflow:".github/workflows/phase6-private-transport-two-login-readonly-manual.yml",
+  registeredManualWorkflowId:418997269,
+  legacyScheduledControllerMustRemainDisabled:true,oldControllerWorkflowId:417935834,
+  offlineBranchOnlyWorkflow:".github/workflows/uv022-offline.yml",
+  offlineBranchOnlyWorkflowId:454313106},
  cycles:[{name:"CYCLE_1",parentDays:31,trainingDays:20,validationDays:5,testingDays:6,
   indexPath:"config/index.json"},{name:"CYCLE_2",state:"NO_INDEPENDENTLY_SIGNED_SUCCESSOR_YET",
   autoActivated:false,requiresNewSignedManifest:true,requiresNewRightsAndBudgetReview:true,
@@ -47,4 +52,13 @@ test("do not invent different managed Cron IDs or cadences",()=>{
 test("disappearing worker file is a hard structural hold",()=>{
  const x=make();
  assert.throws(()=>checkAutomationWiringContract(x,{fileExists:p=>p!=="src/SOURCE.mjs"}),/UNWIRED_LANE/);
+});
+
+test("S109 missing registered manual-only UV022 workflow is not a complete topology",()=>{
+ const x=make();x.architecture.registeredManualWorkflowId=417935834;
+ assert.throws(()=>checkAutomationWiringContract(x),/TOP_LEVEL_OR_LIVE_AUTHORITY_CLAIM/);
+});
+test("S109 the old scheduled controller must explicitly remain disabled",()=>{
+ const x=make();x.architecture.legacyScheduledControllerMustRemainDisabled=false;
+ assert.throws(()=>checkAutomationWiringContract(x),/TOP_LEVEL_OR_LIVE_AUTHORITY_CLAIM/);
 });
