@@ -7,6 +7,9 @@ on:
       - '.github/workflows/pilot-source-evolution-models.yml'
       - 'scripts/pilot_source_evolution_models.py'
       - 'scripts/test_pilot_source_evolution_models.py'
+      - 'scripts/pilot_faa_source_preflight.py'
+      - 'data/faa_events.parquet'
+      - 'data/faa_plans.parquet'
 concurrency:
   group: pilot-source-evolution-models
   cancel-in-progress: false
@@ -37,6 +40,8 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_evolution_models.py -v
           python -m py_compile scripts/pilot_source_evolution_models.py
+      - name: Preflight exact preserved team FAA Parquet paths, Git blobs, schemas and row counts BEFORE downloads
+        run: PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
       - name: Download ten original BTS 2025 and 2026 months only
         run: |
           python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
@@ -46,8 +51,8 @@ jobs:
       - name: BEFORE FIT audit original FAA ATCSCC signed source data, preserve unknown validity
         run: |
           python scripts/pilot_six_hub_faa.py joint-six-hub-cohort \
-            --events research/model-showdown/round2/data/faa_events.parquet \
-            --plans research/model-showdown/round2/data/faa_plans.parquet \
+            --events data/faa_events.parquet \
+            --plans data/faa_plans.parquet \
             --source-dir joint-faa-original --audit-only
       - name: BEFORE FIT acquire sixty actual archived IEM METAR airport-month sources
         run: |
@@ -69,8 +74,11 @@ jobs:
            for k,v in p['models'].items():
             assert v['fitSeconds']>0 and v['fitRows']==p['knownRowsByRole']['train']
             assert len(v['inputFeatures'])==(53 if 'PLUS' in k else 39)
+           assert set(p['fixedEnsembles'])=={'MEAN_JOINT_T2','MEAN_JOINT_T2_PLUS_CHANGE_INTERACTION'}
+           assert p['trainPrevalenceBaseline']['rows']==p['knownRowsByRole']['development']
           PY
       - name: Upload concise measured original-source ML results
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: travnr-pilot-real-source-evolution-eight-fits
@@ -80,4 +88,4 @@ jobs:
             joint-faa-original/faa-feature-audit.json
             joint-metar-original/source-feature-audit.json
           retention-days: 30
-          if-no-files-found: error
+          if-no-files-found: warn

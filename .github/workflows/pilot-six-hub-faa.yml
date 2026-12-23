@@ -4,7 +4,7 @@ on:
   push:
     branches: [pilot]
     paths:
-      - '.github/workflows/pilot-six-hub-faa.yml'
+      # Workflow-only maintenance does not rerun a completed historical fit; dispatch explicitly if needed.
       - 'scripts/pilot_six_hub_faa.py'
       - 'scripts/test_pilot_six_hub_faa.py'
 permissions:
@@ -33,6 +33,8 @@ jobs:
           python -m pip install pyarrow==18.1.0
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_original_faa_census.py -v
+      - name: Preflight preserved team FAA inputs before expensive downloads
+        run: PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
       - name: Download ten authentic original BTS months once, no raw sources uploaded
         run: |
           python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
@@ -42,8 +44,8 @@ jobs:
       - name: BEFORE FIT audit original FAA events/plans with real signed timestamps and exact same-flight source
         run: |
           python scripts/pilot_six_hub_faa.py six-hub-faa-cohort \
-            --events research/model-showdown/round2/data/faa_events.parquet \
-            --plans research/model-showdown/round2/data/faa_plans.parquet \
+            --events data/faa_events.parquet \
+            --plans data/faa_plans.parquet \
             --source-dir six-hub-faa-original-audit --audit-only
       - name: Independently verify source SHA/flight population/missing status and no FAA receiver fabrication
         run: |
@@ -66,8 +68,8 @@ jobs:
       - name: Fit six genuine source-matched static vs original FAA two-horizon independent models
         run: |
           python scripts/pilot_six_hub_faa.py six-hub-faa-cohort \
-            --events research/model-showdown/round2/data/faa_events.parquet \
-            --plans research/model-showdown/round2/data/faa_plans.parquet \
+            --events data/faa_events.parquet \
+            --plans data/faa_plans.parquet \
             --source-dir six-hub-faa-original-audit \
             --fit-out six-hub-faa-model-comparison
       - name: Verify original source-matched static/FAA comparison and predeparture caveats

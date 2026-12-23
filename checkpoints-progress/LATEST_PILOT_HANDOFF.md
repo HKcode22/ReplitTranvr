@@ -1,5 +1,12 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Real ML failure repair and combined-model scientific results — December 23 Pacific
+
+Corrected repeated stale-path failure in real eight-fit CI #51337706260 (job 158600766744): source-free tests passed and ten original BTS months exported 263,176 rows (104,438 train, 78,004 original calibration, 80,734 original comparison), then old FAA paths failed; zero fits ran. Actual preserved FAA blobs at data/ verified against relocation manifest. Fixed all four pilot workflow references, cheap mandatory source preflight before downloads, actual tiny two-library fit/serialization test, fixed 50/50 LightGBM/CatBoost ensembles and train-prevalence baseline, per-carrier metrics. Independent original 18-fit ZIP #17514845541 hash verified: joint FAA/METAR T2 cancellation AUC .829847 vs static .602681, Brier .014676 vs .016062, ECE .017166 vs .007491; fixed 8035 reviews caught 637 vs 241, only one more than FAA alone (636). Material60 T2 joint AUC .739898 vs .648171, Brier .080713 vs .090725, ECE .030274 vs .007112, catches 2428 vs 1631 (FAA 2386). These are exposed historical comparisons, not independent live results; no new real fitting result yet.
+
+[Detailed dated checkpoint](2026-12-23/2026-12-23T13-20-23-304Z-2d8e6557bd03.md).
+
+
 ## Real model and feature research resumed — December 23 Pacific
 
 Owner redirected work toward actual feature engineering and model training, not more synthetic-demo polishing. One new controlled hypothesis: weather and FAA conditions evolving between T−6 and T−2 plus cross-source pressure interactions may improve cancellation and Material60 ranking over the matched 39-feature source baseline. Implemented 14 additional numerical features (10 earlier-to-current deltas, four FAA/weather interactions), LightGBM and CatBoost, eight scheduled real fits, January 2026 calibration and February–March development comparison. No Q2 outcomes enter fitting or scoring. Archived original source vectors are regenerated in the runner because previous aggregate artifacts intentionally did not retain them. Historical source issue/observation proxies are not live receiver evidence. Actual training counts, timings and gains remain pending. [Dated checkpoint](2026-12-23/2026-12-23T12-50-37-000Z-62b3a787ee49.md). Prior flight-identity source commit exact CI all three succeeded. The synthetic demo is not the target for further optimization.

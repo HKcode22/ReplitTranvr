@@ -4,7 +4,7 @@ on:
   push:
     branches: [pilot]
     paths:
-      - '.github/workflows/pilot-weekly-aviation-source.yml'
+      # Workflow-only maintenance does not rerun a completed historical fit; dispatch explicitly if needed.
       - 'scripts/pilot_weekly_bts_schedule_cohort.py'
       - 'scripts/pilot_weekly_bts_label_join.py'
       - 'scripts/pilot_weekly_multisource_challenger.py'
@@ -24,8 +24,8 @@ on:
       - 'scripts/materialize_pilot_multisource_proxy_features.py'
       - 'scripts/iem_taf_asof_candidates.py'
       - 'scripts/test_iem_taf_asof_candidates.py'
-      - 'research/model-showdown/round2/data/faa_events.parquet'
-      - 'research/model-showdown/round2/data/faa_plans.parquet'
+      - 'data/faa_events.parquet'
+      - 'data/faa_plans.parquet'
 permissions:
   contents: read
 jobs:
@@ -61,6 +61,8 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_source_feature_coverage_card.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_bts_faa_horizon_join.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_materialize_pilot_multisource_proxy_features.py -v
+      - name: Preflight preserved team FAA inputs before expensive downloads
+        run: PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
       - name: Acquire once official US BTS entire April 2026 original CSV (private runner only)
         run: python scripts/download_bts.py --year 2026 --months 4 --out pilot-data
       - name: Stream all 7 days and 3 airports without any outcome selection / 120k cap

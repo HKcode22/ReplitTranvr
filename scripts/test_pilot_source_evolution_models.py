@@ -1,7 +1,8 @@
-import unittest
+import unittest,json,tempfile
+from pathlib import Path
 import numpy as np
 import pandas as pd
-from pilot_source_evolution_models import enhanced,roles,encode,DELTAS,CROSSES,FIELDS,FAA,WX
+from pilot_source_evolution_models import enhanced,roles,encode,fixed_mean,fit_candidate,DELTAS,CROSSES,FIELDS,FAA,WX
 class TestSourceEvolution(unittest.TestCase):
  def vectors(self):
     return pd.DataFrame({**{k:['A','B'] for k in FIELDS},
@@ -27,4 +28,23 @@ class TestSourceEvolution(unittest.TestCase):
     x=self.vectors()
     enc=encode(x,np.array([True,False]))
     self.assertTrue(pd.isna(enc.loc[1,FIELDS[0]]))
+ def test_fixed_ensemble_is_not_tuned_to_labels(self):
+    np.testing.assert_allclose(fixed_mean([.1,.8],[.3,.2]),[.2,.5])
+    with self.assertRaises(ValueError):fixed_mean([.1],[.2,.3])
+    with self.assertRaises(ValueError):fixed_mean([np.nan],[.2])
+ def test_actual_both_model_apis_and_serialization_before_network(self):
+    # Tiny generated fixture ONLY for exercising fit/score/JSON; no scientific result.
+    n=360
+    dates=['2025-01-01']*120+['2026-01-01']*120+['2026-02-01']*120
+    d=pd.DataFrame({'date':dates,'origin':['STL']*n,'carrier':['WN']*n,'cancellation':np.arange(n)%2})
+    x=pd.DataFrame({**{k:['A','B']*(n//2) for k in FIELDS},
+       **{k:np.arange(n,dtype=float)%11 for k in (*FAA,*WX)}})
+    mask,known=roles(d,'cancellation')
+    with tempfile.TemporaryDirectory() as tmp:
+        for alg in ('LightGBM','CatBoost'):
+            r,p=fit_candidate(x,d,'cancellation',alg,mask,known,Path(tmp))
+            self.assertEqual(len(p),120)
+            self.assertEqual(r['fitRows'],120)
+            self.assertEqual(len(r['modelSha256RunnerOnly']),64)
+            json.dumps(r,allow_nan=False)
 if __name__=='__main__':unittest.main()

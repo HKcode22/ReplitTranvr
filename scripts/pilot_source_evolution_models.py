@@ -55,6 +55,12 @@ def encode(x,train):
         out[name]=pd.Categorical(x[name],categories=cats)
     return out
 
+def fixed_mean(a,b):
+    a=np.asarray(a,dtype=float);b=np.asarray(b,dtype=float)
+    if a.shape!=b.shape or a.ndim!=1 or not np.isfinite(a).all() or not np.isfinite(b).all() or ((a<0)|(a>1)|(b<0)|(b>1)).any():
+        raise ValueError('Same ordered finite probabilities required for fixed ensemble')
+    return (a+b)/2
+
 def fit_candidate(x,d,target,algorithm,mask,known,outdir):
     y={k:d.loc[m,target].to_numpy(dtype=np.int8) for k,m in known.items()}
     if any(len(v)<100 or len(np.unique(v))!=2 for v in y.values()):
@@ -92,8 +98,8 @@ def fit_candidate(x,d,target,algorithm,mask,known,outdir):
        'calibrationRaw':metrics(y['calibration'],pc),'calibrationShift':shift,
        'developmentRaw':metrics(y['development'],raw_all[good]),
        'developmentCalibrated':metrics(y['development'],cal_all[good]),
-       'parameters':model.get_params(),'byAirport':{},'byMonth':{}}
-    for key,values in [('byAirport',dev.origin.to_numpy()),('byMonth',dev.date.str[:7].to_numpy())]:
+       'parameters':model.get_params(),'byAirport':{},'byMonth':{},'byCarrier':{}}
+    for key,values in [('byAirport',dev.origin.to_numpy()),('byMonth',dev.date.str[:7].to_numpy()),('byCarrier',dev.carrier.to_numpy())]:
         for val in sorted(set(values)):
             sel=(values==val)&good
             if sel.any():
@@ -144,6 +150,22 @@ def run(a):
             part['pairedChangeVsJoint'][algorithm]=paired_day_ci(dev.date.to_numpy()[good],
                 dev[target].to_numpy()[good],pred[algorithm+'_'+VARIANTS[0]][good],
                 pred[algorithm+'_'+VARIANTS[1]][good])
+        # Fixed 50/50 averages are specified BEFORE development outcomes.
+        # Neither fitted component nor ensemble weights use February/March labels.
+        good=dev[target].notna().to_numpy()
+        ydev=dev.loc[good,target].to_numpy(dtype=np.int8)
+        days=dev.date.to_numpy()[good]
+        constant=float(d.loc[known['train'],target].mean())
+        part['trainPrevalenceBaseline']=metrics(ydev,np.full(len(ydev),constant))
+        pred['TRAIN_PREVALENCE']=np.full(len(dev),constant)
+        part['fixedEnsembles']={}
+        for variant in VARIANTS:
+            left='LightGBM_'+variant;right='CatBoost_'+variant;key='MEAN_'+variant
+            p=fixed_mean(pred[left],pred[right]);pred[key]=p
+            part['fixedEnsembles'][key]={'components':[left,right],'weights':[.5,.5],
+              'developmentCalibrated':metrics(ydev,p[good]),
+              'pairedBrierMinusEachComponent':{name:paired_day_ci(days,ydev,pred[name][good],p[good]) for name in (left,right)},
+              'weightsLearnedFromDevelopment':False}
         part['allScheduledAdvisorCapacity']=evaluate_all_scheduled_review_budget(
             dev.date.to_numpy(),dev.identity.to_numpy(),labels,pred)
         report['targets'][target]=part
@@ -157,6 +179,9 @@ def run(a):
         for key,r in p['models'].items():
             z=r['developmentCalibrated']
             lines.append(f"| {target} | {key} | {r['fitRows']} | {r['fitSeconds']:.2f} | {r['developmentKnownRows']} | {len(r['inputFeatures'])} | {r['developmentRaw']['brier']:.6f} | {z['brier']:.6f} | {z['rocAuc']:.5f} | {z['averagePrecision']:.5f} | {z['ece']:.5f} |")
+        for key,r in p['fixedEnsembles'].items():
+            z=r['developmentCalibrated']
+            lines.append(f"| {target} | {key} | - | - | {z['rows']} | - | - | {z['brier']:.6f} | {z['rocAuc']:.5f} | {z['averagePrecision']:.5f} | {z['ece']:.5f} |")
     lines+=['','All-scheduled 5/10/20% review workload, unknown outcomes, per-airport and per-month metrics, exact source hashes, parameter settings, and feature availability are in report.json. No weights or individual flight records uploaded.']
     (a.out/'report.md').write_text('\n'.join(lines)+'\n')
 if __name__=='__main__':

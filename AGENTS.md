@@ -1,5 +1,12 @@
 # Pilot branch instructions
 
+## ML CI repeat-failure prevention — owner directive, December 23 2026
+
+Run #51337706260 failed AFTER 10 BTS downloads and export of 263,176 actual schedules but BEFORE FAA join/model fitting: an old workflow copied pre-reorganization paths `research/model-showdown/round2/data/faa_{events,plans}.parquet`. Both exact preserved originals are now under `data/`; their immutable Git blobs are in the research relocation manifest. This was an avoidable workflow engineering error, not a source outage or model failure. Never copy historical workflow paths without resolving actual HEAD. For new/changed FAA-consuming workflows run `PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py` before network/download/ETL; it checks actual blobs, Parquet schemas/counts and stale paths in pilot workflows. Exercise both model.fit, predict_proba, serialization and aggregate schema on a tiny source-free fixture BEFORE expensive data work; fixture metrics are NEVER research evidence. Keep previous failure and exact logs, repair root cause, no blind reruns. Historical completed workflows retain manual and actual source/script triggers; workflow-path-only maintenance must not replay old heavy fits.
+
+**One combined scientific model direction:** compare matched source groups, algorithms and fixed/validation-only ensembles on the same dated identities, target and all-scheduled review budget. Measure Brier/log loss, AP/AUC, calibration/ECE, unknowns, missed/false reviews, subgroup and paired date uncertainty. A higher AUC with worse calibration or negligible review capture is MIXED, not automatically better. Do not average incompatible DOT, cancellation and departure Material60 targets or import old saved-model weights without original disjoint fitting lineage. Real booking/rules are a decision layer, not labels or post-outcome features. Retain original models and source rights/cutoff boundaries. No more synthetic demo polishing unless a real defect appears.
+
+
 ## BINDING FRIDAY TRAVELPLEX DELIVERY TARGET — 2026-12-25 11:59 PM California PST
 
 **Owner hard deadline:** Friday, December 25, 2026, **11:59 PM America/Los_Angeles (PST)** = **Saturday, December 26, 2026 07:59 UTC**. This supersedes old Dec 22–24 provisional milestones. The date is also Christmas Day: do not assume customer approvers or data vendors will be available. Deliver the **best accurate, usable TravelPlex package by this cutoff**; do not move the date, extend tasks, repeatedly run verified experiments, or invent a second delivery process.

@@ -4,7 +4,7 @@ on:
   push:
     branches: [pilot]
     paths:
-      - '.github/workflows/pilot-six-hub-joint-faa-metar.yml'
+      # Workflow-only maintenance does not rerun a completed historical fit; dispatch explicitly if needed.
       - 'scripts/pilot_six_hub_joint_faa_metar.py'
       - 'scripts/test_pilot_six_hub_joint_faa_metar.py'
       - 'scripts/pilot_six_hub_faa.py'
@@ -38,6 +38,8 @@ jobs:
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_faa.py -v
           PYTHONPATH=scripts python -m unittest discover -s scripts -p test_pilot_six_hub_methistory.py -v
           python -m py_compile scripts/pilot_six_hub_joint_faa_metar.py
+      - name: Preflight preserved team FAA inputs before expensive downloads
+        run: PYTHONPATH=scripts python scripts/pilot_faa_source_preflight.py
       - name: Download ten original BTS 2025 and 2026 months only
         run: |
           python scripts/download_bts.py --year 2025 --months 1 4 7 10 --out pilot-data
@@ -47,8 +49,8 @@ jobs:
       - name: BEFORE FIT audit original FAA ATCSCC signed source data, preserve unknown validity
         run: |
           python scripts/pilot_six_hub_faa.py joint-six-hub-cohort \
-            --events research/model-showdown/round2/data/faa_events.parquet \
-            --plans research/model-showdown/round2/data/faa_plans.parquet \
+            --events data/faa_events.parquet \
+            --plans data/faa_plans.parquet \
             --source-dir joint-faa-original --audit-only
       - name: BEFORE FIT acquire sixty actual archived IEM METAR airport-month sources
         run: |
