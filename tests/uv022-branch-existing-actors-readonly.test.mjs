@@ -81,3 +81,11 @@ test("S068 same registered protected workflow, read only credentials, no schedul
  assert.match(wf,/node scripts\/uv022-branch-existing-actors-readonly\.mjs --read-only/);
  assert.doesNotMatch(wf,/cron:/);
 });
+
+
+test("S109 manual-only registered workflow admits only original exact restricted actor inventory",()=>{
+ const e={...base,GITHUB_WORKFLOW_REF:"HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart"};
+ assert.equal(protectedExistingActorHost(e,code),true);
+ assert.equal(protectedExistingActorHost({...e,GITHUB_REF:"refs/heads/main"},code),false);
+ assert.equal(protectedExistingActorHost({...e,DATABASE_URL:"forbidden"},code),false);
+});
