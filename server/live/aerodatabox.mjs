@@ -25,6 +25,11 @@ export function createAeroDataBox(opts = {}) {
   if (!provider) throw Error('AERODATABOX_PROVIDER must be apimarket or rapidapi');
   const cap = Number(env.AERODATABOX_DAILY_UNIT_CAP ?? 1200);
   if (!Number.isSafeInteger(cap) || cap < 0) throw Error('AERODATABOX_DAILY_UNIT_CAP must be a nonnegative safe integer');
+  // Total HTTP headers+body deadline for each separately charged attempt.
+  // A timed-out paid call has an UNKNOWN provider outcome, so NEVER replay it.
+  const requestTimeoutMs = Number(env.AERODATABOX_HTTP_TIMEOUT_MS ?? 15000);
+  if (!Number.isSafeInteger(requestTimeoutMs) || requestTimeoutMs < 25 || requestTimeoutMs > 30000)
+    throw Error('AERODATABOX_HTTP_TIMEOUT_MS must be an integer from 25 to 30000');
   const doFetch = opts.fetch ?? globalThis.fetch;
   const sleep = opts.sleep ?? (ms => new Promise(r => setTimeout(r, ms)));
   const now = opts.now ?? (() => Date.now());
@@ -46,19 +51,52 @@ export function createAeroDataBox(opts = {}) {
     return task;
   }
 
+  async function chargedHttpAttempt(kind, path) {
+    const controller = new AbortController();
+    let timer;
+    try {
+      // Race the real fetch AND full response.text(), not just response
+      // headers. Abort may be ignored by some injected fetch implementations;
+      // a total deadline must nevertheless resolve the calling worker.
+      return await Promise.race([
+        (async () => {
+          const res = await doFetch(provider.base + path, {
+            headers: { accept: 'application/json', ...provider.headers(key) },
+            signal: controller.signal
+          });
+          // Only an actual HTTP 429 or 5xx response is eligible for the
+          // pre-existing, separately charged bounded retry policy.
+          if (res.status === 429 || res.status >= 500) return { retry: true };
+          if (res.status === 204 || res.status === 404) return { value: null };
+          if (!res.ok) throw Error(`AeroDataBox ${kind} call failed with HTTP ${res.status}`);
+          const body = await res.text();
+          return { value: body ? JSON.parse(body) : null };
+        })(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(Error(`AeroDataBox ${kind} HTTP timed out; reserved paid attempt has UNKNOWN outcome and must not be replayed`));
+          }, requestTimeoutMs);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+      controller.abort();
+    }
+  }
+
   async function call(kind, path) {
     if (!key) throw new MissingKey('AERODATABOX_API_KEY is not set (add it in Replit Secrets)');
     for (let attempt = 0; attempt < 3; attempt++) {
       await reserve(kind);
-      const res = await doFetch(provider.base + path, { headers: { accept: 'application/json', ...provider.headers(key) } });
-      if (res.status === 429 || res.status >= 500) {
+      // Transport or JSON-body failure is ambiguous after a reservation;
+      // propagate without retry, preserving the budget ledger.
+      const result = await chargedHttpAttempt(kind, path);
+      if (result.retry) {
         if (attempt < 2) await sleep(2000 * (attempt + 1));
         continue;
       }
-      if (res.status === 204 || res.status === 404) return null;
-      if (!res.ok) throw Error(`AeroDataBox ${kind} call failed with HTTP ${res.status}`);
-      const text = await res.text();
-      return text ? JSON.parse(text) : null;
+      return result.value;
     }
     throw Error(`AeroDataBox ${kind} call kept failing (rate limit or server error)`);
   }

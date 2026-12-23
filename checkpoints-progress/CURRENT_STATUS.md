@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Paid-source response timeout and no-replay engineering — 2026-12-23T08:50:12.566Z UTC, exact-head CI pending
+
+Found a true unbounded paid AeroDataBox HTTP/body wait after a charged reservation, preventing future operator cycle completion. Scoped correction: total 15-second response deadline (25–30000 ms configurable), AbortSignal plus race, no paid request replay after a timeout/transport unknown, and unchanged reservation accounting and explicit HTTP429/5xx separately charged retry behavior. Five new synthetic tests. No paid API request, real customer activation, improved model accuracy or partner rights evidenced. Friday demo remains the earlier verified synthetic-only SHA and artifact; `customerReady=false`.
+
 ## Weather-response resilience exact-source CI VERIFIED — December 23, 2026 UTC
 
 **Actual source commit:** [`e619921194e7b57b6dd2ede83d6ac48034a8bae2`](https://github.com/HKcode22/ReplitTranvr/commit/e619921194e7b57b6dd2ede83d6ac48034a8bae2). **Exact-source** [offline #51288871422](https://github.com/HKcode22/ReplitTranvr/actions/runs/51288871422) **SUCCESS 625/625 tests, 0 failed** including four new hung-transport/body/deadline tests and canonical checkpoint verification. **Mahid + Almurtada synthetic combined advisor integration** [#51288871620](https://github.com/HKcode22/ReplitTranvr/actions/runs/51288871620) **SUCCESS 105/105, 0 failed**. NOAA METAR/TAF now have independent bounded 9-second total response deadlines and retain the healthy family when the other stalls. No new original NOAA collection, customer source approval, model training, matched accuracy gain or real traveler action. Original previously verified Friday package #17642451463 remains its own source-SHA receipt, not a new package release. `customerReady=false`, live customer HOLD unchanged.
