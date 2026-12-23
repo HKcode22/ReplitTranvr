@@ -249,16 +249,31 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         }
         const dates = [addDays(oDate, -2), addDays(oDate, -1), oDate, addDays(oDate, 1)];
         const network = await readLog(dates);
-        const target = network.find(l => l.origin === a.f.origin && l.dest === a.f.dest && localDate(l.schedDep, a.o.tz) === oDate &&
-          (l.flight === `${a.f.carrier}${Number(a.f.flightNumber)}` || `${l.marketing}${l.digits}` === `${a.f.carrier}${Number(a.f.flightNumber)}`));
-        let leg = target;
-        if (!leg) {
+        // Route alone is not flight identity, even when the provider was queried
+        // by number. Require the booked number (operating or marketing), date
+        // and route on BOTH board and direct responses. Do not select the first
+        // of multiple operating identities or contradictory same-receipt rows.
+        const bookedNumber = `${a.f.carrier}${Number(a.f.flightNumber)}`;
+        const matchesBooking = l => l && isDomestic(l) &&
+          l.origin === a.f.origin && l.dest === a.f.dest &&
+          localDate(l.schedDep, a.o.tz) === oDate &&
+          (l.flight === bookedNumber || `${l.marketing}${l.digits}` === bookedNumber);
+        let candidates = network.filter(matchesBooking);
+        if (!candidates.length) {
           const r = await adb.flight(`${a.f.carrier}${a.f.flightNumber}`, a.f.date);
           const list = Array.isArray(r) ? r : r ? [r] : [];
           const receivedAt = now();
           if (receivedAt < T) throw Error('Direct flight source clock reversed');
-          leg = list.map(x => legFromAdb(x, { seenAt: receivedAt, known })).find(l => l && isDomestic(l) && l.origin === a.f.origin && l.dest === a.f.dest);
+          // Merge before selection so conflicting copies of one operating
+          // identity remain quarantined instead of choosing response order.
+          candidates = mergeLegs(list.map(x => legFromAdb(x, { seenAt: receivedAt, known })))
+            .filter(matchesBooking);
         }
+        if (candidates.length > 1) {
+          report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
+          continue;
+        }
+        const leg = candidates[0];
         if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
         if (leg.identityConflict) {
           report.identityConflictsSkipped=(report.identityConflictsSkipped??0)+1;
