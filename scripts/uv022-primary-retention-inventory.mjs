@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // UV022 F015/W067/H067 — current, *real* existing PostgreSQL primary
 // retention inventory readback with only the approved restricted READER.
 // This cannot delete an original, change a deadline, admit paid SOURCE,
@@ -18,7 +19,7 @@ const code=x=>{throw Error("UV022_PRIMARY_RETENTION_"+x)};
 export function approvedPrimaryInventoryHost(e,actualSha){
  return !!e&&hex40(actualSha)&&e.GITHUB_ACTIONS==="true"&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&e.GITHUB_REF===branch&&
-  e.GITHUB_WORKFLOW_REF===wf&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
+  protectedUv022WorkflowRefApproved(e,wf)&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
   e.GITHUB_JOB==="protected-primary-retention-inventory-readonly"&&
   e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
   e.GITHUB_SHA===actualSha&&e.UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM===confirm&&
