@@ -66,6 +66,30 @@ for pair in 'TRAVNR_RELAY_MODE:MULTI_LANE' 'TRAVNR_RELAY_ROLLING_ENABLED:1' 'TRA
  key="${pair%%:*}"; expected="${pair#*:}"
  [[ "$(get "repos/$R/actions/variables/$key" '.value')" == "$expected" ]] || stop "RELAY_SCOPE_$key"
 done
+# S120: live G04 cannot reach the registered UV022 root if the target
+# manual workflow or original no-provider legal retention is disabled.
+# Old main native-scheduled controller and paid SOURCE/POST MUST remain off.
+for contract in 418997269:active 420741885:active \
+  417935834:disabled_manually 413126485:disabled_manually 413002093:disabled_manually; do
+ id="${contract%%:*}"; expected="${contract#*:}"
+ [[ "$(get "repos/$T/actions/workflows/$id" '.state')" == "$expected" ]] ||
+   stop "G04_TARGET_WORKFLOW_STATE_$id"
+done
+[[ "$(get "repos/$R/actions/variables/TRAVNR_TARGET_FORWARD_ENV_READY" '.value')" == 1 ]] ||
+ stop 'G04_TARGET_FORWARD_ENV_NOT_READY'
+# Clock policy is separate signed existing authority: do not extend, fabricate
+# a lease, refresh a signed provider budget or adjust Cron cadence in this job.
+policyFrom="$(get "repos/$R/actions/variables/TRAVNR_ROLLING_POLICY_FROM_UTC" '.value')" ||
+ stop 'G04_ROLLING_POLICY_FROM_UNREADABLE'
+policyUntil="$(get "repos/$R/actions/variables/TRAVNR_ROLLING_POLICY_UNTIL_UTC" '.value')" ||
+ stop 'G04_ROLLING_POLICY_UNTIL_UNREADABLE'
+node - "$policyFrom" "$policyUntil" <<'VERIFY_G04_TIME' ||
+ stop 'G04_ROLLING_POLICY_NOT_CURRENT'
+const [from,until]=process.argv.slice(2).map(Date.parse),now=Date.now();
+if(!Number.isFinite(from)||!Number.isFinite(until)||from>now||until<=now||
+ until-from>60*86400000)process.exit(2);
+VERIFY_G04_TIME
+say 'G04_REVIEWED_TARGET_MANUAL_RETENTION_AND_CLOCK_POLICY_CHECKED'
 # A NO-PROVIDER relay routing cutover is NOT actor commissioning. The
 # originally imported two UV022_PROTECTED_ROLE_PLAN_* names were an
 # unnecessary *global* prerequisite for routing the existing clock and
