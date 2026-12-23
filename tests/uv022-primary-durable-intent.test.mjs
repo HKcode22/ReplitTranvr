@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {mkdtempSync,chmodSync,rmSync,readdirSync,readFileSync,writeFileSync,symlinkSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join,resolve} from "node:path";
-import {claimDurableWakeSlot,runCycleOnePrimary} from "../scripts/uv022-primary-cycle-intent-scheduler.mjs";
+import {claimDurableWakeSlot,verifyDurableIntentDirectory,runCycleOnePrimary} from "../scripts/uv022-primary-cycle-intent-scheduler.mjs";
 const a="a".repeat(40),b="b".repeat(40);
 const setup=()=>{const d=mkdtempSync(join(tmpdir(),"uv022-primary-ledger-"));chmodSync(d,0o700);return d};
 const slot=()=>{const t=Date.now()-2000;return {id:"0123456789abcdef",type:"DUE",atMs:t,utc:new Date(t).toISOString()}};
@@ -68,4 +68,23 @@ test("S114 disarmed primary never touches ledger, network or provider",async()=>
  let fetchCalls=0;
  await assert.rejects(runCycleOnePrimary({env:{UV022_AUTO_INTENTS_ARMED:"0"},fetcher:async()=>{fetchCalls++}}),/STOP_DEFAULT/);
  assert.equal(fetchCalls,0);
+});
+
+test("S114 armed primary refuses missing durable ledger BEFORE reading plans or GitHub dispatch",async()=>{
+ let calls=0;
+ await assert.rejects(()=>runCycleOnePrimary({env:{
+   UV022_AUTO_INTENTS_ARMED:"1",UV022_AUTO_APPROVED_BRANCH_SHA:a,
+   UV022_AUTO_ACTIONS_TOKEN:"test_only_".repeat(5),
+   UV022_AUTO_INTENT_LEDGER_DIR:"/absent/s114-no-operator-ledger"
+ },fetcher:async()=>{calls++;throw Error("UNEXPECTED_NETWORK")}}),
+ /DURABLE_LEDGER_UNAVAILABLE/);
+ assert.equal(calls,0);
+});
+test("S114 exact private 0700 ledger is recognized and insecure 0750 is refused",()=>{
+ const directory=setup();
+ try{
+  assert.equal(verifyDurableIntentDirectory(directory),true);
+  chmodSync(directory,0o750);
+  assert.throws(()=>verifyDurableIntentDirectory(directory),/DURABLE_LEDGER_INSECURE/);
+ }finally{rmSync(directory,{recursive:true,force:true})}
 });
