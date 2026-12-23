@@ -44,9 +44,15 @@ export function inboundState(target, planeLegs, T) {
   const pCanc = p.cancelled && p.seenAt <= T;
   const left = !pCanc && Number.isFinite(p.actDep) &&
     p.actDep <= p.seenAt && p.actDep <= T;
-  const waiting = !pCanc && !left && p.schedDep <= T;
+  // A registration-board response from before the previous leg departed
+  // cannot prove that aircraft was still waiting at a much later scoring T.
+  // Source-received still-open status, not passage of time, supports delay.
+  const waiting = !pCanc && !left && p.actDep == null &&
+    ['Scheduled','Delayed','Boarding','CheckIn','Expected'].includes(p.status) &&
+    p.schedDep <= p.seenAt && p.seenAt <= T;
   const knownCanc = pCanc && p.schedDep <= T;
-  const est = left ? Math.max(0, (p.actDep - p.schedDep) / MIN) : waiting ? Math.max(0, (T - p.schedDep) / MIN) : 0;
+  const est = left ? Math.max(0, (p.actDep - p.schedDep) / MIN) :
+    waiting ? Math.max(0, (p.seenAt - p.schedDep) / MIN) : 0;
   const turn = (target.schedDep - p.schedArr) / MIN;
   let bucket = 'none_known';
   if (knownCanc) bucket = 'prev_cancelled';
@@ -75,7 +81,10 @@ export function inboundState(target, planeLegs, T) {
     }
     next = e;
   }
-  return { ...res, inboundBucket: bucket, inboundDelayMin: delay, slackBucket: slack, chainDelayMin: chainDelay, chainCancelled: chainCanc, prevLeg: p, known: true };
+  return { ...res, inboundBucket: bucket, inboundDelayMin: delay,
+    slackBucket: slack, chainDelayMin: chainDelay, chainCancelled: chainCanc,
+    sourceUncertain: !pCanc && !left && !waiting && p.schedDep <= T,
+    prevLeg: p, known: true };
 }
 
 // ---- airport activity from the boards (train_horizon_v3.py window_count / arrival_count, build_features.py x_*)
@@ -350,6 +359,7 @@ export function buildInput(ctx) {
   }
   const inb = inboundState(target, ctx.planeLegs, T);
   if (!inb.known) missing.push('plane legs today');
+  if (inb.sourceUncertain) missing.push('inbound previous departure state');
   // where the inbound plane is coming from: that airport's departures so far today (build_features.py x_up_*)
   const up = inb.prevLeg?.origin;
   if (up && ctx.covered?.(up, localDate(T, inb.prevLeg.originTz ?? tz))) {

@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Corrected actual V3 inbound previous-leg delay fabricated by stale aircraft sources — December 22 Pacific
+
+Reviewed combined-team peer V3 inbound model feature `inboundState` during original BTS [four-fit workflow #51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816). Fixed an unobserved previous-aircraft delay: an old registration-board row first seen before departure had been treated as 80m-late only because scoring time advanced. Now only a witnessed still-open status received after original scheduled departure contributes minimum known delay, with explicit source-uncertain state when stale; actual previous-leg departure and confirmed cancellation still work. Added five adversarial tests and corrected an older test expecting future-source lateness. No original model weights changed. No measured AUC or customer readiness claim; [technical details](../docs/PILOT_INBOUND_STALE_PREDECESSOR_DELAY_REPAIR_2026_12_22.md). Exact-head CI pending.
+
 ## Corrected old offline CI's stale-board false-positive assertion — December 22 Pacific
 
 The first exact-head [pilot CI #51271776799](https://github.com/HKcode22/ReplitTranvr/actions/runs/51271776799) detected one pre-existing test in `tests/live-feed.test.mjs` that had required a flight status observed at epoch 0 (1970) to be treated as an *observed 15-minute delay in 2026* merely because scoring happened after schedule. That old assertion is scientifically invalid: the provider had not supplied an actual event or a later status receipt. Updated the test to distinguish stale pre-schedule evidence (unknown) from a fresh witnessed status received ≥15m late (adverse), retaining a later late-receipt cancellation exclusion. The live source implementation remains unchanged. This is real CI failure remediation, not a model uplift. Other original same-head tests must pass again before closure.

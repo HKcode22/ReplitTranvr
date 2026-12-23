@@ -158,7 +158,8 @@ test('aircraft upstream chain delay refuses departure event later than source re
     schedArr:T+5*M};
   const hidden=inboundState(target,[p,target],T);
   assert.equal(hidden.chainDelayMin,0);
-  assert.match(hidden.inboundBucket,/late_/);
+  assert.equal(hidden.inboundBucket,'none_known');
+  assert.equal(hidden.sourceUncertain,true);
   const seen=inboundState(target,[{...p,seenAt:T-10*M},target],T);
   assert.equal(seen.chainDelayMin,15);
   assert.match(seen.inboundBucket,/left_/);
