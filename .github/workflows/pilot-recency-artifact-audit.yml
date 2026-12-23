@@ -1,0 +1,24 @@
+name: Pilot — offline original recency artifact integrity audit tests
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - 'scripts/audit_pilot_recency_aggregate.py'
+      - 'scripts/test_audit_pilot_recency_aggregate.py'
+      - '.github/workflows/pilot-recency-artifact-audit.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  recency-aggregate-audit-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Source-free audit corruption tests
+        run: |
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p test_audit_pilot_recency_aggregate.py -v
+          python -m py_compile scripts/audit_pilot_recency_aggregate.py

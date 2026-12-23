@@ -1,5 +1,16 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Independently audited recency research completed — December 22 Pacific
+
+[Original successful source run #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) (source SHA `996716d519f302f931dc5d0c680917373fefc28b`) produced genuine six-fit original BTS aggregate [artifact #17629392163](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377/artifacts/17629392163). Downloaded ZIP SHA256 `859f560c20af07cf21502d3dbaa8c72339b2872815afdb029a7ff58212ff6eef`; report JSON `d0b0b2cdf554a04c6ec943b83f8f7ec07f165ccd561afae960344d9813c39243`; label-census JSON `464074bc554cc29fe9d0f25392df5d42a15f498c40e8afc6798b057d1e7614a8`. Pinned SHA, independent census and all comparisons passed source-free audit on downloaded source artifact; four local adversarial tests passed.
+
+- Same 23 retrospective schedule/history features and 21 source months. Cancellation trained on 1,142,856 known flights/16,931 events, 285,714 Q1 calibration, 285,714 exposed Q2 comparison. Material60 trained 1,142,855 known flights/106,517 events, 285,713 calibration and 285,713 exposed comparison; one unknown excluded in each material60 split.
+- At matched all-scheduled daily 10% capacity, 28,608 review slots: cancellation known event catches UNIFORM 1,126; 90-day 1,026; 180-day 1,057. Material60 UNIFORM 5,350; 90-day 5,296; 180-day 5,349. Every weighted alternative catches fewer events, despite some very small calibrated Brier improvements. All weighted AUC/AP deteriorated against UNIFORM.
+- Q1 2026 intercept calibration **worsened Q2 calibration** against raw fitted predictions. Higher Q1 event prevalence than exposed Q2 is directly observed; the cause is not independently proven. Do not select raw-vs-calibrated based on exposed Q2.
+- **Decision:** archive this fixed-recency direction as mixed/negative. Stop repeated hyperparameter/half-life tuning on exposed Q2; redirect toward legitimate T−2 airline schedule, verified aircraft/status availability, improved operational feature coverage, truly fresh fixed evaluation and validation-only calibration policy. No model promotion, customerReady=false.
+
+[Detailed verified comparison](../docs/PILOT_FIXED_RECENCY_VERIFIED_RESULTS_2026_12_22.md). The current commit adds an independent offline auditor and four tamper regressions; its CI is pending at the time of authoring. Previous exact-head [offline #51252586927](https://github.com/HKcode22/ReplitTranvr/actions/runs/51252586927) 520/0 and [team synthetic #51252586932](https://github.com/HKcode22/ReplitTranvr/actions/runs/51252586932) 71/0 both passed.
+
 ## Frozen review evidence: flight identity and scoring-time consistency — December 22 Pacific
 
 On starting `pilot` commit `e45706565011b49a21283341bab0cfc509f0442e`, exact-head [offline CI #51251962854](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251962854) and [synthetic combined-team CI #51251962850](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251962850) both succeeded. The corrected genuine-source [six-model recency rerun #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) was still executing at inspection; no independent aggregate readback or model promotion has occurred.
