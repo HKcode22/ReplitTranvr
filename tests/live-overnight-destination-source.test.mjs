@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {buildInput,logFeatures} from '../server/live/inputs.mjs';
+import {buildInput,logFeatures,scheduleBoardCovered} from '../server/live/inputs.mjs';
 const M=60_000,T=Date.parse('2026-12-22T21:00:00Z');
 const target={key:'WN999|STL|2026-12-22',flight:'WN999',carrier:'WN',
   origin:'STL',dest:'DEN',originTz:'UTC',destTz:'UTC',
@@ -115,4 +115,39 @@ test('direct historical feature helper handles invalid target arrival and anchor
    assert.equal(z.z.z_pad,null);
    assert.ok(z.missing.includes('z_dst_arrhour_vs_typ'));
  }
+});
+
+test('future timetable receipt is required independently of outcome coverage',()=>{
+ const next='2026-12-23', today='2026-12-22';
+ const pulls=new Map([
+   ['STL|'+today+'|0',{pulledAt:T-10*M}],
+   ['STL|'+today+'|1',{pulledAt:T-10*M}],
+   ['DEN|'+today+'|1',{pulledAt:T-10*M}]
+ ]);
+ const window=[target.schedArr-30*M,target.schedArr+30*M];
+ const covered=(apt,date,window)=>scheduleBoardCovered(pulls,apt,date,'UTC',T,window);
+ const ctx={T,target,network:[prevDayArrival],log:[],covered:()=>true,scheduleCovered:covered};
+ assert.equal(covered('DEN',next,window),false);
+ const missing=buildInput(ctx);
+ assert.equal(missing.input.counts.d_arr_today.n,0); // no movements due
+ assert.equal(missing.input.extra.x_dest_arr_bank,null);
+ assert.ok(missing.missing.includes('destination schedule bank'));
+ pulls.set('DEN|'+next+'|0',{pulledAt:T+M});
+ assert.equal(covered('DEN',next,window),false);
+ pulls.set('DEN|'+next+'|0',{pulledAt:T});
+ assert.equal(covered('DEN',next,window),true);
+ assert.equal(covered('DEN',next),false);
+ const actual={...target,key:'arr-bank',seenAt:T,schedArr:target.schedArr+10*M};
+ const good=buildInput({...ctx,network:[prevDayArrival,actual]});
+ assert.equal(good.input.extra.x_dest_arr_bank,Math.log1p(1));
+ assert.equal(good.input.extra.x_origin_daily_deps,Math.log1p(1));
+});
+test('schedule bank crossing local noon needs both half receipts while one-hour bank does not',()=>{
+ const date='2026-12-22', noon=Date.parse(date+'T12:00:00Z');
+ const pulls=new Map([['STL|'+date+'|1',{pulledAt:T}]]);
+ assert.equal(scheduleBoardCovered(pulls,'STL',date,'UTC',T,[noon,noon+60*M-1]),true);
+ assert.equal(scheduleBoardCovered(pulls,'STL',date,'UTC',T,[noon-30*M,noon+30*M]),false);
+ pulls.set('STL|'+date+'|0',{pulledAt:T});
+ assert.equal(scheduleBoardCovered(pulls,'STL',date,'UTC',T,[noon-30*M,noon+30*M]),true);
+ assert.equal(scheduleBoardCovered(pulls,'STL',date,'UTC',T),true);
 });

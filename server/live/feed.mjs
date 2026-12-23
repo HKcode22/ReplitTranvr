@@ -9,7 +9,7 @@ import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
-import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt } from './inputs.mjs';
+import { buildInput, bookingDeparture, sameFlightHistory, aircraftFactsReceipt, scheduleBoardCovered } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
@@ -312,7 +312,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           const tz = known[apt]?.tz; if (!tz) return false;
           return [0, 1].every(h => halfCovered(pulls.get(`${apt}|${date}|${h}`), date, h, tz, capturedAt));
         };
-        const logDates = Array.from({ length: 62 }, (_, k) => addDays(oDate, -k));
+        // Schedule comparisons can use an already received next-day board;
+        // include the same loaded service dates without any extra paid call.
+        const logDates = [...new Set([...dates, ...Array.from({ length: 62 }, (_, k) => addDays(oDate, -k))])];
         const outcomeLog = await readLog(logDates);
         const capturedAt = now();
         const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
@@ -332,7 +334,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           ? consistentRotationRows(planeLegsYesterday, leg, capturedAt, { requireTarget: false }) : null;
         if (planeLegs && !matchedToday)
           report.unqualifiedRotationResponses = (report.unqualifiedRotationResponses ?? 0) + 1;
-        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered,
+        const scheduleCovered = (apt,date,window) =>
+          scheduleBoardCovered(pulls,apt,date,known[apt]?.tz,capturedAt,window);
+        const { input, missing } = buildInput({ T: capturedAt, target: leg, network, log: outcomeLog, covered, scheduleCovered,
           planeLegs: matchedToday, planeLegsYesterday: matchedYesterday,
           aircraft: matchedToday ? aircraft : null, history, aircraftByReg, weather, faa, nws });
         const s = score(bundle, input, leadAtCapture);

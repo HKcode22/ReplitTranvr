@@ -91,6 +91,22 @@ export function inboundState(target, planeLegs, T) {
     prevLeg: p, known: true };
 }
 
+/** A schedule bank/day needs an actual receipt for every relevant local
+ * board half. Unlike outcome coverage, a future half with no due movements
+ * cannot prove that its future timetable is empty. Restrict bank windows
+ * to the feature's service date and respect local DST boundaries. */
+export function scheduleBoardCovered(pulls, apt, date, tz, T, window = null) {
+  if (!tz || !date || !Number.isFinite(T)) return false;
+  const bounds = [zonedToUtc(date,0,tz),zonedToUtc(date,720,tz),
+    zonedToUtc(addDays(date,1),0,tz)];
+  const relevant = [0,1].filter(h=>!window ||
+    (window[0] < bounds[h+1] && window[1] >= bounds[h]));
+  return relevant.length > 0 && relevant.every(h=>{
+    const at = pulls.get(apt+'|'+date+'|'+h)?.pulledAt;
+    return Number.isFinite(at) && at <= T;
+  });
+}
+
 // ---- airport activity from the boards (train_horizon_v3.py window_count / arrival_count, build_features.py x_*)
 function countsAt(network, target, T) {
   const oDate = localDate(target.schedDep, target.originTz), dTz = target.destTz ?? target.originTz;
@@ -161,7 +177,7 @@ function knownDay(l) { // the local date at the origin on which this leg's outco
   const land = l.schedArr + 3 * HOUR;
   return localDate(land, l.originTz ?? 'UTC');
 }
-export function logFeatures(target, T, { log, covered }) {
+export function logFeatures(target, T, { log, covered, scheduleCovered = covered }) {
   const z = {}, missing = [];
   // Quarantined identities must not reappear in padding, taxi or timetable
   // history just because those features do not call outcomeOf().
@@ -223,7 +239,7 @@ export function logFeatures(target, T, { log, covered }) {
   // busier than usual: this hour / day vs the same weekday over the 4 weeks before (timetable only)
   const vs = (apt, pick, hourOf, sel, key, serviceDate = flightDate) => {
     const weeks = [7, 14, 21, 28].map(w => addDays(serviceDate, -w));
-    if (![serviceDate, ...weeks].every(d => covered(apt, d))) { missing.push(key); return null; }
+    if (![serviceDate, ...weeks].every(d => scheduleCovered(apt, d))) { missing.push(key); return null; }
     const count = d => visibleLog.filter(l => sel(l) && pick(l) === d && hourOf(l)).length;
     const prev = weeks.reduce((s, d) => s + count(d), 0);
     return count(serviceDate) / Math.max(prev / 4, 1);
@@ -394,6 +410,10 @@ export function buildInput(ctx) {
   const destDeparturesCovered = ctx.covered?.(target.dest,destDepDate) === true;
   const destArrivalsCovered = arrivalKnown && ctx.covered?.(target.dest,destArrDate) === true;
   if (!arrivalKnown) missing.push('destination scheduled arrival');
+  const scheduleCovered = ctx.scheduleCovered ?? ctx.covered ?? (()=>false);
+  const bankWindow = center => [center - 30*MIN, center + 30*MIN];
+  const departureHour = Math.floor(localMinutes(target.schedDep,tz)/60)*60;
+  const hourStart = zonedToUtc(date,departureHour,tz);
   const unknownCount = () => ({n:null,bad:null});
   if (!originCovered) {
     missing.push('origin board');
@@ -412,6 +432,22 @@ export function buildInput(ctx) {
     missing.push('destination board');
     for (const k of ['d_arr_today','d_arr_hour']) counts[k] = unknownCount();
     extra.x_dest_arr_bank = null;
+  }
+  // Timetable features need positive receipt evidence independently of
+  // observed movement coverage. Preserve qualifying outcome counts.
+  if (!scheduleCovered(target.origin,date,bankWindow(target.schedDep))) {
+    extra.x_origin_bank = null; missing.push('origin schedule bank');
+  }
+  if (!scheduleCovered(target.origin,date,[hourStart,hourStart+HOUR-1])) {
+    for (const k of ['h_origin_hour_deps','h_carrier_origin_hour_deps']) extra[k]=null;
+    missing.push('origin schedule hour');
+  }
+  if (!scheduleCovered(target.origin,date)) {
+    for (const k of ['x_origin_daily_deps','h_route_day_deps']) extra[k]=null;
+    missing.push('origin schedule day');
+  }
+  if (arrivalKnown && !scheduleCovered(target.dest,destArrDate,bankWindow(target.schedArr))) {
+    extra.x_dest_arr_bank = null; missing.push('destination schedule bank');
   }
   const inb = inboundState(target, ctx.planeLegs, T);
   if (!inb.known) missing.push('plane legs today');
@@ -458,7 +494,7 @@ export function buildInput(ctx) {
     zn[`z_${s}_spc`] = f.spcKnown ? f.spc : null;
     for (const c of NWS_CATEGORIES) zn[`z_${s}_nws_${c}`] = f.vtecKnown ? f[c] : null;
   }
-  const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false) });
+  const lf = logFeatures(target, T, { log: ctx.log ?? [], covered: ctx.covered ?? (() => false), scheduleCovered });
   missing.push(...lf.missing);
   const plane = planeFacts(ctx.aircraft, date, T);
   if (Object.values(plane).every(v=>v===null)) missing.push('plane facts');
