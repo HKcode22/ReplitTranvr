@@ -78,7 +78,8 @@ function fixture({drift=false,unknownAt=-1,throwAt=-1}={}){
   assert.equal(init.method,"POST");assert.equal(init.redirect,"error");
   const body=JSON.parse(init.body);
   assert.equal(body.ref,ref);assert.equal(body.return_run_details,true);
-  assert.deepEqual(Object.keys(body.inputs),["confirm"]);
+  assert.deepEqual(Object.keys(body.inputs).sort(),["approved_main_sha","confirm"]);
+  assert.equal(body.inputs.approved_main_sha,"UV022_BRANCH_ONLY_NO_MAIN_APPROVAL");
   assert.match(body.inputs.confirm,/^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}$/);
   const n=counter++;
   if(n===throwAt)throw Error("synthetic lost acknowledgment");
