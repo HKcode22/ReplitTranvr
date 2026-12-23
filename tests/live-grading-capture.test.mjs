@@ -263,3 +263,66 @@ test('empty watchlist with no frozen scores does not invoke any paid or free sou
  assert.deepEqual(calls,[]);
  assert.equal((await readJson(store,'status/last-cycle.json')).graded,0);
 });
+
+test('orphaned immutable frozen score recovers final label without old board or pending cache',async()=>{
+ const store=memoryStore(),original=fakeAdb();
+ const initial=await createFeed({adb:original.adb,store,
+   fetch:fakeFetch(),now:()=>FAKE_NOW,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(initial.frozen,1);
+ const [frozen]=await readJsonl(store,'scores/2026-12-22.jsonl');
+ assert.ok(Number.isFinite(frozen.scheduledArrival));
+ assert.equal(frozen.input.flight,'WN1234');
+ // Simulate a migration / truncated board-cache snapshot: the durable hashed
+ // original score survives, but prior pending state and boards do not.
+ for(const path of await store.list('boards/'))store.files.delete(path);
+ store.files.delete('grading/pending.json');
+ const later=FAKE_NOW+4*DAY,provider=fakeAdb({now:later});
+ const resumed=createFeed({adb:provider.adb,store,now:()=>later,
+   fetch:async()=>{throw Error('no free calls')},readTrips:()=>[],env:{}});
+ const out=await resumed.runCycle();
+ assert.equal(out.graded,1,JSON.stringify(out));
+ assert.equal((await readJson(store,'grading/done.json'))[frozen.hash],'graded');
+ assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,1);
+ assert.ok(provider.calls.some(([kind,apt])=>kind==='board'&&apt==='DEN'));
+ assert.ok(!provider.calls.some(([kind])=>['flight','reg','history','aircraft'].includes(kind)));
+ const count=provider.calls.length;
+ await resumed.runCycle();
+ assert.equal(provider.calls.length,count,'no repeated paid final pull after grade');
+});
+
+test('legacy frozen row without observed arrival cannot authorize an invented paid final board',async()=>{
+ const store=memoryStore();
+ const legacy={...matchedRecord,hash:'legacy-without-arrival',input:{
+   ...matchedRecord.input,date:'2026-12-22'}};
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(legacy)+'\n');
+ const requests=[],adb={configured:true,airport:async()=>{requests.push('airport');throw Error('not allowed')},
+   board:async()=>{requests.push('board');throw Error('not allowed')}};
+ const feed=createFeed({adb,store,now:()=>T+4*DAY,readTrips:()=>[],env:{},
+   fetch:async()=>{throw Error('no free source')}});
+ const out=await feed.runCycle();
+ assert.equal(out.graded,0);
+ assert.deepEqual(requests,[]);
+ assert.equal((await readJson(store,'grading/done.json'))[legacy.hash],'no-outcome');
+ assert.equal((await readJson(store,'grades/summary.json')).frozenOutcomeCoverage
+   .byHorizon[2].noOutcomeAfterGrace,1);
+});
+
+test('conflicting frozen departure versions block paid idle outcome pull',async()=>{
+ const store=memoryStore();
+ const first={...matchedRecord,hash:'first',input:{...matchedRecord.input,date:'2026-12-22'},
+   scheduledArrival:matchedRecord.departure+2*H};
+ const second={...first,hash:'second',horizon:6,
+   scheduledArrival:first.scheduledArrival+H};
+ await store.write('scores/2026-12-22.jsonl',
+   [first,second].map(x=>JSON.stringify(x)).join('\n')+'\n');
+ const requests=[],adb={configured:true,airport:async()=>{requests.push('airport');return null},
+   board:async()=>{requests.push('board');return null}};
+ const feed=createFeed({adb,store,now:()=>T+4*DAY,readTrips:()=>[],env:{}});
+ const out=await feed.runCycle();
+ assert.equal(out.graded,0);
+ assert.deepEqual(requests,[]);
+ const pending=await readJson(store,'grading/pending.json');
+ assert.equal(pending[first.flightKey].conflict,true);
+ assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,0);
+});

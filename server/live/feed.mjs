@@ -178,15 +178,16 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       // First grade cached receipts to register pending flights, then make
       // ONLY their already-due final pulls, and grade the resulting receipts.
       // Never start unrelated paid board/history calls without an open score.
-      await gradeAll(T, report);
+      // Do not censor at the three-day grace deadline before attempting an
+      // eligible, already-frozen final source. Older snapshots with no
+      // grounded scheduled-arrival evidence still fail closed.
+      await gradeAll(T, report, { deferCensor: true });
       const pending = await readJson(store, 'grading/pending.json', {});
       const finalDue = Object.values(pending).some(v =>
-        Number.isFinite(v?.schedArr) && !v.finalPulled &&
+        Number.isFinite(v?.schedArr) && !v.finalPulled && !v.conflict &&
         T - v.schedArr >= 3 * HOUR);
-      if (finalDue) {
-        await finalPulls(T, known, report);
-        await gradeAll(T, report);
-      }
+      if (finalDue) await finalPulls(T, known, report);
+      await gradeAll(T, report);
       // Persist the FINAL grade/error counts, not a pre-grading snapshot.
       await writeJson(store, 'status/last-cycle.json', report);
       return report;
@@ -311,7 +312,14 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           if (leg.schedDep === a.dep && completedAt >= T &&
               dueHorizon(actualHoursLeft, frozenRows.horizons) === due) {
             await freeze(store, { flightKey: leg.key, tripId: a.trip.id, flightIndex: a.flightIndex, horizon: due,
-              scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt, departure: leg.schedDep, hoursLeft: actualHoursLeft,
+              scoredAt: completedAt, cycleStartedAt: T, sourceSnapshotAt: capturedAt,
+              departure: leg.schedDep,
+              // Original received flight-version schedule, inside the
+              // immutable score hash. Allows final outcome recovery without
+              // relying on a now-vanished watchlist or source cache. Never
+              // infer an unknown arrival from a generic 3h flight duration.
+              scheduledArrival: Number.isFinite(leg.schedArr) ? leg.schedArr : null,
+              hoursLeft: actualHoursLeft,
               qualifiedLivePrediction: false, modelVersion: fs.modelVersion,
               score: { dot: fs.dot, cancel: fs.cancel, material: fs.material, abstain: fs.abstain, outOfSupport: fs.outOfSupport },
               coverage: fs.coverage, coverageByHead: fs.coverageByHead, missing, input });
@@ -392,7 +400,9 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function finalPulls(T, known, report) {
     const pending = await readJson(store, 'grading/pending.json', {});
     for (const [k, v] of Object.entries(pending)) {
-      if (T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
+      if (v.conflict || !Number.isFinite(v.schedArr) ||
+          typeof v.dest !== 'string' || !/^[A-Z]{3}$/.test(v.dest) ||
+          T - v.schedArr < 3 * HOUR || v.finalPulled) continue;
       try {
         const tz = known[v.dest]?.tz ?? (await airport(v.dest)).tz;
         const date = localDate(v.schedArr, tz), half = halfOf(localMinutes(v.schedArr, tz));
@@ -404,7 +414,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   }
 
   /** Grades frozen scores whose flights now have an outcome in the log. */
-  async function gradeAll(T, report) {
+  async function gradeAll(T, report, { deferCensor = false } = {}) {
     const graded = await readJson(store, 'grading/done.json', {});
     const pending = await readJson(store, 'grading/pending.json', {});
     const files = (await store.list('scores/')).filter(f => f.endsWith('.jsonl'));
@@ -421,11 +431,42 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       const leg = byKey.get(r.flightKey);
       const o = matchedFrozenOutcome(r, leg, T);
       if (!o) {
-        if (leg && !leg.identityConflict && leg.schedDep === r.departure &&
-            leg.origin === r.input?.origin && leg.dest === r.input?.dest &&
-            leg.flight === r.input?.flight && !pending[r.flightKey])
-          pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
-        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; }
+        // New frozen rows carry the ORIGINAL verified route and scheduled
+        // arrival inside their append-only hashed score. Recover a missing
+        // log/board from this immutable receipt, not a guessed flight length.
+        // Legacy frozen rows with no arrival source remain unqualified.
+        const original = r.input;
+        const eligibleFrozen = !leg &&
+          Number.isFinite(r.departure) && Number.isFinite(r.scoredAt) &&
+          r.scoredAt < r.departure &&
+          Number.isFinite(r.scheduledArrival) &&
+          r.scheduledArrival >= r.departure &&
+          r.scheduledArrival <= r.departure + 48 * HOUR &&
+          typeof original?.origin === 'string' &&
+          typeof original?.dest === 'string' &&
+          /^[A-Z]{3}$/.test(original.origin) &&
+          /^[A-Z]{3}$/.test(original.dest) &&
+          original.origin !== original.dest &&
+          typeof original.flight === 'string' && original.flight.length > 0 &&
+          typeof original.date === 'string' &&
+          r.flightKey === original.flight + '|' + original.origin + '|' + original.date;
+        const eligibleObserved = leg && !leg.identityConflict &&
+          leg.schedDep === r.departure &&
+          leg.origin === original?.origin && leg.dest === original?.dest &&
+          leg.flight === original?.flight && Number.isFinite(leg.schedArr) &&
+          leg.schedArr >= leg.schedDep && leg.schedArr <= leg.schedDep + 48 * HOUR;
+        if (eligibleFrozen || eligibleObserved) {
+          const next = { dest: eligibleFrozen ? original.dest : leg.dest,
+            schedArr: eligibleFrozen ? r.scheduledArrival : leg.schedArr };
+          const prev = pending[r.flightKey];
+          if (!prev) pending[r.flightKey] = next;
+          else if (prev.dest !== next.dest || prev.schedArr !== next.schedArr)
+            pending[r.flightKey] = { ...prev, conflict: true };
+        }
+        // A failed/delayed final pull is not allowed to censor a flight BEFORE
+        // the one eligible recovery attempt in this idle cycle.
+        if (!deferCensor && T - r.departure > 3 * DAY)
+          graded[r.hash] = 'no-outcome';
         continue;
       }
       graded[r.hash] = 'graded'; delete pending[r.flightKey];
