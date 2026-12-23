@@ -3,7 +3,7 @@ import {createHash} from "node:crypto";
 import {parseRestrictedDatabaseUrl,productionActors} from "../server/collection/roles.mjs";
 import assert from "node:assert/strict";
 import {readFileSync} from "node:fs";
-import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs,classifyReviewLanes} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
+import {projectAlias,sourceLimits,sourceEndUtc,scopeSpecs,additionalScopeSpecs,classifyReviewLanes} from "../scripts/uv022-protected-sql-plan-candidate-readonly.mjs";
 
 const HASH="a".repeat(64);
 const f=(name="clean.prearm_phase5_fids_github_query_v39")=>({
@@ -177,4 +177,34 @@ test("S098 configured PRE catalog audit projects the ORIGINAL restricted PRE fra
  assert.ok(audit);
  assert.ok(audit.includes("P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}"));
  assert.ok(audit.includes("P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}"));
+});
+
+
+test("S123 only six actual outstanding aliases added, no generic DB credential, original six preserved",()=>{
+ assert.deepEqual(Object.keys(additionalScopeSpecs),["PREPARE","POST_RESERVE","POST_REVIEW","REVIEW_PUBLISHER","BUNDLE_READER","BUNDLE_WRITER"]);
+ assert.equal(Object.keys(scopeSpecs).length,6);
+ assert.equal(additionalScopeSpecs.PREPARE.exactSignatures.length,4);
+ assert.equal(additionalScopeSpecs.PREPARE.functions.length,2);
+ assert.equal(Object.keys(additionalScopeSpecs.PREPARE.bodyPins).length,4);
+ for(const spec of Object.values(additionalScopeSpecs)){assert(spec.url!=="DATABASE_URL");assert(spec.tableAcl);assert(spec.tables.every(t=>Object.hasOwn(spec.tableAcl,t)));}
+});
+test("S123 exact native POST review, private publisher and bundle ACLs accept only observed least privilege",()=>{
+ for(const alias of ["POST_REVIEW","REVIEW_PUBLISHER","BUNDLE_READER","BUNDLE_WRITER"]){
+  const spec=additionalScopeSpecs[alias];
+  const rows=spec.tables.map(relation=>{const a=spec.tableAcl[relation];return {relation,sel:a.select,sel_any:a.select,ins:a.insert,ins_any:a.insert,upd:false,del:false,trunc:false}});
+  assert.equal(projectAlias({spec,rows:[],tableRows:rows}).reviewCandidateUsable,true,alias);
+  assert.equal(projectAlias({spec,rows:[],tableRows:rows.slice(1)}).reviewCandidateUsable,false);
+  assert.equal(projectAlias({spec,rows:[],tableRows:rows.map((r,i)=>i===0?{...r,upd:true}:r)}).reviewCandidateUsable,false);
+ }
+});
+test("S123 PREPARE overload name alone or wrong body never becomes a reviewed contract",()=>{
+ const spec=additionalScopeSpecs.PREPARE;
+ const rows=spec.exactSignatures.map(signature=>({...f(signature.split("(")[0]),signature,owner:spec.expectedOwner}));
+ const tables=spec.tables.map(relation=>({relation,sel:false,sel_any:false,ins:false,ins_any:false,upd:false,del:false,trunc:false}));
+ assert.equal(projectAlias({spec,rows,tableRows:tables}).reviewCandidateUsable,false);
+ const reserve=additionalScopeSpecs.POST_RESERVE;
+ const funcs=reserve.exactSignatures.map(signature=>({...f(signature.split("(")[0]),signature}));
+ const rt=reserve.tables.map(relation=>({relation,sel:false,sel_any:false,ins:false,ins_any:false,upd:false,del:false,trunc:false}));
+ assert.equal(projectAlias({spec:reserve,rows:funcs,tableRows:rt}).reviewCandidateUsable,true);
+ assert.equal(projectAlias({spec:reserve,rows:funcs.map((r,i)=>i===0?{...r,signature:r.name+"(text)"}:r),tableRows:rt}).reviewCandidateUsable,false);
 });

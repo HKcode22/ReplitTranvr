@@ -8,6 +8,7 @@ import {mkdirSync,writeFileSync} from "node:fs";
 import {join} from "node:path";
 import {createRestrictedRolePool,inspectRestrictedContracts,productionActors} from "../server/collection/roles.mjs";
 import {loadProtectedRolePlan} from "../server/collection/protected-runtime.mjs";
+import {enrollmentFunctionPins} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 
 const fail=why=>{throw Error("UV022_ROLE_CANDIDATE_"+why)};
@@ -28,6 +29,34 @@ export const scopeSpecs=freeze({
  // SELECT, not arbitrary clean schema/base FIDS columns. Match actual
  // owner-reviewed November 20 provisioning, no new permission request.
  FRAGMENT_READER:freeze({actor:"FRAGMENT_READER",url:FRAGMENT,functions:[],tables:["phase7_private.pre_fragment_v39"]})
+});
+// S123: complete the six genuinely held existing aliases without granting
+// privileges or changing the already accepted six SOURCE/PRE contracts.
+// All expected positive/negative ACLs come from native production adapters:
+// production.mjs PREPARE and detached POST, signed-day.mjs publisher,
+// packet.mjs restricted bundleActor. PREPARE pins four exact original
+// overloads; never treat a same-name overload as independent evidence.
+const acl=(select,insert)=>freeze({select,insert,update:false,delete:false,truncate:false});
+const task="clean.phase5_cd_pre_task_v39",raw="clean.fids_query_response",population="clean.flight_population";
+const reviewedCall="clean.phase5_other_rest_reviewed_call_v39",reservation="clean.phase5_other_rest_physical_reservation_v39";
+const idx="phase6_private.signed_run_day_index_revision_v39",packet="phase6_private.frozen_native_packet_v39",claim="phase6_private.signed_run_day_epoch_claim_v39";
+const bundle="phase7_private.derived_release_bundle_v39";
+const prepareSigs=Object.keys(enrollmentFunctionPins);
+const normalizeSignature=s=>s.replace(/timestamp with time zone/g,"timestamptz").replace(/, +/g,",");
+export const additionalScopeSpecs=freeze({
+ PREPARE:freeze({actor:"PREPARE",url:"P5_V39_PREPARE_DATABASE_URL",functions:[...new Set(prepareSigs.map(s=>s.split("(")[0]))],
+  exactSignatures:prepareSigs,bodyPins:enrollmentFunctionPins,expectedOwner:"phase5_cd_source_registration_owner_v39",
+  tables:[task,raw,population],tableAcl:{[task]:acl(false,false),[raw]:acl(false,false),[population]:acl(false,false)}}),
+ POST_RESERVE:freeze({actor:"POST_RESERVE",url:"P5_V39_OTHER_REST_RESERVE_DATABASE_URL",
+  functions:["clean.reserve_phase5_detached_post_once_v39","clean.record_phase5_http_non200_v39"],
+  exactSignatures:["clean.reserve_phase5_detached_post_once_v39(text,text,text,text,text,text,text,text,timestamptz,timestamptz)","clean.record_phase5_http_non200_v39(text,text,text,integer)"],
+  tables:[reviewedCall,reservation],tableAcl:{[reviewedCall]:acl(false,false),[reservation]:acl(false,false)}}),
+ POST_REVIEW:freeze({actor:"POST_REVIEW",url:"P5_V39_OTHER_REST_REVIEW_DATABASE_URL",functions:[],
+  tables:[reviewedCall,reservation],tableAcl:{[reviewedCall]:acl(false,true),[reservation]:acl(false,false)}}),
+ REVIEW_PUBLISHER:freeze({actor:"PRIVATE_PUBLISHER",url:"P6_PRIVATE_PUBLISHER_DATABASE_URL",functions:[],
+  tables:[idx,packet,claim],tableAcl:{[idx]:acl(true,true),[packet]:acl(true,true),[claim]:acl(true,false)}}),
+ BUNDLE_READER:freeze({actor:"BUNDLE_READER",url:"P7_BUNDLE_READER_DATABASE_URL",functions:[],tables:[bundle],tableAcl:{[bundle]:acl(true,false)}}),
+ BUNDLE_WRITER:freeze({actor:"BUNDLE_WRITER",url:"P7_BUNDLE_WRITER_DATABASE_URL",functions:[],tables:[bundle],tableAcl:{[bundle]:acl(false,true)}})
 });
 function host(e){
  const ref="refs/heads/phase6b/uv022-clean-restart",job="protected-branch-existing-actors-readonly";
@@ -50,6 +79,7 @@ function login(url,actor,trust){
  try{
   const u=new URL(url);
   const user=decodeURIComponent(u.username);
+  if(actor==="PRIVATE_PUBLISHER"){if(!/^phase6_private_publisher_login_[a-z0-9_]{6,50}$/.test(user))fail("UNTRUSTED_PUBLISHER_LOGIN");return user;}
   if(!/^phase7_[a-z0-9_]{6,54}$/.test(user)||user===productionActors[actor]?.group)fail("UNTRUSTED_FRAGMENT_LOGIN");
   return user;
  }catch{fail("FRAGMENT_LOGIN")}
@@ -96,7 +126,8 @@ export function projectAlias({spec,rows,tableRows}){
   x.sel===x.sel_any&&x.ins===x.ins_any
  ).map(x=>({relation:x.relation,select:x.sel,insert:x.ins,update:x.upd,delete:x.del,truncate:x.trunc}));
  const positiveFunctions=fn.filter(x=>x.execute).length,positiveTables=tabs.filter(x=>x.select||x.insert||x.update||x.delete).length;
- const omitted=spec.functions.filter(x=>!fn.some(f=>f.signature.startsWith(x+"("))).concat(spec.tables.filter(x=>!tabs.some(t=>t.relation===x)));
+ const expectedFunctions=spec.exactSignatures??spec.functions;
+ const omitted=expectedFunctions.filter(x=>!fn.some(f=>spec.exactSignatures?normalizeSignature(f.signature)===x:f.signature.startsWith(x+"("))).concat(spec.tables.filter(x=>!tabs.some(t=>t.relation===x)));
  // For original signed DAY_READER, all three frozen private tables MUST be
  // SELECTable with zero DML; no optional peer can substitute for a missing table.
  const signedReader=!["PRIVATE_READER","FRAGMENT_READER"].includes(spec.actor)||
@@ -104,8 +135,10 @@ export function projectAlias({spec,rows,tableRows}){
  // Every callable named by the actual SOURCE/PRE executable must exist in
  // the installed production catalog and be executable by its restricted role.
  // A staged migration or other readable tables alone is not proof.
- const fullContract=omitted.length===0&&fn.length===spec.functions.length&&
-  tabs.length===spec.tables.length&&fn.every(x=>x.execute===true);
+ const expectedAcl=!spec.tableAcl||tabs.every(t=>{const a=spec.tableAcl[t.relation];return a&&Object.keys(a).every(k=>a[k]===t[k]);});
+ const pinnedBodies=!spec.exactSignatures||fn.every(x=>x.securityDefiner&&spec.exactSignatures.includes(normalizeSignature(x.signature))&&(!spec.expectedOwner||x.owner===spec.expectedOwner)&&(!spec.bodyPins||spec.bodyPins[normalizeSignature(x.signature)]===x.bodySha256));
+ const fullContract=omitted.length===0&&fn.length===expectedFunctions.length&&
+  tabs.length===spec.tables.length&&fn.every(x=>x.execute===true)&&expectedAcl&&pinnedBodies;
  return freeze({functions:fn,tables:tabs,positiveFunctions,positiveTables,
   missingAllowlisted:omitted,reviewCandidateUsable:fullContract&&
    positiveFunctions+positiveTables>0&&signedReader});
@@ -139,13 +172,14 @@ export async function makeCandidate(env=process.env){
  const aliases={},review={};
  // One optional/blocked actor must never destroy verified original SOURCE
  // evidence. Keep each lane fail-closed and preserve precise HOLD labels.
- for(const [alias,spec] of Object.entries(scopeSpecs)){
+ for(const [alias,spec] of Object.entries({...scopeSpecs,...additionalScopeSpecs})){
   try{
    const raw=env[spec.url];
    if(typeof raw!=="string"||raw.length<30)fail("MISSING_EXISTING_ACTOR_"+alias);
    const expectedLogin=login(raw,spec.actor,trust);
    const observed=await readAlias({spec,raw,expectedLogin,endpointSha256});
-   aliases[alias]={actor:spec.actor,databaseUrlEnv:spec.url,endpointSha256,
+   // Never insert a held/partial new contract into the candidate plan.
+   if(observed.reviewCandidateUsable)aliases[alias]={actor:spec.actor,databaseUrlEnv:spec.url,endpointSha256,
     expectedLogin,functions:observed.functions,tables:observed.tables,maxConnections:1};
    review[alias]={functionPins:observed.functions.length,tablePins:observed.tables.length,
     positiveFunctions:observed.positiveFunctions,positiveTables:observed.positiveTables,
@@ -174,6 +208,7 @@ export async function makeCandidate(env=process.env){
   ownerApprovalGranted:false,independentCatalogReviewerApproval:false,
   sourceAccessNotAfter:sourceEndUtc,
   sourceRightsIndependentExpiryNotEstablishedHere:true,
+  additionalScopeReadiness:Object.fromEntries(Object.keys(additionalScopeSpecs).map(alias=>[alias,review[alias]?.reviewCandidateUsable===true])),
   actorEvidence:review,providerCalls:0,databaseWrites:0,
   secretsReadOnlyInProcess:true,secretValuesPrinted:false}};
 }
