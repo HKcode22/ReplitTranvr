@@ -6,6 +6,7 @@
 // repinned to call this branch workflow. Never update main or the relay here.
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
+import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath} from "./uv022-branch-workflow-identity.mjs";
 import {nativePreModeApproved} from "./uv022-branch-pre-runtime.mjs";
 
 const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
@@ -44,7 +45,7 @@ const modes=Object.freeze({
 export function protectedBranchWakeHostApproved(e,code){
  return !!e&&SHA40.test(code??"")&&e.GITHUB_ACTIONS==="true"&&
   e.GITHUB_REPOSITORY===TARGET&&e.GITHUB_REF===REF&&
-  e.GITHUB_WORKFLOW_REF===TARGET+"/.github/workflows/"+WORKFLOW+"@"+REF&&
+  protectedUv022WorkflowRefApproved(e,TARGET+"/.github/workflows/"+WORKFLOW+"@"+REF)&&
   e.GITHUB_JOB==="protected-branch-one-wake-dispatch"&&
   e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&
   /^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&e.GITHUB_SHA===code&&
@@ -170,7 +171,7 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
   let runId=null;
   try{
    if(!stable())throw Error("SCOPE_DRIFT");
-   const response=await fetcher(ROOT+"/actions/workflows/"+WORKFLOW+"/dispatches",{
+   const response=await fetcher(ROOT+"/actions/workflows/"+registeredUv022ManualDispatchPath()+"/dispatches",{
     method:"POST",headers:{...headers(token),"Content-Type":"application/json"},
     body:JSON.stringify({ref:BRANCH,return_run_details:true,inputs:{confirm:lane.confirm}}),
     redirect:"error",signal:AbortSignal.timeout(10000)});
