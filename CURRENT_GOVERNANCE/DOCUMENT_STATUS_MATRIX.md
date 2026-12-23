@@ -10,6 +10,7 @@
 | [E physical/paired limits](AMENDMENT_E_PAIRED_OBSERVABILITY.md) | **SCOPED_EVIDENCE:** honestly distinguish physical observation from schedule proxy and unknown. |
 | [Packet A draft](PACKET_A_SOURCE_CUSTODY_DESIGN.md), [Packet B derived design](PACKET_B_DERIVED_RELEASE.md) | **DESIGN_CANDIDATE:** concrete engineering input; independent license/field release still required. |
 | [Phase6B flexible continuation](PHASE6B_FLEXIBILITY_DECISION.md), [scientific recovery goal](SCIENTIFIC_RECOVERY_GOAL.md) | **OWNER_DIRECTION:** prospective collection flexibility; never rewrite elapsed signed periods. |
+| [UV022 final remaining-work register](UV022_FINAL_PREDEPLOYMENT_CLOSURE.md) | **CURRENT_RELEASE_CLOSURE / TRACKING:** Single G01–G13 evidence-gated release checklist; accepted historical closures are immutable; subordinate to original signed scientific, rights, budget, STOP and current protected facts. Not a new authorization. |
 | [TIERS](TIERS/README.md) | **LIVE REGISTER LOCATION:** canonical F/W/H/I/T/C/S + closure matrix and UV register. |
 | [REFERENCE](REFERENCE/README.md) | **SCOPED EVIDENCE:** prior scientific freeze, terms, owner approvals, field parity, guides. |
 | [SOURCE_LIBRARY](SOURCE_LIBRARY/README.md) | **MAIN_SOURCE_REFERENCE:** detailed original main documents, comparison baselines, dated implementation reviews and proposals; exact bytes, no automatic supersession or current activation. |
