@@ -9,7 +9,7 @@ import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
 import { fetchPoint } from './nws.mjs';
-import { buildInput, bookingDeparture } from './inputs.mjs';
+import { buildInput, bookingDeparture, sameFlightHistory } from './inputs.mjs';
 import { loadModel, score, dueHorizon, missedHorizons, freeze } from './scoring.mjs';
 import { buildAlert, deliveries, emailText, LEVELS } from './alerts.mjs';
 import { gradeRows, frozenOutcomeCoverage } from './grading.mjs';
@@ -350,10 +350,15 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function cachedHistory(leg, f, date, known) {
     const p = `history/${leg.flight}-${date}.json`;
     const old = await readJson(store, p);
-    if (old) return old.legs;
+    // Do not trust an earlier cache or an operating/marketing-number search
+    // to contain only this flight. Keep existing persisted cache bytes intact;
+    // qualify rows in memory before feature calculation and aircraft lookups.
+    if (old) return (Array.isArray(old.legs) ? old.legs : [])
+      .filter(l => sameFlightHistory(leg,l));
     const r = await adb.flightHistory(`${f.carrier}${f.flightNumber}`, addDays(date, -29), addDays(date, -1));
-    const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: now(), known })).filter(Boolean)
-      .filter(l => l.origin === leg.origin);
+    const legs = (Array.isArray(r) ? r : r ? [r] : [])
+      .map(x => legFromAdb(x, { seenAt: now(), known }))
+      .filter(l => sameFlightHistory(leg,l));
     await writeJson(store, p, { pulledAt: now(), legs });
     return legs;
   }

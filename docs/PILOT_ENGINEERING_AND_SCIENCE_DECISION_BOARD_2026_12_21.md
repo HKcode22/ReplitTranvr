@@ -1,5 +1,13 @@
 # Travnr pilot — actual verified engineering and scientific decision board
 
+## Original single-flight history identity and known departure denominator — December 22 Pacific
+
+Starting exact verified pilot SHA `bef097aeafdd763a5b6cd1556921aaa800c40aee`: [offline #51254150157](https://github.com/HKcode22/ReplitTranvr/actions/runs/51254150157) **526/0** and [team synthetic #51254150149](https://github.com/HKcode22/ReplitTranvr/actions/runs/51254150149) **77/0**. No new pilot-targeted open PR returned.
+
+Investigated a **model feature** defect, not merely an admission guard: `flightHistory` counted **all** source history rows from a flight-number lookup as this flight's recent disruption denominator, even if the operating flight number, carrier, origin or destination was unrelated. It also counted an arrival-only row as a negative departure event, and counted an `actDep` timestamp from the future or later than provider receipt as an observed departure. That can distort the `recent_rate` and `recent_log_n` inputs actually read by the saved ensemble. Added strict operating-flight/route, prior-date, source-seen and event-clock eligibility, and filter source results / legacy cached rows before potentially expensive tail/aircraft lookups. Two adversarial synthetic tests. Original cached bytes and team saved models retained. [Detailed implementation](../docs/PILOT_FLIGHT_HISTORY_ASOF_INPUT_FIX_2026_12_22.md). New exact-head CI pending when authored.
+
+This is **feature correctness**, not a newly fitted model or measured ranking/calibration improvement. 21-month six-fit historical recency research remains mixed/negative, no new model promotion, partner trial or T−2 source qualification. `customerReady=false`. [Immutable checkpoint](2026-12-23/2026-12-23T05-33-09-344Z-bef097aeafdd.md).
+
 ## Unknown country and legacy cached domestic assumptions fail closed — December 22 Pacific
 
 **Starting exact-head proof:** `922039946b7bcbe5758fcd74abb47813b2c01a59` had [offline #51253896198](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253896198) **523 passed, 0 failed** and [combined-team synthetic #51253896206](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253896206) **SUCCESS**. The minute-scale timetable merge repair is now exact-head validated.

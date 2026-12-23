@@ -223,6 +223,21 @@ export function eveningBefore(target, T, yLegs) {
   };
 }
 
+/** Exact route and operating identity for a historical single-flight-number
+ * feature. A source flight-number search is not evidence that returned rows
+ * all identify the same operating scheduled flight. */
+export function sameFlightHistory(target,l) {
+  return Boolean(target && l && !l.identityConflict &&
+    typeof target.flight === 'string' && target.flight &&
+    typeof target.carrier === 'string' && target.carrier &&
+    typeof target.origin === 'string' && target.origin &&
+    typeof target.dest === 'string' && target.dest &&
+    l.flight === target.flight && l.carrier === target.carrier &&
+    l.origin === target.origin && l.dest === target.dest &&
+    Number.isFinite(l.schedDep) && Number.isFinite(target.schedDep) &&
+    l.schedDep < target.schedDep);
+}
+
 /** Flight number's recent record (train_model.py add_recent_record) and usual plane (z_ftyp_*), from its history. */
 export function flightHistory(target, history, aircraftByReg, T) {
   if (!Number.isFinite(T)) throw Error('Original history requires an explicit as-of cutoff');
@@ -230,12 +245,25 @@ export function flightHistory(target, history, aircraftByReg, T) {
   const recent = { n: 0, disrupted: 0 };
   const seats = [], ages = [];
   for (const l of history ?? []) {
-    if(!legSeenBy(l,T) || l.identityConflict) continue;
+    // The provider history endpoint is a *search*, not proof that every
+    // returned item is the same operating flight and route. In particular,
+    // marketing/operating codeshares and reused flight numbers may appear in
+    // responses. Never use unrelated legs for this flight's disruption rate.
+    if (!sameFlightHistory(target, l) || !legSeenBy(l,T)) continue;
     const d = localDate(l.schedDep, l.originTz ?? target.originTz);
     if (d >= date) continue;
     if (d >= addDays(date, -14)) {
-      const o = outcomeOf(l);
-      if (l.status !== 'CanceledUncertain' && (o || l.cancelled || l.actDep !== null)) { recent.n++; recent.disrupted += l.cancelled || (l.actDep !== null && l.actDep - l.schedDep >= 15 * MIN) ? 1 : 0; }
+      // A provider revised/arrival timestamp alone is not observed gate-out.
+      // Future departure event clocks, even in a received response, cannot
+      // establish a historical negative or a known delay at the cutoff.
+      const departedByCutoff = Number.isFinite(l.actDep) &&
+        l.actDep <= l.seenAt && l.actDep <= T;
+      const cancelledByCutoff = l.cancelled === true && l.status !== 'CanceledUncertain';
+      if (departedByCutoff || cancelledByCutoff) {
+        recent.n++;
+        if (cancelledByCutoff || l.actDep - l.schedDep >= 15 * MIN)
+          recent.disrupted++;
+      }
     }
     if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && aircraftByReg?.[l.reg]) {
       const f = planeFacts(aircraftByReg[l.reg], d);
@@ -244,7 +272,9 @@ export function flightHistory(target, history, aircraftByReg, T) {
     }
   }
   const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
-  return { recent, known: (history ?? []).some(l=>!l.identityConflict && legSeenBy(l,T)), z_ftyp_seats: mean(seats), z_ftyp_age: mean(ages) };
+  return { recent, known: (history ?? []).some(l => sameFlightHistory(target,l) &&
+    legSeenBy(l,T) && localDate(l.schedDep,l.originTz ?? target.originTz) < date),
+    z_ftyp_seats: mean(seats), z_ftyp_age: mean(ages) };
 }
 
 /**

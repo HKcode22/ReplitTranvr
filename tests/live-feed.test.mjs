@@ -7,7 +7,7 @@ import { legFromAdb, legsFromBoard, outcomeOf, depStateAt, mergeLegs, isDomestic
 import { scoreGroup, metarAt, tafAt, parseVisibility } from '../server/live/weather.mjs';
 import { parseAdvisory, faaFeatures, parseAdvisoryList } from '../server/live/faa.mjs';
 import { nwsFeatures } from '../server/live/nws.mjs';
-import { inboundState, daysToHoliday, holidays } from '../server/live/inputs.mjs';
+import { inboundState, daysToHoliday, holidays, flightHistory, sameFlightHistory } from '../server/live/inputs.mjs';
 import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score, inputCoverageByHead } from '../server/live/scoring.mjs';
 import { levelOf, buildAlert, deliveries, emailText } from '../server/live/alerts.mjs';
 import { gradeRows } from '../server/live/grading.mjs';
@@ -195,6 +195,51 @@ test('inbound plane: late, landed and cancelled buckets as in the training code'
   assert.equal(inboundState(target, [{ ...prev, cancelled: true }, target], T).inboundBucket, 'prev_cancelled');
   assert.equal(inboundState(target, [{ ...prev, dest: 'ORD' }, target], T).inboundBucket, 'none_known');
   assert.equal(inboundState(target, null, T).known, false);
+});
+
+test('flight-number history uses only same operating route and prior dates', () => {
+  const T = Date.parse('2026-12-22T16:00:00Z');
+  const target = { flight:'WN1234',carrier:'WN',origin:'STL',dest:'DEN',
+    originTz:'America/Chicago',schedDep:T+2*H };
+  const earlier = target.schedDep-2*24*H;
+  const base = { flight:target.flight,carrier:target.carrier,
+    origin:target.origin,dest:target.dest,schedDep:earlier,
+    originTz:target.originTz,seenAt:T-H,actDep:earlier+20*M,
+    status:'Arrived',cancelled:false,reg:'N12345' };
+  const invalid = [
+    {...base,flight:'WN9999'},
+    {...base,carrier:'AA'},
+    {...base,origin:'MDW'},
+    {...base,dest:'ATL'},
+    {...base,schedDep:target.schedDep},
+    {...base,identityConflict:true},
+    {...base,seenAt:T+H},
+  ];
+  for(const row of invalid) assert.equal(sameFlightHistory(target,row) && row.seenAt<=T,false);
+  const result=flightHistory(target,[base,...invalid],{'N12345':{numSeats:180,ageYears:5}},T);
+  assert.equal(result.known,true);
+  assert.deepEqual(result.recent,{n:1,disrupted:1});
+  assert.equal(result.z_ftyp_seats,180);
+  assert.equal(flightHistory(target,invalid,{},T).known,false);
+});
+
+test('flight-history outcome denominator excludes arrival-only and future departure proxies', () => {
+  const T=Date.parse('2026-12-22T16:00:00Z'), dep=T-2*24*H;
+  const target={flight:'WN1234',carrier:'WN',origin:'STL',dest:'DEN',
+    originTz:'America/Chicago',schedDep:T+2*H};
+  const base={...target,schedDep:dep,seenAt:T-H,status:'Arrived',
+    cancelled:false,actDep:dep,actArr:dep+4*H};
+  const history=[
+    base,
+    {...base,schedDep:dep-24*H,actDep:null}, // arrival known, gate-out unknown
+    {...base,schedDep:dep-2*24*H,actDep:T+M}, // event after cutoff
+    {...base,schedDep:dep-3*24*H,actDep:T-H/2,seenAt:T-H}, // event after receipt
+    {...base,schedDep:dep-4*24*H,actDep:null,actArr:null,
+      cancelled:true,status:'Canceled'},
+  ];
+  const r=flightHistory(target,history,{},T);
+  assert.deepEqual(r.recent,{n:2,disrupted:1}); // one known on-time, one cancellation
+  assert.equal(r.known,true);
 });
 
 test('holidays follow the federal calendar with observed days, plus Dec 24 and Dec 31', () => {
