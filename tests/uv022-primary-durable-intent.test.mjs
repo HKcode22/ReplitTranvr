@@ -97,3 +97,48 @@ test("S115 exact ledger preflight must inspect filesystem, never call itself rec
  assert.match(fn,/realpathSync\(directory\)/);
  assert.doesNotMatch(fn,/verifyDurableIntentDirectory\(directory\)/);
 });
+
+test("G08 startup checks remote exact pin before heartbeat or slot claim; drift refuses",async()=>{
+ const directory=setup(),calls=[],lines=[];
+ try{
+  await assert.rejects(()=>runCycleOnePrimary({env:{
+   UV022_AUTO_INTENTS_ARMED:"1",UV022_AUTO_APPROVED_BRANCH_SHA:a,
+   UV022_AUTO_ACTIONS_TOKEN:"test_only_".repeat(5),
+   UV022_AUTO_INTENT_LEDGER_DIR:directory
+  },fetcher:async(url,init)=>{calls.push(init.method);return {ok:true,json:async()=>({object:{sha:b}})}},
+  emit:line=>lines.push(line)}),/BRANCH_SHA_DRIFT/);
+  assert.deepEqual(calls,["GET"]);assert.deepEqual(lines,[]);
+  assert.deepEqual(readdirSync(directory),[]);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+test("G08 idle primary emits exact-pin startup and heartbeat without dispatch or paid claim",async()=>{
+ const directory=setup(),calls=[],lines=[];let t=Date.UTC(2026,0,1),sleeps=0;
+ try{
+  await runCycleOnePrimary({env:{
+   UV022_AUTO_INTENTS_ARMED:"1",UV022_AUTO_APPROVED_BRANCH_SHA:a,
+   UV022_AUTO_ACTIONS_TOKEN:"test_only_".repeat(5),
+   UV022_AUTO_INTENT_LEDGER_DIR:directory
+  },fetcher:async(url,init)=>{calls.push(init.method);return {ok:true,json:async()=>({object:{sha:a}})}},
+  now:()=>t,sleep:async()=>{t=++sleeps===1?t+300000:Date.UTC(2028,0,1)},
+  emit:line=>lines.push(JSON.parse(line))});
+  assert.deepEqual(calls,["GET","GET"]);
+  assert.deepEqual(lines.map(x=>x.status),["PRIMARY_CYCLE1_STARTUP_PIN_VERIFIED_NOT_PAID","PRIMARY_CYCLE1_HEARTBEAT_PIN_VERIFIED_NOT_PAID","PRIMARY_CYCLE1_ENDED_OR_DISARMED_CYCLE2_NOT_CONFIGURED"]);
+  assert.equal(lines[0].code,a);assert.equal(lines[1].code,a);
+  assert.ok(lines[0].nextScheduledWakeUtc);
+  assert.ok(lines.every(x=>x.paidGo===false&&x.providerCalls===0&&x.databaseWrites===0));
+  assert.deepEqual(readdirSync(directory),[]);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});
+test("G08 heartbeat refuses a changed branch pin without dispatch or replay",async()=>{
+ const directory=setup(),calls=[],lines=[];let t=Date.UTC(2026,0,1);
+ try{
+  await assert.rejects(()=>runCycleOnePrimary({env:{
+   UV022_AUTO_INTENTS_ARMED:"1",UV022_AUTO_APPROVED_BRANCH_SHA:a,
+   UV022_AUTO_ACTIONS_TOKEN:"test_only_".repeat(5),
+   UV022_AUTO_INTENT_LEDGER_DIR:directory
+  },fetcher:async(url,init)=>{calls.push(init.method);const sha=calls.length===1?a:b;return {ok:true,json:async()=>({object:{sha}})}},
+  now:()=>t,sleep:async()=>{t+=300000},emit:line=>lines.push(JSON.parse(line))}),/BRANCH_SHA_DRIFT/);
+  assert.deepEqual(calls,["GET","GET"]);assert.equal(lines.length,1);
+  assert.deepEqual(readdirSync(directory),[]);
+ }finally{rmSync(directory,{recursive:true,force:true})}
+});

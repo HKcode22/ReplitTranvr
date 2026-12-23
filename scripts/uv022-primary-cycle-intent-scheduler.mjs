@@ -117,7 +117,7 @@ export function claimDurableWakeSlot({directory,code,slot,nowMs=Date.now()}) {
  }finally{if(fd!==null)closeSync(fd)}
 }
 
-export async function sendApprovedIntentOnce({code,token,fetcher=fetch}){
+export async function verifyApprovedIntentHead({code,token,fetcher=fetch}){
  if(!SHA.test(code??"")||typeof token!=="string"||token.length<30||
     typeof fetcher!=="function")fail("AUTH_CONFIGURATION");
  let head;
@@ -127,6 +127,11 @@ export async function sendApprovedIntentOnce({code,token,fetcher=fetch}){
   head=r.ok?(await r.json())?.object?.sha:null;
  }catch{fail("BRANCH_HEAD_UNAVAILABLE")}
  if(head!==code)fail("BRANCH_SHA_DRIFT");
+ return head;
+}
+
+export async function sendApprovedIntentOnce({code,token,fetcher=fetch}){
+ await verifyApprovedIntentHead({code,token,fetcher});
  let response;
  try{
   response=await fetcher(REFROOT+"/actions/workflows/"+WORKFLOW+"/dispatches",{
@@ -142,7 +147,7 @@ export async function sendApprovedIntentOnce({code,token,fetcher=fetch}){
   runId:Number.isSafeInteger(id)&&id>0?id:null,
   branch:BRANCH,code,paidGo:false,providerCalls:0,databaseWrites:0});
 }
-export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms))}={}){
+export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>Date.now(),sleep=ms=>new Promise(r=>setTimeout(r,ms)),emit=line=>console.log(line)}={}){
  if(env.UV022_AUTO_INTENTS_ARMED!=="1"||env.UV022_AUTO_APPROVED_BRANCH_SHA===undefined)
   fail("STOP_DEFAULT");
  const code=env.UV022_AUTO_APPROVED_BRANCH_SHA,token=env.UV022_AUTO_ACTIONS_TOKEN;
@@ -153,6 +158,17 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
  const audit=auditCycleOneFromRepo();
  const root=new URL("../config/phase6b/cycle-01/",import.meta.url);
  const slots=deriveCycleOneWakeSlots(audit,name=>readFileSync(new URL(name,root),"utf8"));
+ // Verify the real remote ref even when there is no imminent physical slot.
+ // A stale process cannot advertise liveness or claim any slot at startup.
+ await verifyApprovedIntentHead({code,token,fetcher});
+ const started=now();
+ if(!Number.isSafeInteger(started))fail("CLOCK");
+ const report=(status,t)=>emit(JSON.stringify({status,branch:BRANCH,code,
+  observedUtc:new Date(t).toISOString(),
+  nextScheduledWakeUtc:slots.find(s=>s.atMs>t)?.utc??null,
+  paidGo:false,providerCalls:0,databaseWrites:0}));
+ report("PRIMARY_CYCLE1_STARTUP_PIN_VERIFIED_NOT_PAID",started);
+ let nextHeartbeat=started+300000;
  const done=new Set();
  let stop=false;
  const handle=()=>{stop=true};
@@ -161,6 +177,14 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
   while(!stop){
    const t=now();
    if(!Number.isSafeInteger(t))fail("CLOCK");
+   // The existing primary process must expose bounded, truthful heartbeat
+   // evidence during long idle gaps; stop on remote pin drift, never replay.
+   if(t>slots.at(-1).atMs+240000)break;
+   if(t>=nextHeartbeat){
+    await verifyApprovedIntentHead({code,token,fetcher});
+    report("PRIMARY_CYCLE1_HEARTBEAT_PIN_VERIFIED_NOT_PAID",t);
+    nextHeartbeat=t+300000;
+   }
    const task=decideWake(slots,t,done);
    if(task){
     // The attempt is recorded before network I/O. An ambiguous GH result
@@ -169,10 +193,10 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
     const first=claimDurableWakeSlot({directory:ledgerDir,code,slot:task,nowMs:t});
     if(first){
      const response=await sendApprovedIntentOnce({code,token,fetcher});
-     console.log(JSON.stringify({slotUtc:task.utc,slotKind:task.type,
+     emit(JSON.stringify({slotUtc:task.utc,slotKind:task.type,
       durableIntentClaimed:true,...response}));
     }else{
-     console.log(JSON.stringify({status:"PRIMARY_INTENT_ALREADY_CLAIMED_NO_REPLAY",
+     emit(JSON.stringify({status:"PRIMARY_INTENT_ALREADY_CLAIMED_NO_REPLAY",
       slotUtc:task.utc,slotKind:task.type,paidGo:false,providerCalls:0,databaseWrites:0}));
     }
    }
@@ -180,7 +204,7 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
    if(!remaining&&t>slots.at(-1).atMs+240000)break;
    await sleep(Math.min(30000,Math.max(1000,(remaining?.atMs??t+30000)-t)));
   }
-  console.log(JSON.stringify({status:"PRIMARY_CYCLE1_ENDED_OR_DISARMED_CYCLE2_NOT_CONFIGURED",
+  emit(JSON.stringify({status:"PRIMARY_CYCLE1_ENDED_OR_DISARMED_CYCLE2_NOT_CONFIGURED",
    cronServiceMutations:0,providerCalls:0,databaseWrites:0,paidGo:false}));
  }finally{
   process.removeListener("SIGINT",handle);process.removeListener("SIGTERM",handle);
