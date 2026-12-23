@@ -182,7 +182,10 @@ test('mergeLegs does not pool conflicting operating-flight identifiers under a r
 });
 
 test('simultaneously received provider boards cannot choose contradictory actuals or states arbitrarily', () => {
-  const l=legFromAdb(adbFlight(),{seenAt:10});
+  // The original simulated source must have actually observed the
+  // October 2026 flight before its conflicting actual clocks can be tested.
+  const l=legFromAdb(adbFlight(),{
+    seenAt:Date.parse('2026-10-24T02:30:00Z')});
   const contradictory=[
     {...l,actDep:l.actDep+M},
     {...l,actArr:l.schedArr+4*M},
@@ -223,9 +226,11 @@ test('simultaneously received provider boards cannot choose contradictory actual
 });
 
 test('quarantined old board identity cannot be revived by a later clean input in either order', () => {
-  const l=legFromAdb(adbFlight(),{seenAt:10});
-  const bad={...l,identityConflict:true,actDep:null,actArr:null,reg:null,seenAt:20};
-  const newGood={...l,seenAt:30};
+  const received=Date.parse('2026-10-24T01:30:00Z');
+  const l=legFromAdb(adbFlight(),{seenAt:received});
+  const bad={...l,identityConflict:true,actDep:null,actArr:null,
+    reg:null,seenAt:received+M};
+  const newGood={...l,seenAt:received+2*M};
   for(const rows of [[bad,newGood],[newGood,bad]]) {
     const merged=mergeLegs(rows)[0];
     assert.equal(merged.identityConflict,true);
@@ -236,7 +241,7 @@ test('quarantined old board identity cannot be revived by a later clean input in
   }
   // A genuine later receipt may update an earlier value if both source
   // versions were otherwise consistent; do not freeze ordinary telemetry.
-  const later={...l,seenAt:40,actDep:l.actDep+2*M};
+  const later={...l,seenAt:received+3*M,actDep:l.actDep+2*M};
   const updated=mergeLegs([l,later])[0];
   assert.notEqual(updated.identityConflict,true);
   assert.equal(updated.actDep,later.actDep);
