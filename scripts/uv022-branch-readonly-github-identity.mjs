@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S082: Authorize only a READ-ONLY already-reviewed role-plan/catalog
 // observer in an Actions detached checkout. NEVER use this as actor GO,
 // signed approval, a paid credential boundary, or generic branch routing.
@@ -18,7 +19,7 @@ export const readOnlyGitHubIdentityKeys=Object.freeze([
 export function attestExistingActorsDetachedReadOnly({localBranch,localSha,env}={}){
  if(localBranch!==""||!SHA(localSha)||!env||typeof env!=="object")return false;
  return env.GITHUB_ACTIONS==="true"&&env.GITHUB_REPOSITORY===REPO&&
- env.GITHUB_REF==="refs/heads/"+BR&&env.GITHUB_WORKFLOW_REF===WORKFLOW&&
+ env.GITHUB_REF==="refs/heads/"+BR&&protectedUv022WorkflowRefApproved(env,WORKFLOW)&&
  env.GITHUB_EVENT_NAME==="workflow_dispatch"&&env.GITHUB_JOB===JOB&&
  run(env.GITHUB_RUN_ID)&&env.GITHUB_RUN_ATTEMPT==="1"&&
  env.GITHUB_SHA===localSha&&
