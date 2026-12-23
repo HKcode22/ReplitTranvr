@@ -1,5 +1,11 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Reconciled existing as-of feature test with exact operating-flight identity — December 22 Pacific
+
+The preceding feature-fix commit `8b6b696edbdb60dded5a439b446907a9ea09489b` triggered [offline run #51257270269](https://github.com/HKcode22/ReplitTranvr/actions/runs/51257270269): **527 passed, 1 failed**. Its two new synthetic regression tests passed, but an existing as-of visibility test expected a previous **different operating flight** (`WN987`) to establish `WN1234`'s last-14-day same-flight history just because the row was received on time. That expectation predated the scientific identity correction. Preserve the stricter production predicate; repair the legacy test to assert wrong-flight exclusion and that a genuinely matching operating-route history does establish known support. The previous team workflow [#51257270353](https://github.com/HKcode22/ReplitTranvr/actions/runs/51257270353) is failure. No flight source data, weights or original checkpoint bytes changed. [New timestamped checkpoint](2026-12-23/2026-12-23T05-34-08-340Z-8b6b696edbdb.md).
+
+No model fit or real performance improvement measured. Exact-current-head CI pending when this update was committed; `customerReady=false`.
+
 ## Original single-flight history identity and known departure denominator — December 22 Pacific
 
 Starting exact verified pilot SHA `bef097aeafdd763a5b6cd1556921aaa800c40aee`: [offline #51254150157](https://github.com/HKcode22/ReplitTranvr/actions/runs/51254150157) **526/0** and [team synthetic #51254150149](https://github.com/HKcode22/ReplitTranvr/actions/runs/51254150149) **77/0**. No new pilot-targeted open PR returned.

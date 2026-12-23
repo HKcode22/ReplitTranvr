@@ -48,8 +48,14 @@ test('yesterday aircraft facts and last-14-day flight history require actual rec
   assert.equal(eveningBefore(targetSameDay,T,[{...last,seenAt:T-M}]).z_prev_legs,1);
   const h=flightHistory(target,[{...last,seenAt:T+M}],{},T);
   assert.equal(h.recent.n,0);assert.equal(h.known,false);
-  const pre=flightHistory(target,[{...last,seenAt:T-M}],{},T);
-  assert.equal(pre.known,true);
+  // Visibility alone does not qualify a provider search item as the same
+  // operating flight. WN987 is the preceding aircraft leg, not WN1234.
+  const unrelated=flightHistory(target,[{...last,seenAt:T-M}],{},T);
+  assert.equal(unrelated.known,false);
+  const sameOperatingFlight={...last,flight:target.flight,carrier:target.carrier,
+    origin:target.origin,dest:target.dest,seenAt:T-M};
+  const qualified=flightHistory(target,[sameOperatingFlight],{},T);
+  assert.equal(qualified.known,true);
   assert.throws(()=>flightHistory(target,[last],{}),/explicit as-of cutoff/);
 });
 test('future-observed airport board cannot become a pre-cutoff scheduled traffic bank',()=>{

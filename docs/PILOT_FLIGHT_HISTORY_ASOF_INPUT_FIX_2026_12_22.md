@@ -21,3 +21,7 @@ The recent denominator also admitted `outcomeOf(l)` where an arrival label exist
 The feature now has more defensible denominators; it does **not** establish that provider revised departure is genuine BTS physical gate-out. That existing target mapping remains unverified. We must measure whether the corrected feature materially improves or hurts prospective outcomes once actual original receipts and an untouched comparison window exist, rather than retroactively claiming uplift. No model re-trained, weights changed, outcome label imputed, traveler data handled, or TravelPlex approval granted. This work does not change `main`, UV022, existing Replit PostgreSQL or paid budget controls.
 
 [Input source](../server/live/inputs.mjs) · [feed input filtering](../server/live/feed.mjs) · [tests](../tests/live-feed.test.mjs)
+
+## CI correction of an outdated expectation
+
+[Offline #51257270269](https://github.com/HKcode22/ReplitTranvr/actions/runs/51257270269) initially failed 1 of 528 because an older visibility regression treated a different inbound operating flight as same-flight-number feature support. The correct distinction is source receipt visible versus same-flight original identity. The subsequent test-only change now asserts both branches without changing the production guard. New exact-head CI is pending at authoring.
