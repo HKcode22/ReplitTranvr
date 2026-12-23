@@ -1,1 +1,1 @@
-S113 FINAL exact-head four jobs; parent=17248b4bdecac30baf7b90695e00a8f82322821f; real Cron G03 CLOSED on #51232842545 job158250199271; G04 still no target; S111 4/4 green #51279213253 prior SHA; S112 original no-provider retention helper and tests; no main paid, pilot or Cron service writes
+S114 FINAL UV022-only four-job exact-head test after durable primary intent marker, 0700 ledger, start failfast and governed G06 historical closure. Parent=408473693a84406abaa946d0fa803ef6c8070c5e. No main UV020 paid, no protected activation, no Cron mutation.
