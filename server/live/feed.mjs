@@ -164,7 +164,26 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       } catch (e) { report.errors.push(`${w.f.carrier}${w.f.flightNumber}: ${e.message}`); }
     }
     report.watched = active.length;
-    if (!active.length) { await writeJson(store, 'status/last-cycle.json', report); await gradeAll(T, report); return report; }
+    if (!active.length) {
+      // Previously the early return skipped final destination pulls forever
+      // once the last watched flight left the active lookahead window. This
+      // silently censored frozen predictions even with a valid later label.
+      // First grade cached receipts to register pending flights, then make
+      // ONLY their already-due final pulls, and grade the resulting receipts.
+      // Never start unrelated paid board/history calls without an open score.
+      await gradeAll(T, report);
+      const pending = await readJson(store, 'grading/pending.json', {});
+      const finalDue = Object.values(pending).some(v =>
+        Number.isFinite(v?.schedArr) && !v.finalPulled &&
+        T - v.schedArr >= 3 * HOUR);
+      if (finalDue) {
+        await finalPulls(T, known, report);
+        await gradeAll(T, report);
+      }
+      // Persist the FINAL grade/error counts, not a pre-grading snapshot.
+      await writeJson(store, 'status/last-cycle.json', report);
+      return report;
+    }
 
     // 2. free sources: FAA advisories, NWS points, weather
     const pageCache = await readJson(store, 'cache/faa-pages.json', {});

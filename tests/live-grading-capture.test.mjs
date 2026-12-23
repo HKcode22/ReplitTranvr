@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {frozenOutcomeCoverage} from '../server/live/grading.mjs';
 import {frozenReviewCapacity} from '../server/live/frozen-review-capacity.mjs';
-import {memoryStore,writeJson,readJson} from '../server/live/store.mjs';
+import {memoryStore,writeJson,readJson,readJsonl} from '../server/live/store.mjs';
 import {createFeed,matchedFrozenOutcome} from '../server/live/feed.mjs';
+import {fakeAdb,fakeFetch,FAKE_NOW,FAKE_WATCHLIST} from '../server/live/fake-sources.mjs';
 const H=3_600_000,DAY=24*H,T=Date.parse('2026-12-22T16:10:00.000Z');
 const row=(hash,flightKey,horizon)=>({hash,flightKey,horizon,departure:T,score:{dot:.5,material:.4,cancel:.1}});
 test('deduplicates traveler copies but keeps censored, pending and known score denominators',()=>{
@@ -214,4 +215,51 @@ test('legacy route-unknown scores retain review capacity but do not fill it with
  assert.equal(p.conflictingGroups,1);
  assert.equal(p.byHead.cancel.unrankableFlights,1);
  assert.equal(p.byHead.cancel.capacities['0.1'].unfilledSlots,1);
+});
+
+test('empty active watchlist still pulls only due frozen outcome and grades the prior score',async()=>{
+ const store=memoryStore();
+ const initial=fakeAdb();
+ const first=await createFeed({adb:initial.adb,store,
+   fetch:fakeFetch(),now:()=>FAKE_NOW,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(first.frozen,1);
+ const frozen=await readJsonl(store,'scores/2026-12-22.jsonl');
+ assert.equal(frozen.length,1);
+ const later=FAKE_NOW+8*H,source=fakeAdb({now:later});
+ const resumed=createFeed({adb:source.adb,store,
+   // This path has no active flights and must not poll free sources.
+   fetch:async()=>{throw Error('unexpected free-source request')},
+   now:()=>later,readTrips:()=>[],env:{}});
+ const result=await resumed.runCycle();
+ assert.equal(result.watched,0);
+ assert.equal(result.graded,1,JSON.stringify(result));
+ assert.deepEqual(result.errors,[]);
+ const status=await readJson(store,'status/last-cycle.json');
+ assert.equal(status.graded,1);
+ assert.equal((await readJson(store,'grading/done.json'))[frozen[0].hash],'graded');
+ assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,1);
+ assert.ok(source.calls.some(([kind,apt])=>kind==='board'&&apt==='DEN'));
+ assert.ok(!source.calls.some(([kind])=>['flight','reg','history','aircraft'].includes(kind)));
+ // This exact flight has now been settled, so there must be no repeating paid
+ // board pull from another empty-watchlist cycle.
+ const boardCalls=source.calls.filter(([kind])=>kind==='board').length;
+ const again=await resumed.runCycle();
+ assert.equal(again.graded,0);
+ assert.equal(source.calls.filter(([kind])=>kind==='board').length,boardCalls);
+});
+
+test('empty watchlist with no frozen scores does not invoke any paid or free source',async()=>{
+ const store=memoryStore(),calls=[];
+ const adb=new Proxy({}, {get(_obj,key){return async()=>{calls.push(key);throw Error('unexpected paid source')}}});
+ const feed=createFeed({adb,store,now:()=>FAKE_NOW,readTrips:()=>[],env:{},
+   fetch:async()=>{throw Error('unexpected free source')}});
+ const result=await feed.runCycle();
+ assert.equal(result.watched,0);
+ assert.equal(result.scored,0);
+ assert.equal(result.frozen,0);
+ assert.equal(result.graded,0);
+ assert.deepEqual(result.errors,[]);
+ assert.deepEqual(calls,[]);
+ assert.equal((await readJson(store,'status/last-cycle.json')).graded,0);
 });
