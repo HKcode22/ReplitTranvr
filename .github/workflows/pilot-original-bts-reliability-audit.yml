@@ -1,0 +1,56 @@
+name: Pilot — genuine original BTS Q1-Q2 calibration and probability reliability
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-original-bts-reliability-audit.yml'
+      - 'scripts/pilot_original_bts_reliability_card.py'
+      - 'scripts/test_pilot_original_bts_reliability_card.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  actual-original-source-q1-q2-calibration:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Five unit and tamper tests
+        run: PYTHONPATH=scripts python -m unittest scripts/test_pilot_original_bts_reliability_card.py -v
+      - name: Retrieve original four real LightGBM fit aggregate
+        uses: actions/download-artifact@v4
+        with:
+          name: travnr-pilot-lagged-history-4fit-original-aggregate
+          run-id: 51270270816
+          github-token: ${{ github.token }}
+          repository: HKcode22/ReplitTranvr
+          path: original-aggregate
+      - name: Audit genuine source Q1/Q2 bins, labels and unchanged original weights
+        run: |
+          python scripts/pilot_original_bts_reliability_card.py original-aggregate/report.json original-reliability
+          python - <<'PY'
+          import json
+          r=json.load(open('original-reliability/reliability.json'))
+          assert r['fullyAuditedFourSourceModels'] is True and r['customerReady'] is False
+          assert r['independentFutureTest'] is False
+          for h,models in r['heads'].items():
+              for m in models.values():
+                  assert m['q1EventRate'] > m['q2EventRate']
+                  assert m['q1Intercept']>0 and m['interceptMinusRawQ2Brier']>0
+                  assert m['interceptMinusRawQ2ECE']>0
+          c=r['heads']['cancellation']['FROZEN_Q1_2024_23']['rawQ2BinEvidence']
+          assert c['highProbabilityRows']==1322 and c['highProbabilityEvents']==149
+          print('PILOT_GENUINE_BTS_CALIBRATION_REGIME_AND_LABEL_BIN_SOURCE_VERIFIED_NO_Q2_TUNING')
+          PY
+          cat original-reliability/reliability.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pilot-original-bts-q1-q2-calibration-reliability-only
+          path: original-reliability/
+          retention-days: 30
+          if-no-files-found: error
