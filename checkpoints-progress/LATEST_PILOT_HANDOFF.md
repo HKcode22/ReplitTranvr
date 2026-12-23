@@ -1,5 +1,13 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Operational feature denominator consistency — December 22 Pacific
+
+Exact parent `58d2cce2b2cd74618d0b632008db8a853a21c9ec`: [offline #51250896364](https://github.com/HKcode22/ReplitTranvr/actions/runs/51250896364) and [combined-team synthetic #51250896329](https://github.com/HKcode22/ReplitTranvr/actions/runs/51250896329) both SUCCESS. The prior aircraft assignment consistency repair is now exact-head tested. Corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) was still acquiring approved BTS sources; new census regressions passed; no aggregate yet. Do not restart it.
+
+Found a concrete feature inconsistency in the existing shared v2 input builder: an identity-quarantined flight was excluded by outcome states but could still inflate schedule-bank counts, same-day cancellation denominators, historical padding/taxi averages and schedule-history support. The upstream predecessor-airport count also counted unknown operational states as non-disruptions. Fix these paths, retain known scheduled rows with uncertain cancellation in schedule counts, and exclude uncertain cancellation from observed recent flight outcome counts. No new feature schema, model weights or paid data; no new fit or numerical predictive improvement measured. Three new synthetic regression methods, pending exact-head CI. This corrects input semantics, not source authenticity or independent validation. No customer promotion; Stage A synthetic only, Stage B open.
+
+Example: one known disrupted upstream flight plus one unknown cancellation previously counted 1/2; corrected observed support is 1/1, not proof that the whole airport has a 100% disruption rate. Unknown sources remain unknown; no independent full-airport denominator inferred. All seven merged peer PRs remain intact, no new pilot-targeted PR returned.
+
 ## Aircraft assignment and rotation consistency — December 22 Pacific
 
 Exact parent [offline #51249341427](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341427) SUCCESS, job 158304611016 (checkpoint and tier verification also passed). The corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) is still executing at inspection; its new source-free label census tests passed, and original BTS reacquisition is ongoing. Do not restart or claim complete aggregate results.

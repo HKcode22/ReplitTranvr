@@ -77,7 +77,9 @@ export function inboundState(target, planeLegs, T) {
 function countsAt(network, target, T) {
   const oDate = localDate(target.schedDep, target.originTz), dTz = target.destTz ?? target.originTz;
   const hi = T - 15 * MIN;
-  const visible = network.filter(l=>legSeenBy(l,T));
+  // An unresolved operating-route identity cannot contribute even a scheduled
+  // bank count; uncertain cancellation alone still represents a known schedule.
+  const visible = network.filter(l=>!l.identityConflict && legSeenBy(l,T));
   const depAt = (apt, tz, date) => visible.filter(l => l.origin === apt && localDate(l.schedDep, tz) === date);
   const arrAt = (apt, tz, date) => visible.filter(l => l.dest === apt && l.schedArr !== null && localDate(l.schedArr, tz) === date);
   const tally = (legs, lo, state = depStateAt, timeOf = l => l.schedDep) => {
@@ -130,7 +132,9 @@ function knownDay(l) { // the local date at the origin on which this leg's outco
 }
 export function logFeatures(target, T, { log, covered }) {
   const z = {}, missing = [];
-  const visibleLog = (log ?? []).filter(l=>legSeenBy(l,T));
+  // Quarantined identities must not reappear in padding, taxi or timetable
+  // history just because those features do not call outcomeOf().
+  const visibleLog = (log ?? []).filter(l=>!l.identityConflict && legSeenBy(l,T));
   const L = lagDays(target, T);
   const flightDate = localDate(target.schedDep, target.originTz);
   const day1 = addDays(flightDate, -L);
@@ -231,7 +235,7 @@ export function flightHistory(target, history, aircraftByReg, T) {
     if (d >= date) continue;
     if (d >= addDays(date, -14)) {
       const o = outcomeOf(l);
-      if (o || l.cancelled || l.actDep !== null) { recent.n++; recent.disrupted += l.cancelled || (l.actDep !== null && l.actDep - l.schedDep >= 15 * MIN) ? 1 : 0; }
+      if (l.status !== 'CanceledUncertain' && (o || l.cancelled || l.actDep !== null)) { recent.n++; recent.disrupted += l.cancelled || (l.actDep !== null && l.actDep - l.schedDep >= 15 * MIN) ? 1 : 0; }
     }
     if (d <= addDays(date, -2) && d >= addDays(date, -29) && l.reg && aircraftByReg?.[l.reg]) {
       const f = planeFacts(aircraftByReg[l.reg], d);
@@ -240,7 +244,7 @@ export function flightHistory(target, history, aircraftByReg, T) {
     }
   }
   const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
-  return { recent, known: (history ?? []).some(l=>legSeenBy(l,T)), z_ftyp_seats: mean(seats), z_ftyp_age: mean(ages) };
+  return { recent, known: (history ?? []).some(l=>!l.identityConflict && legSeenBy(l,T)), z_ftyp_seats: mean(seats), z_ftyp_age: mean(ages) };
 }
 
 /**
@@ -266,7 +270,7 @@ export function buildInput(ctx) {
   if (up && ctx.covered?.(up, localDate(T, inb.prevLeg.originTz ?? tz))) {
     const upDeps = (ctx.network ?? []).filter(l => legSeenBy(l,T) && l.origin === up && localDate(l.schedDep, inb.prevLeg.originTz ?? tz) === localDate(T, inb.prevLeg.originTz ?? tz));
     const hi = T - 15 * MIN; let n = 0, bad = 0, nh = 0, bh = 0;
-    for (const l of upDeps) { if (l.schedDep > hi) continue; const s = depStateAt(l, T); n++; bad += s.bad; if (l.schedDep > hi - HOUR) { nh++; bh += s.bad; } }
+    for (const l of upDeps) { if (l.schedDep > hi) continue; const s = depStateAt(l, T); if (s.unknown) continue; n++; bad += s.bad; if (l.schedDep > hi - HOUR) { nh++; bh += s.bad; } }
     counts.x_up_today = { n, bad }; counts.x_up_hour = { n: nh, bad: bh };
   } else { counts.x_up_today = { n: 0, bad: 0 }; counts.x_up_hour = { n: 0, bad: 0 }; if (up) missing.push('inbound origin board'); }
   const wxO = ctx.weather?.[target.originIcao ?? 'K' + target.origin], wxD = ctx.weather?.[target.destIcao ?? 'K' + target.dest];

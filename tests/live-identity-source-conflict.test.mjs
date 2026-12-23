@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mergeLegs,depStateAt,arrStateAt,outcomeOf,consistentRotationRows} from '../server/live/normalize.mjs';
-import {flightHistory,inboundState} from '../server/live/inputs.mjs';
+import {flightHistory,inboundState,buildInput,logFeatures} from '../server/live/inputs.mjs';
 const T=Date.parse('2026-12-22T16:00:00Z'),M=60000;
 const l={key:'WN333|STL|2026-12-22',flight:'WN333',carrier:'WN',origin:'STL',
  dest:'DEN',originTz:'UTC',destTz:'UTC',schedDep:T-3*60*M,
@@ -76,4 +76,50 @@ test('rotation evidence requires exact watched flight and timely same-registrati
  assert.equal(consistentRotationRows(good,{...target,seenAt:T+1},T),null);
  assert.equal(consistentRotationRows([l],target,T,{requireTarget:false})[0],l);
  assert.equal(consistentRotationRows([{...l,reg:'N4CD'}],target,T,{requireTarget:false}),null);
+});
+
+test('quarantined identities cannot inflate airport bank or cancellation rate features',()=>{
+ const target={...l,key:'WN777|STL|2026-12-22',flight:'WN777',
+   schedDep:T+120*M,schedArr:T+240*M,seenAt:T};
+ const valid={...l,key:'valid',cancelled:true,status:'Canceled',actDep:null,actArr:null};
+ const conflict={...l,key:'bad',identityConflict:true,cancelled:true,status:'Canceled',
+   schedDep:target.schedDep,actDep:null,actArr:null};
+ const conflictPast={...conflict,key:'bad-past',schedDep:T-60*M};
+ const run=network=>buildInput({T,target,network,log:[],covered:()=>true}).input;
+ const baseline=run([valid]), contaminated=run([valid,conflict,conflictPast]);
+ assert.deepEqual(contaminated.counts,baseline.counts);
+ for(const k of ['x_origin_daily_deps','x_origin_bank','x_o_canc_today',
+    'x_oc_canc_today','x_dest_arr_bank','h_route_day_deps'])
+   assert.equal(contaminated.extra[k],baseline.extra[k],k);
+ assert.equal(baseline.extra.x_origin_daily_deps,Math.log1p(1));
+});
+
+test('quarantined historic rows cannot create taxi, padding or history support',()=>{
+ const target={...l,seenAt:T,schedDep:T+120*M,schedArr:T+240*M};
+ const historical=Array.from({length:5},(_,i)=>({...l,key:'past-'+i,
+   schedDep:T-(i+3)*24*60*M,schedArr:T-(i+3)*24*60*M+120*M,
+   actDep:T-(i+3)*24*60*M,actArr:T-(i+3)*24*60*M+100*M,
+   taxiOutMin:15,identityConflict:true}));
+ const z=logFeatures(target,T,{log:historical,covered:()=>true}).z;
+ assert.equal(z.z_pad,null);assert.equal(z.z_pad_ratio,null);
+ assert.equal(z.z_org_taxiout30,null);
+ assert.equal(flightHistory(target,historical,{},T).known,false);
+ const clean=historical.map(r=>({...r,identityConflict:false}));
+ const good=logFeatures(target,T,{log:clean,covered:()=>true}).z;
+ assert.equal(good.z_pad,20);assert.equal(good.z_org_taxiout30,15);
+});
+
+test('unknown upstream operational state cannot dilute a confirmed predecessor airport disruption rate',()=>{
+ const target={...l,key:'WN777|DEN|2026-12-22',flight:'WN777',origin:'DEN',dest:'STL',
+   schedDep:T+120*M,schedArr:T+240*M,seenAt:T};
+ const prev={...l,key:'prior',origin:'STL',dest:'DEN',schedArr:T-20*M};
+ const bad={...l,key:'uncertain',status:'CanceledUncertain',cancelled:false,
+   actDep:null,actArr:null,schedDep:T-40*M};
+ const known={...bad,key:'known',status:'Canceled',cancelled:true};
+ const result=buildInput({T,target,network:[bad,known],planeLegs:[prev,target],
+   log:[],covered:()=>true}).input;
+ assert.deepEqual(result.counts.x_up_today,{n:1,bad:1});
+ assert.deepEqual(result.counts.x_up_hour,{n:1,bad:1});
+ const recent=flightHistory(target,[{...bad,schedDep:T-24*60*M,actDep:T-24*60*M}],{},T);
+ assert.equal(recent.recent.n,0);
 });
