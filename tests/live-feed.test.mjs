@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { zonedToUtc, localMinutes, localDate, parseAdbTime } from '../server/live/util.mjs';
-import { legFromAdb, legsFromBoard, outcomeOf, depStateAt, mergeLegs } from '../server/live/normalize.mjs';
+import { legFromAdb, legsFromBoard, outcomeOf, depStateAt, mergeLegs, isDomestic } from '../server/live/normalize.mjs';
 import { scoreGroup, metarAt, tafAt, parseVisibility } from '../server/live/weather.mjs';
 import { parseAdvisory, faaFeatures, parseAdvisoryList } from '../server/live/faa.mjs';
 import { nwsFeatures } from '../server/live/nws.mjs';
@@ -55,6 +55,21 @@ test('legs: international flights are left out, outcomes match the model heads',
   assert.equal(outcomeOf(landed).dot, 1);
   assert.equal(outcomeOf(landed).material, null); assert.equal(outcomeOf(base), null);
   assert.equal(outcomeOf({ ...landed, actDep: base.schedDep + 75 * M }).material, null);
+});
+
+test('BTS domestic board scope requires explicit US country at both airports', () => {
+  const f = adbFlight();
+  const noCountry = { ...f, arrival: { ...f.arrival,
+    airport: { ...f.arrival.airport, countryCode: undefined } } };
+  assert.equal(isDomestic(legFromAdb(noCountry, { seenAt: 0 })), false);
+  assert.equal(legsFromBoard({ departures: [noCountry] }, { airport: 'DCA', seenAt: 0 }).length, 0);
+  assert.equal(legsFromBoard({ departures: [noCountry] },
+    { airport: 'DCA', seenAt: 0, known: { AGS: { country: 'US' } } }).length, 1);
+  const explicitForeign = { ...f, arrival: { ...f.arrival,
+    airport: { ...f.arrival.airport, countryCode: 'CA' } } };
+  assert.equal(isDomestic(legFromAdb(explicitForeign, { seenAt: 0 })), false);
+  assert.equal(legsFromBoard({ departures: [explicitForeign] },
+    { airport: 'DCA', seenAt: 0, known: { AGS: { country: 'US' } } }).length, 0);
 });
 
 test('legs: departure state as of T counts only what was known by then', () => {
@@ -265,6 +280,43 @@ test('end to end on synthetic data: scores, freezes once, alerts the advisor, th
   assert.equal(r2.graded, 1, JSON.stringify(r2));
   const summary = await readJson(store, 'grades/summary.json');
   assert.equal(summary.gradedFlights, 1); assert.match(summary.byHorizon[2].note, /first look/);
+});
+
+test('legacy cached US defaults never establish provider-verified domestic scope', async () => {
+  const store = memoryStore();
+  await store.write('cache/airports/STL.json', JSON.stringify({
+    iata: 'STL', icao: 'KSTL', tz: 'America/Chicago',
+    country: 'US', loc: { lat: 38.7487, lon: -90.37 },
+    // Legacy file has NO countryVerified flag: US was previously defaulted.
+  }));
+  const { adb, calls } = fakeAdb();
+  const feed = createFeed({ adb, store, fetch: fakeFetch(), now: () => FAKE_NOW,
+    readTrips: () => FAKE_WATCHLIST.trips, env: {} });
+  const result = await feed.runCycle();
+  assert.equal(result.unqualifiedDomesticScopeSkipped, 1);
+  assert.equal(result.watched, 0);
+  assert.equal(result.scored, 0);
+  assert.equal(result.frozen, 0);
+  assert.ok(!calls.some(([kind]) => kind === 'board' || kind === 'flight'));
+  assert.equal((await readJson(store, 'cache/airports/STL.json')).country, 'US'); // original cache preserved
+});
+
+test('direct flight fallback cannot bypass verified US domestic board filtering', async () => {
+  const store = memoryStore(), { adb } = fakeAdb();
+  const original = await adb.board('STL', 'ignored', 'ignored');
+  const leg = original.departures.find(x => x.number === 'WN 1234');
+  assert.ok(leg);
+  const source = { ...adb,
+    board: async () => ({ departures: [], arrivals: [] }),
+    flight: async () => [{ ...leg, arrival: { ...leg.arrival,
+      airport: { ...leg.arrival.airport, countryCode: 'CA' } } }] };
+  const feed = createFeed({ adb: source, store, fetch: fakeFetch(), now: () => FAKE_NOW,
+    readTrips: () => FAKE_WATCHLIST.trips, env: {} });
+  const result = await feed.runCycle();
+  assert.equal(result.watched, 1);
+  assert.equal(result.scored, 0);
+  assert.equal(result.frozen, 0);
+  assert.ok(result.errors.some(e => e.includes('not found on the board')));
 });
 
 test('model coverage: a live score reports how many of its inputs were known', () => {

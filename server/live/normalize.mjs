@@ -92,7 +92,9 @@ export function legsFromBoard(board, { airport, seenAt, known = {} } = {}) {
   return out;
 }
 
-export const isDomestic = l => (l.originCountry ?? 'US') === 'US' && (l.destCountry ?? 'US') === 'US';
+// BTS is US-domestic only. Missing provider country metadata is UNKNOWN,
+// never evidence that an airport is in the United States.
+export const isDomestic = l => l?.originCountry === 'US' && l?.destCountry === 'US';
 
 /** Merges legs by key; the most recently seen copy wins, but an observed outcome is never dropped. */
 export function mergeLegs(...lists) {

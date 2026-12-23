@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows, isDomestic } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
@@ -86,10 +86,20 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     if (!a) {
       const r = await adb.airport(iata);
       if (!r) throw Error(`Unknown airport ${iata}`);
-      a = { iata, icao: r.icao ?? null, tz: r.timeZone, country: r.countryCode ?? 'US', loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
+      // Only the provider's actual countryCode can prove domestic scope.
+      // Earlier cache rows wrote an inferred US default without provenance:
+      // never silently grandfather that guessed country into real scoring.
+      const country = typeof r.countryCode === 'string' ? r.countryCode.trim().toUpperCase() : null;
+      const verified = /^[A-Z]{2}$/.test(country ?? '');
+      a = { iata, icao: r.icao ?? null, tz: r.timeZone,
+        country: verified ? country : null, countryVerified: verified,
+        loc: r.location ? { lat: r.location.lat, lon: r.location.lon } : null };
       await writeJson(store, p, a);
     }
-    return a;
+    // Return UNKNOWN for legacy cache entries lacking the new explicit
+    // provider-country proof. Keep their original bytes rather than
+    // erasing, replacing or silently re-fetching paid source data.
+    return { ...a, country: a.countryVerified === true ? a.country : null };
   }
 
   const boardPath = (date, iata, half) => `boards/${date}/${iata}-${half}.json`;
@@ -140,6 +150,13 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       try {
         const o = await airport(w.f.origin); known[o.iata] = o;
         const d = await airport(w.f.dest); known[d.iata] = d;
+        if (o.country !== 'US' || d.country !== 'US') {
+          // Fail before requesting flight boards, history, aircraft or model
+          // scoring. UNKNOWN country is not a negative or a domestic flight.
+          report.unqualifiedDomesticScopeSkipped =
+            (report.unqualifiedDomesticScopeSkipped ?? 0) + 1;
+          continue;
+        }
         const dep = bookingDeparture(w.f, o.tz);
         const hoursLeft = (dep - T) / HOUR;
         if (hoursLeft > LOOKAHEAD_H || hoursLeft < -KEEP_AFTER_H) continue;
@@ -199,7 +216,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
           const list = Array.isArray(r) ? r : r ? [r] : [];
           const receivedAt = now();
           if (receivedAt < T) throw Error('Direct flight source clock reversed');
-          leg = list.map(x => legFromAdb(x, { seenAt: receivedAt, known })).find(l => l && l.origin === a.f.origin && l.dest === a.f.dest);
+          leg = list.map(x => legFromAdb(x, { seenAt: receivedAt, known })).find(l => l && isDomestic(l) && l.origin === a.f.origin && l.dest === a.f.dest);
         }
         if (!leg) { report.errors.push(`${a.f.carrier}${a.f.flightNumber} ${a.f.date}: not found on the board or by flight number`); continue; }
         if (leg.identityConflict) {

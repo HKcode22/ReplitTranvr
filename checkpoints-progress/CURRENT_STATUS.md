@@ -1,5 +1,13 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Unknown country and legacy cached domestic assumptions fail closed — December 22 Pacific
+
+**Starting exact-head proof:** `922039946b7bcbe5758fcd74abb47813b2c01a59` had [offline #51253896198](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253896198) **523 passed, 0 failed** and [combined-team synthetic #51253896206](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253896206) **SUCCESS**. The minute-scale timetable merge repair is now exact-head validated.
+
+Reviewed the BTS-source scope in the live feed and found a second scientifically material problem: missing origin/destination `countryCode` was converted to `US` both in board domestic screening and airport cache writes, and direct-flight fallback bypassed the board's country filter. Fixed strict US-on-both-sides evidence, non-destructive provenance marker on newly fetched airport caches, fail-closed handling of old cache entries that were permitted to default to US, and explicit early watchlist skipping before other provider lookups. Three source-free synthetic tests added. No paid call or archive deletion; **this new commit's CI pending at authoring**.
+
+[Engineering/source-qualification explanation](../docs/PILOT_US_DOMESTIC_SOURCE_COUNTRY_QUALIFICATION_2026_12_22.md) · [immutable new checkpoint](2026-12-23/2026-12-23T05-13-24-528Z-922039946b7b.md). No model was trained or improved, no proof of original provider/airline authenticity or 2-hour live source readiness. `customerReady=false`.
+
 ## Exact timetable-version source merge repaired — December 22 Pacific
 
 **Starting verified `pilot` HEAD:** `bce32714baad71eca6d609472736e4e5aa660302`, with [offline #51253409736](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253409736) **520 passed, 0 failed** and [independent recency artifact audit #51253409889](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253409889) **4 passed**. No newer open pilot-targeted team PR at inspection. The last six genuine source-backed recency fits and mixed/negative research decision are preserved.
