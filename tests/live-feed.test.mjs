@@ -345,9 +345,11 @@ test('NWS and SPC: a warning counts once it starts, an outlook once its product 
 
 test('inbound plane: late, landed and cancelled buckets as in the training code', () => {
   const target = { key: 'WN1234|STL|2026-12-22', flight: 'WN1234', origin: 'STL', dest: 'DEN', schedDep: Date.parse('2026-12-22T18:00:00Z'), originTz: 'America/Chicago' };
-  const prev = { key: 'p', flight: 'WN777', origin: 'MDW', dest: 'STL', schedDep: Date.parse('2026-12-22T15:30:00Z'), schedArr: Date.parse('2026-12-22T16:45:00Z'),
-    originTz: 'America/Chicago', actDep: null, actArr: null, cancelled: false, seenAt: 0 };
   const T = Date.parse('2026-12-22T16:10:00Z');
+  // A *real* 2026 first receipt at T establishes this previous leg was
+  // still Scheduled 40 minutes after departure. Epoch-zero did not.
+  const prev = { key: 'p', flight: 'WN777', origin: 'MDW', dest: 'STL', schedDep: Date.parse('2026-12-22T15:30:00Z'), schedArr: Date.parse('2026-12-22T16:45:00Z'),
+    originTz: 'America/Chicago', actDep: null, actArr: null, cancelled: false, status: 'Scheduled', seenAt: T };
   const late = inboundState(target, [prev, target], T);
   assert.equal(late.inboundBucket, 'late_30_60'); assert.equal(late.inboundDelayMin, 40); assert.equal(late.slackBucket, '30_60'); assert.equal(late.legsToday, 2);
   const left = inboundState(target, [{ ...prev, actDep: prev.schedDep + 20 * M, seenAt: T }, target], T);

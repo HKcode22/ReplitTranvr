@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Fixed source-time positive-case fixture after genuine inbound CI failure — December 22 Pacific
+
+Original [offline #51272277285](https://github.com/HKcode22/ReplitTranvr/actions/runs/51272277285) **566 pass / 1 fail**, and [combined Mahid+Almurtada #51272277370](https://github.com/HKcode22/ReplitTranvr/actions/runs/51272277370) failed in the same original legacy live-feed test. That test expected a previous aircraft leg to be visibly 40 minutes late while claiming its only first source receipt occurred at epoch zero (1970). The feature correctly marked the old row unknown. Updated the positive fixture to include an actual Scheduled source receipt at 2026 scoring T; the test now exercises **genuinely witnessed 40-minute lateness** while retaining all negative stale-clock and genuine actual/cancellation regressions. Original code and source experiment unchanged; new exact-head CI required.
+
 ## Corrected actual V3 inbound previous-leg delay fabricated by stale aircraft sources — December 22 Pacific
 
 Reviewed combined-team peer V3 inbound model feature `inboundState` during original BTS [four-fit workflow #51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816). Fixed an unobserved previous-aircraft delay: an old registration-board row first seen before departure had been treated as 80m-late only because scoring time advanced. Now only a witnessed still-open status received after original scheduled departure contributes minimum known delay, with explicit source-uncertain state when stale; actual previous-leg departure and confirmed cancellation still work. Added five adversarial tests and corrected an older test expecting future-source lateness. No original model weights changed. No measured AUC or customer readiness claim; [technical details](../docs/PILOT_INBOUND_STALE_PREDECESSOR_DELAY_REPAIR_2026_12_22.md). Exact-head CI pending.
