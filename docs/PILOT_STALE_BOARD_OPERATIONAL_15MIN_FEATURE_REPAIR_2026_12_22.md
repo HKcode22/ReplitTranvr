@@ -11,3 +11,7 @@ It also rejects an `actDep` / `actArr` in the response that occurred *after* the
 `tests/live-stale-source-state.test.mjs` adds real adversarial source-time regressions and `tests/live-asof-feature-visibility.test.mjs` replaces a previous false-positive assumption. Expected effect on saved peer V3 model input: some previously nonzero operational disruption indicators become unknown rather than invented. **No new AUC/recall gain or production readiness is asserted**; a genuine T−2 independently received dataset is still required to quantify predictive value.
 
 This change does not touch the separate active 21-month BTS source download/four fit pipeline, `main`, UV022, original teammate weights, or paid customer data.
+
+## Exact-head test repair evidence
+
+[First original source-fix CI #51271776799](https://github.com/HKcode22/ReplitTranvr/actions/runs/51271776799) failed one outdated assertion from 1970 `seenAt:0`, falsely treating a 2026 delay as already observed. Corrected `tests/live-feed.test.mjs` to verify unknown under stale evidence, and actual lateness only when a post-schedule 15-minute source observation existed. The five new adversarial tests and other original tests were not suppressed. The failed run remains visible; next exact-head CI is required.

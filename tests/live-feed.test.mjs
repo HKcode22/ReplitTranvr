@@ -114,11 +114,19 @@ test('BTS domestic board scope requires explicit US country at both airports', (
 test('legs: departure state as of T counts only what was known by then', () => {
   const l = legFromAdb(adbFlight(), { seenAt: 0 });
   assert.equal(depStateAt(l, l.schedDep - M).due, false);
-  assert.equal(depStateAt({ ...l, actDep: null }, l.schedDep + 10 * M).bad, 0);
-  assert.equal(depStateAt({ ...l, actDep: null }, l.schedDep + 16 * M).bad, 1);
-  const lateReceipt=depStateAt({ ...l, cancelled: true, seenAt: l.schedDep + 60 * M }, l.schedDep + 30 * M);
-  assert.equal(lateReceipt.unknown,true); assert.equal(lateReceipt.bad,0); // the entire source row was unseen at T
-  assert.equal(depStateAt({ ...l, cancelled:false, actDep:null, seenAt:0 }, l.schedDep + 30 * M).bad,1); // known departure was late
+  const stale={ ...l, status:'Scheduled', cancelled:false, actDep:null,
+    seenAt:l.schedDep-5*M };
+  assert.equal(depStateAt(stale, l.schedDep + 10 * M).unknown, true);
+  assert.equal(depStateAt(stale, l.schedDep + 16 * M).unknown, true);
+  // A genuinely newer source observation of the still-open scheduled state
+  // is required before claiming a 15+ minute observed departure delay.
+  assert.equal(depStateAt({ ...stale, seenAt:l.schedDep+16*M },
+    l.schedDep + 17 * M).bad, 1);
+  const lateReceipt=depStateAt({ ...l, cancelled: true,
+    seenAt: l.schedDep + 60 * M }, l.schedDep + 30 * M);
+  assert.equal(lateReceipt.unknown,true); assert.equal(lateReceipt.bad,0);
+  assert.equal(depStateAt({ ...stale, seenAt:0 }, l.schedDep + 30 * M).unknown,
+    true); // first receipt before schedule cannot prove later delay
   const merged = mergeLegs([{ ...l, seenAt: 1, actArr: 5 }], [{ ...l, seenAt: 2, actArr: null }]);
   assert.equal(merged[0].actArr, 5);
 });
