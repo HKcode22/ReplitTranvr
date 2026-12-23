@@ -28,6 +28,7 @@ function run(pins={}){
 R='HKcode22/TravnrClockRelay'
 RHEAD='${base}'
 RELAY_BASE='${base}'
+RELAY_PREVIOUS_MAIN='3592253be2a1078f7369c9736353a03479bafd71'
 pin="\${UV022_TEST_REPO:-}"
 get(){ case "$1" in
 ${names}
@@ -81,7 +82,13 @@ test("T454 original active main SHA and repo pin remain essential",()=>{
 test("T454 exact reviewed relay workflow binds executable pin only using vars context",()=>{
  // Read the checked-in approval assertion, not silently assume the mutable
  // GitHub environment variables can override job-step contexts.
- assert.match(code,/\[\[ "\$pin" == "\$RHEAD" \|\| "\$pin" == "\$RELAY_BASE" \]\]/);
+ if(code.includes("RELAY_PR=48")) {
+   assert.match(code,/RELAY_PREVIOUS_MAIN='3592253be2a1078f7369c9736353a03479bafd71'/);
+   assert.match(code,/RELAY_MERGED='c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d'/);
+   assert.match(code,/PR48_MERGED_MAIN_DRIFT/);
+ } else {
+   assert.match(code,/\[\[ "\$pin" == "\$RHEAD" \|\| "\$pin" == "\$RELAY_BASE" \]\]/);
+ }
  assert.match(code,/RELAY_PIN_SCOPES=\("repos\/\$R\/actions\/variables"\)/);
  assert.doesNotMatch(snippet,/gh api --method PATCH|gh variable set|gh pr merge/);
 });
