@@ -69,6 +69,50 @@ test('legs: departure state as of T counts only what was known by then', () => {
   assert.equal(merged[0].actArr, 5);
 });
 
+test('mergeLegs quarantines even minute-scale scheduled-departure revisions', () => {
+  const l = legFromAdb(adbFlight(), { seenAt: 10 });
+  const previouslyObserved = { ...l, actArr: l.schedArr + 18 * M, seenAt: 10 };
+  const newerVersion = { ...l, schedDep: l.schedDep + 5 * M,
+    actDep: null, actArr: null, seenAt: 20 };
+  for (const pair of [[previouslyObserved, newerVersion], [newerVersion, previouslyObserved]]) {
+    const x = mergeLegs(pair)[0];
+    assert.equal(x.identityConflict, true);
+    assert.equal(x.actDep, null);
+    assert.equal(x.actArr, null);
+    assert.equal(x.reg, null);
+    assert.equal(outcomeOf(x), null);
+    assert.equal(depStateAt(x, x.schedDep + 30 * M).unknown, true);
+  }
+  // Exact same schedule is still safely mergeable: do not discard an
+  // independently observed actual just because the newer response omits it.
+  const stable = mergeLegs([previouslyObserved], [{ ...l, seenAt: 20, actArr: null }])[0];
+  assert.notEqual(stable.identityConflict, true);
+  assert.equal(stable.actArr, previouslyObserved.actArr);
+});
+
+test('mergeLegs refuses arrival-timetable revisions that would change DOT labels', () => {
+  const l = legFromAdb(adbFlight(), { seenAt: 10 });
+  const observed = { ...l, actArr: l.schedArr + 12 * M };
+  const revisedArrival = { ...l, schedArr: l.schedArr + 10 * M,
+    seenAt: 20, actArr: null };
+  const x = mergeLegs([observed], [revisedArrival])[0];
+  assert.equal(x.identityConflict, true);
+  assert.equal(x.actArr, null);
+  assert.equal(outcomeOf(x), null);
+  // One source lacking scheduled arrival does not assert a revised schedule.
+  const partial = mergeLegs([observed], [{ ...l, schedArr: null, actArr: null, seenAt: 20 }])[0];
+  assert.notEqual(partial.identityConflict, true);
+});
+
+test('mergeLegs does not pool conflicting operating-flight identifiers under a reused key', () => {
+  const l = legFromAdb(adbFlight(), { seenAt: 10 });
+  const competing = { ...l, flight: 'OH8888', seenAt: 20, actDep: null };
+  const x = mergeLegs([l], [competing])[0];
+  assert.equal(x.identityConflict, true);
+  assert.equal(x.reg, null);
+  assert.equal(outcomeOf(x), null);
+});
+
 test('weather: categories and flags scored like the training METAR/TAF code', () => {
   assert.equal(parseVisibility('1 1/2'), 1.5); assert.equal(parseVisibility('10+'), 10); assert.equal(parseVisibility('1/4'), 0.25);
   assert.deepEqual(scoreGroup({ visib: '10+', clouds: [{ cover: 'BKN', base: 2500 }] }), { cat: 'MVFR', ts: 0, fz: 0, windy: 0 });

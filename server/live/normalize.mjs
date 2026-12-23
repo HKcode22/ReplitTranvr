@@ -103,10 +103,19 @@ export function mergeLegs(...lists) {
     // A provider's flight number + origin + day is NOT a unique immutable
     // operating leg when destination or scheduled-flight version conflicts.
     // Never retain an earlier leg's actuals on a different route/schedule.
+    // A flight-number/origin/service-date lookup key is NOT a schedule
+    // version. Even a 5-minute scheduled departure revision can change the
+    // booked T-2/T-6 cutoff and can make inherited departure/arrival actuals
+    // belong to the old flight version. Arrival schedule revisions likewise
+    // change observed on-time labels; never stitch two versions together.
+    // Missing arrival time is unknown, not proof of a different schedule.
     const conflict = old && (old.identityConflict ||
       old.origin !== leg.origin || old.dest !== leg.dest ||
+      old.flight !== leg.flight || old.carrier !== leg.carrier ||
       !Number.isFinite(old.schedDep) || !Number.isFinite(leg.schedDep) ||
-      Math.abs(old.schedDep-leg.schedDep)>30*MIN);
+      old.schedDep !== leg.schedDep ||
+      (Number.isFinite(old.schedArr) && Number.isFinite(leg.schedArr) &&
+       old.schedArr !== leg.schedArr));
     if (conflict) {
       const latest = (leg.seenAt ?? -Infinity) >= (old.seenAt ?? -Infinity) ? leg : old;
       m.set(leg.key,{...latest,identityConflict:true,actDep:null,actArr:null,

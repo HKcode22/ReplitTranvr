@@ -1,5 +1,13 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Exact timetable-version source merge repaired — December 22 Pacific
+
+**Starting verified `pilot` HEAD:** `bce32714baad71eca6d609472736e4e5aa660302`, with [offline #51253409736](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253409736) **520 passed, 0 failed** and [independent recency artifact audit #51253409889](https://github.com/HKcode22/ReplitTranvr/actions/runs/51253409889) **4 passed**. No newer open pilot-targeted team PR at inspection. The last six genuine source-backed recency fits and mixed/negative research decision are preserved.
+
+Found another falsifiable **source identity/version** defect. Board merges allowed the same flight number/origin/day to change scheduled departure by up to **30 minutes** while inheriting the earlier actual departure/arrival, and did not check scheduled arrival changes. An 8-minute revision can cause the apparent on-time/delay label or prediction cutoff to be attributed to the wrong booking schedule. Corrected to quarantine *any* departure schedule change, conflicting known arrival schedule, or operating flight/carrier change. Exactly matching source versions still merge normally. Three new synthetic adversarial regressions. **This commit's exact-head CI is pending when authored.**
+
+[Engineering explanation](../docs/PILOT_EXACT_SCHEDULE_VERSION_MERGE_GUARD_2026_12_22.md) and [dated immutable checkpoint](2026-12-23/2026-12-23T05-11-51-485Z-bce32714baad.md). No model fit/metric improvement measured; original 163-feature teammate artifacts intact. This repair does **not** qualify original source clocks, airline operating flight identities, or TravelPlex readiness (`customerReady=false`).
+
 ## Independently audited recency research completed — December 22 Pacific
 
 [Original successful source run #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) (source SHA `996716d519f302f931dc5d0c680917373fefc28b`) produced genuine six-fit original BTS aggregate [artifact #17629392163](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377/artifacts/17629392163). Downloaded ZIP SHA256 `859f560c20af07cf21502d3dbaa8c72339b2872815afdb029a7ff58212ff6eef`; report JSON `d0b0b2cdf554a04c6ec943b83f8f7ec07f165ccd561afae960344d9813c39243`; label-census JSON `464074bc554cc29fe9d0f25392df5d42a15f498c40e8afc6798b057d1e7614a8`. Pinned SHA, independent census and all comparisons passed source-free audit on downloaded source artifact; four local adversarial tests passed.
