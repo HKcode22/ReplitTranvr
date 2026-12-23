@@ -6,6 +6,7 @@
 import {execFileSync} from "node:child_process";
 import {createHash} from "node:crypto";
 import {pathToFileURL} from "node:url";
+import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath} from "./uv022-branch-workflow-identity.mjs";
 import {loadProtectedRolePlan,createProtectedRuntimePorts} from "../server/collection/protected-runtime.mjs";
 import {readProductionDueSourceCandidates} from "../server/collection/production.mjs";
 import {readBranchPinnedSignedSourceTrust,selectEarliestDueSignedQuery} from "./uv022-branch-source-runtime.mjs";
@@ -20,7 +21,7 @@ const hash=b=>createHash("sha256").update(b).digest("hex");
 export const protectedBranchSourceBatchHostApproved=(e,code)=>!!e&&sha40(code)&&
  e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY===TARGET&&
  e.GITHUB_REF==="refs/heads/"+REF&&
- e.GITHUB_WORKFLOW_REF===TARGET+"/.github/workflows/"+WORKFLOW+"@refs/heads/"+REF&&
+ protectedUv022WorkflowRefApproved(e,TARGET+"/.github/workflows/"+WORKFLOW+"@refs/heads/"+REF)&&
  e.GITHUB_JOB==="protected-branch-source-batch-no-provider"&&
  e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&
  /^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
@@ -77,7 +78,7 @@ export async function requestSourceChildrenOnce({token,code,digests,fetcher=fetc
  // an unknown dispatch (NO REPLAY), even with HTTP 200.
  const outcomes=await Promise.all(digests.map(async digest=>{
   try{
-   const res=await req(root+"/actions/workflows/"+WORKFLOW+"/dispatches",{
+   const res=await req(root+"/actions/workflows/"+registeredUv022ManualDispatchPath()+"/dispatches",{
     method:"POST",headers:{...headers(token),"Content-Type":"application/json"},
     body:JSON.stringify({ref:REF,return_run_details:true,inputs:{
      confirm:"UV022_ONE_SIGNED_SOURCE_"+digest}})
