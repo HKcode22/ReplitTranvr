@@ -69,3 +69,35 @@ test("S066 handoff is a persistent navigable continuation entry and release is n
  assert.match(h,/POST settlement/);
  assert.match(h,/--apply/);
 });
+
+test("S120 actual G04 owner clock-policy heredoc is executable; valid passes, expired/oversize/garbled HOLD, no false green",()=>{
+ const s=readFileSync("scripts/uv022-owner-release-cutover.sh","utf8");
+ if(!s.includes("RELAY_PR=48"))return;
+ const block=s.match(/if node - "\$policyFrom" "\$policyUntil" <<'VERIFY_G04_TIME'[\s\S]*?\nfi/);
+ assert.ok(block,"actual Bash Node heredoc must attach to Node and explicitly HOLD");
+ const run=(start,end)=>{
+  const cmd=["set -Eeuo pipefail",
+   "policyFrom="+JSON.stringify(start),
+   "policyUntil="+JSON.stringify(end),
+   "stop(){ printf 'G04_ACTUAL_HOLD:%s\\n' \"$1\"; exit 2; }",
+   "say(){ printf '%s\\n' \"$1\"; }",
+   block[0],"echo G04_ACTUAL_PASS"].join("\n");
+  return spawnSync("bash",["-c",cmd],{encoding:"utf8",timeout:5000});
+ };
+ const iso=t=>new Date(t).toISOString();
+ const t=Date.now();
+ const good=run(iso(t-86400000),iso(t+86400000));
+ assert.equal(good.status,0,good.stdout+" "+good.stderr);
+ assert.match(good.stdout,/G04_ACTUAL_PASS/);
+ for(const [a,b] of [
+  [iso(t-86400000),iso(t-1000)],
+  [iso(t+1000),iso(t+86400000)],
+  [iso(t-61*86400000),iso(t+1000)],
+  ["not-a-date",iso(t+86400000)]
+ ]){
+  const fail=run(a,b);
+  assert.notEqual(fail.status,0,"unreviewed policy time must fail closed");
+  assert.match(fail.stdout,/G04_ACTUAL_HOLD:G04_ROLLING_POLICY_NOT_CURRENT/);
+  assert.doesNotMatch(fail.stdout,/G04_ACTUAL_PASS/);
+ }
+});
