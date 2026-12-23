@@ -58,3 +58,38 @@ test('unknown upstream aircraft cannot look like zero prior departures',()=>{
  assert.deepEqual(z.input.counts.x_up_today,{n:null,bad:null});
  assert.deepEqual(z.input.counts.x_up_hour,{n:null,bad:null});
 });
+
+test('missing or invalid scheduled arrival cannot invent a destination forecast time or arrival board coverage',()=>{
+ const H=60*M;
+ const metar={icaoId:'KDEN',obsTime:T/1000,visib:'10+',clouds:[]};
+ const taf={icaoId:'KDEN',issueTime:new Date(T-H).toISOString(),
+   fcsts:[{timeFrom:(T-H)/1000,timeTo:(T+12*H)/1000,
+     fcstChange:'FM',visib:'10+',clouds:[]}]};
+ const point={fetchedAt:T,spc1:[],spc2:[],spc3:[],vtec:[]};
+ const event={apt:'DEN',fam:'GDP',kind:'on',sig:T-H,start:T,end:T+12*H,avg:35,staff:0};
+ const ctx={T,network:[prevDayArrival],log:[],covered:()=>true,
+   weather:{KDEN:{metars:[metar],tafs:[taf]},KSTL:{metars:[{...metar,icaoId:'KSTL'}],tafs:[{...taf,icaoId:'KSTL'}]}},
+   nws:{DEN:point,STL:point},faa:{events:[event],plans:[],complete:true,fetchedAt:T}};
+ for(const schedArr of [null,undefined,NaN,target.schedDep-1]){
+   const z=buildInput({...ctx,target:{...target,schedArr}});
+   assert.ok(z.missing.includes('destination scheduled arrival'));
+   assert.deepEqual(z.input.counts.d_arr_today,{n:null,bad:null});
+   assert.equal(z.input.extra.x_dest_arr_bank,null);
+   assert.equal(z.input.weather.wxfd.cat,'UNKNOWN');
+   assert.equal(z.input.weather.wxfd.ts,null);
+   assert.equal(z.input.weather.wxd.cat,'VFR');
+   assert.equal(z.input.weather.wxfo.cat,'VFR');
+   assert.equal(z.input.extra.z_d_spc,null);
+   assert.equal(z.input.extra.z_o_spc,0);
+   assert.equal(z.input.extra.z_d_gdp,null);
+   assert.equal(z.input.extra.z_d_gdp_avg,null);
+   assert.equal(z.input.extra.z_d_gs,0);
+   assert.equal(z.input.extra.z_d_prog24,1);
+ }
+ const good=buildInput({...ctx,target});
+ assert.equal(good.input.weather.wxfd.cat,'VFR');
+ assert.equal(good.input.extra.z_d_gdp,1);
+ assert.equal(good.input.extra.z_d_gdp_avg,35);
+ assert.equal(good.input.extra.z_d_spc,0);
+ assert.equal(good.input.counts.d_arr_today.n,0);
+});

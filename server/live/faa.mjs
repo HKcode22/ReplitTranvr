@@ -151,10 +151,18 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
   const {events,plans}=source;
   const z = {};
   const seen = events.filter(e => Number.isFinite(e.sig) && e.sig <= T);
-  const tgt = { o: dep, d: arr ?? dep };
+  const tgt = { o: dep, d: Number.isFinite(arr) && arr > dep ? arr : null };
   for (const [side, apt] of [['o', origin], ['d', dest]]) {
     for (const fam of ['GS', 'GDP', 'DLY']) {
       const X = fam === 'GS' ? dep : tgt[side];
+      // Preserve departure-time ground-stop and aggregate issued-program
+      // evidence, but do not infer arrival-specific coverage at an invented time.
+      if (!Number.isFinite(X)) {
+        const k = `z_${side}_${fam.toLowerCase()}`;
+        z[k] = null; z[k + '_avg'] = null; z[k + '_age'] = null;
+        if (fam !== 'DLY') z[k + '_staff'] = null;
+        continue;
+      }
       const list = seen.filter(e => e.apt === apt && FAM2[e.fam] === fam).sort((a, b) => a.sig - b.sig);
       const e = list.at(-1);
       let v = 0, avg = NaN, age = 48, stf = 0;

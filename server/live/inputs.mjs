@@ -361,10 +361,12 @@ export function buildInput(ctx) {
   // the original peer-trained numeric encoder or its saved model weights.
   const destTz = target.destTz ?? tz;
   const destDepDate = localDate(target.schedDep, destTz);
-  const destArrDate = localDate(target.schedArr ?? target.schedDep, destTz);
+  const arrivalKnown = Number.isFinite(target.schedArr) && target.schedArr > target.schedDep;
+  const destArrDate = arrivalKnown ? localDate(target.schedArr, destTz) : null;
   const originCovered = ctx.covered?.(target.origin,date) === true;
   const destDeparturesCovered = ctx.covered?.(target.dest,destDepDate) === true;
-  const destArrivalsCovered = ctx.covered?.(target.dest,destArrDate) === true;
+  const destArrivalsCovered = arrivalKnown && ctx.covered?.(target.dest,destArrDate) === true;
+  if (!arrivalKnown) missing.push('destination scheduled arrival');
   const unknownCount = () => ({n:null,bad:null});
   if (!originCovered) {
     missing.push('origin board');
@@ -401,9 +403,11 @@ export function buildInput(ctx) {
     missing.push(up ? 'inbound origin board' : 'inbound upstream source');
   }
   const wxO = ctx.weather?.[target.originIcao ?? 'K' + target.origin], wxD = ctx.weather?.[target.destIcao ?? 'K' + target.dest];
-  const arrT = target.schedArr ?? target.schedDep + 3 * HOUR;
+  // A missing booked/provider arrival cannot be replaced by a generic flight
+  // duration for arrival-specific forecasts or operational programs.
+  const arrT = arrivalKnown ? target.schedArr : null;
   const wxo = metarAt(wxO?.metars, T), wxd = metarAt(wxD?.metars, T);
-  const wxfo = tafAt(wxO?.tafs, T, target.schedDep), wxfd = tafAt(wxD?.tafs, T, arrT);
+  const wxfo = tafAt(wxO?.tafs, T, target.schedDep), wxfd = arrivalKnown ? tafAt(wxD?.tafs, T, arrT) : tafAt([], T, target.schedDep);
   for (const [k, w] of Object.entries({ wxo, wxd, wxfo, wxfd })) if (!w.known) missing.push(k);
   const strip = w => {
     const { known, obsTime: _o, issueTime: _i, ...rest } = w;
@@ -417,7 +421,7 @@ export function buildInput(ctx) {
   };
   const faa = ctx.faa ? faaFeatures(ctx.faa, { origin: target.origin, dest: target.dest, T, dep: target.schedDep, arr: arrT }) : null;
   if (!faa || ctx.faa?.complete === false) missing.push('FAA advisories');
-  const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(ctx.nws?.[target.dest], arrT, T);
+  const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(arrivalKnown ? ctx.nws?.[target.dest] : null, arrT, T);
   if (!nwsO.spcKnown) missing.push('NWS SPC origin');
   if (!nwsO.vtecKnown) missing.push('NWS VTEC origin');
   if (!nwsD.spcKnown) missing.push('NWS SPC destination');
