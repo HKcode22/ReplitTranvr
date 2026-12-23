@@ -135,6 +135,21 @@ export function logFeatures(target, T, { log, covered }) {
   // Quarantined identities must not reappear in padding, taxi or timetable
   // history just because those features do not call outcomeOf().
   const visibleLog = (log ?? []).filter(l=>!l.identityConflict && legSeenBy(l,T));
+  // First-seen-by-cutoff source receipt does not imply every event timestamp
+  // inside the body was already known. A future gate/runway/arrival clock
+  // cannot be fed back into historical delay rates, route padding or taxi.
+  const observed = (l,field) => Number.isFinite(l[field]) &&
+    l[field] <= l.seenAt && l[field] <= T;
+  const originalOutcomeAtCutoff = l => {
+    // Confirmed cancellation/diversion status was observed in the source body.
+    // Do not credit any contradicted future actual in the same receipt.
+    if ((l.actDep != null && !observed(l,'actDep')) ||
+        (l.actArr != null && !observed(l,'actArr'))) return null;
+    if (l.cancelled === true || l.diverted === true) return outcomeOf(l);
+    // Arrival-based DOT is only a negative or positive when its arrival
+    // event actually precedes BOTH provider first receipt and scoring T.
+    return observed(l,'actArr') ? outcomeOf(l) : null;
+  };
   const L = lagDays(target, T);
   const flightDate = localDate(target.schedDep, target.originTz);
   const day1 = addDays(flightDate, -L);
@@ -143,8 +158,8 @@ export function logFeatures(target, T, { log, covered }) {
     let n = 0, b = 0, c = 0;
     for (const l of visibleLog) {
       if (knownDay(l) !== day1 || !pred(l)) continue;
-      const o = outcomeOf(l);
-      if (!o) continue;
+      const o = originalOutcomeAtCutoff(l);
+      if (!o || !Number.isFinite(o.dot) || !Number.isFinite(o.cancel)) continue;
       n++; b += o.dot; c += o.cancel;
     }
     // No received outcomes is missing support, NOT zero disruptions.
@@ -159,13 +174,20 @@ export function logFeatures(target, T, { log, covered }) {
   }
   // schedule padding and taxi-out need weeks of our own log on this route / airport
   const route = visibleLog.filter(l => l.carrier === target.carrier && l.origin === target.origin && l.dest === target.dest &&
-    l.actDep !== null && l.actArr !== null && knownDay(l) <= day1 && knownDay(l) > addDays(day1, -60));
+    observed(l,'actDep') && observed(l,'actArr') && l.actArr >= l.actDep &&
+    knownDay(l) <= day1 && knownDay(l) > addDays(day1, -60));
   if (route.length >= 5 && target.schedArr !== null) {
     const mean = route.reduce((s, l) => s + (l.actArr - l.actDep) / MIN, 0) / route.length;
     const crs = (target.schedArr - target.schedDep) / MIN;
     z.z_pad = crs - mean; z.z_pad_ratio = crs / mean;
   } else { z.z_pad = null; z.z_pad_ratio = null; missing.push('z_pad'); }
-  const taxi = visibleLog.filter(l => l.origin === target.origin && Number.isFinite(l.taxiOutMin) && knownDay(l) <= day1 && knownDay(l) > addDays(day1, -30));
+  const taxi = visibleLog.filter(l => l.origin === target.origin &&
+    observed(l,'actDep') && Number.isFinite(l.taxiOutMin) && l.taxiOutMin >= 0 &&
+    // Taxi is elapsed from the provider's departure proxy to runway-out.
+    // Without the implied runway event time seen by the receiver, its value
+    // might be from a later revision even if its row's seenAt is early.
+    l.actDep + l.taxiOutMin * MIN <= l.seenAt &&
+    knownDay(l) <= day1 && knownDay(l) > addDays(day1, -30));
   if (taxi.length) z.z_org_taxiout30 = taxi.reduce((s, l) => s + l.taxiOutMin, 0) / taxi.length; else { z.z_org_taxiout30 = null; missing.push('z_org_taxiout30'); }
   // busier than usual: this hour / day vs the same weekday over the 4 weeks before (timetable only)
   const vs = (apt, pick, hourOf, sel, key) => {
@@ -214,7 +236,12 @@ export function eveningBefore(target, T, yLegs) {
   if (last.status === 'CanceledUncertain') return none;
   const land = (last.schedArr ?? last.schedDep + 3 * HOUR) + 3 * HOUR;
   if (land > T) return none;
-  const o = outcomeOf(last);
+  // The prior night's retrieved row can include an arrival event that is
+  // later than the actual source receipt. Do not turn that unobserved clock
+  // into yesterday's aircraft-arrival delay for this prediction.
+  const arrObserved = Number.isFinite(last.actArr) &&
+    last.actArr <= last.seenAt && last.actArr <= T;
+  const o = arrObserved ? outcomeOf(last) : null;
   const arrMin = last.schedArr === null ? null : localMinutes(last.schedArr, last.destTz ?? target.originTz);
   return {
     z_prev_last_arrdelay: o && o.arrDelayMin !== null ? Math.min(300, Math.max(-60, o.arrDelayMin)) : null,

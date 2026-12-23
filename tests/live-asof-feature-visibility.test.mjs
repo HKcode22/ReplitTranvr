@@ -66,3 +66,63 @@ test('future-observed airport board cannot become a pre-cutoff scheduled traffic
  assert.equal(no.input.extra.x_origin_daily_deps,0);
  assert.ok(yes.input.extra.x_origin_daily_deps>no.input.extra.x_origin_daily_deps);
 });
+
+test('historical DOT/cancellation denominator refuses arrival events after first source receipt',()=>{
+  const one={...predecessor,origin:'STL',dest:'DEN',carrier:'WN',
+    schedDep:Date.parse('2026-12-21T09:00:00Z'),
+    schedArr:Date.parse('2026-12-21T11:00:00Z'),
+    actDep:Date.parse('2026-12-21T09:10:00Z'),
+    actArr:Date.parse('2026-12-21T11:30:00Z'),
+    cancelled:false,diverted:false,status:'Arrived',
+    seenAt:Date.parse('2026-12-21T10:30:00Z')};
+  const cutoff=(log)=>logFeatures(target,T,{log,covered:()=>true});
+  const invalid=cutoff([one]);
+  assert.equal(invalid.z.z_org_d1_rate,null);
+  assert.ok(invalid.missing.includes('z_org_d1'));
+  assert.equal(cutoff([{...one,seenAt:Date.parse('2026-12-21T12:00:00Z')}])
+    .z.z_org_d1_rate!==null,true);
+  assert.equal(cutoff([{...one,actArr:T+M,seenAt:T-M}]).z.z_org_d1_rate,null);
+  // An observed cancellation with no claimed arrival is a valid witnessed
+  // historical event; the conservative clock test must retain it.
+  const cancelled={...one,cancelled:true,status:'Canceled',
+    actDep:null,actArr:null,seenAt:Date.parse('2026-12-21T12:00:00Z')};
+  assert.notEqual(cutoff([cancelled]).z.z_org_d1_canc,null);
+});
+
+test('historical route padding and taxi metrics do not ingest future or never-seen event clocks',()=>{
+  const base=Date.parse('2026-12-10T09:00:00Z');
+  const rows=Array.from({length:5},(_,i)=>{
+    const dep=base+i*24*H,arr=dep+2*H;
+    return {key:'history'+i,origin:target.origin,dest:target.dest,
+      carrier:target.carrier,flight:target.flight,originTz:'UTC',destTz:'UTC',
+      schedDep:dep,schedArr:arr,actDep:dep+5*M,actArr:arr+10*M,
+      taxiOutMin:20,seenAt:arr+H,status:'Arrived',cancelled:false};
+  });
+  const good=logFeatures(target,T,{log:rows,covered:()=>true});
+  assert.notEqual(good.z.z_pad,null);
+  assert.notEqual(good.z.z_org_taxiout30,null);
+  const tooEarly=rows.map(l=>({...l,seenAt:l.actDep+5*M}));
+  const bad=logFeatures(target,T,{log:tooEarly,covered:()=>true});
+  assert.equal(bad.z.z_pad,null);
+  assert.equal(bad.z.z_org_taxiout30,null);
+  assert.ok(bad.missing.includes('z_pad'));
+  assert.ok(bad.missing.includes('z_org_taxiout30'));
+  const future=rows.map(l=>({...l,seenAt:T-M,actArr:T+M}));
+  const invalid=logFeatures(target,T,{log:future,covered:()=>true});
+  assert.equal(invalid.z.z_pad,null);
+});
+
+test('yesterday aircraft previous arrival delay requires receiver receipt after arrival event',()=>{
+  const last={...predecessor,
+    schedDep:Date.parse('2026-12-21T04:00:00Z'),
+    schedArr:Date.parse('2026-12-21T06:00:00Z'),
+    actDep:Date.parse('2026-12-21T04:10:00Z'),
+    actArr:Date.parse('2026-12-21T07:00:00Z'),
+    seenAt:Date.parse('2026-12-21T06:30:00Z'),
+    status:'Arrived'};
+  const early=eveningBefore(target,T,[last]);
+  assert.equal(early.z_prev_legs,1);
+  assert.equal(early.z_prev_last_arrdelay,null);
+  const later=eveningBefore(target,T,[{...last,seenAt:Date.parse('2026-12-21T07:30:00Z')}]);
+  assert.equal(later.z_prev_last_arrdelay,60);
+});
