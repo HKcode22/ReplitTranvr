@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Existing protected later-enrollment owner adapter. No new schedule,
 // signer, raw SOURCE reader, PRE writer or independent approval.
 import {createHash} from "node:crypto";
@@ -46,7 +47,7 @@ export function existingBranchPrepareModeApproved(e){
 export function protectedBranchLaterEnrollmentHostApproved(e){
  return !!e&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
   e.GITHUB_REF==="refs/heads/phase6b/uv022-clean-restart"&&
-  e.GITHUB_WORKFLOW_REF==="HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart"&&
+  protectedUv022WorkflowRefApproved(e,"HKcode22/ReplitTranvr/.github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml@refs/heads/phase6b/uv022-clean-restart")&&
   e.GITHUB_JOB==="protected-branch-current-pre-enrollment"&&
   e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
   e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
