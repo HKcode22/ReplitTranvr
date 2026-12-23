@@ -6,7 +6,7 @@ import {execFileSync} from "node:child_process";
 import {readFileSync} from "node:fs";
 import {pathToFileURL} from "node:url";
 import {protectedBranchLaterEnrollmentHostApproved,
- runUv022CurrentLaterEnrollment,uv022PrepareExitCode} from "./uv022-prepare-runtime.mjs";
+ runUv022CurrentLaterEnrollment,uv022PrepareExitCode,safeLaterWorkerRefusal} from "./uv022-prepare-runtime.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 
 const refuse=code=>{throw Error("UV022_BRANCH_PREPARE_"+code)};
@@ -83,5 +83,5 @@ async function main(){
  process.exitCode=uv022PrepareExitCode(r);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- main().catch(()=>{console.error("UV022_BRANCH_PREPARE_REFUSED_NO_REPLAY");process.exitCode=2});
+ main().catch(error=>{console.error("UV022_BRANCH_PREPARE_REFUSED_NO_REPLAY",safeLaterWorkerRefusal(error));process.exitCode=2});
 }

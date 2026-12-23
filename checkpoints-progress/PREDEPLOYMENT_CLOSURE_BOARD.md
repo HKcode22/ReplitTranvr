@@ -1,3 +1,7 @@
+## S098 — ACTUAL LIVE PREPARE/PRE REFUSALS AND SIGNED STUDY IDENTITY REPAIR (December 22 Pacific, newest)
+
+Owner-completed V0130, installed the reviewed role plan, and corrected the relay at e5d85. [Protected catalog #51076759782](https://github.com/HKcode22/ReplitTranvr/actions/runs/51076759782) SOURCE MATCH. [Relay #51077128423](https://github.com/HKcode22/TravnrClockRelay/actions/runs/51077128423) -> [ROOT #51077268064](https://github.com/HKcode22/ReplitTranvr/actions/runs/51077268064) acknowledged SOURCE_BATCH, PREPARE and PRE. SOURCE returned no due/no GET; PREPARE and PRE refused and repeated. S098 repairs inconsistent original signed-study SHA vs current executable SHA in the native later workers without weakening any current executable, original signed trust, role, STOP, rights, cutoff or no-replay requirement; corrects optional PRE audit credential wiring and adds targeted regression cases/fixed redacted refusal labels. [Detailed S098 checkpoint](2026-12-22_S098_NATIVE_PRE_STUDY_EXECUTABLE_IDENTITY_REPAIR.md). New exact-head CI and deployment pin migration pending. No paid or scientific preservation receipt; no full POST claim. Do not repeat V0130 or owner approval.
+
 # UV022 PREDEPLOYMENT CLOSURE BOARD — living progress and release contract
 
 ## S093 LIVE PROTECTED PRODUCTION CATALOG CORRECTION — DECEMBER 22 2026 (newest)

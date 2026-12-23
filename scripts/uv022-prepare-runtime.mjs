@@ -144,13 +144,61 @@ export function createUv022AdmittedEnrollmentPools(ctx){
 export function uv022PrepareExitCode(r){
  return ["ENROLLMENT_TICK_COMPLETE","NO_DUE_WORK"].includes(r?.status)&&!workerReceiptConcern(r)&&!unresolvedWorkerStatus(r.status)?0:2;
 }
+// The protected executable's current SHA and the independently reviewed
+// ORIGINAL study SHA are different domains. The existing roster/packet/SQL
+// contract's approvedCodeSha denotes the latter. Never rewrite signed
+// calendar bytes or pretend a new executable is the original signer.
+export function originalReviewedLaterScope(t,g={}){
+ need(t?.independentStudyTrustPinsApproved===true&&/^[a-f0-9]{40}$/.test(t.reviewedCodeSha??"")&&
+  sha(t.manifestSha256)&&sha(t.rightsSha256),"STUDY_SCOPE");
+ return Object.freeze({approvedCodeSha:t.reviewedCodeSha,manifestSha256:t.manifestSha256,
+  rightsSha256:t.rightsSha256,
+  ...(g.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:g.independentlyApprovedStandaloneProtocolSha256}:{}),
+  ...(g.conditionalPreScope?{conditionalPreScope:g.conditionalPreScope}:{})});
+}
+export function resolveUv022EnrollmentStudyScope(env,ctx,code){
+ const g=ctx?.scoped?.gate,t=ctx?.trust;
+ const branch=protectedBranchLaterEnrollmentHostApproved(env);
+ need(protectedLaterEnrollmentHostApproved(env)&&env.GITHUB_SHA===code&&g?.stop===false&&
+  g.approvedCodeSha===(branch?code:t?.reviewedCodeSha)&&
+  g.manifestSha256===t?.manifestSha256&&g.rightsSha256===t?.rightsSha256&&
+  ctx.readerUrl===env.P6_PRIVATE_READER_DATABASE_URL&&ctx.scoped.databaseUrl===env.P5_V39_PREPARE_DATABASE_URL,
+  "OWNER_SCOPE");
+ return originalReviewedLaterScope(t,g);
+}
+// Only literal internal error labels may leave the protected worker.
+// Unknown errors, SQL errors, URLs and arbitrary messages stay redacted.
+const laterRefusalLabels=new Set([
+ "UV022_PREPARE_RUNTIME_OWNER_SCOPE","UV022_PREPARE_RUNTIME_STUDY_SCOPE","UV022_PREPARE_RUNTIME_OWNER_ENDPOINT",
+ "UV022_PREPARE_RUNTIME_CALENDAR_PIN","UV022_PREPARE_RUNTIME_CALENDAR_BYTES","UV022_PREPARE_RUNTIME_CALENDAR_DAYS",
+ "UV022_PREPARE_RUNTIME_CALENDAR_SOURCE","UV022_PREPARE_RUNTIME_CALENDAR_DAY_PIN",
+ "UV022_BRANCH_PREPARE_OWNER_ADMISSION","UV022_BRANCH_PREPARE_EXACT_ORIGINAL_CALENDAR_MISSING",
+ "UV022_BRANCH_PREPARE_EXACT_ORIGINAL_CALENDAR_BYTES","UV022_BRANCH_PREPARE_SCOPE_DRIFT",
+ "UV022_BRANCH_PRE_OWNER","UV022_BRANCH_PRE_POLICY_BYTES","UV022_BRANCH_PRE_UNCOMMISSIONED_PACKET_B_POLICY",
+ "UV022_BRANCH_PRE_PROOF_KEY_REQUIRED","UV022_BRANCH_PRE_PROOF_KEY_PIN","UV022_BRANCH_PRE_ROLE_PLAN_PIN",
+ "UV022_BRANCH_PRE_SCOPED_ROLES","UV022_BRANCH_PRE_RESTRICTED_URLS","UV022_BRANCH_PRE_RESTRICTED_COMMISSION",
+ "UV022_BRANCH_PRE_STANDALONE_SCOPE","UV022_BRANCH_PRE_POST_TICK_SCOPE_DRIFT_NO_REPLAY",
+ "UV022_SIGNED_DAY_LATER_LANE_TRUST","UV022_SIGNED_DAY_LATER_LANE_SCOPE",
+ "UV022_SIGNED_DAY_CALENDAR_POLICY_PIN","UV022_SIGNED_DAY_CALENDAR_POLICY_SCOPE",
+ "UV022_SIGNED_DAY_CALENDAR_POLICY_WINDOW","UV022_SIGNED_DAY_CALENDAR_DAY_PIN",
+ "UV022_SIGNED_DAY_CALENDAR_DAY_SCOPE","UV022_SIGNED_DAY_CALENDAR_DAY_GEOMETRY",
+ "UV022_SIGNED_DAY_CALENDAR_DAY_EMPTY","UV022_SIGNED_DAY_TRUST","UV022_SIGNED_DAY_KEY",
+ "UV022_ROLE_CONNECTION_REFUSED","UV022_ROLE_CHECKOUT_REFUSED",
+ "UV022_PROTECTED_ROLE_PLAN_PIN","UV022_PROTECTED_ROLE_PLAN_CODE",
+ "UV022_BRANCH_SOURCE_TRUST_REQUIRED","UV022_BRANCH_SOURCE_TRUST_ENCODING",
+ "UV022_BRANCH_SOURCE_TRUST_JSON","UV022_BRANCH_SOURCE_STUDY_SCOPE_DRIFT",
+ "UV022_BRANCH_SOURCE_REVIEWER_KEY","UV022_BRANCH_SOURCE_REVIEWER_KEY_PIN"
+]);
+export function safeLaterWorkerRefusal(error){
+ let label;try{label=error?.message}catch{return "UNCLASSIFIED_REDACTED"}
+ return typeof label==="string"&&laterRefusalLabels.has(label)?label:"UNCLASSIFIED_REDACTED";
+}
 export async function runUv022CurrentLaterEnrollment(env,ctx){
  need(env===process.env&&protectedLaterEnrollmentHostApproved(env)&&ctx?.calendar&&ctx.runDayIndices?.length===0&&ctx.scoped?.gate?.stop===false,"PROTECTED_OWNER");
  const code=env.GITHUB_SHA;
  need(execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8",stdio:["ignore","pipe","ignore"],timeout:5000}).trim()===code,"EXECUTABLE_DRIFT");
- const g=ctx.scoped.gate,t=ctx.trust;
- need(g.approvedCodeSha===t?.reviewedCodeSha&&g.manifestSha256===t.manifestSha256&&g.rightsSha256===t.rightsSha256&&ctx.readerUrl===env.P6_PRIVATE_READER_DATABASE_URL&&ctx.scoped.databaseUrl===env.P5_V39_PREPARE_DATABASE_URL,"OWNER_SCOPE");
- const scope={approvedCodeSha:g.approvedCodeSha,manifestSha256:g.manifestSha256,rightsSha256:g.rightsSha256,...(g.independentlyApprovedStandaloneProtocolSha256?{independentlyApprovedStandaloneProtocolSha256:g.independentlyApprovedStandaloneProtocolSha256}:{}),...(g.conditionalPreScope?{conditionalPreScope:g.conditionalPreScope}:{})};
+ const t=ctx.trust;
+ const scope=resolveUv022EnrollmentStudyScope(env,ctx,code);
  // Original main-file read remains supported for the existing owner,
  // while a branch-owned caller can project those very same signed and
  // hashed raw day bytes from its reviewed read-only source.

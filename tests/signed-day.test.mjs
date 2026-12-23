@@ -1,3 +1,4 @@
+import {originalReviewedLaterScope} from "../scripts/uv022-prepare-runtime.mjs";
 import {test} from "node:test";
 import assert from "node:assert/strict";
 import {createHash,generateKeyPairSync,sign} from "node:crypto";
@@ -260,7 +261,13 @@ test("W064/W065 S005/S019/S038: existing supervisor consumes authenticated calen
  const fieldProofTrust={policy:reviewed,policySha256:compiled.reviewSha256,reviewerPublicKeyPem:pem,reviewerFingerprintSha256:trust.dayReviewerFingerprintSha256};
  let writerOpens=0;
  const forbidden=()=>({connect:async()=>{writerOpens++;throw Error("must not open writer")}});
- const config={readerPool:f.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",trust,scope:s.scope,calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:controller.signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
+ const config={readerPool:f.pool,preparePool:forbidden(),prePool:forbidden(),sourcePool:forbidden(),fragmentReader:forbidden(),fragmentReaderLogin:"phase7_pre_reader_fixture",trust,scope:originalReviewedLaterScope(trust,s.scope),calendar,fieldProofTrust,sourceReadTrust:{manifestSha256:trust.manifestSha256,rightsSha256:trust.rightsSha256},assertEnrollmentCommissioned:async()=>false,assertPreCommissioned:async()=>false,livePreAdmission:async()=>false,signal:controller.signal,prepareIntervalMs:100,preIntervalMs:100,owner:"uv022-fixture",claimLimit:2,leaseSeconds:120};
+ // The current executable SHA is not a substitute for signed study authority.
+ const distinctExecutable="b".repeat(40);
+ assert.notEqual(distinctExecutable,trust.reviewedCodeSha);
+ assert.deepEqual(config.scope,s.scope);
+ assert.throws(()=>createProductionLaterPreLanes({...config,scope:{...config.scope,approvedCodeSha:distinctExecutable}},["PREPARE"]),/LATER_LANE_TRUST/);
+ assert.throws(()=>createProductionLaterPreLanes({...config,scope:{...config.scope,approvedCodeSha:distinctExecutable}},["PRE"]),/LATER_LANE_TRUST/);
  assert.throws(()=>createProductionLaterPreLanes({...config,prePool:config.preparePool}),/LATER_LANE_SCOPE/);
  // Construction of the enrollment worker must not depend on a configured
  // PRE writer, independent fragment reader or field preservation policy.

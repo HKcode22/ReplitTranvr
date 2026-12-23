@@ -4,7 +4,7 @@ import {createHash,generateKeyPairSync} from "node:crypto";
 import {readFileSync} from "node:fs";
 import {spawnSync} from "node:child_process";
 import {protectedMainLaterEnrollmentHostApproved,protectedLaterEnrollmentHostApproved,
- protectedBranchLaterEnrollmentHostApproved,existingBranchPrepareModeApproved} from "../scripts/uv022-prepare-runtime.mjs";
+ protectedBranchLaterEnrollmentHostApproved,existingBranchPrepareModeApproved,resolveUv022EnrollmentStudyScope,originalReviewedLaterScope,safeLaterWorkerRefusal} from "../scripts/uv022-prepare-runtime.mjs";
 import {loadOriginalSignedDayPlans,branchEnrollmentStartupScope,
  runProtectedBranchCurrentEnrollment} from "../scripts/uv022-branch-prepare-runtime.mjs";
 
@@ -167,4 +167,26 @@ test("I440/T437: existing independently approved nonpaid PREPARE works when paid
   assert.match(job,/protectedBranchLaterEnrollmentHostApproved as ok/);
   assert.doesNotMatch(job,/V39_PHASE6_PROCESS_ARMED:\$\{\{ secrets\.V39_PHASE6_PROCESS_ARMED \}\}.*required_paid_go/s);
  }
+});
+
+
+test("S098: independently authenticated ORIGINAL study SHA survives distinct exact protected executable approval",()=>{
+ const original={...trust,reviewedCodeSha:"b".repeat(40)};
+ const e={...env(),P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64:Buffer.from(JSON.stringify(original)).toString("base64")};
+ const a=branchEnrollmentStartupScope(e,code);
+ assert.equal(a.trust.reviewedCodeSha,original.reviewedCodeSha);
+ const ctx={trust:a.trust,readerUrl:a.readerUrl,scoped:{databaseUrl:a.prepareUrl,gate:{stop:false,approvedCodeSha:code,manifestSha256:original.manifestSha256,rightsSha256:original.rightsSha256}}};
+ const scope=resolveUv022EnrollmentStudyScope(e,ctx,code);
+ assert.equal(scope.approvedCodeSha,original.reviewedCodeSha);
+ assert.equal(scope.manifestSha256,original.manifestSha256);
+ assert.equal(scope.rightsSha256,original.rightsSha256);
+ assert.equal(originalReviewedLaterScope(a.trust).approvedCodeSha,original.reviewedCodeSha);
+ for(const patch of [{approvedCodeSha:original.reviewedCodeSha},{stop:true},{rightsSha256:"e".repeat(64)}])
+  assert.throws(()=>resolveUv022EnrollmentStudyScope(e,{...ctx,scoped:{...ctx.scoped,gate:{...ctx.scoped.gate,...patch}}},code),/OWNER_SCOPE/);
+ assert.throws(()=>resolveUv022EnrollmentStudyScope({...e,P5_CD_GH_PRE_APPROVED_CODE_SHA:original.reviewedCodeSha},ctx,code),/OWNER_SCOPE/);
+ assert.throws(()=>resolveUv022EnrollmentStudyScope(e,ctx,original.reviewedCodeSha),/OWNER_SCOPE/);
+ assert.throws(()=>originalReviewedLaterScope({...a.trust,independentStudyTrustPinsApproved:false}),/STUDY_SCOPE/);
+ assert.equal(safeLaterWorkerRefusal(Error("UV022_SIGNED_DAY_LATER_LANE_TRUST")),"UV022_SIGNED_DAY_LATER_LANE_TRUST");
+ for(const hostile of [Error("UV022_SIGNED_DAY_LATER_LANE_TRUST secret"),Error("postgresql://secret"),{get message(){throw Error("secret")}}])
+  assert.equal(safeLaterWorkerRefusal(hostile),"UNCLASSIFIED_REDACTED");
 });

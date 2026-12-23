@@ -168,3 +168,13 @@ test("S093 never turn a partial aliased catalog into a reviewer approval even if
   SOURCE_READ:ready,PRE_WRITER:ready,FRAGMENT_READER:ready},true),
   {SOURCE:false,PRE:true,all:false});
 });
+
+
+test("S098 configured PRE catalog audit projects the ORIGINAL restricted PRE fragment credential",()=>{
+ const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
+ if(!/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(wf))return;
+ const audit=wf.split("      - name: Optional independent exact-code restricted SQL function/table catalog audit, NO PAID")[1]?.split("      - name: Observe protected SOURCE and PRE SQL role plan candidate")[0];
+ assert.ok(audit);
+ assert.ok(audit.includes("P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}"));
+ assert.ok(audit.includes("P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}"));
+});

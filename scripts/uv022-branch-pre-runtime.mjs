@@ -11,7 +11,7 @@ import {createProductionLaterPreLanes} from "../server/collection/signed-day.mjs
 import {loadPacketBPolicy} from "../server/collection/packet.mjs";
 import {summarizeRuntimeResult} from "../server/collection/runtime.mjs";
 import {workerReceiptConcern,unresolvedWorkerStatus} from "../server/collection/worker.mjs";
-import {loadUv022EnrollmentCalendar} from "./uv022-prepare-runtime.mjs";
+import {loadUv022EnrollmentCalendar,originalReviewedLaterScope,safeLaterWorkerRefusal} from "./uv022-prepare-runtime.mjs";
 import {loadOriginalSignedDayPlans} from "./uv022-branch-prepare-runtime.mjs";
 import {readBranchPinnedSignedSourceTrust} from "./uv022-branch-source-runtime.mjs";
 
@@ -218,9 +218,9 @@ export async function runProtectedBranchNativePre(env=process.env,{readOriginal}
    {conditionalProtocolSha256:env.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256}:{}),
   limits:{...plan.sourceLimits}};
  const standalone=nativeStandaloneLaterProtocol(env);
- const scope={approvedCodeSha:code,manifestSha256:trust.manifestSha256,
-  rightsSha256:trust.rightsSha256,
-  ...(standalone?{independentlyApprovedStandaloneProtocolSha256:standalone}:{})};
+ // Current executable approval and exact role-plan pin were verified above.
+ // The signed queue/roster scope must retain the ORIGINAL study SHA.
+ const scope=originalReviewedLaterScope(trust,{independentlyApprovedStandaloneProtocolSha256:standalone});
  const credentials=Object.fromEntries(roles.map(k=>{
   const name=plan.roles[k].databaseUrlEnv;
   return [name,env[name]];
@@ -261,5 +261,5 @@ async function main(){
  process.exitCode=nativePreExitCode(r);
 }
 if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url){
- main().catch(()=>{console.error("UV022_BRANCH_PRE_REFUSED_NO_REPLAY");process.exitCode=2});
+ main().catch(error=>{console.error("UV022_BRANCH_PRE_REFUSED_NO_REPLAY",safeLaterWorkerRefusal(error));process.exitCode=2});
 }
