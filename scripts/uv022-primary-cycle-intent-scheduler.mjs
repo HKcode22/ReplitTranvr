@@ -2,9 +2,9 @@
 // runtime. Existing isolated external Cron is the independent backup.
 // DISARMED by default. No provider, DB, role grants, signer, rights or paid GO.
 // Only protected GitHub children can admit original signed physical work.
-import {readFileSync} from "node:fs";
+import {readFileSync,openSync,writeSync,fsyncSync,closeSync,lstatSync,realpathSync} from "node:fs";
 import {createHash} from "node:crypto";
-import {resolve} from "node:path";
+import {resolve,join,isAbsolute} from "node:path";
 import {pathToFileURL} from "node:url";
 import {auditCycleOneFromRepo} from "./uv022-cycle-plan-audit.mjs";
 const BRANCH="phase6b/uv022-clean-restart";
@@ -54,6 +54,53 @@ export function decideWake(slots,nowMs,lastAttemptIds=new Set(),maxLatenessMs=12
   !lastAttemptIds.has(s.id));
  return candidates.length?candidates.at(-1):null;
 }
+// S114: persistent owner-private atomic intent claim, NOT paid custody.
+// A process restart or second local instance MUST NOT redispatch a slot.
+// Existing restricted SQL one-use reservation is still the only paid barrier.
+// The directory MUST already exist on persistent storage, mode 0700,
+// owned by the running user and not a symlink. Fail STOP-closed otherwise.
+export function claimDurableWakeSlot({directory,code,slot,nowMs=Date.now()}) {
+ if(typeof directory!=="string"||!isAbsolute(directory)||resolve(directory)!==directory||
+    !SHA.test(code??"")||!slot||!/^[0-9a-f]{16}$/.test(slot.id??"")||
+    !["EARLY","DUE"].includes(slot.type)||!Number.isSafeInteger(slot.atMs)||
+    new Date(slot.atMs).toISOString()!==slot.utc||
+    !Number.isSafeInteger(nowMs)||nowMs<slot.atMs||nowMs-slot.atMs>120000)
+  fail("DURABLE_CLAIM_INVALID");
+ let d;
+ try{d=lstatSync(directory)}
+ catch{fail("DURABLE_LEDGER_UNAVAILABLE")}
+ if(!d.isDirectory()||d.isSymbolicLink()||
+    (typeof process.getuid==="function"&&d.uid!==process.getuid())||
+    (d.mode&0o077)!==0||realpathSync(directory)!==directory)
+  fail("DURABLE_LEDGER_INSECURE");
+ const filename=createHash("sha256").update("UV022_C1_INTENT:"+code+":"+slot.id).digest("hex")+".json";
+ const file=join(directory,filename);
+ const marker={status:"INTENT_ATTEMPT_RECORDED_BEFORE_GITHUB_NETWORK",
+  branch:BRANCH,code,slotId:slot.id,slotUtc:slot.utc,slotType:slot.type,
+  paidGo:false,providerCalls:0,databaseWrites:0};
+ let fd=null;
+ try{
+  // O_EXCL is atomic on the existing host filesystem, before network I/O.
+  // Ambiguous GitHub dispatch results never delete or retry this marker.
+  fd=openSync(file,"wx",0o600);
+  writeSync(fd,JSON.stringify(marker)+"\n");
+  fsyncSync(fd);
+  return true;
+ }catch(e){
+  if(e?.code!=="EEXIST")fail("DURABLE_CLAIM_IO_REFUSED");
+  let prior,meta;
+  try{meta=lstatSync(file);prior=JSON.parse(readFileSync(file,"utf8"))}
+  catch{fail("DURABLE_PRIOR_UNVERIFIED")}
+  if(!meta.isFile()||meta.isSymbolicLink()||
+     (typeof process.getuid==="function"&&meta.uid!==process.getuid())||
+     (meta.mode&0o077)!==0||
+     Object.keys(marker).length!==Object.keys(prior).length||
+     Object.entries(marker).some(([k,v])=>prior[k]!==v))
+   fail("DURABLE_PRIOR_UNVERIFIED");
+  return false;
+ }finally{if(fd!==null)closeSync(fd)}
+}
+
 export async function sendApprovedIntentOnce({code,token,fetcher=fetch}){
  if(!SHA.test(code??"")||typeof token!=="string"||token.length<30||
     typeof fetcher!=="function")fail("AUTH_CONFIGURATION");
@@ -83,7 +130,9 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
  if(env.UV022_AUTO_INTENTS_ARMED!=="1"||env.UV022_AUTO_APPROVED_BRANCH_SHA===undefined)
   fail("STOP_DEFAULT");
  const code=env.UV022_AUTO_APPROVED_BRANCH_SHA,token=env.UV022_AUTO_ACTIONS_TOKEN;
- if(!SHA.test(code??"")||typeof token!=="string"||token.length<30)fail("MISSING_PINNED_AUTH");
+ const ledgerDir=env.UV022_AUTO_INTENT_LEDGER_DIR;
+ if(!SHA.test(code??"")||typeof token!=="string"||token.length<30||
+    typeof ledgerDir!=="string"||!isAbsolute(ledgerDir))fail("MISSING_PINNED_AUTH");
  const audit=auditCycleOneFromRepo();
  const root=new URL("../config/phase6b/cycle-01/",import.meta.url);
  const slots=deriveCycleOneWakeSlots(audit,name=>readFileSync(new URL(name,root),"utf8"));
@@ -100,9 +149,15 @@ export async function runCycleOnePrimary({env=process.env,fetcher=fetch,now=()=>
     // The attempt is recorded before network I/O. An ambiguous GH result
     // cannot trigger a second request for this moment in this process.
     done.add(task.id);
-    const response=await sendApprovedIntentOnce({code,token,fetcher});
-    console.log(JSON.stringify({slotUtc:task.utc,slotKind:task.type,
-     ...response}));
+    const first=claimDurableWakeSlot({directory:ledgerDir,code,slot:task,nowMs:t});
+    if(first){
+     const response=await sendApprovedIntentOnce({code,token,fetcher});
+     console.log(JSON.stringify({slotUtc:task.utc,slotKind:task.type,
+      durableIntentClaimed:true,...response}));
+    }else{
+     console.log(JSON.stringify({status:"PRIMARY_INTENT_ALREADY_CLAIMED_NO_REPLAY",
+      slotUtc:task.utc,slotKind:task.type,paidGo:false,providerCalls:0,databaseWrites:0}));
+    }
    }
    const remaining=slots.find(s=>s.atMs>t);
    if(!remaining&&t>slots.at(-1).atMs+240000)break;
