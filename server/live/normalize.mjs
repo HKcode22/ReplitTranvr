@@ -111,17 +111,40 @@ export function mergeLegs(...lists) {
     // belong to the old flight version. Arrival schedule revisions likewise
     // change observed on-time labels; never stitch two versions together.
     // Missing arrival time is unknown, not proof of a different schedule.
-    const conflict = old && (old.identityConflict ||
+    // A quarantined source copy cannot be "healed" by merging it into a
+    // different board copy in reverse receipt order. The conflict must be
+    // preserved regardless of iteration order.
+    const sameReceipt = old && Number.isFinite(old.seenAt) &&
+      old.seenAt === leg.seenAt;
+    // Simultaneous provider boards may disagree about a known actual or
+    // cancellation/diversion. There is no temporal precedence at the same
+    // first-seen instant: choosing either is an arbitrary label/feature.
+    const contradictsActual = sameReceipt && (
+      (Number.isFinite(old.actDep) && Number.isFinite(leg.actDep) &&
+       old.actDep !== leg.actDep) ||
+      (Number.isFinite(old.actArr) && Number.isFinite(leg.actArr) &&
+       old.actArr !== leg.actArr));
+    const contradictsState = sameReceipt && (
+      (typeof old.cancelled === 'boolean' &&
+       typeof leg.cancelled === 'boolean' &&
+       old.cancelled !== leg.cancelled) ||
+      (typeof old.diverted === 'boolean' &&
+       typeof leg.diverted === 'boolean' &&
+       old.diverted !== leg.diverted) ||
+      ((old.status === 'CanceledUncertain' || old.cancelUncertain === true) !==
+       (leg.status === 'CanceledUncertain' || leg.cancelUncertain === true)));
+    const conflict = old && (old.identityConflict || leg.identityConflict ||
       old.origin !== leg.origin || old.dest !== leg.dest ||
       old.flight !== leg.flight || old.carrier !== leg.carrier ||
       !Number.isFinite(old.schedDep) || !Number.isFinite(leg.schedDep) ||
       old.schedDep !== leg.schedDep ||
       (Number.isFinite(old.schedArr) && Number.isFinite(leg.schedArr) &&
-       old.schedArr !== leg.schedArr));
+       old.schedArr !== leg.schedArr) ||
+      contradictsActual || contradictsState);
     if (conflict) {
       const latest = (leg.seenAt ?? -Infinity) >= (old.seenAt ?? -Infinity) ? leg : old;
       m.set(leg.key,{...latest,identityConflict:true,actDep:null,actArr:null,
-        taxiOutMin:null,reg:null});
+        taxiOutMin:null,reg:null,model:null});
       continue;
     }
     // Aircraft assignment is mutable. Never fill a newer missing registration

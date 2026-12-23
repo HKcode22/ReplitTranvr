@@ -128,6 +128,66 @@ test('mergeLegs does not pool conflicting operating-flight identifiers under a r
   assert.equal(outcomeOf(x), null);
 });
 
+test('simultaneously received provider boards cannot choose contradictory actuals or states arbitrarily', () => {
+  const l=legFromAdb(adbFlight(),{seenAt:10});
+  const contradictory=[
+    {...l,actDep:l.actDep+M},
+    {...l,actArr:l.schedArr+4*M},
+    {...l,cancelled:true,status:'Canceled',actDep:null,actArr:null},
+    {...l,diverted:true,status:'Diverted'},
+    {...l,cancelUncertain:true,status:'CanceledUncertain',cancelled:false},
+  ];
+  const baseline=[l,{...l,actArr:l.schedArr+10*M}];
+  // An arrival-only copy with no observed actual cannot be considered a
+  // contradiction; the old ordinary same-timetable merge is still valid.
+  const noArrival={...l,actArr:null};
+  assert.notEqual(mergeLegs([noArrival,l])[0].identityConflict,true);
+  for(const bad of contradictory){
+    const left=bad.actArr !== null && l.actArr === null &&
+      bad.actDep===l.actDep && bad.cancelled===l.cancelled &&
+      bad.diverted===l.diverted && bad.status===l.status &&
+      bad.cancelUncertain===l.cancelUncertain;
+    if(left) {
+      // One valid actual and one unknown is not a source conflict.
+      assert.notEqual(mergeLegs([l,bad])[0].identityConflict,true);
+      continue;
+    }
+    for(const rows of [[l,bad],[bad,l]]) {
+      const merged=mergeLegs(rows)[0];
+      assert.equal(merged.identityConflict,true);
+      assert.equal(merged.actDep,null);
+      assert.equal(merged.actArr,null);
+      assert.equal(merged.reg,null);
+      assert.equal(merged.model,null);
+      assert.equal(outcomeOf(merged),null);
+      assert.equal(depStateAt(merged,l.schedDep+30*M).unknown,true);
+    }
+  }
+  for(const rows of [[baseline[0],baseline[1]],[baseline[1],baseline[0]]]){
+    const merged=mergeLegs(rows)[0];
+    assert.notEqual(merged.identityConflict,true);
+  }
+});
+
+test('quarantined old board identity cannot be revived by a later clean input in either order', () => {
+  const l=legFromAdb(adbFlight(),{seenAt:10});
+  const bad={...l,identityConflict:true,actDep:null,actArr:null,reg:null,seenAt:20};
+  const newGood={...l,seenAt:30};
+  for(const rows of [[bad,newGood],[newGood,bad]]) {
+    const merged=mergeLegs(rows)[0];
+    assert.equal(merged.identityConflict,true);
+    assert.equal(merged.actDep,null);
+    assert.equal(merged.actArr,null);
+    assert.equal(merged.reg,null);
+    assert.equal(outcomeOf(merged),null);
+  }
+  // A genuine later receipt may update an earlier value if both source
+  // versions were otherwise consistent; do not freeze ordinary telemetry.
+  const later={...l,seenAt:40,actDep:l.actDep+2*M};
+  const updated=mergeLegs([l,later])[0];
+  assert.notEqual(updated.identityConflict,true);
+  assert.equal(updated.actDep,later.actDep);
+});
 test('weather: categories and flags scored like the training METAR/TAF code', () => {
   assert.equal(parseVisibility('1 1/2'), 1.5); assert.equal(parseVisibility('10+'), 10); assert.equal(parseVisibility('1/4'), 0.25);
   assert.deepEqual(scoreGroup({ visib: '10+', clouds: [{ cover: 'BKN', base: 2500 }] }), { cat: 'MVFR', ts: 0, fz: 0, windy: 0 });
