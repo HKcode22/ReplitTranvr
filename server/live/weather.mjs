@@ -36,6 +36,12 @@ export function scoreGroup({ visib, clouds, wxString, wspd, wgst }) {
 const UNKNOWN_NOW = { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0 };
 const UNKNOWN_FCST = { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0, tts: 0, tifr: 0 };
 
+// Original live receipts have an explicit local completion clock. Bare
+// historical/fixture rows remain decodable as issue-time research proxies;
+// they do not prove original receiver availability.
+const receivedBy = (row,T) => row && (!Object.hasOwn(row,'receiverObservedAtMs') ||
+  (Number.isFinite(row.receiverObservedAtMs) && row.receiverObservedAtMs <= T));
+
 /** Latest METAR observed at or before T (within 3 hours). metars: aviationweather JSON for one station. */
 export function metarAt(metars, T) {
   // A METAR observation time is not an unambiguous version identifier. Two
@@ -43,6 +49,7 @@ export function metarAt(metars, T) {
   // Arbitrary response ordering must not decide the saved model's weather.
   let latest = -Infinity, reports = [];
   for (const m of Array.isArray(metars) ? metars : []) {
+    if (!receivedBy(m,T)) continue;
     const t = m?.obsTime * 1000;
     if (!Number.isFinite(t) || t > T || T - t > 3 * 3_600_000) continue;
     if (t > latest) { latest = t; reports = [m]; }
@@ -69,7 +76,8 @@ export function metarAt(metars, T) {
 /** TAF issued at or before T (within 12 hours), read at target time X. tafs: aviationweather JSON for one station. */
 export function tafAt(tafs, T, X) {
   const unseen = { ...UNKNOWN_FCST, known: false };
-  const eligible=(tafs??[]).map(t=>({it:Date.parse(t.issueTime),t}))
+  const eligible=(Array.isArray(tafs)?tafs:[]).filter(t=>receivedBy(t,T))
+    .map(t=>({it:Date.parse(t.issueTime),t}))
     .filter(x=>Number.isFinite(x.it)&&x.it<=T&&T-x.it<=12*3_600_000);
   if(!eligible.length)return unseen;
   const mostRecent=Math.max(...eligible.map(x=>x.it));
@@ -117,19 +125,33 @@ export function tafAt(tafs, T, X) {
 }
 
 /** Fetches METARs (last 3 hours) and current TAFs for ICAO stations. */
-export async function fetchWeather(icaos, { fetch = globalThis.fetch, requestDeadlineMs = 9000 } = {}) {
+export async function fetchWeather(icaos, {
+  fetch = globalThis.fetch, requestDeadlineMs = 9000, receivedAt = () => Date.now()
+} = {}) {
   // Never block the complete forecast/observation acquisition indefinitely.
   // One total deadline per independent source family, including retries.
   if (!Number.isSafeInteger(requestDeadlineMs) || requestDeadlineMs < 25 || requestDeadlineMs > 30000)
     throw Error('Invalid bounded weather source deadline');
+  // Stamp each independently completed response, not the request start
+  // or the completion of its sibling. Never trust a provider-supplied
+  // receiver clock, and discard a response if our own clock reverses.
+  async function acquire(url) {
+    const started = receivedAt();
+    const rows = await getJson(fetch,url,requestDeadlineMs);
+    const completed = receivedAt();
+    if (!Number.isFinite(started) || !Number.isFinite(completed) ||
+        completed < started || !Array.isArray(rows)) return [];
+    return rows.filter(x=>x && typeof x==='object' && !Array.isArray(x))
+      .map(x=>({...x,receiverObservedAtMs:completed}));
+  }
   const ids = [...new Set(icaos.filter(Boolean))];
   const byStation = Object.fromEntries(ids.map(i => [i, { metars: [], tafs: [] }]));
   if (!ids.length) return byStation;
   for (let i = 0; i < ids.length; i += 40) {
     const chunk = ids.slice(i, i + 40).join(',');
     const [m, t] = await Promise.all([
-      getJson(fetch, `${BASE}/metar?ids=${chunk}&format=json&hours=3`, requestDeadlineMs),
-      getJson(fetch, `${BASE}/taf?ids=${chunk}&format=json`, requestDeadlineMs),
+      acquire(`${BASE}/metar?ids=${chunk}&format=json&hours=3`),
+      acquire(`${BASE}/taf?ids=${chunk}&format=json`),
     ]);
     // A partial/no-data or malformed provider family must not discard a
     // successful independent response. Never iterate an error JSON object as

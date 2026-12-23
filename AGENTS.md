@@ -1,5 +1,7 @@
 # Pilot branch instructions
 
+**Source-clock recurrence prevention:** live METAR/TAF acquisition must record local response completion per independent family; source issue/observation time alone cannot support as-of replay. Inject the same receiver clock into the feed. Untagged historical decoding remains explicitly retrospective. FAA parent exact-head three-workflow CI succeeded. No more refits of the completed eight-fit study.
+
 **Avoid recurring source acquisition defects:** FAA collection previously had unbounded HTTP/body reads and a backdated completion clock. Use a bounded total acquisition deadline, actual response completion and explicit incomplete/unknown features; do not infer historical receipt from an advisory signature. Parent history-feature repair passed all three workflows. Do not restart successful heavy research to fix source-serving code.
 
 ## Original eight-fit result verified — December 23 Pacific

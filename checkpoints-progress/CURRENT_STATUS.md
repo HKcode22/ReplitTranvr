@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Aviation weather receiver-clock integrity — December 23 Pacific
+
+FAA parent exact-head CI all three succeeded (#51368643679, #51368643694, #51368643685). A concrete separate NOAA adapter defect remained: METAR/TAF rows carried source issue/observation clocks but no receiver completion clock, allowing replay before receipt. Stamp each completed response independently, override untrusted receiver metadata, discard reversed clocks, filter tagged rows before decoding and handle malformed TAF arrays. Untagged historical fixtures remain issue-time proxies, not live qualification. Regression added; no refit or new provider acquisition. [Checkpoint](2026-12-23/2026-12-23T15-28-45-000Z-8ad09e4e86ca.md). New CI pending.
+
 ## FAA source availability and bounded collection — December 23 Pacific
 
 Parent history-feature repair passed all three exact-head workflows (#51365677757 offline, #51365677746 registered preview, #51365677730 combined advisor). New concrete FAA defect: serial HTTP requests and response bodies had no deadline and the completed collection was timestamped at its start. Bound total network acquisition to 20 seconds and individual requests to six seconds, include body decoding, preserve partial-source unknowns, and use actual collection-completion clock. Added two regressions. No fresh model training, provider purchase or promotion. [Checkpoint](2026-12-23/2026-12-23T15-25-05-000Z-a93e8bc64a90.md). New CI pending.

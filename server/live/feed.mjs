@@ -230,7 +230,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       }
       nws[iata] = pt;
     }
-    const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
+    const weather = await fetchWeather([...airports].map(i => known[i]?.icao ?? 'K' + i), { fetch, receivedAt: now }).catch(e => { report.errors.push('weather: ' + e.message); return {}; });
 
     // 3. per flight
     const bundle = loadModel();

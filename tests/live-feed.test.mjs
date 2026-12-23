@@ -291,12 +291,34 @@ test('partial malformed METAR provider reply preserves genuine independently ret
     return {status:200,ok:true,json:async()=>url.includes('/metar?')
       ? {error:'malformed metar array'} : [issued,{...issued,icaoId:'KOUT'}]};
   };
-  const wx=await fetchWeather(['KSTL'],{fetch:fake});
+  const wx=await fetchWeather(['KSTL'],{fetch:fake,receivedAt:()=>T});
   assert.equal(urls.length,2);
   assert.equal(wx.KSTL.metars.length,0);
-  assert.deepEqual(wx.KSTL.tafs,[issued]);
+  assert.deepEqual(wx.KSTL.tafs,[{...issued,receiverObservedAtMs:T}]);
   assert.equal(tafAt(wx.KSTL.tafs,T,T+2*H).known,true);
   assert.equal(metarAt(wx.KSTL.metars,T).known,false);
+});
+
+test('weather decoder excludes later-received METAR and TAF independently', async () => {
+  const T=Date.parse('2026-12-22T16:00:00Z');
+  const m={icaoId:'KSTL',obsTime:(T-H)/1000,visib:'10+',clouds:[],
+    receiverObservedAtMs:T-10*H};
+  const taf={icaoId:'KSTL',issueTime:new Date(T-H).toISOString(),
+    fcsts:[{timeFrom:(T-H)/1000,timeTo:(T+6*H)/1000,visib:'6+',clouds:[]}]};
+  let clock=T;
+  const fetched=await fetchWeather(['KSTL'],{receivedAt:()=>clock,
+    fetch:async url=>({ok:true,status:200,json:async()=>{
+      if(url.includes('/metar?')) { clock=T+M; return [m]; }
+      return [taf];
+    }})});
+  for(const row of [...fetched.KSTL.metars,...fetched.KSTL.tafs])
+    assert.equal(row.receiverObservedAtMs,T+M);
+  assert.equal(metarAt(fetched.KSTL.metars,T).known,false);
+  assert.equal(tafAt(fetched.KSTL.tafs,T,T+2*H).known,false);
+  assert.equal(metarAt(fetched.KSTL.metars,T+M).known,true);
+  assert.equal(tafAt(fetched.KSTL.tafs,T+M,T+2*H).known,true);
+  assert.equal(metarAt([{...m,receiverObservedAtMs:null}],T).known,false);
+  assert.equal(tafAt({error:'malformed'},T,T+2*H).known,false);
 });
 
 test('missing or conflicting weather is not falsely observed as clear-condition binary zeros', () => {
