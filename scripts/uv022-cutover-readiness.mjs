@@ -14,7 +14,7 @@ const sources=Object.freeze({
  primaryRetentionRuns:`repos/${TARGET}/actions/workflows/phase5-primary-fids-expiry-no-provider.yml/runs?branch=main&per_page=10`,
  relayRuns:`repos/${RELAY}/actions/workflows/external-clock.yml/runs?branch=main&per_page=25`,
  offlineRuns:`repos/${TARGET}/actions/workflows/uv022-offline.yml/runs?branch=phase6b/uv022-clean-restart&per_page=10`,
- branchRuns:`repos/${TARGET}/actions/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml/runs?branch=phase6b/uv022-clean-restart&per_page=25`
+ branchRuns:`repos/${TARGET}/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/runs?branch=phase6b/uv022-clean-restart&per_page=25`
 });
 const sha=x=>typeof x==="string"&&/^[a-f0-9]{40}$/.test(x);
 const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
