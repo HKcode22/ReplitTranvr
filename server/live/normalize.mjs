@@ -242,7 +242,12 @@ export function depStateAt(leg, T) {
       return { due: false, bad: 0, unknown: true };
     return { due: true, bad: leg.actDep - leg.schedDep >= 15 * MIN ? 1 : 0, cancelled: 0 };
   }
-  if (['Departed','EnRoute','Approaching','Arrived','Diverted'].includes(leg.status))
+  // The provider's explicit Unknown (or an unfamiliar new state) is NOT
+  // evidence of an aircraft still on the ground.  Missing status is
+  // tolerated only for historical synthetic legs; legFromAdb always emits
+  // an explicit status, including 'Unknown' when the provider omits one.
+  if (typeof leg.status === 'string' &&
+      !['Scheduled','Delayed','Boarding','CheckIn','Expected'].includes(leg.status))
     return { due: false, bad: 0, unknown: true };
   // An old board snapshot from before scheduled departure (or before 15m)
   // is not proof that the aircraft remained on the ground through scoring T.
@@ -267,7 +272,12 @@ export function arrStateAt(leg, T) {
       return { due: false, bad: 0, unknown: true };
     return { due: true, bad: leg.actArr - leg.schedArr >= 15 * MIN ? 1 : 0 };
   }
-  if (leg.status === 'Arrived')
+  // Unknown/provider-unrecognized and Arrived-without-actual are NOT
+  // observed still-unlanded aircraft. A timely EnRoute/Approaching status
+  // can be evidence that the flight had not landed at the source receipt.
+  if (typeof leg.status === 'string' &&
+      !['Scheduled','Delayed','Boarding','CheckIn','Expected',
+        'Departed','EnRoute','Approaching'].includes(leg.status))
     return { due: false, bad: 0, unknown: true };
   // No inferred "not landed as of T" from a board received before the
   // threshold: absence of an event on an old payload is unknown, not bad.

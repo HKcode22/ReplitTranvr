@@ -120,8 +120,20 @@ function countsAt(network, target, T) {
     d_arr_today: tally(dArrs, null, arrStateAt, l => l.schedArr), d_arr_hour: tally(dArrs, hi - HOUR, arrStateAt, l => l.schedArr),
   };
   const canc = legs => { let n = 0, c = 0; for (const l of legs) {
-    if (l.schedDep > hi || l.status === 'CanceledUncertain' || !legSeenBy(l,T)) continue;
-    n++; c += l.cancelled ? 1 : 0;
+    if (l.schedDep > hi || l.identityConflict ||
+        !legSeenBy(l,T) || !Number.isFinite(l.schedDep) ||
+        l.status === 'CanceledUncertain' || l.cancelUncertain === true) continue;
+    // A witnessed explicit cancellation is independently positive even if
+    // it was issued in advance of schedule. An old predeparture "not
+    // canceled" status, or a provider Unknown, is NOT a witnessed negative
+    // after the flight's scheduled time, so do not dilute the denominator.
+    if (l.cancelled === true) { n++; c++; continue; }
+    if (l.seenAt < l.schedDep || l.status === 'Unknown' ||
+        (typeof l.status === 'string' &&
+         !['Scheduled','Delayed','Boarding','CheckIn','Expected',
+           'Departed','EnRoute','Approaching','Arrived','Diverted'].includes(l.status)))
+      continue;
+    n++;
   } return rc(c, n); };
   const win = (legs, center, timeOf) => legs.filter(l => { const t = timeOf(l); return t > center - 30 * MIN && t <= center + 30 * MIN; }).length;
   const hour = Math.floor(localMinutes(target.schedDep, target.originTz) / 60);
@@ -260,7 +272,13 @@ export function eveningBefore(target, T, yLegs) {
   return {
     z_prev_last_arrdelay: o && o.arrDelayMin !== null ? Math.min(300, Math.max(-60, o.arrDelayMin)) : null,
     z_prev_last_arr_late: arrMin === null ? null : (arrMin >= 1380 || arrMin < 180 ? 1 : 0),
-    z_prev_legs: legs.length, z_prev_any_canc: legs.some(l => l.cancelled) ? 1 : 0,
+    z_prev_legs: legs.length,
+    // A known positive remains positive. But if ANY previous aircraft leg
+    // has only an ambiguous cancellation/unknown provider state, absence
+    // of confirmed cancellation on the other legs is not a proven zero.
+    z_prev_any_canc: legs.some(l => l.cancelled === true) ? 1 :
+      legs.some(l => l.status === 'CanceledUncertain' ||
+        l.cancelUncertain === true || l.status === 'Unknown') ? null : 0,
   };
 }
 
