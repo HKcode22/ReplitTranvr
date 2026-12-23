@@ -13,8 +13,9 @@ const gradeSignature=r=>JSON.stringify(labels(r));
 const flightIdentity=r=>{
  const i=r.input;
  return i&&typeof i.origin==='string'&&i.origin&&typeof i.dest==='string'&&i.dest&&
-   i.origin!==i.dest&&typeof i.flight==='string'&&i.flight
-   ?JSON.stringify([i.origin,i.dest,i.flight]):null;
+   i.origin!==i.dest&&typeof i.flight==='string'&&i.flight&&
+   typeof i.carrier==='string'&&i.carrier
+   ?JSON.stringify([i.origin,i.dest,i.flight,i.carrier]):null;
 };
 
 export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){

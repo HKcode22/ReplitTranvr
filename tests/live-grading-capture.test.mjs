@@ -53,8 +53,8 @@ test('a no-outcome-only shadow cohort publishes a genuine censoring summary with
 
 const matchedRecord={flightKey:'WN1234|STL|2026-12-22',horizon:2,
  departure:T+2*H,scoredAt:T,hash:'matched-hash',
- input:{origin:'STL',dest:'DEN',flight:'WN1234'},score:{dot:.5,material:.4,cancel:.1}};
-const matchedLeg={key:matchedRecord.flightKey,flight:'WN1234',origin:'STL',dest:'DEN',
+ input:{origin:'STL',dest:'DEN',flight:'WN1234',carrier:'WN'},score:{dot:.5,material:.4,cancel:.1}};
+const matchedLeg={key:matchedRecord.flightKey,flight:'WN1234',carrier:'WN',origin:'STL',dest:'DEN',
  schedDep:T+2*H,schedArr:T+4*H,actDep:T+2*H,actArr:T+4*H,
  seenAt:T+5*H,status:'Arrived',cancelled:false};
 test('frozen score uses exact route and departure version, not a changed same-key schedule',()=>{
@@ -63,6 +63,12 @@ test('frozen score uses exact route and departure version, not a changed same-ke
  assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,dest:'LAS'},T+6*H),null);
  assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,flight:'WN9999'},T+6*H),null);
  assert.equal(matchedFrozenOutcome({...matchedRecord,input:null},matchedLeg,T+6*H),null);
+});
+test('a changed operating carrier cannot grade the original frozen operating flight',()=>{
+ assert.equal(matchedFrozenOutcome(matchedRecord,matchedLeg,T+6*H).cancel,0);
+ assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,carrier:'UA'},T+6*H),null);
+ assert.equal(matchedFrozenOutcome({...matchedRecord,input:{...matchedRecord.input,carrier:undefined}},matchedLeg,T+6*H),null);
+ assert.equal(matchedFrozenOutcome(matchedRecord,{...matchedLeg,carrier:undefined},T+6*H),null);
 });
 test('grading refuses future receipts, pre-score observations and future actual event clocks',()=>{
  for(const leg of [{...matchedLeg,seenAt:T},{...matchedLeg,seenAt:T+7*H},
@@ -133,7 +139,7 @@ test('all-closed pass repairs missing or stale summary from existing durable rec
 });
 
 const reviewed=(id,p,v='v2')=>({...row(id,id,2),modelVersion:v,scoredAt:T-2*H,
-  input:{origin:'STL',dest:'DEN',flight:id},
+  input:{origin:'STL',dest:'DEN',flight:id,carrier:'WN'},
   score:{cancel:p,material:p,dot:p}});
 const receipt=(s,y)=>({...s,outcome:{cancel:y,material:y,dot:y}});
 test('fixed review slots include unknown outcomes; never rank only known labels',()=>{
@@ -197,6 +203,22 @@ test('same frozen flight with different route or scoring instant is unrankable, 
  assert.equal(time.identityUnqualifiedGroups,0);
  assert.equal(time.byHead.cancel.rankableFlights,0);
  assert.equal(time.byHead.cancel.unknownOutcomes,1);
+});
+test('operating-carrier disagreements quarantine duplicated frozen review units',()=>{
+ const a=reviewed('same-carrier-key',.9);
+ const b={...a,hash:'different-carrier',input:{...a.input,carrier:'UA'}};
+ const r=frozenReviewCapacity([a,b],[receipt(a,1),receipt(b,0)],
+   {[a.hash]:'graded',[b.hash]:'graded'}).partitions[0];
+ assert.equal(r.distinctFrozenFlights,1);
+ assert.equal(r.identityUnqualifiedGroups,1);
+ assert.equal(r.conflictingGroups,1);
+ assert.equal(r.byHead.cancel.knownEvents,0);
+ assert.equal(r.byHead.cancel.rankableFlights,0);
+ assert.equal(r.byHead.cancel.capacities['0.1'].unfilledSlots,1);
+ const legacy={...a,input:{...a.input,carrier:undefined}};
+ const p=frozenReviewCapacity([legacy],[],{}).partitions[0];
+ assert.equal(p.identityUnqualifiedGroups,1);
+ assert.equal(p.byHead.cancel.rankableFlights,0);
 });
 test('postdeparture and absent scoring clocks cannot become rankable frozen evidence',()=>{
  const a=reviewed('valid',.9),post={...reviewed('post',.8),scoredAt:T};

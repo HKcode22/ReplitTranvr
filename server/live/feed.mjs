@@ -60,7 +60,12 @@ export function matchedFrozenOutcome(record, leg, gradingAt) {
   const input = record.input;
   if (!input || input.origin !== leg.origin || input.dest !== leg.dest ||
       typeof input.origin !== 'string' || typeof input.dest !== 'string' ||
-      input.origin === input.dest || input.flight !== leg.flight) return null;
+      input.origin === input.dest || input.flight !== leg.flight ||
+      // Operating-carrier continuity is part of the frozen flight identity.
+      // A reused flight number/route or marketing/operating substitution is
+      // not an observed outcome for the originally frozen operating flight.
+      typeof input.carrier !== 'string' || !input.carrier ||
+      input.carrier !== leg.carrier) return null;
   // Future event timestamps cannot be used merely because a status says
   // arrived. Cancellation remains a provider proxy, not physical gate-out.
   for (const k of ['actDep','actArr']) {
