@@ -5,6 +5,7 @@
 export const UV022_RELEASE_BRANCH="phase6b/uv022-clean-restart";
 export const UV022_LEGACY_WORKFLOW="phase6-autonomous-gh-controller-heartbeat-no-provider.yml";
 export const UV022_MANUAL_WORKFLOW="phase6-private-transport-two-login-readonly-manual.yml";
+export const UV022_INERT_MAIN_APPROVAL_INPUT="UV022_BRANCH_ONLY_NO_MAIN_APPROVAL";
 const ROOT="HKcode22/ReplitTranvr/.github/workflows/";
 const REF="@refs/heads/"+UV022_RELEASE_BRANCH;
 export const UV022_LEGACY_WORKFLOW_REF=ROOT+UV022_LEGACY_WORKFLOW+REF;
