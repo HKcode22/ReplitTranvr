@@ -1,5 +1,11 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Full-roster model review accounting and CI recurrence prevention — December 23 Pacific
+
+Fixed the new frozen-export evaluator's workload denominator: common scored comparisons now explicitly identify their restricted denominator and cannot claim independent unseen outcomes; separate full-roster daily capacity counts each model's actual eligible scored reviews, unused slots, unknown labels and missed events including unscored flights. Regression covers partial support with a 24-schedule fixture; no new model training or metric improvement is claimed. Prior correction CI #51348968374 succeeded; the separate eight-fit #51343849462 was still acquiring IEM after verified FAA/BTS steps at inspection. Do not restart it. New commit CI pending at authoring.
+
+[Dated checkpoint](2026-12-23/2026-12-23T13-58-10-000Z-5bec1dc0f5df.md).
+
 ## CI readback and checkpoint format correction — December 23 Pacific
 
 Exact source commit `9ab649c279b3328411aaa1411ac3e4b7708a4fdb`: [combined model evidence #51348504427](https://github.com/HKcode22/ReplitTranvr/actions/runs/51348504427) SUCCESS, four new target-correct evaluator regression tests passed, existing V2 evidence also passed. [Offline #51348504430](https://github.com/HKcode22/ReplitTranvr/actions/runs/51348504430) 639/639 Node tests passed, but canonical checkpoint verification failed on missing literal required headings and CI state marker in this newly authored report. Corrected only its required template markers; no prior outcome, parent SHA, timestamp or original historic record changed. Do not manually improvise checkpoint header/section names; validate exact generator/validator contract before commit. Correction commit offline CI pending. Actual #51343849462 remains independent and not restarted.

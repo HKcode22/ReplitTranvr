@@ -26,6 +26,28 @@ class TargetEvaluation(unittest.TestCase):
         self.assertEqual(r['models']['A']['matchedKnownGrade']['knownRows'],2)
         cap=r['commonScoredAdvisorCapacity']['capacities']['0.1']['models']['A']
         self.assertEqual(cap['unknownOutcomeReviews'],1)
+ def test_full_roster_budget_reports_abstention_and_coverage(self):
+    with tempfile.TemporaryDirectory() as t:
+        o,p,q,m=self.fixture(Path(t))
+        # 20 additional known negatives without predictions; no fabricated scores.
+        with o.open('a') as f:
+            for i in range(20):f.write(f'x{i},2026-02-01,0,0,0,0\n')
+        r=evaluate(o,{'A':(p,m),'B':(q,{**m,'predictionSha256':digest(q)})},'cancellation',120,'2026-02-01','2026-02-01')
+        matched=r['commonScoredAdvisorCapacity']
+        self.assertEqual(matched['cohort'],'INDEPENDENCE_NOT_ESTABLISHED_BY_THIS_EVALUATOR')
+        self.assertEqual(matched['denominator'],'COMMON_SCORED_SCHEDULES_INCLUDING_UNKNOWN_LABELS')
+        self.assertEqual(matched['capacities']['0.1']['reviewSlots'],1)
+        cap=r['fullRosterAdvisorCapacity']['capacities']['0.2']
+        self.assertEqual(cap['eligibleSchedules'],24)
+        self.assertEqual(cap['dailyCapacitySlots'],5)
+        self.assertEqual(cap['models']['A']['actualReviews'],3)
+        self.assertEqual(cap['models']['A']['unusedReviewSlots'],2)
+        self.assertEqual(cap['models']['A']['missedKnownEvents'],1)
+        self.assertEqual(cap['models']['A']['unknownOutcomeReviews'],1)
+        self.assertEqual(cap['models']['B']['caughtKnownEvents'],2)
+        for model in cap['models'].values():
+            self.assertEqual(model['actualReviews']+model['unusedReviewSlots'],5)
+            self.assertEqual(model['caughtKnownEvents']+model['knownFalseReviews']+model['unknownOutcomeReviews'],model['actualReviews'])
  def test_cross_target_ranking_not_probability(self):
     with tempfile.TemporaryDirectory() as t:
         o,p,q,m=self.fixture(Path(t));m['target']='dot'

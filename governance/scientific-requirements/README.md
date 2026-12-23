@@ -1,5 +1,7 @@
 # Pilot scientific requirements — practical 5B quick reference
 
+**Avoid the December 23 checkpoint CI repeat failure:** #51348504430 passed 639 Node tests but failed checkpoint verification because the required literal headings and pending-CI marker were missing. Correction #51348968374 succeeded. Use the canonical checkpoint generator and validate exact report headings, parent SHA and both generated indexes before push (including API-authored commits); do not treat unit-test success as workflow success. Distinguish matched common-scored metrics from full eligible roster daily review capacity; report unused review slots, unknown reviews and missed events including unscored flights, and never mark an arbitrary frozen export as unseen solely because it passed lineage checks. Compare all contributors’ work jointly and autonomously implement the next material fix; no new governance or redundant approvals.
+
 This is a short navigation/checklist for the existing [Pilot 5B](../5B.md), [Scientific Data & ML Standard](../SCIENTIFIC_DATA_AND_ML_STANDARD.md) and [Scientific Risks](../SCIENTIFIC_RISKS.md). It creates **no new approval, tier, closure ledger or release ceremony**. Apply checks that affect correctness, not optional perfection. Continue useful research even if another source is absent.
 
 | Keep essential | Practical implementation |

@@ -111,6 +111,49 @@ def grade(y,p,probability,prior):
             'ece':sum(b['rows']/n*abs(b['meanProbability']-b['eventRate']) for b in bins),'reliabilityBins':bins}
     return r
 
+def roster_review_capacity(outcomes, loaded, target, rates=(.05,.1,.2)):
+    """Fixed daily budget over the full eligible roster, with explicit abstention.
+
+    Each candidate can rank only its own scored flights; no fabricated fallback
+    scores. This complements, rather than replaces, matched common-support grades.
+    """
+    from collections import defaultdict
+    groups=defaultdict(list)
+    for key,(d,y) in outcomes.items():
+        groups[d].append(key)
+    events=sum(y[target]==1 for _,y in outcomes.values())
+    unknown=sum(y[target] is None for _,y in outcomes.values())
+    order={}
+    for name,(pred,*_) in loaded.items():
+        order[name]=[
+            sorted((k for k in keys if k in pred),
+                   key=lambda k:(-pred[k],hashlib.sha256(k.encode()).hexdigest()))
+            for keys in groups.values()]
+    result={}
+    for rate in rates:
+        slots=[math.ceil(len(keys)*rate) for keys in groups.values()]
+        budget=sum(slots);models={}
+        for name,ranked in order.items():
+            selected=[key for keys,k in zip(ranked,slots) for key in keys[:k]]
+            labels_selected=[outcomes[key][1][target] for key in selected]
+            caught=labels_selected.count(1)
+            missing=labels_selected.count(None)
+            false=labels_selected.count(0)
+            models[name]={'actualReviews':len(selected),'unusedReviewSlots':budget-len(selected),
+                          'caughtKnownEvents':caught,'knownFalseReviews':false,
+                          'unknownOutcomeReviews':missing,'missedKnownEvents':events-caught,
+                          'knownEventRecall':caught/events if events else None,
+                          'precisionAcrossActualReviewsBounds':{
+                              'lower':caught/len(selected),'upper':(caught+missing)/len(selected)}
+                              if selected else None}
+        result[str(rate)]={'eligibleSchedules':len(outcomes),'knownPositiveEvents':events,
+                           'unknownOutcomes':unknown,'dailyCapacitySlots':budget,'models':models}
+    return {'denominator':'FULL_ELIGIBLE_ROSTER_INCLUDING_UNSCORED_AND_UNKNOWN_LABELS',
+            'cohort':'INDEPENDENCE_NOT_ESTABLISHED_BY_THIS_EVALUATOR',
+            'policy':'rank available scores only; abstain without filling missing scores',
+            'capacities':result}
+
+
 def evaluate(outcomes,candidates,target,horizon,start,end,allow_rank_only=False):
     if target not in TARGETS or horizon not in (90,120,360,1440):raise ValueError('Explicit target and horizon required')
     o,oc=load_outcomes(outcomes,start,end)
@@ -142,6 +185,10 @@ def evaluate(outcomes,candidates,target,horizon,start,end,allow_rank_only=False)
     # Matched all-scheduled *common scored* workload, not the full original roster.
     result['commonScoredAdvisorCapacity']=evaluate_all_scheduled_review_budget(
         [o[k][0] for k in keys],[hashlib.sha256(k.encode()).hexdigest() for k in keys],yy,preds)
+    # The shared helper's default cohort label is too strong for an arbitrary export.
+    result['commonScoredAdvisorCapacity']['cohort']='INDEPENDENCE_NOT_ESTABLISHED_BY_THIS_EVALUATOR'
+    result['commonScoredAdvisorCapacity']['denominator']='COMMON_SCORED_SCHEDULES_INCLUDING_UNKNOWN_LABELS'
+    result['fullRosterAdvisorCapacity']=roster_review_capacity(o,loaded,target)
     return result
 
 def main():

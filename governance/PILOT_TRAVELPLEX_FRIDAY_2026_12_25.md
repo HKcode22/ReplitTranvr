@@ -1,5 +1,11 @@
 # Friday December 25 TravelPlex pilot — SINGLE CLOSEOUT / SHIP BOARD
 
+## Full-roster model review accounting and CI recurrence prevention — December 23 Pacific
+
+Fixed the new frozen-export evaluator's workload denominator: common scored comparisons now explicitly identify their restricted denominator and cannot claim independent unseen outcomes; separate full-roster daily capacity counts each model's actual eligible scored reviews, unused slots, unknown labels and missed events including unscored flights. Regression covers partial support with a 24-schedule fixture; no new model training or metric improvement is claimed. Prior correction CI #51348968374 succeeded; the separate eight-fit #51343849462 was still acquiring IEM after verified FAA/BTS steps at inspection. Do not restart it. New commit CI pending at authoring.
+
+[Dated checkpoint](../checkpoints-progress/2026-12-23/2026-12-23T13-58-10-000Z-5bec1dc0f5df.md).
+
 ## Target-correct combined evaluation and simplified scientific requirements — December 23 Pacific
 
 Implemented additive target-correct frozen prediction evaluation: distinct DOT/cancellation/Material60/departure15 labels, nullable outcomes, duplicate quarantine, explicit same-target vs cross-target rank-only, fixed horizon/fit/calibration dates, hashes, matched coverage and known missed events, train-prevalence comparator, Brier/log loss/ECE and all-scheduled common-support review. Original October predictions are not in current Git tree; no retrospective regrade or new accuracy claim. Updated one short 5B scientific reference and master continuation with owner delegated authority; no new governance gate. Corrected actual eight-fit #51343849462 passed BTS export and FAA join and is acquiring IEM; leave exact original run intact. [Dated checkpoint](../checkpoints-progress/2026-12-23/2026-12-23T13-46-00-000Z-3c2257555e1b.md).
