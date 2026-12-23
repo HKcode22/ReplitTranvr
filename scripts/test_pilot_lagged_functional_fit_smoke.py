@@ -72,7 +72,7 @@ class SyntheticActualModelFitPipelineSmoke(unittest.TestCase):
             lag,audits=lagged_history_features(history,dev,head)
             self.assertEqual((base.shape,lag.shape),((4320,23),(4320,11)))
             self.assertEqual(len(audits),18)
-            self.assertEqual(audits[-1]['latestEligibleSourceMonth'],'2025-11')
+            self.assertEqual(audits[-1]['latestEligibleSourceMonth'],'2025-12')
             full=pd.concat([base,lag],axis=1)
             self.assertEqual(len(full.columns),34)
             masks={role:dev.split.eq(role).to_numpy()

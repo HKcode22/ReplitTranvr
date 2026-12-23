@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## First actual four-LightGBM functional preflight CI failure repaired — December 22 Pacific
+
+Read [synthetic functional fitting CI #51273561800](https://github.com/HKcode22/ReplitTranvr/actions/runs/51273561800): **FAILED before any model.fit** because a *test-only* assertion assumed the last eligible source for **June 2026** was November 2025. Actual completed-month 120-day cutoff correctly permits **December 2025** for June; November is correct for April 2026. Fixed test expectation only; actual production lag algorithm and original BTS source workflow unchanged. New exact-head four-synthetic-LightGBM-fit CI is required; no synthetic or real improvement claim from failed run.
+
 ## Full LightGBM model.fit-to-advisor pipeline executable preflight — December 22 Pacific
 
 Created **new end-to-end model execution code**, distinct from the large original BTS experiment: 4 genuine LightGBM fits on *explicitly synthetic* small matrices exercise frozen 23 vs lagged 34 features for cancellation/material60, train-only categories, Q1 intercept, Q2 metric routines, fixed same-day review 5/10/20%, and paired-day Brier bootstrap. Independent CI [workflow](../.github/workflows/pilot-lagged-functional-fit-smoke.yml) runs it without re-downloading 21 original BTS months. This probes pipeline execution bugs early, but **any synthetic result is not actual ML performance or uplift**. The real-source training [#51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816) remains a separate active source/acquisition job with no measured comparison yet. [Smoke methods](../docs/PILOT_LAGGED_FOUR_FIT_FUNCTIONAL_SMOKE_2026_12_22.md); exact-head new CI not yet verified.

@@ -8,7 +8,7 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 | Date | Reports | Open the day |
 |---|---:|---|
-| 2026-12-23 | 35 | [Browse latest first](2026-12-23/README.md) |
+| 2026-12-23 | 36 | [Browse latest first](2026-12-23/README.md) |
 | 2026-12-22 | 110 | [Browse latest first](2026-12-22/README.md) |
 | 2026-12-21 | 78 | [Browse latest first](2026-12-21/README.md) |
 | 2026-12-20 | 117 | [Browse latest first](2026-12-20/README.md) |
@@ -16,6 +16,7 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 
 ## Most recent reports
 
+- [2026-12-23T07-14-16-711Z-3d7d37bd03a1.md](2026-12-23/2026-12-23T07-14-16-711Z-3d7d37bd03a1.md)
 - [2026-12-23T07-12-39-382Z-38948da833c8.md](2026-12-23/2026-12-23T07-12-39-382Z-38948da833c8.md)
 - [2026-12-23T07-11-15-695Z-376215145997.md](2026-12-23/2026-12-23T07-11-15-695Z-376215145997.md)
 - [2026-12-23T07-06-42-407Z-c9a9bafc0fed.md](2026-12-23/2026-12-23T07-06-42-407Z-c9a9bafc0fed.md)
@@ -40,10 +41,10 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 - [2026-12-23T05-42-56-192Z-4abb372d0355.md](2026-12-23/2026-12-23T05-42-56-192Z-4abb372d0355.md)
 - [2026-12-23T05-34-08-340Z-8b6b696edbdb.md](2026-12-23/2026-12-23T05-34-08-340Z-8b6b696edbdb.md)
 - [2026-12-23T05-33-09-344Z-bef097aeafdd.md](2026-12-23/2026-12-23T05-33-09-344Z-bef097aeafdd.md)
-- [2026-12-23T05-13-24-528Z-922039946b7b.md](2026-12-23/2026-12-23T05-13-24-528Z-922039946b7b.md)
 
-## Complete immutable index (372 reports)
+## Complete immutable index (373 reports)
 
+- [2026-12-23/2026-12-23T07-14-16-711Z-3d7d37bd03a1.md](2026-12-23/2026-12-23T07-14-16-711Z-3d7d37bd03a1.md)
 - [2026-12-23/2026-12-23T07-12-39-382Z-38948da833c8.md](2026-12-23/2026-12-23T07-12-39-382Z-38948da833c8.md)
 - [2026-12-23/2026-12-23T07-11-15-695Z-376215145997.md](2026-12-23/2026-12-23T07-11-15-695Z-376215145997.md)
 - [2026-12-23/2026-12-23T07-06-42-407Z-c9a9bafc0fed.md](2026-12-23/2026-12-23T07-06-42-407Z-c9a9bafc0fed.md)
@@ -417,6 +418,4 @@ One immutable Markdown checkpoint per substantive engineering commit, timestampe
 - [2026-12-19/2026-12-19T12-12-06-867Z-2c9c697c7517.md](2026-12-19/2026-12-19T12-12-06-867Z-2c9c697c7517.md)
 - [2026-12-19/2026-12-19T12-10-53-082Z-437207e69952.md](2026-12-19/2026-12-19T12-10-53-082Z-437207e69952.md)
 
-Old original index preserved byte-for-byte: [HISTORICAL_INDEX_PRE_REORGANIZATION.md](HISTORICAL_INDEX_PRE_REORGANIZATION.md). Older source paths mentioned inside original checkpoint bodies are historical, not permission to remove work.
-
-New checkpoint authoring: npm run checkpoint:write -- --summary "Implementation" --change "scripts/file.mjs — implemented and tested ..." --ci 50484447159. Commit report, dated folder index, overall index, current handoff and actual engineering in one pilot-only commit.
+Old original index preserved byte-for-byte: [HISTORICAL_INDEX_PRE_REORGANIZATION.md](HISTORICAL_INDEX_PRE_REORGANIZATION.md). Older source paths mentioned inside original checkpoint bodies are historical, not permission to remove work; new checkpoint authoring uses npm run checkpoint:write with the code changes in one commit.
