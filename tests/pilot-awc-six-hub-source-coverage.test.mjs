@@ -60,3 +60,14 @@ test('refuse out-of-scope airport or duplicate without external network',async()
   await assert.rejects(()=>probeSixHub({stations}),/bounded known/);
  }
 });
+
+test('native Fetch Response prototype status/ok getters survive wrapper',async()=>{
+ const p=await probeSixHub({now:()=>T+1000,sleep:async()=>{},
+  fetchImpl:async url=>new Response(JSON.stringify(url.includes('/metar?')?
+    STATIONS.map(metar):STATIONS.map(taf)),{
+      status:200,headers:{'content-type':'application/json'}})});
+ assert.equal(p.status,'CURRENT_PUBLIC_SOURCE_RECEIVED_FOR_SIX_HUBS');
+ assert.equal(p.originalPublicFetches.length,2);
+ assert.equal(p.coverage.metarObserved3h,6);
+ assert.equal(p.coverage.tafValidTPlus6h,6);
+});

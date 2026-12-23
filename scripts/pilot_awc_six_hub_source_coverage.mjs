@@ -53,7 +53,9 @@ export async function probeSixHub({
    const start=now();
    const res=await fetchImpl(url,options);
    const originalJson=res.json.bind(res);
-   return {...res,json:async()=>{
+   // Native Fetch Response exposes status/ok on its prototype; spreading it
+   // drops both getters. Preserve them explicitly before forwarding JSON.
+   return {ok:res.ok,status:res.status,json:async()=>{
      const content=await originalJson();
      receipts.push({family:url.includes('/metar?')?'METAR':'TAF',httpCode:res.status,
        startedAt:start,receivedAt:now(),

@@ -1,5 +1,9 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Six-hub original HTTP probe receiver wrapper: real native Response getters fixed — December 22 Pacific
+
+Inspected new actual NOAA six-hub probe's Fetch wrapper and found that `{...res}` does NOT preserve native HTTP `Response.ok` and `Response.status` prototype getters. Without them `fetchWeather` would classify actual HTTP200 as failed and retry rather than qualify real observed weather. **Fixed actual source wrapper** to explicitly forward `ok,status,json`, added an eighth Node regression using a real native `Response` object instead of the original plain fake. Preserve earlier source run's true failure if it occurs; fresh exact-head source and offline CI now required. No change to underlying peer runtime weather adapter, no paid provider, no original weights/PNR, and source as-of+commercial qualification remains open.
+
 ## Public NOAA source expanded to an actual six-hub receipt/TAF-validity experiment — December 22 Pacific
 
 First bounded 4-GET public NOAA AWC [#51280881526](https://github.com/HKcode22/ReplitTranvr/actions/runs/51280881526) **SUCCESS** 8/0: both `/api/site` and original pilot `/api/data` returned HTTP200 current KSTL METAR and TAF, so **no unjustified adapter switch**. [Exact-head offline #51280881467](https://github.com/HKcode22/ReplitTranvr/actions/runs/51280881467) **598/0**. Continued source data engineering with a new actual six-public-hub original station **METAR last-3h and issued TAF T+2/T+6 applicability coverage** workflow, seven negative/staleness/partial/DST-clock tests, aggregate receipt artifact, no paid provider or passenger. [Description](../docs/PILOT_AWC_SIX_HUB_CURRENT_RECEIPT_COVERAGE.md). New six-hub source CI PENDING. This does not replace flight-linked T−2 issuance/receive/durable/rights evidence or show new model lift; `customerReady=false`.
