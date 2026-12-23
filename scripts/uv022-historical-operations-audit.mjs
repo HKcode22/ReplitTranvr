@@ -45,6 +45,7 @@ const workflows=Object.freeze({
  "phase5-cd-github-existing-queue-lease-watchdog.yml":"CONTROLLER",
  "phase6-rolling-controller-bounded-session.yml":"CONTROLLER",
  "phase6-autonomous-gh-controller-heartbeat-no-provider.yml":"CONTROLLER",
+ "phase6-private-transport-two-login-readonly-manual.yml":"CONTROLLER",
  "phase5-source-upcoming-queue-main-scheduled-readonly.yml":"OBSERVER",
  "phase5-phase6-append-only-day-shard-dbclock-readonly.yml":"OBSERVER",
  "phase5-autonomous-clock-canary-no-provider.yml":"OBSERVER"
