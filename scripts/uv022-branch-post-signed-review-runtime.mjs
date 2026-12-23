@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S081: protected, TEMPORARY same-run handoff of native POST scientific
 // reviewer output to its independent publisher, before the existing
 // independently reading Packet B receiver. No provider or paid source.
@@ -35,7 +36,7 @@ const forbiddenCommon=["DATABASE_URL","V39_DATABASE_RUNTIME_URL","AERODATABOX_AP
 export function postReviewRoleHost(e,code,mode){
  if(!e||!sha40(code)||!["ISSUE","PUBLISH"].includes(mode)||e.GITHUB_ACTIONS!=="true"||
  e.GITHUB_REPOSITORY!=="HKcode22/ReplitTranvr"||e.GITHUB_REF!==BR||
- e.GITHUB_WORKFLOW_REF!==WF||e.GITHUB_JOB!=="protected-branch-signed-post-settlement"||
+ !protectedUv022WorkflowRefApproved(e,WF)||e.GITHUB_JOB!=="protected-branch-signed-post-settlement"||
  e.GITHUB_EVENT_NAME!=="workflow_dispatch"||e.GITHUB_RUN_ATTEMPT!=="1"||
  !/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")||
  e.GITHUB_SHA!==code||e.V39_P5_POST_APPROVED_CODE_SHA!==code||
