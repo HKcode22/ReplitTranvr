@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // S080: Standalone protected publisher step for ONE independently signed,
 // owner-selected current-run detached POST physical route. It has no API
 // key, source/POST reservation, signer private key or other paid authority.
@@ -26,7 +27,7 @@ const fail=s=>{throw Error("UV022_BRANCH_POST_PUBLISH_"+s)};
 const need=(v,c)=>{if(!v)fail(c)};
 export function protectedPostRoutePublisherHost(e,code){
  return !!e&&sha40(code)&&e.GITHUB_ACTIONS==="true"&&e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
- e.GITHUB_REF===REF&&e.GITHUB_WORKFLOW_REF===WF&&
+ e.GITHUB_REF===REF&&protectedUv022WorkflowRefApproved(e,WF)&&
  e.GITHUB_JOB==="protected-branch-detached-post-acquire"&&e.GITHUB_EVENT_NAME==="workflow_dispatch"&&
  e.GITHUB_RUN_ATTEMPT==="1"&&/^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&
  e.GITHUB_SHA===code&&e.V39_P5_POST_APPROVED_CODE_SHA===code&&
