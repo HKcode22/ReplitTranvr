@@ -80,7 +80,9 @@ export function claimDurableWakeSlot({directory,code,slot,nowMs=Date.now()}) {
   paidGo:false,providerCalls:0,databaseWrites:0};
  let fd=null;
  try{
-  // Slot ID, not release SHA, is the marker key. Updated executable code\n  // must not redispatch a previously attempted ORIGINAL signed physical slot.\n  // O_EXCL is atomic on the existing host filesystem, before network I/O.
+  // Slot ID, not release SHA, is the marker key. Updated executable code
+  // must not redispatch a previously attempted ORIGINAL signed physical slot.
+  // O_EXCL is atomic on the existing host filesystem, before network I/O.
   // Ambiguous GitHub dispatch results never delete or retry this marker.
   fd=openSync(file,"wx",0o600);
   writeSync(fd,JSON.stringify(marker)+"\n");
