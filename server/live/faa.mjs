@@ -133,7 +133,9 @@ const FAM2 = { ARR: 'DLY', SCH: 'DLY', AFP: 'GDP', CTOP: 'GDP', GS: 'GS', GDP: '
 export function faaFeatures(source, { origin, dest, T, dep, arr }) {
   // Failed FAA list/detail requests can omit a real ground stop. The response
   // is incomplete and must not become a confident zero-program feature set.
-  if (!source || source.complete === false || !Array.isArray(source.events) ||
+  if (!source || source.complete === false ||
+      (source.fetchedAt != null && (!Number.isFinite(source.fetchedAt) || source.fetchedAt > T)) ||
+      !Array.isArray(source.events) ||
       !Array.isArray(source.plans)) {
     const unknown = { z_nas_prog3h: null };
     for(const side of ['o','d']) {
@@ -195,21 +197,35 @@ export function faaFeatures(source, { origin, dest, T, dep, arr }) {
  * Reads today's and yesterday's (UTC) advisories. Detail pages never change once sent, so they are cached in the store.
  * cache: { get(url) -> lines|null, set(url, lines) }
  */
-export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, maxPages = 400 } = {}) {
+export async function fetchAdvisories(now, {
+  fetch = globalThis.fetch, cache, maxPages = 400,
+  collectionDeadlineMs = 20000, requestDeadlineMs = 6000,
+  receivedAt = () => Date.now()
+} = {}) {
+  if (!Number.isSafeInteger(collectionDeadlineMs) || collectionDeadlineMs < 25 ||
+      collectionDeadlineMs > 60000 || !Number.isSafeInteger(requestDeadlineMs) ||
+      requestDeadlineMs < 25 || requestDeadlineMs > 30000 ||
+      !Number.isSafeInteger(maxPages) || maxPages < 0 || !Number.isFinite(now))
+    throw Error('Invalid FAA acquisition limits');
+  const expires = performance.now() + collectionDeadlineMs;
+  const remaining = () => expires - performance.now();
+  const read = url => getText(fetch, url, Math.min(expires, performance.now() + requestDeadlineMs));
   const days = [0, 1].map(k => new Date(now - k * 86_400_000).toISOString().slice(0, 10));
   const events = [], plans = [];
   let pages = 0, failed = 0, truncated = false;
   const done = new Set();
   for (const d of days) {
-    const list = await getText(fetch, `${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
+    if (remaining() <= 0) { truncated = true; break; }
+    const list = await read(`${BASE}/adv/adv_list?whichAdvisories=ATCSCC&advisoryCategory=All&date=${d}`);
     if (list === null) { failed++; continue; }
     for (const link of parseAdvisoryList(list)) {
+      if (remaining() <= 0) { truncated = true; break; }
       if (done.has(link)) continue;
       done.add(link);
       let lines = cache ? await cache.get(link) : null;
       if (!lines) {
         if (pages >= maxPages) { truncated=true;break; }
-        const h = await getText(fetch, BASE + link); pages++;
+        const h = await read(BASE + link); pages++;
         if (h === null) { failed++; continue; }
         lines = advisoryLines(h);
         if (cache) await cache.set(link, lines);
@@ -218,14 +234,45 @@ export async function fetchAdvisories(now, { fetch = globalThis.fetch, cache, ma
       events.push(...r.events); plans.push(...r.plans);
     }
   }
-  return { events, plans, fetchedAt: now, pagesFetched: pages, failed,
+  if (remaining() <= 0) truncated = true;
+  const fetchedAt = receivedAt();
+  if (!Number.isFinite(fetchedAt) || fetchedAt < now)
+    throw Error('FAA source clock reversed');
+  return { events, plans, fetchedAt, pagesFetched: pages, failed,
     truncated, complete: failed===0 && !truncated };
 }
 
-async function getText(fetch, url) {
+// Bound the full response, including body reads. A stalled injected transport
+// may ignore AbortSignal, so an explicit race is required as well.
+async function getText(fetch, url, expires) {
   for (let k = 0; k < 3; k++) {
-    try { const r = await fetch(url, { headers: { 'user-agent': 'Mozilla/5.0 (travnr-pilot-live-feed)' } }); if (r.ok) return await r.text(); } catch { /* retry */ }
-    await new Promise(res => setTimeout(res, 1500 * (k + 1)));
+    const left = Math.ceil(expires - performance.now());
+    if (left <= 0) return null;
+    const controller = new AbortController();
+    let timer;
+    try {
+      return await Promise.race([
+        (async () => {
+          const r = await fetch(url, {
+            headers: { 'user-agent': 'Mozilla/5.0 (travnr-pilot-live-feed)' },
+            signal: controller.signal
+          });
+          if (!r.ok) throw Error('FAA HTTP failure');
+          return await r.text();
+        })(),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            controller.abort();
+            reject(Error('FAA response deadline exceeded'));
+          }, left);
+        })
+      ]);
+    } catch { /* bounded retry only */ }
+    finally { clearTimeout(timer); controller.abort(); }
+    if (k < 2) {
+      const pause = Math.min(1500 * (k + 1), Math.max(0, expires - performance.now()));
+      if (pause > 0) await new Promise(res => setTimeout(res, pause));
+    }
   }
   return null;
 }

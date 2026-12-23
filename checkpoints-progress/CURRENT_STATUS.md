@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## FAA source availability and bounded collection — December 23 Pacific
+
+Parent history-feature repair passed all three exact-head workflows (#51365677757 offline, #51365677746 registered preview, #51365677730 combined advisor). New concrete FAA defect: serial HTTP requests and response bodies had no deadline and the completed collection was timestamped at its start. Bound total network acquisition to 20 seconds and individual requests to six seconds, include body decoding, preserve partial-source unknowns, and use actual collection-completion clock. Added two regressions. No fresh model training, provider purchase or promotion. [Checkpoint](2026-12-23/2026-12-23T15-25-05-000Z-a93e8bc64a90.md). New CI pending.
+
 ## History feature integrity and CI readback — December 23 Pacific
 
 Identified a concrete history-feature denominator defect: duplicate same-flight service-day rows counted twice, potentially distorting recent disruption rates and typical aircraft facts. Reconcile visible rows before aggregation, quarantine same-receipt contradictions, preserve cutoff and 29-day support; assign one receipt clock per original response. Added regression for duplicate, conflicting, future-received and stale rows. Eight-fit experiment and previous evaluator/offline CI succeeded; preserve negative 53-feature result, do not rerun. [Checkpoint](2026-12-23/2026-12-23T15-10-00-000Z-e61e72ccb41f.md). New commit CI pending; no new fit or live model claim.

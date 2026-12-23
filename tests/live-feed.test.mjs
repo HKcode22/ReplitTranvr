@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { zonedToUtc, localMinutes, localDate, parseAdbTime } from '../server/live/util.mjs';
 import { legFromAdb, legsFromBoard, outcomeOf, depStateAt, mergeLegs, isDomestic } from '../server/live/normalize.mjs';
 import { scoreGroup, metarAt, tafAt, parseVisibility, fetchWeather } from '../server/live/weather.mjs';
-import { parseAdvisory, faaFeatures, parseAdvisoryList } from '../server/live/faa.mjs';
+import { parseAdvisory, faaFeatures, parseAdvisoryList, fetchAdvisories } from '../server/live/faa.mjs';
 import { nwsFeatures } from '../server/live/nws.mjs';
 import { inboundState, daysToHoliday, holidays, flightHistory, sameFlightHistory, buildInput } from '../server/live/inputs.mjs';
 import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score, inputCoverageByHead } from '../server/live/scoring.mjs';
@@ -321,6 +321,30 @@ test('missing or conflicting weather is not falsely observed as clear-condition 
 
 const GS = ['ATCSCC ADVZY 002 SEA/ZSE 12/21/2026 CDM GROUND STOP', 'MESSAGE:', 'CTL ELEMENT: SEA', 'GROUND STOP PERIOD: 20/2347Z - 21/0200Z',
   'NEW TOTAL, MAXIMUM, AVERAGE DELAYS: 2023 / 262 / 119', 'IMPACTING CONDITION: WEATHER / SNOW-ICE', 'SIGNATURE:', '26/12/21 00:08'];
+
+test('FAA collection cannot backdate a completed original response', async () => {
+  const T=Date.parse('2026-12-22T16:00:00Z');
+  const source=await fetchAdvisories(T,{fetch:fakeFetch({now:T}),receivedAt:()=>T+M});
+  assert.equal(source.complete,true);
+  assert.equal(source.fetchedAt,T+M);
+  const ctx={origin:'STL',dest:'DEN',T,dep:T+2*H,arr:T+4*H};
+  assert.equal(faaFeatures(source,ctx).z_o_gdp,null);
+  assert.equal(faaFeatures(source,{...ctx,T:T+M}).z_o_gdp,1);
+});
+
+test('FAA collection bounds stalled headers and stalled body, never reporting a complete zero-program census', async () => {
+  const T=Date.parse('2026-12-22T16:00:00Z');
+  for(const fetch of [
+    async()=>new Promise(()=>{}),
+    async()=>({ok:true,text:()=>new Promise(()=>{})})
+  ]) {
+    const result=await fetchAdvisories(T,{fetch,receivedAt:()=>T,
+      collectionDeadlineMs:60,requestDeadlineMs:30});
+    assert.equal(result.complete,false);
+    assert.ok(result.failed>0||result.truncated);
+    assert.equal(faaFeatures(result,{origin:'STL',dest:'DEN',T,dep:T+2*H}).z_o_gs,null);
+  }
+});
 
 test('FAA advisories: parsed with their send time; nothing counts before it was sent', () => {
   const { events } = parseAdvisory(GS);

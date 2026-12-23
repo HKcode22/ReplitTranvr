@@ -211,7 +211,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const pageCache = await readJson(store, 'cache/faa-pages.json', {});
     let faa = null;
     try {
-      faa = await fetchAdvisories(T, { fetch, cache: { get: async k => pageCache[k]?.lines ?? null, set: async (k, lines) => { pageCache[k] = { lines, t: T }; } } });
+      faa = await fetchAdvisories(T, { fetch, receivedAt: now, cache: {
+        get: async k => Number.isFinite(pageCache[k]?.t) && pageCache[k].t <= now()
+          ? pageCache[k].lines ?? null : null,
+        set: async (k, lines) => { pageCache[k] = { lines, t: now() }; }
+      } });
       for (const k of Object.keys(pageCache)) if (T - (pageCache[k].t ?? 0) > 3 * DAY) delete pageCache[k];
       await writeJson(store, 'cache/faa-pages.json', pageCache);
     } catch (e) { report.errors.push('FAA advisories: ' + e.message); }
