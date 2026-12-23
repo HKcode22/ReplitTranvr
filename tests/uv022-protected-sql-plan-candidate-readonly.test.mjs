@@ -64,7 +64,7 @@ test("S090 candidate builder is strictly protected nonpaid SQL and prints only s
  const src=readFileSync("scripts/uv022-protected-sql-plan-candidate-readonly.mjs","utf8");
  const wf=readFileSync(".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml","utf8");
  const owner=readFileSync("AGENTS.md","utf8");
- const fullMainOverlay=!owner.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF");
+ const fullMainOverlay=!/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(wf);
  assert.match(src,/BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY/);
  assert.match(src,/ROLLBACK/);
  assert.match(src,/createRestrictedRolePool/);
