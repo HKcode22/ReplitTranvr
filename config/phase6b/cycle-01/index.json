@@ -1,0 +1,196 @@
+{
+  "schema": "travnr.phase6b.cycle01.original-plan-index.v1",
+  "sourceRepo": "HKcode22/ReplitTranvr",
+  "originalCommitSha": "7c17d960b1188ae5ef48dc0cb3021007d9402016",
+  "authority": "EXACT_ORIGINAL_PLAN_REFERENCE_ONLY_NOT_NEW_SIGNING_OR_PAID_APPROVAL",
+  "split": "20/5/6 chronological parent days",
+  "cycle2": "UNCOMMISSIONED_REQUIRES_INDEPENDENT_SIGNED_SUCCESSOR_MANIFEST",
+  "days": [
+    {
+      "day": 1,
+      "plan": "phase6-source-day-01.json",
+      "originalGitBlobSha1": "b8f8c82c47a47ef58d376cb516d9a3a7cac1dc59",
+      "split": "train"
+    },
+    {
+      "day": 2,
+      "plan": "phase6-source-day-02.json",
+      "originalGitBlobSha1": "c7816c2b4cb6170e827de83628cf86b082be83de",
+      "split": "train"
+    },
+    {
+      "day": 3,
+      "plan": "phase6-source-day-03.json",
+      "originalGitBlobSha1": "1cce9eb859ad596d2c31a982cb009183abc59442",
+      "split": "train"
+    },
+    {
+      "day": 4,
+      "plan": "phase6-source-day-04.json",
+      "originalGitBlobSha1": "250a11764270ab555f20a4788e0554513c811729",
+      "split": "train"
+    },
+    {
+      "day": 5,
+      "plan": "phase6-source-day-05.json",
+      "originalGitBlobSha1": "f6681ce69a7c032881a72244519ff46218d7d852",
+      "split": "train"
+    },
+    {
+      "day": 6,
+      "plan": "phase6-source-day-06.json",
+      "originalGitBlobSha1": "c990e857222f810a34bd3150b00646d209b1fc7e",
+      "split": "train"
+    },
+    {
+      "day": 7,
+      "plan": "phase6-source-day-07.json",
+      "originalGitBlobSha1": "9109f3d70062f1b98df0e0804b800df438142a75",
+      "split": "train"
+    },
+    {
+      "day": 8,
+      "plan": "phase6-source-day-08.json",
+      "originalGitBlobSha1": "224c1ff1da6165ad1f1e4b0fcca9de6dd87d6f86",
+      "split": "train"
+    },
+    {
+      "day": 9,
+      "plan": "phase6-source-day-09.json",
+      "originalGitBlobSha1": "4deb49b0b3fdda8a6947130e2250978f4ec4be04",
+      "split": "train"
+    },
+    {
+      "day": 10,
+      "plan": "phase6-source-day-10.json",
+      "originalGitBlobSha1": "a6dd8efa10c7e3d37291bdf02e8ab9546dee1845",
+      "split": "train"
+    },
+    {
+      "day": 11,
+      "plan": "phase6-source-day-11.json",
+      "originalGitBlobSha1": "3999a03ebd929d1aec31996b7c58333fdcf7c645",
+      "split": "train"
+    },
+    {
+      "day": 12,
+      "plan": "phase6-source-day-12.json",
+      "originalGitBlobSha1": "5ba845034b3271d7c8f5dc986484efe01bddce7d",
+      "split": "train"
+    },
+    {
+      "day": 13,
+      "plan": "phase6-source-day-13.json",
+      "originalGitBlobSha1": "b8ca9d0949c8e0462d123205405360013d1a96b2",
+      "split": "train"
+    },
+    {
+      "day": 14,
+      "plan": "phase6-source-day-14.json",
+      "originalGitBlobSha1": "840c1dd8c70a7a11eb880c03d54eed0b6e8d2b23",
+      "split": "train"
+    },
+    {
+      "day": 15,
+      "plan": "phase6-source-day-15.json",
+      "originalGitBlobSha1": "6a9761a2ee47753c8922ba946b2329c434e89c47",
+      "split": "train"
+    },
+    {
+      "day": 16,
+      "plan": "phase6-source-day-16.json",
+      "originalGitBlobSha1": "74c44416cd866d888698935c81685dcba936f3bc",
+      "split": "train"
+    },
+    {
+      "day": 17,
+      "plan": "phase6-source-day-17.json",
+      "originalGitBlobSha1": "9fa7d9b44a15531c8871946c2b1967a251c5bacd",
+      "split": "train"
+    },
+    {
+      "day": 18,
+      "plan": "phase6-source-day-18.json",
+      "originalGitBlobSha1": "9e72fbc5f51820f4bc52e102336e3c49cc2164e5",
+      "split": "train"
+    },
+    {
+      "day": 19,
+      "plan": "phase6-source-day-19.json",
+      "originalGitBlobSha1": "1dbda1fa4a5b52cbf1c83fdf3743bebde2ca62a6",
+      "split": "train"
+    },
+    {
+      "day": 20,
+      "plan": "phase6-source-day-20.json",
+      "originalGitBlobSha1": "484c1f53dc8529264fdb9262543831abaad4cea4",
+      "split": "train"
+    },
+    {
+      "day": 21,
+      "plan": "phase6-source-day-21.json",
+      "originalGitBlobSha1": "1ed80bd2bf0a752841a69b75612053b3e3bef93a",
+      "split": "validation"
+    },
+    {
+      "day": 22,
+      "plan": "phase6-source-day-22.json",
+      "originalGitBlobSha1": "85902154ee7b1e63d42e8ae68de820d78d3ba30e",
+      "split": "validation"
+    },
+    {
+      "day": 23,
+      "plan": "phase6-source-day-23.json",
+      "originalGitBlobSha1": "bd644d94e5379d33431aa2314ae97e65f934d5de",
+      "split": "validation"
+    },
+    {
+      "day": 24,
+      "plan": "phase6-source-day-24.json",
+      "originalGitBlobSha1": "fde5201167220288482a810faec6111dd776d906",
+      "split": "validation"
+    },
+    {
+      "day": 25,
+      "plan": "phase6-source-day-25.json",
+      "originalGitBlobSha1": "b62be7f9acd79dd353698c14798ab174422d9645",
+      "split": "validation"
+    },
+    {
+      "day": 26,
+      "plan": "phase6-source-day-26.json",
+      "originalGitBlobSha1": "37334b53252c8018789d664d416e1bfbba29c860",
+      "split": "test"
+    },
+    {
+      "day": 27,
+      "plan": "phase6-source-day-27.json",
+      "originalGitBlobSha1": "13c2550cddf7b5282e8514aa1f00fbbddf4a536e",
+      "split": "test"
+    },
+    {
+      "day": 28,
+      "plan": "phase6-source-day-28.json",
+      "originalGitBlobSha1": "7e87c0ba2caffd8f78478dda531b779e32532d2a",
+      "split": "test"
+    },
+    {
+      "day": 29,
+      "plan": "phase6-source-day-29.json",
+      "originalGitBlobSha1": "89ccb537f5a620611da6b4e35f7b69ec8c568fe5",
+      "split": "test"
+    },
+    {
+      "day": 30,
+      "plan": "phase6-source-day-30.json",
+      "originalGitBlobSha1": "9a2e62a5db7e3237171aec3433f605cc5bdc0ecd",
+      "split": "test"
+    },
+    {
+      "day": 31,
+      "plan": "phase6-source-day-31.json",
+      "originalGitBlobSha1": "6b769b84e7d269730d6a07df4ecc218c281789b6",
+      "split": "test"
+    }
+  ]
+}

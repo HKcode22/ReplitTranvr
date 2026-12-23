@@ -1,0 +1,133 @@
+{
+  "schema": "travnr.phase6b.uv022.autonomous-cycle-wiring.v1",
+  "releaseBranch": "phase6b/uv022-clean-restart",
+  "authorization": "READ_ONLY_OPERATIONAL_WIRING_NOT_SIGNED_STUDY_OR_PAID_GO",
+  "architecture": {
+    "primaryIntentRuntime": "scripts/uv022-primary-cycle-intent-scheduler.mjs",
+    "primaryInstalledAndArmed": false,
+    "backupRelayRepository": "HKcode22/TravnrClockRelay",
+    "backupClockWorkflowsMayNotBeDisabled": true,
+    "existingProtectedWorkflow": ".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",
+    "workflowTrigger": "workflow_dispatch",
+    "directProviderAccessFromControllers": false
+  },
+  "cycles": [
+    {
+      "name": "CYCLE_1",
+      "state": "ORIGINAL_FROZEN_SIGNED_SCOPE_EXTERNALLY_VERIFIED_IN_PROTECTED_RUNTIME",
+      "indexPath": "config/phase6b/cycle-01/index.json",
+      "parentDays": 31,
+      "trainingDays": 20,
+      "validationDays": 5,
+      "testingDays": 6,
+      "planGlob": "config/phase6b/cycle-01/phase6-source-day-XX.json",
+      "runtimeAuthority": "ORIGINAL_INDEPENDENT_11_FIELD_SIGNED_TRUST_PLUS_ACTOR_ADMISSION"
+    },
+    {
+      "name": "CYCLE_2",
+      "state": "NO_INDEPENDENTLY_SIGNED_SUCCESSOR_YET",
+      "planningGuide": "config/phase6b/cycle-02/README.md",
+      "proposalParser": "scripts/uv022-cycle2-proposal-preflight.mjs",
+      "parentDaysProposed": 31,
+      "autoActivated": false,
+      "requiresNewSignedManifest": true,
+      "requiresNewRightsAndBudgetReview": true,
+      "requiresDistinctRunDayAndManifestNamespace": true,
+      "requiresExplicitCutover": true
+    }
+  ],
+  "lanes": [
+    {
+      "name": "SOURCE",
+      "implementation": "scripts/uv022-branch-source-batch.mjs",
+      "trigger": "ORIGINAL_SCHEDULE_PLUS_ACTUAL_SIGNED_SQL_DUE",
+      "transport": "GITHUB_PROTECTED_CHILD",
+      "clockOrigin": "SCHEDULED_REQUEST_UTC",
+      "paid": true
+    },
+    {
+      "name": "PREPARE",
+      "implementation": "scripts/uv022-branch-prepare-runtime.mjs",
+      "trigger": "ORIGINAL_INDEPENDENT_SIGNED_ENROLLMENT_DUE",
+      "transport": "GITHUB_PROTECTED_CHILD",
+      "paid": false
+    },
+    {
+      "name": "T24_WITNESS",
+      "implementation": "server/collection/pre-queue.mjs",
+      "trigger": "SEPARATELY_REVIEWED_OPTIONAL_T24_DUE_ONLY",
+      "transport": "PROTECTED_ACTOR_NOT_YET_COMMISSIONED_ON_CLEAN_BRANCH",
+      "paid": false
+    },
+    {
+      "name": "T6_AND_T90_PRE",
+      "implementation": "scripts/uv022-branch-pre-runtime.mjs",
+      "trigger": "ORIGINAL_AUTHENTIC_OPERATING_LEG_CUTOFF_DUE_ONLY",
+      "transport": "GITHUB_PROTECTED_CHILD",
+      "paid": false
+    },
+    {
+      "name": "POST_ACQUIRE",
+      "implementation": "scripts/uv022-branch-post-acquire-runtime.mjs",
+      "trigger": "SIGNED_INDEPENDENT_POST_DUE_AND_RESERVED_PHYSICAL_REQUEST",
+      "transport": "PROTECTED_ACTOR_PARTIALLY_HELD",
+      "paid": true
+    },
+    {
+      "name": "POST_REVIEW_AND_PUBLISH",
+      "implementation": "scripts/uv022-branch-post-signed-review-runtime.mjs",
+      "trigger": "AUTHENTIC_POST_EVIDENCE_AFTER_ACQUISITION",
+      "transport": "PROTECTED_ACTOR_PARTIALLY_HELD",
+      "paid": false
+    },
+    {
+      "name": "POST_SETTLEMENT",
+      "implementation": "scripts/uv022-branch-post-settlement-runtime.mjs",
+      "trigger": "INDEPENDENT_REVIEWED_BUNDLE_DUE_ONLY",
+      "transport": "PROTECTED_ACTOR_PARTIALLY_HELD",
+      "paid": false
+    },
+    {
+      "name": "PRIMARY_RETENTION_INVENTORY",
+      "implementation": "scripts/uv022-primary-retention-inventory.mjs",
+      "trigger": "INDEPENDENT_DUE_ONLY",
+      "transport": "GITHUB_PROTECTED_READONLY_CHILD",
+      "paid": false
+    },
+    {
+      "name": "PRIVATE_AND_SOURCE_EXPIRY",
+      "implementation": "server/collection/production.mjs",
+      "trigger": "LEGAL_SOURCE_SPECIFIC_RETENTION_DEADLINE_INDEPENDENT_OF_PAID_STOP",
+      "transport": "REQUIRES_GENUINE_SEPARATELY_COMMISSIONED_APPLY_ACTOR",
+      "paid": false
+    }
+  ],
+  "backupManagedClockJobs": [
+    {
+      "lane": "PRIMARY_BACKSTOP",
+      "jobId": 8890475,
+      "minuteUTC": [
+        4,
+        19,
+        34,
+        49
+      ],
+      "managedBy": "HKcode22/TravnrClockRelay",
+      "state": "RUNNING_AT_CRON_SERVICE_NOT_VERIFIED_BY_THIS_FILE"
+    },
+    {
+      "lane": "ROLLING_ROOT",
+      "jobId": 8890476,
+      "minuteUTC": [
+        8,
+        18,
+        28,
+        38,
+        48,
+        58
+      ],
+      "managedBy": "HKcode22/TravnrClockRelay",
+      "state": "RUNNING_AT_CRON_SERVICE_NOT_VERIFIED_BY_THIS_FILE"
+    }
+  ]
+}
