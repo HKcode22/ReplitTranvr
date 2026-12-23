@@ -1,3 +1,4 @@
+import {protectedUv022WorkflowRefApproved} from "./uv022-branch-workflow-identity.mjs";
 // Independent native T-6h/T-90m PRE one-wake executor, on the clean
 // branch under the EXISTING registered protected workflow. NO provider,
 // SOURCE reservation, new PostgreSQL, signer, schedule, retrospective PRE,
@@ -48,7 +49,7 @@ export function nativePreModeApproved(e,code){
 export function protectedBranchNativePreHostApproved(e,code){
  return !!e&&sha40(code)&&e.GITHUB_ACTIONS==="true"&&
   e.GITHUB_REPOSITORY==="HKcode22/ReplitTranvr"&&
-  e.GITHUB_REF===REF&&e.GITHUB_WORKFLOW_REF===WORKFLOW&&
+  e.GITHUB_REF===REF&&protectedUv022WorkflowRefApproved(e,WORKFLOW)&&
   e.GITHUB_JOB==="protected-branch-current-later-pre"&&
   e.GITHUB_EVENT_NAME==="workflow_dispatch"&&e.GITHUB_RUN_ATTEMPT==="1"&&
   /^[1-9][0-9]{4,24}$/.test(e.GITHUB_RUN_ID??"")&&e.GITHUB_SHA===code&&
