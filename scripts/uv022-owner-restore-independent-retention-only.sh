@@ -15,10 +15,11 @@ command -v gh >/dev/null || hold GITHUB_CLI
 gh auth status >/dev/null 2>&1 || hold AUTH
 [[ "$(gh api "repos/$R/git/ref/heads/main" --jq .object.sha)" == "$MAIN" ]] ||
   hold ORIGINAL_MAIN_DRIFT
-wf=$(gh api "repos/$R/actions/workflows/$ID")
-[[ "$(printf '%s' "$wf" | gh api --input - --jq .path 2>/dev/null || true)" == ".github/workflows/$NAME" ]] ||
+path=$(gh api "repos/$R/actions/workflows/$ID" --jq .path) ||
+ hold WORKFLOW_READ
+[[ "$path" == ".github/workflows/$NAME" ]] ||
   hold WRONG_WORKFLOW_ID
-state=$(printf '%s' "$wf" | gh api --input - --jq .state 2>/dev/null || true)
+state=$(gh api "repos/$R/actions/workflows/$ID" --jq .state) || hold WORKFLOW_STATE_READ
 [[ "$state" == active || "$state" == disabled_manually ]] || hold UNEXPECTED_WORKFLOW_STATE
 for name in phase5-one-signed-day-source-child-dispatch.yml \
  phase5-one-signed-future-post-v0083-main-manual.yml \
