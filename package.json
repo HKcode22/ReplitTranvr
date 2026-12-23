@@ -12,7 +12,8 @@
     "phase6b:cycle1:audit": "node scripts/uv022-cycle-plan-audit.mjs",
     "phase6b:cycle2:preflight": "node scripts/uv022-cycle2-proposal-preflight.mjs",
     "phase6b:primary:intent": "node scripts/uv022-primary-cycle-intent-scheduler.mjs",
-    "test:cycle-automation": "node --test tests/uv022-cycle-plan-audit.test.mjs tests/uv022-cycle2-proposal-preflight.test.mjs tests/uv022-primary-cycle-intent-scheduler.test.mjs"
+    "test:cycle-automation": "node --test tests/uv022-cycle-plan-audit.test.mjs tests/uv022-cycle2-proposal-preflight.test.mjs tests/uv022-primary-cycle-intent-scheduler.test.mjs tests/uv022-automation-wiring-audit.test.mjs",
+    "phase6b:automation:audit": "node scripts/uv022-automation-wiring-audit.mjs"
   },
   "dependencies": {
     "pg": "8.18.0"
