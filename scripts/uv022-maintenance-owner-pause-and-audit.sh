@@ -75,10 +75,13 @@ for pair in PRIMARY_BACKSTOP:8890475 ROLLING_ROOT:8890476; do
     [[ -n "$runid" ]] && break
     sleep 3
   done
-  if [[ -n "$runid" ]] && gh run watch "$runid" -R "$C" --exit-status >/dev/null 2>&1 &&
-     gh run view "$runid" -R "$C" --log 2>/dev/null |
-       grep -E 'MANAGED_CRON_DISABLED_VERIFIED|ALREADY_DISABLED_READBACK_NO_WRITE' |
-       grep -q "\"jobId\":$job"; then
+  cron_log=''
+  if [[ -n "$runid" ]] && gh run watch "$runid" -R "$C" --exit-status >/dev/null 2>&1; then
+    cron_log=$(gh run view "$runid" -R "$C" --log 2>/dev/null || true)
+  fi
+  if [[ "$cron_log" == *"\"jobId\":$job"* ]] &&
+     { [[ "$cron_log" == *'MANAGED_CRON_DISABLED_VERIFIED'* ]] ||
+       [[ "$cron_log" == *'ALREADY_DISABLED_READBACK_NO_WRITE'* ]]; }; then
     printf 'CRON_DISABLED_READBACK lane=%s job=%s run=%s\n' "$lane" "$job" "$runid"
   else
     cronfail=$((cronfail+1)); echo "HOLD_CRON_READBACK_NO_REPLAY $pair $runid"
@@ -120,6 +123,21 @@ while IFS= read -r p; do
  if ! grep -Fxq -- "$p" "$pilot"; then echo "HOLD_ACTIVE_NONPILOT $p"; rootfail=$((rootfail+1)); fi
 done < <(gh api --paginate "repos/$R/actions/workflows?per_page=100" \
  --jq '.workflows[] | select(.state=="active") | .path')
+# Disabling a workflow prevents new runs but does not cancel existing runs.
+# Do not kill an in-flight retention deletion; report any residual activity as not fully paused.
+for b in main "$UV"; do
+  for status in in_progress queued pending; do
+    n=$(gh api "repos/$R/actions/runs?branch=$b&status=$status&per_page=30" --jq '.total_count')
+    if (( n > 0 )); then
+      echo "HOLD_DRAIN_REQUIRED branch=$b status=$status count=$n"
+      rootfail=$((rootfail+1))
+    fi
+  done
+done
+for status in in_progress queued pending; do
+  n=$(gh api "repos/$C/actions/runs?status=$status&per_page=30" --jq '.total_count')
+  if (( n > 0 )); then echo "HOLD_RELAY_DRAIN_REQUIRED status=$status count=$n"; relayfail=$((relayfail+1)); fi
+done
 printf 'RESULT root_fail=%s cron_fail=%s relay_fail=%s\n' "$rootfail" "$cronfail" "$relayfail"
 echo 'LAST PRIMARY-FIDS RETENTION READBACK 05:39:05Z: 0 live/eligible/hard-due; private/backup/PITR not verified'
 if ((rootfail || cronfail || relayfail)); then
