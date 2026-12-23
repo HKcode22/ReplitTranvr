@@ -26,10 +26,10 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
  assert.match(x,/RELAY_PIN_SCOPES=\("repos\/\$R\/actions\/variables"\)/);
  assert.match(x,/RELAY_ENV_SCOPES_PRESERVED=0/);
  assert.doesNotMatch(x,/RELAY_ROUTING_CRITICAL_PIN_DRIFT_travnr-target-forward|RELAY_CUTOVER_ENV_SHADOW_/);
-  if(x.includes("RELAY_PR=48")) {
-    assert.ok(x.indexOf("RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY")<x.indexOf("PR48_MERGED_MAIN_DRIFT"));
-    assert.match(x,/RELAY_MERGED='c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d'/);
-    assert.match(x,/RELAY_PR_HEAD='f61eab21c4dc18dde1fb94928f15ade860b1fe34'/);
+  if(x.includes("RELAY_PR=49")) {
+    assert.ok(x.indexOf("RELAY_PREEXISTING_ENV_PIN_PRESERVED_NOT_ROUTING_AUTHORITY")<x.indexOf("PR49_MERGED_MAIN_DRIFT"));
+    assert.match(x,/RELAY_MERGED='fa7d8502d0959f8ab58a0376368b2eecc1061973'/);
+    assert.match(x,/RELAY_PR_HEAD='983ff8528ffd0b50c50a5f546072da9c4c2edde4'/);
     assert.match(x,/RELAY_MAIN_CI_SHA/);
     assert.match(x,/RELAY_MAIN_CI_STATUS/);
     assert.doesNotMatch(x,/gh pr merge|gh workflow disable|gh workflow enable/);
@@ -38,7 +38,7 @@ test("S066 owner cutover script is valid bash and explicit no-go by default",()=
   }
  assert.ok(x.includes('for scope in "${RELAY_PIN_SCOPES[@]}"; do'));
  assert.match(x,/TRAVNR_UV022_CUTOVER_ENABLED/);
-  if(!x.includes("RELAY_PR=48"))assert.match(x,/gh pr merge "\$RELAY_PR"/);
+  if(!x.includes("RELAY_PR=49"))assert.match(x,/gh pr merge "\$RELAY_PR"/);
  assert.match(x,/LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF/);
  assert.match(x,/UV022_AUDIT_EXISTING_ACTORS_NO_PAID/);
  assert.match(x,/ACTUAL_EXISTING_ACTOR_READONLY_GITHUB_DIAGNOSTIC_REQUESTED/);
@@ -72,7 +72,7 @@ test("S066 handoff is a persistent navigable continuation entry and release is n
 
 test("S120 actual G04 owner clock-policy heredoc is executable; valid passes, expired/oversize/garbled HOLD, no false green",()=>{
  const s=readFileSync("scripts/uv022-owner-release-cutover.sh","utf8");
- if(!s.includes("RELAY_PR=48"))return;
+ if(!s.includes("RELAY_PR=49"))return;
  const block=s.match(/if node - "\$policyFrom" "\$policyUntil" <<'VERIFY_G04_TIME'[\s\S]*?\nfi/);
  assert.ok(block,"actual Bash Node heredoc must attach to Node and explicitly HOLD");
  const run=(start,end)=>{
@@ -101,3 +101,15 @@ test("S120 actual G04 owner clock-policy heredoc is executable; valid passes, ex
   assert.doesNotMatch(fail.stdout,/G04_ACTUAL_PASS/);
  }
 });
+
+ test("S124 restore disarmed relay only after exact branch/executable and legacy pause; no duplicate manual wake",()=>{
+ const x=readFileSync("scripts/uv022-owner-release-cutover.sh","utf8");
+ assert.doesNotMatch(x,/'TRAVNR_RELAY_ROLLING_ENABLED:1'/);
+ assert.match(x,/LEGACY_ROLLING_ACTIVE/);
+ const cut=x.indexOf('gh variable set TRAVNR_UV022_CUTOVER_ENABLED');
+ const roll=x.indexOf('gh variable set TRAVNR_RELAY_ROLLING_ENABLED');
+ const wake=x.indexOf('gh workflow run external-clock.yml');
+ assert(cut>0&&roll>cut&&wake>roll);
+ assert.match(x,/ROLLING_ALREADY_ENABLED_OBSERVE_EXISTING_RUNS_NO_REDISPATCH/);
+ assert.match(x,/RELAY_FINAL_PIN_READBACK/);
+ });

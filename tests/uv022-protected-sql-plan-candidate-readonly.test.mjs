@@ -208,3 +208,15 @@ test("S123 PREPARE overload name alone or wrong body never becomes a reviewed co
  assert.equal(projectAlias({spec:reserve,rows:funcs,tableRows:rt}).reviewCandidateUsable,true);
  assert.equal(projectAlias({spec:reserve,rows:funcs.map((r,i)=>i===0?{...r,signature:r.name+"(text)"}:r),tableRows:rt}).reviewCandidateUsable,false);
 });
+
+ test("S124 existing Phase7 bundle reader/writer use original provisioned GitHub secret names in each protected job",()=>{
+ for(const file of [".github/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml",".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"]){
+ const wf=readFileSync(file,"utf8");
+ if(!wf.includes("protected-branch-existing-actors-readonly:"))continue;
+ for(const role of ["READER","WRITER"]){
+ const mapped="P7_BUNDLE_"+role+"_DATABASE_URL: $"+"{{ secrets.P6_PHASE7_POST_BUNDLE_"+role+"_DATABASE_URL }}";
+ assert.equal(wf.split(mapped).length-1,3,file+" "+role);
+ assert(!wf.includes("secrets.P7_BUNDLE_"+role+"_DATABASE_URL"));
+ }
+ }
+ });

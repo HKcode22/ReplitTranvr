@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# UV022 S120 owner-operated cutover after verified MERGED G04 relay PR48.
+# UV022 S124 owner-operated cutover after verified MERGED G04 relay PR49.
 # One existing relay, existing restricted Replit PostgreSQL, no new infra.
 # --audit: READ ONLY; --apply: owner's explicitly requested coordinated
 # historical-main paid fanout stop + relay PR promotion/repin + branch wake.
@@ -12,12 +12,12 @@ R='HKcode22/TravnrClockRelay'
 TARGET_BRANCH='phase6b/uv022-clean-restart'
 RELAY_BASE='540fddfdee5615ea0348da5a4aa893482bfbd08e'
 RELAY_PREVIOUS_MAIN='3592253be2a1078f7369c9736353a03479bafd71'
-RELAY_MERGED='c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d'
-RELAY_PR_HEAD='f61eab21c4dc18dde1fb94928f15ade860b1fe34'
-RELAY_PR=48
+RELAY_MERGED='fa7d8502d0959f8ab58a0376368b2eecc1061973'
+RELAY_PR_HEAD='983ff8528ffd0b50c50a5f546072da9c4c2edde4'
+RELAY_PR=49
 MAIN_TARGET_SHA='7c17d960b1188ae5ef48dc0cb3021007d9402016'
-RELAY_CI=51292468646
-RELAY_PR_CI=51290477550
+RELAY_CI=51350420091
+RELAY_PR_CI=51349731193
 NEED_TARGET_JOBS=(regression complete-main-offline pg16-disposable pg16-authentic-sql-contracts)
 stop(){ printf 'UV022_RELEASE_HOLD %s\n' "$1" >&2; exit 2; }
 say(){ printf 'UV022_RELEASE %s\n' "$1"; }
@@ -58,14 +58,21 @@ done
 say "UV022_OFFLINE_EXACT_HEAD_CI=$CID"
 # Read existing relay protected authority *names*, never secret values.
 pin="$(get "repos/$R/actions/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" || stop 'RELAY_EXECUTABLE_PIN_UNAVAILABLE'
-[[ "$pin" == "$RHEAD" || "$pin" == "$RELAY_BASE" || "$pin" == "$RELAY_PREVIOUS_MAIN" ]] || stop 'RELAY_EXECUTABLE_PIN_UNKNOWN'
+[[ "$pin" == "$RHEAD" || "$pin" == "$RELAY_BASE" || "$pin" == "$RELAY_PREVIOUS_MAIN" || "$pin" == c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d ]] || stop 'RELAY_EXECUTABLE_PIN_UNKNOWN'
 [[ "$RHEAD" == "$RELAY_MERGED" && "$(get "repos/$R/pulls/$RELAY_PR" '.merged')" == true &&
    "$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" == "$RELAY_MERGED" ]] ||
  stop 'UNEXPECTED_RELAY_MAIN'
-for pair in 'TRAVNR_RELAY_MODE:MULTI_LANE' 'TRAVNR_RELAY_ROLLING_ENABLED:1' 'TRAVNR_RELAY_ROLLING_ROUTE:INDEPENDENT_WAKE' "TRAVNR_APPROVED_TARGET_MAIN_SHA:$MAIN_TARGET_SHA"; do
+for pair in 'TRAVNR_RELAY_MODE:MULTI_LANE' 'TRAVNR_RELAY_ROLLING_ROUTE:INDEPENDENT_WAKE' "TRAVNR_APPROVED_TARGET_MAIN_SHA:$MAIN_TARGET_SHA"; do
  key="${pair%%:*}"; expected="${pair#*:}"
  [[ "$(get "repos/$R/actions/variables/$key" '.value')" == "$expected" ]] || stop "RELAY_SCOPE_$key"
 done
+# S124: maintenance deliberately disarmed rolling and cutover. Never
+# require an already enabled route in order to restore it, and never
+# permit a rolling legacy route to start under an unapproved branch.
+rollingBefore="$(get "repos/$R/actions/variables/TRAVNR_RELAY_ROLLING_ENABLED" '.value')" || stop 'ROLLING_STATE_UNAVAILABLE'
+cutoverBefore="$(get "repos/$R/actions/variables/TRAVNR_UV022_CUTOVER_ENABLED" '.value')" || stop 'CUTOVER_STATE_UNAVAILABLE'
+[[ "$rollingBefore" =~ ^[01]$ && "$cutoverBefore" =~ ^[01]$ ]] || stop 'RELAY_STATE_INVALID'
+[[ "$rollingBefore" == 0 || "$cutoverBefore" == 1 ]] || stop 'LEGACY_ROLLING_ACTIVE'
 # S120: live G04 cannot reach the registered UV022 root if the target
 # manual workflow or original no-provider legal retention is disabled.
 # Old main native-scheduled controller and paid SOURCE/POST MUST remain off.
@@ -116,7 +123,7 @@ say 'RELAY_ROUTING_PREFLIGHT_IS_NOT_PAID_ROLE_COMMISSIONING'
 # environment-level variables do not overwrite previously evaluated "vars"
 # or "env" contexts. The repository executable SHA is the active approval
 # binding. We have actual original-main relay independent-wake proof at
-# that SHA (run 50941734098, job 157259242297), and PR48 preserves the
+# that SHA (run 50941734098, job 157259242297), and PR49 preserves the
 # same job/step binding. A preexisting DIFFERENT environment variable is
 # *not* a second executable approval or a reason to stop this cutover.
 # Preserve EVERY existing environment-level variable unchanged; never
@@ -137,8 +144,8 @@ for named in "travnr-target-forward:repos/$R/environments/travnr-target-forward/
 done
 # No unreviewed executable pin gets promoted. The already checked
 # repository pin must still equal existing relay main or exact base, and
-# it alone will be repinned to the tested merge SHA after PR48 already-merged source transition.
-[[ "$pin" == "$RELAY_BASE" || "$pin" == "$RELAY_PREVIOUS_MAIN" || "$pin" == "$RHEAD" ]] ||
+# it alone will be repinned to the tested merge SHA after PR49 already-merged source transition.
+[[ "$pin" == "$RELAY_BASE" || "$pin" == "$RELAY_PREVIOUS_MAIN" || "$pin" == c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d || "$pin" == "$RHEAD" ]] ||
  stop 'RELAY_ROUTING_REPOSITORY_PIN_DRIFT'
 say "RELAY_EXISTING_EXECUTABLE_PIN_SCOPES_PREFLIGHTED=${#RELAY_PIN_SCOPES[@]}"
 say "RELAY_PREEXISTING_ENV_PIN_SCOPES_PRESERVED=$RELAY_ENV_SCOPES_PRESERVED"
@@ -187,7 +194,7 @@ done
 # Disable *existing* protected-environment shadow values where present;
 # do not add new environment variables or disable independent retention.
 for name in P5_AUTO_SOURCE_DISPATCH_ENABLED P5_POST_AUTO_DISPATCH_ENABLED P6_PRIVATE_SOURCE_STORED_DISPATCH_ENABLED P6_PRIVATE_POST_PARENT_ENABLED; do
- if printf '%s\n' "$target_env_vars" | grep -Fxq "$name"; then
+ if grep -Fxq "$name" <<< "$target_env_vars"; then
   gh variable set "$name" --repo "$T" --env phase6-protected-runtime --body false >/dev/null || stop "OLD_ENV_PAID_DISABLE_UNKNOWN_$name"
   [[ "$(get "repos/$T/environments/phase6-protected-runtime/variables/$name" '.value')" == false ]] || stop 'OLD_ENV_PAID_DISABLE_READBACK'
  fi
@@ -207,17 +214,17 @@ done
 # Update passive branch SHA before activation; code is still on old main.
 gh variable set TRAVNR_UV022_APPROVED_BRANCH_SHA --repo "$R" --body "$BHEAD" >/dev/null || stop 'BRANCH_PIN_WRITE_UNKNOWN'
 gh variable set TRAVNR_UV022_LEGACY_ROUTES_PAUSED --repo "$R" --body 1 >/dev/null || stop 'OLD_PAID_ROUTE_STOP_WRITE_UNKNOWN'
-# G04 PR48 is ALREADY MERGED at exact tested main executable.
+# G04 PR49 is ALREADY MERGED at exact tested main executable.
 # Do not re-merge historical PR47 or mutate a source branch here.
 MERGED="$RELAY_MERGED"
 [[ "$(get "repos/$R/pulls/$RELAY_PR" '.merged')" == true &&
    "$(get "repos/$R/pulls/$RELAY_PR" '.merge_commit_sha')" == "$MERGED" &&
    "$(get "repos/$R/git/ref/heads/main" '.object.sha')" == "$MERGED" ]] ||
- stop 'PR48_MERGED_MAIN_DRIFT'
+ stop 'PR49_MERGED_MAIN_DRIFT'
 # Update every existing approved executable pin scope, never create roles.
 for scope in "${RELAY_PIN_SCOPES[@]}"; do
  prior="$(get "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" || stop 'RELAY_PIN_READBACK_PRE_UPDATE_UNAVAILABLE'
- [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RELAY_PREVIOUS_MAIN" ||
+ [[ "$prior" == "$RELAY_BASE" || "$prior" == "$RELAY_PREVIOUS_MAIN" || "$prior" == c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d ||
    "$prior" == "$MERGED" ]] || stop 'EXECUTABLE_PIN_SCOPE_DRIFT'
  if [[ "$prior" != "$MERGED" ]]; then
    gh api --method PATCH "$scope/P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "name=P6_RELAY_APPROVED_EXECUTABLE_SHA" -f "value=$MERGED" >/dev/null || stop 'RELAY_PIN_UPDATE_UNKNOWN'
@@ -229,10 +236,22 @@ done
 [[ "$(get "repos/$T/git/ref/heads/$TARGET_BRANCH" '.object.sha')" == "$BHEAD" ]] || stop 'BRANCH_SHA_CHANGED_PRE_ACTIVATION'
 gh variable set TRAVNR_UV022_CUTOVER_ENABLED --repo "$R" --body 1 >/dev/null || stop 'RELAY_ENABLE_UNKNOWN'
 [[ "$(get "repos/$R/actions/variables/TRAVNR_UV022_CUTOVER_ENABLED" '.value')" == 1 ]] || stop 'RELAY_ENABLE_READBACK'
-gh workflow run external-clock.yml --repo "$R" --ref main -f lane=ROLLING_ROOT >/dev/null || stop 'LIVE_BRANCH_WAKE_DISPATCH_UNKNOWN_CHECK_RUNS'
+# Enable rolling LAST, after legacy pause, branch pin, exact executable and cutover.
+# The existing Cron and native schedule both use this same admitted route.
+[[ "$(get "repos/$R/actions/variables/TRAVNR_UV022_LEGACY_ROUTES_PAUSED" '.value')" == 1 &&
+   "$(get "repos/$R/actions/variables/TRAVNR_UV022_APPROVED_BRANCH_SHA" '.value')" == "$BHEAD" &&
+   "$(get "repos/$R/actions/variables/P6_RELAY_APPROVED_EXECUTABLE_SHA" '.value')" == "$MERGED" ]] ||
+ stop 'RELAY_FINAL_PIN_READBACK'
+gh variable set TRAVNR_RELAY_ROLLING_ENABLED --repo "$R" --body 1 >/dev/null || stop 'ROLLING_ENABLE_UNKNOWN'
+[[ "$(get "repos/$R/actions/variables/TRAVNR_RELAY_ROLLING_ENABLED" '.value')" == 1 ]] || stop 'ROLLING_ENABLE_READBACK'
+if [[ "$rollingBefore" == 0 ]]; then
+ gh workflow run external-clock.yml --repo "$R" --ref main -f lane=ROLLING_ROOT >/dev/null || stop 'LIVE_BRANCH_WAKE_DISPATCH_UNKNOWN_CHECK_RUNS'
+else
+ say 'ROLLING_ALREADY_ENABLED_OBSERVE_EXISTING_RUNS_NO_REDISPATCH'
+fi
 say "EXTERNAL_RELAY_TARGET_BRANCH_ROUTING_ENABLED=$BHEAD"
 say "RELAY_EXECUTABLE_SHA=$MERGED"
-say 'LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF'
+if [[ "$rollingBefore" == 0 ]]; then say 'LIVE_ROLLING_ROOT_REQUESTED_NOT_COLLECTION_PROOF'; fi
 # Zero-provider independent actor readback uses ONLY existing GitHub
 # protected role credentials, and does not require new role-plan secrets.
 # Its result is a lane-local diagnostic, not a clock release prerequisite.

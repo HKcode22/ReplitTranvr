@@ -82,10 +82,10 @@ test("T454 original active main SHA and repo pin remain essential",()=>{
 test("T454 exact reviewed relay workflow binds executable pin only using vars context",()=>{
  // Read the checked-in approval assertion, not silently assume the mutable
  // GitHub environment variables can override job-step contexts.
- if(code.includes("RELAY_PR=48")) {
+ if(code.includes("RELAY_PR=49")) {
    assert.match(code,/RELAY_PREVIOUS_MAIN='3592253be2a1078f7369c9736353a03479bafd71'/);
-   assert.match(code,/RELAY_MERGED='c0d01ad5c6c412c12ebfd2f9f14812b912b64a0d'/);
-   assert.match(code,/PR48_MERGED_MAIN_DRIFT/);
+   assert.match(code,/RELAY_MERGED='fa7d8502d0959f8ab58a0376368b2eecc1061973'/);
+   assert.match(code,/PR49_MERGED_MAIN_DRIFT/);
  } else {
    assert.match(code,/\[\[ "\$pin" == "\$RHEAD" \|\| "\$pin" == "\$RELAY_BASE" \]\]/);
  }
