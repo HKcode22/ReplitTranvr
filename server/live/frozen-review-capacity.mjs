@@ -78,23 +78,55 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
      const events=eligible.filter(r=>r.y[i]===1).length;
      const unknown=eligible.filter(r=>r.y[i]===null).length;
      const rankable=eligible.filter(r=>r.p[i]!==null).length;
-     const capacities={};
+     const capacities={},outcomeUncertainty={};
      for(const rate of [.05,.1,.2]){
        let slots=0,caught=0,falseReviews=0,unknownReviews=0,unfilled=0;
+       let randomExpectedKnownCatches=0;
        for(const day of days.values()){
          const k=Math.ceil(day.length*rate);slots+=k;
          const selected=day.filter(r=>r.p[i]!==null)
            .sort((a,b)=>b.p[i]-a.p[i]||a.id.localeCompare(b.id)).slice(0,k);
          unfilled+=k-selected.length;
+         // Same-date, SAME-RANKABLE-POOL random reviewer expectation.
+         // This is a descriptive baseline of *known* events, not a simulated
+         // draw or an assumption about missing labels.
+         const rankableDay=day.filter(r=>r.p[i]!==null);
+         const rankableKnownEvents=rankableDay.filter(r=>r.y[i]===1).length;
+         if(rankableDay.length)
+           randomExpectedKnownCatches+=selected.length*rankableKnownEvents/rankableDay.length;
          for(const r of selected){if(r.y[i]===1)caught++;else if(r.y[i]===0)falseReviews++;else unknownReviews++;}
        }
        capacities[String(rate)]={reviewSlots:slots,caughtKnownEvents:caught,
          knownFalseReviews:falseReviews,unknownOutcomeReviews:unknownReviews,
          unfilledSlots:unfilled,missedKnownEvents:events-caught,
          knownEventRecall:events?caught/events:null};
+       // Missing outcomes can be positive or negative. These are SHARP
+       // worst/best possible descriptive bounds across all assigned frozen
+       // review units; do not silently delete pending or censored flights.
+       const reviewed=slots-unfilled;
+       const unknownNotReviewed=unknown-unknownReviews;
+       const lowerDenominator=events+unknownNotReviewed;
+       const upperDenominator=events+unknownReviews;
+       outcomeUncertainty[String(rate)]={
+         reviewedFlights:reviewed,
+         reviewedKnownOutcomes:caught+falseReviews,
+         reviewedUnknownOutcomes:unknownReviews,
+         unreviewedUnknownOutcomes:unknownNotReviewed,
+         knownEventRecallObservedOnly:events?caught/events:null,
+         recallLowerBoundAllMissingLabelAssignments:
+           lowerDenominator?caught/lowerDenominator:null,
+         recallUpperBoundAllMissingLabelAssignments:
+           upperDenominator?(caught+unknownReviews)/upperDenominator:null,
+         precisionLowerBoundAllMissingLabelAssignments:reviewed?caught/reviewed:null,
+         precisionUpperBoundAllMissingLabelAssignments:
+           reviewed?(caught+unknownReviews)/reviewed:null,
+         randomExpectedKnownCatchesSameDatedRankablePool:randomExpectedKnownCatches,
+         knownCatchesMinusRandomExpected:caught-randomExpectedKnownCatches,
+         independentCausalBenefitProven:false
+       };
      }
      byHead[head]={knownEvents:events,unknownOutcomes:unknown,rankableFlights:rankable,
-       unrankableFlights:eligible.length-rankable,capacities};
+       unrankableFlights:eligible.length-rankable,capacities,outcomeUncertainty};
    });
    result.push({modelVersion:part.modelVersion,horizon:part.horizon,
      distinctFrozenFlights:part.rows.length,datedFrozenFlights:eligible.length,
@@ -108,5 +140,5 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    reviewDay:'UTC_SCHEDULED_DEPARTURE_DATE_PROXY',selectedUsingLabels:false,
    invalidFrozenRows,unversionedFrozenRows,unmatchedGradeReceipts,
    partitions:result,customerReady:false,qualifiedGateOutTruth:false,
-   note:'Descriptive research only; distinct model versions may have different cohorts. Pending/censored labels remain unknown; invalid scores cannot fill slots. No advisor intervention benefit inferred.'};
+   note:'Descriptive research only; distinct model versions may have different cohorts. Outcome bounds allocate pending/censored labels adversarially; same-rankable-pool random comparator assumes known-label observation is unbiased, which is NOT proven. No advisor intervention or customer benefit inferred.'};
 }
