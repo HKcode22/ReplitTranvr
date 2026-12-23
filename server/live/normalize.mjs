@@ -151,6 +151,29 @@ export function mergeLegs(...lists) {
        old.diverted !== leg.diverted) ||
       ((old.status === 'CanceledUncertain' || old.cancelUncertain === true) !==
        (leg.status === 'CanceledUncertain' || leg.cancelUncertain === true)));
+    // Departure and arrival boards can be received at exactly the same
+    // instant yet disagree on whether the aircraft is still on the ground,
+    // airborne, landed or unknown. Picking whichever array came last is
+    // NOT source evidence of a departure delay or a completed arrival.
+    // Tolerate different names within one observed operational phase
+    // (Boarding vs Delayed, Departed vs EnRoute) but quarantine opposing
+    // phases regardless of merge order. Unknown is never a vote for ground.
+    const phase = status => {
+      if (typeof status !== 'string') return null;
+      if (['Scheduled','Delayed','Boarding','CheckIn','Expected'].includes(status))
+        return 'ground';
+      if (['Departed','EnRoute','Approaching'].includes(status))
+        return 'in_flight';
+      if (status === 'Arrived') return 'arrived';
+      if (status === 'Diverted') return 'diverted';
+      if (status === 'Canceled') return 'canceled';
+      if (status === 'CanceledUncertain') return 'canceled_uncertain';
+      return 'unknown';
+    };
+    const aPhase = sameReceipt ? phase(old.status) : null;
+    const bPhase = sameReceipt ? phase(leg.status) : null;
+    const contradictsPhase = aPhase !== null && bPhase !== null &&
+      aPhase !== bPhase;
     const conflict = old && (old.identityConflict || leg.identityConflict ||
       old.origin !== leg.origin || old.dest !== leg.dest ||
       old.flight !== leg.flight || old.carrier !== leg.carrier ||
@@ -158,10 +181,12 @@ export function mergeLegs(...lists) {
       old.schedDep !== leg.schedDep ||
       (Number.isFinite(old.schedArr) && Number.isFinite(leg.schedArr) &&
        old.schedArr !== leg.schedArr) ||
-      contradictsActual || contradictsState);
+      contradictsActual || contradictsState || contradictsPhase);
     if (conflict) {
       const latest = (leg.seenAt ?? -Infinity) >= (old.seenAt ?? -Infinity) ? leg : old;
-      m.set(leg.key,{...latest,identityConflict:true,actDep:null,actArr:null,
+      m.set(leg.key,{...latest,identityConflict:true,
+        sourceStateConflict: Boolean(old.sourceStateConflict || leg.sourceStateConflict ||
+          contradictsPhase),actDep:null,actArr:null,
         taxiOutMin:null,reg:null,model:null});
       continue;
     }

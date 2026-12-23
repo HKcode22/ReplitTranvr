@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Combined team V2/V3 same-receipt contradictory provider status was order-dependent — December 22 Pacific
+
+New **actual live engineering fix** in `server/live/normalize.mjs`: two identical-flight airport board responses received at the exact same millisecond could disagree about ground, airborne, arrived or Unknown status without disagreeing on explicit cancellation/diversion or numeric actual. Previously, the last loop item arbitrarily determined whether the flight was an **observed 15+ minute delay** or **unknown**. Now cross-phase same-receipt conflicts deterministically quarantine the flight and original event/tail, propagating `sourceStateConflict` and `identityConflict` to existing V2/V3 feature/grade exclusions. Same-phase status aliases remain allowed; normal source progression over time remains allowed. Seven new adversarial regression tests. [Source-correctness explanation](../docs/PILOT_SAME_RECEIPT_OPERATIONAL_STATE_CONFLICT_2026_12_22.md). New exact-head offline/team CI not yet verified. Actual original 21-month four-fit and negative 34-vs-23 result unchanged; no new ML lift or customer-ready claims.
+
 ## Last verified substantive engineering: actual 21-month BTS reviewer utility and source-time event integrity — December 22 Pacific / December 23 UTC
 
 **Exact tested pilot source commit:** `e472e2e85a3eaf6728942c096aa481a0e2775da0` ([commit](https://github.com/HKcode22/ReplitTranvr/commit/e472e2e85a3eaf6728942c096aa481a0e2775da0)). **Original source data 4 genuine LightGBMs** [#51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816) SUCCESS and independently original-artifact audited [#51275632303](https://github.com/HKcode22/ReplitTranvr/actions/runs/51275632303) SUCCESS. Their 34-column lagged challenger was negative on original Brier/AUC/AP and 10% reviewer catch; **no promotion**.
