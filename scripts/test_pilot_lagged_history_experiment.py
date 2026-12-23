@@ -37,9 +37,9 @@ class LaggedSourceTests(unittest.TestCase):
         old,dev=cohort()
         feat,audit=lagged_history_features(old,dev,'cancellation')
         cards={z['targetMonth']:z for z in audit}
-        self.assertEqual(cards['2025-05']['latestEligibleSourceMonth'],'2024-03')
+        self.assertEqual(cards['2025-02']['latestEligibleSourceMonth'],'2024-03')
         self.assertEqual(cards['2025-06']['latestEligibleSourceMonth'],'2025-01')
-        self.assertEqual(cards['2025-05']['knownPriorRows'],3)
+        self.assertEqual(cards['2025-02']['knownPriorRows'],3)
         self.assertEqual(cards['2025-06']['knownPriorRows'],4)
         self.assertEqual(cards['2026-04']['latestEligibleSourceMonth'],'2025-11')
         self.assertEqual(cards['2026-04']['knownPriorRows'],8)

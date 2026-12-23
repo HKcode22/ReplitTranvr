@@ -30,3 +30,7 @@ This new research does not use FAA, NOAA/IEM weather, actual assigned aircraft o
 **Actual code:** scripts/pilot_lagged_history_experiment.py  
 **Adversarial chronology tests:** scripts/test_pilot_lagged_history_experiment.py  
 **Actual-source GitHub training:** .github/workflows/pilot-lagged-history-training.yml
+
+## First-run failure preserved
+
+[Run #51270054173](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270054173) failed at synthetic preflight test with KeyError 2025-05. May was not in the intentionally sparse fixture. The assertion now checks February (present) and still proves January training labels cannot enter before the completed-month 120-day boundary. Three other tests passed. No data source was downloaded or model fitted on that failed run. The changed test file retriggers four real original BTS fits; no numerical lift claims before artifact verification.
