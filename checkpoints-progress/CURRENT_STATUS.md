@@ -1,5 +1,15 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Frozen review evidence: flight identity and scoring-time consistency — December 22 Pacific
+
+On starting `pilot` commit `e45706565011b49a21283341bab0cfc509f0442e`, exact-head [offline CI #51251962854](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251962854) and [synthetic combined-team CI #51251962850](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251962850) both succeeded. The corrected genuine-source [six-model recency rerun #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) was still executing at inspection; no independent aggregate readback or model promotion has occurred.
+
+Code review found that same-key, same-probability flight copies could be grouped even when the original operating route or frozen scoring instant differed. The derived advisor review evaluator now refuses to rank or grade such a group, distinguishes unqualified route identity from conflicting scoring times, and rejects missing/postdeparture scoring clocks. Daily slots remain based on all dated frozen flight groups, so withholding dubious scores increases **unfilled slots**, not claimed model success. Three new synthetic adversarial regressions were added; this commit's exact-head CI remains pending at authoring. The existing underlying score/grade receipts and original team model artifacts are unchanged.
+
+**Model results:** No new model was fitted, and Brier/AUC/AP/ECE or actual event-capture uplift was not measured. Historical FAA/weather source uplift and mixed/negative dropout/recency evidence remain version-specific. This is a scientific-integrity correction, not T−2 source qualification or TravelPlex customer readiness. `customerReady=false`; Stage A is synthetic-only and Stages B–D still require source qualification, independent outcomes, rights and consent.
+
+[New timestamped checkpoint](2026-12-23/2026-12-23T05-03-35-154Z-e45706565011.md) · [source module](../server/live/frozen-review-capacity.mjs) · [adversarial tests](../tests/live-grading-capture.test.mjs).
+
 ## All-frozen fixed-capacity advisor evaluation — December 22 Pacific
 
 Exact parent `ed8478dea435adacb861413ac625e1642a5ebb52`: [offline #51251415888](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251415888) SUCCESS, job 158311473824, **513 tests/0 failures**; [combined-team #51251415950](https://github.com/HKcode22/ReplitTranvr/actions/runs/51251415950) SUCCESS, job 158311474115, **64 tests/0 failures**. Previous operational denominator repairs are verified. Corrected [recency #51249341377](https://github.com/HKcode22/ReplitTranvr/actions/runs/51249341377) still running at inspection; no complete aggregate. Do not duplicate it.

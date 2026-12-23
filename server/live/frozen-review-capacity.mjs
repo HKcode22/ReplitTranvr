@@ -8,6 +8,14 @@ const probabilities=r=>HEADS.map(h=>validP(r.score?.[h])?r.score[h]:null);
 const labels=r=>HEADS.map(h=>knownY(r.outcome?.[h])?r.outcome[h]:null);
 const scoreSignature=r=>JSON.stringify([Boolean(r.score?.abstain),...probabilities(r)]);
 const gradeSignature=r=>JSON.stringify(labels(r));
+// A flightKey alone is only a lookup hint. Legacy rows without the frozen
+// operating route/flight cannot establish a consistent advisor review unit.
+const flightIdentity=r=>{
+ const i=r.input;
+ return i&&typeof i.origin==='string'&&i.origin&&typeof i.dest==='string'&&i.dest&&
+   i.origin!==i.dest&&typeof i.flight==='string'&&i.flight
+   ?JSON.stringify([i.origin,i.dest,i.flight]):null;
+};
 
 export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
  if(!Array.isArray(scoreRows)||!Array.isArray(gradeRows)||!statusByHash||typeof statusByHash!=='object')
@@ -23,7 +31,8 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
  for(const s of scoreRows){
    if(typeof s?.flightKey!=='string'||!s.flightKey||typeof s.hash!=='string'||!s.hash||
       ![2,6,24].includes(s.horizon)||!Number.isFinite(s.departure)||
-      Math.abs(s.departure)>8.64e15){invalidFrozenRows++;continue;}
+      Math.abs(s.departure)>8.64e15||!Number.isFinite(s.scoredAt)||
+      s.scoredAt>=s.departure){invalidFrozenRows++;continue;}
    const v=version(s);
    if(v===null){unversionedFrozenRows++;continue;}
    const key=JSON.stringify([v,s.horizon,s.flightKey]);
@@ -47,11 +56,18 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    const sameDeparture=copies.every(x=>x.s.departure===s.departure);
    const sameScore=copies.every(x=>scoreSignature(x.s)===scoreSignature(s));
    const sameLabel=copies.every(x=>JSON.stringify(x.y)===JSON.stringify(y));
+   // Multiple travelers can freeze the same operating flight at different
+   // instants. Never pick a favorable receipt/identity after seeing outcomes.
+   const sameScoringTime=copies.every(x=>x.s.scoredAt===s.scoredAt);
+   const id=flightIdentity(s);
+   const sameIdentity=id!==null&&copies.every(x=>flightIdentity(x.s)===id);
+   const stable=sameScore&&sameScoringTime&&sameIdentity;
    partitions.get(partitionKey).rows.push({id:s.flightKey,
      day:sameDeparture?new Date(s.departure).toISOString().slice(0,10):null,
-     p:sameScore&&!s.score?.abstain?probabilities(s):HEADS.map(()=>null),
-     y:sameLabel&&sameDeparture?y:HEADS.map(()=>null),
-     conflict:!sameDeparture||!sameScore||!sameLabel});
+     p:stable&&!s.score?.abstain?probabilities(s):HEADS.map(()=>null),
+     y:sameLabel&&sameDeparture&&sameScoringTime&&sameIdentity?y:HEADS.map(()=>null),
+     identityUnqualified:!sameIdentity,scoringTimeConflict:!sameScoringTime,
+     conflict:!sameDeparture||!sameScore||!sameLabel||!sameScoringTime||!sameIdentity});
  }
  const result=[];
  for(const part of [...partitions.values()].sort((a,b)=>a.modelVersion.localeCompare(b.modelVersion)||a.horizon-b.horizon)){
@@ -83,7 +99,9 @@ export function frozenReviewCapacity(scoreRows,gradeRows,statusByHash){
    result.push({modelVersion:part.modelVersion,horizon:part.horizon,
      distinctFrozenFlights:part.rows.length,datedFrozenFlights:eligible.length,
      ambiguousDepartureGroups:part.rows.length-eligible.length,
-     conflictingGroups:part.rows.filter(r=>r.conflict).length,byHead});
+     conflictingGroups:part.rows.filter(r=>r.conflict).length,
+     identityUnqualifiedGroups:part.rows.filter(r=>r.identityUnqualified).length,
+     scoringTimeConflictGroups:part.rows.filter(r=>r.scoringTimeConflict).length,byHead});
  }
  return {schema:'travnr-pilot-frozen-review-capacity-v1',
    denominator:'DATED_FROZEN_FLIGHT_HORIZON_PER_MODEL_VERSION_NOT_ALL_ELIGIBLE_FLIGHTS',

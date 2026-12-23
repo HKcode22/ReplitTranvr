@@ -132,6 +132,7 @@ test('all-closed pass repairs missing or stale summary from existing durable rec
 });
 
 const reviewed=(id,p,v='v2')=>({...row(id,id,2),modelVersion:v,scoredAt:T-2*H,
+  input:{origin:'STL',dest:'DEN',flight:id},
   score:{cancel:p,material:p,dot:p}});
 const receipt=(s,y)=>({...s,outcome:{cancel:y,material:y,dot:y}});
 test('fixed review slots include unknown outcomes; never rank only known labels',()=>{
@@ -175,4 +176,42 @@ test('derived review capacity is published alongside frozen outcome summary',asy
  const summary=await readJson(store,'grades/summary.json');
  assert.equal(summary.frozenReviewCapacity.partitions[0].byHead.cancel.capacities['0.1'].unknownOutcomeReviews,1);
  assert.equal(summary.frozenReviewCapacity.customerReady,false);
+});
+
+test('same frozen flight with different route or scoring instant is unrankable, not a favorable reviewed outcome',()=>{
+ const a=reviewed('same',.9);
+ const wrongRoute={...a,hash:'route-copy',input:{...a.input,dest:'LAS'}};
+ const route=frozenReviewCapacity([a,wrongRoute],[receipt(a,1),receipt(wrongRoute,1)],
+   {same:'graded','route-copy':'graded'}).partitions[0];
+ assert.equal(route.distinctFrozenFlights,1);
+ assert.equal(route.identityUnqualifiedGroups,1);
+ assert.equal(route.conflictingGroups,1);
+ assert.equal(route.byHead.cancel.rankableFlights,0);
+ assert.equal(route.byHead.cancel.knownEvents,0);
+ assert.equal(route.byHead.cancel.capacities['0.1'].unfilledSlots,1);
+ const lateCopy={...a,hash:'later-copy',scoredAt:a.scoredAt+60_000};
+ const time=frozenReviewCapacity([a,lateCopy],[receipt(a,1),receipt(lateCopy,1)],
+   {same:'graded','later-copy':'graded'}).partitions[0];
+ assert.equal(time.scoringTimeConflictGroups,1);
+ assert.equal(time.identityUnqualifiedGroups,0);
+ assert.equal(time.byHead.cancel.rankableFlights,0);
+ assert.equal(time.byHead.cancel.unknownOutcomes,1);
+});
+test('postdeparture and absent scoring clocks cannot become rankable frozen evidence',()=>{
+ const a=reviewed('valid',.9),post={...reviewed('post',.8),scoredAt:T};
+ const absent={...reviewed('absent',.7),scoredAt:undefined};
+ const r=frozenReviewCapacity([a,post,absent],[receipt(a,1)],{valid:'graded'});
+ assert.equal(r.invalidFrozenRows,2);
+ const p=r.partitions[0];
+ assert.equal(p.distinctFrozenFlights,1);
+ assert.equal(p.byHead.cancel.knownEvents,1);
+ assert.equal(p.byHead.cancel.capacities['0.1'].caughtKnownEvents,1);
+});
+test('legacy route-unknown scores retain review capacity but do not fill it with assumed evidence',()=>{
+ const unknown={...reviewed('legacy',.9),input:null};
+ const p=frozenReviewCapacity([unknown],[],{}).partitions[0];
+ assert.equal(p.identityUnqualifiedGroups,1);
+ assert.equal(p.conflictingGroups,1);
+ assert.equal(p.byHead.cancel.unrankableFlights,1);
+ assert.equal(p.byHead.cancel.capacities['0.1'].unfilledSlots,1);
 });
