@@ -20,6 +20,11 @@ on:
         description: 'Nonpaid diagnostics, signed SOURCE/PREPARE/PRE, or independent prior POST custody recovery'
         required: true
         type: string
+      approved_main_sha:
+        description: 'Required registered-main input, but exact inert UV022-only value; NEVER pass actual main SHA'
+        required: true
+        type: string
+        default: 'UV022_BRANCH_ONLY_NO_MAIN_APPROVAL'
 permissions:
   contents: read
   actions: read
