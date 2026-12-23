@@ -126,10 +126,12 @@ test("S081 full reviewed POST signer→publisher→independent Packet B receiver
   assert(!job.includes(x));
  assert.match(issuer,/secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64/);
  assert.match(issuer,/secrets.V39_P5_SOURCE_DATABASE_URL/);
- assert.doesNotMatch(issuer,/secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL|secrets.P7_BUNDLE_WRITER_DATABASE_URL/);
+ assert.doesNotMatch(issuer,/secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL|secrets.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL/);
  assert.match(publisher,/secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL/);
- assert.doesNotMatch(publisher,/secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|secrets.V39_P5_SOURCE_DATABASE_URL|secrets.P7_BUNDLE_WRITER_DATABASE_URL/);
- assert.match(receiver,/secrets.P7_BUNDLE_WRITER_DATABASE_URL/);
+ assert.doesNotMatch(publisher,/secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|secrets.V39_P5_SOURCE_DATABASE_URL|secrets.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL/);
+ assert.match(receiver,/secrets.P6_PHASE7_POST_BUNDLE_WRITER_DATABASE_URL/);
+ assert.match(receiver,/secrets.P6_PHASE7_POST_BUNDLE_READER_DATABASE_URL/);
+ assert.doesNotMatch(issuer+publisher,/secrets.P6_PHASE7_POST_BUNDLE_READER_DATABASE_URL/);
  // The existing native receiver legitimately uses the restricted publisher\n // ONLY for its separate one-use settlement ATTEMPT marker, then commits with\n // independent BUNDLE_WRITER/READER. It must never receive a signer or SOURCE.\n assert.match(receiver,/secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL/);\n assert.doesNotMatch(receiver,/secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64|secrets.V39_P5_SOURCE_DATABASE_URL/);
  assert.doesNotMatch(job,/\bcron:\b|\bschedule:\b/);
 });

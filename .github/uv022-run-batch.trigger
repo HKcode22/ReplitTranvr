@@ -1,1 +1,1 @@
-S124: actual PR49 cutover and original bundle secret projections, exact-head offline CI
+S125 exact-head CI: align original bundle secret names in S081 positive and negative workflow assertions
