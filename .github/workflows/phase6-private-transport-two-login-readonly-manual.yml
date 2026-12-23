@@ -1,0 +1,1210 @@
+# UV022 scoped manual clean-branch operations at an EXISTING DEFAULT-
+# REGISTERED GitHub workflow path; no native branch cron is installed.
+# The two diagnostics are nonpaid/read-only. The THIRD mutually exclusive
+# job is an actual one-original SOURCE paid candidate, optionally selecting
+# the earliest existing due signed query without manual digest, only on exact signed
+# scope + reviewed code/trust/roles + provider rights/budget/STOP/retention.
+# The FOURTH mutually exclusive job is nonpaid original signed PREPARE.
+# The FIFTH is a zero-provider existing-SOURCE-ledger batch dispatcher;
+# its exact children retain independent paid rights and one-use reservation.
+# The SIXTH is independently signed native T-6/T-90 PRE without paid SOURCE.
+# None of these operations adds a schedule.
+# There is NO global paid GO, new schedule, or standing auto-dispatcher.
+# An existing authorized caller can select one already-due candidate per dispatch.
+# Existing main/pilot/relay are not changed by this workflow file.
+name: UV022 branch-only manual execution (STOP DEFAULT)
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Nonpaid diagnostics, signed SOURCE/PREPARE/PRE, or independent prior POST custody recovery'
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  # Independent diagnostics cannot evict each other's queued work.
+  # Exact digest SOURCE and mode-scoped one-due SOURCE/PREPARE cannot evict
+  # or overlap another same-input run. No lane cancellation or replay.
+  group: uv022-clean-branch-readonly-probe-${{ github.ref }}-${{ inputs.confirm }}
+  cancel-in-progress: false
+jobs:
+  clean-branch-readonly-probe:
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_NONPAID_BRANCH_PROBE_NO_GO' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Refuse any unexpected owner, ref, credentials or worktree
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$ADB_AUTO_COLLECT" = '0'
+          test "$V39_PHASE6_PROCESS_ARMED" = '0'
+          test "$V39_PHASE6_OWNER_APPROVED" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_BRANCH_IDENTITY_PINNED_NONPAID_NO_GO'
+      - name: Existing dependency graph without install scripts
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+      - name: Verify current governance, bounded actor inventory and bridge regression
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node scripts/uv022-verify-governance.mjs
+          node scripts/uv022-operator-audit.mjs --inventory >/dev/null
+          node --test tests/uv022-branch-dispatch-bridge.test.mjs
+          echo 'UV022_CLEAN_BRANCH_NONPAID_PROBE_PASS_NOT_COLLECTOR_NOT_DEPLOYED_NOT_PAID_GO'
+
+  protected-primary-retention-inventory-readonly:
+    # Observational current primary due/deadline status via the EXISTING
+    # restricted reader; not a sweep, GO token, replacement scheduler or
+    # approval of paid SOURCE. No writer credentials in any step.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      V39_PHASE6_OWNER_APPROVED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify current exact branch, confirm and entirely disarmed inputs
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_JOB" = 'protected-primary-retention-inventory-readonly'
+          test "$UV022_PRIMARY_RETENTION_INVENTORY_CONFIRM" = 'UV022_PRIMARY_RETENTION_INVENTORY_NO_PAID'
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED:$V39_PHASE6_OWNER_APPROVED" = '0:0:0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_PRIMARY_RETENTION_READONLY_BRANCH_ADMITTED_NOT_PAID_GO'
+      - name: Install lock and test immutable retention observer without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-primary-retention-inventory.test.mjs
+      - name: Read live primary due/STOP using existing native reader and endpoint, no duplicate plan
+        shell: bash
+        env:
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+          P5_RETENTION_READER_DATABASE_URL: ${{ secrets.P5_RETENTION_READER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "$P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256"
+          test -n "$P5_RETENTION_READER_DATABASE_URL"
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY"
+          node scripts/uv022-primary-retention-inventory.mjs --once-readonly
+          echo 'UV022_ACTUAL_PRIMARY_RETENTION_STATUS_OBSERVED_NOT_PAID_GO'
+
+  protected-branch-signed-source-one-get:
+    # ONE exact existing signed source query digest supplied as a selector in
+    # the already-default-registered "confirm" input. Not a new approval,
+    # scheduler, query generator or retry. SOURCE has independent externally
+    # reviewed signed packet, existing atomic DB reservation and STOP/budget.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          (startsWith(inputs.confirm, 'UV022_ONE_SIGNED_SOURCE_') || inputs.confirm == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO') }}
+    # Reuse the existing explicitly protected Phase6 runtime environment.
+    # Branch restrictions/owner review may refuse; no fallback deployment.
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      UV022_SOURCE_SIGNED_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Pre-secret one-use branch dispatch and scientific test admission
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-signed-source-one-get'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          [[ "$UV022_SOURCE_SIGNED_CONFIRM" == 'UV022_DUE_SIGNED_SOURCE_ONE_AUTO' || "$UV022_SOURCE_SIGNED_CONFIRM" =~ ^UV022_ONE_SIGNED_SOURCE_[a-f0-9]{64}$ ]]
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+          echo 'UV022_BRANCH_SIGNED_SOURCE_ONE_QUERY_HOST_PRECHECK_NO_GO'
+      - name: Install existing locked dependencies without provider or restricted credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-source-runtime.test.mjs
+      - name: One signed original only after real source rights, STOP, budget and role commissioning
+        shell: bash
+        # Only this step holds existing approved scoped credentials.
+        # The provider can be called at most once, by the existing native
+        # one-use physical source worker after DB prearm and reservation.
+        env:
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_P5_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_SOURCE_CODE_SHA }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_P5_REST_UNIT_PRICE_APPROVED: ${{ secrets.V39_P5_REST_UNIT_PRICE_APPROVED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          P6_PRIVATE_SOURCE_TRANSPORT_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+          V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256: ${{ secrets.V39_P5_VERIFIED_PROVIDER_RANGE_EVIDENCE_SHA256 }}
+          V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES: ${{ secrets.V39_P5_VERIFIED_PROVIDER_MAX_RANGE_MINUTES }}
+          P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -n "$V39_P5_SOURCE_DATABASE_URL$P6_PRIVATE_READER_DATABASE_URL"
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-source-runtime.mjs --once-signed-source
+          echo 'UV022_BRANCH_SOURCE_EXACT_ONE_GET_WORKER_RETURNED_NOT_SCIENCE_GO'
+
+  protected-branch-current-pre-enrollment:
+    # Same existing default-registered workflow_dispatch path; independent
+    # nonpaid PREPARE only, no SOURCE/POST credentials, cron or paid request.
+    # Original main commit provides RAW historic day-plan bytes only:
+    # every one is checked against the separately reviewed original policy.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER' &&
+          vars.P6_PRIVATE_LATER_ENROLL_ENABLED == '1' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_BRANCH_PREPARE_CONFIRM: ${{ inputs.confirm }}
+      P6_PRIVATE_LATER_ENROLL_ENTRYPOINT: '1'
+      P6_PRIVATE_LATER_ENROLL_ENABLED: ${{ vars.P6_PRIVATE_LATER_ENROLL_ENABLED }}
+      P5_CD_GH_PREPARE_PRIVATE_DAY_CONFIRM: 'ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER'
+      P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED: ${{ secrets.P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED }}
+      P5_CD_GH_PREPARE_ARMED: ${{ secrets.P5_CD_GH_PREPARE_ARMED }}
+      P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+      P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+      P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+      V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+      P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      V39_P5_SOURCE_DATABASE_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_T24_WITNESS_DATABASE_URL: ''
+      P6_PRIVATE_PUBLISHER_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          # Immutable, read-only ORIGINAL signed source day-plan bytes. Only
+          # these JSON files are read by this job. No main executable runs.
+          repository: HKcode22/ReplitTranvr
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-original-reviewed-day-plans
+          sparse-checkout: data-collection/phase5/planning
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Exact existing branch, authorized original day sources and no provider
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REPOSITORY'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_REF'; exit 2; }
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_EVENT_NAME'; exit 2; }
+          test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_RUN_ATTEMPT'; exit 2; }
+          test "$GITHUB_JOB" = 'protected-branch-current-pre-enrollment' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_JOB'; exit 2; }
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_CHECKOUT_SHA'; exit 2; }
+          test "$UV022_BRANCH_PREPARE_CONFIRM" = 'UV022_ENROLL_DUE_CURRENT_SIGNED_LATER_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_UV022_BRANCH_PREPARE_CONFIRM'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_APPROVED_CODE_PIN'; exit 2; }
+          test "$P5_CD_GH_PRE_STOP:$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PREPARE_ARMED" = '0:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_PRE_ARM_STOP'; exit 2; }
+          test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED'; exit 2; }
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_FREEZE_RIGHTS'; exit 2; }
+          # Existing reviewed PAID-armed or independently signed NONPAID
+          # PRE enrollment modes are mutually exclusive. Do not invent a
+          # new global GO, additional owner paperwork or paid grant.
+          # Full signed-policy JS admission runs after npm ci, before SQL.
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED'; exit 2; }
+          test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_P6_PRIVATE_LATER_ENROLL_ENABLED'; exit 2; }
+          test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ADB_AUTO_COLLECT'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
+          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PREPARE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
+          echo 'UV022_BRANCH_PREPARE_HOST_PINNED_NO_PROVIDER_NO_NEW_CALENDAR'
+      - name: Install exact original locked dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node --input-type=module -e 'import {protectedBranchLaterEnrollmentHostApproved as ok} from "./scripts/uv022-prepare-runtime.mjs"; if(!ok(process.env)){console.error("UV022_PREPARE_SCOPED_ADMISSION_HOLD");process.exitCode=2;}'
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/prepare-runtime.test.mjs tests/uv022-branch-prepare-runtime.test.mjs
+      - name: Run existing native restricted PREPARE against exact reviewed 31 signed days
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-prepare-runtime.mjs --once-current
+          echo 'UV022_BRANCH_PREPARE_ONE_NATIVE_TICK_RETURNED_NOT_PRE_NOT_PAID_NOT_SCIENCE_GO'
+
+  protected-branch-source-batch-no-provider:
+    # ONE existing-clock dispatch, max FOUR already signed one-GET children.
+    # Coordinator has NO ADB/API credential and performs no SQL writes.
+    # It holds the existing restricted SOURCE credential ONLY to read the
+    # current signed allowed-query ledger in a read-only transaction.
+    # Every child independently reviews signed scope, roles, STOP, budget,
+    # physical one-use reservation and original custody before any GET.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER' }}
+    permissions:
+      contents: read
+      actions: write
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_SOURCE_BATCH_CONFIRM: ${{ inputs.confirm }}
+      V39_P5_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_SOURCE_CODE_SHA }}
+      V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+      V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+      V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify exact clean-branch actor and separate paid child before opening restricted reader
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REPOSITORY'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_REF'; exit 2; }
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_EVENT_NAME'; exit 2; }
+          test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_RUN_ATTEMPT'; exit 2; }
+          test "$GITHUB_JOB" = 'protected-branch-source-batch-no-provider' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_JOB'; exit 2; }
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_CHECKOUT_SHA'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$UV022_SOURCE_BATCH_CONFIRM" = 'UV022_DISPATCH_UP_TO_FOUR_SIGNED_SOURCE_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_UV022_SOURCE_BATCH_CONFIRM'; exit 2; }
+          test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_APPROVED_CODE_PIN'; exit 2; }
+          test "$V39_P5_SOURCE_OWNER_APPROVED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED:$V39_P5_SEVEN_REST_BUDGET_SIGNED" = '1:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_SOURCE_RIGHTS_BUDGET'; exit 2; }
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_P5_SOURCE_DB_ROLE_REVIEWED:$V39_PHASE6_PROCESS_ARMED" = '1:1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_FREEZE_ROLE_PROCESS_ARM'; exit 2; }
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED'; exit 2; }
+          test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_ADB_AUTO_COLLECT'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_SOURCE_BATCH_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
+          echo 'UV022_SOURCE_BATCH_PARENT_NOT_PROVIDER_NOT_PAID_GO'
+      - name: Lock dependency graph and verify governance + bounded dispatch tests
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-source-batch.test.mjs
+      - name: Read existing signed due queries and dispatch up to four exact SOURCE children, no provider
+        shell: bash
+        env:
+          UV022_SOURCE_CHILD_DISPATCH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-source-batch.mjs --once
+          echo 'UV022_BRANCH_SOURCE_BATCH_DISPATCH_ACK_NOT_PHYSICAL_NOT_SCIENCE_GO'
+
+
+  protected-branch-one-wake-dispatch:
+    # Existing relay can call this ONE existing default-registered branch
+    # workflow. No cron, new scheduler, global paid GO or direct provider.
+    # Independently admitted SOURCE, PREPARE and T-6/T-90 child jobs retain
+    # all existing signed rights, STOP, role, cutoff and no-replay checks.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER' }}
+    permissions:
+      contents: read
+      actions: write
+    # Intent-only dispatch coordinator: no environment, no secrets, no DB,
+    # provider, actor, signer or review. Protected CHILD jobs below retain
+    # their existing phase6-protected-runtime admission and independent
+    # signed rights/STOP/budget/role/one-use checks. Their GitHub environment
+    # branch policy is NOT bypassed by the unprivileged clock coordinator.
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      UV022_BRANCH_WAKE_CONFIRM: ${{ inputs.confirm }}
+      UV022_BRANCH_WAKE_INTENT_ONLY: '1'
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      V39_P5_SOURCE_DATABASE_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_PREPARE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Check actual branch and disarmed provider before any API use
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-one-wake-dispatch'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$UV022_BRANCH_WAKE_CONFIRM" = 'UV022_BRANCH_ONE_WAKE_NO_PROVIDER'
+          test "$UV022_BRANCH_WAKE_INTENT_ONLY" = '1'
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$DATABASE_URL$V39_DATABASE_RUNTIME_URL$V39_P5_SOURCE_DATABASE_URL$P5_V39_PRE_DATABASE_URL$P5_V39_PREPARE_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Verify existing branch and independent no-provider dispatch contract
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-relay-wake.test.mjs
+      - name: Dispatch admitted independent workers only, no provider
+        shell: bash
+        env:
+          UV022_BRANCH_WAKE_DISPATCH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-relay-wake.mjs --once
+          echo 'UV022_BRANCH_WAKE_CHILD_ACK_NOT_COLLECTION_NOT_PAID_GO'
+
+  protected-branch-detached-post-acquire:
+    # S080: ONE protected job performs separately isolated publisher + paid
+    # acquisition steps under the SAME GitHub run ID. Publisher cannot GET
+    # or hold source/POST reservation credentials; paid child cannot sign
+    # or hold publisher credentials. No cron, automatic paid child, second
+    # physical ledger or inherited recovery locator as a NEW GET right.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_BRANCH_POST_ACQUIRE_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Post acquisition exact-branch preflight with NO paid credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-detached-post-acquire'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$UV022_BRANCH_POST_ACQUIRE_CONFIRM" = 'UV022_ACQUIRE_SIGNED_DETACHED_POST_ONE'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Verify real detached POST native contracts without secrets
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-post-acquire.test.mjs tests/uv022-branch-post-current-run-review.test.mjs
+      - name: Publish independently reviewed signed route under current GitHub run ID, no GET
+        shell: bash
+        # Native post-route reviewer's signature is supplied independently
+        # from the owner-pinned artifact. This isolated step has NO provider,
+        # SOURCE, reserve or independent signer PRIVATE key.
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_SHA256: ${{ secrets.UV022_POST_REVIEWED_ROUTE_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-route-publish-runtime.mjs --once
+          echo 'UV022_CURRENT_RUN_ROUTE_PUBLISHED_READBACK_VERIFIED_NO_PROVIDER_NOT_PAID_GO'
+
+      - name: Exact independently signed route with one-use POST reservation, or HOLD
+        shell: bash
+        env:
+          AERODATABOX_API_KEY: ${{ secrets.AERODATABOX_API_KEY }}
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_P5_REST_UNIT_PRICE_APPROVED: ${{ secrets.V39_P5_REST_UNIT_PRICE_APPROVED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_REVIEWED_ROUTE_BASE64: ${{ secrets.UV022_POST_REVIEWED_ROUTE_BASE64 }}
+          UV022_POST_REVIEWED_ROUTE_SHA256: ${{ secrets.UV022_POST_REVIEWED_ROUTE_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-acquire-runtime.mjs --once
+          echo 'UV022_POST_ORIGINAL_ACQUISITION_ATTEMPT_NOT_PHYSICAL_NOT_PACKETB_NOT_SCIENCE_GO'
+
+  protected-branch-signed-post-settlement:
+    # S081: original independent SOURCE/PRE/POST evidence reviewer issues
+    # one authentic signed review, then a DIFFERENT no-signer publisher
+    # durably stores it before the distinct retained Packet B receiver.
+    # Three step-specific, separately restricted credential projections.
+    # No provider, paid source or cron; never promotes a draft physical label.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      UV022_BRANCH_POST_SETTLEMENT_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      V39_P5_SOURCE_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_PREPARE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify separate branch owner and no paid/signer/SQL access before roles
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-signed-post-settlement'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$UV022_BRANCH_POST_SETTLEMENT_CONFIRM" = 'UV022_SETTLE_SIGNED_DETACHED_POST_NO_PROVIDER'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Nonpaid native signed POST settlement regressions without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-post-settlement.test.mjs tests/uv022-branch-post-signed-review.test.mjs
+      - name: Issue independently reviewed signed conditional POST from real retained originals only
+        shell: bash
+        # Issuer alone has original restricted SOURCE read + scientific signer;
+        # no paid API key, other-REST reserve, publisher or Packet B writer.
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 }}
+          UV022_POST_RECOVERY_REFERENCES_BASE64: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_BASE64 }}
+          UV022_POST_RECOVERY_REFERENCES_SHA256: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}
+          P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64: ${{ secrets.P6_PHASE7_POST_OUTCOME_PRIVATE_KEY_BASE64 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-signed-review-runtime.mjs --issue
+          echo 'UV022_POST_SIGNED_REVIEW_ISSUER_NOT_PUBLISHED_NO_PROVIDER_NOT_PHYSICAL'
+
+      - name: Publish signed review under independent no-signer protected PostgreSQL role
+        shell: bash
+        # File is mode 0600 in this same ephemeral runner, never an Actions
+        # secret, output, upload, log or long-term source reference.
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-signed-review-runtime.mjs --publish
+          echo 'UV022_POST_SETTLEMENT_REVIEW_PUBLISHED_INDEPENDENT_READBACK_NOT_SCIENCE_GO'
+
+      - name: Settle only independently signed and retained Packet B with distinct restricted roles
+        shell: bash
+        env:
+          V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+          P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          UV022_POST_SETTLEMENT_SCOPE_BASE64: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_BASE64 }}
+          UV022_POST_SETTLEMENT_SCOPE_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_SCOPE_SHA256 }}
+          UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256: ${{ secrets.UV022_POST_SETTLEMENT_POLICY_REVIEW_SHA256 }}
+          UV022_POST_ASSOCIATION_POLICY_SHA256: ${{ secrets.UV022_POST_ASSOCIATION_POLICY_SHA256 }}
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}
+          P7_BUNDLE_READER_DATABASE_URL: ${{ secrets.P7_BUNDLE_READER_DATABASE_URL }}
+          P7_BUNDLE_WRITER_DATABASE_URL: ${{ secrets.P7_BUNDLE_WRITER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-branch-post-settlement-runtime.mjs --once
+          echo 'UV022_SIGNED_POST_SETTLEMENT_NOT_PAID_POST_NOT_PHYSICAL_NOT_SCIENCE_GO'
+      - name: Erase purpose-bound same-run private review handoff on every outcome
+        if: always()
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          rm -f -- "$RUNNER_TEMP/uv022-post-review-$GITHUB_RUN_ID.json"
+          echo 'UV022_PRIVATE_POST_SIGNED_REVIEW_HANDOFF_ERASE_ATTEMPTED'
+
+  protected-branch-detached-post-recovery:
+    # Existing signed prior POST readback ONLY, zero provider or billing.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    env:
+      UV022_BRANCH_POST_RECOVERY_CONFIRM: ${{ inputs.confirm }}
+      V39_P5_POST_APPROVED_CODE_SHA: ${{ secrets.V39_P5_POST_APPROVED_CODE_SHA }}
+      P6_PHASE7_POST_RECOVERY_APPROVED: ${{ secrets.P6_PHASE7_POST_RECOVERY_APPROVED }}
+      P6_PRIVATE_POST_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_POST_STORED_REVIEW_APPROVED }}
+      P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED: ${{ secrets.P6_PHASE7_PRIVATE_REVIEW_TRANSPORT_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      UV022_POST_RECOVERY_REFERENCES_BASE64: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_BASE64 }}
+      UV022_POST_RECOVERY_REFERENCES_SHA256: ${{ secrets.UV022_POST_RECOVERY_REFERENCES_SHA256 }}
+      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+      P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      ADB_AUTO_COLLECT: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_PRE_DATABASE_URL: ''
+      P5_V39_PREPARE_DATABASE_URL: ''
+      P6_PRIVATE_PUBLISHER_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: No-provider branch, exact actor and reviewed workflow SHA
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-detached-post-recovery'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart'
+          test "$UV022_BRANCH_POST_RECOVERY_CONFIRM" = 'UV022_RECOVER_SIGNED_DETACHED_POST_NO_PROVIDER'
+          test "$ADB_AUTO_COLLECT" = '0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$P5_V39_OTHER_REST_RESERVE_DATABASE_URL$P5_V39_OTHER_REST_REVIEW_DATABASE_URL$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Offline native signed POST custody tests (no provider)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-post-recovery.test.mjs
+      - name: Read already signed and retained POST custody, no GET
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-post-recovery-runtime.mjs --once
+          echo 'UV022_POST_CUSTODY_READBACK_NOT_NEW_PAID_POST_OR_PHYSICAL_LABEL'
+
+
+  protected-branch-current-later-pre:
+    # Independently admitted T-6h/T-90m PRE (no provider or POST), reuses
+    # existing signed roster, authentic field proof, exact restricted
+    # PRE/source/fragment roles. No T24 witness, optional NOAA/ADS-B,
+    # paid SOURCE completion or new clock/scheduler is a launch gate.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    env:
+      UV022_BRANCH_PRE_CONFIRM: ${{ inputs.confirm }}
+      P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+      P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+      P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+      P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+      V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+      V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+      V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+      P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+      P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+      P6_INDEPENDENT_NONPAID_PRE_APPROVAL: ${{ secrets.P6_INDEPENDENT_NONPAID_PRE_APPROVAL }}
+      P5_CD_GH_STANDALONE_LATER_APPROVED: ${{ secrets.P5_CD_GH_STANDALONE_LATER_APPROVED }}
+      P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256: ${{ secrets.P5_CD_GH_STANDALONE_LATER_PROTOCOL_SHA256 }}
+      P6_NONPAID_DAILY_POLICY_BASE64: ${{ secrets.P6_NONPAID_DAILY_POLICY_BASE64 }}
+      P6_NONPAID_DAILY_POLICY_SHA256: ${{ secrets.P6_NONPAID_DAILY_POLICY_SHA256 }}
+      P6_PHASE7_PRE_POLICY_BASE64: ${{ secrets.P6_PHASE7_PRE_POLICY_BASE64 }}
+      P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256: ${{ secrets.P6_PHASE7_PRE_PRESERVATION_POLICY_SHA256 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_PROOF_REVIEWER_FINGERPRINT_SHA256 }}
+      # Existing independent PRE lane authority public key, never a signer.
+      # Out-of-band proof is authenticated in the existing V0106 archive.
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_PUBLIC_KEY_BASE64 }}
+      P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_PRE_LANE_EVIDENCE_AUTHORITY_FINGERPRINT_SHA256 }}
+      P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256: ${{ secrets.P6_PHASE7_POST_OUTCOME_REVIEWER_FINGERPRINT_SHA256 }}
+      UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+      UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+      P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+      P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+      V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+      P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}
+      V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+      V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+      V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+      V39_P5_PROVIDER_CONTRACT_SHA256: ${{ secrets.V39_P5_PROVIDER_CONTRACT_SHA256 }}
+      P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256: ${{ vars.P6_CONDITIONAL_SERVICE_PROTOCOL_SHA256 }}
+      ADB_AUTO_COLLECT: '0'
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      P5_V39_PREPARE_DATABASE_URL: ''
+      P5_V39_T24_WITNESS_DATABASE_URL: ''
+      P6_PRIVATE_PUBLISHER_DATABASE_URL: ''
+      P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ''
+      P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          repository: HKcode22/ReplitTranvr
+          # Only original independently signed 31 day-plan bytes.
+          ref: 7c17d960b1188ae5ef48dc0cb3021007d9402016
+          path: .uv022-original-reviewed-day-plans
+          sparse-checkout: data-collection/phase5/planning
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Reject wrong owner, STOP, foreign calendar, and any provider before SQL
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REPOSITORY'; exit 2; }
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_REF'; exit 2; }
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_EVENT_NAME'; exit 2; }
+          test "$GITHUB_RUN_ATTEMPT" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_RUN_ATTEMPT'; exit 2; }
+          test "$GITHUB_JOB" = 'protected-branch-current-later-pre' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_JOB'; exit 2; }
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_CHECKOUT_SHA'; exit 2; }
+          test "$GITHUB_WORKFLOW_REF" = 'HKcode22/ReplitTranvr/.github/workflows/phase6-private-transport-two-login-readonly-manual.yml@refs/heads/phase6b/uv022-clean-restart' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_GITHUB_WORKFLOW_REF'; exit 2; }
+          test "$UV022_BRANCH_PRE_CONFIRM" = 'UV022_RUN_SIGNED_T6_T90_PRE_NO_PROVIDER' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_UV022_BRANCH_PRE_CONFIRM'; exit 2; }
+          test "$P5_CD_GH_PRE_MODE" = 'PHASE6_APPROVED' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_P5_CD_GH_PRE_MODE'; exit 2; }
+          test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_APPROVED_CODE_PIN'; exit 2; }
+          test "$P5_CD_GH_PRE_ARMED:$P5_CD_GH_PRE_STOP" = '1:0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_PRE_ARM_STOP'; exit 2; }
+          test "$V39_PHASE5_FREEZE_SIGNED:$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = '1:1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_FREEZE_RIGHTS'; exit 2; }
+          test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = '1' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED'; exit 2; }
+          test "$ADB_AUTO_COLLECT" = '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ADB_AUTO_COLLECT'; exit 2; }
+          test -z "$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$DATABASE_URL$V39_DATABASE_RUNTIME_URL$GH_TOKEN$GITHUB_TOKEN" || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_FORBIDDEN_CREDENTIAL_PRESENT'; exit 2; }
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_NODE_TLS_REJECT_UNAUTHORIZED'; exit 2; }
+          test "$(git -C .uv022-original-reviewed-day-plans rev-parse HEAD)" = '7c17d960b1188ae5ef48dc0cb3021007d9402016' || { printf '%s\n' 'UV022_ADMISSION_HOLD_PRE_ORIGINAL_DAY_PLAN_PIN'; exit 2; }
+          echo 'UV022_SIGNED_PRE_BRANCH_NONPAID_HOST_NOT_SCIENTIFIC_PROOF'
+      - name: Verify native PRE scope and dependencies
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-pre-runtime.test.mjs
+      - name: Execute one independent native signed T-6h/T-90m PRE tick
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-pre-runtime.mjs --once
+          echo 'UV022_T6_T90_SIGNED_PRE_TICK_RETURNED_NO_PAID_GO_NO_PHASE7_SCIENCE_GO'
+
+  protected-branch-existing-actors-readonly:
+    # S068: actual existing restricted PostgreSQL session census, not a
+    # release/role grant or new requirement to create any role-plan secret.
+    # No provider key, no generic DATABASE_URL, no paid process arm.
+    if: >-
+      ${{ github.ref == 'refs/heads/phase6b/uv022-clean-restart' &&
+          github.event_name == 'workflow_dispatch' &&
+          inputs.confirm == 'UV022_AUDIT_EXISTING_ACTORS_NO_PAID' }}
+    environment: phase6-protected-runtime
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      UV022_EXISTING_ACTORS_CONFIRM: ${{ inputs.confirm }}
+      ADB_AUTO_COLLECT: '0'
+      V39_PHASE6_PROCESS_ARMED: '0'
+      DATABASE_URL: ''
+      V39_DATABASE_RUNTIME_URL: ''
+      AERODATABOX_API_KEY: ''
+      AERODATABOX_WEBHOOK_SECRET: ''
+      RAPIDAPI_KEY: ''
+      GH_TOKEN: ''
+      GITHUB_TOKEN: ''
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - name: Verify exact branch and disarmed actor observation before exposing any existing role credential
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_REPOSITORY" = 'HKcode22/ReplitTranvr'
+          test "$GITHUB_REF" = 'refs/heads/phase6b/uv022-clean-restart'
+          test "$GITHUB_EVENT_NAME" = 'workflow_dispatch'
+          test "$GITHUB_RUN_ATTEMPT" = '1'
+          test "$GITHUB_JOB" = 'protected-branch-existing-actors-readonly'
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$UV022_EXISTING_ACTORS_CONFIRM" = 'UV022_AUDIT_EXISTING_ACTORS_NO_PAID'
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = '0:0'
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          test "${NODE_TLS_REJECT_UNAUTHORIZED:-}" != '0'
+      - name: Verify immutable scientific governance and actor-census contract, without credentials
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          npm ci --ignore-scripts --no-audit --no-fund >/dev/null
+          node scripts/uv022-verify-governance.mjs
+          node --test tests/uv022-branch-existing-actors-readonly.test.mjs
+      - name: Observe existing protected admission predicates without provider or database credentials
+        # Read-only classification of existing approvals; no values, no new approval, no mutation.
+        shell: bash
+        env:
+          V39_P5_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_SOURCE_CODE_SHA }}
+          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+          V39_P5_SOURCE_OWNER_APPROVED: ${{ secrets.V39_P5_SOURCE_OWNER_APPROVED }}
+          V39_PHASE5_SOURCE_RIGHTS_APPROVED: ${{ secrets.V39_PHASE5_SOURCE_RIGHTS_APPROVED }}
+          V39_P5_SEVEN_REST_BUDGET_SIGNED: ${{ secrets.V39_P5_SEVEN_REST_BUDGET_SIGNED }}
+          V39_PHASE5_FREEZE_SIGNED: ${{ secrets.V39_PHASE5_FREEZE_SIGNED }}
+          V39_P5_SOURCE_DB_ROLE_REVIEWED: ${{ secrets.V39_P5_SOURCE_DB_ROLE_REVIEWED }}
+          V39_PHASE6_PROCESS_ARMED: ${{ secrets.V39_PHASE6_PROCESS_ARMED }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          # Read-only original trusted signed-study identity check. No key material
+          # or trust bytes in stdout; no new scientific reapproval secret needed.
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P5_CD_GH_PRE_MODE: ${{ vars.P5_CD_GH_PRE_MODE }}
+          P5_CD_GH_PRE_ARMED: ${{ secrets.P5_CD_GH_PRE_ARMED }}
+          P5_CD_GH_PRE_STOP: ${{ secrets.P5_CD_GH_PRE_STOP }}
+          P5_CD_GH_PREPARE_ARMED: ${{ secrets.P5_CD_GH_PREPARE_ARMED }}
+          P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED: ${{ secrets.P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED }}
+          P6_PRIVATE_LATER_ENROLL_ENABLED: ${{ vars.P6_PRIVATE_LATER_ENROLL_ENABLED }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          # Output only fixed labels and MATCH/HOLD; never print values.
+          observe() { local label="$1"; shift; if "$@"; then printf 'UV022_ADMISSION_OBSERVATION %s MATCH\n' "$label"; else printf 'UV022_ADMISSION_OBSERVATION %s HOLD\n' "$label"; fi; }
+          observe SOURCE_CODE_PIN_CURRENT test "$V39_P5_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          observe SOURCE_CODE_PIN_PREVIOUS_OBSERVED test "$V39_P5_APPROVED_CODE_SHA" = "023c47ac9577a798a79ba76f5ee8ba28ca6aa480"
+          observe PRE_CODE_PIN_CURRENT test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "$GITHUB_SHA"
+          observe PRE_CODE_PIN_PREVIOUS_OBSERVED test "$P5_CD_GH_PRE_APPROVED_CODE_SHA" = "023c47ac9577a798a79ba76f5ee8ba28ca6aa480"
+          observe SOURCE_OWNER test "$V39_P5_SOURCE_OWNER_APPROVED" = 1
+          observe RIGHTS test "$V39_PHASE5_SOURCE_RIGHTS_APPROVED" = 1
+          observe BUDGET test "$V39_P5_SEVEN_REST_BUDGET_SIGNED" = 1
+          observe FREEZE test "$V39_PHASE5_FREEZE_SIGNED" = 1
+          observe SOURCE_ROLE_REVIEW test "$V39_P5_SOURCE_DB_ROLE_REVIEWED" = 1
+          observe PAID_PROCESS_ARM test "$V39_PHASE6_PROCESS_ARMED" = 1
+          observe PRIVATE_SOURCE_REVIEW test "$P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED" = 1
+          observe PRE_MODE test "$P5_CD_GH_PRE_MODE" = PHASE6_APPROVED
+          observe PRE_ARM test "$P5_CD_GH_PRE_ARMED" = 1
+          observe PRE_STOP_CLEAR test "$P5_CD_GH_PRE_STOP" = 0
+          observe PREPARE_ARM test "$P5_CD_GH_PREPARE_ARMED" = 1
+          observe PREPARE_PRIVATE_APPROVAL test "$P5_CD_GH_PREPARE_PRIVATE_DAY_APPROVED" = 1
+          observe PREPARE_ENROLL_ENABLED test "$P6_PRIVATE_LATER_ENROLL_ENABLED" = 1
+          # Existing original-main trust is independently signed; owner has
+          # waived only the redundant NEW UV022-SHA-specific trust issuance.
+          # Do not dump the GitHub secret or claim a new independent review.
+          node --input-type=module <<'UV022_ORIGINAL_TRUST_PROBE'
+          import {readBranchPinnedSignedSourceTrust} from "./scripts/uv022-branch-source-runtime.mjs";
+          try {
+            const t=readBranchPinnedSignedSourceTrust(process.env,process.env.GITHUB_SHA);
+            if(t?.independentStudyTrustPinsApproved!==true)throw Error("UNVERIFIED");
+            console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_VERIFIED_NO_NEW_RELEASE_REAPPROVAL");
+          }catch{
+            console.log("UV022_ORIGINAL_SIGNED_STUDY_PINS_HOLD_NO_PAID");
+          }
+          UV022_ORIGINAL_TRUST_PROBE
+          echo 'UV022_EXISTING_ADMISSION_OBSERVED_NOT_PAID_GO'
+      - name: Actual existing PostgreSQL restricted actor session readback, NO WRITES
+        shell: bash
+        env:
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+          P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          node scripts/uv022-branch-existing-actors-readonly.mjs --read-only
+          echo 'UV022_ACTOR_SESSION_CENSUS_OBSERVED_NOT_INDEPENDENT_PAID_GO'
+      - name: Optional independent exact-code restricted SQL function/table catalog audit, NO PAID
+        shell: bash
+        # Not a global prerequisite for SOURCE/PREPARE/PRE or the existing
+        # actor-session census; each scope is reported independently.
+        # The original signed role plan is required IF present, never
+        # inferred from an endpoint URL or created in this job.
+        env:
+          UV022_PROTECTED_ROLE_PLAN_BASE64: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_BASE64 }}
+          UV022_PROTECTED_ROLE_PLAN_SHA256: ${{ secrets.UV022_PROTECTED_ROLE_PLAN_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_PREPARE_DATABASE_URL: ${{ secrets.P5_V39_PREPARE_DATABASE_URL }}
+          P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P5_V39_OTHER_REST_REVIEW_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_REVIEW_DATABASE_URL }}
+          P5_V39_OTHER_REST_RESERVE_DATABASE_URL: ${{ secrets.P5_V39_OTHER_REST_RESERVE_DATABASE_URL }}
+          P6_PRIVATE_PUBLISHER_DATABASE_URL: ${{ secrets.P6_PRIVATE_PUBLISHER_DATABASE_URL }}
+          P7_FRAGMENT_READER_DATABASE_URL: ${{ secrets.P7_FRAGMENT_READER_DATABASE_URL }}
+          P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}
+          P7_BUNDLE_READER_DATABASE_URL: ${{ secrets.P7_BUNDLE_READER_DATABASE_URL }}
+          P7_BUNDLE_WRITER_DATABASE_URL: ${{ secrets.P7_BUNDLE_WRITER_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_JOB" = protected-branch-existing-actors-readonly
+          test "$GITHUB_REF" = refs/heads/phase6b/uv022-clean-restart
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$UV022_EXISTING_ACTORS_CONFIRM" = UV022_AUDIT_EXISTING_ACTORS_NO_PAID
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = 0:0
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$AERODATABOX_WEBHOOK_SECRET$RAPIDAPI_KEY$GH_TOKEN$GITHUB_TOKEN"
+          if [[ -z "${UV022_PROTECTED_ROLE_PLAN_BASE64:-}" || -z "${UV022_PROTECTED_ROLE_PLAN_SHA256:-}" ]]; then
+            echo 'UV022_CATALOG_ACTOR_SCOPES UNCONFIGURED_REVIEWED_PLAN_NOT_PAID_GO'
+          else
+            # One disarmed subprocess per exact existing actor scope.
+            # Redacted SQL catalog results report MATCH versus HOLD by lane;
+            # an optional POST reviewer cannot veto an eligible SOURCE/PRE.
+            for scope in lane:SOURCE lane:PREPARE lane:PRE lane:POST_ACQUIRE science:POST_REVIEW_ISSUE science:POST_REVIEW_PUBLISH science:POST_SETTLE; do
+              if timeout 35s node scripts/uv022-operator-audit.mjs --verify-configured-catalog-scope "$scope"; then
+                echo "UV022_CATALOG_SCOPE $scope READONLY_MATCH_NOT_PAID_GO"
+              else
+                echo "UV022_CATALOG_SCOPE $scope HOLD_NOT_PAID_GO"
+              fi
+            done
+          fi
+          echo 'UV022_CATALOG_INSPECTION_OPTIONAL_NOT_AN_APPROVAL_NOT_A_PRODUCTION_GRANT'
+
+      - name: Observe protected SOURCE and PRE SQL role plan candidate without credentials in report (NO PAID)
+        # Strict read-only role-credential sessions and SQL catalog. Artifact is
+        # a REVIEW CANDIDATE, never auto-approved and never a GitHub secret.
+        # Not an extra independent worker or new scheduler.
+        shell: bash
+        env:
+          V39_P5_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_SOURCE_CODE_SHA }}
+          P5_CD_GH_PRE_APPROVED_CODE_SHA: ${{ secrets.UV022_APPROVED_PRE_CODE_SHA }}
+          P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED: ${{ secrets.P6_PRIVATE_SOURCE_STORED_REVIEW_APPROVED }}
+          P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64: ${{ secrets.P6_PRIVATE_SOURCE_STABLE_TRUST_BASE64 }}
+          V39_P5_MANIFEST_SHA256: ${{ secrets.V39_P5_MANIFEST_SHA256 }}
+          V39_P5_RELEASE_SHA256: ${{ secrets.V39_P5_RELEASE_SHA256 }}
+          V39_P5_RIGHTS_SHA256: ${{ secrets.V39_P5_RIGHTS_SHA256 }}
+          P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256: ${{ vars.P5_PRIMARY_FIDS_EXPECTED_ENDPOINT_SHA256 }}
+          V39_P5_SOURCE_DATABASE_URL: ${{ secrets.V39_P5_SOURCE_DATABASE_URL }}
+          P6_PRIVATE_READER_DATABASE_URL: ${{ secrets.P6_PRIVATE_READER_DATABASE_URL }}
+          P5_V39_PRE_DATABASE_URL: ${{ secrets.P5_V39_PRE_DATABASE_URL }}
+          P6_PHASE7_PRE_READBACK_DATABASE_URL: ${{ secrets.P6_PHASE7_PRE_READBACK_DATABASE_URL }}
+        run: |
+          set -Eeuo pipefail
+          set +x
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$ADB_AUTO_COLLECT:$V39_PHASE6_PROCESS_ARMED" = 0:0
+          test -z "$DATABASE_URL$V39_DATABASE_RUNTIME_URL$AERODATABOX_API_KEY$RAPIDAPI_KEY$AERODATABOX_WEBHOOK_SECRET$GH_TOKEN$GITHUB_TOKEN"
+          node scripts/uv022-protected-sql-plan-candidate-readonly.mjs --read-only-candidate
+          echo 'UV022_ACTUAL_SQL_REVIEW_CANDIDATE_NOT_APPROVED_NOT_PAID_GO'
+      - name: Upload restricted SQL review candidate (NO passwords, NO secret values)
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: uv022-sql-role-contract-${{ github.sha }}
+          path: ${{ runner.temp }}/uv022-role-plan-review/*.json
+          if-no-files-found: ignore
+          retention-days: 1
