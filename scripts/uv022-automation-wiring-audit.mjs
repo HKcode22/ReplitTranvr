@@ -23,6 +23,12 @@ export function checkAutomationWiringContract(doc,{fileExists=()=>true,workflowT
     doc.architecture?.backupClockWorkflowsMayNotBeDisabled!==true||
     doc.architecture?.directProviderAccessFromControllers!==false||
     doc.architecture?.workflowTrigger!=="workflow_dispatch"||
+    doc.architecture?.registeredManualWorkflow!==".github/workflows/phase6-private-transport-two-login-readonly-manual.yml"||
+    doc.architecture?.registeredManualWorkflowId!==418997269||
+    doc.architecture?.legacyScheduledControllerMustRemainDisabled!==true||
+    doc.architecture?.oldControllerWorkflowId!==417935834||
+    doc.architecture?.offlineBranchOnlyWorkflow!==".github/workflows/uv022-offline.yml"||
+    doc.architecture?.offlineBranchOnlyWorkflowId!==454313106||
     !String(workflowText).includes("workflow_dispatch:")||
     typeof fileExists!=="function")HOLD("TOP_LEVEL_OR_LIVE_AUTHORITY_CLAIM");
  if(!Array.isArray(doc.cycles)||doc.cycles.length!==2||doc.cycles[0]?.name!=="CYCLE_1"||
@@ -41,7 +47,9 @@ export function checkAutomationWiringContract(doc,{fileExists=()=>true,workflowT
     !fileExists(doc.cycles[0].indexPath)||!fileExists(doc.cycles[1].planningGuide)||
     !fileExists(doc.cycles[1].proposalParser)||
     !fileExists(doc.architecture.primaryIntentRuntime)||
-    !fileExists(doc.architecture.existingProtectedWorkflow))
+    !fileExists(doc.architecture.existingProtectedWorkflow)||
+    !fileExists(doc.architecture.registeredManualWorkflow)||
+    !fileExists(doc.architecture.offlineBranchOnlyWorkflow))
     HOLD("UNWIRED_LANE");
  if(!Array.isArray(doc.backupManagedClockJobs)||doc.backupManagedClockJobs.length!==2||
     !doc.backupManagedClockJobs.every(p=>Object.hasOwn(CRON,p.lane)&&
@@ -54,12 +62,17 @@ export function checkAutomationWiringContract(doc,{fileExists=()=>true,workflowT
   cycles:2,cycle1OriginalDays:31,cycle2Signed:false,
   lanes:EXPECTED_LANES.length,cronBackupJobs:2,
   primaryInstalled:false,cronLiveVerified:false,retentionApplyInstalled:false,
+  registeredManualWorkflowId:418997269,registeredManualOnly:true,legacyControllerMustRemainDisabled:true,
   providerCalls:0,databaseWrites:0,paidGo:false});
 }
 export function inspectWiringFromRepo(){
  const root=resolve(dirname(fileURLToPath(import.meta.url)),"..");
  const doc=JSON.parse(readFileSync(resolve(root,"config/phase6b/automation-lanes.json"),"utf8"));
  const wf=readFileSync(resolve(root,doc.architecture.existingProtectedWorkflow),"utf8");
+ const manual=readFileSync(resolve(root,doc.architecture.registeredManualWorkflow),"utf8");
+ if(!/^  workflow_dispatch:/m.test(manual)||/^  (schedule|push|pull_request):/m.test(manual)||
+    !manual.includes("approved_main_sha:")||!manual.includes("UV022_BRANCH_ONLY_NO_MAIN_APPROVAL"))
+  HOLD("MANUAL_WORKFLOW_EVENT_OR_REQUIRED_INERT_INPUT");
  const a=checkAutomationWiringContract(doc,{workflowText:wf,fileExists:p=>existsSync(resolve(root,p))});
  const frozen=auditCycleOneFromRepo();
  if(frozen.status!=="CYCLE1_FROZEN_SCHEDULE_BYTES_MATCH_REFERENCE_ONLY"||
