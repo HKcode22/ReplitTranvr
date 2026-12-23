@@ -115,7 +115,7 @@ test("S084 original protected census remains no-paid and never imports new revie
  // original main's historical heartbeat workflow. Branch-only actor
  // diagnostics must be asserted only in the actual clean-branch context.
  const owner=readFileSync("AGENTS.md","utf8");
- if(owner.startsWith("> **MANDATORY NEXT-GPT CONTINUATION HANDOFF"))
+ if(/^name: UV022 clean-branch scoped operations \(STOP DEFAULT\)$/m.test(workflow))
   assert(workflow.includes("node scripts/uv022-branch-existing-actors-readonly.mjs --read-only"));
  else
   assert.match(workflow,/^name: Phase6 autonomous GitHub controller heartbeat/m);
