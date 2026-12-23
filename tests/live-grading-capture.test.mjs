@@ -80,3 +80,52 @@ test('same-key revised schedule is censored, not graded against the old frozen p
  assert.equal((await readJson(store,'grading/done.json'))[matchedRecord.hash],'no-outcome');
  assert.equal((await readJson(store,'grades/summary.json')).gradedFlights,0);
 });
+
+test('pending-only frozen cohort immediately publishes its complete missing-outcome denominator',async()=>{
+ const store=memoryStore();
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(row('pending','PENDING1',2))+'\n');
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+H,readTrips:()=>[],
+  env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ const summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.gradedFlights,0);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].pendingOutcome,1);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].observedOutcomeShareOfFrozen,0);
+ assert.equal(summary.frozenOutcomeCoverage.allEligibleFlightCoverage,null);
+});
+test('new pending frozen prediction updates a previously published denominator without changing grades',async()=>{
+ const store=memoryStore();
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(matchedRecord)+'\n');
+ await writeJson(store,'boards/2026-12-22/STL-1.json',{legs:[matchedLeg]});
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+6*H,readTrips:()=>[],
+  env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ const first=await readJson(store,'grades/summary.json');
+ assert.equal(first.gradedFlights,1);
+ assert.equal(first.frozenOutcomeCoverage.byHorizon[2].observedOutcomeShareOfFrozen,1);
+ await store.write('scores/2026-12-22-pending.jsonl',JSON.stringify({
+   ...row('new-pending','NEW-FLIGHT',2),departure:T+8*H})+'\n');
+ await feed.gradeAll();
+ const second=await readJson(store,'grades/summary.json');
+ assert.equal(second.gradedFlights,1);
+ assert.equal(second.rawGradeRecords,1);
+ assert.equal(second.frozenOutcomeCoverage.byHorizon[2].pendingOutcome,1);
+ assert.equal(second.frozenOutcomeCoverage.byHorizon[2].observedOutcomeShareOfFrozen,.5);
+ assert.equal(second.byHorizon[2].cancel.brier,first.byHorizon[2].cancel.brier);
+});
+test('all-closed pass repairs missing or stale summary from existing durable receipts',async()=>{
+ const store=memoryStore();
+ await store.write('scores/2026-12-22.jsonl',JSON.stringify(row('closed','CLOSED',2))+'\n');
+ await writeJson(store,'grading/done.json',{closed:'no-outcome'});
+ await writeJson(store,'grades/summary.json',{obsolete:true});
+ const feed=createFeed({adb:{configured:true},store,now:()=>T+4*DAY,readTrips:()=>[],
+  env:{},fetch:async()=>{throw Error('no network allowed')}});
+ await feed.gradeAll();
+ const summary=await readJson(store,'grades/summary.json');
+ assert.equal(summary.obsolete,undefined);
+ assert.equal(summary.frozenOutcomeCoverage.byHorizon[2].noOutcomeAfterGrace,1);
+ assert.equal(summary.gradedFlights,0);
+ const bytes=await store.read('grades/summary.json');
+ await feed.gradeAll();
+ assert.equal(await store.read('grades/summary.json'),bytes);
+});

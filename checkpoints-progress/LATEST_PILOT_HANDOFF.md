@@ -1,5 +1,11 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Pending frozen-outcome denominator repair while large model study runs
+
+Parent exact-head [offline #51242130137](https://github.com/HKcode22/ReplitTranvr/actions/runs/51242130137) SUCCESS. The separate [21-month six-fit source experiment #51242130269](https://github.com/HKcode22/ReplitTranvr/actions/runs/51242130269) remains running at last inspection: fixed-weight and chronology tests passed; original public BTS source reacquisition underway. Do not restart it or claim scores before its artifact is verified.
+
+Fixed a concrete prospective evaluation bug: a newly frozen flight without an outcome previously did not update grades/summary.json unless an unrelated new grade or censor arrived. A pending-only cohort could have no published denominator, and all-closed cohorts could not recover a stale summary. Rebuild from durable score/grade receipts on every grade pass, skip board-log read when all closed, and only write changed derived summaries. Three new source-free tests. No new predictive lift or live deployment. [Method](../docs/PILOT_PENDING_OUTCOME_DENOMINATOR_2026_12_22.md).
+
 ## Verified prior dropout failure; new large temporal weighting experiment
 
 The preceding dropout result is now independently verified: [audit #51241470706](https://github.com/HKcode22/ReplitTranvr/actions/runs/51241470706) SUCCESS job 158278705929, all 16 original pairs and six tamper regressions passed, aggregate artifact #17624511259. [Offline #51241469547](https://github.com/HKcode22/ReplitTranvr/actions/runs/51241469547) SUCCESS for exact parent 6668d2027ecb607acd2516751d66d8055c65a354. Do not promote the four dropout candidates.

@@ -352,12 +352,12 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const rows = [];
     for (const f of files) rows.push(...(await readJsonl(store, f)));
     const open = rows.filter(r => !graded[r.hash]);
-    if (!open.length) return;
+    // Even pending-only and already-closed cohorts need a current denominator.
+    // No provider or log read is necessary if there are no open frozen scores.
     const dates = [...new Set(open.map(r => new Date(r.departure).toISOString().slice(0, 10)))].flatMap(d => [addDays(d, -1), d, addDays(d, 1)]);
-    const logLegs = await readLog([...new Set(dates)]);
+    const logLegs = open.length ? await readLog([...new Set(dates)]) : [];
     const byKey = new Map(logLegs.map(l => [l.key, l]));
     const newGrades = [];
-    let newlyCensored=0;
     for (const r of open) {
       const leg = byKey.get(r.flightKey);
       const o = matchedFrozenOutcome(r, leg, T);
@@ -366,7 +366,7 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
             leg.origin === r.input?.origin && leg.dest === r.input?.dest &&
             leg.flight === r.input?.flight && !pending[r.flightKey])
           pending[r.flightKey] = { dest: leg.dest, schedArr: leg.schedArr ?? leg.schedDep + 3 * HOUR };
-        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; newlyCensored++; }
+        if (T - r.departure > 3 * DAY) { graded[r.hash] = 'no-outcome'; }
         continue;
       }
       graded[r.hash] = 'graded'; delete pending[r.flightKey];
@@ -376,17 +376,20 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
       await appendJsonl(store, `grades/${new Date(T).toISOString().slice(0, 10)}.jsonl`, newGrades);
       report.graded += newGrades.length;
     }
-    // Publish a denominator even if every frozen score has censored/no label.
-    // An observed-only Brier is not a scientific result without these missing cases.
-    if(newGrades.length || newlyCensored){
-      const all=[];
-      for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
-      await writeJson(store,'grades/summary.json',{
-        ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded)
-      });
-    }
+    // Recompute from durable frozen rows and grade receipts, including when
+    // no new outcome arrived. Otherwise new pending flights disappear from
+    // the denominator until an unrelated grade/censor changes. Rebuild even
+    // on an all-closed pass to repair a stale or missing derived summary.
+    const all=[];
+    for(const f of (await store.list('grades/')).filter(x=>x.endsWith('.jsonl'))) all.push(...(await readJsonl(store,f)));
+    const summary={
+      ...gradeRows(all),frozenOutcomeCoverage:frozenOutcomeCoverage(rows,graded)
+    };
     await writeJson(store, 'grading/done.json', graded);
     await writeJson(store, 'grading/pending.json', pending);
+    const previous=await readJson(store,'grades/summary.json');
+    if(JSON.stringify(previous)!==JSON.stringify(summary))
+      await writeJson(store,'grades/summary.json',summary);
   }
 
   return { runCycle, gradeAll: () => gradeAll(now(), { graded: 0, errors: [] }), state };
