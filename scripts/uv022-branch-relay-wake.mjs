@@ -6,7 +6,7 @@
 // repinned to call this branch workflow. Never update main or the relay here.
 import {execFileSync} from "node:child_process";
 import {pathToFileURL} from "node:url";
-import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath} from "./uv022-branch-workflow-identity.mjs";
+import {protectedUv022WorkflowRefApproved,registeredUv022ManualDispatchPath,UV022_INERT_MAIN_APPROVAL_INPUT} from "./uv022-branch-workflow-identity.mjs";
 import {nativePreModeApproved} from "./uv022-branch-pre-runtime.mjs";
 
 const TARGET="HKcode22/ReplitTranvr",BRANCH="phase6b/uv022-clean-restart";
@@ -173,7 +173,7 @@ export async function dispatchIndependentBranchWake(e,code,{fetcher=fetch}={}){
    if(!stable())throw Error("SCOPE_DRIFT");
    const response=await fetcher(ROOT+"/actions/workflows/"+registeredUv022ManualDispatchPath()+"/dispatches",{
     method:"POST",headers:{...headers(token),"Content-Type":"application/json"},
-    body:JSON.stringify({ref:BRANCH,return_run_details:true,inputs:{confirm:lane.confirm}}),
+    body:JSON.stringify({ref:BRANCH,return_run_details:true,inputs:{confirm:lane.confirm,approved_main_sha:UV022_INERT_MAIN_APPROVAL_INPUT}}),
     redirect:"error",signal:AbortSignal.timeout(10000)});
    if(response.status===200){
     const j=await response.json(),n=j?.workflow_run_id;
