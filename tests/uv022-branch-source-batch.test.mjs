@@ -74,7 +74,7 @@ function fixture({drift=false,unknownAt=-1,throwAt=-1}={}){
    assert.equal(url,root+"/git/ref/heads/"+ref);
    return Response.json({object:{sha:drift?"0".repeat(40):code}});
   }
-  assert.equal(url,root+"/actions/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml/dispatches");
+  assert.equal(url,root+"/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/dispatches");
   assert.equal(init.method,"POST");assert.equal(init.redirect,"error");
   const body=JSON.parse(init.body);
   assert.equal(body.ref,ref);assert.equal(body.return_run_details,true);
