@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Weather-response resilience exact-source CI VERIFIED — December 23, 2026 UTC
+
+**Actual source commit:** [`e619921194e7b57b6dd2ede83d6ac48034a8bae2`](https://github.com/HKcode22/ReplitTranvr/commit/e619921194e7b57b6dd2ede83d6ac48034a8bae2). **Exact-source** [offline #51288871422](https://github.com/HKcode22/ReplitTranvr/actions/runs/51288871422) **SUCCESS 625/625 tests, 0 failed** including four new hung-transport/body/deadline tests and canonical checkpoint verification. **Mahid + Almurtada synthetic combined advisor integration** [#51288871620](https://github.com/HKcode22/ReplitTranvr/actions/runs/51288871620) **SUCCESS 105/105, 0 failed**. NOAA METAR/TAF now have independent bounded 9-second total response deadlines and retain the healthy family when the other stalls. No new original NOAA collection, customer source approval, model training, matched accuracy gain or real traveler action. Original previously verified Friday package #17642451463 remains its own source-SHA receipt, not a new package release. `customerReady=false`, live customer HOLD unchanged.
+
 ## Weather-source timeout correctness — 2026-12-23T08:39:32.902Z UTC, exact-head CI pending
 
 The original combined NOAA adapter could wait indefinitely on a stalled HTTP fetch or JSON body. Scoped repair: abort and independently bound each METAR/TAF family by a 9-second total request deadline including retries; preserve the other healthy family. Four adversarial tests added; no new paid/provider requests, weights, training results, model features or customer actions. Previous Friday synthetic deliverable remains verified at its original source SHA; this commit's tests remain pending until GitHub CI returns. This is not proof of new T−2/T−6 received/durable source or commercial rights; `customerReady=false`.
