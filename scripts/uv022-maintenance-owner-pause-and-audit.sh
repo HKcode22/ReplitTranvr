@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# SUPERSEDED BY S103: the owner explicitly requires existing external Cron backup to remain alive.
+# This prior S102 combined script would DISABLE those managed Cron jobs and is permanently inert.
+# Use scripts/uv022-owner-preserve-cron-clock.sh instead. Preserve history below for audit.
+echo 'HOLD_S102_CRON_DISABLE_SUPERSEDED_BY_S103_DO_NOT_RUN' >&2
+exit 2
+
 # S102 owner-only STOP. Never calls a provider or writes Replit PG.
 set -Eeuo pipefail
 set +x
