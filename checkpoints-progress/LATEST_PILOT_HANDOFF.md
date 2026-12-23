@@ -1,5 +1,12 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Fail-fast training retry — last legacy path corrected and saved-weight lineage clarified
+
+The new fail-fast check did its job: run #51342756840 job 158617955367 passed 21 Python tests (5+7+3+6), including actual tiny LightGBM/CatBoost fit/predict/serialization, then rejected a fifth stale FAA path in pilot-bts-taf-join.yml BEFORE any BTS download. Original FAA blob, schema and count checks had passed (preflight reaches workflow scan only after those checks). Corrected that final trigger reference, separately inspected all 68 pilot YAML workflows at parent HEAD (four batches, 16+17+17+18), only that workflow still contained stale FAA paths. Prior offline #51342756899 passed. Re-run the eight-fit workflow via explicit dispatch of current pilot HEAD because this path-only edit does not match its automatic trigger. No additional large historical reruns.
+
+V3 original archive and saved production fits are DIFFERENT: April/June DOT comparison scripts use preceding chronological windows, but the packaged V3 production weights fit Oct 2025–Aug 2026, including April/June. Do not grade these saved weights on those months as independent or reuse the archived DOT claims as cancellation/Material60 acceptance. Source lineage and final-tail hindsight remain explicitly unqualified. [Checkpoint](2026-12-23/2026-12-23T13-24-48-347Z-b83c8371a504.md).
+
+
 ## Real ML failure repair and combined-model scientific results — December 23 Pacific
 
 Corrected repeated stale-path failure in real eight-fit CI #51337706260 (job 158600766744): source-free tests passed and ten original BTS months exported 263,176 rows (104,438 train, 78,004 original calibration, 80,734 original comparison), then old FAA paths failed; zero fits ran. Actual preserved FAA blobs at data/ verified against relocation manifest. Fixed all four pilot workflow references, cheap mandatory source preflight before downloads, actual tiny two-library fit/serialization test, fixed 50/50 LightGBM/CatBoost ensembles and train-prevalence baseline, per-carrier metrics. Independent original 18-fit ZIP #17514845541 hash verified: joint FAA/METAR T2 cancellation AUC .829847 vs static .602681, Brier .014676 vs .016062, ECE .017166 vs .007491; fixed 8035 reviews caught 637 vs 241, only one more than FAA alone (636). Material60 T2 joint AUC .739898 vs .648171, Brier .080713 vs .090725, ECE .030274 vs .007112, catches 2428 vs 1631 (FAA 2386). These are exposed historical comparisons, not independent live results; no new real fitting result yet.
