@@ -76,4 +76,6 @@ Separate three gates in an inspectable table:
 
 Move through the engineering gate autonomously. Report the precise external approval/evidence needed for the later gates; don't fabricate them or require future real-run observations *before* code deployment. Do not present synthetic advisor demos or original BTS scoring as equivalent to genuine T−2/T−6 flight-risk customer validation.
 
+**December 23 deadline execution clarification:** batch independent substantive work and use parallel CI when genuinely useful; close all predeadline-completable items ASAP. Retain the December 24 6 PM science freeze and December 25 11:59 PM PST handoff. Do not repeat successful fits, invent sources or consume exposed/protected labels to manufacture lift. Report external permissions and unresolved source availability separately; provide exact owner-side commands only when necessary. Board-response and cutoff-before-merge repairs are tracked in the existing canonical handoff.
+
 ## MASTER PROMPT — END

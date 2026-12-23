@@ -51,3 +51,27 @@ test('slow-but-predeparture responses that leave the 15min horizon window record
  assert.ok(r.skippedFreeze>=1);
  assert.deepEqual(await store.list('scores/'),[]);
 });
+
+test('unavailable board never creates a fresh receipt or frozen score',async()=>{
+ const store=memoryStore(), source=fakeAdb();
+ const adb={...source.adb,board:async()=>null};
+ const r=await createFeed({adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(r.frozen,0);
+ assert.equal(r.scored,0);
+ assert.ok(r.errors.some(s=>s.includes('no fresh receipt recorded')));
+ assert.deepEqual(await store.list('boards/'),[]);
+});
+test('future cached board cannot be reused or trigger an extra paid replacement',async()=>{
+ const store=memoryStore(), source=fakeAdb();
+ const p='boards/2026-12-22/STL-0.json';
+ const bytes=JSON.stringify({airport:'STL',date:'2026-12-22',half:0,pulledAt:FAKE_NOW+M,legs:[]});
+ await store.write(p,bytes);
+ const r=await createFeed({adb:source.adb,store,fetch:fakeFetch(),now:()=>FAKE_NOW,
+   readTrips:()=>FAKE_WATCHLIST.trips,env:{}}).runCycle();
+ assert.equal(r.scored,0);
+ assert.equal(r.frozen,0);
+ assert.equal(await store.read(p),bytes);
+ assert.ok(r.errors.some(s=>s.includes('Future board cache receipt')));
+ assert.ok(!source.calls.some(x=>x[0]==='board'));
+});

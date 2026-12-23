@@ -75,6 +75,22 @@ export function legFromAdb(f, { seenAt, known = {} } = {}) {
   };
 }
 
+/** Both requested directions must be explicitly present as arrays. An
+ * empty array is allowed; a 204/404/null, error object or omitted direction
+ * cannot establish a fresh observed board receipt. This is shape evidence,
+ * not proof of pagination completeness or commercial source rights. */
+export function boardResponseShapeQualified(board) {
+  return Boolean(board && typeof board === 'object' && !Array.isArray(board) &&
+    ['departures','arrivals'].every(side=>Array.isArray(board[side]) &&
+      board[side].every(row=>row && typeof row === 'object' && !Array.isArray(row))));
+}
+
+/** Filter source versions BEFORE merging, so a later-received contradiction
+ * cannot erase a genuinely visible earlier row during an as-of replay. */
+export function mergeVisibleLegs(rows, cutoff) {
+  return mergeLegs(rows.filter(row=>legSeenBy(row,cutoff)));
+}
+
 /** Board answer ({departures, arrivals}) -> legs, US domestic only (BTS covers domestic flights). */
 export function legsFromBoard(board, { airport, seenAt, known = {} } = {}) {
   const out = [];

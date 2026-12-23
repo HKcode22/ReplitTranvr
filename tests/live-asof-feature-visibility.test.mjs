@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {legSeenBy,depStateAt,arrStateAt} from '../server/live/normalize.mjs';
+import {legSeenBy,depStateAt,arrStateAt,boardResponseShapeQualified,mergeVisibleLegs} from '../server/live/normalize.mjs';
 import {inboundState,logFeatures,eveningBefore,flightHistory,buildInput,planeFacts,aircraftFactsReceipt} from '../server/live/inputs.mjs';
 const M=60_000,H=3_600_000,T=Date.parse('2026-12-22T16:10:00Z');
 const target={key:'WN1234|STL|2026-12-22',flight:'WN1234',carrier:'WN',
@@ -199,4 +199,24 @@ test('aircraft metadata receipt clock is authoritative for both current and typi
  assert.equal(ok.input.extra.z_seats,180);
  assert.equal(ok.input.extra.z_ftyp_seats,180);
  assert.ok(!ok.missing.includes('plane facts'));
+});
+
+test('only explicitly shaped original board responses can refresh a both-direction receipt',()=>{
+ for(const row of [null,undefined,{},[],{error:'rate limit'},{departures:[]},
+   {departures:[],arrivals:null},{departures:[null],arrivals:[]},
+   {departures:[[]],arrivals:[]},{departures:['flight'],arrivals:[]}])
+   assert.equal(boardResponseShapeQualified(row),false);
+ assert.equal(boardResponseShapeQualified({departures:[],arrivals:[]}),true);
+ assert.equal(boardResponseShapeQualified({departures:[{}],arrivals:[]}),true);
+});
+test('a later source identity contradiction cannot erase the earlier visible operating leg',()=>{
+ const first={...target,seenAt:T-M,reg:'N1'};
+ const later={...first,seenAt:T+M,dest:'ATL'};
+ const known=mergeVisibleLegs([first,later],T);
+ assert.equal(known.length,1);
+ assert.equal(known[0].dest,'DEN');
+ assert.equal(known[0].identityConflict,undefined);
+ const both=mergeVisibleLegs([first,later],T+M);
+ assert.equal(both.length,1);
+ assert.equal(both[0].identityConflict,true);
 });

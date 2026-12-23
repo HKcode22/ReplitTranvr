@@ -4,7 +4,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { localDate, localMinutes, addDays, zonedToUtc, MIN, HOUR, DAY } from './util.mjs';
-import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows, isDomestic } from './normalize.mjs';
+import { legsFromBoard, legFromAdb, mergeLegs, outcomeOf, consistentRotationRows, isDomestic, boardResponseShapeQualified, mergeVisibleLegs, legSeenBy } from './normalize.mjs';
 import { readJson, writeJson, appendJsonl, readJsonl } from './store.mjs';
 import { fetchWeather } from './weather.mjs';
 import { fetchAdvisories } from './faa.mjs';
@@ -129,25 +129,30 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
     const p = boardPath(date, iata, half);
     const old = await readJson(store, p);
     const T = now();
-    if (old && !force && T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
+    if (old && Number.isFinite(old.pulledAt) && old.pulledAt > T)
+      throw Error('Future board cache receipt; preserve original and do not refetch');
+    if (old && !force && Number.isFinite(old.pulledAt) &&
+        T - old.pulledAt < cfg.boardRefreshMin * MIN) return old;
     const [from, to] = HALVES[half];
     const r = await adb.board(iata, `${date}T${from}`, `${date}T${to}`);
     const receivedAt = now();
-    if (receivedAt < T) throw Error('Board source clock reversed');
-    const legs = legsFromBoard(r ?? {}, { airport: iata, seenAt: receivedAt, known });
-    const merged = mergeLegs(old?.legs ?? [], legs);
-    const rec = { airport: iata, date, half, pulledAt: receivedAt, pulls: (old?.pulls ?? 0) + 1, legs: merged };
+    if (!Number.isFinite(receivedAt) || receivedAt < T) throw Error('Board source clock reversed or invalid');
+    if (!boardResponseShapeQualified(r))
+      throw Error('Board response unavailable or incomplete; no fresh receipt recorded');
+    const legs = legsFromBoard(r, { airport: iata, seenAt: receivedAt, known });
+    const merged = mergeVisibleLegs([...(old?.legs ?? []), ...legs], receivedAt);
+    const rec = { airport: iata, date, half, pulledAt: receivedAt, responseShapeQualified: true, pulls: (old?.pulls ?? 0) + 1, legs: merged };
     await writeJson(store, p, rec);
     return rec;
   }
 
   /** Every leg seen at any airport on the given local dates (the outcome log). */
-  async function readLog(dates) {
+  async function readLog(dates, cutoff = now()) {
     const files = [];
     for (const d of dates) files.push(...(await store.list(`boards/${d}/`)));
     const all = [];
     for (const f of files) { const r = await readJson(store, f); if (r) all.push(...r.legs); }
-    return mergeLegs(all);
+    return mergeVisibleLegs(all,cutoff);
   }
 
   async function pullsIndex(dates) {
@@ -318,7 +323,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
         const outcomeLog = await readLog(logDates);
         const capturedAt = now();
         const leadAtCapture = (leg.schedDep - capturedAt) / HOUR;
-        if (capturedAt < T) throw Error('Feature source clock reversed');
+        if (!Number.isFinite(capturedAt) || capturedAt < T) throw Error('Feature source clock reversed or invalid');
+        if (!legSeenBy(leg,capturedAt)) {
+          report.unqualifiedTargetReceiptSkipped = (report.unqualifiedTargetReceiptSkipped ?? 0) + 1;
+          continue;
+        }
         if (leadAtCapture <= 0) {
           report.skippedAfterDeparture = (report.skippedAfterDeparture ?? 0) + 1;
           continue;
@@ -399,10 +408,11 @@ export function createFeed({ adb, store, env = process.env, fetch = globalThis.f
   async function cachedReg(reg, date, T, known, maxAgeMin) {
     const p = `planes/${date}/${reg}.json`;
     const old = await readJson(store, p);
-    if (old && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
+    if (old && Number.isFinite(old.pulledAt) && old.pulledAt > now()) return null;
+    if (old && Number.isFinite(old.pulledAt) && T - old.pulledAt < maxAgeMin * MIN) return old.legs;
     const r = await adb.flightsByReg(reg, date);
     const receivedAt = now();
-    if (receivedAt < T) throw Error('Rotation source clock reversed');
+    if (!Number.isFinite(receivedAt) || receivedAt < T) throw Error('Rotation source clock reversed or invalid');
     const legs = (Array.isArray(r) ? r : r ? [r] : []).map(x => legFromAdb(x, { seenAt: receivedAt, known })).filter(Boolean);
     await writeJson(store, p, { pulledAt: receivedAt, legs });
     return legs;
