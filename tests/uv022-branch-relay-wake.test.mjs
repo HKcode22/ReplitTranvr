@@ -32,7 +32,7 @@ const mock=(codeNow=code,response=(n)=>n)=>{
   requests.push({url,method:args.method,body:args.body});
   if(args.method==="GET")return Response.json({object:{sha:codeNow}});
   const p=JSON.parse(args.body);
-  assert.equal(url,r+"/actions/workflows/phase6-autonomous-gh-controller-heartbeat-no-provider.yml/dispatches");
+  assert.equal(url,r+"/actions/workflows/phase6-private-transport-two-login-readonly-manual.yml/dispatches");
   assert.equal(p.ref,"phase6b/uv022-clean-restart");
   assert.equal(p.return_run_details,true);
   assert.deepEqual(Object.keys(p.inputs),["confirm"]);
