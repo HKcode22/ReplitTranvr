@@ -1,5 +1,9 @@
 # Travnr pilot — CURRENT STATUS AND FIVE-DAY-PLUS PROGRESS
 
+## Independent genuine-BTS four-fit scientific readback implemented — December 22 Pacific
+
+While [source-first four-fit job #51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816) continues to download original 21-month BTS archives, committed a standalone aggregate auditor with **six source-free tamper regressions** plus a dedicated CI workflow. It will verify exact-source SHA, known original target events, lagged source-month chronology, same-cohort 23-vs-34 fitted metrics and original 5/10/20% review denominators without claiming customer readiness. Source workflow is *not retriggered* by these separate files. [Audit source](../scripts/audit_pilot_lagged_history_aggregate.py) and [methodology](../docs/PILOT_LAGGED_FOUR_FIT_REPORT_AUDIT_2026_12_22.md). ML fits and new score changes are still pending actual source-job evidence.
+
 ## First original ML training CI failure investigated and repaired — December 22 Pacific
 
 Original [real-training CI #51270054173](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270054173) **failed in test preflight, before source download or fitting**: one test referenced May 2025, which was absent from its small synthetic cohort. The other three tests passed. Changed the nonexistent fixture month to February 2025 to verify the same 120-day history exclusion; core model and feature algorithms unchanged. The committed test change triggers a fresh real 21-month BTS four-fit job. This is a recorded failure and repair, not a claimed improvement or completed training.

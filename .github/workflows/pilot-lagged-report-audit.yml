@@ -1,0 +1,26 @@
+name: Pilot — independently test lagged-history fitted-report audit
+on:
+  push:
+    branches: [pilot]
+    paths:
+      - '.github/workflows/pilot-lagged-report-audit.yml'
+      - 'scripts/audit_pilot_lagged_history_aggregate.py'
+      - 'scripts/test_audit_pilot_lagged_history_aggregate.py'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  report-science-auditor:
+    if: github.ref == 'refs/heads/pilot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate independent original-cohort science auditor and tamper cases
+        run: |
+          python -m py_compile scripts/audit_pilot_lagged_history_aggregate.py scripts/test_audit_pilot_lagged_history_aggregate.py
+          PYTHONPATH=scripts python -m unittest discover -s scripts -p 'test_audit_pilot_lagged_history_aggregate.py' -v
+          echo 'PILOT_SOURCE_FREE_LAGGED_FOUR_FIT_REPORT_AUDIT_TESTS_PASSED_NO_PROMOTION'
