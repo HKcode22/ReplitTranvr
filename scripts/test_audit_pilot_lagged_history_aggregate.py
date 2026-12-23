@@ -73,7 +73,7 @@ def fake_report():
               'knownPriorRows':len(eligible)*1000,
               'knownPriorEvents':len(eligible)*100,
               'targetSchedules':95238})
-        res['heads'][h]={'knownRows':x['rows'],'events':x['events'],
+        res['heads'][h]={'knownRows':copy.deepcopy(x['rows']),'events':copy.deepcopy(x['events']),
                         'allComparisonSchedules':285714,
                         'unknownComparisonLabels':x['unknown'],
                         'sourceLagAuditByTargetMonth':cards,

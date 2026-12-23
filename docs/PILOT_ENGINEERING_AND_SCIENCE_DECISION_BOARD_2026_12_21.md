@@ -1,5 +1,9 @@
 # Travnr pilot — actual verified engineering and scientific decision board
 
+## Fixed real fitted-report auditor CI fixture mutation — December 22 Pacific
+
+The first **independent auditor CI [#51271376149](https://github.com/HKcode22/ReplitTranvr/actions/runs/51271376149) failed**: five adversarial verifier tests passed, but the sixth's deliberately corrupted expected event count was also mutating the fixture's global `HEADS` reference (shared dictionary), hiding the tamper. Corrected the *test fixture* to copy known-row and event dictionaries before corrupting them; did **not** weaken original audit or change any source/model result. Actual original four-LightGBM workflow [#51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816) remained in source acquisition and was not retriggered. Preserve both failure and retry evidence; next exact-head source-free audit CI must pass before claiming validation.
+
 ## Independent genuine-BTS four-fit scientific readback implemented — December 22 Pacific
 
 While [source-first four-fit job #51270270816](https://github.com/HKcode22/ReplitTranvr/actions/runs/51270270816) continues to download original 21-month BTS archives, committed a standalone aggregate auditor with **six source-free tamper regressions** plus a dedicated CI workflow. It will verify exact-source SHA, known original target events, lagged source-month chronology, same-cohort 23-vs-34 fitted metrics and original 5/10/20% review denominators without claiming customer readiness. Source workflow is *not retriggered* by these separate files. [Audit source](../scripts/audit_pilot_lagged_history_aggregate.py) and [methodology](../docs/PILOT_LAGGED_FOUR_FIT_REPORT_AUDIT_2026_12_22.md). ML fits and new score changes are still pending actual source-job evidence.
