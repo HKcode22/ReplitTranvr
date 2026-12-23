@@ -308,7 +308,16 @@ export function buildInput(ctx) {
   const wxo = metarAt(wxO?.metars, T), wxd = metarAt(wxD?.metars, T);
   const wxfo = tafAt(wxO?.tafs, T, target.schedDep), wxfd = tafAt(wxD?.tafs, T, arrT);
   for (const [k, w] of Object.entries({ wxo, wxd, wxfo, wxfd })) if (!w.known) missing.push(k);
-  const strip = w => { const { known: _k, obsTime: _o, issueTime: _i, ...rest } = w; return rest; };
+  const strip = w => {
+    const { known, obsTime: _o, issueTime: _i, ...rest } = w;
+    if (known) return rest;
+    // The saved peer encoder is intentionally immutable: it maps null binary
+    // flags to a numeric zero. Retain null source evidence here, so the
+    // separate structural source-health audit can distinguish an imputed zero
+    // from an observed weather-free zero. Do not invent clear conditions.
+    return { ...rest, cat: 'UNKNOWN', ts: null, fz: null, windy: null,
+      ...('tts' in rest ? { tts: null, tifr: null } : {}) };
+  };
   const faa = ctx.faa ? faaFeatures(ctx.faa, { origin: target.origin, dest: target.dest, T, dep: target.schedDep, arr: arrT }) : null;
   if (!faa || ctx.faa?.complete === false) missing.push('FAA advisories');
   const nwsO = nwsFeatures(ctx.nws?.[target.origin], target.schedDep, T), nwsD = nwsFeatures(ctx.nws?.[target.dest], arrT, T);

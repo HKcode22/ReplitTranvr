@@ -38,12 +38,24 @@ const UNKNOWN_FCST = { cat: 'UNKNOWN', ts: 0, fz: 0, windy: 0, tts: 0, tifr: 0 }
 
 /** Latest METAR observed at or before T (within 3 hours). metars: aviationweather JSON for one station. */
 export function metarAt(metars, T) {
-  let best = null;
-  for (const m of metars ?? []) {
-    const t = (m.obsTime ?? 0) * 1000;
-    if (t <= T && T - t <= 3 * 3_600_000 && (!best || t > best.t)) best = { t, m };
+  // A METAR observation time is not an unambiguous version identifier. Two
+  // station reports at the same newest observation instant can disagree.
+  // Arbitrary response ordering must not decide the saved model's weather.
+  let latest = -Infinity, reports = [];
+  for (const m of Array.isArray(metars) ? metars : []) {
+    const t = m?.obsTime * 1000;
+    if (!Number.isFinite(t) || t > T || T - t > 3 * 3_600_000) continue;
+    if (t > latest) { latest = t; reports = [m]; }
+    else if (t === latest) reports.push(m);
   }
-  return best ? { ...scoreGroup(best.m), known: true, obsTime: best.t } : { ...UNKNOWN_NOW, known: false };
+  if (!reports.length) return { ...UNKNOWN_NOW, known: false };
+  const scored = reports.map(scoreGroup);
+  // Compare only the model-relevant decoded fields. Repeated identical
+  // METARs are valid, but any same-time category/hazard disagreement is not.
+  const first = JSON.stringify(scored[0]);
+  if (scored.some(s => JSON.stringify(s) !== first))
+    return { ...UNKNOWN_NOW, known: false, obsTime: latest, sourceConflict: true };
+  return { ...scored[0], known: true, obsTime: latest };
 }
 
 /** TAF issued at or before T (within 12 hours), read at target time X. tafs: aviationweather JSON for one station. */
@@ -97,8 +109,15 @@ export async function fetchWeather(icaos, { fetch = globalThis.fetch } = {}) {
       getJson(fetch, `${BASE}/metar?ids=${chunk}&format=json&hours=3`),
       getJson(fetch, `${BASE}/taf?ids=${chunk}&format=json`),
     ]);
-    for (const x of m ?? []) byStation[x.icaoId]?.metars.push(x);
-    for (const x of t ?? []) byStation[x.icaoId]?.tafs.push(x);
+    // A partial/no-data or malformed provider family must not discard a
+    // successful independent response. Never iterate an error JSON object as
+    // a report array or admit a non-requested station into the model.
+    for (const x of Array.isArray(m) ? m : []) {
+      if (x && Object.hasOwn(byStation, x.icaoId)) byStation[x.icaoId].metars.push(x);
+    }
+    for (const x of Array.isArray(t) ? t : []) {
+      if (x && Object.hasOwn(byStation, x.icaoId)) byStation[x.icaoId].tafs.push(x);
+    }
   }
   return byStation;
 }

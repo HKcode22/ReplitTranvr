@@ -1,5 +1,11 @@
 # Travnr pilot — LATEST_PILOT_HANDOFF
 
+## Weather-source same-instant conflicts, partial outage and CI failure reconciliation — December 22 Pacific
+
+Parent `b187993cdddec61b4861160c296faa667ca732ab` last verified [offline #51259438671](https://github.com/HKcode22/ReplitTranvr/actions/runs/51259438671) **530 tests passed, 0 failed**; prior same production source change [combined team #51259306771](https://github.com/HKcode22/ReplitTranvr/actions/runs/51259306771) **81/0**. Multiple recent historical CI failures are **not** present at current HEAD: [#51257270269](https://github.com/HKcode22/ReplitTranvr/actions/runs/51257270269) and [#51257270353](https://github.com/HKcode22/ReplitTranvr/actions/runs/51257270353) were a scientifically obsolete test expectation (corrected by 528/0 and 79/0); [#51259306753](https://github.com/HKcode22/ReplitTranvr/actions/runs/51259306753) was a checkpoint heading after all 530 tests passed, fixed by latest 530/0 CI. Failures remain in history rather than being relabeled successful.
+
+Found source-quality bugs: `metarAt` chose arbitrary conflicting weather among same-observation-time reports; malformed METAR response erased independently valid TAF; unknown model weather flags flowed downstream as apparently observed zeros. Fixed latest-eligible METAR tie conflict quarantine, independent array-qualified provider families, and weather missingness flags carried as `null` into original peer feature-input shape while keeping trained vector code and weights byte-identical. Three synthetic regression tests added. [Engineering, failure ledger and scientific limitations](../docs/PILOT_WEATHER_CONFLICTS_PARTIAL_OUTAGE_AND_CI_FAILURE_LEDGER_2026_12_22.md). [Immutable timestamp checkpoint](2026-12-23/2026-12-23T06-04-51-947Z-b187993cddde.md). New exact-head CI pending when authored; no paid sources, customer release or actual model lift.
+
 ## Simultaneous original source actual-state conflicts fail closed — December 22 Pacific
 
 Starting `pilot` HEAD `8694027a95653812c5ca02bfa18216e797f4fa21` successfully passed exact-head [offline #51258776010](https://github.com/HKcode22/ReplitTranvr/actions/runs/51258776010) **528/0** and original 64-fit [offline artifact audit #51258776098](https://github.com/HKcode22/ReplitTranvr/actions/runs/51258776098) **5/0**. No open pilot-targeted PR seen.

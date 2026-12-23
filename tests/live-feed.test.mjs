@@ -4,10 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { zonedToUtc, localMinutes, localDate, parseAdbTime } from '../server/live/util.mjs';
 import { legFromAdb, legsFromBoard, outcomeOf, depStateAt, mergeLegs, isDomestic } from '../server/live/normalize.mjs';
-import { scoreGroup, metarAt, tafAt, parseVisibility } from '../server/live/weather.mjs';
+import { scoreGroup, metarAt, tafAt, parseVisibility, fetchWeather } from '../server/live/weather.mjs';
 import { parseAdvisory, faaFeatures, parseAdvisoryList } from '../server/live/faa.mjs';
 import { nwsFeatures } from '../server/live/nws.mjs';
-import { inboundState, daysToHoliday, holidays, flightHistory, sameFlightHistory } from '../server/live/inputs.mjs';
+import { inboundState, daysToHoliday, holidays, flightHistory, sameFlightHistory, buildInput } from '../server/live/inputs.mjs';
 import { dueHorizon, missedHorizons, freeze, verifyChain, loadModel, score, inputCoverageByHead } from '../server/live/scoring.mjs';
 import { levelOf, buildAlert, deliveries, emailText } from '../server/live/alerts.mjs';
 import { gradeRows } from '../server/live/grading.mjs';
@@ -204,6 +204,61 @@ test('weather: categories and flags scored like the training METAR/TAF code', ()
   assert.deepEqual(tafAt(taf, T, T + 3 * H), { cat: 'VFR', ts: 0, fz: 0, windy: 0, tts: 1, tifr: 1, known: true, issueTime: T - H });
   assert.equal(tafAt(taf, T, T + 5 * H).tts, 0);
   assert.equal(tafAt(taf, T - 2 * H, T + 3 * H).known, false);   // issued after T
+});
+
+test('METAR same-time conflicting visibility or hazards cannot become arbitrary model facts', () => {
+  const T=Date.parse('2026-12-22T16:00:00Z');
+  const safe={icaoId:'KSTL',obsTime:T/1000,visib:'10+',clouds:[],wxString:'',wspd:5};
+  const storm={...safe,visib:'1/2',wxString:'TSRA',wgst:35};
+  for(const records of [[safe,storm],[storm,safe]]){
+    const v=metarAt(records,T);
+    assert.equal(v.known,false);
+    assert.equal(v.sourceConflict,true);
+    assert.equal(v.cat,'UNKNOWN');
+    assert.equal(v.obsTime,T);
+  }
+  assert.equal(metarAt([safe,{...safe}],T).known,true);
+  assert.equal(metarAt([storm,{...safe,obsTime:(T+M)/1000}],T).cat,'LIFR');
+  assert.equal(metarAt([{...storm,obsTime:(T-4*H)/1000},safe],T).cat,'VFR');
+  assert.equal(metarAt({error:'provider error'},T).known,false);
+});
+
+test('partial malformed METAR provider reply preserves genuine independently returned TAF', async () => {
+  const T=Date.parse('2026-12-22T16:00:00Z'), urls=[];
+  const issued={icaoId:'KSTL',issueTime:new Date(T-H).toISOString(),
+    fcsts:[{timeFrom:(T-H)/1000,timeTo:(T+6*H)/1000,
+      visib:'6+',clouds:[]}]};
+  const fake=async url => {
+    urls.push(url);
+    return {status:200,ok:true,json:async()=>url.includes('/metar?')
+      ? {error:'malformed metar array'} : [issued,{...issued,icaoId:'KOUT'}]};
+  };
+  const wx=await fetchWeather(['KSTL'],{fetch:fake});
+  assert.equal(urls.length,2);
+  assert.equal(wx.KSTL.metars.length,0);
+  assert.deepEqual(wx.KSTL.tafs,[issued]);
+  assert.equal(tafAt(wx.KSTL.tafs,T,T+2*H).known,true);
+  assert.equal(metarAt(wx.KSTL.metars,T).known,false);
+});
+
+test('missing or conflicting weather is not falsely observed as clear-condition binary zeros', () => {
+  const l=legFromAdb(adbFlight(),{seenAt:1});
+  const T=l.schedDep-2*H;
+  const no=buildInput({T,target:l,network:[l],log:[],covered:()=>false,weather:{}});
+  assert.ok(no.missing.includes('wxo'));
+  assert.ok(no.missing.includes('wxfo'));
+  assert.equal(no.input.weather.wxo.cat,'UNKNOWN');
+  assert.equal(no.input.weather.wxo.ts,null);
+  assert.equal(no.input.weather.wxd.windy,null);
+  assert.equal(no.input.weather.wxfo.tts,null);
+  assert.equal(no.input.weather.wxfo.tifr,null);
+  const m={icaoId:l.originIcao??'KDCA',obsTime:T/1000,visib:'10+',clouds:[]};
+  const conflict={...m,visib:'1/2'};
+  const malformed=buildInput({T,target:l,network:[l],covered:()=>false,log:[],
+    weather:{[l.originIcao??'KDCA']:{metars:[m,conflict],tafs:[]}}});
+  assert.ok(malformed.missing.includes('wxo'));
+  assert.equal(malformed.input.weather.wxo.sourceConflict,true);
+  assert.equal(malformed.input.weather.wxo.ts,null);
 });
 
 const GS = ['ATCSCC ADVZY 002 SEA/ZSE 12/21/2026 CDM GROUND STOP', 'MESSAGE:', 'CTL ELEMENT: SEA', 'GROUND STOP PERIOD: 20/2347Z - 21/0200Z',
